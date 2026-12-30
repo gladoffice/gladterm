@@ -94,7 +94,7 @@ def exercise(wid):
     x("key", "ctrl+shift+o")
     title(wid, "Sessions")
     wait("Orchid panel", lambda: count((37, 31, 54), (10, 95, 360, 800)) > 15000)
-    highlight = tuple((4 * a + b) // 5 for a, b in zip((37, 31, 54), picked))
+    highlight = classic.mix((37, 31, 54), picked, 18)
     wait(
         "new accent on selected session",
         lambda: count(highlight, (10, 145, 365, 530)) > 9000,

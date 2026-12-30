@@ -5,7 +5,7 @@ use crate::{
     Server, activity,
     input::{self, Event, Key, Modes},
     process,
-    screen::{At, Range, Size, Text, View},
+    screen::{At, Frame, Range, Size, Text, View},
     session::{Foreground, Ran, Session, soon},
     valid_label,
 };
@@ -24,6 +24,7 @@ use serde_json::Value;
 use std::{
     cell::Cell,
     collections::VecDeque,
+    fs::File,
     io,
     path::PathBuf,
     rc::{Rc, Weak},
@@ -620,17 +621,52 @@ impl Session {
         })?)
     }
 
+    /// The screen that gets input, unless an agent on it waits for a person. It
+    /// can have asked since `permit`. Logs and rules are read off this thread, so
+    /// look again if anything changed meanwhile. The log stays locked while the
+    /// caller has the file. Until it has written, the caller must not wait.
+    async fn unasked(&self) -> Result<(Rc<Frame>, Option<File>), Failure> {
+        for _ in 0..LOOKS {
+            self.whole_for_input(3).await?;
+            let frame = self
+                .poll(u64::MAX, 0)
+                .await?
+                .ok_or_else(|| io::Error::other("No screen."))?;
+            let job = activity::job(0, self, Some(true));
+            match job.known() {
+                Some(true) => return Err(Failure::denied(WAITS)),
+                Some(false) => return Ok((frame, None)),
+                None => {}
+            }
+            let seen = (self.revision(), self.foreground());
+            let job = tokio::task::spawn_blocking(move || job.waits());
+            let (waits, log) = job.await.map_err(io::Error::from)??;
+            if waits {
+                return Err(Failure::denied(WAITS));
+            }
+            if self.updating() || seen != (self.revision(), self.foreground()) {
+                continue;
+            }
+            let Some(log) = log else {
+                return Ok((frame, None));
+            };
+            let events = self.events.borrow();
+            if let Some(file) = events.as_ref().and_then(|events| events.lock_current(log)) {
+                return Ok((frame, Some(file)));
+            }
+        }
+        Err(Failure::new(
+            Code::Failed,
+            "This terminal keeps changing. Nothing was sent. Try again.",
+        ))
+    }
+
     /// Never write where the user does not expect it. Returns the program if the
     /// guard needs it. Another one can be in the foreground a moment later.
     fn admit(&self, guard: Guard) -> Result<Option<Foreground>, Failure> {
         let failed = |text: String| Err(Failure::new(Code::Failed, text));
         if self.exit.borrow().is_some() {
             return Err(Failure::missing("The program in this terminal has ended."));
-        }
-        // The agent can have asked since `permit`, which let its rules load.
-        // Look at the screen that gets the input, without a pause in between.
-        if activity::job(0, self, Some(true)).waits_now() {
-            return Err(Failure::denied(WAITS));
         }
         if !guard.shared && self.controlled_elsewhere() {
             return Err(Failure::denied(
@@ -711,11 +747,7 @@ impl Server {
                 "This terminal shows a Chat without a terminal program. Use gladterm agent.",
             ));
         }
-        session.whole_for_input(3).await?;
-        let frame = session
-            .poll(u64::MAX, 0)
-            .await?
-            .ok_or_else(|| io::Error::other("No screen."))?;
+        let (frame, _log) = session.unasked().await?;
         // That can wait for output. Nothing after the checks may, or another
         // program could get the input.
         session.admit(guard)?;
@@ -1312,13 +1344,19 @@ impl Server {
                 shared,
             } => {
                 let id = order.session()?;
-                // Nothing may wait after this, which loads the rules of an agent.
-                self.waits(id).await?;
+                // This can wait. A busy log of the agent must not hold up a signal.
+                self.recognize(Some(id)).await;
                 let session = self.free(id, shared)?;
                 let guard = Guard {
                     program: program.as_deref(),
                     shared,
                     ..Guard::default()
+                };
+                // Windows has no signal for this, so it is typed.
+                let _log = if cfg!(windows) && signal == Signal::Interrupt {
+                    session.unasked().await?.1
+                } else {
+                    None
                 };
                 // The checks and the signal must not use an older list.
                 #[cfg(windows)]
@@ -1479,6 +1517,7 @@ mod tests {
     use super::*;
 
     /// The terminal changes between the permission and the last checks.
+    #[cfg(unix)]
     #[tokio::test]
     async fn nothing_is_typed_once_a_program_asks() {
         let script =
@@ -1491,13 +1530,69 @@ mod tests {
             let program = (&argv[..], command);
             let s = Session::start(Size(80, 24), program, None, None, engine, None, launch);
             let s = s.unwrap();
-            s.admit(Guard::default()).unwrap();
+            s.unasked().await.unwrap();
             s.input(b"\n".to_vec(), None, None).unwrap();
             while !s.look().is_some_and(|look| look.text.contains("asks")) {
                 s.next_change(s.revision()).await.unwrap();
             }
-            let refused = s.admit(Guard::default()).unwrap_err();
+            let refused = s.unasked().await.unwrap_err();
             assert_eq!((refused.code, &*refused.message), (Code::Denied, WAITS));
+            // A signal types nothing, so it can still end the program.
+            s.admit(Guard::default()).unwrap();
+            s.close();
+        };
+        let limit = Duration::from_secs(20);
+        let test = tokio::time::timeout(limit, test);
+        tokio::task::LocalSet::new().run_until(test).await.unwrap();
+    }
+
+    /// Somebody writes the log of an agent when input for it arrives.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_busy_log_holds_up_only_its_own_input() {
+        use std::io::Write;
+        let argv = ["/bin/sh", "-c", "exec cat"].map(str::to_owned).to_vec();
+        let test = async {
+            let launch = (std::path::Path::new("/nonexistent"), "test");
+            let folder = tempfile::tempdir().unwrap();
+            let feed = Some((folder.path(), "claude".to_owned()));
+            let engine = crate::Engine::default();
+            let command = crate::startup::command(&argv).unwrap();
+            let program = (&argv[..], command);
+            let s = Session::start(Size(80, 24), program, None, None, engine, feed, launch);
+            let s = s.unwrap();
+            let path = s
+                .events
+                .borrow()
+                .as_ref()
+                .unwrap()
+                .dir
+                .path()
+                .join("events.jsonl");
+            let mut log = File::options().append(true).open(path).unwrap();
+            writeln!(log, r#"{{"event":"ready"}}"#).unwrap();
+            // Whoever has the file also keeps the next record out.
+            let (_, held) = s.unasked().await.unwrap();
+            assert!(log.try_lock().is_err());
+            drop(held);
+
+            log.lock().unwrap();
+            let mut waiting = std::pin::pin!(s.unasked());
+            // Other work on this thread goes on, and the old state is no answer.
+            let pause = Duration::from_millis(100);
+            assert!(tokio::time::timeout(pause, &mut waiting).await.is_err());
+            writeln!(log, r#"{{"event":"permission","data":1}}"#).unwrap();
+            log.unlock().unwrap();
+            let refused = waiting.await.unwrap_err();
+            assert_eq!((refused.code, &*refused.message), (Code::Denied, WAITS));
+
+            // After the answer nothing stands in the way.
+            writeln!(log, r#"{{"event":"resolved","data":1}}"#).unwrap();
+            assert!(s.unasked().await.is_ok());
+            // A log that stays busy says nothing about the agent.
+            log.lock().unwrap();
+            let refused = s.unasked().await.unwrap_err();
+            assert!(refused.message.contains("busy"), "{}", refused.message);
             s.close();
         };
         let limit = Duration::from_secs(20);

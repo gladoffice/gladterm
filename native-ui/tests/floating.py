@@ -7,6 +7,7 @@ from pathlib import Path
 
 import classic
 from daily import title
+from editor import clipboard, set_clipboard
 from flow import (
     Desktop,
     click,
@@ -168,10 +169,12 @@ class FloatingPanels(Desktop):
             self.assertEqual(settings_window(parent, "GladTerm · Hosts"), child)
             self.assertCountEqual(visible_windows(parent), [parent, child])
             x("key", "ctrl+4", "ctrl+a", "ctrl+c")
-            from editor import clipboard
-
             wait("preserved ACP draft", lambda: clipboard() == "draft-acp")
-            x("key", "ctrl+1", "ctrl+s")
+            # Save would close the window without the draft, so it refuses.
+            set_clipboard("unchanged")
+            x("key", "ctrl+1", "ctrl+s", "ctrl+4", "ctrl+a", "ctrl+c")
+            wait("draft kept", lambda: clipboard() == "draft-acp")
+            x("key", "BackSpace", "ctrl+1", "ctrl+s")
             return_to_main(parent)
             wait(
                 "light palette was saved",

@@ -523,6 +523,11 @@ impl Tabs {
     }
 
     fn show_file_in(&mut self, files: Item, path: PathBuf, w: &mut Window, cx: &mut Context<Self>) {
+        // A link can take a moment. The user can type elsewhere by then.
+        let pane = self.docks.panes.get(&files);
+        if pane.is_some_and(|pane| pane.view.read(cx).check_writing(w, cx).is_err()) {
+            return;
+        }
         self.files_at_path(files, w, cx)
             .update(cx, |v, cx| v.show_file(path, cx));
     }

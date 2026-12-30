@@ -11,6 +11,7 @@ from time import monotonic, sleep
 
 import classic
 from automation import APP, BASH
+from builtin_views import text_at
 from chat_recovery import ordinary_service
 from cli import DENIED
 from crash import window
@@ -375,6 +376,8 @@ def exercise(api):
         json.dumps({"type": "user", "message": {"content": "Ask me"}}) + "\n"
     )
     plan = claude / "plans/calm-lake-of-f00.md"
+    harbor = work / "harbor"
+    harbor.mkdir()
     plan.write_text("# Paint the boat\n\n1. Sand it\n2. Paint it\n")
     events = work / "events"
 
@@ -825,6 +828,21 @@ def exercise(api):
         wait(
             "source of the plan", lambda: clipboard().startswith("```markdown\n# Sand")
         )
+        close()
+
+        # A link in the plan shows its folder in Files and answers nothing.
+        plan.write_text("[harbor](../../forms/harbor)\n\n1. Sand it\n")
+        ask("plan", "permission prompt")
+        wait("link in the plan", lambda: text_at((60, 355, 116, 375)))
+        click(88, 365)
+
+        def folders():
+            reply = sp.check_output([APP, "file", "views", "--json"], timeout=30)
+            return [view["folder"] for view in json.loads(reply)["views"]]
+
+        wait("folder of the plan", lambda: folders() == [str(harbor.resolve())])
+        assert notes("done") == answers
+        sp.run([APP, "dock", "hide", "left"], check=True, timeout=30)
         close()
 
         # Without its file a plan stays in the original prompt.

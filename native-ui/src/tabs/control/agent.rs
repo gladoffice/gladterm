@@ -475,7 +475,7 @@ impl Tabs {
         Answer::background(
             async move {
                 let overview = wire::overview(&socket, &instance).await?;
-                let mut service = wire::Agents::open(&socket).await?;
+                let mut service = wire::Agents::open(&socket, &instance).await?;
                 let mut found = Vec::new();
                 for session in overview.sessions {
                     if session.agent.is_none() || session.state == State::Exited {
@@ -589,9 +589,12 @@ impl Tabs {
 
     fn read_agent(&self, id: u64, choice: Choice, cx: &mut Context<Self>) -> Result<Answer> {
         let page = self.session_page(id, cx);
-        let (socket, _) = self.service()?;
+        let (socket, instance) = self.service()?;
         let work = cx.spawn(async move |_, cx| {
-            let agent = wire::Agents::open(&socket).await?.get(id).await?;
+            let agent = wire::Agents::open(&socket, &instance)
+                .await?
+                .get(id)
+                .await?;
             let Some(name) = agent.agent.clone() else {
                 return Err(Failure::missing(format!(
                     "No agent runs in session {id}. Use terminal read for other programs."

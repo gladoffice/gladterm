@@ -173,6 +173,10 @@ fn rows(rows: &[Row]) -> ViewPage {
     }
 }
 
+fn stopped(error: &str) -> anyhow::Error {
+    anyhow!("The view stopped. Use plugin reload. {error}")
+}
+
 /// The rows once Lua has finished, or its error.
 fn settled(view: &Entity<PluginView>, cx: &mut Context<Tabs>) -> Task<Result<ViewPage>> {
     let (tx, changes) = async_channel::bounded(1);
@@ -191,7 +195,7 @@ fn settled(view: &Entity<PluginView>, cx: &mut Context<Tabs>) -> Task<Result<Vie
                 })
                 .map_err(|_| closed())?;
             if let Some(page) = page {
-                return page.map_err(|e| anyhow!(e));
+                return page.map_err(|e| stopped(&e));
             }
             changes.recv().await.map_err(|_| closed())?;
         }
@@ -226,7 +230,7 @@ impl Tabs {
                     let page = view
                         .page()
                         .ok_or_else(|| anyhow!("The view is still working. Try again."))?
-                        .map_err(|e| anyhow!("The view stopped. Use plugin reload. {e}"))?;
+                        .map_err(stopped)?;
                     let known = page
                         .iter()
                         .any(|row| matches!(row, Row::Button { id, .. } if *id == button));

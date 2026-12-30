@@ -38,8 +38,11 @@ fn main() -> ExitCode {
     match launch() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
+            let path = PathBuf::from(env::args().nth(2).unwrap_or_default());
+            let name = path.file_name().unwrap_or_default().display();
             eprintln!(
-                "GladTerm: {e}\r\nCheck the adapter's launch function or use gladterm open -- PROGRAM."
+                "GladTerm: {name}: {}\r\nCheck the adapter's launch function or use gladterm open -- PROGRAM.",
+                script::diagnostic(e)
             );
             ExitCode::FAILURE
         }

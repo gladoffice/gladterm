@@ -169,7 +169,8 @@
 4 native-ui/tests/run.sh native-ui/tests/window_actions.py
 2 native-ui/tests/run.sh native-ui/tests/window_title.py
 13 native-ui/tests/run.sh native-ui/tests/host_storm.py
-14 native-ui/tests/run.sh native-ui/tests/plugin_stress.py
+2 python3 native-ui/tests/plugin_offline.py
+30 native-ui/tests/run.sh native-ui/tests/plugin_stress.py
 40 native-ui/tests/run.sh native-ui/tests/long_life.py
 12 native-ui/tests/run.sh native-ui/tests/full_disk.py
 8 native-ui/tests/run.sh native-ui/tests/hosts.py

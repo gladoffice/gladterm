@@ -75,6 +75,16 @@ The first call to `view(event)` receives `kind = "open"`. Clicking a regular but
 
 After building, run `native-ui/tests/run.sh native-ui/tests/dock_plugin.py` to test installation, switching command lists, copying, timeouts, reloading after a fix, and closing the view under Xvfb with an isolated HOME.
 
+## Recover from a script failure
+
+A dock view, a Chat mapper and its hooks keep their loaded code when you replace or remove a file. **Reload** in a dock or **F5** in Chat starts a fresh worker with the files now on disk. A removed hook drops out of the chain. For a missing view or adapter, restore the file before reloading or close the view. If a prompt hook fails, review the draft before sending it again. A block reason tells you what to change in the draft.
+
+A [Rust event producer](chat-adapters.md#events) runs as the original program in its PTY. The desktop reads its events on a Chat worker thread. Closing Chat stops that worker and leaves the program running. Start a new session to use a changed launch function. If the event file exceeds 1 MiB, continue in Terminal and shorten the log at the source.
+
+GladTerm shows up to 512 characters of a script error or block reason on one line.
+
+After building, run `python3 native-ui/tests/plugin_offline.py` for launcher and replay failures without a display or daemon. Run `native-ui/tests/run.sh native-ui/tests/plugin_stress.py` for ten open views, updates, removal, keyboard input and worker cleanup.
+
 ## Plugins in folders (experimental)
 
 A plugin in a folder has its own images and can draw in several places. This interface is an experiment. It has the version `api = 0` and can change in any release without a transition.

@@ -106,8 +106,9 @@ impl ChatAdapter {
                     self.line
                 ));
             }
-            Self::map(script, &record, reader)
-                .map_err(|e| format!("Check Chat record {}: {e}", self.line))?;
+            Self::map(script, &record, reader).map_err(|e| {
+                format!("Check Chat record {}: {}", self.line, script::diagnostic(e))
+            })?;
         }
         reader.render()
     }

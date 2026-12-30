@@ -702,8 +702,11 @@ impl Recipient {
                 };
                 let shown = cx
                     .background_spawn(async move { Session::locate(harness, group, phase) })
-                    .await
-                    .unwrap_or_default();
+                    .await;
+                // Without a file about this Claude its screen has to do, as in Chat.
+                // An error means that it writes the file right now.
+                let nameless = harness == Harness::Claude && matches!(shown, Ok(None));
+                let shown = shown.unwrap_or_default();
                 if let Some(shown) = &shown {
                     goal.stays_in(&shows(match shown {
                         Session::Claude(claude) => SessionKey::new(claude.id()),
@@ -714,7 +717,9 @@ impl Recipient {
                 if shown.as_ref().is_some_and(|s| s.dialog().is_some()) {
                     return later(APPROVAL);
                 }
-                shown.map(|session| Review::Transcript(session.into()))
+                shown
+                    .map(|session| Review::Transcript(session.into()))
+                    .or(nameless.then_some(Review::Viewport(frame.seq)))
             }
             (None, Some(Harness::Codex)) => {
                 let group = target.group;
@@ -754,13 +759,13 @@ impl Recipient {
                 return later(CONVERSATION_CHANGED);
             }
         }
-        let Some(review) = review else {
-            return later("The agent is not ready for a message yet.");
-        };
         // The hooks can take longer than the prompt stays empty.
         if self.check_hooks(&profile, &text, checked, cx).await? {
             return Ok(Attempt::Checked);
         }
+        let Some(review) = review else {
+            return later("The agent is not ready for a message yet.");
+        };
         // The service compares the log only for the native programs.
         if let (None, Review::Log(revision), Some((path, _))) = (native, &review, &self.events) {
             let (revision, path) = (*revision, path.clone());

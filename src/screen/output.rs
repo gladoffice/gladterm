@@ -365,6 +365,20 @@ impl View<'_> {
     /// The row after which text is new for somebody who knows everything up to
     /// `position`, and whether some of it is lost.
     pub fn after(&self, position: u64) -> (u64, bool) {
+        self.after_above(position, self.line_start(self.cursor().0))
+    }
+
+    /// The first row that is new for somebody who reads row by row, and whether
+    /// some are lost. An answer can end inside a line, also in the last one.
+    pub fn next_row(&self, position: u64) -> (u64, bool) {
+        let (row, lost) = self.after_above(position, self.cursor().0);
+        // A new width keeps only the line of a position, so that line comes again.
+        let moved = position != 0 && position + 1 < self.facts.marks.epoch;
+        (row + u64::from(!moved || lost), lost)
+    }
+
+    /// A position below `last` is from before the program drew the screen again.
+    fn after_above(&self, position: u64, last: u64) -> (u64, bool) {
         let mut row = position;
         let mut lost = false;
         if row != 0 && row + 1 < self.facts.marks.epoch {
@@ -375,9 +389,7 @@ impl View<'_> {
                 .map_or(0, |(_, now)| *now);
             lost = row == 0;
         }
-        let place = self.cursor().0;
-        // The program drew the screen again, so its rows are not the old ones.
-        if self.grid.alternate() || self.line_start(place) < row {
+        if self.grid.alternate() || last < row {
             return (row.min(self.top() - 1), lost);
         }
         let first = self.first();
@@ -820,6 +832,21 @@ mod tests {
             }
             // Nobody got this number, so everything counts as new.
             assert_eq!(vt.after(1), (vt.place().first - 1, true));
+        }
+    }
+
+    #[test]
+    fn a_new_width_repeats_the_line_that_was_read_in_part() {
+        for &engine in ENGINES {
+            let vt = Shell::open(engine, 10, 4);
+            vt.advance(b"0123456789abcdefghij");
+            let next = |position| vt.read(|vt| vt.next_row(position));
+            assert_eq!((next(0), next(1)), ((1, false), (2, false)));
+            vt.read(|vt| vt.give(1));
+            for cols in [20, 5] {
+                vt.resize(Size(cols, 4));
+                assert_eq!(next(1), (vt.place().line, false), "{cols}");
+            }
         }
     }
 

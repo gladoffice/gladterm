@@ -1173,6 +1173,20 @@ os.read(0, 1)
         self.assertEqual(rows, ["a" * 80, "b" * 80, "c" * 9, "end"])
         self.assertFalse(page["more"])
 
+    def test_pages_reach_the_end_of_a_wrapped_line_with_the_cursor(self):
+        self.spawn("input('a' * 80 + 'b' * 80 + 'end')")
+        self.wait_for("end")
+        read = ("terminal", "read", "--wrapped", "--limit", "1", "--json")
+        rows, start = [], ["--history"]
+        for _ in range(4):
+            output, _ = self.cli(*read, *start).communicate(timeout=30)
+            page = json.loads(output)
+            rows.append(page["text"])
+            start = ["--after", str(page["position"])]
+        # The last row can grow, so it comes again.
+        self.assertEqual(rows, ["a" * 80, "b" * 80, "end", "end"])
+        self.assertFalse(page["more"])
+
     def test_program_can_end_while_its_output_waits(self):
         self.spawn(
             r"""

@@ -945,11 +945,14 @@ impl Server {
                         gap = command.start.0 < place.first;
                         (range.from, range.to) = (command.start, end);
                     } else if let Some(position) = after {
-                        let (row, lost) = vt.after(position);
+                        let (row, lost) = if wrapped {
+                            vt.next_row(position)
+                        } else {
+                            let (row, lost) = vt.after(position);
+                            (vt.next_line(row), lost)
+                        };
                         gap = lost;
-                        // One answer can end inside a wrapped line.
-                        let next = if wrapped { row + 1 } else { vt.next_line(row) };
-                        range.from = (next, 0);
+                        range.from = (row, 0);
                     } else if let Some(row) = from {
                         gap = row < place.first;
                         range.from = (row, 0);

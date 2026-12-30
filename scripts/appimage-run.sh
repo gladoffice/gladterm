@@ -15,5 +15,7 @@ if [[ ! -d $dir ]]; then
         mv -nT -- "$stage" "$dir" || [[ -d $dir ]]
     )
 fi
+# The update notice asks whether Homebrew owns this image.
+export GLADTERM_APPIMAGE=${APPIMAGE:-}
 unset APPIMAGE APPDIR ARGV0 OWD APPIMAGE_EXTRACT_AND_RUN
 exec "$dir/gladterm" "$@"

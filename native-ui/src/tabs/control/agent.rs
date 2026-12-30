@@ -10,12 +10,13 @@ use crate::{
     agents::Kind,
     chat::{
         Harness,
-        deliver::{MESSAGE_SENT, Recipient},
+        deliver::{LEFT, MESSAGE_SENT, Recipient, saved_reply, unknown},
     },
     feed::Log,
     grid,
     history::{self, Entry, Reader, Role, Transcript, saved},
     overview::State,
+    platform::transcript::{Agy, Phase},
     tabs::{
         Quiet, Tabs,
         launcher::{
@@ -31,7 +32,7 @@ use anyhow::Result;
 use gladterm_control::{
     Direction,
     commands::{
-        Failure,
+        Code, Failure,
         agent::{
             AgentInfo, AgentList, AgentState, ChatMessage, ChatText, InWindow, InstalledAgent,
             InstalledList, Program, SavedConversation, SavedList, Sent, Started, certain,
@@ -52,6 +53,8 @@ const TEXT: usize = 512 * 1024;
 /// A burst of repaints of the agent delays a message by no more than this.
 const PATIENCE: f64 = 3.;
 const START: f64 = 30.;
+/// A program can save a reply a moment after its turn ended.
+const SAVING: Duration = Duration::from_secs(2);
 
 /// Never canceled: the end of the caller drops the task between two files.
 static RUNNING: AtomicBool = AtomicBool::new(false);
@@ -89,11 +92,53 @@ fn conversation(agent: &wire::Agent, socket: &str) -> Option<gladterm_control::C
         Some((log, reader)) => Check::Note(log.parent()?.to_owned(), reader),
         None => {
             let name = agent.agent.clone()?;
-            Harness::followed(&name)?;
-            Check::Process(agent.target()?.group, name)
+            let group = agent.target()?.group;
+            if Harness::in_terminal(&name)? == Harness::Agy {
+                let agy = Agy::locate(group, Phase::Unknown)?;
+                return Some(gladterm_control::Conversation {
+                    agent: name,
+                    entry: String::new(),
+                    unasked: false,
+                    id: agy.id()?.into(),
+                    argv: vec![],
+                    directory: agy.folder().into(),
+                    launcher: false,
+                });
+            }
+            Check::Process(group, name)
         }
     };
     check.read().flatten()
+}
+
+/// The messages of a conversation in the files of its program. Chat over ACP
+/// has the newest ones itself.
+fn transcript(
+    agent: &wire::Agent,
+    conversation: &gladterm_control::Conversation,
+) -> Option<Transcript> {
+    if conversation.agent == Harness::Agy.program() {
+        // The process names its file, wherever the user keeps it.
+        let agy = Agy::locate(agent.target()?.group, Phase::Unknown)?;
+        return (agy.id()? == conversation.id)
+            .then(|| saved::antigravity(agy.log()))
+            .flatten();
+    }
+    conversation.acp().is_none().then_some(())?;
+    Some(saved::find(&[&conversation.id], &RUNNING).pop()?.transcript)
+}
+
+/// The title in the history of the same agent. Another one can use the same ID.
+fn title_of(
+    titles: &[(gladterm_control::Conversation, Option<String>)],
+    shown: &gladterm_control::Conversation,
+) -> Option<String> {
+    // The history of OpenCode has the sessions of its terminal and of ACP.
+    let program = |c: &gladterm_control::Conversation| c.acp().unwrap_or(&c.agent).to_owned();
+    let (_, title) = titles.iter().find(|(saved, _)| {
+        saved.id == shown.id && (saved.unique() || program(saved) == program(shown))
+    })?;
+    title.clone()
 }
 
 /// Which messages of a conversation to print.
@@ -260,7 +305,11 @@ impl Tabs {
                     && page.view.instance == instance
             })
             .collect();
-        found.sort_by_key(|page| page.read(cx).view.watching());
+        found.sort_by_key(|page| {
+            let page = page.read(cx);
+            // A lost connection controls nothing any more.
+            page.view.watching() || page.view.closed()
+        });
         found.first().map(|page| (*page).clone())
     }
 
@@ -475,7 +524,7 @@ impl Tabs {
         Answer::background(
             async move {
                 let overview = wire::overview(&socket, &instance).await?;
-                let mut service = wire::Agents::open(&socket).await?;
+                let mut service = wire::Agents::open(&socket, &instance).await?;
                 let mut found = Vec::new();
                 for session in overview.sessions {
                     if session.agent.is_none() || session.state == State::Exited {
@@ -494,11 +543,11 @@ impl Tabs {
                     .filter_map(|(.., conversation)| Some(conversation.as_ref()?.id.as_str()))
                     .filter(|id| !id.is_empty())
                     .collect();
-                let mut titles: HashMap<_, _> = saved::find(&ids, &RUNNING)
+                let titles: Vec<_> = saved::find(&ids, &RUNNING)
                     .into_iter()
                     .map(|saved| {
                         let title = saved.info(&RUNNING).title;
-                        (saved.conversation.id, title)
+                        (saved.conversation, title)
                     })
                     .collect();
                 let agents = found
@@ -514,6 +563,7 @@ impl Tabs {
                             .as_ref()
                             .map(|c| c.directory.display().to_string())
                             .or(agent.directory);
+                        let title = conversation.as_ref().and_then(|c| title_of(&titles, c));
                         let id = conversation.map(|c| c.id).filter(|id| !id.is_empty());
                         AgentInfo {
                             session,
@@ -523,7 +573,7 @@ impl Tabs {
                             source,
                             certain,
                             directory,
-                            title: id.as_ref().and_then(|id| titles.remove(id)).flatten(),
+                            title,
                             conversation: id,
                         }
                     })
@@ -554,20 +604,27 @@ impl Tabs {
                 )
                 .into());
             }
+            let mark = if wait {
+                let (before, socket) = (before.clone(), socket.clone());
+                cx.background_spawn(async move { Mark::set(&before, &socket) })
+                    .await
+            } else {
+                None
+            };
             let sent = agent
                 .send(&text, Duration::from_secs_f64(PATIENCE), cx)
                 .await?;
             let mut reply = None;
             if wait {
                 let until = limit.map(|limit| Instant::now() + limit);
-                reply = agent.finish(&sent, until).await?;
+                reply = agent.finish(&sent, until, cx).await?;
             }
             let now = agent.look_after(MESSAGE_SENT).await?;
             if wait && reply.is_none() && !sent.confirmed {
                 let now = now.clone();
                 reply = cx
-                    .background_spawn(async move { last_reply(&now, &socket) })
-                    .await;
+                    .background_spawn(async move { late_reply(&now, &socket, mark, &text) })
+                    .await?;
             }
             let AgentState {
                 state,
@@ -589,30 +646,29 @@ impl Tabs {
 
     fn read_agent(&self, id: u64, choice: Choice, cx: &mut Context<Self>) -> Result<Answer> {
         let page = self.session_page(id, cx);
-        let (socket, _) = self.service()?;
+        let (socket, instance) = self.service()?;
         let work = cx.spawn(async move |_, cx| {
-            let agent = wire::Agents::open(&socket).await?.get(id).await?;
+            let agent = wire::Agents::open(&socket, &instance)
+                .await?
+                .get(id)
+                .await?;
             let Some(name) = agent.agent.clone() else {
                 return Err(Failure::missing(format!(
                     "No agent runs in session {id}. Use terminal read for other programs."
                 ))
                 .into());
             };
-            let log = agent.log(&socket);
-            let known = {
-                let agent = agent.clone();
-                let find = async move {
-                    let conversation = conversation(&agent, &socket)?;
-                    // Chat over ACP has the newest messages itself.
-                    let native = conversation.acp().is_none();
-                    let saved = native.then(|| saved::find(&[&conversation.id], &RUNNING).pop());
-                    Some((conversation.id, saved.flatten()))
-                };
-                cx.background_spawn(find).await
+            let find = async move {
+                let known = conversation(&agent, &socket).map(|conversation| {
+                    let saved = transcript(&agent, &conversation);
+                    (conversation.id, saved)
+                });
+                (agent.log(&socket), known)
             };
+            let (log, known) = cx.background_spawn(find).await;
             let (conversation, saved) = known.unzip();
             let transcript = if let Some(saved) = saved.flatten() {
-                saved.transcript
+                saved
             } else if let Some((path, reader)) = log {
                 let log = Log::open(path, reader, cx.background_executor()).await?;
                 let mut held = log.held().await?;
@@ -649,6 +705,12 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
         let (socket, instance) = self.service()?;
+        // The message is for the program that this name stands for now.
+        let name = quiet.agent.clone().unwrap_or_default();
+        let program = move || {
+            Kind::ALL.map(|kind| kind.resolve(&name).map(|agent| (agent.program, agent.args)))
+        };
+        let meant = program();
         let show = cx.spawn_in(w, async move |tabs, cx| {
             if let Some(dir) = quiet.cwd.clone() {
                 // A network folder can take long to answer.
@@ -663,12 +725,12 @@ impl Tabs {
             tabs.update_in(cx, |tabs, w, cx| {
                 let pane = tabs.show_agent(spot, focus, session, w, cx)?;
                 let page = pane.and_then(|pane| Some(tabs.terminal_in(pane)?.downgrade()));
-                anyhow::Ok((id, pane, page))
+                anyhow::Ok((id, pane, page, program() == meant))
             })?
         });
         let show = Self::settle(show, cx);
         let work = cx.spawn(async move |_, cx| {
-            let (id, pane, page) = show.await?;
+            let (id, pane, page, same) = show.await?;
             let mut started = Started {
                 session: id,
                 pane,
@@ -676,16 +738,15 @@ impl Tabs {
             };
             if let Some(text) = message {
                 let deliver = async {
+                    if !same {
+                        return Err(Failure::denied(
+                            "The entry of this agent in Settings changed meanwhile.",
+                        ));
+                    }
                     let mut agent = Recipient::open(page, socket, instance, id, cx).await?;
                     agent.send(&text, patience, cx).await
                 };
-                let sent = deliver.await.map_err(|e| {
-                    let reason = e.message;
-                    Failure::new(
-                        e.code,
-                        format!("The agent runs in session {id}, but its first message did not arrive. {reason}"),
-                    )
-                })?;
+                let sent = deliver.await.map_err(|e| unsent(id, e))?;
                 started.delivery = Some(delivery(sent.confirmed).into());
             }
             Ok(started)
@@ -773,6 +834,19 @@ impl Tabs {
     }
 }
 
+/// The agent runs even if its first message did not arrive for certain.
+fn unsent(session: u64, e: Failure) -> Failure {
+    let what = match e.code {
+        Code::Unknown => "it is unknown whether its first message arrived",
+        _ => "its first message did not arrive",
+    };
+    let text = format!(
+        "The agent runs in session {session}, but {what}. {}",
+        e.message
+    );
+    Failure::new(e.code, text)
+}
+
 fn delivery(confirmed: bool) -> &'static str {
     if confirmed { "confirmed" } else { "written" }
 }
@@ -800,18 +874,60 @@ fn find_saved(id: &str) -> Result<saved::Saved, Failure> {
     })
 }
 
-/// The answer to the last prompt in the file of the conversation.
-fn last_reply(agent: &wire::Agent, socket: &str) -> Option<String> {
+/// The end of the saved conversation before a message was sent.
+struct Mark {
+    conversation: String,
+    end: u64,
+}
+
+fn saved_messages(agent: &wire::Agent, socket: &str) -> Option<(String, Option<Reader>)> {
     let conversation = conversation(agent, socket)?;
-    let id = Some(conversation).filter(|saved| saved.acp().is_none())?.id;
-    let saved = saved::find(&[&id], &RUNNING).pop()?;
-    let page = Reader::whole(saved.transcript).older(None, &RUNNING).ok()?;
-    page.entries
-        .iter()
-        .rev()
-        .take_while(|entry| entry.role == Role::Assistant)
-        .next()
-        .map(|entry| entry.text.to_string())
+    let saved = transcript(agent, &conversation);
+    Some((conversation.id, saved.map(Reader::whole)))
+}
+
+impl Mark {
+    fn set(agent: &wire::Agent, socket: &str) -> Option<Self> {
+        let (conversation, reader) = saved_messages(agent, socket)?;
+        let end = reader.map_or(Some(0), |reader| reader.end().ok())?;
+        Some(Self { conversation, end })
+    }
+}
+
+/// The reply in the file of the conversation, if no event log has it. Without a
+/// mark the message started the conversation.
+fn late_reply(
+    agent: &wire::Agent,
+    socket: &str,
+    mark: Option<Mark>,
+    text: &str,
+) -> Result<Option<String>, Failure> {
+    let Some((conversation, Some(reader))) = saved_messages(agent, socket) else {
+        return Ok(None);
+    };
+    if mark
+        .as_ref()
+        .is_some_and(|m| m.conversation != conversation)
+    {
+        return Err(unknown(LEFT));
+    }
+    let start = mark.map_or(0, |mark| mark.end);
+    let until = Instant::now() + SAVING;
+    loop {
+        let mut entries = Vec::new();
+        let mut next = Some(start);
+        while let Some(at) = next {
+            let page = reader.newer(at, &RUNNING);
+            let page = page.map_err(|e| unknown(&e.to_string()))?;
+            entries.extend(page.entries);
+            next = page.next;
+        }
+        let reply = saved_reply(text, &entries);
+        if matches!(reply, Ok(Some(_))) || Instant::now() >= until {
+            return reply;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
 }
 
 #[cfg(test)]
@@ -838,6 +954,14 @@ mod tests {
 
     fn numbers(kept: &Kept) -> Vec<usize> {
         kept.messages.iter().map(|m| m.number).collect()
+    }
+
+    #[test]
+    fn an_unknown_first_message_is_not_reported_as_lost() {
+        let text = |code| unsent(3, Failure::new(code, "Why.")).message;
+        let (unknown, denied) = (text(Code::Unknown), text(Code::Denied));
+        assert!(unknown.contains("unknown whether") && !unknown.contains("did not arrive"));
+        assert!(denied.contains("did not arrive") && denied.contains("session 3"));
     }
 
     #[test]
@@ -876,5 +1000,28 @@ mod tests {
         let huge = "x".repeat(TEXT * 2);
         let kept = read(Choice::new(None, None, None, None, None).unwrap(), &[&huge]);
         assert_eq!((numbers(&kept), kept.next), (vec![1], None));
+    }
+    #[test]
+    fn a_title_belongs_to_the_agent_that_saved_it() {
+        let shown = |agent: &str, id: &str| -> gladterm_control::Conversation {
+            let value = serde_json::json!({
+                "agent": agent, "id": id, "directory": "/work", "launcher": true,
+            });
+            serde_json::from_value(value).unwrap()
+        };
+        let uuid = "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01";
+        let titles = [
+            (shown("acp:opencode", "ses_1"), Some("One".to_owned())),
+            (shown("claude", uuid), Some("Two".to_owned())),
+        ];
+        let title = |agent, id| title_of(&titles, &shown(agent, id));
+        assert_eq!(title("acp:goose", "ses_1"), None);
+        // Several sessions can show it.
+        for agent in ["opencode", "acp:opencode", "opencode"] {
+            assert_eq!(title(agent, "ses_1").as_deref(), Some("One"));
+        }
+        for agent in ["claude", "acp:claude"] {
+            assert_eq!(title(agent, uuid).as_deref(), Some("Two"));
+        }
     }
 }

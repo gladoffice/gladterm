@@ -191,8 +191,12 @@ impl Inspect for File {
         system(unsafe { GetFileInformationByHandle(handle(self), &mut id) })?;
         let basic: FILE_BASIC_INFO = ask(self, FileBasicInfo)?;
         let size: FILE_STANDARD_INFO = ask(self, FileStandardInfo)?;
-        // FAT has no time of the last change.
-        let changed = basic.ChangeTime.max(basic.LastWriteTime);
+        // FAT has no time of the last change. A program can set the time of the
+        // last write to any other one.
+        let changed = match basic.ChangeTime {
+            0 => basic.LastWriteTime,
+            time => time,
+        };
         Ok(Metadata {
             plain,
             volume: id.dwVolumeSerialNumber.into(),
@@ -1208,6 +1212,23 @@ mod tests {
             .output()
             .unwrap();
         assert!(done.status.success(), "{done:?}");
+    }
+
+    #[test]
+    fn a_write_changes_a_file_whose_time_is_set_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a");
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+        let look = |text| {
+            fs::write(&path, text).unwrap();
+            let file = File::options().write(true).open(&path).unwrap();
+            file.set_modified(later).unwrap();
+            let info = file.info().unwrap();
+            (info.ctime(), info.ctime_nsec())
+        };
+        let first = look("one");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        assert_ne!(first, look("two"));
     }
 
     #[test]

@@ -952,7 +952,9 @@ impl Server {
                     } else if let Some(position) = after {
                         let (row, lost) = vt.after(position);
                         gap = lost;
-                        range.from = (vt.next_line(row), 0);
+                        // One answer can end inside a wrapped line.
+                        let next = if wrapped { row + 1 } else { vt.next_line(row) };
+                        range.from = (next, 0);
                     } else if let Some(row) = from {
                         gap = row < place.first;
                         range.from = (row, 0);

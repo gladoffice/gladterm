@@ -78,6 +78,8 @@ pub(crate) struct Preview {
     copied: Option<u64>,
     /// Whether a click on a task changes the source.
     editable: bool,
+    /// The document is only the source as code.
+    literal: bool,
 }
 
 struct Press {
@@ -147,6 +149,7 @@ impl Preview {
             sideways: HashMap::new(),
             copied: None,
             editable: true,
+            literal: false,
         };
         preview.parse(Duration::ZERO, cx);
         preview
@@ -155,17 +158,15 @@ impl Preview {
     /// Show text that nobody edits here, such as the plan of an agent. The
     /// source itself appears if the preview would leave out a part of it.
     pub(crate) fn document(path: &Path, text: &str, cx: &mut Context<Self>) -> Self {
-        let source = parse::conceals(text).then(|| {
-            let runs = text.split(|c| c != '`').map(str::len);
-            let fence = "`".repeat(runs.max().unwrap_or(0).max(2) + 1);
-            format!("{fence}markdown\n{text}\n{fence}\n")
-        });
+        let source = parse::conceals(text).then(|| parse::literal(text));
+        let literal = source.is_some();
         let text = source.as_deref().unwrap_or(text);
         let root = path.parent().unwrap_or(path).to_owned();
         let source = Arc::new(Source::blank());
         let text = (crop::Rope::from(text), 0);
         let mut preview = Self::new(cx.focus_handle(), path, root, text, source, 0, cx);
         preview.editable = false;
+        preview.literal = literal;
         preview
     }
 
@@ -221,7 +222,14 @@ impl Preview {
             let _ = this.update(cx, |this, cx| {
                 this.parsing = None;
                 this.failed = document.is_err();
-                this.show(document.ok().flatten().unwrap_or_default(), cx);
+                let document = document.ok().flatten();
+                // Nobody may approve a plan by a part of it.
+                if !this.editable && !this.literal && document.as_ref().is_none_or(|d| d.cut) {
+                    this.literal = true;
+                    this.text = parse::literal(&this.text.to_string()).into();
+                    return this.parse(Duration::ZERO, cx);
+                }
+                this.show(document.unwrap_or_default(), cx);
             });
         }));
     }

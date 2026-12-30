@@ -1,5 +1,6 @@
 """Refuse unintended material before a Linux archive is shared."""
 
+import os
 import shutil
 import subprocess
 import sys
@@ -9,42 +10,113 @@ import unittest
 from io import BytesIO
 from pathlib import Path
 
-from scripts.check_archive import ROOT, check
+sys.path.append(str(Path(__file__).resolve().parents[1] / "scripts"))
+
+from check_archive import ROOT, check
+from license_texts import SEPARATOR, standard_library
 
 
-class SourceInstall(unittest.TestCase):
+class Install(unittest.TestCase):
+    """Install small stand-ins for the programs into a temporary home."""
+
+    def setUp(self):
+        temp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.home = temp / "home"
+        self.home.mkdir()
+        self.installed = self.home / ".local/lib/gladterm"
+        self.checkout = self.sources(temp / "checkout")
+        (self.checkout / "Cargo.toml").touch()
+        self.archive = self.sources(temp / "archive")
+        (self.archive / "THIRD-PARTY-LICENSES.txt").touch()
+
+    def sources(self, root):
+        (root / "scripts").mkdir(parents=True)
+        script = shutil.copy(ROOT / "scripts/install.sh", root / "scripts")
+        for name in (
+            *("LICENSE", "NOTICE.md"),
+            *("assets", "licenses", "packaging", "shell", "ui", "vendor"),
+        ):
+            (root / name).symlink_to(ROOT / name)
+        payload = subprocess.check_output([script, "--payload"], text=True)
+        for name in payload.splitlines():
+            if "target/release/" in name:
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).touch()
+        ffmpeg = root / "native-ui/target/release/ffmpeg"
+        ffmpeg.write_text("--cc=target-cc --ar=target-ar")
+        return root
+
+    def run_script(self, root, *args):
+        return subprocess.run(
+            [root / "scripts/install.sh", *args],
+            env={"HOME": str(self.home), "PATH": "/usr/bin:/bin"},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def install(self, root, *args):
+        result = self.run_script(root, *args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_install_and_update_from_a_checkout(self):
         # Two notices with one name stop the installer or hide the license.
-        with tempfile.TemporaryDirectory() as temp:
-            root, home = Path(temp) / "source", Path(temp) / "home"
-            home.mkdir()
-            (root / "scripts").mkdir(parents=True)
-            script = shutil.copy(ROOT / "scripts/install.sh", root / "scripts")
-            files = ("LICENSE", "NOTICE.md", "Cargo.toml")
-            folders = ("assets", "licenses", "packaging", "shell", "ui", "vendor")
-            for name in (*files, *folders):
-                (root / name).symlink_to(ROOT / name)
-            payload = subprocess.check_output([script, "--payload"], text=True)
-            for name in payload.splitlines():
-                if "target/release/" in name:
-                    (root / name).parent.mkdir(parents=True, exist_ok=True)
-                    (root / name).touch()
-            env = {"HOME": str(home), "PATH": "/usr/bin:/bin"}
-            installed = home / ".local/lib/gladterm"
-            ffmpeg = root / "native-ui/target/release/ffmpeg"
-            # The last two installations are from a checkout without FFmpeg.
-            for bundled in (True, False, False):
-                if not bundled:
-                    ffmpeg.unlink(missing_ok=True)
-                subprocess.run([script], env=env, check=True, stdout=subprocess.DEVNULL)
-                self.assertEqual(
-                    (installed / "LICENSE").read_bytes(),
-                    (ROOT / "LICENSE").read_bytes(),
-                )
-            subprocess.run(
-                [script, "--uninstall"], env=env, check=True, stdout=subprocess.DEVNULL
+        ffmpeg = self.checkout / "native-ui/target/release/ffmpeg"
+        self.install(self.checkout)
+        self.assertTrue((self.installed / "ffmpeg").exists())
+        for folder in ("assets/harness", "assets/files"):
+            for notice in (ROOT / folder).glob("*-LICENSE"):
+                self.assertTrue((self.installed / notice.name).exists(), notice)
+        ffmpeg.unlink()
+        for _ in range(2):
+            self.install(self.checkout)
+            self.assertFalse((self.installed / "ffmpeg").exists())
+            self.assertEqual(
+                (self.installed / "LICENSE").read_bytes(),
+                (ROOT / "LICENSE").read_bytes(),
             )
-            self.assertFalse(installed.exists())
+        # NOTICE.md allows another build in its place.
+        (self.installed / "ffmpeg").write_text("mine")
+        self.install(self.checkout)
+        self.assertEqual((self.installed / "ffmpeg").read_text(), "mine")
+        self.install(self.checkout, "--uninstall")
+        self.assertFalse(self.installed.exists())
+
+    def test_a_notice_of_the_user_stays(self):
+        self.install(self.archive)
+        mine = self.installed / "LICENSE-APACHE"
+        mine.write_text("mine")
+        self.install(self.archive)
+        self.assertEqual(mine.read_text(), "mine")
+        self.assertNotEqual(self.run_script(self.archive, "--uninstall").returncode, 0)
+        self.assertEqual(list(self.installed.iterdir()), [mine])
+
+    def test_a_checkout_and_an_archive_replace_each_other(self):
+        def names(root):
+            self.install(root)
+            return sorted(p for p in self.installed.rglob("*") if p.is_file())
+
+        archive = names(self.archive)
+        self.install(self.archive, "--uninstall")
+        checkout = names(self.checkout)
+        self.assertNotEqual(archive, checkout)
+        self.assertEqual(names(self.archive), archive)
+        self.assertEqual(names(self.checkout), checkout)
+        self.install(self.archive, "--uninstall")
+        self.assertFalse(self.installed.exists())
+
+    @unittest.skipIf(os.geteuid() == 0, "root may write everywhere")
+    def test_a_failed_first_installation_can_run_again(self):
+        commands = self.home / ".local/bin"
+        commands.mkdir(parents=True)
+        commands.chmod(0o500)
+        self.addCleanup(commands.chmod, 0o700)
+        self.assertNotEqual(self.run_script(self.archive).returncode, 0)
+        self.assertFalse(self.installed.exists())
+        commands.chmod(0o700)
+        self.install(self.archive)
+        self.assertTrue((commands / "gladterm").exists())
+        self.assertEqual(list(self.installed.parent.iterdir()), [self.installed])
 
 
 class PreviewArchive(unittest.TestCase):
@@ -86,18 +158,25 @@ class PreviewArchive(unittest.TestCase):
 
     def test_license_texts_of_the_programs(self):
         source = b"\0/builder/.cargo/registry/src/index-1/some-crate-1.2.0/src/lib.rs"
-        library = b"\nRust standard library\n"
-        crate = b"\nhttps://crates.io/crates/some-crate/1.2.0  (MIT)  LICENSE\n"
+
+        def notice(source, body):
+            return f"{SEPARATOR}{source}\n\n{body}\n".encode()
+
+        texts = [notice(*text) for text in standard_library()]
+        library = b"".join(texts)
+        url = "https://crates.io/crates/some-crate/1.2.0  (MIT)  LICENSE"
+        crate = notice(url, "Copyright Somebody")
         self.complete(library + crate, source)
         with self.assertRaisesRegex(ValueError, "license texts of some-crate-1.2.0"):
+            self.complete(library + notice(url, ""), source)
+        with self.assertRaisesRegex(ValueError, "license texts of some-crate-1.2.0"):
             self.complete(library + crate.replace(b"1.2.0", b"1.1.0"), source)
-        with self.assertRaisesRegex(ValueError, "Rust standard library"):
-            self.complete(crate, source)
+        with self.assertRaisesRegex(ValueError, "text of Rust standard library"):
+            self.complete(b"".join(texts[1:]) + crate, source)
+        with self.assertRaisesRegex(ValueError, "text of Rust standard library"):
+            self.complete(notice("Rust standard library", "") + crate, source)
 
     def test_license_texts_of_the_standard_library(self):
-        sys.path.append(str(ROOT / "scripts"))
-        from license_texts import standard_library
-
         texts = dict(standard_library())
         self.assertIn("Unicode-3.0", texts["Rust standard library"])
         self.assertTrue(any(", gimli-" in title for title in texts))

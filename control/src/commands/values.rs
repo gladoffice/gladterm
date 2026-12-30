@@ -1,6 +1,7 @@
 //! Types of arguments and results.
 use crate::Direction;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use unicode_width::UnicodeWidthStr;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
@@ -137,17 +138,13 @@ pub fn table<const N: usize>(
             }
         })
     }));
-    let width: [usize; N] = std::array::from_fn(|i| {
-        lines
-            .iter()
-            .map(|row| row[i].chars().count())
-            .max()
-            .unwrap()
-    });
+    let width: [usize; N] =
+        std::array::from_fn(|i| lines.iter().map(|row| row[i].width()).max().unwrap());
     let rows = lines.iter().map(|row| {
         let mut line = String::new();
         for (cell, width) in row.iter().zip(width) {
-            line.push_str(&format!("{cell:<width$}  "));
+            line.push_str(cell);
+            line.extend(std::iter::repeat_n(' ', width + 2 - cell.width()));
         }
         line.truncate(line.trim_end().len());
         line

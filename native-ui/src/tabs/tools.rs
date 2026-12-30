@@ -263,7 +263,7 @@ impl Tabs {
 
     /// The view with the keyboard. The selected tab stands in for a terminal,
     /// menu or dialog that holds focus itself.
-    fn current_view(&self, w: &Window, cx: &App) -> Option<EntityId> {
+    pub(super) fn current_view(&self, w: &Window, cx: &App) -> Option<EntityId> {
         if let Some(view) = self.focused_views(w, cx) {
             return Some(view.entity_id());
         }
@@ -446,7 +446,7 @@ impl Tabs {
     }
 
     pub(super) fn tools_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
-        let shortcut = self.keys.lookup(&e.keystroke);
+        let shortcut = self.keys.pressed(e);
         if shortcut == Some(Cmd::Tools) && !e.is_held {
             return self.dismiss_menu(w, cx);
         }

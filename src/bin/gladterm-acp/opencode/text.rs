@@ -1,7 +1,7 @@
 //! Texts from the service in the form that Chat shows.
 use super::{
     acp::{Choice, Field, Review},
-    event::{Event, Tool},
+    event::{Event, MOST, Tool},
     journal::LINE as LINE_OF_LOG,
     permission,
 };
@@ -82,8 +82,8 @@ pub fn result(tool: &mut Tool, input: &Value, metadata: &Value) {
     for file in metadata["files"].as_array().into_iter().flatten() {
         let count = |key: &str| file[key].as_u64().and_then(|n| usize::try_from(n).ok());
         if let (Some(added), Some(removed)) = (count("additions"), count("deletions")) {
-            tool.added += added;
-            tool.removed += removed;
+            tool.added = tool.added.saturating_add(added).min(MOST);
+            tool.removed = tool.removed.saturating_add(removed).min(MOST);
         }
     }
     if tool.name == "write" && metadata["files"].is_null() {
@@ -284,6 +284,15 @@ pub fn overlap(held: &str, next: &str) -> usize {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn impossible_counts_of_files_have_a_sum() {
+        let file = |n: u64| json!({"additions": n, "deletions": n});
+        let mut tool = Tool::default();
+        let files = json!({"files": [file(u64::MAX), file(1)]});
+        result(&mut tool, &Value::Null, &files);
+        assert_eq!((tool.added, tool.removed), (MOST, MOST));
+    }
 
     #[test]
     fn a_review_shows_the_command_or_the_changes() {

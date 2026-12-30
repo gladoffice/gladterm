@@ -2,7 +2,7 @@ use super::{Buffer, Draft, Edit, Menu, Views, navigate::Mode};
 use crate::{
     chat_view::{Folding, TextEdit},
     context_menu::matches_shortcut,
-    i18n::{msg, shortcut, tr},
+    i18n::{shortcut, tr},
     tabs::Tabs,
     theme::Preferences,
     views::Related,
@@ -33,13 +33,7 @@ pub(super) enum Command {
 pub(super) fn set_wrap(wrap: bool, cx: &mut App) -> Result<(), String> {
     let mut prefs = cx.global::<Preferences>().clone();
     prefs.editor_wrap = wrap;
-    // Another window may have saved different settings since startup.
-    Preferences::load()
-        .and_then(|mut disk| {
-            disk.editor_wrap = wrap;
-            disk.save()
-        })
-        .map_err(|e| msg("Check write access to gladterm/settings.json. {}", &[&e]))?;
+    Preferences::save_change(cx, |disk| disk.editor_wrap = wrap)?;
     cx.set_global(prefs);
     Ok(())
 }

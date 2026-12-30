@@ -10,6 +10,7 @@ mod navigate;
 mod picture;
 mod segment;
 mod shared;
+pub(crate) use shared::Stamp;
 
 use super::{
     Kind, Load, Page, Views,
@@ -430,7 +431,7 @@ impl Views {
         Some(kind)
     }
 
-    pub(crate) fn current_saving(&self) -> bool {
+    pub(super) fn current_saving(&self) -> bool {
         matches!(self.page.as_ref(), Some(Load::Ready(Page::Editor(edit))) if edit.document.saving.get())
     }
 
@@ -510,9 +511,7 @@ impl Views {
             }
             Buffer::Hex(e) => {
                 let bytes = e.read(cx).bytes().to_vec();
-                cx.background_spawn(async move {
-                    data::save(&root, &path, &original, &bytes).map(saved)
-                })
+                cx.background_spawn(async move { data::save_hex(&root, &path, &original, &bytes) })
             }
             Buffer::Image(e) => {
                 let editor = e.read(cx);
@@ -692,6 +691,10 @@ impl Views {
             let warned = result.as_ref().is_err_and(|error| *error == warning);
             let _ = this.update(cx, |v, cx| {
                 let result = result.map(|(root, path, source, inspection)| {
+                    let (inode, details) = (source.inode(), source.details());
+                    let saved = path.clone();
+                    // Other views borrow this one while they refresh.
+                    cx.defer(move |cx| Self::update_saved_entry(&saved, inode, inode, details, cx));
                     let picture = v.edit_for_focus(&focus).filter(|edit| edit.is_picture());
                     if let Some(document) = picture.map(|edit| edit.document.clone()) {
                         // The copy has the edits now, so its original drops them.

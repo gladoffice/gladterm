@@ -229,13 +229,10 @@ pub fn terminal_key<'a>(key: &'a Keystroke, cx: &App) -> Cow<'a, Keystroke> {
     }
 }
 
-/// Whether AltGr types a character here, so that Ctrl+Alt is no shortcut.
-pub fn types_with_alt_gr(key: &Keystroke) -> bool {
-    cfg!(windows) && alt_gr_types(key, right_alt_down())
-}
-
-fn alt_gr_types(key: &Keystroke, right_alt: bool) -> bool {
-    matches!(alt_gr_key(key, right_alt), Cow::Owned(_))
+/// Whether AltGr types a character here, so that Ctrl+Alt is no shortcut. Only
+/// Windows prefers the character of a key.
+pub fn types_with_alt_gr(e: &KeyDownEvent) -> bool {
+    e.prefer_character_input && right_alt_down()
 }
 
 /// Windows reports AltGr as Ctrl and Alt. A program must get the character that
@@ -251,6 +248,7 @@ fn alt_gr_key(key: &Keystroke, right_alt: bool) -> Cow<'_, Keystroke> {
     let mut key = key.clone();
     key.modifiers.control = false;
     key.modifiers.alt = false;
+    name_after_text(&mut key);
     Cow::Owned(key)
 }
 
@@ -279,6 +277,18 @@ fn option_types(key: &Keystroke, layout: &str) -> bool {
         && !key.modifiers.platform
 }
 
+/// A program that asks for all keys gets the name of the key, so this must be the
+/// character that it types. On Linux it already is.
+fn name_after_text(key: &mut Keystroke) {
+    if let Some(text) = &key.key_char
+        && text.chars().count() == 1
+        && !text.contains(char::is_control)
+        && text != " "
+    {
+        key.key.clone_from(text);
+    }
+}
+
 fn option_key<'a>(key: &'a Keystroke, layout: &str) -> Cow<'a, Keystroke> {
     let Some(letter) = printed(key) else {
         return Cow::Borrowed(key);
@@ -286,6 +296,7 @@ fn option_key<'a>(key: &'a Keystroke, layout: &str) -> Cow<'a, Keystroke> {
     let mut key = key.clone();
     if option_types(&key, layout) {
         key.modifiers.alt = false;
+        name_after_text(&mut key);
     } else if !key.modifiers.control && !key.modifiers.platform {
         key.key_char = Some(if key.modifiers.shift {
             letter.to_uppercase().collect()
@@ -341,6 +352,7 @@ mod tests {
         let german = option_key(&bracket, "com.apple.keylayout.German").into_owned();
         assert!(!german.modifiers.alt);
         assert_eq!(german.key_char.as_deref(), Some("["));
+        assert_eq!(crate::grid::all_keys(&german), b"\x1b[91u");
         for (key, layout, types) in [
             ("alt-l", "com.apple.keylayout.German", true),
             ("alt-3", "com.apple.keylayout.British", true),
@@ -364,13 +376,8 @@ mod tests {
         let sent = alt_gr_key(&brace, true).into_owned();
         assert_eq!(sent.modifiers, gpui::Modifiers::default());
         assert_eq!(sent.key_char.as_deref(), Some("{"));
+        assert_eq!(crate::grid::all_keys(&sent), b"\x1b[123u");
         assert_eq!(*alt_gr_key(&brace, false), brace);
-        // Only the character keeps a shortcut from running.
-        assert!(alt_gr_types(&brace, true) && !alt_gr_types(&brace, false));
-        assert!(!alt_gr_types(
-            &Keystroke::parse("ctrl-alt-7").unwrap(),
-            true
-        ));
         for key in [
             typed("ctrl-alt-c", "\u{3}"),
             Keystroke::parse("ctrl-alt-c").unwrap(),

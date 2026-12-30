@@ -382,6 +382,16 @@ fn children(table: &[Entry], pid: u32) -> Vec<&Entry> {
     children.into_iter().map(|(_, entry)| entry).collect()
 }
 
+/// Whether a program only waits for the one it started. In Chat over ACP our
+/// helper is the program of the terminal: it takes the messages, and the agent
+/// has no terminal. With OpenCode the helper leaves the terminal to its TUI.
+fn passes_on(name: &str, arguments: impl FnOnce() -> Option<Vec<Vec<u8>>>) -> bool {
+    if name == "gladterm-acp" {
+        return arguments().is_none_or(|args| args.get(1).is_some_and(|arg| arg == b"--opencode"));
+    }
+    SHELLS.contains(&name) || name.starts_with("gladterm")
+}
+
 /// Windows has no foreground process groups. Shells and our launchers wait for
 /// the latest program they started, so follow those.
 pub fn foreground(leader: u32) -> Option<u32> {
@@ -389,8 +399,7 @@ pub fn foreground(leader: u32) -> Option<u32> {
     let mut current = table.iter().find(|entry| entry.pid == leader)?;
     // A cycle cannot exist, but numbers can be reused.
     for _ in 0..64 {
-        let name = stem(&current.name);
-        if !SHELLS.contains(&name) && !name.starts_with("gladterm") {
+        if !passes_on(stem(&current.name), || arguments(current.pid)) {
             break;
         }
         let Some(next) = children(&table, current.pid).pop() else {
@@ -497,6 +506,31 @@ mod tests {
         let args = |line: &str| -> Vec<_> { line.split(' ').map(|arg| arg.into()).collect() };
         assert!(stays_open(&args("pwsh -NoExit -Command Start-Sleep 600")));
         assert!(!stays_open(&args("pwsh -NoLogo")));
+    }
+
+    #[test]
+    fn the_helper_of_an_acp_agent_stays_in_front() {
+        let helper = |args: &[&str]| {
+            let args = args.iter().map(|arg| arg.as_bytes().to_vec()).collect();
+            passes_on("gladterm-acp", || Some(args))
+        };
+        assert!(!helper(&["gladterm-acp.exe", r"C:\project", "kimi", "acp"]));
+        assert!(!helper(&[
+            "gladterm-acp.exe",
+            "--resume",
+            "1",
+            r"C:\project",
+            "kimi"
+        ]));
+        assert!(helper(&[
+            "gladterm-acp.exe",
+            "--opencode",
+            r"C:\project",
+            "opencode"
+        ]));
+        let others = |name| passes_on(name, || unreachable!());
+        assert!(others("cmd") && others("gladterm") && others("gladterm-claude"));
+        assert!(!others("node"));
     }
 
     #[test]

@@ -21,6 +21,8 @@ pub enum Axis {
 impl Axis {
     /// How long either side of a divider can be if both share `span`.
     pub fn limits(self, span: f32) -> (f32, f32) {
+        // Nested divisions can leave less than the width of a divider.
+        let span = span.max(0.);
         let low = self.minimum().min(span / 2.).max(span * LEAST);
         (low, span - low)
     }

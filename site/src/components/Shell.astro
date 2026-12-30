@@ -66,7 +66,6 @@ const address = page?.english?.href ?? '/';
             <div class="language-list">
               {Object.entries(languages).map(([code, name]) => (
                 <a
-                  tabindex="-1"
                   lang={code}
                   hreflang={code}
                   href={homePath(code) + address.slice(1)}
@@ -103,6 +102,8 @@ const address = page?.english?.href ?? '/';
       const language = document.querySelector<HTMLDetailsElement>('.language')!;
       const trigger = language.querySelector('summary')!;
       const options = [...language.querySelectorAll('a')];
+      // Tab passes the open menu, because the arrow keys browse it. Without a script, Tab does.
+      for (const link of options) link.tabIndex = -1;
       const closeLanguage = () => {
         if (language.contains(document.activeElement)) trigger.focus();
         language.open = false;

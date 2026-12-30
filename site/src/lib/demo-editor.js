@@ -144,9 +144,9 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
     render();
     tree.scrollTop = 0;
   });
-  const createFile = () =>
+  const createFile = (folder) =>
     choose(messages.newFileName, [], (value) => {
-      const key = (root ? root + '/' : '') + value;
+      const key = (folder ? folder + '/' : '') + value;
       if (!value || value.includes('/') || ['.', '..'].includes(value))
         return [[messages.enterFileName]];
       if (node(key)) return [[messages.nameInUse]];
@@ -158,7 +158,7 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
             row.dataset.path = row.title = key;
             row.dataset.modified = new Date().toLocaleString('sv').slice(0, 16);
             row.append(value);
-            if (root) node(root).after(row);
+            if (folder) node(folder).after(row);
             else tree.append(row);
             open(row);
             focus(area);
@@ -202,14 +202,15 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
       [messages.copyRelativePath, 'Ctrl+Alt+C', () => write(key)],
       [messages.copyName, 'Alt+C', () => write(key.split('/').pop())],
       null,
-      [messages.newFile, 'Ctrl+N', createFile],
+      // A folder creates the file inside it, a file beside it.
+      [messages.newFile, 'Ctrl+N', () => createFile(isFolder(row) ? key : parent(key))],
       null,
       [messages.properties, 'Alt+Enter', () => properties(row)],
     ]);
   };
   click('folder-actions', (e) =>
     popup(e.currentTarget, null, [
-      [messages.newFile, 'Ctrl+N', createFile],
+      [messages.newFile, 'Ctrl+N', () => createFile(root)],
       [messages.copyTree, '', copyTree],
     ]),
   );
@@ -341,13 +342,16 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
     area.onscroll();
   });
   click('reload-file', () => {
+    // Another file can be open by the time of the answer.
+    const row = current;
     function reset() {
-      delete current.dataset.draft;
-      display();
-      if (selected === current) info(current);
+      delete row.dataset.draft;
+      measure(row);
+      if (row === current) display();
+      if (row === selected) info(row);
     }
-    if (current.dataset.draft != null) {
-      const discard = messages.discardEdits.replace('{path}', () => path(current));
+    if (row.dataset.draft != null) {
+      const discard = messages.discardEdits.replace('{path}', () => path(row));
       choose(messages.reloadFile, [[discard, reset]]);
     } else reset();
   });
@@ -415,7 +419,9 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
       area.value.split('\n').slice(0, 3).join('\n'),
     describe: () => {
       if (path(current) === 'src/main.rs')
-        return messages.mainFileDescription;
+        return current.dataset.changed == null
+          ? messages.mainFileDescription
+          : messages.mainFileDescriptionWithLima;
       if (path(current) === 'src/city.rs')
         return messages.cityFileDescription;
       const fileLines = text(current).split('\n');

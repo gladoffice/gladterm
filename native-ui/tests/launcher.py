@@ -183,8 +183,11 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                         wait(
                             "same folder in Bash",
                             lambda: (
+                                # The narrow pane can wrap a long path.
                                 str(project)
-                                in visible(api.call("poll", id=3, after=0, wait=0))
+                                in visible(
+                                    api.call("poll", id=3, after=0, wait=0)
+                                ).replace("\n", "")
                             ),
                         )
                         x(

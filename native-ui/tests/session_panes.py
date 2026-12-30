@@ -15,7 +15,7 @@ WARNING = (255, 214, 154)
 
 def warning():
     """The button that gives the control of the active session away."""
-    right, bottom = 300, ROWS[1]
+    right, bottom = ROWS[2], ROWS[1]
     image = screen().convert("RGB")
     spots = [
         (left, top)

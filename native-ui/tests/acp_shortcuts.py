@@ -1,17 +1,50 @@
 """Test shell routing and offline marks with local ACP fixtures, not vendor services."""
 
 import os
+import shutil
 import signal
+import sys
 from pathlib import Path
 
 import classic
-from acp_fixture import desktop, typing
+from acp_fixture import chat, desktop, typing
 from editor import clipboard
 from flow import click, colored_mark, count, wait, x
 from workspace import send, title
 
 from tests.opencode_acp import ready
 from tests.test_daemon import visible
+
+# `gladterm inline` names the agent and only then becomes its helper.
+SLOW = """import os, sys, time
+sys.path.insert(0, sys.argv[1])
+from flow import Connection
+api = Connection(os.environ["GLADTERM_SOCKET"])
+token, home = os.environ["GLADTERM_SESSION"], os.environ["HOME"]
+place = api.call("inline", token=token, reader="acp:kimi", cwd=home)["dir"]
+print("Starting...", flush=True)
+time.sleep(0.4)
+os.environ |= {
+    "GLADTERM_EVENT_DIR": place,
+    "GLADTERM_EVENT_READER": "acp:kimi",
+    "GLADTERM_INLINE": "1",
+}
+helper = sys.argv[2]
+os.execv(helper, [helper, home, f"{home}/kimi", "acp"])
+"""
+
+
+def slow_helper(api):
+    """Chat waits for the helper instead of refusing to send until a reload."""
+    slow = Path.home() / "slow"
+    slow.mkdir()
+    shutil.copy(sys.executable, slow / "gladterm")
+    (slow / "inline.py").write_text(SLOW)
+    helper = Path("target/release/gladterm-acp").resolve()
+    send(f"~/slow/gladterm ~/slow/inline.py {Path(__file__).parent} {helper}")
+    wait("ACP Chat of a slow helper", ready)
+    click(850, 74)  # Exit ACP
+    wait("shell after the slow helper", lambda: typing(api))
 
 
 def exercise(api, wid):
@@ -47,6 +80,7 @@ def exercise(api, wid):
         "shell output",
         lambda: "\n391\n" in visible(api.call("poll", id=1, after=0, wait=0)),
     )
+    slow_helper(api)
     # The agent dies while someone is typing. The rest of the line, Return
     # included, must not run in Bash. A click resumes typing.
     leaked = Path.home() / "leaked"
@@ -64,6 +98,7 @@ def exercise(api, wid):
     x("sleep", 0.5)
     assert not leaked.exists()
     assert "leaked" not in visible(api.call("poll", id=1, after=0, wait=0))
+    wait("window left Chat", lambda: not chat())
     click(400, 500)
     wait("click resumed the shell", shell)
     send("stty sane; echo $((19*21))")

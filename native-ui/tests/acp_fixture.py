@@ -67,7 +67,8 @@ def at_prompt(api):
 
 
 def typing(api):
-    return terminal_active() and at_prompt(api)
+    # The window follows the service a moment later.
+    return terminal_active() and not chat() and at_prompt(api)
 
 
 def kill(group):

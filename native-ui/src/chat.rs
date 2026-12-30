@@ -612,6 +612,27 @@ enum Intent {
     Complete,
 }
 
+/// A message of the user on its way to the program.
+struct Outgoing {
+    text: String,
+    intent: Intent,
+    /// What the program showed when the user sent it.
+    place: Place,
+    /// Until then a write that was refused is tried again.
+    until: Instant,
+}
+
+impl Outgoing {
+    fn new(text: String, intent: Intent, place: Place) -> Self {
+        Self {
+            text,
+            intent,
+            place,
+            until: Instant::now() + PATIENCE,
+        }
+    }
+}
+
 impl Profile {
     fn check_draft(&self, text: &str) -> Result<(), &'static str> {
         let trimmed = text.trim_start();
@@ -1533,13 +1554,13 @@ impl Client {
                                 );
                             }
                         }
-                        Ok(Ok(_)) => this.write_message(text, intent, place, Instant::now() + PATIENCE, w, cx),
+                        Ok(Ok(_)) => this.write_message(Outgoing::new(text, intent, place), w, cx),
                     }
                 });
             }));
             return self.status("Checking message…", cx);
         }
-        self.write_message(text, intent, place, Instant::now() + PATIENCE, window, cx);
+        self.write_message(Outgoing::new(text, intent, place), window, cx);
     }
 
     /// The harness of a terminal program that can take a key now.
@@ -1686,24 +1707,11 @@ impl Client {
     // A busy program repaints between the check and the write. The service then
     // refuses the write before any byte is sent, so checking everything again
     // cannot send a message twice.
-    fn send_again(
-        &mut self,
-        text: String,
-        intent: Intent,
-        place: Place,
-        until: Instant,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn send_again(&mut self, message: Outgoing, window: &mut Window, cx: &mut Context<Self>) {
         let pause = async_io::Timer::after(Duration::from_millis(60));
-        self.send_after(
-            pause,
-            text,
-            place,
-            window,
-            cx,
-            move |this, text, _, w, cx| this.write_message(text, intent, place, until, w, cx),
-        );
+        self.send_after(pause, message, window, cx, |this, message, _, w, cx| {
+            this.write_message(message, w, cx)
+        });
     }
 
     /// Continue with a message once this is done, unless anything that the user
@@ -1711,11 +1719,10 @@ impl Client {
     fn send_after<T: 'static>(
         &mut self,
         wait: impl Future<Output = T> + 'static,
-        text: String,
-        place: Place,
+        message: Outgoing,
         window: &mut Window,
         cx: &mut Context<Self>,
-        send: impl FnOnce(&mut Self, String, T, &mut Window, &mut Context<Self>) + 'static,
+        send: impl FnOnce(&mut Self, Outgoing, T, &mut Window, &mut Context<Self>) + 'static,
     ) {
         let chat = self.chat.as_mut().unwrap();
         chat.sending = true;
@@ -1726,18 +1733,18 @@ impl Client {
                 chat.pending = None;
                 chat.sending = false;
                 cx.notify();
-                if this.chat.as_ref().unwrap().state.moved(place) {
+                if this.chat.as_ref().unwrap().state.moved(message.place) {
                     this.status(CONVERSATION_CHANGED, cx);
                 } else if !this.active
                     || !w.is_window_active()
                     || this.handoff.is_some()
-                    || this.conversation.editable_text(cx) != Ok(&text)
+                    || this.conversation.editable_text(cx) != Ok(&message.text)
                 {
                     this.status(PROMPT_CHANGED, cx);
                 } else if let Some(reason) = this.send_blocker() {
                     this.status(reason.message(), cx);
                 } else {
-                    send(this, text, result, w, cx);
+                    send(this, message, result, w, cx);
                 }
             });
         }));
@@ -1975,15 +1982,7 @@ impl Client {
             .then(|| cx.background_spawn(async move { crate::feed::codex_key(group) }))
     }
 
-    fn write_message(
-        &mut self,
-        text: String,
-        intent: Intent,
-        mut place: Place,
-        until: Instant,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn write_message(&mut self, message: Outgoing, window: &mut Window, cx: &mut Context<Self>) {
         let Mode::Chat(Projection::Events {
             target: Some(target),
             review: Some(revision),
@@ -1993,96 +1992,84 @@ impl Client {
             return;
         };
         let chat = self.chat.as_ref().unwrap();
-        if let Some(command) = chat.harness.helper_command(&chat.state, &text) {
+        if let Some(command) = chat.harness.helper_command(&chat.state, &message.text) {
             return self.acp_command(command, window, cx);
         }
-        if chat.unsettled() && Instant::now() < until {
-            return self.send_again(text, intent, place, until, window, cx);
+        if chat.unsettled() && Instant::now() < message.until {
+            return self.send_again(message, window, cx);
         }
         // The write itself samples a native prompt, and the service compares
         // the event log, which announces permission requests.
         if let Detector::Native(harness) = chat.harness.detector {
             let logged = matches!(revision, Review::Log(_))
                 && self.feed.as_ref().is_some_and(|f| f.local_path().is_some());
-            if logged && intent != Intent::Message {
+            if logged && message.intent != Intent::Message {
                 // A refused command returns to Terminal, so look before.
                 let stale = cx.background_spawn(self.stale(target, revision));
                 return self.send_after(
                     stale,
-                    text,
-                    place,
+                    message,
                     window,
                     cx,
-                    move |this, text, stale, w, cx| {
-                        if !stale {
-                            this.write_checked(text, intent, place, until, None, w, cx)
-                        } else if Instant::now() < until {
-                            this.send_again(text, intent, place, until, w, cx)
-                        } else {
-                            this.status(CONVERSATION_CHANGED, cx)
-                        }
-                    },
+                    |this, message, stale, w, cx| this.write_unless(stale, message, w, cx),
                 );
             }
-            if place.thread.is_none()
+            if message.place.thread.is_none()
                 && let Some(thread) = self.codex_thread(cx)
             {
                 return self.send_after(
                     thread,
-                    text,
-                    place,
+                    message,
                     window,
                     cx,
-                    move |this, text, thread, w, cx| {
-                        place.thread = thread;
-                        this.write_checked(text, intent, place, until, None, w, cx)
+                    |this, mut message, thread, w, cx| {
+                        message.place.thread = thread;
+                        this.write_checked(message, None, w, cx)
                     },
                 );
             }
             if !logged || chat.state.idle || harness != Harness::Claude {
-                return self.write_checked(text, intent, place, until, None, window, cx);
+                return self.write_checked(message, None, window, cx);
             }
             let group = target.group;
             let mark = cx.background_spawn(async move { QueueBookmark::capture(group) });
-            return self.send_after(
-                mark,
-                text,
-                place,
-                window,
-                cx,
-                move |this, text, mark, w, cx| {
-                    this.write_checked(text, intent, place, until, mark, w, cx)
-                },
-            );
+            return self.send_after(mark, message, window, cx, Self::write_checked);
         }
         let stale = cx.background_spawn(self.stale(target, revision));
         let seen = revision.clone();
         self.send_after(
             stale,
-            text,
-            place,
+            message,
             window,
             cx,
-            move |this, text, stale, w, cx| {
-                if !stale && this.still_shows(&seen) {
-                    this.write_checked(text, intent, place, until, None, w, cx)
-                } else if Instant::now() < until {
-                    // A status can have arrived. Nothing was written yet.
-                    this.send_again(text, intent, place, until, w, cx)
-                } else {
-                    this.status(CONVERSATION_CHANGED, cx)
-                }
+            move |this, message, stale, w, cx| {
+                // A status can have arrived.
+                let stale = stale || !this.still_shows(&seen);
+                this.write_unless(stale, message, w, cx)
             },
         );
     }
 
-    #[allow(clippy::too_many_arguments)]
+    /// Nothing was written yet, so a stale review only takes another look.
+    fn write_unless(
+        &mut self,
+        stale: bool,
+        message: Outgoing,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !stale {
+            self.write_checked(message, None, window, cx)
+        } else if Instant::now() < message.until {
+            self.send_again(message, window, cx)
+        } else {
+            self.status(CONVERSATION_CHANGED, cx)
+        }
+    }
+
     fn write_checked(
         &mut self,
-        text: String,
-        intent: Intent,
-        place: Place,
-        until: Instant,
+        message: Outgoing,
         bookmark: Option<QueueBookmark>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -2102,8 +2089,8 @@ impl Client {
         };
         // One guarded write. Never enqueue a delayed Return which could land
         // in a later dialog, and never retry on a lost acknowledgement.
-        let mut data = format!("\x1b[200~{text}\x1b[201~").into_bytes();
-        if intent != Intent::Complete {
+        let mut data = format!("\x1b[200~{}\x1b[201~", message.text).into_bytes();
+        if message.intent != Intent::Complete {
             data.push(b'\r');
         }
         let viewport = matches!(revision, Review::Viewport(_));
@@ -2113,7 +2100,10 @@ impl Client {
                 target.clone(),
                 harness,
                 &self.frame,
-                place.thread.map_or(revision.clone(), Review::Thread),
+                message
+                    .place
+                    .thread
+                    .map_or(revision.clone(), Review::Thread),
                 false,
                 self.local(),
             )
@@ -2124,7 +2114,7 @@ impl Client {
             Ok(rx) => rx,
             Err(e) => return self.status(e, cx),
         };
-        if intent != Intent::Message {
+        if message.intent != Intent::Message {
             // Commands can open a picker without ever starting a model turn.
             // Freeze the editor through the guarded write and let the CLI own
             // subsequent input. Never associate this text with a future turn.
@@ -2132,7 +2122,7 @@ impl Client {
                 let received = rx.recv().await;
                 let _ = this.update_in(cx, |this, w, cx| match received {
                     Ok(Ok(_)) => {
-                        this.conversation.clear_sent_draft(&text, cx);
+                        this.conversation.clear_sent_draft(&message.text, cx);
                         this.switch(Mode::Terminal, w, cx);
                         this.status(this.terminal_help(), cx);
                         this.resize(w, cx);
@@ -2163,7 +2153,7 @@ impl Client {
                     chat.pending = None;
                     chat.sending = false;
                     return match received {
-                        Ok(Ok(_)) => this.conversation.clear_sent_draft(&text, cx),
+                        Ok(Ok(_)) => this.conversation.clear_sent_draft(&message.text, cx),
                         Ok(Err(reason)) => this.status(reason, cx),
                         Err(_) => this.status(UNCONFIRMED, cx),
                     };
@@ -2173,25 +2163,25 @@ impl Client {
                 {
                     chat.pending = None;
                     chat.sending = false;
-                    if Instant::now() >= until {
+                    if Instant::now() >= message.until {
                         return this.status(reason, cx);
                     }
-                    return this.send_again(text, intent, place, until, w, cx);
+                    return this.send_again(message, w, cx);
                 }
                 if viewport && matches!(received, Ok(Ok(_))) {
                     // With no event channel we can confirm only the guarded
                     // write, never that the CLI has accepted a model turn.
                     chat.pending = None;
                     chat.sending = false;
-                    this.message_sent(&text, cx);
+                    this.message_sent(&message.text, cx);
                     return;
                 }
-                match chat.record_pty_write(received, index, text) {
+                match chat.record_pty_write(received, index, message.text) {
                     Ok(()) => {
                         let sent = chat.sent.back_mut().unwrap();
                         sent.bookmark = bookmark;
                         sent.notices = notices;
-                        sent.opens = place.session.is_none();
+                        sent.opens = message.place.session.is_none();
                         let early = std::mem::take(&mut chat.early);
                         this.confirm_queued(&early, cx);
                         this.finish_send(cx);

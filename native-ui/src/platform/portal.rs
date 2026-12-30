@@ -7,6 +7,7 @@ use std::{
     collections::HashMap,
     fs,
     io::{Read, Write},
+    os::unix::fs::MetadataExt,
     path::PathBuf,
     sync::atomic::{AtomicU32, Ordering},
     time::{Duration, SystemTime},
@@ -185,7 +186,7 @@ fn save(uri: &str, place: &Place, asked: SystemTime) -> Result<PathBuf> {
         "The desktop returned no picture."
     );
     let mut data = Vec::new();
-    source.take(LIMIT).read_to_end(&mut data)?;
+    (&source).take(LIMIT).read_to_end(&mut data)?;
     let mut picture = NewPicture::create(place)?;
     let file = &mut picture.file;
     if image::guess_format(&data)? == image::ImageFormat::Png {
@@ -194,7 +195,16 @@ fn save(uri: &str, place: &Place, asked: SystemTime) -> Result<PathBuf> {
         image::load_from_memory(&data)?.write_to(file.as_file_mut(), image::ImageFormat::Png)?;
     }
     let path = picture.save()?;
-    if info.modified()? >= asked {
+    // Another program or this picture can have taken the name meanwhile. The
+    // open source keeps its number from being used again.
+    let version = |info: &fs::Metadata| {
+        let changed = (info.mtime(), info.mtime_nsec());
+        (info.dev(), info.ino(), info.len(), changed)
+    };
+    let same = original
+        .symlink_metadata()
+        .is_ok_and(|found| version(&found) == version(&info));
+    if same && info.modified()? >= asked {
         // Keeping both is harmless if the desktop protects its file.
         let _ = fs::remove_file(original);
     }
@@ -255,6 +265,14 @@ mod tests {
         let moved = save(uri.as_str(), &place, earlier)?;
         assert_eq!(fs::read(&moved)?, data);
         assert!(!source.exists());
+        // The picture replaces the file of the desktop.
+        fs::write(&source, &data)?;
+        let place_there = Place::File {
+            path: source.clone(),
+            replace: true,
+        };
+        assert_eq!(save(uri.as_str(), &place_there, earlier)?, source);
+        assert_eq!(fs::read(&source)?, data);
         // Another format is converted, because the name promises a PNG.
         let jpeg = root.path().join("shot.jpg");
         image::RgbImage::new(2, 1).save(&jpeg)?;

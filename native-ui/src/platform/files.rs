@@ -203,13 +203,15 @@ impl NewPicture {
 const PARTIAL: (&str, &str) = (".GladTerm-", ".part");
 
 /// A quit or a crash can interrupt an export and leave its hidden file behind.
-/// Remove those before the next one. Every write renews the time of a live one.
+/// Remove those before the next one. A lock protects one that is still written.
 pub fn partial_picture(dir: &Path) -> io::Result<tempfile::NamedTempFile> {
     let stale = |entry: &fs::DirEntry| {
         let name = entry.file_name();
+        // Only names from the builder below. A file of the user can be similar.
         let ours = name
             .to_str()
-            .is_some_and(|n| n.starts_with(PARTIAL.0) && n.ends_with(PARTIAL.1));
+            .and_then(|n| n.strip_prefix(PARTIAL.0)?.strip_suffix(PARTIAL.1))
+            .is_some_and(|n| n.len() == 6 && n.bytes().all(|b| b.is_ascii_alphanumeric()));
         ours && entry.metadata().is_ok_and(|info| {
             info.is_file()
                 && info
@@ -218,12 +220,23 @@ pub fn partial_picture(dir: &Path) -> io::Result<tempfile::NamedTempFile> {
         })
     };
     for entry in fs::read_dir(dir)?.flatten().filter(stale) {
-        let _ = fs::remove_file(entry.path());
+        let path = entry.path();
+        // Some network drives have no locks. Only the age counts there.
+        let live = fs::File::options()
+            .read(true)
+            .write(true)
+            .open(&path)
+            .is_ok_and(|file| matches!(file.try_lock(), Err(fs::TryLockError::WouldBlock)));
+        if !live {
+            let _ = fs::remove_file(path);
+        }
     }
-    tempfile::Builder::new()
+    let file = tempfile::Builder::new()
         .prefix(PARTIAL.0)
         .suffix(PARTIAL.1)
-        .tempfile_in(dir)
+        .tempfile_in(dir)?;
+    let _ = file.as_file().try_lock();
+    Ok(file)
 }
 
 pub fn screenshot_path(dir: &Path) -> anyhow::Result<PathBuf> {
@@ -658,9 +671,14 @@ mod tests {
             File::create(&path)?.set_modified(time)?;
             Ok(path)
         };
-        let abandoned = make(".GladTerm-a1.part", old)?;
+        let abandoned = make(".GladTerm-a1B2c3.part", old)?;
+        // The computer can sleep during an export.
+        let slow = partial_picture(root.path())?;
+        slow.as_file().set_modified(old)?;
         let kept = [
-            make(".GladTerm-a2.part", SystemTime::now())?,
+            slow.path().to_owned(),
+            make(".GladTerm-a1B2c4.part", SystemTime::now())?,
+            make(".GladTerm-notes.part", old)?,
             make("GladTerm-1.png", old)?,
             make(".notes.part", old)?,
         ];

@@ -24,7 +24,7 @@ use tokio::{
     process::Command,
     sync::Notify,
     task,
-    time::{sleep_until, timeout, timeout_at},
+    time::{error::Elapsed, sleep_until, timeout, timeout_at},
 };
 
 /// The desktop gives up after four seconds. Answer a whole request before that.
@@ -45,11 +45,15 @@ pub async fn aside<T: Send + 'static>(
 ) -> io::Result<T> {
     match timeout_at(deadline.into(), task::spawn_blocking(work)).await {
         Ok(result) => Ok(result?),
-        Err(_) => Err(io::Error::new(
-            io::ErrorKind::TimedOut,
-            "The folder or program does not respond. Check its disk or network connection.",
-        )),
+        Err(e) => Err(no_answer(e)),
     }
+}
+
+pub fn no_answer(_: Elapsed) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::TimedOut,
+        "The folder or program does not respond. Check its disk or network connection.",
+    )
 }
 
 /// Touch what a new process enters and runs, so that starting it cannot wait
@@ -145,7 +149,7 @@ async fn sync_timer(deadline: Option<Instant>) {
 
 // A routing hint and an additional paste precondition. Process names are
 // neither proof of identity nor evidence that a program is accepting text.
-#[derive(serde::Deserialize, serde::Serialize, PartialEq)]
+#[derive(Debug, serde::Deserialize, serde::Serialize, PartialEq)]
 pub struct Foreground {
     pub group: u32,
     pub program: String,
@@ -453,13 +457,16 @@ impl Session {
 
     // The watch follows the launcher through exec (ACP) or wait (native Chat).
     // Only the native TUIs receive message bytes through a PTY.
-    pub fn inline(
+    pub async fn inline(
         self: &Rc<Self>,
         peer: &UnixStream,
         directory: &Path,
         reader: String,
         cwd: String,
     ) -> io::Result<(PathBuf, Option<String>)> {
+        // The shell can have asked something in an update that is still open. The
+        // agent must not get that reply. Nothing after this may wait.
+        self.finish_output(None).await;
         if self.events.borrow().is_some() {
             return Err(io::Error::other(
                 "Exit the active Chat before starting another.",
@@ -489,27 +496,8 @@ impl Session {
             if let Some(s) = session.upgrade() {
                 if let Some(pty) = s.inline_master() {
                     // The launcher has reaped the agent. Its last screen update
-                    // can still be readable when the launcher exits. One
-                    // read returns about 4 KiB. A surviving descendant can keep
-                    // writing, so stop at a limit.
-                    let mut left: usize = 256 * 1024;
-                    loop {
-                        if s.behind() {
-                            // Replies still go to the terminal of the agent.
-                            task::yield_now().await;
-                            s.catch_up();
-                        } else if left > 0
-                            && let Ok(n @ 1..) = s.read_output::<16384>(pty.get_ref())
-                        {
-                            left = left.saturating_sub(n)
-                        } else if s.updating() {
-                            // The agent never ended this update. What it asks
-                            // in there must not reach the shell either.
-                            s.end_update();
-                        } else {
-                            break;
-                        }
-                    }
+                    // can still be readable when the launcher exits.
+                    s.finish_output(Some(&pty)).await;
                     // The agent has gone, so nobody waits for its replies.
                     s.inline_pty.take();
                     s.switch_input();
@@ -522,10 +510,38 @@ impl Session {
         Ok((path, tty))
     }
 
+    /// Parse what was read, also in an update without an end, while replies still
+    /// go to the program that wrote it. Read the rest of an agent that ended.
+    async fn finish_output(&self, agent: Option<&Pty>) {
+        // One read returns about 4 KiB. A surviving descendant can keep writing,
+        // so stop at a limit.
+        let mut left: usize = 256 * 1024;
+        loop {
+            if self.behind() {
+                task::yield_now().await;
+                self.catch_up();
+            } else if left > 0
+                && let Some(pty) = agent
+                && let Ok(n @ 1..) = self.read_output::<16384>(pty.get_ref())
+            {
+                left = left.saturating_sub(n)
+            } else if self.updating() {
+                self.end_update();
+            } else {
+                break;
+            }
+        }
+    }
+
     fn switch_input(&self) {
         // A sequence without an end must not take in what the next program
-        // writes. Every state of the parser ends with CAN.
-        self.draw(|screen| screen.feed(b"\x18"));
+        // writes. Every state of the parser ends with CAN. Reports of the mouse,
+        // focus, colors and special keys that one program asked for would be
+        // typed into the next one. A shell sets its own again at its prompt.
+        self.draw(|screen| {
+            screen.feed(b"\x18\x1b[?1;1000;1002;1003;1004;1005;1006;1016;2004;2031l");
+            screen.feed(b"\x1b[>4m\x1b[=0u")
+        });
         // Pending input, including a partial paste, belongs to the old PTY.
         self.replies.queue.borrow_mut().clear();
         self.wake.notify_one();
@@ -1095,19 +1111,30 @@ impl Session {
     pub fn idle_shell(&self, target: Option<&Foreground>) -> bool {
         // A shell runs its own commands, such as `read`, without another process.
         // Trust its marks. Without them a shell on Windows gives no sign of it,
-        // so there it matters whether anybody typed a command.
+        // so there it matters whether anybody typed a command or it got one at
+        // its start. The folder in its prompt tells that this one has ended.
         let waits = || match self.text(|vt| vt.runs_command()) {
             Ok(Some(runs)) => !runs,
-            _ => cfg!(unix) || !self.typed.get(),
+            #[cfg(windows)]
+            _ => {
+                let prompted = self.state(|vt| vt.reported_directory().is_some());
+                let began = target.is_some_and(|t| crate::process::began_with_command(t.group));
+                !self.typed.get() && (prompted || !began)
+            }
+            #[cfg(unix)]
+            _ => true,
         };
         self.only_shell(target) && !self.updating() && waits()
     }
 
     /// Whether an end without a question loses nothing. The program that asks
-    /// for the end can itself run here.
+    /// for the end can itself run here, but nothing beside it.
     pub fn ends_unasked(&self, caller: Option<u32>) -> bool {
         let target = self.foreground();
-        let own = caller.is_some() && target.as_ref().map(|target| target.group) == caller;
+        let own = caller.is_some_and(|caller| {
+            target.as_ref().is_some_and(|target| target.group == caller)
+                && crate::process::runs_only(self.pid, caller)
+        });
         own || self.idle_shell(target.as_ref())
     }
 

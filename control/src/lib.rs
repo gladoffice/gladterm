@@ -243,9 +243,19 @@ pub fn in_appimage_cache(bin: &std::path::Path) -> bool {
         .is_some_and(|dir| dir.ends_with("gladterm/appimage"))
 }
 
+/// The settings in this folder. Nothing else than a file may be read, because a
+/// pipe can wait forever.
+fn settings(config: &std::path::Path) -> std::io::Result<Vec<u8>> {
+    let path = config.join("settings.json");
+    if !std::fs::metadata(&path)?.is_file() {
+        return Err(std::io::Error::other("Expected a regular file."));
+    }
+    std::fs::read(path)
+}
+
 /// One setting of the desktop in this folder, if the file can be read.
 fn setting(config: &std::path::Path, key: &str) -> Option<serde_json::Value> {
-    let bytes = std::fs::read(config.join("settings.json")).ok()?;
+    let bytes = settings(config).ok()?;
     let mut settings: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
     Some(settings.get_mut(key)?.take())
 }

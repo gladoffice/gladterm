@@ -41,10 +41,14 @@ pub fn open_to_wait(pid: u32) -> io::Result<OwnedHandle> {
 }
 
 /// End a program and what it started, but not a program with its own windows.
-pub fn kill_tree(pid: u32) {
+/// Another one that got the number of `name` since then stays.
+pub fn kill_tree(pid: u32, name: &str) {
     // No other program can get the number of a process while its handle is open.
     let hold = |pid| open(pid, PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION);
     let Some(process) = hold(pid) else { return };
+    if executable(pid).and_then(|path| program(&path)).as_deref() != Some(name) {
+        return;
+    }
     let table = snapshot();
     let mut tree = vec![(pid, process)];
     let mut next = 0;
@@ -119,15 +123,19 @@ impl Parameters {
     const DIRECTORY: usize = 0x38;
     const ENVIRONMENT: usize = 0x80;
     const ENVIRONMENT_SIZE: usize = 0x3f0;
+    /// In the record around them.
+    const SUBSYSTEM: usize = 0x128;
 
-    fn open(pid: u32) -> Option<Self> {
+    /// The record that leads to them.
+    fn peb(pid: u32) -> Option<Self> {
         let process = open(pid, PROCESS_QUERY_INFORMATION | PROCESS_VM_READ)?;
         started(&process)?;
-        let peb = basic(&process)?.PebBaseAddress as usize;
-        let mut parameters = Self {
-            process,
-            address: peb,
-        };
+        let address = basic(&process)?.PebBaseAddress as usize;
+        Some(Self { process, address })
+    }
+
+    fn open(pid: u32) -> Option<Self> {
+        let mut parameters = Self::peb(pid)?;
         parameters.address = parameters.word(Self::IN_PEB)?;
         Some(parameters)
     }
@@ -348,21 +356,18 @@ fn stem(name: &str) -> &str {
     name.strip_suffix(".exe").unwrap_or(name)
 }
 
-/// Whether a program has windows instead of a console, by the header of its file.
+/// The subsystem in the header of a program, which Windows keeps in its memory.
+/// Its file can be on a network drive that does not answer.
+fn subsystem(pid: u32) -> Option<u32> {
+    let peb = Parameters::peb(pid)?;
+    Some(peb.read(peb.address + Parameters::SUBSYSTEM, 1)?[0])
+}
+
+/// Whether a program has windows instead of a console. One with more rights,
+/// which does not let us look, cannot share the console of our shell either.
 fn has_windows(pid: u32) -> bool {
-    let subsystem = || {
-        use std::io::{Read, Seek, SeekFrom};
-        let mut file = std::fs::File::open(executable(pid)?).ok()?;
-        let mut header = [0; 64];
-        file.read_exact(&mut header).ok()?;
-        let place = u32::from_le_bytes(*header.last_chunk()?);
-        file.seek(SeekFrom::Start(u64::from(place) + 24 + 68))
-            .ok()?;
-        let mut subsystem = [0; 2];
-        file.read_exact(&mut subsystem).ok()?;
-        Some(u16::from_le_bytes(subsystem))
-    };
-    subsystem() == Some(2)
+    const CONSOLE: u32 = 3;
+    subsystem(pid) != Some(CONSOLE)
 }
 
 /// Console programs that a process started, the latest one last.
@@ -457,6 +462,16 @@ pub fn stays_after_commands(pid: u32, program: &str) -> bool {
     is_interactive_shell(pid, program) || program == "cmd" && arguments(pid).is_some_and(keeps)
 }
 
+/// Whether PowerShell got something to run before its first prompt.
+pub fn began_with_command(pid: u32) -> bool {
+    arguments(pid).is_some_and(|args| stays_open(&args))
+}
+
+/// Without a command nobody needs this option.
+fn stays_open(args: &[Vec<u8>]) -> bool {
+    args.iter().any(|arg| arg.eq_ignore_ascii_case(b"-noexit"))
+}
+
 /// Whether this is a shell without a script or a command to run.
 pub fn is_interactive_shell(pid: u32, program: &str) -> bool {
     if !SHELLS.contains(&program) {
@@ -490,6 +505,13 @@ pub fn program(executable: &Path) -> Option<String> {
 mod tests {
     use super::*;
     use std::process::{Command, Stdio};
+
+    #[test]
+    fn a_shell_that_stays_after_its_first_command_is_known() {
+        let args = |line: &str| -> Vec<_> { line.split(' ').map(|arg| arg.into()).collect() };
+        assert!(stays_open(&args("pwsh -NoExit -Command Start-Sleep 600")));
+        assert!(!stays_open(&args("pwsh -NoLogo")));
+    }
 
     #[test]
     fn the_helper_of_an_acp_agent_stays_in_front() {
@@ -545,6 +567,7 @@ mod tests {
         assert_eq!(variable(pid, "GLADTERM_LAST").unwrap(), "声音");
         let own = std::process::id();
         assert_eq!(identity(pid).unwrap().parent, own);
+        assert_eq!(subsystem(pid), Some(3));
         assert!(descends(pid, own) && !descends(own, pid));
         // Another test keeps an old list for a while.
         look_again();

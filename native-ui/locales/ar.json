@@ -2027,5 +2027,6 @@
   "The result is too long for a plugin.": "النتيجة أطول مما تقبله الإضافة.",
   "Command rejected": "رُفض الأمر",
   "Review and update plugins, turn them on or off, or open a Chat adapter.": "راجع الإضافات وحدّثها، أو شغّلها أو أوقفها، أو افتح مهايئ دردشة.",
-  "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "شُغِّلت خدمة GladTerm من خارج سطح المكتب، عبر SSH مثلًا. لا تستطيع البرامج في طرفياتها استخدام سلسلة مفاتيح تسجيل الدخول، لذا قد يبدو Claude Code أو gh غير مسجَّل الدخول. عندما يمكن إنهاء جلساتك، أعد تشغيل الخدمة من الإعدادات → حول والتحديثات."
+  "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "شُغِّلت خدمة GladTerm من خارج سطح المكتب، عبر SSH مثلًا. لا تستطيع البرامج في طرفياتها استخدام سلسلة مفاتيح تسجيل الدخول، لذا قد يبدو Claude Code أو gh غير مسجَّل الدخول. عندما يمكن إنهاء جلساتك، أعد تشغيل الخدمة من الإعدادات → حول والتحديثات.",
+  "End your sessions and close GladTerm, then run this command in another terminal.": "أنهِ جلساتك وأغلق GladTerm، ثم شغّل هذا الأمر في طرفية أخرى."
 }

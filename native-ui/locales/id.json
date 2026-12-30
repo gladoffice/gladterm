@@ -2027,5 +2027,6 @@
   "The result is too long for a plugin.": "Hasilnya terlalu panjang untuk plugin.",
   "Command rejected": "Perintah ditolak",
   "Review and update plugins, turn them on or off, or open a Chat adapter.": "Tinjau dan perbarui plugin, aktifkan atau matikan, atau buka adaptor Obrolan.",
-  "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "Layanan GladTerm dimulai di luar desktop, misalnya melalui SSH. Program di terminalnya tidak dapat menggunakan rantai kunci login, sehingga Claude Code atau gh mungkin tampak belum masuk. Saat sesi Anda boleh diakhiri, mulai ulang layanan di Pengaturan → Tentang & pembaruan."
+  "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "Layanan GladTerm dimulai di luar desktop, misalnya melalui SSH. Program di terminalnya tidak dapat menggunakan rantai kunci login, sehingga Claude Code atau gh mungkin tampak belum masuk. Saat sesi Anda boleh diakhiri, mulai ulang layanan di Pengaturan → Tentang & pembaruan.",
+  "End your sessions and close GladTerm, then run this command in another terminal.": "Akhiri sesi Anda dan tutup GladTerm, lalu jalankan perintah ini di terminal lain."
 }

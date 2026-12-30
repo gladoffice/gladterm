@@ -496,16 +496,10 @@ fn crop_top(f: &Frame, rows: usize, dialog: bool) -> usize {
 /// The row that a list of a program marks as selected. An old message starts
 /// with the same arrow, but in the first column and without a choice beside it.
 fn selected_row(f: &Frame) -> Option<usize> {
-    let text = |row: usize| -> String {
-        let runs = f.lines.get(row).map_or(&[][..], |line| &line[..]);
-        let mut text = String::new();
-        let mut col = 0;
-        for run in runs {
-            text.extend(std::iter::repeat_n(' ', run.0.saturating_sub(col)));
-            text.push_str(&run.1);
-            col = run.0 + run.5;
-        }
-        text
+    let text = |row: usize| {
+        f.lines
+            .get(row)
+            .map_or_else(String::new, |line| crate::chat::run_text(line))
     };
     // The number of a choice and the columns where it starts and ends.
     let choice = |text: &str, number: Option<usize>| {

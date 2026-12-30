@@ -293,13 +293,7 @@ struct Line<'a> {
 
 impl<'a> Line<'a> {
     fn new(runs: &'a [Run]) -> Self {
-        let mut text = String::new();
-        let mut column = 0;
-        for run in runs {
-            text.extend(std::iter::repeat_n(' ', run.0.saturating_sub(column)));
-            text.push_str(&run.1);
-            column = run.0 + run.5;
-        }
+        let mut text = super::run_text(runs);
         text.truncate(text.trim_end().len());
         let indent = text.len() - text.trim_start().len();
         Self {

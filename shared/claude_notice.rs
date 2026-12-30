@@ -45,6 +45,10 @@ pub fn interrupted(text: &str) -> bool {
 /// What a command that ran in Claude Code itself printed, as the program shows
 /// it. Newer versions record the command and its output as system rows.
 pub fn output(row: &Value) -> Option<String> {
+    // The user can write such tags too.
+    if row["origin"]["kind"] == "human" {
+        return None;
+    }
     let text = match row["type"].as_str()? {
         "system" if row["subtype"] == "local_command" => row["content"].as_str()?,
         "user" if row["isMeta"] != true => row["message"]["content"].as_str()?,

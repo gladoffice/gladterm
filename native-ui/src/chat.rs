@@ -20,6 +20,8 @@ use std::{
 pub(crate) const REVIEW: &str = "F6: review the permission request.";
 /// How long one press of Send keeps looking for a quiet moment.
 const PATIENCE: Duration = Duration::from_secs(3);
+/// How long the program can take to report a message that was written.
+const REPORT: Duration = Duration::from_secs(15);
 
 pub(crate) use crate::worker::profile::{Harness, Profile};
 use crate::worker::{BUSY, Live, Place, SessionKey, acp, notice, profile::Detector};
@@ -206,6 +208,18 @@ fn agy_input(f: &Frame) -> Option<(usize, usize)> {
     None
 }
 
+/// The text of a row with every character in its column.
+pub(crate) fn run_text(runs: &[crate::wire::Run]) -> String {
+    let mut text = String::new();
+    let mut col = 0;
+    for run in runs {
+        text.extend(std::iter::repeat_n(' ', run.0.saturating_sub(col)));
+        text.push_str(&run.1);
+        col = run.0 + run.5;
+    }
+    text
+}
+
 /// The text of each row, without its place.
 fn rows(f: &Frame) -> impl DoubleEndedIterator<Item = String> {
     f.lines.iter().map(|line| {
@@ -220,10 +234,22 @@ fn codex_waits(f: &Frame) -> Option<&'static str> {
     if f.cursor.is_some() || f.offset != 0 || f.exit.is_some() {
         return None;
     }
-    let shows = |text: &str| rows(f).any(|row| row.contains(text));
-    if shows("Resume paused goal?") && shows("Leave paused") {
+    // Chat asks this whenever it paints, so look at the screen once.
+    let mut shown = [false; 4];
+    for row in rows(f) {
+        for (shown, text) in shown.iter_mut().zip([
+            "Resume paused goal?",
+            "Leave paused",
+            "This conversation is open in another app",
+            "r retry",
+        ]) {
+            *shown |= row.contains(text);
+        }
+    }
+    let [goal, leave, open, retry] = shown;
+    if goal && leave {
         Some("Codex asks whether to resume the paused goal. Answer in Terminal.")
-    } else if shows("This conversation is open in another app") && shows("r retry") {
+    } else if open && retry {
         Some("This conversation is open in another app. Close it there, then press R in Terminal.")
     } else {
         None
@@ -232,13 +258,12 @@ fn codex_waits(f: &Frame) -> Option<&'static str> {
 
 /// Antigravity shows these instead of its prompt. The name stands above a rule.
 fn agy_waits(f: &Frame) -> Option<&'static str> {
-    let rule = |row: &String| !row.is_empty() && row.chars().all(|c| c == '─');
-    let all: Vec<_> = rows(f).collect();
-    let title = all
-        .windows(2)
-        .rev()
-        .find(|pair| rule(&pair[1]) && !pair[0].is_empty());
-    match title?[0].as_str() {
+    let mut rule = false;
+    let title = rows(f).rev().find(|row| {
+        let below = std::mem::replace(&mut rule, !row.is_empty() && row.chars().all(|c| c == '─'));
+        below && !row.is_empty()
+    });
+    match title?.as_str() {
         "Quota limit reached" => Some("Antigravity has reached its quota. Continue in Terminal."),
         "Out of AI credits" => Some("Antigravity is out of AI credits. Continue in Terminal."),
         _ => None,
@@ -321,13 +346,7 @@ pub(super) fn viewport(f: &Frame, h: Harness) -> String {
     let end = prompt_row(f, h).map_or(f.lines.len(), |i| i.saturating_sub(1));
     let mut text = String::new();
     for row in &f.lines[..end] {
-        let mut col = 0;
-        for r in row.iter() {
-            text.extend(std::iter::repeat_n(' ', r.0.saturating_sub(col)));
-            text.push_str(&r.1);
-            col = r.0 + r.5;
-        }
-        text.truncate(text.trim_end_matches(' ').len());
+        text.push_str(run_text(row).trim_end_matches(' '));
         text.push('\n');
     }
     text.trim().to_owned()
@@ -753,6 +772,10 @@ pub(crate) struct Chat {
     write: Option<async_channel::Receiver<crate::wire::Response>>,
     /// The user left Chat while the message was being written.
     left: bool,
+    /// Ends the wait for a report of the last message.
+    overdue: Option<Task<()>>,
+    /// What the program queued while the last write was not confirmed yet.
+    early: Vec<String>,
     /// A key on its way to the original program, and whether it stops the turn.
     pressing: Option<(bool, Task<()>)>,
     /// The first Escape of two that stop the turn.
@@ -815,6 +838,8 @@ impl Chat {
             pending: None,
             write: None,
             left: false,
+            overdue: None,
+            early: Vec::new(),
             pressing: None,
             escaped: None,
         })
@@ -1023,6 +1048,31 @@ impl Chat {
         }
     }
 
+    /// The message that waits for a report, if it is in this queue. A direct
+    /// session reserves no prompt number for it, because the user can still edit
+    /// the queued text.
+    fn take_queued(&mut self, queued: &[String], direct: bool) -> Option<String> {
+        if !self.sending {
+            return None;
+        }
+        self.early.extend_from_slice(queued);
+        if self.pending.is_some() {
+            // The program can be faster than the answer to the write.
+            return None;
+        }
+        let early = std::mem::take(&mut self.early);
+        let sent = self.sent.back()?;
+        if !early.iter().any(|item| notice::same(item, &sent.text)) {
+            return None;
+        }
+        let text = sent.text.clone();
+        if direct {
+            self.sent.pop_back();
+        }
+        self.sending = false;
+        Some(text)
+    }
+
     fn remember(&mut self, index: usize, text: String) {
         // A replay can rewind the submission count. Never let a cached
         // earlier turn win a lookup for a re-used position.
@@ -1229,18 +1279,15 @@ impl Client {
     }
 
     // Direct Claude writes the user record only when it processes the queue.
-    // An exact live enqueue already confirms delivery, but does not reserve
-    // a prompt number because the user can still edit the queued text.
+    // An exact live enqueue already confirms delivery.
     pub(super) fn confirm_queued(&mut self, queued: &[String], cx: &mut Context<Self>) {
-        if let Some(chat) = &mut self.chat
-            && chat.sending
-            && chat.pending.is_none()
-            && let Some(sent) = chat
-                .sent
-                .pop_back_if(|s| queued.iter().any(|q| notice::same(q, &s.text)))
+        let direct = self.direct_group().is_some();
+        if let Some(text) = self
+            .chat
+            .as_mut()
+            .and_then(|chat| chat.take_queued(queued, direct))
         {
-            chat.sending = false;
-            self.conversation.clear_sent_draft(&sent.text, cx);
+            self.conversation.clear_sent_draft(&text, cx);
             self.status("Sent   ·   F6   Original terminal", cx);
         }
     }
@@ -1249,16 +1296,8 @@ impl Client {
         // An exact entry in Claude's own queue confirms delivery. A managed
         // session also logs the submission, which places it in the transcript.
         let managed = self.direct_group().is_none();
-        if managed
-            && let Some(chat) = &mut self.chat
-            && chat.sending
-            && chat.pending.is_none()
-            && let Some(sent) = chat.sent.back()
-            && items.iter().any(|item| notice::same(item, &sent.text))
-        {
-            chat.sending = false;
-            self.conversation.clear_sent_draft(&sent.text, cx);
-            self.status("Sent   ·   F6   Original terminal", cx);
+        if managed {
+            self.confirm_queued(&items, cx);
         }
         let items = items.iter().map(|item| notice::written(item)).collect();
         self.conversation.set_queue(items, managed);
@@ -1285,6 +1324,27 @@ impl Client {
             };
             self.status(notice, cx);
         }
+    }
+
+    /// A program can take a message without a report, such as when a hook refuses
+    /// it. The draft stays, and only the user decides whether to send it again.
+    fn await_report(&mut self, cx: &mut Context<Self>) {
+        let chat = self.chat.as_mut().unwrap();
+        chat.overdue = chat.sending.then(|| {
+            cx.spawn(async move |this, cx| {
+                async_io::Timer::after(REPORT).await;
+                let _ = this.update(cx, |this, cx| {
+                    let chat = this.chat.as_mut().unwrap();
+                    if chat.sending && chat.pending.is_none() {
+                        chat.leave_pty_chat();
+                        this.status(
+                            "Delivery unknown. Check the terminal before continuing.",
+                            cx,
+                        );
+                    }
+                });
+            })
+        });
     }
 
     pub(crate) fn enter_submits(&self, window: &Window, cx: &App) -> bool {
@@ -2036,6 +2096,7 @@ impl Client {
         let notices = chat.state.notices;
         chat.sending = true;
         chat.write = Some(rx.clone());
+        chat.early.clear();
         chat.pending = Some(cx.spawn_in(window, async move |this, cx| {
             let received = rx.recv().await;
             let _ = this.update_in(cx, |this, w, cx| {
@@ -2079,6 +2140,8 @@ impl Client {
                         sent.bookmark = bookmark;
                         sent.notices = notices;
                         this.finish_send(cx);
+                        this.confirm_queued(&[], cx);
+                        this.await_report(cx);
                     }
                     Err(reason) => this.status(reason, cx),
                 }
@@ -2198,6 +2261,27 @@ pub(crate) mod tests {
         assert!(!chat.sending && chat.pending.is_none());
         assert_eq!(chat.sent.len(), 1);
         assert_eq!(chat.sent[0].text, "Previous turn");
+    }
+
+    #[test]
+    fn a_queued_message_counts_before_the_answer_to_its_write() {
+        for direct in [true, false] {
+            let mut chat = Chat::new("claude", None).unwrap();
+            chat.sending = true;
+            chat.pending = Some(Task::ready(()));
+            assert_eq!(chat.take_queued(&["Next".into()], direct), None);
+            chat.record_pty_write(Ok(Ok(Default::default())), 1, "Next".into())
+                .unwrap();
+            assert_eq!(chat.take_queued(&[], direct).as_deref(), Some("Next"));
+            assert!(!chat.sending);
+            assert_eq!(chat.sent.is_empty(), direct);
+            // Another text says nothing about this one.
+            chat.sending = true;
+            chat.record_pty_write(Ok(Ok(Default::default())), 1, "Later".into())
+                .unwrap();
+            assert_eq!(chat.take_queued(&["Next".into()], direct), None);
+            assert!(chat.sending);
+        }
     }
 
     #[test]

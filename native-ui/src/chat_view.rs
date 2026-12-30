@@ -1261,7 +1261,10 @@ impl ChatView {
     /// Who wrote a message, or what a run of tools or a notice is about.
     fn speaker<'a>(&self, section: &'a Section, agent: &'a str) -> &'a str {
         let id = &section.id;
-        if id.starts_with("user-")
+        if id.starts_with(crate::worker::notice::OUTPUT) {
+            // Its first line can equal a text of the interface.
+            &section.title
+        } else if id.starts_with("user-")
             || id.starts_with(crate::worker::notice::ID)
             || id.starts_with(crate::worker::PLAN)
             || id.starts_with(crate::worker::ANSWERS)

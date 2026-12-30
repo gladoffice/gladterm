@@ -335,7 +335,7 @@ impl Tabs {
             self.primary.host().is_none(),
             "This window belongs to another host. Save its layout there."
         );
-        let agents = self.find_agents(cx);
+        let agents = self.read_all_agents(false, cx);
         let path = self.primary.path().to_owned();
         let list = cx.background_spawn(async move { wire::SessionList::load(&path).await });
         Ok(cx.spawn_in(w, async move |tabs, cx| {

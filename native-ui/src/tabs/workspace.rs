@@ -120,23 +120,13 @@ fn keep_damaged(path: &std::path::Path) -> io::Result<()> {
     }
 }
 
-/// What the layout file should hold from now on. Without data it goes away.
+/// What the layout file should hold from now on. Without a layout it goes away.
 pub(super) struct Snapshot {
-    number: u64,
-    pub data: Option<Vec<u8>>,
-}
-
-/// The layout at one moment. The conversations can still change.
-struct Draft {
     number: u64,
     saved: Option<SavedWindow>,
 }
 
-/// What the agent in a session of a service shows, if anything. Only the pane
-/// that controls the session knows, not those that watch it.
-type Shown = HashMap<(String, u64, Access), Option<Conversation>>;
-
-impl Draft {
+impl Snapshot {
     /// Take it in the thread of the interface, where the layout changes.
     fn new(saved: Option<SavedWindow>) -> Self {
         static TAKEN: AtomicU64 = AtomicU64::new(1);
@@ -144,63 +134,57 @@ impl Draft {
         Self { number, saved }
     }
 
-    fn learn(mut self, shown: &Shown) -> Self {
-        if let Some(SavedWindow::Layout { layout, windows }) = &mut self.saved {
-            for layout in std::iter::once(&mut **layout).chain(windows) {
-                for tab in &mut layout.tabs {
-                    let session = (layout.instance.clone(), tab.id, tab.access);
-                    if let Some(agent) = shown.get(&session) {
-                        tab.agent.clone_from(agent);
-                    }
+    /// Note what the agent in a session shows at the end, if anything. Only the
+    /// pane that controls the session knows, not those that watch it.
+    fn learn(&mut self, instance: &str, id: u64, access: Access, agent: Option<&Conversation>) {
+        let Some(SavedWindow::Layout { layout, windows }) = &mut self.saved else {
+            return;
+        };
+        for layout in std::iter::once(&mut **layout).chain(windows) {
+            for tab in &mut layout.tabs {
+                if layout.instance == instance && (tab.id, tab.access) == (id, access) {
+                    tab.agent = agent.cloned();
                 }
             }
         }
-        self
     }
 
-    fn finish(self) -> io::Result<Snapshot> {
-        let data = self.saved.map(|saved| serde_json::to_vec(&saved));
-        Ok(Snapshot {
-            number: self.number,
-            data: data.transpose()?,
-        })
-    }
-}
-
-impl Snapshot {
     /// Windows can wait for a file that another program has open. Whichever
-    /// thread gets here first, an older layout never replaces a newer one.
-    /// Returns whether this one was written.
-    pub fn store(&self) -> io::Result<bool> {
-        static STORED: Mutex<u64> = Mutex::new(0);
+    /// thread gets here first, an older layout never replaces a newer one. Skip
+    /// what this process wrote last, unless a window closes: another process can
+    /// have replaced the file.
+    pub fn store(&self, closing: bool) -> io::Result<()> {
+        static STORED: Mutex<(u64, Option<Vec<u8>>)> = Mutex::new((0, None));
+        let data = self.saved.as_ref().map(serde_json::to_vec).transpose()?;
         let mut stored = STORED.lock().unwrap();
-        if *stored > self.number {
-            return Ok(false);
+        let first = stored.0 == 0;
+        if stored.0 > self.number || !first && !closing && stored.1 == data {
+            return Ok(());
         }
         let path = location()?;
         // Later in this run the file is one of ours.
-        if *stored == 0 {
+        if first {
             keep_damaged(&path)?;
         }
-        self.write_to(&path)?;
-        *stored = self.number;
-        Ok(true)
-    }
-
-    fn write_to(&self, path: &std::path::Path) -> io::Result<()> {
-        if let Some(data) = &self.data {
-            let dir = path.parent().unwrap();
-            fs::create_dir_all(dir)?;
-            let mut file = NamedTempFile::new_in(dir)?;
-            file.write_all(data)?;
-            crate::platform::files::publish(file, path)?;
-        } else if let Err(e) = fs::remove_file(path)
-            && e.kind() != io::ErrorKind::NotFound
-        {
-            return Err(e);
-        }
+        write(&path, data.as_deref())?;
+        *stored = (self.number, data);
         Ok(())
     }
+}
+
+fn write(path: &std::path::Path, data: Option<&[u8]>) -> io::Result<()> {
+    if let Some(data) = data {
+        let dir = path.parent().unwrap();
+        fs::create_dir_all(dir)?;
+        let mut file = NamedTempFile::new_in(dir)?;
+        file.write_all(data)?;
+        crate::platform::files::publish(file, path)?;
+    } else if let Err(e) = fs::remove_file(path)
+        && e.kind() != io::ErrorKind::NotFound
+    {
+        return Err(e);
+    }
+    Ok(())
 }
 
 /// A pane and its session, by service and number.
@@ -450,45 +434,33 @@ impl Tabs {
         self.remove_pages(&remove, w, cx);
     }
 
-    /// None leaves the file alone.
-    pub(super) fn snapshot(&self, w: &Window, cx: &mut App) -> io::Result<Option<Snapshot>> {
-        let draft = self.draft(w, cx)?;
-        draft.map(Draft::finish).transpose()
-    }
-
     /// Save the layout as it is now, before a window closes. Only the task waits
     /// for the service and the file system.
-    pub(super) fn save_closing(
-        &mut self,
-        w: &Window,
-        cx: &mut Context<Self>,
-    ) -> Task<io::Result<()>> {
-        let draft = match self.draft(w, cx) {
-            Ok(Some(draft)) => draft,
+    pub(super) fn save_closing(&self, w: &Window, cx: &mut Context<Self>) -> Task<io::Result<()>> {
+        let mut snapshot = match self.snapshot(w, cx) {
+            Ok(Some(snapshot)) => snapshot,
             Ok(None) => return Task::ready(Ok(())),
             Err(e) => return Task::ready(Err(e)),
         };
-        let agents = self.read_all_agents(cx);
+        let agents = self.read_all_agents(true, cx);
         cx.spawn(async move |_, cx| {
             let agents = agents.await;
-            let shown = cx.update(|cx| {
-                let pages = agents.iter().map(|page| page.read(cx));
-                pages
-                    .map(|page| {
-                        let session = (page.view.instance.clone(), page.view.id, page.view.access);
-                        (session, page.agent.conversation().cloned())
-                    })
-                    .collect()
+            cx.update(|cx| {
+                for page in agents {
+                    let page = page.read(cx);
+                    let (view, agent) = (&page.view, page.agent.conversation());
+                    snapshot.learn(&view.instance, view.id, view.access, agent);
+                }
             });
-            let store = cx.background_spawn(async move { draft.learn(&shown).finish()?.store() });
+            let store = cx.background_spawn(async move { snapshot.store(true) });
             within(WRITE, store)
                 .await
                 .unwrap_or_else(|| Err(io::ErrorKind::TimedOut.into()))
-                .map(drop)
         })
     }
 
-    fn draft(&self, w: &Window, cx: &mut App) -> io::Result<Option<Draft>> {
+    /// None leaves the file alone.
+    pub(super) fn snapshot(&self, w: &Window, cx: &mut App) -> io::Result<Option<Snapshot>> {
         let Some(instance) = self.primary_instance.clone().filter(|_| !self.temporary) else {
             return Ok(None);
         };
@@ -528,7 +500,7 @@ impl Tabs {
         } else {
             window.map(|window| SavedWindow::Geometry { window })
         };
-        Ok(Some(Draft::new(saved)))
+        Ok(Some(Snapshot::new(saved)))
     }
 
     /// The panes of all tabs with their sessions. A saved agent that wakes has a
@@ -608,13 +580,12 @@ impl Tabs {
             let Some(snapshot) = snapshot else {
                 return Ok(());
             };
-            let store = cx.background_spawn(async move { snapshot.store() });
+            let store = cx.background_spawn(async move { snapshot.store(true) });
             async_io::block_on(within(
                 until.saturating_duration_since(std::time::Instant::now()),
                 store,
             ))
             .unwrap_or_else(|| Err(io::ErrorKind::TimedOut.into()))
-            .map(drop)
         });
         // A full or missing disk must not stop the logout.
         if let Err(e) = saved {
@@ -827,11 +798,8 @@ mod tests {
         let read = || SavedWindow::read_from(&file);
         let mut current = serde_json::to_value(read()?.unwrap())?;
         current["tabs"][0]["future"] = true.into();
-        let save = Snapshot {
-            number: 1,
-            data: Some(serde_json::to_vec(&current)?),
-        };
-        save.write_to(&file)?;
+        let current = serde_json::to_vec(&current)?;
+        write(&file, Some(&current))?;
         let Some(SavedWindow::Layout { mut layout, .. }) = read()? else {
             panic!()
         };
@@ -849,7 +817,7 @@ mod tests {
             fs::write(&file, bad)?;
             assert!(read().is_err());
             keep_damaged(&file)?;
-            save.write_to(&file)?;
+            write(&file, Some(&current))?;
             assert!(read()?.is_some());
             io::Result::Ok(())
         };
@@ -936,22 +904,19 @@ mod tests {
             }))
             .unwrap()
         };
-        let draft = Draft::new(Some(SavedWindow::Layout {
+        let mut snapshot = Snapshot::new(Some(SavedWindow::Layout {
             layout: Box::new(layout(&[1, 2, 3])),
             windows: vec![layout(&[4])],
         }));
-        let show = |instance: &str, id, agent: Option<&serde_json::Value>| {
+        let mut show = |instance: &str, id, agent: Option<&serde_json::Value>| {
             let agent = agent.map(|agent| serde_json::from_value(agent.clone()).unwrap());
-            ((instance.to_owned(), id, Access::Control), agent)
+            snapshot.learn(instance, id, Access::Control, agent.as_ref());
         };
-        let shown = HashMap::from([
-            show("demo", 1, Some(&later)),
-            show("demo", 2, None),
-            show("other", 3, Some(&later)),
-            show("demo", 4, Some(&later)),
-        ]);
-        let data = draft.learn(&shown).finish().unwrap().data.unwrap();
-        let saved: serde_json::Value = serde_json::from_slice(&data).unwrap();
+        show("demo", 1, Some(&later));
+        show("demo", 2, None);
+        show("other", 3, Some(&later));
+        show("demo", 4, Some(&later));
+        let saved = serde_json::to_value(&snapshot.saved).unwrap();
         let agent = |tabs: &serde_json::Value, i: usize| tabs[i]["agent"].clone();
         assert_eq!(agent(&saved["tabs"], 0), later);
         assert!(agent(&saved["tabs"], 1).is_null());

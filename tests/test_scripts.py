@@ -59,7 +59,10 @@ class Scripts(unittest.TestCase):
             ("x86_64-unknown-linux-gnu", "ffmpeg"),
             ("x86_64-pc-windows-msvc", "gladterm-ffmpeg.exe"),
         ):
-            (self.temp / name).write_text("--cc=target-cc")
+            built = root / "target/ffmpeg" / target / name.removeprefix("gladterm-")
+            built.parent.mkdir(parents=True)
+            built.write_text("ours")
+            (self.temp / name).write_text("ours")
             script = root / "scripts/build_ffmpeg.py"
             output = self.script(
                 *(script, "--optional", "--target", target, self.temp),
@@ -67,3 +70,10 @@ class Scripts(unittest.TestCase):
             )
             self.assertIn("videos need the ffmpeg of the system", output)
             self.assertFalse((self.temp / name).exists(), name)
+            (self.temp / name).write_text("mine")
+            output = self.script(
+                *(script, "--optional", "--target", target, self.temp),
+                PATH=str(self.temp),
+            )
+            self.assertIn("This script did not put it there", output)
+            self.assertEqual((self.temp / name).read_text(), "mine")

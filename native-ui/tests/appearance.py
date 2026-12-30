@@ -281,7 +281,7 @@ def transfer_themes():
                 readers.enter_context(hold_reader(labels))
                 keys("Escape", "Escape")
                 wait("cancel import", lambda: visible_windows(wid) == [wid], timeout=5)
-            title(wid, "Session 1")
+                title(wid, "Session 1")
             settings(wid)
             keys("alt+8", "Down", "Return", "ctrl+a")
             paste(str(exported))

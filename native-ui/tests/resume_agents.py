@@ -341,6 +341,8 @@ def restart(project, missing):
             # The program goes on with this window and must let go of the others.
             command("window", "new")
             wait("shell in the other window", lambda: len(sessions()) == 5)
+            # The agent that failed has used up a number.
+            [shell] = set(sessions()) - {1, 2, 3, 4}
             os.mkfifo(note)
             SAVED.unlink()
             close_window(again)
@@ -348,7 +350,7 @@ def restart(project, missing):
                 "closed without the note",
                 lambda: (
                     [s["id"] for s in api.call("list")["sessions"] if s["controlled"]]
-                    == [5]
+                    == [shell]
                 ),
             )
             # What was known before is saved.

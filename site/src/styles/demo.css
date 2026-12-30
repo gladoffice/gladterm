@@ -1598,11 +1598,6 @@
       width: 8px;
       height: 8px;
       border-radius: 50%;
-    }
-    &:not(.unread) b {
-      font-weight: normal;
-    }
-    &.unread > i {
       background: #ffbb65;
       box-shadow: 0 0 0 1px light-dark(#8a5300, #ffbb65);
     }

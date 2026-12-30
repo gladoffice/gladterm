@@ -975,30 +975,43 @@ fn visible_message(row: &serde_json::Value) -> Option<(&str, String, bool)> {
     (!text.is_empty()).then_some((role, text, automatic))
 }
 
+/// Read what a transcript has behind `offset`, for tests of Chat.
+#[cfg(test)]
+pub(crate) fn read_log(log: &Path, offset: &mut u64) -> Result<Batch> {
+    let stamp = Revision::new(&log.metadata()?);
+    let claude = Claude {
+        session: log.into(),
+        stamp,
+        log: log.into(),
+        revision: Some(stamp),
+        status: "idle".into(),
+        waiting_for: String::new(),
+        parked: false,
+    };
+    claude.events(offset)
+}
+
 /// Read a transcript that grows by some rows at a time, for tests of Chat.
 #[cfg(test)]
 pub(crate) fn replay<'a>(chunks: impl Iterator<Item = &'a [serde_json::Value]>) -> Vec<Batch> {
+    replay_bytes(chunks.map(|rows| {
+        rows.iter()
+            .map(|row| format!("{row}\n"))
+            .collect::<String>()
+    }))
+}
+
+#[cfg(test)]
+pub(crate) fn replay_bytes(chunks: impl Iterator<Item = impl AsRef<[u8]>>) -> Vec<Batch> {
+    use std::io::Write;
     let home = tempfile::tempdir().unwrap();
     let log = home.path().join("f00.jsonl");
-    let mut text = String::new();
+    let mut file = std::fs::File::create(&log).unwrap();
     let mut offset = 0;
     chunks
-        .map(|rows| {
-            if !rows.is_empty() {
-                text.extend(rows.iter().map(|row| format!("{row}\n")));
-                std::fs::write(&log, &text).unwrap();
-            }
-            let stamp = Revision::new(&log.metadata().unwrap());
-            let claude = Claude {
-                session: log.clone(),
-                stamp,
-                log: log.clone(),
-                revision: Some(stamp),
-                status: "idle".into(),
-                waiting_for: String::new(),
-                parked: false,
-            };
-            claude.events(&mut offset).unwrap()
+        .map(|bytes| {
+            file.write_all(bytes.as_ref()).unwrap();
+            read_log(&log, &mut offset).unwrap()
         })
         .collect()
 }

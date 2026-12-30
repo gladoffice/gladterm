@@ -212,10 +212,10 @@ impl Views {
             GitTarget::Compare(from, to) => Mode::Compare(from, to),
             GitTarget::Worktree => Mode::Worktree,
             GitTarget::Status => {
-                let open = self.git_panel.source.is_some();
-                self.open_source(cx);
-                if open {
+                if self.git_panel.source.is_some() {
                     self.refresh_git_source(cx);
+                } else {
+                    self.open_source(cx);
                 }
                 return Ok(());
             }

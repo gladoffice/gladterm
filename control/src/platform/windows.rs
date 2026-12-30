@@ -197,10 +197,6 @@ impl User {
     }
 }
 
-/// The exit code of `gladterm` for `refuse_elevated`. The Start menu program
-/// and the installer compare it.
-pub const ELEVATED_CODE: u8 = 77;
-
 /// Whether User Account Control gives other programs of this account fewer
 /// rights than its elevated ones. It spares the system and, by default, the
 /// built-in Administrator, whose SID ends with 500 on every computer.

@@ -1,0 +1,211 @@
+//! Nothing unsaved goes without the user's answer. An answer covers only the work
+//! that the user saw. Every way to close asks through `answered`, first and again
+//! right before the panes or the window go. What was typed since then, or lost
+//! its other owner, gets a question of its own.
+use super::{Panel, Tabs, docks::Item};
+use crate::views::{Stamp, Views};
+use gpui::{App, Context, Entity, EntityId, Window};
+use std::collections::HashSet;
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Work {
+    /// An edited document that no other Editor keeps.
+    Document(Stamp),
+    /// A commit message in a Git view.
+    Message(EntityId, String),
+    /// The message in the Chat of a pane.
+    Draft(EntityId, String),
+    /// The draft of a detached session, which this window alone has.
+    Kept(u64, String),
+}
+
+/// What closes.
+#[derive(Clone)]
+pub(super) enum Going {
+    Window,
+    Panes(HashSet<u64>),
+    /// A view in a dock.
+    View(Item),
+}
+
+/// What nobody has answered for.
+fn open(work: Vec<Work>, agreed: &[Work]) -> Vec<Work> {
+    work.into_iter().filter(|w| !agreed.contains(w)).collect()
+}
+
+fn drafts(work: Vec<Work>) -> Vec<Work> {
+    work.into_iter()
+        .filter(|w| matches!(w, Work::Draft(..) | Work::Kept(..)))
+        .collect()
+}
+
+impl Tabs {
+    fn going_items(&self, going: &Going) -> Vec<&Item> {
+        match going {
+            Going::Window => self.items().collect(),
+            Going::Panes(keys) => keys.iter().filter_map(|k| self.tools.get(k)).collect(),
+            Going::View(item) => self.items().filter(|other| *other == item).collect(),
+        }
+    }
+
+    fn going_editors(&self, going: &Going) -> Vec<Entity<Views>> {
+        let items = self.going_items(going).into_iter();
+        items.filter_map(|item| self.editor(item)).collect()
+    }
+
+    /// What would be lost now.
+    pub(super) fn unsaved(&self, going: &Going, cx: &App) -> Vec<Work> {
+        let editors = self.going_editors(going);
+        let mut work = Vec::new();
+        for editor in &editors {
+            let view = editor.read(cx);
+            let documents = view.documents_to_confirm(&editors, cx).into_iter();
+            work.extend(documents.filter_map(|d| Some(Work::Document(view.stamp(&d, cx)?))));
+        }
+        for item in self.going_items(going) {
+            if let Some(pane) = self.docks.panes.get(item)
+                && let Some(text) = pane.view.read(cx).commit_message(cx)
+            {
+                work.push(Work::Message(pane.view.entity_id(), text));
+            }
+        }
+        for (key, client) in &self.pages {
+            let goes = match going {
+                Going::Window => true,
+                Going::Panes(keys) => keys.contains(key),
+                Going::View(_) => false,
+            };
+            let chat = &client.read(cx).conversation;
+            if goes && (chat.has_draft(cx) || chat.composing(cx)) {
+                let text = chat.editor.read(cx).text().to_owned();
+                work.push(Work::Draft(client.entity_id(), text));
+            }
+        }
+        if matches!(going, Going::Window) {
+            let kept = self.kept_drafts.iter();
+            work.extend(kept.map(|(id, draft)| Work::Kept(*id, draft.text().to_owned())));
+        }
+        work
+    }
+
+    /// What came after `agreed`, for commands, which refuse instead of asking.
+    pub(super) fn unsaved_since(&self, agreed: &[Work], going: &Going, cx: &App) -> bool {
+        !open(self.unsaved(going, cx), agreed).is_empty()
+    }
+
+    fn unanswered(&self, going: &Going, cx: &App) -> Vec<Work> {
+        open(self.unsaved(going, cx), &self.agreed)
+    }
+
+    pub(super) fn unanswered_drafts(&self, going: &Going, cx: &App) -> Vec<Work> {
+        drafts(self.unanswered(going, cx))
+    }
+
+    /// The user keeps or discards the drafts as they are now.
+    pub(super) fn agree_to_drafts(&mut self, keys: &HashSet<u64>, cx: &App) {
+        let work = self.unanswered_drafts(&Going::Panes(keys.clone()), cx);
+        self.agreed.extend(work);
+    }
+
+    /// Whether files and commit messages are settled. If not, this asks and runs
+    /// `next` after the answer, which has to check again.
+    pub(super) fn answered(
+        &mut self,
+        going: &Going,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+        next: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> bool {
+        let work = self.unanswered(going, cx);
+        if work.iter().any(|w| matches!(w, Work::Document(_))) {
+            self.ask_save_views(self.going_editors(going), w, cx, next);
+            return false;
+        }
+        let messages: Vec<_> = work
+            .into_iter()
+            .filter(|w| matches!(w, Work::Message(..)))
+            .collect();
+        if !messages.is_empty() {
+            self.ask_discard_messages(messages, w, cx, next);
+            return false;
+        }
+        true
+    }
+
+    /// The last check before the window goes. The layout can be saved again.
+    pub(super) fn window_answered(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.answered_window(w, cx, |tabs, w, cx| {
+            if tabs.save_before_close(w, cx) {
+                w.remove_window();
+            }
+        })
+    }
+
+    /// The same with drafts, which have a question of their own.
+    pub(super) fn answered_window(
+        &mut self,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+        next: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> bool {
+        if !self.answered(&Going::Window, w, cx, next) {
+            return false;
+        }
+        let drafts = self.unanswered_drafts(&Going::Window, cx);
+        if drafts.is_empty() {
+            return true;
+        }
+        // A question about the drafts of some tabs comes first.
+        if !matches!(self.panel, Some(Panel::Detach(_))) {
+            self.present(Panel::DiscardWindow(drafts), w, cx);
+        }
+        false
+    }
+
+    /// Panes of ended sessions that got new text meanwhile.
+    pub(super) fn panes_with_new_work(
+        &self,
+        keys: &HashSet<u64>,
+        agreed: &[Work],
+        cx: &App,
+    ) -> HashSet<u64> {
+        let fresh = |key: &u64| {
+            let pane = HashSet::from([*key]);
+            self.unsaved_since(agreed, &Going::Panes(pane), cx)
+        };
+        keys.iter().copied().filter(fresh).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_answer_covers_only_what_the_user_saw() {
+        let pane = |id: u64| EntityId::from(id);
+        let draft = |id, text: &str| Work::Draft(pane(id), text.into());
+        let stamp = |id, revision| Work::Document(Stamp::test(pane(id), revision));
+        let agreed = [draft(1, "seen"), stamp(2, 4)];
+        assert!(open(agreed.to_vec(), &agreed).is_empty());
+        // Nothing is wrong if some of it is gone by now.
+        assert!(open(vec![stamp(2, 4)], &agreed).is_empty());
+        // Another document, more text or another edit needs a new answer.
+        for new in [stamp(3, 4), draft(1, "seen, and more"), stamp(2, 5)] {
+            let work = vec![agreed[0].clone(), new.clone()];
+            assert_eq!(open(work, &agreed), [new]);
+        }
+    }
+
+    #[test]
+    fn only_drafts_count_in_the_question_about_drafts() {
+        let id = EntityId::from(1);
+        let draft = Work::Draft(id, "a".into());
+        let kept = Work::Kept(7, "b".into());
+        let message = Work::Message(id, "c".into());
+        assert_eq!(
+            drafts(vec![message, draft.clone(), kept.clone()]),
+            [draft, kept]
+        );
+    }
+}

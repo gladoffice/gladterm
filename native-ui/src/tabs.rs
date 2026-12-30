@@ -37,6 +37,7 @@ mod titles;
 mod toolbar;
 pub(crate) use toolbar::edge_width;
 mod tools;
+mod unsaved;
 mod updates;
 mod welcome;
 use super::chat::Harness;
@@ -207,6 +208,8 @@ pub struct Tabs {
     primary_instance: Option<String>,
     // At most one draft per local session. Never part of a saved workspace.
     kept_drafts: std::collections::HashMap<u64, close::KeptDraft>,
+    /// The unsaved work that the user gave up in the questions of this close.
+    agreed: Vec<unsaved::Work>,
     /// The window closes because the person quits GladTerm.
     quitting: bool,
     closed: again::ClosedTabs,
@@ -254,8 +257,12 @@ pub struct Tabs {
     input_menu: Option<Box<input_menu::InputMenu>>,
     view_menu: Option<toolbar::ViewMenu>,
     sessions: panel::SessionState,
+    /// The hosts of running `gladterm host` commands. They keep a connection.
+    host_work: Vec<std::rc::Weak<str>>,
     panel: Option<Panel>,
     panel_motion: dialog::Motion,
+    /// Runs while a short wait does not show yet.
+    panel_delay: Option<gpui::Task<()>>,
     dialog: Option<gpui::Entity<dialog::Dialog>>,
     panel_focus: gpui::FocusHandle,
     /// Takes no text. The keyboard waits here after the tab of an open dialog or
@@ -323,6 +330,7 @@ impl Tabs {
             focused: false,
             primary_instance: None,
             kept_drafts: Default::default(),
+            agreed: Vec::new(),
             quitting: false,
             closed: Default::default(),
             control: None,
@@ -361,8 +369,10 @@ impl Tabs {
             input_menu: None,
             view_menu: None,
             sessions: panel::SessionState::new(cx),
+            host_work: Vec::new(),
             panel: None,
             panel_motion: Default::default(),
+            panel_delay: None,
             dialog: None,
             panel_focus: cx.focus_handle(),
             nowhere: cx.focus_handle(),

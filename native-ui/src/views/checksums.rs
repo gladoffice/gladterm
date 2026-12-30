@@ -69,18 +69,20 @@ impl Memory {
         Ok(files::state_dir()?.join("checksums.json"))
     }
 
-    fn read() -> Self {
-        let read = || serde_json::from_slice(&std::fs::read(Self::path().ok()?).ok()?).ok();
+    fn read(path: &Path) -> Self {
+        let read = || serde_json::from_slice(&std::fs::read(path).ok()?).ok();
         read().unwrap_or_default()
     }
 
-    fn write(&self) -> io::Result<()> {
-        let path = Self::path()?;
+    /// Another dialog may have saved its own list since this one opened.
+    fn write(path: &Path, mode: Mode, names: Vec<String>) -> io::Result<()> {
+        let mut latest = Self::read(path);
+        *latest.list(mode) = names;
         let folder = path.parent().unwrap();
         std::fs::create_dir_all(folder)?;
         let mut file = tempfile::NamedTempFile::new_in(folder)?;
-        file.write_all(&serde_json::to_vec(self)?)?;
-        files::publish(file, &path)
+        file.write_all(&serde_json::to_vec(&latest)?)?;
+        files::publish(file, path)
     }
 
     fn algorithms(&mut self, mode: Mode) -> Vec<Algorithm> {
@@ -164,11 +166,30 @@ struct Tool {
     rows: UniformListScrollHandle,
 }
 
+/// A new read replaces every displayed value, even if the file changed between pastes.
+fn comparison_pass(
+    known: &mut BTreeMap<Algorithm, String>,
+    previous: &[Algorithm],
+    busy: bool,
+    mut wanted: Vec<Algorithm>,
+) -> Option<Vec<Algorithm>> {
+    if wanted
+        .iter()
+        .all(|one| known.contains_key(one) || busy && previous.contains(one))
+    {
+        return None;
+    }
+    wanted.extend(previous);
+    known.clear();
+    Some(wanted)
+}
+
 impl Tool {
     fn new(mode: Mode, paths: Vec<PathBuf>, list: Option<PathBuf>, cx: &mut Context<Self>) -> Self {
         let field = cx.new(|cx| {
             let label = tr("Paste a checksum or an ed2k:// link to compare");
             let mut field = Draft::field(label, label, cx);
+            field.keep_breaks = true;
             field.focus = field.focus.tab_stop(true);
             field
         });
@@ -185,7 +206,9 @@ impl Tool {
             tabs: mode != Mode::One && !paths.is_empty(),
             folder: folder_of(&paths).unwrap_or(Path::new("")).to_owned(),
             paths,
-            memory: Memory::read(),
+            memory: Memory::path()
+                .map(|path| Memory::read(&path))
+                .unwrap_or_default(),
             chosen: Vec::new(),
             work: None,
             error: None,
@@ -243,10 +266,11 @@ impl Tool {
         if *list == names {
             return;
         }
-        *list = names;
-        let memory = self.memory.clone();
+        list.clone_from(&names);
+        let mode = self.mode;
         cx.background_spawn(async move {
-            if let Err(e) = memory.write() {
+            let saved = Memory::path().and_then(|path| Memory::write(&path, mode, names));
+            if let Err(e) = saved {
                 eprintln!("Cannot save the chosen checksums. {e}");
             }
         })
@@ -259,22 +283,25 @@ impl Tool {
     }
 
     fn pasted(&self, cx: &App) -> Option<(Vec<Algorithm>, String)> {
-        pasted(self.field.read(cx).text(), &name_of(self.paths.first()?))
+        let name = self
+            .paths
+            .first()?
+            .file_name()?
+            .to_str()
+            .unwrap_or_default();
+        pasted(self.field.read(cx).text(), name)
     }
 
     /// The pasted text can need values that were not chosen.
     fn compare(&mut self, cx: &mut Context<Self>) {
         let wanted = self.candidates(cx);
-        let busy = self.work.is_some();
-        let waits = |one: &Algorithm| busy && self.algorithms.contains(one);
-        let missing = |one: &&Algorithm| !self.known.contains_key(one) && !waits(one);
-        if wanted.iter().any(|one| missing(&one)) {
-            let mut wanted = wanted;
-            if busy {
-                wanted.extend(&self.algorithms);
-            }
-            wanted.retain(|one| !self.known.contains_key(one));
-            self.calculate(wanted, cx);
+        if let Some(pass) = comparison_pass(
+            &mut self.known,
+            &self.algorithms,
+            self.work.is_some(),
+            wanted,
+        ) {
+            self.calculate(pass, cx);
         }
         cx.notify();
     }
@@ -1238,5 +1265,40 @@ fn name_of(path: &Path) -> String {
     match path.file_name() {
         Some(_) => filename(path),
         None => display_path(path),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Algorithm::{Sha256, Sha512};
+
+    #[test]
+    fn comparing_a_new_algorithm_refreshes_the_original_checksum() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("file");
+        let read =
+            |algorithms: &[Algorithm]| of_file(&path, algorithms, &AtomicU64::default()).unwrap();
+        std::fs::write(&path, "first").unwrap();
+        let old = read(&[Sha256]).pop().unwrap();
+        let mut known = BTreeMap::from([(Sha256, old.clone())]);
+        std::fs::write(&path, "second").unwrap();
+        let pass = comparison_pass(&mut known, &[Sha256], false, vec![Sha512]).unwrap();
+        assert!(known.is_empty());
+        known.extend(pass.iter().copied().zip(read(&pass)));
+        assert_ne!(known[&Sha256], old);
+        assert_eq!(known[&Sha512], read(&[Sha512])[0]);
+    }
+
+    #[test]
+    fn separate_dialogs_keep_both_algorithm_choices() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("checksums.json");
+        let names = |list: &[Algorithm]| list.iter().map(|one| one.name().into()).collect();
+        Memory::write(&path, Mode::One, names(&[Sha512])).unwrap();
+        Memory::write(&path, Mode::Many, names(&[Sha256, Sha512])).unwrap();
+        let mut reopened = Memory::read(&path);
+        assert_eq!(reopened.algorithms(Mode::One), [Sha512]);
+        assert_eq!(reopened.algorithms(Mode::Many), [Sha256, Sha512]);
     }
 }

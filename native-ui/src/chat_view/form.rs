@@ -34,8 +34,8 @@ use crate::{
 use gladterm_control::REQUESTS;
 use gpui::{
     AnyElement, App, AsyncWindowContext, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight,
-    KeyDownEvent, MouseButton, Role, ScrollHandle, Stateful, Subscription, Task, WeakEntity,
-    Window, accesskit::Live, div, prelude::*, px, rgb,
+    KeyDownEvent, MouseButton, MouseDownEvent, Role, ScrollHandle, Stateful, Subscription, Task,
+    WeakEntity, Window, accesskit::Live, div, prelude::*, px, rgb,
 };
 use std::{
     io::Read,
@@ -53,6 +53,7 @@ const APPROVE: &str = "Ctrl+Enter";
 const PLAN_CHANGED: &str = "The plan changed. Review it again.";
 
 /// The files in which a program says what it waits for.
+#[derive(Clone)]
 enum Source {
     Claude(u32),
     Codex(PathBuf),
@@ -150,8 +151,8 @@ impl Picks {
         }
     }
 
-    /// The answer as the submit page lists it.
-    fn answer(&self, form: &Form) -> String {
+    /// The choices as the submit page lists them.
+    fn answer<'a>(&'a self, form: &'a Form) -> Vec<&'a str> {
         let own = form.text_row();
         let count = form.options.len();
         let chosen = (0..count).filter(|&i| self.checked[i]).map(|i| {
@@ -161,7 +162,7 @@ impl Picks {
                 form.options[i].label.as_str()
             }
         });
-        chosen.collect::<Vec<_>>().join(", ")
+        chosen.collect()
     }
 
     fn chosen(&self) -> Option<usize> {
@@ -350,14 +351,14 @@ fn program(harness: &Profile) -> Option<Harness> {
     }
 }
 
-/// Clean typed text like a pasted prompt and keep it in one row.
+/// Clean typed text like a pasted prompt. Spaces inside are part of the answer.
 fn answer_text(text: &str) -> Result<String, &'static str> {
     let clean = super::clean_paste(text);
-    let line = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+    let line = clean.trim();
     if !line.is_empty() {
-        super::check_paste(&line, false)?;
+        super::check_paste(line, false)?;
     }
-    Ok(line)
+    Ok(line.to_owned())
 }
 
 impl Chat {
@@ -656,7 +657,7 @@ impl Client {
             MarkdownEvent::Open(path, line) => {
                 client.open_chat_path(path.clone(), line.unwrap_or(1), 1, cx)
             }
-            MarkdownEvent::External(path) => client.status(path.display().to_string(), cx),
+            MarkdownEvent::Folder(path) => client.status(path.display().to_string(), cx),
             MarkdownEvent::Failed(error) => client.status(error.clone(), cx),
             // The plan of an agent is only for reading.
             MarkdownEvent::Task(..) => {}
@@ -1298,6 +1299,19 @@ impl Client {
             .items_center()
             .justify_end()
             .gap_2()
+            // X11 cancels a composition before it reports the press. A click
+            // would then send the text without it.
+            .capture_any_mouse_down(cx.listener(|client, e: &MouseDownEvent, w, cx| {
+                if e.button == MouseButton::Left
+                    && client
+                        .form()
+                        .is_some_and(|view| view.text.read(cx).canceling_composition())
+                {
+                    w.prevent_default();
+                    cx.stop_propagation();
+                    client.status(crate::COMPOSING, cx);
+                }
+            }))
             .when(view.form.kind == Kind::Permission, |s| {
                 let hint = tr("Scroll to review the full request");
                 s.child(
@@ -1427,36 +1441,50 @@ async fn deliver(
     cx: &mut AsyncWindowContext,
 ) -> Result<(), String> {
     const GONE: &str = "Chat was closed.";
-    if let Some((path, text)) = plan {
-        let (group, name) = (target.group, form.file.clone());
-        let now = cx.background_spawn(async move { transcript::plan(group, &name) });
-        // A narrower window can have cut the name since.
-        if now.await.ok_or(CHANGED)? != (path, text) {
-            return Err(PLAN_CHANGED.into());
-        }
-    }
-    if form.request.is_some() {
-        // The same words on screen can belong to a later request by now.
-        let source = source.ok_or(CHANGED)?;
-        let records = cx
-            .background_spawn(async move { source.read(&mut Default::default()) })
-            .await;
-        this.update(cx, |this, _| {
-            if let Some(chat) = &mut this.chat {
-                chat.lookup.records = Some(records);
-            }
-        })
-        .map_err(|_| GONE.to_owned())?;
-    }
+    let mut claude = transcript::Pending::default();
+    // The screen shows this text with line breaks of its own.
+    let mut typed: Option<String> = None;
     // Another dialog can be on screen between two looks at it.
     let other = |this: &mut Client| this.form().is_none_or(|view| view.dialog != dialog);
     // Every option, letter group and tab takes one step.
     for _ in 0..64 {
-        quiet(this, cx).await?;
+        let seq = quiet(this, cx).await?;
+        // The dialog does not show the whole plan or request. Each of them can
+        // change between two keys, so look right before every one.
+        if let Some(plan) = &plan {
+            let (group, name) = (target.group, form.file.clone());
+            let now = cx.background_spawn(async move { transcript::plan(group, &name) });
+            // A narrower window can have cut the name since.
+            if now.await.ok_or(CHANGED)? != *plan {
+                return Err(PLAN_CHANGED.into());
+            }
+        }
+        let mut records = None;
+        if form.request.is_some() {
+            let source = source.clone().ok_or(CHANGED)?;
+            let read = cx.background_spawn(async move { (source.read(&mut claude), claude) });
+            let (now, seen) = read.await;
+            (records, claude) = (Some(now), seen);
+        }
+        let still = this.update(cx, |this, _| {
+            if let Some(chat) = &mut this.chat
+                && records.is_some()
+            {
+                chat.lookup.records = records;
+            }
+            this.frame.seq == seq
+        });
+        // The dialog was drawn again while the files were read.
+        if !still.map_err(|_| GONE.to_owned())? {
+            continue;
+        }
         let sent = this.update(cx, |this, _| {
             let now = this.read_form();
             let now = now.filter(|now| answer::same_state(&form, now));
-            let now = now.ok_or(CHANGED)?;
+            let mut now = now.ok_or(CHANGED)?;
+            if let (Some(text), Some(own)) = (&typed, now.options.last_mut()) {
+                own.label.clone_from(text);
+            }
             if other(this) || this.native_target() != Some(&target) || this.original_active() {
                 return Err(CHANGED.to_owned());
             }
@@ -1486,6 +1514,11 @@ async fn deliver(
                     Some(now) => form = now,
                     None => return Err(CHANGED.into()),
                 }
+                if let answer::Then::Page(wanted) = then
+                    && wanted.typed
+                {
+                    typed = wanted.options.last().map(|own| own.label.clone());
+                }
                 break;
             }
             if other {
@@ -1501,7 +1534,8 @@ async fn deliver(
     Err(CHANGED.into())
 }
 
-async fn quiet(this: &WeakEntity<Client>, cx: &mut AsyncWindowContext) -> Result<(), String> {
+/// The number of the frame that stood still.
+async fn quiet(this: &WeakEntity<Client>, cx: &mut AsyncWindowContext) -> Result<u64, String> {
     let start = Instant::now();
     let mut last = (None, Instant::now());
     while start.elapsed() < LIMIT {
@@ -1511,7 +1545,7 @@ async fn quiet(this: &WeakEntity<Client>, cx: &mut AsyncWindowContext) -> Result
         if last.0 != Some(seq) {
             last = (Some(seq), Instant::now());
         } else if last.1.elapsed() >= QUIET {
-            return Ok(());
+            return Ok(seq);
         }
         async_io::Timer::after(POLL).await;
     }

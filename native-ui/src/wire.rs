@@ -471,11 +471,21 @@ impl Connection {
     }
 
     async fn close_session(&mut self, id: u64, mode: End) -> io::Result<()> {
-        if matches!(mode, End::Running) {
-            match self
-                .command(&json!({"op":"close_running","id":id,"require_control":true}))
-                .await
-            {
+        let mut request = json!({"op":"close_running","id":id,"require_control":true});
+        if let End::Idle { caller } = mode {
+            // A service of 1.0.0-alpha.1 ignores `idle`, so look right before.
+            let reply = self.check_idle(id).await?;
+            let own = caller.is_some() && reply.target.as_ref().map(|t| t.group) == caller;
+            if reply.exit.is_none() && !reply.idle_shell && !own {
+                return Err(io::Error::other(
+                    "A program started in this terminal. Close it again to review.",
+                ));
+            }
+            request["idle"] = true.into();
+            request["caller"] = caller.into();
+        }
+        if !matches!(mode, End::Explicit) {
+            match self.command(&request).await {
                 Err(e) if e.to_string().starts_with("unknown variant `close_running`") => {}
                 result => return result,
             }
@@ -971,8 +981,18 @@ impl Agent {
 pub struct Agents(Connection);
 
 impl Agents {
-    pub async fn open(path: &str) -> io::Result<Self> {
-        Connection::open(path).await.map(Self)
+    /// A new service counts its sessions from 1 again. This connection stays with
+    /// the one that has the session numbers of the caller.
+    pub async fn open(path: &str, instance: &str) -> io::Result<Self> {
+        let mut service = Connection::open(path).await?;
+        // It only reads. Older services answer this too.
+        let reply: Answer = decode_reply(&service.call(&json!({"op":"watch"})).await?)?;
+        if reply.instance.as_deref() != Some(instance) {
+            return Err(io::Error::other(
+                "Session service changed. Open a new session list.",
+            ));
+        }
+        Ok(Self(service))
     }
 
     pub async fn get(&mut self, id: u64) -> io::Result<Agent> {
@@ -1071,6 +1091,12 @@ impl Foreground {
 pub(crate) enum End {
     Explicit,
     Running,
+    /// Like `Running`, but only a shell that still waits. Nobody was asked. A
+    /// refused end leaves the view connected. The program with the number
+    /// `caller` may run: it asks for the end itself.
+    Idle {
+        caller: Option<u32>,
+    },
 }
 
 #[derive(Serialize)]
@@ -1360,46 +1386,16 @@ impl Session {
         let task = executor.spawn(async move {
             // Control goes first when both streams are ready. If either fails,
             // cancel its sibling and release the claim, even on a hidden tab.
-            let result = future::or(
-                write_commands(&socket, &mut control, &queue, &events),
-                async {
-                    // Decoding pictures can take a while. Input shares this
-                    // task, so it must not wait for them.
-                    let decode = |delta: WireFrame, lines: Vec<Row>, pictures| {
-                        let frame = async move { delta.apply(&lines, &pictures) };
-                        Box::pin(decoder.spawn(frame)) as future::Boxed<_>
-                    };
-                    poll(frames, id, 0, base, intervals, &events, decode)
-                        .await
-                        .map(|()| None)
-                },
-            )
-            .await;
-            // The View retains a sender after disconnect. Wake callers waiting
-            // for replies to commands that never reached the control stream.
-            queue.close();
-            while queue.try_recv().is_ok() {}
-            match result {
-                Ok(Some((mode, done))) => {
-                    // Closing wakes a pending poll with an error. Drop that
-                    // poll before we send the command on the owner's stream.
-                    let result = control.close_session(id, mode).await;
-                    let lost = |e: &io::Error| {
-                        Failure::within(e).is_some_and(|failure| failure.code == Code::Unknown)
-                    };
-                    // Without an answer, `View::end` only learns that `done` is gone.
-                    if !result.as_ref().is_err_and(lost) {
-                        let _ = done.try_send(
-                            result
-                                .map(|()| Answer::default())
-                                .map_err(|e| e.to_string()),
-                        );
-                    }
-                }
-                Err(e) => {
-                    let _ = events.send(Err(e.to_string())).await;
-                }
-                Ok(None) => {}
+            // Decoding pictures can take a while. Input shares this task, so
+            // it must not wait for them.
+            let decode = |delta: WireFrame, lines: Vec<Row>, pictures| {
+                let frame = async move { delta.apply(&lines, &pictures) };
+                Box::pin(decoder.spawn(frame)) as future::Boxed<_>
+            };
+            let frames = poll(frames, id, 0, base, intervals, &events, decode);
+            let result = serve_view(&socket, id, &mut control, &queue, &events, frames).await;
+            if let Err(e) = result {
+                let _ = events.send(Err(e.to_string())).await;
             }
         });
         let mut view = View {
@@ -1638,6 +1634,58 @@ impl View {
     }
 }
 
+/// Send the commands and read `frames` until the view is gone or its session ends.
+async fn serve_view(
+    socket: &str,
+    id: u64,
+    control: &mut Connection,
+    queue: &Receiver<Outbound>,
+    events: &Sender<Event>,
+    frames: impl Future<Output = io::Result<()>>,
+) -> io::Result<()> {
+    let mut frames = std::pin::pin!(async { frames.await.map(|()| None) });
+    // The View retains a sender after disconnect. Wake callers waiting
+    // for replies to commands that never reached the control stream.
+    let leave = || {
+        queue.close();
+        while queue.try_recv().is_ok() {}
+    };
+    loop {
+        let commands = write_commands(socket, control, queue, events);
+        let (mode, done) = match future::or(commands, frames.as_mut()).await {
+            Ok(Some(end)) => end,
+            result => {
+                leave();
+                return result.map(|_| ());
+            }
+        };
+        let idle = matches!(mode, End::Idle { .. });
+        if !idle {
+            leave();
+        }
+        // Closing wakes a pending poll with an error. Nobody reads that while
+        // the command is on its way.
+        let result = control.close_session(id, mode).await;
+        let lost =
+            |e: &io::Error| Failure::within(e).is_some_and(|failure| failure.code == Code::Unknown);
+        let stays = idle && result.as_ref().is_err_and(|e| !lost(e));
+        if !stays {
+            leave();
+        }
+        // Without an answer, `View::end` only learns that `done` is gone.
+        if !result.as_ref().is_err_and(lost) {
+            let _ = done.try_send(
+                result
+                    .map(|()| Answer::default())
+                    .map_err(|e| e.to_string()),
+            );
+        }
+        if !stays {
+            return Ok(());
+        }
+    }
+}
+
 async fn write_commands(
     socket: &str,
     control: &mut Connection,
@@ -1691,14 +1739,19 @@ async fn write_commands(
         if refused && done.is_none() && matches!(request, Command::Input { .. }) {
             continue;
         }
-        // A prompt was meant for the program as it was before these. After a
-        // release another client can type, even if this one takes control again.
+        // After a release another client can type. Nobody may try the prompt
+        // again, even if this client takes control back.
+        if matches!(request, Command::Watch { .. })
+            && let Some(Check {
+                done: Some(done), ..
+            }) = check.take()
+        {
+            let _ = done.try_send(Err(crate::chat::RELEASED.into()));
+        }
+        // A prompt was meant for the program as it was before these.
         if matches!(
             request,
-            Command::End(_)
-                | Command::Watch { .. }
-                | Command::Input { .. }
-                | Command::ChatInput { .. }
+            Command::End(_) | Command::Input { .. } | Command::ChatInput { .. }
         ) && let Some(check) = check.take()
         {
             refuse(check.done);
@@ -2011,6 +2064,109 @@ mod tests {
         assert!(open().is_err_and(|kind| kind != io::ErrorKind::Unsupported));
     }
 
+    /// Answer the requests of a client in order, and return them.
+    async fn answer(
+        peer: impl futures_lite::AsyncRead + futures_lite::AsyncWrite + Unpin,
+        replies: &[Value],
+    ) -> Vec<Value> {
+        let mut peer = BufReader::new(peer);
+        let mut requests = Vec::new();
+        for reply in replies {
+            let mut packet = String::new();
+            peer.read_line(&mut packet).await.unwrap();
+            let reply = format!("{reply}\n");
+            peer.get_mut().write_all(reply.as_bytes()).await.unwrap();
+            requests.push(serde_json::from_str(&packet).unwrap());
+        }
+        requests
+    }
+
+    fn state(idle: bool, group: u32) -> Value {
+        json!({"ok":true, "idle_shell":idle, "target":{"group":group, "program":"a"}})
+    }
+
+    #[test]
+    fn only_a_close_that_nobody_confirmed_wants_an_idle_shell() {
+        let ok = json!({"ok":true});
+        let idle = |caller| End::Idle { caller };
+        // An older service has no check of its own, so the last look counts.
+        for (mode, replies, expected) in [
+            (
+                idle(None),
+                vec![state(true, 5), ok.clone()],
+                Some((true, None)),
+            ),
+            (
+                idle(Some(7)),
+                vec![state(false, 7), ok.clone()],
+                Some((true, Some(7))),
+            ),
+            (idle(Some(7)), vec![state(false, 8)], None),
+            (idle(None), vec![state(false, 7)], None),
+            (End::Running, vec![ok.clone()], Some((false, None))),
+        ] {
+            let (client, server) = local::pair().unwrap();
+            let mut connection = Connection(BufReader::new(client));
+            let close = connection.close_session(1, mode);
+            let (closed, sent) = async_io::block_on(future::zip(close, answer(server, &replies)));
+            assert_eq!(closed.is_ok(), expected.is_some());
+            let last = sent.last().unwrap();
+            if let Some((idle, caller)) = expected {
+                assert_eq!(last["op"], "close_running");
+                assert_eq!(last["idle"] == true, idle);
+                assert_eq!(last["caller"].as_u64(), caller);
+            } else {
+                assert_eq!(last["op"], "foreground");
+            }
+        }
+    }
+
+    #[test]
+    fn a_refused_close_leaves_the_view_connected() {
+        let (client, server) = local::pair().unwrap();
+        let mut control = Connection(BufReader::new(client));
+        let (commands, queue) = async_channel::bounded(8);
+        let (events, _updates) = async_channel::bounded(1);
+        let (frame, frames) = async_channel::bounded::<()>(1);
+        let polled = std::cell::Cell::new(0);
+        let poll = async {
+            while frames.recv().await.is_ok() {
+                polled.set(polled.get() + 1);
+            }
+            Ok(())
+        };
+        let refusal = json!({"error":"A program started in this terminal."});
+        let ok = json!({"ok":true});
+        let replies = [state(true, 5), refusal, ok.clone(), state(true, 5), ok];
+        let ask = async || {
+            let (done, reply) = async_channel::bounded::<Response>(1);
+            let end = Command::End(End::Idle { caller: None });
+            commands.try_send((end, Some(done))).unwrap();
+            reply.recv().await.unwrap()
+        };
+        let user = async {
+            assert!(ask().await.is_err());
+            // Keys and frames still work, and so does the next close.
+            assert!(!commands.is_closed());
+            frame.send(()).await.unwrap();
+            let focus = Command::Focus {
+                id: 1,
+                active: true,
+            };
+            commands.try_send((focus, None)).unwrap();
+            assert!(ask().await.is_ok());
+        };
+        let view = serve_view("", 1, &mut control, &queue, &events, poll);
+        let all = future::zip(view, future::zip(user, answer(server, &replies)));
+        let (left, ((), sent)) = async_io::block_on(all);
+        left.unwrap();
+        let ops: Vec<_> = sent.iter().map(|request| &request["op"]).collect();
+        let close = ["foreground", "close_running"];
+        assert_eq!(ops, [close[0], close[1], "focus", close[0], close[1]]);
+        assert_eq!(polled.get(), 1);
+        assert!(commands.is_closed());
+    }
+
     #[test]
     fn a_delayed_writer_keeps_the_first_key_and_return_separate() {
         async_io::block_on(async {
@@ -2189,8 +2345,35 @@ mod tests {
             peer.read_line(&mut packet).await.unwrap();
             assert!(packet.contains("watch"), "{packet}");
             let refused = waiting.try_recv().unwrap().err();
-            assert_eq!(refused.as_deref(), Some(crate::chat::PROMPT_CHANGED));
+            assert_eq!(refused.as_deref(), Some(crate::chat::RELEASED));
+            assert_eq!(
+                crate::chat::refused_before_writing(crate::chat::RELEASED),
+                None
+            );
         });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_new_service_is_not_asked_about_an_agent_of_the_old_one() {
+        use std::io::{BufRead, BufReader, Write};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("control");
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let service = std::thread::spawn(move || {
+            [(); 2].map(|()| {
+                let (stream, _) = listener.accept().unwrap();
+                let mut lines = BufReader::new(&stream).lines();
+                assert!(lines.next().unwrap().unwrap().contains("watch"));
+                let reply = b"{\"ok\":true,\"instance\":\"new\"}\n";
+                (&stream).write_all(reply).unwrap();
+                lines.count()
+            })
+        });
+        let open = |instance| async_io::block_on(Agents::open(path.to_str().unwrap(), instance));
+        assert!(open("new").is_ok());
+        assert!(open("old").is_err());
+        assert_eq!(service.join().unwrap(), [0, 0]);
     }
 
     /// The reply with a screen of Claude Code that takes a message.

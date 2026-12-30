@@ -17,14 +17,14 @@ use crate::{
 };
 use gladterm_control::commands;
 use gpui::{
-    AnyWindowHandle, ClickEvent, Context, Div, Entity, Role, SharedString, Task, Window, div,
-    prelude::*, rgb,
+    AnyWindowHandle, AsyncApp, ClickEvent, Context, Div, Entity, Role, SharedString, Task, Window,
+    div, prelude::*, rgb,
 };
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
     sync::{
-        Arc, OnceLock,
+        Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
@@ -177,35 +177,33 @@ impl Views {
         cx: &mut Context<Self>,
     ) {
         let window = w.window_handle();
-        let work = |archive, to| Work::Extract {
-            archive,
-            to,
-            password: None,
-            seen: Arc::default(),
-        };
         let to = match how {
             Extract::Named => None,
             Extract::Here => archive.parent().map(Path::to_owned),
             Extract::To => {
-                let picker = pick(cx);
                 let path = archive.clone();
+                // The user chose the file that is there before the question.
                 let look = cx.background_spawn(async move { look(&path) });
+                let ask = async move |cx: &mut AsyncApp| {
+                    let seen = look.await.map_err(Failure::text)?;
+                    let folder = cx.update(|cx| pick(cx)).await;
+                    let folder =
+                        folder.map_err(|e| Some(msg("Cannot choose a folder. {}", &[&e])))?;
+                    Ok(folder.map(|folder| Work::Extract {
+                        archive,
+                        to: Some(folder),
+                        password: None,
+                        seen: Arc::new(seen.into()),
+                    }))
+                };
                 return cx
                     .spawn(async move |this, cx| {
-                        let picked = picker.await;
-                        let seen = look.await.map(OnceLock::from).unwrap_or_default();
-                        let _ = this.update(cx, |v, cx| match picked {
-                            Ok(Some(folder)) => {
-                                let mut work = work(archive, Some(folder));
-                                if let Work::Extract { seen: own, .. } = &mut work {
-                                    *own = Arc::new(seen);
-                                }
-                                v.work(work, window, cx);
-                            }
+                        let asked = ask(cx).await;
+                        let _ = this.update(cx, |v, cx| match asked {
+                            Ok(Some(work)) => v.work(work, window, cx),
                             Ok(None) => {}
                             Err(error) => {
-                                let text = msg("Cannot choose a folder. {}", &[&error]);
-                                v.say(Some(text), true);
+                                v.say(error, true);
                                 cx.notify();
                             }
                         });
@@ -213,7 +211,13 @@ impl Views {
                     .detach();
             }
         };
-        self.work(work(archive, to), window, cx);
+        let work = Work::Extract {
+            archive,
+            to,
+            password: None,
+            seen: Arc::default(),
+        };
+        self.work(work, window, cx);
     }
 
     fn work(&mut self, work: Work, window: AnyWindowHandle, cx: &mut Context<Self>) {

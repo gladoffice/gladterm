@@ -18,8 +18,7 @@ const PLAIN: &[&str] = &[
 ];
 
 impl Builder<'_> {
-    pub(super) fn html(&mut self, source: &str) {
-        let start = self.at;
+    pub(super) fn html(&mut self, source: &str, lines: &[(usize, usize)]) {
         for token in html::tokens(source) {
             if !(self.wanted)() {
                 return;
@@ -27,7 +26,9 @@ impl Builder<'_> {
             let (Token::Open { source: part, .. }
             | Token::Close { source: part, .. }
             | Token::Text(part)) = &token;
-            self.at = start + (part.as_ptr().addr() - source.as_ptr().addr());
+            let offset = part.as_ptr().addr() - source.as_ptr().addr();
+            let (start, at) = lines[lines.partition_point(|line| line.0 <= offset) - 1];
+            self.at = at + offset - start;
             match token {
                 Token::Text(text) => self.html_text(text),
                 Token::Close { name, source } => {

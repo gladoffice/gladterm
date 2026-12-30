@@ -14,6 +14,7 @@ use super::{
     dialog::{Dialog, Outcome, Prompt},
     layout::{Axis, GAP, Group, Rect, STRIP, Tile},
     tip,
+    unsaved::{Going, Work},
 };
 use crate::{
     dock_plugin::PluginView,
@@ -485,8 +486,6 @@ pub(super) struct Snapshot {
     chosen: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     recent: Vec<PathBuf>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    recent_files: Vec<PathBuf>,
     #[serde(skip_serializing)]
     file: Option<PathBuf>,
 }
@@ -599,7 +598,6 @@ impl Snapshot {
     /// A layout that the user can pass on names no other projects.
     pub(super) fn forget_recent(&mut self) {
         self.recent.clear();
-        self.recent_files.clear();
     }
 
     /// The sizes come from a file that anybody can edit.
@@ -641,8 +639,7 @@ impl Docks {
             }),
             root: self.project.clone(),
             chosen: self.chosen.clone(),
-            recent: crate::views::project::recent(cx),
-            recent_files: crate::views::recent_files::paths(cx),
+            recent: crate::views::project::saved_recent(cx),
             file: None,
             panes: self
                 .panes
@@ -708,7 +705,6 @@ impl Tabs {
 
     pub(super) fn restore_docks(&mut self, snapshot: Snapshot, cx: &mut Context<Self>) {
         crate::views::project::restore_recent(snapshot.recent, cx);
-        crate::views::recent_files::restore(snapshot.recent_files, cx);
         self.docks.chosen = snapshot.chosen;
         self.docks.project =
             crate::platform::files::canonicalize(&snapshot.root).unwrap_or(snapshot.root);
@@ -1089,28 +1085,24 @@ impl Tabs {
             }
             Change::Close(side, i) => {
                 let view = self.docks.slots[side as usize].items[i].clone();
-                if let Some(editor) = self.editor(&view)
-                    && self.needs_save(std::slice::from_ref(&editor), cx)
-                {
-                    return self.ask_save_views(vec![editor], w, cx, move |tabs, w, cx| {
-                        tabs.docks.slots[side as usize].remove(&view);
-                        tabs.show_dock(side, w, cx);
-                    });
-                }
-                if let Some(message) = self.commit_messages([&view], cx) {
-                    return self.ask_discard_message(message, w, cx, move |tabs, w, cx| {
-                        tabs.docks.slots[side as usize].remove(&view);
-                        tabs.show_dock(side, w, cx);
-                    });
-                }
-                let dock = &mut self.docks.slots[side as usize];
-                if let Item::Plugin(name) = &view {
-                    self.docks.plugins.remove(name);
-                }
-                dock.remove(&view);
-                side
+                self.agreed.clear();
+                return self.close_docked(side, view, w, cx);
             }
         };
+        self.show_dock(side, w, cx);
+    }
+
+    fn close_docked(&mut self, side: Side, view: Item, w: &mut Window, cx: &mut Context<Self>) {
+        let again = view.clone();
+        if !self.answered(&Going::View(view.clone()), w, cx, move |tabs, w, cx| {
+            tabs.close_docked(side, again.clone(), w, cx)
+        }) {
+            return;
+        }
+        if let Item::Plugin(name) = &view {
+            self.docks.plugins.remove(name);
+        }
+        self.docks.slots[side as usize].remove(&view);
         self.show_dock(side, w, cx);
     }
     pub(super) fn render_dock(
@@ -1166,15 +1158,25 @@ impl Tabs {
         (!messages.is_empty()).then(|| messages.join("\n\n"))
     }
 
-    pub(super) fn ask_discard_message(
-        &self,
-        message: String,
-        w: &Window,
+    /// Only `answered` asks.
+    pub(super) fn ask_discard_messages(
+        &mut self,
+        messages: Vec<Work>,
+        w: &mut Window,
         cx: &mut Context<Self>,
         next: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
+        if self.panel.is_some() || self.panel_focus.is_focused(w) {
+            // The question about files is over. Canceling this one leaves no panel.
+            self.show(w, cx);
+        }
+        let texts = messages.iter().filter_map(|work| match work {
+            Work::Message(_, text) => Some(text.as_str()),
+            _ => None,
+        });
+        let message = texts.collect::<Vec<_>>().join("\n\n");
         let tabs = cx.weak_entity();
-        let next = Rc::new(next);
+        let next = Rc::new((next, messages));
         Dialog::open(
             tr("Commit message"),
             message,
@@ -1188,7 +1190,10 @@ impl Tabs {
                 let (tabs, next) = (tabs.clone(), next.clone());
                 // The dialog first returns the keyboard.
                 w.defer(cx, move |w, cx| {
-                    let _ = tabs.update(cx, |tabs, cx| next(tabs, w, cx));
+                    let _ = tabs.update(cx, |tabs, cx| {
+                        tabs.agreed.extend_from_slice(&next.1);
+                        next.0(tabs, w, cx)
+                    });
                 });
                 Ok(Outcome::Done)
             },
@@ -1503,7 +1508,7 @@ impl Tabs {
             let _ = this.update_in(cx, |tabs, w, cx| {
                 if tabs.search_saving(cx) {
                     tabs.show(w, cx);
-                } else {
+                } else if tabs.window_answered(w, cx) {
                     w.remove_window();
                 }
             });

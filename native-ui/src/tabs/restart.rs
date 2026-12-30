@@ -19,7 +19,9 @@ use crate::{
 };
 use anyhow::{Context as _, Result, bail, ensure};
 use futures_lite::future;
-use gladterm_control::{is_fixed_installation, program_name, spawn_service, without_console};
+use gladterm_control::{
+    commands::restart::seen, is_fixed_installation, program_name, spawn_service, without_console,
+};
 use gpui::{
     App, AppContext, AsyncApp, AsyncWindowContext, Context, FocusHandle, Global, Task, WeakEntity,
     Window, WindowHandle,
@@ -48,13 +50,6 @@ const HANDOVER: Duration = Duration::from_secs(10);
 struct Ending {
     instance: String,
     sessions: Vec<u64>,
-}
-
-impl Ending {
-    fn args(&self) -> Vec<String> {
-        let ids = self.sessions.iter().map(u64::to_string);
-        std::iter::once(self.instance.clone()).chain(ids).collect()
-    }
 }
 
 /// One restart at a time for all windows of this process.
@@ -492,7 +487,7 @@ impl Tabs {
             if no_plugins {
                 command.arg("--no-plugins");
             }
-            for value in confirmed.iter().flat_map(|found| found.ending.args()) {
+            for value in confirmed.iter().flat_map(Found::args) {
                 command.arg("--end").arg(value);
             }
             let result = async {
@@ -832,6 +827,16 @@ impl Found {
             .await
     }
 
+    /// The command that ends the service compares them once more.
+    fn args(&self) -> Vec<String> {
+        let program = |id| self.busy.get(id).map(Option::as_deref);
+        let sessions = self.ending.sessions.iter();
+        let sessions = sessions.map(|id| seen(*id, program(id)));
+        std::iter::once(self.ending.instance.clone())
+            .chain(sessions)
+            .collect()
+    }
+
     /// Whether the user saw everything that this would end.
     fn is_within(&self, seen: &Self) -> bool {
         self.ending.instance == seen.ending.instance
@@ -955,6 +960,7 @@ mod tests {
                 .collect(),
         };
         let seen = found("a", &[1, 2], &[(2, "sleep")]);
+        assert_eq!(seen.args(), ["a", "1-idle-shell", "2-sleep"]);
         assert!(found("a", &[1, 2], &[(2, "sleep")]).is_within(&seen));
         assert!(found("a", &[1], &[]).is_within(&seen));
         // A new session, another service, a program that started and one that

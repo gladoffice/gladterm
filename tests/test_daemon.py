@@ -12,6 +12,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -399,6 +400,7 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
         self.assertIn(f"The service runs from {portable}", refused.stderr)
         self.assertEqual(run(portable, "list").stdout, listed)
         opened = run(daily, "open", "--detach", "--", "/bin/cat")
+        self.addCleanup(end, daily)
         self.assertEqual(opened.returncode, 0, opened.stderr)
         ended = end(daily)
         self.assertEqual(ended.returncode, 0, ended.stderr)
@@ -407,6 +409,73 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
         ended = end(portable)
         self.assertEqual(ended.returncode, 0, ended.stderr)
         self.assertNotEqual(run(portable, "list").returncode, 0)
+
+    def test_a_restart_ends_only_what_the_user_saw(self):
+        for now, seen, closes in (
+            ("sh", "1-idle-shell", True),
+            ("vim", "1-idle-shell", False),
+            ("vim", "1-vim", True),
+            ("vim", "1-less", False),
+            # The desktop of 1.0.0-alpha.1 passes only the number.
+            ("vim", "1", True),
+        ):
+            with self.subTest(now=now, seen=seen):
+                self.restart_replaced_service(now, seen, closes)
+
+    def restart_replaced_service(self, now, seen, closes):
+        """Another service takes the socket after the list and gets nothing."""
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        path, requests = home / "control", []
+        release = Path(__file__).resolve().parents[1] / "target/release"
+        for name in ("gladterm", "gladtermd"):
+            shutil.copy(release / name, home)
+        (home / "gladterm-ui").touch()
+        listener = self.enterContext(socket.socket(socket.AF_UNIX))
+        listener.bind(str(path))
+        listener.listen()
+        successor = self.enterContext(socket.socket(socket.AF_UNIX))
+        program = {"idle_shell": now == "sh", "target": {"program": now}}
+        replies = {
+            "authorize": {"error": "unknown variant `authorize`"},
+            "list": {"instance": "a", "sessions": [{"id": 1}]},
+            "foreground": program,
+        }
+
+        def serve():
+            with contextlib.suppress(OSError):
+                while True:
+                    client, _ = listener.accept()
+                    with client, client.makefile("rb") as stream:
+                        for line in stream:
+                            op = json.loads(line)["op"]
+                            requests.append(op)
+                            if op == "list":
+                                path.unlink()
+                                successor.bind(str(path))
+                                successor.listen()
+                            reply = json.dumps(replies.get(op, {"ok": True}))
+                            client.sendall(reply.encode() + b"\n")
+
+        threading.Thread(target=serve, daemon=True).start()
+        result = subprocess.run(
+            [home / "gladterm", "--internal-restart-service", path, "a", seen],
+            env={"HOME": str(home), "XDG_RUNTIME_DIR": str(home), "PATH": PATH},
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        reason = "Another service started" if closes else "Another program runs"
+        self.assertIn(reason, result.stderr)
+        ends = [op for op in requests if op in ("close", "stop_idle")]
+        self.assertEqual(ends, ["close", "stop_idle"] if closes else [])
+        successor.setblocking(False)
+        with contextlib.suppress(BlockingIOError):
+            while True:
+                client, _ = successor.accept()
+                with client:
+                    self.assertEqual(client.recv(1024), b"")
 
     def test_unfinished_output_of_an_inline_agent_asks_nothing_of_the_shell(self):
         root = Path(__file__).resolve().parents[1]

@@ -203,6 +203,12 @@ def exercise(cli):
     spawned = cli.api.call("spawn", argv=BASH, cwd=str(Path.home()), cols=80, rows=24)
     late = cli.fails(FAILED, "restart", "service", "--yes", value)
     assert f"Session {spawned['id']} started" in late, late
+    # A program that started after the list needs another look.
+    value = cli.fails(USAGE, "restart", "service").split("--yes ")[1]
+    cli.api.call("input", id=spawned["id"], data=list(b"sleep 1000\r"))
+    wait("sleep", lambda: "sleep runs" in cli.fails(USAGE, "restart", "service"))
+    late = cli.fails(FAILED, "restart", "service", "--yes", value)
+    assert f"in session {spawned['id']} now" in late, late
     cli.fails(USAGE, "restart", "service", "--yes", "other:1")
     assert cli.api.call("list")["instance"] == second
     value = cli.fails(USAGE, "restart", "service").split("--yes ")[1]
@@ -229,6 +235,10 @@ def direct(cli, agent, instance):
         assert result.returncode and reason in result.stderr, result.stderr
     code, _, error = agent.run(*command, instance, *everything)
     assert code and "Only the user" in error, error
+    # Neither does the step of the Windows installer.
+    code, _, error = agent.run("--internal-end-sessions", f"{ROOT}/target/release/.")
+    assert code and "Only the user" in error, error
+    assert sessions(cli) == everything
 
 
 def about(cli):

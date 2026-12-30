@@ -344,7 +344,7 @@ def older_commands(cli, agent, pane):
     assert code == 0, err
     # A split does.
     cli.text("pane", "focus", "--pane", other)
-    code, _, err = during(back, "split-pane", "right")
+    code, _, err = during(back, "split-pane", "--right")
     assert code == 1 and "selected meanwhile" in err, err
 
     # The closed tab of the question comes back, not a newer one.
@@ -456,11 +456,14 @@ def pending_tabs(cli, agent, pane):
     )
     wait("split permission", asked)
     cli.text("pane", "focus", "--pane", later)
-    answer("Allow once")
-    # Settings for the program need the permission to type too.
-    wait("second question or end", lambda: asked() or Path(f"{base}.code").exists())
-    if asked():
-        answer("Allow once")
+    # Settings for the program need the permission to type too. That question
+    # can follow at once.
+    done = Path(f"{base}.code")
+    while not done.exists():
+        if node := button("Allow once"):
+            sleep(1)
+            node.do_action(0)
+        sleep(0.2)
     code, out, err = agent.finish(base)
     assert code == 0, err
     number = json.loads(out)["session"]
@@ -471,7 +474,11 @@ def pending_tabs(cli, agent, pane):
 
 
 def replaced_agent(cli, agent, pane):
-    """A saved agent that starts again keeps its pane, but not its terminal."""
+    """A saved agent that starts again keeps its pane, but not its session.
+
+    The service refuses the old session once it has ended. Until then the window
+    has to see that its pane shows another one.
+    """
     project = HOME / "saved"
     project.mkdir()
     transcript(
@@ -490,9 +497,9 @@ def replaced_agent(cli, agent, pane):
         panes = cli.json("pane", "list")["panes"]
         return next(p for p in panes if p["pane"] == shown)["session"]
 
-    for command, reason in (
-        (("cli", "--window", cli.window, "get-text"), "terminal changed"),
-        (("terminal", "copy", "--pane", shown), "another terminal"),
+    for command in (
+        ("cli", "--window", cli.window, "get-text"),
+        ("terminal", "copy", "--pane", shown),
     ):
         before = session()
         base = agent.start(*command)
@@ -505,7 +512,11 @@ def replaced_agent(cli, agent, pane):
         wait("next terminal", lambda old=before: session() not in (None, old))
         answer("Allow once")
         code, out, err = agent.finish(base)
-        assert code != 0 and reason in err and not out, (out, err)
+        assert code != 0 and not out, (out, err)
+        assert any(
+            reason in err
+            for reason in ("No session", "terminal changed", "another terminal")
+        ), err
     cli.text("pane", "focus", "--pane", pane)
     cli.text("tab", "close", "--others", "--keep", "--pane", pane)
 

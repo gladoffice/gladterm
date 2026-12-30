@@ -575,7 +575,7 @@ impl Tabs {
                             let id = older
                                 .closed
                                 .ok_or_else(|| anyhow::anyhow!("No closed tab to reopen"))?;
-                            let work = self.reopen_tab(Some(id), false, w, cx)?;
+                            let work = self.reopen_tab(Some(id), w, cx)?;
                             self.show_when_open(Ok(work), w, cx);
                             return Ok(Task::ready(Ok(Value::Null)));
                         }

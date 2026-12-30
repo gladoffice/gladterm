@@ -711,11 +711,27 @@ fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
     assert_eq!(started(), Running::Unknown);
     for pid in ["1", "3"] {
         fs::write(proc.path().join(pid).join("comm"), "gladterm-acp").unwrap();
+        let command = "gladterm-acp\0/work\0codex\0";
+        fs::write(proc.path().join(pid).join("cmdline"), command).unwrap();
     }
     assert_eq!(started(), Running::No);
     note.id = Some("short".into());
     note.write(events.path()).unwrap();
     assert_eq!(started(), Running::Elsewhere);
+    // The command of an older helper names another agent.
+    let other_agent = Conversation {
+        agent: "acp:other".into(),
+        ..acp.clone()
+    };
+    let other_agent = || {
+        scan(
+            &Processes::in_folder(proc.path()),
+            &other_agent,
+            &[],
+            &|_| None,
+        )
+    };
+    assert_eq!(other_agent(), Running::Unknown);
     // Another agent can have a session of the same name.
     for (reader, shown) in [
         ("acp:codex", Running::Elsewhere),

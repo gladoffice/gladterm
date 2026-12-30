@@ -58,9 +58,59 @@ pub(in crate::tabs) struct Choice {
     focus: Action,
 }
 
+#[test]
+fn stale_prompt_closes_only_when_a_live_target_disappears() {
+    let choice = Choice::new(
+        Scope::Tab,
+        HashSet::from([1, 2]),
+        HashSet::from([2]),
+        false,
+        false,
+    );
+    let panel = Panel::ChooseClose(choice);
+    assert!(!panel.lost_view(false, [2]));
+    assert!(panel.lost_view(true, [1, 3]));
+}
+
 impl Choice {
+    fn new(
+        scope: Scope,
+        keys: HashSet<u64>,
+        live: HashSet<u64>,
+        automatic: bool,
+        quitting: bool,
+    ) -> Self {
+        Self {
+            scope,
+            keys,
+            live,
+            background: None,
+            include_background: true,
+            remember: false,
+            automatic,
+            quitting,
+            risks: Vec::new(),
+            focus: if automatic {
+                Action::Cancel
+            } else {
+                Action::Keep
+            },
+        }
+    }
+
     pub(super) fn has_background(&self) -> bool {
         self.background.is_some()
+    }
+
+    pub(in crate::tabs) fn missing_terminal(
+        &self,
+        terminals: impl IntoIterator<Item = u64>,
+    ) -> bool {
+        terminals
+            .into_iter()
+            .filter(|key| self.live.contains(key))
+            .count()
+            != self.live.len()
     }
 
     fn mixed(&self) -> bool {
@@ -124,22 +174,7 @@ impl Tabs {
             return false;
         }
         let automatic = policy == ClosePolicy::End;
-        let choice = Choice {
-            scope,
-            keys,
-            live,
-            background: None,
-            include_background: true,
-            remember: false,
-            automatic,
-            quitting: self.quitting,
-            risks: Vec::new(),
-            focus: if automatic {
-                Action::Cancel
-            } else {
-                Action::Keep
-            },
-        };
+        let choice = Choice::new(scope, keys, live, automatic, self.quitting);
         if automatic && !cx.global::<Preferences>().confirm_running && scan.is_none() {
             self.commit_close(choice, ClosePolicy::End, w, cx);
         } else {
@@ -218,7 +253,9 @@ impl Tabs {
                 choice.background = Some(group);
             }
             let _ = this.update_in(cx, |tabs, w, cx| {
-                if choice.live.is_empty() && !choice.has_background() {
+                if choice.missing_terminal(tabs.pages.iter().map(|p| p.0)) {
+                    tabs.dismiss_panel(w, cx);
+                } else if choice.live.is_empty() && !choice.has_background() {
                     tabs.commit_close(choice, ClosePolicy::Keep, w, cx);
                 } else if choice.automatic && (!confirm || choice.risks.is_empty()) {
                     tabs.commit_close(choice, ClosePolicy::End, w, cx);

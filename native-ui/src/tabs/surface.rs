@@ -287,10 +287,13 @@ impl Tabs {
             .map(|p| p.0)
     }
 
-    fn split_tree(&mut self, side: Option<Side>) -> &mut Tile {
-        match side {
-            Some(side) => &mut self.docks.slots[side as usize].group.as_mut().unwrap().tree,
-            None => &mut self.groups[self.group].tree,
+    fn drag_split(&mut self, side: Option<Side>, second: u64, fraction: f32) {
+        let group = match side {
+            Some(side) => self.docks.slots[side as usize].group.as_mut(),
+            None => self.groups.get_mut(self.group),
+        };
+        if !group.is_some_and(|group| group.tree.drag(second, fraction)) {
+            self.drag = None;
         }
     }
 
@@ -368,6 +371,12 @@ impl Tabs {
     // Refresh subscriptions on visibility changes, not on divider motion.
     pub(super) fn refresh_layout(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.sync_sessions(cx);
+        if self.panel.as_ref().is_some_and(|panel| {
+            panel.lost_view(self.sessions.view.is_some(), self.pages.iter().map(|p| p.0))
+        }) {
+            self.panel_return = None;
+            return self.show(w, cx);
+        }
         self.visible_views(w, cx);
         self.follow_programs(w, cx);
         self.reflow(w, cx);
@@ -515,7 +524,8 @@ impl Tabs {
                 } else {
                     y - d.parent.y
                 };
-                self.split_tree(side).drag(
+                self.drag_split(
+                    side,
                     d.second,
                     (here - GAP / 2.) / (d.parent.length(d.axis) - GAP).max(1.),
                 );
@@ -722,7 +732,7 @@ impl Render for Tabs {
                             if event.click_count == 2 {
                                 match drag {
                                     Drag::Split(side, divider) => {
-                                        t.split_tree(side).drag(divider.second, 0.5);
+                                        t.drag_split(side, divider.second, 0.5);
                                     }
                                     Drag::Dock(side) => {
                                         let dock = &mut t.docks.slots[side as usize];

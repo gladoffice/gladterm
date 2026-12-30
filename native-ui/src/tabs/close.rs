@@ -3,8 +3,8 @@ mod background;
 mod choice;
 mod end;
 use super::{
-    Client, Close, Drag, Mode, Panel, Route, Tabs, docks::Item, panel::entry_name, session_title,
-    toolbar::Content, wire,
+    Client, Close, Drag, Mode, Panel, Route, Tabs, docks::Item, layout::Group, panel::entry_name,
+    session_title, toolbar::Content, wire,
 };
 use crate::{
     Handoff,
@@ -25,6 +25,47 @@ pub(super) struct KeptDraft {
     agent: String,
     // Held while the attached session has no Chat ready for the draft.
     waiting: Option<Subscription>,
+}
+
+#[derive(Clone, Copy)]
+enum Target {
+    Pane(u64),
+    Detach(u64),
+    EndTab,
+    Tabs,
+}
+
+// A save or discard prompt can outlive a neighboring tab. Only continue
+// when the original panes still make up whole tabs.
+fn closing_tabs(groups: &[Group], keys: &HashSet<u64>) -> Option<Vec<usize>> {
+    let mut tabs = Vec::new();
+    let mut found = 0;
+    for (i, group) in groups.iter().enumerate() {
+        if keys.contains(&group.selected) {
+            let mut whole = true;
+            group.tree.for_each_pane(&mut |key| {
+                whole &= keys.contains(&key);
+                found += 1;
+            });
+            if !whole {
+                return None;
+            }
+            tabs.push(i);
+        }
+    }
+    (found == keys.len() && found > 0).then_some(tabs)
+}
+
+#[test]
+fn closing_tabs_follow_their_panes_across_a_prompt() {
+    let mut groups = vec![Group::new(1), Group::new(2), Group::new(4)];
+    groups[1].tree.stack(2, 3);
+    let keys = HashSet::from([2, 3]);
+    groups.remove(0);
+    assert_eq!(closing_tabs(&groups, &keys), Some(vec![0]));
+    assert_eq!(closing_tabs(&groups, &HashSet::from([2])), None);
+    groups.remove(0);
+    assert_eq!(closing_tabs(&groups, &keys), None);
 }
 
 enum Heading {
@@ -270,17 +311,22 @@ impl Tabs {
     }
 
     pub(super) fn request_close(&mut self, target: Close, w: &mut Window, cx: &mut Context<Self>) {
-        let tabs: Vec<_> = match target {
-            Close::Pane(_) | Close::Detach(_) => vec![],
-            Close::Tab(i) | Close::EndTab(i) => vec![i],
-            Close::Others(i) => (0..self.groups.len()).filter(|&j| j != i).collect(),
-            Close::Right(i) => (i + 1..self.groups.len()).collect(),
+        let (target, tabs): (_, Vec<_>) = match target {
+            Close::Pane(key) => (Target::Pane(key), vec![]),
+            Close::Detach(key) => (Target::Detach(key), vec![]),
+            Close::Tab(i) => (Target::Tabs, vec![i]),
+            Close::EndTab(i) => (Target::EndTab, vec![i]),
+            Close::Others(i) => (
+                Target::Tabs,
+                (0..self.groups.len()).filter(|&j| j != i).collect(),
+            ),
+            Close::Right(i) => (Target::Tabs, (i + 1..self.groups.len()).collect()),
         };
         let mut keys = HashSet::new();
-        if let Close::Pane(key) | Close::Detach(key) = target {
+        if let Target::Pane(key) | Target::Detach(key) = target {
             keys.insert(key);
         }
-        for &i in &tabs {
+        for i in tabs {
             self.groups[i].tree.for_each_pane(&mut |id| {
                 keys.insert(id);
             });
@@ -288,16 +334,15 @@ impl Tabs {
         let views = keys.iter().filter_map(|k| self.tools.get(k));
         if let Some(message) = self.commit_messages(views, cx) {
             return self.ask_discard_message(message, w, cx, move |this, w, cx| {
-                this.close_after_message(target, tabs.clone(), keys.clone(), w, cx)
+                this.close_after_message(target, keys.clone(), w, cx)
             });
         }
-        self.close_after_message(target, tabs, keys, w, cx);
+        self.close_after_message(target, keys, w, cx);
     }
 
     fn close_after_message(
         &mut self,
-        target: Close,
-        tabs: Vec<usize>,
+        target: Target,
         keys: HashSet<u64>,
         w: &mut Window,
         cx: &mut Context<Self>,
@@ -308,21 +353,30 @@ impl Tabs {
             .collect();
         if self.needs_save(&closing, cx) {
             return self.ask_save_views(closing, w, cx, move |this, w, cx| {
-                this.close_after_editor(target, tabs, keys, w, cx)
+                this.close_after_editor(target, keys, w, cx)
             });
         }
-        self.close_after_editor(target, tabs, keys, w, cx);
+        self.close_after_editor(target, keys, w, cx);
     }
 
     fn close_after_editor(
         &mut self,
-        target: Close,
-        tabs: Vec<usize>,
+        target: Target,
         keys: HashSet<u64>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if matches!(target, Close::EndTab(_)) {
+        let tabs = match target {
+            Target::Pane(key) | Target::Detach(key) if self.tab_with(key).is_some() => vec![],
+            Target::Pane(_) | Target::Detach(_) => return self.show(w, cx),
+            Target::Tabs | Target::EndTab => {
+                let Some(tabs) = closing_tabs(&self.groups, &keys) else {
+                    return self.show(w, cx);
+                };
+                tabs
+            }
+        };
+        if matches!(target, Target::EndTab) {
             self.learn_sessions(&keys, cx);
             return self.present(Panel::EndTab(keys), w, cx);
         }
@@ -330,7 +384,7 @@ impl Tabs {
             .closing_sessions(&keys)
             .filter(|(_, page)| page.read(cx).conversation.has_draft(cx))
             .count();
-        if drafts == 0 && matches!(target, Close::Detach(_)) {
+        if drafts == 0 && matches!(target, Target::Detach(_)) {
             return self.detach_pages(&keys, w, cx);
         }
         if drafts == 0
@@ -339,7 +393,7 @@ impl Tabs {
                     != crate::theme::ClosePolicy::Keep)
         {
             let scope = match target {
-                Close::Pane(key)
+                Target::Pane(key)
                     if !self
                         .groups
                         .iter()
@@ -354,7 +408,7 @@ impl Tabs {
             return;
         }
         let heading = match target {
-            Close::Pane(key) | Close::Detach(key) => {
+            Target::Pane(key) | Target::Detach(key) => {
                 self.learn_sessions(&keys, cx);
                 Heading::Session(key)
             }

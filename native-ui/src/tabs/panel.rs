@@ -34,7 +34,33 @@ pub(super) enum Panel {
     Error(String),
 }
 
+#[test]
+fn stale_prompt_closes_with_the_last_sessions_view() {
+    for action in [
+        Confirm::End(0),
+        Confirm::EndAll(Default::default()),
+        Confirm::Attach(vec![1]),
+    ] {
+        let panel = Panel::ConfirmSessions(action, "Sessions");
+        assert!(!panel.lost_view(true, [1]));
+        assert!(panel.lost_view(false, [1]));
+    }
+}
+
 impl Panel {
+    // A command can finish removing panes while a question is open.
+    pub(super) fn lost_view(
+        &self,
+        sessions: bool,
+        terminals: impl IntoIterator<Item = u64>,
+    ) -> bool {
+        match self {
+            Self::ConfirmSessions(..) => !sessions,
+            Self::ChooseClose(choice) => choice.missing_terminal(terminals),
+            _ => false,
+        }
+    }
+
     fn title(&self) -> &'static str {
         match self {
             Self::ViewError(_) => "GladTerm · View",

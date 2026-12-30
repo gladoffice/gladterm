@@ -756,10 +756,7 @@ impl Tabs {
                 self.groups[i].color = color;
                 cx.notify();
             }
-            Action::DuplicateTab(i) => {
-                let work = self.duplicate_tab(i, false, window, cx);
-                self.show_when_open(work, window, cx);
-            }
+            Action::DuplicateTab(i) => self.show_duplicate(i, window, cx),
             Action::Reconnect => self.reconnect(window, cx),
             Action::Access => self.change_access(window, cx),
             Action::Open => self.connect(None, Placement::Tab, window, cx),

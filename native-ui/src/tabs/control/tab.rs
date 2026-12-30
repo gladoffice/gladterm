@@ -328,13 +328,15 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
+        let copy = |tabs: &Self, pane, cx: &App| {
+            let index = tabs.tab_with(pane).ok_or_else(gone)?;
+            tabs.describe_tab(index, cx)
+                .ok_or_else(|| Failure::missing("This tab has no panes to duplicate."))
+        };
         let check = move |tabs: &Self, cx: &App| -> Result<bool> {
             tabs.check_free(cx)?;
             let (local, agent) = match again {
-                Again::Copy(pane) => {
-                    let index = tabs.tab_with(pane).ok_or_else(gone)?;
-                    tabs.describe_tab(index, cx).traits(true)
-                }
+                Again::Copy(pane) => copy(tabs, pane, cx)?.traits(true),
                 Again::Closed if tabs.closed.is_empty() => {
                     bail!(Failure::missing("This window has no closed tab to reopen."))
                 }
@@ -367,8 +369,7 @@ impl Tabs {
                 );
                 match again {
                     Again::Copy(pane) => {
-                        let index = tabs.tab_with(pane).ok_or_else(gone)?;
-                        tabs.duplicate_tab(index, order.focus, w, cx)
+                        tabs.duplicate_tab(copy(tabs, pane, cx)?, order.focus, w, cx)
                     }
                     Again::Closed => tabs.reopen_tab(true, order.focus, w, cx),
                 }

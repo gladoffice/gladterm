@@ -350,7 +350,7 @@ def settings_page(cli):
     # The former name of the page Tools & Notifications.
     cli.text("settings", "open", "notifications", "--focus")
     child = settings_window(cli.wid)
-    x("key", "Tab", "Tab", "Return", "sleep", 0.3, "key", "Down", "Return")
+    x("key", "Tab", "Tab", "Tab", "Return", "sleep", 0.3, "key", "Down", "Return")
     # Chime comes after Marimba, the default.
     wait("the chosen sound", lambda: played() == [size("chime")])
     x("key", "Tab", "Return")

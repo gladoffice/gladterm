@@ -5,7 +5,8 @@ mod host;
 mod tree;
 mod worker;
 pub(crate) use host::{
-    Seen, State, allowed, badge, composer, dock, docked, install, reload, state, stop, sync,
+    Seen, State, above_message, allowed, badge, composer, dock, docked, install, reload, state,
+    stop, sync,
 };
 
 use crate::{

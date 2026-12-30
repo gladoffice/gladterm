@@ -1284,7 +1284,11 @@ impl Client {
     /// answer, so that nothing they draw is next to it.
     fn plugin_row(&self, margin: gpui::Pixels, cx: &mut Context<Self>) -> Option<Div> {
         let pane = self.area.unwrap();
-        if pane.h < 360. || !self.conversation.visible() || self.waits(cx) {
+        if pane.h < 360.
+            || !crate::packages::above_message(cx)
+            || !self.conversation.visible()
+            || self.waits(cx)
+        {
             return None;
         }
         let (owner, id) = (cx.weak_entity().into(), cx.entity_id());

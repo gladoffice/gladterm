@@ -392,7 +392,7 @@ def settings():
 
     x("key", "ctrl+0")
     wait("Tools", lambda: find(Atspi.Role.BUTTON, "Choose folder…"))
-    x("key", *(["Tab"] * 4))  # The options of notifications
+    x("key", *(["Tab"] * 5))  # The options of notifications
     press("Tab", "Choose folder…")
     x("key", "ctrl+3")
     wait("Terminal", lambda: find(Atspi.Role.CHECK_BOX))

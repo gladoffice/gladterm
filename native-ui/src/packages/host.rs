@@ -601,6 +601,11 @@ pub(crate) fn badge(
     })
 }
 
+/// Whether a plugin draws above the message box.
+pub(crate) fn above_message(cx: &App) -> bool {
+    !placed(Place::Composer, cx).is_empty()
+}
+
 /// The plugins above the message box.
 pub(crate) fn composer(
     width: f32,

@@ -417,28 +417,42 @@ impl Client {
         cx: &mut Context<Self>,
     ) {
         if let Mode::Chat(Projection::Events { composer, .. }) = &self.mode {
-            if open
-                && let Some(chat) = &self.chat
-                && let crate::worker::profile::Detector::Native(
-                    h @ (Harness::Claude | Harness::Codex),
-                ) = chat.harness.detector
-            {
-                let source = if self.local_terminal(cx) && self.direct_group().is_some() {
-                    CommandSource::Direct(chat.directory.clone())
-                } else {
-                    CommandSource::Managed {
-                        socket: self.route.path().to_owned(),
-                        instance: self.view.instance.clone(),
-                        id: self.view.id,
-                    }
-                };
-                self.conversation
-                    .editor
-                    .update(cx, |draft, cx| draft.set_commands(Some((h, source)), cx));
+            if open {
+                // A command can write a draft while it updates the window, which
+                // `local_terminal` has to read.
+                let this = cx.weak_entity();
+                cx.defer(move |cx| {
+                    let _ = this.update(cx, Self::offer_commands);
+                });
             }
             self.conversation
                 .local_draft(open, composer.clone(), focus, cx);
         }
+    }
+
+    /// Tell the draft where the commands and skills for its list are.
+    fn offer_commands(&mut self, cx: &mut Context<Self>) {
+        if !self.in_chat() {
+            return;
+        }
+        let Some(chat) = &self.chat else { return };
+        let crate::worker::profile::Detector::Native(h @ (Harness::Claude | Harness::Codex)) =
+            chat.harness.detector
+        else {
+            return;
+        };
+        let source = if self.local_terminal(cx) && self.direct_group().is_some() {
+            CommandSource::Direct(chat.directory.clone())
+        } else {
+            CommandSource::Managed {
+                socket: self.route.path().to_owned(),
+                instance: self.view.instance.clone(),
+                id: self.view.id,
+            }
+        };
+        self.conversation
+            .editor
+            .update(cx, |draft, cx| draft.set_commands(Some((h, source)), cx));
     }
 
     pub(super) fn event_hint(&mut self, cx: &mut Context<Self>) {

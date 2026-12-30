@@ -130,11 +130,12 @@ impl Parameters {
     fn peb(pid: u32) -> Option<Self> {
         let process = open(pid, PROCESS_QUERY_INFORMATION | PROCESS_VM_READ)?;
         started(&process)?;
-        let peb = basic(&process)?.PebBaseAddress as usize;
-        let mut parameters = Self {
-            process,
-            address: peb,
-        };
+        let address = basic(&process)?.PebBaseAddress as usize;
+        Some(Self { process, address })
+    }
+
+    fn open(pid: u32) -> Option<Self> {
+        let mut parameters = Self::peb(pid)?;
         parameters.address = parameters.word(Self::IN_PEB)?;
         Some(parameters)
     }
@@ -293,6 +294,17 @@ pub fn identity(pid: u32) -> Option<Identity> {
     })
 }
 
+/// The console programs that this one started and that still run.
+pub fn started_by(pid: u32) -> Option<Vec<u32>> {
+    let table = snapshot();
+    Some(
+        children(&table, pid)
+            .iter()
+            .map(|entry| entry.pid)
+            .collect(),
+    )
+}
+
 type Table = Arc<Vec<Entry>>;
 
 static TABLE: Mutex<Option<(Instant, Table)>> = Mutex::new(None);
@@ -436,6 +448,16 @@ pub fn stays_after_commands(pid: u32, program: &str) -> bool {
     is_interactive_shell(pid, program) || program == "cmd" && arguments(pid).is_some_and(keeps)
 }
 
+/// Whether PowerShell got something to run before its first prompt.
+pub fn began_with_command(pid: u32) -> bool {
+    arguments(pid).is_some_and(|args| stays_open(&args))
+}
+
+/// Without a command nobody needs this option.
+fn stays_open(args: &[Vec<u8>]) -> bool {
+    args.iter().any(|arg| arg.eq_ignore_ascii_case(b"-noexit"))
+}
+
 /// Whether this is a shell without a script or a command to run.
 pub fn is_interactive_shell(pid: u32, program: &str) -> bool {
     if !SHELLS.contains(&program) {
@@ -471,6 +493,13 @@ mod tests {
     use std::process::{Command, Stdio};
 
     #[test]
+    fn a_shell_that_stays_after_its_first_command_is_known() {
+        let args = |line: &str| -> Vec<_> { line.split(' ').map(|arg| arg.into()).collect() };
+        assert!(stays_open(&args("pwsh -NoExit -Command Start-Sleep 600")));
+        assert!(!stays_open(&args("pwsh -NoLogo")));
+    }
+
+    #[test]
     fn reads_another_process_until_its_end() {
         let dir = tempfile::tempdir().unwrap();
         let mut child = Command::new("cmd.exe")
@@ -499,6 +528,7 @@ mod tests {
         assert_eq!(variable(pid, "GLADTERM_LAST").unwrap(), "声音");
         let own = std::process::id();
         assert_eq!(identity(pid).unwrap().parent, own);
+        assert_eq!(subsystem(pid), Some(3));
         assert!(descends(pid, own) && !descends(own, pid));
         // Another test keeps an old list for a while.
         look_again();
@@ -511,4 +541,3 @@ mod tests {
         assert_eq!(executable(pid), None);
     }
 }
-        assert_eq!(subsystem(pid), Some(3));

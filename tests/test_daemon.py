@@ -446,16 +446,35 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
         owner.call("claim", id=self.sid)
         owner.call("close_running", id=self.sid, idle=True)
         self.assertNotIn(self.sid, sessions())
-        # The program that asks for the end may run here, but no other one.
-        self.spawn_marked_bash()
-        owner.call("claim", id=self.sid)
-        owner.call("input", id=self.sid, data=list(b"sleep 60\r"))
-        self.wait_idle(False)
-        group = owner.call("foreground", id=self.sid)["target"]["group"]
-        with self.assertRaisesRegex(ValueError, "A program started"):
-            owner.call("close_running", id=self.sid, idle=True, caller=group + 1)
-        owner.call("close_running", id=self.sid, idle=True, caller=group)
-        self.assertNotIn(self.sid, sessions())
+        # The program that asks for the end may run here, but nothing beside it.
+        for line, ends in (
+            (b"sleep 61 & sleep 60", False),
+            (b"sleep 60 | sleep 61", False),
+            (b"sleep 60", True),
+        ):
+            self.spawn_marked_bash()
+            owner.call("claim", id=self.sid)
+            owner.call("input", id=self.sid, data=list(line + b"\r"))
+
+            def target():
+                return owner.call("foreground", id=self.sid)["target"]
+
+            deadline = time.monotonic() + 10
+            while target()["program"] != "sleep":
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.02)
+            group = target()["group"]
+            with self.assertRaisesRegex(ValueError, "A program started"):
+                owner.call("close_running", id=self.sid, idle=True, caller=group + 1)
+            with self.subTest(line):
+                if ends:
+                    owner.call("close_running", id=self.sid, idle=True, caller=group)
+                else:
+                    with self.assertRaisesRegex(ValueError, "A program started"):
+                        owner.call(
+                            "close_running", id=self.sid, idle=True, caller=group
+                        )
+                self.assertEqual(self.sid in sessions(), not ends)
 
     def test_a_look_at_a_terminal_keeps_its_title(self):
         self.spawn("print('\\033]2;Build\\007ready', flush=True); input()")

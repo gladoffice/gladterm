@@ -297,6 +297,12 @@ impl View<'_> {
         }
     }
 
+    /// Whether a prompt has told its folder.
+    #[cfg(windows)]
+    pub fn reported_directory(&self) -> bool {
+        self.facts.info.directory.is_some()
+    }
+
     /// Whether the shell marks its commands, and whether one runs.
     pub fn runs_command(&self) -> Option<bool> {
         self.facts.runs_command()

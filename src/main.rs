@@ -531,8 +531,8 @@ impl Server {
                 if colors.is_some() {
                     self.colors.set(colors);
                 }
-                let deadline = soon();
                 let agent = self.questions.starter(&argv);
+                let deadline = soon();
                 // Only the owning host resolves the parent terminal's directory.
                 let (cwd, workspace) = match (cwd, cwd_from) {
                     (None, Some(id)) => {

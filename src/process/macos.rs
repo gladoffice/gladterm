@@ -104,6 +104,22 @@ pub fn identity(pid: u32) -> Option<Identity> {
     })
 }
 
+/// The processes that this one started and that still run.
+pub fn started_by(pid: u32) -> Option<Vec<u32>> {
+    let mut child = [0 as libc::pid_t; 256];
+    // SAFETY: the kernel writes at most the given number of bytes.
+    let found = unsafe {
+        libc::proc_listchildpids(
+            pid as c_int,
+            child.as_mut_ptr().cast(),
+            size_of_val(&child) as c_int,
+        )
+    };
+    let found = usize::try_from(found).ok()?;
+    let started = child.get(..found)?.iter();
+    Some(started.map(|pid| *pid as u32).collect())
+}
+
 /// Whether the process sleeps and has no children.
 pub fn waits_alone(pid: u32) -> bool {
     // SAFETY: these flavors fill in proc_bsdinfo and proc_taskinfo.
@@ -119,16 +135,7 @@ pub fn waits_alone(pid: u32) -> bool {
     if matches!(process.pbi_status, libc::SSTOP | libc::SZOMB) || task.pti_numrunning != 0 {
         return false;
     }
-    let mut child = [0 as libc::pid_t; 16];
-    // SAFETY: the kernel writes at most the given number of bytes.
-    let found = unsafe {
-        libc::proc_listchildpids(
-            pid as c_int,
-            child.as_mut_ptr().cast(),
-            size_of_val(&child) as c_int,
-        )
-    };
-    found == 0
+    started_by(pid).is_some_and(|started| started.is_empty())
 }
 
 #[cfg(test)]

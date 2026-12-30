@@ -402,7 +402,7 @@ impl Session {
 
     // The watch follows the launcher through exec (ACP) or wait (native Chat).
     // Only the native TUIs receive message bytes through a PTY.
-    pub fn inline(
+    pub async fn inline(
         self: &Rc<Self>,
         peer: &UnixStream,
         directory: &Path,
@@ -1056,19 +1056,30 @@ impl Session {
     pub fn idle_shell(&self, target: Option<&Foreground>) -> bool {
         // A shell runs its own commands, such as `read`, without another process.
         // Trust its marks. Without them a shell on Windows gives no sign of it,
-        // so there it matters whether anybody typed a command.
+        // so there it matters whether anybody typed a command or it got one at
+        // its start. The folder in its prompt tells that this one has ended.
         let waits = || match self.text(|vt| vt.runs_command()) {
             Ok(Some(runs)) => !runs,
-            _ => cfg!(unix) || !self.typed.get(),
+            #[cfg(windows)]
+            _ => {
+                let prompted = self.state(|vt| vt.reported_directory());
+                let began = target.is_some_and(|t| crate::process::began_with_command(t.group));
+                !self.typed.get() && (prompted || !began)
+            }
+            #[cfg(unix)]
+            _ => true,
         };
         self.only_shell(target) && !self.updating() && waits()
     }
 
     /// Whether an end without a question loses nothing. The program that asks
-    /// for the end can itself run here.
+    /// for the end can itself run here, but nothing beside it.
     pub fn ends_unasked(&self, caller: Option<u32>) -> bool {
         let target = self.foreground();
-        let own = caller.is_some() && target.as_ref().map(|target| target.group) == caller;
+        let own = caller.is_some_and(|caller| {
+            target.as_ref().is_some_and(|target| target.group == caller)
+                && crate::process::runs_only(self.pid, caller)
+        });
         own || self.idle_shell(target.as_ref())
     }
 

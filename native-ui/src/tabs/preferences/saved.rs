@@ -111,7 +111,10 @@ impl Editor {
             self.options.paint = saved.options.paint;
             self.library = saved.library;
             self.icon_library = saved.icons;
-            self.select_icons(self.options.file_icons.clone());
+            let icons = cx.global::<Icons>();
+            if self.icons.id() != icons.id() {
+                self.icons = Icons::new(icons.id(), icons.set().clone());
+            }
             self.refresh_hex(cx);
         }
         let names = face.fields(&mut self.options).map(|name| name.clone());
@@ -174,42 +177,35 @@ impl Tabs {
         Ok(result)
     }
 
-    /// Apply settings.json and the themes in use after another program changed
-    /// them. The values in use stay if the file or a new theme is unusable. The
-    /// next save reads the file again, so it never overwrites it unnoticed.
     pub(in crate::tabs) fn reload_preferences(
         &mut self,
+        reload: Option<Reload>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
-        // An editor can remove the file just before it writes the new one.
-        let Some((mut options, problem, error)) = Preferences::read()? else {
+        let Some(Reload {
+            options,
+            problem,
+            change,
+            icons,
+            themes,
+            script,
+        }) = reload
+        else {
             return Ok(());
         };
-        let current = cx.global::<Preferences>().clone();
-        options.check_new(&current, error)?;
-        let problem = keep_colors(&current, &mut options, problem)?;
-        if options.file_icons != current.file_icons {
-            crate::theme::file_icons::Set::load(&options.file_icons)?;
-        }
+        let current = cx.global::<Preferences>();
         if options.kept != current.kept || current.temporary {
             let in_use = cx.global_mut::<Preferences>();
             in_use.kept = options.kept.clone();
             in_use.temporary = false;
         }
-        let settings = difference(&current, &options);
-        let change = Change {
-            look: current.paint != options.paint
-                || LOOK.iter().any(|key| settings.contains_key(*key)),
-            settings,
-        };
         if change.look || !change.settings.is_empty() {
-            self.apply_preferences(options.clone(), w, cx);
+            self.apply_loaded(options.clone(), icons, script, w, cx);
             if let Some(open) = SettingsWindow::find(cx) {
-                let themes = Library::load().and_then(|lib| Ok((lib, IconLibrary::load()?)));
                 let _ = open.update(cx, |s, _, cx| {
                     match themes {
-                        Ok((library, icons)) if !s.editor.conflicts(&change, cx) => {
+                        Some((library, icons)) if !s.editor.conflicts(&change, cx) => {
                             let saved = Saved {
                                 options,
                                 library,
@@ -229,6 +225,49 @@ impl Tabs {
             }
         }
         problem.map_or(Ok(()), |text| Err(anyhow::Error::msg(text)))
+    }
+}
+
+/// Read and validate a configuration off the window thread. Only an open
+/// Settings window needs the libraries of unselected themes.
+pub(in crate::tabs) struct Reload {
+    options: Preferences,
+    problem: Option<String>,
+    change: Change,
+    icons: Option<crate::theme::file_icons::Set>,
+    themes: Option<(Library, IconLibrary)>,
+    script: Option<std::path::PathBuf>,
+}
+
+impl Reload {
+    pub(in crate::tabs) fn read(current: &Preferences, open: bool) -> Result<Option<Self>> {
+        let Some((mut options, problem, error)) = Preferences::read()? else {
+            return Ok(None);
+        };
+        options.check_new(current, error)?;
+        let problem = keep_colors(current, &mut options, problem)?;
+        let icons = (options.file_icons != current.file_icons)
+            .then(|| crate::theme::file_icons::Set::load(&options.file_icons))
+            .transpose()?;
+        let settings = difference(current, &options);
+        let change = Change {
+            look: current.paint != options.paint
+                || LOOK.iter().any(|key| settings.contains_key(*key)),
+            settings,
+        };
+        let themes = if open && (change.look || !change.settings.is_empty()) {
+            Library::load().ok().zip(IconLibrary::load().ok())
+        } else {
+            None
+        };
+        Ok(Some(Self {
+            options,
+            problem,
+            change,
+            icons,
+            themes,
+            script: Tabs::window_script(),
+        }))
     }
 }
 

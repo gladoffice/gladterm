@@ -139,32 +139,32 @@ fn update(path: &Path, before: &Memory, after: &Memory) -> io::Result<()> {
 /// The number of the state that this process saved last, and the state.
 static SAVED: Mutex<Option<(u64, Memory)>> = Mutex::new(None);
 
-/// Whichever thread gets here first, an older state never replaces a newer one.
-fn save(number: u64, memory: &Memory) {
-    let mut saved = SAVED.lock().unwrap();
-    let (last, before) = saved.get_or_insert_default();
-    if *last >= number {
-        return;
+/// A newer search can reach disk before the worker for Reset. In that case
+/// it must also clear fields that the user has not touched since the reset.
+fn save(
+    path: &Path,
+    saved: &mut (u64, Memory),
+    number: u64,
+    reset: u64,
+    memory: Memory,
+) -> io::Result<()> {
+    let (last, before) = saved;
+    if *last < number {
+        if *last < reset {
+            write(path, &memory)?;
+        } else {
+            update(path, before, &memory)?;
+        }
+        *saved = (number, memory);
     }
-    match location().and_then(|path| update(&path, before, memory)) {
-        Ok(()) => (*last, *before) = (number, memory.clone()),
-        Err(e) => eprintln!("Cannot save the last searches. {e}"),
-    }
-}
-
-/// A reset replaces the whole file.
-fn forget(number: u64) {
-    let mut saved = SAVED.lock().unwrap();
-    match location().and_then(|path| write(&path, &Memory::default())) {
-        Ok(()) => *saved = Some((number, Memory::default())),
-        Err(e) => eprintln!("Cannot save the last searches. {e}"),
-    }
+    Ok(())
 }
 
 struct Store {
     memory: Memory,
     /// Counts the changes of this process.
     number: u64,
+    reset: u64,
     /// Runs while a change waits to be written.
     waiting: Option<Task<()>>,
 }
@@ -179,6 +179,7 @@ impl Store {
             cx.set_global(Self {
                 memory,
                 number: 0,
+                reset: 0,
                 waiting: None,
             });
             // The write of a window that just closed can still be on its way.
@@ -193,8 +194,15 @@ impl Store {
 
     fn write(&mut self) -> impl FnOnce() + Send + use<> {
         self.waiting = None;
-        let (number, memory) = (self.number, self.memory.clone());
-        move || save(number, &memory)
+        let (number, reset, memory) = (self.number, self.reset, self.memory.clone());
+        move || {
+            let mut saved = SAVED.lock().unwrap();
+            if let Err(e) = location()
+                .and_then(|path| save(&path, saved.as_mut().unwrap(), number, reset, memory))
+            {
+                eprintln!("Cannot save the last searches. {e}");
+            }
+        }
     }
 }
 
@@ -243,9 +251,9 @@ pub(in crate::tabs) fn reset(cx: &mut App) {
     let store = Store::get(cx);
     store.memory = Memory::default();
     store.number += 1;
-    store.waiting = None;
-    let number = store.number;
-    cx.background_spawn(async move { forget(number) }).detach();
+    store.reset = store.number;
+    let write = store.write();
+    cx.background_spawn(async move { write() }).detach();
     for window in cx.windows() {
         if let Some(search) = window.downcast::<SearchWindow>() {
             let _ = search.update(cx, |search, w, cx| search.forget(w, cx));
@@ -362,6 +370,20 @@ mod tests {
         .unwrap();
         expected.help = Topic::default();
         assert_eq!(memory, expected);
+    }
+
+    #[test]
+    fn quiet_window_late_reset_keeps_the_next_search() {
+        let dir = files::tempdir().unwrap();
+        let path = dir.path().join("search.json");
+        let mut saved = (1, sample());
+        write(&path, &saved.1).unwrap();
+        let mut next = Memory::default();
+        next.terminal.query = saved.1.terminal.query.clone();
+        save(&path, &mut saved, 3, 2, next.clone()).unwrap();
+        save(&path, &mut saved, 2, 2, Memory::default()).unwrap();
+        assert_eq!(read(&path), next);
+        assert_eq!(saved, (3, next));
     }
 
     #[test]

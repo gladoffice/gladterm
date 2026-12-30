@@ -429,6 +429,19 @@ impl Tabs {
     }
 
     fn detach_pages(&mut self, keys: &HashSet<u64>, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(agents) = self.find_agents(Some(keys), true, cx) else {
+            return self.finish_detach(keys, w, cx);
+        };
+        let keys = keys.clone();
+        self.present(Panel::Busy, w, cx);
+        cx.spawn_in(w, async move |this, cx| {
+            agents.await;
+            let _ = this.update_in(cx, |tabs, w, cx| tabs.finish_detach(&keys, w, cx));
+        })
+        .detach();
+    }
+
+    fn finish_detach(&mut self, keys: &HashSet<u64>, w: &mut Window, cx: &mut Context<Self>) {
         self.remember_closed(keys, cx);
         self.remove_pages(keys, w, cx);
         self.finish_pending(None, w, cx);

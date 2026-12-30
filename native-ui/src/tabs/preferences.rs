@@ -10,7 +10,7 @@ mod fonts;
 pub(crate) use fonts::Families;
 mod language;
 mod saved;
-pub(in crate::tabs) use saved::Saved;
+pub(in crate::tabs) use saved::{Reload, Saved};
 pub(super) mod outside;
 mod source;
 mod themes;
@@ -696,6 +696,17 @@ impl super::Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.apply_loaded(options, None, Self::window_script(), w, cx);
+    }
+
+    fn apply_loaded(
+        &mut self,
+        options: Preferences,
+        loaded: Option<crate::theme::file_icons::Set>,
+        script: Option<std::path::PathBuf>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let old = cx.global::<Preferences>().clone();
         let resize = old.font_size != options.font_size || old.font_family != options.font_family;
         let resize_bar = old.bar_size != options.bar_size;
@@ -740,14 +751,16 @@ impl super::Tabs {
         if plugins {
             crate::packages::sync(cx);
         }
-        if icons {
+        if let Some(set) = loaded {
+            Icons::new(&cx.global::<Preferences>().file_icons, set).install_loaded(cx);
+        } else if icons {
             Icons::install(cx);
         }
         let refresh = |tabs: &mut Self, w: &mut Window, cx: &mut Context<Self>| {
             if let Some(style) = background {
                 w.set_background_appearance(style);
             }
-            tabs.load_window_events("window-config-reloaded", w, cx);
+            tabs.install_window_events("window-config-reloaded", script.clone(), w, cx);
             if theme {
                 tabs.changed("theme.changed", || {
                     let p = cx.global::<Preferences>();

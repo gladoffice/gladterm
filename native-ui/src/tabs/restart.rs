@@ -448,6 +448,14 @@ impl Tabs {
                 let layouts =
                     tabs.update_in(cx, |tabs, w, cx| tabs.describe_layouts(true, true, w, cx))??;
                 save(&file, layouts.await?.0)?;
+                tabs.update_in(cx, |tabs, _, cx| tabs.check_restart(confirming, cx))??;
+                // Not inside of an update of one window: each one saves the others.
+                let app: &mut AsyncApp = cx;
+                for write in app.update(save_windows) {
+                    if let Err(e) = write.await {
+                        eprintln!("Cannot save the window layout. {e}");
+                    }
+                }
                 if let Some(found) = &confirmed {
                     ensure!(
                         Found::load(&tabs, 1, cx).await?.is_within(found),
@@ -455,10 +463,8 @@ impl Tabs {
                     );
                 }
                 tabs.update_in(cx, |tabs, _, cx| tabs.check_restart(confirming, cx))??;
-                // Not inside of an update of one window: each one saves the others.
                 let app: &mut AsyncApp = cx;
                 app.update(|cx| {
-                    save_windows(cx);
                     next.take_over()?;
                     leave(cx);
                     Ok(())
@@ -615,13 +621,16 @@ async fn ask(
 }
 
 /// Another start can still use the normal file if the next program fails.
-fn save_windows(cx: &mut App) {
-    let windows = cx.windows();
-    for window in windows.iter().filter_map(|w| w.downcast::<Tabs>()) {
-        if let Ok(Err(e)) = window.update(cx, |tabs, w, cx| tabs.save_workspace(w, cx)) {
-            eprintln!("Cannot save the window layout. {e}");
-        }
-    }
+fn save_windows(cx: &mut App) -> Vec<Task<std::io::Result<()>>> {
+    cx.windows()
+        .iter()
+        .filter_map(|w| w.downcast::<Tabs>())
+        .filter_map(|window| {
+            window
+                .update(cx, |tabs, w, cx| tabs.save_workspace(w, cx))
+                .ok()
+        })
+        .collect()
 }
 
 impl SettingsWindow {

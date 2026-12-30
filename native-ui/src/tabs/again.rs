@@ -286,7 +286,6 @@ impl Tabs {
     /// Call this before the panes with these keys close. It keeps the tabs that
     /// close as a whole.
     pub(super) fn remember_closed(&mut self, keys: &HashSet<u64>, cx: &mut Context<Self>) {
-        self.read_closing_agents(keys, cx);
         // The first of several tabs comes back first, so that all positions fit.
         let closed: Vec<_> = (0..self.groups.len())
             .rev()

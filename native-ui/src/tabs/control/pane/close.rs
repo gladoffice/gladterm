@@ -108,6 +108,12 @@ impl Tabs {
                         .filter(|_| ends);
                     turn = permitted(&this, &order, Level::Manage, object, turn, cx).await?;
                 }
+                let keys = HashSet::from([pane]);
+                if let Some(agents) =
+                    this.update(cx, |tabs, cx| tabs.find_agents(Some(&keys), true, cx))?
+                {
+                    agents.await;
+                }
                 when_free(&this, cx, |_, _, _| Ok(())).await?;
                 // Nothing may wait after this check, or a program can start.
                 if ends && !how.force {

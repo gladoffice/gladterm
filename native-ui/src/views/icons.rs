@@ -51,6 +51,10 @@ impl Icons {
             },
             |set| Self::new(&id, set),
         );
+        icons.install_loaded(cx);
+    }
+
+    pub fn install_loaded(self, cx: &mut App) {
         if cx.has_global::<Self>() {
             for image in cx.global::<Self>().images.take().into_values().flatten() {
                 image.remove_asset(cx);
@@ -59,7 +63,7 @@ impl Icons {
                 cx.drop_image(image, None);
             }
         }
-        cx.set_global(icons);
+        cx.set_global(self);
     }
 
     /// Free the drawings of a size that a pane no longer uses. Another pane

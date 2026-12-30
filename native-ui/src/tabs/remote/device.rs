@@ -1,5 +1,4 @@
 //! One invitation opens one restricted viewer. The host owns the terminal grid.
-use super::Helper;
 use crate::{
     chat_view::Draft,
     i18n::tr,
@@ -16,7 +15,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     io,
-    process::{ChildStdin, ChildStdout, Stdio},
+    process::{ChildStdin, ChildStdout},
     time::Duration,
 };
 
@@ -123,16 +122,12 @@ impl Device {
         let (sender, receiver) = async_channel::bounded(1);
         let task = cx.spawn(async move |this, cx| {
             let run = async {
-                let mut client = Helper(
-                    super::launcher()?
-                        .arg("join")
-                        .stdin(Stdio::piped())
-                        .stdout(Stdio::piped())
-                        .stderr(Stdio::null())
-                        .spawn()?,
-                );
-                let mut input = pipe(client.0.stdin.take().unwrap())?;
-                let mut output = BufReader::new(pipe(client.0.stdout.take().unwrap())?);
+                let mut cmd = super::launcher()?;
+                cmd.arg("join");
+                let client = super::helper(cmd, cx.background_executor());
+                let (input, output) = client.recv().await??;
+                let mut input = pipe(input)?;
+                let mut output = BufReader::new(pipe(output)?);
                 input.write_all(line.as_bytes()).await?;
                 input.flush().await?;
                 drop(line);

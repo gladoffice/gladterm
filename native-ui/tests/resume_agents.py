@@ -364,6 +364,18 @@ def reported(project):
             wait("saved report", lambda: agents() == [expected], timeout=40)
             token = calls()[0][3]
             assert token not in SAVED.read_text()
+            # The window must repaint before the one-second daemon timeout.
+            daemon.send_signal(signal.SIGSTOP)
+            try:
+                x("key", "ctrl+shift+w")
+                wait(
+                    "tab waiting for the report",
+                    lambda: x("getwindowname", wid) == "GladTerm · Connecting",
+                    timeout=0.75,
+                )
+            finally:
+                daemon.send_signal(signal.SIGCONT)
+            wait("detached Pi", lambda: x("getwindowname", wid) == "GladTerm")
             os.kill(int(x("getwindowpid", wid)), signal.SIGKILL)
         daemon.kill()
 
@@ -377,8 +389,13 @@ def reported(project):
         assert fresh != token
         assert not (project / "wrong").exists()
         wait("reported again", lambda: api.call("programs")["programs"])
+        SAVED.unlink()
         close_window(wid)
-        wait("saved again", lambda: agents() == [expected])
+        wait(
+            "detached Pi on exit",
+            lambda: not api.call("list")["sessions"][0]["controlled"],
+        )
+        assert agents() == [expected]
 
 
 def main():

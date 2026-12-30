@@ -294,11 +294,20 @@ impl Library {
         builtin.chain(users)
     }
 
+    /// Unsaved imports are in memory. Load any other theme where the caller
+    /// does the file work.
+    pub fn reader(&self, id: &str) -> impl FnOnce() -> Result<Set> + use<> {
+        let staged = self
+            .added
+            .iter()
+            .find(|set| user_id(&set.name) == id)
+            .cloned();
+        let id = id.to_owned();
+        move || staged.map_or_else(|| Set::load(&id), Ok)
+    }
+
     pub fn get(&self, id: &str) -> Result<Set> {
-        match self.added.iter().find(|set| user_id(&set.name) == id) {
-            Some(set) => Ok(set.clone()),
-            None => Set::load(id),
-        }
+        self.reader(id)()
     }
 
     pub fn unique(&self, name: &str) -> String {

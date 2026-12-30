@@ -7,7 +7,7 @@ from pathlib import Path
 import classic
 from crash import serve, shell, window
 from editor import keys
-from flow import ROOT, click, count, screen, wait, x
+from flow import ROOT, click, count, hold_reader, screen, visible_windows, wait, x
 from preferences import settings
 from tab_titles import paste
 from workspace import send, title
@@ -252,6 +252,20 @@ def transfer_themes():
         keys("Escape")
         title(wid, "Session 1")
         assert json.loads(config.read_text()) == {"language": "en"}
+        # A slow extension must not trap the user in its import dialog.
+        package = Path.home() / "slow-theme"
+        package.mkdir()
+        (package / "package.json").write_text("{}")
+        labels = package / "package.nls.json"
+        os.mkfifo(labels)
+        settings(wid)
+        keys("alt+8", "Down", "Return", "ctrl+a")
+        paste(str(package))
+        keys("Return")
+        with hold_reader(labels):
+            keys("Escape", "Escape")
+            wait("cancel import", lambda: visible_windows(wid) == [wid], timeout=5)
+        title(wid, "Session 1")
         settings(wid)
         keys("alt+8", "Down", "Return", "ctrl+a")
         paste(str(exported))

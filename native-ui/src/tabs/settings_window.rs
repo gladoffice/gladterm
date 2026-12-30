@@ -160,17 +160,32 @@ impl Tabs {
     #[cfg(target_os = "macos")]
     pub(crate) fn may_quit(cx: &mut App, session_ends: bool) -> bool {
         let windows = cx.windows();
-        let mut windows = windows.iter().filter_map(|w| w.downcast::<Self>());
-        if windows.all(|main| {
-            let ready = main.update(cx, |tabs, w, cx| {
-                session_ends
-                    && !tabs.search_saving(cx)
-                    && !tabs.has_unsaved(cx)
-                    && tabs.save_before_close(w, cx)
-            });
-            ready.unwrap_or(false)
-        }) {
+        let windows: Vec<_> = windows
+            .iter()
+            .filter_map(|w| w.downcast::<Self>())
+            .collect();
+        if windows.is_empty() {
             return true;
+        }
+        if session_ends
+            && windows.iter().all(|main| {
+                main.read(cx).is_ok_and(|tabs| {
+                    !tabs.has_unsaved(cx)
+                        && !tabs.replacing(cx)
+                        && !matches!(tabs.panel, Some(Panel::Busy | Panel::Closing))
+                })
+            })
+        {
+            // A pending write already owns the close. Don't ask again or
+            // apply the ordinary quit policy to the remaining windows.
+            for main in windows {
+                let _ = main.update(cx, |tabs, w, cx| {
+                    if tabs.save_before_close(w, cx) {
+                        w.remove_window();
+                    }
+                });
+            }
+            return false;
         }
         cx.activate(true);
         Self::quit(cx);

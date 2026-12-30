@@ -2,7 +2,7 @@
 //! computer. A saved pane starts its program only when it first becomes visible.
 use super::{
     Client, Mode, Panel, Placement, Settings, Tabs, control, docks::Item, grid, launcher, picker,
-    wire, workspace::Snapshot,
+    wire,
 };
 use crate::{
     agents::{Agent, Kind, Launch},
@@ -244,6 +244,12 @@ struct Pane {
 }
 
 impl Pane {
+    fn needs_lookup(&self, cx: &App) -> bool {
+        matches!(self.check, Check::Note(..) | Check::Process(..))
+            || self.reported.is_some()
+            || self.page.read(cx).agent.known.is_some()
+    }
+
     fn read(
         self,
         programs: Option<&wire::Programs>,
@@ -391,15 +397,6 @@ impl Resume {
     pub fn starting(&self) -> bool {
         let mut states = self.states.values();
         states.any(|state| matches!(state, State::Starting))
-    }
-
-    /// Skip a write that would change nothing.
-    pub fn write(&mut self, new: Snapshot) -> std::io::Result<()> {
-        if self.saved.is_none() || self.saved != new.data {
-            new.store()?;
-            self.saved = new.data;
-        }
-        Ok(())
     }
 }
 
@@ -641,10 +638,17 @@ impl Tabs {
             .filter_map(|handle| handle.downcast::<Self>()?.read(cx).ok())
     }
 
-    fn agent_checks(&self, cx: &App) -> Vec<Pane> {
-        let mut pages: Vec<_> = self.pages.iter().map(|(_, page)| page).collect();
-        for tabs in self.other_windows(cx) {
-            pages.extend(tabs.pages.iter().map(|(_, page)| page));
+    fn agent_checks(&self, keys: Option<&HashSet<u64>>, cx: &App) -> Vec<Pane> {
+        let mut pages: Vec<_> = self
+            .pages
+            .iter()
+            .filter(|(key, _)| keys.is_none_or(|keys| keys.contains(key)))
+            .map(|(_, page)| page)
+            .collect();
+        if keys.is_none() {
+            for tabs in self.other_windows(cx) {
+                pages.extend(tabs.pages.iter().map(|(_, page)| page));
+            }
         }
         pages
             .into_iter()
@@ -666,8 +670,7 @@ impl Tabs {
 
     // None leaves the saved layout alone, as without any agent.
     fn agents_to_save(&self, cx: &App) -> Option<(String, Vec<Pane>)> {
-        if self.temporary
-            || self.primary_instance.is_none()
+        if self.saving_instance().is_none()
             || !self.can_resume(cx)
             || !self.settled()
             // A window that is still loading would be saved without its tabs.
@@ -675,56 +678,34 @@ impl Tabs {
         {
             return None;
         }
-        let checks = self.agent_checks(cx);
+        let checks = self.agent_checks(None, cx);
         let agents = self.resume.saved.is_some()
             || self.tools.values().any(|i| matches!(i, Item::Agent(..)))
-            || checks.iter().any(|pane| {
-                matches!(pane.check, Check::Note(..) | Check::Process(..))
-                    || pane.reported.is_some()
-                    || pane.page.read(cx).agent.known.is_some()
-            });
+            || checks.iter().any(|pane| pane.needs_lookup(cx));
         agents.then(|| (self.primary.path().to_owned(), checks))
     }
 
-    pub(super) fn read_agents_now(&mut self, cx: &mut Context<Self>) {
-        // Another process can have replaced the file in the meantime.
-        self.resume.saved = None;
-        if self.can_resume(cx) {
-            self.learn_now(self.agent_checks(cx), cx);
-        }
-    }
-
-    /// The same for panes that close. Call it before their sessions end.
-    pub(super) fn read_closing_agents(&self, keys: &HashSet<u64>, cx: &mut Context<Self>) {
-        if self.can_resume(cx) {
-            let closing = |page: &Entity<Client>| {
-                let mut pages = self.pages.iter();
-                pages.any(|(key, other)| keys.contains(key) && other == page)
-            };
-            let mut checks = self.agent_checks(cx);
-            checks.retain(|pane| closing(&pane.page));
-            self.learn_now(checks, cx);
-        }
-    }
-
-    fn learn_now(&self, checks: Vec<Pane>, cx: &mut Context<Self>) {
-        // The local service answers at once. Give up after a second.
-        let programs = async_io::block_on(reports(self.primary.path(), &checks));
-        let found = checks.into_iter().map(|pane| pane.read(programs.as_ref()));
-        learn(found.collect(), true, cx);
-    }
-
-    /// Look for open conversations now, without blocking the window.
-    pub(super) fn find_agents(&self, cx: &mut Context<Self>) -> Task<()> {
+    /// Before ending a session, learn its conversation while the service
+    /// and the program still have it. A whole-window save includes siblings.
+    pub(super) fn find_agents(
+        &self,
+        keys: Option<&HashSet<u64>>,
+        closing: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<Task<()>> {
         if !self.can_resume(cx) {
-            return Task::ready(());
+            return None;
         }
-        let found = look(self.primary.path().to_owned(), self.agent_checks(cx));
-        let found = cx.background_spawn(found);
-        cx.spawn(async move |this, cx| {
+        let mut checks = self.agent_checks(keys, cx);
+        checks.retain(|pane| pane.needs_lookup(cx));
+        if checks.is_empty() {
+            return None;
+        }
+        let found = cx.background_spawn(look(self.primary.path().to_owned(), checks));
+        Some(cx.spawn(async move |this, cx| {
             let found = found.await;
-            let _ = this.update(cx, |_, cx| learn(found, false, cx));
-        })
+            let _ = this.update(cx, |_, cx| learn(found, closing, cx));
+        }))
     }
 
     fn conversation_open(&self, conversation: &Conversation, cx: &App) -> bool {

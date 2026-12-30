@@ -304,6 +304,13 @@ impl Bindings {
         Ok(Self::build(entries, os))
     }
 
+    pub(super) fn reread(os: OperatingSystem) -> Result<Option<Self>> {
+        Self::path()?
+            .try_exists()?
+            .then(|| Self::read(os))
+            .transpose()
+    }
+
     pub(super) fn load(os: OperatingSystem) -> Self {
         let keys = Self::read(os).unwrap_or_else(|e| {
             let mut keys = Self::build(Entries::new(), os);
@@ -500,11 +507,13 @@ impl Tabs {
 
     /// Use keys.json after another program changed it. Entries that cannot be
     /// used are refused unless they are the ones known from startup.
-    pub(super) fn reload_keys(&mut self, w: &Window, cx: &mut Context<Self>) -> Result<()> {
-        if !Bindings::path()?.try_exists()? {
-            return Ok(());
-        }
-        let mut keys = Bindings::read(self.keys.os)?;
+    pub(super) fn reload_keys(
+        &mut self,
+        keys: Option<Bindings>,
+        w: &Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        let Some(mut keys) = keys else { return Ok(()) };
         if keys.entries == self.keys.entries {
             return Ok(());
         }

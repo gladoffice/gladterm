@@ -32,9 +32,14 @@ impl SettingsWindow {
             },
             w,
             cx,
-            move |_, _, _, cx| {
-                main.update(cx, |tabs, w, cx| tabs.reset_layout(sidebar, w, cx))??;
-                Ok(Outcome::Done)
+            move |_, dialog, _, cx| {
+                let reset = main.update(cx, |tabs, w, cx| tabs.reset_layout(sidebar, w, cx))?;
+                cx.spawn(async move |cx| {
+                    let result = reset.await.map_err(|e| e.to_string());
+                    cx.update(|cx| Dialog::finish(dialog, result, cx));
+                })
+                .detach();
+                Ok(Outcome::Pending)
             },
         );
     }

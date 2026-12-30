@@ -144,19 +144,30 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.install_window_events(initial, Self::window_script(), w, cx);
+    }
+
+    pub(super) fn window_script() -> Option<std::path::PathBuf> {
+        let path = crate::plugin_paths::config_dir()
+            .ok()?
+            .join("window-events.lua");
+        path.is_file().then_some(path)
+    }
+
+    pub(super) fn install_window_events(
+        &mut self,
+        initial: &'static str,
+        path: Option<std::path::PathBuf>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.events = None;
         if self.launchers.is_none()
             || std::env::var_os("GLADTERM_NO_STARTUP").is_some_and(|s| s == "1")
         {
             return;
         }
-        let Ok(dir) = crate::plugin_paths::config_dir() else {
-            return;
-        };
-        let path = dir.join("window-events.lua");
-        if !path.is_file() {
-            return;
-        }
+        let Some(path) = path else { return };
         let (send, requests) = bounded(1);
         let (replies, receive) = bounded(1);
         let stopped = Arc::new(AtomicBool::new(false));

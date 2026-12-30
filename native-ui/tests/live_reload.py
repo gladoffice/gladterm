@@ -1,10 +1,21 @@
 """Change files of the settings folder from outside while windows are open."""
 
 import json
+import os
 from time import sleep
 
 from cli import FAILED, HOME, main
-from flow import at_rest, screen, settings_window, title, visible_windows, wait, x
+from flow import (
+    at_rest,
+    hold_reader,
+    screen,
+    search_window,
+    settings_window,
+    title,
+    visible_windows,
+    wait,
+    x,
+)
 from PIL import ImageChops
 
 CONFIG = HOME / ".config/gladterm"
@@ -77,7 +88,19 @@ def exercise(cli):
         rows = cli.json("shortcut", "list", "--window", window)["shortcuts"]
         return next(row["keys"] for row in rows if row["action"] == "tab.new")
 
-    replace(KEYS, '{"tab.new": "ctrl-shift-y"}')
+    # While an external keys file is still being read the palette works.
+    # A newer file must win even when the previous read finally completes.
+    slow = CONFIG / "slow-keys"
+    os.mkfifo(slow)
+    slow.replace(KEYS)
+    with hold_reader(KEYS) as writer:
+        x("key", "ctrl+shift+p")
+        palette = wait(
+            "palette during reload", lambda: search_window(cli.wid), timeout=5
+        )
+        x("windowfocus", "--sync", palette, "key", "Escape")
+        replace(KEYS, '{"tab.new": "ctrl-shift-y"}')
+        writer.write('{"tab.new": "ctrl-alt-y"}')
     wait("the shortcut", lambda: all(key(w) == ["ctrl-shift-y"] for w in windows))
     replace(KEYS, '{"tab.new": "ctrl-alt-y", "no.action": "ctrl-alt-u"}')
     sleep(0.6)

@@ -795,6 +795,10 @@ impl Tabs {
             if let Some(allowed) = allowed {
                 allowed.await?;
             }
+            let closing = (!matches!(doomed, Doomed::Window)).then_some(&keys);
+            if let Some(agents) = tabs.update(cx, |tabs, cx| tabs.find_agents(closing, true, cx))? {
+                agents.await;
+            }
             let work = tabs.update_in(cx, |tabs, w, cx| -> Result<_> {
                 // The user can have changed something while the question was open.
                 let same = tabs.doomed_panes(doomed)? == keys;
@@ -827,7 +831,7 @@ impl Tabs {
                 Some(ending) => ending.await,
                 None => Default::default(),
             };
-            tabs.update_in(cx, |tabs, w, cx| {
+            let write = tabs.update_in(cx, |tabs, w, cx| -> Result<_> {
                 tabs.forget_ended(&ended, cx);
                 // The user can go on working while the sessions end.
                 let editors = tabs.doomed_editors(doomed, &keys);
@@ -848,18 +852,30 @@ impl Tabs {
                     if !ended.is_empty() {
                         tabs.drop_panes(&ended, w, cx);
                     }
-                    return all_ended(&failed).map(|()| Nothing).map_err(Into::into);
+                    all_ended(&failed)?;
                 }
                 if whole {
                     // Keep the split tree for the saved layout, like the interface.
-                    tabs.read_agents_now(cx);
-                    tabs.save_workspace(w, cx)?;
-                    Self::remove_soon(w, cx);
-                } else {
-                    tabs.drop_panes(&keys, w, cx);
+                    tabs.check_free(cx)?;
+                    tabs.present(crate::tabs::Panel::Closing, w, cx);
+                    return Ok(Some(tabs.save_workspace(w, cx)));
                 }
-                Ok(Nothing)
-            })?
+                tabs.drop_panes(&keys, w, cx);
+                Ok(None)
+            })??;
+            if let Some(write) = write {
+                let result = write.await;
+                tabs.update_in(cx, |tabs, w, cx| -> Result<()> {
+                    if result.is_err() || tabs.search_saving(cx) {
+                        tabs.show(w, cx);
+                        result?;
+                        bail!("The user changed or is saving something there. It stays open.");
+                    }
+                    Self::remove_soon(w, cx);
+                    Ok(())
+                })??;
+            }
+            Ok(Nothing)
         })
     }
 

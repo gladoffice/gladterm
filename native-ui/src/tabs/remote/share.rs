@@ -4,7 +4,6 @@ use crate::platform::process;
 use futures_lite::io::{AsyncBufReadExt, BufReader};
 use gpui::{Bounds, ClipboardItem, Render, Task, canvas, fill, point, size};
 use qrcode::{Color, QrCode};
-use std::process::Stdio;
 
 enum State {
     Setup,
@@ -88,8 +87,9 @@ impl Share {
         cx.notify();
         self.task = Some(cx.spawn(async move |this,cx| {
             let run = async {
-                let mut helper = Helper(cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?);
-                let mut lines = BufReader::new(process::pipe(helper.0.stdout.take().unwrap())?).lines();
+                let helper = helper(cmd, cx.background_executor());
+                let (_input, output) = helper.recv().await.map_err(io::Error::other)??;
+                let mut lines = BufReader::new(process::pipe(output)?).lines();
                 use futures_lite::StreamExt;
                 while let Some(line) = lines.next().await {
                     let text = line?;

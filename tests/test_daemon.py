@@ -1058,6 +1058,19 @@ os.read(0, 1)
         output, _ = second.communicate(timeout=30)
         self.assertEqual(second.returncode, 0, output)
 
+    def test_pages_of_wrapped_rows_leave_nothing_out(self):
+        self.spawn("print('a' * 80 + 'b' * 80 + 'c' * 9 + '\\nend'); input()")
+        self.wait_for("end")
+        read = ("terminal", "read", "--wrapped", "--limit", "1", "--json")
+        rows, start = [], ["--history"]
+        for _ in range(4):
+            output, _ = self.cli(*read, *start).communicate(timeout=30)
+            page = json.loads(output)
+            rows.append(page["text"])
+            start = ["--after", str(page["position"])]
+        self.assertEqual(rows, ["a" * 80, "b" * 80, "c" * 9, "end"])
+        self.assertFalse(page["more"])
+
     def test_program_can_end_while_its_output_waits(self):
         self.spawn(
             r"""

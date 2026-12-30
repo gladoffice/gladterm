@@ -411,7 +411,8 @@ impl<'a> Target<'a> {
     }
 
     // Character escapes can hide a literal in otherwise searchable JSON. Claude
-    // Code stores "! command" and "/command arguments" with marks in between.
+    // Code stores "! command", "/command arguments" and pasted text with marks
+    // in between.
     fn candidate(&self, line: &str) -> bool {
         let found = match self {
             Self::Text { raw, .. } => raw.as_ref().is_none_or(|raw| raw.is_match(line)),
@@ -423,7 +424,7 @@ impl<'a> Target<'a> {
                 }),
         };
         found
-            || ["\\u", "<bash-input>", "<command-"]
+            || ["\\u", "<bash-input>", "<command-", "<pasted_content "]
                 .iter()
                 .any(|mark| line.contains(mark))
     }

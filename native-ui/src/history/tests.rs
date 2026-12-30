@@ -327,12 +327,15 @@ fn escaped_queries_match_every_json_spelling() {
             .to_owned(),
         row("<bash-input>git status</bash-input>"),
         row("<command-name>/fix</command-name><command-args>the window</command-args>"),
+        row(
+            r#"typed\n\n<pasted_content id=\"0a1b\">\npasted\n</pasted_content id=\"0a1b\">"#,
+        ),
     ];
     fs::write(&file, rows.join("\n") + "\n").unwrap();
     for query in ["src/main.rs", r#"say "HI""#, r"C:\dir", r#"" in c:\d"#] {
         assert_eq!(find(home.path(), query, None).len(), 2, "{query}");
     }
-    for query in ["end\nstart", "! git", "/fix the"] {
+    for query in ["end\nstart", "! git", "/fix the", "typedpasted"] {
         assert_eq!(find(home.path(), query, None).len(), 1, "{query}");
     }
 }

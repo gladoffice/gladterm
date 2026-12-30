@@ -1997,6 +1997,7 @@ pub(crate) mod tests {
             cursor: Some((2, 1)),
             modes: vec!["bracketed".into()],
             exit: None,
+            resumed: false,
             wraps: vec![],
             lines: vec![
                 vec![run(0, "──────────")].into(),

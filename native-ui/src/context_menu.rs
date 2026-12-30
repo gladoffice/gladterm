@@ -345,6 +345,8 @@ impl Client {
         cx.stop_propagation();
         w.prevent_default();
         if let Some(action) = menu.actions.key(e) {
+            // Holding the key must not type into the terminal behind the menu.
+            self.swallow_held = true;
             self.menu_command(action, w, cx);
         }
         cx.notify();
@@ -360,6 +362,7 @@ impl Client {
         cx.notify();
         match action {
             Some(Command::Copy) => {
+                crate::grid::note_copy();
                 cx.write_to_clipboard(ClipboardItem::new_string(menu.selection));
                 self.status("Copied selected text.", cx);
             }

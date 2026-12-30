@@ -154,6 +154,9 @@ enum Request {
         target: Option<session::Foreground>,
         data: Vec<u8>,
         expected: Option<u64>,
+        /// Refuse it unless the program takes pastes in brackets.
+        #[serde(default)]
+        bracketed: bool,
     },
     Resize {
         id: u64,
@@ -806,9 +809,13 @@ impl Server {
                 data,
                 expected,
                 target,
-            } => self
-                .session(id)?
-                .control(writer()?, |s| s.input(data, expected, target))?,
+                bracketed,
+            } => self.session(id)?.control(writer()?, |s| {
+                if bracketed {
+                    s.check_brackets()?;
+                }
+                s.input(data, expected, target)
+            })?,
             Request::Resize { id, cols, rows } => self
                 .session(id)?
                 .control(writer()?, |s| s.resize(Size(cols, rows)))?,

@@ -65,7 +65,17 @@ pub(super) struct Link {
     then: Option<Then>,
     typing: Option<Typing>,
     /// Pasting on Wayland needs the keyboard, so a choice waits for it.
-    choice: Option<(Choice, Task<()>)>,
+    choice: Option<(Choice, Option<Target>, Task<()>)>,
+}
+
+/// A pane, and the service and session of its terminal.
+type Target = (u64, Option<(String, u64)>);
+
+/// Whether a command means the pane that was active when the user chose it.
+fn is_for_pane(choice: &Choice) -> bool {
+    matches!(choice, Choice::Command(cmd) if cmd.is_grid()
+        || matches!(cmd.spec().group, "Tabs" | "Panes")
+            && !matches!(cmd, Cmd::NewTab | Cmd::ReopenTab))
 }
 
 impl Link {
@@ -401,18 +411,32 @@ impl Tabs {
             async_io::Timer::after(Duration::from_millis(500)).await;
             let _ = this.update_in(cx, |tabs, w, cx| tabs.run_choice(w, cx));
         });
-        self.search.choice = Some((choice, fallback));
+        self.search.choice = Some((choice, self.chosen_target(cx), fallback));
         if active {
             self.run_choice(w, cx);
         }
     }
 
+    fn chosen_target(&self, cx: &App) -> Option<Target> {
+        let pane = self.groups.get(self.group)?.selected;
+        let page = self.pages.iter().find(|(key, _)| *key == pane);
+        let terminal = page.map(|(_, page)| {
+            let view = &page.read(cx).view;
+            (view.instance.clone(), view.id)
+        });
+        Some((pane, terminal))
+    }
+
     pub(super) fn run_choice(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let Some((choice, _)) = self.search.choice.take() else {
+        let Some((choice, target, _)) = self.search.choice.take() else {
             return;
         };
         if self.blocked(cx).is_some() {
             return;
+        }
+        if is_for_pane(&choice) && self.chosen_target(cx) != target {
+            let message = tr("Another pane is active now. Choose the command again.");
+            return self.show_message(message.into(), cx);
         }
         match choice {
             Choice::Command(cmd) => self.command(cmd, w, cx),
@@ -927,5 +951,21 @@ impl Render for SearchWindow {
             Section::Commands(p) => self.render_palette(p, card, cx),
         };
         Self::edges(root.child(self.bar(w, cx)).child(content), w, cx)
+    }
+}
+
+#[test]
+fn commands_for_a_pane_never_follow_the_focus() {
+    let bound = |cmd| is_for_pane(&Choice::Command(cmd));
+    for cmd in [
+        Cmd::ClearScrollback,
+        Cmd::Paste,
+        Cmd::ClosePane,
+        Cmd::CloseTab,
+    ] {
+        assert!(bound(cmd), "{cmd:?}");
+    }
+    for cmd in [Cmd::NewTab, Cmd::Settings, Cmd::NewWindow, Cmd::Files] {
+        assert!(!bound(cmd), "{cmd:?}");
     }
 }

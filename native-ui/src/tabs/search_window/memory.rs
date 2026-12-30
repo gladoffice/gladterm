@@ -146,36 +146,57 @@ fn location() -> io::Result<PathBuf> {
     Ok(files::state_dir()?.join("search.json"))
 }
 
+/// One process at a time reads and replaces the file. A folder without locks, as
+/// on some network drives, still remembers searches.
+fn lock(path: &Path) -> io::Result<fs::File> {
+    fs::create_dir_all(path.parent().unwrap())?;
+    let mut options = fs::File::options();
+    let file = options.create(true).truncate(false).write(true);
+    let file = file.open(path.with_extension("lock"))?;
+    let _ = file.lock();
+    Ok(file)
+}
+
 /// Another GladTerm process can have written the same file, so this puts only
 /// the changes since `before` into it.
 fn update(path: &Path, before: &Memory, after: &Memory) -> io::Result<()> {
+    let _turn = lock(path)?;
     let mut memory = read(path);
     merge(&mut memory, before, after)?;
     write(path, &memory)
 }
 
 /// The number of the state that this process saved last, and the state.
-static SAVED: Mutex<Option<(u64, Memory)>> = Mutex::new(None);
+type Saved = Option<(u64, Memory)>;
+static SAVED: Mutex<Saved> = Mutex::new(None);
 
 /// Whichever thread gets here first, an older state never replaces a newer one.
-fn save(number: u64, memory: &Memory) {
-    let mut saved = SAVED.lock().unwrap();
+/// A reset replaces the whole file.
+fn store(
+    saved: &mut Saved,
+    path: &Path,
+    number: u64,
+    memory: &Memory,
+    reset: bool,
+) -> io::Result<()> {
     let (last, before) = saved.get_or_insert_default();
     if *last >= number {
-        return;
+        return Ok(());
     }
-    match location().and_then(|path| update(&path, before, memory)) {
-        Ok(()) => (*last, *before) = (number, memory.clone()),
-        Err(e) => eprintln!("Cannot save the last searches. {e}"),
+    if reset {
+        let _turn = lock(path)?;
+        write(path, memory)?;
+    } else {
+        update(path, before, memory)?;
     }
+    (*last, *before) = (number, memory.clone());
+    Ok(())
 }
 
-/// A reset replaces the whole file.
-fn forget(number: u64) {
+fn save(number: u64, memory: &Memory, reset: bool) {
     let mut saved = SAVED.lock().unwrap();
-    match location().and_then(|path| write(&path, &Memory::default())) {
-        Ok(()) => *saved = Some((number, Memory::default())),
-        Err(e) => eprintln!("Cannot save the last searches. {e}"),
+    if let Err(e) = location().and_then(|path| store(&mut saved, &path, number, memory, reset)) {
+        eprintln!("Cannot save the last searches. {e}");
     }
 }
 
@@ -216,7 +237,7 @@ impl Store {
     fn write(&mut self) -> impl FnOnce() + Send + use<> {
         self.waiting = None;
         let (number, memory) = (self.number, self.memory.clone());
-        move || save(number, &memory)
+        move || save(number, &memory, false)
     }
 }
 
@@ -282,7 +303,8 @@ pub(in crate::tabs) fn reset(cx: &mut App) {
     store.number += 1;
     store.waiting = None;
     let number = store.number;
-    cx.background_spawn(async move { forget(number) }).detach();
+    cx.background_spawn(async move { save(number, &Memory::default(), true) })
+        .detach();
     for window in cx.windows() {
         if let Some(search) = window.downcast::<SearchWindow>() {
             let _ = search.update(cx, |search, w, cx| search.forget(w, cx));
@@ -433,6 +455,42 @@ mod tests {
         let mut expected = Memory::default();
         expected.files.query = "new".into();
         assert_eq!(read(&path), expected);
+    }
+
+    #[test]
+    fn a_process_waits_for_the_change_of_another_one() {
+        let dir = files::tempdir().unwrap();
+        let path = dir.path().join("search.json");
+        let other = lock(&path).unwrap();
+        let mut after = Memory::default();
+        after.files.query = "ours".into();
+        std::thread::scope(|scope| {
+            let ours = scope.spawn(|| update(&path, &Memory::default(), &after));
+            // The other process has read the file and now replaces it.
+            std::thread::sleep(Duration::from_millis(100));
+            let mut memory = Memory::default();
+            memory.terminal.query = "theirs".into();
+            write(&path, &memory).unwrap();
+            drop(other);
+            ours.join().unwrap().unwrap();
+        });
+        after.terminal.query = "theirs".into();
+        assert_eq!(read(&path), after);
+    }
+
+    #[test]
+    fn a_late_reset_keeps_what_came_after_it() {
+        let dir = files::tempdir().unwrap();
+        let path = dir.path().join("search.json");
+        write(&path, &sample()).unwrap();
+        let mut saved = Some((3, sample()));
+        let mut after = Memory::default();
+        after.help.query = "keys".into();
+        store(&mut saved, &path, 5, &after, false).unwrap();
+        store(&mut saved, &path, 4, &Memory::default(), true).unwrap();
+        assert_eq!(read(&path), after);
+        store(&mut saved, &path, 6, &Memory::default(), true).unwrap();
+        assert_eq!(read(&path), Memory::default());
     }
 
     #[test]

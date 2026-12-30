@@ -232,7 +232,7 @@ pub struct Tabs {
     walk: Option<bars::Walk>,
     /// The bars used the last key, or it left a pane. While it is held, its
     /// repeats must not reach a program.
-    swallow_held: bool,
+    pub(crate) swallow_held: bool,
     incoming: Option<docks::Incoming>,
     board: Option<board::Board>,
     /// The path and alerts of the other services that this window watched before.
@@ -1469,7 +1469,8 @@ impl Client {
                         Err(e) => {
                             // Pausing drops the task that waits for the reply.
                             client.unconfirmed |= matches!(client.mode, Mode::Sending { .. });
-                            client.pause(&e, window, cx)
+                            client.pause(&e, window, cx);
+                            client.view.resume_input();
                         }
                     })
                     .is_err()

@@ -107,6 +107,9 @@ pub struct Frame<R = Row, I = Arc<crate::grid::pictures::Picture>> {
     pub lines: Vec<R>,
     pub wraps: Vec<usize>,
     pub exit: Option<String>,
+    /// The first screen after a pause, so what it reports can be old.
+    #[serde(skip)]
+    pub resumed: bool,
 }
 
 impl Frame {
@@ -244,6 +247,7 @@ impl WireFrame {
             modes: self.modes,
             wraps: self.wraps,
             exit: self.exit,
+            resumed: false,
         })
     }
 }
@@ -1100,7 +1104,13 @@ enum Command {
         target: Option<Foreground>,
         data: Vec<u8>,
         expected: Option<u64>,
+        /// Only while the program takes pastes in brackets, or line breaks in
+        /// the text would run it. Older services ignore this.
+        bracketed: bool,
     },
+    /// The user knows that a paste was refused. Input counts again.
+    #[serde(skip)]
+    Resume,
     ClearScrollback {
         id: u64,
     },
@@ -1316,7 +1326,13 @@ impl Session {
             let result = future::or(
                 write_commands(&socket, &mut control, &queue, &events),
                 async {
-                    poll(frames, id, 0, base, intervals, &events, &decoder)
+                    // Decoding pictures can take a while. Input shares this
+                    // task, so it must not wait for them.
+                    let decode = |delta: WireFrame, lines: Vec<Row>, pictures| {
+                        let frame = async move { delta.apply(&lines, &pictures) };
+                        Box::pin(decoder.spawn(frame)) as future::Boxed<_>
+                    };
+                    poll(frames, id, 0, base, intervals, &events, decode)
                         .await
                         .map(|()| None)
                 },
@@ -1465,15 +1481,22 @@ impl View {
         self.send(message, None)
     }
     pub fn input(&self, data: Vec<u8>, target: Option<Foreground>) -> Accepted {
+        let bracketed =
+            data.starts_with(b"\x1b[200~") && data.iter().any(|c| matches!(c, b'\n' | b'\t'));
         self.send(
             Command::Input {
                 id: self.id,
                 data,
                 expected: None,
                 target,
+                bracketed,
             },
             None,
         )
+    }
+    /// Call this after an error has stopped the typing of the user.
+    pub fn resume_input(&self) {
+        let _ = self.send(Command::Resume, None);
     }
     // A queued request can still be rejected by the daemon. While awaiting
     // this result the UI must not forward subsequent keys to the PTY.
@@ -1488,6 +1511,7 @@ impl View {
             data,
             expected: Some(expected),
             target,
+            bracketed: false,
         })
     }
     #[allow(clippy::too_many_arguments)]
@@ -1586,6 +1610,8 @@ async fn write_commands(
     let mut pending: Option<Outbound> = None;
     let mut check: Option<Check> = None;
     let mut batch = 0;
+    // A paste was refused. Keys that follow it were typed for what it left.
+    let mut refused = false;
     loop {
         // With no outstanding request, a readable control stream means
         // disconnect or a protocol error. Watch it even while frames sleep.
@@ -1620,6 +1646,13 @@ async fn write_commands(
         };
         if queue.is_closed() {
             break;
+        }
+        if matches!(request, Command::Resume) {
+            refused = false;
+            continue;
+        }
+        if refused && done.is_none() && matches!(request, Command::Input { .. }) {
+            continue;
         }
         // A prompt was meant for the program as it was before these.
         if matches!(
@@ -1704,6 +1737,7 @@ async fn write_commands(
                     expected: Some(latest.seq),
                     target: Some(target),
                     data,
+                    bracketed: false,
                 },
             };
         }
@@ -1714,6 +1748,7 @@ async fn write_commands(
                 data,
                 expected: None,
                 target,
+                bracketed: false,
                 ..
             } = &mut request
             && !submits_line(data)
@@ -1726,6 +1761,7 @@ async fn write_commands(
                             data: more,
                             target: next_target,
                             expected: None,
+                            bracketed: false,
                             ..
                         },
                         None,
@@ -1753,7 +1789,15 @@ async fn write_commands(
         } else if let Err(e) = accepted {
             // A queued Return cannot follow a rejected prefix. Drop the
             // stream and any remaining input before another key can be sent.
-            if matches!(request, Command::Input { .. }) {
+            if let Command::Input { bracketed, .. } = request {
+                if bracketed && e == crate::input::PASTE_BLOCKED {
+                    refused = true;
+                    if output.send(Err(e)).await.is_err() {
+                        break;
+                    }
+                    batch = 0;
+                    continue;
+                }
                 return Err(io::Error::other(format!("Input rejected: {e}")));
             }
             if output.send(Err(e)).await.is_err() {
@@ -1780,9 +1824,14 @@ async fn poll(
     mut base: (Vec<Row>, crate::grid::pictures::Pictures),
     intervals: Receiver<Duration>,
     output: &Sender<Event>,
-    executor: &gpui::BackgroundExecutor,
+    decode: impl Fn(
+        WireFrame,
+        Vec<Row>,
+        crate::grid::pictures::Pictures,
+    ) -> future::Boxed<io::Result<Frame>>,
 ) -> io::Result<()> {
     let mut interval = Duration::ZERO;
+    let mut resumed = false;
     loop {
         if let Ok(next) = intervals.try_recv() {
             interval = next;
@@ -1792,22 +1841,23 @@ async fn poll(
                 break;
             };
             interval = next;
+            resumed = true;
             continue;
         }
         let start = Instant::now();
         // Without a known screen, the service waits until it has a whole one.
         let limit = if seq == 0 { 30 } else { 4 };
+        // What changed during a pause comes at once and is marked.
+        let paused = std::mem::take(&mut resumed);
+        let wait = if paused { 0 } else { 1000 };
         let bytes = conn
-            .ask(limit, &json!({"op":"poll","id":id,"after":seq,"delta":true,"row_refs":true,"palette":true,"graphics":true,"wait":1000}))
+            .ask(limit, &json!({"op":"poll","id":id,"after":seq,"delta":true,"row_refs":true,"palette":true,"graphics":true,"wait":wait}))
             .await?;
-        let frame = match serde_json::from_slice::<WireFrame>(&bytes) {
+        let mut frame = match serde_json::from_slice::<WireFrame>(&bytes) {
             Ok(delta) if delta.pictures.is_empty() => delta.apply(&base.0, &base.1)?,
-            // Decoding pictures can take a while. Input shares this task, so
-            // it must not wait for them.
             Ok(delta) => {
                 let (lines, pictures) = std::mem::take(&mut base);
-                let frame = executor.spawn(async move { delta.apply(&lines, &pictures) });
-                frame.await?
+                decode(delta, lines, pictures).await?
             }
             Err(e) => {
                 let status = serde_json::from_slice::<Value>(&bytes)?;
@@ -1822,6 +1872,7 @@ async fn poll(
                 ));
             }
         };
+        frame.resumed = paused;
         seq = frame.seq;
         base.0.clone_from(&frame.lines);
         base.1.clone_from(&frame.pictures);
@@ -1933,6 +1984,7 @@ mod tests {
                     data: vec![*byte],
                     target: None,
                     expected: None,
+                    bracketed: false,
                 };
                 tx.try_send((key, None)).unwrap();
             }
@@ -1950,6 +2002,112 @@ mod tests {
             tx.close();
             assert!(writer.await.unwrap().is_none());
             assert!(future::poll_once(peer.fill_buf()).await.is_none());
+        });
+    }
+
+    #[test]
+    fn keys_after_a_refused_paste_wait_until_the_user_knows() {
+        async_io::block_on(async {
+            let (client, server) = local::pair().unwrap();
+            let mut connection = Connection(BufReader::new(client));
+            let mut peer = BufReader::new(server);
+            let (tx, rx) = async_channel::bounded(8);
+            let (events, updates) = async_channel::bounded::<Event>(1);
+            let input = |text: &str, bracketed| {
+                let key = Command::Input {
+                    id: 1,
+                    data: text.into(),
+                    target: None,
+                    expected: None,
+                    bracketed,
+                };
+                tx.try_send((key, None)).unwrap();
+            };
+            let user = async {
+                input("\x1b[200~one\ntwo\x1b[201~", true);
+                input("\r", false);
+                let mut packet = String::new();
+                peer.read_line(&mut packet).await.unwrap();
+                let sent: Value = serde_json::from_str(&packet).unwrap();
+                assert_eq!(sent["bracketed"], true);
+                let refusal = format!("{}\n", json!({"error": crate::input::PASTE_BLOCKED}));
+                peer.get_mut().write_all(refusal.as_bytes()).await.unwrap();
+                let error = updates.recv().await.unwrap().unwrap_err();
+                assert_eq!(error, crate::input::PASTE_BLOCKED);
+                input("x\r", false);
+                tx.try_send((Command::Resume, None)).unwrap();
+                input("y", false);
+                packet.clear();
+                peer.read_line(&mut packet).await.unwrap();
+                let sent: Value = serde_json::from_str(&packet).unwrap();
+                assert_eq!(sent["data"], json!(b"y"));
+            };
+            let writer = async {
+                let end = write_commands("", &mut connection, &rx, &events).await;
+                panic!("ended early: {}", end.is_ok());
+            };
+            future::or(writer, user).await;
+        });
+    }
+
+    #[test]
+    fn only_the_first_screen_after_a_pause_is_marked() {
+        let screen = |seq: u64| {
+            format!(
+                "{}\n",
+                json!({"seq": seq, "cols": 1, "rows": 1, "offset": 0, "history": 0,
+                    "cursor": null, "modes": [], "wraps": [], "exit": null, "inline": null,
+                    "lines": [[]]})
+            )
+        };
+        async_io::block_on(async {
+            let (client, server) = local::pair().unwrap();
+            let mut peer = BufReader::new(server);
+            let (pacing, intervals) = async_channel::bounded(1);
+            let (events, updates) = async_channel::bounded::<Event>(1);
+            let base = (vec![Arc::default()], Vec::new());
+            let frames = Connection(BufReader::new(client));
+            let reader = async {
+                let end = poll(
+                    frames,
+                    1,
+                    4,
+                    base,
+                    intervals,
+                    &events,
+                    |_, _, _| unreachable!(),
+                )
+                .await;
+                panic!("ended early: {}", end.is_ok());
+            };
+            let window = async {
+                pacing.send(Duration::from_millis(1)).await.unwrap();
+                // Nothing changed at first, so the next screen is news.
+                for (reply, resumed) in [
+                    ("{\"seq\":4}\n".to_owned(), None),
+                    (screen(5), Some(false)),
+                    (screen(6), Some(true)),
+                ] {
+                    let mut packet = String::new();
+                    peer.read_line(&mut packet).await.unwrap();
+                    let asked: Value = serde_json::from_str(&packet).unwrap();
+                    let first = resumed != Some(false);
+                    assert_eq!(asked["wait"], if first { 0 } else { 1000 });
+                    if resumed == Some(false) {
+                        pacing.force_send(Duration::ZERO).unwrap();
+                    }
+                    peer.get_mut().write_all(reply.as_bytes()).await.unwrap();
+                    if let Some(resumed) = resumed {
+                        let frame = updates.recv().await.unwrap().unwrap();
+                        assert_eq!(frame.resumed, resumed);
+                        if !resumed {
+                            Timer::after(Duration::from_millis(50)).await;
+                            pacing.send(Duration::from_millis(1)).await.unwrap();
+                        }
+                    }
+                }
+            };
+            future::or(reader, window).await;
         });
     }
 
@@ -2130,6 +2288,7 @@ mod tests {
                     data: b"x".to_vec(),
                     target: None,
                     expected: None,
+                    bracketed: false,
                 };
                 tx.try_send((key, None)).unwrap();
                 let mut packet = String::new();

@@ -14,6 +14,7 @@ mod search;
 pub(crate) use search::{Search, Text as SearchText};
 mod selection;
 use selection::Destination;
+pub(crate) use selection::note_copy;
 pub(crate) mod pictures;
 use super::{
     BAR, Client, Mode,
@@ -183,6 +184,11 @@ pub struct Grid {
     pub mark: String,
     cursor_off: bool,
     pub(super) copied_at: Option<std::time::Instant>,
+    /// The text of that copy, while the window has no keyboard.
+    pub(super) copied: Option<std::rc::Rc<selection::Pending>>,
+    /// The numbers of the last copies of the program. Its next one may follow
+    /// before the reply to the one before.
+    program_copies: [u64; 2],
     layouts: std::rc::Rc<std::cell::RefCell<layout::Layouts>>,
     search: Option<Search>,
 }
@@ -1185,6 +1191,7 @@ pub(crate) mod tests {
             cursor: None,
             modes: vec![],
             exit: None,
+            resumed: false,
             wraps: vec![0],
             lines: vec![
                 vec![

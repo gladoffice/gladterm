@@ -34,6 +34,9 @@ impl Client {
     pub fn shortcut(&self, ev: &KeyDownEvent, w: &Window, cx: &App) -> Option<Action> {
         let k = &ev.keystroke;
         let m = k.modifiers;
+        if crate::platform::input::types_with_alt_gr(k) {
+            return None;
+        }
         if !m.control && !m.platform && !m.shift && !m.alt {
             return None;
         }

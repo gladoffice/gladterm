@@ -153,7 +153,7 @@ struct Client {
     ime: InputMethod,
     handoff: Option<Handoff>,
     ime_check: Option<Task<()>>,
-    // A key answered a paste review or pressed a button of a message. Its
+    // A key answered a paste review, chose from a menu or pressed a button. Its
     // repeats must not reach the draft or the program that got the keyboard.
     swallow_held: bool,
     // The connection dropped before a prompt or paste was confirmed.
@@ -486,7 +486,9 @@ impl Client {
     fn update(&mut self, frame: Frame, window: &mut Window, cx: &mut Context<Self>) {
         self.program_activity();
         if self.active && frame.terminal.copies != self.frame.terminal.copies {
-            self.grid.copied_at = Some(std::time::Instant::now());
+            self.grid.copied = None;
+            // What the program copied before this tab was shown again is old.
+            self.grid.copied_at = (!frame.resumed).then(std::time::Instant::now);
             self.accept_copy(window, cx);
         }
         for image in grid::pictures::unused(&self.frame.pictures, &frame.pictures) {
@@ -678,6 +680,8 @@ impl Client {
         }
         if escape && let Some(next) = self.handoff.clone() {
             if !self.composing(cx) {
+                // Another tab can have the keyboard now, so its repeats end there.
+                let _ = self.tabs.update(cx, |tabs, _| tabs.swallow_held = true);
                 self.complete(next, window, cx);
             }
             cx.stop_propagation();

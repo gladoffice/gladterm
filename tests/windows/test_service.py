@@ -16,6 +16,7 @@ import tempfile
 import threading
 import time
 import unittest
+import winreg
 from pathlib import Path
 
 import rights
@@ -544,6 +545,159 @@ class Service(unittest.TestCase):
         self.wait_text(sid, "size 90 20")
         self.cli("terminal", "resize", 120, 33, "--session", sid)
         self.wait_text(sid, "size 120 33")
+
+    def check_sizes(self, engine, start, sizes, *, long=False, full_screen=False):
+        """The terminal must show what the console host has on its own screen,
+        and keep every row that has left it."""
+        folder = Path(tempfile.mkdtemp(dir=self.home))
+        settings = self.home / "config/gladterm/settings.json"
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text(json.dumps({"terminal_engine": engine}))
+        self.addCleanup(settings.write_text, "{}")
+        program = ROOT / "tests/windows/screen_program.py"
+        sid, _ = self.new(
+            PYTHON, "-X", "utf8", program, folder, options=["--cols", 80, "--rows", 24]
+        )
+        self.assertEqual(self.get(sid)["engine"], engine)
+        steps = iter(range(1000))
+
+        def order(text):
+            step = next(steps)
+            part = folder / "next"
+            part.write_text(json.dumps(text), "utf-8")
+            part.replace(folder / f"order-{step}")
+            answer = folder / f"answer-{step}"
+            until(answer.exists, f"answer {step}")
+            return json.loads(answer.read_text("utf-8"))
+
+        def shown():
+            text = self.cli("terminal", "read", "--wrapped", "--session", sid)["text"]
+            return [row.rstrip() for row in text.rstrip().split("\n")]
+
+        def compare(wanted, what):
+            rows = "\n".join(wanted["rows"]).rstrip().split("\n")
+            try:
+                until(lambda: shown() == rows, what, 5)
+            except AssertionError:
+                sides = ("console", rows), ("terminal", shown())
+                text = "".join(f"\n{side}:\n" + "\n".join(rows) for side, rows in sides)
+                self.fail(f"{engine}, {what}{text}\nhistory:\n{self.text(sid)}")
+
+        rows = [
+            f"row {i}" + " and more" * 12 * (long and i % 5 == 0)
+            for i in range(1, start + 1)
+        ]
+        compare(order("\n".join(rows) + "\n$ "), "first screen")
+        for number, (cols, height) in enumerate(sizes):
+            if full_screen:
+                order("\x1b[?1049h\x1b[Hfull screen")
+            self.cli("terminal", "resize", cols, height, "--session", sid)
+            until(
+                lambda size=(cols, height): (
+                    (now := order("")) and (now["cols"], len(now["rows"])) == size
+                ),
+                "new size of the console",
+            )
+            time.sleep(0.5)  # The console host can draw everything again.
+            rows.append(f"$ next {number}")
+            leave = "\x1b[?1049l" if full_screen else ""
+            wanted = order(f"{leave}next {number}\n$ ")
+            compare(wanted, f"{cols} by {height}, step {number} of {sizes}")
+        history = [row.rstrip() for row in self.text(sid).split("\n")]
+        self.assertEqual([row for row in history if row not in ("", "$")], rows, engine)
+
+    def test_a_new_height_keeps_the_rows_of_the_console(self):
+        # ConPTY has no history. It never brings rows back.
+        for engine in ("libghostty", "alacritty"):
+            for start in (5, 60):
+                for sizes in (
+                    [(80, 34)],
+                    [(80, 14)],
+                    [(80, 34), (80, 14), (80, 40), (80, 24)],
+                ):
+                    with self.subTest(engine=engine, start=start, sizes=sizes):
+                        self.check_sizes(engine, start, sizes)
+
+    def test_a_new_width_keeps_the_rows_of_the_console(self):
+        for engine in ("libghostty", "alacritty"):
+            for start in (5, 60):
+                for sizes in (
+                    [(120, 24)],
+                    [(60, 24)],
+                    [(120, 40), (60, 20), (100, 30)],
+                ):
+                    with self.subTest(engine=engine, start=start, sizes=sizes):
+                        self.check_sizes(engine, start, sizes)
+
+    def test_long_rows_and_full_screen_programs_survive_a_new_size(self):
+        for engine in ("libghostty", "alacritty"):
+            for start in (5, 60):
+                for sizes in ([(80, 40)], [(120, 40), (60, 20)], [(60, 24)]):
+                    for kind in ("long", "full_screen"):
+                        with self.subTest(engine=engine, start=start, sizes=sizes, kind=kind):
+                            self.check_sizes(engine, start, sizes, **{kind: True})
+
+    def test_new_sessions_get_the_variables_that_changed_since_the_start(self):
+        def user(name, value):
+            subprocess.run(
+                [
+                    "reg",
+                    "add",
+                    r"HKCU\Environment",
+                    "/v",
+                    name,
+                    "/t",
+                    "REG_EXPAND_SZ",
+                    "/d",
+                    value,
+                    "/f",
+                ],
+                check=True,
+                capture_output=True,
+            )
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+            try:
+                path = winreg.QueryValueEx(key, "Path")[0]
+            except FileNotFoundError:
+                path = ""
+        tools = self.home / "installed 工具"
+        tools.mkdir()
+        (tools / "fresh-tool.cmd").write_text("@echo fresh %GLADTERM_TEST_NEW% %USERNAME%\n")
+        refused = self.run_cli("terminal", "new", "--", "fresh-tool")
+        self.assertNotEqual(refused.returncode, 0)
+        self.addCleanup(user, "Path", path)
+        user("Path", f"{path};{tools}" if path else str(tools))
+        self.addCleanup(
+            subprocess.run,
+            ["reg", "delete", r"HKCU\Environment", "/v", "GLADTERM_TEST_NEW", "/f"],
+            check=False,
+            capture_output=True,
+        )
+        # The registry of this account can name another user than its programs
+        # see. Only variables that changed replace those of the service.
+        user("GLADTERM_TEST_NEW", "%USERPROFILE%")
+        for command in (["fresh-tool"], ["cmd.exe", "/c", "fresh-tool"]):
+            made = self.cli("terminal", "new", "--wait", "--close", "--", *command)
+            self.assertIn(
+                "fresh {USERPROFILE} {USERNAME}".format(**os.environ),
+                made["finished"]["output"]["text"],
+            )
+        # The service was started with a PATH of its own, which stays.
+        made = self.cli(
+            "terminal",
+            "new",
+            "--cols",
+            400,
+            "--wait",
+            "--close",
+            "--",
+            "cmd.exe",
+            "/c",
+            "path",
+        )
+        text = made["finished"]["output"]["text"].replace("\n", "")
+        self.assertIn(str(self.home / "tools"), text)
 
     def test_ctrl_c_reaches_the_program_and_not_the_shell(self):
         sid, _ = self.new("cmd.exe")

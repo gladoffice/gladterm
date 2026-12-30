@@ -53,6 +53,29 @@ fn every_vendored_file_belongs_to_one_agent() {
     }
 }
 
+const CURSOR_SCRIPT: &str = "/x/share/cursor-agent/versions/2026.12.29-c9d2c23/index.js";
+
+#[test]
+fn a_program_that_hides_its_file_is_known_by_its_arguments() {
+    for (arguments, expected) in [
+        (
+            &["/x/bin/cursor-agent", "--use-system-ca", CURSOR_SCRIPT][..],
+            Some("cursor-agent"),
+        ),
+        (
+            &["/x/bin/agent", "--use-system-ca", CURSOR_SCRIPT],
+            Some("cursor-agent"),
+        ),
+        (&["/x/bin/agent"], None),
+        (&["sudo", "claude"], None),
+        (&["-bash"], None),
+        (&[], None),
+    ] {
+        let words: Vec<_> = arguments.iter().map(|s| s.as_bytes().to_vec()).collect();
+        assert_eq!(hidden(&words), expected, "{arguments:?}");
+    }
+}
+
 #[test]
 fn wrappers_and_versioned_programs_are_recognized() {
     for (program, arguments, expected) in [
@@ -81,6 +104,16 @@ fn wrappers_and_versioned_programs_are_recognized() {
             "node",
             &["node", "/x/node_modules/@qwen-code/qwen-code/dist/index.js"],
             Some("qwen"),
+        ),
+        (
+            "node",
+            &["node", "/x/node_modules/@qwen-code/qwen-code/cli-entry.js"],
+            Some("qwen"),
+        ),
+        (
+            "node",
+            &["/x/bin/agent", "--use-system-ca", CURSOR_SCRIPT],
+            Some("cursor-agent"),
         ),
         (
             "node",
@@ -346,6 +379,22 @@ fn documented_screens_of_every_agent() {
             Ready,
             "composer_idle",
         ),
+        (
+            // Captured from 3.0.77.
+            "cline",
+            "│  folder, and can read, edit, and run its files. Only continue if you
+│  trust where it came from.
+│
+◆  Do you trust the files in this folder?
+│  ● Yes, I trust this folder
+│  ○ No, exit
+│  ↑/↓ to navigate • Enter: confirm
+└",
+            "",
+            "",
+            Blocked,
+            "folder_trust",
+        ),
         ("cline", "Welcome", "", "", Unknown, "default_cline_working"),
         (
             "codex",
@@ -454,6 +503,21 @@ fn documented_screens_of_every_agent() {
             "apply_or_allow_change",
         ),
         (
+            // Captured from 0.74.1.
+            "gemini",
+            "│ Do you trust the files in this folder?
+│
+│ Trusting a folder allows Gemini CLI to load its local configurations
+│
+│ ● 1. Trust folder (project)
+│   2. Trust parent folder (demo)
+│   3. Don't trust",
+            "",
+            "",
+            Blocked,
+            "folder_trust",
+        ),
+        (
             "gemini",
             "✦ Done\n > Type your message or @path/to/file",
             "",
@@ -496,6 +560,30 @@ fn documented_screens_of_every_agent() {
             "dangerous_command_approval",
         ),
         ("hermes", "", "✓ project", "", Ready, "osc_title_idle"),
+        (
+            // Captured from 7.11.3, like the next one.
+            "kilo",
+            "     The demo is over.
+     ▣  Code · Demo · 15.2s
+  ┃
+  ┃  Code  · Demo Demo
+  ╹▀▀▀▀▀▀
+      18  ctrl+p commands",
+            "",
+            "",
+            Ready,
+            "composer_idle",
+        ),
+        (
+            "kilo",
+            "  ┃  Code  · Demo Demo
+  ╹▀▀▀▀▀▀
+   ⬝⬝⬝■■■■■  esc interrupt      18  ctrl+p commands",
+            "",
+            "",
+            Working,
+            "esc_interrupt_working",
+        ),
         (
             "kilo",
             "■■⬝⬝ esc interrupt",
@@ -561,7 +649,32 @@ fn documented_screens_of_every_agent() {
             Blocked,
             "command_approval",
         ),
-        ("letta", "› ", "", "", Ready, "composer_idle"),
+        ("letta", "› ", "", "", Ready, "composer_empty"),
+        (
+            "letta",
+            "› Try \"debug this error\"",
+            "",
+            "",
+            Ready,
+            "composer_idle",
+        ),
+        (
+            // Captured from 0.34.130.
+            "letta",
+            "› run the demo command
+• Run rm -rf ./gladterm-demo-folder
+  └  (Command completed with no output)
+• The demo is over.
+──────
+›
+──────
+      Tutor · demo",
+            "",
+            "",
+            Ready,
+            "composer_empty",
+        ),
+        ("letta", "› a draft", "", "", Unknown, "composer_input"),
         (
             "letta",
             "Something else",

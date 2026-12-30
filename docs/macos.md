@@ -163,6 +163,7 @@ With Homebrew, run `brew uninstall --cask gladterm` instead. Add `--zap` to dele
 - New sessions use the libghostty engine. Nobody has used it on macOS yet, and its developers test it only on macOS 14 or later. **Settings → Terminal → Terminal engine** also offers Alacritty.
 - Scroll select and the primary selection do not exist here. Menus leave them out.
 - `gladterm screenshot` takes pictures of terminals and, with a selection by you, of the screen. Pictures of a window, a tab or a view and `gladterm screenshot color` need Linux.
+- macOS keeps the login keychain from everything that starts outside the desktop. If a command over SSH started the service, programs in all its terminals can appear signed out, also in a window that you open later on the Mac. The command and the window say so. Once your sessions can end, choose **Restart service** in **Settings → About & updates**.
 - Files cannot open the SFTP folders of GNOME. Mount an SSH file system instead.
 - macOS hides the environment of its own programs. Folder changes in `/bin/zsh` fall back to a `cd` command that you review.
 - Previews of PDF files need Poppler, as on Linux, for example from Homebrew. Office documents also need LibreOffice in **Applications**.

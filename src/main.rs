@@ -663,9 +663,13 @@ impl Server {
                         row
                     })
                     .collect();
-                return Ok(json!({"instance":self.instance,"sessions":items})
-                    .to_string()
-                    .into_bytes());
+                #[cfg_attr(not(target_os = "macos"), expect(unused_mut))]
+                let mut reply = json!({"instance":self.instance,"sessions":items});
+                #[cfg(target_os = "macos")]
+                {
+                    reply["desktop"] = gladterm_control::in_desktop_session().into();
+                }
+                return Ok(reply.to_string().into_bytes());
             }
             Request::Rename { instance, id, name } => {
                 self.check_instance(Some(instance))?;
@@ -1039,6 +1043,8 @@ fn main() -> io::Result<()> {
             ));
         }
     };
+    #[cfg(windows)]
+    pty::start_service();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;

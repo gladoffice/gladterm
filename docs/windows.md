@@ -40,7 +40,7 @@ For the ZIP, open **Properties** of the downloaded file, select **Unblock** and 
 
 The installer is in English or Chinese and copies GladTerm to `%LOCALAPPDATA%\Programs\GladTerm` for your account. It adds **GladTerm** to the Start menu and offers two options.
 
-- **Add the gladterm command to PATH** is selected. Open a new terminal afterwards.
+- **Add the gladterm command to PATH** is selected. Open a new terminal afterwards. New terminals of a running GladTerm see changed variables too, without a restart of its service.
 - **Add "Open in GladTerm" to the menu of folders** is not selected. On Windows 11 the entry is under **Show more options**.
 
 **Open with** in Explorer can use an installed GladTerm for every file. It is not the default for any type unless you [choose that](guide/workspace.md#open-files-with-gladterm). The uninstaller removes the entry.

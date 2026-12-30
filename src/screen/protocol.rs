@@ -309,6 +309,13 @@ impl<V: Vt> Emulator<V> {
             self.graphics.leave_alternate();
             self.facts.info.prompts = std::mem::take(&mut self.facts.hidden_prompts);
             let (history, top) = (self.facts.hidden, self.primary.take());
+            if self.console {
+                let back = history as i32 - self.vt.history() as i32;
+                let bottom = i32::from(self.vt.size().1) - 1;
+                let line = top.as_ref().and_then(|top| self.vt.find(top, bottom));
+                // Without memory only the rows from the history are too many.
+                let _ = self.keep_top(line.unwrap_or(back.max(0)));
+            }
             if top.is_none() && self.vt.history() == HISTORY_LIMIT {
                 // A new width moved these by an unknown number of rows.
                 self.facts.info.prompts.clear();
@@ -900,6 +907,7 @@ impl<V: Vt> Emulator<V> {
                         self.turn.work+=self.area();
                     }
                     Some("C")=>{
+                        self.facts.reports.command(&mut self.facts.info);
                         self.facts.info.phase=Some('C');
                         self.facts.info.command_exit=None;
                         self.text().mark_start();
@@ -1314,6 +1322,14 @@ mod tests {
             assert_eq!(t.report.unwrap().state, State::Working);
             screen.advance(b"\x1b]133;A\x07");
             assert!(screen.frame(3, None).unwrap().terminal.report.is_none());
+            // Copilot does not take back its last report when it ends.
+            screen.advance(b"\x1b]7501;state=idle\x07\x1b]133;D;0\x07\x1b]133;A\x07");
+            assert!(screen.activity().program.is_none());
+            // A result stays until the next command.
+            screen.advance(b"\x1b]7501;state=done\x07\x1b]133;D;0\x07\x1b]133;A\x07");
+            assert_eq!(screen.activity().program, Some(State::Completed));
+            screen.advance(b"\x1b]133;C\x07");
+            assert!(screen.activity().program.is_none());
         }
     }
 

@@ -350,7 +350,7 @@ class AgentStatusTests(unittest.TestCase):
 
         # The prompt of a shell is not that of the agent that ran in it.
         line = f"{self.qwen}; printf '\\033]133;A\\007$ \\033]133;B\\007'; exec cat"
-        sid = self.spawn("/bin/bash", "-mc", line)
+        sid = self.spawn("/bin/bash", "--norc", "-ic", line)
         self.wait_until("the fake agent", lambda s=sid: "drawing" in self.text(s))
         self.show(sid, WORKING)
         self.reaches(sid, "working")
@@ -395,7 +395,12 @@ class AgentStatusTests(unittest.TestCase):
     def window(self, **request):
         window = self.home / "gladterm-ui"
         if not window.exists():
-            shutil.copy(os.path.realpath(sys.executable), window)
+            # The Python of a macOS framework starts this program in its place.
+            app = "Resources/Python.app/Contents/MacOS/Python"
+            python = Path(sys.base_prefix, app)
+            if not python.exists():
+                python = Path(sys.executable).resolve()
+            shutil.copy(python, window)
         path = next(self.home.glob("gladterm-*/control"))
         result = sp.run(
             [window, "-c", WINDOW, path, json.dumps(request)],
@@ -414,7 +419,7 @@ class AgentStatusTests(unittest.TestCase):
 
     def test_an_allowed_close_works_after_the_program_ended(self):
         agent = self.spawn_caller()
-        ended = self.spawn("/bin/true")
+        ended = self.spawn("/bin/sh", "-c", "exit 0")
         self.wait_until("the end", lambda: self.session(ended)["state"] == "exited")
         self.allow_once(self.command(agent, "terminal close", ended))
         self.assertIn("ok", self.command(agent, "terminal close", ended))

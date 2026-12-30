@@ -3,14 +3,14 @@
 use crate::Result;
 use gladterm_control::{
     Client, PaneInfo, UnixStream,
-    commands::{self, Call, Failure, LauncherRequest, Object, Place},
+    commands::{self, Call, Failure, LauncherRequest, Object, Place, pane::PaneList},
     exchange,
     file::no_wait,
     permission::{Decision, Level, Query, Verdict},
 };
 use serde_json::{Value, json};
 use std::{
-    cell::OnceCell,
+    cell::{OnceCell, RefCell},
     fs::File,
     io::{self, BufRead, IsTerminal, Read, Seek, Write},
     path::{Path, PathBuf, absolute},
@@ -189,6 +189,8 @@ fn read_secret() -> std::result::Result<String, Failure> {
 pub struct Selected {
     id: Option<u64>,
     client: OnceCell<Client>,
+    /// The service that the session numbers of a script come from.
+    service: RefCell<Option<String>>,
 }
 
 impl From<Client> for Selected {
@@ -196,6 +198,7 @@ impl From<Client> for Selected {
         Self {
             id: None,
             client: client.into(),
+            service: RefCell::default(),
         }
     }
 }
@@ -269,33 +272,35 @@ pub fn send(
         }
         Place::Window => window.get()?.command(&call, item),
         Place::Service => {
-            let instance = if spec.object == Object::Terminal {
-                Some(resolve(&mut call, window)?)
-            } else {
-                None
-            };
-            deliver(
-                socket,
-                &call,
-                instance,
-                |question| ask(window, question),
-                item,
-            )
+            let ask = |question| ask(window, question);
+            let known = window.service.borrow().clone();
+            let mut instance = None;
+            // `terminal new` and `terminal list` give new numbers.
+            let gives = spec.object != Object::Terminal;
+            if gives && spec.group != "terminal" {
+                return deliver(socket, &call, None, ask, item);
+            }
+            if !gives {
+                instance = resolve(&mut call, window)?.or_else(|| known.clone());
+            }
+            let reply = deliver(socket, &call, Some(&mut instance), ask, item);
+            if known.is_none() || gives && reply.is_ok() {
+                window.service.replace(instance);
+            }
+            reply
         }
     }
 }
 
 /// Send a command to the service, and again once the user allowed it. A target
-/// `Some(None)` belongs to the service that answers first.
+/// `Some(None)` belongs to the service that answers first, and learns its name.
 fn deliver(
     socket: &Path,
     call: &Call,
-    target: Option<Option<String>>,
+    mut target: Option<&mut Option<String>>,
     mut ask: impl FnMut(u64) -> std::result::Result<(), Failure>,
     mut item: impl FnMut(Value) -> io::Result<()>,
 ) -> std::result::Result<Value, Failure> {
-    let terminal = target.is_some();
-    let mut instance = target.flatten();
     loop {
         let stream = crate::connect(socket).map_err(|e| {
             Failure::new(
@@ -303,8 +308,8 @@ fn deliver(
                 format!("Cannot reach the GladTerm service ({e}). Start GladTerm first."),
             )
         })?;
-        if terminal {
-            same_service(&stream, &mut instance)?;
+        if let Some(instance) = target.as_deref_mut() {
+            same_service(&stream, instance)?;
         }
         match exchange(stream, call, &mut item) {
             // The service refused before any change. Once the user allows it, the
@@ -574,6 +579,21 @@ fn resolve(call: &mut Call, window: &Selected) -> std::result::Result<Option<Str
             ..failure
         }
     })?;
+    if let Some(tab) = target.tab {
+        // The older list below leaves out the terminals of other hosts.
+        let list = Call {
+            caller: call.caller.clone(),
+            ..Call::new(commands::find("pane list").unwrap())
+        };
+        let list = client.command(&list, |_| Ok(()))?;
+        let list = serde_json::from_value(list).map_err(io::Error::from)?;
+        let (session, instance) = terminal_in(list, tab)?;
+        call.target = commands::Target {
+            session: Some(session),
+            ..Default::default()
+        };
+        return Ok(Some(instance));
+    }
     let info = client.list()?;
     // As for the commands of a window, the caller's own pane comes first.
     let is_caller = |pane: &PaneInfo| {
@@ -583,27 +603,37 @@ fn resolve(call: &mut Call, window: &Selected) -> std::result::Result<Option<Str
     if own && info.panes.iter().any(is_caller) {
         return Ok(None);
     }
-    let mut panes = info
+    let pane = info
         .panes
         .iter()
-        .filter(|pane| match (target.pane, target.tab) {
-            (Some(id), _) => pane.pane == id,
-            (_, Some(tab)) => pane.tab == tab,
-            _ => pane.active,
-        });
-    let pane = panes
-        .next()
+        .find(|pane| target.pane.map_or(pane.active, |id| pane.pane == id))
         .ok_or_else(|| Failure::missing("No terminal there. See pane list."))?;
-    if panes.next().is_some() {
-        return Err(Failure::usage(
-            "This tab has several terminals. Use --pane N, see pane list.",
-        ));
-    }
     call.target = commands::Target {
         session: Some(pane.session),
         ..Default::default()
     };
     Ok(Some(pane.instance.clone()))
+}
+
+/// The session and the service of the only terminal in this tab.
+fn terminal_in(list: PaneList, tab: usize) -> std::result::Result<(u64, String), Failure> {
+    let missing = || Failure::missing("No terminal there. See pane list.");
+    let mut panes = list
+        .panes
+        .into_iter()
+        .filter(|pane| pane.tab == tab && pane.session.is_some());
+    let pane = panes.next().ok_or_else(missing)?;
+    if panes.next().is_some() {
+        return Err(Failure::usage(
+            "This tab has several terminals. Use --pane N, see pane list.",
+        ));
+    }
+    if pane.host.is_some() {
+        return Err(Failure::denied(
+            "This terminal runs on another host. Use gladterm there.",
+        ));
+    }
+    pane.session.zip(pane.instance).ok_or_else(missing)
 }
 
 /// Every service counts its sessions from 1, and the next one can listen at the
@@ -677,9 +707,9 @@ mod tests {
         thread::scope(|scope| {
             // The service changes while the user answers. Only the first one gets
             // the command, both for --session N and for a pane.
-            for target in [None, Some("old".to_owned())] {
+            for mut target in [None, Some("old".to_owned())] {
                 let server = scope.spawn(|| serve(&listener, &[&[OLD, ASK], &[NEW]]));
-                let refused = deliver(&socket, &call, Some(target), ask, |_| Ok(()));
+                let refused = deliver(&socket, &call, Some(&mut target), ask, |_| Ok(()));
                 assert_eq!(refused.unwrap_err().code, commands::Code::Missing);
                 let seen = server.join().unwrap();
                 assert_eq!(seen.len(), 3, "{seen:?}");
@@ -687,14 +717,70 @@ mod tests {
             }
             // It had changed before the command.
             let server = scope.spawn(|| serve(&listener, &[&[NEW]]));
-            let old = Some(Some("old".to_owned()));
-            deliver(&socket, &call, old, ask, |_| Ok(())).unwrap_err();
+            let mut old = Some("old".to_owned());
+            deliver(&socket, &call, Some(&mut old), ask, |_| Ok(())).unwrap_err();
             assert_eq!(server.join().unwrap().len(), 1);
             // `gladterm close ID` asks for the permission on another connection.
             let server = scope.spawn(|| serve(&listener, &[&[NEW]]));
             let close = json!({"op":"close", "id":3});
             send_to(&socket, Some("old".to_owned()), &close).unwrap_err();
             assert_eq!(server.join().unwrap().len(), 1);
+        });
+    }
+
+    #[test]
+    fn a_terminal_of_another_host_counts_in_its_tab() {
+        let pane = |tab, session: Option<u64>, host: Option<&str>| {
+            json!({"pane":1, "tab":tab, "kind":"terminal", "session":session, "instance":"i",
+                "host":host, "title":"", "active":false, "visible":true, "zoomed":false,
+                "stack":[], "watching":false, "rows":1, "cols":1})
+        };
+        let list = json!({"window":1, "panes":[
+            pane(1, Some(3), None), pane(1, Some(3), Some("server")),
+            pane(2, Some(4), Some("server")),
+            pane(3, Some(5), None), pane(3, None, None),
+        ]});
+        let find = |tab| terminal_in(serde_json::from_value(list.clone()).unwrap(), tab);
+        assert!(find(1).unwrap_err().message.contains("several terminals"));
+        assert!(find(2).unwrap_err().message.contains("another host"));
+        assert_eq!(find(3).unwrap(), (5, "i".to_owned()));
+        assert_eq!(find(4).unwrap_err().code, commands::Code::Missing);
+    }
+
+    #[test]
+    fn a_script_keeps_the_service_of_its_session_numbers() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("control");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let script = Selected::default();
+        let run = |command: &str| {
+            let mut call = Call::new(commands::find(command).unwrap());
+            if command == "terminal close" {
+                call.target.session = Some(1);
+            }
+            send(&socket, &script, call, |_| Ok(()))
+        };
+        thread::scope(|scope| {
+            const OLD: &str = "{\"instance\":\"old\"}\n";
+            const NEW: &str = "{\"instance\":\"new\"}\n";
+            const DONE: &str = "{\"accepted\":null}\n{\"ok\":null}\n";
+            const FAILED: &str = "{\"error\":\"busy\",\"code\":\"failed\"}\n";
+            let connections: &[&[&str]] = &[
+                &[OLD, DONE],
+                &[NEW],
+                &[NEW, FAILED],
+                &[NEW],
+                &[NEW, DONE],
+                &[NEW, DONE],
+            ];
+            let server = scope.spawn(|| serve(&listener, connections));
+            // Another service has a session 1 as well. If the list fails, the
+            // script still has the old numbers.
+            let close = "terminal close";
+            let list = "terminal list";
+            let done = [list, close, list, close, list, close].map(|name| run(name).is_ok());
+            assert_eq!(server.join().unwrap().len(), 10);
+            assert_eq!(done, [true, false, false, false, true, true]);
         });
     }
 

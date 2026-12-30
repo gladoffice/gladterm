@@ -482,7 +482,7 @@ The options are `pane`, `session`, `tab`, `current` and `focus`. The [permission
 
 Both launch functions accept no arguments or a table with optional `cwd` (absolute directory) and `argv` (array of strings starting with the executable). Only `split_pane` accepts `direction`, one of `"left"`, `"right"`, `"up"` and `"down"` (default). Window and pane tables use the JSON fields above. Lua arrays start at 1. JSON null becomes `nil`.
 
-Calls run in order. Other users and the local keyboard can change focus between calls. Use returned pane IDs when selecting a pane. Errors raise Lua errors and stop the script unless you catch them with `pcall`. Earlier changes remain in place. Scripts have your account's file and process access. Review code and imported modules before running them.
+Session numbers belong to the running service. After it restarts, `terminal` commands with old numbers fail until the script lists the terminals or opens a new one. Calls run in order. Other users and the local keyboard can change focus between calls. Use returned pane IDs when selecting a pane. Errors raise Lua errors and stop the script unless you catch them with `pcall`. Earlier changes remain in place. Scripts have your account's file and process access. Review code and imported modules before running them.
 
 ### On startup
 

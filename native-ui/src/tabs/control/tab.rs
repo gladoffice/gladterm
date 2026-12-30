@@ -827,7 +827,7 @@ impl Tabs {
                 Some(ending) => ending.await,
                 None => Default::default(),
             };
-            tabs.update_in(cx, |tabs, w, cx| {
+            let save = tabs.update_in(cx, |tabs, w, cx| -> Result<_> {
                 tabs.forget_ended(&ended, cx);
                 // The user can go on working while the sessions end.
                 let editors = tabs.doomed_editors(doomed, &keys);
@@ -848,18 +848,20 @@ impl Tabs {
                     if !ended.is_empty() {
                         tabs.drop_panes(&ended, w, cx);
                     }
-                    return all_ended(&failed).map(|()| Nothing).map_err(Into::into);
+                    return all_ended(&failed).map(|()| None).map_err(Into::into);
                 }
                 if whole {
                     // Keep the split tree for the saved layout, like the interface.
-                    tabs.read_agents_now(cx);
-                    tabs.save_workspace(w, cx)?;
-                    Self::remove_soon(w, cx);
-                } else {
-                    tabs.drop_panes(&keys, w, cx);
+                    return Ok(Some(tabs.save_closing(w, cx)));
                 }
-                Ok(Nothing)
-            })?
+                tabs.drop_panes(&keys, w, cx);
+                Ok(None)
+            })??;
+            if let Some(save) = save {
+                save.await?;
+                tabs.update_in(cx, |_, w, cx| Self::remove_soon(w, cx))?;
+            }
+            Ok(Nothing)
         })
     }
 

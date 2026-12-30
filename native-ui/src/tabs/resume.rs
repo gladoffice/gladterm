@@ -37,6 +37,9 @@ use std::{
 const SAVE: Duration = Duration::from_secs(15);
 /// An agent that fails sooner than this could not continue.
 const SETTLED: Duration = Duration::from_secs(20);
+/// Closing does not wait longer for the service or a home folder that hangs.
+/// What was known about the agents then stays.
+const CLOSING: Duration = Duration::from_secs(2);
 
 /// A saved agent pane without a process.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -434,6 +437,15 @@ async fn look(path: String, checks: Vec<Pane>) -> Found {
         .collect()
 }
 
+/// None if it takes too long.
+pub(super) async fn within<T>(limit: Duration, work: impl Future<Output = T>) -> Option<T> {
+    let late = async {
+        async_io::Timer::after(limit).await;
+        None
+    };
+    futures_lite::future::or(async { Some(work.await) }, late).await
+}
+
 fn learn(found: Found, closing: bool, cx: &mut App) {
     for (page, found) in found {
         if let Some(found) = found {
@@ -709,32 +721,82 @@ impl Tabs {
         agents.then(|| (self.primary.path().to_owned(), checks))
     }
 
-    pub(super) fn read_agents_now(&mut self, cx: &mut Context<Self>) {
+    /// Learn for the last time what the agents of all windows show. The task
+    /// returns their panes, which may have left the window by then.
+    pub(super) fn read_all_agents(&mut self, cx: &mut Context<Self>) -> Task<Vec<Entity<Client>>> {
         // Another process can have replaced the file in the meantime.
         self.resume.saved = None;
+        if !self.can_resume(cx) {
+            return Task::ready(vec![]);
+        }
+        self.learn_in_time(self.agent_checks(cx), cx)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(super) fn learn_at_logout(&mut self, cx: &mut Context<Self>) {
+        self.resume.saved = None;
         if self.can_resume(cx) {
-            self.learn_now(self.agent_checks(cx), cx);
+            let found = look(self.primary.path().to_owned(), self.agent_checks(cx));
+            let found = cx.background_spawn(found);
+            if let Some(found) = async_io::block_on(within(CLOSING, found)) {
+                learn(found, true, cx);
+            }
         }
     }
 
-    /// The same for panes that close. Call it before their sessions end.
-    pub(super) fn read_closing_agents(&self, keys: &HashSet<u64>, cx: &mut Context<Self>) {
-        if self.can_resume(cx) {
-            let closing = |page: &Entity<Client>| {
-                let mut pages = self.pages.iter();
-                pages.any(|(key, other)| keys.contains(key) && other == page)
-            };
-            let mut checks = self.agent_checks(cx);
-            checks.retain(|pane| closing(&pane.page));
-            self.learn_now(checks, cx);
+    /// The same for panes that close. Their sessions must not end before the
+    /// task does.
+    pub(super) fn read_closing_agents(
+        &self,
+        keys: &HashSet<u64>,
+        cx: &mut Context<Self>,
+    ) -> Task<Vec<Entity<Client>>> {
+        if !self.can_resume(cx) {
+            return Task::ready(vec![]);
         }
+        let closing = |page: &Entity<Client>| {
+            let mut pages = self.pages.iter();
+            pages.any(|(key, other)| keys.contains(key) && other == page)
+        };
+        let mut checks = self.agent_checks(cx);
+        checks.retain(|pane| closing(&pane.page));
+        self.learn_in_time(checks, cx)
     }
 
-    fn learn_now(&self, checks: Vec<Pane>, cx: &mut Context<Self>) {
-        // The local service answers at once. Give up after a second.
-        let programs = async_io::block_on(reports(self.primary.path(), &checks));
-        let found = checks.into_iter().map(|pane| pane.read(programs.as_ref()));
-        learn(found.collect(), true, cx);
+    fn learn_in_time(
+        &self,
+        checks: Vec<Pane>,
+        cx: &mut Context<Self>,
+    ) -> Task<Vec<Entity<Client>>> {
+        let route = &self.primary;
+        let local = checks
+            .iter()
+            .filter(|pane| pane.page.read(cx).route == *route);
+        let pages = local.map(|pane| pane.page.clone()).collect();
+        let found = cx.background_spawn(look(route.path().to_owned(), checks));
+        cx.spawn(async move |_, cx| {
+            if let Some(found) = within(CLOSING, found).await {
+                cx.update(|cx| learn(found, true, cx));
+            }
+            pages
+        })
+    }
+
+    /// Tabs that just closed can come back with what their agents show now.
+    pub(super) fn learn_closed(&self, keys: &HashSet<u64>, cx: &mut Context<Self>) {
+        let agents = self.read_closing_agents(keys, cx);
+        cx.spawn(async move |_, cx| {
+            let agents = agents.await;
+            cx.update(|cx| {
+                // The list goes to another window if this one closes.
+                for window in cx.windows() {
+                    if let Some(window) = window.downcast::<Self>() {
+                        let _ = window.update(cx, |tabs, _, cx| tabs.closed.learn(&agents, cx));
+                    }
+                }
+            });
+        })
+        .detach();
     }
 
     /// Look for open conversations now, without blocking the window.
@@ -1430,6 +1492,13 @@ mod tests {
             arguments: false,
         })));
         assert!(pane(State::Starting));
+    }
+
+    #[test]
+    fn work_that_hangs_ends_without_a_result() {
+        let hung = within(Duration::from_millis(10), std::future::pending::<()>());
+        assert_eq!(async_io::block_on(hung), None);
+        assert_eq!(async_io::block_on(within(CLOSING, async { 1 })), Some(1));
     }
 
     #[cfg(target_os = "linux")]

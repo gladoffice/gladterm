@@ -449,7 +449,7 @@ def background_command(api):
         x("key", "Return")
         x("type", " one")
         check_draft("next one")
-        x("key", "BackSpace")
+        x("key", "End", "BackSpace")
         assert received.read_bytes() == sent
         # /clear and /resume open another conversation. Chat follows, keeps the
         # draft and sends it there.
@@ -467,7 +467,10 @@ def background_command(api):
         # Keys for a dialog of one conversation never answer one of another.
         dialog(True)
         report("waiting", sessionId="f01")
-        y = wait("original prompt of the dialog", prompt_y)
+        wait("original prompt of the dialog", prompt_y)
+        # Its panel reaches the final height a moment later.
+        sleep(1)
+        y = prompt_y()
         click(90, y)
         wait("focus the original prompt", lambda: (prompt_y() or 0) > y + 50)
         report("waiting")
@@ -491,6 +494,7 @@ def background_command(api):
         sleep(15)
         wait("ready without a report", ready)
         check_draft("refused")
+        x("key", "BackSpace")
         assert received.read_bytes() == sent
         # After /resume the program can show a background session.
         report("idle", parkedJobId="0a1b2c3d")

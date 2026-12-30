@@ -63,54 +63,52 @@ impl Activity {
 
     // A remote Chat read can be waiting for a writer on the same descriptor.
     // Publish only a complete update, even if a writer steps in between batches.
+    fn update(&self) -> Option<(Status, Option<Revision>)> {
+        let mut reader = self.reader.try_lock().ok()?;
+        let status = reader.read()?;
+        *self.latest.lock().unwrap() = status;
+        Some((status, reader.revision))
+    }
+
     fn read(&self) -> Status {
-        if let Ok(mut reader) = self.reader.try_lock()
-            && let Some(status) = reader.read()
-        {
-            *self.latest.lock().unwrap() = status;
-            return status;
+        match self.update() {
+            Some((status, _)) => status,
+            None => *self.latest.lock().unwrap(),
         }
-        *self.latest.lock().unwrap()
     }
 
     /// Wait a moment for whoever has the log, and never answer with an earlier
     /// state. Also tells which log this was.
     fn fresh(&self) -> io::Result<(State, Option<Revision>)> {
-        let start = Instant::now();
-        loop {
-            if let Ok(mut reader) = self.reader.try_lock()
-                && let Some(status) = reader.read()
-            {
-                *self.latest.lock().unwrap() = status;
-                return Ok((status.0, reader.revision));
-            }
-            if start.elapsed() > PATIENCE {
-                return Err(io::Error::other(
-                    "The log of this agent is busy. Nothing was sent. Try again.",
-                ));
-            }
-            thread::sleep(Duration::from_millis(10));
-        }
+        let busy = "The log of this agent is busy. Nothing was sent. Try again.";
+        let ((state, _), log) = until_free(PATIENCE, busy, || self.update())?;
+        Ok((state, log))
     }
 
     // Read only from the file opened at spawn. The client never supplies a path.
     // A writer can be stopped while it holds the lock. The client gives up after
     // four seconds, so answer before that.
     pub fn chat_events(&self, after: u64) -> io::Result<Batch> {
-        let start = Instant::now();
-        loop {
-            if let Ok(reader) = self.reader.try_lock()
-                && file::try_lock_shared(&reader.file).is_ok()
-            {
-                return Batch::read_locked(&reader.file, after);
-            }
-            if start.elapsed() > Duration::from_secs(3) {
-                return Err(io::Error::other(
-                    "The Chat log is busy. Check the original program.",
-                ));
-            }
-            thread::sleep(Duration::from_millis(10));
+        let busy = "The Chat log is busy. Check the original program.";
+        until_free(Duration::from_secs(3), busy, || {
+            let reader = self.reader.try_lock().ok()?;
+            file::try_lock_shared(&reader.file).ok()?;
+            Some(Batch::read_locked(&reader.file, after))
+        })?
+    }
+}
+
+/// Try again until nobody else has the log, or fail with `busy`.
+fn until_free<T>(limit: Duration, busy: &str, attempt: impl Fn() -> Option<T>) -> io::Result<T> {
+    let start = Instant::now();
+    loop {
+        if let Some(result) = attempt() {
+            return Ok(result);
         }
+        if start.elapsed() > limit {
+            return Err(io::Error::other(busy));
+        }
+        thread::sleep(Duration::from_millis(10));
     }
 }
 

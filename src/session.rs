@@ -98,6 +98,13 @@ fn open(
         #[cfg(unix)]
         cmd.env("PWD", dir);
     }
+    // Finder starts the service with the folders of the system alone, and tools
+    // can be new since then. Windows has its own way in pty/windows.rs.
+    if cfg!(target_os = "macos")
+        && let Ok(path) = gladterm_control::AgentPath::detect().joined()
+    {
+        cmd.env("PATH", path);
+    }
     if let Some(events) = events {
         cmd.env("GLADTERM_EVENT_DIR", events.dir.path())
             .env("GLADTERM_EVENT_READER", &events.reader);
@@ -257,6 +264,9 @@ impl Session {
         launch: (&Path, &str),
     ) -> io::Result<Rc<Self>> {
         let (mut screen, replies) = engine.open(size.check()?)?;
+        if cfg!(windows) {
+            screen.follow_console();
+        }
         // The log belongs to this PTY, including while detached. Only the
         // producer knows the adapter protocol. Ordinary shells create no files.
         let events = feed

@@ -773,11 +773,21 @@ impl Transcript {
 #[derive(Deserialize)]
 struct ListReply {
     instance: String,
+    /// Only a service on macOS says no, see `SessionList::desktop`.
+    #[serde(default = "yes")]
+    desktop: bool,
     sessions: Vec<Entry>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 pub struct SessionList {
     pub instance: String,
+    /// Whether the service belongs to the login session of the desktop. macOS
+    /// refuses others the login keychain.
+    pub desktop: bool,
     pub entries: Vec<Entry>,
     control: Connection,
 }
@@ -1037,6 +1047,7 @@ impl SessionList {
             entries,
             control,
             instance: reply.instance,
+            desktop: reply.desktop,
         })
     }
 }

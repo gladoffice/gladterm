@@ -309,6 +309,13 @@ impl<V: Vt> Emulator<V> {
             self.graphics.leave_alternate();
             self.facts.info.prompts = std::mem::take(&mut self.facts.hidden_prompts);
             let (history, top) = (self.facts.hidden, self.primary.take());
+            if self.console {
+                let back = history as i32 - self.vt.history() as i32;
+                let bottom = i32::from(self.vt.size().1) - 1;
+                let line = top.as_ref().and_then(|top| self.vt.find(top, bottom));
+                // Without memory only the rows from the history are too many.
+                let _ = self.keep_top(line.unwrap_or(back.max(0)));
+            }
             if top.is_none() && self.vt.history() == HISTORY_LIMIT {
                 // A new width moved these by an unknown number of rows.
                 self.facts.info.prompts.clear();

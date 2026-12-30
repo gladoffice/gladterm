@@ -38,6 +38,7 @@ use std::{
 const READY: &[u8] = b"ready\n";
 const GO: &[u8] = b"go\n";
 /// For installations where every version has its own folder.
+const NO_KEYCHAIN: &str = "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.";
 const FIXED: &str = "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.";
 const START: Duration = Duration::from_secs(20);
 /// Windows that take no input for a restart get it back after this time.
@@ -690,6 +691,29 @@ async fn ask(
     }
 }
 
+/// Whether macOS refuses the login keychain to the programs of this service.
+async fn lacks_keychain(socket: &str) -> bool {
+    let list = crate::wire::SessionList::brief(socket).await;
+    list.is_ok_and(|list| !list.desktop)
+}
+
+impl Tabs {
+    /// Tell why programs seem signed out before the user looks for the reason.
+    pub(super) fn check_keychain(&self, cx: &mut Context<Self>) {
+        if !cfg!(target_os = "macos") || self.primary.host().is_some() || cx.windows().len() > 1 {
+            return;
+        }
+        let socket = self.primary.path().to_owned();
+        let check = cx.background_spawn(async move { lacks_keychain(&socket).await });
+        cx.spawn(async move |tabs, cx| {
+            if check.await {
+                let _ = tabs.update(cx, |tabs, cx| tabs.show_message(tr(NO_KEYCHAIN).into(), cx));
+            }
+        })
+        .detach();
+    }
+}
+
 /// Another start can still use the normal file if the next program fails.
 fn save_windows(cx: &mut App) -> Vec<Task<std::io::Result<()>>> {
     let windows = cx.windows();
@@ -715,6 +739,11 @@ impl SettingsWindow {
         let check = cx.background_spawn(async move {
             let fixed = is_fixed_installation(&bin);
             match outdated(bin, Path::new(&socket)) {
+                _ if cfg!(target_os = "macos")
+                    && future::block_on(lacks_keychain(&socket)) =>
+                {
+                    Some(NO_KEYCHAIN)
+                }
                 Ok(true) => Some("The running service is not the installed version. Restart it to use the update."),
                 _ if fixed => Some(FIXED),
                 _ => None,

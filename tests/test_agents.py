@@ -152,7 +152,7 @@ class AgentStatusTests(unittest.TestCase):
         self.assertEqual(
             (row["agent"], row["state"], row["notice"]), ("qwen", "unknown", None)
         )
-        self.assertTrue(row["program"].startswith("python"), row)
+        self.assertTrue(row["program"].lower().startswith("python"), row)
 
         self.show(sid, WORKING)
         self.assertIsNone(self.reaches(sid, "working")["notice"])

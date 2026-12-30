@@ -113,7 +113,9 @@ impl Edit {
             }
             Buffer::Hex(e) => e.read(cx).bytes() != self.document.original.borrow().bytes,
             Buffer::Image(e) => {
-                self.composing(cx) || e.read(cx).revision() != self.document.saved_revision.get()
+                self.composing(cx)
+                    || e.read(cx).held()
+                    || e.read(cx).revision() != self.document.saved_revision.get()
             }
         }
     }
@@ -454,10 +456,16 @@ impl Views {
             return;
         };
         let moving = Self::moving(&path, cx);
+        let idle = picture::peers_idle(&path, cx);
         let Some(edit) = self.edit_for_focus(focus) else {
             return;
         };
         if edit.document.saving.get() || edit.composing(cx) {
+            return;
+        }
+        if let Err(message) = idle {
+            edit.error = Some(message);
+            cx.notify();
             return;
         }
         edit.end_drag(cx);
@@ -619,6 +627,9 @@ impl Views {
             return Err(tr("Enter a file path.").into());
         };
         let (folder, name) = (folder.to_owned(), name.to_owned());
+        if let Some((_, path)) = self.location_of(focus) {
+            picture::peers_idle(&path, cx)?;
+        }
         let Some(edit) = self.edit_for_focus(focus) else {
             return Ok(Outcome::Done);
         };

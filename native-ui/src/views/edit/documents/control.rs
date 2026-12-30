@@ -5,6 +5,7 @@ use super::super::{
     context::set_wrap,
     find_replace::{Action, Hit, Options, Refused, Search},
     language,
+    picture::peers_idle,
     segment::Target,
 };
 use super::{Buffer, Edit, Load, Page, Parked, Views};
@@ -858,6 +859,9 @@ impl Views {
             !edit.composing(cx),
             failed("Somebody is writing with an input method. Try again later.")
         );
+        if let Some(path) = self.document_path(focus) {
+            peers_idle(&path, cx).map_err(failed)?;
+        }
         if !edit.protected(cx) {
             return Ok(false);
         }
@@ -916,7 +920,11 @@ impl Views {
                 failed("This document is being saved. Try again later.")
             );
             ensure!(
-                discard || !edit.dirty(cx),
+                discard
+                    || !edit.dirty(cx)
+                        && self
+                            .document_path(focus)
+                            .is_none_or(|path| peers_idle(&path, cx).is_ok()),
                 failed("This document has unsaved edits. Add --discard to lose them.")
             );
             let document = edit.document.clone();

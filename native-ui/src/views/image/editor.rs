@@ -258,6 +258,11 @@ impl ImageEditor {
         (typing.into_iter().chain(search)).any(|field| field.read(cx).canceling_composition())
     }
 
+    /// Whether a stroke or an object is being dragged.
+    pub(in crate::views) fn held(&self) -> bool {
+        self.live.is_some()
+    }
+
     /// What to write. The file gets every edit made until now.
     pub(in crate::views) fn snapshot(&self) -> Snapshot {
         let (image, changes) = self.remaining();

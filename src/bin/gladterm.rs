@@ -551,7 +551,9 @@ fn inline(bin: &Path, args: &[String]) -> Result<()> {
         let Ok((dir, Some(tty))) = claim_inline(name, &cwd) else {
             return Err(exec(&mut original).into());
         };
-        helper.env("GLADTERM_EVENT_DIR", dir);
+        helper
+            .env("GLADTERM_EVENT_DIR", dir)
+            .env("GLADTERM_EVENT_READER", name);
         // The tab already shows this terminal, so the program alone needs it too.
         let tty = Path::new(&tty);
         return run_on(helper, tty).or_else(|_| run_on(original, tty));
@@ -589,7 +591,9 @@ fn inline(bin: &Path, args: &[String]) -> Result<()> {
         (cmd, format!("acp:{name}"))
     };
     let (dir, tty) = claim_inline(&reader, &cwd)?;
-    helper.env("GLADTERM_EVENT_DIR", dir);
+    helper
+        .env("GLADTERM_EVENT_DIR", dir)
+        .env("GLADTERM_EVENT_READER", reader);
     if native {
         // The parent stays in the original shell's foreground group. The TUI
         // gets a controlling terminal that no shell will ever read.

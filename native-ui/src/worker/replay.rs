@@ -184,13 +184,14 @@ fn chat_shows_what_the_program_showed_and_never_allows_more() {
             submitted |= step.records.iter().any(|row| row["event"] == "submitted");
             let state = live.conversation;
             // Claude queues a message in any turn, but a dialog blocks it.
-            let blocked = submitted && !state.permission && screen.readonly;
+            // Codex adds it to the turn that runs.
+            let steers = live.turn.is_some() && !live.ended && step.status == State::Working;
+            let blocked = (submitted || steers) && !state.permission && screen.readonly;
             let wrong = blocked
                 || waits && !(state.permission && screen.readonly)
                 || step.waits == Some(false) && state.permission
                 || !idle && state.idle
-                || step.idle == Some(true) && !state.idle
-                || case.source == Source::Codex && !idle && !screen.readonly;
+                || step.idle == Some(true) && !state.idle;
             if wrong {
                 problems.push(format!(
                     "{}, step {n}: waits {waits}, idle {idle}, but {state:?}, read-only {}",
@@ -265,7 +266,9 @@ fn status(state: Conversation) -> State {
 fn every_record_of_a_growing_or_cut_journal_counts_once() {
     let mut table = std::collections::BTreeMap::new();
     for case in cases().into_iter().filter(|c| c.source != Source::OpenCode) {
-        let mut file = tempfile::tempfile().unwrap();
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        // On Windows a read moves the place of the next write in its own file.
+        let log = file.reopen().unwrap();
         let mut live = case.reader();
         let (mut run, mut screens) = (Vec::new(), Vec::new());
         let (mut end, mut last, mut changes) = (0, None, 0);
@@ -276,10 +279,10 @@ fn every_record_of_a_growing_or_cut_journal_counts_once() {
                 let line = format!("{row}\n");
                 for byte in line.as_bytes() {
                     // A part of a record is nothing yet.
-                    assert_eq!(Batch::read(&file, end).unwrap().text, "", "{label}");
+                    assert_eq!(Batch::read(&log, end).unwrap().text, "", "{label}");
                     file.write_all(&[*byte]).unwrap();
                 }
-                let batch = Batch::read(&file, end).unwrap();
+                let batch = Batch::read(&log, end).unwrap();
                 assert_eq!(batch.text, line, "{label}");
                 end += line.len() as u64;
                 let screen = live.update(decode(&batch.text)).unwrap();
@@ -293,9 +296,9 @@ fn every_record_of_a_growing_or_cut_journal_counts_once() {
             let label = format!("{}, reopened after event {}", case.name, n + 1);
             // The next record lacks only its line break.
             if n + 1 < run.len() {
-                file.set_len(screens[n + 1].2 - 1).unwrap();
+                file.as_file().set_len(screens[n + 1].2 - 1).unwrap();
             }
-            let batch = Batch::read(&file, 0).unwrap();
+            let batch = Batch::read(&log, 0).unwrap();
             assert_eq!(batch.text.len() as u64, *end, "{label}");
             let mut reader = case.reader();
             let again = reader.update(decode(&batch.text)).unwrap();
@@ -540,7 +543,8 @@ fn upgrade_reads_an_alpha_journal_and_ends_one_with_an_incomplete_record() {
 #[test]
 fn a_journal_read_in_pieces_shows_the_same_conversation() {
     for case in cases() {
-        let mut file = tempfile::tempfile().unwrap();
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        let log = file.reopen().unwrap();
         let bytes: String = case.records().iter().map(|r| format!("{r}\n")).collect();
         let mut reader = case.reader();
         reader.describe(case.details());
@@ -548,7 +552,7 @@ fn a_journal_read_in_pieces_shows_the_same_conversation() {
         // A piece can end inside a record, or inside a Chinese character.
         for piece in bytes.as_bytes().chunks(61) {
             file.write_all(piece).unwrap();
-            let batch = Batch::read(&file, after).unwrap();
+            let batch = Batch::read(&log, after).unwrap();
             reader.update(decode(&batch.text)).unwrap();
             after += batch.text.len() as u64;
         }
@@ -812,7 +816,10 @@ impl Window {
         let state = reader.conversation;
         let claude = reader.expected == Some(Source::Claude);
         self.chat.live = reader.live.clone();
-        self.chat.asking = state.asked.then(|| gpui::Task::ready(()));
+        // As in the window, only time ends this wait.
+        if state.asked {
+            self.chat.asking = Some(gpui::Task::ready(()));
+        }
         self.chat.state = state;
         self.reviewed = state.reviewable(readonly, claude);
     }
@@ -828,6 +835,52 @@ impl Window {
         };
         self.chat.blocker(frame, page).is_none()
     }
+}
+
+#[test]
+fn every_message_of_codex_has_the_number_that_its_sender_expects() {
+    for case in cases().into_iter().filter(|c| c.source == Source::Codex) {
+        let mut reader = case.reader();
+        for row in case.records() {
+            reader.update(vec![row]).unwrap();
+        }
+        let numbers = reader.entries.iter().filter_map(|entry| match entry {
+            Entry::User(number, _) => Some(*number),
+            _ => None,
+        });
+        let numbers: Vec<_> = numbers.collect();
+        let last = numbers.last().map_or(0, |last| last + 1);
+        assert!(numbers.is_sorted_by(|a, b| a < b), "{}", case.name);
+        assert!(last <= reader.conversation.prompts, "{}", case.name);
+        if case.name == "a message typed while a command runs" {
+            assert_eq!((numbers, last), (vec![0, 1], reader.conversation.prompts));
+        }
+    }
+}
+
+#[test]
+fn a_review_whose_start_was_missed_still_works() {
+    let review = |row: &Value| row["item"] == "enteredReviewMode";
+    let mut found = 0;
+    for case in cases() {
+        let mut run = case.records();
+        let Some(start) = run.iter().position(review) else {
+            continue;
+        };
+        found += 1;
+        run.remove(start);
+        let end = run.iter().position(review).unwrap();
+        let mut reader = case.reader();
+        reader.update(run[..=end].to_vec()).unwrap();
+        assert_eq!(
+            reader.conversation.activity(),
+            State::Working,
+            "{}",
+            case.name
+        );
+        assert!(!reader.conversation.idle);
+    }
+    assert!(found > 0);
 }
 
 /// What was said and done, taken from the records without their order of
@@ -990,7 +1043,7 @@ fn conversation(run: &[Value]) -> Option<&str> {
 
 struct End {
     state: (State, bool, bool, usize),
-    /// Whether the empty prompt takes a message, at the latest in a second.
+    /// Whether the empty prompt takes a message, a second after the last event.
     free: bool,
     shown: Vec<String>,
 }
@@ -1017,6 +1070,12 @@ fn arrive(
         };
         let state = reader.conversation;
         window.receive(&reader, screen.readonly);
+        // The dialog of a new request may not be on screen yet.
+        if asks(&run[n - 1]) && window.sends(&screens[0].1) {
+            return Err(("Chat can send before a dialog opens", format!("event {n}")));
+        }
+        // A second later only the log and the screen count.
+        window.chat.asking = None;
         let turn = run[..n].iter().rposition(|row| {
             row["event"] == "submitted" && !row["notice"].is_string()
                 || ["interrupt", "ready"].contains(&row["event"].as_str().unwrap())
@@ -1039,14 +1098,8 @@ fn arrive(
             let text = format!("{name}, event {n}");
             return Err(("Chat offers what nobody asked,", text));
         }
-        // The dialog of a new request may not be on screen yet. One second later
-        // the empty prompt of Claude is proof enough, whatever the log misses.
-        let asks = asks(&run[n - 1]);
-        let sends = window.sends(&screens[0].1);
-        if asks && sends {
-            return Err(("Chat can send before a dialog opens", format!("event {n}")));
-        }
-        free = sends || case.source == Source::Claude && state.asked;
+        // The empty prompt of Claude is proof enough, whatever the log misses.
+        free = window.sends(&screens[0].1);
         if case.source == Source::Claude && reader.began.is_some() && !free {
             return Err(("Chat keeps a message back", format!("after event {n}")));
         }
@@ -1118,6 +1171,8 @@ fn chat_follows_the_status_and_the_dialogs_of_the_program() {
                 for row in &step.records {
                     let screen = reader.update(vec![row.clone()]).unwrap();
                     window.receive(&reader, screen.readonly);
+                    // The user needs longer than a second.
+                    window.chat.asking = None;
                     if asks(row) {
                         dialog = Some(dialog_of(row));
                     }
@@ -1133,7 +1188,10 @@ fn chat_follows_the_status_and_the_dialogs_of_the_program() {
                 let frame = &screens.iter().find(|(name, _)| *name == shows).unwrap().1;
                 let begun = match &reader.live {
                     Some(live) => live.running,
-                    None => case.source == Source::Claude && reader.began.is_some(),
+                    None if case.source == Source::Codex => {
+                        reader.turn.is_some() && !reader.ended && step.status == Working
+                    }
+                    None => reader.began.is_some(),
                 };
                 let sends = shows == PROMPT && (idle || begun);
                 let offers = FORMS.contains(&shows);
@@ -1211,11 +1269,16 @@ fn no_order_of_arrival_allows_more_or_loses_a_turn() {
                 // Later events can make no sense without the start.
                 let starts = ["ready", "turn/started"].contains(&run[n]["event"].as_str().unwrap());
                 let name = format!("event {} lost", n + 1);
-                // Without the end of its turn Codex can still be at work.
+                // Without its answer a request can wait until its turn ends, and
+                // without that end Codex can still be at work.
+                let ends = |row: &Value| row["event"] == "turn/completed";
+                let waits =
+                    run[n]["event"] == "serverRequest/resolved" && !run[n..].iter().any(ends);
                 if let Some(end) = check(name.clone(), other, 0, starts)
                     && whole.free
                     && !end.free
-                    && run[n]["event"] != "turn/completed"
+                    && !ends(&run[n])
+                    && !waits
                 {
                     stuck.push(format!("{}, {name}: Chat keeps waiting", case.name));
                 }

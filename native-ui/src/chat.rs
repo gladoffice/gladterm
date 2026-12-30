@@ -748,6 +748,8 @@ pub(crate) struct Chat {
     pub exiting: bool,
     // Absolute prompt numbers survive journal rotation. User text stays in this tab.
     sent: VecDeque<Sent>,
+    /// Codex does not show a message that it queued before. Its log can be late.
+    leaving: Option<Task<()>>,
     pending: Option<Task<()>>,
     /// The result of the write that `pending` waits for.
     write: Option<async_channel::Receiver<crate::wire::Response>>,
@@ -812,6 +814,7 @@ impl Chat {
             asking: None,
             exiting: false,
             sent: VecDeque::new(),
+            leaving: None,
             pending: None,
             write: None,
             left: false,
@@ -898,7 +901,7 @@ impl Chat {
             || (!self.state.idle
                 && !matches!(
                     self.harness.detector,
-                    Detector::Native(Harness::Claude | Harness::OpenCode)
+                    Detector::Native(Harness::Claude | Harness::Codex | Harness::OpenCode)
                 ))
         {
             "Waiting for the app. Check its status with F6."
@@ -1034,6 +1037,7 @@ impl Chat {
             text,
             bookmark: None,
             withdrawn: false,
+            opens: false,
             notices: self.state.notices,
         });
     }
@@ -1204,6 +1208,7 @@ impl Client {
             }
         }
         if state.asked {
+            chat.forget_records();
             chat.asking = Some(cx.spawn(async move |this, cx| {
                 async_io::Timer::after(Duration::from_secs(1)).await;
                 let _ = this.update(cx, |this, cx| {
@@ -1211,6 +1216,13 @@ impl Client {
                     cx.notify();
                 });
             }));
+        }
+        // Codex puts what waited back into its own prompt, or sends it as one.
+        if matches!(chat.harness.detector, Detector::Native(Harness::Codex))
+            && matches!(state.status, "Interrupted" | "Failed")
+            && !chat.sending
+        {
+            chat.sent.retain(|s| s.index < state.prompts);
         }
         chat.state = state;
         if chat.harness.is_opencode() {
@@ -1226,6 +1238,7 @@ impl Client {
             self.status(CONVERSATION_CHANGED, cx);
         }
         self.finish_send(cx);
+        self.sync_codex_queue(cx);
     }
 
     // Direct Claude writes the user record only when it processes the queue.
@@ -1267,6 +1280,14 @@ impl Client {
 
     fn finish_send(&mut self, cx: &mut Context<Self>) {
         let chat = self.chat.as_mut().unwrap();
+        if chat.missed_first_turn() {
+            chat.sending = false;
+            chat.sent.pop_back();
+            return self.status(
+                "Delivery unknown. Check the terminal before continuing.",
+                cx,
+            );
+        }
         if chat.sending
             && chat.pending.is_none()
             && let Some(sent) = chat.sent.back()
@@ -2032,7 +2053,7 @@ impl Client {
             return;
         }
         let chat = self.chat.as_mut().unwrap();
-        let index = chat.state.prompts;
+        let index = chat.next_index(&self.frame);
         let notices = chat.state.notices;
         chat.sending = true;
         chat.write = Some(rx.clone());
@@ -2078,6 +2099,7 @@ impl Client {
                         let sent = chat.sent.back_mut().unwrap();
                         sent.bookmark = bookmark;
                         sent.notices = notices;
+                        sent.opens = place.session.is_none();
                         this.finish_send(cx);
                     }
                     Err(reason) => this.status(reason, cx),

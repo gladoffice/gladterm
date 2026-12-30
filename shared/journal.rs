@@ -14,6 +14,8 @@ use std::{
 mod approvals;
 #[path = "claude_session.rs"]
 pub mod claude_session;
+#[path = "codex_messages.rs"]
+mod codex_messages;
 #[path = "journal_format.rs"]
 mod format;
 use claude_session::Row;
@@ -172,6 +174,7 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
     let mut turns = 0usize;
     let mut status = None;
     let mut turn: Option<String> = None;
+    let mut steers = codex_messages::Messages::default();
     let mut pending = HashSet::new();
     let mut claude = approvals::Approvals::default();
     let mut sessions = claude_session::Sessions::default();
@@ -240,6 +243,13 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
                 }
                 open
             });
+        }
+        if prompt {
+            steers.turn();
+        }
+        // More messages can follow in the same turn. No reader starts there.
+        if steers.read(name, &row, prompt) == Some(true) {
+            prompts += 1;
         }
         match name {
             "checkpoint" if offset == 0 => {

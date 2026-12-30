@@ -102,18 +102,13 @@ impl EventLog {
                 self.status = "Thinking";
                 self.turn = Some(id.into());
                 self.ended = false;
-                self.numbered = false;
+                self.messages.turn();
             }
-            // Its message is lost, unless this is the message or work that
-            // starts without one.
-            if first
-                && !started
-                && !matches!(
-                    r["item"].as_str(),
-                    Some("userMessage" | "enteredReviewMode" | "contextCompaction")
-                )
-            {
-                self.codex_message();
+            if let Some(steers) = self.messages.read(name, r, first) {
+                // The number is also what a sending tab knows.
+                self.conversation.prompts += usize::from(steers);
+                self.entries
+                    .push(Entry::User(self.conversation.prompts - 1, None));
             }
             let current = self.turn.as_deref() == Some(id);
             if !current && !name.starts_with("item/") {
@@ -121,7 +116,9 @@ impl EventLog {
             }
             // A command can end after its turn did, even while the next one
             // runs. Show its result, but only a turn decides what happens now.
-            if (!current || self.ended) && !started && name != "item/started" {
+            // A review can report its start before its turn.
+            let review = r["item"] == "enteredReviewMode";
+            if (!current || self.ended) && !started && name != "item/started" && !review {
                 let state = (self.status, self.conversation.idle);
                 self.codex_event(name, r)?;
                 (self.status, self.conversation.idle) = state;
@@ -134,14 +131,6 @@ impl EventLog {
             }
         }
         self.codex_event(name, r)
-    }
-
-    /// A turn can hold several messages, or none when it runs a command such as
-    /// /compact. Only the first has the number that a sending tab knows.
-    fn codex_message(&mut self) {
-        let first = !std::mem::replace(&mut self.numbered, true);
-        let n = first.then(|| self.conversation.prompts - 1);
-        self.entries.push(Entry::User(n, None));
     }
 
     fn codex_event(&mut self, name: &str, r: &Value) -> Result<(), String> {
@@ -182,17 +171,11 @@ impl EventLog {
                     Event::MessageDelta { id, text }
                 })?;
             }
-            "item/started" | "item/completed" if r["item"] == "userMessage" => {
-                let id = Some(id(r, "itemId")?);
-                if r["automatic"] != true && self.written.as_deref() != id {
-                    self.written = id.map(str::to_owned);
-                    self.codex_message();
-                }
-            }
             "item/completed" if r["item"] == "contextCompaction" => {
                 self.event_line(tr("Context compacted"));
             }
             "item/completed" if r["item"] == "enteredReviewMode" => {
+                self.status = "Working";
                 self.event_line(tr("Code review started"));
             }
             "item/started" | "item/completed"

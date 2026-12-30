@@ -3,6 +3,7 @@ draws them again when the plugin has nothing for them, fails or is turned off.""
 
 import json
 import os
+from time import sleep
 
 from accessibility import Atspi, accessibility_bus
 from chat_recovery import ordinary_service
@@ -138,7 +139,8 @@ def exercise(api):
         # Nothing to draw, an error and turning it off all bring the parts back.
         write("function view(ctx) return nil end")
         wait("own status bar", lambda: named("PTY 1"))
-        assert state() == "running" and not named("Loud tab-content")
+        wait("own tab", lambda: not named("Loud tab-content"))
+        assert state() == "running"
         for broken in (
             "function view(ctx) error('no') end",
             "function view(ctx) while true do end end",
@@ -158,6 +160,8 @@ def exercise(api):
         wait("empty window", lambda: mine("empty-window"))
         assert named("Homepage")
         capture("plugin-parts-window")
+        # A button that has just come does not count a click.
+        sleep(1)
         press("Add tab. Runs: gladterm tab new", Atspi.Role.BUTTON)
         wait("a terminal", terminal_active)
         wait("its tab", lambda: mine("tab-content"))

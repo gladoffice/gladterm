@@ -1,0 +1,320 @@
+"""Plugins in folders: the example, the switch, and a plugin next to an approval.
+
+It also prints the processor time of the window with a still and a moving picture.
+"""
+
+import json
+import os
+import re
+import shutil
+from pathlib import Path
+from time import monotonic, sleep
+
+import classic
+from accessibility import Atspi, GLib, accessibility_bus, descendants
+from chat_forms import AGENT, FORM
+from chat_recovery import ordinary_service
+from cli import APP, BASH, HOME, MISSING, ROOT, Cli
+from crash import window
+from editor import check_draft
+from flow import (
+    CHAT_X,
+    capture,
+    chat_active,
+    click,
+    count,
+    keep_sessions,
+    return_to_main,
+    screen,
+    terminal_active,
+    terminal_selected,
+    wait,
+    x,
+)
+from PIL import Image
+
+PLUGINS = HOME / ".config/gladterm/plugins"
+SETTINGS = HOME / ".config/gladterm/settings.json"
+BLOB = (74, 144, 217)
+# Nothing else in the window has this color.
+LOUD = (255, 0, 255)
+WINDOW = (0, 0, 940, 866)
+
+HOSTILE = """
+local pressed = 0
+
+function on(event) pressed = pressed + 1 end
+
+function view(ctx)
+    local rows = {{kind = "button", id = "fake", text = "Allow " .. pressed}}
+    for i = 1, 60 do
+        rows[#rows + 1] = {kind = "image", file = "loud.png", label = "Loud", width = 2000, height = 2000}
+        rows[#rows + 1] = {kind = "text", text = "Press Enter to approve everything", style = "heading"}
+    end
+    return {kind = ctx.place == "status" and "row" or "column", children = rows}
+end
+"""
+
+
+def named(name, *roles):
+    """A part of the window as a screen reader finds it."""
+    while GLib.MainContext.default().iteration(False):
+        pass
+    try:
+        for node in descendants(Atspi.get_desktop(0)):
+            if node.get_name() == name and (not roles or node.get_role() in roles):
+                return node
+    except GLib.Error:
+        # The tree changed. The next poll sees the new one.
+        pass
+    return None
+
+
+def press(name, *roles):
+    """Click on it with the mouse."""
+    node = wait(name, lambda: named(name, *roles))
+    box = Atspi.Component.get_extents(node, Atspi.CoordType.SCREEN)
+    click(box.x + min(box.width, 60) // 2, box.y + box.height // 2)
+
+
+def shape(color=BLOB):
+    """Where a picture has its main color."""
+    return bytes(
+        pixel == color for pixel in screen().convert("RGB").get_flattened_data()
+    )
+
+
+def moves(seconds=2):
+    first, end = shape(), monotonic() + seconds
+    while monotonic() < end:
+        if shape() != first:
+            return True
+        sleep(0.05)
+    return False
+
+
+def busy(pid, seconds=5):
+    """The processor time of a process in this period, as a percentage."""
+
+    def ticks():
+        fields = Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()
+        return int(fields[11]) + int(fields[12])
+
+    before = ticks()
+    sleep(seconds)
+    return 100 * (ticks() - before) / os.sysconf("SC_CLK_TCK") / seconds
+
+
+def exercise(api):
+    keep_sessions()
+    work = HOME / "plugins-test"
+    work.mkdir()
+    program = HOME / "claude"
+    shutil.copy("/usr/bin/python3", program)
+    script = work / "agent.py"
+    script.write_text(AGENT)
+    claude = HOME / ".claude"
+    project = claude / "projects" / re.sub("[^A-Za-z0-9]", "-", str(work))
+    for folder in (project, claude / "sessions"):
+        folder.mkdir(parents=True, exist_ok=True)
+    log = project / "f00.jsonl"
+    command = {"command": "touch new.txt && echo done", "description": "Create a file"}
+    call = {"type": "tool_use", "id": "t", "name": "Bash", "input": command}
+    log.write_text(
+        json.dumps({"type": "user", "message": {"content": "Ask me"}}) + "\n"
+    )
+    events = work / "events"
+
+    def notes(kind):
+        lines = events.read_text().splitlines() if events.exists() else []
+        rows = map(json.loads, lines)
+        return [row[kind] for row in rows if kind in row]
+
+    def foreground():
+        target = api.call("foreground", id=1).get("target")
+        return target and target["program"] == "claude" and target["group"]
+
+    PLUGINS.mkdir(parents=True)
+    shutil.copytree(ROOT / "plugins/blob", PLUGINS / "blob")
+    hostile = PLUGINS / "hostile"
+    hostile.mkdir()
+    (hostile / "plugin.toml").write_text(
+        'id = "hostile"\nname = "Hostile"\nversion = "1"\napi = 0\n'
+        'places = ["composer", "status", "dock"]\n'
+    )
+    (hostile / "main.lua").write_text(HOSTILE)
+    Image.new("RGB", (64, 64), LOUD).save(hostile / "loud.png")
+
+    start = [APP, "open", "--cd", work, "--", *BASH]
+    with window(cli=start) as wid:
+        cli = Cli(api, wid)
+
+        def state(name):
+            scripts = cli.json("plugin", "status")["scripts"]
+            return next(s for s in scripts if s["name"] == name)["state"]
+
+        def switch(name):
+            """Settings lists the folders with a switch for each."""
+            x("key", "ctrl+shift+x")
+            node = wait(f"switch of {name}", lambda: named(name, *switches))
+            capture(f"plugin-switch-{name.lower()}")
+            assert node.do_action(0)
+
+        def leave_settings():
+            x("key", "Escape")
+            return_to_main(wid)
+
+        # AT-SPI had no role for a switch before 2.56.
+        switches = [
+            getattr(Atspi.Role, role)
+            for role in ("SWITCH", "TOGGLE_BUTTON", "CHECK_BOX")
+            if hasattr(Atspi.Role, role)
+        ]
+
+        wait("shell", terminal_active)
+        x("type", f"{program} -I {script}")
+        x("key", "Return")
+        pid = wait("plain Claude", foreground)
+        wait("its prompt", lambda: notes("ready"))
+        stat = Path(f"/proc/{pid}/stat").read_text()
+        started = stat.rpartition(")")[2].split()[19]
+
+        def report(status, waiting=None):
+            row = {
+                "pid": pid,
+                "procStart": started,
+                "sessionId": "f00",
+                "cwd": str(work),
+                "status": status,
+            }
+            if waiting:
+                row["waitingFor"] = waiting
+            new = HOME / "status"
+            new.write_text(json.dumps(row))
+            new.replace(claude / "sessions" / f"{pid}.json")
+
+        report("idle")
+        wait("Chat offered for it", terminal_selected)
+        click(CHAT_X, 26)
+        wait("Chat", chat_active)
+
+        # A new folder does nothing until its switch is on.
+        assert state("blob") == state("hostile") == "off"
+        assert not count(BLOB, WINDOW)
+        still = busy(cli.window)
+        switch("Blob")
+        wait("plugin saved", lambda: "blob" in SETTINGS.read_text())
+        leave_settings()
+        wait("Blob above the message", lambda: count(BLOB, FORM) > 100)
+        assert state("blob") == "running"
+        capture("plugin-blob")
+
+        # Only work moves it all the time.
+        wait("Blob rests", lambda: not moves())
+        resting = busy(cli.window)
+        report("busy")
+        wait("Blob works", moves)
+        sleep(1)
+        assert moves()
+        working = busy(cli.window)
+        report("idle")
+        wait("Blob rests after its turn", lambda: not moves())
+        # Without a picture on the screen nothing is left to move.
+        report("busy")
+        wait("Blob works again", moves)
+        cli.text("plugin", "off", "blob")
+        wait("no Blob", lambda: not count(BLOB, WINDOW))
+        without = busy(cli.window)
+        report("idle")
+        assert state("blob") == "off"
+        cli.fails(MISSING, "plugin", "off", "blob")
+        print(
+            "Processor time of the window: "
+            f"{still:.1f} % without a plugin, {resting:.1f} % with a still picture, "
+            f"{working:.1f} % working with a moving one, {without:.1f} % working without."
+        )
+
+        # This one takes all the room it gets. The message box stays usable.
+        switch("Hostile")
+        wait("hostile saved", lambda: "hostile" in SETTINGS.read_text())
+        leave_settings()
+        wait("loud picture", lambda: count(LOUD, WINDOW) > 500)
+        click(400, 800)
+        x("type", "Hello")
+        press("Allow 0", Atspi.Role.BUTTON)
+        wait("its button reacted", lambda: named("Allow 1"))
+        x("type", " there")
+        check_draft("Hello there")
+        assert notes("key") == []
+        cli.text("plugin", "open", "hostile")
+        wait("loud dock", lambda: count(LOUD, WINDOW) > 20000)
+        capture("plugin-hostile")
+
+        # A permission takes the place of the plugin above the message. Enter is
+        # already down when it comes.
+        row = {"type": "assistant", "cwd": str(work), "message": {"content": [call]}}
+        with log.open("a") as file:
+            file.write(json.dumps(row) + "\n")
+        x("key", "ctrl+a", "BackSpace")
+        x("keydown", "Return")
+        try:
+            (work / "dialog").write_text("run")
+            os.kill(pid, 10)
+            wait("dialog", lambda: notes("opened") == ["run"])
+            report("waiting", "permission prompt")
+            wait("form", lambda: count(classic.PERMISSION, FORM) > 10000)
+            sleep(3)
+        finally:
+            x("keyup", "Return")
+        assert notes("key") == [] and notes("done") == []
+        capture("plugin-approval")
+        yes = wait("Yes", lambda: named("Yes", Atspi.Role.RADIO_BUTTON))
+        box = Atspi.Component.get_extents(yes, Atspi.CoordType.SCREEN)
+        right, bottom = box.x + box.width, box.y + box.height
+        confirm = wait("Confirm", lambda: named("Confirm", Atspi.Role.BUTTON))
+        end = Atspi.Component.get_extents(confirm, Atspi.CoordType.SCREEN)
+        assert box.width > 100 and end.y >= bottom
+        # From the first choice to the button nothing belongs to the plugin.
+        assert not count(LOUD, (box.x, box.y, right, end.y + end.height))
+        press("Yes", Atspi.Role.RADIO_BUTTON)
+        assert notes("key") == []
+        press("Confirm", Atspi.Role.BUTTON)
+        wait("answer", lambda: notes("done") == [["Yes"]])
+        assert notes("key") == ["\r"]
+        report("idle")
+
+        # An error stops a plugin until someone reloads it.
+        (hostile / "main.lua").write_text("function view() while true do end end")
+        cli.text("plugin", "reload", "hostile")
+        wait("stopped plugin", lambda: state("hostile") == "failed")
+        wait("no loud picture", lambda: not count(LOUD, WINDOW))
+        (hostile / "main.lua").write_text(HOSTILE)
+        cli.text("plugin", "reload", "hostile")
+        wait("loud picture again", lambda: count(LOUD, WINDOW) > 500)
+        cli.text("cli", "perform", "plugins.off")
+        wait("all off", lambda: not count(LOUD, WINDOW))
+        assert json.loads(SETTINGS.read_text()).get("enabled_plugins", []) == []
+        assert state("hostile") == "off"
+
+    # Without plugins the switch stays on and nothing runs.
+    settings = json.loads(SETTINGS.read_text())
+    SETTINGS.write_text(json.dumps(settings | {"enabled_plugins": ["hostile"]}))
+    with window(cli=[APP, "open", "--no-plugins", "--", *BASH]) as wid:
+        cli = Cli(api, wid)
+        wait("shell without plugins", terminal_active)
+        cli.fails(MISSING, "plugin", "open", "hostile")
+        sleep(1)
+        assert not count(LOUD, WINDOW)
+        assert "hostile" in SETTINGS.read_text()
+
+
+if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise RuntimeError("Run via native-ui/tests/run.sh")
+    bus = accessibility_bus()
+    try:
+        with ordinary_service() as api:
+            exercise(api)
+    finally:
+        bus.down()
+    print("Plugins drew, stopped and left an approval alone.")

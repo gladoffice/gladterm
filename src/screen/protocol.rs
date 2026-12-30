@@ -889,7 +889,11 @@ impl<V: Vt> Emulator<V> {
                         self.facts.info.phase=Some('A');
                         self.text().mark_prompt();
                     }
-                    Some("B")=>{self.facts.info.phase=Some('B');self.text().mark_input();}
+                    Some("B")=>{
+                        self.facts.info.phase=Some('B');
+                        self.text().mark_input();
+                        self.turn.work+=self.area();
+                    }
                     Some("C")=>{
                         self.facts.info.phase=Some('C');
                         self.facts.info.command_exit=None;

@@ -320,6 +320,7 @@ fn row() -> Div {
     div().flex().flex_none().items_center().gap_2()
 }
 
+#[track_caller]
 fn heading(label: &'static str) -> Div {
     div()
         .flex_1()

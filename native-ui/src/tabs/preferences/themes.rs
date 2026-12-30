@@ -919,7 +919,13 @@ impl SettingsWindow {
                         .role(Role::CheckBox)
                         .aria_label(name)
                         .aria_toggled(d.included[l as usize].into())
-                        .said_when(i == d.index, name)
+                        .said_when(
+                            i == d.index,
+                            format!(
+                                "{name}: {}",
+                                tr(if d.included[l as usize] { "On" } else { "Off" })
+                            ),
+                        )
                         .when(i == d.index, |s| crate::button::ring(s, cx))
                         .px_2()
                         .rounded_md()
@@ -940,8 +946,10 @@ impl SettingsWindow {
                         }
                     }
                     card = card.child(line.on_click(cx.listener(move |s, _, _, cx| {
-                        let v = &mut s.editor.dialog.as_mut().unwrap().included[l as usize];
-                        *v = !*v;
+                        let d = s.editor.dialog.as_mut().unwrap();
+                        d.included[l as usize] ^= true;
+                        // Space changes the same layer again.
+                        d.index = i;
                         cx.notify();
                     })));
                 }

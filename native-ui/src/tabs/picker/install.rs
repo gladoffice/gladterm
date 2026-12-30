@@ -143,7 +143,7 @@ impl Preview {
         };
         let row = |label: &'static str, text: String| {
             div()
-                .id(("row", label.len()))
+                .id((gpui::ElementId::from("row"), label))
                 .spoken(format!("{}: {text}", tr(label)))
                 .flex()
                 .gap_2()
@@ -162,7 +162,8 @@ impl Preview {
         let list = uniform_list(
             "source-changes",
             self.lines.len(),
-            cx.processor(|tabs, range: std::ops::Range<usize>, _, cx| {
+            cx.processor(|tabs, range: std::ops::Range<usize>, w, cx| {
+                let reading = w.is_a11y_active();
                 let Some(p) = &tabs.plugins else {
                     return vec![];
                 };
@@ -179,7 +180,9 @@ impl Preview {
                         let sign = if i < preview.removed { "-" } else { "+" };
                         div()
                             .id(("change", i))
-                            .spoken(format!("{sign} {}", preview.lines[i]))
+                            .when(reading, |d| {
+                                d.spoken(format!("{sign} {}", preview.lines[i]))
+                            })
                             .px_2()
                             .h(crate::theme::terminal_text(cx) + px(6.))
                             .whitespace_nowrap()

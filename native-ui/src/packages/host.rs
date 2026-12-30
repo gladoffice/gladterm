@@ -946,9 +946,9 @@ pub(crate) fn dock(
                 .child(
                     div()
                         .text_color(rgb(ui.error))
-                        .child(tr("The plugin stopped.")),
+                        .child(crate::speech::news(tr("The plugin stopped."))),
                 )
-                .child(error)
+                .child(crate::speech::text(error))
                 .child(
                     colors(button("reload-plugin", tr("Reload")), ui, false)
                         .px_3()
@@ -979,6 +979,9 @@ fn area(place: Place, id: String) -> Stateful<Div> {
     let name = SharedString::from(format!("plugin-{}-{id}", place.name()));
     div()
         .id(name)
+        // Readers hear whose part this is.
+        .role(Role::Group)
+        .aria_label(msg("Plugin: {}", &[&id]))
         .min_w_0()
         .overflow_hidden()
         // A click leaves the keyboard where it is.

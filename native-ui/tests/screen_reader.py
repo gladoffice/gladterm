@@ -371,8 +371,8 @@ def unsaved():
     dialog = wait("question", lambda: find(Atspi.Role.DIALOG, name))
     wait("focus on Save", lambda: pressed_by_enter() == "Save")
     # The question itself is text of the dialog, not only painted.
-    labels = [n for n in descendants(dialog) if n.get_role_name() == "label"]
-    assert labels, "the dialog has no readable text"
+    labels = [n.get_name() for n in descendants(dialog) if n.get_role_name() == "label"]
+    assert any(label.startswith("Save changes to ") for label in labels), labels
     save = next(n for n in descendants(dialog) if n.get_name() == "Save")
     box = Atspi.Component.get_extents(save, Atspi.CoordType.SCREEN)
     area = box.x, box.y, box.x + box.width, box.y + box.height
@@ -426,8 +426,9 @@ def settings():
     # An installed agent has its switch between the list and the first field.
     x("key", "shift+Tab")
     settled()
-    if pressed_by_enter() is None:
+    if (pressed_by_enter() or "Show ").startswith("Show "):
         x("key", "shift+Tab")
+        settled()
     first = wait("focus on the list", pressed_by_enter)
     if first.startswith("Not installed"):
         x("key", "Return")

@@ -5,7 +5,7 @@ use crate::{
     platform::text::copied,
 };
 use gpui::{
-    App, Bounds, ClipboardEntry, Context, Edges, ElementInputHandler, EntityInputHandler,
+    App, Bounds, ClipboardEntry, ClipboardItem, Context, Edges, ElementInputHandler, EntityInputHandler,
     FocusHandle, HighlightStyle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
     Point, ScrollHandle, TextLayout, UTF16Selection, Window, canvas, div, fill, prelude::*, px,
     rgb, size,
@@ -641,7 +641,10 @@ impl Draft {
             TextEdit::Copy | TextEdit::Cut => {
                 if !self.buffer.extra.is_empty() {
                     let text = self.buffer.copy_multi();
-                    if !text.is_empty() && copied(text, cx) && matches!(command, TextEdit::Cut) {
+                    if !text.is_empty()
+                        && copied(ClipboardItem::new_string(text), cx)
+                        && matches!(command, TextEdit::Cut)
+                    {
                         self.buffer.batch(multi::Batch::Insert(""), false);
                         self.changed(cx);
                     }
@@ -655,7 +658,7 @@ impl Draft {
                 } else {
                     return;
                 };
-                if copied(text, cx) && matches!(command, TextEdit::Cut) {
+                if copied(ClipboardItem::new_string(text), cx) && matches!(command, TextEdit::Cut) {
                     self.buffer.replace(Some(range), "");
                     self.changed(cx);
                 }

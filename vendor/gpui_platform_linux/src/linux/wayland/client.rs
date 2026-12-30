@@ -1549,6 +1549,7 @@ impl WaylandConnection {
     }
 
     pub(crate) fn write_to_clipboard(&self, item: gpui::ClipboardItem) {
+        crate::linux::CLIPBOARD_WRITTEN.set(false);
         let mut state = self.0.borrow_mut();
         let (Some(data_device_manager), Some(data_device)) = (
             state.globals.data_device_manager.clone(),
@@ -1572,6 +1573,7 @@ impl WaylandConnection {
             }
             data_source.offer(state.clipboard.self_mime());
             data_device.set_selection(Some(&data_source), serial.as_raw());
+            crate::linux::CLIPBOARD_WRITTEN.set(true);
         }
     }
 

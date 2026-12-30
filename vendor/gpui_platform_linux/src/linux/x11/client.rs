@@ -2098,11 +2098,13 @@ impl X11Client {
 
     pub(crate) fn write_to_clipboard(&self, item: gpui::ClipboardItem) {
         let mut state = self.0.borrow_mut();
-        state
+        let kind = clipboard::ClipboardKind::Clipboard;
+        let written = state
             .clipboard
-            .set_item(&item, clipboard::ClipboardKind::Clipboard)
+            .set_item(&item, kind)
             .context("X11: Failed to write to clipboard (clipboard)")
             .log_with_level(log::Level::Debug);
+        crate::linux::CLIPBOARD_WRITTEN.set(written.is_some() && state.clipboard.is_owner(kind));
         state.clipboard_item.replace(item);
     }
 

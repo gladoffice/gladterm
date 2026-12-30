@@ -68,10 +68,19 @@ fn get_clipboard_data(format: u32) -> Option<LockedGlobal> {
     LockedGlobal::lock(global)
 }
 
-/// GladTerm: false if the clipboard did not take the item, so that Cut can keep the text.
-pub fn write_to_clipboard(item: ClipboardItem) -> bool {
+thread_local! {
+    static WRITTEN: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// GladTerm: whether the clipboard took the last item, so that Cut can keep the text.
+pub fn clipboard_written() -> bool {
+    WRITTEN.get()
+}
+
+pub(crate) fn write_to_clipboard(item: ClipboardItem) {
+    WRITTEN.set(false);
     let Some(_clip) = ClipboardGuard::open() else {
-        return false;
+        return;
     };
 
     let result: Result<()> = (|| {
@@ -86,11 +95,10 @@ pub fn write_to_clipboard(item: ClipboardItem) -> bool {
         Ok(())
     })();
 
+    WRITTEN.set(result.is_ok());
     if let Err(e) = result {
         log::error!("Failed to write to clipboard: {e}");
-        return false;
     }
-    true
 }
 
 pub(crate) fn read_from_clipboard() -> Option<ClipboardItem> {

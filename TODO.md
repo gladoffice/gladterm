@@ -65,6 +65,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Start the 16 terminal agents that nobody had tried with their real program. All 16 started on GitHub's runners, and 11 took a turn with a test model.
 - [ ] Test Amp, Cursor, Devin, Droid and Kiro after login. Check a turn, the status and the options that [Settings warns about](native-ui/src/agents/options.rs).
 - [ ] Have a person use GladTerm with VoiceOver on a real Mac.
+- [ ] Open a known file from a folder without the right to list it on macOS. Linux can, but macOS holds folders with the right to read them.
 - [ ] Check a macOS logout with a full disk and with a state folder that hangs.
 - [ ] Sign in to Claude Code or gh on a real Mac whose service was started over SSH. Check folder links and SSHFS names there too.
 - [ ] Try the exchange of plugin folders on Windows.

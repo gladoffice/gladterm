@@ -1420,7 +1420,8 @@ fn a_plan_of_antigravity_takes_a_message_and_a_command_does_not() {
         let frame = crate::chat::tests::agy_reports(state, label);
         reviews_plan(&agent("approval", 7, None), &frame)
     };
-    assert!(reviews(Approval, "Approve plan"));
+    // Only Linux tells which conversation the program holds.
+    assert_eq!(reviews(Approval, "Approve plan"), cfg!(target_os = "linux"));
     assert!(!reviews(Approval, "Run a command"));
     // The screen is older than the request.
     assert!(!reviews(Ready, ""));

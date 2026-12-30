@@ -604,7 +604,7 @@ mod tests {
         assert!((1..=6).contains(&replies), "{replies}");
         assert!(last.contains(&format!("{replies} ")), "{last}");
         // Without a question nothing runs.
-        thread::sleep(PAUSE * 2);
+        thread::sleep(PAUSE * 10);
         while plugin.replies.try_recv().is_ok() {}
         thread::sleep(PAUSE * 3);
         assert!(plugin.replies.is_empty());

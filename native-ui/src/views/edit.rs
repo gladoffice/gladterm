@@ -658,6 +658,10 @@ impl Views {
             let warned = result.as_ref().is_err_and(|error| *error == warning);
             let _ = this.update(cx, |v, cx| {
                 let result = result.map(|(root, path, source, inspection)| {
+                    let (inode, details) = (source.inode(), source.details());
+                    let saved = path.clone();
+                    // Other views borrow this one while they refresh.
+                    cx.defer(move |cx| Self::update_saved_entry(&saved, inode, inode, details, cx));
                     let picture = v.edit_for_focus(&focus).filter(|edit| edit.is_picture());
                     if let Some(document) = picture.map(|edit| edit.document.clone()) {
                         // The copy has the edits now, so its original drops them.

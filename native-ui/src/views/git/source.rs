@@ -28,6 +28,9 @@ pub(super) struct Source {
     committed: bool,
     writing: bool,
     stale: bool,
+    /// Another view changed the repository while this one was loading. An open
+    /// patch has to follow too.
+    behind: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -247,14 +250,15 @@ impl Views {
     /// Load the changes again if something happened while nobody saw their list
     /// or while it was loading.
     pub(in crate::views) fn reload_stale(&mut self, cx: &mut Context<Self>) {
-        if self.visible
-            && self.git_panel.loading.is_none()
+        if self.git_panel.loading.is_none()
             && let Some(source) = &self.git_panel.source
-            && source.stale
-            && source.patch.is_none()
-            && source.branches.is_none()
+            && (source.behind
+                || source.stale
+                    && self.visible
+                    && source.patch.is_none()
+                    && source.branches.is_none())
         {
-            self.refresh_git_source(cx);
+            self.reload_source(source.behind, cx);
         }
     }
 
@@ -272,6 +276,7 @@ impl Views {
         if self.git_panel.loading.is_some() {
             if let Some(source) = &mut self.git_panel.source {
                 source.stale = true;
+                source.behind |= stay;
             }
             return;
         }
@@ -285,6 +290,7 @@ impl Views {
         }
         if let Some(source) = &mut self.git_panel.source {
             source.stale = false;
+            source.behind = false;
         }
         let root = self.root.clone();
         let job = cx.background_spawn(async move { Repo::load(&root) });
@@ -493,7 +499,11 @@ impl Views {
                             }
                         }
                     }
-                    Err(error) => panel.failure = Some(error),
+                    Err(error) => {
+                        // Something can have changed meanwhile.
+                        v.reload_stale(cx);
+                        v.git_panel.failure = Some(error);
+                    }
                 }
                 cx.notify();
             });

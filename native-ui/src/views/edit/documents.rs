@@ -643,16 +643,13 @@ impl Views {
             self.restore_file_address(cx);
         } else if let Some(tab) = self.documents.others.iter_mut().find(|p| p.focus == *focus) {
             tab.root = root;
-            tab.path = Some(path.clone());
+            tab.path = Some(path);
         }
-        let (inode, details) = (source.inode(), source.details());
         document.original.replace(Arc::new(source));
         document.rewrite.set(false);
         document.saved_revision.set(revision);
         document.saving.set(false);
         document.emit(Update::Saved(inspection), cx);
-        // Other views borrow this one while they refresh.
-        cx.defer(move |cx| Self::update_saved_entry(&path, inode, inode, details, cx));
     }
 
     pub(in crate::views) fn move_documents(

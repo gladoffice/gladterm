@@ -92,6 +92,8 @@ pub(super) struct Flow {
     wrap: bool,
     selection: Option<Range<Position>>,
     geometry: Rc<RefCell<Geometry>>,
+    /// The text for screen readers if formulas or pictures stand in it.
+    spoken: Option<String>,
     /// The level of a heading, for screen readers.
     heading: Option<u8>,
 }
@@ -168,6 +170,9 @@ impl Flow {
     ) -> Self {
         let mut flow = Self::empty(inline.text.clone().into(), look, geometry);
         flow.objects = objects;
+        if !inline.atoms.is_empty() {
+            flow.spoken = Some(inline.copy(0..inline.text.len()));
+        }
         let mut object = 0;
         let mut at = 0;
         for (length, style) in &inline.spans {
@@ -271,6 +276,7 @@ impl Flow {
             wrap: true,
             selection: None,
             geometry: geometry.clone(),
+            spoken: None,
             heading: None,
         }
     }
@@ -823,7 +829,11 @@ impl Element for FlowElement {
 
     fn id(&self) -> Option<ElementId> {
         let Position { row, cell, offset } = self.0.start;
-        Some(ElementId::from(format!("text-{row}-{cell}-{offset}")))
+        let mut id = [0; 20];
+        id[..8].copy_from_slice(&(row as u64).to_le_bytes());
+        id[8..12].copy_from_slice(&(cell as u32).to_le_bytes());
+        id[12..].copy_from_slice(&(offset as u64).to_le_bytes());
+        Some(ElementId::OpaqueId(id))
     }
 
     fn a11y_role(&self) -> Option<gpui::Role> {
@@ -834,8 +844,10 @@ impl Element for FlowElement {
     }
 
     fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
-        // A picture in the text has its own element.
-        let text = self.0.text.replace('\u{fffc}', "");
+        let text = match &self.0.spoken {
+            Some(text) => text.clone(),
+            None => self.0.text.to_string(),
+        };
         match self.0.heading {
             Some(level) => {
                 node.set_label(text);

@@ -5,6 +5,7 @@ use super::{
     flow::{Flow, Look, Object, Paint, Position},
     parse::{Alert, Align, Atom, Code, Frame, FrameKind, Inline, Marker, Row, Table},
 };
+use crate::speech::Spoken;
 use crate::{
     fonts::Face,
     i18n::tr,
@@ -344,7 +345,12 @@ impl Preview {
                     size: thousandths(f32::from(page.size) * 1.21),
                     scale: thousandths(w.scale_factor()),
                 };
-                self.drawing(key, source, tr("Cannot show this formula."), page)
+                div()
+                    .id(("figure", index))
+                    .w_full()
+                    .spoken(source.to_string())
+                    .child(self.drawing(key, source, tr("Cannot show this formula."), page))
+                    .into_any_element()
             }
             Block::Diagram(source) => {
                 let key = Key::Diagram {
@@ -352,7 +358,12 @@ impl Preview {
                     dark: !page.light,
                     scale: thousandths(w.scale_factor()),
                 };
-                self.drawing(key, source, tr("Cannot draw this diagram."), page)
+                div()
+                    .id(("figure", index))
+                    .w_full()
+                    .spoken(source.to_string())
+                    .child(self.drawing(key, source, tr("Cannot draw this diagram."), page))
+                    .into_any_element()
             }
         }
     }

@@ -1566,6 +1566,7 @@ impl View {
             colors: None,
             commands,
             pacing: async_channel::bounded(1).0,
+            hides: Default::default(),
             _io: gpui::Task::ready(()),
         };
         (view, writer)

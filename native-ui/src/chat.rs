@@ -1828,7 +1828,7 @@ impl Client {
                 || match revision {
                     Review::Log(r) => log.is_some_and(|log| !r.matches(&log)),
                     Review::Transcript(t) => !t.current(),
-                    Review::Viewport(_) => false,
+                    Review::Viewport(_) | Review::Thread(_) => false,
                 }
         }
     }

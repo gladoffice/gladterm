@@ -1129,11 +1129,7 @@ mod tests {
         let (a, b, new) = (start(Some(&id(1))), start(Some(&id(2))), start(None));
         let key = SessionKey::new(&id(1));
         assert_eq!(codex_key(a.0.id()), Some(key));
-        let row: crate::wire::Row = vec![].into();
-        let frame = Frame {
-            lines: vec![row],
-            ..Default::default()
-        };
+        let frame = crate::grid::tests::frame();
         let holds = |codex: &Codex| Review::Thread(key).holds(codex.0.id(), &frame);
         assert!(holds(&a) && !holds(&b));
         // Codex can hide its files. That is no reason to refuse.

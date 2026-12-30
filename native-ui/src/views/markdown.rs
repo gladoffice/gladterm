@@ -8,7 +8,7 @@ mod parse;
 
 use super::{Kind, Views, animation, data::Source};
 use crate::{
-    chat_view::Draft,
+    chat_view::{Draft, TextEdit},
     i18n::{msg, tr},
     theme::syntax::Ink,
 };
@@ -76,6 +76,8 @@ pub(crate) struct Preview {
     columns: HashMap<u64, Rc<Vec<Pixels>>>,
     sideways: HashMap<u64, ScrollHandle>,
     copied: Option<u64>,
+    /// Whether a click on a task changes the source.
+    editable: bool,
 }
 
 struct Press {
@@ -88,6 +90,8 @@ pub(crate) enum Event {
     Open(PathBuf, Option<usize>),
     External(PathBuf),
     Failed(String),
+    /// The task to change, by its row and its place in the source.
+    Task(usize, parse::Place),
 }
 
 impl EventEmitter<Event> for Preview {}
@@ -142,6 +146,7 @@ impl Preview {
             columns: HashMap::new(),
             sideways: HashMap::new(),
             copied: None,
+            editable: true,
         };
         preview.parse(Duration::ZERO, cx);
         preview
@@ -159,15 +164,38 @@ impl Preview {
         let root = path.parent().unwrap_or(path).to_owned();
         let source = Arc::new(Source::blank());
         let text = (crop::Rope::from(text), 0);
-        Self::new(cx.focus_handle(), path, root, text, source, 0, cx)
+        let mut preview = Self::new(cx.focus_handle(), path, root, text, source, 0, cx);
+        preview.editable = false;
+        preview
+    }
+
+    /// The state of a task, unless the document is about to change. A click
+    /// could then mean another task.
+    fn task(&mut self, row: usize, place: parse::Place) -> Option<&mut bool> {
+        if self.parsing.is_some() {
+            return None;
+        }
+        let row = self.document.as_mut()?.rows.get_mut(row)?;
+        row.frames
+            .iter_mut()
+            .find_map(|frame| match &mut frame.kind {
+                parse::FrameKind::Item(Some(parse::Marker::Task(done, at))) if *at == place => {
+                    Some(done)
+                }
+                _ => None,
+            })
     }
 
     fn sync(&mut self, code: &Entity<Draft>, source: Arc<Source>, cx: &mut Context<Self>) {
         let draft = code.read(cx);
         if self.source.1 != draft.revision() || !Arc::ptr_eq(&self.source.0, &source) {
+            // Saving replaces only the source, not the text.
+            let same = self.source.1 == draft.revision() && self.text == *draft.file();
             self.source = (source, draft.revision());
-            self.text = draft.file().clone();
-            self.parse(PAUSE, cx);
+            if !same {
+                self.text = draft.file().clone();
+                self.parse(PAUSE, cx);
+            }
         }
     }
 
@@ -816,12 +844,46 @@ impl Views {
         match event.keystroke.key.as_str() {
             "s" => self.save(w, cx),
             "f" => self.find_in_code(w, cx),
+            "z" => {
+                let Some((code, _)) = self.markdown_text(cx) else {
+                    return;
+                };
+                let code = code.clone();
+                code.update(cx, |code, cx| code.edit(TextEdit::Undo, w, cx));
+            }
             _ => return,
         }
         cx.stop_propagation();
     }
 
-    fn markdown_event(&mut self, _: Entity<Preview>, event: &Event, cx: &mut Context<Self>) {
+    /// Change the source like an edit in the code, with its own step to undo.
+    fn check_task(
+        &self,
+        preview: &Entity<Preview>,
+        row: usize,
+        place: parse::Place,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((code, source)) = self.markdown_text(cx) else {
+            return;
+        };
+        let code = code.clone();
+        preview.update(cx, |preview, cx| {
+            // The file can have changed after this page was drawn.
+            preview.sync(&code, source, cx);
+            let Some(done) = preview.task(row, place) else {
+                return;
+            };
+            if code.update(cx, |code, cx| code.check_task(place.0, cx)) {
+                *done ^= true;
+                let code = code.read(cx);
+                preview.source.1 = code.revision();
+                preview.text = code.file().clone();
+            }
+        });
+    }
+
+    fn markdown_event(&mut self, preview: Entity<Preview>, event: &Event, cx: &mut Context<Self>) {
         self.nav.file_error = None;
         match event {
             Event::Open(path, line) => {
@@ -834,6 +896,7 @@ impl Views {
             }
             Event::External(path) => self.open_external(path.clone(), cx),
             Event::Failed(error) => self.nav.file_error = Some(error.clone()),
+            Event::Task(row, place) => self.check_task(&preview, *row, *place, cx),
         }
         cx.notify();
     }

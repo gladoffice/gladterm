@@ -490,6 +490,7 @@ Preview covers GitHub Flavored Markdown: tables, task lists, alerts, footnotes, 
 - Scroll with the arrow keys, **Page Up**, **Page Down**, **Space**, **Home** and **End**.
 - Drag to select text across paragraphs and press **Ctrl+C**. Double-click selects a word and a triple click selects the block. **Ctrl+A** and **Ctrl+C** copy the Markdown source of the whole file.
 - **Ctrl+F** switches to Code and opens Find there.
+- Click the box of a task to check or clear it. This edits the file like a change in Code: **Save** and **Discard** appear, **Ctrl+S** saves and **Ctrl+Z** takes the last edit back. Boxes inside a table do not react.
 - Web links open in the system browser. Links to local files open in Editor and links to headings scroll to them.
 
 Preview never uses the network. A picture on the web appears as a link with its description. GladTerm draws supported diagrams itself: flowchart, sequence, class, state, entity relationship, Gantt, pie, Git graph, mind map, timeline, user journey, quadrant and XY charts. Files over 16 MiB open only in Code.

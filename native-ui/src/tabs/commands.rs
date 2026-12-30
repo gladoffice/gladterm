@@ -4,7 +4,7 @@ use super::{
     preview::Which, search_window::Request,
 };
 use crate::platform::{
-    input::types_character,
+    input::{types_character, types_with_alt_gr},
     shortcuts::{EDITOR, FILES, SESSIONS, listed},
 };
 use crate::views::{Kind, Mode as LookMode, Views};
@@ -31,7 +31,7 @@ impl Client {
     pub fn shortcut(&self, ev: &KeyDownEvent, w: &Window, cx: &App) -> Option<Action> {
         let k = &ev.keystroke;
         let m = k.modifiers;
-        if crate::platform::input::types_with_alt_gr(k) {
+        if types_with_alt_gr(ev) {
             return None;
         }
         if !m.control && !m.platform && !m.shift && !m.alt {

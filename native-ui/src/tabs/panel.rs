@@ -1045,7 +1045,7 @@ impl Tabs {
                     | Panel::DiscardWindow(_)
             )
         ) && !key.is_held
-            && self.keys.lookup(&key.keystroke) == Some(gladterm_control::Action::Sessions)
+            && self.keys.pressed(key) == Some(gladterm_control::Action::Sessions)
         {
             cx.stop_propagation();
             return self.review_sessions(window, cx);

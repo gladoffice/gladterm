@@ -55,6 +55,9 @@ GladTerm décrit sa fenêtre à Orca sous Linux, à VoiceOver sous macOS et à N
 - Lorsque vous choisissez une réponse au clavier, pour une demande d’un agent concernant GladTerm, avant un collage ou dans un [formulaire du chat](../agents.md#answer-questions-and-permission-requests-in-chat), la réponse sélectionnée est lue. Un choix qui autorise davantage que cette seule demande annonce aussi « Avertissement ».
 - Dans une conversation avec l’IA enregistrée, les touches fléchées lisent les messages l’un après l’autre.
 - Dans Fichiers, Git, les listes de Recherche et Paramètres et les menus, les touches fléchées lisent la ligne qu’elles sélectionnent, même si un champ de texte au-dessus garde le focus clavier.
+- Les listes, les menus et l’arborescence de Fichiers indiquent la position d’une ligne et le nombre de lignes.
+- L’éditeur hexadécimal propose chaque rangée d’octets, et les touches fléchées lisent l’octet sélectionné. L’aperçu d’un fichier Markdown propose ses titres et son texte. Les liens de ce texte nécessitent la souris.
+- Les questions, les erreurs et les avis sont lus une fois à leur apparition. Un dialogue propose tout son texte. La question d’un agent destinée à GladTerm nomme le raccourci qui y déplace le clavier.
 - Les onglets et volets invisibles ne fournissent rien.
 
 GladTerm ne peut pas détecter une invite de mot de passe sous Windows, à l’intérieur de SSH, de tmux ou d’un programme qui lit les touches individuellement, comme `sudo` lorsqu’il affiche des astérisques. GladTerm ne communique aucun caractère que le programme n’affiche pas, mais le texte autour de l’invite reste lisible. Un lecteur d’écran qui prononce lui-même les touches, comme NVDA ou VoiceOver, peut toujours prononcer ce que vous y tapez. Désactivez d’abord son écho clavier. Un service de sessions datant d’avant une mise à niveau ne signale aucune saisie masquée tant que vous ne l’avez pas [redémarré](../linux-release.md#switch-the-daemon).

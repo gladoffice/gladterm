@@ -94,70 +94,72 @@ La commande lit l’extension de chat installée et les points d’entrée d’a
 
 Utilisez la relecture pour vérifier les messages, les mises à jour des outils et les états d’autorisation. Testez la détection du processus de premier plan, la reconnaissance de l’écran et la saisie dans un vrai terminal. Voir le [test d’interface graphique](../native-ui/tests/harness.py).
 
-### Replay Claude Code and Codex
+### Relire Claude Code et Codex
 
-The [desktop samples](../native-ui/tests/chat_samples/) come from stock Claude Code 2.1.353 and Codex 0.179.0 running under GladTerm on Linux. A loopback test server supplied a simulated request to write a file in a temporary project. The installed CLIs displayed the prompts and permission choices. GladTerm recorded the styled terminal rows and its own projected event stream. No signed-in sessions or production model responses are involved.
+Les [échantillons de l’application de bureau](../native-ui/tests/chat_samples/) proviennent de Claude Code 2.1.353 et de Codex 0.179.0 non modifiés, exécutés sous GladTerm sur Linux. Un serveur de test en boucle locale a fourni une demande simulée d’écriture d’un fichier dans un projet temporaire. Les CLI installées ont affiché les invites et les choix d’autorisation. GladTerm a enregistré les lignes stylées du terminal et son propre flux d’événements projeté. Aucune session connectée à un compte ni aucune réponse d’un modèle en production n’intervient.
 
-Run the offline checks from the repository root with the [desktop build dependencies](../native-ui/README.md) installed. They work without either CLI.
+Exécutez les vérifications hors ligne depuis la racine du dépôt, avec les [dépendances de compilation de l’application de bureau](../native-ui/README.md) installées. Elles fonctionnent sans aucune des deux CLI.
 
 ```bash
 (cd native-ui && cargo test --release --locked recorded_cli_)
 ```
 
-The tests distinguish an empty prompt from a real draft containing the exact Codex placeholder. Pressing **Home** can make them look identical. In this case Chat pauses sending and leaves the draft in the terminal. The tests also check that the permission request blocks input and that rejecting it leaves the same interrupted state after reopening Chat.
+Les tests distinguent une invite vide d’un vrai brouillon contenant exactement le texte indicatif de Codex. Une pression sur **Home** peut les rendre identiques à l’œil. Dans ce cas, le chat suspend l’envoi et laisse le brouillon dans le terminal. Les tests vérifient aussi que la demande d’autorisation bloque la saisie et que son refus laisse le même état interrompu après la réouverture du chat.
 
-To capture a new CLI version, first build GladTerm and its desktop client. Run each command separately in a checkout with the indicated CLI on your path.
+Pour capturer une nouvelle version d’une CLI, compilez d’abord GladTerm et son client de bureau. Exécutez chaque commande séparément dans une copie du dépôt, avec la CLI indiquée dans votre `PATH`.
 
 ```bash
 native-ui/tests/run.sh native-ui/tests/chat_capture.py claude "$(command -v claude)"
 native-ui/tests/run.sh native-ui/tests/chat_capture.py codex "$(command -v codex)"
 ```
 
-[The capture script](../native-ui/tests/chat_capture.py) uses a fresh home directory, control socket and X display. It checks that pressing **Enter** in Chat leaves the request pending. It then opens the full terminal, presses **Escape** and checks that no file was created. Each command writes or replaces the JSON sample for that version. Only three rows per state are retained. Row numbers are relative to that strip, uniform divider cells are combined, and event IDs are replaced with local identifiers. Review the saved data for identifying details before adding a sample to `CAPTURES` in [chat.rs](../native-ui/src/chat.rs).
+[Le script de capture](../native-ui/tests/chat_capture.py) utilise un répertoire personnel, un socket de contrôle et un affichage X neufs. Il vérifie qu’une pression sur **Entrée** dans le chat laisse la demande en attente. Il ouvre ensuite le terminal complet, appuie sur **Escape** et vérifie qu’aucun fichier n’a été créé. Chaque commande écrit ou remplace l’échantillon JSON de cette version. Seules trois lignes par état sont conservées. Les numéros de ligne sont relatifs à cette bande, les cellules de séparation uniformes sont regroupées et les ID d’événements sont remplacés par des identifiants locaux. Vérifiez que les données enregistrées ne contiennent aucun détail identifiant avant d’ajouter un échantillon à `CAPTURES` dans [chat.rs](../native-ui/src/chat.rs).
 
-#### Recorded conversations
+#### Conversations enregistrées
 
-The [recordings](../native-ui/tests/chat_replay/) are written by hand after the formats of the versions below. Each step holds one hook of Claude Code or one app-server message of Codex, and says when a dialog opens or closes and when the program can take a prompt. The launchers turn the steps into journals, and the desktop compares what Chat shows with what the program showed. For Claude Code it also reads the transcript, as Chat does when `claude` was typed in a shell. A test fails if Chat or **Sessions** looks free while a dialog waits or the program works, or if Chat shows text marked as private.
+Les [enregistrements](../native-ui/tests/chat_replay/) sont écrits à la main d’après les formats des versions ci-dessous. Chaque étape contient un point d’entrée de Claude Code ou un message du serveur d’application de Codex, et indique quand un dialogue s’ouvre ou se ferme et quand le programme peut recevoir une invite. Les lanceurs transforment les étapes en journaux, et l’application de bureau compare ce qu’affiche le chat avec ce qu’a affiché le programme. Pour Claude Code, elle lit aussi la transcription, comme le fait le chat quand `claude` a été saisi dans un shell. Un test échoue si le chat ou **Sessions** paraît libre pendant qu’un dialogue attend ou que le programme travaille, ou si le chat affiche un texte marqué comme privé.
 
 ```bash
 cargo test --release --locked replay
 (cd native-ui && cargo test --release --locked replay::)
 ```
 
-After a deliberate change to a launcher, set `GLADTERM_UPDATE_REPLAY=1` for the first command to write the journals again. Review the difference.
+Les quatre versions de Claude Code ont envoyé les mêmes points d’entrée : elles partagent donc un seul jeu d’enregistrements, écrit à la main. Une réussite ne dit rien des différences entre elles. Pour afficher le nombre d’événements, de messages, d’appels et de changements d’état comparés pour chaque programme, ajoutez `-- --show-output` à la seconde commande.
 
-#### Orders of arrival
+Après une modification volontaire d’un lanceur, définissez `GLADTERM_UPDATE_REPLAY=1` pour la première commande afin de réécrire les journaux. Examinez la différence.
 
-Events and screens reach Chat separately. The desktop tests replay each recording against the captured screens of every CLI version in `CAPTURES` and vary the order without any randomness:
+#### Ordres d’arrivée
 
-- After every event, Chat meets every screen: the empty prompt, a permission request, a command to approve, a question, a plan, a draft, a draft with the cursor at its start, earlier output, a half drawn prompt, an unknown screen and an ended program. This covers all delays between the two.
-- Each event is lost once and repeated once. Replies and results of Claude Code also arrive late, because it does not wait for those hooks.
-- Chat reopens after each event.
+Les événements et les écrans parviennent au chat séparément. Les tests de l’application de bureau relisent chaque enregistrement avec les écrans capturés de chaque version de CLI de `CAPTURES` et varient l’ordre sans aucun tirage aléatoire :
 
-A test fails if Chat can send into anything but an empty prompt, can send between a request and its dialog, offers an answer that the program did not ask for, or would send a message into another conversation. It also fails if a turn, a reply or the outcome of a call is lost, repeated or out of order. In the recorded order, the status must match the program after every step: ready, working, waiting, interrupted or failed. The checks call the same functions as the window. A failure names the CLI versions and prints the shortest list of events that still shows the problem.
+- Après chaque événement, le chat rencontre tous les écrans : l’invite vide, une demande d’autorisation, une commande à approuver, une question, un plan, un brouillon, un brouillon avec le curseur au début, une sortie antérieure, une invite à moitié dessinée, un écran inconnu et un programme terminé. Cela couvre tous les retards possibles entre les deux.
+- Chaque événement est perdu une fois et répété une fois. Les réponses et les résultats de Claude Code arrivent aussi en retard, car il n’attend pas ces points d’entrée.
+- Le chat est rouvert après chaque événement. Un test distinct écrit aussi le journal octet par octet et le coupe avant et après la fin de chaque entrée. Une entrée partielle ne compte jamais.
 
-Chat stops and leaves the conversation in Terminal if an event is repeated that must not be, such as a part of a reply, or if the start of a turn or a conversation is lost. The tests accept that only for these events.
+Un test échoue si le chat peut envoyer ailleurs que dans une invite vide, peut envoyer entre une demande et son dialogue, retient un message alors que Claude Code affiche de nouveau son invite vide, propose une réponse que le programme n’a pas demandée ou enverrait un message dans une autre conversation. Il échoue aussi si un tour, une réponse ou le résultat d’un appel est perdu, répété ou dans le désordre. Dans l’ordre enregistré, l’état doit correspondre à celui du programme après chaque étape : prêt, en cours, en attente, terminé, interrompu ou en échec. Les vérifications appellent les mêmes fonctions que la fenêtre. Un échec nomme les versions des CLI et affiche la plus courte liste d’événements qui reproduit encore le problème.
 
-To cover a new kind of dialog, add its screen to `screens` in [replay.rs](../native-ui/src/worker/replay.rs) and name it in `dialog_of`. A step can say `answered` when the dialog closed before any event reports it.
+Le chat s’arrête et laisse la conversation dans le terminal si un événement qui ne doit pas être répété l’est, comme une partie d’une réponse, ou si le début d’un tour ou d’une conversation est perdu. Les tests ne l’acceptent que pour ces événements.
 
-To compare versions, stock CLIs ran the same script against a loopback test server in temporary home directories on Linux. No model was paid for. Claude Code sent the same 77 hooks with the same fields in all four versions.
+Pour couvrir un nouveau type de dialogue, ajoutez son écran à `screens` dans [replay.rs](../native-ui/src/worker/replay.rs) et nommez-le dans `dialog_of`. Une étape peut indiquer `answered` quand le dialogue s’est fermé avant qu’un événement ne le signale.
 
-| Recorded behavior | Claude Code 2.1.354–2.1.357 | Codex 0.179.0 |
+Pour comparer les versions, les CLI non modifiées ont exécuté le même script face à un serveur de test en boucle locale, dans des répertoires personnels temporaires sur Linux. Aucun modèle n’a été payé. Claude Code a envoyé les mêmes 77 points d’entrée avec les mêmes champs dans les quatre versions.
+
+| Comportement enregistré | Claude Code 2.1.354–2.1.357 | Codex 0.179.0 |
 | --- | --- | --- |
-| Replies, calls and failed calls in the order of the program | Yes, even when hooks finish out of order | Yes |
-| Messages typed during a turn | Yes | Yes |
-| **Esc** during a call or a reply | Yes | Yes. Chat can send again at once. A command that ends during the next turn keeps its place. |
-| Approval, rejection, questions | Yes, with the question and answer | Yes. A question blocks sending. Chat shows it only as a [form](agents.md#answer-questions-and-permission-requests-in-chat) while it is open. |
-| Plans | Full plan below the call | Checklist and proposed plan |
-| Failed requests | Error of the program | Error of the program. Retries stay **Working**. |
-| Compaction | Yes | Yes |
-| Subagents and background tasks | One line for each result. Stopping a subagent also ends its request. | Start of each agent |
-| Pictures and long output | Name of the call. Output stays in the program. | Same |
-| Resumed conversation | New messages. Earlier ones only if `claude` was typed in a shell. | New messages |
-| `/compact`, `/init` and `/review` | Yes. Local commands such as `/status` stay in the program. | Yes |
-| `!` shell commands | Only if `claude` was typed in a shell | Yes |
-| Journal rotation and partial records | Yes | Yes |
+| Réponses, appels et appels en échec dans l’ordre du programme | Oui, même quand les points d’entrée se terminent dans le désordre | Oui |
+| Messages saisis pendant un tour | Oui | Oui |
+| **Esc** pendant un appel ou une réponse | Oui | Oui. Le chat peut envoyer de nouveau aussitôt. Une commande qui se termine pendant le tour suivant garde sa place. |
+| Approbation, refus, questions | Oui, avec la question et la réponse | Oui. Une question bloque l’envoi. Le chat ne l’affiche sous forme de [formulaire](agents.md#answer-questions-and-permission-requests-in-chat) que tant qu’elle est ouverte. |
+| Plans | Plan complet sous l’appel | Liste de tâches et plan proposé |
+| Requêtes en échec | Erreur du programme | Erreur du programme. Les nouvelles tentatives restent **En cours**. |
+| Compaction | Oui | Oui |
+| Sous-agents et tâches en arrière-plan | Une ligne par résultat. Arrêter un sous-agent met aussi fin à sa demande. | Démarrage de chaque agent |
+| Images et longues sorties | Nom de l’appel. La sortie reste dans le programme. | Idem |
+| Conversation reprise | Nouveaux messages. Les précédents seulement si `claude` a été saisi dans un shell. | Nouveaux messages |
+| `/compact`, `/init` et `/review` | Oui. Une commande comme `/context` n’affiche sa sortie que si `claude` a été saisi dans un shell. | Oui |
+| Commandes shell `!` | Seulement si `claude` a été saisi dans un shell | Oui |
+| Rotation du journal et entrées partielles | Oui | Oui |
 
-Claude Code 2.1.353 has only the drafts and approval sample above. Claude Code runs no hook for a call that it refuses before asking, so a managed session leaves out that call. Codex reports `sleep` and calls between agents that Chat leaves out too.
+Claude Code 2.1.353 ne dispose que des brouillons et de l’échantillon d’approbation ci-dessus. Claude Code n’exécute aucun point d’entrée pour un appel qu’il refuse avant de demander : une session gérée omet donc cet appel. Codex signale `sleep` et des appels entre agents que le chat omet également.
 
-The orders of arrival leave out OpenCode, whose log has one writer, and Antigravity, which has no log. For OpenCode only the recorded order is checked. The recordings do not cover the keys that answer a dialog, a dialog that opens more than a second after its event, or a program that changes its conversation on screen before it reports the change. When `claude` was typed in a shell, only the transcript is replayed. Separate tests check prompts that wrap, or that a resized program has not drawn again. Sending waits in both cases.
+Les ordres d’arrivée laissent de côté OpenCode, dont le journal n’a qu’un seul rédacteur, et Antigravity, qui n’a pas de journal. Pour OpenCode, seul l’ordre enregistré est vérifié. Les enregistrements ne couvrent pas les touches qui répondent à un dialogue, un dialogue qui s’ouvre plus d’une seconde après son événement, ni un programme qui change de conversation à l’écran avant de signaler le changement. Quand `claude` a été saisi dans un shell, seule la transcription est rejouée. Des tests distincts vérifient les invites qui passent à la ligne, ou qu’un programme redimensionné n’a pas redessinées. L’envoi attend dans les deux cas.

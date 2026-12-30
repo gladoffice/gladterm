@@ -12,7 +12,7 @@ GladTerm在Linux、macOS或Windows主机上的终端会话中运行你的Shell�
 | 跟踪智能体或查找正在运行的Shell | [会话和通知](workspace.md#sessions-and-notifications)·[重新连接和恢复](workspace.md#reattach-and-restore)·[智能体状态](../agents.md#status-of-agents-without-events)·[重启后继续智能体对话](../agents.md#continuing-after-a-restart) |
 | 更改颜色、字体、快捷键或启动行为 | [自定义GladTerm](../customize.md)·[偏好设置](configuration.md)·[操作参考](../actions.md) |
 | 添加适配器或更改新会话的行为 | [扩展指南](../extensions/README.md) |
-| 通过Shell、脚本或智能体控制窗口、终端和智能体 | [命令行和Lua](../cli.md)·[全部命令](../commands.md)·[智能体权限](../cli.md#permissions-of-agents)·[MCP](../mcp.md)·[从WezTerm迁移](../wezterm.md) |
+| 通过Shell、脚本或智能体控制窗口、终端和智能体 | [命令行和Lua](../cli.md)·[全部命令](../commands.md)·[智能体权限](../cli.md#permissions-of-agents)·[MCP](../mcp.md)·[从WezTerm迁移](../wezterm.md)·[兼容性](../compatibility.md) |
 | 通过SSH连接或用手机查看任务 | [桌面和移动设备访问](remote.md) |
 | 解决错误 | [故障排除](troubleshooting.md) |
 

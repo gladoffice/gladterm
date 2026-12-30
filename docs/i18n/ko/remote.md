@@ -61,7 +61,7 @@ LAN 모드와 달리 보조 프로그램은 7676번 포트의 IPv4 루프백에�
 2. B에서 `ssh user@host`를 실행하여 호스트의 지문을 확인하세요. 추가 입력 없이 작동하는 키 기반 로그인을 설정합니다. 지정한 포트, 신원 파일, IPv6 주소, 점프 호스트를 사용하려면 `~/.ssh/config`에 별칭을 정의합니다. A의 SSH 서버에서 [StreamLocal 포워딩](https://man.openbsd.org/sshd_config.5#AllowStreamLocalForwarding)을 허용해야 합니다.
 3. B의 GladTerm에서 **Ctrl+Shift+H**를 누르거나 로고를 클릭하여 설정에서 **호스트**를 선택합니다. 빈 창에서도 작동합니다. 세션에 SSH 접속 대상이 이미 표시되어 있으면 옆의 **호스트**를 클릭해도 됩니다. 신뢰할 수 있는 SSH 별칭 또는 `user@host`를 입력합니다. 두 번째 입력란에 A의 소켓 경로를 입력합니다. 제안된 경로에는 B의 사용자 ID가 사용되므로 주의 깊게 확인하세요. **저장하고 연결**을 클릭합니다.
 4. **세션**에는 선택한 호스트의 세션이 나열됩니다. 행을 고르고 **Enter**로 연결하거나 **W**로 읽기 전용 열람을 시작합니다. 이미 다른 사람이 제어 중인 세션은 기본적으로 읽기 전용으로 열립니다. **새 셸**은 해당 호스트에서 세션을 시작합니다. 첫 연결 시 GladTerm이 호스트에 소프트웨어를 설치하거나 데몬을 다시 시작하는 일은 없습니다.
-5. 로컬 탭과 SSH 탭은 같은 창에 함께 둘 수 있습니다. 원격 탭과 창의 제목에 SSH 접속 대상이 표시됩니다. **Ctrl+Alt+P**로 접속 대상에 따라 검색하거나, **Ctrl+Shift+T**로 현재 호스트에 탭을 열거나, **Ctrl+Shift+O**로 도크 또는 탭에 해당 호스트의 세션 목록을 표시합니다. 그 후 다른 컴퓨터의 탭으로 바꾸어도 목록은 유지되며 해당 컴퓨터의 이름과 **표시**가 포함된 버튼이 나타납니다. 로컬 목록으로 돌아가려면 **호스트**를 열고 **이 컴퓨터** 옆의 **세션**을 클릭합니다. `--socket`을 지정하여 GladTerm을 실행했다면 이 행은 원래 소켓을 가리키며 **시작 소켓**으로 표시됩니다.
+5. 로컬 탭과 SSH 탭은 같은 창에 함께 둘 수 있습니다. 원격 탭과 창의 제목에 SSH 접속 대상이 표시됩니다. **Ctrl+Alt+P**로 **전체**가 선택된 상태에서 접속 대상에 따라 검색하거나, **Ctrl+Shift+T**로 현재 호스트에 탭을 열거나, **Ctrl+Shift+O**로 도크 또는 탭에 해당 호스트의 세션 목록을 표시합니다. 그 후 다른 컴퓨터의 탭으로 바꾸어도 목록은 유지되며 해당 컴퓨터의 이름과 **표시**가 포함된 버튼이 나타납니다. 로컬 목록으로 돌아가려면 **호스트**를 열고 **이 컴퓨터** 옆의 **세션**을 클릭합니다. `--socket`을 지정하여 GladTerm을 실행했다면 이 행은 원래 소켓을 가리키며 **시작 소켓**으로 표시됩니다.
 
 **다시 연결**: 창 안에서 같은 SSH 접속 대상에 연결된 탭들은 터널을 공유합니다. 해당 호스트를 열람하는 세션 창 영역에서도 터널을 열린 상태로 유지합니다. 연결을 끊으려면 해당 호스트의 탭과 세션 창 영역을 모두 닫으세요. 세션은 A에서 계속 실행됩니다. 연결이 끊겼다면 **F5**를 누르거나 **다시 연결**을 클릭합니다. GladTerm은 이전 SSH 프로세스가 종료되기를 기다리며 네트워크 장애가 있던 경우 시간이 걸릴 수 있습니다. 그 후 터널을 다시 만들고 해당 탭의 원래 데몬 인스턴스 및 세션에만 다시 연결하려고 합니다. 입력을 재개하기 전에 화면을 확인하고 하단 안내를 따르세요. GladTerm은 키 입력을 절대로 재전송하지 않습니다. 채팅 전송 또는 검토 후 붙여넣기 도중 연결이 끊겼다면 하단에 **전송 여부를 알 수 없습니다. 계속하기 전에 터미널을 확인하세요.** 가 표시됩니다.
 
@@ -149,7 +149,7 @@ A에서 GPUI로 세션을 제어한 다음 B에서 이 명령을 실행합니다
 
 ## 클라이언트가 공유하는 정보
 
-- **제어권**: 한 번에 한 연결만 입력을 보내거나 세션의 크기를 조정하거나 스크롤 위치를 바꿀 수 있습니다. 두 GUI 모두 키 입력을 받기 전에 `claim`을 보냅니다. 동일한 연결에서 `claim`을 반복해도 추가 효과가 없습니다. 독립 스크립트도 처음으로 성공하는 `input`, `scroll` 또는 `resize`를 통해 제어권을 가져갈 수 있습니다. `list`에서 `controlled`는 세션이 사용 중이라는 뜻이고 `detached`는 사용할 수 있다는 뜻입니다. 연결이 끊긴 뒤에는 데몬이 EOF를 처리할 때까지 기다린 후 제어권을 가져오세요. 반쯤 열린 원격 연결에서 제어권을 무기한 유지할 수 있습니다. 강제로 가져오는 기능은 없습니다.
+- **제어권**: 한 번에 한 연결만 입력을 보내거나 세션의 크기를 조정하거나 스크롤 위치를 바꿀 수 있습니다. 두 GUI 모두 키 입력을 받기 전에 `claim`을 보냅니다. 동일한 연결에서 `claim`을 반복해도 추가 효과가 없습니다. 독립 스크립트도 처음으로 성공하는 `input`, `scroll` 또는 `resize`를 통해 제어권을 가져갈 수 있습니다. 번호가 이전 목록에서 온 것이라면 새 서비스가 같은 번호를 다시 사용하므로 먼저 `instance`를 지정해 `claim`하세요. `list`에서 `controlled`는 세션이 사용 중이라는 뜻이고 `detached`는 사용할 수 있다는 뜻입니다. 연결이 끊긴 뒤에는 데몬이 EOF를 처리할 때까지 기다린 후 제어권을 가져오세요. 반쯤 열린 원격 연결에서 제어권을 무기한 유지할 수 있습니다. 강제로 가져오는 기능은 없습니다.
 - **색상**: `spawn`과 `claim`은 16개 ANSI 색과 텍스트, 배경, 커서의 총 19개 숫자로 구성된 `colors`를 받습니다. `id`를 지정한 `colors`는 새 색을 보냅니다. 제어권이 없으면 서비스는 이를 무시합니다. 이 색은 [프로그램에 응답](theme.md#programs-follow-your-theme)하는 데만 사용합니다.
 - **연결**: 각 네이티브 탭에는 전용 제어 연결과 별도의 표시 연결이 있습니다. `watch`는 전체 제어 연결을 읽기 전용으로 바꾸고 그 연결이 제어하는 모든 세션의 제어권을 해제합니다. 검색 시에는 해당 인스턴스의 화면과 기록을 읽기 위한 단기 연결을 열므로 관찰자가 검색해도 공유 표시 영역은 그대로 유지됩니다. `claim`에 실패하면 클라이언트는 읽기 전용 상태로 남습니다. 클라이언트는 독립적으로 프레임을 가져오지만 동일한 PTY의 기록에서 스크롤 위치를 공유합니다.
 - **데몬 식별**: 시작할 때 데몬은 무작위 인스턴스 ID를 생성합니다. `list`, `spawn`, `claim`, `watch` 응답에는 `instance`가 포함됩니다. 세션을 만들거나 제어권을 가져올 때 네이티브 클라이언트는 해당 인스턴스가 이미 창에 연결된 인스턴스와 일치하는지 확인합니다. 표시 연결의 첫 프레임도 일치해야 합니다. 데몬은 오래된 `instance`로 온 `spawn`, `claim`, `poll` 요청을 거부합니다. ID로 데몬의 재시작을 감지하지만 인증 기능은 제공하지 않습니다.
@@ -157,11 +157,11 @@ A에서 GPUI로 세션을 제어한 다음 B에서 이 명령을 실행합니다
 - **애플리케이션**: 프레임은 화면에 보이는 텍스트를 전달합니다. 애플리케이션은 A의 환경에서 실행됩니다. 기본적으로 `open`은 A의 데몬 작업 디렉터리를 사용합니다. A에서 다른 디렉터리를 선택하려면 `open --cd /absolute/path/on/host`를 사용하세요. B의 작업 디렉터리는 영향을 주지 않습니다. 데스크톱은 호스트 선택 화면을 통해 관리되는 Claude Code 및 Codex 기록을 읽을 수 있습니다. B의 플러그인 파일, 초안, 로컬 첨부 파일은 B에 남습니다.
 - **복구**: 프로그램이 종료되면 최종 화면은 `close`를 실행할 때까지 유지됩니다. 데몬이 비정상 종료되거나 시스템이 로그아웃 시 데몬을 중지하거나 데몬이 재시작되거나 동일한 주소의 다른 서비스로 대체되는 경우 복구가 보장되지 않습니다. 정식 출시 전까지 프로토콜 버전, 네트워크 백프레셔, 다양한 지연 시간에서의 사용자 피드백을 테스트해야 합니다. `list`를 실행한 다음 원하는 세션의 제어권을 명시적으로 가져오세요. 기억한 ID를 이용한 자동 재연결은 피하세요.
 
-## Test coverage
+## 테스트 범위
 
-### Pairing
+### 페어링
 
-Use a private test home with disposable sessions and a trusted LAN. Build the Linux desktop and [mobile Python bindings](../mobile/README.md) first. The desktop test needs a private IPv4 interface and `zbarimg` from Ubuntu's `zbar-tools` package. Only the test uses this QR decoder.
+일회용 세션만 있는 전용 테스트 홈과 신뢰할 수 있는 LAN을 사용하세요. 먼저 Linux 데스크톱과 [모바일 Python 바인딩](../mobile/README.md)을 빌드합니다. 데스크톱 테스트에는 사설 IPv4 인터페이스와 Ubuntu `zbar-tools` 패키지의 `zbarimg`가 필요합니다. 이 QR 디코더는 테스트에서만 사용합니다.
 
 ```bash
 native-ui/tests/run.sh native-ui/tests/pair.py
@@ -171,22 +171,22 @@ PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" unshare -Urn /usr/bin/python3 mo
 cargo test --locked --manifest-path pair/Cargo.toml
 ```
 
-The desktop test decodes the rendered QR in memory, compares it with **Copy invitation**, connects a second desktop and checks that opening another settings page on the host ends viewing. The mobile test uses loopback to check canceled and used invitations, read-only access, control, Unicode input, rejection of a stale Enter and disconnection. The transport tests include a local TLS proxy.
+데스크톱 테스트는 렌더링한 QR을 메모리에서 해독해 **초대 복사**와 비교하고, 두 번째 데스크톱을 연결한 다음 호스트에서 다른 설정 페이지를 열면 보기가 끝나는지 확인합니다. 모바일 테스트는 루프백을 사용해 취소된 초대와 사용한 초대, 읽기 전용 접근, 제어, Unicode 입력, 오래된 **Enter** 거부, 연결 해제를 확인합니다. 전송 테스트에는 로컬 TLS 프록시가 포함됩니다.
 
-### Check pairing on two devices
+### 두 기기에서 페어링 확인
 
-Use matching builds and a test account with only disposable sessions. Keep the host terminal visible in a separate window while the sharing panel is open. Do not record the QR code or invitation.
+같은 빌드와 일회용 세션만 있는 테스트 계정을 사용하세요. 공유 패널이 열려 있는 동안 호스트 터미널이 별도의 창에 보이도록 두세요. QR 코드나 초대를 녹화하지 마세요.
 
-1. **View over Wi-Fi.** Run `echo first` on the host. Create a **Read only** invitation and scan it in the phone app, or join privately on another Linux desktop. Open the session and look for `first`. Run `echo second` on the host. The viewer should show the new output without letting you take control.
-2. **Revoke access.** Choose **Stop sharing** on the host. The viewer should disconnect. Run `echo third` on the host and check that the viewer does not update. The original code should no longer connect.
-3. **Check control and recovery.** On a trusted device, use a fresh **Allow control** invitation after releasing the host terminal with **Ctrl+Shift+O → Release**. Choose **Take control** on the viewer. Send `echo 你好`, verify the typed line, then press **Enter**. Check that the output appears once on both devices. Disconnect the viewer. Reclaim the original terminal on the host and verify that the shell still accepts input.
-4. **Check a public tunnel separately.** With a [test tunnel](#use-your-own-cloudflare-tunnel) running, turn off Wi-Fi on the phone and repeat the read-only and revocation checks over cellular data. Stop sharing and disable the test route afterward.
+1. **Wi-Fi로 보기.** 호스트에서 `echo first`를 실행합니다. **읽기 전용** 초대를 만들어 휴대전화 앱으로 스캔하거나 다른 Linux 데스크톱에서 비공개로 참여합니다. 세션을 열고 `first`를 찾습니다. 호스트에서 `echo second`를 실행합니다. 보는 쪽에는 새 출력이 표시되지만 제어권은 가져올 수 없어야 합니다.
+2. **접근 취소.** 호스트에서 **공유 중지**를 선택합니다. 보는 쪽은 연결이 끊겨야 합니다. 호스트에서 `echo third`를 실행하고 보는 쪽이 갱신되지 않는지 확인합니다. 원래 코드는 더 이상 연결되지 않아야 합니다.
+3. **제어와 복구 확인.** 신뢰할 수 있는 기기에서 **Ctrl+Shift+O → 해제**로 호스트 터미널을 해제한 뒤 새 **제어 허용** 초대를 사용합니다. 보는 쪽에서 **제어 권한 가져오기**를 선택합니다. `echo 你好`를 보내고 입력한 줄을 확인한 다음 **Enter**를 누릅니다. 두 기기 모두에 출력이 한 번만 나타나는지 확인합니다. 보는 쪽의 연결을 끊습니다. 호스트에서 원래 터미널을 다시 가져오고 셸이 여전히 입력을 받는지 확인합니다.
+4. **공개 터널은 따로 확인.** [테스트 터널](#use-your-own-cloudflare-tunnel)을 실행한 상태에서 휴대전화의 Wi-Fi를 끄고 셀룰러 데이터로 읽기 전용 확인과 취소 확인을 반복합니다. 그 뒤 공유를 중지하고 테스트 경로를 비활성화하세요.
 
-Local simulations cannot verify camera scanning, Wi-Fi reachability or the public Cloudflare route.
+로컬 시뮬레이션으로는 카메라 스캔, Wi-Fi 도달 가능 여부, 공개 Cloudflare 경로를 검증할 수 없습니다.
 
 ### SSH
 
-The [end-to-end test](../native-ui/tests/remote.py) uses an [isolated OpenSSH fixture](../tests/ssh_tunnel.py) over loopback on a single Linux machine. It uses temporary keys, a pinned test host key, a single-connection `sshd`, and a separate display and `HOME`. Only the test daemon's socket is mounted into the server-side SSH process. The machine must support bubblewrap. The tests ran on Ubuntu 26.04 with OpenSSH 10.2 and the [native UI dependencies](../native-ui/README.md).
+[종단 간 테스트](../native-ui/tests/remote.py)는 Linux 컴퓨터 한 대에서 루프백을 통해 [격리된 OpenSSH 픽스처](../tests/ssh_tunnel.py)를 사용합니다. 임시 키, 고정한 테스트 호스트 키, 연결 하나만 받는 `sshd`, 별도의 디스플레이와 `HOME`을 사용합니다. 서버 쪽 SSH 프로세스에는 테스트 데몬의 소켓만 마운트합니다. 컴퓨터가 bubblewrap을 지원해야 합니다. 테스트는 Ubuntu 26.04에서 OpenSSH 10.2와 [네이티브 UI 의존성](../native-ui/README.md)으로 실행했습니다.
 
 ```bash
 mkdir -p target/ssh-test
@@ -200,4 +200,4 @@ native-ui/tests/run.sh native-ui/tests/hosts.py --unknown-host
 native-ui/tests/run.sh native-ui/tests/workspace.py
 ```
 
-They cover hosts, reconnection to the same shell without replayed keystrokes, and handoff between two windows. The [agent handoff test](../native-ui/tests/remote_agents.py) stops before any choice is confirmed, so it covers no signed-in conversations. It does not cover mobile input either. The [structured Chat test](../native-ui/tests/remote_chat.py) runs the original CLI with a local model server. See the [desktop test commands](../native-ui/README.md) to run it with each CLI.
+호스트, 키 입력을 다시 보내지 않고 같은 셸에 재연결하기, 두 창 사이의 넘겨받기를 다룹니다. [에이전트 넘겨받기 테스트](../native-ui/tests/remote_agents.py)는 선택을 확정하기 전에 멈추므로 로그인한 대화는 다루지 않으며 모바일 입력도 다루지 않습니다. [구조화 채팅 테스트](../native-ui/tests/remote_chat.py)는 로컬 모델 서버로 원본 CLI를 실행합니다. 각 CLI로 실행하는 방법은 [데스크톱 테스트 명령](../native-ui/README.md)을 참조하세요.

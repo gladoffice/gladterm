@@ -22,7 +22,7 @@ Get-FileHash .\gladterm-*-setup.exe
 你还可以通过[GitHub CLI](https://cli.github.com/)检查文件是否由GladTerm的发行工作流构建。请指定准确的文件名。
 
 ```powershell
-gh attestation verify gladterm-VERSION-windows-x86_64-setup.exe --repo gladoffice/gladterm --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml
+gh attestation verify gladterm-VERSION-windows-x86_64-setup.exe --repo gladoffice/gladterm --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml --source-ref refs/tags/vVERSION
 ```
 
 ## 打开未签名的安装程序
@@ -40,7 +40,7 @@ SmartScreen分别统计每个未签名文件的下载次数，因此每个版本
 
 安装程序提供英文或中文版，会将GladTerm复制到你账号下的`%LOCALAPPDATA%\Programs\GladTerm`。它会在开始菜单中添加**GladTerm**，并提供两个选项。
 
-- **Add the gladterm command to PATH**（将gladterm命令加入PATH）默认选中。之后请重新打开一个终端。
+- **Add the gladterm command to PATH**（将gladterm命令加入PATH）默认选中。之后请重新打开一个终端。正在运行的GladTerm的新终端也能看到改变后的变量，无需重启其服务。
 - **Add "Open in GladTerm" to the menu of folders**（将“在GladTerm中打开”加入文件夹菜单）默认未选中。在Windows 11中，该菜单项位于**显示更多选项**下。
 
 已安装的GladTerm可通过资源管理器中的**打开方式**打开任意文件。只有你[自行选择](guide/workspace.md#open-files-with-gladterm)时，它才会成为某种文件类型的默认程序。卸载程序会移除该选项。
@@ -51,13 +51,13 @@ SmartScreen分别统计每个未签名文件的下载次数，因此每个版本
 
 运行新的安装程序以覆盖旧版本。如果会话服务正在运行，安装程序会询问如何处理。
 
-- **Keep all sessions running**（保持所有会话运行）为默认选项。安装程序将正在使用的程序移走，后缀改为`.exe.old-1`，然后将新程序放到原位置。运行中的会话和已打开的窗口仍使用旧版本。要切换版本，请[重启窗口和服务](guide/README.md#restart-after-an-update)。下次更新会移除旧文件。
-- **End all sessions**（结束所有会话）还会结束其中的程序。如果某个会话未能结束，就不会更改任何文件。
+- **Keep all sessions running**（保持所有会话运行）为默认选项。安装程序将正在使用的程序移走，后缀改为`.exe.old-1`，然后将新程序放到原位置。运行中的会话和已打开的窗口仍使用旧版本。要切换版本，请[重启窗口和服务](guide/README.md#restart-after-an-update)。下次更新会删除它移走的文件，不删除其他文件。1.0.0-alpha.1移走的文件会保留，因为该版本没有记录；在没有旧窗口或会话运行后请删除它们。你自己的`gladterm-ffmpeg.exe`也会保留，安装日志会说明这一点。
+- **End all sessions**（结束所有会话）还会结束其中的程序。如果某个会话未能结束，就不会更改任何文件。安装程序只结束它所更新的文件夹中的服务。如果你的会话由便携版提供，它们会继续运行。
 - **取消**不会改变任何内容。
 
 安装程序在替换较新版本前会询问你。静默安装则会直接替换，不再询问。
 
-如果你打算结束会话，请在GladTerm外部运行安装程序。否则安装程序本身也会被结束。
+如果你打算结束会话，请在GladTerm外部运行安装程序。否则安装程序本身也会被结束。运行安装程序的智能体无法结束会话。
 
 对于ZIP包，请先结束会话，运行`gladterm stop`，关闭窗口，再替换文件夹。Windows不能替换正在运行的程序，因此无法通过重启更新此副本。
 
@@ -98,7 +98,7 @@ Start-Process powershell -Verb RunAs
 | `/VERYSILENT /SUPPRESSMSGBOXES` | 不进行任何询问。会话继续运行 |
 | `/SESSIONS=end` | 结束所有会话。[以管理员身份运行](#administrator-rights)时，如果服务还在运行，则不做任何更改，并以退出码7退出 |
 | `/SESSIONS=cancel` | 如果服务还在运行，则不做任何更改，并以退出码7退出 |
-| `/MERGETASKS=folder` | 添加文件夹菜单项。`!folder`移除此项，`!path`不改动PATH |
+| `/MERGETASKS=folder` | 添加文件夹菜单项。`!folder`移除此项，如果该文件夹是安装程序添加的，`!path`会将它从PATH中移除。你自己添加的条目会保留，1.0.0-alpha.1的条目也会保留，因为它没有记录 |
 | `/DIR="D:\GladTerm"` | 安装到另一个文件夹 |
 | `/LOG="setup.log"` | 写入日志 |
 

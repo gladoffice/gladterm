@@ -12,7 +12,7 @@ GladTerm ejecuta tu shell o programa en una sesión de terminal en un host Linux
 | Seguir a los agentes o encontrar una shell en ejecución | [Sesiones y notificaciones](workspace.md#sessions-and-notifications) · [Reconectar y restaurar](workspace.md#reattach-and-restore) · [Estado de los agentes](../agents.md#status-of-agents-without-events) · [Continuar las conversaciones de los agentes tras un reinicio](../agents.md#continuing-after-a-restart) |
 | Cambiar los colores, las fuentes, los atajos o el inicio | [Personalizar GladTerm](../customize.md) · [Preferencias](configuration.md) · [Referencia de acciones](../actions.md) |
 | Añadir un adaptador o modificar las sesiones nuevas | [Guía de extensiones](../extensions/README.md) |
-| Controlar ventanas, terminales y agentes desde una shell, un script o un agente | [Línea de comandos y Lua](../cli.md) · [Todos los comandos](../commands.md) · [Permisos de los agentes](../cli.md#permissions-of-agents) · [MCP](../mcp.md) · [Migrar desde WezTerm](../wezterm.md) |
+| Controlar ventanas, terminales y agentes desde una shell, un script o un agente | [Línea de comandos y Lua](../cli.md) · [Todos los comandos](../commands.md) · [Permisos de los agentes](../cli.md#permissions-of-agents) · [MCP](../mcp.md) · [Migrar desde WezTerm](../wezterm.md) · [Compatibilidad](../compatibility.md) |
 | Conectarme mediante SSH o consultar el estado de una tarea desde el teléfono | [Acceso desde el escritorio y el móvil](remote.md) |
 | Resolver un error | [Resolución de problemas](troubleshooting.md) |
 

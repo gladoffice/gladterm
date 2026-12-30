@@ -27,7 +27,8 @@ Sin Homebrew, usa una imagen de disco.
 
    ```bash
    gh attestation verify gladterm-*-macos-*.dmg --repo gladoffice/gladterm \
-     --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml
+     --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml \
+     --source-ref refs/tags/vVERSION
    ```
 
 3. Abre la imagen y arrastra **GladTerm** a **Aplicaciones**. El servicio no se inicia desde la imagen ni desde una descarga que nunca se haya movido.
@@ -133,7 +134,7 @@ Con el ratón, Cmd+click abre un enlace o añade a una selección, Shift+click l
 
 Un valor absoluto de `XDG_RUNTIME_DIR` sustituye el último directorio. Usa una ruta corta porque macOS limita las rutas de socket a 103 bytes. El archivo `.lock` al lado de un socket indica que el proceso propietario sigue en ejecución.
 
-Los shells nuevos son shells de inicio de sesión, como en Terminal. Zsh también lee `~/.zprofile`. Bash lee `/etc/profile` y el primero que exista entre `~/.bash_profile`, `~/.bash_login` y `~/.profile`, no `~/.bashrc`. Si no se ha establecido una configuración regional, como en Finder, el servicio usa `LC_CTYPE=UTF-8`. GladTerm busca los agentes en `PATH`, tu directorio personal, `/opt/homebrew/bin` y `/usr/local/bin`.
+Los shells nuevos leen los mismos archivos de inicio que en Terminal. Zsh y Fish son shells de inicio de sesión, y Zsh también lee `~/.zprofile`. Bash no es un shell de inicio de sesión, así que `shopt login_shell` está desactivado y `~/.bash_logout` no se ejecuta. Aun así lee `/etc/profile` y el primero que exista entre `~/.bash_profile`, `~/.bash_login` y `~/.profile`, no `~/.bashrc`. Si no se ha establecido una configuración regional, como en Finder, el servicio usa `LC_CTYPE=UTF-8`. GladTerm busca los agentes en `PATH`, tu directorio personal, `/opt/homebrew/bin` y `/usr/local/bin`.
 
 ## Actualización o desinstalación
 
@@ -162,6 +163,7 @@ Con Homebrew, ejecuta en su lugar `brew uninstall --cask gladterm`. Añade `--za
 - Las sesiones nuevas usan el motor libghostty. Todavía nadie lo ha utilizado en macOS y sus desarrolladores solo lo prueban en macOS 14 o posterior. **Ajustes → Terminal → Motor de la terminal** también ofrece Alacritty.
 - Aquí no existen la captura con desplazamiento ni la selección primaria. Los menús omiten estas funciones.
 - `gladterm screenshot` captura las terminales y, si seleccionas una zona, la pantalla. Las capturas de una ventana, pestaña o vista y `gladterm screenshot color` requieren Linux.
+- macOS niega el llavero de inicio de sesión a todo lo que se inicia fuera del escritorio. Si un comando a través de SSH inició el servicio, los programas de todas sus terminales pueden aparecer sin sesión iniciada, también en una ventana que abras más tarde en el Mac. El comando y la ventana lo indican. Cuando tus sesiones puedan terminar, elige **Reiniciar servicio** en **Ajustes → Acerca de y actualizaciones**.
 - Archivos no puede abrir las carpetas SFTP de GNOME. Monta en su lugar un sistema de archivos SSH.
 - macOS oculta el entorno de sus propios programas. Para cambiar de carpeta en `/bin/zsh` se recurre a un comando `cd` que debes revisar.
 - Las vistas previas de PDF requieren Poppler, como en Linux, por ejemplo a través de Homebrew. Los documentos de Office también requieren LibreOffice en **Aplicaciones**.

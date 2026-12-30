@@ -57,11 +57,11 @@
 
 [モバイルクライアント](../mobile/README.md)はスマートフォンの言語設定に従います。[Androidアプリ](../mobile/android/app/src/main/res/)はAndroidのリソースを使います。[iOSアプリ](../mobile/ios/README.md)では、インターフェースとローカルネットワークの権限要求にローカライズ済みの文字列を使います。どちらも既知の接続エラーとホストからのメッセージを翻訳します。スマートフォンとデスクトップで異なる言語を使うことができます。
 
-## Updating translations
+## 翻訳の更新
 
-1. On the desktop, keep the English source text next to the control. Use `tr("Settings")` for static text and `msg("Font size {} px", &[&size])` for a message with values. Preserve the count and order of substitutions. Update each desktop source catalog, including [French](../native-ui/locales/fr.json) and [Simplified Chinese](../native-ui/locales/zh-CN.json) using the same English keys. Use the platform resource systems for mobile.
-2. Run the generator below. It generates Traditional Chinese resources from the Simplified Chinese sources **only**. Change the Simplified Chinese source to clarify ambiguous terms. Keep generated files under version control. Never edit them by hand.
-3. Review the rendered result. Check long French text, terminal and editor focus, compact windows and untranslated application data. Add a language by registering its locale and its catalog in [i18n.rs](../native-ui/src/i18n.rs) and adding the platform resources.
+1. デスクトップでは、英語の元テキストをコントロールのそばに置きます。固定の文字列には`tr("Settings")`、値を含むメッセージには`msg("Font size {} px", &[&size])`を使います。置換の数と順序は保ってください。[フランス語](../native-ui/locales/fr.json)や[簡体字中国語](../native-ui/locales/zh-CN.json)を含む各デスクトップの元カタログを、同じ英語のキーで更新します。モバイルにはプラットフォームのリソースの仕組みを使います。
+2. 下の生成スクリプトを実行します。繁体字中国語のリソースは、簡体字中国語の元テキスト**だけ**から生成します。曖昧な用語は、簡体字中国語の元テキストを直して明確にしてください。生成したファイルはバージョン管理に含め、手で編集しないでください。
+3. 表示結果を確認します。長いフランス語の文字列、端末とエディターのフォーカス、小さなウィンドウ、翻訳されないアプリケーションのデータを確認してください。言語を追加するには、[i18n.rs](../native-ui/src/i18n.rs)にロケールとカタログを登録し、プラットフォームのリソースを追加します。
 
 ```bash
 python3 -m pip install OpenCC==1.4.1
@@ -69,9 +69,9 @@ python3 scripts/localize.py
 python3 scripts/localize.py --check
 ```
 
-The [generator](../scripts/localize.py) runs upstream [OpenCC](https://github.com/BYVoid/OpenCC) with the [s2twp profile](https://github.com/BYVoid/OpenCC/blob/master/data/config/s2twp.json). It checks the conversion of the font term before writing files. This profile includes Taiwan regional vocabulary. Conversion can still depend on word segmentation and context. There is no AI translation stage. The applications load the resulting resources directly, so OpenCC and its dictionaries add no runtime dependencies. The build scripts refresh the relevant files when the source has a newer timestamp. Use `--check` to check the contents independently of timestamps, or `--platform desktop`, `android` or `ios` to update just one platform.
+[生成スクリプト](../scripts/localize.py)は、本家の[OpenCC](https://github.com/BYVoid/OpenCC)を[s2twpプロファイル](https://github.com/BYVoid/OpenCC/blob/master/data/config/s2twp.json)で実行します。ファイルを書き込む前に、「フォント」という用語の変換を確認します。このプロファイルには台湾の地域語彙が含まれます。変換結果は単語の区切りや文脈に左右されることがあります。AIによる翻訳の段階はありません。アプリは生成されたリソースを直接読み込むため、OpenCCとその辞書による実行時の依存は増えません。元ファイルのタイムスタンプが新しい場合、ビルドスクリプトが関係するファイルを更新します。タイムスタンプに関係なく内容を確認するには`--check`を、1つのプラットフォームだけを更新するには`--platform desktop`、`android`、`ios`のいずれかを使います。
 
-The desktop [language test](../native-ui/tests/language.py) changes the live language, searches for a translated action, creates a tab, submits a real Bash command and checks persistence on reopen. Run it from a built Linux checkout.
+デスクトップの[言語テスト](../native-ui/tests/language.py)は、実行中に言語を切り替え、翻訳されたアクションを検索し、タブを作成し、実際のBashコマンドを送信して、開き直しても保持されることを確認します。ビルド済みのLinuxのチェックアウトから実行してください。
 
 ```bash
 native-ui/tests/run.sh native-ui/tests/language.py

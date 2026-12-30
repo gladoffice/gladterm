@@ -22,7 +22,7 @@ Get-FileHash .\gladterm-*-setup.exe
 [GitHub CLI](https://cli.github.com/)を使えば、そのファイルがGladTermのリリース用ワークフローでビルドされたことも確認できます。正確なファイル名を指定してください。
 
 ```powershell
-gh attestation verify gladterm-VERSION-windows-x86_64-setup.exe --repo gladoffice/gladterm --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml
+gh attestation verify gladterm-VERSION-windows-x86_64-setup.exe --repo gladoffice/gladterm --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml --source-ref refs/tags/vVERSION
 ```
 
 ## 署名のないインストーラーを開く
@@ -40,7 +40,7 @@ ZIPの場合は、ダウンロードしたファイルの**プロパティ**を�
 
 インストーラーは英語と中国語に対応しています。GladTermを自分のアカウントの`%LOCALAPPDATA%\Programs\GladTerm`にコピーし、スタートメニューに**GladTerm**を追加します。次の2つのオプションがあります。
 
-- **Add the gladterm command to PATH**（gladtermコマンドをPATHに追加）は選択済みです。完了後は新しい端末を開いてください。
+- **Add the gladterm command to PATH**（gladtermコマンドをPATHに追加）は選択済みです。完了後は新しい端末を開いてください。実行中のGladTermで新しく開く端末にも、サービスを再起動せずに変更後の環境変数が反映されます。
 - **Add "Open in GladTerm" to the menu of folders**（フォルダーのメニューに「GladTermで開く」を追加）は選択されていません。Windows 11では、項目は**その他のオプションを確認**の中に表示されます。
 
 エクスプローラーの**プログラムから開く**では、インストール済みのGladTermをどのファイルにも使用できます。[自分で選ばない](guide/workspace.md#open-files-with-gladterm)限り、どのファイル形式の既定アプリにもなりません。アンインストールすると、この項目も削除されます。
@@ -51,13 +51,13 @@ ZIPを使う場合は、書き込み可能な場所にフォルダーを展開�
 
 以前のバージョンが入っている状態で、新しいインストーラーを実行してください。セッションのサービスが実行中の場合は、何をするか確認が表示されます。
 
-- 既定は**Keep all sessions running**（すべてのセッションの実行を続ける）です。インストーラーは使用中のプログラムを`.exe.old-1`に改名して退避し、元の場所に新しいプログラムを配置します。実行中のセッションと開いているウィンドウは以前のバージョンのままです。切り替えるには[ウィンドウとサービスを再起動](guide/README.md#restart-after-an-update)してください。古いファイルは次回の更新で削除されます。
-- **End all sessions**（すべてのセッションを終了）は、セッション内のプログラムも終了します。終了できないセッションがある場合、ファイルは一切変更されません。
+- 既定は**Keep all sessions running**（すべてのセッションの実行を続ける）です。インストーラーは使用中のプログラムを`.exe.old-1`に改名して退避し、元の場所に新しいプログラムを配置します。実行中のセッションと開いているウィンドウは以前のバージョンのままです。切り替えるには[ウィンドウとサービスを再起動](guide/README.md#restart-after-an-update)してください。次回の更新では、インストーラーが退避したファイルだけを削除し、ほかは削除しません。1.0.0-alpha.1が退避したファイルは記録がないため残ります。古いウィンドウやセッションが動いていないときに削除してください。自分で置いた`gladterm-ffmpeg.exe`も残り、セットアップのログにその旨が記録されます。
+- **End all sessions**（すべてのセッションを終了）は、セッション内のプログラムも終了します。終了できないセッションがある場合、ファイルは一切変更されません。インストーラーが終了するのは、更新するフォルダーのサービスだけです。ポータブル版がセッションを提供している場合、それらは動き続けます。
 - **Cancel**（キャンセル）では何も変更しません。
 
 インストーラーは、それより新しいバージョンを置き換える場合に確認を求めます。サイレントインストールでは、確認せずに置き換えます。
 
-セッションを終了する場合は、インストーラーをGladTermの外から実行してください。GladTerm内で実行すると、インストーラー自身も終了してしまいます。
+セッションを終了する場合は、インストーラーをGladTermの外から実行してください。GladTerm内で実行すると、インストーラー自身も終了してしまいます。インストーラーを実行するエージェントはセッションを終了できません。
 
 ZIPから更新するには、セッションを終了し、`gladterm stop`を実行してからウィンドウを閉じ、フォルダーを入れ替えてください。Windowsでは実行中のプログラムを置き換えられないため、ポータブル版は再起動するだけでは更新されません。
 
@@ -98,7 +98,7 @@ SSHなどでネットワーク経由でサインインした管理者には、�
 | `/VERYSILENT /SUPPRESSMSGBOXES` | 質問を表示しません。セッションは実行を続けます |
 | `/SESSIONS=end` | すべてのセッションを終了します。[管理者として実行](#administrator-rights)した場合、サービスの実行中は何も変更せず、コード7で終了します |
 | `/SESSIONS=cancel` | サービスの実行中は何も変更せず、コード7で終了します |
-| `/MERGETASKS=folder` | フォルダーのメニューに項目を追加します。`!folder`はその項目を削除し、`!path`はPATHを変更しません |
+| `/MERGETASKS=folder` | フォルダーのメニューに項目を追加します。`!folder`はその項目を削除し、`!path`はインストーラーが追加したフォルダーをPATHから削除します。自分で追加した項目は残り、記録を持たない1.0.0-alpha.1の項目も残ります |
 | `/DIR="D:\GladTerm"` | 別のフォルダーにインストールします |
 | `/LOG="setup.log"` | ログを出力します |
 

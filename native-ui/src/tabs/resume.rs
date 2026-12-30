@@ -393,6 +393,15 @@ impl Resume {
         states.any(|state| matches!(state, State::Starting))
     }
 
+    /// The pane left the window. A program that still starts is ended later.
+    pub fn forget(&mut self, item: Option<&Item>) {
+        if let Some(Item::Agent(id, _)) = item
+            && !matches!(self.states.get(id), Some(State::Starting))
+        {
+            self.states.remove(id);
+        }
+    }
+
     /// Skip a write that would change nothing.
     pub fn write(&mut self, new: Snapshot) -> std::io::Result<()> {
         if self.saved.is_none() || self.saved != new.data {
@@ -1386,6 +1395,26 @@ mod tests {
             report.argv[0] = "vim".into();
             assert_eq!(conversation_of(&report), None);
         }
+    }
+
+    #[test]
+    fn a_pane_that_left_keeps_only_a_starting_program() {
+        let mut resume = Resume::default();
+        let mut pane = |state| {
+            let item = Item::agent(Sleeping::new(conversation("a"), true, 14));
+            let Item::Agent(id, _) = &item else {
+                unreachable!()
+            };
+            resume.states.insert(*id, state);
+            resume.forget(Some(&item));
+            resume.states.contains_key(id)
+        };
+        assert!(!pane(State::Failed("Gone".into(), vec!["output".into()])));
+        assert!(!pane(State::Unsure(Doubts {
+            elsewhere: true,
+            arguments: false,
+        })));
+        assert!(pane(State::Starting));
     }
 
     #[test]

@@ -48,7 +48,7 @@ impl From<Harness> for Source {
 }
 
 // Bytes of transcript text on screen, below the document limit in validate().
-pub(crate) const MAX_TEXT: usize = 65000;
+const MAX_TEXT: usize = 65000;
 // A folded run of calls takes one line, so many more of them can stay.
 pub(crate) const MAX_ENTRIES: usize = 1000;
 /// The task list of an agent.
@@ -60,6 +60,8 @@ enum Entry {
     /// Only the prompt that started a turn has a number.
     User(Option<usize>, Option<String>),
     Message {
+        /// Never used twice by one worker, unlike the ID that a program gives.
+        serial: usize,
         id: String,
         body: String,
         display: Option<String>,
@@ -70,6 +72,31 @@ enum Entry {
         name: String,
         phase: String,
     },
+}
+
+/// A message whose section does not have all of its text.
+pub(crate) enum Wanted {
+    /// The one that `Conversation::partial` names.
+    Message(usize),
+    /// Checked by what the user sees, because a reload can number prompts anew.
+    Prompt { id: String, shown: String },
+}
+
+fn prompt_id(n: Option<usize>, entry: usize) -> String {
+    match n {
+        Some(n) => format!("user-{n}"),
+        None => format!("user-more-{entry}"),
+    }
+}
+
+/// A prompt in the view. One typed in the terminal has no size limit.
+fn prompt_line(full: &str) -> String {
+    let shown = &full[..full.floor_char_boundary(MAX_TEXT)];
+    let mut text = shown.replace(['\n', '\r', '\0', '\u{2029}'], " ");
+    if shown.len() < full.len() {
+        text.push_str(" …");
+    }
+    text
 }
 
 impl Entry {
@@ -122,6 +149,8 @@ pub struct Conversation {
     pub pages: usize,
     /// Lines of the first message that have no place in the view.
     pub hidden: usize,
+    /// The first message, if the view leaves out its start.
+    pub partial: Option<usize>,
     /// What the last open call does.
     pub tool: Option<calls::Kind>,
 }
@@ -235,6 +264,8 @@ pub(super) struct EventLog {
     // Keep section identities distinct when Codex replaces an entire turn
     // between two redraws, even if the same tool runs again.
     first_entry: usize,
+    /// The last serial of a message.
+    serial: usize,
     discarded_messages: usize,
     // When entries arrived, by the same absolute numbers. All below `timed`
     // were looked at.
@@ -335,6 +366,7 @@ impl EventLog {
             tasks: std::mem::take(&mut self.tasks),
             expected: self.expected,
             pages: self.pages,
+            serial: self.serial,
             conversation: Conversation {
                 prompts,
                 notices: self.conversation.notices,
@@ -428,12 +460,19 @@ impl EventLog {
     }
 
     fn line(&mut self, kind: &str, text: &str) {
-        self.entries.push(Entry::Message {
-            id: format!("{kind}{}", self.end()),
-            body: text.into(),
+        let entry = self.new_message(format!("{kind}{}", self.end()), text, None);
+        self.entries.push(entry);
+    }
+
+    fn new_message(&mut self, id: String, body: &str, next: Option<u64>) -> Entry {
+        self.serial += 1;
+        Entry::Message {
+            serial: self.serial,
+            id,
+            body: body.into(),
             display: None,
-            next: None,
-        });
+            next,
+        }
     }
 
     fn end(&self) -> usize {
@@ -475,12 +514,8 @@ impl EventLog {
             if body.is_empty() || shown {
                 continue;
             }
-            let entry = Entry::Message {
-                id: format!("{kind}{id}"),
-                body: body.clone(),
-                display: None,
-                next: None,
-            };
+            let (id, body) = (format!("{kind}{id}"), body.clone());
+            let entry = self.new_message(id, &body, None);
             self.insert(at + 1, entry);
         }
     }
@@ -696,12 +731,8 @@ impl EventLog {
                 next.map(|i| i + 1)
             };
         } else {
-            self.entries.push(Entry::Message {
-                id: id.into(),
-                body: delta.into(),
-                display: None,
-                next: (!final_batch).then_some(1),
-            });
+            let entry = self.new_message(id.into(), delta, (!final_batch).then_some(1));
+            self.entries.push(entry);
         }
         Ok(())
     }
@@ -775,26 +806,37 @@ impl EventLog {
         }
     }
 
-    /// The whole text of a message that Chat shows, also if the view cuts it.
-    pub(super) fn whole(&self, id: &str) -> Option<String> {
-        let (kind, number) = id.rsplit_once('-')?;
-        let number: usize = number.parse().ok()?;
-        let entry = if kind == "user" {
-            let prompt = |e: &&Entry| matches!(e, Entry::User(n, _) if *n == Some(number));
-            self.entries.iter().rev().find(prompt)
-        } else {
-            self.entries.get(number.checked_sub(self.first_entry)?)
-        };
-        let text = match entry? {
-            Entry::User(_, text) => text.as_ref()?,
-            Entry::Message { display, body, .. } => match display {
-                None if self.hooks.is_some() => return None,
-                display => display.as_ref().unwrap_or(body),
-            },
-            Entry::Tool { .. } => return None,
-        };
-        let lines: Vec<_> = text.lines().map(|line| self.reply_line(line)).collect();
-        Some(lines.join("\n"))
+    /// The text of a message that the view shows only in part or on one line.
+    pub(super) fn whole(&self, wanted: &Wanted) -> Option<String> {
+        self.entries
+            .iter()
+            .enumerate()
+            .rev()
+            .find_map(|(i, entry)| {
+                let text = match (wanted, entry) {
+                    (
+                        Wanted::Message(wanted),
+                        Entry::Message {
+                            serial,
+                            body,
+                            display,
+                            ..
+                        },
+                    ) if serial == wanted => match display {
+                        None if self.hooks.is_some() => return None,
+                        display => display.as_ref().unwrap_or(body),
+                    },
+                    (Wanted::Prompt { id, shown }, Entry::User(n, Some(text)))
+                        if *id == prompt_id(*n, self.first_entry + i)
+                            && *shown == prompt_line(text) =>
+                    {
+                        text
+                    }
+                    _ => return None,
+                };
+                let lines: Vec<_> = text.lines().map(|line| self.reply_line(line)).collect();
+                Some(lines.join("\n"))
+            })
     }
 
     // Events carry no time of their own. A replay cannot tell when it was.
@@ -1033,6 +1075,7 @@ impl EventLog {
         }
         let above = first > 0 || room.is_some();
         let mut hidden = 0;
+        let mut partial = None;
         let pieces = &pieces[first..];
         for piece in pieces {
             let entry = &self.entries[piece.start];
@@ -1044,10 +1087,7 @@ impl EventLog {
             match entry {
                 Entry::User(n, text) => {
                     screen.sections.push(Section {
-                        id: match n {
-                            Some(n) => format!("user-{n}"),
-                            None => format!("user-more-{i}"),
-                        },
+                        id: prompt_id(*n, i),
                         title: "You".into(),
                         kind: SectionKind::Card,
                         start: screen.blocks.len(),
@@ -1060,16 +1100,14 @@ impl EventLog {
                             "Sent from terminal"
                         })
                     });
-                    // A prompt typed in the terminal has no size limit.
-                    let shown = &full[..full.floor_char_boundary(MAX_TEXT)];
-                    let mut text = shown.replace(['\n', '\r', '\0', '\u{2029}'], " ");
-                    if shown.len() < full.len() {
-                        text.push_str(" …");
-                    }
-                    screen.blocks.push(paragraph(text, "body"));
+                    screen.blocks.push(paragraph(prompt_line(full), "body"));
                 }
                 Entry::Message {
-                    id, body, display, ..
+                    serial,
+                    id,
+                    body,
+                    display,
+                    ..
                 } if !body.is_empty() => {
                     let kind = [notice::ID, PLAN, ANSWERS]
                         .into_iter()
@@ -1116,6 +1154,7 @@ impl EventLog {
                         }
                     });
                     if start > 0 && start < body.len() {
+                        partial = Some(*serial);
                         hidden = body[..start].matches('\n').count();
                     }
                     // Mark the rest of a fence that opened above the cut.
@@ -1194,6 +1233,7 @@ impl EventLog {
         self.conversation.cut = self.first_entry > 0 || above;
         self.conversation.more = above && pages < super::MAX_PAGES;
         self.conversation.hidden = hidden;
+        self.conversation.partial = partial;
         Ok(screen)
     }
 }
@@ -1215,25 +1255,45 @@ mod tests {
     fn a_whole_message_is_there_when_the_view_cuts_it() {
         let mut log = EventLog::default();
         log.entries.push(Entry::User(Some(0), Some("a\nb".into())));
+        let prompt = |id: &str, shown: &str| Wanted::Prompt {
+            id: id.into(),
+            shown: shown.into(),
+        };
+        log.render().unwrap();
+        assert_eq!(log.conversation.partial, None);
+        assert_eq!(log.whole(&prompt("user-0", "a b")).unwrap(), "a\nb");
+        // A replay can give the number to another prompt.
+        assert_eq!(log.whole(&prompt("user-0", "a")), None);
+        assert_eq!(log.whole(&prompt("user-1", "a b")), None);
+
         let lines: Vec<_> = (0..2100).map(|n| format!("**line** {n}")).collect();
         let reply = lines.join("\n");
         log.message("reply", &reply, true).unwrap();
         log.pages = super::super::MAX_PAGES;
         let screen = log.render().unwrap();
-        let section = screen.sections.last().unwrap();
-        assert!(section.count < 2100 && !log.conversation.more);
-        assert_eq!(log.whole(&section.id).unwrap(), reply);
-        assert_eq!(log.whole("user-0").unwrap(), "a\nb");
-        for id in ["message-9", "user-1", "user-more-0x", "work"] {
-            assert_eq!(log.whole(id), None, "{id}");
-        }
+        assert!(screen.sections[0].count < 2100 && !log.conversation.more);
+        let cut = Wanted::Message(log.conversation.partial.unwrap());
+        // Entries that move and a message with the same ID change nothing.
+        let other = log.new_message("reply".into(), &reply.replace("line", "row"), None);
+        log.insert(0, other);
+        assert_eq!(log.whole(&cut).unwrap(), reply);
+        log.resume(&json!({"prompts": 0})).unwrap();
+        log.message("reply", "Another one", true).unwrap();
+        assert_eq!(log.whole(&cut), None);
+
         // One line without an end is cut too.
         let line = "字".repeat(MAX_TEXT);
         log.message("line", &line, true).unwrap();
         log.pages = 1;
-        let screen = log.render().unwrap();
-        assert!(screen.blocks[0].text.len() < line.len());
-        assert_eq!(log.whole(&screen.sections[0].id).unwrap(), line);
+        log.render().unwrap();
+        let cut = Wanted::Message(log.conversation.partial.unwrap());
+        assert_eq!(log.whole(&cut).unwrap(), line);
+        // Older messages above a whole one do not make it a part.
+        log.message("short", "Done", true).unwrap();
+        log.message("full", &"x\n".repeat(199), true).unwrap();
+        log.render().unwrap();
+        assert!(log.conversation.cut);
+        assert_eq!(log.conversation.partial, None);
     }
 
     fn activity(state: ActivityState) -> SectionKind {

@@ -194,7 +194,8 @@ def connections(cli, remote):
 def replaced_service(cli, remote):
     shell = remote.call("spawn", argv=BASH, cwd=str(HOME), cols=80, rows=24)["id"]
     attach = ("host", "open", "lab", "--attach", shell)
-    assert "replaced" in cli.fails(FAILED, *attach)
+    # The tunnel to the old service can still break once.
+    wait("replaced service", lambda: "replaced" in cli.fails(FAILED, *attach))
     assert not remote.call("list")["sessions"][0]["controlled"]
     cli.text("host", "connect", "lab")
     assert cli.json(*attach)["session"] == shell

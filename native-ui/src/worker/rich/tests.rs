@@ -926,3 +926,39 @@ fn markdown_tables_keep_web_addresses_visible_in_their_own_column() {
         assert_eq!(b.text.split('\t').count(), 3);
     }
 }
+
+#[test]
+fn the_address_of_a_markdown_link_stays_whole_with_chinese_names() {
+    for (source, target) in [
+        ("[source](./项目/src/main.rs)", "./项目/src/main.rs"),
+        ("见[源码](项目/src/main.rs:3)。", "项目/src/main.rs:3"),
+        ("[a](./b(1)/说明.md)", "./b(1)/说明.md"),
+    ] {
+        let block = paragraph(source.into(), "body");
+        assert_eq!(link_texts(&block), [target]);
+        let shown = markdown::project(&block).unwrap().display.unwrap();
+        assert_eq!(link_texts(&shown), [target]);
+    }
+    let doc = message(&[
+        "| File | URL |",
+        "|---|---|",
+        "| [源码](./项目/a.rs) | [docs](https://example.org/中文) |",
+        "| `文档/a.md` | <https://example.org/中文> 中文 |",
+        "| a \\| b | `https://example.org/中文` |",
+        "|| https://example.org/中文 |",
+    ]);
+    let lines = Painter::default().chat(&doc);
+    let links = |i: usize| link_texts(lines[i].display.as_ref().unwrap());
+    assert_eq!(links(2), ["./项目/a.rs", "https://example.org/中文"]);
+    assert_eq!(links(3), ["文档/a.md", "https://example.org/中文"]);
+    assert_eq!(links(4), ["https://example.org/中文"]);
+    assert_eq!(links(5), ["https://example.org/"]);
+}
+
+#[test]
+fn a_prompt_shows_the_characters_that_the_user_wrote() {
+    let mut doc = message(&["# **hello** `x`"]);
+    assert!(Painter::default().chat(&doc)[0].display.is_some());
+    doc.sections[0].id = "user-0".into();
+    assert_eq!(Painter::default().chat(&doc), [Line::default()]);
+}

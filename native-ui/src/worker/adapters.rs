@@ -527,6 +527,9 @@ impl EventLog {
     }
 
     fn chunk(&mut self, key: &str, text: &str) {
+        // The agent chooses the ID. It must not look like one of ours, which
+        // mark plans, answers and notices.
+        let key = format!("acp:{key}");
         if let Some(Entry::Message {
             body,
             id,
@@ -534,7 +537,7 @@ impl EventLog {
             next: Some(_),
             ..
         }) = self.entries.last_mut()
-            && id == key
+            && *id == key
         {
             *display = None;
             body.push_str(text);
@@ -543,7 +546,7 @@ impl EventLog {
                 self.complete_chunk();
             }
             self.entries.push(Entry::Message {
-                id: key.into(),
+                id: key,
                 body: text.into(),
                 display: None,
                 next: Some(1),

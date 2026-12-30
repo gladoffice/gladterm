@@ -1454,6 +1454,20 @@ mod tests {
         assert_eq!(
             screen.blocks[0].text,
             "execute   ·   make test   ·   completed"
+    #[test]
+    fn an_acp_agent_can_name_its_messages_like_ours() {
+        for id in ["plan-1", "answers-1", "notice-status-1"] {
+            let mut reader = EventLog {
+                live: Some(Live::default()),
+                ..Default::default()
+            };
+            let text = json!({"event":"text","data":{"id":id,"text":"A reply"}});
+            let screen = reader.update(vec![text]).unwrap();
+            assert!(screen.sections[0].id.starts_with("message-"), "{id}");
+            assert_eq!(replies(&reader), ["A reply"], "{id}");
+        }
+    }
+
         );
         assert_eq!(screen.sections[0].kind, activity(ActivityState::Finished));
     }

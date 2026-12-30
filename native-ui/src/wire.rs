@@ -18,7 +18,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU64, Ordering::Relaxed},
+        atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
     },
     time::{Duration, Instant},
 };
@@ -533,16 +533,72 @@ pub(crate) async fn acp(
 type Event = Result<Frame, String>;
 
 /// A prompt that waits for the current screen of its program.
+/// Either the writer takes a guarded write or whoever sent it withdraws it.
+#[derive(Clone, Default)]
+pub struct Claim(Arc<AtomicBool>);
+
+impl Claim {
+    pub fn take(&self) -> bool {
+        !self.0.swap(true, Relaxed)
+    }
+
+    fn taken(&self) -> bool {
+        self.0.load(Relaxed)
+    }
+}
+
+struct Done {
+    reply: Sender<Response>,
+    claim: Claim,
+}
+
+/// The reply to a command. Without it a guarded write is withdrawn, if it did
+/// not start.
+pub struct Waiting {
+    reply: Receiver<Response>,
+    pub claim: Claim,
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        self.claim.take();
+    }
+}
+
+impl std::ops::Deref for Done {
+    type Target = Sender<Response>;
+    fn deref(&self) -> &Self::Target {
+        &self.reply
+    }
+}
+
+impl std::ops::Deref for Waiting {
+    type Target = Receiver<Response>;
+    fn deref(&self) -> &Self::Target {
+        &self.reply
+    }
+}
+
+fn replies() -> (Done, Waiting) {
+    let (sender, reply) = async_channel::bounded(1);
+    let claim = Claim::default();
+    let done = Done {
+        reply: sender,
+        claim: claim.clone(),
+    };
+    (done, Waiting { reply, claim })
+}
+
 struct Check {
     prompt: Command,
-    done: Option<Sender<Response>>,
+    done: Option<Done>,
     screen: future::Boxed<io::Result<Frame>>,
 }
 
 impl Check {
     /// A busy terminal can take long to answer. A connection of its own keeps
     /// the ordered commands going.
-    fn start(socket: &str, prompt: Command, done: Option<Sender<Response>>) -> Self {
+    fn start(socket: &str, prompt: Command, done: Option<Done>) -> Self {
         let mut request = json!({"op":"poll", "after":0, "palette":true, "wait":0});
         if let Command::Prompt { id, instance, .. } = &prompt {
             request["id"] = json!(id);
@@ -566,12 +622,12 @@ impl Check {
 
 /// Whoever sent it no longer waits, as after a switch to Terminal. The draft
 /// is still there, so a late prompt could be sent twice.
-fn abandoned(done: &Option<Sender<Response>>) -> bool {
-    done.as_ref().is_some_and(Sender::is_closed)
+fn abandoned(done: &Option<Done>) -> bool {
+    done.as_ref().is_some_and(|done| done.claim.taken())
 }
 
 /// Nothing was written. Chat may try again for a moment and repeats every check.
-fn refuse(done: Option<Sender<Response>>) {
+fn refuse(done: Option<Done>) {
     if let Some(done) = done {
         let _ = done.try_send(Err(crate::chat::PROMPT_CHANGED.into()));
     }
@@ -1227,7 +1283,7 @@ impl Answer {
 
 type Accepted = Result<(), String>;
 pub(crate) type Response = Result<Answer, String>;
-type Outbound = (Command, Option<Sender<Response>>);
+type Outbound = (Command, Option<Done>);
 pub struct View {
     pub access: Access,
     pub id: u64,
@@ -1428,7 +1484,7 @@ impl View {
         self.commands.close();
     }
 
-    fn send(&self, msg: Command, completion: Option<Sender<Response>>) -> Accepted {
+    fn send(&self, msg: Command, completion: Option<Done>) -> Accepted {
         if self.commands.is_closed() {
             return Err("Disconnected. Reattach to the session.".into());
         }
@@ -1441,24 +1497,24 @@ impl View {
             "Queue full. Some input was lost. Check the line before pressing Enter.".into()
         })
     }
-    fn request(&self, command: Command) -> Result<Receiver<Response>, String> {
-        let (done, rx) = async_channel::bounded(1);
+    fn request(&self, command: Command) -> Result<Waiting, String> {
+        let (done, rx) = replies();
         self.send(command, Some(done))?;
         Ok(rx)
     }
-    pub fn foreground(&self) -> Result<Receiver<Response>, String> {
+    pub fn foreground(&self) -> Result<Waiting, String> {
         self.request(Command::Foreground {
             id: self.id,
             check_idle: false,
         })
     }
-    pub fn check_idle(&self) -> Result<Receiver<Response>, String> {
+    pub fn check_idle(&self) -> Result<Waiting, String> {
         self.request(Command::Foreground {
             id: self.id,
             check_idle: true,
         })
     }
-    pub fn change_access(&self, next: Access) -> Result<Receiver<Response>, String> {
+    pub fn change_access(&self, next: Access) -> Result<Waiting, String> {
         self.request(next.command(self.id, Some(&self.instance)))
     }
     /// Find the folder before a local session ends, so that its tab can open again.
@@ -1485,7 +1541,7 @@ impl View {
             }
         }
     }
-    pub fn rename(&self, name: &str) -> Result<Receiver<Response>, String> {
+    pub fn rename(&self, name: &str) -> Result<Waiting, String> {
         self.request(Command::Rename {
             id: self.id,
             instance: self.instance.clone(),
@@ -1558,7 +1614,7 @@ impl View {
         data: Vec<u8>,
         expected: u64,
         target: Option<Foreground>,
-    ) -> Result<Receiver<Response>, String> {
+    ) -> Result<Waiting, String> {
         self.request(Command::Input {
             id: self.id,
             data,
@@ -1576,7 +1632,7 @@ impl View {
         review: crate::feed::Review,
         key: bool,
         local: bool,
-    ) -> Result<Receiver<Response>, String> {
+    ) -> Result<Waiting, String> {
         self.request(Command::Prompt {
             instance: self.instance.clone(),
             id: self.id,
@@ -1595,7 +1651,7 @@ impl View {
         expected: u64,
         target: Foreground,
         revision: crate::event_log::Revision,
-    ) -> Result<Receiver<Response>, String> {
+    ) -> Result<Waiting, String> {
         self.request(Command::ChatInput {
             instance: self.instance.clone(),
             id: self.id,
@@ -1606,10 +1662,10 @@ impl View {
         })
     }
 
-    pub fn clear_scrollback(&self) -> Result<Receiver<Response>, String> {
+    pub fn clear_scrollback(&self) -> Result<Waiting, String> {
         self.request(Command::ClearScrollback { id: self.id })
     }
-    pub fn take_copy(&self) -> Result<Receiver<Response>, String> {
+    pub fn take_copy(&self) -> Result<Waiting, String> {
         self.request(Command::TakeCopy { id: self.id })
     }
     pub fn scroll(&self, delta: i32) -> Accepted {
@@ -1622,7 +1678,7 @@ impl View {
             None,
         )
     }
-    pub fn jump(&self, delta: i32, seq: u64) -> Result<Receiver<Response>, String> {
+    pub fn jump(&self, delta: i32, seq: u64) -> Result<Waiting, String> {
         self.request(Command::Scroll {
             id: self.id,
             delta,
@@ -1711,7 +1767,7 @@ async fn write_commands(
     control: &mut Connection,
     queue: &Receiver<Outbound>,
     output: &Sender<Event>,
-) -> io::Result<Option<(End, Sender<Response>)>> {
+) -> io::Result<Option<(End, Done)>> {
     let mut pending: Option<Outbound> = None;
     let mut check: Option<Check> = None;
     let mut batch = 0;
@@ -1845,7 +1901,7 @@ async fn write_commands(
                     revision,
                     data,
                 },
-                Review::Transcript(_) | Review::Viewport(_) => Command::Input {
+                Review::Transcript(_) | Review::Viewport(_) | Review::Thread(_) => Command::Input {
                     id,
                     expected: Some(latest.seq),
                     target: Some(target),
@@ -1853,15 +1909,13 @@ async fn write_commands(
                 },
             };
         }
-        // Chat sees by this second sender that the write cannot be withdrawn.
-        let _writing = done.clone();
-        // A guarded write waits for a reply. Without one, for example after the user
-        // left Chat, nobody wants it any more. The checks above can take long.
+        // From here on nobody can withdraw a guarded write, for example because
+        // the user leaves Chat. The checks above can take long.
         if let Command::Input {
             expected: Some(_), ..
         }
         | Command::ChatInput { .. } = &request
-            && abandoned(&done)
+            && done.as_ref().is_some_and(|done| !done.claim.take())
         {
             batch = 0;
             continue;
@@ -2162,7 +2216,7 @@ mod tests {
         let ok = json!({"ok":true});
         let replies = [state(true, 5), refusal, ok.clone(), state(true, 5), ok];
         let ask = async || {
-            let (done, reply) = async_channel::bounded::<Response>(1);
+            let (done, reply) = replies();
             let end = Command::End(End::Idle { caller: None });
             commands.try_send((end, Some(done))).unwrap();
             reply.recv().await.unwrap()
@@ -2359,7 +2413,7 @@ mod tests {
             let mut peer = BufReader::new(server);
             let (tx, rx) = async_channel::bounded(3);
             let (events, _updates) = async_channel::bounded(1);
-            let (done, waiting) = async_channel::bounded(1);
+            let (done, waiting) = replies();
             tx.try_send((prompt(), Some(done))).unwrap();
             tx.try_send((Command::Watch { id: 1 }, None)).unwrap();
             let mut writer = std::pin::pin!(write_commands("", &mut connection, &rx, &events));
@@ -2429,14 +2483,14 @@ mod tests {
                 let (events, _updates) = async_channel::bounded(1);
                 let user = async {
                     let mut packet = String::new();
-                    let (done, waiting) = async_channel::bounded(1);
+                    let (done, waiting) = replies();
                     tx.try_send((prompt(), Some(done))).unwrap();
                     let mut busy = BufReader::new(service.accept().await.unwrap());
                     busy.read_line(&mut packet).await.unwrap();
                     // The user leaves Chat before the screen arrives.
                     drop(waiting);
                     if again {
-                        let (done, waiting) = async_channel::bounded::<Response>(1);
+                        let (done, waiting) = replies();
                         tx.try_send((prompt(), Some(done))).unwrap();
                         let mut busy = BufReader::new(service.accept().await.unwrap());
                         busy.read_line(&mut packet).await.unwrap();
@@ -2475,6 +2529,18 @@ mod tests {
     }
 
     #[test]
+    fn either_the_writer_or_the_user_gets_a_guarded_write() {
+        // A copy that Chat keeps does not keep the write alive.
+        let (done, waiting) = replies();
+        let kept = waiting.claim.clone();
+        drop(waiting);
+        assert!(!done.claim.take() && !kept.take());
+        let (done, waiting) = replies();
+        assert!(done.claim.take());
+        assert!(!waiting.claim.take(), "the user withdrew a running write");
+    }
+
+    #[test]
     fn a_queued_message_is_not_written_after_the_user_left_chat() {
         let target = || Foreground {
             group: 1,
@@ -2502,7 +2568,7 @@ mod tests {
                 let mut peer = BufReader::new(server);
                 let (tx, rx) = async_channel::bounded(2);
                 let (events, _updates) = async_channel::bounded(1);
-                let (done, waiting) = async_channel::bounded(1);
+                let (done, waiting) = replies();
                 tx.try_send((message, Some(done))).unwrap();
                 drop(waiting);
                 let after = Command::ClearScrollback { id: 1 };
@@ -2553,7 +2619,7 @@ mod tests {
                 let mut peer = BufReader::new(server);
                 let (tx, rx) = async_channel::bounded(1);
                 let (events, _updates) = async_channel::bounded(1);
-                let (done, waiting) = async_channel::bounded::<Response>(1);
+                let (done, waiting) = replies();
                 let mut request = prompt();
                 if let Command::Prompt { target, local, .. } = &mut request {
                     target.group = me;
@@ -2593,8 +2659,8 @@ mod tests {
             let mut peer = BufReader::new(server);
             let (tx, rx) = async_channel::bounded(8);
             let (events, _updates) = async_channel::bounded(1);
-            let (first, waiting) = async_channel::bounded(1);
-            let (second, refused) = async_channel::bounded(1);
+            let (first, waiting) = replies();
+            let (second, refused) = replies();
             tx.try_send((prompt(), Some(first))).unwrap();
             tx.try_send((prompt(), Some(second))).unwrap();
             let user = async {

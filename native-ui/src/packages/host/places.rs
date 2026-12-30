@@ -1,6 +1,9 @@
 //! Places that depend on the space left by the terminal or window controls.
 use super::*;
 
+/// Free space beside the strip, as beside the text of the terminal.
+const SIDE: f32 = 20.;
+
 pub(crate) fn tab(
     width: f32,
     owner: AnyWeakEntity,
@@ -8,12 +11,13 @@ pub(crate) fn tab(
     cx: &mut App,
 ) -> Option<Div> {
     // Leave room for the name, mark, activity dot and close button.
-    let width = (width - 112.).min(72.);
+    let width = (width - 116.).min(72.);
     if width < 24. {
         return None;
     }
     row(Place::Tab, width, 24., owner, seen, cx).map(|row| {
         row.items_center()
+            .ml_1()
             .overflow_hidden()
             .max_w(px(width))
             .h(px(24.))
@@ -43,7 +47,11 @@ pub(crate) fn corner(
     (!placed(Place::Corner, cx).is_empty()).then(|| {
         remaining(Place::Corner, owner, seen())
             .absolute()
-            .inset_0()
+            .top_0()
+            .left_0()
+            // In line with the messages, beside the scroll bar.
+            .right_6()
+            .bottom_3()
             .into_any_element()
     })
 }
@@ -107,7 +115,7 @@ pub(crate) fn strip(
     let content = if waiting(cx) {
         None
     } else {
-        row(Place::Strip, width, height, owner, seen, cx)
+        row(Place::Strip, width - 2. * SIDE, height, owner, seen, cx)
     };
     if content.is_none() {
         let used = host
@@ -130,9 +138,12 @@ pub(crate) fn strip(
     Some((
         height,
         div()
+            .flex()
             .flex_none()
+            .items_center()
             .h(px(height))
+            .px(px(SIDE))
             .overflow_hidden()
-            .children(content),
+            .children(content.map(|row| row.items_center())),
     ))
 }

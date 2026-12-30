@@ -35,7 +35,7 @@ from flow import (
     wait,
     x,
 )
-from PIL import Image
+from PIL import Image, ImageGrab
 
 PLUGINS = HOME / ".config/gladterm/plugins"
 SETTINGS = HOME / ".config/gladterm/settings.json"
@@ -71,10 +71,10 @@ WIDE = 1300
 MOVED = WIDE - 940
 
 TOOLS = """
-local status, answer = "no event", "no answer"
+local heard, answer = "no event", "no answer"
 
 function on(event)
-    if event.kind == "agent.status" then status = event.status end
+    if event.kind == "command.finished" then heard = "exit " .. event.exit_code end
     if event.kind == "result" then
         answer = event.command .. " " .. (event.ok and "worked" or "failed")
     end
@@ -86,7 +86,7 @@ function view(ctx)
     if ctx.place == "corner" then
         return {kind = "column", align = "end", gap = 4, children = {
             {kind = "image", file = "dot.png", label = "Tools in corner", width = 40},
-            {kind = "text", text = "Heard " .. status, style = "muted"},
+            {kind = "text", text = "Heard " .. heard, style = "muted"},
         }}
     end
     if ctx.place == "toolbar" then
@@ -96,7 +96,7 @@ function view(ctx)
     end
     return {kind = "row", gap = 10, children = {
         dot,
-        {kind = "text", text = "Heard " .. status},
+        {kind = "text", text = "Heard " .. heard},
         {kind = "button", id = "read", text = "Read", run = {"terminal read"}},
         {kind = "text", text = "Got " .. answer, style = "muted"},
     }}
@@ -161,13 +161,21 @@ def box(name, *roles):
     return area.x, area.y, area.x + area.width, area.y + area.height
 
 
-def tools(cli, wid, switch, leave_settings, report):
-    """Show the places around a pane, run commands and hear about the agent."""
+def wide(name):
+    """The other captures end where the usual window does."""
+    if os.getenv("GLADTERM_CAPTURE"):
+        sleep(0.5)
+        image = ImageGrab.grab(xdisplay=os.environ["DISPLAY"], bbox=(0, 0, WIDE, 866))
+        image.save(ROOT / "native-ui/target" / f"native-{name}.png")
+
+
+def tools(cli, wid, switch, leave_settings):
+    """Show the places around a pane, run commands and hear about others."""
     folder = HOME / "tools"
     folder.mkdir()
     (folder / "plugin.toml").write_text(
         'id = "tools"\nname = "Tools"\nversion = "1"\napi = 0\n'
-        'places = ["tab", "toolbar", "strip", "corner"]\nevents = ["agent.status"]\n'
+        'places = ["tab", "toolbar", "strip", "corner"]\nevents = ["command.finished"]\n'
     )
     (folder / "main.lua").write_text(TOOLS)
     (folder / "dot.svg").write_text(DOT)
@@ -178,35 +186,37 @@ def tools(cli, wid, switch, leave_settings, report):
     wait("Tools saved", lambda: "tools" in SETTINGS.read_text())
     leave_settings()
 
-    def tabs():
-        return len(cli.json("tab", "list")["tabs"])
+    def panes():
+        return {pane["pane"] for pane in cli.json("pane", "list")["panes"]}
 
     def allowed():
         saved = json.loads(SETTINGS.read_text()).get("agent_permissions", [])
         return [(entry["agent"], entry["level"]) for entry in saved]
 
-    # Chat has the corner, and the service tells about the agent.
+    # Chat has the corner. It keeps off the edge of the window.
     corner = box("Tools in corner")
-    assert corner[2] <= WIDE and corner[3] < 866
+    assert corner[2] < WIDE - 20 and corner[3] < 720
     box("Tools in tab")
     box("Tools in toolbar")
     assert not named("Tools in strip")
-    report("busy")
-    wait("the event about work", lambda: named("Heard working"))
-    capture("plugin-places-chat")
-    report("idle")
-    wait("the event about its end", lambda: named("Heard ready"))
+    # The service tells about a command in a session without a window.
+    session = cli.api.call("spawn", argv=BASH, cwd=str(HOME), cols=80, rows=24)["id"]
+    marks = r"printf '\e]133;C\a\e]133;D;3\a'"
+    cli.api.call("input", id=session, data=list(f"{marks}\r".encode()))
+    wait("the event", lambda: named("Heard exit 3"))
+    cli.api.call("close", id=session)
+    wide("plugin-places-chat")
 
     # The terminal has the strip below its grid.
     click(TERMINAL_X + MOVED, 26)
     wait("Terminal", lambda: terminal_active(MOVED))
     strip = box("Tools in strip")
-    assert strip[1] > 700 and strip[3] < 866
+    assert strip[0] >= 20 and strip[1] > 700 and strip[3] < 866
     assert not named("Tools in corner")
-    capture("plugin-places-dark")
+    wide("plugin-places-dark")
     cli.text("theme", "mode", "light")
     sleep(1)
-    capture("plugin-places-light")
+    wide("plugin-places-light")
     cli.text("theme", "mode", "dark")
     wait("dark again", lambda: terminal_active(MOVED))
 
@@ -215,7 +225,7 @@ def tools(cli, wid, switch, leave_settings, report):
     press("Read. Runs: gladterm terminal read --pane 1", Atspi.Role.BUTTON)
     wait("the question", lambda: named("Deny", Atspi.Role.BUTTON))
     assert not named("Allow for this session", Atspi.Role.BUTTON)
-    capture("plugin-question")
+    wide("plugin-question")
     sleep(1)
     press("Always allow", Atspi.Role.BUTTON)
     wait("the result", lambda: named("Got terminal read worked"))
@@ -224,13 +234,7 @@ def tools(cli, wid, switch, leave_settings, report):
     # The mouse, a screen reader and the keyboard are the user. A command is not.
     name = "Add tab. Runs: gladterm tab new"
     cli.fails(DENIED, "plugin", "press", "tools", "read")
-    first = tabs()
-
-    def back():
-        cli.text("tab", "close", "--end", "--pane", cli.active())
-        wait("one tab less", lambda: tabs() == first)
-        wait("Terminal", lambda: terminal_active(MOVED))
-        sleep(1)
+    first = panes()
 
     def by_reader():
         assert wait(name, lambda: named(name, Atspi.Role.BUTTON)).do_action(0)
@@ -243,8 +247,10 @@ def tools(cli, wid, switch, leave_settings, report):
 
     for act in (lambda: press(name, Atspi.Role.BUTTON), by_reader, by_keyboard):
         act()
-        wait("a new tab", lambda: tabs() == first + 1)
-        back()
+        (new,) = wait("a new tab", lambda: panes() - first)
+        cli.text("tab", "close", "--end", "--pane", new)
+        assert panes() == first
+        sleep(1)
 
     # Another folder with this ID has to ask again.
     cli.text("plugin", "off", "tools")
@@ -390,7 +396,7 @@ def exercise(api):
             f"{working:.1f} % working with a moving one, {without:.1f} % working without."
         )
 
-        tools(cli, wid, switch, leave_settings, report)
+        tools(cli, wid, switch, leave_settings)
 
         # This one takes all the room it gets. The message box stays usable.
         switch("Hostile")

@@ -897,7 +897,17 @@ fn row(
             )
         })
         .collect();
-    (!areas.is_empty()).then(|| div().flex().flex_none().gap(px(gap)).children(areas))
+    let in_bar = matches!(place, Place::Status | Place::Tab | Place::Toolbar);
+    let ink = rgb(Theme::get(cx).ui().text);
+    (!areas.is_empty()).then(|| {
+        div()
+            .flex()
+            .flex_none()
+            .gap(px(gap))
+            // A bar has its own color. A pane has one for dark themes only.
+            .when(!in_bar, |s| s.text_color(ink))
+            .children(areas)
+    })
 }
 
 /// A plugin in a dock or in a pane of its own.

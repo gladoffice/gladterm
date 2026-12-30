@@ -22,9 +22,9 @@ use crate::{
     views::animation::{self, Playback},
 };
 use gpui::{
-    AnyElement, AnyWeakEntity, App, ClickEvent, ClipboardItem, Context, Div, Entity, EntityId,
-    FontWeight, Global, MouseButton, ObjectFit, RenderImage, Role, SharedString, Stateful, Task,
-    Window, WindowId, canvas, div, prelude::*, px, rgb,
+    AnyElement, AnyWeakEntity, App, ClipboardItem, Context, Div, Entity, EntityId, FontWeight,
+    Global, MouseButton, ObjectFit, RenderImage, Role, SharedString, Stateful, Task, Window,
+    WindowId, canvas, div, prelude::*, px, rgb,
 };
 use std::{
     collections::HashMap,
@@ -251,6 +251,15 @@ impl Shown {
             && now.saturating_duration_since(self.since) > SETTLE
     }
 
+    /// The dock can turn to another agent, which did not finish this turn. Its
+    /// session can have the same number, because every service counts from 1.
+    fn turn_to(&mut self, pane: Option<u64>, session: Option<u64>) {
+        let old = self.asked.as_ref().map(|(_, old)| (old.pane, old.session));
+        if old.is_some_and(|old| old != (pane, session)) {
+            self.turn = Turn::default();
+        }
+    }
+
     /// Returns whether the plugin has to draw this again.
     fn ask(&mut self, revision: u64, input: &Input) -> bool {
         let old = self.asked.as_ref();
@@ -300,6 +309,21 @@ impl Shown {
         }
         self.tree = tree;
         true
+    }
+
+    /// The frame of a picture at this tick and when to look again.
+    fn frame(
+        &mut self,
+        file: &SharedString,
+        image: &RenderImage,
+        own: Option<NonZeroU32>,
+        tick: Instant,
+        plays: bool,
+    ) -> (usize, Option<Instant>) {
+        let rounds = self.rounds(own);
+        let playback = self.playback.entry(file.clone()).or_default();
+        let (index, next) = playback.frame(image, rounds, tick, plays);
+        (index, next.map(|next| tick + next))
     }
 
     /// How often a picture plays. Only work repeats without an end.
@@ -380,6 +404,13 @@ impl Beat {
         let tick = self.start + Duration::from_millis((ticks * BEAT.as_millis()) as u64);
         let due = self.due.entry(owner).or_insert(tick);
         *due = tick.min(*due);
+    }
+
+    /// The last tick. Other things draw the window between two of them, and
+    /// that must not move the pictures.
+    fn last(&self, now: Instant) -> Instant {
+        let ticks = now.saturating_duration_since(self.start).as_nanos() / BEAT.as_nanos();
+        self.start + Duration::from_millis((ticks * BEAT.as_millis()) as u64)
     }
 
     fn next(&self) -> Option<Instant> {
@@ -637,14 +668,7 @@ impl Host {
             .entry(slot)
             .or_insert_with(|| Shown::new(owner.clone()));
         shown.drawn = true;
-        // The dock can turn to another agent, which did not finish this turn.
-        if shown
-            .asked
-            .as_ref()
-            .is_some_and(|(_, old)| old.session != seen.session)
-        {
-            shown.turn = Turn::default();
-        }
+        shown.turn_to(seen.pane, seen.session);
         let now = Instant::now();
         let (status, change) = shown.turn.word(seen.activity, now);
         let prefs = cx.global::<Preferences>();
@@ -719,6 +743,7 @@ impl Host {
         cx: &mut Context<Self>,
     ) -> usize {
         let plays = animation::plays(w, cx);
+        let tick = self.beat.last(Instant::now());
         let Some(run) = self.plugin(id).and_then(|plugin| plugin.run.as_mut()) else {
             return 0;
         };
@@ -727,12 +752,9 @@ impl Host {
         else {
             return 0;
         };
-        let rounds = shown.rounds(*rounds);
-        let now = Instant::now();
-        let playback = shown.playback.entry(file.clone()).or_default();
-        let (index, next) = playback.frame(image, rounds, now, plays);
+        let (index, next) = shown.frame(file, image, *rounds, tick, plays);
         if let Some(next) = next {
-            self.wake(slot.1, now + next, cx);
+            self.wake(slot.1, next, cx);
         }
         index
     }
@@ -996,20 +1018,10 @@ fn draw(
     Some(painter.node(&tree, &mut 0))
 }
 
-/// Run the command of a button. Only the mouse gets here: Enter, a held key and
-/// `gladterm plugin press` have no such click.
-fn run(
-    host: &Entity<Host>,
-    id: &str,
-    slot: Slot,
-    command: &Command,
-    e: &ClickEvent,
-    w: &mut Window,
-    cx: &mut App,
-) {
-    if !matches!(e, ClickEvent::Mouse(_)) {
-        return;
-    }
+/// Run the command of a button. Only the user gets here, with the mouse, the
+/// keyboard or a screen reader. A held key counts once, when it is released.
+/// `gladterm plugin press` is refused before.
+fn run(host: &Entity<Host>, id: &str, slot: Slot, command: &Command, w: &mut Window, cx: &mut App) {
     let Some(tabs) = w.root::<Tabs>().flatten() else {
         return;
     };
@@ -1138,11 +1150,11 @@ impl Painter<'_> {
                     .rounded_md()
                     .text_color(rgb(self.ui.text))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .on_click(move |e, w, cx| match &pressed {
+                    .on_click(move |_, w, cx| match &pressed {
                         Press::Click(id) => {
                             host.update(cx, |host, _| host.click(&plugin, slot, id));
                         }
-                        Press::Run(command) => run(&host, &plugin, slot, command, e, w, cx),
+                        Press::Run(command) => run(&host, &plugin, slot, command, w, cx),
                     })
                     .when_some(hint, |s, hint: SharedString| s.tooltip(tip(hint)))
                     .map(|s| match face {
@@ -1380,6 +1392,47 @@ mod tests {
         };
         assert_eq!(ticks("working"), 50);
         assert_eq!(ticks("ready"), 2);
+    }
+
+    #[test]
+    fn drawings_between_two_ticks_do_not_move_a_picture() {
+        use image::{Delay, Frame, RgbaImage};
+        let delay = Delay::from_numer_denom_ms(20, 1);
+        let frame = || Frame::from_parts(RgbaImage::new(1, 1), 0, 0, delay);
+        let image = RenderImage::new((0..7).map(|_| frame()).collect::<Vec<_>>());
+        let beat = Beat::default();
+        let mut place = shown();
+        place.ask(0, &input("working"));
+        // Output arrives every ten milliseconds for two seconds.
+        let mut frames = Vec::new();
+        for i in 0..200 {
+            let now = beat.start + Duration::from_millis(3 + 10 * i);
+            let (index, next) = place.frame(&"a.gif".into(), &image, None, beat.last(now), true);
+            frames.push(index);
+            assert!(next.is_some());
+        }
+        frames.dedup();
+        assert_eq!(frames.len(), 10);
+    }
+
+    #[test]
+    fn another_agent_did_not_finish_the_turn() {
+        let (at, pane) = (Instant::now(), |pane, session| Input {
+            pane: Some(pane),
+            session: Some(session),
+            ..input("working")
+        });
+        let after = |(to_pane, to_session)| {
+            let mut place = shown();
+            place.turn.word(Some(Activity::Working), at);
+            place.ask(0, &pane(1, 1));
+            place.turn_to(Some(to_pane), Some(to_session));
+            place.turn.word(Some(Activity::Ready), at).0
+        };
+        assert_eq!(after((1, 1)), "completed");
+        assert_eq!(after((1, 2)), "ready");
+        // The first session of another service.
+        assert_eq!(after((2, 1)), "ready");
     }
 
     #[test]

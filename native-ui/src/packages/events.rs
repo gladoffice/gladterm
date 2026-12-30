@@ -113,7 +113,7 @@ impl Event {
     pub fn tool(old: Option<&Context>, new: &Context) -> Option<Self> {
         let session = new.session?;
         let before = old
-            .filter(|old| old.session == new.session)
+            .filter(|old| (old.pane, old.session) == (new.pane, new.session))
             .and_then(|old| old.tool);
         (before != new.tool).then(|| {
             let fields =

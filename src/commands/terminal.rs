@@ -630,7 +630,7 @@ impl Session {
         }
         // The agent can have asked since `permit`, which let its rules load.
         // Look at the screen that gets the input, without a pause in between.
-        if activity::job(0, self, Some(true)).waits() {
+        if activity::job(0, self, Some(true)).waits_now() {
             return Err(Failure::denied(WAITS));
         }
         if !guard.shared && self.controlled_elsewhere() {
@@ -1144,14 +1144,13 @@ impl Server {
                     .map(|path| PathBuf::from(path.0))
                     .or_else(|| process::directory(order.pid));
                 let size = Size(cols.unwrap_or(80), rows.unwrap_or(24));
-                let agent = self.questions.starter(&argv);
+                let agent = order.caller.agent.clone();
                 // Nobody gives up on this command, and a network folder can
                 // take long to connect.
                 let deadline = Instant::now() + Duration::from_secs(60);
                 let (id, pid) = self
                     .spawn((argv, agent), cwd, workspace, (size, None), None, deadline)
                     .await?;
-                self.questions.started(id, order.caller.agent.clone());
                 if !name.is_empty() {
                     self.find_session(id)?.set_name(&name);
                 }
@@ -1314,6 +1313,8 @@ impl Server {
                 shared,
             } => {
                 let id = order.session()?;
+                // Nothing may wait after this, which loads the rules of an agent.
+                self.waits(id).await?;
                 let session = self.free(id, shared)?;
                 let guard = Guard {
                     program: program.as_deref(),
@@ -1325,6 +1326,9 @@ impl Server {
                 process::look_again();
                 let checked = session.admit(guard)?.or_else(|| session.foreground());
                 let target = session.signal_target(signal, checked)?;
+                if !order.fits(id, &session) {
+                    return Err(Failure::denied(CHANGED));
+                }
                 session.signal(signal, &target)?;
                 done(Nothing)
             }
@@ -1499,6 +1503,128 @@ mod tests {
         };
         let limit = Duration::from_secs(20);
         let test = tokio::time::timeout(limit, test);
+        tokio::task::LocalSet::new().run_until(test).await.unwrap();
+    }
+
+    /// The program can end while the command is on its way.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_approval_never_reaches_another_program() {
+        use crate::commands::Asked;
+        use gladterm_control::{
+            commands,
+            permission::{Caller, Question},
+        };
+        let argv = ["/bin/sleep", "60"].map(str::to_owned);
+        let test = async {
+            let server = Server::default();
+            let command = crate::startup::command(&argv).unwrap();
+            let launch = (std::path::Path::new("/nonexistent"), "test");
+            let engine = crate::Engine::default();
+            let program = (&argv[..], command);
+            let s = Session::start(Size(80, 24), program, None, None, engine, None, launch);
+            let s = s.unwrap();
+            server.sessions.borrow_mut().insert(1, s.clone());
+            let mut now = s.receiver();
+            while now.foreground().is_none_or(|f| f.program != "sleep") {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                now = s.receiver();
+            }
+            let call = commands::Call::new(commands::find("terminal signal").unwrap());
+            let asked = |receiver: &crate::session::Receiver| Asked {
+                question: Question {
+                    caller: Caller::default(),
+                    call: call.clone(),
+                    level: Level::Manage,
+                    session: Some(1),
+                },
+                receiver: Some(receiver.clone()),
+            };
+            let other = crate::session::Receiver::default();
+            let signal = async |receiver| {
+                let order = Order {
+                    pid: std::process::id(),
+                    call: call.clone(),
+                    caller: Caller::default(),
+                    approved: vec![asked(receiver)],
+                    target: Some(1),
+                };
+                let request = InService::Signal {
+                    signal: Signal::Kill,
+                    program: None,
+                    shared: false,
+                };
+                server.terminal(request, &order).await
+            };
+            assert_eq!(signal(&other).await.unwrap_err().message, CHANGED);
+            assert!(s.exit.borrow().is_none());
+
+            // An older window does not say which of two questions it means.
+            let questions = &server.questions;
+            let agreed = || questions.agreed(&asked(&now).question, Some(&now));
+            questions.open(asked(&other));
+            questions.open(asked(&now));
+            assert_eq!((agreed(), agreed()), (Some(false), None));
+            questions.open(asked(&now));
+            assert_eq!((agreed(), agreed()), (Some(true), None));
+
+            signal(&now).await.unwrap();
+            while s.exit.borrow().is_none() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        let test = tokio::time::timeout(Duration::from_secs(20), test);
+        tokio::task::LocalSet::new().run_until(test).await.unwrap();
+    }
+
+    /// An agent has permission to start the same program through a window.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_terminal_of_the_user_never_counts_as_one_of_an_agent() {
+        use gladterm_control::{commands, permission::Caller};
+        let test = async {
+            let server = Server::default();
+            let argv = vec!["/bin/cat".to_owned()];
+            let spec = commands::find("terminal new").unwrap();
+            let mut call = commands::Call::new(spec);
+            call.args.insert("argv".into(), argv.clone().into());
+            let agent = Caller {
+                session: Some(9),
+                agent: Some("claude".into()),
+            };
+            server.questions.drives(&agent, None, &call);
+            let start = async |caller| {
+                let order = Order {
+                    pid: std::process::id(),
+                    call: call.clone(),
+                    caller,
+                    approved: vec![],
+                    target: None,
+                };
+                let request = InService::New {
+                    cwd: None,
+                    workspace: None,
+                    name: None,
+                    cols: None,
+                    rows: None,
+                    wait: false,
+                    timeout: None,
+                    lines: None,
+                    close: false,
+                    argv: argv.clone(),
+                };
+                let reply = server.terminal(request, &order).await.unwrap();
+                let id = reply["session"].as_u64().unwrap();
+                let driver = server.questions.driver(id);
+                server.end(id).unwrap();
+                driver
+            };
+            assert_eq!(start(Caller::default()).await, None);
+            assert_eq!(start(agent.clone()).await.as_deref(), Some("claude"));
+            let starter = server.questions.starter(&argv);
+            assert_eq!(starter.as_deref(), Some("claude"));
+        };
+        let test = tokio::time::timeout(Duration::from_secs(20), test);
         tokio::task::LocalSet::new().run_until(test).await.unwrap();
     }
 

@@ -235,15 +235,20 @@ impl Key<'_> {
 pub const PASTE_BLOCKED: &str =
     "Paste blocked. Remove control characters or paste one line at a time.";
 
-/// Whether these bytes are a bracketed paste.
+const PASTE: &[u8] = b"\x1b[200~";
+
+/// Whether these bytes are a bracketed paste. Only the desktop asks.
+#[allow(dead_code)]
 pub fn is_paste(data: &[u8]) -> bool {
-    data.starts_with(b"\x1b[200~")
+    data.starts_with(PASTE)
 }
 
-/// Whether this is a paste with line breaks or tabs. Without the brackets, a
-/// shell would run its lines and complete names at its tabs.
+/// Whether there is a paste with line breaks or tabs. Without the brackets, a
+/// shell would run its lines and complete names at its tabs. Older windows send
+/// keys and a paste together.
 pub fn needs_brackets(data: &[u8]) -> bool {
-    is_paste(data) && data.iter().any(|b| matches!(b, b'\n' | b'\t'))
+    let start = data.windows(PASTE.len()).position(|part| part == PASTE);
+    start.is_some_and(|at| data[at..].iter().any(|b| matches!(b, b'\n' | b'\t')))
 }
 
 /// Text as a paste. Without bracketed paste a line break would run the line.

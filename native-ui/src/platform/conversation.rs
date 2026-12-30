@@ -9,12 +9,10 @@ use gladterm_control::{Conversation, Note};
 use std::{
     collections::HashSet,
     ffi::OsStr,
-    io,
+    fs,
+    io::{self, BufRead as _, BufReader, Read as _},
     path::{Path, PathBuf},
 };
-
-#[cfg(test)]
-use std::fs;
 
 /// Whether another program on this computer already has a conversation open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -249,8 +247,40 @@ fn file_name(path: &[u8]) -> &[u8] {
     }
 }
 
-/// The thread a plain `codex resume ID` was started with.
-pub fn codex_argument(pid: u32) -> Option<String> {
+/// The conversation of a plain Codex. One that runs without the shared server
+/// keeps the transcripts it opened, so after `/new` the latest one counts.
+/// Otherwise only `codex resume ID` tells it.
+pub fn codex_thread(pid: u32) -> Option<String> {
+    let files = Processes::new().files(pid).unwrap_or_default();
+    codex_latest(&files).or_else(|| codex_argument(pid))
+}
+
+/// The conversation of the user that changed last among these files.
+fn codex_latest(files: &[PathBuf]) -> Option<String> {
+    let mut rollouts: Vec<_> = files
+        .iter()
+        .filter(|path| path.extension() == Some(OsStr::new("jsonl")))
+        .filter_map(|path| Some((path.metadata().ok()?.modified().ok()?, path)))
+        .collect();
+    rollouts.sort_unstable();
+    let own = |path: &&PathBuf| {
+        let mut line = Vec::new();
+        let read = fs::File::open(path)
+            .and_then(|file| BufReader::new(file.take(HEADER)).read_until(b'\n', &mut line));
+        let row: serde_json::Value = serde_json::from_slice(&line).unwrap_or_default();
+        // Subagents have transcripts too.
+        read.is_ok()
+            && row["type"] == "session_meta"
+            && row["payload"]["source"]["subagent"].is_null()
+    };
+    let latest = rollouts.into_iter().rev().map(|(_, path)| path).find(own)?;
+    codex_file(latest).map(str::to_owned)
+}
+
+/// More than the first record of Codex, which has its instructions.
+const HEADER: u64 = 4 * 1024 * 1024;
+
+fn codex_argument(pid: u32) -> Option<String> {
     let mut arguments = arguments(pid)?.into_iter();
     arguments.find(|argument| argument == b"resume")?;
     String::from_utf8(arguments.next()?).ok()
@@ -728,4 +758,37 @@ fn real_processes_are_found_by_name_file_note_and_folder() {
     assert_eq!(look("codex"), Running::Elsewhere);
     stop(agent);
     assert_eq!(look("claude"), Running::No);
+}
+
+#[cfg(test)]
+#[test]
+fn a_plain_codex_shows_what_it_wrote_last() {
+    use std::time::{Duration, SystemTime};
+    let folder = tempfile::tempdir().unwrap();
+    let write = |n: u64, id: &str, source: &str| {
+        let path = folder
+            .path()
+            .join(format!("rollout-2026-12-23T10-00-0{n}-{id}.jsonl"));
+        let row =
+            format!(r#"{{"type":"session_meta","payload":{{"id":"{id}","source":{source}}}}}"#);
+        fs::write(&path, row + "\n{}\n").unwrap();
+        let time = SystemTime::UNIX_EPOCH + Duration::from_secs(1000 + n);
+        let file = fs::File::options().write(true).open(&path).unwrap();
+        file.set_modified(time).unwrap();
+        path
+    };
+    let id = |n: u64| format!("0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f0{n}");
+    let resumed = write(1, &id(1), r#""cli""#);
+    let new = write(2, &id(2), r#""cli""#);
+    let helper = write(3, &id(3), r#"{"subagent":{"other":"review"}}"#);
+    let lock = folder
+        .path()
+        .join(format!("thread-writer-locks/{}.lock", id(4)));
+    assert_eq!(
+        codex_latest(&[new.clone(), lock.clone(), resumed.clone(), helper]),
+        Some(id(2))
+    );
+    assert_eq!(codex_latest(&[resumed]), Some(id(1)));
+    // The shared server keeps the files, or nothing was written yet.
+    assert_eq!(codex_latest(&[lock]), None);
 }

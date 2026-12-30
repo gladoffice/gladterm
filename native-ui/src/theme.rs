@@ -318,6 +318,7 @@ pub struct Preferences {
     pub wheel_lines: u8,
     /// Popups only. The list collects them in any case.
     pub popup_notifications: bool,
+    pub notification_request: bool,
     /// See `sound::Source::named`.
     pub notification_sound: String,
     /// Linux docks count what the desktop keeps in its list.
@@ -430,6 +431,7 @@ impl Default for Preferences {
             shell_marks: true,
             wheel_lines: 3,
             popup_notifications: true,
+            notification_request: false,
             notification_sound: sound::DEFAULT.into(),
             notification_badge: true,
             screenshot_folder: String::new(),

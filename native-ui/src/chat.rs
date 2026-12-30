@@ -651,6 +651,7 @@ pub(crate) struct Chat {
     pub open_when_ready: bool,
     pub state: Conversation,
     pub live: Option<Live>,
+    pub request_event: Option<crate::request_preview::Event>,
     pub review: Option<acp::Review>,
     /// The keyboard was moved to this request.
     pub keys: Option<chat_view::PermissionKeys>,
@@ -717,6 +718,7 @@ impl Chat {
             open_when_ready: true,
             state: Conversation::default(),
             live: None,
+            request_event: None,
             review: None,
             keys: None,
             question: None,
@@ -743,6 +745,7 @@ impl Chat {
         self.open_when_ready = false;
         self.retrying = false;
         // A request may have expired while the feed was suspended.
+        self.request_event = None;
         self.review = None;
         self.question = None;
         Composer {

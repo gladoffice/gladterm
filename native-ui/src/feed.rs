@@ -47,6 +47,7 @@ type Document = (
     Option<Review>,
     Option<crate::worker::ChatChannel>,
     Option<Ask>,
+    Option<crate::request_preview::Event>,
 );
 
 /// What an agent waits for, as its running helper describes it.
@@ -324,7 +325,7 @@ impl Client {
                         let channel = last.is_none().then(|| worker.chat_channel(update.hooked));
                         last = Some(review);
                         if sender
-                            .send(Ok((update, last.clone(), channel, None)))
+                            .send(Ok((update, last.clone(), channel, None, None)))
                             .await
                             .is_err()
                         {
@@ -506,7 +507,7 @@ impl Client {
                     None
                 };
                 let result = this.update_in(cx, |this, window, cx| match update {
-                    Ok((update, revision, chat_channel, approval)) => {
+                    Ok((update, revision, chat_channel, approval, request_event)) => {
                         let Update { reply, lines,  conversation, profile, live, .. } = update;
                         let mut doc=reply;
                         let Mode::Chat(Projection::Events {
@@ -545,6 +546,7 @@ impl Client {
                             this.conversation.arrivals(&chat.state, &state, &doc.sections, initial);
                             chat.retrying = false;
                             chat.live = live;
+                            chat.request_event = request_event;
                             chat.tasks = update.tasks;
                             if crate::worker::tasks::progress(&chat.tasks).is_none()
                                 || chat.state.session != state.session
@@ -760,6 +762,11 @@ impl Source {
                 || pages.count != shown
             {
                 shown = pages.count;
+                let request_event = if managed && revision.is_some() {
+                    crate::request_preview::Event::latest(after, &records)
+                } else {
+                    None
+                };
                 worker
                     .enqueue(Request {
                         initial: replay,
@@ -814,6 +821,7 @@ impl Source {
                         revision.map(Review::Log),
                         channel,
                         approval.clone(),
+                        request_event,
                     )))
                     .await
                     .is_err()
@@ -977,7 +985,7 @@ impl Log {
     }
 
     fn take(&mut self, document: Result<Document, String>) -> Result<()> {
-        let (update, revision, channel, _) = document.map_err(anyhow::Error::msg)?;
+        let (update, revision, channel, ..) = document.map_err(anyhow::Error::msg)?;
         self.state = update.conversation.context("Select a Chat adapter")?;
         let live = update.live.unwrap_or_default();
         (self.running, self.view) = (live.running, live.view);

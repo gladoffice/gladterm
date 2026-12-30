@@ -956,6 +956,29 @@ impl Tabs {
         .detach();
     }
 
+    fn request_detail(&self, board: &Board, alert: &Alert, cx: &App) -> Option<String> {
+        let (offset, State::Approval) = alert.event? else {
+            return None;
+        };
+        // The unread alert can outlive the request or cover a different event.
+        let sessions = &board.feed.snapshot.as_ref()?.sessions;
+        let entry = sessions.iter().find(|s| s.id == alert.id)?;
+        if entry.state != State::Approval || entry.notice != alert.event {
+            return None;
+        }
+        self.pages.iter().find_map(|(_, page)| {
+            let page = page.read(cx);
+            if page.view.id != alert.id
+                || page.view.instance != board.instance
+                || !page.in_chat()
+                || page.frame.exit.is_some()
+            {
+                return None;
+            }
+            crate::request_preview::describe(page.chat.as_ref()?, offset)
+        })
+    }
+
     /// Tell the user about alerts with a sound, and on the desktop while another
     /// program is in front. Nobody needs a hint about a terminal in `seen`.
     fn announce(
@@ -988,15 +1011,7 @@ impl Tabs {
                 continue;
             }
             if cx.default_global::<Announced>().0.add(instance, alert) {
-                let about = &alert.about;
-                let number = about.number.to_string();
-                let name = about.name.as_ref().unwrap_or(&number);
-                let title = format!("{} · {name}", about.program);
-                let mut text = alert_label(alert.state).to_owned();
-                if let Some(path) = &about.path {
-                    text = format!("{text} · {}", shown_path(path, about.local));
-                }
-                new.push((alert.id, title, text));
+                new.push(alert);
             }
         }
         if new.is_empty() {
@@ -1010,7 +1025,7 @@ impl Tabs {
         if new.len() > SINGLE {
             // The entry that an older popup shows is gone.
             self.messages.popups.retain(|(i, id)| {
-                let old = *i == instance && new.iter().any(|(new, ..)| new == id);
+                let old = *i == instance && new.iter().any(|alert| alert.id == *id);
                 if old {
                     notification::withdraw(&session_tag(i, *id), cx);
                 }
@@ -1021,7 +1036,21 @@ impl Tabs {
             let title = msg("{} new notifications", &[&new.len()]);
             return show_in_system(GROUP.into(), title, String::new(), cx);
         }
-        for (id, title, text) in new {
+        for alert in new {
+            let id = alert.id;
+            let about = &alert.about;
+            let number = about.number.to_string();
+            let name = about.name.as_ref().unwrap_or(&number);
+            let title = format!("{} · {name}", about.program);
+            let mut text = alert_label(alert.state).to_owned();
+            if cx.global::<Preferences>().notification_request
+                && let Some(detail) = self.request_detail(board, alert, cx)
+            {
+                text = format!("{text} · {detail}");
+            }
+            if let Some(path) = &about.path {
+                text = format!("{text} · {}", shown_path(path, about.local));
+            }
             show_in_system(session_tag(&instance, id), title, text, cx);
             let popup = (instance.clone(), id);
             if !self.messages.popups.contains(&popup) {

@@ -17,6 +17,7 @@ mod grid;
 mod history;
 mod i18n;
 mod icons;
+mod request_preview;
 use i18n::tr;
 mod chat_view;
 mod checksums;
@@ -1175,6 +1176,7 @@ fn run() -> Result<()> {
         if let Err(e) = fonts::register(cx.text_system()) {
             eprintln!("Cannot load bundled fonts: {e}");
         }
+        request_preview::enable(preferences.notification_request);
         cx.set_global(preferences);
         for message in notices.iter().flatten() {
             theme::LoadNotice::add(message, cx);

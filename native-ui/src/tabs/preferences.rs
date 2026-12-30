@@ -102,6 +102,7 @@ pub(super) enum Control {
     DefaultSidebar,
     ResetLayout,
     PopupNotifications,
+    NotificationRequest,
     NotificationSound,
     PlaySound,
     NotificationBadge,
@@ -542,6 +543,7 @@ impl Editor {
             Control::CtrlCCopy => (p.ctrl_c_copy.into(), 2),
             Control::ProgramCopy => (p.program_copy.into(), 2),
             Control::PopupNotifications => (p.popup_notifications.into(), 2),
+            Control::NotificationRequest => (p.notification_request.into(), 2),
             Control::NotificationBadge => (p.notification_badge.into(), 2),
             Control::ShellMarks => (p.shell_marks.into(), 2),
             Control::CheckUpdates => (p.check_updates.into(), 2),
@@ -608,6 +610,7 @@ impl Editor {
             Control::CtrlCCopy => self.options.ctrl_c_copy = i == 1,
             Control::ProgramCopy => self.options.program_copy = i == 1,
             Control::PopupNotifications => self.options.popup_notifications = i == 1,
+            Control::NotificationRequest => self.options.notification_request = i == 1,
             Control::NotificationBadge => self.options.notification_badge = i == 1,
             Control::ShellMarks => self.options.shell_marks = i == 1,
             Control::CheckUpdates => self.options.check_updates = i == 1,
@@ -732,6 +735,7 @@ impl super::Tabs {
         if old.notification_sound != options.notification_sound {
             sound::keep(&options.notification_sound, None, cx);
         }
+        crate::request_preview::enable(options.notification_request);
         cx.set_global(options);
         if icons {
             Icons::install(cx);

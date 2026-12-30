@@ -299,6 +299,13 @@ mod tests {
 
     const SERVICE: &str = ":1.7";
 
+    #[test]
+    fn request_markup_reaches_the_desktop_as_literal_text() {
+        let data = body("app", "", "title", "Run: <b> & </b>", &[], true);
+        let fields = serde_json::to_value(data).unwrap();
+        assert_eq!(fields[4], "Run: &lt;b&gt; &amp; &lt;/b&gt;");
+    }
+
     fn ask(notices: &mut Notices, tag: &'static str) -> Message {
         let call = Message::method_call(PATH, "Notify").unwrap();
         let call = call.build(&()).unwrap();

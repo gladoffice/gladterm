@@ -2,7 +2,7 @@
 //! computer. A saved pane starts its program only when it first becomes visible.
 use super::{
     Client, Mode, Panel, Placement, Settings, Tabs, control, docks::Item, grid, launcher, picker,
-    wire, workspace::Snapshot,
+    wire,
 };
 use crate::{
     agents::{Agent, Kind, Launch},
@@ -415,15 +415,6 @@ impl Resume {
         {
             self.states.remove(id);
         }
-    }
-
-    /// Skip a write that would change nothing.
-    pub fn write(&mut self, new: Snapshot) -> std::io::Result<()> {
-        if self.saved.is_none() || self.saved != new.data {
-            new.store()?;
-            self.saved = new.data;
-        }
-        Ok(())
     }
 }
 

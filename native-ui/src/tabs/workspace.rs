@@ -425,13 +425,6 @@ impl Tabs {
         self.remove_pages(&remove, w, cx);
     }
 
-    pub(super) fn save_workspace(&mut self, w: &Window, cx: &mut App) -> io::Result<()> {
-        match self.snapshot(w, cx)? {
-            Some(snapshot) => self.resume.write(snapshot),
-            None => Ok(()),
-        }
-    }
-
     /// None leaves the file alone.
     pub(super) fn snapshot(&self, w: &Window, cx: &mut App) -> io::Result<Option<Snapshot>> {
         let draft = self.draft(w, cx)?;
@@ -560,9 +553,9 @@ impl Tabs {
                 .unwrap_or_else(|| Err(io::ErrorKind::TimedOut.into()))
                 .map(drop)
         });
+        // A full or missing disk must not stop the logout.
         if let Err(e) = saved {
-            self.present(Panel::SaveFailed(e.to_string()), w, cx);
-            return false;
+            eprintln!("Cannot save the window layout. {e}");
         }
         !self.stop_transfer(w, cx)
     }

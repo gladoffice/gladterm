@@ -527,10 +527,14 @@ impl Views {
         };
         let cancel = process::CancelOnDrop::default();
         let canceled = cancel.flag();
+        let ink = crate::theme::Theme::get(cx).ui().text;
         let job = cx.background_spawn(async move {
             let _converted = converted;
             process::cancelable(canceled, || {
                 let doc = data::load_view(&root, file.as_deref(), view)?;
+                if let Some(inspection::Inspection::Media { image, .. }) = &doc.inspection {
+                    image.ink(ink);
+                }
                 let widest = widest_row(&doc.rows);
                 Ok::<_, String>((doc, widest))
             })

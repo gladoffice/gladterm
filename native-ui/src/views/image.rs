@@ -62,9 +62,8 @@ pub(crate) struct Picture(Result<Decoded, Failure>);
 #[derive(Debug)]
 struct Decoded {
     image: Arc<RenderImage>,
-    /// The last color of the text and the image with it, if text follows the
-    /// theme. Black pixels of `image` are text.
-    tint: Option<Mutex<(u32, Arc<RenderImage>)>>,
+    /// If text follows the theme. Black pixels of `image` are text.
+    tint: Option<Arc<Mutex<Tint>>>,
     /// How often an animation plays, unless it never ends.
     rounds: Option<NonZeroU32>,
     /// For people. A page or a sample that was drawn from a file has none.
@@ -78,31 +77,73 @@ struct Decoded {
 }
 
 #[derive(Debug)]
+struct Tint {
+    /// The last color of the text and the image with it.
+    color: u32,
+    image: Arc<RenderImage>,
+    /// The color that a background task works on.
+    next: Option<u32>,
+}
+
+impl Tint {
+    /// Returns the old image, unless another color is wanted by now.
+    fn finish(&mut self, color: u32, image: Arc<RenderImage>) -> Option<Arc<RenderImage>> {
+        self.next.take_if(|next| *next == color)?;
+        self.color = color;
+        Some(std::mem::replace(&mut self.image, image))
+    }
+}
+
+/// A copy with this color in place of black. A large one takes a while.
+fn recolored(image: &RenderImage, color: u32) -> Option<Arc<RenderImage>> {
+    let size = image.size(0).map(|side| side.0 as u32);
+    let mut bytes = image.as_bytes(0)?.to_vec();
+    for pixel in bytes.as_chunks_mut::<4>().0 {
+        if pixel[..3] == [0; 3] {
+            pixel[..3].copy_from_slice(&color.to_le_bytes()[..3]);
+        }
+    }
+    let pixels = RgbaImage::from_raw(size.width, size.height, bytes)?;
+    Some(Arc::new(RenderImage::new([Frame::new(pixels)])))
+}
+
+#[derive(Debug)]
 pub(crate) enum Failure {
     TooLarge,
     Invalid,
 }
 
 impl Decoded {
-    /// The image with its text in this color.
-    fn inked(&self, color: u32) -> Arc<RenderImage> {
+    /// The image to draw now, and whether a task has to make the one with its
+    /// text in this color. The last one stays until then.
+    fn inked(&self, color: u32) -> (Arc<RenderImage>, bool) {
         let Some(tint) = &self.tint else {
-            return self.image.clone();
+            return (self.image.clone(), false);
         };
         let mut tint = tint.lock().unwrap();
-        if tint.0 != color {
-            let size = self.image.size(0).map(|side| side.0 as u32);
-            let mut bytes = self.image.as_bytes(0).unwrap_or_default().to_vec();
-            for pixel in bytes.as_chunks_mut::<4>().0 {
-                if pixel[..3] == [0; 3] {
-                    pixel[..3].copy_from_slice(&color.to_le_bytes()[..3]);
+        let next = (tint.color != color).then_some(color);
+        let start = next.is_some() && tint.next != next;
+        tint.next = next;
+        (tint.image.clone(), start)
+    }
+
+    fn change_ink(&self, color: u32, cx: &Context<Views>) {
+        let Some(tint) = self.tint.clone() else {
+            return;
+        };
+        let image = self.image.clone();
+        let job = cx.background_spawn(async move { recolored(&image, color) });
+        cx.spawn(async move |this, cx| {
+            let Some(image) = job.await else { return };
+            let _ = this.update(cx, |_, cx| {
+                let old = tint.lock().unwrap().finish(color, image);
+                if let Some(old) = old {
+                    cx.drop_image(old, None);
+                    cx.notify();
                 }
-            }
-            if let Some(pixels) = RgbaImage::from_raw(size.width, size.height, bytes) {
-                *tint = (color, Arc::new(RenderImage::new([Frame::new(pixels)])));
-            }
-        }
-        tint.1.clone()
+            });
+        })
+        .detach();
     }
 }
 
@@ -470,7 +511,11 @@ impl Picture {
         swap_channels(&mut frames);
         let image = Arc::new(RenderImage::new(frames));
         Self(Ok(Decoded {
-            tint: Some(Mutex::new((0, image.clone()))),
+            tint: Some(Arc::new(Mutex::new(Tint {
+                color: 0,
+                image: image.clone(),
+                next: None,
+            }))),
             image,
             rounds: None,
             format: String::new(),
@@ -478,6 +523,20 @@ impl Picture {
             editable: false,
             live: OnceLock::new(),
         }))
+    }
+
+    /// Color the text before it is shown. Not for the thread of the window.
+    pub(super) fn ink(&self, color: u32) {
+        if let Ok(Decoded {
+            tint: Some(tint),
+            image,
+            ..
+        }) = &self.0
+            && let Some(image) = recolored(image, color)
+        {
+            let mut tint = tint.lock().unwrap();
+            (tint.color, tint.image) = (color, image);
+        }
     }
 
     /// A still picture that another program decoded.
@@ -569,7 +628,10 @@ impl Picture {
                     .into_any_element();
             }
         };
-        let image = &picture.inked(ui.text);
+        let (image, stale) = &picture.inked(ui.text);
+        if *stale {
+            picture.change_ink(ui.text, cx);
+        }
         let icon = crate::icon!("pencil", 16.);
         let edit = if picture.editable && file {
             tool(EDIT, icon, ui).on_click(cx.listener(|v: &mut Views, _, _, cx| v.edit_picture(cx)))
@@ -1424,18 +1486,29 @@ mod tests {
         let mut pixels = RgbaImage::new(3, 1);
         pixels.put_pixel(1, 0, Rgba([0, 0, 0, 90]));
         pixels.put_pixel(2, 0, Rgba([250, 200, 1, 255]));
-        let picture = Picture::text(pixels).0.unwrap();
+        let picture = Picture::text(pixels);
+        let decoded = picture.0.as_ref().unwrap();
         // The first color is the one of the glyph.
         for [r, g, b] in [[250, 200, 1], [0xf0, 0xf1, 0xf2]] {
-            let image = picture.inked(u32::from_be_bytes([0, r, g, b]));
+            let color = u32::from_be_bytes([0, r, g, b]);
+            // Drawing starts one task and keeps the last image meanwhile.
+            let (last, start) = decoded.inked(color);
+            assert!(start && !decoded.inked(color).1);
+            let tint = || decoded.tint.as_ref().unwrap().lock().unwrap();
+            assert!(Arc::ptr_eq(&last, &tint().image));
+            let image = recolored(&decoded.image, color).unwrap();
+            // The result for a color that nobody wants any more is dropped.
+            assert!(tint().finish(color + 1, last.clone()).is_none());
+            assert!(Arc::ptr_eq(&tint().finish(color, image).unwrap(), &last));
+            let (image, start) = decoded.inked(color);
+            assert!(!start);
             let expected = [b, g, r, 0, b, g, r, 90, 1, 200, 250, 255];
             assert_eq!(image.as_bytes(0).unwrap(), expected);
-            // Drawing it again makes no new copy.
-            assert!(Arc::ptr_eq(
-                &image,
-                &picture.inked(u32::from_be_bytes([0, r, g, b]))
-            ));
         }
+        // Loading brings the color along.
+        picture.ink(0x0a_0b_0c);
+        let (image, start) = decoded.inked(0x0a_0b_0c);
+        assert!(!start && image.as_bytes(0).unwrap()[..3] == [0x0c, 0x0b, 0x0a]);
     }
 
     #[test]

@@ -26,7 +26,6 @@ from PIL import Image, ImageChops
 from workspace import send
 
 BUTTON = 332
-FOLDER_LINK = (570, 98)
 SHOTS = Path.home() / "Pictures/GladTerm"
 # Leave out the service folders, so the bus cannot start the system portal.
 BUS = """<busconfig><type>session</type><listen>unix:dir={}</listen>
@@ -46,6 +45,16 @@ def popup(left, top, right, bottom):
     return sum(n for n, rgb in area.getcolors(100000) if rgb != classic.BACKGROUND) > (
         0.9 * area.width * area.height
     )
+
+
+def notice_links():
+    """The columns of the links in the notice, which grows with the path."""
+    row = screen().convert("RGB").crop((150, 90, 930, 106))
+    # Thin letters are not in full color, but nothing else here is blue.
+    r, _, b = row.split()
+    blue = ImageChops.subtract(b, r).point(lambda v: 255 * (v > 50))
+    left, _, right, _ = blue.getbbox()
+    return 150 + left, 150 + right
 
 
 # Inside the first menu and its submenu, clear of any row's text.
@@ -150,7 +159,7 @@ class Tools(Desktop):
             self.assertTrue(options["interactive"])
             wait("notice", self.notice)
             capture("tools-notice")
-            click(*FOLDER_LINK)
+            click(notice_links()[1] - 20, 98)  # Open containing folder
             wait("containing folder", opened.exists)
             self.assertIn(str(SHOTS), opened.read_text())
             self.close_notice()
@@ -295,8 +304,7 @@ class Tools(Desktop):
             x("sleep", 0.6)
             before = screen().crop(files)
             capture("tools-open-before")
-            x("mousemove", 275, 99, "click", 1)
-            x("mousemove", 1200, 980)
+            click(notice_links()[0] + 10, 98)  # Open
             wait("picture in Editor", lambda: popup(600, 56, 640, 60))
             x("sleep", 1)
             capture("tools-open-after")

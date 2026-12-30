@@ -20,7 +20,7 @@ from builtin_views import (
     text_at,
 )
 from crash import title
-from editor import check_draft, check_kept_draft, clipboard, keys
+from editor import check_draft, check_kept_draft, clipboard, keys, set_clipboard
 from flow import (
     at_rest,
     capture,
@@ -52,7 +52,7 @@ def error_message():
 
 
 def paste(text):
-    sp.run(["xclip", "-selection", "clipboard", "-i"], input=text.encode(), check=True)
+    set_clipboard(text)
     keys("ctrl+a", "ctrl+v")
 
 
@@ -985,16 +985,28 @@ class FileEdit(ProjectDesktop):
             open_row(58, 2)
             wait("new document", lambda: text_at((625, 170, 745, 192)))
             paste("fn keep_me() {}")
+
+            def question():
+                """What it asks. There are no buttons and no keys during a save."""
+                button = count(classic.ACCENT, (672, 440, 732, 510)) > 500
+                return button and screen().crop((200, 376, 690, 420)).tobytes()
+
             click(924, 69)
             title(wid, "Unsaved changes")
+            second = wait("question about the second document", question)
             keys("Return")
             wait(
                 "second document saved", lambda: other.read_text() == "fn keep_me() {}"
             )
-            title(wid, "Unsaved changes")
+            wait(
+                "question about the first document",
+                lambda: question() not in (False, second),
+            )
             keys("Left", "Return")
             title(wid, f"Session {self.sid}")
             self.assertEqual(self.source.read_text(), original)
+            # The title changes a frame earlier. `open_row` looks at the panes.
+            wait("editor closed", lambda: len(dividers()) == 1)
             open_row(58, 1)
             wait("first document reopened", lambda: text_at((640, 140, 733, 162)))
             check_draft(original)

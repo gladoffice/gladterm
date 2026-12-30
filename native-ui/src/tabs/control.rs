@@ -85,7 +85,8 @@ fn custom_title(title: &str) -> Result<Option<String>> {
     Ok((!name.is_empty()).then(|| name.to_owned()))
 }
 
-/// What a handler of a command knows besides its arguments.
+/// What a command means and what its handler knows besides its arguments. It is
+/// chosen before any question, so that no answer can apply to something else.
 #[derive(Clone)]
 pub(super) struct Order {
     pub window: u64,
@@ -97,18 +98,20 @@ pub(super) struct Order {
     /// The terminal, INSTANCE:SESSION. Commands `on Terminal` also reach
     /// sessions that have no pane in this window.
     terminal: Option<String>,
-    /// The closed tab that `tab reopen` brings back.
+    /// The last closed tab, which `tab reopen` brings back.
     reopen: Option<u64>,
     /// The panes that `tab close` and `window close` meant.
     doomed: HashSet<u64>,
     /// The selected pane at the time of the request.
     pub selected: Option<u64>,
+    /// The view with the keyboard, for a request from before the catalog.
+    view: Option<EntityId>,
     /// What a new terminal inherits: from the caller, or from the terminal that
     /// was selected at the time of the request.
     pub launch: super::LaunchOrigin,
     /// The service that counts the session to attach.
     pub instance: Option<String>,
-    /// The saved host that the command names, as before any question.
+    /// The saved host that the command names.
     host: Option<super::remote::Host>,
     /// The pane of the calling terminal, if this window has it.
     #[allow(dead_code)]
@@ -154,18 +157,6 @@ impl Order {
             approved: false,
         }
     }
-}
-
-/// What a request from before the catalog means. Chosen before any question.
-struct Older {
-    /// The pane it names, or the selected one.
-    pane: Option<u64>,
-    /// The local terminal in that pane, INSTANCE:SESSION.
-    terminal: Option<String>,
-    closed: Option<u64>,
-    launch: super::LaunchOrigin,
-    /// The view with the keyboard.
-    view: Option<EntityId>,
 }
 
 /// What must still be selected when an older request runs.
@@ -365,7 +356,7 @@ impl Tabs {
                             // The peer left. Nobody waits for an error.
                             let new = matches!(req, Request::Command(_) | Request::Ask { .. });
                             let _ = if new {
-                                call::serve(this, client, window_id, req, cx).await
+                                call::serve(this, client, req, cx).await
                             } else {
                                 call::serve_older(this, client, req, cx).await
                             };
@@ -454,8 +445,7 @@ impl Tabs {
     fn handle(
         &mut self,
         req: Request,
-        older: Older,
-        receiver: Option<Foreground>,
+        order: Order,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Task<Reply>> {
@@ -470,13 +460,10 @@ impl Tabs {
         let active = self.active_page();
         // The terminal of a pane can end, and another one can start there.
         let changed = "The terminal changed. Check gladterm cli list and try again.";
-        ensure!(
-            !self.has_another(older.pane, older.terminal.as_deref(), cx),
-            changed
-        );
+        ensure!(!self.has_another(&order, cx), changed);
         let named = || {
-            older
-                .pane
+            order
+                .target
                 .ok_or_else(|| anyhow::anyhow!("The tab was closed."))
         };
         if matches!(req, Request::GetText { .. }) {
@@ -516,9 +503,9 @@ impl Tabs {
             );
         }
         let same = match scope(&req) {
-            Scope::Pane => self.groups.get(self.group).map(|g| g.selected) == older.pane,
-            Scope::Tab => older
-                .pane
+            Scope::Pane => self.groups.get(self.group).map(|g| g.selected) == order.target,
+            Scope::Tab => order
+                .target
                 .is_none_or(|pane| self.tab_with(pane) == Some(self.group)),
             Scope::Any => true,
         };
@@ -534,7 +521,7 @@ impl Tabs {
             self.tab_with(key)
                 .ok_or_else(|| anyhow::anyhow!("The tab was closed."))
         };
-        let launch = older.launch.clone();
+        let launch = order.launch.clone();
         match req {
             Request::List | Request::GetText { .. } | Request::Command(_) | Request::Ask { .. } => {
                 unreachable!()
@@ -578,7 +565,7 @@ impl Tabs {
                             "Use a local-only window for desktop actions. Select a local pane by ID in a mixed window."
                         );
                         if action == Action::ScreenshotAll {
-                            self.capture(older.view, w, cx)
+                            self.capture(order.view, w, cx)
                                 .map_err(anyhow::Error::msg)?;
                             return Ok(Task::ready(Ok(Value::Null)));
                         }
@@ -586,8 +573,8 @@ impl Tabs {
                             return self.control_launch(chat, None, vec![], launch, w, cx);
                         }
                         if action == Action::ReopenTab {
-                            let id = older
-                                .closed
+                            let id = order
+                                .reopen
                                 .ok_or_else(|| anyhow::anyhow!("No closed tab to reopen"))?;
                             let work = self.reopen_tab(Some(id), w, cx)?;
                             self.show_when_open(Ok(work), w, cx);
@@ -650,7 +637,7 @@ impl Tabs {
                     .map_err(anyhow::Error::msg)?;
                 let (tx, rx) = async_channel::bounded(1);
                 client.update(cx, |p, cx| {
-                    p.guarded_paste(data, p.frame.seq, receiver, Some(tx), w, cx)
+                    p.guarded_paste(data, p.frame.seq, order.receiver, Some(tx), w, cx)
                 });
                 return Ok(cx.background_spawn(async move {
                     rx.recv()

@@ -200,7 +200,7 @@ type Outcome = (Option<PathBuf>, Option<String>);
 #[derive(Default)]
 struct Progress {
     completed: Vec<(Entry, Option<PathBuf>)>,
-    warning: Option<String>,
+    warnings: Vec<String>,
     error: Option<String>,
 }
 
@@ -321,9 +321,7 @@ impl Change {
             match self.run(&item, canceled) {
                 Ok((dest, warning)) => {
                     result.completed.push((item, dest));
-                    if warning.is_some() {
-                        result.warning = warning;
-                    }
+                    result.warnings.extend(warning);
                 }
                 Err(error) => {
                     result.error = Some(error);
@@ -584,7 +582,7 @@ impl Views {
         };
         let job = cx.background_spawn(async move { change.perform(entries, &canceled) });
         let task = cx.spawn(async move |this, cx| {
-            let result = job.await;
+            let mut result = job.await;
             let _ = this.update(cx, |v, cx| {
                 let running = v.changing.take();
                 let canceled = running.as_ref().is_some_and(Running::canceled);
@@ -598,7 +596,7 @@ impl Views {
                         completed: completed
                             .map(|(item, dest)| (item.path.clone(), dest.clone()))
                             .collect(),
-                        warning: result.warning.clone(),
+                        warning: (!result.warnings.is_empty()).then(|| result.warnings.join("\n")),
                         error: if stopped {
                             Some("The copy was canceled in the window.".into())
                         } else {
@@ -631,14 +629,24 @@ impl Views {
                 if let Some(dialog) = dialog {
                     Dialog::finish(dialog, Ok(()), cx);
                 }
+                // A long list would cover the tree.
+                let more = result.warnings.len() > 3;
+                result.warnings.truncate(3);
+                let mut warning = result.warnings.join(" · ");
+                if more {
+                    warning.push_str(" …");
+                }
                 v.notice = if done < count {
                     let mut status = format!("{} {done}/{count}", tr("Completed"));
                     if !canceled && let Some(error) = result.error {
                         status.push_str(&format!(" · {error}"));
                     }
+                    if !warning.is_empty() {
+                        status.push_str(&format!(" · {warning}"));
+                    }
                     Some(status)
                 } else {
-                    result.warning.or_else(|| {
+                    (!warning.is_empty()).then_some(warning).or_else(|| {
                         // A copy of the root lands beside it, where this tree ends.
                         let copy = result.completed[0].1.as_ref()?;
                         let hidden = !remove && !command && !copy.starts_with(&v.root);

@@ -803,12 +803,13 @@ async fn open_and_wait(
         };
         tabs.open_file(file, view, order, w, cx)
     })??;
+    let waited = !pane.read_with(cx, |v, _| v.document_ready(&focus));
     let ready = settle(&pane, |v, _| v.document_ready(&focus), cx).await?;
     tabs.update_in(cx, |tabs, _, cx| {
         let shown = tabs.view_place(&item);
         pane.update(cx, |v, cx| {
             if place.is_some() {
-                v.finish_jump(&focus, ready)?;
+                v.finish_jump(&focus, waited, ready)?;
             }
             let info = v
                 .document_info(&focus, &shown, cx)

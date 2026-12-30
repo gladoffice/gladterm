@@ -10,7 +10,7 @@ pub mod watch;
 use std::{
     env, fs, io,
     path::{Component, Path, PathBuf, Prefix},
-    time::{Duration, SystemTime},
+    time::SystemTime,
 };
 #[cfg(windows)]
 pub use system::*;
@@ -487,7 +487,8 @@ pub fn test_rule_walk(run: impl FnOnce(&Path) + Send + 'static) {
         run(&root);
         send.send(()).unwrap();
     });
-    recv.recv_timeout(Duration::from_secs(10)).unwrap();
+    recv.recv_timeout(std::time::Duration::from_secs(10))
+        .unwrap();
 }
 
 /// The top of all folders, or of the drive with the system on Windows.

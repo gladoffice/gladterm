@@ -48,7 +48,7 @@ pub fn list(args: &[String]) -> Result<()> {
 /// Candidates for the shell completions in `shell/`, one per line.
 pub fn complete(words: &[String]) -> Result<()> {
     for name in commands::complete(words) {
-        writeln!(io::stdout(), "{name}")?;
+        say(&format!("{name}\n"))?;
     }
     Ok(())
 }
@@ -67,6 +67,22 @@ pub fn known(args: &[String]) -> bool {
 }
 
 pub fn run(socket: &Path, args: &[String]) -> Result<()> {
+    // Before parsing succeeds, even an unknown subcommand can request JSON.
+    let mut json = args
+        .iter()
+        .take_while(|word| *word != "--")
+        .any(|word| word == "--json");
+    execute(socket, args, &mut json).map_err(|failure| {
+        if json {
+            let line = serde_json::to_string(&failure).unwrap_or(failure.message);
+            Failure::new(failure.code, line).into()
+        } else {
+            failure.into()
+        }
+    })
+}
+
+fn execute(socket: &Path, args: &[String], json: &mut bool) -> std::result::Result<(), Failure> {
     let group = commands::group(&args[0]).unwrap();
     let single = commands::find(group.name);
     let (spec, rest) = match (single, &args[1..]) {
@@ -97,73 +113,59 @@ pub fn run(socket: &Path, args: &[String]) -> Result<()> {
         }
         (None, []) => unreachable!(),
     };
-    let json = rest
-        .iter()
-        .take_while(|word| *word != "--")
-        .any(|word| word == "--json");
-    let result = commands::parse(spec, rest)
-        .map_err(|failure| Failure {
-            message: format!(
-                "{}\nRun {} {} --help.",
-                failure.message,
-                program(),
-                spec.name()
-            ),
-            ..failure
-        })
-        .and_then(|mut parsed| {
-            if parsed.help {
-                return Ok(say(&spec.usage(&program()))?);
-            }
-            for secret in parsed.call.secrets() {
-                *secret = read_secret()?.into();
-            }
-            // Parts of a stream are JSON lines for programs and people alike.
-            let (mut streamed, mut unread) = (false, false);
-            let item = |value: Value| {
-                streamed = true;
-                let result = writeln!(io::stdout(), "{value}");
-                unread = result
-                    .as_ref()
-                    .is_err_and(|e| e.kind() == io::ErrorKind::BrokenPipe);
-                result
-            };
-            let window = Selected {
-                id: parsed.window,
-                ..Default::default()
-            };
-            let value = match send(socket, &window, parsed.call, item) {
-                // A pager or head has seen enough.
-                Err(_) if unread => return Ok(()),
-                Ok(Value::Null) if streamed => return Ok(()),
-                result => result?,
-            };
-            let problem = (spec.problem)(&value);
-            let text = if json {
-                value.to_string()
-            } else {
-                (spec.show)(value).map_err(|e| {
-                    Failure::new(
-                        commands::Code::Failed,
-                        format!("Unexpected result ({e}). Restart GladTerm after an update."),
-                    )
-                })?
-            };
-            if !text.is_empty() {
-                say(&format!("{text}\n"))?;
-            }
-            problem.map_or(Ok(()), |problem| {
-                Err(Failure::new(commands::Code::Failed, problem))
-            })
-        });
-    result.map_err(|failure| {
-        if json {
-            // Same stream as the text of other errors, but with its code.
-            let line = serde_json::to_string(&failure).unwrap_or(failure.message);
-            Failure::new(failure.code, line).into()
-        } else {
-            failure.into()
-        }
+    let mut parsed = commands::parse(spec, rest).map_err(|failure| Failure {
+        message: format!(
+            "{}\nRun {} {} --help.",
+            failure.message,
+            program(),
+            spec.name()
+        ),
+        ..failure
+    })?;
+    // A name or program argument can itself be "--json".
+    *json = parsed.json;
+    if parsed.help {
+        return Ok(say(&spec.usage(&program()))?);
+    }
+    for secret in parsed.call.secrets() {
+        *secret = read_secret()?.into();
+    }
+    // Parts of a stream are JSON lines for programs and people alike.
+    let (mut streamed, mut unread) = (false, false);
+    let item = |value: Value| {
+        streamed = true;
+        let result = writeln!(io::stdout(), "{value}");
+        unread = result
+            .as_ref()
+            .is_err_and(|e| e.kind() == io::ErrorKind::BrokenPipe);
+        result
+    };
+    let window = Selected {
+        id: parsed.window,
+        ..Default::default()
+    };
+    let value = match send(socket, &window, parsed.call, item) {
+        // A pager or head has seen enough.
+        Err(_) if unread => return Ok(()),
+        Ok(Value::Null) if streamed => return Ok(()),
+        result => result?,
+    };
+    let problem = (spec.problem)(&value);
+    let text = if parsed.json {
+        value.to_string()
+    } else {
+        (spec.show)(value).map_err(|e| {
+            Failure::new(
+                commands::Code::Failed,
+                format!("Unexpected result ({e}). Restart GladTerm after an update."),
+            )
+        })?
+    };
+    if !text.is_empty() {
+        say(&format!("{text}\n"))?;
+    }
+    problem.map_or(Ok(()), |problem| {
+        Err(Failure::new(commands::Code::Failed, problem))
     })
 }
 
@@ -294,21 +296,28 @@ pub fn send(
 
 /// The commands of the launcher from before the catalog. A person needs no
 /// permission. An agent needs the same as for the commands of the catalog.
-pub fn permit_older(socket: &Path, action: &str, args: &[String]) -> Result<()> {
-    let first = args.first().map(String::as_str);
-    if first.is_some_and(|word| matches!(word, "-h" | "--help")) {
-        return Ok(());
-    }
-    let (level, session) = match (action, first) {
-        ("close", Some(id)) => (Level::Manage, id.parse::<u64>().ok()),
-        ("explain", Some(id)) if args.iter().any(|word| word == "--screen") => {
-            (Level::Read, id.parse().ok())
+pub fn permit_older(socket: &Path, local: bool, action: &str, args: &[String]) -> Result<()> {
+    let (level, session) = match (action, args) {
+        ("close", [id]) => (Level::Manage, Some(crate::session_id(id)?)),
+        ("explain", [id, flag]) if flag == "--screen" => {
+            (Level::Read, Some(crate::session_id(id)?))
         }
         ("open" | "run" | "codex" | "claude", _) => (Level::Input, None),
         // `permit_plugin` checks the plugin commands.
-        ("stop" | "mobile" | "share", _) => (Level::Manage, None),
+        ("stop" | "mobile", []) | ("share", _) => (Level::Manage, None),
+        ("mobile", [flag]) if flag == "--control" => (Level::Manage, None),
         _ => return Ok(()),
     };
+    // Naming the same socket is no way around the question.
+    if !local
+        && socket.canonicalize().ok()
+            != gladterm_control::runtime_dir()?
+                .join("control")
+                .canonicalize()
+                .ok()
+    {
+        return Ok(());
+    }
     // The service finds the caller by its processes, not by the environment.
     // The command itself would fail in the same way without the service.
     let object = match session {

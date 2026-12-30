@@ -50,7 +50,7 @@ Permission: layout
 #### window new
 
 ```text
-Usage: gladterm window new [--agent NAME] [--tool NAME] [--directory DIR] [--title TEXT] [-- COMMAND ...] [OPTIONS]
+Usage: gladterm window new [--agent NAME] [--tool NAME] [--directory DIR] [--title TEXT] [OPTIONS] [-- COMMAND ...]
 Open a window with a shell, a program, an agent or a tool.
 
 It belongs to the desktop of the selected window. Start the first window with
@@ -246,7 +246,7 @@ Permission: layout
 #### tab new
 
 ```text
-Usage: gladterm tab new [--agent NAME] [--tool NAME] [--attach SESSION] [--watch] [--directory DIR] [--position N] [--title TEXT] [-- COMMAND ...] [OPTIONS]
+Usage: gladterm tab new [--agent NAME] [--tool NAME] [--attach SESSION] [--watch] [--directory DIR] [--position N] [--title TEXT] [OPTIONS] [-- COMMAND ...]
 Open a tab with a shell, a program, an agent, a tool or a running session.
 
 A shell starts in the folder of the calling terminal. Without --focus the
@@ -577,7 +577,7 @@ Permission: layout
 #### pane split
 
 ```text
-Usage: gladterm pane split SIDE [--size SIZE] [--whole-tab] [--directory DIR] [--env NAME=VALUE] [--agent NAME] [--tool TOOL] [-- COMMAND ...] [OPTIONS]
+Usage: gladterm pane split SIDE [--size SIZE] [--whole-tab] [--directory DIR] [--env NAME=VALUE] [--agent NAME] [--tool TOOL] [OPTIONS] [-- COMMAND ...]
 Open a new terminal, agent or tool beside a pane.
 
 It starts in the folder of that pane. Without a program it runs your shell.
@@ -1783,7 +1783,7 @@ Permission: input
 #### terminal new
 
 ```text
-Usage: gladterm terminal new [--cwd DIR] [--workspace NAME] [--name NAME] [--cols N] [--rows N] [--wait] [--timeout SECONDS] [--lines N] [--close] [-- COMMAND ...] [OPTIONS]
+Usage: gladterm terminal new [--cwd DIR] [--workspace NAME] [--name NAME] [--cols N] [--rows N] [--wait] [--timeout SECONDS] [--lines N] [--close] [OPTIONS] [-- COMMAND ...]
 Start a session without a window.
 
 Without a command it starts your shell.
@@ -5606,7 +5606,7 @@ Permission: layout
 #### settings set-agent
 
 ```text
-Usage: gladterm settings set-agent ID [--name NAME] [--svg FILE] [--no-svg] [--on] [--off] [--tui] [-- COMMAND ...] [OPTIONS]
+Usage: gladterm settings set-agent ID [--name NAME] [--svg FILE] [--no-svg] [--on] [--off] [--tui] [OPTIONS] [-- COMMAND ...]
 Add or change an agent.
 
 Example: settings set-agent my-agent --name "My Agent" -- my-agent --acp
@@ -6676,7 +6676,7 @@ Permission: manage
 #### host open
 
 ```text
-Usage: gladterm host open HOST [--attach N] [--watch] [--cwd DIR] [-- COMMAND ...] [OPTIONS]
+Usage: gladterm host open HOST [--attach N] [--watch] [--cwd DIR] [OPTIONS] [-- COMMAND ...]
 Open a terminal on a saved host in a new tab.
 
 Prints the pane. Connects first if needed.

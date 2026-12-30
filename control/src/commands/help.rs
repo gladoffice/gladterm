@@ -10,18 +10,24 @@ impl Spec {
     fn synopsis(&self) -> String {
         let mut text = self.name();
         for arg in self.args {
+            if arg.syntax.starts_with("-- ") {
+                text.push_str(" [OPTIONS]");
+            }
             text.push(' ');
             match arg.shape {
                 Shape::Required => text.push_str(arg.syntax),
                 _ => write!(text, "[{}]", arg.syntax).unwrap(),
             }
         }
+        if !self.args.iter().any(|arg| arg.syntax.starts_with("-- ")) {
+            text.push_str(" [OPTIONS]");
+        }
         text
     }
 
     /// The help of one command. `program` is how the caller started GladTerm.
     pub fn usage(&self, program: &str) -> String {
-        let mut out = format!("Usage: {program} {} [OPTIONS]\n", self.synopsis());
+        let mut out = format!("Usage: {program} {}\n", self.synopsis());
         for text in self.help.lines() {
             writeln!(out, "{}", text.trim()).unwrap();
         }

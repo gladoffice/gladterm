@@ -79,14 +79,15 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   inline claude|codex|opencode   Open Chat in this GladTerm shell
   inline codex|opencode -- OPTION ...  Pass interactive options to the TUI
   inline NAME --acp [--resume ID] [-- ARG ...] Use an installed ACP agent in this shell
-  attach ID [--watch] [OPTIONS]
+  attach ID [--watch] [--no-plugins] [--ui gpui|gtk]
   plugin install FILE | plugin list | plugin remove NAME
   plugin replay NAME EVENTS.jsonl       Preview an installed Chat adapter offline
+
+  commands [--markdown]             List all commands in the catalog
 
 Local desktop commands (omit --socket):
   cli [--window ID] COMMAND            See gladterm cli --help
   actions [--json|--markdown]           List actions and default shortcuts
-  commands [--markdown]                 List the commands of all groups
   lua [--window ID] FILE [ARG ...]     Run a trusted Lua script
   mcp [--window ID] [--layout]         Start a stdio MCP server, read-only by default
 
@@ -694,7 +695,7 @@ fn asks_version(args: &[String]) -> bool {
 
 fn run(args: &[String]) -> Result<()> {
     if asks_version(args) {
-        println!("GladTerm {}", env!("GLADTERM_VERSION"));
+        commands::say(concat!("GladTerm ", env!("GLADTERM_VERSION"), "\n"))?;
         return Ok(());
     }
     let executable = gladterm_control::executable()?;
@@ -727,17 +728,41 @@ fn run(args: &[String]) -> Result<()> {
             .collect::<Result<Vec<_>>>()?;
         return restart::from_desktop(bin, Path::new(socket), instance, &ids);
     }
-    if let [action, rest @ ..] = args
+    let runtime = gladterm_control::runtime_dir()?;
+    let default = runtime.join("control");
+    let (socket, args, local) = match args {
+        [flag, path, rest @ ..] if flag == "--socket" => {
+            if path.is_empty() {
+                return Err(Failure::usage("Use --socket PATH with a nonempty path.").into());
+            }
+            (absolute(path)?, rest, false)
+        }
+        _ => (default, args, true),
+    };
+    if let [name, flag] = args
+        && matches!(flag.as_str(), "-h" | "--help")
+        && matches!(
+            name.as_str(),
+            "serve"
+                | "mobile"
+                | "stop"
+                | "list"
+                | "close"
+                | "explain"
+                | "wait"
+                | "inline"
+                | "commands"
+        )
+    {
+        commands::say(&format!("{HELP}\n"))?;
+        return Ok(());
+    }
+    if local
+        && let [action, rest @ ..] = args
         && action == "inline"
     {
         return inline(bin, rest);
     }
-    let runtime = gladterm_control::runtime_dir()?;
-    let default = runtime.join("control");
-    let (socket, args, local) = match args {
-        [flag, path, rest @ ..] if flag == "--socket" => (absolute(path)?, rest, false),
-        _ => (default, args, true),
-    };
     // A file manager starts the program with nothing but files.
     let files;
     let args = if local && args == ["open"] && desktop_icon() {
@@ -779,10 +804,13 @@ fn run(args: &[String]) -> Result<()> {
     if commands::known(args) {
         return commands::run(&socket, args);
     }
-    // Naming the same socket is no way around the question.
-    if local || socket.canonicalize().ok() == runtime.join("control").canonicalize().ok() {
-        commands::permit_older(&socket, action, rest)?;
+    if matches!(
+        action.as_str(),
+        "open" | "attach" | "codex" | "claude" | "run"
+    ) {
+        return launch::run(bin, &socket, local, action, rest);
     }
+    commands::permit_older(&socket, local, action, rest)?;
     match (action.as_str(), rest) {
         ("commands", _) => commands::list(rest),
         ("complete", _) => commands::complete(rest),
@@ -859,7 +887,7 @@ fn run(args: &[String]) -> Result<()> {
                 .as_array()
                 .ok_or("Missing session overview")?;
             if flag == "--json" {
-                println!("{response}");
+                commands::say(&format!("{response}\n"))?;
             } else {
                 for session in sessions {
                     let field = |key: &str| {
@@ -878,11 +906,11 @@ fn run(args: &[String]) -> Result<()> {
                     } else {
                         "detached"
                     };
-                    println!(
-                        "{:>4}  {program:<18} {:<13} {access:<11} {project}",
+                    commands::say(&format!(
+                        "{:>4}  {program:<18} {:<13} {access:<11} {project}\n",
                         session["id"],
                         field("state").unwrap_or_default()
-                    );
+                    ))?;
                 }
             }
             Ok(())
@@ -898,12 +926,12 @@ fn run(args: &[String]) -> Result<()> {
                 } else {
                     "detached"
                 };
-                println!(
-                    "{} pid {} {} {state}",
+                commands::say(&format!(
+                    "{} pid {} {} {state}\n",
                     session["id"],
                     session["pid"],
                     session["exit"].as_str().unwrap_or("running")
-                );
+                ))?;
             }
             Ok(())
         }
@@ -913,12 +941,11 @@ fn run(args: &[String]) -> Result<()> {
         }
         ("explain", _) => status::explain(&socket, rest),
         ("wait", _) => status::wait(&socket, rest),
-        ("open" | "attach" | "codex" | "claude" | "run", _) => {
-            launch::run(bin, &socket, local, action, rest)
-        }
         ("-h" | "--help", []) => {
-            println!("{HELP}\n\nCommands for people and agents, see gladterm GROUP --help:");
-            print!("{}", gladterm_control::commands::overview());
+            commands::say(&format!(
+                "{HELP}\n\nCommands for people and agents, see gladterm GROUP --help:\n{}",
+                gladterm_control::commands::overview()
+            ))?;
             Ok(())
         }
         _ => Err(unknown(args).into()),
@@ -962,9 +989,12 @@ fn main() -> ExitCode {
     if !args.as_ref().is_ok_and(|args| asks_version(args))
         && let Err(e) = gladterm_control::refuse_elevated()
     {
-        eprintln!("{e}");
+        let _ = writeln!(io::stderr(), "{e}");
         if env::var_os("SSH_CONNECTION").is_some() {
-            eprintln!("Over SSH, sign in with an account without administrator rights.");
+            let _ = writeln!(
+                io::stderr(),
+                "Over SSH, sign in with an account without administrator rights."
+            );
         }
         return ExitCode::from(gladterm_control::ELEVATED_CODE);
     }
@@ -977,7 +1007,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("{e}");
+            let _ = writeln!(io::stderr(), "{e}");
             let code = e.downcast_ref::<Failure>().map(|e| e.code);
             // Only an agent is refused, and that message is for the agent.
             #[cfg(target_os = "linux")]

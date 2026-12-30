@@ -15,21 +15,23 @@ gladterm terminal read --session 3 --lines 50
 - **Target.** Without a target, a command works on the calling terminal, or on the active pane when you run it outside GladTerm. In a terminal that the window does not show, `pane` and `tab` commands and `notification mute` and `unmute` need a target. Choose another one with `--pane N`, `--session N` or `--tab N`.
 - **Numbers.** A **session** is a program with its terminal. It lives in the service, also without a window, and its number is not used again until the service restarts. A **pane** shows one session or tool. It keeps its number while it stays in its window. A **tab** number is a position from 1 and changes when tabs move. In a script, remember the pane or session.
 - **Focus.** Commands leave the keyboard and the visible tab alone. Add `--focus` to go to the result. Commands with that purpose, such as `tab focus`, need no option.
-- **Output.** People get text. `--json` prints one JSON value, or one per line for a stream. With `--json`, an error is `{"error":TEXT,"code":NAME}` on standard error.
+- **Output.** For commands in the [catalog](commands.md), `--json` prints one JSON value on standard output, or one per line for a stream. A command with no result prints `null`. With `--json`, an error is `{"error":TEXT,"code":NAME}` on standard error.
 
-| Exit code | Meaning |
-|---|---|
-| 0 | Done |
-| 1 | Failed |
-| 2 | The time limit passed |
-| 3 | The target does not exist or was closed |
-| 4 | The result is unknown. The command may have run, so check before you repeat it. |
-| 5 | Not allowed, or the terminal waits for a person |
-| 6 | Wrong arguments |
+| Exit code | JSON error code | Meaning |
+|---|---|---|
+| 0 |  | Done |
+| 1 | `failed` | Failed |
+| 2 | `timeout` | The time limit passed |
+| 3 | `missing` | The target does not exist or was closed |
+| 4 | `unknown` | The result is unknown. The command may have run, so check before you repeat it. |
+| 5 | `denied` | Not allowed, or the terminal waits for a person |
+| 6 | `usage` | Wrong arguments |
 
 If a window or the service does not answer, the code depends on whether the command was already sent. Before that, nothing has happened and the code is 1. After that, it is 4. `agent start --message` is an exception: the agent can run although its message was not sent, and the text says so. `gladterm wait`, `cli`, `lua` and `actions` are older. `wait` has [its own codes](#wait-for-a-status), the others use 1 for every error except the 4 of a lost answer to `cli`.
 
-Quote spaces and text that your shell would expand. Arguments must be UTF-8. Keep secrets out of arguments, because other programs and the shell history can show them. Commands that change tabs or views do not wait for you: while a dialog, a drag or unfinished input is in the way, they fail and say so.
+Quote spaces and text that your shell would expand. For a positional argument starting with a dash, put the options first and then `--`, as in `gladterm window rename --window 2 -- "--计划 甲"`. For an option value you can use `--title=--json`. On commands that start programs, everything after `--` belongs to the program. Put GladTerm options such as `--json` before it. Give each target only once.
+
+Arguments must be UTF-8. Keep secrets out of arguments, because other programs and the shell history can show them. Commands that change tabs or views do not wait for you: while a dialog, a drag or unfinished input is in the way, they fail and say so.
 
 After an update, a window or service that was already running does not know the new commands. [Restart them](guide/README.md#restart-after-an-update). `gladterm restart service` also works with a service that is older than this command.
 
@@ -327,7 +329,7 @@ gladterm update status
 
 ## Shell completion
 
-Use **Tab** to finish GladTerm commands in Bash or Zsh. This works in any terminal. From a built checkout, run the following line in the current shell if the launcher is not already on your `PATH`.
+Use **Tab** to finish GladTerm commands in Bash, Zsh or Fish. This works in any terminal. From a built checkout, put the launcher on your `PATH`. In Bash or Zsh, run this from the repository root.
 
 ```sh
 export PATH="$PWD/target/release:$PATH"
@@ -347,7 +349,14 @@ autoload -Uz compinit
 compinit
 ```
 
-For future sessions, use the absolute path to the checkout in place of `$PWD` in your shell configuration. In `~/.bashrc`, add the `source` line. In `~/.zshrc`, put the `fpath` line before your existing `compinit` or framework initialization. The installer leaves these files alone.
+**Fish** loads [the completion function](../shell/gladterm.fish) from the repository root.
+
+```fish
+fish_add_path --path "$PWD/target/release"
+source "$PWD/shell/gladterm.fish"
+```
+
+For future sessions, use the absolute path to the checkout in place of `$PWD` in your shell configuration. In `~/.bashrc`, add the `source` line. In `~/.zshrc`, put the `fpath` line before your existing `compinit` or framework initialization. For Fish, put `gladterm.fish` in `~/.config/fish/completions/`. The installer leaves these files alone.
 
 Type `gladterm cli split-pane --ri` and press **Tab** to complete `--right`. Try `gladterm cli perform pane.ba` for `pane.balance`. Action names come from `gladterm actions` on your `PATH`, even when the command line starts with `./gladterm`. `gladterm pane` and the other groups complete their commands, options and choices in the same way. The catalog includes desktop-only actions. The [window command rules](#window-commands) still apply. Completion does not list your windows or sessions, connect to a remote host or execute the command being edited.
 

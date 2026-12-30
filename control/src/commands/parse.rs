@@ -20,9 +20,38 @@ fn value(arg: &Arg, text: &str) -> Result<Json, Failure> {
     Ok(match arg.kind {
         // The launcher reads a secret later.
         Kind::Flag | Kind::Secret => Json::Bool(true),
-        Kind::Integer => number::<i64>(arg.syntax, text)?.into(),
-        Kind::Number => number::<f64>(arg.syntax, text)?.into(),
+        Kind::Integer { min, max } => {
+            let n = number::<i128>(arg.syntax, text)?;
+            if !(i128::from(min)..=i128::from(max)).contains(&n) {
+                return Err(Failure::usage(format!(
+                    "{} needs an integer from {min} to {max}, not {text:?}.",
+                    arg.syntax
+                )));
+            }
+            if n < 0 {
+                (n as i64).into()
+            } else {
+                (n as u64).into()
+            }
+        }
+        Kind::Number { max } => {
+            let n = number::<f64>(arg.syntax, text)?;
+            // Nonfinite numbers become JSON null, which would drop a timeout.
+            if !n.is_finite() || n.abs() > max {
+                return Err(Failure::usage(format!(
+                    "{} needs a finite number in range, not {text:?}.",
+                    arg.syntax
+                )));
+            }
+            n.into()
+        }
         Kind::Text => text.into(),
+        Kind::Path if text.is_empty() => {
+            return Err(Failure::usage(format!(
+                "{} needs a nonempty path.",
+                arg.syntax
+            )));
+        }
         Kind::Path => std::path::absolute(super::edit::local_path(text)?)?
             .into_os_string()
             .into_string()
@@ -153,7 +182,7 @@ pub fn parse(spec: &'static Spec, words: &[String]) -> Result<Parsed, Failure> {
             continue;
         }
         if matches!(name, "--help" | "-h") {
-            parsed.help = true;
+            parsed.help = flag()?;
             return Ok(parsed);
         }
         if !common
@@ -166,13 +195,16 @@ pub fn parse(spec: &'static Spec, words: &[String]) -> Result<Parsed, Failure> {
         }
         let target = &mut parsed.call.target;
         match name {
-            "--current" => target.current = flag()?,
-            "--pane" => target.pane = Some(number(name, text()?)?),
-            "--session" => target.session = Some(number(name, text()?)?),
-            "--tab" => target.tab = Some(number(name, text()?)?),
-            "--window" => parsed.window = Some(number(name, text()?)?),
-            "--focus" => parsed.call.focus = flag()?,
-            _ => parsed.json = flag()?,
+            "--current" if !target.current => target.current = flag()?,
+            "--pane" if target.pane.is_none() => target.pane = Some(number(name, text()?)?),
+            "--session" if target.session.is_none() => {
+                target.session = Some(number(name, text()?)?)
+            }
+            "--tab" if target.tab.is_none() => target.tab = Some(number(name, text()?)?),
+            "--window" if parsed.window.is_none() => parsed.window = Some(number(name, text()?)?),
+            "--focus" if !parsed.call.focus => parsed.call.focus = flag()?,
+            "--json" if !parsed.json => parsed.json = flag()?,
+            _ => return Err(Failure::usage(format!("Use {name} only once."))),
         }
     }
     parsed.call.target.check(spec)?;
@@ -195,6 +227,127 @@ mod tests {
     use super::*;
     use crate::{Direction, commands::*, permission::Level};
     use serde_json::json;
+
+    #[test]
+    fn every_command_accepts_what_help_and_completion_advertise() {
+        for spec in GROUPS.iter().flat_map(|group| group.commands()) {
+            let name = spec.name();
+            let usage = spec.usage("gladterm");
+            let complete_after = |words: &[String]| {
+                let mut line: Vec<_> = name.split(' ').map(String::from).collect();
+                line.extend_from_slice(words);
+                line.push(String::new());
+                complete(&line)
+            };
+            let options = complete_after(&[]);
+            assert!(complete(&[String::new()]).contains(&spec.group), "{name}");
+            if !spec.command.is_empty() {
+                let commands = complete(&[spec.group.into(), String::new()]);
+                assert!(commands.contains(&spec.command), "{name}");
+            }
+            assert!(
+                options.contains(&"--help") && options.contains(&"--json"),
+                "{name}"
+            );
+            for (field, description) in spec.fields {
+                assert!(
+                    usage.contains(field) && !description.trim().is_empty(),
+                    "{name} {field}"
+                );
+            }
+            if spec.fields.is_empty() {
+                assert_eq!((spec.show)(Json::Null).unwrap(), "", "{name}");
+            }
+            for flag in ["--help", "-h"] {
+                assert!(read(spec, flag).unwrap().help, "{name}");
+            }
+            let wrong = |words: &[String]| {
+                let err = parse(spec, words).expect_err(&name);
+                assert_eq!(err.code, Code::Usage, "{name} {words:?}");
+                assert!(!err.message.is_empty(), "{name} {words:?}");
+                assert_eq!(json!(err), json!({"code":"usage","error":err.message}));
+            };
+            wrong(&["--unknown-option".into()]);
+            wrong(&["--help=false".into()]);
+            for (syntax, _) in common(spec) {
+                let option = syntax.split(' ').next().unwrap();
+                assert!(
+                    usage.contains(syntax) && options.contains(&option),
+                    "{name} {syntax}"
+                );
+                let mut words = vec![option.to_owned()];
+                if syntax.contains(' ') {
+                    wrong(&words);
+                    words.push("1".into());
+                } else {
+                    wrong(&[format!("{option}=yes")]);
+                }
+                wrong(&[words.clone(), words.clone()].concat());
+                words.push("--help".into());
+                assert!(parse(spec, &words).unwrap().help, "{name} {syntax}");
+            }
+
+            // Supply all arguments together, including optional and repeated ones.
+            // Decode like the receiver, without executing any of these requests.
+            let mut words = vec!["--json".to_owned()];
+            for arg in spec.args {
+                assert!(usage.contains(arg.syntax), "{name} {}", arg.key);
+                let option = arg.syntax.split(' ').next().unwrap();
+                if arg.shape == Shape::Required {
+                    wrong(&words);
+                }
+                if option.starts_with("--") {
+                    assert!(options.contains(&option), "{name} {option}");
+                    words.push(option.into());
+                    if matches!(arg.kind, Kind::Flag | Kind::Secret) {
+                        wrong(&[format!("{option}=yes")]);
+                        continue;
+                    }
+                    wrong(&words);
+                }
+                let sample = match arg.kind {
+                    Kind::Choice(names) => {
+                        let found = complete_after(&words);
+                        for choice in names {
+                            assert!(
+                                found.contains(choice) && usage.contains(choice),
+                                "{name} {choice}"
+                            );
+                        }
+                        names[0]
+                    }
+                    Kind::Path => {
+                        assert!(complete_after(&words).contains(&":files"), "{name}");
+                        "中文 file"
+                    }
+                    Kind::Number { .. } => "1.5",
+                    Kind::Integer { .. } | Kind::Text => "1",
+                    Kind::Flag | Kind::Secret => unreachable!(),
+                };
+                if arg.shape == Shape::Many && option.starts_with("--") && option != "--" {
+                    words.extend([sample.into(), option.into()]);
+                }
+                words.push(sample.into());
+            }
+            let Parsed {
+                mut call,
+                json,
+                help,
+                ..
+            } = parse(spec, &words).unwrap_or_else(|e| panic!("{name} {words:?}: {e}"));
+            assert!(json && !help, "{name}");
+            for secret in call.secrets() {
+                *secret = "from stdin".into();
+            }
+            let call: Call = serde_json::from_value(json!(call)).unwrap();
+            match spec.place {
+                Place::Window => WindowRequest::new(&call).map(drop),
+                Place::Service => ServiceRequest::new(&call).map(drop),
+                Place::Launcher => LauncherRequest::new(&call).map(drop),
+            }
+            .unwrap_or_else(|e| panic!("{name} {words:?}: {e}"));
+        }
+    }
 
     #[allow(dead_code)]
     mod sample {

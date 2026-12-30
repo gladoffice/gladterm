@@ -8,7 +8,6 @@ use gladterm_control::{exec, hand_over, program_name};
 use serde_json::{Value, json};
 use std::{
     env,
-    io::{self, Write},
     path::{Path, PathBuf, absolute},
     process::Command,
 };
@@ -39,10 +38,11 @@ struct Launch<'a> {
 
 pub fn run(bin: &Path, socket: &Path, local: bool, action: &str, args: &[String]) -> Result<()> {
     let Some(launch) = Launch::parse(action, args, local).map_err(wrong_arguments)? else {
-        println!("{HELP}");
+        crate::commands::say(&format!("{HELP}\n"))?;
         return Ok(());
     };
     launch.check(local).map_err(wrong_arguments)?;
+    crate::commands::permit_older(socket, local, action, args)?;
     if let Some(query) = launch.list_sessions {
         return launch.list_acp_sessions(bin, query);
     }
@@ -75,6 +75,12 @@ impl<'a> Launch<'a> {
                 .ok_or("Specify an adapter or ACP agent name. See gladterm run --help.")?;
             if matches!(program.as_str(), "-h" | "--help") {
                 return Ok(None);
+            }
+            if !crate::plugin_paths::valid_name(program) {
+                return Err(
+                    "Use gladterm run NAME with an adapter or executable name, without a path."
+                        .into(),
+                );
             }
             name = program;
             args = rest;
@@ -153,6 +159,9 @@ impl<'a> Launch<'a> {
                 }
                 _ if launch.managed() => {
                     return Err(format!("Use gladterm {action} [--cd DIR] [--detach]").into());
+                }
+                "--" if open && args.is_empty() => {
+                    return Err("Expected a program after --. Omit -- to start a shell.".into());
                 }
                 "--" if open => break,
                 "--watch" if !open => launch.watch = true,
@@ -327,8 +336,7 @@ impl<'a> Launch<'a> {
             call(socket, request)?
         };
         let id = response["id"].as_u64().ok_or("Missing session ID")?;
-        println!("{id}");
-        io::stdout().flush()?;
+        crate::commands::say(&format!("{id}\n"))?;
         let instance = response["instance"]
             .as_str()
             .ok_or("Missing service instance")?;

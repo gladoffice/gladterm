@@ -130,7 +130,7 @@ pub(super) fn host(socket: &Path, args: &[String]) -> Result<()> {
     // This dedicated helper has no other timers. Bound the total invitation
     // lifetime, including incomplete connection attempts.
     alarm(120);
-    println!("{}", invitation.code());
+    writeln!(io::stdout(), "{}", invitation.code())?;
     io::stdout().flush()?;
     let mut peer = BufReader::new(first_peer(listener, invitation)?);
     if line(&mut peer, 16)? != b"mobile\n" {
@@ -139,7 +139,7 @@ pub(super) fn host(socket: &Path, args: &[String]) -> Result<()> {
     // Cancel our one-use timer after the authenticated greeting.
     alarm(0);
     peer.get_mut().write_all(b"ok\n")?;
-    println!("connected");
+    writeln!(io::stdout(), "connected")?;
     io::stdout().flush()?;
     loop {
         let request = line(&mut peer, 32 * 1024)?;

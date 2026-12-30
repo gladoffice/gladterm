@@ -38,11 +38,19 @@ _gladterm() {
 
     case $cmd in
         '')
-            options=(open attach list close explain wait codex claude run serve mobile --help)
-            if (( ! remote )); then options+=(--socket stop plugin cli actions lua mcp); fi
+            options=(open attach list close explain wait codex claude run serve mobile commands --help)
+            if (( ! remote )); then options+=(--socket --version --no-plugins stop inline cli actions lua mcp); fi
             _gladterm_catalog "$cur" ;;
-        list) options=(--details --json) ;;
-        mobile) options=(--control) ;;
+        commands) options=(--markdown --help) ;;
+        list) options=(--details --json --help) ;;
+        mobile) options=(--control --help) ;;
+        inline)
+            case $# in
+                0) options=(claude codex opencode --help) ;;
+                1) options=(--acp --) ;;
+                2) if [[ $2 == --acp ]]; then options=(--resume --); fi ;;
+            esac
+            set -- ;;
         explain)
             if (( $# )); then options=(--screen); shift; fi ;;
         wait)
@@ -111,7 +119,7 @@ _gladterm() {
             local modes=()
             options=(--help)
             if [[ $cmd != attach ]]; then options+=(--cd --workspace --detach); fi
-            if [[ $cmd == open || $cmd == attach ]]; then options+=(--ui); fi
+            if [[ $cmd == open || $cmd == attach ]]; then options+=(--ui --no-plugins); fi
             case $cmd in
                 attach) options+=(--watch) ;;
                 open) options+=(--) ;;
@@ -129,7 +137,13 @@ _gladterm() {
             while (( $# )); do
                 case $1 in
                     --) return 0 ;;
-                    --native|--acp) modes=() ;;
+                    --native) modes=() ;;
+                    --acp) modes=(--list-sessions --resume) ;;
+                    --list-sessions) modes=() ;;
+                    --resume)
+                        (( $# > 1 )) || return 0
+                        modes=()
+                        shift ;;
                     --cd|--workspace|--ui)
                         if (( $# == 1 )); then
                             options=()
@@ -146,7 +160,11 @@ _gladterm() {
             done
             options+=("${modes[@]}") ;;
         *)
-            _gladterm_catalog $cmd "$@" "$cur"
+            if [[ $cmd == 'plugin '* ]]; then
+                _gladterm_catalog plugin "${cmd#plugin }" "$@" "$cur"
+            else
+                _gladterm_catalog "$cmd" "$@" "$cur"
+            fi
             set -- ;;
     esac
 

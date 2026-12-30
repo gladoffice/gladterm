@@ -225,3 +225,4 @@ jobs:
           python scripts/fetch_7zip.py
           python scripts/build_ffmpeg.py
           cargo test --locked --manifest-path native-ui/Cargo.toml --bin gladterm-ui --no-fail-fast
+          cargo test --locked --manifest-path native-ui/plugin-api/Cargo.toml

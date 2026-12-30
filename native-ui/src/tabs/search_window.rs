@@ -68,14 +68,16 @@ pub(super) struct Link {
     choice: Option<(Choice, Option<Target>, Task<()>)>,
 }
 
-/// A pane, and the service and session of its terminal.
-type Target = (u64, Option<(String, u64)>);
+/// A pane, the service and session of its terminal, and the view of a picture.
+type Target = (u64, Option<(String, u64)>, Option<gpui::EntityId>);
 
 /// Whether a command means the pane that was active when the user chose it.
 fn is_for_pane(choice: &Choice) -> bool {
     matches!(choice, Choice::Command(cmd) if cmd.is_grid()
         || matches!(cmd.spec().group, "Tabs" | "Panes")
-            && !matches!(cmd, Cmd::NewTab | Cmd::ReopenTab))
+            && !matches!(cmd, Cmd::NewTab | Cmd::ReopenTab)
+        || matches!(cmd, Cmd::ScreenshotAll | Cmd::Reconnect | Cmd::AcpChat | Cmd::ConnectionLog
+            | Cmd::PreviousUserMessage | Cmd::NextUserMessage))
 }
 
 impl Link {
@@ -403,6 +405,8 @@ impl Tabs {
     }
 
     fn run_when_active(&mut self, choice: Choice, w: &mut Window, cx: &mut Context<Self>) {
+        // Enter can still be held when the keyboard arrives here.
+        self.swallow_held = true;
         w.activate_window();
         self.stop_typing(w, cx);
         let active = w.is_window_active();
@@ -411,20 +415,27 @@ impl Tabs {
             async_io::Timer::after(Duration::from_millis(500)).await;
             let _ = this.update_in(cx, |tabs, w, cx| tabs.run_choice(w, cx));
         });
-        self.search.choice = Some((choice, self.chosen_target(cx), fallback));
+        let target = self.chosen_target(&choice, w, cx);
+        self.search.choice = Some((choice, target, fallback));
         if active {
             self.run_choice(w, cx);
         }
     }
 
-    fn chosen_target(&self, cx: &App) -> Option<Target> {
+    fn chosen_target(&self, choice: &Choice, w: &Window, cx: &App) -> Option<Target> {
+        if !is_for_pane(choice) {
+            return None;
+        }
         let pane = self.groups.get(self.group)?.selected;
         let page = self.pages.iter().find(|(key, _)| *key == pane);
         let terminal = page.map(|(_, page)| {
             let view = &page.read(cx).view;
             (view.instance.clone(), view.id)
         });
-        Some((pane, terminal))
+        // This one follows the keyboard into Files and other docks.
+        let view =
+            matches!(choice, Choice::Command(Cmd::ScreenshotAll)).then(|| self.current_view(w, cx));
+        Some((pane, terminal, view.flatten()))
     }
 
     pub(super) fn run_choice(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -434,7 +445,7 @@ impl Tabs {
         if self.blocked(cx).is_some() {
             return;
         }
-        if is_for_pane(&choice) && self.chosen_target(cx) != target {
+        if self.chosen_target(&choice, w, cx) != target {
             let message = tr("Another pane is active now. Choose the command again.");
             return self.show_message(message.into(), cx);
         }
@@ -962,10 +973,20 @@ fn commands_for_a_pane_never_follow_the_focus() {
         Cmd::Paste,
         Cmd::ClosePane,
         Cmd::CloseTab,
+        Cmd::ScreenshotAll,
+        Cmd::Reconnect,
+        Cmd::AcpChat,
+        Cmd::NextUserMessage,
     ] {
         assert!(bound(cmd), "{cmd:?}");
     }
-    for cmd in [Cmd::NewTab, Cmd::Settings, Cmd::NewWindow, Cmd::Files] {
+    for cmd in [
+        Cmd::NewTab,
+        Cmd::Settings,
+        Cmd::NewWindow,
+        Cmd::Files,
+        Cmd::PickColor,
+    ] {
         assert!(!bound(cmd), "{cmd:?}");
     }
 }

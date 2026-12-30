@@ -30,7 +30,14 @@ pub use tokio::process::Child;
 pub const DRAIN: Duration = Duration::from_millis(300);
 
 fn terminal(size: Size) -> io::Result<(Pty, File)> {
-    let rustix_openpty::Pty { controller, user } = openpty(None, Some(&size.winsize()))?;
+    // Linux says "No space left on device" and macOS "Device not configured".
+    let rustix_openpty::Pty { controller, user } =
+        openpty(None, Some(&size.winsize())).map_err(|e| match e {
+            Errno::NOSPC | Errno::NXIO | Errno::AGAIN | Errno::MFILE | Errno::NFILE => {
+                super::none_left(e.into())
+            }
+            e => e.into(),
+        })?;
     fs::fcntl_setfl(&controller, fs::OFlags::NONBLOCK)?;
     // SAFETY: AsyncFd exclusively owns the File until the pump drops it.
     let master = unsafe { AsyncFd::register(File::from(controller))? };

@@ -452,7 +452,7 @@ impl SettingsWindow {
                 .get(usize::from((n - b'0' + 9) % 10))
                 .map(|p| p.id)
         } else {
-            self.keys.lookup(k).and_then(Page::command)
+            self.keys.pressed(e).and_then(Page::command)
         };
         if let Some(page) = next {
             cx.stop_propagation();

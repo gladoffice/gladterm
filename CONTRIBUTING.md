@@ -93,6 +93,8 @@ The [Linux workflow](.github/workflows/ci.yml) runs rustfmt, Clippy, Ruff, Shell
 
 Tests with the real Codex, Claude Code, OpenCode and ACP bridges are listed in [tests/ci-agents.txt](tests/ci-agents.txt) and run in a job of their own. [tests/agents/install.sh](tests/agents/install.sh) downloads the pinned versions to `target/agents`. A failure in that step comes from the download, not from GladTerm. The tests use temporary home directories and model servers inside the test, without an account, a secret or a network. To run one yourself on Linux x64, build GladTerm, run the script once and copy a line from the list. When you move a pin, change [package.json](tests/agents/package.json) with its lock file, or the version and checksum of OpenCode in the script. Claude Code is not open source. Each run downloads it from its publisher, so never upload these programs as an artifact or keep them in a shared cache.
 
+The workflow **Agents trial** installs sixteen more agents from their official sources, starts each one in GladTerm without an account and lets those that accept it take a turn with a model on loopback. Start it by hand, for all or for the names that you enter, before you change their [rules](src/rules/), names or [options](native-ui/src/agents/options.rs). It checks nothing by itself: read the screens in its artifact **agent-screens**. The versions are pinned in [tests/agents/trial.py](tests/agents/trial.py), which is only for a disposable machine.
+
 Some checks still need a person or a special machine:
 
 - [macos.sh](native-ui/tests/macos.sh) and the other Mac tests run in the [macOS workflow](.github/workflows/macos.yml), and [appimage.py](native-ui/tests/appimage.py) runs with the [packages](.github/workflows/preview.yml).

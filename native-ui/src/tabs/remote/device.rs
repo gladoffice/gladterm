@@ -85,13 +85,13 @@ async fn exchange(
 }
 
 /// Lines that the user typed for a session of the other computer before the
-/// session or the connection ended.
+/// session or the connection ended, and whether one could have arrived there.
 #[derive(Default)]
-struct Unsent(Vec<(u64, String)>);
+struct Unsent(Vec<(u64, String, bool)>);
 
 impl Unsent {
-    fn keep(&mut self, session: u64, text: &str) {
-        let line = (session, text.to_owned());
+    fn keep(&mut self, session: u64, text: &str, uncertain: bool) {
+        let line = (session, text.to_owned(), uncertain);
         if !text.is_empty() && !self.0.contains(&line) {
             self.0.push(line);
         }
@@ -135,9 +135,16 @@ impl Device {
         }
     }
 
-    /// Disconnect. What was typed stays on screen as not sent.
+    /// Disconnect. What was typed stays on screen.
     pub fn end(&mut self, notice: Option<&'static str>, cx: &mut Context<Self>) {
-        self.notice = if self.take_back(cx) {
+        let unconfirmed = self.unconfirmed.take();
+        // A line of its own, as what was typed since has certainly not been sent.
+        self.unsent.keep(
+            self.session,
+            unconfirmed.as_deref().unwrap_or_default(),
+            true,
+        );
+        self.notice = if unconfirmed.is_some() {
             Some(
                 "Connection ended before the other computer confirmed your last input. Check the terminal there before you repeat it.",
             )
@@ -152,17 +159,17 @@ impl Device {
         cx.notify();
     }
 
-    /// Put an unconfirmed text back in front of what was typed since. Returns
-    /// whether an input was unconfirmed.
-    fn take_back(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(text) = self.unconfirmed.take() else {
-            return false;
-        };
+    /// Put a refused text back in front of what was typed since.
+    fn take_back(&mut self, cx: &mut Context<Self>) {
+        let text = self.unconfirmed.take().unwrap_or_default();
         if !text.is_empty() {
             self.draft
                 .update(cx, |draft, cx| draft.set_text(text + draft.text(), cx));
         }
-        true
+        // The session can have closed before this text had its turn.
+        if !matches!(self.content, Some(Content::Screen(_))) {
+            self.set_aside(cx);
+        }
     }
 
     pub fn connected(&self) -> bool {
@@ -175,12 +182,14 @@ impl Device {
 
     pub fn unsent(&self, cx: &App) -> bool {
         let draft = self.draft.read(cx);
-        !self.unsent.0.is_empty() || !draft.text().is_empty() || draft.composing()
+        let sending = self.unconfirmed.as_ref().is_some_and(|s| !s.is_empty());
+        sending || !self.unsent.0.is_empty() || !draft.text().is_empty() || draft.composing()
     }
 
     /// A line belongs to its session. Never leave it in the field for another one.
     fn set_aside(&mut self, cx: &mut Context<Self>) {
-        self.unsent.keep(self.session, self.draft.read(cx).text());
+        self.unsent
+            .keep(self.session, self.draft.read(cx).text(), false);
         self.draft
             .update(cx, |draft, cx| draft.set_text(String::new(), cx));
     }
@@ -375,9 +384,6 @@ impl Render for Device {
         let mut controls = div().flex().flex_wrap().gap_2();
         let mut body = div().flex().flex_col().gap_2();
         if self.connection.is_none() {
-            if !self.draft.read(cx).text().is_empty() {
-                body = body.child(self.draft.clone());
-            }
             controls = controls.child(
                 button("Paste invitation and connect", "device-connect".into())
                     .on_click(cx.listener(|this, _, _, cx| this.connect(cx))),
@@ -388,15 +394,20 @@ impl Render for Device {
                     .on_click(cx.listener(|this, _, _, cx| this.end(None, cx))),
             );
         }
-        for (i, (session, line)) in self.unsent.0.iter().enumerate() {
+        for (i, (session, line, uncertain)) in self.unsent.0.iter().enumerate() {
             let text = line.clone();
             let title = crate::tabs::session_title(*session);
+            let state = if *uncertain {
+                msg("Delivery unknown   ·   {}", &[&title])
+            } else {
+                msg("Not sent   ·   {}", &[&title])
+            };
             body = body.child(
                 div()
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(msg("Not sent   ·   {}", &[&title]))
+                    .child(state)
                     .child(div().flex_1().min_w_0().truncate().child(line.clone()))
                     .child(
                         button("Copy", ("copy-unsent", i).into())
@@ -538,10 +549,13 @@ mod tests {
     #[test]
     fn a_line_stays_with_its_session_until_the_user_discards_it() {
         let mut unsent = Unsent::default();
-        unsent.keep(3, "make");
-        unsent.keep(3, "");
-        unsent.keep(4, "make");
-        unsent.keep(3, "make");
-        assert_eq!(unsent.0, [(3, "make".to_owned()), (4, "make".to_owned())]);
+        unsent.keep(3, "make", false);
+        unsent.keep(3, "", false);
+        unsent.keep(4, "make", true);
+        unsent.keep(3, "make", false);
+        assert_eq!(
+            unsent.0,
+            [(3, "make".to_owned(), false), (4, "make".to_owned(), true)]
+        );
     }
 }

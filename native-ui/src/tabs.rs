@@ -397,6 +397,7 @@ impl Tabs {
                 Err(e) => eprintln!("Window automation unavailable. {e}"),
             }
         }
+        tabs.check_keychain(cx);
         tabs.load_window_events("window-opened", window, cx);
         let mut fullscreen = crate::platform::window::FullscreenRestore::default();
         cx.observe_window_bounds(window, move |tabs: &mut Self, w, cx| {
@@ -1480,8 +1481,7 @@ impl Client {
                         Err(e) => {
                             // Pausing drops the task that waits for the reply.
                             client.unconfirmed |= matches!(client.mode, Mode::Sending { .. });
-                            client.pause(&e, window, cx);
-                            client.view.resume_input();
+                            client.pause(&e, window, cx)
                         }
                     })
                     .is_err()

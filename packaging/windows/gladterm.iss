@@ -31,6 +31,9 @@ MinVersion=10.0.17763
 CloseApplications=no
 ChangesEnvironment=yes
 ShowLanguageDialog=no
+; The log of 1.0.0-alpha.1 deletes files of the user by a wildcard. Every version
+; installs the same files. Delete a file that a later one drops in the code below.
+UninstallLogMode=overwrite
 WizardStyle=modern dynamic
 SetupIconFile={#SourcePath}gladterm.ico
 WizardSmallImageFile={#SourcePath}wizard.png
@@ -61,13 +64,6 @@ zhtw.WelcomeFontName=Microsoft JhengHei UI
 [Tasks]
 Name: "path"; Description: "{cm:PathTask}"
 Name: "folder"; Description: "{cm:FolderTask}"; Flags: unchecked
-
-[InstallDelete]
-; Programs that earlier updates moved aside. Those still running stay.
-Type: files; Name: "{app}\gladterm*.exe.old-*"
-Type: files; Name: "{app}\7z.exe.old-*"
-Type: files; Name: "{app}\7z.dll.old-*"
-Type: files; Name: "{app}\ffmpeg.exe.old-*"
 
 [Files]
 Source: "*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; BeforeInstall: MakeWay
@@ -103,11 +99,8 @@ Root: HKCU; Subkey: "{#Key}\command"; ValueType: string; ValueData: """{app}\gla
 Filename: "{app}\gladterm-start.exe"; Description: "{cm:LaunchProgram,GladTerm}"; WorkingDir: "{%USERPROFILE}"; Flags: nowait postinstall skipifsilent; Check: MayLaunch
 
 [UninstallDelete]
-Type: files; Name: "{app}\gladterm*.exe.old-*"
-Type: files; Name: "{app}\7z.exe.old-*"
-Type: files; Name: "{app}\7z.dll.old-*"
-Type: files; Name: "{app}\ffmpeg.exe.old-*"
-; Setup leaves a folder that existed before the installation.
+; Setup leaves folders that existed before the installation.
+Type: dirifempty; Name: "{app}\licenses"
 Type: dirifempty; Name: "{app}"
 
 [Code]
@@ -115,10 +108,20 @@ const
   Service = 'gladtermd.exe';
   { The exit code of gladterm.exe if it refuses to run as administrator. }
   Elevated = 77;
+  ProgramNames = 'gladterm.exe|gladtermd.exe|gladterm-ui.exe|gladterm-start.exe|gladterm-adapter.exe' +
+    '|gladterm-acp.exe|gladterm-codex.exe|gladterm-claude.exe|gladterm-ffmpeg.exe';
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{DCA74AF4-CFF6-488B-89F2-D17AF5AC402B}_is1';
+  { The folder that setup itself added to PATH, or an empty text. }
+  PathValue = 'GladTerm: Added to PATH';
+  { The files that setup moved aside and could not delete yet. }
+  AsideValue = 'GladTerm: Moved aside';
 
 var
   SessionsPage: TInputOptionWizardPage;
-  Moved: TStringList;
+  { Programs that this update moved aside, before and after. }
+  Moved, Aside: TStringList;
+  Programs, Recorded: TStringList;
+  AddedToPath: String;
 
 { Windows lets nobody write to a program that runs, but it can be renamed. }
 function InUse(Name: String): Boolean;
@@ -135,20 +138,83 @@ begin
     end;
 end;
 
-{ Includes programs that an earlier update moved aside. }
-function Running(Folder, Pattern: String): Boolean;
+{ Whether the service or any other program of GladTerm runs from this folder,
+  also from a file that setup moved aside. }
+function Running(Folder: String; Any: Boolean): Boolean;
 var
-  Found: TFindRec;
+  I: Integer;
 begin
   Result := False;
-  if FindFirst(Folder + '\' + Pattern, Found) then
-    try
-      repeat
-        Result := InUse(Folder + '\' + Found.Name);
-      until Result or not FindNext(Found);
-    finally
-      FindClose(Found);
-    end;
+  for I := 0 to Programs.Count - 1 do
+    if (Any or (Programs[I] = Service)) and InUse(Folder + '\' + Programs[I]) then
+      Result := True;
+  for I := 0 to Recorded.Count - 1 do
+    if (Any or (Pos('\' + Service + '.old-', Recorded[I]) > 0)) and InUse(Recorded[I]) then
+      Result := True;
+end;
+
+procedure ReadRecord;
+var
+  Names: String;
+begin
+  Programs := TStringList.Create;
+  Names := ProgramNames;
+  StringChangeEx(Names, '|', #13#10, True);
+  Programs.Text := Names;
+  Recorded := TStringList.Create;
+  if RegQueryStringValue(HKCU, UninstallKey, AsideValue, Names) then begin
+    StringChangeEx(Names, '|', #13#10, True);
+    Recorded.Text := Names;
+  end;
+  if not RegQueryStringValue(HKCU, UninstallKey, PathValue, AddedToPath) then
+    AddedToPath := '';
+end;
+
+{ Deletes what earlier updates moved aside. Programs that still run stay. }
+procedure DeleteRecorded;
+var
+  I: Integer;
+begin
+  for I := Recorded.Count - 1 downto 0 do
+    if not FileExists(Recorded[I]) or DeleteFile(Recorded[I]) then
+      Recorded.Delete(I);
+end;
+
+{ Setup has written its key again, without these values. }
+procedure WriteRecord;
+var
+  Names: String;
+  I: Integer;
+begin
+  for I := 0 to Aside.Count - 1 do
+    Recorded.Add(Aside[I]);
+  Names := '';
+  for I := 0 to Recorded.Count - 1 do begin
+    if I > 0 then
+      Names := Names + '|';
+    Names := Names + Recorded[I];
+  end;
+  if not RegWriteStringValue(HKCU, UninstallKey, AsideValue, Names) or
+    not RegWriteStringValue(HKCU, UninstallKey, PathValue, AddedToPath) then
+    Log('Cannot note what setup changed.');
+end;
+
+{ The FFmpeg of 1.0.0-alpha.1 for x64 and ARM64. It has another name now. A
+  build that the user put in its place stays. }
+procedure DeleteFirstFfmpeg(Name: String);
+var
+  Sum: String;
+begin
+  if not FileExists(Name) then
+    Exit;
+  try
+    Sum := GetSHA256OfFile(Name);
+  except
+    Sum := '';
+  end;
+  if (Sum = 'aba2144f99566590c21136b8085ef108ccb7b02150b7fee1c6da0a5462fd19d0') or
+    (Sum = 'a8f152396f09948e622206eb786e8eb8ba3468e3a800b93cac804509230ce41c') then
+    DeleteFile(Name);
 end;
 
 { Setup that was started as administrator starts GladTerm the same way. }
@@ -165,42 +231,39 @@ begin
   Result := Lowercase(ExpandConstant('{param:SESSIONS|}'));
 end;
 
-{ Ends every session of this user like the command line does. Returns why that
-  failed. }
-function EndSessions(Folder: String): String;
+{ Ends every session of the service that runs from this folder. A portable copy
+  can have the service of this user instead, which goes on. Returns why nothing
+  can be replaced. }
+function EndSessions(Cli, Folder: String): String;
 var
-  Cli, ID: String;
   Output: TExecOutput;
   Code, I: Integer;
 begin
-  Cli := Folder + '\gladterm.exe';
-  if not ExecAndCaptureOutput(Cli, 'list', '', SW_HIDE, ewWaitUntilTerminated, Code, Output) then
+  { The dot keeps the last backslash of a drive away from the quote. }
+  if not ExecAndCaptureOutput(Cli, '--internal-end-sessions "' + AddBackslash(Folder) + '."', '',
+    SW_HIDE, ewWaitUntilTerminated, Code, Output) then
     Code := -1;
   if Code = Elevated then begin
     Result := CustomMessage('Elevated');
     Log(Result);
     Exit;
   end;
-  if Code = 0 then
-    for I := 0 to GetArrayLength(Output.StdOut) - 1 do begin
-      ID := Trim(Output.StdOut[I]);
-      if Pos(' ', ID) > 0 then
-        ID := Copy(ID, 1, Pos(' ', ID) - 1);
-      if StrToInt64Def(ID, -1) >= 0 then
-        Exec(Cli, 'close ' + ID, '', SW_HIDE, ewWaitUntilTerminated, Code);
-    end;
-  Exec(Cli, 'stop', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  for I := 0 to GetArrayLength(Output.StdErr) - 1 do
+    Log(Output.StdErr[I]);
   for I := 1 to 100 do begin
-    if not Running(Folder, Service + '*') then
+    if not Running(Folder, False) then
       Exit;
+    if Code <> 0 then
+      Break;
     Sleep(100);
   end;
   Log('The session service is still running.');
   Result := CustomMessage('SessionsLeft');
 end;
 
-{ Adds the folder to PATH of this user or removes it, and keeps the rest. }
-procedure ChangePath(Folder: String; Add: Boolean);
+{ Adds the folder to PATH of this user or removes it once, and keeps the rest.
+  Returns whether PATH changed. }
+function ChangePath(Folder: String; Add: Boolean): Boolean;
 var
   Old, Path: String;
   At: Integer;
@@ -224,29 +287,38 @@ begin
   end else begin
     if At = 0 then
       Exit;
-    while At > 0 do begin
-      Delete(Path, At, Length(Folder) + 1);
-      At := Pos(';' + Uppercase(Folder) + ';', Uppercase(Path));
-    end;
+    Delete(Path, At, Length(Folder) + 1);
     Path := Copy(Path, 2, Length(Path) - 2);
   end;
   if Path = '' then
-    RegDeleteValue(HKCU, 'Environment', 'Path')
-  else if not RegWriteExpandStringValue(HKCU, 'Environment', 'Path', Path) then
+    Result := RegDeleteValue(HKCU, 'Environment', 'Path')
+  else
+    Result := RegWriteExpandStringValue(HKCU, 'Environment', 'Path', Path);
+  if not Result then
     Log('Cannot change PATH.');
+end;
+
+{ An entry that was there before setup is not ours and stays. }
+procedure UpdatePath(Folder: String; Wanted: Boolean);
+begin
+  if (AddedToPath <> '') and (not Wanted or (CompareText(AddedToPath, Folder) <> 0)) then begin
+    ChangePath(AddedToPath, False);
+    AddedToPath := '';
+  end;
+  if Wanted and ChangePath(Folder, True) then
+    AddedToPath := Folder;
 end;
 
 { Without a window, a script or WinGet chose the version. }
 function MayReplace: Boolean;
 var
-  Key, Folder, Installed: String;
+  Folder, Installed: String;
   Old, New: Int64;
 begin
   Result := True;
-  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{DCA74AF4-CFF6-488B-89F2-D17AF5AC402B}_is1';
   if WizardSilent or not StrToVersion('{#Numbers}', New) or
-    not RegQueryStringValue(HKCU, Key, 'InstallLocation', Folder) or
-    not RegQueryStringValue(HKCU, Key, 'DisplayVersion', Installed) or
+    not RegQueryStringValue(HKCU, UninstallKey, 'InstallLocation', Folder) or
+    not RegQueryStringValue(HKCU, UninstallKey, 'DisplayVersion', Installed) or
     { Its last number is the build, which grows with every version. }
     not GetPackedVersion(AddBackslash(Folder) + 'gladterm.exe', Old) then
     Exit;
@@ -258,6 +330,8 @@ end;
 function InitializeSetup: Boolean;
 begin
   Moved := TStringList.Create;
+  Aside := TStringList.Create;
+  ReadRecord;
   Result := Pos(' ' + SessionsParameter + ' ', '  keep end cancel ') > 0;
   if not Result then
     SuppressibleMsgBox('Use /SESSIONS=keep, /SESSIONS=end or /SESSIONS=cancel.', mbError, MB_OK, IDOK)
@@ -278,7 +352,7 @@ end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := (PageID = SessionsPage.ID) and not Running(WizardDirValue, Service + '*');
+  Result := (PageID = SessionsPage.ID) and not Running(WizardDirValue, False);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -286,17 +360,20 @@ var
   Folder: String;
 begin
   Folder := ExpandConstant('{app}');
-  if not Running(Folder, Service + '*') then
+  if not Running(Folder, False) then
     Exit;
   if WizardSilent and (SessionsParameter = 'cancel') then
     Result := CustomMessage('SessionsRunning')
-  else if SessionsPage.SelectedValueIndex = 1 then
-    Result := EndSessions(Folder);
+  else if SessionsPage.SelectedValueIndex = 1 then begin
+    { The installed one can be too old to know this command. }
+    ExtractTemporaryFile('gladterm.exe');
+    Result := EndSessions(ExpandConstant('{tmp}\gladterm.exe'), Folder);
+  end;
 end;
 
 procedure MakeWay;
 var
-  Name, Aside: String;
+  Name, Free: String;
   Number: Integer;
 begin
   Name := ExpandConstant(CurrentFilename);
@@ -305,43 +382,47 @@ begin
   Number := 0;
   repeat
     Number := Number + 1;
-    Aside := Name + '.old-' + IntToStr(Number);
-  until not FileExists(Aside);
-  if RenameFile(Name, Aside) then begin
-    Log('Moved the running program to ' + Aside);
-    Moved.Add(Aside);
+    Free := Name + '.old-' + IntToStr(Number);
+  until not FileExists(Free);
+  if RenameFile(Name, Free) then begin
+    Log('Moved the running program to ' + Free);
+    Moved.Add(Name);
+    Aside.Add(Free);
   end;
 end;
 
 procedure DeinitializeSetup;
 var
-  Name: String;
   I: Integer;
 begin
   { A canceled update puts back what it moved but did not replace. }
-  for I := 0 to Moved.Count - 1 do begin
-    Name := Copy(Moved[I], 1, Pos('.old-', Moved[I]) - 1);
-    if not FileExists(Name) then
-      RenameFile(Moved[I], Name);
-  end;
+  for I := 0 to Moved.Count - 1 do
+    if not FileExists(Moved[I]) then
+      RenameFile(Aside[I], Moved[I]);
 end;
 
 procedure CurStepChanged(Step: TSetupStep);
 begin
-  if Step = ssPostInstall then
-    ChangePath(ExpandConstant('{app}'), WizardIsTaskSelected('path'));
+  { Nothing that cannot be undone happens before all files are in place. }
+  if Step = ssPostInstall then begin
+    UpdatePath(ExpandConstant('{app}'), WizardIsTaskSelected('path'));
+    DeleteFirstFfmpeg(ExpandConstant('{app}\ffmpeg.exe'));
+    DeleteRecorded;
+    WriteRecord;
+  end;
 end;
 
 procedure CurPageChanged(PageID: Integer);
 begin
-  if (PageID = wpFinished) and Running(ExpandConstant('{app}'), Service + '*') then
+  if (PageID = wpFinished) and Running(ExpandConstant('{app}'), False) then
     WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 + CustomMessage('SessionsKept');
 end;
 
 function InitializeUninstall: Boolean;
 begin
+  ReadRecord;
   { Without a window there is nobody to ask. Refuse to end sessions or windows. }
-  Result := not UninstallSilent or not Running(ExpandConstant('{app}'), 'gladterm*.exe*') or
+  Result := not UninstallSilent or not Running(ExpandConstant('{app}'), True) or
     (SessionsParameter = 'end');
   if not Result then
     Log('GladTerm is running. Use /SESSIONS=end to end its sessions.');
@@ -354,12 +435,12 @@ var
   Tries: Integer;
 begin
   Folder := ExpandConstant('{app}');
-  if Running(Folder, Service + '*') then begin
+  if Running(Folder, False) then begin
     if not UninstallSilent then
       if TaskDialogMsgBox(CustomMessage('SessionsRunning'), CustomMessage('UninstallText'), mbConfirmation,
         MB_OKCANCEL, [CustomMessage('UninstallEnd')], 0) <> IDOK then
         Abort;
-    Problem := EndSessions(Folder);
+    Problem := EndSessions(Folder + '\gladterm.exe', Folder);
     if Problem <> '' then begin
       if not UninstallSilent then
         MsgBox(Problem, mbError, MB_OK);
@@ -368,7 +449,7 @@ begin
   end;
   { Helpers end shortly after their sessions. Windows can hold unsaved work. }
   Tries := 0;
-  while Running(Folder, 'gladterm*.exe*') do begin
+  while Running(Folder, True) do begin
     Tries := Tries + 1;
     if Tries <= 50 then
       Sleep(100)
@@ -385,8 +466,11 @@ var
 begin
   if Step = usAppMutexCheck then
     StopPrograms;
-  if Step = usUninstall then
-    ChangePath(ExpandConstant('{app}'), False);
+  if Step = usUninstall then begin
+    DeleteRecorded;
+    if AddedToPath <> '' then
+      ChangePath(AddedToPath, False);
+  end;
   if Step = usPostUninstall then begin
     Remove := Pos(' /DELETEDATA ', Uppercase(GetCmdTail) + ' ') > 0;
     if not Remove and not UninstallSilent then

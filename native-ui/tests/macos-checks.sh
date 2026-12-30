@@ -62,15 +62,7 @@ stop() {
 
 # Without this file zsh asks its questions for new users.
 printf 'PROMPT="%%1~ %%# "\n' > "$work/home/.zshrc"
-# One column each, then two columns each, then icons and other scripts. A bar
-# after every sign shows whether it keeps its cells.
-cat > "$work/home/symbols.txt" <<'TEXT'
-1 |⏺|●|✻|✶|✢|✳|✽|⎿|❯|◐|☐|☒|✓|✗|⚠|ℹ|→|…|
-2 |😀|👍|✅|⚡|🎉|🧑‍💻|👩🏽‍🚀|
-3 |🇨🇳|🇯🇵|🇺🇸|🏴󠁧󠁢󠁥󠁮󠁧󠁿|
-4 |❤️|❤|⚠️|▶️|⏺️|1️⃣|
-TEXT
-printf '5 |\xef\x81\xbb|\xee\x82\xa0|\xee\x9e\xa8|\xf3\xb0\x89\x8b| 中文|日本語|한국어| ╭─┤█\n' >> "$work/home/symbols.txt"
+cp native-ui/tests/data/symbols.txt "$work/home/symbols.txt"
 
 # A stand-in for an ACP agent. It answers with the prompt and the symbols.
 cat > "$work/home/bin/sample-acp" <<'PY'

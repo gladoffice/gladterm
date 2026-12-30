@@ -181,13 +181,13 @@ async fn permit_older(
                     .map_err(failure)
             };
             let before = meant(cx)?;
-            permit(tabs, &service, &query, cx).await?;
+            let receiver = permit(tabs, &service, &query, cx).await?;
             if meant(cx)? != before {
                 return Err(Failure::missing(
                     "The tabs changed during the question. Check them and try again.",
                 ));
             }
-            Ok(())
+            Ok(receiver)
         }
     }
 }

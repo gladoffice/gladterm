@@ -185,6 +185,14 @@ fn paths(text: &str, base: usize, ranges: &mut Vec<Range<usize>>) {
             {
                 ranges.push(base + at..base + at + n);
                 at += n + close.len_utf8();
+            } else if first == '(' && text[..at].ends_with("](") {
+                // The address of a Markdown link is one path, also with names
+                // that would end it in prose.
+                let n = url_end(&text[at..], true, false);
+                if text[at + n..].starts_with(')') && chat_path(&text[at..at + n]).is_some() {
+                    ranges.push(base + at..base + at + n);
+                    at += n;
+                }
             }
             continue;
         }

@@ -296,11 +296,15 @@ impl Library {
         builtin.chain(users)
     }
 
+    /// Load it where the result runs. Imports that are not saved are in memory.
+    pub fn reader(&self, id: &str) -> impl FnOnce() -> Result<Set> + use<> {
+        let added = self.added.iter().find(|set| user_id(&set.name) == id);
+        let (added, id) = (added.cloned(), id.to_owned());
+        move || added.map_or_else(|| Set::load(&id), Ok)
+    }
+
     pub fn get(&self, id: &str) -> Result<Set> {
-        match self.added.iter().find(|set| user_id(&set.name) == id) {
-            Some(set) => Ok(set.clone()),
-            None => Set::load(id),
-        }
+        self.reader(id)()
     }
 
     pub fn unique(&self, name: &str) -> String {

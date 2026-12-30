@@ -98,6 +98,13 @@ fn open(
         #[cfg(unix)]
         cmd.env("PWD", dir);
     }
+    // Finder starts the service with the folders of the system alone, and tools
+    // can be new since then. Windows has its own way in pty/windows.rs.
+    if cfg!(target_os = "macos")
+        && let Ok(path) = gladterm_control::AgentPath::detect().joined()
+    {
+        cmd.env("PATH", path);
+    }
     if let Some(events) = events {
         cmd.env("GLADTERM_EVENT_DIR", events.dir.path())
             .env("GLADTERM_EVENT_READER", &events.reader);
@@ -301,6 +308,9 @@ impl Session {
         launch: (&Path, &str),
     ) -> io::Result<Rc<Self>> {
         let (mut screen, replies) = engine.open(size.check()?)?;
+        if cfg!(windows) {
+            screen.follow_console();
+        }
         // The log belongs to this PTY, including while detached. Only the
         // producer knows the adapter protocol. Ordinary shells create no files.
         let events = feed
@@ -1118,8 +1128,12 @@ impl Session {
     /// The group in the foreground, and its program if the system tells.
     fn front(&self) -> Option<(u32, Option<String>)> {
         let group = self.foreground_group()?;
-        let program = crate::process::executable(group);
-        Some((group, program.as_deref().and_then(crate::process::program)))
+        let program = match crate::process::executable(group) {
+            Some(file) => crate::process::program(&file),
+            None => crate::process::arguments(group)
+                .and_then(|words| crate::agents::hidden(&words).map(str::to_owned)),
+        };
+        Some((group, program))
     }
 
     pub fn collects_lines(&self) -> bool {
@@ -1152,15 +1166,6 @@ impl Session {
         }
     }
 
-    /// Refuse a paste in brackets if the program does not ask for them, as far
-    /// as its output was read. A window can still show the program before it.
-    pub fn check_brackets(&self) -> io::Result<()> {
-        if self.screen.borrow().brackets_pastes() {
-            return Ok(());
-        }
-        Err(io::Error::other(crate::input::PASTE_BLOCKED))
-    }
-
     pub fn input(
         &self,
         data: Vec<u8>,
@@ -1184,6 +1189,10 @@ impl Session {
             return Err(io::Error::other(
                 "Foreground application changed. Reopen Chat and check the prompt.",
             ));
+        }
+        // A window can still show the program that asked for the brackets.
+        if crate::input::pastes_lines(&data) && !self.screen.borrow().brackets_pastes() {
+            return Err(io::Error::other(crate::input::PASTE_BLOCKED));
         }
         // The kernel would silently cut a longer line.
         if data.len() > CANONICAL_LINE
@@ -1394,11 +1403,15 @@ termios.tcsetattr(0, termios.TCSANOW, old)
             )
             .unwrap();
             wait(&s, |text| text == "on").await;
-            s.check_brackets().unwrap();
-            s.input(b"\r".to_vec(), None, None).unwrap();
+            let paste = |text: &str| {
+                let data = format!("\x1b[200~{text}\x1b[201~").into_bytes();
+                s.input(data, None, None)
+            };
+            paste("one\ntwo").unwrap();
             wait(&s, |text| text.contains("off")).await;
-            let error = s.check_brackets().unwrap_err();
+            let error = paste("one\ntwo").unwrap_err();
             assert_eq!(error.to_string(), crate::input::PASTE_BLOCKED);
+            paste("one").unwrap();
             s.close();
         };
         task::LocalSet::new().run_until(test).await

@@ -5,6 +5,7 @@ use super::{Block, ChatView, Client, Fragment, Layout, Place, Rc, Row, Section, 
 use crate::i18n::tr;
 use crate::theme::Theme;
 use crate::worker::rich::Gutter;
+use crate::{Mode, Projection};
 use gladterm_plugin::SectionKind;
 use gpui::{
     AnyElement, App, Bounds, ClipboardItem, Context, Div, KeyDownEvent, Modifiers, Pixels, Role,
@@ -49,6 +50,13 @@ pub(super) fn is_tool(section: &Section) -> bool {
 /// Whether a link opens something. Others can only be copied.
 pub(super) fn opens(text: &str) -> bool {
     crate::grid::web_url(text).is_some() || crate::worker::chat_path(text).is_some()
+}
+
+/// Whether this is the message that the user sees, and not one that took its
+/// place. The view can leave out its start and join its lines.
+fn holds(whole: &str, shown: &str) -> bool {
+    let letters = |text: &str| text.split_whitespace().collect::<String>();
+    letters(whole).contains(letters(shown).trim_end_matches('…'))
 }
 
 /// The links of a row as they are drawn. A table splits one at a line break.
@@ -586,6 +594,15 @@ impl Client {
         });
     }
 
+    fn take_message(&mut self, text: String, copy: bool, w: &mut Window, cx: &mut Context<Self>) {
+        if copy {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+            self.status("Message copied.", cx);
+        } else if let Err(e) = self.conversation.insert_quote(&text, w, cx) {
+            self.status(e, cx);
+        }
+    }
+
     /// Press a button of a message, with the mouse or the keyboard.
     pub(super) fn press_control(
         &mut self,
@@ -619,12 +636,33 @@ impl Client {
             (Control::Copy | Control::Quote, Row::Header(i)) => {
                 let s = &source.sections[i];
                 let text = join(&reader.blocks[s.start..s.start + s.count]);
-                if control == Control::Copy {
-                    cx.write_to_clipboard(ClipboardItem::new_string(text));
-                    self.status("Message copied.", cx);
-                } else if let Err(e) = reader.insert_quote(&text, w, cx) {
-                    self.status(e, cx);
+                let copy = control == Control::Copy;
+                // The view can cut the first message and joins the lines of a
+                // prompt.
+                let first = i == 0 && self.chat.as_ref().is_some_and(|c| c.state.cut);
+                let cut = first && !is_tool(s) && !is_work(s);
+                if !cut && !s.id.starts_with("user-") {
+                    return self.take_message(text, copy, w, cx);
                 }
+                let reply = match &self.mode {
+                    Mode::Chat(Projection::Events { channel, .. }) => {
+                        channel.as_ref().and_then(|c| c.whole(s.id.clone()).ok())
+                    }
+                    _ => None,
+                };
+                cx.spawn_in(w, async move |this, cx| {
+                    let whole = match reply {
+                        Some(reply) => reply.recv().await.ok().flatten(),
+                        None => None,
+                    };
+                    let whole = whole.filter(|whole| holds(whole, &text));
+                    let _ = this.update_in(cx, |this, w, cx| match whole {
+                        Some(whole) => this.take_message(whole, copy, w, cx),
+                        None if cut => this.status(crate::worker::BUSY, cx),
+                        None => this.take_message(text, copy, w, cx),
+                    });
+                })
+                .detach();
             }
             (Control::Patch, Row::Text { block, .. }) => {
                 reader.toggle_patch(block, &self.mode, cx);
@@ -662,6 +700,15 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_whole_message_must_hold_what_the_user_sees() {
+        let whole = "one\n\ntwo  three\nfour";
+        for shown in ["two  three\nfour", "one  two  three four", "one two …"] {
+            assert!(holds(whole, shown), "{shown}");
+        }
+        assert!(!holds("another reply", "two  three\nfour"));
+    }
 
     #[test]
     fn chat_reading_jumps_over_replies_and_folded_notices_without_wrapping() {

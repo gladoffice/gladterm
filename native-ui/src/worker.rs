@@ -240,20 +240,14 @@ impl ChatChannel {
     }
 }
 
-/// Run the prompt hooks for a program whose Chat nobody opened.
-pub fn check_prompt(program: &str, text: String) -> Receiver<Result<String, String>> {
-    let (reply, result) = async_channel::bounded(1);
-    let program = program.to_owned();
-    // Scripts can take a moment and belong to one thread.
-    std::thread::spawn(move || {
-        let checked = match hooks::Chain::load(&program, Arc::default()) {
-            Ok(Some(hooks)) => hooks.apply(text, "before_prompt_send", true, false),
-            Ok(None) => Ok(text),
-            Err(e) => Err(format!("{e:#}")),
-        };
-        let _ = reply.try_send(checked);
-    });
-    result
+/// Run the prompt hooks for a program whose Chat nobody opened. None if there
+/// are no hooks. Scripts can take a moment.
+pub fn check_prompt(program: &str, text: String) -> Result<Option<String>, String> {
+    match hooks::Chain::load(program, Arc::default()) {
+        Ok(Some(hooks)) => (hooks.apply(text, "before_prompt_send", true, false)).map(Some),
+        Ok(None) => Ok(None),
+        Err(e) => Err(format!("{e:#}")),
+    }
 }
 
 pub struct Worker {

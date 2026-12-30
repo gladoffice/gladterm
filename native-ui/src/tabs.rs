@@ -120,6 +120,8 @@ struct Quiet {
     origin: Option<LaunchOrigin>,
     /// The name of a launcher entry, such as `claude` or `opencode`.
     agent: Option<String>,
+    /// That entry as the caller resolved it, so that no later change counts.
+    entry: Option<(String, crate::agents::Agent)>,
     /// The path of a Chat adapter instead of a launcher entry.
     adapter: Option<String>,
     argv: Vec<String>,
@@ -140,6 +142,8 @@ struct Start {
     resume: Option<(u64, Access)>,
     /// A launcher entry such as `claude`, `acp:opencode` or `tui:opencode`.
     reader: Option<String>,
+    /// What that entry runs, if it was read before. Else it is read now.
+    entry: Option<crate::agents::Agent>,
     /// Without it and without a reader, the user's shell. A reader passes it on
     /// to its program.
     argv: Vec<String>,
@@ -529,19 +533,25 @@ impl Tabs {
             parent: origin.parent,
             resume: quiet.attach,
             reader: None,
+            entry: None,
             argv: quiet.argv,
             cwd: quiet.cwd,
             dims: quiet.dims,
         };
         cx.spawn_in(window, async move |this, cx| {
-            let reader = match quiet.agent {
-                Some(name) => {
+            let (reader, entry) = match (quiet.entry, quiet.agent) {
+                (Some((reader, agent)), _) => (Some(reader), Some(agent)),
+                (None, Some(name)) => {
                     let find = async move { launcher::acp::reader(&name) };
-                    Some(cx.background_spawn(find).await?)
+                    (Some(cx.background_spawn(find).await?), None)
                 }
-                None => quiet.adapter,
+                (None, None) => (quiet.adapter, None),
             };
-            let start = Start { reader, ..start };
+            let start = Start {
+                reader,
+                entry,
+                ..start
+            };
             let job = this.update_in(cx, |tabs, w, cx| tabs.start_session(start, w, cx))?;
             Ok((route, job.await?))
         })
@@ -889,6 +899,7 @@ impl Tabs {
                 parent,
                 resume,
                 reader: placement.agent().map(str::to_owned),
+                entry: None,
                 argv,
                 cwd,
                 dims: Some(metrics.dimensions(window.viewport_size(), cx)),
@@ -947,6 +958,7 @@ impl Tabs {
             parent,
             resume,
             reader,
+            entry,
             argv: mut args,
             cwd,
             dims,
@@ -963,7 +975,9 @@ impl Tabs {
                 }
                 None => {
                     let (argv, events, launched) = match &reader {
-                        Some(plugin) => launcher::command(plugin, args, launchers.as_deref())?,
+                        Some(plugin) => {
+                            launcher::command(plugin, entry, args, launchers.as_deref())?
+                        }
                         None => {
                             if args.is_empty()
                                 && let Some(bin) = launchers

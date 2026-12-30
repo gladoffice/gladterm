@@ -87,8 +87,17 @@ impl Conversation {
         self.acp().is_none() || uuid(&self.id)
     }
 
+    /// Whether both belong to the same agent. The command line and the desktop
+    /// can name the ACP program of one differently.
+    fn same_agent(&self, other: &Self) -> bool {
+        match (self.acp(), other.acp()) {
+            (Some(one), Some(other)) => crate::acp_program(one) == crate::acp_program(other),
+            _ => self.agent == other.agent,
+        }
+    }
+
     pub fn same(&self, other: &Self) -> bool {
-        self.agent == other.agent
+        self.same_agent(other)
             && self.id == other.id
             && self.argv == other.argv
             && (self.argv.is_empty() || self.directory == other.directory)
@@ -166,6 +175,21 @@ mod tests {
         }
         assert!(!valid(&[]) && !valid(&["pi", "\u{1b}[A"]));
         assert!(!valid(&["pi"; 257]));
+    }
+
+    #[test]
+    fn an_acp_agent_is_the_same_under_both_of_its_names() {
+        for (name, program) in [("codex", "codex-acp"), ("claude", "claude-agent-acp")] {
+            let [short, long, native] = [
+                format!("acp:{name}"),
+                format!("acp:{program}"),
+                name.to_owned(),
+            ]
+            .map(|agent| conversation(&agent, ID));
+            assert!(short.same(&long) && long.same(&short));
+            assert!(!short.same(&native) && !native.same(&long));
+        }
+        assert!(!conversation("acp:codex", ID).same(&conversation("acp:claude", ID)));
     }
 
     #[test]

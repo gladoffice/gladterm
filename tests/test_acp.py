@@ -643,7 +643,9 @@ read()
         )
         self.wait("ready")
         self.assertEqual(self.command("prompt", after=0, text="start"), "Accepted")
-        self.assertIn("No credit", self.wait("error"))
+        self.wait("finished", "failed")
+        rows = [json.loads(line) for line in self.log.read_text().splitlines()]
+        self.assertIn("No credit", rows[-1]["error"])
         self.assertEqual(self.command("prompt", after=1, text="next"), "Accepted")
         self.wait("finished", "end_turn")
 

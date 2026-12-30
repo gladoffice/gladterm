@@ -1034,6 +1034,11 @@ impl Agent {
         self.place.target.as_ref()
     }
 
+    /// Which start of our launcher this is, without a look at its files.
+    pub fn launch(&self) -> Option<(String, String)> {
+        self.place.events.clone().zip(self.place.reader.clone())
+    }
+
     /// The event log of our launcher and its reader.
     pub fn log(&self, socket: &str) -> Option<(PathBuf, String)> {
         let file = local_events(socket, self.place.events.as_deref()?)?;

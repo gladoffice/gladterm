@@ -2963,6 +2963,17 @@ pub(crate) mod tests {
         assert!(Harness::Agy.shows_prompt(&self::agy(">", AGY_IDLE)));
     }
 
+    /// Antigravity with its empty prompt and this report.
+    pub(crate) fn agy_reports(state: crate::overview::State, label: &str) -> Frame {
+        let mut frame = agy(">", AGY_IDLE);
+        frame.terminal.report = Some(crate::terminal::Report {
+            state,
+            progress: None,
+            label: label.into(),
+        });
+        frame
+    }
+
     #[test]
     fn a_request_of_antigravity_is_a_dialog_only_without_its_prompt() {
         use crate::overview::State;
@@ -3004,12 +3015,7 @@ pub(crate) mod tests {
         }
         // Neither a message nor a key may go to it then.
         for (label, free) in [("Approve plan", true), ("Approve subagent action", false)] {
-            let mut frame = prompt();
-            frame.terminal.report = Some(crate::terminal::Report {
-                state: State::Approval,
-                progress: None,
-                label: label.into(),
-            });
+            let frame = agy_reports(State::Approval, label);
             assert_eq!(Harness::Agy.accepts_prompt(&frame), free, "{label}");
             assert_eq!(Harness::Agy.shows_prompt(&frame), free, "{label}");
         }

@@ -22,6 +22,8 @@ pub struct Held {
     /// How Chat recognizes the agent. It also decides on the logo.
     pub detector: Option<Detector>,
     pub session: String,
+    /// The view of OpenCode that has these messages.
+    pub view: usize,
     pub messages: Vec<Message>,
 }
 

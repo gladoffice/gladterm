@@ -214,7 +214,7 @@ impl Source {
 
 struct Snapshot {
     id: Id,
-    transcript: Transcript,
+    transcript: Arc<Transcript>,
 }
 
 /// A snapshot with its place in the results. The offset and revision follow
@@ -286,8 +286,42 @@ struct Search {
     _task: Task<()>,
 }
 
-struct Jump {
+/// What the user chose to show. The selection can move on before it happens.
+enum Target {
+    Pane(u64),
+    Match(Match),
+}
+
+#[derive(Clone)]
+struct Match {
     id: Id,
+    line: usize,
+    /// The first byte in the line.
+    at: usize,
+}
+
+impl Match {
+    /// The revision to scroll and the rows to move.
+    fn delta(&self, snapshots: &[Loaded]) -> Option<(u64, i32)> {
+        let loaded = snapshots.iter().find(|s| s.snapshot.id == self.id)?;
+        let transcript = &loaded.snapshot.transcript;
+        // The offset may have moved since the transcript was read.
+        let delta = transcript.jump_delta(self.line, self.at) + transcript.offset - loaded.offset;
+        Some((loaded.seq, delta))
+    }
+
+    /// Whether the results of the current search still have it.
+    fn listed(&self, hits: &[(usize, Hit)], index: usize) -> bool {
+        hits.iter().any(|(s, hit)| {
+            *s == index
+                && hit.line == self.line
+                && (0..=hit.more.len()).any(|n| hit.span(n).start == self.at)
+        })
+    }
+}
+
+struct Jump {
+    target: Match,
     key: u64,
     path: String,
     seq: u64,
@@ -330,7 +364,7 @@ pub(super) struct Find {
     navigated: bool,
     /// One jump at a time. A newer choice waits for the reply.
     jumping: Option<Task<()>>,
-    jump_again: bool,
+    next_jump: Option<Target>,
     scroll: UniformListScrollHandle,
     notice: Notice,
 }
@@ -381,7 +415,7 @@ impl Find {
             occurrence: 0,
             navigated: false,
             jumping: None,
-            jump_again: false,
+            next_jump: None,
             scroll: Default::default(),
             notice: Notice::Shortcuts,
         };
@@ -645,6 +679,18 @@ impl Find {
         Some((&self.snapshots[*s], hit))
     }
 
+    fn target(&self) -> Option<Target> {
+        if let Some(pane) = self.selected_pane() {
+            return Some(Target::Pane(pane.key));
+        }
+        let (loaded, hit) = self.selected_hit()?;
+        Some(Target::Match(Match {
+            id: loaded.snapshot.id.clone(),
+            line: hit.line,
+            at: hit.span(self.occurrence).start,
+        }))
+    }
+
     /// Compare the text read from this terminal with its newest frame.
     pub(super) fn place(&mut self, page: &Client) -> bool {
         self.snapshots
@@ -673,7 +719,16 @@ impl Find {
                 let (row, byte) = transcript.row(hit.line, hit.span(self.occurrence).start);
                 Some((loaded.evicted? + row, byte))
             });
-        Some(crate::grid::Search::new(self.pattern.clone()?, selected))
+        let read = self.snapshots.iter().find(|s| s.snapshot.id == id);
+        let text = read.and_then(|loaded| {
+            Some(crate::grid::SearchText {
+                transcript: loaded.snapshot.transcript.clone(),
+                evicted: loaded.evicted?,
+                cols: loaded.cols?,
+            })
+        });
+        let pattern = self.pattern.clone()?;
+        Some(crate::grid::Search::new(pattern, selected, text))
     }
 
     /// Fill in a search from the command line.
@@ -728,6 +783,7 @@ impl Find {
     fn filter(&mut self, cx: &mut Context<SearchWindow>) {
         // Dropping the previous GPUI task cancels delivery of stale hits.
         self.search = None;
+        self.next_jump = None;
         self.query = self.input.read(cx).text().to_owned();
         self.selected = 0;
         self.occurrence = 0;
@@ -1225,6 +1281,7 @@ impl SearchWindow {
         };
         match result {
             Ok(transcript) => {
+                let transcript = Arc::new(transcript);
                 let loaded = Loaded::new(f.rank(&id), Snapshot { id, transcript });
                 if let Some(search) = &f.search {
                     let _ = search
@@ -1247,7 +1304,7 @@ impl SearchWindow {
         let Section::Find(f) = &mut self.section else {
             return;
         };
-        f.jump_again = true;
+        f.next_jump = f.target();
         if f.jumping.is_some() {
             return;
         }
@@ -1258,14 +1315,14 @@ impl SearchWindow {
                 if reply.as_ref().is_err_and(|e| e == CHANGED) {
                     // Scrolling alone counts as a change. Read the text again
                     // and go on only if every result is still where it was.
-                    let (path, id) = (jump.path.clone(), jump.id.clone());
+                    let (path, id) = (jump.path.clone(), jump.target.id.clone());
                     let fresh = cx
                         .background_executor()
                         .spawn(async move { Transcript::load(&path, &id.0, id.1).await })
                         .await;
                     if let Ok(transcript) = fresh
                         && let Ok(Some(again)) =
-                            this.update(cx, |search, cx| search.retry(&jump.id, transcript, cx))
+                            this.update(cx, |search, cx| search.retry(&jump.target, transcript, cx))
                     {
                         reply = again.done().await;
                         jump = again;
@@ -1280,8 +1337,8 @@ impl SearchWindow {
         let Section::Find(f) = &mut self.section else {
             return None;
         };
-        if std::mem::take(&mut f.jump_again)
-            && let Some(jump) = self.send_jump(cx)
+        if let Some(target) = f.next_jump.take()
+            && let Some(jump) = self.send_jump(target, cx)
         {
             return Some(jump);
         }
@@ -1291,34 +1348,27 @@ impl SearchWindow {
         None
     }
 
-    fn send_jump(&mut self, cx: &mut Context<Self>) -> Option<Jump> {
+    fn send_jump(&mut self, target: Target, cx: &mut Context<Self>) -> Option<Jump> {
         let Section::Find(f) = &mut self.section else {
             return None;
         };
-        let title = f.selected_pane().map(|pane| pane.key);
-        let hit = f.selected_hit().map(|(loaded, hit)| {
-            let id = loaded.snapshot.id.clone();
-            let key = f.source(&id).and_then(|s| s.key);
-            let transcript = &loaded.snapshot.transcript;
-            let at = hit.span(f.occurrence).start;
-            // The offset may have moved since the transcript was read.
-            let delta = transcript.jump_delta(hit.line, at) + transcript.offset - loaded.offset;
-            (id, key, loaded.seq, delta)
-        });
         let sent = self
             .main
             .update(cx, |tabs, w, cx| {
-                if title.is_none() && hit.is_none() {
-                    return Ok(None);
-                }
                 if let Some(reason) = tabs.cannot_show(cx) {
                     return Err(reason.to_owned());
                 }
-                if let Some(key) = title {
-                    tabs.show_view(key, w, cx);
+                let target = match target {
+                    Target::Pane(key) => {
+                        tabs.show_view(key, w, cx);
+                        return Ok(None);
+                    }
+                    Target::Match(target) => target,
+                };
+                let Some((seq, delta)) = target.delta(&f.snapshots) else {
                     return Ok(None);
-                }
-                let (id, key, seq, delta) = hit.unwrap();
+                };
+                let key = f.source(&target.id).and_then(|s| s.key);
                 let Some((key, page)) = tabs.pages.iter().find(|(k, _)| Some(*k) == key) else {
                     return Ok(None); // Open the session here to scroll it.
                 };
@@ -1328,7 +1378,7 @@ impl SearchWindow {
                 }
                 let reply = page.view.jump(delta, seq)?;
                 Ok(Some(Jump {
-                    id,
+                    target,
                     key: *key,
                     path: page.route.path().to_owned(),
                     seq,
@@ -1347,21 +1397,27 @@ impl SearchWindow {
         }
     }
 
-    fn retry(&mut self, id: &Id, transcript: Transcript, cx: &mut Context<Self>) -> Option<Jump> {
+    fn retry(
+        &mut self,
+        target: &Match,
+        transcript: Transcript,
+        cx: &mut Context<Self>,
+    ) -> Option<Jump> {
         let Section::Find(f) = &mut self.section else {
             return None;
         };
+        let id = &target.id;
         let index = f.snapshots.iter().position(|s| s.snapshot.id == *id)?;
         let old = &f.snapshots[index].snapshot.transcript;
-        if !hits_fit(&f.hits, index, old, &transcript) {
+        if !hits_fit(&f.hits, index, old, &transcript) || !target.listed(&f.hits, index) {
             return None;
         }
         let snapshot = Snapshot {
             id: id.clone(),
-            transcript,
+            transcript: Arc::new(transcript),
         };
         f.snapshots[index] = Loaded::new(f.snapshots[index].rank, snapshot);
-        self.send_jump(cx)
+        self.send_jump(Target::Match(target.clone()), cx)
     }
 
     fn jumped(&mut self, jump: &Jump, reply: Response, cx: &mut Context<Self>) {
@@ -1370,12 +1426,15 @@ impl SearchWindow {
         };
         cx.notify();
         if let Err(error) = reply {
-            if let Some(source) = f.source(&jump.id) {
+            if let Some(source) = f.source(&jump.target.id) {
                 f.notice = source.jump_error(&error);
             }
             return;
         }
-        if let Some(loaded) = f.snapshots.iter_mut().find(|s| s.snapshot.id == jump.id)
+        if let Some(loaded) = f
+            .snapshots
+            .iter_mut()
+            .find(|s| s.snapshot.id == jump.target.id)
             && loaded.seq == jump.seq
         {
             // Our own scroll is one revision and leaves the text alone.
@@ -1480,6 +1539,7 @@ mod tests {
             lines: vec![(4000, "match".into()), (0, String::new())],
         };
         let id = ("test".into(), 1);
+        let transcript = Arc::new(transcript);
         Loaded::new(0, Snapshot { id, transcript })
     }
 
@@ -1548,6 +1608,46 @@ mod tests {
     }
 
     #[test]
+    fn a_jump_keeps_the_match_that_the_user_chose() {
+        let session = |id, seq, offset, lines: &[(i32, &str)]| {
+            let transcript = Arc::new(Transcript {
+                seq,
+                offset,
+                wraps: vec![],
+                lines: lines.iter().map(|&(at, l)| (at, l.into())).collect(),
+            });
+            let id = ("test".into(), id);
+            Loaded::new(0, Snapshot { id, transcript })
+        };
+        let mut snapshots = [
+            session(1, 20, 0, &[(9, "a match"), (0, "")]),
+            session(2, 30, 0, &[(5, "match match")]),
+        ];
+        // An earlier jump has scrolled the first one by three rows.
+        snapshots[0].offset = 3;
+        let chosen = |id, at| Match {
+            id: ("test".into(), id),
+            line: 0,
+            at,
+        };
+        assert_eq!(chosen(1, 2).delta(&snapshots), Some((20, 6)));
+        assert_eq!(chosen(2, 6).delta(&snapshots), Some((30, 5)));
+        assert_eq!(chosen(3, 0).delta(&snapshots), None);
+
+        let regex = regex::Regex::new("match").unwrap();
+        let found = |index: usize| {
+            let hits = super::pattern_hits(&snapshots[index].snapshot.transcript, &regex);
+            hits.into_iter().map(move |hit| (index, hit))
+        };
+        let hits: Vec<_> = found(0).chain(found(1)).collect();
+        assert!(chosen(1, 2).listed(&hits, 0));
+        assert!(chosen(2, 6).listed(&hits, 1));
+        // Another query has other matches, or none yet.
+        assert!(!chosen(1, 0).listed(&hits, 0));
+        assert!(!chosen(1, 2).listed(&[], 0));
+    }
+
+    #[test]
     fn case_insensitive_text_keeps_literal_punctuation_and_original_utf8_spans() {
         let snapshot = Transcript {
             seq: 1,
@@ -1579,6 +1679,11 @@ mod tests {
         assert_eq!(snapshot.jump_delta(hits[0].line, hits[0].first.start), -1);
         assert_eq!(snapshot.jump_delta(hits[1].line, hits[1].first.start), 2);
         assert_eq!(snapshot.jump_delta(hits[1].line, hits[1].span(1).start), 1);
+        let starts = [(0, 0), (0, 4), (1, 0), (1, 5), (1, 13), (2, 0), (2, 5)];
+        for (row, start) in starts.into_iter().enumerate() {
+            assert_eq!(snapshot.line_at(row), start);
+            assert_eq!(snapshot.row(start.0, start.1), (row, 0));
+        }
     }
 
     #[test]

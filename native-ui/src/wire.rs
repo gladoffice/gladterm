@@ -704,6 +704,17 @@ impl Transcript {
         (line + above, byte - start)
     }
 
+    /// The logical line at a physical row, and the byte where the row starts.
+    pub fn line_at(&self, row: usize) -> (usize, usize) {
+        // Each wrap starts one more row than there are lines above it.
+        let rows = self.wraps.iter().enumerate();
+        let above = rows.take_while(|(i, (line, _))| line + i < row).count();
+        match above.checked_sub(1).map(|i| self.wraps[i]) {
+            Some((line, byte)) if line + above == row => (line, byte),
+            _ => (row - above, 0),
+        }
+    }
+
     pub fn jump_delta(&self, line: usize, byte: usize) -> i32 {
         let start = self.wraps.partition_point(|&(i, _)| i < line);
         let rows = self.wraps[start..].partition_point(|&(i, b)| i == line && b <= byte);

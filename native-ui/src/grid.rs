@@ -11,7 +11,7 @@ mod line;
 pub(crate) use line::line;
 mod mouse;
 mod search;
-pub(crate) use search::Search;
+pub(crate) use search::{Search, Text as SearchText};
 mod selection;
 use selection::Destination;
 pub(crate) mod pictures;

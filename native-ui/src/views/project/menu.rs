@@ -225,7 +225,7 @@ impl FolderMenu {
         cx: &Context<T>,
         apply: fn(&mut T, Option<Choice>, &mut Window, &mut Context<T>),
     ) -> impl IntoElement + use<T> {
-        self.actions.render_beside(row.get(), cx, apply)
+        self.actions.render_beside(row.get(), None, cx, apply)
     }
 }
 
@@ -274,7 +274,7 @@ pub(crate) fn source_button<T: 'static>(
         .items_center()
         .justify_between()
         .min_w_0()
-        .h(px(26.))
+        .min_h(px(26.))
         .px_1()
         .rounded_md()
         .bg(rgb(if open { ui.hover } else { ui.control }))

@@ -22,7 +22,7 @@ Get-FileHash .\gladterm-*-setup.exe
 With [GitHub CLI](https://cli.github.com/) you can also check that GladTerm's release workflow built it. Give the exact filename.
 
 ```powershell
-gh attestation verify gladterm-VERSION-windows-x86_64-setup.exe --repo gladoffice/gladterm --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml
+gh attestation verify gladterm-VERSION-windows-x86_64-setup.exe --repo gladoffice/gladterm --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml --source-ref refs/tags/vVERSION
 ```
 
 ## Open an unsigned installer

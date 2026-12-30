@@ -69,6 +69,11 @@ class Primary(Desktop):
             x("click", 3, "key", "End", "Home", "Up", "Escape", "z")
             wait("typing after dismissal", lambda: path.read_bytes().endswith(b"z"))
             self.assertEqual(path.read_bytes(), paste * 2 + b"z")
+            # A held Return chooses once. Its repeats would run a command line.
+            x("click", 3, "key", "Down")
+            x("keydown", "Return", "sleep", 1.5, "keyup", "Return", "key", "y")
+            wait("typing after a held key", lambda: path.read_bytes().endswith(b"y"))
+            self.assertEqual(path.read_bytes(), paste * 2 + b"z" + paste + b"y")
 
     def test_motion_reports_cells_not_pixels(self):
         path = Path.home() / "motion"
@@ -277,6 +282,66 @@ class Primary(Desktop):
             copy("c", "disabled")
             sleep(1)
             self.assertEqual(clipboard(), "kept")
+
+    def second_tab(self, *confirm):
+        """Open a tab with a shell. Returns the function that goes back."""
+        wid = x("getwindowfocus").strip()
+
+        def name():
+            return x("getwindowname", wid)
+
+        def others():
+            return {s["id"] for s in self.api.call("list")["sessions"]} - before
+
+        before = {s["id"] for s in self.api.call("list")["sessions"]}
+        first = name()
+        x("key", "ctrl+shift+t", *confirm)
+        (sid,) = wait("second session", others)
+        self.addCleanup(self.api.call, "close", id=sid)
+        wait("second tab", lambda: name() != first)
+
+        def back(*confirm):
+            x("key", "ctrl+Prior")
+            if confirm:
+                x(*confirm)
+            wait("first tab", lambda: name() == first)
+
+        return back
+
+    def test_copy_in_a_hidden_tab_never_replaces_a_newer_one(self):
+        fd = self.output_trigger()
+        self.start("sh", "-ec", r"""exec cat "$HOME/trigger" """)
+
+        def copy(text):
+            data = base64.b64encode(text.encode()).decode()
+            os.write(fd, f"\x1b]52;c;{data}\x07".encode())
+
+        with self.window():
+            back = self.second_tab()
+            sleep(0.5)
+            copy("hidden")
+            sleep(0.5)
+            put("clipboard", "newer")
+            back()
+            sleep(1)
+            self.assertEqual(clipboard(), "newer")
+            copy("shown")
+            wait("copy in the visible tab", lambda: clipboard() == "shown")
+
+    def test_escape_that_confirms_a_switch_does_not_repeat_in_the_next_tab(self):
+        path = Path.home() / "escapes"
+        self.start(
+            "sh", "-ec", "stty raw -echo; : >escapes; exec tee escapes >/dev/null"
+        )
+        # An input method that may hide a candidate makes GladTerm ask first.
+        os.environ["XMODIFIERS"] = "@im=none-here"
+        self.addCleanup(os.environ.pop, "XMODIFIERS")
+        with self.window():
+            back = self.second_tab("Escape")
+            back("keydown", "Escape", "sleep", 1.5, "keyup", "Escape")
+            x("key", "z")
+            wait("typing in the first tab", lambda: path.read_bytes().endswith(b"z"))
+            self.assertEqual(path.read_bytes(), b"z")
 
     def test_terminal_mouse_reporting_owns_middle_click(self):
         path = Path.home() / "bytes"

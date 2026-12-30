@@ -21,6 +21,8 @@ scripts/package-formats.sh "$archive"
 tests/linux-packages.sh target/dist 1.0.0-alpha.1
 ```
 
+To test both client and service combinations, unpack two trusted Linux tarballs and run `tests/linux-update.sh rollback OLD_DIRECTORY NEW_DIRECTORY` as a regular user with Xvfb and xauth. Use the directory containing `scripts/install.sh` for each build. The test saves a private profile, upgrades and rolls back while two shells stay alive, then restores the backup. It also starts the newer service and drives it with the older client. The tarball job in the update workflow runs the same check with two builds of the checkout. Use the published alpha.1 package as the old directory to exercise its actual readers.
+
 To test an upgrade, pass the directory containing the verified older packages for this architecture as the third argument to `tests/linux-packages.sh`. Keep just one previous version in that directory. The tests install each system package into a private root, start a terminal, check the Bash result on screen and remove the package. They check that the original shell survives an upgrade and that removal preserves user files. AppImage tests replace a private copy and reconnect to the running shell. The AppImage also includes the runtime source and instructions for rebuilding it.
 
 Run the tests as an ordinary user. Local package transactions require unprivileged user namespaces. The [Linux preview packages workflow](../.github/workflows/preview.yml) tests all five formats on each native architecture. Its Ubuntu runners provide the runtime libraries and check Debian dependencies. The isolated RPM and pacman databases skip dependency resolution, so check dependency installation on Fedora and Arch separately.
@@ -35,6 +37,12 @@ objdump -T target/release/* native-ui/target/release/gladterm-ui |
 ```
 
 To publish, wait for **GladTerm Linux** to pass on `main`, then push the matching `v` tag for an alpha, beta or release candidate. Publication requires a matching version, successful CI for the commit, valid package checksums and verified build provenance for the ten Linux packages, both macOS images and the four Windows packages. If a macOS or Windows build fails or its runner never starts, nothing is published, for Linux either. Choose **Re-run failed jobs**, which builds the tagged commit again. The release includes checksum files only for the macOS and Windows packages. The others stay in Actions. Regular branch pushes do not publish downloads. If the release exists but the final **installers** job fails, choose **Re-run failed jobs** within seven days, while the workflow files are available. It updates `packaging/linux.json` without publishing again.
+
+### Check notices and repeat a build
+
+`THIRD-PARTY-LICENSES.txt` comes from the packages in both `Cargo.lock` files for one system, and from the Rust standard library of the installed toolchain. The archive check compares it with the crates that the finished programs name and stops if a text is missing.
+
+Two builds of one commit do not give identical files yet. The workflow built the commit of v1.0.0-alpha.1 twice. In the Linux x64 archive, only `gladtermd`, `gladterm-ui` and `ffmpeg` differed. The other programs and all texts were the same. The scripts now set `CONST_RANDOM_SEED` to the commit, because the const-random crate otherwise puts new random numbers into each build. The terminal engine still contains the path of its build cache. To check where a download comes from, use its [provenance](linux-release.md#verify-the-download) instead of your own build.
 
 ## macOS
 
@@ -173,7 +181,7 @@ The packages appear in `target\dist`. `tests\windows_package.py` installs, updat
 - [gladterm.iss](../packaging/windows/gladterm.iss) is the installer. Its Start menu entry has the application ID `gladterm`. The desktop sets the same ID for notifications and taskbar pins.
 - [fetch_7zip.py](../scripts/fetch_7zip.py) takes `7z.exe` and `7z.dll` out of the official installer of 7-Zip and checks its SHA-256.
 - [build_ffmpeg.py](../scripts/build_ffmpeg.py) builds `ffmpeg.exe`. In the workflow, [a job on Linux](../.github/workflows/ffmpeg-windows.yml) does this for both CPUs.
-- The programs contain the C runtime. The script refuses a program that needs the Visual C++ runtime, has the wrong CPU or names a local folder.
+- The programs contain the C runtime. The script refuses a program that needs the Visual C++ runtime or targets the wrong CPU. If it finds a local build path in a program, it stops a release build and only warns for a test build.
 
 #### How a package is made
 

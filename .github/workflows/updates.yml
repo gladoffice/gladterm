@@ -17,6 +17,7 @@ on:
       - scripts/install*.sh
       - scripts/package-*.sh
       - tests/linux-update.sh
+      - tests/upgrade.py
       - '!scripts/package-macos.sh'
   workflow_dispatch:
 

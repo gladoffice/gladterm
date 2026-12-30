@@ -2,7 +2,7 @@
 //! window or the service and print the result.
 use crate::Result;
 use gladterm_control::{
-    Client, PaneInfo,
+    Client, PaneInfo, UnixStream,
     commands::{self, Call, Failure, LauncherRequest, Object, Place},
     exchange,
     file::no_wait,
@@ -48,7 +48,7 @@ pub fn list(args: &[String]) -> Result<()> {
 /// Candidates for the shell completions in `shell/`, one per line.
 pub fn complete(words: &[String]) -> Result<()> {
     for name in commands::complete(words) {
-        writeln!(io::stdout(), "{name}")?;
+        say(&format!("{name}\n"))?;
     }
     Ok(())
 }
@@ -67,6 +67,22 @@ pub fn known(args: &[String]) -> bool {
 }
 
 pub fn run(socket: &Path, args: &[String]) -> Result<()> {
+    // Before parsing succeeds, even an unknown subcommand can request JSON.
+    let mut json = args
+        .iter()
+        .take_while(|word| *word != "--")
+        .any(|word| word == "--json");
+    execute(socket, args, &mut json).map_err(|failure| {
+        if json {
+            let line = serde_json::to_string(&failure).unwrap_or(failure.message);
+            Failure::new(failure.code, line).into()
+        } else {
+            failure.into()
+        }
+    })
+}
+
+fn execute(socket: &Path, args: &[String], json: &mut bool) -> std::result::Result<(), Failure> {
     let group = commands::group(&args[0]).unwrap();
     let single = commands::find(group.name);
     let (spec, rest) = match (single, &args[1..]) {
@@ -97,73 +113,59 @@ pub fn run(socket: &Path, args: &[String]) -> Result<()> {
         }
         (None, []) => unreachable!(),
     };
-    let json = rest
-        .iter()
-        .take_while(|word| *word != "--")
-        .any(|word| word == "--json");
-    let result = commands::parse(spec, rest)
-        .map_err(|failure| Failure {
-            message: format!(
-                "{}\nRun {} {} --help.",
-                failure.message,
-                program(),
-                spec.name()
-            ),
-            ..failure
-        })
-        .and_then(|mut parsed| {
-            if parsed.help {
-                return Ok(say(&spec.usage(&program()))?);
-            }
-            for secret in parsed.call.secrets() {
-                *secret = read_secret()?.into();
-            }
-            // Parts of a stream are JSON lines for programs and people alike.
-            let (mut streamed, mut unread) = (false, false);
-            let item = |value: Value| {
-                streamed = true;
-                let result = writeln!(io::stdout(), "{value}");
-                unread = result
-                    .as_ref()
-                    .is_err_and(|e| e.kind() == io::ErrorKind::BrokenPipe);
-                result
-            };
-            let window = Selected {
-                id: parsed.window,
-                ..Default::default()
-            };
-            let value = match send(socket, &window, parsed.call, item) {
-                // A pager or head has seen enough.
-                Err(_) if unread => return Ok(()),
-                Ok(Value::Null) if streamed => return Ok(()),
-                result => result?,
-            };
-            let problem = (spec.problem)(&value);
-            let text = if json {
-                value.to_string()
-            } else {
-                (spec.show)(value).map_err(|e| {
-                    Failure::new(
-                        commands::Code::Failed,
-                        format!("Unexpected result ({e}). Restart GladTerm after an update."),
-                    )
-                })?
-            };
-            if !text.is_empty() {
-                say(&format!("{text}\n"))?;
-            }
-            problem.map_or(Ok(()), |problem| {
-                Err(Failure::new(commands::Code::Failed, problem))
-            })
-        });
-    result.map_err(|failure| {
-        if json {
-            // Same stream as the text of other errors, but with its code.
-            let line = serde_json::to_string(&failure).unwrap_or(failure.message);
-            Failure::new(failure.code, line).into()
-        } else {
-            failure.into()
-        }
+    let mut parsed = commands::parse(spec, rest).map_err(|failure| Failure {
+        message: format!(
+            "{}\nRun {} {} --help.",
+            failure.message,
+            program(),
+            spec.name()
+        ),
+        ..failure
+    })?;
+    // A name or program argument can itself be "--json".
+    *json = parsed.json;
+    if parsed.help {
+        return Ok(say(&spec.usage(&program()))?);
+    }
+    for secret in parsed.call.secrets() {
+        *secret = read_secret()?.into();
+    }
+    // Parts of a stream are JSON lines for programs and people alike.
+    let (mut streamed, mut unread) = (false, false);
+    let item = |value: Value| {
+        streamed = true;
+        let result = writeln!(io::stdout(), "{value}");
+        unread = result
+            .as_ref()
+            .is_err_and(|e| e.kind() == io::ErrorKind::BrokenPipe);
+        result
+    };
+    let window = Selected {
+        id: parsed.window,
+        ..Default::default()
+    };
+    let value = match send(socket, &window, parsed.call, item) {
+        // A pager or head has seen enough.
+        Err(_) if unread => return Ok(()),
+        Ok(Value::Null) if streamed => return Ok(()),
+        result => result?,
+    };
+    let problem = (spec.problem)(&value);
+    let text = if parsed.json {
+        value.to_string()
+    } else {
+        (spec.show)(value).map_err(|e| {
+            Failure::new(
+                commands::Code::Failed,
+                format!("Unexpected result ({e}). Restart GladTerm after an update."),
+            )
+        })?
+    };
+    if !text.is_empty() {
+        say(&format!("{text}\n"))?;
+    }
+    problem.map_or(Ok(()), |problem| {
+        Err(Failure::new(commands::Code::Failed, problem))
     })
 }
 
@@ -269,9 +271,11 @@ pub fn send(
         }
         Place::Window => window.get()?.command(&call, item),
         Place::Service => {
-            if spec.object == Object::Terminal {
-                resolve(socket, &mut call, window)?;
-            }
+            let instance = if spec.object == Object::Terminal {
+                resolve(&mut call, window)?
+            } else {
+                None
+            };
             loop {
                 let stream = crate::connect(socket).map_err(|e| {
                     Failure::new(
@@ -279,6 +283,9 @@ pub fn send(
                         format!("Cannot reach the GladTerm service ({e}). Start GladTerm first."),
                     )
                 })?;
+                if let Some(instance) = &instance {
+                    same_service(&stream, instance)?;
+                }
                 match exchange(stream, &call, &mut item) {
                     // The service refused before any change. Once the user
                     // allows it, the same command may run.
@@ -294,21 +301,28 @@ pub fn send(
 
 /// The commands of the launcher from before the catalog. A person needs no
 /// permission. An agent needs the same as for the commands of the catalog.
-pub fn permit_older(socket: &Path, action: &str, args: &[String]) -> Result<()> {
-    let first = args.first().map(String::as_str);
-    if first.is_some_and(|word| matches!(word, "-h" | "--help")) {
-        return Ok(());
-    }
-    let (level, session) = match (action, first) {
-        ("close", Some(id)) => (Level::Manage, id.parse::<u64>().ok()),
-        ("explain", Some(id)) if args.iter().any(|word| word == "--screen") => {
-            (Level::Read, id.parse().ok())
+pub fn permit_older(socket: &Path, local: bool, action: &str, args: &[String]) -> Result<()> {
+    let (level, session) = match (action, args) {
+        ("close", [id]) => (Level::Manage, Some(crate::session_id(id)?)),
+        ("explain", [id, flag]) if flag == "--screen" => {
+            (Level::Read, Some(crate::session_id(id)?))
         }
         ("open" | "run" | "codex" | "claude", _) => (Level::Input, None),
         // `permit_plugin` checks the plugin commands.
-        ("stop" | "mobile" | "share", _) => (Level::Manage, None),
+        ("stop" | "mobile", []) | ("share", _) => (Level::Manage, None),
+        ("mobile", [flag]) if flag == "--control" => (Level::Manage, None),
         _ => return Ok(()),
     };
+    // Naming the same socket is no way around the question.
+    if !local
+        && socket.canonicalize().ok()
+            != gladterm_control::runtime_dir()?
+                .join("control")
+                .canonicalize()
+                .ok()
+    {
+        return Ok(());
+    }
     // The service finds the caller by its processes, not by the environment.
     // The command itself would fail in the same way without the service.
     let object = match session {
@@ -327,6 +341,7 @@ pub fn permit_older(socket: &Path, action: &str, args: &[String]) -> Result<()> 
             target: Default::default(),
             focus: false,
             caller: std::env::var("GLADTERM_SESSION").ok(),
+            plugin: None,
         },
         level,
         object,
@@ -462,6 +477,7 @@ pub fn permit_plugin(socket: &Path, op: &str, file: &str) -> Result<()> {
             target: Default::default(),
             focus: false,
             caller: caller.clone(),
+            plugin: None,
         },
         level: Level::Manage,
         object: None,
@@ -509,11 +525,12 @@ pub fn older_agent<'a>(overview: &'a Value, caller: Option<&str>) -> Option<&'a 
 }
 
 /// The service knows sessions only. Find the one in a pane or a tab, and
-/// outside of GladTerm the one in the active pane.
-fn resolve(socket: &Path, call: &mut Call, window: &Selected) -> std::result::Result<(), Failure> {
+/// outside of GladTerm the one in the active pane. Returns the service that the
+/// window names for it.
+fn resolve(call: &mut Call, window: &Selected) -> std::result::Result<Option<String>, Failure> {
     let target = call.target;
     if target.session.is_some() {
-        return Ok(());
+        return Ok(None);
     }
     if target.current && call.caller.is_none() {
         return Err(Failure::usage(
@@ -522,7 +539,7 @@ fn resolve(socket: &Path, call: &mut Call, window: &Selected) -> std::result::Re
     }
     let own = target.pane.is_none() && target.tab.is_none();
     if own && (target.current || window.id.is_none()) && call.caller.is_some() {
-        return Ok(());
+        return Ok(None);
     }
     let client = window.get().map_err(|e| {
         let failure = Failure::from(e);
@@ -538,9 +555,9 @@ fn resolve(socket: &Path, call: &mut Call, window: &Selected) -> std::result::Re
         !pane.watching && call.caller.as_deref() == Some(&token)
     };
     if own && info.panes.iter().any(is_caller) {
-        return Ok(());
+        return Ok(None);
     }
-    let mut panes = info
+    let panes = info
         .panes
         .iter()
         .filter(|pane| match (target.pane, target.tab) {
@@ -548,25 +565,24 @@ fn resolve(socket: &Path, call: &mut Call, window: &Selected) -> std::result::Re
             (_, Some(tab)) => pane.tab == tab,
             _ => pane.active,
         });
-    let pane = panes
-        .next()
-        .ok_or_else(|| Failure::missing("No terminal there. See pane list."))?;
-    if panes.next().is_some() {
-        return Err(Failure::usage(
-            "This tab has several terminals. Use --pane N, see pane list.",
-        ));
-    }
-    // Every service counts its sessions from 1.
-    let service = crate::read(socket, json!({"op":"programs"})).map_err(crate::failure)?;
-    if service["instance"] != pane.instance.as_str() {
-        return Err(Failure::missing(
-            "This terminal belongs to another GladTerm service. Choose that one with --socket.",
-        ));
-    }
+    let pane = commands::Target::only_terminal(panes)?;
     call.target = commands::Target {
         session: Some(pane.session),
         ..Default::default()
     };
+    Ok(Some(pane.instance.clone()))
+}
+
+/// Every service counts its sessions from 1, and the next one can listen at the
+/// same path. A connection stays with one service, so ask on that of the command.
+fn same_service(stream: &UnixStream, instance: &str) -> std::result::Result<(), Failure> {
+    let request = json!({"op":"programs"});
+    let service = crate::converse(stream.try_clone()?, &request).map_err(crate::unanswered)?;
+    if service["instance"] != instance {
+        return Err(Failure::missing(
+            "This terminal belongs to another GladTerm service. Choose that one with --socket.",
+        ));
+    }
     Ok(())
 }
 
@@ -588,6 +604,21 @@ mod tests {
     }
 
     #[test]
+    fn a_new_service_gets_no_command_for_a_pane_of_the_old_one() {
+        let (client, server) = UnixStream::pair().unwrap();
+        thread::scope(|scope| {
+            scope.spawn(move || {
+                let mut line = String::new();
+                io::BufReader::new(&server).read_line(&mut line).unwrap();
+                assert!(line.contains("programs"), "{line}");
+                (&server).write_all(b"{\"instance\":\"new\"}\n").unwrap();
+            });
+            let refused = same_service(&client, "old").unwrap_err();
+            assert_eq!(refused.code, commands::Code::Missing);
+        });
+    }
+
+    #[test]
     fn a_service_that_stops_does_not_fail_the_question() {
         let dir = tempfile::tempdir().unwrap();
         let socket = dir.path().join("control");
@@ -599,6 +630,7 @@ mod tests {
                 target: Default::default(),
                 focus: false,
                 caller: None,
+                plugin: None,
             },
             level: Level::Input,
             object: None,

@@ -239,14 +239,14 @@ impl Draft {
     pub(crate) fn apply_search(
         &mut self,
         selection: Range<usize>,
-        change: Option<(crop::Rope, usize)>,
+        change: Option<(crop::Rope, Range<usize>, usize)>,
         extra: Vec<Range<usize>>,
         w: &Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some((tree, touched)) = change {
+        if let Some((tree, span, touched)) = change {
             self.buffer
-                .commit_file(tree, (selection.start, selection.end), touched);
+                .commit_file(tree, span, (selection.start, selection.end), touched);
             self.changed(cx);
             w.notify_text_selection_changed(&self.focus);
         } else {
@@ -270,6 +270,17 @@ impl Draft {
         w.notify_text_selection_changed(&self.focus);
     }
 
+    /// Check or clear the box at a byte, `[ ]` or `[x]`. The cursor stays.
+    pub(crate) fn check_task(&mut self, at: usize, cx: &mut Context<Self>) -> bool {
+        let done = self.buffer.check_task(at);
+        if done {
+            let reveal = self.reveal;
+            self.changed(cx);
+            self.reveal = reveal;
+        }
+        done
+    }
+
     pub(crate) fn find_text(
         &mut self,
         query: &str,
@@ -286,9 +297,49 @@ impl Draft {
     }
 }
 
+impl Buffer {
+    fn check_task(&mut self, at: usize) -> bool {
+        let mut tree = self.text.file().clone();
+        let inside = at + 1;
+        if self.mark.is_some() || at + 3 > tree.byte_len() {
+            return false;
+        }
+        let state = match [tree.byte(at), tree.byte(inside), tree.byte(at + 2)] {
+            [b'[', b'x' | b'X', b']'] => " ",
+            [b'[', b' ' | b'\t', b']'] => "x",
+            _ => return false,
+        };
+        tree.replace(inside..inside + 1, state);
+        self.commit_file(tree, (self.anchor, self.head), 1);
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{super::Text, *};
+
+    #[test]
+    fn a_task_changes_alone_and_undoes_alone() {
+        let source = "- [ ] 一🙂\r\n- [X] two";
+        let mut file = Buffer {
+            text: Text::File(source.into()),
+            anchor: 3,
+            head: 3,
+            ..Buffer::default()
+        };
+        let second = source.find("[X").unwrap();
+        for at in [0, 3, second + 1, source.len() - 2, source.len()] {
+            assert!(!file.check_task(at));
+        }
+        assert!(file.check_task(2) && file.check_task(second));
+        assert_eq!(file.text.file().to_string(), "- [x] 一🙂\r\n- [ ] two");
+        assert_eq!((file.anchor, file.head), (3, 3));
+        assert!(file.undo());
+        assert_eq!(file.text.file().to_string(), "- [x] 一🙂\r\n- [X] two");
+        assert!(file.undo() && !file.undo());
+        assert_eq!(file.text.file().to_string(), source);
+    }
 
     #[test]
     fn line_references_exclude_an_unselected_next_line() {

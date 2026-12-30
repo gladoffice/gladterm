@@ -29,8 +29,8 @@ use crate::{
     theme::UiColors,
 };
 use gpui::{
-    App, Context, Div, Entity, FocusHandle, KeyDownEvent, MouseButton, Subscription, Window, div,
-    prelude::*, px, rgb,
+    App, Context, Div, Entity, FocusHandle, KeyDownEvent, MouseButton, Stateful, Subscription,
+    Window, div, prelude::*, px, rgb,
 };
 use std::{path::Path, rc::Rc, sync::Arc};
 
@@ -113,8 +113,17 @@ impl Edit {
             }
             Buffer::Hex(e) => e.read(cx).bytes() != self.document.original.borrow().bytes,
             Buffer::Image(e) => {
-                self.composing(cx) || e.read(cx).revision() != self.document.saved_revision.get()
+                self.composing(cx)
+                    || e.read(cx).held()
+                    || e.read(cx).revision() != self.document.saved_revision.get()
             }
+        }
+    }
+
+    /// Saving ends the editing of a picture, so it takes a stroke that is still held.
+    fn end_drag(&self, cx: &mut App) {
+        if let Buffer::Image(editor) = &self.buffer {
+            editor.update(cx, ImageEditor::release);
         }
     }
 
@@ -135,16 +144,21 @@ impl Edit {
         }
     }
 
-    pub(super) fn toolbar(&self, bar: Div, ui: UiColors, cx: &Context<Views>) -> Div {
+    pub(super) fn toolbar(
+        &self,
+        bar: Stateful<Div>,
+        ui: UiColors,
+        cx: &Context<Views>,
+    ) -> Stateful<Div> {
         if self.document.saving.get() {
-            return bar.child(tr("Saving…"));
+            return bar.child(crate::speech::news(tr("Saving…")));
         }
         bar.child(button(ui, "Save", true).on_click(cx.listener(|v, _, w, cx| v.save(w, cx))))
             .child(
                 button(ui, "Discard", false).on_click(cx.listener(move |v, _, w, cx| {
                     let path = v.file.clone();
                     let Some(edit) = v.editor_mut() else { return };
-                    let document = Rc::downgrade(&edit.document);
+                    let seen = edit.version(cx);
                     let parent = cx.weak_entity();
                     Dialog::open(
                         tr("Discard edits"),
@@ -161,15 +175,12 @@ impl Edit {
                         w,
                         cx,
                         move |_, _, _, cx| {
-                            // Another window can switch or replace the document
-                            // while this prompt is open.
+                            // Another window can switch, replace or edit the
+                            // document while this prompt is open.
                             parent.update(cx, |v, cx| {
                                 let named = v.file == path
                                     && v.editor_mut().is_some_and(|edit| {
-                                        !edit.document.saving.get()
-                                            && document
-                                                .upgrade()
-                                                .is_some_and(|d| Rc::ptr_eq(&d, &edit.document))
+                                        !edit.document.saving.get() && edit.version(cx) == seen
                                     });
                                 anyhow::ensure!(
                                     named,
@@ -248,17 +259,20 @@ impl Edit {
                     pane.child(div().absolute().inset_0().occlude())
                 }),
         };
-        if let Some(message) = &self.error {
-            return pane.child(
-                div()
-                    .flex_none()
-                    .px_2()
-                    .py_1()
-                    .text_color(rgb(ui.error))
-                    .child(message.clone()),
-            );
-        }
-        pane
+        pane.children(self.error_line(ui))
+    }
+
+    /// Why the file was not saved.
+    pub(super) fn error_line(&self, ui: UiColors) -> Option<Div> {
+        let message = self.error.clone()?;
+        Some(
+            div()
+                .flex_none()
+                .px_2()
+                .py_1()
+                .text_color(rgb(ui.error))
+                .child(crate::speech::news(message)),
+        )
     }
 }
 
@@ -268,6 +282,10 @@ impl Page {
             Self::Editor(edit) => edit.inspection.as_deref(),
             Self::Preview(page) => page.doc.inspection.as_ref(),
         }
+    }
+
+    pub(super) fn can_be_live(&self) -> bool {
+        matches!(self.inspection(), Some(Inspection::Image(photo)) if photo.can_be_live())
     }
 
     /// Whether it shows bytes when it does not show the preview.
@@ -367,7 +385,9 @@ impl Views {
             if let Page::Editor(edit) = page
                 && protected
             {
-                return edit.toolbar(bar, ui, cx);
+                // A press ends with the document that it began with.
+                let edits = div().id(&self.editor_focus).flex().items_center();
+                return bar.child(edit.toolbar(edits.min_w_0().gap_1(), ui, cx));
             }
         }
         if self.file.is_none() {
@@ -443,12 +463,19 @@ impl Views {
             return;
         };
         let moving = Self::moving(&path, cx);
+        let idle = picture::peers_idle(&path, cx);
         let Some(edit) = self.edit_for_focus(focus) else {
             return;
         };
         if edit.document.saving.get() || edit.composing(cx) {
             return;
         }
+        if let Err(message) = idle {
+            edit.error = Some(message);
+            cx.notify();
+            return;
+        }
+        edit.end_drag(cx);
         if edit.unapplied(cx) {
             edit.error = Some(apply_first().into());
             cx.notify();
@@ -607,12 +634,16 @@ impl Views {
             return Err(tr("Enter a file path.").into());
         };
         let (folder, name) = (folder.to_owned(), name.to_owned());
-        let Some(Edit {
-            buffer, document, ..
-        }) = self.edit_for_focus(focus)
-        else {
+        if let Some((_, path)) = self.location_of(focus) {
+            picture::peers_idle(&path, cx)?;
+        }
+        let Some(edit) = self.edit_for_focus(focus) else {
             return Ok(Outcome::Done);
         };
+        edit.end_drag(cx);
+        let Edit {
+            buffer, document, ..
+        } = edit;
         let original = document.original.borrow().clone();
         let mut revision = 0;
         let picture = matches!(buffer, Buffer::Image(_));
@@ -661,6 +692,10 @@ impl Views {
             let warned = result.as_ref().is_err_and(|error| *error == warning);
             let _ = this.update(cx, |v, cx| {
                 let result = result.map(|(root, path, source, inspection)| {
+                    let (inode, details) = (source.inode(), source.details());
+                    let saved = path.clone();
+                    // Other views borrow this one while they refresh.
+                    cx.defer(move |cx| Self::update_saved_entry(&saved, inode, inode, details, cx));
                     let picture = v.edit_for_focus(&focus).filter(|edit| edit.is_picture());
                     if let Some(document) = picture.map(|edit| edit.document.clone()) {
                         // The copy has the edits now, so its original drops them.

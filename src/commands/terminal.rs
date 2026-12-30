@@ -1,12 +1,12 @@
 //! `gladterm terminal`. `Server::write` and `Server::wait_until` are the only
 //! ways to write to a terminal and to wait for one, also for other groups.
-use super::{Order, done, next_change, within};
+use super::{Order, done, next_change, time_limit, within};
 use crate::{
     Server, activity,
     input::{self, Event, Key, Modes},
     process,
     screen::{At, Range, Size, Text, View},
-    session::{Foreground, Session, soon},
+    session::{Foreground, Receiver, Session, soon},
     valid_label,
 };
 use gladterm_control::{
@@ -17,7 +17,7 @@ use gladterm_control::{
             TerminalDetails, TerminalInfo, TerminalList, Waited,
         },
     },
-    permission::Level,
+    permission::{Level, WAITS},
 };
 use regex_automata::{meta::Regex, util::syntax};
 use serde_json::Value;
@@ -58,16 +58,19 @@ pub struct Guard<'a> {
     pub shared: bool,
     /// Refuse unless a shell waits at an empty prompt.
     pub prompt: bool,
+    /// What ran when the user allowed this.
+    pub receiver: Option<&'a Receiver>,
 }
 
 /// The state right before a write. Waiting from here misses nothing.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct Before {
     /// The row where the line with the cursor started.
     pub position: u64,
     /// Commands that had started and ended.
     counts: (u64, u64),
     marked: bool,
+    told: u64,
 }
 
 /// What ends a wait. The first condition that is met counts.
@@ -400,12 +403,9 @@ impl Session {
             position: vt.place().line,
             counts: vt.counts(),
             marked: vt.runs_command().is_some(),
+            told: vt.told(),
         })
-        .unwrap_or(Before {
-            position: 0,
-            counts: (0, 0),
-            marked: false,
-        })
+        .unwrap_or_default()
     }
 
     /// The position before everything on the screen.
@@ -415,6 +415,32 @@ impl Session {
             vt.give(row)
         })
         .unwrap_or(0)
+    }
+
+    /// The program that a signal would reach.
+    fn signal_target(&self, signal: Signal) -> Result<Foreground, Failure> {
+        let foreground = self.foreground();
+        let failed = |text| Err(Failure::new(Code::Failed, text));
+        if self.idle_shell(foreground.as_ref()) {
+            return failed("Only the shell runs here. End it with terminal close.");
+        }
+        let target = foreground
+            .filter(|f| f.group > 1 && i32::try_from(f.group).is_ok())
+            .ok_or_else(|| Failure::missing("No program is in the foreground."))?;
+        // On Windows the foreground is a shell only if the list of processes had
+        // none below it. Do not look for them again: a program that started
+        // since then would make the shell look like a program to end.
+        #[cfg(windows)]
+        let shell = process::stays_after_commands(target.group, &target.program);
+        #[cfg(unix)]
+        let shell = target.group == self.pid
+            && process::is_interactive_shell(target.group, &target.program);
+        if shell && !matches!(signal, Signal::Interrupt | Signal::Continue) {
+            return failed(
+                "The shell itself runs this command. Send interrupt, or end the shell with terminal close --force.",
+            );
+        }
+        Ok(target)
     }
 
     #[cfg(unix)]
@@ -441,11 +467,6 @@ impl Session {
     fn signal(&self, signal: Signal, group: u32) -> io::Result<()> {
         match signal {
             Signal::Interrupt => self.input(b"\x03".to_vec(), None, None),
-            Signal::Terminate | Signal::Kill if self.only_shell(self.foreground().as_ref()) => {
-                Err(io::Error::other(
-                    "The shell itself runs this command. Send interrupt, or end the shell with terminal close --force.",
-                ))
-            }
             Signal::Terminate | Signal::Kill => {
                 process::kill_tree(group);
                 Ok(())
@@ -459,11 +480,10 @@ impl Session {
     /// Whether the shell seems to wait for a command. Without marks a command of
     /// a shell on Windows looks the same, so never end a terminal because of this.
     fn at_prompt(&self, foreground: Option<&Foreground>) -> bool {
-        let busy = cfg!(windows)
-            && (self.behind()
-                || self
-                    .text(|vt| vt.runs_command())
-                    .is_ok_and(|runs| runs == Some(true)));
+        let busy = self.updating()
+            || self
+                .text(|vt| vt.runs_command())
+                .is_ok_and(|runs| runs == Some(true));
         !busy && self.only_shell(foreground)
     }
 
@@ -581,10 +601,23 @@ impl Session {
         if self.exit.borrow().is_some() {
             return Err(Failure::missing("The program in this terminal has ended."));
         }
+        // The agent can have asked since `permit`, which let its rules load.
+        // Look at the screen that gets the input, without a pause in between.
+        if activity::job(0, self, Some(true)).waits() {
+            return Err(Failure::denied(WAITS));
+        }
         if !guard.shared && self.controlled_elsewhere() {
             return Err(Failure::denied(
                 "A client on another device controls this terminal. Add --shared if the user wants input from both.",
             ));
+        }
+        if guard
+            .receiver
+            .is_some_and(|asked| *asked != self.receiver())
+        {
+            return failed(
+                "Another program runs in this terminal than when the user was asked. Nothing was sent.".into(),
+            );
         }
         let foreground = self.foreground();
         if let Some(name) = guard.program {
@@ -598,9 +631,14 @@ impl Session {
             }
         }
         if guard.prompt {
-            let (runs, typed) = self
-                .text(|vt| (vt.runs_command(), vt.typed()))
+            let (runs, typed, told) = self
+                .text(|vt| (vt.runs_command(), vt.typed(), vt.told()))
                 .unwrap_or_default();
+            if self.ran.get() == Some(told) {
+                return failed(
+                    "The shell has not started the command of another terminal run yet. Nothing was sent. Try again.".into(),
+                );
+            }
             if typed {
                 return failed(
                     "Unfinished text stands at the prompt. Clear it with terminal key ctrl-u or finish it.".into(),
@@ -633,7 +671,7 @@ impl Server {
                 key(name)?;
             }
         }
-        self.permit(order, Level::Input, Some(id)).await?;
+        let caller = self.permit(order, Level::Input, Some(id)).await?;
         let session = self.find_session(id)?;
         if session
             .events
@@ -645,14 +683,17 @@ impl Server {
                 "This terminal shows a Chat without a terminal program. Use gladterm agent.",
             ));
         }
-        session.whole(3).await?;
+        session.whole_for_input(3).await?;
         let frame = session
             .poll(u64::MAX, 0)
             .await?
             .ok_or_else(|| io::Error::other("No screen."))?;
         // That can wait for output. Nothing after the checks may, or another
         // program could get the input.
-        session.admit(guard)?;
+        session.admit(Guard {
+            receiver: order.receiver(id),
+            ..guard
+        })?;
         let mode = |name| frame.modes.contains(&name);
         let modes = Modes {
             app_cursor: mode("app_cursor"),
@@ -662,6 +703,10 @@ impl Server {
         let data = typed.encode(modes, mode("bracketed"))?;
         let before = session.before();
         session.input(data, None, None)?;
+        if guard.prompt && before.marked {
+            session.ran.set(Some(before.told));
+        }
+        self.questions.drives(&caller, Some(id), &order.call);
         let _ = session.text(|vt| vt.give(before.position));
         Ok(before)
     }
@@ -727,11 +772,14 @@ impl Server {
             }
             if let Some(reason) = met {
                 let position = session.text(|vt| {
+                    // The line with the cursor can grow, so the next answer
+                    // repeats it.
+                    let open = vt.place().line - 1;
                     let position = match reason {
-                        Reason::Text { .. } => seen.get(),
-                        _ => (vt.place().line - 1).max(vt.after(start).0),
+                        Reason::Text { .. } => seen.get().min(open),
+                        _ => open,
                     };
-                    vt.give(position)
+                    vt.give(position.max(vt.after(start).0))
                 });
                 return Ok(Met {
                     reason,
@@ -780,7 +828,7 @@ impl Server {
         before: Before,
         running: Option<Running>,
         lines: Option<usize>,
-        seconds: Option<f64>,
+        limit: Option<Duration>,
     ) -> Result<Finished, Failure> {
         let until = Until {
             end: true,
@@ -796,7 +844,7 @@ impl Server {
                 ),
             )
         };
-        let met = within(seconds, self.wait_until(id, &until)).await;
+        let met = within(limit, self.wait_until(id, &until)).await;
         let met = met.map_err(|e| match e.code {
             Code::Timeout => Failure::new(
                 Code::Timeout,
@@ -899,7 +947,9 @@ impl Server {
                     } else if let Some(position) = after {
                         let (row, lost) = vt.after(position);
                         gap = lost;
-                        range.from = (vt.next_line(row), 0);
+                        // One answer can end inside a wrapped line.
+                        let next = if wrapped { row + 1 } else { vt.next_line(row) };
+                        range.from = (next, 0);
                     } else if let Some(row) = from {
                         gap = row < place.first;
                         range.from = (row, 0);
@@ -977,7 +1027,7 @@ impl Server {
                 let guard = Guard {
                     program: program.as_deref(),
                     shared,
-                    prompt: false,
+                    ..Guard::default()
                 };
                 self.sent(order, Typed::Text(&text, enter), guard).await
             }
@@ -990,7 +1040,7 @@ impl Server {
                 let guard = Guard {
                     program: program.as_deref(),
                     shared,
-                    prompt: false,
+                    ..Guard::default()
                 };
                 self.sent(order, Typed::Keys(&keys, repeat.unwrap_or(1)), guard)
                     .await
@@ -1005,10 +1055,11 @@ impl Server {
                 if command.trim().is_empty() {
                     return Err(Failure::usage("Expected a command."));
                 }
+                let limit = time_limit(timeout)?;
                 let guard = Guard {
-                    program: None,
                     shared,
                     prompt: true,
+                    ..Guard::default()
                 };
                 let before = self
                     .write(order, id, Typed::Text(&command, true), guard)
@@ -1018,10 +1069,7 @@ impl Server {
                 } else {
                     Running::Process(before.position)
                 };
-                done(
-                    self.finish(id, before, Some(running), lines, timeout)
-                        .await?,
-                )
+                done(self.finish(id, before, Some(running), lines, limit).await?)
             }
             InService::New {
                 cwd,
@@ -1040,6 +1088,7 @@ impl Server {
                         "Use --wait with a program after --, and --timeout and --close only with --wait.",
                     ));
                 }
+                let limit = time_limit(timeout)?;
                 let name = name.unwrap_or_default();
                 check_name(&name)?;
                 let cwd = cwd
@@ -1049,12 +1098,8 @@ impl Server {
                 // Nobody gives up on this command, and a network folder can
                 // take long to connect.
                 let deadline = Instant::now() + Duration::from_secs(60);
-                // Commands name no engine, so read the settings here.
-                let config = crate::startup::config_dir();
-                let chosen = config.and_then(|dir| gladterm_control::terminal_engine(&dir));
-                let engine = self.engine(chosen.as_deref());
                 let (id, pid) = self
-                    .spawn(argv, cwd, workspace, (size, engine), None, deadline)
+                    .spawn(argv, cwd, workspace, (size, None), None, deadline)
                     .await?;
                 if !name.is_empty() {
                     self.find_session(id)?.set_name(&name);
@@ -1066,12 +1111,8 @@ impl Server {
                     finished: None,
                 };
                 if wait {
-                    let before = Before {
-                        position: 0,
-                        counts: (0, 0),
-                        marked: false,
-                    };
-                    started.finished = Some(self.finish(id, before, None, lines, timeout).await?);
+                    let before = Before::default();
+                    started.finished = Some(self.finish(id, before, None, lines, limit).await?);
                     if close {
                         self.end(id)?;
                     }
@@ -1105,6 +1146,7 @@ impl Server {
                     .map(Duration::try_from_secs_f64)
                     .transpose()
                     .map_err(|_| Failure::usage("Use zero or more seconds for --silence."))?;
+                let limit = time_limit(timeout)?;
                 let begin = Cell::new(after);
                 let wait = async {
                     let session = self.find_session(id)?;
@@ -1132,7 +1174,7 @@ impl Server {
                     };
                     self.wait_until(id, &until).await
                 };
-                let met = within(timeout, wait).await;
+                let met = within(limit, wait).await;
                 let met = met.map_err(|e| match (e.code, begin.get()) {
                     (Code::Timeout, Some(after)) => Failure::new(
                         Code::Timeout,
@@ -1220,25 +1262,20 @@ impl Server {
                 program,
                 shared,
             } => {
-                let session = self.free(order.session()?, shared)?;
+                let id = order.session()?;
+                let session = self.free(id, shared)?;
                 let guard = Guard {
                     program: program.as_deref(),
                     shared,
-                    prompt: false,
+                    receiver: order.receiver(id),
+                    ..Guard::default()
                 };
+                // The checks and the signal must not use an older list.
+                #[cfg(windows)]
+                process::look_again();
                 session.admit(guard)?;
-                let foreground = session.foreground();
-                if session.idle_shell(foreground.as_ref()) {
-                    return Err(Failure::new(
-                        Code::Failed,
-                        "Only the shell runs here. End it with terminal close.",
-                    ));
-                }
-                let group = foreground
-                    .map(|f| f.group)
-                    .filter(|group| *group > 1 && i32::try_from(*group).is_ok())
-                    .ok_or_else(|| Failure::missing("No program is in the foreground."))?;
-                session.signal(signal, group)?;
+                let target = session.signal_target(signal)?;
+                session.signal(signal, target.group)?;
                 done(Nothing)
             }
             InService::Close { force, shared } => {
@@ -1388,6 +1425,70 @@ fn check_name(name: &str) -> Result<(), Failure> {
 mod tests {
     use super::*;
 
+    /// The terminal changes between the permission and the last checks.
+    #[tokio::test]
+    async fn nothing_is_typed_once_a_program_asks() {
+        let script =
+            r"read -r _; printf '\033]7501;id=a:state=blocked:kind=permission\033\\asks'; exec cat";
+        let argv = ["/bin/sh", "-c", script].map(str::to_owned).to_vec();
+        let test = async {
+            let launch = (std::path::Path::new("/nonexistent"), "test");
+            let engine = crate::Engine::default();
+            let command = crate::startup::command(&argv).unwrap();
+            let program = (&argv[..], command);
+            let s = Session::start(Size(80, 24), program, None, None, engine, None, launch);
+            let s = s.unwrap();
+            s.admit(Guard::default()).unwrap();
+            s.input(b"\n".to_vec(), None, None).unwrap();
+            while !s.look().is_some_and(|look| look.text.contains("asks")) {
+                s.next_change(s.revision()).await.unwrap();
+            }
+            let refused = s.admit(Guard::default()).unwrap_err();
+            assert_eq!((refused.code, &*refused.message), (Code::Denied, WAITS));
+            s.close();
+        };
+        let limit = Duration::from_secs(20);
+        let test = tokio::time::timeout(limit, test);
+        tokio::task::LocalSet::new().run_until(test).await.unwrap();
+    }
+
+    /// The list of processes is from before the program in the foreground.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_signal_reaches_a_new_program_and_never_its_shell() {
+        let argv = ["cmd.exe", "/d", "/k", "rem"].map(str::to_owned);
+        let test = async {
+            let command = crate::startup::command(&argv).unwrap();
+            let launch = (std::path::Path::new("/nonexistent"), "test");
+            let engine = crate::Engine::default();
+            let program = (&argv[..], command);
+            let s = Session::start(Size(80, 24), program, None, None, engine, None, launch);
+            let s = s.unwrap();
+            process::keep_list();
+            s.input(b"ping -n 60 127.0.0.1\r".to_vec(), None, None)
+                .unwrap();
+            while !s.look().is_some_and(|look| look.text.contains("Pinging")) {
+                s.next_change(s.revision()).await.unwrap();
+            }
+            // The old list knows only the shell, which stays.
+            assert_eq!(s.foreground().unwrap().group, s.pid);
+            assert!(s.signal_target(Signal::Terminate).is_err());
+            process::look_again();
+            let target = s.signal_target(Signal::Terminate).unwrap();
+            assert_eq!(target.program, "ping");
+            s.signal(Signal::Terminate, target.group).unwrap();
+            while process::executable(target.group).is_some() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            assert!(process::executable(s.pid).is_some());
+            process::look_again();
+            assert!(s.signal_target(Signal::Terminate).is_err());
+            s.close();
+        };
+        let test = tokio::time::timeout(Duration::from_secs(30), test);
+        tokio::task::LocalSet::new().run_until(test).await.unwrap();
+    }
+
     fn bytes(names: &[&str], modes: Modes) -> String {
         let names: Vec<_> = names.iter().map(|name| (*name).to_owned()).collect();
         let data = Typed::Keys(&names, 1).encode(modes, false).unwrap();
@@ -1472,5 +1573,41 @@ mod tests {
             exit_code("session leader exited; output drain timed out"),
             None
         );
+    }
+
+    /// A program can hold back its question in a synchronized update.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn input_waits_for_the_end_of_an_update() {
+        let script = r"read -r _; printf '\033[?2026hquestion'; exec cat";
+        let argv = ["/bin/sh", "-c", script].map(str::to_owned).to_vec();
+        let test = async {
+            let server = Server::default();
+            let launch = (std::path::Path::new("/nonexistent"), "test");
+            let engine = crate::Engine::default();
+            let command = crate::startup::command(&argv).unwrap();
+            let program = (&argv[..], command);
+            let s = Session::start(Size(80, 24), program, None, None, engine, None, launch);
+            let s = s.unwrap();
+            server.sessions.borrow_mut().insert(1, s.clone());
+            s.input(b"\n".to_vec(), None, None).unwrap();
+            while s.whole_for_input(0).await.is_ok() {
+                s.next_change(s.revision()).await.unwrap();
+            }
+            let spec = gladterm_control::commands::find("terminal send").unwrap();
+            let order = Order {
+                pid: std::process::id(),
+                call: gladterm_control::commands::Call::new(spec),
+                approved: vec![],
+                target: Some(1),
+            };
+            let typed = Typed::Text("x", false);
+            let _ = server.write(&order, 1, typed, Guard::default()).await;
+            assert!(s.whole_for_input(0).await.is_ok(), "the update is open");
+            assert!(s.look().unwrap().text.contains("question"));
+            s.close();
+        };
+        let test = tokio::time::timeout(Duration::from_secs(20), test);
+        tokio::task::LocalSet::new().run_until(test).await.unwrap();
     }
 }

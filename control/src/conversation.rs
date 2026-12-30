@@ -201,6 +201,13 @@ mod tests {
             note.write(dir.path()).unwrap();
             assert_eq!(Note::read(dir.path()).as_ref(), Some(&note));
         }
+        // The launch writes it again, so a damaged or foreign one never stays.
+        for bad in ["", "{\"directory\":", "{\"directory\":4}"] {
+            fs::write(dir.path().join(Note::FILE), bad).unwrap();
+            assert_eq!(Note::read(dir.path()), None);
+            note.write(dir.path()).unwrap();
+            assert_eq!(Note::read(dir.path()).as_ref(), Some(&note));
+        }
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 }

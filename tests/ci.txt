@@ -5,7 +5,9 @@
 4 tests/run.sh tests.test_grid tests.test_window
 2 tests/chat-shell.sh
 1 tests/run.sh tests.test_shell_marks
+1 python3 -m unittest tests.test_cli
 1 tests/completion-bash.sh
+1 fish --no-config tests/completion-fish.fish
 13 zsh -f tests/completion-zsh.zsh
 8 research/ime/native.sh --on-the-spot startup
 14 research/ime/native.sh --on-the-spot windows
@@ -68,7 +70,7 @@
 3 native-ui/tests/run.sh native-ui/tests/cli_icons.py
 3 native-ui/tests/run.sh native-ui/tests/cli_shortcut.py
 3 native-ui/tests/run.sh native-ui/tests/cli_plugin.py
-3 native-ui/tests/run.sh native-ui/tests/cli_host.py
+25 native-ui/tests/run.sh native-ui/tests/cli_host.py
 3 native-ui/tests/run.sh native-ui/tests/cli_update.py
 77 native-ui/tests/run.sh native-ui/tests/cli_permission.py
 3 native-ui/tests/run.sh native-ui/tests/cli_skill.py
@@ -153,6 +155,8 @@
 9 native-ui/tests/run.sh native-ui/tests/custom_acp.py
 4 native-ui/tests/run.sh native-ui/tests/accessibility.py
 4 native-ui/tests/run.sh native-ui/tests/accessibility.py --large-dark
+8 native-ui/tests/run.sh native-ui/tests/live_photo_steps.py
+25 native-ui/tests/run.sh native-ui/tests/editor_presses.py
 25 native-ui/tests/run.sh native-ui/tests/screen_reader.py
 15 native-ui/tests/run.sh native-ui/tests/screen_reader.py --chat
 3 native-ui/tests/run.sh native-ui/tests/chat_shortcuts.py
@@ -166,7 +170,8 @@
 4 native-ui/tests/run.sh native-ui/tests/window_actions.py
 2 native-ui/tests/run.sh native-ui/tests/window_title.py
 13 native-ui/tests/run.sh native-ui/tests/host_storm.py
-14 native-ui/tests/run.sh native-ui/tests/plugin_stress.py
+2 python3 native-ui/tests/plugin_offline.py
+30 native-ui/tests/run.sh native-ui/tests/plugin_stress.py
 40 native-ui/tests/run.sh native-ui/tests/long_life.py
 12 native-ui/tests/run.sh native-ui/tests/full_disk.py
 8 native-ui/tests/run.sh native-ui/tests/hosts.py
@@ -194,6 +199,7 @@
 2 native-ui/tests/run.sh native-ui/tests/remote_handoff.py
 6 native-ui/tests/run.sh native-ui/tests/remote_sshfs.py
 3 native-ui/tests/run.sh native-ui/tests/pair.py
+12 native-ui/tests/run.sh native-ui/tests/pair_draft.py
 8 native-ui/tests/run.sh native-ui/tests/install.py
 5 native-ui/tests/run.sh native-ui/tests/daily_install.py
 9 native-ui/tests/run.sh native-ui/tests/ime_wayland.py

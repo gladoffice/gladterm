@@ -41,30 +41,46 @@ pub fn complete(words: &[String]) -> Vec<&'static str> {
 }
 
 fn arguments(spec: &'static Spec, words: &[String]) -> Vec<&'static str> {
-    let common = common(spec);
-    let options = || {
-        let own = spec.args.iter().map(|arg| arg.syntax);
-        own.filter(|syntax| syntax.starts_with("--"))
-            .chain(common.iter().map(|(syntax, _)| *syntax))
-            .chain(["--help"])
-    };
+    let mut options: Vec<_> = spec
+        .args
+        .iter()
+        .filter(|arg| arg.syntax.starts_with("--"))
+        .map(|arg| (arg.syntax, Some(arg)))
+        .chain(common(spec).into_iter().map(|(syntax, _)| (syntax, None)))
+        .chain([("--help", None)])
+        .collect();
     let mut positional = spec.args.iter().filter(|arg| !arg.syntax.starts_with('-'));
     let mut place = positional.next();
+    let mut literal = false;
     let mut words = words.iter();
     while let Some(word) = words.next() {
-        if word == "--" {
-            return vec![];
-        }
-        if word.starts_with("--") {
-            let takes = options()
-                .find(|syntax| syntax.split(' ').next() == Some(word))
-                .is_some_and(|syntax| syntax.contains(' '));
-            if takes && words.next().is_none() {
-                return spec
-                    .args
-                    .iter()
-                    .find(|arg| arg.syntax.split(' ').next() == Some(word))
-                    .map_or(vec![], values);
+        if !literal && word == "--" {
+            if spec.args.iter().any(|arg| arg.syntax.starts_with("-- ")) {
+                return vec![];
+            }
+            literal = true;
+            options.clear();
+        } else if !literal && word.starts_with("--") {
+            let (name, inline) = word
+                .split_once('=')
+                .map_or((word.as_str(), false), |(n, _)| (n, true));
+            let Some(&(syntax, arg)) = options
+                .iter()
+                .find(|(s, _)| s.split(' ').next() == Some(name))
+            else {
+                continue;
+            };
+            if syntax.contains(' ') && !inline && words.next().is_none() {
+                return arg.map_or(vec![], values);
+            }
+            // The common target flags exclude one another. A command's own
+            // --session can be repeatable, for example in search terminals.
+            let target =
+                |s: &str| matches!(s, "--current" | "--pane N" | "--session N" | "--tab N");
+            if arg.is_none() && target(syntax) {
+                options.retain(|(s, arg)| arg.is_some() || !target(s));
+            } else if arg.is_none_or(|a| a.shape != Shape::Many) {
+                options.retain(|(s, _)| *s != syntax);
             }
         } else if place.is_some_and(|arg| arg.shape != Shape::Many) {
             place = positional.next();
@@ -73,7 +89,11 @@ fn arguments(spec: &'static Spec, words: &[String]) -> Vec<&'static str> {
     place
         .map_or(vec![], values)
         .into_iter()
-        .chain(options().filter_map(|syntax| syntax.split(' ').next()))
+        .chain(
+            options
+                .into_iter()
+                .filter_map(|(syntax, _)| syntax.split(' ').next()),
+        )
         .collect()
 }
 
@@ -96,5 +116,11 @@ mod tests {
         // The value of a number is not an option.
         assert!(after("pane list --window ").is_empty());
         assert!(after("no such ").is_empty());
+        assert_eq!(after("file open -- -"), [FILES]);
+        assert!(after("tab new -- app --js").is_empty());
+        assert!(after("terminal get --session 3 --pa").is_empty());
+        assert!(after("terminal get --window=2 --win").is_empty());
+        assert_eq!(after("search terminals --session 3 --ses"), ["--session"]);
+        assert_eq!(after("agent wait --until ready --unt"), ["--until"]);
     }
 }

@@ -43,6 +43,7 @@ mod place;
 pub(crate) mod player;
 pub(crate) mod project;
 mod properties;
+pub(crate) mod recent_files;
 mod stats;
 mod summary;
 mod thumbnails;
@@ -146,7 +147,10 @@ impl Preview {
             status.insert_str(0, tr("Partial preview  ·  "));
             color = ui.warning;
         }
-        div().text_color(rgb(color)).truncate().child(status)
+        div()
+            .text_color(rgb(color))
+            .truncate()
+            .child(crate::speech::text(status))
     }
 
     /// Rows of the message above the patch.
@@ -362,6 +366,7 @@ impl Views {
         if !visible {
             self.menu = None;
             self.close_folders(cx);
+            self.close_recent_files(cx);
             self.dropdown = Default::default();
             self.close_markdown(cx);
             match self.kind {
@@ -390,6 +395,7 @@ impl Views {
                 Kind::Files if self.dirs.is_empty() => self.expand(self.root.clone(), cx),
                 Kind::Files if self.monitor.is_none() => self.sync_watches(cx),
                 Kind::Git if self.page.is_none() => self.load_page(self.git.view(), cx),
+                Kind::Git => self.reload_stale(cx),
                 Kind::Editor if self.page.is_none() => self.load_page(View::Code, cx),
                 _ => {}
             }
@@ -527,10 +533,14 @@ impl Views {
         };
         let cancel = process::CancelOnDrop::default();
         let canceled = cancel.flag();
+        let ink = crate::theme::Theme::get(cx).ui().text;
         let job = cx.background_spawn(async move {
             let _converted = converted;
             process::cancelable(canceled, || {
                 let doc = data::load_view(&root, file.as_deref(), view)?;
+                if let Some(inspection::Inspection::Media { image, .. }) = &doc.inspection {
+                    image.ink(ink);
+                }
                 let widest = widest_row(&doc.rows);
                 Ok::<_, String>((doc, widest))
             })
@@ -543,6 +553,7 @@ impl Views {
                 let state = match result {
                     Ok((mut doc, widest)) => {
                         if kind == Kind::Editor {
+                            recent_files::remember(views.file(), cx);
                             // Loading a Markdown file again keeps the chosen mode.
                             let first = doc.inspection.as_ref().is_some_and(|i| i.first());
                             // Bytes under such a name have no preview.
@@ -580,19 +591,16 @@ impl Views {
 
     /// The photo does not wait for this.
     fn find_live_video(&mut self, cx: &mut Context<Self>) {
-        use inspection::Inspection::Image;
-        let Some(Load::Ready(page)) = &self.page else {
-            return;
-        };
-        let Some(Image(photo)) = page.inspection() else {
-            return;
-        };
-        let Some(path) = self.file.clone().filter(|_| photo.can_be_live()) else {
+        self.viewport.live = None;
+        self.viewport.search = None;
+        let photo = matches!(&self.page, Some(Load::Ready(page)) if page.can_be_live());
+        let Some(file) = self.file.clone().filter(|_| photo) else {
             return;
         };
         let cancel = process::CancelOnDrop::default();
         let canceled = cancel.flag();
-        let (root, file) = (self.documents.root.clone(), path.clone());
+        let root = self.documents.root.clone();
+        let focus = self.editor_focus.clone();
         let job = cx.background_spawn(async move {
             process::cancelable(canceled, || data::live_video(&root, &file))
         });
@@ -600,11 +608,9 @@ impl Views {
             let _cancel = cancel;
             let Some(video) = job.await else { return };
             let _ = this.update(cx, |views, cx| {
-                if views.file.as_ref() == Some(&path)
-                    && let Some(Load::Ready(page)) = &views.page
-                    && let Some(Image(photo)) = page.inspection()
-                {
-                    photo.set_live(video);
+                // The photo can be in a tab behind by now.
+                if let Some(viewport) = views.viewport_of(&focus) {
+                    viewport.live = Some(video);
                     cx.notify();
                 }
             });
@@ -703,8 +709,13 @@ impl Views {
         let selected = page.line.is(|&line| line == place);
         item.hover(move |s| s.bg(rgb(ui.hover)))
             .map(|item| {
+                let item = item.aria_position_in_set(index);
                 if kind != Kind::Git {
-                    return item.when(selected, |s| s.bg(rgb(ui.selected)));
+                    return item
+                        .role(gpui::Role::ListItem)
+                        .aria_label(row.text.clone())
+                        .aria_selected(selected)
+                        .when(selected, |s| s.bg(rgb(ui.selected)));
                 }
                 let hunk = !selected && self.in_current_hunk(index, page);
                 git::selectable(item, row.text.clone(), selected, ui)
@@ -737,34 +748,33 @@ impl Views {
             && let Some(Load::Ready(page)) = state
             && let Some(preview) = page.inspection()
         {
+            let content = preview.render(self, ui, cx);
             // The player gives the keyboard to its slider.
-            return pane
-                .when(!preview.in_player(self), |pane| {
-                    pane.track_focus(&self.editor_focus)
-                        .on_key_down(cx.listener(Self::photo_key))
-                })
-                .child(preview.render(self, ui, cx));
+            if preview.in_player(self) {
+                return pane.child(content);
+            }
+            let pane = pane.on_key_down(cx.listener(Self::photo_key));
+            return self.viewer(pane.child(content));
         }
         if let Some(preview) = &self.markdown {
             return pane
                 .on_key_down(cx.listener(Self::markdown_key))
-                .child(preview.clone());
+                .child(div().flex_1().min_h_0().child(preview.clone()))
+                .children(match state {
+                    Some(Load::Ready(Page::Editor(edit))) => edit.error_line(ui),
+                    _ => None,
+                });
         }
         let page = match state {
             None | Some(Load::Pending { .. }) => {
-                return pane
-                    .when_some(self.editor_focus(), |p, focus| p.track_focus(&focus))
-                    .child(note(ui, tr("Loading…")));
+                return self.viewer(pane.child(note(ui, tr("Loading…"))));
             }
             Some(Load::Message(message)) => {
-                return pane
-                    .when_some(self.editor_focus(), |p, focus| p.track_focus(&focus))
-                    .child(note(ui, message));
+                return self.viewer(pane.child(notice(ui, message)));
             }
             Some(Load::Ready(Page::Editor(edit))) => return edit.body(pane, ui, cx),
             Some(Load::Ready(Page::Preview(page))) => page,
         };
-        let pane = pane.when_some(self.editor_focus(), |p, focus| p.track_focus(&focus));
         let doc = &page.doc;
         if let Some(history) = &doc.history {
             return self.history_list(pane, page, history, ui, cx);
@@ -775,14 +785,14 @@ impl Views {
             return self.changed_files(pane, patch, page, ui, cx);
         }
         if doc.rows.is_empty() {
-            return pane.child(note(
+            return self.viewer(pane.child(note(
                 ui,
                 if kind == Kind::Git {
                     tr("No tracked changes for this selection.")
                 } else {
                     tr("This file is empty.")
                 },
-            ));
+            )));
         }
         let split = kind == Kind::Git && self.git_panel.split;
         let list = if split {
@@ -806,32 +816,48 @@ impl Views {
         .min_h_0()
         .font(crate::fonts::Face::Editor.current(cx));
         let details = doc.patch.as_ref().filter(|patch| !patch.message.is_empty());
-        pane.children(details.map(|patch| {
-            div()
-                .id("git-details")
-                .flex_none()
-                .max_h(gpui::relative(0.4))
-                .overflow_y_scroll()
-                .track_scroll(&page.details)
-                .px_2()
-                .py_1()
-                .border_b_1()
-                .border_color(rgb(ui.border))
-                .children(git::details(&patch.message, &page.line, ui))
-        }))
-        .child(list)
-        .children(crate::scrollbar::vertical(&page.scroll, cx))
-        .children(details.and_then(|_| crate::scrollbar::vertical(&page.details, cx)))
-        // Below the bytes of a file, the line of facts has the status too.
-        .children((kind != Kind::Editor).then(|| {
-            status_bar(ui, cx)
-                .when_some(doc.patch.as_ref(), |footer, patch| {
-                    footer
-                        .child(self.diff_toggle(ui, cx))
-                        .child(self.changed_files_button(patch, ui, cx))
-                })
-                .child(page.status(ui))
-        }))
+        let pane = pane
+            .children(details.map(|patch| {
+                div()
+                    .id("git-details")
+                    .flex_none()
+                    .max_h(gpui::relative(0.4))
+                    .overflow_y_scroll()
+                    .track_scroll(&page.details)
+                    .px_2()
+                    .py_1()
+                    .border_b_1()
+                    .border_color(rgb(ui.border))
+                    .children(git::details(&patch.message, &page.line, ui))
+            }))
+            .child(crate::speech::list(tr("Document"), doc.rows.len(), list))
+            .children(crate::scrollbar::vertical(&page.scroll, cx))
+            .children(details.and_then(|_| crate::scrollbar::vertical(&page.details, cx)))
+            // Below the bytes of a file, the line of facts has the status too.
+            .children((kind != Kind::Editor).then(|| {
+                status_bar(ui, cx)
+                    .when_some(doc.patch.as_ref(), |footer, patch| {
+                        footer
+                            .child(self.diff_toggle(ui, cx))
+                            .child(self.changed_files_button(patch, ui, cx))
+                    })
+                    .child(page.status(ui))
+            }));
+        self.viewer(pane)
+    }
+
+    /// The pane of Editor that shows a file has the keyboard and says its name.
+    /// Another one has its own place for that.
+    fn viewer(&self, pane: Div) -> Div {
+        let Some(focus) = self.editor_focus() else {
+            return pane;
+        };
+        div().flex_1().min_h_0().flex().flex_col().child(
+            pane.id("viewer")
+                .role(gpui::Role::Group)
+                .aria_label(document_name(self.file.as_deref()))
+                .track_focus(&focus),
+        )
     }
 
     pub(crate) fn render_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -849,6 +875,7 @@ impl Views {
             ui.field
         };
         div()
+            .when_some(self.nav.recent.as_ref(), |pane, menu| menu.measure(pane))
             .id(("view", kind as usize))
             .bg(prefs.pane_background(background))
             .size_full()
@@ -867,6 +894,7 @@ impl Views {
             .child(self.toolbar(ui, cx))
             .children(self.popup(cx))
             .children(self.folder_menu(cx))
+            .children(self.nav.recent.as_ref().and_then(|menu| menu.render(cx)))
             .when(kind == Kind::Editor, |s| {
                 s.children(self.document_tabs(ui, cx))
             })
@@ -877,7 +905,7 @@ impl Views {
                             .px_2()
                             .py_1()
                             .text_color(rgb(ui.error))
-                            .child(error.clone()),
+                            .child(crate::speech::news(error.clone())),
                     )
                 })
             })
@@ -892,7 +920,7 @@ impl Views {
                 self.document(ui, cx)
             })
             .when(kind == Kind::Editor, |pane| {
-                pane.children(self.preview_error().map(|error| note(ui, error)))
+                pane.children(self.preview_error().map(|error| notice(ui, error)))
                     .children(self.facts_bar(ui, cx))
             })
             .into_any_element()
@@ -985,7 +1013,7 @@ fn hinted(ui: UiColors, label: &'static str, hint: &str, active: bool) -> Statef
     };
     crate::button::button(label, tr(label))
         .px(px(7.))
-        .h(px(23.))
+        .min_h(px(23.))
         .min_w_0()
         .flex()
         .items_center()
@@ -1004,7 +1032,16 @@ fn note(ui: UiColors, message: &str) -> Div {
         .p_3()
         .text_color(rgb(ui.muted))
         .whitespace_normal()
-        .child(message.to_owned())
+        .child(crate::speech::text(message.to_owned()))
+}
+
+/// A note that is read once, such as the reason for a failure.
+fn notice(ui: UiColors, message: &str) -> Div {
+    div()
+        .p_3()
+        .text_color(rgb(ui.muted))
+        .whitespace_normal()
+        .child(crate::speech::news(message.to_owned()))
 }
 
 fn styled(row: &Row, light: bool, palette: crate::theme::syntax::Palette) -> StyledText {

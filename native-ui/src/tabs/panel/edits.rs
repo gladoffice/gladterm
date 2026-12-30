@@ -239,14 +239,14 @@ impl Tabs {
                     .child(crate::views::display_path(path))
             }));
         if busy {
-            detail = detail.child(div().mt_2().child(tr("Saving…")));
+            detail = detail.child(div().mt_2().child(crate::speech::news(tr("Saving…"))));
         } else {
             detail = detail.when_some(views.editor_error(), |div, error| {
                 div.child(
                     gpui::div()
                         .mt_2()
                         .text_color(rgb(ui.error))
-                        .child(error.to_owned()),
+                        .child(crate::speech::news(error.to_owned())),
                 )
             });
         }

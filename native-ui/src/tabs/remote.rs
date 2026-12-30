@@ -58,8 +58,20 @@ pub(super) fn save_source(text: &str) -> io::Result<()> {
     persist(parse(text.as_bytes())?).map(drop)
 }
 
+fn check_profile(list: &[Host], host: &Host) -> io::Result<()> {
+    if !list.contains(host) {
+        return Err(io::Error::other(tr(
+            "This host changed or was removed. Check the updated list and try again.",
+        )));
+    }
+    Ok(())
+}
+
 pub(super) fn update_profile(host: &Host, forget: bool) -> io::Result<Vec<Host>> {
     let mut list = saved()?;
+    if forget {
+        check_profile(&list, host)?;
+    }
     list.retain(|entry| entry.target != host.target);
     if !forget {
         list.push(host.clone());
@@ -180,9 +192,15 @@ impl Hosts {
     }
 
     // Nothing on another page would show that a device is connected.
-    pub(super) fn stop_sharing(&mut self) {
-        if matches!(self.pairing, Some(Mode::Share(_))) {
-            self.pairing = None;
+    pub(super) fn stop_pairing(&mut self, cx: &mut App) {
+        match &self.pairing {
+            Some(Mode::Share(_)) => self.pairing = None,
+            Some(Mode::Join(view)) => view.update(cx, |device, cx| {
+                if device.connected() {
+                    device.end(None, cx);
+                }
+            }),
+            None => {}
         }
     }
 
@@ -238,7 +256,7 @@ impl Hosts {
                             div()
                                 .text_size(crate::theme::ui_text(cx))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .child(tr(title)),
+                                .child(crate::speech::text(tr(title))),
                         ),
                 )
                 .child(crate::scrollbar::Panel(
@@ -286,6 +304,8 @@ impl Hosts {
                     }))),
             );
         for (i, host) in self.profiles.iter().enumerate() {
+            let forget = host.clone();
+            let connect = host.clone();
             content = content.child(
                 div()
                     .id(("ssh-host", i))
@@ -311,7 +331,7 @@ impl Hosts {
                             .aria_description(host.target.clone())
                             .text_color(rgb(ui.error))
                             .on_click(cx.listener(move |tabs, _, w, cx| {
-                                tabs.forget_host(i, cx);
+                                tabs.forget_host(&forget, cx);
                                 // The next host must not take a second press.
                                 w.focus(&tabs.focus, cx);
                             })),
@@ -325,19 +345,19 @@ impl Hosts {
                         button("Connect")
                             .aria_description(host.target.clone())
                             .text_color(rgb(ui.link))
-                            .on_click(
-                                cx.listener(move |tabs, _, w, cx| tabs.dial_host(Some(i), w, cx)),
-                            ),
+                            .on_click(cx.listener(move |tabs, _, w, cx| {
+                                tabs.dial_host(Some(&connect), w, cx)
+                            })),
                     ),
             );
         }
         let editor = div().flex_none().flex().flex_col().gap_2().border_t_1().border_color(rgb(ui.border)).pt_3()
-            .child(div().font_weight(FontWeight::MEDIUM).child(tr("Add or update an SSH host")))
+            .child(div().font_weight(FontWeight::MEDIUM).child(crate::speech::text(tr("Add or update an SSH host"))))
             .child(self.target.clone())
-            .child(caption().child(tr("GladTerm socket on the host")))
+            .child(caption().child(crate::speech::text(tr("GladTerm socket on the host"))))
             .child(self.socket.clone())
-            .child(caption().child(tr("Use a trusted SSH alias with key-based login. Check the user ID in the path. Saving replaces the same alias.")))
-            .when_some(self.error.clone(), |s, text| s.child(div().text_color(rgb(ui.warning)).child(text)));
+            .child(caption().child(crate::speech::text(tr("Use a trusted SSH alias with key-based login. Check the user ID in the path. Saving replaces the same alias."))))
+            .when_some(self.error.clone(), |s, text| s.child(div().text_color(rgb(ui.warning)).child(crate::speech::news(text))));
         card.child(
             div()
                 .flex_none()
@@ -348,7 +368,7 @@ impl Hosts {
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_size(crate::theme::ui_text(cx))
-                        .child(tr("Hosts")),
+                        .child(crate::speech::text(tr("Hosts"))),
                 ),
         )
         .when(local, |el| {
@@ -362,12 +382,9 @@ impl Hosts {
                 .justify_end()
                 .items_center()
                 .gap_3()
-                .child(
-                    caption()
-                        .flex_1()
-                        .min_w_0()
-                        .child(tr("SSH    ·    OpenSSH config and keys")),
-                )
+                .child(caption().flex_1().min_w_0().child(crate::speech::text(tr(
+                    "SSH    ·    OpenSSH config and keys",
+                ))))
                 .child(
                     crate::button::stop(super::picker::page_button(ui, "Save & connect", true), cx)
                         .on_click(cx.listener(|tabs, _, w, cx| tabs.dial_host(None, w, cx))),
@@ -377,6 +394,14 @@ impl Hosts {
 }
 
 impl Tabs {
+    /// Whether a terminal or Sessions here still uses another socket of this host.
+    pub(super) fn keeps_socket(&self, host: &Host, cx: &App) -> bool {
+        let pages = self.pages.iter().map(|(_, page)| &page.read(cx).route);
+        let browsed = self.sessions.view.as_ref().map(|view| &view.route);
+        let mut hosts = pages.chain(browsed).filter_map(Route::host);
+        hosts.any(|open| open.target == host.target && open != host)
+    }
+
     /// The route that open terminals of this host use.
     pub(super) fn open_route(&self, host: &Host, cx: &App) -> io::Result<Option<Route>> {
         let route = self
@@ -472,24 +497,28 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    fn forget_host(&mut self, i: usize, cx: &mut Context<Self>) {
+    fn forget_host(&mut self, host: &Host, cx: &mut Context<Self>) {
         let hosts = &mut self.hosts;
-        match update_profile(&hosts.profiles[i], true) {
+        match update_profile(host, true) {
             Ok(list) => {
-                hosts.highlighted = None;
-                hosts.profiles = list;
+                hosts.refresh(list);
                 hosts.error = None;
             }
-            Err(e) => hosts.error = Some(msg("Cannot update hosts.json. {}", &[&e])),
+            Err(e) => {
+                if let Ok(list) = saved() {
+                    hosts.refresh(list);
+                }
+                hosts.error = Some(msg("Cannot update hosts.json. {}", &[&e]));
+            }
         }
         cx.notify();
     }
 
-    fn dial_host(&mut self, selected: Option<usize>, w: &mut Window, cx: &mut Context<Self>) {
+    fn dial_host(&mut self, selected: Option<&Host>, w: &mut Window, cx: &mut Context<Self>) {
         let hosts = &mut self.hosts;
         let host = match selected {
             Some(_) if !hosts.can_leave(cx) => return,
-            Some(i) => hosts.profiles[i].clone(),
+            Some(host) => host.clone(),
             None if hosts.composing(cx) => return,
             None => Host {
                 target: hosts.target.read(cx).text().trim().to_owned(),
@@ -497,10 +526,23 @@ impl SettingsWindow {
             },
         };
         let open = || -> io::Result<Route> {
+            if selected.is_some() {
+                hosts.refresh(saved()?);
+                check_profile(&hosts.profiles, &host)?;
+            }
             host.validate().map_err(io::Error::other)?;
             let main = self.main.read(cx).map_err(io::Error::other)?;
             let existing = main.open_route(&host, cx)?;
             if selected.is_none() {
+                // Sessions of the own window goes on to the new socket.
+                if main
+                    .other_windows(cx)
+                    .any(|tabs| tabs.keeps_socket(&host, cx))
+                {
+                    return Err(io::Error::other(tr(
+                        "Another window still uses the old socket of this host. Disconnect the host there first.",
+                    )));
+                }
                 update_profile(&host, false)?;
             }
             existing.map_or_else(|| Route::new(host), Ok)
@@ -512,5 +554,23 @@ impl SettingsWindow {
                 cx.notify();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_saved_host_must_still_have_the_displayed_socket() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let read = || parse(fs::File::open(file.path()).unwrap()).unwrap();
+        fs::write(file.path(), r#"[{"target":"lab","socket":"/one"}]"#).unwrap();
+        let shown = read().remove(0);
+        fs::write(file.path(), r#"[{"target":"lab","socket":"/two"}]"#).unwrap();
+        let changed = read();
+        assert!(check_profile(&changed, &shown).is_err());
+        assert!(check_profile(&changed, &changed[0]).is_ok());
+        assert!(check_profile(&[], &shown).is_err());
     }
 }

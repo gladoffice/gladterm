@@ -4,17 +4,19 @@ use super::{
     Client, Frame, Metrics, Preferences, Run,
     blocks::{Pen, Symbol},
     contrast::{Contrast, FAINT},
-    layout,
+    decoration, layout,
 };
 use crate::{
     capture::{Glyphs, Png, Scale, blend, color},
     platform::{files::Place, text::Rasterizer},
+    terminal::underline,
     theme::library::Terminal,
     wire::Capture,
 };
 use anyhow::{Result, ensure};
 use gpui::{
-    AppContext as _, Context, Font, PlatformTextSystem, Task, TextSystem, WindowTextSystem,
+    AppContext as _, Context, Font, PlatformTextSystem, RenderImage, Task, TextSystem,
+    WindowTextSystem,
 };
 use image::{Rgb, RgbImage};
 use std::{collections::HashMap, io::Write, path::PathBuf, sync::Arc};
@@ -43,6 +45,7 @@ impl Client {
             face: crate::fonts::Face::Terminal.font(prefs),
             text: cx.text_system().clone(),
             raster: cx.global::<Rasterizer>().0.clone(),
+            still: cx.reduce_motion(),
         };
         // A hidden terminal receives no frames. Ask the service for its screen.
         let shown = self.area.is_some().then(|| (*self.frame).clone());
@@ -80,7 +83,12 @@ struct Style {
     face: Font,
     text: Arc<TextSystem>,
     raster: Arc<dyn PlatformTextSystem>,
+    /// Animations stand still.
+    still: bool,
 }
+
+/// The one frame of each picture that the whole export shows.
+type Stills = HashMap<u64, Arc<RenderImage>>;
 
 impl Style {
     async fn save(
@@ -118,6 +126,8 @@ impl Style {
         };
         let scale = scale.fit(size);
         let (width, height) = size(scale);
+        // The desktop shows those of the screen right now.
+        let stills = self.stills([&frame].into_iter().chain(&pages));
         if history.is_none() {
             pages.push(frame);
         }
@@ -125,14 +135,29 @@ impl Style {
         let mut writer = file.writer(width, height)?;
         let mut stream = writer.stream_writer()?;
         for page in &pages {
-            self.render(page, scale, &mut stream)?;
+            self.render(page, &stills, scale, &mut stream)?;
         }
         stream.finish()?;
         writer.finish()?;
         Ok((file.save()?, scale.factor()))
     }
 
-    fn render(&self, frame: &Frame, scale: Scale, stream: &mut impl Write) -> Result<()> {
+    fn stills<'a>(&self, frames: impl IntoIterator<Item = &'a Frame>) -> Stills {
+        let mut stills = Stills::new();
+        for (key, picture) in frames.into_iter().flat_map(|frame| &frame.pictures) {
+            let still = stills.entry(*key);
+            still.or_insert_with(|| picture.frame(self.still).0.clone());
+        }
+        stills
+    }
+
+    fn render(
+        &self,
+        frame: &Frame,
+        stills: &Stills,
+        scale: Scale,
+        stream: &mut impl Write,
+    ) -> Result<()> {
         // Both caches are local to one page, independent of the window's GPU atlas.
         let text = WindowTextSystem::new(self.text.clone());
         let mut glyphs = Glyphs::new(self.raster.clone(), scale);
@@ -153,7 +178,7 @@ impl Style {
             for pixel in row.pixels_mut() {
                 *pixel = color(self.theme.background.0);
             }
-            self.images(frame, number, true, cw as usize, &mut row);
+            self.images(frame, stills, number, true, cw as usize, &mut row);
             for Run(x, chars, fg, bg, flags, cells, slots) in runs.iter() {
                 ensure!(
                     *x <= frame.cols && *cells <= frame.cols - *x,
@@ -219,33 +244,53 @@ impl Style {
                         }
                     }
                 }
-                for x in start..end {
-                    for y in 0..stroke {
-                        if flags & 4 != 0 {
-                            row.put_pixel(x, ch - 2 * stroke + y, ink);
-                        }
-                        if flags & 8 != 0 {
-                            row.put_pixel(x, ch / 2 + y, ink);
+                let mut fill = |x: u32, y: u32, width: u32| {
+                    for x in x..(x + width).min(end) {
+                        for y in y..(y + stroke).min(ch) {
+                            row.put_pixel(x, y, ink);
                         }
                     }
+                };
+                if flags & 8 != 0 {
+                    fill(start, ch / 2, end - start);
+                }
+                let unit = stroke as f32;
+                if flags & decoration::STYLE == underline::CURLY {
+                    for x in start..end {
+                        for y in 0..(3 * stroke).min(ch) {
+                            let (dx, dy) = ((x - start) as f32 + 0.5, y as f32 + 0.5);
+                            let covered = decoration::wave(dx, dy - 1.5 * unit, unit);
+                            let pixel = row.get_pixel_mut(x, ch - (3 * stroke).min(ch) + y);
+                            blend(pixel, ink, (covered * 255.).round() as u8);
+                        }
+                    }
+                } else if flags & underline::SINGLE != 0 {
+                    let shown = 0. ..(end - start) as f32;
+                    let line = |x, y, width| fill(start + x as u32, y as u32, width as u32);
+                    decoration::underline(*flags, start as f32, shown, ch as f32, unit, line);
                 }
             }
-            self.images(frame, number, false, cw as usize, &mut row);
+            self.images(frame, stills, number, false, cw as usize, &mut row);
             stream.write_all(row.as_raw())?;
         }
         Ok(())
     }
 
-    fn images(&self, frame: &Frame, number: usize, below: bool, cw: usize, row: &mut RgbImage) {
+    fn images(
+        &self,
+        frame: &Frame,
+        stills: &Stills,
+        number: usize,
+        below: bool,
+        cw: usize,
+        row: &mut RgbImage,
+    ) {
         let ch = row.height() as usize;
         for p in &frame.terminal.images {
             if (p.z < 0) != below || !super::pictures::valid(p, frame) {
                 continue;
             }
-            let Some((_, image)) = frame.pictures.iter().find(|(k, _)| *k == p.key) else {
-                continue;
-            };
-            let Some(bytes) = image.frame(false).0.as_bytes(0) else {
+            let Some(bytes) = stills.get(&p.key).and_then(|image| image.as_bytes(0)) else {
                 continue;
             };
             let width = p.width as usize;
@@ -300,6 +345,7 @@ mod tests {
             face: crate::fonts::Face::Terminal.font(&prefs),
             text,
             raster,
+            still: false,
         };
         let (ink, back) = (0xffffff, 0x10151e);
         let run =
@@ -315,7 +361,9 @@ mod tests {
             let scale = Scale::new(factor);
             let (width, height) = (6 * scale.pixels(8.), scale.pixels(18.));
             let mut bytes = vec![];
-            style.render(&frame, scale, &mut bytes).unwrap();
+            style
+                .render(&frame, &Stills::new(), scale, &mut bytes)
+                .unwrap();
             let picture = RgbImage::from_raw(width, 3 * height, bytes).unwrap();
             for (x, y, pixel) in picture.enumerate_pixels() {
                 let stroke = scale.pixels(1.);
@@ -349,9 +397,87 @@ mod tests {
             view: None,
         }];
         let mut bytes = vec![];
-        style.render(&frame, Scale::new(1.), &mut bytes).unwrap();
+        let none = Stills::new();
+        style
+            .render(&frame, &none, Scale::new(1.), &mut bytes)
+            .unwrap();
         let picture = RgbImage::from_raw(48, 54, bytes).unwrap();
         let kept = [0, 1, 2].map(|row| *picture.get_pixel(0, row * 18 + 16) == color(gray));
         assert_eq!(kept, [false, true, false]);
+
+        // The kinds of underlines, with a color change inside the pattern.
+        let style = Style {
+            contrast: None,
+            ..style
+        };
+        frame.terminal.images.clear();
+        let marks = |flags: u8, factor| {
+            let mut frame = frame.clone();
+            frame.lines = vec![vec![run(0, "  ", flags, 2), run(2, "    ", flags, 4)].into()];
+            let mut bytes = vec![];
+            let scale = Scale::new(factor);
+            style.render(&frame, &none, scale, &mut bytes).unwrap();
+            let picture =
+                RgbImage::from_raw(6 * scale.pixels(8.), scale.pixels(18.), bytes).unwrap();
+            let mut rows = std::collections::BTreeMap::<u32, String>::new();
+            for (x, y, pixel) in picture.enumerate_pixels().filter(|(x, ..)| *x < 24) {
+                if *pixel != color(back) {
+                    let row = rows.entry(y).or_insert_with(|| ".".repeat(24));
+                    row.replace_range(x as usize..=x as usize, "#");
+                }
+            }
+            rows.into_iter().collect::<Vec<_>>()
+        };
+        let full = "#".repeat(24);
+        assert_eq!(marks(underline::SINGLE, 1.), [(16, full.clone())]);
+        assert_eq!(
+            marks(underline::DOUBLE, 1.),
+            [(14, full.clone()), (16, full)]
+        );
+        let dots = "#..#..#..#..#..#..#..#..".to_owned();
+        assert_eq!(marks(underline::DOTTED, 1.), [(16, dots)]);
+        let dashes = "####..####..####..####..".to_owned();
+        assert_eq!(marks(underline::DASHED, 1.), [(16, dashes)]);
+        let dots = "##....##....##....##....".to_owned();
+        assert_eq!(
+            marks(underline::DOTTED, 2.),
+            [(32, dots.clone()), (33, dots)]
+        );
+        // The wave touches all three rows, none of them everywhere.
+        let wave = marks(underline::CURLY, 1.);
+        assert_eq!(
+            wave.iter().map(|(y, _)| *y).collect::<Vec<_>>(),
+            [15, 16, 17]
+        );
+        assert!(wave[0].1.contains('.') && wave[2].1.contains('.'));
+
+        // Every row and page shows the picture as it was first, however long the
+        // export of an animation takes.
+        let page = |rgb: &str| {
+            let mut page = frame.clone();
+            page.lines = vec![Default::default(); 3];
+            page.terminal.images = vec![crate::terminal::Placement {
+                key: 1,
+                x: 0,
+                y: 0,
+                cols: 6,
+                rows: 3,
+                z: 0,
+                format: 24,
+                width: 1,
+                height: 1,
+                view: None,
+            }];
+            let data = [(1, rgb.to_owned())];
+            page.pictures = super::super::pictures::resolve(&mut page.terminal, &data, &Vec::new());
+            page
+        };
+        let (red, blue) = (page("/wAA"), page("AAD/"));
+        let stills = style.stills([&red, &blue]);
+        let mut bytes = vec![];
+        style
+            .render(&blue, &stills, Scale::new(1.), &mut bytes)
+            .unwrap();
+        assert!(bytes.chunks(3).all(|pixel| pixel == [255, 0, 0]));
     }
 }

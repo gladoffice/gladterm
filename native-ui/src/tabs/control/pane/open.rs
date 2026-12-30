@@ -3,7 +3,10 @@
 use super::{Answer, Order, narrow, queue::Turn, size::NEW, split, when_free};
 use crate::{
     tabs::{
-        Access, LaunchOrigin, Quiet, Route, Tabs, docks::Item, layout::Tile, pane_drag::Source,
+        Access, LaunchOrigin, Quiet, Route, Tabs,
+        docks::Item,
+        layout::{NEW_TOOL, Tile},
+        pane_drag::Source,
         surface::divisible,
     },
     views::{Follow, Kind},
@@ -192,11 +195,7 @@ impl Tabs {
                     when_free(&this, cx, |_, _, _| Ok(())).await?;
                 }
                 this.update_in(cx, |tabs, w, cx| {
-                    if let Some(pane) = tabs.pane_with(session, cx) {
-                        return Err(anyhow!(
-                            "Session {session} is already in pane {pane}. Use pane move."
-                        ));
-                    }
+                    tabs.check_attach(session, cx)?;
                     tabs.open_beside(new, quiet, turn, window, w, cx)
                 })??
                 .await
@@ -312,6 +311,9 @@ impl Tabs {
             }
             return Err(e);
         }
+        if !started {
+            self.check_attach(session.id, cx)?;
+        }
         let before = self.before(w, cx);
         let key = self.insert_quietly(route, session, w, cx);
         let (index, tree) = self.divide_for(new, key, w, cx)?;
@@ -329,7 +331,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<u64> {
-        self.divide_for(new, NEW, w, cx)?;
+        let (index, mut tree) = self.divide_for(new, NEW_TOOL, w, cx)?;
         let item = match tool {
             Tool::Files => Item::Builtin(Kind::Files, 0),
             Tool::Editor => Item::Builtin(Kind::Editor, 0),
@@ -358,18 +360,9 @@ impl Tabs {
                 cx,
             )
             .ok_or_else(super::closed)?;
-        let index = self.tab_with(key).ok_or_else(super::closed)?;
-        if new.whole {
-            let tree = &mut self.groups[index].tree;
-            let _ = tree.remove(key);
-            new.divide(tree, key);
-        }
-        if let Some(size) = new.size {
-            let mut tree = self.groups[index].tree.clone();
-            // The size was possible above. Half is the honest rest.
-            self.fit_new(&mut tree, key, new.beside, split(new.side).0, size, cx)?;
-            self.groups[index].tree = tree;
-        }
+        // The division that was tried above, now with the real pane.
+        tree.swap(NEW_TOOL, key);
+        self.groups[index].tree = tree;
         self.restore(before, key, new.focus, w, cx);
         Ok(key)
     }

@@ -94,6 +94,7 @@ impl Buffer {
             }
             ranges.push((range, active));
         }
+        let all = ranges[0].0.start..ranges[ranges.len() - 1].0.end;
         for (range, active) in ranges {
             let newline;
             let insert = match action {
@@ -118,7 +119,7 @@ impl Buffer {
         next.dedup();
         next.retain(|r| r.start != head);
         if touched > 0 {
-            self.commit_batch(tree, (head, head), touched, typing);
+            self.commit_batch(tree, all, (head, head), touched, typing);
         } else {
             self.set_selection(head..head);
         }

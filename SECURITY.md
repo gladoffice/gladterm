@@ -1,6 +1,6 @@
 # Security policy
 
-GladTerm is in pre-release development. There is no supported stable release branch yet. Include the output of `gladterm --version`, the affected platform and whether the session was local, remote or read-only in a report. Builds from a Git checkout print their commit after the version.
+GladTerm is in pre-release development. There is no supported stable release branch yet. Include the output of `gladterm --version`, the affected platform and whether the session was local, remote or read-only in a report. Packages and builds from a Git checkout print their commit after the version. If an earlier version was not affected, name it.
 
 ## Reporting privately
 

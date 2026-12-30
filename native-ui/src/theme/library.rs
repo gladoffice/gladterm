@@ -685,6 +685,45 @@ impl Family {
 mod tests {
     use super::*;
     #[test]
+    fn upgrade_keeps_damaged_and_read_only_palettes_when_saving_other_colors() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let dir = dir.path();
+        let other = path(dir, "user:Other")?;
+        let mut palette = Layer::Ui.default_family().clone();
+        palette.name = "Other".into();
+        palette.write(&other, false)?;
+        let original = fs::read(&other)?;
+        let id = Layer::Ui.custom_id();
+        let file = path(dir, id)?;
+        let mut future = serde_json::to_value(&palette)?;
+        future["future"] = true.into();
+        let unknown = serde_json::to_vec(&future)?;
+        for bad in [
+            b"".as_slice(),
+            b"broken",
+            &original[..32],
+            br#"{"version":"one"}"#,
+            &unknown,
+        ] {
+            fs::write(&file, bad)?;
+            let mut library = Library::load_from(dir)?;
+            library.users.push((id.into(), palette.clone()));
+            assert!(library.write(dir).is_err());
+            let reopened = Library::load_from(dir)?;
+            assert!(reopened.get(id).is_none());
+            assert_eq!(reopened.get("user:Other"), Some(&palette));
+            assert_eq!(fs::read(&file)?, bad);
+            assert_eq!(fs::read(&other)?, original);
+        }
+        let mut mode = other.metadata()?.permissions();
+        mode.set_readonly(true);
+        fs::set_permissions(&other, mode)?;
+        assert!(palette.write(&other, true).is_err());
+        assert_eq!(Family::read(&other)?, palette);
+        Ok(())
+    }
+
+    #[test]
     fn paired_palettes_round_trip_and_follow_only_when_requested() -> Result<()> {
         let mut p = Preferences::default();
         let lib = Library::default();

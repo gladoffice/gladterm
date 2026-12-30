@@ -6,6 +6,7 @@ from time import sleep
 from cli import FAILED, HOME, MISSING, USAGE, Agent, main
 from editor import clipboard, keys
 from flow import wait, x
+from PIL import Image
 
 ROOT = HOME.resolve() / "work"
 
@@ -86,6 +87,66 @@ def exercise(cli):
     code, out, err = Agent(cli.api).run("git", "status", "--json")
     assert code == 0, (out, err)
     keyboard(cli)
+    several_views(cli)
+
+
+def several_views(cli):
+    """A change in one view reaches a patch in another one and a hidden list."""
+
+    def view(number):
+        views = cli.json("git", "views")["views"]
+        return next(v for v in views if v["view"] == number)
+
+    def ready(number, name, *files):
+        def matches():
+            now = view(number)
+            groups = [(f["path"], f["group"]) for f in now["files"]]
+            found = now["shows"] == name and not now["loading"]
+            return found and (not files or groups == list(files))
+
+        wait(f"{name} {files}", matches)
+
+    git("reset", "--hard")
+    Image.new("RGB", (40, 30), "green").save(ROOT / "picture.png")
+    commit("Picture")
+    for name in "ab":
+        (ROOT / f"{name}.txt").write_text("changed\n")
+    first = cli.json("git", "views")["views"][0]["view"]
+    cli.json("git", "status", "--view", first)
+    cli.json("git", "diff", ROOT / "a.txt", "--unstaged", "--view", first)
+    ready(first, "diff")
+    second = cli.json("dock", "new", "git", "--to", "right")
+    number = second["view"]
+    cli.json("git", "folder", ROOT, "--view", number)
+    cli.json("git", "status", "--view", number, "--focus")
+    ready(number, "status", ("a.txt", "changes"), ("b.txt", "changes"))
+    keys("Down", "Down", "space")
+    ready(number, "status", ("b.txt", "staged"), ("a.txt", "changes"))
+    ready(first, "diff")
+    assert view(first)["file"] == str(ROOT / "a.txt")
+
+    # Another view covers the list while the Editor saves a file.
+    other = cli.json("dock", "new", "files", "--to", "right")
+    assert not view(number)["visible"]
+    c = ROOT / "c.txt"
+    cli.json("file", "open", c, "--keep")
+    cli.json("editor", "show", c, "--focus")
+    cli.text("pane", "focus", "--pane", cli.json("pane", "list")["panes"][0]["pane"])
+    cli.json("editor", "insert", "more", "--end", "--file", c)
+    cli.json("editor", "save", c)
+    cli.json("dock", "show", second["name"])
+    staged, changes = ("b.txt", "staged"), ("a.txt", "changes")
+    ready(number, "status", staged, changes, ("c.txt", "changes"))
+
+    # A picture saved under a new name is a new file for it too.
+    cli.json("dock", "show", other["name"])
+    assert not view(number)["visible"]
+    picture = ROOT / "picture.png"
+    cli.json("editor", "picture", picture)
+    cli.json("editor", "save-as", ROOT / "copy.png", "--file", picture)
+    cli.json("dock", "show", second["name"])
+    files = staged, changes, ("c.txt", "changes")
+    ready(number, "status", *files, ("copy.png", "untracked"))
 
 
 def keyboard(cli):

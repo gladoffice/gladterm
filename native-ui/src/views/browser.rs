@@ -566,7 +566,12 @@ impl Views {
         let path = self.root.clone();
         if !matches!(
             action,
-            Action::Store(_) | Action::Rename | Action::Duplicate | Action::Move | Action::Trash
+            Action::Store(_)
+                | Action::Rename
+                | Action::Duplicate
+                | Action::Move
+                | Action::Compress
+                | Action::Trash
         ) {
             let root = Entry {
                 inode: 0,
@@ -577,7 +582,7 @@ impl Views {
             };
             return self.apply(action, Arc::from([root]), w, cx);
         }
-        // These check the identity of the folder before they change it.
+        // These check that it is still the same folder.
         let job = cx.background_spawn(async move {
             Entry::read(&path).map_err(|e| msg("Cannot list {}. {}", &[&path.display(), &e]))
         });
@@ -685,7 +690,7 @@ impl Views {
         let bar = self.git_bar(ui, cx).children(self.branch_label(ui, cx));
         self.measured(div().flex_none().flex().flex_col().child(bar))
             .child(self.path_row(self.folder_field(cx), ui, cx))
-            .when_some(self.notice.as_ref(), |d, text| d.child(note(ui, text)))
+            .when_some(self.notice.as_ref(), |d, text| d.child(notice(ui, text)))
     }
 
     /// Open the menu of a button with the keyboard on it. The arrow keys must
@@ -729,7 +734,7 @@ impl Views {
             .flex_none()
             .flex()
             .items_center()
-            .h(px(24.))
+            .min_h(px(24.))
             .px_1()
             .rounded_md()
             .bg(rgb(ui.control))

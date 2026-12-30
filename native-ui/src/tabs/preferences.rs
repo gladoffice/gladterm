@@ -1,9 +1,10 @@
 //! Editing is local to this panel. Saving applies one complete snapshot to
 //! the window. Preview never resizes a PTY or mutates a live adapter frame.
 mod agents;
-pub(super) use agents::{check_agent, save_agent};
+pub(super) use agents::{agent_program, check_agent};
 pub(super) mod catalog;
 use catalog::Widget;
+use gpui::accesskit::Live;
 mod colors;
 pub(crate) use colors::{Spectrum, Track};
 mod fonts;
@@ -83,6 +84,7 @@ pub(super) enum Control {
     Blur,
     Opacity,
     WheelLines,
+    PluginStripHeight,
     CursorShape,
     AlwaysBlink,
     MinimumContrast,
@@ -207,6 +209,7 @@ impl Control {
     fn level(self, p: &mut Preferences) -> Option<(&mut u8, RangeInclusive<u8>, u8)> {
         let value = match self {
             Self::Opacity => &mut p.background_opacity,
+            Self::PluginStripHeight => &mut p.plugin_strip_height,
             Self::WheelLines => &mut p.wheel_lines,
             Self::TerminalSize => &mut p.font_size,
             Self::InterfaceSize => &mut p.ui_size,
@@ -296,6 +299,8 @@ pub(super) struct Editor {
     pub(super) source: Option<source::Source>,
     // The file when Settings opened, or why it could not be read.
     opened: Result<Preferences, String>,
+    // Reload also changes the global preferences. These were not local choices.
+    reloaded: std::collections::HashSet<String>,
     menu_scroll: gpui::ScrollHandle,
     face: Option<Face>,
     options: Preferences,
@@ -355,6 +360,7 @@ fn merge_saved(
     opened: &Preferences,
     disk: &Preferences,
     current: &Preferences,
+    conflicts: &std::collections::HashSet<String>,
 ) -> Option<Preferences> {
     let mut merged = options.clone();
     let mut expected = opened.clone();
@@ -363,7 +369,8 @@ fn merge_saved(
             if options.$field == opened.$field {
                 merged.$field = disk.$field.clone();
                 expected.$field = disk.$field.clone();
-            } else if disk.$field == current.$field {
+            } else if disk.$field == options.$field
+                || disk.$field == current.$field && !conflicts.contains(stringify!($field)) {
                 expected.$field = disk.$field.clone();
             }
         )+};
@@ -403,9 +410,18 @@ impl Editor {
             .as_ref()
             .map_err(|e| anyhow::Error::msg(e.clone()))?;
         let disk = source::on_disk().map_err(|e| anyhow::Error::msg(source::unreadable(&e)))?;
-        self.options = merge_saved(&self.options, opened, &disk, current)
+        self.options = merge_saved(&self.options, opened, &disk, current, &self.reloaded)
             .ok_or_else(|| anyhow::Error::msg(source::changed("settings.json")))?;
         Ok(())
+    }
+
+    /// Follow an installation, which changed only this in the file.
+    pub(super) fn forget_plugin(&mut self, id: &str, cx: &mut App) {
+        self.options.forget_plugin(id);
+        if let Ok(opened) = &mut self.opened {
+            opened.forget_plugin(id);
+        }
+        cx.global_mut::<Preferences>().forget_plugin(id);
     }
 
     // A load error stays visible until Settings reopens.
@@ -884,6 +900,7 @@ impl SettingsWindow {
             installed: Default::default(),
             source: None,
             opened,
+            reloaded: Default::default(),
             menu: None,
             preview: Preview::Terminal,
             menu_scroll: gpui::ScrollHandle::new(),
@@ -984,6 +1001,15 @@ impl SettingsWindow {
             return;
         }
         if save {
+            if p.agents.as_ref().is_some_and(|form| form.edited(cx)) {
+                p.error = Some(format!(
+                    "{} · {}",
+                    tr("Agents"),
+                    tr("Save or discard your edits first.")
+                ));
+                cx.notify();
+                return;
+            }
             p.picker.close();
             if let Err(e) = p.read_edits(cx).and_then(|_| {
                 p.merge_disk(cx.global::<Preferences>())?;
@@ -1423,7 +1449,7 @@ fn label(cx: &App, ui: UiColors, text: impl Into<gpui::SharedString>) -> Div {
     div()
         .text_size(crate::theme::ui_text(cx))
         .text_color(rgb(ui.muted))
-        .child(text.into())
+        .child(crate::speech::text(text))
 }
 
 pub(super) fn help_text(cx: &App, ui: UiColors) -> Div {
@@ -1990,6 +2016,7 @@ impl Editor {
                 .id("color-list")
                 .role(Role::ListBox)
                 .aria_label(tr(label_text))
+                .aria_size_of_set(menu.len(self))
                 .occlude()
                 .w(crate::theme::ui_width(cx, 224.).max(px(208.)))
                 .max_h(px(236.))
@@ -2014,9 +2041,10 @@ impl Editor {
                         .tooltip(tip(name.clone()))
                         .aria_label(name.clone())
                         .aria_selected(current == Some(i))
+                        .aria_position_in_set(i)
                         .said_when(at == i, name)
                         .px_2()
-                        .h(px(32.))
+                        .min_h(px(32.))
                         .rounded_md()
                         .when(at == i, |d| d.bg(rgb(ui.selected)).text_color(rgb(ui.text)))
                         .when(current == Some(i), |d| d.child(crate::icon!("check", 16.)))
@@ -2062,7 +2090,7 @@ impl Editor {
             .gap_2()
             .child(label(cx, ui, tr(&Control::AgentPermissions.spec().title)))
             .when(saved.is_empty(), |list| {
-                list.child(div().text_color(rgb(ui.muted)).child(tr("None")))
+                list.child(div().text_color(rgb(ui.muted)).child(crate::speech::text(tr("None"))))
             })
             .children(saved.iter().enumerate().map(|(i, permission)| {
                 let text = format!(
@@ -2088,9 +2116,9 @@ impl Editor {
                         }
                     })
             }))
-            .child(help_text(cx, ui).whitespace_normal().child(tr(
+            .child(help_text(cx, ui).whitespace_normal().child(crate::speech::text(tr(
                 "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.",
-            )))
+            ))))
     }
 
     pub(super) fn scroll_top(&self) {
@@ -2182,10 +2210,10 @@ impl Editor {
                     .child(self.command(c, button(cx, ui, name), cx))
                     .when_some(updates.message(), |s, text| {
                         s.child(
-                            label(cx, ui, text.clone())
+                            label(cx, ui, text)
                                 .id("update-status")
                                 .role(Role::Status)
-                                .aria_label(text)
+                                .announced(Live::Polite)
                                 .min_w_0(),
                         )
                     })
@@ -2251,7 +2279,11 @@ impl Editor {
                 };
                 wrapping()
                     .when(titled, |s| {
-                        s.child(div().font_weight(FontWeight::SEMIBOLD).child(name))
+                        s.child(
+                            div()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(crate::speech::text(name)),
+                        )
                     })
                     .children(
                         self.choices(c, names, cx).into_iter().map(|s| {
@@ -2394,7 +2426,11 @@ impl Editor {
                     d.children(items.map(|id| {
                         let spec = id.spec();
                         help_text(cx, ui)
-                            .child(format!("{} · {}", tr(&spec.title), tr(&spec.description)))
+                            .child(crate::speech::text(format!(
+                                "{} · {}",
+                                tr(&spec.title),
+                                tr(&spec.description)
+                            )))
                             .mt_1()
                     }))
                 })
@@ -2433,10 +2469,10 @@ impl Editor {
             })
             .when_some(status, |r, status| {
                 r.child(
-                    label(cx, ui, status.clone())
+                    label(cx, ui, status)
                         .id("settings-status")
                         .role(Role::Status)
-                        .aria_label(status)
+                        .announced(Live::Polite)
                         .min_w_0()
                         .when(error.is_some(), |s| s.text_color(rgb(ui.error))),
                 )
@@ -2472,7 +2508,7 @@ mod tests {
         let mut options = opened.clone();
         options.wheel_lines = 7;
         let save = |options: &Preferences, disk: &Preferences, current: &Preferences| {
-            merge_saved(options, &opened, disk, current)
+            merge_saved(options, &opened, disk, current, &Default::default())
         };
         assert!(save(&options, &opened, &opened).unwrap() == options);
 
@@ -2486,6 +2522,13 @@ mod tests {
         options.close_tab = ClosePolicy::End;
         let merged = save(&options, &disk, &disk).unwrap();
         assert!(merged.close_tab == ClosePolicy::End);
+        // A reload installed the disk value globally while the same field was edited.
+        let conflicts = ["close_tab".to_owned()].into();
+        assert!(merge_saved(&options, &opened, &disk, &disk, &conflicts).is_none());
+        let mut resolved = options.clone();
+        resolved.close_tab = opened.close_tab;
+        let merged = merge_saved(&resolved, &opened, &disk, &disk, &conflicts).unwrap();
+        assert!(merged.close_tab == ClosePolicy::Keep);
         // The file has an entry that this version does not know.
         let newer = Preferences::parse(br#"{"future": 1}"#, "settings.json");
         let mut newer_disk = opened.clone();

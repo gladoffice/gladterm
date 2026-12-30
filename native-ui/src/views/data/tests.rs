@@ -1081,3 +1081,28 @@ fn an_office_document_shows_its_pages_and_rich_text_opens_as_text() {
         "{pages:?}"
     );
 }
+
+#[test]
+fn a_new_file_appears_whole_and_replaces_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("new.txt");
+    let text = "0123456789abcdef".repeat(1 << 20);
+    let save = || save(dir.path(), &path, &Source::blank(), text.as_bytes());
+    let seen = std::thread::scope(|scope| {
+        let watcher = scope.spawn(|| {
+            loop {
+                if let Ok(info) = fs::metadata(&path) {
+                    return info.len();
+                }
+            }
+        });
+        let saved = save().unwrap();
+        assert_eq!(saved.inode(), path.info().unwrap().ino());
+        watcher.join().unwrap()
+    });
+    assert_eq!(seen, text.len() as u64);
+    fs::write(&path, "other").unwrap();
+    assert!(save().is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "other");
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}

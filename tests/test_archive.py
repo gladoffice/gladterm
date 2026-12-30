@@ -2,13 +2,17 @@
 
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
 from io import BytesIO
 from pathlib import Path
 
-from scripts.check_archive import ROOT, check
+sys.path.append(str(Path(__file__).resolve().parents[1] / "scripts"))
+
+from check_archive import ROOT, check
+from license_texts import SEPARATOR, standard_library
 
 
 class SourceInstall(unittest.TestCase):
@@ -58,7 +62,7 @@ class PreviewArchive(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, message):
                 check(archive)
 
-    def test_complete_archive(self):
+    def complete(self, notices, desktop=b""):
         payload = subprocess.check_output(
             [ROOT / "scripts/install.sh", "--payload"], text=True
         ).splitlines()
@@ -74,12 +78,39 @@ class PreviewArchive(unittest.TestCase):
                 for name in [*payload, "THIRD-PARTY-LICENSES.txt"]:
                     data = elf if "target/release/" in name else b"text"
                     if name.endswith("/gladterm-ui"):
-                        data += artwork
+                        data += artwork + desktop
+                    if name == "THIRD-PARTY-LICENSES.txt":
+                        data = notices
                     info = tarfile.TarInfo(f"gladterm-test-linux-x86_64/{name}")
                     info.size = len(data)
                     info.mode = 0o755
                     package.addfile(info, BytesIO(data))
             check(archive)
+
+    def test_license_texts_of_the_programs(self):
+        source = b"\0/builder/.cargo/registry/src/index-1/some-crate-1.2.0/src/lib.rs"
+
+        def notice(source, body):
+            return f"{SEPARATOR}{source}\n\n{body}\n".encode()
+
+        texts = [notice(*text) for text in standard_library()]
+        library = b"".join(texts)
+        url = "https://crates.io/crates/some-crate/1.2.0  (MIT)  LICENSE"
+        crate = notice(url, "Copyright Somebody")
+        self.complete(library + crate, source)
+        with self.assertRaisesRegex(ValueError, "license texts of some-crate-1.2.0"):
+            self.complete(library + notice(url, ""), source)
+        with self.assertRaisesRegex(ValueError, "license texts of some-crate-1.2.0"):
+            self.complete(library + crate.replace(b"1.2.0", b"1.1.0"), source)
+        with self.assertRaisesRegex(ValueError, "text of Rust standard library"):
+            self.complete(b"".join(texts[1:]) + crate, source)
+        with self.assertRaisesRegex(ValueError, "text of Rust standard library"):
+            self.complete(notice("Rust standard library", "") + crate, source)
+
+    def test_license_texts_of_the_standard_library(self):
+        texts = dict(standard_library())
+        self.assertIn("Unicode-3.0", texts["Rust standard library"])
+        self.assertTrue(any(", gimli-" in title for title in texts))
 
     def test_screenshot_is_not_a_release_file(self):
         self.rejected("docs/screenshot.png", b"private", "unexpected files")

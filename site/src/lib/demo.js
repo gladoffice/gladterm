@@ -74,8 +74,9 @@ function choose(prompt, options, submit, title) {
       if (content) {
         row.append(content.cloneNode(true));
         label(row, name);
-        row.classList.toggle('unread', 'unread' in notifications.dataset);
       } else row.textContent = name;
+      // Messages can run from right to left, paths and code do not.
+      if (prompt === messages.findInConversation) row.dir = 'auto';
       row.disabled = !action;
       row.onclick = () => {
         dismiss();
@@ -104,6 +105,11 @@ function choose(prompt, options, submit, title) {
   focus(title ? (results.firstElementChild ?? $('#dismiss')) : query);
 }
 click('dismiss', dismiss);
+// Like a click outside, the keyboard leaving a picker or a question closes it.
+for (const overlay of [picker, $('.closing')])
+  overlay.addEventListener('focusout', (e) => {
+    if (e.relatedTarget && !overlay.contains(e.relatedTarget)) overlay.hidden = true;
+  });
 document.addEventListener('pointerdown', (e) => {
   if (!picker.hidden && !picker.contains(e.target)) picker.hidden = true;
   if (!closing.contains(e.target)) closing.hidden = true;
@@ -181,9 +187,10 @@ const sides = {
   sessions: $('.sessions'),
   git: $('.git'),
 };
-// The files with edits, as Git would list them.
+// Like in the app, Worktree lists the tracked files that differ on disk. The text of an
+// editor is not saved, and new files are untracked.
 function showChanges() {
-  const rows = all('.tree :is([data-draft], [data-changed])').map((file) => {
+  const rows = all('.tree [data-changed]').map((file) => {
     const row = document.createElement('button');
     row.textContent = 'M  ' + file.textContent.trim();
     row.onclick = () => file.click();
@@ -218,8 +225,10 @@ let entries = [
     $('#demo-notification').content,
   ],
 ];
-// Opening Notifications marks nothing read. Showing the session of one does.
+// Opening Notifications marks nothing read. Showing the session of one does, and
+// what is read leaves the list.
 function markRead() {
+  entries = [];
   delete notifications.dataset.unread;
   label(notifications, messages.notifications);
 }
@@ -227,7 +236,6 @@ click('demo-notifications', () => {
   choose(messages.notifications, entries, null, messages.notifications);
 });
 click('clear-notifications', () => {
-  entries = [];
   markRead();
   results.replaceChildren();
   focus($('#dismiss'));
@@ -303,6 +311,8 @@ function resize(name, size) {
     ? 0
     : (parseFloat(getComputedStyle(screen).getPropertyValue(other)) / 100) * total;
   const limit = total - taken - 300;
+  // Without Files, the style sheet gives half of its width to Editor.
+  if (name === 'editor' && $('.files').hidden) size -= taken / 2;
   screen.style.setProperty(
     property(name),
     (Math.max(145, Math.min(size, limit)) / total) * 100 + '%',
@@ -310,7 +320,7 @@ function resize(name, size) {
   announceSizes();
 }
 // With the session on the left, a divider sits before the pane it sizes.
-const direction = () => (panes.classList.contains('reverse') ? -1 : 1);
+const direction = () => (panes.matches('.reverse:not(.files-only)') ? -1 : 1);
 for (const handle of handles) {
   const name = handle.dataset.resize,
     pane = $('.' + name);
@@ -401,14 +411,7 @@ const drafts = { agent: '', bash: '' };
 let agentView = 'chat';
 function session(next) {
   closing.hidden = true;
-  if (!running(next)) {
-    $('.sessions [data-session=' + next + ']').hidden = false;
-    // Claude Code resumes its conversation. A new shell starts empty.
-    if (next === 'bash') {
-      bash.replaceChildren();
-      drafts.bash = '';
-    }
-  }
+  $('.sessions [data-session=' + next + ']').hidden = false;
   if (state.session === 'agent') agentView = state.view;
   drafts[state.session] = input.value;
   input.value = drafts[next];
@@ -450,7 +453,6 @@ for (const b of all('[data-detach]'))
 // The question of the app before it closes the tab of a running session.
 const closing = $('.closing');
 let remembered;
-const running = (name) => !$('.sessions [data-session=' + name + ']').hidden;
 function askToClose(name) {
   session(name);
   picker.hidden = true;
@@ -475,6 +477,11 @@ function closeTab(name, choice) {
   else if (last) return closeWindow();
   $('.' + name + '-tab').hidden = true;
   session(other);
+  // Claude Code resumes its conversation. A new shell starts empty.
+  if (choice === 'end' && name === 'bash') {
+    bash.replaceChildren();
+    drafts.bash = '';
+  }
   // The list shows whether the session is still there.
   showSession(other);
   if (chosen === 'session') highlight(chosen);
@@ -568,13 +575,15 @@ function say(template, text) {
   message.querySelector('.source').textContent = text;
   thread.append(message);
 }
+// Whether the agent has added Lima to src/main.rs.
+const edited = () => !!$('.tree [data-changed]');
 function ask(question) {
   if (!question) return;
   const normalized = question.toLowerCase();
   const sample = suggestions.find((text) => text.toLowerCase() === normalized);
   let answer = messages.fallbackReply;
   if (sample === messages.projectStart || (!sample && /start|entry|cargo/i.test(question))) {
-    answer = messages.projectStartReply;
+    answer = edited() ? messages.projectStartReplyWithLima : messages.projectStartReply;
   } else if (sample === messages.listFiles || (!sample && /list|project files/i.test(question))) {
     answer = editor.list('');
   } else if (sample === messages.explainFile || (!sample && /explain|file|quote/i.test(question))) {
@@ -593,6 +602,7 @@ const request = $('.ask');
 const waiting = () => 'pending' in state;
 function answerRequest(choice) {
   delete state.pending;
+  markRead();
   request.remove();
   $('.dialog').hidden = true;
   thread.lastElementChild.remove();
@@ -669,7 +679,7 @@ thread.addEventListener('click', (e) => {
     source.previousElementSibling.hidden = !source.hidden;
   } else if (copy != null) copyText(button, copy);
   else if (copyMessage != null) copyText(button, source.textContent);
-  else if (quote != null) compose('> ' + source.textContent.replaceAll('\n', '\n> ') + '\n');
+  else if (quote != null) insertQuote(e, source.textContent);
 });
 
 // Every coding agent opens the one that the demo has.
@@ -694,12 +704,15 @@ $('.command').onsubmit = (e) => {
   const path = args.join(' ').replace(/^\.\//, '').replace(/\/$/, '');
   const answers = {
     pwd: output === bash ? '/home/tom' : '/home/demo/atlas',
-    'git status':
-      'On branch main\n' +
-      ($('.tree [data-changed]') ? 'Changed: src/main.rs' : 'Working tree clean'),
+    get 'git status'() {
+      const files = all('.tree :is([data-changed], [data-created])').map(
+        (file) => ('changed' in file.dataset ? 'Changed: ' : 'Untracked: ') + file.dataset.path,
+      );
+      return 'On branch main\n' + (files.join('\n') || 'Working tree clean');
+    },
     'cargo run':
       'Paris: 48.86, 2.35\nTokyo: 35.68, 139.69\nOslo: 59.91, 10.75' +
-      ($('.tree [data-changed]') ? '\nLima: -12.05, -77.04' : ''),
+      (edited() ? '\nLima: -12.05, -77.04' : ''),
     help: 'Demo commands\npwd    ls    ls src    cat src/main.rs\ncargo run    git status    clear    claude',
   };
   if (output === bash && agents.has(action)) {
@@ -724,9 +737,20 @@ function compose(text) {
   draft.value = text;
   focus(draft);
 }
+// Like in the app, a quote goes where the caret is and keeps the draft, and the
+// Enter that chose Quote does not also send it.
+let quoted = -Infinity;
+function insertQuote(event, text) {
+  const { selectionStart, selectionEnd, selectionDirection } = draft;
+  const caret = selectionDirection === 'backward' ? selectionStart : selectionEnd;
+  draft.setRangeText('> ' + text.replaceAll('\n', '\n> ') + '\n', caret, caret, 'end');
+  focus(draft);
+  if (!event.detail) quoted = event.timeStamp;
+}
 function send() {
   if (waiting()) return focus(request.querySelector('input'));
-  ask(draft.value.trim() || suggestions[0]);
+  if (!draft.value.trim()) return focus(draft);
+  ask(draft.value.trim());
   compose('');
 }
 click('send', send);
@@ -736,17 +760,7 @@ click('suggest', () =>
     suggestions.map((q) => [q, () => compose(q)]),
   ),
 );
-click('quote', () =>
-  compose(
-    draft.value +
-      (draft.value ? '\n' : '') +
-      '> ' +
-      editor.path() +
-      '\n> ' +
-      editor.excerpt().replaceAll('\n', '\n> ') +
-      '\n',
-  ),
-);
+click('quote', (e) => insertQuote(e, editor.path() + '\n' + editor.excerpt()));
 click('copy', () => copyText($('#copy'), draft.value || all('.messages .source').at(-1).textContent));
 click('find-in-conversation', () =>
   choose(
@@ -756,7 +770,13 @@ click('find-in-conversation', () =>
       .reverse()
       .map((message) => [
         message.nextElementSibling.textContent,
-        () => message.scrollIntoView({ block: 'nearest' }),
+        () => {
+          message.closest('.message').querySelector('[data-fold][aria-expanded=false]')?.click();
+          // Source takes the place of the message.
+          (message.hidden ? message.nextElementSibling : message).scrollIntoView({
+            block: 'nearest',
+          });
+        },
       ]),
   ),
 );
@@ -769,7 +789,7 @@ draft.onkeydown = (e) => {
   if (e.isComposing) return;
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
-    send();
+    if (!e.repeat && e.timeStamp - quoted > 400) send();
   }
   if (e.key === 'Tab' && !draft.value && !e.shiftKey) {
     e.preventDefault();
@@ -855,6 +875,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (screen.contains(e.target) && state.session === 'agent' && e.key === 'F6') {
     e.preventDefault();
+    if (!picker.hidden || !closing.hidden || !menu.hidden) return;
     mode(state.view === 'chat' ? 'terminal' : 'chat');
     focus(state.view === 'chat' ? draft : waiting() ? $('.dialog .current') : input);
   }

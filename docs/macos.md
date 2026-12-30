@@ -27,7 +27,8 @@ Without Homebrew, use a disk image.
 
    ```bash
    gh attestation verify gladterm-*-macos-*.dmg --repo gladoffice/gladterm \
-     --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml
+     --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml \
+     --source-ref refs/tags/vVERSION
    ```
 
 3. Open the image and drag **GladTerm** to **Applications**. The service does not start from the image or from a download that was never moved.
@@ -133,7 +134,7 @@ With the mouse, Cmd+click opens a link or adds to a selection, Shift+click exten
 
 An absolute `XDG_RUNTIME_DIR` replaces the last directory. Keep it short because macOS limits socket paths to 103 bytes. The `.lock` file beside a socket shows that its owner is still running.
 
-New shells are login shells, as in Terminal. Zsh also reads `~/.zprofile`. Bash reads `/etc/profile` and the first of `~/.bash_profile`, `~/.bash_login` and `~/.profile`, not `~/.bashrc`. If no locale is set, as in Finder, the service uses `LC_CTYPE=UTF-8`. GladTerm looks for agents in `PATH`, your home directory, `/opt/homebrew/bin` and `/usr/local/bin`.
+New shells read the same startup files as in Terminal. Zsh and Fish are login shells, and Zsh also reads `~/.zprofile`. Bash is not a login shell, so `shopt login_shell` is off and `~/.bash_logout` does not run. It still reads `/etc/profile` and the first of `~/.bash_profile`, `~/.bash_login` and `~/.profile`, not `~/.bashrc`. If no locale is set, as in Finder, the service uses `LC_CTYPE=UTF-8`. GladTerm looks for agents in `PATH`, your home directory, `/opt/homebrew/bin` and `/usr/local/bin`.
 
 ## Update or uninstall
 

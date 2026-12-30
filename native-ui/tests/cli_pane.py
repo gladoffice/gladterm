@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import socket
 import socketserver
 import subprocess as sp
@@ -245,6 +246,18 @@ def tools(cli, first):
     assert panes(cli)[files["pane"]]["kind"] == "files"
     cli.fails(FAILED, "pane", "font", "--pane", files["pane"])
     cli.fails(USAGE, "pane", "split", "down", "--tool", "files", "--", "make")
+    # In a tab without terminals only tools have a header. The first and last
+    # size that fit count it, and a size that does not fit adds nothing.
+    cli.json("pane", "move", "--pane", files["pane"], "--new-tab")
+    editor = ("pane", "split", "down", "--tool", "editor", "--pane", files["pane"])
+    before = set(panes(cli))
+    limits = re.findall(r"\d+", cli.fails(FAILED, *editor, "--size", 300))
+    assert len(limits) == 2, limits
+    for lines in map(int, limits):
+        made = cli.json(*editor, "--size", lines)
+        assert made["rows"] == lines, made
+        cli.text("pane", "close", "--pane", made["pane"])
+        assert set(panes(cli)) == before
     cli.text("pane", "close", "--pane", files["pane"])
     assert files["pane"] not in panes(cli)
     assert cli.active() == first and x("getwindowname", cli.wid) == name
@@ -355,7 +368,7 @@ def dialog(cli, first, second):
 
 
 class SlowEnd(socketserver.StreamRequestHandler):
-    """The real service, but it ends a session only when the test says so."""
+    """Hold one real request until the window has changed."""
 
     def handle(self):
         with socket.socket(socket.AF_UNIX) as upstream:
@@ -369,7 +382,10 @@ class SlowEnd(socketserver.StreamRequestHandler):
             Thread(target=answer, daemon=True).start()
             with suppress(OSError):
                 for request in self.rfile:
-                    if json.loads(request)["op"] == "close":
+                    if (
+                        json.loads(request)["op"] == self.server.hold
+                        and not self.server.asked.is_set()
+                    ):
                         self.server.asked.set()
                         # The window gives up after four seconds.
                         self.server.go.wait(3.5)
@@ -384,6 +400,7 @@ def waiting(cli, first):
     rename = "GladTerm · Rename tab"
 
     def close_during(pane, open_it):
+        relay.hold = "close"
         relay.asked.clear()
         relay.go.clear()
         x("windowfocus", "--sync", cli.wid)
@@ -400,6 +417,59 @@ def waiting(cli, first):
             _, error = closing.communicate(timeout=30)
         assert closing.returncode == 0, error
         assert pane not in panes(cli)
+
+    def watch_twice():
+        session = cli.api.call("spawn", argv=BASH, cwd=str(HOME), cols=80, rows=24)[
+            "id"
+        ]
+        relay.hold = "watch"
+        relay.asked.clear()
+        relay.go.clear()
+        with ThreadPoolExecutor() as pool:
+            pending = pool.submit(
+                cli.result, "pane", "attach", session, "--watch", "--pane", first
+            )
+            try:
+                assert relay.asked.wait(10)
+                tab = cli.json("tab", "new", "--attach", session, "--watch")
+            finally:
+                relay.go.set()
+            result = pending.result()
+        assert result.returncode == FAILED and "already" in result.stderr, result
+        shown = [p for p, info in panes(cli).items() if info["session"] == session]
+        assert shown == [tab["pane"]]
+        cli.text("tab", "close", "--keep", "--pane", tab["pane"])
+
+    def paste_into_shell():
+        def column():
+            return cli.json("editor", "show", "--untitled")["column"]
+
+        tab = cli.json("tab", "new", "--focus", "--", *BASH)
+        cli.json("dock", "new", "editor", "--to", "right")
+        width = cli.json("window", "get")["width"]
+        wait("new prompt", lambda: "$" in cli.text("cli", "get-text"))
+        relay.hold = "input"
+        relay.asked.clear()
+        relay.go.clear()
+        with ThreadPoolExecutor() as pool:
+            pending = pool.submit(
+                cli.text, "cli", "send-text", "--pane-id", tab["pane"], "reviewed"
+            )
+            try:
+                assert relay.asked.wait(10)
+                x("mousemove", width - 120, 210, "click", 1, "type", "a")
+                wait("dock input", lambda: column() == 2)
+            finally:
+                relay.go.set()
+            pending.result()
+        x("type", "b")
+        wait("dock kept the keyboard", lambda: column() == 3)
+        wait("paste accepted", lambda: "reviewed" in cli.text("cli", "get-text"))
+        cli.text("editor", "save-as", HOME / "dock.txt")
+        assert (HOME / "dock.txt").read_text() == "ab"
+        cli.text("pane", "focus", "--pane", first)
+        cli.text("dock", "hide", "right")
+        cli.text("tab", "close", "--keep", "--pane", tab["pane"])
 
     def renaming():
         return x("getwindowname", cli.wid) == rename
@@ -451,10 +521,13 @@ def waiting(cli, first):
         with socketserver.ThreadingUnixStreamServer(str(path), SlowEnd) as relay:
             relay.daemon_threads = True
             relay.service = str(service)
+            relay.hold = None
             relay.asked, relay.go = Event(), Event()
             thread = Thread(target=relay.serve_forever)
             thread.start()
             try:
+                watch_twice()
+                paste_into_shell()
                 # Another tab before this one, and a pane of the same tab.
                 made = cli.json("tab", "new", "--position", 1, "--", *BASH)
                 assert made["tab"] == 1

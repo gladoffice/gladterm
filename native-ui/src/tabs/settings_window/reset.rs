@@ -90,6 +90,11 @@ impl Tabs {
                 )
             }
         };
+        if let Some(bytes) = &previous
+            && !matches!(Preferences::parse(bytes, "settings.json"), Ok((_, None)))
+        {
+            crate::platform::files::backup(&path, bytes)?;
+        }
         let defaults = Preferences::default();
         defaults.save().map_err(|e| {
             anyhow::anyhow!(msg(

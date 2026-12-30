@@ -466,13 +466,16 @@ impl Tabs {
         let panes: HashMap<_, _> = self
             .pages
             .iter()
-            .filter(|(_, page)| page.read(cx).route.host().is_none())
+            .filter(|(_, page)| {
+                let page = page.read(cx);
+                page.route.host().is_none() && page.view.instance == instance
+            })
             .map(|(key, page)| (page.read(cx).view.id, *key))
             .collect();
         Answer::background(
             async move {
                 let overview = wire::overview(&socket, &instance).await?;
-                let mut service = wire::Agents::open(&socket).await?;
+                let mut service = wire::Agents::open(&socket, &instance).await?;
                 let mut found = Vec::new();
                 for session in overview.sessions {
                     if session.agent.is_none() || session.state == State::Exited {
@@ -586,9 +589,12 @@ impl Tabs {
 
     fn read_agent(&self, id: u64, choice: Choice, cx: &mut Context<Self>) -> Result<Answer> {
         let page = self.session_page(id, cx);
-        let (socket, _) = self.service()?;
+        let (socket, instance) = self.service()?;
         let work = cx.spawn(async move |_, cx| {
-            let agent = wire::Agents::open(&socket).await?.get(id).await?;
+            let agent = wire::Agents::open(&socket, &instance)
+                .await?
+                .get(id)
+                .await?;
             let Some(name) = agent.agent.clone() else {
                 return Err(Failure::missing(format!(
                     "No agent runs in session {id}. Use terminal read for other programs."
@@ -646,8 +652,15 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
         let (socket, instance) = self.service()?;
-        let start = self.start_quietly(quiet, w, cx);
         let show = cx.spawn_in(w, async move |tabs, cx| {
+            if let Some(dir) = quiet.cwd.clone() {
+                // A network folder can take long to answer.
+                let path = PathBuf::from(&dir);
+                if !cx.background_spawn(async move { path.is_dir() }).await {
+                    return Err(Failure::missing(format!("There is no folder {dir}.")).into());
+                }
+            }
+            let start = tabs.update_in(cx, |tabs, w, cx| tabs.start_quietly(quiet, w, cx))?;
             let (_, session) = start.await?;
             let id = session.id;
             tabs.update_in(cx, |tabs, w, cx| {
@@ -728,11 +741,6 @@ impl Tabs {
         order: &Order,
         cx: &App,
     ) -> Result<Quiet> {
-        if let Some(dir) = &cwd
-            && !std::path::Path::new(dir).is_dir()
-        {
-            return Err(Failure::missing(format!("There is no folder {dir}.")).into());
-        }
         if let Some(model) = &model {
             // An ACP agent of this name would start instead of the program.
             let agent = Kind::Tui.resolve(&name);

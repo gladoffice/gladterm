@@ -103,6 +103,8 @@ impl Editor {
     fn adopt(&mut self, change: &Change, saved: Saved, cx: &mut Context<SettingsWindow>) {
         let face = self.face.unwrap_or(Face::Terminal);
         let fonts = face.fields(&mut self.options).map(|name| name.clone());
+        self.reloaded
+            .retain(|key| !change.settings.contains_key(key));
         merge(&mut self.options, &change.settings);
         if let Ok(opened) = &mut self.opened {
             merge(opened, &change.settings);
@@ -219,6 +221,7 @@ impl Tabs {
                         }
                         // Its unsaved edits stay. Save refuses to overwrite the file.
                         _ if !change.settings.is_empty() => {
+                            s.editor.reloaded.extend(change.settings.keys().cloned());
                             s.editor.error = Some(source::changed("settings.json"));
                         }
                         // Only colors changed. The last save of them counts.

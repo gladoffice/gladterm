@@ -2,7 +2,7 @@
 //! computer. A saved pane starts its program only when it first becomes visible.
 use super::{
     Client, Mode, Panel, Placement, Settings, Tabs, control, docks::Item, grid, launcher, picker,
-    wire, workspace::Snapshot,
+    wire,
 };
 use crate::{
     agents::{Agent, Kind, Launch},
@@ -37,6 +37,9 @@ use std::{
 const SAVE: Duration = Duration::from_secs(15);
 /// An agent that fails sooner than this could not continue.
 const SETTLED: Duration = Duration::from_secs(20);
+/// Closing does not wait longer for the service or a home folder that hangs.
+/// What was known about the agents then stays.
+const CLOSING: Duration = Duration::from_secs(2);
 
 /// A saved agent pane without a process.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -90,7 +93,7 @@ fn program_name(conversation: &Conversation) -> &str {
     conversation
         .argv
         .first()
-        .map(|program| program.rsplit('/').next().unwrap_or(program))
+        .map(|program| conversation::program_name(program))
         .or(conversation.acp())
         .unwrap_or(&conversation.agent)
 }
@@ -175,7 +178,7 @@ impl Check {
                         .ok()?
                         .map(|(id, directory)| (id, directory.into()))
                 } else if agent == "codex" {
-                    conversation::codex_argument(pid).zip(process::working_directory(pid).ok())
+                    conversation::codex_thread(pid).zip(process::working_directory(pid).ok())
                 } else {
                     None
                 };
@@ -299,6 +302,18 @@ struct Doubts {
     arguments: bool,
 }
 
+impl Doubts {
+    const NONE: Self = Self {
+        elsewhere: false,
+        arguments: false,
+    };
+
+    /// Whether the user has seen and confirmed each of them.
+    fn within(self, confirmed: Self) -> bool {
+        self.elsewhere <= confirmed.elsewhere && self.arguments <= confirmed.arguments
+    }
+}
+
 enum Refusal {
     Unsure(Doubts),
     Reason(String),
@@ -393,13 +408,13 @@ impl Resume {
         states.any(|state| matches!(state, State::Starting))
     }
 
-    /// Skip a write that would change nothing.
-    pub fn write(&mut self, new: Snapshot) -> std::io::Result<()> {
-        if self.saved.is_none() || self.saved != new.data {
-            new.store()?;
-            self.saved = new.data;
+    /// The pane left the window. A program that still starts is ended later.
+    pub fn forget(&mut self, item: Option<&Item>) {
+        if let Some(Item::Agent(id, _)) = item
+            && !matches!(self.states.get(id), Some(State::Starting))
+        {
+            self.states.remove(id);
         }
-        Ok(())
     }
 }
 
@@ -411,6 +426,15 @@ async fn look(path: String, checks: Vec<Pane>) -> Found {
         .into_iter()
         .map(|pane| pane.read(programs.as_ref()))
         .collect()
+}
+
+/// None if it takes too long.
+pub(super) async fn within<T>(limit: Duration, work: impl Future<Output = T>) -> Option<T> {
+    let late = async {
+        async_io::Timer::after(limit).await;
+        None
+    };
+    futures_lite::future::or(async { Some(work.await) }, late).await
 }
 
 fn learn(found: Found, closing: bool, cx: &mut App) {
@@ -573,11 +597,13 @@ async fn open(
         Running::Elsewhere => return Err(already_running().into()),
         Running::Unknown | Running::No => {}
     }
+    // Another program can have started since the user confirmed. Name all
+    // doubts then, so that one more answer is enough.
     let doubts = Doubts {
-        elsewhere: running == Running::Unknown && !confirmed.elsewhere,
-        arguments: !known_arguments && !confirmed.arguments,
+        elsewhere: running == Running::Unknown,
+        arguments: !known_arguments,
     };
-    if doubts.elsewhere || doubts.arguments {
+    if !doubts.within(confirmed) {
         return Err(Refusal::Unsure(doubts));
     }
     let argv: Vec<_> = argv.iter().map(String::as_str).collect();
@@ -686,32 +712,82 @@ impl Tabs {
         agents.then(|| (self.primary.path().to_owned(), checks))
     }
 
-    pub(super) fn read_agents_now(&mut self, cx: &mut Context<Self>) {
+    /// Learn for the last time what the agents of all windows show. The task
+    /// returns their panes, which may have left the window by then.
+    pub(super) fn read_all_agents(&mut self, cx: &mut Context<Self>) -> Task<Vec<Entity<Client>>> {
         // Another process can have replaced the file in the meantime.
         self.resume.saved = None;
+        if !self.can_resume(cx) {
+            return Task::ready(vec![]);
+        }
+        self.learn_in_time(self.agent_checks(cx), cx)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(super) fn learn_at_logout(&mut self, cx: &mut Context<Self>) {
+        self.resume.saved = None;
         if self.can_resume(cx) {
-            self.learn_now(self.agent_checks(cx), cx);
+            let found = look(self.primary.path().to_owned(), self.agent_checks(cx));
+            let found = cx.background_spawn(found);
+            if let Some(found) = async_io::block_on(within(CLOSING, found)) {
+                learn(found, true, cx);
+            }
         }
     }
 
-    /// The same for panes that close. Call it before their sessions end.
-    pub(super) fn read_closing_agents(&self, keys: &HashSet<u64>, cx: &mut Context<Self>) {
-        if self.can_resume(cx) {
-            let closing = |page: &Entity<Client>| {
-                let mut pages = self.pages.iter();
-                pages.any(|(key, other)| keys.contains(key) && other == page)
-            };
-            let mut checks = self.agent_checks(cx);
-            checks.retain(|pane| closing(&pane.page));
-            self.learn_now(checks, cx);
+    /// The same for panes that close. Their sessions must not end before the
+    /// task does.
+    pub(super) fn read_closing_agents(
+        &self,
+        keys: &HashSet<u64>,
+        cx: &mut Context<Self>,
+    ) -> Task<Vec<Entity<Client>>> {
+        if !self.can_resume(cx) {
+            return Task::ready(vec![]);
         }
+        let closing = |page: &Entity<Client>| {
+            let mut pages = self.pages.iter();
+            pages.any(|(key, other)| keys.contains(key) && other == page)
+        };
+        let mut checks = self.agent_checks(cx);
+        checks.retain(|pane| closing(&pane.page));
+        self.learn_in_time(checks, cx)
     }
 
-    fn learn_now(&self, checks: Vec<Pane>, cx: &mut Context<Self>) {
-        // The local service answers at once. Give up after a second.
-        let programs = async_io::block_on(reports(self.primary.path(), &checks));
-        let found = checks.into_iter().map(|pane| pane.read(programs.as_ref()));
-        learn(found.collect(), true, cx);
+    fn learn_in_time(
+        &self,
+        checks: Vec<Pane>,
+        cx: &mut Context<Self>,
+    ) -> Task<Vec<Entity<Client>>> {
+        let route = &self.primary;
+        let local = checks
+            .iter()
+            .filter(|pane| pane.page.read(cx).route == *route);
+        let pages = local.map(|pane| pane.page.clone()).collect();
+        let found = cx.background_spawn(look(route.path().to_owned(), checks));
+        cx.spawn(async move |_, cx| {
+            if let Some(found) = within(CLOSING, found).await {
+                cx.update(|cx| learn(found, true, cx));
+            }
+            pages
+        })
+    }
+
+    /// Tabs that just closed can come back with what their agents show now.
+    pub(super) fn learn_closed(&self, keys: &HashSet<u64>, cx: &mut Context<Self>) {
+        let agents = self.read_closing_agents(keys, cx);
+        cx.spawn(async move |_, cx| {
+            let agents = agents.await;
+            cx.update(|cx| {
+                // The list goes to another window if this one closes.
+                for window in cx.windows() {
+                    if let Some(window) = window.downcast::<Self>() {
+                        let _ = window.update(cx, |tabs, _, cx| tabs.closed.learn(&agents, cx));
+                    }
+                }
+            });
+        })
+        .detach();
     }
 
     /// Look for open conversations now, without blocking the window.
@@ -811,7 +887,7 @@ impl Tabs {
                 .map(|(id, saved)| (id, saved.clone()))
                 .collect();
             for (id, saved) in waiting {
-                tabs.resume_agent(id, saved, false, w, cx);
+                tabs.resume_agent(id, saved, Doubts::NONE, w, cx);
             }
             cx.notify();
         });
@@ -821,7 +897,7 @@ impl Tabs {
         &mut self,
         id: u64,
         saved: Arc<Sleeping>,
-        confirmed: bool,
+        confirmed: Doubts,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -853,10 +929,7 @@ impl Tabs {
         let job = cx.background_spawn(async move {
             open(
                 &conversation,
-                Doubts {
-                    elsewhere: confirmed,
-                    arguments: confirmed,
-                },
+                confirmed,
                 &launchers,
                 &socket,
                 instance.as_deref(),
@@ -1036,7 +1109,11 @@ impl Tabs {
     /// The user knows that no other program has the conversation open, or agrees
     /// to the arguments in Settings.
     fn continue_here(&mut self, id: u64, w: &mut Window, cx: &mut Context<Self>) {
-        if self.panel.is_some() || !matches!(self.resume.states.get(&id), Some(State::Unsure(_))) {
+        let Some(State::Unsure(confirmed)) = self.resume.states.get(&id) else {
+            return;
+        };
+        let confirmed = *confirmed;
+        if self.panel.is_some() {
             return;
         }
         let saved = self.tools.values().find_map(|item| match item {
@@ -1044,7 +1121,7 @@ impl Tabs {
             _ => None,
         });
         if let Some(saved) = saved {
-            self.resume_agent(id, saved, true, w, cx);
+            self.resume_agent(id, saved, confirmed, w, cx);
             cx.notify();
         }
     }
@@ -1099,7 +1176,7 @@ impl Tabs {
                 .max_w(px(560.))
                 .text_center()
                 .text_color(rgb(ui.muted))
-                .child(text)
+                .child(crate::speech::text(text))
         };
         let body = div()
             .size_full()
@@ -1115,7 +1192,7 @@ impl Tabs {
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(saved.title.clone()),
+                    .child(crate::speech::text(saved.title.clone())),
             )
             .child(muted(saved.conversation.directory.display().to_string()));
         let both;
@@ -1145,37 +1222,44 @@ impl Tabs {
             }
         };
         let directory = saved.conversation.directory.clone();
-        body.child(div().max_w(px(560.)).text_center().child(reason.to_owned()))
-            .when(!output.is_empty(), |body| {
-                body.child(
-                    div()
-                        .max_w(px(640.))
-                        .px_3()
-                        .py_2()
-                        .rounded_md()
-                        .bg(rgb(ui.panel))
-                        .text_color(rgb(ui.muted))
-                        .font(crate::fonts::Face::Terminal.current(cx))
-                        .children(output.iter().map(|line| div().child(line.clone()))),
-                )
-            })
-            .child(
+        body.child(
+            div()
+                .max_w(px(560.))
+                .text_center()
+                .child(crate::speech::news(reason.to_owned())),
+        )
+        .when(!output.is_empty(), |body| {
+            body.child(
                 div()
-                    .flex()
-                    .flex_wrap()
-                    .justify_center()
-                    .gap_3()
-                    .child(if unsure {
-                        picker::button(ui, "Continue here")
-                            .on_click(cx.listener(move |t, _, w, cx| t.continue_here(id, w, cx)))
-                    } else {
-                        picker::button(ui, "Try again")
-                            .on_click(cx.listener(move |t, _, w, cx| t.retry_agent(id, w, cx)))
-                    })
-                    .child(picker::button(ui, "Open a shell").on_click(
-                        cx.listener(move |t, _, w, cx| t.shell_instead(&directory, w, cx)),
-                    )),
+                    .max_w(px(640.))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(ui.panel))
+                    .text_color(rgb(ui.muted))
+                    .font(crate::fonts::Face::Terminal.current(cx))
+                    .children(output.iter().map(|line| div().child(line.clone()))),
             )
+        })
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .justify_center()
+                .gap_3()
+                .child(if unsure {
+                    picker::button(ui, "Continue here")
+                        .on_click(cx.listener(move |t, _, w, cx| t.continue_here(id, w, cx)))
+                } else {
+                    picker::button(ui, "Try again")
+                        .on_click(cx.listener(move |t, _, w, cx| t.retry_agent(id, w, cx)))
+                })
+                .child(
+                    picker::button(ui, "Open a shell").on_click(
+                        cx.listener(move |t, _, w, cx| t.shell_instead(&directory, w, cx)),
+                    ),
+                ),
+        )
     }
 }
 
@@ -1363,6 +1447,96 @@ mod tests {
             ),
             own(true)
         );
+    }
+
+    #[test]
+    fn a_report_names_its_agent_in_the_form_of_the_system() {
+        let folder = std::env::temp_dir();
+        let path = folder.join(gladterm_control::program_name("pi"));
+        for program in [
+            "pi".to_owned(),
+            gladterm_control::program_name("pi"),
+            path.into_os_string().into_string().unwrap(),
+        ] {
+            let mut report = wire::Program {
+                argv: vec![program, "--session".into(), "a".into()],
+                directory: Some(folder.clone()),
+                pid: None,
+            };
+            let found = conversation_of(&report).unwrap();
+            assert_eq!(program_name(&found), "pi");
+            // The program starts again exactly as it asked.
+            assert_eq!(found.argv, report.argv);
+            report.argv[0] = "vim".into();
+            assert_eq!(conversation_of(&report), None);
+        }
+    }
+
+    #[test]
+    fn a_pane_that_left_keeps_only_a_starting_program() {
+        let mut resume = Resume::default();
+        let mut pane = |state| {
+            let item = Item::agent(Sleeping::new(conversation("a"), true, 14));
+            let Item::Agent(id, _) = &item else {
+                unreachable!()
+            };
+            resume.states.insert(*id, state);
+            resume.forget(Some(&item));
+            resume.states.contains_key(id)
+        };
+        assert!(!pane(State::Failed("Gone".into(), vec!["output".into()])));
+        assert!(!pane(State::Unsure(Doubts {
+            elsewhere: true,
+            arguments: false,
+        })));
+        assert!(pane(State::Starting));
+    }
+
+    #[test]
+    fn work_that_hangs_ends_without_a_result() {
+        let hung = within(Duration::from_millis(10), std::future::pending::<()>());
+        assert_eq!(async_io::block_on(hung), None);
+        assert_eq!(async_io::block_on(within(CLOSING, async { 1 })), Some(1));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_doubt_that_appears_after_the_answer_is_asked_again() {
+        let folder = tempfile::tempdir().unwrap();
+        install(folder.path(), &["gladterm-acp"]);
+        // An agent of the user whose arguments nobody noted.
+        let saved = Conversation {
+            agent: "acp:sleep".into(),
+            directory: folder.path().into(),
+            ..conversation("1")
+        };
+        // It also runs in the same folder, and nobody knows what it shows.
+        let mut other = std::process::Command::new("sleep")
+            .arg("60")
+            .current_dir(folder.path())
+            .spawn()
+            .unwrap();
+        let confirmed = Doubts {
+            arguments: true,
+            ..Doubts::NONE
+        };
+        let socket = folder.path().join("none");
+        let result = async_io::block_on(open(
+            &saved,
+            confirmed,
+            folder.path(),
+            socket.to_str().unwrap(),
+            None,
+            (80, 24),
+        ));
+        other.kill().unwrap();
+        other.wait().unwrap();
+        // It names both, so that the next answer is enough.
+        let Err(Refusal::Unsure(doubts)) = result else {
+            panic!("The conversation started.");
+        };
+        assert!(doubts.elsewhere && doubts.arguments);
+        assert!(!doubts.within(confirmed) && doubts.within(doubts));
     }
 
     #[test]

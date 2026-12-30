@@ -210,7 +210,7 @@ commands! {
         /// Find text and select it.
         ///
         /// Starts after the cursor and continues at the other end. Fails without a match.
-        Find "find" Layout on Window focus -> Found, covers ["menu.editor.Prompt"] {
+        Find "find" Read on Window focus -> Found, covers ["menu.editor.Prompt"] {
             /// Text, or a regular expression for one line.
             text: String = "TEXT",
             /// Search backwards.
@@ -461,6 +461,13 @@ mod tests {
             WindowRequest::Editor(request) => Ok(request),
             other => panic!("{other:?}"),
         }
+    }
+
+    /// The reply says whether and where a text occurs in a file.
+    #[test]
+    fn a_search_reads_the_document() {
+        use crate::permission::Level;
+        assert_eq!(find("editor find").unwrap().level, Level::Read);
     }
 
     #[test]

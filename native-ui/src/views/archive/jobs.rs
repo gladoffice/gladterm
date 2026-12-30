@@ -1,10 +1,10 @@
 //! The menu, the buttons, the dialogs and the progress of [`Work`].
 use super::{
     super::{
-        Entry, Kind, UiColors, Views, button, display_path, filename, files_views, msg, note,
+        Entry, Kind, UiColors, Views, button, display_path, filename, files_views, msg, notice,
         project::menu::pick, tr, transfer,
     },
-    work::{Done, Failure, Work, common_folder, default_name, stem},
+    work::{Done, Failure, Work, common_folder, default_name, look, stem},
 };
 use crate::{
     chat_view::Draft,
@@ -17,8 +17,8 @@ use crate::{
 };
 use gladterm_control::commands;
 use gpui::{
-    AnyWindowHandle, ClickEvent, Context, Div, Entity, Role, SharedString, Task, Window, div,
-    prelude::*, rgb,
+    AnyWindowHandle, AsyncApp, ClickEvent, Context, Div, Entity, Role, SharedString, Task, Window,
+    div, prelude::*, rgb,
 };
 use std::{
     collections::HashSet,
@@ -177,25 +177,33 @@ impl Views {
         cx: &mut Context<Self>,
     ) {
         let window = w.window_handle();
-        let work = |archive, to| Work::Extract {
-            archive,
-            to,
-            password: None,
-        };
         let to = match how {
             Extract::Named => None,
             Extract::Here => archive.parent().map(Path::to_owned),
             Extract::To => {
-                let picker = pick(cx);
+                let path = archive.clone();
+                // The user chose the file that is there before the question.
+                let look = cx.background_spawn(async move { look(&path) });
+                let ask = async move |cx: &mut AsyncApp| {
+                    let seen = look.await.map_err(Failure::text)?;
+                    let folder = cx.update(|cx| pick(cx)).await;
+                    let folder =
+                        folder.map_err(|e| Some(msg("Cannot choose a folder. {}", &[&e])))?;
+                    Ok(folder.map(|folder| Work::Extract {
+                        archive,
+                        to: Some(folder),
+                        password: None,
+                        seen: Arc::new(seen.into()),
+                    }))
+                };
                 return cx
                     .spawn(async move |this, cx| {
-                        let picked = picker.await;
-                        let _ = this.update(cx, |v, cx| match picked {
-                            Ok(Some(folder)) => v.work(work(archive, Some(folder)), window, cx),
+                        let asked = ask(cx).await;
+                        let _ = this.update(cx, |v, cx| match asked {
+                            Ok(Some(work)) => v.work(work, window, cx),
                             Ok(None) => {}
                             Err(error) => {
-                                let text = msg("Cannot choose a folder. {}", &[&error]);
-                                v.say(Some(text), true);
+                                v.say(error, true);
                                 cx.notify();
                             }
                         });
@@ -203,7 +211,13 @@ impl Views {
                     .detach();
             }
         };
-        self.work(work(archive, to), window, cx);
+        let work = Work::Extract {
+            archive,
+            to,
+            password: None,
+            seen: Arc::default(),
+        };
+        self.work(work, window, cx);
     }
 
     fn work(&mut self, work: Work, window: AnyWindowHandle, cx: &mut Context<Self>) {
@@ -291,7 +305,7 @@ impl Views {
         };
         let views = cx.weak_entity();
         Dialog::open(tr("Compress"), detail, prompt, w, cx, move |_, _, w, cx| {
-            let work = form.read(cx).work(paths.clone(), cx);
+            let work = form.read(cx).work(entries.clone(), cx);
             work.check().map_err(anyhow::Error::msg)?;
             let window = w.window_handle();
             views.update(cx, |v, cx| v.work(work, window, cx))?;
@@ -346,7 +360,7 @@ impl Views {
                         .flex()
                         .items_center()
                         .pr_2()
-                        .child(note(ui, &label).flex_1().min_w_0())
+                        .child(notice(ui, &label).flex_1().min_w_0())
                         .when(!canceled, |row| {
                             row.child(button(ui, "Cancel", false).flex_none().on_click(cancel))
                         })
@@ -427,11 +441,11 @@ impl Form {
         }
     }
 
-    fn work(&self, paths: Vec<PathBuf>, cx: &gpui::App) -> Work {
+    fn work(&self, entries: Vec<Entry>, cx: &gpui::App) -> Work {
         let password = self.password.read(cx).text();
         let locked = self.format.encrypts() && !password.is_empty();
         Work::Compress {
-            paths,
+            entries,
             name: self.name.read(cx).text().into(),
             format: self.format,
             level: self.level,

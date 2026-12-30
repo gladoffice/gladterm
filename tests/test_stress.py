@@ -110,6 +110,24 @@ class DeadMounts(Service):
         self.typist.call("input", id=self.other, data=list(f"{word}\r".encode()))
         self.until(word, lambda: word in self.screen(self.other), 1.5)
 
+    def test_listing_a_running_session_in_a_hung_folder(self):
+        with dead_mount(self.home / "share") as share:
+            folder = str(share.path) + "/project"
+            shell = self.spawn("/bin/cat", cwd=folder)
+            share.dead = True
+            listing = self.later("list", folders=True)
+            self.assertTrue(share.waiting.wait(10))
+            self.check_other()
+            for result in [listing(10), self.call("list", folders=True)]:
+                rows = {row["id"]: row for row in result["sessions"]}
+                self.assertEqual(rows[shell]["current_directory"], folder)
+                self.assertIn(self.other, rows)
+            # Even the terminal on that mount can still use its PTY.
+            self.call("input", id=shell, data=list(b"still here\r"))
+            self.until("the shell", lambda: "still here" in self.screen(shell))
+            self.check_other()
+            self.call("close", id=shell)
+
     def test_new_session_in_a_dead_folder(self):
         with dead_mount(self.home / "share") as share:
             share.dead = True
@@ -168,6 +186,18 @@ print("ANSWER", s.makefile().readline())
             self.until("an answer", lambda: "ANSWER" in self.screen(agent))
             self.assertIn("does not respond", self.screen(agent).replace("\n", ""))
 
+    def test_new_session_with_a_dead_profile(self):
+        config = self.home / ".config"
+        config.mkdir(exist_ok=True)
+        with dead_mount(self.home / "share") as share:
+            (config / "gladterm").symlink_to(self.home / "share/project")
+            share.dead = True
+            answer = self.later("spawn", argv=["/bin/cat"], cols=80, rows=8)
+            self.assertTrue(share.waiting.wait(3))
+            self.check_other()
+            self.assertIn("does not respond", str(answer(4)))
+            self.check_other()
+
     def test_a_script_that_links_into_a_dead_folder(self):
         script = self.home / "mcode"  # An agent known only by its package.
         script.write_text("echo started\nread wait\n")
@@ -210,6 +240,84 @@ print("ANSWER", s.makefile().readline())
             self.until("the next service", lambda: Path(self.path).is_socket())
             self.assertEqual(self.call("list")["sessions"], [])
         self.server.wait(3)
+
+
+class Settings(Service):
+    def test_slow_settings_disturb_no_other_session(self):
+        other = self.spawn("/bin/cat")
+        settings = self.home / ".config/gladterm/settings.json"
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        # Whoever reads this waits until somebody has written it.
+        os.mkfifo(settings)
+        call = {"command": "terminal list", "args": {}}
+        answer = self.later("authorize", pid=0, level="read", call=call)
+
+        def reader():
+            with contextlib.suppress(OSError):
+                return os.fdopen(os.open(settings, os.O_WRONLY | os.O_NONBLOCK), "w")
+
+        with self.until("a look at the settings", reader) as file:
+            typist = self.connect()
+            typist.socket.settimeout(1.5)
+            typist.call("input", id=other, data=list(b"key\r"))
+            self.until("key", lambda: "key" in self.screen(other), 1.5)
+            file.write("{}")
+        self.assertEqual(answer(4).get("decision"), "allow", answer(0))
+
+    def test_a_start_with_slow_settings_stays_the_one_of_its_agent(self):
+        config = self.home / ".config/gladterm"
+        config.mkdir(parents=True, exist_ok=True)
+        rules = {f"agent_{name}": "allow" for name in ("read", "input", "manage")}
+        settings = config / "settings.json"
+        names = [settings, config / "second", config / "last"]
+        os.mkfifo(names[0])
+        os.mkfifo(names[1])
+        names[2].write_text(json.dumps(rules))
+        ask = f"""
+import json, socket, sys
+s = socket.socket(socket.AF_UNIX)
+s.connect({self.path!r})
+s.sendall(json.dumps(json.loads(sys.argv[1])).encode() + b"\\n")
+f = s.makefile()
+print("ANSWER", f.readline(), f.readline() if len(sys.argv) > 2 else "")
+"""
+        (self.home / "ask.py").write_text(ask)
+        call = {"command": "terminal list", "args": {}}
+        query = {"op": "authorize", "pid": 0, "level": "read", "call": call}
+        who = [sys.executable, str(self.home / "ask.py"), json.dumps(query)]
+        start = {"op": "command", "command": "terminal new", "args": {"argv": who}}
+        script = self.home / "claude"
+        script.write_text(
+            f"{sys.executable} '{self.home}/ask.py' '{json.dumps(start)}' 2\nread wait\n"
+        )
+
+        def feed(following):
+            """Answer who reads the settings now, and give others the next file."""
+
+            def reader():
+                with contextlib.suppress(OSError):
+                    return os.open(settings, os.O_WRONLY | os.O_NONBLOCK)
+
+            file = self.until("a look at the settings", reader)
+            following.replace(settings)
+            return os.fdopen(file, "w")
+
+        def answer(session):
+            text = lambda: self.screen(session).replace("\n", "")
+            self.until("an answer", lambda: "}" in text().partition("ANSWER")[2])
+            return text()
+
+        agent = self.spawn("/bin/bash", str(script))
+        with feed(names[1]) as file:
+            file.write(json.dumps(rules))
+        # The agent has its permission. Only the start itself waits now.
+        with feed(names[2]) as file:
+            mine = self.spawn(*who)
+            self.assertNotIn("claude", answer(mine))
+            file.write(json.dumps(rules))
+        self.assertIn("session", answer(agent))
+        (new,) = {s["id"] for s in self.call("list")["sessions"]} - {agent, mine}
+        self.assertIn("claude", answer(new))
 
 
 class NewSessions(Service):

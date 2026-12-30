@@ -6,7 +6,7 @@ from time import sleep
 
 import classic
 from accessibility import Atspi, GLib, accessibility_bus, descendants
-from cli import APP, DENIED, HOME, USAGE, Agent, main, rules
+from cli import APP, DENIED, FAILED, HOME, USAGE, Agent, main, rules
 from flow import ROOT, capture, click, screen, wait, x
 
 ANSWERS = ["Deny", "Always allow", "Allow for this session", "Allow once"]
@@ -291,6 +291,22 @@ def older_commands(cli, agent, pane):
     assert code == 1 and "denied" in err, err
     code, out, err = older("Allow once", *read)
     assert code == 0 and "echo typed" in out, err
+    other = cli.json("tab", "new")["pane"]
+    base = agent.start("cli", "--window", cli.window, "get-text")
+    wait("read permission", asked)
+    cli.text("pane", "focus", "--pane", other)
+    answer("Allow once")
+    code, out, err = agent.finish(base)
+    assert code == 0 and "echo typed" in out and cli.active() == other, err
+    base = agent.start("cli", "--window", cli.window, "set-tab-title", "Wrong")
+    wait("title permission", asked)
+    cli.text("pane", "focus", "--pane", pane)
+    answer("Allow once")
+    code, _, err = agent.finish(base)
+    assert code == 1 and "changed" in err, err
+    assert "Wrong" not in cli.text("tab", "list")
+    cli.text("pane", "focus", "--pane", pane)
+    cli.text("tab", "close", "--keep", "--pane", other)
     before = len(cli.json("pane", "list")["panes"])
     code, _, err = older("Deny", "spawn", "--", "/bin/true")
     assert code == 1 and "denied" in err, err
@@ -315,6 +331,39 @@ def older_commands(cli, agent, pane):
     assert agent.finish(base)[0] == DENIED
 
 
+def pending_tabs(cli, agent, pane):
+    """Tab positions and the last closed tab change during a question."""
+
+    def tools():
+        return [tab["tool"] for tab in cli.json("tab", "list")["tabs"]]
+
+    first = cli.json("tab", "new", "--tool", "files", "--position", 1)
+    last = cli.json("tab", "new", "--tool", "sessions")
+    base = agent.start("pane", "move", "--pane", last["pane"], "--to-tab", 2)
+    wait("move permission", asked)
+    cli.text("tab", "close", "--pane", first["pane"])
+    answer("Allow once")
+    code, _, err = agent.finish(base)
+    assert code == 0, err
+    tabs = cli.json("tab", "list")["tabs"]
+    assert any({pane, last["pane"]} <= set(tab["panes"]) for tab in tabs)
+    cli.text("pane", "close", "--pane", last["pane"])
+
+    newer = cli.json("tab", "new", "--tool", "git")
+    base = agent.start("tab", "reopen")
+    wait("reopen permission", asked)
+    cli.text("tab", "close", "--pane", newer["pane"])
+    answer("Allow once")
+    code, _, err = agent.finish(base)
+    assert code == 0, err
+    assert cli.active() == pane
+    # The tab of the question came back, and the newer one is still closed.
+    assert "files" in tools() and "git" not in tools()
+    cli.text("tab", "reopen")
+    assert "git" in tools()
+    cli.text("tab", "close", "--others", "--keep", "--pane", pane)
+
+
 def no_detour(cli, agent, pane):
     """A shell that an agent types into has the rules of the agent."""
     result = HOME / "detour"
@@ -330,6 +379,28 @@ def no_detour(cli, agent, pane):
     x("key", "Return")
     wait("the command ends", lambda: result.exists() and result.read_text().strip())
     assert result.read_text().strip() == str(DENIED)
+
+
+def replaced_document(cli, agent, pane):
+    rules(input="ask")
+    first, second = HOME / "first.txt", HOME / "second.txt"
+    cli.text("editor", "show", "--focus")
+    x("type", "first")
+    wait("first draft", lambda: cli.json("editor", "show", "--untitled")["unsaved"])
+    cli.text("pane", "focus", "--pane", pane)
+    base = agent.start("editor", "insert", "extra", "--untitled", "--end")
+    wait("permission for first draft", asked)
+    cli.text("editor", "save-as", first)
+    cli.text("editor", "close", first)
+    cli.text("editor", "show", "--focus")
+    x("type", "second")
+    wait("second draft", lambda: cli.json("editor", "show", "--untitled")["unsaved"])
+    cli.text("pane", "focus", "--pane", pane)
+    answer("Allow once")
+    code, _, error = agent.finish(base)
+    assert code == FAILED and "editor list" in error, error
+    cli.text("editor", "save-as", second)
+    assert (first.read_text(), second.read_text()) == ("first", "second")
 
 
 def exercise(cli):
@@ -397,6 +468,7 @@ def exercise(cli):
     keyboard(cli, claude, active)
     x("type", "echo typed")
     older_commands(cli, claude, active)
+    pending_tabs(cli, claude, active)
 
     # A rule in Settings wins over all answers.
     rules(layout="deny")
@@ -427,6 +499,7 @@ def exercise(cli):
     assert not asked()
     assert x("getwindowfocus") == focus and cli.active() == active
     no_detour(cli, claude, active)
+    replaced_document(cli, claude, active)
 
 
 if __name__ == "__main__":

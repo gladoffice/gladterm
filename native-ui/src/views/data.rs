@@ -20,6 +20,7 @@ use crate::{
 };
 use crop::{Rope, RopeBuilder};
 pub use encoding::Encoding;
+pub(super) use paged::same_version;
 pub use paged::{Page, Segment, load_segment, segment_location};
 use std::{
     fmt::Write,
@@ -774,19 +775,32 @@ pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result
     )
 }
 
-/// Save a new document. This never replaces a file.
+/// Save a new document. This never replaces or removes another file. The name
+/// appears with the whole text or not at all, if the file system can do that.
 fn create(root: &Path, path: &Path, relative: &Path, source: &Source) -> Result<Metadata, String> {
     files::with_project_file(root, relative, |target| {
-        let mut file = fs::File::create_new(target)?;
-        let written = source
-            .chunks()
-            .try_for_each(|chunk| file.write_all(chunk))
-            .and_then(|()| files::sync(&file))
-            .and_then(|()| file.info());
-        if written.is_err() {
-            let _ = fs::remove_file(target);
-        }
-        written
+        let mut new = tempfile::Builder::new();
+        #[cfg(unix)]
+        new.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o666));
+        let write = |file: &mut fs::File| {
+            for chunk in source.chunks() {
+                file.write_all(chunk)?;
+            }
+            files::sync(file)
+        };
+        let mut temp = new.tempfile_in(target.parent().unwrap())?;
+        write(temp.as_file_mut())?;
+        let file = match temp.persist_noclobber(target) {
+            Ok(file) => file,
+            Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => return Err(e.error),
+            // This file system may lack such a rename, as FAT does on a Mac.
+            Err(_) => {
+                let mut file = fs::File::create_new(target)?;
+                write(&mut file)?;
+                file
+            }
+        };
+        file.info()
     })
     .map_err(|error| msg("Cannot save {}. {}", &[&path.display(), &error]))
 }

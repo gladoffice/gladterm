@@ -177,7 +177,11 @@ impl Search {
             .flex_col()
             .child(menu::folder_row(&self.row, open, button, path))
             .when_some(self.location.error.as_ref(), |s, error| {
-                s.child(div().text_color(rgb(ui.warning)).child(error.clone()))
+                s.child(
+                    div()
+                        .text_color(rgb(ui.warning))
+                        .child(crate::speech::news(error.clone())),
+                )
             })
             .when_some(self.location.menu.as_ref(), |s, menu| {
                 s.child(menu.render(&self.row, cx, SearchWindow::choose_location))

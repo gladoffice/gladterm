@@ -1,7 +1,7 @@
 //! Local desktop clients. Both front ends dispatch the same typed requests.
 use super::{
     Result,
-    commands::{Selected, send},
+    commands::{Selected, say, send},
 };
 use gladterm_control::{
     Action, Client, Direction, Request, WindowInfo,
@@ -12,8 +12,8 @@ use serde::Deserialize;
 use std::path::{Path, absolute};
 
 const HELP: &str = "Usage: gladterm cli [--window ID] COMMAND
-  list-windows [--json]               Discover all local desktop windows
-  list [--json]                       Show this window's tabs, panes and sessions
+  list-windows [--json|--format table|json]  Discover all local desktop windows
+  list [--json|--format table|json]          Show this window's tabs, panes and sessions
   chat claude|codex|opencode          Open Chat in a new tab in the current directory
   spawn [--cwd DIR] [--json] [-- COMMAND ...]
   split-pane [--right|--bottom|--left|--top] [--cwd DIR] [--json] [-- COMMAND ...]
@@ -30,7 +30,7 @@ const HELP: &str = "Usage: gladterm cli [--window ID] COMMAND
   adjust-pane-size wider|narrower|taller|shorter
   perform ACTION                      See gladterm actions
 
-Spawn, chat and split print a pane number. Split defaults to below.
+Spawn, chat and split print a pane number. Split defaults to below. --horizontal splits to the right.
 Use --window ID before the command to target a specific window.";
 const LUA_HELP: &str = "Usage: gladterm lua [--window ID] FILE [ARG ...]
 Run a trusted Lua 5.4 script against a local window. See examples/window.lua.
@@ -60,9 +60,9 @@ pub fn run(socket: &Path, args: &[String]) -> Result<()> {
                 _ => (None, rest),
             };
             match (*cmd, rest) {
-                ("lua", [] | ["-h" | "--help"]) => println!("{LUA_HELP}"),
+                ("lua", [] | ["-h" | "--help"]) => say(&format!("{LUA_HELP}\n"))?,
                 ("lua", [file, args @ ..]) => run_lua(socket, window, file, args)?,
-                (_, [] | ["-h" | "--help"] | [_, "--help"]) => println!("{HELP}"),
+                (_, [] | ["-h" | "--help"] | [_, "--help"]) => say(&format!("{HELP}\n"))?,
                 _ => cli(window, rest)?,
             }
             Ok(())
@@ -75,49 +75,50 @@ fn actions(args: &[&str]) -> Result<()> {
     match args {
         [] => {
             for spec in Action::ALL {
-                println!(
-                    "{:<26} {:<28} {}",
+                say(&format!(
+                    "{:<26} {:<28} {}\n",
                     spec.action.id(),
                     spec.title,
                     spec.keys.join(", ")
-                );
+                ))?;
             }
         }
-        ["--json"] => println!("{}", serde_json::to_string(Action::ALL)?),
-        ["--markdown"] => print!("{}", gladterm_control::markdown()),
-        ["--help" | "-h"] => println!("{ACTIONS_HELP}"),
+        ["--json"] => say(&format!("{}\n", serde_json::to_string(Action::ALL)?))?,
+        ["--markdown"] => say(&gladterm_control::markdown())?,
+        ["--help" | "-h"] => say(&format!("{ACTIONS_HELP}\n"))?,
         _ => return Err(ACTIONS_HELP.into()),
     }
     Ok(())
 }
 
-fn show_windows(windows: &[WindowInfo]) {
+fn show_windows(windows: &[WindowInfo]) -> Result<()> {
     if windows.is_empty() {
-        println!("No desktop windows found. Start one with gladterm open.");
-        return;
+        say("No desktop windows found. Start one with gladterm open.\n")?;
+        return Ok(());
     }
-    println!("WINDOW\tTAB\tPANE\tSESSION\tSIZE\tMODE\tTITLE\tWINDOW_TITLE");
+    say("WINDOW\tTAB\tPANE\tSESSION\tSIZE\tMODE\tTITLE\tWINDOW_TITLE\n")?;
     for w in windows {
         let title = w.title.as_deref().unwrap_or("-").escape_debug();
         if w.panes.is_empty() {
-            println!("{}\t-\t-\t-\t-\t-\t-\t{title}", w.window);
+            say(&format!("{}\t-\t-\t-\t-\t-\t-\t{title}\n", w.window))?;
         }
         for p in &w.panes {
             let tab = p.tab;
             let mode = if p.watching { "watch" } else { "control" };
             let marker = if p.active { "*" } else { "" };
-            println!(
-                "{}\t{tab}\t{}{marker}\t{}\t{}x{}\t{mode}\t{}\t{}",
+            say(&format!(
+                "{}\t{tab}\t{}{marker}\t{}\t{}x{}\t{mode}\t{}\t{}\n",
                 w.window,
                 p.pane,
                 p.session,
                 p.cols,
                 p.rows,
                 p.title.escape_debug(),
-                title
-            );
+                title,
+            ))?;
         }
     }
+    Ok(())
 }
 
 fn cli(window: Option<u64>, args: &[&str]) -> Result<()> {
@@ -130,9 +131,9 @@ fn cli(window: Option<u64>, args: &[&str]) -> Result<()> {
         let json = list_json(opts)?;
         let windows = Client::windows()?;
         if json {
-            println!("{}", serde_json::to_string(&windows)?);
+            say(&format!("{}\n", serde_json::to_string(&windows)?))?;
         } else {
-            show_windows(&windows);
+            show_windows(&windows)?;
         }
         return Ok(());
     }
@@ -154,15 +155,15 @@ fn cli(window: Option<u64>, args: &[&str]) -> Result<()> {
                 }
             })?;
     if json {
-        println!("{value}");
+        say(&format!("{value}\n"))?;
     } else if args[0] == "list" {
-        show_windows(&[serde_json::from_value(value)?]);
+        show_windows(&[serde_json::from_value(value)?])?;
     } else if let Some(pane) = value.get("pane") {
-        println!("{pane}");
+        say(&format!("{pane}\n"))?;
     } else if let Some(text) = value.as_str() {
-        println!("{text}");
+        say(&format!("{text}\n"))?;
     } else if !value.is_null() {
-        println!("{value}");
+        say(&format!("{value}\n"))?;
     }
     Ok(())
 }

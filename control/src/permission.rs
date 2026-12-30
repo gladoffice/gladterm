@@ -44,6 +44,9 @@ impl Level {
     }
 }
 
+/// Why nobody can type into a terminal whose agent asks something.
+pub const WAITS: &str = "The agent in this terminal waits for the user's approval. Only the user can answer it in the window.";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Rule {
@@ -71,6 +74,37 @@ pub struct Caller {
     pub session: Option<u64>,
     /// The agent in that session. A person types in a plain shell.
     pub agent: Option<String>,
+}
+
+const PLUGIN: &str = "plugin:";
+
+impl Caller {
+    /// A plugin in a folder. It belongs to no session. `None` for a wrong ID.
+    pub fn plugin(id: &str) -> Option<Self> {
+        let letter = |c: u8| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_');
+        let valid = (1..=32).contains(&id.len()) && id.bytes().all(letter);
+        valid.then(|| Self {
+            session: None,
+            agent: Some(format!("{PLUGIN}{id}")),
+        })
+    }
+
+    /// The ID of the plugin, also for a program in a terminal that it typed in.
+    pub fn plugin_id(&self) -> Option<&str> {
+        Self::id_of(self.agent.as_deref()?)
+    }
+
+    /// The same for the name in an "Always allow" answer.
+    pub fn id_of(agent: &str) -> Option<&str> {
+        agent.strip_prefix(PLUGIN)
+    }
+
+    /// Input of a plugin to an existing terminal could answer a question there
+    /// that nobody recognized. So the user looks at each one, whatever was
+    /// allowed before.
+    fn asks_each_time(&self, level: Level, terminal: bool) -> bool {
+        terminal && level == Level::Input && self.plugin_id().is_some()
+    }
 }
 
 /// A window asks the service about the process behind a command.
@@ -106,6 +140,14 @@ pub struct Question {
     pub session: Option<u64>,
 }
 
+impl Question {
+    /// Whether an answer can count for later commands of this kind.
+    pub fn can_last(&self) -> bool {
+        let terminal = self.session.is_some();
+        self.level.can_last() && !self.caller.asks_each_time(self.level, terminal)
+    }
+}
+
 /// What a window tells the service about a question. "Always" is a setting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -130,6 +172,17 @@ pub enum Decision {
     Ask,
     /// With a sentence for the caller.
     Deny(String),
+}
+
+impl Decision {
+    /// The one that permits less.
+    pub fn stricter(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Deny(reason), _) | (_, Self::Deny(reason)) => Self::Deny(reason),
+            (Self::Ask, _) | (_, Self::Ask) => Self::Ask,
+            _ => Self::Allow,
+        }
+    }
 }
 
 /// An "Always allow" answer.
@@ -228,10 +281,7 @@ impl Policy {
     ) -> Decision {
         // Only a person answers an agent's question. This has no exception.
         if level == Level::Input && object.is_some_and(|object| object.waits) {
-            return Decision::Deny(
-                "The agent in this terminal waits for the user's approval. Only the user can answer it in the window."
-                    .into(),
-            );
+            return Decision::Deny(WAITS.into());
         }
         let Some(agent) = &caller.agent else {
             return Decision::Allow;
@@ -239,15 +289,17 @@ impl Policy {
         if level == Level::Read && object.is_some_and(|o| Some(o.session) == caller.session) {
             return Decision::Allow;
         }
+        let each = caller.asks_each_time(level, object.is_some());
         match self.rule(level) {
             Rule::Deny => Decision::Deny(format!(
                 "The user does not allow agents the permission \"{}\". Do not try another way.",
                 level.name()
             )),
-            Rule::Allow => Decision::Allow,
-            Rule::Ask => {
+            Rule::Allow if !each => Decision::Allow,
+            Rule::Allow | Rule::Ask => {
                 let saved = |s: &Saved| s.agent == *agent && s.level == level;
-                if level.can_last() && (granted.contains(&level) || self.saved.iter().any(saved)) {
+                let can_last = level.can_last() && !each;
+                if can_last && (granted.contains(&level) || self.saved.iter().any(saved)) {
                     Decision::Allow
                 } else {
                     Decision::Ask
@@ -366,6 +418,53 @@ mod tests {
     }
 
     #[test]
+    fn a_plugin_is_asked_about_every_input_to_a_terminal() {
+        let plugin = Caller::plugin("cat").unwrap();
+        assert_eq!(plugin.agent.as_deref(), Some("plugin:cat"));
+        assert_eq!(plugin.plugin_id(), Some("cat"));
+        for id in ["", "a b", "a\n", "ä", &"a".repeat(33)] {
+            assert_eq!(Caller::plugin(id), None, "{id:?}");
+        }
+        let saved = Level::ALL.map(|level| Saved {
+            agent: "plugin:cat".into(),
+            level,
+        });
+        // Whatever the user allowed before.
+        for input in [Rule::Ask, Rule::Allow] {
+            let policy = Policy {
+                input,
+                saved: saved.to_vec(),
+                ..Policy::default()
+            };
+            let decide = |level, object| policy.decide(&plugin, level, object, &Level::ALL);
+            assert_eq!(decide(Input, terminal(2, false)), Decision::Ask);
+            assert!(matches!(
+                decide(Input, terminal(2, true)),
+                Decision::Deny(_)
+            ));
+            // A program in a new pane and reading can be allowed for good.
+            assert_eq!(decide(Input, None), Decision::Allow);
+            assert_eq!(decide(Read, terminal(2, false)), Decision::Allow);
+            assert_eq!(decide(Manage, None), Decision::Ask);
+        }
+        let policy = Policy::default();
+        assert_eq!(policy.decide(&plugin, Layout, None, &[]), Decision::Allow);
+        for level in [Read, Input, Manage] {
+            assert_eq!(policy.decide(&plugin, level, None, &[]), Decision::Ask);
+        }
+        let question = |level, session| Question {
+            caller: plugin.clone(),
+            call: Call::new(crate::commands::find("pane list").unwrap()),
+            level,
+            session,
+        };
+        assert!(!question(Input, Some(2)).can_last());
+        assert!(question(Input, None).can_last());
+        assert!(question(Read, Some(2)).can_last());
+        assert!(!question(Manage, None).can_last());
+    }
+
+    #[test]
     fn the_files_of_the_profile_are_protected() {
         let dir = tempfile::tempdir().unwrap();
         let (config, other) = (dir.path().join("config"), dir.path().join("other"));
@@ -386,6 +485,29 @@ mod tests {
                 .unwrap();
             assert!(protects(&config, &other.join("mine.json")));
         }
+    }
+
+    #[test]
+    fn upgrade_only_honors_saved_permissions_in_the_published_format() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let text = r#"{"agent_input":"deny","agent_permissions":[
+            {"agent":"first","level":"read"},"second",
+            {"agent":"third","level":"read","scope":"local"}]}"#;
+        std::fs::write(&path, text).unwrap();
+        let rules = Policy::load(dir.path());
+        let access = |name: &str| {
+            let caller = Caller {
+                session: Some(1),
+                agent: Some(name.into()),
+            };
+            rules.decide(&caller, Level::Read, None, &[])
+        };
+        assert_eq!(access("first"), Decision::Allow);
+        assert_eq!(access("second"), Decision::Ask);
+        assert_eq!(access("third"), Decision::Ask);
+        assert_eq!(rules.input, Rule::Deny);
+        assert_eq!(std::fs::read_to_string(path).unwrap(), text);
     }
 
     #[test]

@@ -246,10 +246,13 @@ impl Filters {
 
     /// Unknown names of a later version leave the list without groups.
     pub(super) fn grouped(name: &str) -> Self {
-        Self {
-            group: Column::GROUP.into_iter().find(|c| c.key_name() == name),
-            ..Self::default()
-        }
+        let mut filters = Self::default();
+        filters.group_by(name);
+        filters
+    }
+
+    pub(super) fn group_by(&mut self, name: &str) {
+        self.group = Column::GROUP.into_iter().find(|c| c.key_name() == name);
     }
 
     pub(super) fn reverse(&mut self) {

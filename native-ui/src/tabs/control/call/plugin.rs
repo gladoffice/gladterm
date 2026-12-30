@@ -92,7 +92,8 @@ impl Tabs {
         let pages = self.pages.iter();
         let shown = pages.filter(|(key, _)| self.pane_visible(*key));
         let shown: Vec<_> = shown.map(|(_, page)| page.read(cx)).collect();
-        let tips = if self.question_open() || shown.iter().any(|page| self.waits(page)) {
+        let waits = shown.iter().any(|page| page.asks() || self.waits(page));
+        let tips = if waits || self.question_open() {
             packages::Tips::None
         } else if shown.iter().all(|page| page.in_chat()) {
             packages::Tips::All

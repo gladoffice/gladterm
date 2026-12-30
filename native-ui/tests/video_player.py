@@ -103,7 +103,7 @@ class VideoPlayer(audio_player.Player):
 
         def start(cli):
             with self.picture_of_failure():
-                cli.json("file", "open", video, "--focus")
+                cli.json("file", "open", video, "--keep", "--focus")
                 editor_at_right()
                 self.find_player()
                 wait("first picture", lambda: color() == 0)
@@ -319,7 +319,7 @@ class VideoPlayer(audio_player.Player):
             # The keyboard in the Editor would keep commands from showing tabs.
             cli.text("pane", "focus", "--pane", cli.active())
             wait("no decoder", lambda: not decoders())
-            for n in range(10):
+            for n in range(40):
                 photo = self.photo(f"IMG_{n}.JPG")
                 if program := held_search(cli, photo):
                     break
@@ -343,7 +343,8 @@ class VideoPlayer(audio_player.Player):
 
     def test_a_live_photo_keeps_its_video_only_with_its_name(self):
         def exercise(cli):
-            cli.text("pane", "focus", "--pane", cli.active())
+            terminal = cli.active()
+            cli.text("pane", "focus", "--pane", terminal)
             photo, behind = self.photo("IMG_1.JPG"), self.photo("IMG_2.JPG")
             sound = lambda photo: cli.json("editor", "show", photo).get("sound")
 
@@ -387,6 +388,8 @@ class VideoPlayer(audio_player.Player):
             photo = rename(photo, "edited.JPG")
             keys("ctrl+z")
             wait("the old byte again", lambda: not unsaved())
+            # A command changes nothing where the keyboard is.
+            cli.text("pane", "focus", "--pane", terminal)
             cli.json("editor", "set", photo, "--preview", "on")
             silent(photo)
 

@@ -54,7 +54,11 @@ impl Journal {
 
     fn write_locked(&self, line: &[u8], kind: Kind) -> io::Result<()> {
         let file = &self.0;
-        let len = file.metadata()?.len();
+        let info = file.metadata()?;
+        if info.permissions().readonly() {
+            return Err(Error::other("Chat journal is read-only. Check Terminal."));
+        }
+        let len = info.len();
         if len > LIMIT as u64 {
             return Err(Error::other(
                 "Chat journal exceeds 16 MiB. Start a new session.",
@@ -62,11 +66,16 @@ impl Journal {
         }
         // Claude can invoke several hooks concurrently. Once a hook ends
         // the feed, no later hook may append or discard the error.
-        if let Some(offset) = len.checked_sub(ERROR.len() as u64) {
+        if len != 0 {
             let mut tail = [0; ERROR.len()];
-            read_exact_at(file, &mut tail, offset)?;
+            let start = len.saturating_sub(ERROR.len() as u64);
+            let tail = &mut tail[..(len - start) as usize];
+            read_exact_at(file, tail, start)?;
             if tail == ERROR {
                 return Ok(());
+            }
+            if tail.last() != Some(&b'\n') {
+                return Err(Error::other("Incomplete chat record. Start a new session."));
             }
         }
         if kind == Kind::Submit && len > ROLL as u64 {

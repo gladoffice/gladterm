@@ -23,6 +23,27 @@ pub use system::{
 #[cfg(unix)]
 pub use unix::*;
 
+/// Keep the exact original before replacing unreadable profile data.
+/// Never overwrite a backup from a previous recovery.
+pub fn backup(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    use io::Write;
+    let copy = path.with_added_extension("backup");
+    let mut file = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
+    file.write_all(bytes)?;
+    file.persist_noclobber(&copy).map_err(|e| {
+        let reason = if e.error.kind() == io::ErrorKind::AlreadyExists {
+            crate::i18n::msg(
+                "Move the existing backup {} to a safe place and try again.",
+                &[&copy.display()],
+            )
+        } else {
+            crate::i18n::msg("Check permissions for {}", &[&copy.display()])
+        };
+        io::Error::new(e.error.kind(), format!("{reason} · {}", e.error))
+    })?;
+    Ok(())
+}
+
 pub const RULE_FILE_LIMIT: u64 = 1024 * 1024;
 
 /// Refuse a folder whose rule files could block the walker or fill the memory.

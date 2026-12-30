@@ -330,6 +330,7 @@ pub struct Preferences {
     pub agent_read: Rule,
     pub agent_input: Rule,
     pub agent_manage: Rule,
+    #[serde(deserialize_with = "permissions")]
     pub agent_permissions: Vec<Saved>,
     /// Folders in `plugins/` that may run, in the order of their areas.
     pub enabled_plugins: Vec<String>,
@@ -478,6 +479,15 @@ pub fn ui_width(cx: &App, width: f32) -> gpui::Pixels {
     ui_text(cx) * (width / 16.)
 }
 
+// Serde also accepts positional arrays for structs. Saving such an array
+// as an object would turn a malformed entry into a permanent permission.
+fn permissions<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Vec<Saved>, D::Error> {
+    Vec::<Map<String, Value>>::deserialize(input)?
+        .into_iter()
+        .map(|entry| Saved::deserialize(Value::Object(entry)).map_err(serde::de::Error::custom))
+        .collect()
+}
+
 /// Write a whole file or nothing. A link stays, and its file changes.
 pub(crate) fn write(path: &std::path::Path, bytes: &[u8], replace: bool) -> Result<()> {
     let linked;
@@ -490,6 +500,7 @@ pub(crate) fn write(path: &std::path::Path, bytes: &[u8], replace: bool) -> Resu
     };
     let file = Preferences::stage(path, bytes)?;
     if replace {
+        gladterm_control::check_replace(path)?;
         crate::platform::files::publish(file, path)?;
     } else {
         file.persist_noclobber(path)?;
@@ -799,8 +810,11 @@ impl Preferences {
 
     /// `None` without a file.
     pub fn read() -> Result<Option<Loaded>> {
-        let path = Self::path()?;
-        let bytes = match fs::read(&path) {
+        Self::read_from(&Self::path()?)
+    }
+
+    fn read_from(path: &std::path::Path) -> Result<Option<Loaded>> {
+        let bytes = match fs::read(path) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => {
@@ -829,6 +843,54 @@ impl Preferences {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn upgrade_preserves_settings_and_never_promotes_a_bad_permission() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("settings.json");
+        let alpha = br#"{"font_size":19,"agent_input":"deny","agent_permissions":[{"agent":"demo","level":"read"}]}"#;
+        let load = || Preferences::read_from(&path).map(|p| p.unwrap().0);
+        fs::write(&path, alpha)?;
+        let mut settings = load()?;
+        assert_eq!(settings.font_size, 19);
+        assert_eq!(settings.agent_input, Rule::Deny);
+        assert_eq!(settings.agent_permissions.len(), 1);
+        assert!(!settings.notification_request && settings.enabled_plugins.is_empty());
+        settings.notification_request = true;
+        settings.enabled_plugins.push("demo".into());
+        let mut data = serde_json::to_value(settings)?;
+        data["future"] = serde_json::json!({"nested": [1, 2]});
+        data["wheel_lines"] = "many".into();
+        data["agent_read"] = 12.into();
+        data["agent_permissions"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!(["other", "read"]));
+        fs::write(&path, data.to_string())?;
+        let mut settings = load()?;
+        assert_eq!(settings.agent_read, Rule::Deny);
+        assert_eq!(settings.agent_permissions.len(), 1);
+        settings.font_size += 1;
+        write(&path, settings.to_json()?.as_bytes(), true)?;
+        data["font_size"] = 20.into();
+        assert_eq!(serde_json::from_slice::<Value>(&fs::read(&path)?)?, data);
+        assert_eq!(Policy::load(dir.path()).saved, settings.agent_permissions);
+        for bad in [b"".as_slice(), b"broken", &alpha[..23], b"[]"] {
+            fs::write(&path, bad)?;
+            let (temporary, warning) = Preferences::or_defaults(load());
+            assert!(warning.is_some() && !temporary.resume_agents && !temporary.check_updates);
+            assert_eq!(Policy::load(dir.path()).layout, Rule::Deny);
+            assert_eq!(fs::read(&path)?, bad);
+        }
+        fs::write(&path, alpha)?;
+        let mut mode = path.metadata()?.permissions();
+        mode.set_readonly(true);
+        fs::set_permissions(&path, mode)?;
+        assert_eq!(load()?.font_size, 19);
+        assert!(write(&path, settings.to_json()?.as_bytes(), true).is_err());
+        assert_eq!(fs::read(&path)?, alpha);
+        Ok(())
+    }
 
     #[test]
     fn settings_of_a_newer_version_load_and_stay_in_the_file() {

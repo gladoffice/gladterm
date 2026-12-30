@@ -23,15 +23,33 @@ impl Note {
     const FILE: &str = "conversation.json";
 
     pub fn read(events: &Path) -> Option<Self> {
-        let file = fs::File::open(events.join(Self::FILE)).ok()?;
-        serde_json::from_reader(file.take(16 * 1024)).ok()
+        Self::load(&events.join(Self::FILE)).ok()
+    }
+
+    fn load(path: &Path) -> io::Result<Self> {
+        let file = fs::File::open(path)?;
+        let mut bytes = vec![];
+        file.take(16 * 1024 + 1).read_to_end(&mut bytes)?;
+        if bytes.len() > 16 * 1024 || !bytes.trim_ascii_start().starts_with(b"{") {
+            return Err(io::Error::other(
+                "Invalid conversation note. Check Terminal.",
+            ));
+        }
+        Ok(serde_json::from_slice(&bytes)?)
     }
 
     /// Replace the note in one step. A reader never sees half of it.
     pub fn write(&self, events: &Path) -> io::Result<()> {
+        let path = events.join(Self::FILE);
+        crate::check_replace(&path)?;
+        if let Err(e) = Self::load(&path)
+            && e.kind() != io::ErrorKind::NotFound
+        {
+            return Err(e);
+        }
         let next = events.join(format!("{}.{}", Self::FILE, std::process::id()));
         fs::write(&next, serde_json::to_vec(self)?)?;
-        fs::rename(next, events.join(Self::FILE))
+        fs::rename(next, path)
     }
 }
 
@@ -186,6 +204,40 @@ mod tests {
         let mut relative = conversation("claude", ID);
         relative.directory = "work".into();
         assert!(!relative.valid());
+    }
+
+    #[test]
+    fn upgrade_preserves_an_unusable_conversation_note() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("conversation.json");
+        let alpha = br#"{"id":"demo","directory":"/work"}"#;
+        fs::write(&path, alpha).unwrap();
+        let mut note = Note::read(dir.path()).unwrap();
+        assert_eq!(note.id.as_deref(), Some("demo"));
+        note.id = Some("next".into());
+        note.write(dir.path()).unwrap();
+        let mut data = serde_json::to_value(&note).unwrap();
+        data["future"] = true.into();
+        fs::write(&path, data.to_string()).unwrap();
+        assert_eq!(Note::read(dir.path()), Some(note.clone()));
+        for bad in [
+            b"".as_slice(),
+            b"broken",
+            &alpha[..12],
+            br#"["demo","/work"]"#,
+            br#"{"directory":4}"#,
+        ] {
+            fs::write(&path, bad).unwrap();
+            assert!(Note::read(dir.path()).is_none());
+            assert!(note.write(dir.path()).is_err());
+            assert_eq!(fs::read(&path).unwrap(), bad);
+        }
+        fs::write(&path, alpha).unwrap();
+        let mut mode = path.metadata().unwrap().permissions();
+        mode.set_readonly(true);
+        fs::set_permissions(&path, mode).unwrap();
+        assert!(note.write(dir.path()).is_err());
+        assert_eq!(fs::read(&path).unwrap(), alpha);
     }
 
     #[test]

@@ -275,7 +275,7 @@ impl Index {
                 !names.contains(&entry.file_name()) && indexed_path(&entry.path()).is_none_or(gone)
             };
             if old {
-                let _ = fs::remove_file(entry.path());
+                let _ = remove_index(&entry.path());
             }
         }
     }
@@ -321,6 +321,11 @@ impl Index {
     }
 }
 
+fn remove_index(path: &Path) -> io::Result<()> {
+    gladterm_control::check_replace(path)?;
+    fs::remove_file(path)
+}
+
 /// Whether this transcript should get a new index.
 pub(super) fn outdated(rows: Option<&Rows>, log: &Log) -> io::Result<bool> {
     let (end, limit) = rows.map_or((0, 0), |rows| (rows.range.end, TAIL_LIMIT));
@@ -348,7 +353,7 @@ impl Builder {
         for entry in fs::read_dir(&index.dir).ok()?.flatten() {
             let path = entry.path();
             // Another version may have left it.
-            if !building(&entry) && open_index(&path).is_none() && fs::remove_file(&path).is_ok() {
+            if !building(&entry) && open_index(&path).is_none() && remove_index(&path).is_ok() {
                 continue;
             }
             if let Ok(info) = entry.metadata() {
@@ -424,6 +429,10 @@ impl Builder {
     ) -> io::Result<()> {
         let path = source.path();
         let target = self.index.dir.join(name(&path));
+        // A single read-only copy must not stop indexing other conversations.
+        if gladterm_control::check_replace(&target).is_err() {
+            return Ok(());
+        }
         self.saved.retain(|saved| saved.path != target);
         if !self.make_room(modified, rows.records.len() as u64) {
             // Remember that this one is read directly, or every search would
@@ -481,7 +490,7 @@ impl Builder {
                 return false;
             };
             let old = self.saved.remove(place);
-            if fs::remove_file(old.path).is_ok() {
+            if remove_index(&old.path).is_ok() {
                 used -= old.size;
             }
         }

@@ -152,6 +152,7 @@ fn saved<'de, D: Deserializer<'de>>(value: D) -> Result<Vec<Saved>, D::Error> {
     let list = Vec::<Value>::deserialize(Value::deserialize(value)?).unwrap_or_default();
     Ok(list
         .into_iter()
+        .filter(Value::is_object)
         .filter_map(|entry| serde_json::from_value(entry).ok())
         .collect())
 }
@@ -386,6 +387,29 @@ mod tests {
                 .unwrap();
             assert!(protects(&config, &other.join("mine.json")));
         }
+    }
+
+    #[test]
+    fn upgrade_only_honors_saved_permissions_in_the_published_format() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let text = r#"{"agent_input":"deny","agent_permissions":[
+            {"agent":"first","level":"read"},["second","read"],
+            {"agent":"third","level":"read","scope":"local"}]}"#;
+        std::fs::write(&path, text).unwrap();
+        let rules = Policy::load(dir.path());
+        let access = |name: &str| {
+            let caller = Caller {
+                session: Some(1),
+                agent: Some(name.into()),
+            };
+            rules.decide(&caller, Level::Read, None, &[])
+        };
+        assert_eq!(access("first"), Decision::Allow);
+        assert_eq!(access("second"), Decision::Ask);
+        assert_eq!(access("third"), Decision::Ask);
+        assert_eq!(rules.input, Rule::Deny);
+        assert_eq!(std::fs::read_to_string(path).unwrap(), text);
     }
 
     #[test]

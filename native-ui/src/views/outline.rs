@@ -1,7 +1,10 @@
 //! A folder as text for the clipboard, in the order Files lists it. Entries
 //! that Git ignores stay out, so build output does not bury the project.
 use super::{Views, msg, order::NameKey, tr};
-use crate::platform::process::{CancelOnDrop, cancelable, load_canceled};
+use crate::platform::{
+    process::{CancelOnDrop, cancelable, load_canceled},
+    text::copied,
+};
 use gpui::{ClipboardItem, Context, prelude::*};
 use ignore::WalkBuilder;
 use std::{
@@ -149,7 +152,7 @@ impl Outline {
 impl Views {
     pub(super) fn copy_tree(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
         self.notice = Some(tr("Copying file tree…").into());
-        let (_, copies) = crate::grid::notice();
+        let number = crate::grid::begin_copy();
         let cancel = CancelOnDrop::default();
         let flag = cancel.flag();
         let job = cx.background_spawn(async move {
@@ -165,13 +168,16 @@ impl Views {
             let _ = this.update(cx, |v, cx| {
                 cx.notify();
                 // Something else was copied anywhere in GladTerm. Keep that.
-                if crate::grid::notice().1[0] != copies[0] {
+                if !crate::grid::is_last_copy(number) {
                     v.notice = None;
                     return;
                 }
                 v.notice = Some(match result {
                     Ok(outline) => {
-                        cx.write_to_clipboard(ClipboardItem::new_string(outline.text));
+                        if !copied(ClipboardItem::new_string(outline.text), cx) {
+                            v.notice = Some(tr("The clipboard is busy. Copy again.").into());
+                            return;
+                        }
                         let entries = outline.entries;
                         if outline.truncated {
                             msg("Copied part of the file tree. Entries: {}", &[&entries])

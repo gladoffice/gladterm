@@ -12,7 +12,7 @@ GladTermでは、Linux、macOS、Windowsのいずれかのホスト上で、シ�
 | エージェントの状況を追う、実行中のシェルを探す | [セッションと通知](workspace.md#sessions-and-notifications)・[再接続と復元](workspace.md#reattach-and-restore)・[エージェントのステータス](../agents.md#status-of-agents-without-events)・[再起動後にエージェントとの会話を続ける](../agents.md#continuing-after-a-restart) |
 | 色、フォント、ショートカット、起動時の動作を変える | [GladTermのカスタマイズ](../customize.md)・[設定](configuration.md)・[アクションリファレンス](../actions.md) |
 | アダプターを追加する、新しいセッションの動作を変える | [拡張機能ガイド](../extensions/README.md) |
-| シェル、スクリプト、エージェントからウィンドウ、端末、エージェントを操作する | [コマンドラインとLua](../cli.md)・[全コマンド](../commands.md)・[エージェントの権限](../cli.md#permissions-of-agents)・[MCP](../mcp.md)・[WezTermからの移行](../wezterm.md) |
+| シェル、スクリプト、エージェントからウィンドウ、端末、エージェントを操作する | [コマンドラインとLua](../cli.md)・[全コマンド](../commands.md)・[エージェントの権限](../cli.md#permissions-of-agents)・[MCP](../mcp.md)・[WezTermからの移行](../wezterm.md)・[互換性](../compatibility.md) |
 | SSHで接続する、スマートフォンから作業状況を確認する | [デスクトップとモバイルから接続する](remote.md) |
 | エラーを解決する | [トラブルシューティング](troubleshooting.md) |
 

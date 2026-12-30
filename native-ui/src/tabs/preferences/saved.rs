@@ -18,9 +18,10 @@ pub(super) fn store(
     options: &Preferences,
     library: &mut Library,
     icons: &mut IconLibrary,
+    turn: &Turn,
 ) -> Result<()> {
     icons.write()?;
-    library.save(options)?;
+    library.save(options, turn)?;
     icons.retire()
 }
 
@@ -77,12 +78,22 @@ impl Editor {
 
     pub(in crate::tabs) fn edited(&self, cx: &App) -> bool {
         self.composing(cx)
-            || self.source.is_some()
+            || self.source.as_ref().is_some_and(|source| source.edited(cx))
             || self.looks_edited(cx)
             || self.opened.as_ref().is_ok_and(|opened| {
                 opened.kept != self.options.kept || !difference(opened, &self.options).is_empty()
             })
             || self.agents.as_ref().is_some_and(|form| form.edited(cx))
+    }
+
+    /// What the form holds, to notice another edit.
+    pub(in crate::tabs) fn contents(&self, cx: &App) -> String {
+        let agent = self.agents.iter().flat_map(|form| &form.fields);
+        let fields = self.font.iter().chain([&self.hex]).chain(agent);
+        let texts: Vec<_> = fields.map(|f| f.read(cx).text()).collect();
+        let source = self.source.as_ref().map(|s| s.field.read(cx).file());
+        let options = serde_json::to_string(&self.options).unwrap();
+        format!("{options}{texts:?}{:?}", source.map(ToString::to_string))
     }
 
     /// Whether an unsaved edit concerns the same settings.
@@ -139,6 +150,7 @@ impl Tabs {
         // window must learn that apart from this change. If the file is unusable,
         // reading it below says so.
         let _ = self.reload_preferences(w, cx);
+        let turn = Preferences::turn();
         let before = Preferences::saved_or(|| cx.global::<Preferences>().clone())?;
         let mut saved = Saved {
             options: before.clone(),
@@ -168,7 +180,8 @@ impl Tabs {
             )
             .into());
         }
-        store(&saved.options, &mut saved.library, &mut saved.icons)?;
+        store(&saved.options, &mut saved.library, &mut saved.icons, &turn)?;
+        drop(turn);
         self.apply_preferences(saved.options.clone(), w, cx);
         if let Some(open) = open {
             // It can only fail if the window closed. Then it needs no update.

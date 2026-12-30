@@ -11,7 +11,10 @@ use super::{
     resume::within,
     settings_window::SettingsWindow,
     wire,
-    workspace::portable::{Layouts, Wish},
+    workspace::{
+        OpenPane,
+        portable::{Layouts, Wish},
+    },
 };
 use crate::{
     i18n::{msg, tr},
@@ -148,10 +151,15 @@ fn suspend(cx: &mut App) -> Vec<(WindowHandle<Tabs>, Option<FocusHandle>)> {
 }
 
 /// The panes in the tabs of all windows.
-fn open_panes(cx: &App) -> HashSet<(WindowId, u64)> {
+fn open_panes(cx: &App) -> HashSet<(WindowId, OpenPane)> {
     let windows = cx.windows().into_iter();
     windows
-        .filter_map(|w| Some((w.window_id(), w.downcast::<Tabs>()?.read(cx).ok()?.panes())))
+        .filter_map(|w| {
+            Some((
+                w.window_id(),
+                w.downcast::<Tabs>()?.read(cx).ok()?.panes(cx),
+            ))
+        })
         .flat_map(|(id, panes)| panes.into_iter().map(move |pane| (id, pane)))
         .collect()
 }
@@ -422,7 +430,8 @@ impl Tabs {
                         page.handoff.is_none()
                             && !matches!(page.mode, Mode::Review { .. } | Mode::Sending { .. })
                     })
-                    && !tabs.replacing(cx),
+                    && !tabs.replacing(cx)
+                    && !tabs.resume.starting(),
                 tr("Finish the current operation in the main window first.")
             );
             ensure!(

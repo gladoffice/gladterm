@@ -144,15 +144,24 @@ def exercise(api):
         # all of it.
         text = "".join(f"Long line {n}\n" for n in range(2100))
         turn("long", text)
+        keys("End")
+        sleep(2)
         wait("the long reply", lambda: "Long line" in copied(400))
-        # The first key marks the message, the others go to its third button.
-        sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"none", check=True)
+
+        def pressed():
+            sp.run(
+                ["xclip", "-selection", "clipboard", "-i"], input=b"none", check=True
+            )
+            keys("Return")
+            sleep(1)
+            return clipboard() != "none"
+
+        # The third button of the message. Each time its top comes into view,
+        # another page moves it away, and Return only goes back to it.
         keys("Tab", "Tab", "Tab")
-        # More pages load when the top of the message comes into view.
-        sleep(3)
-        keys("Return")
+        wait("every page", lambda: pressed() and pressed() and pressed(), timeout=90)
         lines = text.splitlines()
-        wait("the whole reply", lambda: clipboard() == "\n".join(lines))
+        assert clipboard() == "\n".join(lines)
         keys("Tab", "Return")
         sleep(1)
         # The quote is in the draft, which has the focus now.

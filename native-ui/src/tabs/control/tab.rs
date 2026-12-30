@@ -805,7 +805,8 @@ impl Tabs {
                 list(&live)
             ));
         }
-        let settings = whole && self.unsaved(&Going::Window, cx).contains(&Work::Settings);
+        let settings = whole
+            && (self.unsaved(&Going::Window, cx).iter()).any(|w| matches!(w, Work::Settings(_)));
         let unsaved = self.needs_save(&editors, cx);
         let message = self.doomed_message(doomed, keys, cx);
         if !terms.discard {
@@ -840,6 +841,8 @@ impl Tabs {
     ) -> Result<Answer> {
         let keys = self.still_doomed(doomed, &order.doomed)?;
         let loses = self.check_close(doomed, &keys, terms, cx)?;
+        // The options of the command cover only this.
+        let agreed = self.unsaved(&doomed.going(&keys), cx);
         // The question names the terminal of a single tab.
         let local = |pane: &u64| {
             self.terminal_in(*pane)
@@ -861,14 +864,15 @@ impl Tabs {
                 agents.await;
             }
             let work = tabs.update_in(cx, |tabs, w, cx| -> Result<_> {
-                // The user can have changed something while the question was open.
+                // The user can have changed something in the meantime.
                 let keys = tabs.still_doomed(doomed, &keys)?;
-                let more = tabs.check_close(doomed, &keys, terms, cx)? && !loses;
+                let more = tabs.check_close(doomed, &keys, terms, cx)? && !loses
+                    || tabs.unsaved_since(&agreed, &doomed.going(&keys), cx);
                 ensure!(
                     !more,
                     "The tabs changed meanwhile. Check tab list and try again."
                 );
-                let work = tabs.close_checked(doomed, keys, terms, w, cx);
+                let work = tabs.close_checked(doomed, keys, agreed, terms, w, cx);
                 Ok(Self::settle(work, cx))
             })??;
             work.await
@@ -894,8 +898,7 @@ impl Tabs {
             || editors.any(|editor| editor.read(cx).editor_saving())
             || matches!(doomed, Doomed::Window)
                 && (self.search_saving(cx)
-                    // The saved layout would not have a new pane.
-                    || !self.panes().is_subset(keys)
+                    || self.panes(cx).iter().any(|(key, _)| !keys.contains(key))
                     || self.docks.panes.values().any(|p| p.view.read(cx).busy()));
         if changed {
             return Err(Failure::new(
@@ -910,12 +913,11 @@ impl Tabs {
         &mut self,
         doomed: Doomed,
         keys: HashSet<u64>,
+        agreed: Vec<Work>,
         terms: Terms,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<Result<Nothing>> {
-        // What is unsaved now is in the options of the command.
-        let agreed = self.unsaved(&doomed.going(&keys), cx);
         let ending = terms
             .end
             .then(|| self.end_panes(&keys, wire::End::Explicit, cx));
@@ -941,16 +943,20 @@ impl Tabs {
                 }
                 if matches!(doomed, Doomed::Window) {
                     // Keep the split tree for the saved layout, like the interface.
-                    return Ok(Some(tabs.save_closing(w, cx)));
+                    return Ok(Some((tabs.panes(cx), tabs.save_closing(w, cx))));
                 }
                 tabs.drop_panes(&keys, w, cx);
                 Ok(None)
             })??;
-            if let Some(save) = save {
+            if let Some((panes, save)) = save {
                 save.await?;
                 tabs.update_in(cx, |tabs, w, cx| -> Result<_> {
                     // And while the layout is saved.
                     tabs.changed_since(doomed, &keys, &agreed, cx)?;
+                    ensure!(
+                        tabs.panes(cx).is_subset(&panes),
+                        "The tabs changed meanwhile. Check tab list and try again."
+                    );
                     Self::remove_soon(w, cx);
                     Ok(())
                 })??;

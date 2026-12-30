@@ -22,7 +22,7 @@ Get-FileHash .\gladterm-*-setup.exe
 Avec la [CLI GitHub](https://cli.github.com/), vous pouvez aussi vérifier qu’il a été compilé par le processus de publication de GladTerm. Indiquez le nom de fichier exact.
 
 ```powershell
-gh attestation verify gladterm-VERSION-windows-x86_64-setup.exe --repo gladoffice/gladterm --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml
+gh attestation verify gladterm-VERSION-windows-x86_64-setup.exe --repo gladoffice/gladterm --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml --source-ref refs/tags/vVERSION
 ```
 
 ## Ouvrir un installateur non signé
@@ -40,7 +40,7 @@ Pour le ZIP, ouvrez les **Propriétés** du fichier téléchargé, cochez **Déb
 
 L’installateur est en anglais ou en chinois et copie GladTerm dans `%LOCALAPPDATA%\Programs\GladTerm` pour votre compte. Il ajoute **GladTerm** au menu Démarrer et propose deux options.
 
-- **Add the gladterm command to PATH** (ajouter la commande gladterm au PATH) est cochée. Ouvrez ensuite un nouveau terminal.
+- **Add the gladterm command to PATH** (ajouter la commande gladterm au PATH) est cochée. Ouvrez ensuite un nouveau terminal. Les nouveaux terminaux d’un GladTerm en cours d’exécution voient aussi les variables modifiées, sans redémarrage de son service.
 - **Add "Open in GladTerm" to the menu of folders** (ajouter « Ouvrir dans GladTerm » au menu des dossiers) n’est pas cochée. Sous Windows 11, l’entrée se trouve sous **Afficher plus d’options**.
 
 **Ouvrir avec**, dans l’Explorateur, permet d’utiliser GladTerm installé pour tous les fichiers. GladTerm n’est l’application par défaut d’aucun type de fichier, sauf si vous [le choisissez](guide/workspace.md#open-files-with-gladterm). Le désinstallateur retire cette entrée.
@@ -51,13 +51,13 @@ Pour utiliser le ZIP, extrayez son dossier dans un emplacement où vous pouvez �
 
 Exécutez le nouvel installateur par-dessus l’ancienne version. Si le service de sessions tourne, l’installateur demande quoi faire.
 
-- **Keep all sessions running** (laisser tourner toutes les sessions) est le choix par défaut. L’installateur renomme les programmes en cours d’utilisation en `.exe.old-1` et met les nouveaux à leur place. Les sessions actives et les fenêtres ouvertes restent sur l’ancienne version. Pour changer de version, [redémarrez la fenêtre et le service](guide/README.md#restart-after-an-update). La prochaine mise à jour supprime les anciens fichiers.
-- **End all sessions** (terminer toutes les sessions) arrête également les programmes qu’elles contiennent. Si une session ne se termine pas, aucun fichier ne change.
+- **Keep all sessions running** (laisser tourner toutes les sessions) est le choix par défaut. L’installateur renomme les programmes en cours d’utilisation en `.exe.old-1` et met les nouveaux à leur place. Les sessions actives et les fenêtres ouvertes restent sur l’ancienne version. Pour changer de version, [redémarrez la fenêtre et le service](guide/README.md#restart-after-an-update). La prochaine mise à jour supprime les fichiers qu’il a renommés, et aucun autre. Les fichiers renommés par la 1.0.0-alpha.1 restent, car elle n’en gardait aucune trace. Supprimez-les une fois qu’aucune ancienne fenêtre ni session ne tourne. Votre propre `gladterm-ffmpeg.exe` reste également, et le journal d’installation le signale.
+- **End all sessions** (terminer toutes les sessions) arrête également les programmes qu’elles contiennent. Si une session ne se termine pas, aucun fichier ne change. L’installateur n’arrête que le service du dossier qu’il met à jour. Si une copie portable fournit vos sessions, elles continuent.
 - **Cancel** (annuler) ne change rien.
 
 L’installateur demande confirmation avant de remplacer une version plus récente. Une installation silencieuse la remplace sans poser de question.
 
-Exécutez l’installateur en dehors de GladTerm si vous souhaitez terminer les sessions. Sinon, il s’arrêterait lui-même.
+Exécutez l’installateur en dehors de GladTerm si vous souhaitez terminer les sessions. Sinon, il s’arrêterait lui-même. Un agent qui exécute l’installateur ne peut pas les terminer.
 
 Pour le ZIP, terminez vos sessions, exécutez `gladterm stop`, fermez les fenêtres et remplacez le dossier. Windows ne remplace pas les programmes en cours d’exécution : un redémarrage ne peut donc pas mettre à jour cette copie.
 
@@ -98,7 +98,7 @@ L’installateur vient d’[Inno Setup](https://jrsoftware.org/ishelp/topic_setu
 | `/VERYSILENT /SUPPRESSMSGBOXES` | Ne pose aucune question. Les sessions continuent de tourner |
 | `/SESSIONS=end` | Termine toutes les sessions. [En tant qu’administrateur](#administrator-rights), ne modifie rien tant que le service tourne et quitte avec le code 7 |
 | `/SESSIONS=cancel` | Ne modifie rien tant que le service tourne et quitte avec le code 7 |
-| `/MERGETASKS=folder` | Ajoute l’entrée du menu des dossiers. `!folder` la supprime, `!path` ne touche pas à PATH |
+| `/MERGETASKS=folder` | Ajoute l’entrée du menu des dossiers. `!folder` la supprime. `!path` retire le dossier du PATH si l’installateur l’y avait ajouté. Une entrée de votre main reste, de même que celle de la 1.0.0-alpha.1, qui n’en gardait aucune note |
 | `/DIR="D:\GladTerm"` | Installe dans un autre dossier |
 | `/LOG="setup.log"` | Écrit un journal |
 

@@ -22,7 +22,7 @@ Get-FileHash .\gladterm-*-setup.exe
 [GitHub CLI](https://cli.github.com/)를 통해 GladTerm 릴리스 워크플로에서 빌드했는지도 확인할 수 있습니다. 정확한 파일 이름을 지정하세요.
 
 ```powershell
-gh attestation verify gladterm-VERSION-windows-x86_64-setup.exe --repo gladoffice/gladterm --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml
+gh attestation verify gladterm-VERSION-windows-x86_64-setup.exe --repo gladoffice/gladterm --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml --source-ref refs/tags/vVERSION
 ```
 
 ## 서명되지 않은 설치 프로그램 열기
@@ -40,7 +40,7 @@ ZIP의 경우 다운로드한 파일의 **속성**에서 **차단 해제**를 �
 
 설치 프로그램은 영어 또는 중국어이며 사용자의 계정 아래 `%LOCALAPPDATA%\Programs\GladTerm`에 GladTerm을 복사합니다. 시작 메뉴에 **GladTerm**을 추가하고 두 가지 옵션을 제공합니다.
 
-- **Add the gladterm command to PATH**(PATH에 gladterm 명령 추가)는 선택된 상태입니다. 설치 후 새 터미널을 여세요.
+- **Add the gladterm command to PATH**(PATH에 gladterm 명령 추가)는 선택된 상태입니다. 설치 후 새 터미널을 여세요. 실행 중인 GladTerm의 새 터미널도 서비스를 다시 시작하지 않고 변경된 변수를 확인합니다.
 - **Add "Open in GladTerm" to the menu of folders**(폴더 메뉴에 "GladTerm에서 열기" 추가)는 선택되지 않으며 Windows 11에서는 **더 많은 옵션 표시** 아래에 해당 항목이 들어갑니다.
 
 파일 탐색기의 **연결 프로그램**에서 모든 파일에 대해 설치된 GladTerm을 사용할 수 있습니다. [직접 선택](guide/workspace.md#open-files-with-gladterm)하지 않는 한 어떤 파일 형식에서도 기본 앱이 되지 않습니다. 제거 프로그램은 이 항목을 삭제합니다.
@@ -51,13 +51,13 @@ ZIP을 사용하려면 쓰기 권한이 있는 위치에 폴더를 풀고 `gladt
 
 이전 버전에 새 설치 프로그램을 실행해 덮어 설치하세요. 세션 서비스가 실행 중이면 설치 프로그램이 어떻게 할지 묻습니다.
 
-- **Keep all sessions running**(모든 세션 계속 실행)이 기본값입니다. 설치 프로그램은 사용 중인 프로그램 파일을 `.exe.old-1`로 이름을 바꾸어 옮겨 놓고 새 파일을 배치합니다. 실행 중인 세션과 열린 창은 이전 버전을 유지합니다. 버전을 바꾸려면 [창과 서비스를 다시 시작](guide/README.md#restart-after-an-update)하세요. 다음 업데이트 때 이전 파일을 제거합니다.
-- **End all sessions**(모든 세션 종료)는 세션 안의 프로그램도 종료합니다. 세션이 하나라도 종료되지 않으면 파일은 변경하지 않습니다.
+- **Keep all sessions running**(모든 세션 계속 실행)이 기본값입니다. 설치 프로그램은 사용 중인 프로그램 파일을 `.exe.old-1`로 이름을 바꾸어 옮겨 놓고 새 파일을 배치합니다. 실행 중인 세션과 열린 창은 이전 버전을 유지합니다. 버전을 바꾸려면 [창과 서비스를 다시 시작](guide/README.md#restart-after-an-update)하세요. 다음 업데이트는 설치 프로그램이 옮긴 파일만 제거하고 다른 파일은 제거하지 않습니다. 1.0.0-alpha.1이 옮긴 파일은 기록이 없어 남습니다. 이전 창이나 세션이 실행되지 않을 때 삭제하세요. 직접 넣은 `gladterm-ffmpeg.exe`도 남으며 설치 로그에 그렇게 기록됩니다.
+- **End all sessions**(모든 세션 종료)는 세션 안의 프로그램도 종료합니다. 세션이 하나라도 종료되지 않으면 파일은 변경하지 않습니다. 설치 프로그램은 업데이트하는 폴더의 서비스만 종료합니다. 휴대용 버전이 세션을 제공한다면 그 세션은 계속됩니다.
 - **Cancel**(취소)은 아무것도 바꾸지 않습니다.
 
 설치 프로그램이 더 최신 버전을 대체하기 전에는 확인을 요청합니다. 무인 설치에서는 묻지 않고 대체합니다.
 
-세션을 종료하려면 GladTerm 바깥에서 설치 프로그램을 실행하세요. 아니면 설치 프로그램 자체도 종료됩니다.
+세션을 종료하려면 GladTerm 바깥에서 설치 프로그램을 실행하세요. 아니면 설치 프로그램 자체도 종료됩니다. 설치 프로그램을 실행하는 에이전트는 세션을 종료할 수 없습니다.
 
 ZIP은 세션을 종료하고 `gladterm stop`을 실행한 뒤 창을 닫고 폴더를 교체하세요. Windows는 실행 중인 프로그램 파일을 대체하지 않으므로 이 복사본은 다시 시작하는 것만으로 업데이트할 수 없습니다.
 
@@ -98,7 +98,7 @@ Start-Process powershell -Verb RunAs
 | `/VERYSILENT /SUPPRESSMSGBOXES` | 묻지 않습니다. 세션은 계속 실행됩니다. |
 | `/SESSIONS=end` | 모든 세션을 종료합니다. [관리자로 실행한 경우](#administrator-rights) 서비스가 실행 중이면 변경하지 않고 코드 7로 종료합니다. |
 | `/SESSIONS=cancel` | 서비스가 실행 중이면 변경하지 않고 코드 7로 종료합니다. |
-| `/MERGETASKS=folder` | 폴더 메뉴 항목을 추가합니다. `!folder`는 항목을 제거하고 `!path`는 PATH를 건드리지 않습니다. |
+| `/MERGETASKS=folder` | 폴더 메뉴 항목을 추가합니다. `!folder`는 항목을 제거하고 `!path`는 설치 프로그램이 추가한 폴더를 PATH에서 제거합니다. 직접 추가한 항목은 남으며, 기록이 없는 1.0.0-alpha.1의 항목도 남습니다. |
 | `/DIR="D:\GladTerm"` | 다른 폴더에 설치합니다. |
 | `/LOG="setup.log"` | 로그를 작성합니다. |
 

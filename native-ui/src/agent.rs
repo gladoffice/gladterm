@@ -50,7 +50,7 @@ impl From<Harness> for Source {
 }
 
 // Bytes of transcript text on screen, below the document limit in validate().
-const MAX_TEXT: usize = 65000;
+pub(crate) const MAX_TEXT: usize = 65000;
 // A folded run of calls takes one line, so many more of them can stay.
 pub(crate) const MAX_ENTRIES: usize = 1000;
 /// The task list of an agent.
@@ -198,6 +198,11 @@ impl Conversation {
     /// Before the first event there was none to leave.
     pub fn left(&self, meant: Option<SessionKey>) -> bool {
         meant.is_some() && meant != self.session
+    }
+
+    /// Changes with every turn that starts.
+    pub fn turn(&self) -> (usize, usize) {
+        (self.prompts, self.notices)
     }
 
     /// Whether a message can be checked against this point of the log. For a
@@ -823,10 +828,12 @@ impl EventLog {
                     None if self.hooks.is_some() => return None,
                     display => display.as_ref().unwrap_or(body),
                 },
-                (Wanted::Prompt { id, shown }, Entry::User(n, Some(text)))
-                    if *id == format!("user-{n}") && *shown == prompt_line(text) =>
+                (Wanted::Prompt { id, shown }, Entry::User(n, text))
+                    if *id == format!("user-{n}")
+                        && text.as_ref().is_none_or(|text| *shown == prompt_line(text)) =>
                 {
-                    text
+                    // Nobody knows more of one that came without its text.
+                    text.as_ref().unwrap_or(shown)
                 }
                 _ => return None,
             };
@@ -1267,6 +1274,9 @@ mod tests {
         // A replay can give the number to another prompt.
         assert_eq!(log.whole(&prompt("user-0", "a")), None);
         assert_eq!(log.whole(&prompt("user-1", "a b")), None);
+        log.entries.push(Entry::User(1, None));
+        let unknown = log.whole(&prompt("user-1", "Sent from terminal"));
+        assert_eq!(unknown.unwrap(), "Sent from terminal");
 
         let lines: Vec<_> = (0..2100).map(|n| format!("**line** {n}")).collect();
         let reply = lines.join("\n");

@@ -108,13 +108,14 @@ impl Alacritty {
         if !count.iter().all(u8::is_ascii_digit) {
             return;
         }
-        let count = str::from_utf8(count).unwrap().parse().unwrap_or(1).max(1);
+        let given = str::from_utf8(count).unwrap().parse().unwrap_or(0);
+        let count = given.max(1);
         let point = self.vt.grid().cursor.point;
         let (x, cols) = (point.column.0, self.vt.columns());
         let ends = match end {
             b'@' => [x, cols.saturating_sub(count).max(x)],
             b'P' | b'X' => [x, x.saturating_add(count).min(cols)],
-            b'J' | b'K' if command[2] == b'1' => [0, x + 1],
+            b'J' | b'K' if given == 1 => [0, x + 1],
             _ => return,
         };
         for column in ends {
@@ -329,23 +330,26 @@ impl Grid for Alacritty {
     }
 }
 
+fn config(kitty_keyboard: bool) -> Config {
+    Config {
+        scrolling_history: HISTORY_LIMIT,
+        default_cursor_style: CursorStyle {
+            shape: CursorShape::HollowBlock,
+            blinking: false,
+        },
+        osc52: Osc52::Disabled,
+        kitty_keyboard,
+        ..Default::default()
+    }
+}
+
 impl Vt for Alacritty {
     type Mark = *const Glyph;
     const CLEAR: &[u8] = b"\x1b[2J";
 
     fn open(size: Size, replies: Replies) -> io::Result<Self> {
-        let config = Config {
-            scrolling_history: HISTORY_LIMIT,
-            default_cursor_style: CursorStyle {
-                shape: CursorShape::HollowBlock,
-                blinking: false,
-            },
-            osc52: Osc52::Disabled,
-            kitty_keyboard: true,
-            ..Default::default()
-        };
         Ok(Self {
-            vt: Term::new(config, &size, replies),
+            vt: Term::new(config(true), &size, replies),
             parser: Processor::new(),
             compacted_lines: size.1.into(),
             history_reserve: 0,
@@ -502,6 +506,12 @@ impl Vt for Alacritty {
 
     fn inserts(&self) -> bool {
         self.vt.mode().contains(M::INSERT)
+    }
+
+    fn forget_keyboard(&mut self) {
+        // The library drops the modes of both screens when they are turned off.
+        self.vt.set_options(config(false));
+        self.vt.set_options(config(true));
     }
 
     fn keyboard(&self) -> u8 {

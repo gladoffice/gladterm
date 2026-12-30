@@ -540,7 +540,8 @@ impl Session {
         // typed into the next one. A shell sets its own again at its prompt.
         self.draw(|screen| {
             screen.feed(b"\x18\x1b[?1;1000;1002;1003;1004;1005;1006;1016;2004;2031l");
-            screen.feed(b"\x1b[>4m\x1b[=0u")
+            screen.feed(b"\x1b[>4m");
+            screen.forget_keyboard()
         });
         // Pending input, including a partial paste, belongs to the old PTY.
         self.replies.queue.borrow_mut().clear();

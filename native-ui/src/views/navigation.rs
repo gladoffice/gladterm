@@ -15,7 +15,7 @@ use gpui::{
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq)]
-enum Visit {
+pub(super) enum Visit {
     Manual,
     Chat(usize, usize),
     File,

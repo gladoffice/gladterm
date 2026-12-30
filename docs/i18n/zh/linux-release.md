@@ -76,7 +76,7 @@ gladterm --version
 
 flake使用网站安装程序所用的同一份已发布的x64或ARM64压缩包。Nix会验证压缩包并调整可执行文件，使其在Nix store中查找相关库。首次运行时可能还会下载图形库。打开窗口需要图形桌面。在无图形界面的计算机上，可用`nix run github:gladoffice/gladterm -- --version`检查CLI。
 
-更新时，请在新窗口中使用新的`gladterm`，并在那个窗口中[重启服务](guide/README.md#restart-after-an-update)。删除配置条目前，用`gladterm stop`[停止服务](#switch-the-daemon)。先用`nix profile list`核对条目名称，再运行`nix profile upgrade gladterm`或`nix profile remove gladterm`。设置和会话数据使用GladTerm普通版的配置。
+更新时，请在新窗口中使用新的`gladterm`，并在那个窗口中[重启服务](guide/README.md#restart-after-an-update)。删除配置条目前，用`gladterm stop`[停止服务](#switch-the-daemon)。先用`nix profile list`核对条目名称，再运行`nix profile upgrade gladterm`或`nix profile remove gladterm`。没有配置条目时，`nix run --refresh github:gladoffice/gladterm`会获取新版本，否则Nix最长可能在一小时内一直使用它保存的该地址副本。设置和会话数据使用GladTerm普通版的配置。
 
 如果要固定在某个发行版本，请在地址后添加其“Point Linux installers at v…”提交的ID，例如`github:gladoffice/gladterm/COMMIT`。发行标签指向的是前一个版本，因为压缩包在打标签之后才发布。
 
@@ -177,7 +177,9 @@ cargo build --release --locked
 
 ## 不中断工作地升级
 
-保留之前的解压目录或正常工作的源码目录及其构建文件。如果没有较早的构建版本，只能通过卸载来恢复。更新前，如有`${XDG_CONFIG_HOME:-$HOME/.config}`和`${XDG_STATE_HOME:-$HOME/.local/state}`下的`gladterm`目录，请将它们备份到私有位置。它们可能含有敏感数据。这样的备份无法恢复运行中的进程。
+保留之前的解压目录或正常工作的源码目录及其构建文件。如果没有较早的构建版本，只能通过卸载来恢复。更新前，如有`${XDG_CONFIG_HOME:-$HOME/.config}`和`${XDG_STATE_HOME:-$HOME/.local/state}`下的`gladterm`目录，请将它们备份到私有位置。它们可能含有敏感数据。这样的备份无法恢复运行中的进程。服务把终端保存在内存中，并在会话结束时删除对话的临时日志。对话搜索可以从原始记录重建索引，请把这些记录和拥有它们的程序一起保留。
+
+如果桌面端需要替换无法读取的布局，或者你重置了无法读取的设置或快捷键，它会把原文件保存在旁边，例如`last-window.json.backup`、`settings.json.backup`或`keys.json.backup`。之后的备份以`.backup-2`到`.backup-5`结尾，最后一个名称会重复使用。要恢复配置，请先关闭窗口，移开当前的配置和状态目录，再把两个保存的目录复制回来。布局只能在同一个服务上重新连接到正在运行的终端。
 
 在独立目录解压新的压缩包，或在单独的源码目录中构建两个组件。在不同预览版之间切换时，先从上一版本目录运行`./scripts/install.sh --uninstall`，删除不再使用的辅助程序。运行中的程序、设置和保存的布局保持不变。如果它报告额外的文件，请先核查这些文件，再继续。然后从新目录执行`./scripts/install.sh`。相同构建版本可以直接重新安装。已打开的窗口和服务会保留已加载的代码。CLI版本仅表示安装的启动器版本。如果仍需使用活动会话，请保留旧窗口，并推迟服务的切换。
 
@@ -206,7 +208,7 @@ cargo build --release --locked
 
 要回退版本，请从保存的**上一版本**目录运行`./scripts/install.sh`。直接用较旧文件覆盖较新构建版本，可能会留下旧卸载程序不认识的辅助程序。请单独保留较新版本的配置和状态。运行`~/.local/bin/gladterm open`并检查新的Shell。
 
-**dev.8及更早版本无法使用较新版本保存的设置打开窗口**。哪怕只是在设置中更改过一项设置、在文件视图中选择过另一种视图，或选择过**记住我的选择**，也会导致这一问题。打开旧版本之前，请恢复配置目录的副本。如果没有副本，可将文件移走，使旧版本使用默认设置启动：
+**dev.8及更早版本无法使用较新版本保存的设置打开窗口**。哪怕只是在设置中更改过一项设置、在文件视图中选择过另一种视图，或选择过**记住我的选择**，也会导致这一问题。打开旧版本之前，请恢复配置目录的副本。如果没有副本，可将文件移到一个新文件夹中，使旧版本使用默认设置启动：
 
 ```bash
 config=${XDG_CONFIG_HOME:-$HOME/.config}/gladterm

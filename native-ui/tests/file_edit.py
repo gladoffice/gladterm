@@ -26,6 +26,7 @@ from flow import (
     capture,
     click,
     count,
+    dividers,
     return_to_main,
     screen,
     settings_window,
@@ -178,13 +179,20 @@ class FileEdit(ProjectDesktop):
             bars = [(5, 838, 120, 862), (265, 838, 405, 862), (745, 838, 928, 862)]
 
             def samples(height):
-                image = screen()
-                top = image.height - height
                 # Check the transition from the border to the bar across all panes.
-                for column in (175, 480, 775):
-                    self.assertNotEqual(image.getpixel((column, top)), classic.PANEL)
-                    self.assertEqual(image.getpixel((column, top + 1)), classic.PANEL)
-                return [image.crop(box) for box in bars]
+                def bar(image, column):
+                    top = image.height - height
+                    return (
+                        image.getpixel((column, top)) != classic.PANEL
+                        and image.getpixel((column, top + 1)) == classic.PANEL
+                    )
+
+                def crops():
+                    image = screen()
+                    if all(bar(image, column) for column in (175, 480, 775)):
+                        return [image.crop(box) for box in bars]
+
+                return wait(f"footers of {height} pixels", crops)
 
             def resize(role, amount):
                 x("key", "ctrl+comma")
@@ -200,6 +208,7 @@ class FileEdit(ProjectDesktop):
                 return_to_main(wid)
                 wait("file permissions visible again", lambda: text_at(bars[0]))
 
+            at_rest(bars[2])  # The language follows the text.
             before = samples(26)
             resize("alt+8", 5)
             self.assertEqual(samples(26), before)
@@ -763,6 +772,9 @@ class FileEdit(ProjectDesktop):
             self.cancel_close_and_save(wid)
 
     def test_editor_close_saves_or_discards_before_reopening(self):
+        def closed():
+            return len(dividers()) == 1
+
         with self.project_window() as wid:
             self.edit_code()
             paste("fn saved() {}")
@@ -772,6 +784,7 @@ class FileEdit(ProjectDesktop):
             keys("Return")
             wait("saved file", lambda: self.source.read_text() == "fn saved() {}")
             title(wid, f"Session {self.sid}")
+            wait("editor closed", closed)
             open_row(58, 1)
             wait("editor reopened", lambda: text_at((640, 140, 733, 162)))
             check_draft("fn saved() {}")
@@ -780,6 +793,7 @@ class FileEdit(ProjectDesktop):
             title(wid, "Unsaved changes")
             keys("Left", "Return")
             title(wid, f"Session {self.sid}")
+            wait("editor closed again", closed)
             open_row(58, 1)
             wait("editor reopened again", lambda: text_at((640, 140, 733, 162)))
             check_draft("fn saved() {}")
@@ -894,6 +908,7 @@ class FileEdit(ProjectDesktop):
 
             wait("preview follows the renamed directory", preview_follows_folder)
             self.assertEqual(moved.read_text(), original)
+            keys("Escape")
             click(625, 149)
             check_draft("fn kept() {}")
             keys("ctrl+s")
@@ -919,6 +934,7 @@ class FileEdit(ProjectDesktop):
                 return clipboard() == path
 
             wait("preview follows the renamed file", preview_follows_file)
+            keys("Escape")  # The list of recent files covers the tabs.
             click(625, 149)
             check_draft("fn kept() {}")
             keys("ctrl+s")
@@ -927,6 +943,10 @@ class FileEdit(ProjectDesktop):
             click(380, 380)
 
     def test_file_addresses_keep_dirty_tabs_when_changing_folders(self):
+        def dialog():
+            # Its button. The dialog takes every click until it closes.
+            return count(classic.ACCENT, (620, 478, 696, 504)) > 500
+
         with self.project_window():
             self.edit_code()
             paste("fn pending() {}")
@@ -946,11 +966,13 @@ class FileEdit(ProjectDesktop):
             click(115, 396)
             keys("Home", "Down", "68", "ctrl+c")  # Physical F2
             wait("rename the saved source", lambda: clipboard() == "main")
+            wait("Rename button", dialog)
             paste("renamed.rs")
             keys("Return")
             renamed = Path("src/renamed.rs")
             wait("rename after saving", renamed.exists)
             self.assertEqual(renamed.read_text(), "fn pending() {}")
+            wait("dialog closed", lambda: not dialog())
             click(380, 380)
 
     def test_close_editor_resolves_each_dirty_document_separately(self):

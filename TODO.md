@@ -61,7 +61,12 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Package GladTerm as a Snap with classic confinement for x64 and ARM64. Test host shells, files, SSH, agent discovery, upgrades and detached PTYs. The Snap Store reviews classic confinement by hand and needs the account of a maintainer. Flatpak and Flathub are not planned.
 - [ ] Have an independent third party review session control, remote and mobile consent, automation, clipboard access, plugins, logs and permissions. Review the findings and verify fixes with the reviewer.
 - [ ] Extend [Claude Code and Codex replay](docs/chat-adapters.md#replay-claude-code-and-codex) beyond drafts, approval and rejection. Track missing or duplicate turns, text and tool accuracy, and status transitions by CLI version. Fail on any false permission to send or approve.
-- [ ] Start the 16 terminal agents that nobody has tried with their real program yet: Amp, Cline, Copilot, Cursor, Devin, Droid, Gemini CLI, Hermes, Kilo, Kimi, Kiro, Letta, Maki, Muse, pi and Qwen Code. Check the start from **+**, name, logo and status, and the options that [Settings warns about](native-ui/src/agents/options.rs).
+- [x] Start the 16 terminal agents that nobody had tried with their real program. All 16 started on GitHub's runners, and 11 took a turn with a test model.
+- [ ] Test Amp, Cursor, Devin, Droid and Kiro after login. Check a turn, the status and the options that [Settings warns about](native-ui/src/agents/options.rs).
+- [ ] Have a person use GladTerm with VoiceOver on a real Mac.
+- [ ] Check a macOS logout with a full disk and with a state folder that hangs.
+- [ ] Sign in to Claude Code or gh on a real Mac whose service was started over SSH. Check folder links and SSHFS names there too.
+- [ ] Try the exchange of plugin folders on Windows.
 - [ ] Try OSC 99 notifications and the pixel mouse over a real SSH connection and on macOS. Check the pixel mouse in splits and with fractional scaling.
 - [x] Compare the speed of plain text output [before and after the picture protocols](bench/daemon.md#plain-output-before-and-after-the-picture-protocols). The service shows no clear change.
 - [x] Name Kitty's `rowcolumn-diacritics.txt` in [NOTICE.md](NOTICE.md#dependency-inventory).
@@ -79,7 +84,8 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 ## Before the first stable release
 
 - [ ] Sign the Windows programs and publish the installers through [WinGet](docs/packaging.md#winget).
-- [ ] Check flags, color emoji and one-column symbols such as ⏺ and ✻ in the terminal and Chat on Windows. GladTerm names the bundled Noto Color Emoji there because Segoe UI Emoji has no flags.
+- [x] Check flags, color emoji and one-column symbols such as ⏺ and ✻ in the terminal and Chat on Windows. GladTerm names the bundled Noto Color Emoji there because Segoe UI Emoji has no flags.
+- [ ] Join emoji sequences on Windows. Joined emoji leave a gap, the flag of England is a black flag and keycaps lose their key.
 - [ ] Resolve outstanding data loss, unintended input, accessibility and stability blockers. Revisit the independent review after changes to trust boundaries.
 - [ ] Document supported platforms, upgrade policy, public API scope and compatibility guarantees for CLI, automation, configuration, plugins and the daemon protocol. Reserve `1.0.0` for a stable public contract.
 - [ ] Verify backup, upgrade and rollback across supported versions, including older clients and retained sessions. Exercise clean installs and long daily-use sessions on the supported hardware matrix.

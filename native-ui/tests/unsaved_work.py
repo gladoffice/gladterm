@@ -87,6 +87,8 @@ def shared_document(cli):
     keys("Escape")
     here = ("--window", cli.window)
     assert cli.json("editor", "show", file, *here)["unsaved"]
+    # The question showed the file, and no command discards it under the keyboard.
+    cli.text("pane", "focus", "--pane", 1, *here)
     cli.json("editor", "revert", file, "--discard", *here)
 
 
@@ -138,6 +140,13 @@ def last_window(cli):
     here = ("--window", cli.window)
     cli.json("file", "open", file, "--keep", *here)
     cli.json("editor", "show", file, "--focus", *here)
+    # A changed source of Settings keeps the window, an unchanged one does not.
+    cli.text("settings", "open", "hosts", *here)
+    settings_window(cli.wid, "GladTerm · Hosts")
+    x("mousemove", 804, 131, "click", 1, "sleep", 0.5)
+    x("type", "x")
+    assert "Settings" in cli.fails(FAILED, "window", "close", "--keep", *here)
+    x("key", "ctrl+z", "sleep", 0.2)
     cli.text("window", "close", "--keep", *here)
     late = cli.result("editor", "insert", "late", "--file", file, *here)
     assert late.returncode, late.stdout
@@ -169,7 +178,9 @@ def text_while_closing(api, wid):
     send('"$GLADTERM_TEST_CLI" inline kimi --acp -- acp')
     wait("Chat", chat)
     [session] = api.call("list")["sessions"]
-    variables = Path(f"/proc/{session['pid']}/environ").read_text().split("\0")
+    shell = session["pid"]
+    [helper] = Path(f"/proc/{shell}/task/{shell}/children").read_text().split()
+    variables = Path(f"/proc/{helper}/environ").read_text().split("\0")
     [events] = [v for v in variables if v.startswith("GLADTERM_EVENT_DIR=")]
     note = Path(events.partition("=")[2]) / "conversation.json"
 
@@ -273,5 +284,6 @@ if __name__ == "__main__":
     main(exercise, keep=False)
     # The next window starts without the tabs of this one.
     (HOME / ".local/state/gladterm/last-window.json").unlink(missing_ok=True)
-    with desktop("unsaved-work") as (_, api, wid):
+    # Only a window of a normal start saves its layout.
+    with desktop("unsaved-work", start=()) as (_, api, wid):
         text_while_closing(api, wid)

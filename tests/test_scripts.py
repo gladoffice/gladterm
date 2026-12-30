@@ -70,6 +70,16 @@ class Scripts(unittest.TestCase):
             )
             self.assertIn("videos need the ffmpeg of the system", output)
             self.assertFalse((self.temp / name).exists(), name)
+            # A build for another CPU went to the same folder before.
+            other = built.parent.with_name("other") / built.name
+            other.parent.mkdir(exist_ok=True)
+            other.write_text("other")
+            (self.temp / name).write_text("other")
+            self.script(
+                *(script, "--optional", "--target", target, self.temp),
+                PATH=str(self.temp),
+            )
+            self.assertFalse((self.temp / name).exists(), name)
             (self.temp / name).write_text("mine")
             output = self.script(
                 *(script, "--optional", "--target", target, self.temp),

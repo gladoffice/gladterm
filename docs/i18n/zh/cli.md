@@ -15,21 +15,26 @@ gladterm terminal read --session 3 --lines 50
 - **目标**。不指定目标时，命令作用于发起调用的终端；如果从GladTerm外部调用，则作用于活动窗格。在窗口未显示的终端中，`pane`和`tab`命令以及`notification mute`、`unmute`都必须指定目标。用`--pane N`、`--session N`或`--tab N`可改选目标。
 - **编号**。**会话**是一个程序及其终端，属于后台服务，即使没有窗口也能存在。服务重启前，会话编号不会被重用。一个**窗格**显示一个会话或工具，在同一窗口内编号不变。**标签页**按位置从1开始编号，移动后编号会变。在脚本中应记下窗格或会话编号。
 - **焦点**。命令不会改变键盘焦点或当前显示的标签页。加上`--focus`可以切换到操作结果。像`tab focus`这样本就用于切换焦点的命令不需要额外选项。
-- **输出**。默认输出供人阅读的文本。`--json`输出一个JSON值；对于流式输出，每行一个值。使用`--json`时，错误以`{"error":TEXT,"code":NAME}`的形式写入标准错误。
+- **输出**。对于[目录](commands.md)中的命令，`--json`向标准输出打印一个JSON值；对于流式输出，每行一个值。没有结果的命令打印`null`。使用`--json`时，错误以`{"error":TEXT,"code":NAME}`的形式写入标准错误。
 
-| 退出码 | 含义 |
-|---|---|
-| 0 | 已完成 |
-| 1 | 失败 |
-| 2 | 超时 |
-| 3 | 目标不存在或已经关闭 |
-| 4 | 结果未知。命令可能已经执行，请先核对，再决定是否重试。 |
-| 5 | 不允许执行，或终端正在等待人工操作 |
-| 6 | 参数错误 |
+## 退出码
 
-如果窗口或服务没有响应，退出码取决于命令是否已经发出。发送前，尚未执行任何操作，退出码为1；发送后，退出码为4。`agent start --message`是个例外：即使消息没发出去，智能体也可能已在运行，输出会说明这一点。`gladterm wait`、`cli`、`lua`和`actions`是较早的命令。`wait`有[自己的退出码](#wait-for-a-status)；其余几个命令遇错均返回1，只有`cli`未收到回复时才返回4。
+| 退出码 | JSON错误代码 | 含义 |
+|---|---|---|
+| 0 |  | 已完成 |
+| 1 | `failed` | 失败 |
+| 2 | `timeout` | 超时 |
+| 3 | `missing` | 目标不存在或已经关闭 |
+| 4 | `unknown` | 结果未知。命令可能已经执行，请先核对，再决定是否重试。 |
+| 5 | `denied` | 不允许执行，或终端正在等待人工操作 |
+| 6 | `usage` | 参数错误 |
+| 77 |  | 仅限Windows：GladTerm[不以管理员身份运行](windows.md#administrator-rights)。 |
 
-含空格的文本，以及会被Shell展开的文本，都要用引号括起。参数必须采用UTF-8。不要在参数中写入秘密信息，因为其他程序和Shell历史记录可能会显示这些信息。如果打开的对话框、正在进行的拖动或未完成的输入挡住了操作，改变标签页或视图的命令不会等你处理，而是直接失败并说明原因。
+如果窗口或服务没有响应，退出码取决于命令是否已经发出。发送前，尚未执行任何操作，退出码为1；发送后，退出码为4。`agent start --message`是个例外：即使消息没发出去，智能体也可能已在运行，输出会说明这一点。`gladterm wait`、`cli`、`lua`和`actions`是较早的命令。`wait`有[自己的退出码](#wait-for-a-status)；其余几个命令遇错均返回1，只有`cli`未收到回复时才返回4。版本之间哪些内容可能变化，见[兼容性](compatibility.md)。
+
+含空格的文本，以及会被Shell展开的文本，都要用引号括起。如果位置参数以短横线开头，请先写选项，再写`--`，例如`gladterm window rename --window 2 -- "--计划 甲"`。选项的值可以写成`--title=--json`。在启动程序的命令中，`--`之后的所有内容都属于该程序，`--json`等GladTerm选项要写在它之前。一条命令只接受一个目标；同一选项给出两个不同的数字属于错误。
+
+参数必须采用UTF-8。不要在参数中写入秘密信息，因为其他程序和Shell历史记录可能会显示这些信息。如果打开的对话框、正在进行的拖动或未完成的输入挡住了操作，改变标签页或视图的命令不会等你处理，而是直接失败并说明原因。
 
 更新后，原先就在运行的窗口或服务不认识新命令，请[重启窗口或服务](guide/README.md#restart-after-an-update)。即使服务的版本早于`gladterm restart service`这条命令，也可以用它重启服务。
 
@@ -46,7 +51,7 @@ gladterm terminal read --session 3 --lines 50
 
 `--help`会显示每条命令的级别。某些选项需要更高权限，例如`--end`或在`--`之后指定程序。智能体始终可以读取自己的终端。
 
-若规则为**询问**，窗口会列出智能体、终端和命令，请你决定。长命令可以滚动查看；超过20,000个字符的命令会直接被拒绝，不再询问，因为这么长的命令已无法人工核查。可选**仅允许一次**、**在此会话中允许**、**始终允许**或**拒绝**。**在此会话中允许**和**始终允许**适用于该智能体同一级别的所有命令。管理级别只提供**仅允许一次**和**拒绝**。如果窗口太小、无法显示命令，只有**拒绝**可用。**在此会话中允许**或**始终允许**还需要足够空间显示说明，告诉你授权范围。这一询问不会抢走键盘焦点，因此原先的键盘输入不会意外答复它。要用键盘处理，按**Ctrl+Alt+G**切换过去，默认选中**拒绝**。用方向键（**←**、**→**）或**Tab**选择，按**回车**确认。从**拒绝**出发，这三个导航键都会先选中**仅允许一次**。用**Page Up**和**Page Down**滚动查看长命令。按**Esc**、**Ctrl+Alt+G**或其他未列出的键会返回原处，不作答。一直按住某个键不会触发答复；刚切过去的短暂时间内，**回车**只能用于拒绝。超过一分钟未作答会使命令失败；没有打开窗口则会立即失败。两种情况的退出码都是5。询问逐条显示；已有16条排队时，窗口会拒绝新的询问。
+若规则为**询问**，窗口会列出智能体、终端和命令，请你决定。长命令可以滚动查看；超过20,000个字符的命令会直接被拒绝，不再询问，因为这么长的命令已无法人工核查。可选**仅允许一次**、**在此会话中允许**、**始终允许**或**拒绝**。**在此会话中允许**和**始终允许**适用于该智能体同一级别的所有命令。管理级别只提供**仅允许一次**和**拒绝**。如果窗口太小、无法显示命令，只有**拒绝**可用。**在此会话中允许**或**始终允许**还需要足够空间显示说明，告诉你授权范围。对终端的**仅允许一次**只在该终端中运行的仍是询问时的那个程序时有效；GladTerm无法判断时会拒绝。只有没有[标记](startup.md#marks-of-prompts-and-commands)的Shell自行运行的命令可能不被察觉。对于[插件的按钮](worker.md#buttons-that-run-a-command)，询问中会写明插件名称，此时没有**在此会话中允许**，而向已打开的终端输入只提供**仅允许一次**和**拒绝**。这一询问不会抢走键盘焦点，因此原先的键盘输入不会意外答复它。要用键盘处理，按**Ctrl+Alt+G**切换过去，默认选中**拒绝**。用方向键（**←**、**→**）或**Tab**选择，按**回车**确认。从**拒绝**出发，这三个导航键都会先选中**仅允许一次**。用**Page Up**和**Page Down**滚动查看长命令。按**Esc**、**Ctrl+Alt+G**或其他未列出的键会返回原处，不作答。一直按住某个键不会触发答复；刚切过去的短暂时间内，**回车**只能用于拒绝。超过一分钟未作答会使命令失败；没有打开窗口则会立即失败。两种情况的退出码都是5。询问逐条显示；已有16条排队时，窗口会拒绝新的询问。
 
 在[设置→CLI权限](guide/configuration.md#cli-permissions)中可以修改规则，也可以撤销**始终允许**。要查看或撤销仅在会话期间有效的授权，请使用命令行：
 
@@ -104,7 +109,7 @@ gladterm pane close --pane 3 --end
 
 - `split`的`--size`可以是列数、行数，或占被拆分窗格的百分比。`--whole-tab`把新窗格放在标签页的边缘，与其他所有窗格并列。停靠栏只能放工具，因此要在底部放一个横贯整个标签页的终端，就用这个选项。对于`resize`，百分比则以整个标签页为基准。如果窗格会因此变得太小，程序启动前就会拒绝操作。
 - 如果移动有键盘焦点的窗格会导致输入被发到其他窗格，`pane move`、`pane swap`、`dock move`和跨窗口的`tab move`都会拒绝执行。使用`--focus`时，键盘焦点随窗格移动。
-- `pane close`遵循关闭设置。如果设置为“询问”，请选择`--keep`或`--end`。正在运行程序时，单用`--end`不会停止它，还需要`--force`。有改动的文件需要`--save`或`--discard`；消息草稿需要`--discard`，或用`--keep --save`保留供下次继续。Git中的提交消息需要`--discard`。
+- `pane close`遵循关闭设置。如果设置为“询问”，请选择`--keep`或`--end`。有正在运行的程序或后台作业时，单用`--end`不会停止它，还需要`--force`。有改动的文件需要`--save`或`--discard`；消息草稿需要`--discard`，或用`--keep --save`保留供下次继续。Git中的提交消息需要`--discard`。
 
 ## 停靠栏
 
@@ -142,21 +147,22 @@ gladterm layout restore --file work.json --here
 gladterm terminal list
 gladterm terminal read --session 3 --command          # output of the last command
 gladterm terminal run "make test" --session 3 --timeout 600 --json
-gladterm terminal new --wait --close -- make test     # its own session, always knows the exit code
+gladterm terminal new --wait --close -- make test     # its own session, needs no marks for the exit code
 gladterm terminal key ctrl-c --session 3
 ```
 
-要输入一段文字并等待程序响应，请把上一条命令返回的`position`传给下一条，这样就不会漏掉两条命令之间的输出。
+要输入一段文字并等待程序响应，请把上一条命令返回的`position`传给下一条，这样就不会漏掉两条命令之间的输出。光标所在的行不计入匹配，因为输入的文字就显示在那里。在`wait --text`和`--regex`之后，位置在匹配行之后，因此同一匹配不会再次计入。如果程序会在这样的行里继续输出，请传入位置减1。
 
 ```sh
 position=$(gladterm terminal send "npm run dev" --enter --session 3 --json | jq .position)
 gladterm terminal wait --text "ready in" --after "$position" --timeout 60 --session 3
 ```
 
-- **命令与退出码**。`run`会在空的Shell提示符下输入命令。要取得上条命令的输出以及`run`的退出码，Shell必须用OSC 133标记命令。新建的Bash和Zsh标签页[会自动添加标记](startup.md#marks-of-prompts-and-commands)。没有标记时，`run`仍会等待命令结束，但`exit_code`为null。这时，如果Shell自行执行的命令约两秒钟没有任何输出，就可能被过早判定为已结束。
-- **位置**。行号在滚动时始终跟随相应文本。如果部分历史已经被丢弃，`gap`为true。改变终端宽度会改变行号，但近期回复中的位置仍然有效。全屏程序的画面始终算作新内容。
-- **限制**。除非另设行数，一次回复最多1,000行或256KiB，`find`最多100行。`earlier`和`more`指出未返回的部分。一次`send`最多接受128KiB。发送多行文本需要程序支持括号粘贴。
-- **拒绝执行的情况**。如果终端由另一台设备上的客户端控制，不加`--shared`就不会输入任何内容。指定`--program NAME`后，仅在该程序位于前台时才输入。如果带标记的提示符处有未完成的输入，`run`将拒绝执行。如果有程序正在运行，`close`需要`--force`。
+- **命令与退出码**。`run`会在空的Shell提示符下输入命令。要取得上条命令的输出以及`run`的退出码，Shell必须用OSC 133标记命令。新建的Bash和Zsh标签页[会自动添加标记](startup.md#marks-of-prompts-and-commands)。没有标记时，`run`仍会等待命令结束，但`exit_code`为null。这时，如果Shell自行执行的命令约两秒钟没有任何输出，就可能被过早判定为已结束，而接下来输入的内容会成为该命令的输入。在没有行编辑的Shell（例如Dash）中读取输入的命令也是如此。
+- **单个程序**。如果程序被信号终止，或它最后的输出耗时过长，`new --wait`的`exit_code`为null。
+- **位置**。行号在滚动时始终跟随相应文本。如果部分历史已经被丢弃，`gap`为true。改变终端宽度会改变行号，但近期回复中的位置仍然有效。这时`read --wrapped`会重复上次回复结束处的那一行。全屏程序的画面始终算作新内容。
+- **限制**。除非另设行数，一次回复最多1,000行或256KiB，`find`最多100行。单独一行更长时会完整返回。`read --wrapped`会让它的各屏幕行分开。`earlier`和`more`指出未返回的部分。一次`send`最多接受128KiB。发送多行文本需要程序支持括号粘贴。
+- **拒绝执行的情况**。如果终端由另一台设备上的客户端控制，不加`--shared`就不会输入任何内容。指定`--program NAME`后，仅在该程序位于前台时才输入。如果带标记的提示符处有未完成的输入，或Shell仍在处理另一个`run`的命令，`run`将拒绝执行。如果有程序正在运行，`close`需要`--force`。
 
 ## 智能体
 
@@ -173,7 +179,7 @@ gladterm agent draft "Also update the docs" --session 4
 
 - **发送方式与对话视图相同**。如果智能体正在等待审批、有未发送的草稿或显示着对话框，就不会输入任何内容。Claude Code在工作时仍接受消息，其他智能体会拒绝。使用`--wait`时，智能体不能处于工作中。没有任何命令能代你回答授权请求。
 - **对话还是原版程序**。`agent view`切换窗格显示的内容，效果与F6相同。它不会向程序输入任何内容，草稿也会保留。如果窗格有键盘焦点，请添加`--focus`。如果必须先结束输入法的输入，`pending`为true，窗格会提示该按什么。
-- **草稿留给用户处理**。`agent draft`只填写对话的输入框，不发送任何内容。不加`--replace`时，或光标位于草稿中时，它不会替换已有草稿。发送之前，可在对话中使用撤销恢复原来的草稿。如果这次编辑超过1 MiB的撤销上限，GladTerm会拒绝替换。
+- **草稿留给用户处理**。`agent draft`只填写对话的输入框，不发送任何内容。不加`--replace`时，它不会替换已有草稿。当输入框拥有键盘焦点时，它拒绝任何草稿（即使输入框为空），因为下一次回车可能发出你还没读过的文字。发送之前，可在对话中使用撤销恢复原来的草稿。如果这次编辑超过1 MiB的撤销上限，GladTerm会拒绝替换。
 - **退出码4**表示消息可能已送达。阅读终端内容，不要重发。如果`--wait`超时，消息仍然已经发出。如果`agent start`的首条消息未能发出，智能体会继续运行，错误信息会标出其会话。
 - **状态不等于结果**。只有智能体自己报告状态时，JSON中的`certain`才为true。在`agent list`中，从屏幕推断出的状态带有问号；这样的`ready`不能证明一轮交互已结束。请参阅[GladTerm如何判断状态](agents.md#status-of-agents-without-events)和[等待状态时的退出码](#wait-for-a-status)。
 
@@ -212,7 +218,7 @@ gladterm git history src/main.rs
 - **更改文件**。`file rename`、`move`、`copy`、`duplicate`和`trash`绝不会覆盖已有文件。重命名或移动时，已打开的文档会随之更新。文件有未保存的更改时，不能移动或移入回收站；复制只包含已保存的内容。移动后，可在可见的文件视图中选择**撤销**。要操作`Documents`、`.config`等标准文件夹或其上级文件夹，需加上`--standard-folders`。
 - **压缩包**。`file extract`和`file compress`与[文件视图中的菜单](guide/workspace.md#extract-and-compress-archives)作用相同。命令会一直等到操作完成，列出生成的内容，不会覆盖已有文件。结束命令就会取消操作。密码缺失或错误时，命令会报错，不会弹出对话框。其他程序可能看到命令行，因此可用`--password-stdin`从文件或管道的第一行读取密码。`--level fast`或`--level smallest`可调整`file compress`的压缩强度。智能体需要的权限与`file copy`相同。
 - **属性**。`file properties PATH`输出[文件视图中的**属性**](guide/workspace.md#find-duplicate-and-inspect-entries)所显示的信息。`--total`统计文件夹的总大小，`--checksum`计算文件的SHA-256校验和。
-- **校验和**。`file checksum PATH...`输出文件及文件夹中所有内容的SHA-256校验和列表。`--algorithm md5`可选择其他算法，该选项可重复使用。`--save SHA256SUMS`将列表写入文件，其中的名称以该文件所在的文件夹为起点。建议使用它而不是重定向：直接输出的列表中，名称以包含所有路径的文件夹为起点；如果只指定一个文件夹，则以该文件夹内部为起点，而这未必是你当前所在的文件夹。覆盖已有列表需要`--replace`，智能体保存列表需要输入权限。`file verify-checksums SHA256SUMS`将文件与列表比对，并输出每个问题及其原因。加上路径还可找出列表中没有的文件，加上`--all`可查看相符的文件。如果有文件不相符、缺失、无法读取或位于列表所在文件夹之外，命令仍会输出结果，并以退出码1结束。`file checksum`无法读取某个文件时也是如此。MD5、SHA-1以及其他陈旧或较短的校验和能发现损坏，但任何人都能制作出值相同的另一个文件。它们只应用于与公布的值比对。
+- **校验和**。`file checksum PATH...`输出文件及文件夹中所有内容的SHA-256校验和列表。`--algorithm md5`可选择其他算法，该选项可重复使用。输出的路径相对于各输入的共同文件夹；如果只指定一个文件夹，则相对于该文件夹本身。使用`--save SHA256SUMS`时，如果列表所在的文件夹包含所有文件，路径就相对于该文件夹；否则GladTerm采用与直接输出相同的起点，并告诉你验证前应把列表移到哪里。替换已有文件需要`--replace`。符号链接不能作为目标。智能体保存需要输入权限。`file verify-checksums SHA256SUMS`将文件与列表比对，并输出每个问题及其原因。加上路径还可找出列表中没有的文件，加上`--all`可查看相符的文件。如果有文件不相符、缺失、无法读取或位于列表所在文件夹之外，命令仍会输出结果，并以退出码1结束。`file checksum`无法读取某个文件时也是如此。MD5、SHA-1以及其他陈旧或较短的校验和能发现损坏，但任何人都能制作出值相同的另一个文件。它们只应用于与公布的值比对。
 - **编辑器**。这些命令对已打开的文档生效，不会输出文档正文。修改文本时，必须指定路径或`--untitled`。`editor insert`可在光标处、`--line`指定的行或用`--end`在末尾插入文本。编辑内容留在编辑器中，直到运行`editor save`；如果其他程序改动过文件，保存会失败。有未保存的更改时，`editor close`会拒绝关闭，`editor revert`需要加`--discard`才能放弃更改。如果编辑器已有键盘焦点，不加`--focus`的命令不会移动其中的光标。后台标签页里的文档可能要先加载，例如用`editor show PATH --focus`。`editor play`和`editor pause`可控制已打开的[音频](guide/workspace.md#play-a-sound-file)或[视频](guide/workspace.md#play-a-video)，`editor show`可查看播放位置和时长。
 - **Git**。这些命令只用于查看，不会暂存、提交或推送。返回的结果会列出有改动的文件。要看差异的正文，请直接用Git。用命令切换视图所显示的仓库后，视图会停留在该仓库，直到运行`git follow auto`。
 
@@ -227,7 +233,7 @@ gladterm search edits src/main.rs
 gladterm search window "error" --focus
 ```
 
-这里使用的是搜索窗口的搜索功能，因此必须有GladTerm窗口打开。默认不区分大小写，可加`--case`区分；输出会说明是否还有更多结果。运行`search window --focus`而不提供搜索文本或其他选项，会显示[上次输入的内容](guide/terminal.md#what-search-remembers)。终端丢弃旧输出时，后面的行会向上移动，因此使用`--text`时，如果目标行已变，`search go`就会拒绝跳转。
+这里使用的是搜索窗口的搜索功能，因此必须有GladTerm窗口打开。默认不区分大小写，可加`--case`区分；输出会说明是否还有更多结果。运行`search window --focus`而不提供搜索文本或其他选项，会显示[上次输入的内容](guide/terminal.md#what-search-remembers)。终端丢弃旧输出时，后面的行会向上移动，因此使用`--text`时，如果该行已不再包含那段文字，`search go`就会拒绝跳转。
 
 一条命令最多返回10,000项结果，输出不超过8MiB。每行最多保留2,000字节，文件超过16MiB时不显示匹配项的上下文。智能体搜索自己的终端无需授权。
 
@@ -319,7 +325,7 @@ gladterm host open lab --cwd /srv -- make
 gladterm update status
 ```
 
-- **插件**。`plugin status`列出视图、文件夹插件、适配器、钩子和启动脚本；若有某项因错误而停止，也会显示错误。`plugin off [NAME]`关闭一个[文件夹插件](worker.md#plugins-in-folders-experimental)或全部文件夹插件。要禁用其他脚本，请将文件移出脚本文件夹，路径见`plugin folder`。除非加上`--yes`，`plugin update`只会显示预计的更改。`plugin install`、`list`、`remove`和`replay`都不需要打开窗口。智能体每次安装、更新或移除插件时，都需要你确认。
+- **插件**。`plugin status`列出视图、文件夹插件、适配器、钩子和启动脚本；若有某项因错误而停止，也会显示错误。`plugin off [NAME]`关闭一个[文件夹插件](worker.md#plugins-in-folders-experimental)或全部文件夹插件。要禁用其他脚本，请将文件移出脚本文件夹，路径见`plugin folder`。`plugin press`用于视图中的按钮。文件夹插件的按钮只能由你在窗口中按下。除非加上`--yes`，`plugin update`只会显示对话适配器将发生的更改。要更新文件夹插件，请打开**插件**并选择**粘贴路径**。`plugin install`、`list`、`remove`和`replay`都不需要打开窗口。`plugin remove`还会忘记你对某个文件夹插件选过的“始终允许”。智能体每次安装、更新或移除插件时，都需要你确认。
 - **SSH主机**。端口、密钥和信任关系都由OpenSSH管理。先在`~/.ssh/config`中设置密钥登录。[远程主机上必须运行GladTerm](guide/remote.md)。登录失败时，错误会作为命令结果返回，不会打开对话框。主机状态可以是`connected`、`lost`（终端正等待重新连接）或`closed`。连接属于一个窗口：最后一个相关终端或会话视图关闭时，连接便结束，但主机上的程序继续运行。`host folders`列出已挂载的远程文件夹，例如通过SSHFS挂载的文件夹。
 - **配对**。`host pairing`会说明手机或计算机是否已经在设置中配对并获准输入，不会显示配对码或地址。请在设置中配对或断开设备。
 - **更新**。`update status`比较当前窗口、已安装程序和正在运行的服务的版本，三者分别在自己重启后才会使用新版本。开发版窗口不知道对应的提交。即使关闭自动检查，`update check`仍会向GitHub查询更新。GladTerm不会下载或安装更新。
@@ -327,7 +333,7 @@ gladterm update status
 
 ## Shell补全
 
-在Bash或Zsh中，按**Tab**即可补全GladTerm命令。在任何终端中都可使用。如果启动器还不在`PATH`上，请在构建好的源码目录内，用当前Shell运行以下命令。
+在Bash、Zsh或Fish中，按**Tab**即可补全GladTerm命令。在任何终端中都可使用。请在构建好的源码目录中把启动器加入`PATH`。使用Bash或Zsh时，在仓库根目录运行以下命令。
 
 ```sh
 export PATH="$PWD/target/release:$PATH"
@@ -347,7 +353,14 @@ autoload -Uz compinit
 compinit
 ```
 
-如需以后打开的会话也能使用补全，请在Shell配置中用源码目录的绝对路径替代`$PWD`。在`~/.bashrc`中添加`source`一行；在`~/.zshrc`中，把`fpath`一行放在已有的`compinit`或框架初始化代码之前。安装程序不会修改这些文件。
+**Fish**从仓库根目录加载[补全函数](../shell/gladterm.fish)。
+
+```fish
+fish_add_path --path "$PWD/target/release"
+source "$PWD/shell/gladterm.fish"
+```
+
+如需以后打开的会话也能使用补全，请在Shell配置中用源码目录的绝对路径替代`$PWD`。在`~/.bashrc`中添加`source`一行；在`~/.zshrc`中，把`fpath`一行放在已有的`compinit`或框架初始化代码之前。对于Fish，把`gladterm.fish`放到`~/.config/fish/completions/`。安装程序不会修改这些文件。
 
 输入`gladterm cli split-pane --ri`并按**Tab**即可补全`--right`。输入`gladterm cli perform pane.ba`可补全`pane.balance`。操作名来自`PATH`上的`gladterm actions`，即使命令行以`./gladterm`开头也一样。`gladterm pane`和其他命令组也用同样的方式补全命令、选项及其可选值。补全列表包含桌面专用操作；[窗口命令的规则](#window-commands)仍然适用。补全不会列出你的窗口或会话，不会连接远程主机，也不会执行正在编辑的命令。
 
@@ -482,7 +495,7 @@ gladterm.command("pane split", { side = "right", size = "40%" }, { pane = panes[
 
 两个启动函数都可以不传参数，也可以传一张表，其中可选字段`cwd`为绝对目录，`argv`为字符串数组，第一项是可执行文件。只有`split_pane`接受`direction`，可选`"left"`、`"right"`、`"up"`和`"down"`（默认）。窗口和窗格信息表使用上面列出的JSON字段。Lua数组从1开始计数，JSON中的null会变为`nil`。
 
-调用按顺序执行。其他用户和本地键盘输入都可能在两次调用之间改变焦点。选择窗格时请使用先前返回的窗格ID。调用失败会抛出Lua错误并停止脚本，除非你用`pcall`捕获错误；先前的更改仍然有效。脚本拥有你账号的文件和进程访问权限。运行前请核查代码和导入的模块。
+会话编号属于正在运行的服务。服务重启后，使用旧编号的`terminal`命令会失败，直到脚本列出终端或打开新终端。调用按顺序执行。其他用户和本地键盘输入都可能在两次调用之间改变焦点。选择窗格时请使用先前返回的窗格ID。调用失败会抛出Lua错误并停止脚本，除非你用`pcall`捕获错误；先前的更改仍然有效。脚本拥有你账号的文件和进程访问权限。运行前请核查代码和导入的模块。
 
 ### 启动时运行
 
@@ -559,7 +572,7 @@ gladterm wait 5 --until ready,approval --timeout 600
 | 命令 | 效果 |
 |---|---|
 | `gladterm claude`、`gladterm codex` | 启动原程序，对话视图通过私有的本地事件与其通信。 |
-| `gladterm inline claude`、`gladterm inline codex`或`gladterm inline opencode` | [在当前Shell中打开对话](agents.md#bash-and-zsh-shortcuts)。Shell会等待程序退出。交互选项放在`--`之后，例如`gladterm inline codex -- --sandbox read-only`。 |
+| `gladterm inline claude`、`gladterm inline codex`或`gladterm inline opencode` | [在当前Shell中打开对话](agents.md#bash-and-zsh-shortcuts)。Shell会等待程序退出。Codex和OpenCode在`--`之后接受交互选项，例如`gladterm inline codex -- --sandbox read-only`。 |
 | `gladterm inline NAME --acp [--resume ID] [-- ARG ...]` | 在当前窗格启动本地ACP服务器。选**退出ACP**可返回Shell。 |
 | `gladterm run NAME [-- ARG ...]` | 运行已安装的`NAME.chat.lua`。 |
 | `gladterm run NAME --native [-- ARG ...]` | 为`claude`、`codex`或[`opencode`](agents.md#opencode-in-chat)选择内置集成。其他名称使用已安装的Lua适配器。Claude Code和Codex的内置集成都不接受额外参数。 |
@@ -568,7 +581,8 @@ gladterm wait 5 --until ready,approval --timeout 600
 | `gladterm run NAME --acp --resume ID [--cd DIR] [--detach] [-- ARG ...]` | 用智能体会话ID[继续已保存的ACP对话](agents.md#continuing-a-saved-acp-conversation)。 |
 | `gladterm plugin list` | 显示已安装的插件。 |
 | `gladterm plugin install [--native] FILE` | 按命令启动时的文件内容安装受信任的文件。安装原生可执行文件时用`--native`。更新前请先核查已有副本。 |
-| `gladterm plugin remove FILE` | 通过含扩展名的已安装文件名移除插件，例如`length.chat.lua`。 |
+| `gladterm plugin install FOLDER` | 安装[文件夹插件](worker.md#plugins-in-folders-experimental)。插件保持关闭。 |
+| `gladterm plugin remove NAME` | 按含扩展名的已安装文件名移除插件，例如`length.chat.lua`；也可以用处于关闭状态的文件夹插件的ID。 |
 | `gladterm plugin replay NAME EVENTS.jsonl` | 离线使用本地记录预览已安装的对话适配器。 |
 
 启动智能体时也可使用前面列出的新会话选项。如果只需启动普通进程，可用`gladterm open -- claude`或`gladterm open -- codex`。事件处理见[智能体集成](agents.md)；适配器、脚本和插件开发见[扩展指南](extensions/README.md)。

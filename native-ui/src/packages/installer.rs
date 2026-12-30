@@ -200,13 +200,20 @@ impl Review {
         // Before the new files are there, so that they never have the answers.
         let answers = forget(settings, &self.id)?;
         let result = self.replace(stage, dir);
-        if result.is_err() && !answers.is_empty() {
-            // The old files are still there. Losing their answers is harmless.
+        if result.is_err() {
+            self.put_back(settings, &answers);
+        }
+        result
+    }
+
+    /// Only the old files get their answers back. The new ones can still be in
+    /// their place after a failure. Losing the answers is harmless.
+    fn put_back(&self, settings: &Path, answers: &[Saved]) {
+        if installed(&self.dest, &self.id).is_ok_and(|now| now == self.previous) {
             let _ = Preferences::change(settings, Preferences::default(), |p| {
                 answers.iter().for_each(|saved| p.allow(saved));
             });
         }
-        result
     }
 
     /// Move the checked files into place and keep the last version.
@@ -403,6 +410,12 @@ mod tests {
             fs::read_to_string(dir.join("cat/main.lua")).unwrap(),
             "return 3"
         );
+        // They got into place, and nothing could move them away again.
+        let failed = review();
+        let gone = forget(&settings, "cat").unwrap();
+        fs::write(dir.join("cat/main.lua"), "return 4").unwrap();
+        failed.put_back(&settings, &gone);
+        assert_eq!(answers(&settings), both[1..]);
     }
 
     #[test]

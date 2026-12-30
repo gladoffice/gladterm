@@ -1,6 +1,11 @@
 //! Put a new terminal, a tool or an existing session beside a pane. The program
 //! starts first, without a panel. The tab changes in one step afterwards.
-use super::{Answer, Order, narrow, queue::Turn, size::NEW, split, when_free};
+use super::{
+    Answer, Order, narrow,
+    queue::Turn,
+    size::{NEW, NEW_WATCH},
+    split, when_free,
+};
 use crate::{
     tabs::{
         Access, LaunchOrigin, Quiet, Route, Tabs,
@@ -274,10 +279,15 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<gpui::Task<Result<super::Placed>>> {
         // Refuse before a program starts.
-        let (_, tree) = self.divide_for(new, NEW, w, cx)?;
+        let key = if matches!(quiet.attach, Some((_, Access::Watch))) {
+            NEW_WATCH
+        } else {
+            NEW
+        };
+        let (_, tree) = self.divide_for(new, key, w, cx)?;
         let started = quiet.attach.is_none();
         let quiet = Quiet {
-            dims: self.cells(&tree, NEW, cx),
+            dims: self.cells(&tree, key, cx),
             ..quiet
         };
         let start = self.start_quietly(quiet, w, cx);
@@ -303,7 +313,12 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<u64> {
         // The pane can close or shrink while the program starts.
-        let (index, mut tree) = match self.divide_for(new, NEW, w, cx) {
+        let tried = if session.access == Access::Watch {
+            NEW_WATCH
+        } else {
+            NEW
+        };
+        let (index, mut tree) = match self.divide_for(new, tried, w, cx) {
             Ok(divided) => divided,
             Err(e) if started => {
                 let (view, _, updates) = session.start(cx.background_executor());
@@ -323,7 +338,7 @@ impl Tabs {
         let before = self.before(w, cx);
         let key = self.insert_quietly(route, session, w, cx);
         // The division that was tried above, now with the real pane.
-        tree.swap(NEW, key);
+        tree.swap(tried, key);
         self.groups[index].tree = tree;
         // A dialog can have opened since. Leave the keyboard there.
         let focus = new.focus && self.free(w, cx).is_ok();

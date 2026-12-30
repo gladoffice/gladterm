@@ -22,7 +22,7 @@ pub(super) enum Work {
     Kept(u64, String),
     /// Edits in Settings, which closes with the last window. Only the user can
     /// save or discard them there.
-    Settings,
+    Settings(String),
 }
 
 /// What closes.
@@ -92,7 +92,8 @@ impl Tabs {
             work.extend(kept.map(|(id, draft)| Work::Kept(*id, draft.text().to_owned())));
             let windows = cx.windows();
             let last = (windows.iter().filter_map(|w| w.downcast::<Self>())).count() < 2;
-            work.extend((last && SettingsWindow::edited(cx).is_some()).then_some(Work::Settings));
+            let edits = last.then(|| SettingsWindow::edits(cx)).flatten();
+            work.extend(edits.map(Work::Settings));
         }
         work
     }
@@ -126,7 +127,7 @@ impl Tabs {
         next: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> bool {
         let work = self.unanswered(going, cx);
-        if work.contains(&Work::Settings) {
+        if work.iter().any(|w| matches!(w, Work::Settings(_))) {
             self.show(w, cx);
             self.show_message(tr("Save or discard your edits first.").into(), cx);
             SettingsWindow::show_edits(cx);

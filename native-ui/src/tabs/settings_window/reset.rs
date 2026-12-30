@@ -80,6 +80,7 @@ impl Tabs {
     ) -> anyhow::Result<()> {
         // Keep the exact bytes. Reset must also repair a malformed file.
         let path = crate::plugin_paths::config_dir()?.join("settings.json");
+        let turn = Preferences::turn();
         let previous = match fs::read(&path) {
             Ok(bytes) => Some(bytes),
             Err(e) if e.kind() == ErrorKind::NotFound => None,
@@ -96,7 +97,7 @@ impl Tabs {
             crate::platform::files::backup(&path, bytes)?;
         }
         let defaults = Preferences::default();
-        defaults.save().map_err(|e| {
+        defaults.save(&turn).map_err(|e| {
             anyhow::anyhow!(msg(
                 "Check write access to gladterm/settings.json. {}",
                 &[&e]
@@ -110,6 +111,7 @@ impl Tabs {
             }
             return Err(e);
         }
+        drop(turn);
         self.apply_preferences(defaults, w, cx);
         Ok(())
     }

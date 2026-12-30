@@ -398,6 +398,11 @@ def background_command(api):
         assert "Not this one." in done.stderr, done
         assert received.read_bytes() == b""
         hook.rename(home / "no.lua")
+        # The prompt is free, even without a file that names the conversation.
+        done = sp.run(command, check=False, capture_output=True, text=True, timeout=60)
+        assert done.returncode == 0, done
+        first = b"\x1b[200~Hello\x1b[201~\r"
+        assert received.read_bytes() == first
         stat = Path(f"/proc/{pid}/stat").read_text()
         start = stat.rpartition(")")[2].split()[19]
         report("busy")
@@ -425,12 +430,12 @@ def background_command(api):
         assert chat_active()
         session.write_text(whole + '"}')
         wait("ready with the rest of an old status", ready)
-        assert received.read_bytes() == b""
+        assert received.read_bytes() == first
         x("key", "End", "shift+Return")
         x("type", "and this line")
         x("key", "Return")
         text = f"{DRAFT}\nand this line"
-        sent = f"\x1b[200~{text}\x1b[201~\r".encode()
+        sent = first + f"\x1b[200~{text}\x1b[201~\r".encode()
         wait("message sent", lambda: received.read_bytes() == sent)
         # Claude Code records a paste between tags.
         tag = 'pasted_content id="0a1b"'

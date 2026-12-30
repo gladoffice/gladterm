@@ -1098,6 +1098,12 @@ impl Chat {
         }
     }
 
+    /// Whether this is all of a prompt that this tab sent.
+    pub(crate) fn knows(&self, id: &str, text: &str) -> bool {
+        let mut sent = self.sent.iter();
+        sent.any(|s| s.text == text && id == format!("user-{}", s.index))
+    }
+
     fn populate(&self, doc: &mut Screen) {
         for section in &doc.sections {
             if let Some(i) = section
@@ -1424,7 +1430,11 @@ impl Client {
             self.conversation.sent();
             cx.notify();
         }
-        let thread = self.codex_thread(cx);
+        // Without a hook the write itself looks for the thread.
+        let hooked = matches!(&self.mode, Mode::Chat(Projection::Events {
+            channel: Some(channel), ..
+        }) if channel.hooked);
+        let thread = hooked.then(|| self.codex_thread(cx)).flatten();
         if let Mode::Chat(Projection::Events {
             channel: Some(channel),
             checking,
@@ -1543,15 +1553,15 @@ impl Client {
         let Some(chat) = &self.chat else { return };
         // Stop does not wait for a Shift+Tab that could not be written yet.
         if chat.pressing.as_ref().is_none_or(|(busy, _)| stop && !busy) {
-            let session = chat.state.session;
-            self.write_key(stop, session, Instant::now() + PATIENCE, window, cx);
+            let seen = chat.state;
+            self.write_key(stop, seen, Instant::now() + PATIENCE, window, cx);
         }
     }
 
     fn write_key(
         &mut self,
         stop: bool,
-        session: Option<SessionKey>,
+        seen: Conversation,
         until: Instant,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -1576,10 +1586,13 @@ impl Client {
             return;
         };
         if !window.is_window_active()
-            || self.chat.as_ref().unwrap().state.left(session)
+            || self.chat.as_ref().unwrap().state.left(seen.session)
             || stop && !self.can_stop()
         {
             return;
+        }
+        if stop && self.chat.as_ref().unwrap().state.turn() != seen.turn() {
+            return self.status("Press Esc again to stop.", cx);
         }
         // Escape rejects a request that opens right now. Shift+Tab could approve
         // it, so nothing may have been logged since.
@@ -1619,7 +1632,7 @@ impl Client {
                     Ok(Ok(_)) => {}
                     Ok(Err(reason)) => match refused_before_writing(&reason) {
                         Some(_) if Instant::now() < until => {
-                            this.write_key(stop, session, until, w, cx)
+                            this.write_key(stop, seen, until, w, cx)
                         }
                         Some(reason) => this.status(reason, cx),
                         None => this.status(reason, cx),
@@ -1950,6 +1963,9 @@ impl Client {
         if let Some(command) = chat.helper_command(&text) {
             return self.acp_command(command, window, cx);
         }
+        if chat.unsettled() && Instant::now() < until {
+            return self.send_again(text, intent, place, until, window, cx);
+        }
         // The write itself samples a native prompt, and the service compares
         // the event log, which announces permission requests.
         if let Detector::Native(harness) = chat.harness.detector {
@@ -2154,6 +2170,7 @@ impl Client {
                         let early = std::mem::take(&mut chat.early);
                         this.confirm_queued(&early, cx);
                         this.finish_send(cx);
+                        this.sync_codex_queue(cx);
                     }
                     Err(reason) => this.status(reason, cx),
                 }

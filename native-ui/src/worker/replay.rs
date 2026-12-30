@@ -871,7 +871,11 @@ fn a_review_whose_start_was_missed_still_works() {
         run.remove(start);
         let end = run.iter().position(review).unwrap();
         let mut reader = case.reader();
-        reader.update(run[..=end].to_vec()).unwrap();
+        let screen = reader.update(run[..=end].to_vec()).unwrap();
+        // A message would get the number of the review.
+        let started =
+            |row: &Value| row["event"] == "turn/started" && row["turnId"] == run[end]["turnId"];
+        assert!(screen.readonly || run[..end].iter().any(started));
         assert_eq!(
             reader.conversation.activity(),
             State::Working,

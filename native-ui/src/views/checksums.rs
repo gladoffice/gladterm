@@ -12,6 +12,7 @@ use crate::{
     platform::{
         files::{self, Metadata},
         process::{self, CancelOnDrop},
+        text::copied,
     },
     tabs::{
         dialog::{Dialog, Outcome, Prompt},
@@ -557,9 +558,12 @@ impl Tool {
     fn copy_list(&mut self, cx: &mut Context<Self>) {
         let entries = self.entries().into_iter().map(|(_, entry)| entry);
         let text = checksums::write(&self.algorithms, &entries.collect::<Vec<_>>(), None);
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
-        let copied = [Some(tr("Copied").to_owned()), self.left_out()];
-        self.note = Some(copied.into_iter().flatten().collect::<Vec<_>>().join(". "));
+        self.note = Some(if copied(ClipboardItem::new_string(text), cx) {
+            let parts = [Some(tr("Copied").to_owned()), self.left_out()];
+            parts.into_iter().flatten().collect::<Vec<_>>().join(". ")
+        } else {
+            tr("The clipboard is busy. Copy again.").into()
+        });
         cx.notify();
     }
 
@@ -627,8 +631,9 @@ impl Tool {
 }
 
 fn copy_text(place: usize, text: String, tool: &mut Tool, cx: &mut Context<Tool>) {
-    cx.write_to_clipboard(ClipboardItem::new_string(text));
-    tool.copied = Some(place);
+    let done = copied(ClipboardItem::new_string(text), cx);
+    tool.copied = done.then_some(place);
+    tool.note = (!done).then(|| tr("The clipboard is busy. Copy again.").into());
     cx.notify();
 }
 

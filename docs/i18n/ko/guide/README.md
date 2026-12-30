@@ -12,7 +12,7 @@ GladTerm은 Linux, macOS 또는 Windows 호스트의 터미널 세션에서 셸�
 | 에이전트 추적 또는 실행 중인 셸 찾기 | [세션 및 알림](workspace.md#sessions-and-notifications) · [재연결 및 복원](workspace.md#reattach-and-restore) · [에이전트 상태](../agents.md#status-of-agents-without-events) · [재시작 후 에이전트 작업 이어 가기](../agents.md#continuing-after-a-restart) |
 | 색상, 글꼴, 단축키 또는 시작 설정 변경 | [GladTerm 사용자 지정](../customize.md) · [환경 설정](configuration.md) · [동작 참조](../actions.md) |
 | 어댑터 추가 또는 새 세션 동작 변경 | [확장 가이드](../extensions/README.md) |
-| 셸, 스크립트 또는 에이전트에서 창, 터미널, 에이전트 제어 | [명령줄 및 Lua](../cli.md) · [모든 명령](../commands.md) · [에이전트 권한](../cli.md#permissions-of-agents) · [MCP](../mcp.md) · [WezTerm에서 전환](../wezterm.md) |
+| 셸, 스크립트 또는 에이전트에서 창, 터미널, 에이전트 제어 | [명령줄 및 Lua](../cli.md) · [모든 명령](../commands.md) · [에이전트 권한](../cli.md#permissions-of-agents) · [MCP](../mcp.md) · [WezTerm에서 전환](../wezterm.md) · [호환성](../compatibility.md) |
 | SSH로 연결하거나 스마트폰에서 작업 확인 | [데스크톱 및 모바일 접속](remote.md) |
 | 오류 해결 | [문제 해결](troubleshooting.md) |
 

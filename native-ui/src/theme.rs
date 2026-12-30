@@ -15,8 +15,16 @@ use gladterm_control::{
 use gpui::{App, SharedString};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::{fs, io::Write, path::PathBuf};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    sync::{Mutex, MutexGuard},
+};
 use tempfile::NamedTempFile;
+
+/// The right to change settings.json, for one writer at a time.
+pub type Turn = MutexGuard<'static, ()>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -482,13 +490,13 @@ pub fn ui_width(cx: &App, width: f32) -> gpui::Pixels {
 }
 
 /// Write a whole file or nothing. A link stays, and its file changes.
-pub(crate) fn write(path: &std::path::Path, bytes: &[u8], replace: bool) -> Result<()> {
+pub(crate) fn write(path: &Path, bytes: &[u8], replace: bool) -> Result<()> {
     write_if(path, bytes, replace, || true)
 }
 
 /// The disk can be slow, so ask again right before the file appears.
 pub(crate) fn write_if(
-    path: &std::path::Path,
+    path: &Path,
     bytes: &[u8],
     replace: bool,
     wanted: impl FnOnce() -> bool,
@@ -517,7 +525,7 @@ pub(crate) fn write_if(
 
 /// Tell agents that open the settings folder about the commands. Only a new
 /// folder gets these files, so that a deleted one does not return.
-fn point_agents(dir: &std::path::Path) {
+fn point_agents(dir: &Path) {
     for (name, text) in [
         ("AGENTS.md", include_str!("theme/agents.md")),
         ("CLAUDE.md", "@AGENTS.md\n"),
@@ -643,30 +651,24 @@ impl Preferences {
         }
     }
 
-    /// Change the settings in this file and nothing else there. `edit` runs
-    /// again if somebody else saves meanwhile. Without a file the values
-    /// `in_use` count.
-    pub fn change(path: &std::path::Path, in_use: Self, edit: impl Fn(&mut Self)) -> Result<Self> {
-        let bytes = || match fs::read(path) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            bytes => bytes.map(Some),
-        };
-        for _ in 0..8 {
-            let before = bytes()?;
-            let old = Self::read_from(path)?
-                .map_or_else(|| in_use.clone().lasting(), |(settings, ..)| settings);
-            let mut new = old.clone();
-            edit(&mut new);
-            if new == old {
-                return Ok(new);
-            }
-            let text = new.to_json()?;
-            if bytes()? == before {
-                write(path, text.as_bytes(), true)?;
-                return Ok(new);
-            }
+    /// Hold this from reading the file until it is written, so that a save never
+    /// brings back what another window or a background task has just changed.
+    pub fn turn() -> Turn {
+        static WRITING: Mutex<()> = Mutex::new(());
+        WRITING.lock().unwrap()
+    }
+
+    /// Change the settings in this file and nothing else there. Without a file
+    /// the values `in_use` count.
+    pub fn change(path: &Path, in_use: Self, edit: impl FnOnce(&mut Self)) -> Result<Self> {
+        let _turn = Self::turn();
+        let old = Self::read_from(path)?.map_or_else(|| in_use.lasting(), |(old, ..)| old);
+        let mut new = old.clone();
+        edit(&mut new);
+        if new != old {
+            write(path, new.to_json()?.as_bytes(), true)?;
         }
-        Err(anyhow!(tr("Another update is in progress. Try again.")))
+        Ok(new)
     }
 
     /// The saved settings, or the defaults without a file.
@@ -681,13 +683,10 @@ impl Preferences {
     }
 
     /// Change the saved settings and keep what other windows and programs saved.
-    /// Only the window thread writes the file, so two changes never overlap.
     pub fn save_change(cx: &gpui::App, change: impl FnOnce(&mut Self)) -> Result<(), String> {
-        Self::saved_or(|| cx.global::<Self>().clone())
-            .and_then(|mut disk| {
-                change(&mut disk);
-                disk.save()
-            })
+        Self::path()
+            .and_then(|path| Self::change(&path, cx.global::<Self>().clone(), change))
+            .map(drop)
             .map_err(|e| msg("Check write access to gladterm/settings.json. {}", &[&e]))
     }
 
@@ -874,7 +873,7 @@ impl Preferences {
         Self::read_from(&Self::path()?)
     }
 
-    pub fn read_from(path: &std::path::Path) -> Result<Option<Loaded>> {
+    pub fn read_from(path: &Path) -> Result<Option<Loaded>> {
         let bytes = match fs::read(path) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -887,7 +886,7 @@ impl Preferences {
         Ok(Some((settings, problem, error)))
     }
 
-    fn stage(path: &std::path::Path, bytes: &[u8]) -> Result<NamedTempFile> {
+    fn stage(path: &Path, bytes: &[u8]) -> Result<NamedTempFile> {
         // The root folder has no parent.
         let dir = path
             .parent()
@@ -898,7 +897,7 @@ impl Preferences {
         Ok(file)
     }
 
-    pub fn save(&self) -> Result<()> {
+    pub fn save(&self, _: &Turn) -> Result<()> {
         let path = Self::path()?;
         write(&path, self.to_json()?.as_bytes(), true)
     }
@@ -973,20 +972,30 @@ mod tests {
     }
 
     #[test]
-    fn a_change_keeps_what_somebody_else_saved_meanwhile() -> Result<()> {
+    fn a_save_never_brings_back_permissions_that_were_just_revoked() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("settings.json");
-        fs::write(&path, r#"{"font_size":19}"#)?;
-        let first = std::cell::Cell::new(true);
-        let new = Preferences::change(&path, Preferences::default(), |p| {
-            if first.replace(false) {
-                fs::write(&path, r#"{"font_size":21}"#).unwrap();
-            }
-            p.wheel_lines = 7;
-        })?;
-        assert_eq!((new.font_size, new.wheel_lines), (21, 7));
-        let saved = Preferences::read_from(&path)?.unwrap().0;
-        assert_eq!((saved.font_size, saved.wheel_lines), (21, 7));
+        let saved = Saved {
+            agent: "plugin:cat".into(),
+            level: gladterm_control::permission::Level::Read,
+        };
+        Preferences::change(&path, Preferences::default(), |p| p.allow(&saved))?;
+        let turn = Preferences::turn();
+        let mut window = Preferences::read_from(&path)?.unwrap().0;
+        assert_eq!(window.agent_permissions, [saved]);
+        let place = path.clone();
+        let installer = std::thread::spawn(move || {
+            Preferences::change(&place, Preferences::default(), |p| {
+                p.forget_plugin("cat");
+            })
+        });
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        window.wheel_lines = 7;
+        fs::write(&path, window.to_json()?)?;
+        drop(turn);
+        installer.join().unwrap()?;
+        let last = Preferences::read_from(&path)?.unwrap().0;
+        assert_eq!((last.agent_permissions, last.wheel_lines), (vec![], 7));
         // Nothing to change writes nothing.
         fs::write(&path, "{}")?;
         Preferences::change(&path, Preferences::default(), |_| ())?;

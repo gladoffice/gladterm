@@ -461,6 +461,8 @@ def test_uninstall(package):
     mine = [APP / name for name in names]
     for file in mine:
         file.write_text("mine")
+        # The uninstaller must not take it for a program that runs.
+        file.chmod(stat.S_IREAD)
     package.install()
     start()
     assert package.uninstall() != 0
@@ -475,6 +477,7 @@ def test_uninstall(package):
     assert value("Environment", "Path")[0] == r"%USERPROFILE%\tools"
     assert all(file.read_text() == "mine" for file in settings)
     for file in mine:
+        file.chmod(stat.S_IWRITE)
         file.unlink()
 
     package.install()

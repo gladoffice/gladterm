@@ -27,7 +27,8 @@ Homebrewを使わない場合は、ディスクイメージからインストー
 
    ```bash
    gh attestation verify gladterm-*-macos-*.dmg --repo gladoffice/gladterm \
-     --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml
+     --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml \
+     --source-ref refs/tags/vVERSION
    ```
 
 3. イメージを開き、**GladTerm**を**アプリケーション**フォルダーにドラッグしてください。イメージの中やダウンロード先に置いたままでは、サービスは起動しません。
@@ -133,7 +134,7 @@ CommandキーはGladTermが使い、Controlキーは端末内のプログラム�
 
 `XDG_RUNTIME_DIR`が絶対パスで指定されていれば、最後の行のディレクトリはそのパスに置き換わります。macOSのソケットパスは103バイトまでなので、短いパスにしてください。ソケットの隣にある`.lock`ファイルは、そのソケットの所有プロセスがまだ動作中であることを示します。
 
-新しいシェルは、macOSの「ターミナル」と同様にログインシェルとして起動します。Zshは`~/.zprofile`も読み込みます。Bashは`/etc/profile`に加え、`~/.bash_profile`、`~/.bash_login`、`~/.profile`のうち最初に見つかったファイルを読み込み、`~/.bashrc`は読み込みません。Finderから起動した場合のようにロケールが設定されていなければ、サービスは`LC_CTYPE=UTF-8`を使います。GladTermは`PATH`、ホームディレクトリ、`/opt/homebrew/bin`、`/usr/local/bin`からエージェントを探します。
+新しいシェルは、macOSの「ターミナル」と同じ起動ファイルを読み込みます。ZshとFishはログインシェルで、Zshは`~/.zprofile`も読み込みます。Bashはログインシェルではないため、`shopt login_shell`はオフで、`~/.bash_logout`は実行されません。それでも`/etc/profile`に加え、`~/.bash_profile`、`~/.bash_login`、`~/.profile`のうち最初に見つかったファイルを読み込み、`~/.bashrc`は読み込みません。Finderから起動した場合のようにロケールが設定されていなければ、サービスは`LC_CTYPE=UTF-8`を使います。GladTermは`PATH`、ホームディレクトリ、`/opt/homebrew/bin`、`/usr/local/bin`からエージェントを探します。
 
 ## 更新とアンインストール
 
@@ -162,6 +163,7 @@ Homebrewの場合は、代わりに`brew uninstall --cask gladterm`を実行し�
 - 新しいセッションにはlibghosttyエンジンが使われます。まだmacOSで実際に使った人はおらず、libghosttyの開発者がテストしているのもmacOS 14以降だけです。**設定 → 端末 → 端末エンジン**ではAlacrittyも選べます。
 - スクロールスクリーンショットとプライマリ選択は利用できないため、メニューにも表示されません。
 - `gladterm screenshot`で端末を撮影できるほか、自分で範囲を選択して画面を撮影できます。ウィンドウ、タブ、ビューの撮影と`gladterm screenshot color`にはLinuxが必要です。
+- macOSは、デスクトップの外で起動したものからはログインキーチェーンを使わせません。SSH経由のコマンドでサービスを起動した場合、そのすべての端末で動くプログラムがサインアウト状態に見えることがあります。後でMac上で開いたウィンドウでも同じです。コマンドとウィンドウがそのことを知らせます。セッションを終了できるようになったら、**設定→バージョン情報と更新**で**サービスを再起動**を選んでください。
 - 「ファイル」ではGNOMEのSFTPフォルダーを開けません。代わりにSSHファイルシステムをマウントしてください。
 - macOSはシステム付属プログラムの環境を公開しません。`/bin/zsh`でフォルダーを移動するときは、代わりに`cd`コマンドが表示され、実行前に内容を確認できます。
 - Linuxと同じく、PDFのプレビューにはPopplerが必要です。たとえばHomebrewから入手できます。Office文書をプレビューするには、さらに**アプリケーション**フォルダーにLibreOfficeが必要です。

@@ -186,6 +186,10 @@ impl Device {
         sending || !self.unsent.0.is_empty() || !draft.text().is_empty() || draft.composing()
     }
 
+    pub fn typed<'a>(&self, cx: &'a App) -> &'a str {
+        self.draft.read(cx).text()
+    }
+
     /// A line belongs to its session. Never leave it in the field for another one.
     fn set_aside(&mut self, cx: &mut Context<Self>) {
         self.unsent

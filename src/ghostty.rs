@@ -509,6 +509,17 @@ impl Vt for Ghostty {
         unsafe { gladtermvt_mode(self.vt, 4, true) }
     }
 
+    fn forget_keyboard(&mut self) {
+        // Mode 47 shows the other screen for a moment and clears nothing.
+        let (there, back) = if self.alternate() {
+            ('l', 'h')
+        } else {
+            ('h', 'l')
+        };
+        self.feed(format!("\x1b[<99u\x1b[?47{there}\x1b[<99u\x1b[?47{back}").as_bytes());
+        self.refresh();
+    }
+
     fn keyboard(&self) -> u8 {
         unsafe { gladtermvt_keyboard(self.vt) }
     }

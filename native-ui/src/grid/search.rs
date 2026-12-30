@@ -66,7 +66,8 @@ impl Text {
 }
 
 /// The matches in a part of a line that hold whatever the viewport hides on the
-/// open sides. An anchor or a word boundary at the cut does not.
+/// open sides. An anchor or a word boundary at the cut does not, nor does a match
+/// that needs a hidden character.
 fn certain(
     pattern: &regex::Regex,
     text: &str,
@@ -79,13 +80,17 @@ fn certain(
         let after = if below { hidden } else { "" };
         let line = format!("{before}{text}{after}");
         let end = before.len() + text.len();
-        let spans = pattern.find_iter(&line).map(|m| {
-            let from = m.start().clamp(before.len(), end);
-            from - before.len()..m.end().clamp(from, end) - before.len()
-        });
+        let spans = pattern.find_iter(&line);
+        let spans = spans.filter(|m| m.start() >= before.len() && m.end() <= end);
+        let spans = spans.map(|m| m.start() - before.len()..m.end() - before.len());
         spans.collect::<Vec<_>>()
     });
-    found.retain(|span| other.contains(span));
+    // Both are in the order of the text.
+    let mut other = other.into_iter().peekable();
+    found.retain(|span| {
+        while other.next_if(|o| o.start < span.start).is_some() {}
+        other.peek() == Some(span)
+    });
     found.into_iter().map(|span| (span, true)).collect()
 }
 
@@ -341,7 +346,9 @@ mod tests {
             ..text(&[])
         };
         for unknown in [read("abcXYzdefghi", &[]), resized] {
-            for edge in ["^XYZ", "def$", r"\bXYZ", r"def\b", r"\BXYZ"] {
+            for edge in [
+                "^XYZ", "def$", r"\bXYZ", r"def\b", r"\BXYZ", "^.XYZ", "def.$",
+            ] {
                 assert!(search(edge, &unknown).is_empty(), "{edge}");
             }
             let shown = [mark(0, 0..3, false)];

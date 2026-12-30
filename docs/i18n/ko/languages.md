@@ -57,11 +57,11 @@ GladTerm을 처음 실행할 때 `LC_ALL`, `LC_MESSAGES`, `LANG` 중 최초로 �
 
 [모바일 클라이언트](../mobile/README.md)는 휴대전화의 언어 설정을 사용합니다. [Android 앱](../mobile/android/app/src/main/res/)은 Android 리소스를 사용합니다. [iOS 앱](../mobile/ios/README.md)은 인터페이스와 로컬 네트워크 권한 요청에 현지화된 문자열을 사용합니다. 두 앱 모두 알려진 연결 오류 및 호스트 메시지를 번역합니다. 휴대전화와 데스크톱 애플리케이션에서 서로 다른 언어를 사용할 수 있습니다.
 
-## Updating translations
+## 번역 업데이트
 
-1. On the desktop, keep the English source text next to the control. Use `tr("Settings")` for static text and `msg("Font size {} px", &[&size])` for a message with values. Preserve the count and order of substitutions. Update each desktop source catalog, including [French](../native-ui/locales/fr.json) and [Simplified Chinese](../native-ui/locales/zh-CN.json) using the same English keys. Use the platform resource systems for mobile.
-2. Run the generator below. It generates Traditional Chinese resources from the Simplified Chinese sources **only**. Change the Simplified Chinese source to clarify ambiguous terms. Keep generated files under version control. Never edit them by hand.
-3. Review the rendered result. Check long French text, terminal and editor focus, compact windows and untranslated application data. Add a language by registering its locale and its catalog in [i18n.rs](../native-ui/src/i18n.rs) and adding the platform resources.
+1. 데스크톱에서는 영어 원문을 컨트롤 옆에 두세요. 고정 텍스트에는 `tr("Settings")`를, 값이 있는 메시지에는 `msg("Font size {} px", &[&size])`를 사용합니다. 치환 항목의 개수와 순서를 유지하세요. [프랑스어](../native-ui/locales/fr.json)와 [중국어 간체](../native-ui/locales/zh-CN.json)를 포함한 각 데스크톱 원본 카탈로그를 같은 영어 키로 업데이트합니다. 모바일은 플랫폼 리소스 시스템을 사용합니다.
+2. 아래 생성기를 실행하세요. 중국어 번체 리소스는 중국어 간체 원본에서**만** 생성합니다. 모호한 용어는 중국어 간체 원본을 고쳐 명확하게 하세요. 생성된 파일은 버전 관리에 두고 직접 편집하지 마세요.
+3. 렌더링 결과를 검토하세요. 긴 프랑스어 텍스트, 터미널과 편집기 포커스, 작은 창, 번역되지 않는 애플리케이션 데이터를 확인합니다. 언어를 추가하려면 [i18n.rs](../native-ui/src/i18n.rs)에 로캘과 카탈로그를 등록하고 플랫폼 리소스를 추가하세요.
 
 ```bash
 python3 -m pip install OpenCC==1.4.1
@@ -69,9 +69,9 @@ python3 scripts/localize.py
 python3 scripts/localize.py --check
 ```
 
-The [generator](../scripts/localize.py) runs upstream [OpenCC](https://github.com/BYVoid/OpenCC) with the [s2twp profile](https://github.com/BYVoid/OpenCC/blob/master/data/config/s2twp.json). It checks the conversion of the font term before writing files. This profile includes Taiwan regional vocabulary. Conversion can still depend on word segmentation and context. There is no AI translation stage. The applications load the resulting resources directly, so OpenCC and its dictionaries add no runtime dependencies. The build scripts refresh the relevant files when the source has a newer timestamp. Use `--check` to check the contents independently of timestamps, or `--platform desktop`, `android` or `ios` to update just one platform.
+[생성기](../scripts/localize.py)는 업스트림 [OpenCC](https://github.com/BYVoid/OpenCC)를 [s2twp 프로필](https://github.com/BYVoid/OpenCC/blob/master/data/config/s2twp.json)로 실행합니다. 파일을 쓰기 전에 글꼴 용어의 변환을 확인합니다. 이 프로필에는 대만 지역 어휘가 포함됩니다. 변환 결과는 단어 분리와 문맥에 따라 달라질 수 있습니다. AI 번역 단계는 없습니다. 애플리케이션은 생성된 리소스를 직접 불러오므로 OpenCC와 사전이 런타임 의존성을 늘리지 않습니다. 원본의 타임스탬프가 더 새로우면 빌드 스크립트가 관련 파일을 갱신합니다. 타임스탬프와 상관없이 내용을 확인하려면 `--check`를, 한 플랫폼만 업데이트하려면 `--platform desktop`, `android` 또는 `ios`를 사용하세요.
 
-The desktop [language test](../native-ui/tests/language.py) changes the live language, searches for a translated action, creates a tab, submits a real Bash command and checks persistence on reopen. Run it from a built Linux checkout.
+데스크톱 [언어 테스트](../native-ui/tests/language.py)는 실행 중에 언어를 바꾸고, 번역된 동작을 검색하고, 탭을 만들고, 실제 Bash 명령을 제출하며, 다시 열었을 때 유지되는지 확인합니다. 빌드한 Linux 체크아웃에서 실행하세요.
 
 ```bash
 native-ui/tests/run.sh native-ui/tests/language.py

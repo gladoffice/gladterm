@@ -1513,6 +1513,7 @@ impl Tabs {
         for view in &views {
             view.update(cx, |v, cx| v.cancel_transfer(cx));
         }
+        let panes = self.panes(cx);
         self.present(Panel::Closing, w, cx);
         cx.spawn_in(w, async move |this, cx| {
             for _ in 0..60 {
@@ -1527,6 +1528,11 @@ impl Tabs {
             let _ = this.update_in(cx, |tabs, w, cx| {
                 if tabs.search_saving(cx) {
                     tabs.show(w, cx);
+                } else if !tabs.panes(cx).is_subset(&panes) {
+                    // The saved layout does not have what a command opened.
+                    if tabs.save_before_close(w, cx) {
+                        w.remove_window();
+                    }
                 } else if tabs.window_answered(w, cx) {
                     w.remove_window();
                 }

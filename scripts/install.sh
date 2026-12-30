@@ -65,15 +65,21 @@ index_types() {
 }
 # The checksum and name of each installed file. 1.0.0-alpha.1 did not write it.
 record=$dir/installed.sha256
+header='# The installer of GladTerm put these files here.'
 recorded='4ad1188936f6fcfc01d67f9b8ce001e840274b45e641db3e4f8800e19dd45f46  ffmpeg
 a7d7ea215a98c85890c16f6c4b3428201bde39f7ab38a0081231cb26b6ffe9c4  ffmpeg
 6d8fcf66d9bb6df39848f4da2c4f6370424e09f6901d5c642b76f8855f6337b5  THIRD-PARTY-LICENSES.txt
 27cadcca4292f122564b634d3764d79b668aaff09ef1eeedf0a8e6c375167fd4  THIRD-PARTY-LICENSES.txt'
-if [[ -f $record ]]; then recorded+=$'\n'$(< "$record"); fi
+if [[ -e $record || -L $record ]]; then
+    # A list of the user must not decide what goes away.
+    [[ -f $record && ! -L $record && $(head -n 1 -- "$record") == "$header" ]] \
+        || die "Move the existing $record out of the way first."
+    recorded+=$'\n'$(< "$record")
+fi
 mapfile -t earlier < <(cut -c67- <<< "$recorded")
 # Whether this is still the file that an installer put there. Others stay.
 ours() {
-    [[ -f $dir/$1 && ! -L $dir/$1 ]] || return 1
+    [[ -f $dir/$1 && ! -L $dir/$1 && /$1/ != */../* ]] || return 1
     local sum
     sum=$(sha256sum < "$dir/$1")
     grep -Fxq -- "${sum%% *}  $1" <<< "$recorded"
@@ -154,7 +160,7 @@ DESKTOP
 
 sums=$(cd "$stage" && find . -type f -printf '%P\0' | sort -z | xargs -0 sha256sum)
 mapfile -t staged < <(cut -c67- <<< "$sums")
-printf '%s\n' "$sums" > "$stage/installed.sha256"
+printf '%s\n' "$header" "$sums" > "$stage/installed.sha256"
 
 # First, because an application folder without its links blocks another attempt.
 ln -sfnT -- "$dir/gladterm" "$cli"

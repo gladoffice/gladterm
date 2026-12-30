@@ -52,7 +52,10 @@ def stack_editor_on_files():
     before = dividers()
     hover_panes()
     click(300, 73)
-    lines = wait("Editor beside Files", lambda: (d := dividers()) != before and d)
+    # The menu that closes can still cover a line.
+    lines = wait(
+        "Editor beside Files", lambda: len(d := dividers()) > len(before) and d
+    )
     drag(lines[0] + 28, 68, lines[0] // 2, 450)
     wait("Editor on Files", lambda: dividers() == before)
 

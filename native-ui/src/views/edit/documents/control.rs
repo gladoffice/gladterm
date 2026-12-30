@@ -403,12 +403,22 @@ impl Views {
         Ok(())
     }
 
-    /// After waiting for a jump: why the cursor is not at its new place. A late
-    /// jump must not move the cursor below the next command.
-    pub(crate) fn finish_jump(&mut self, focus: &FocusHandle, ready: bool) -> Result<()> {
-        // A document in a tab behind moves its cursor when it is shown.
+    /// After a jump that was started: why the cursor is not at its new place.
+    /// A late jump must not move the cursor below the next command.
+    pub(crate) fn finish_jump(
+        &mut self,
+        focus: &FocusHandle,
+        waited: bool,
+        ready: bool,
+    ) -> Result<()> {
+        // A document in a tab behind moves its cursor when it is shown. One that
+        // went there while it was loading forgot the jump.
         if !self.is_current(focus) {
-            return Ok(());
+            return if waited {
+                self.check_shown(focus)
+            } else {
+                Ok(())
+            };
         }
         let edit = match &mut self.page {
             Some(Load::Ready(Page::Editor(edit))) => Some(edit),

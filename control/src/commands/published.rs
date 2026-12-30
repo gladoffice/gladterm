@@ -2,7 +2,7 @@
 //! docs/compatibility.md. New names need nothing here. If a name has to go, say
 //! so in the release notes and take it out of `published.txt` in the same commit.
 use super::{Code, GROUPS, Kind, find, parse::common};
-use crate::Action;
+use crate::{Action, ELEVATED_CODE};
 use serde_json::Value;
 use std::{collections::BTreeSet, fmt::Write, fs, path::Path};
 
@@ -53,6 +53,7 @@ fn codes() -> BTreeSet<String> {
             let name = serde_json::to_value(code).unwrap();
             format!("{}={}", name.as_str().unwrap(), *code as u8)
         })
+        .chain([format!("elevated={ELEVATED_CODE}")])
         .collect()
 }
 
@@ -118,8 +119,9 @@ fn the_guide_lists_every_exit_code() {
     let text = fs::read_to_string(file).unwrap();
     let table = text.split("\n## Exit codes\n").nth(1).unwrap();
     let table = table.split("\n## ").next().unwrap();
-    for (code, _) in Code::ALL {
-        let row = format!("\n| {} |", *code as u8);
-        assert!(table.contains(&row), "docs/cli.md lacks {code:?}");
+    let codes = Code::ALL.iter().map(|(code, _)| *code as u8);
+    for code in codes.chain([0, ELEVATED_CODE]) {
+        let row = format!("\n| {code} |");
+        assert!(table.contains(&row), "docs/cli.md lacks {code}");
     }
 }

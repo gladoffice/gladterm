@@ -42,7 +42,7 @@ use gladterm_control::{
 };
 use serde::Serialize;
 use serde_json::Value;
-use std::{io, rc::Rc, time::Duration};
+use std::{io, path::PathBuf, rc::Rc, time::Duration};
 use tokio::time::timeout;
 
 /// What a handler knows besides its arguments.
@@ -168,6 +168,15 @@ pub fn check_plugin(call: &Call, peer: &UnixStream) -> Result<(), Failure> {
         ));
     }
     Ok(())
+}
+
+/// The permissions in the settings at this moment.
+async fn policy() -> io::Result<Policy> {
+    let load = |dir: PathBuf| Policy::load(&dir);
+    aside(soon(), move || {
+        startup::config_dir().map(load).unwrap_or_default()
+    })
+    .await
 }
 
 /// Where a calling process belongs.
@@ -348,6 +357,7 @@ impl Server {
     pub async fn authorize(&self, query: &Query, approved: &[Asked]) -> io::Result<Verdict> {
         let origin = self.origin(query.pid, query.call.caller.clone()).await?;
         let own_files = writes_own_files(&query.call, query.level).await?;
+        let policy = policy().await?;
         let object = match &query.object {
             Some(token) => {
                 let id = self
@@ -362,9 +372,6 @@ impl Server {
         };
         // Nothing may wait from here on. The caller writes right after this.
         let caller = self.caller(origin)?;
-        let policy = startup::config_dir()
-            .map(|dir| Policy::load(&dir))
-            .unwrap_or_default();
         let (caller, mut decision) =
             judge(&policy, &self.questions, caller, &query, object, own_files)?;
         let mut number = None;

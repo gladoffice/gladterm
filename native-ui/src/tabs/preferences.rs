@@ -43,6 +43,7 @@ use std::ops::RangeInclusive;
 use super::control::ask::{agent_title, kind};
 use crate::fonts::Face;
 use crate::theme::{
+    Turn,
     file_icons::Library as IconLibrary,
     library::{FOLLOW, Layer, Library, Parts},
     syntax::Ink,
@@ -1011,9 +1012,10 @@ impl SettingsWindow {
             }
             p.picker.close();
             if let Err(e) = p.read_edits(cx).and_then(|_| {
+                let turn = Preferences::turn();
                 p.merge_disk(cx.global::<Preferences>())?;
                 p.library.stage(&mut p.options);
-                saved::store(&p.options, &mut p.library, &mut p.icon_library)
+                saved::store(&p.options, &mut p.library, &mut p.icon_library, &turn)
             }) {
                 p.error = Some(e.to_string());
                 cx.notify();

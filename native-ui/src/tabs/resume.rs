@@ -408,10 +408,32 @@ impl Resume {
         states.any(|state| matches!(state, State::Starting))
     }
 
+    /// The doubts that this pane shows. An answer covers no others.
+    fn asked(&self, id: u64) -> Option<Doubts> {
+        match self.states.get(&id)? {
+            State::Unsure(doubts) => Some(*doubts),
+            _ => None,
+        }
+    }
+
+    /// The new program of this pane belongs to the window that started it.
+    pub fn starts(&self, item: &Item) -> bool {
+        matches!(item, Item::Agent(id, _) if matches!(self.states.get(id), Some(State::Starting)))
+    }
+
+    /// The pane moves to another window and still shows there why it waits.
+    pub fn hand_over(&mut self, item: &Item, dest: &mut Self) {
+        if let Item::Agent(id, _) = item
+            && let Some(state) = self.states.remove(id)
+        {
+            dest.states.insert(*id, state);
+        }
+    }
+
     /// The pane left the window. A program that still starts is ended later.
     pub fn forget(&mut self, item: Option<&Item>) {
-        if let Some(Item::Agent(id, _)) = item
-            && !matches!(self.states.get(id), Some(State::Starting))
+        if let Some(item @ Item::Agent(id, _)) = item
+            && !self.starts(item)
         {
             self.states.remove(id);
         }
@@ -956,7 +978,7 @@ impl Tabs {
                 match (result, key) {
                     (Ok(session), Some(key)) => tabs.wake(key, id, saved, session, w, cx),
                     (Ok(session), None) => {
-                        // The pane was closed or moved while its program started.
+                        // The pane was closed while its program started.
                         let (instance, session_id) = (session.instance.clone(), session.id);
                         drop(session);
                         cx.background_spawn(async move {
@@ -1118,10 +1140,9 @@ impl Tabs {
     /// The user knows that no other program has the conversation open, or agrees
     /// to the arguments in Settings.
     fn continue_here(&mut self, id: u64, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(State::Unsure(confirmed)) = self.resume.states.get(&id) else {
+        let Some(confirmed) = self.resume.asked(id) else {
             return;
         };
-        let confirmed = *confirmed;
         if self.panel.is_some() {
             return;
         }
@@ -1476,22 +1497,33 @@ mod tests {
 
     #[test]
     fn a_pane_that_left_keeps_only_a_starting_program() {
-        let mut resume = Resume::default();
-        let mut pane = |state| {
-            let item = Item::agent(Sleeping::new(conversation("a"), true, 14));
-            let Item::Agent(id, _) = &item else {
-                unreachable!()
-            };
-            resume.states.insert(*id, state);
-            resume.forget(Some(&item));
-            resume.states.contains_key(id)
+        let agent = || Item::agent(Sleeping::new(conversation("a"), true, 14));
+        let id = |item: &Item| match item {
+            Item::Agent(id, _) => *id,
+            _ => unreachable!(),
         };
-        assert!(!pane(State::Failed("Gone".into(), vec!["output".into()])));
-        assert!(!pane(State::Unsure(Doubts {
-            elsewhere: true,
-            arguments: false,
-        })));
-        assert!(pane(State::Starting));
+        let failed = || State::Failed("Gone".into(), vec!["output".into()]);
+        let (mut here, mut there) = (Resume::default(), Resume::default());
+        for state in [failed(), State::Unsure(Doubts::NONE)] {
+            let item = agent();
+            here.states.insert(id(&item), state);
+            here.forget(Some(&item));
+        }
+        assert!(here.states.is_empty());
+        let item = agent();
+        here.states.insert(id(&item), State::Starting);
+        here.forget(Some(&item));
+        assert!(here.starts(&item) && here.starting());
+        // Another window shows the same reason and starts nothing by itself.
+        let item = agent();
+        here.states.insert(id(&item), failed());
+        assert!(!here.starts(&item));
+        here.hand_over(&item, &mut there);
+        assert!(!here.states.contains_key(&id(&item)));
+        assert!(matches!(
+            there.states.get(&id(&item)),
+            Some(State::Failed(..))
+        ));
     }
 
     #[test]
@@ -1518,10 +1550,14 @@ mod tests {
             .current_dir(folder.path())
             .spawn()
             .unwrap();
-        let confirmed = Doubts {
+        // The user answers what the pane showed before.
+        let mut resume = Resume::default();
+        let shown = Doubts {
             arguments: true,
             ..Doubts::NONE
         };
+        resume.states.insert(1, State::Unsure(shown));
+        let confirmed = resume.asked(1).unwrap();
         let socket = folder.path().join("none");
         let result = async_io::block_on(open(
             &saved,
@@ -1533,12 +1569,10 @@ mod tests {
         ));
         other.kill().unwrap();
         other.wait().unwrap();
-        // It names both, so that the next answer is enough.
-        let Err(Refusal::Unsure(doubts)) = result else {
-            panic!("The conversation started.");
-        };
-        assert!(doubts.elsewhere && doubts.arguments);
-        assert!(!doubts.within(confirmed) && doubts.within(doubts));
+        // The pane names both, and the next answer is enough.
+        resume.states.insert(1, result.err().unwrap().into());
+        let confirmed = resume.asked(1).unwrap();
+        assert!(confirmed.elsewhere && confirmed.arguments);
     }
 
     #[test]

@@ -137,7 +137,11 @@ impl Device {
 
     /// Disconnect. What was typed stays on screen as not sent.
     pub fn end(&mut self, notice: Option<&'static str>, cx: &mut Context<Self>) {
-        self.notice = if self.take_back(cx) {
+        let unconfirmed = self.unconfirmed.take();
+        // A line of its own, as what was typed since has certainly not been sent.
+        self.unsent
+            .keep(self.session, unconfirmed.as_deref().unwrap_or_default());
+        self.notice = if unconfirmed.is_some() {
             Some(
                 "Connection ended before the other computer confirmed your last input. Check the terminal there before you repeat it.",
             )
@@ -152,17 +156,17 @@ impl Device {
         cx.notify();
     }
 
-    /// Put an unconfirmed text back in front of what was typed since. Returns
-    /// whether an input was unconfirmed.
-    fn take_back(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(text) = self.unconfirmed.take() else {
-            return false;
-        };
+    /// Put a refused text back in front of what was typed since.
+    fn take_back(&mut self, cx: &mut Context<Self>) {
+        let text = self.unconfirmed.take().unwrap_or_default();
         if !text.is_empty() {
             self.draft
                 .update(cx, |draft, cx| draft.set_text(text + draft.text(), cx));
         }
-        true
+        // The session can have closed before this text had its turn.
+        if !matches!(self.content, Some(Content::Screen(_))) {
+            self.set_aside(cx);
+        }
     }
 
     pub fn connected(&self) -> bool {
@@ -175,7 +179,8 @@ impl Device {
 
     pub fn unsent(&self, cx: &App) -> bool {
         let draft = self.draft.read(cx);
-        !self.unsent.0.is_empty() || !draft.text().is_empty() || draft.composing()
+        let sending = self.unconfirmed.as_ref().is_some_and(|s| !s.is_empty());
+        sending || !self.unsent.0.is_empty() || !draft.text().is_empty() || draft.composing()
     }
 
     /// A line belongs to its session. Never leave it in the field for another one.
@@ -375,9 +380,6 @@ impl Render for Device {
         let mut controls = div().flex().flex_wrap().gap_2();
         let mut body = div().flex().flex_col().gap_2();
         if self.connection.is_none() {
-            if !self.draft.read(cx).text().is_empty() {
-                body = body.child(self.draft.clone());
-            }
             controls = controls.child(
                 button("Paste invitation and connect", "device-connect".into())
                     .on_click(cx.listener(|this, _, _, cx| this.connect(cx))),

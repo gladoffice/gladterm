@@ -153,7 +153,7 @@ async fn permit_older(
     cx: &mut AsyncWindowContext,
 ) -> Result<(Older, Option<Foreground>), Failure> {
     let (service, query, older) = tabs
-        .update(cx, |tabs, cx| tabs.older_query(pid, request, cx))
+        .update_in(cx, |tabs, w, cx| tabs.older_query(pid, request, w, cx))
         .map_err(failure)??;
     let verdict = match wire::authorize(&service, &query).await {
         Ok(verdict) => verdict,
@@ -571,8 +571,15 @@ impl Tabs {
         &self,
         pid: u32,
         request: &Request,
+        w: &Window,
         cx: &App,
     ) -> Result<(String, Query, Older), Failure> {
+        if let Request::Perform { action } = request
+            && let Some(reason) = super::only_desktop(*action)
+        {
+            return Err(Failure::denied(reason));
+        }
+        let view = self.current_view(w, cx);
         let selected = self.groups.get(self.group).map(|group| group.selected);
         let pane = match request {
             Request::GetText { pane: None } => {
@@ -592,19 +599,23 @@ impl Tabs {
             _ => selected,
         };
         let terminal = pane.and_then(|pane| self.terminal_token(pane, cx).ok()?);
-        let uses = matches!(
-            request,
-            Request::GetText { .. }
-                | Request::SendText { .. }
-                | Request::Perform {
-                    action: Action::Paste | Action::Primary | Action::ClearScrollback,
-                }
-        );
+        let uses = match request {
+            Request::GetText { .. } | Request::SendText { .. } => true,
+            // Files or another tool can have the keyboard beside the terminal.
+            Request::Perform {
+                action: Action::ScreenshotAll,
+            } => {
+                let mut pages = self.pages.iter();
+                pages.any(|(key, page)| Some(*key) == pane && Some(page.entity_id()) == view)
+            }
+            _ => false,
+        };
         let older = Older {
             pane,
             terminal: terminal.clone(),
             closed: self.closed.last(),
             launch: self.launch_origin(cx),
+            view,
         };
         // The user sees the request as its fields.
         let mut args = match serde_json::to_value(request) {

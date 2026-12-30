@@ -49,7 +49,7 @@ use gladterm_control::{
     commands::{Call, Failure},
     permission::{Level, Query},
 };
-use gpui::{App, AppContext, Context, Task, Window};
+use gpui::{App, AppContext, Context, EntityId, Task, Window};
 use serde_json::{Value, json};
 use std::{collections::HashSet, io, path::PathBuf, process, time::Duration};
 
@@ -164,6 +164,8 @@ struct Older {
     terminal: Option<String>,
     closed: Option<u64>,
     launch: super::LaunchOrigin,
+    /// The view with the keyboard.
+    view: Option<EntityId>,
 }
 
 /// What must still be selected when an older request runs.
@@ -296,6 +298,27 @@ fn action_level(action: Action) -> Level {
         Tools | NewWindow | Minimize | Maximize | Fullscreen | Settings | Plugins | Palette
         | Keys | Help | TabMenu | PaneMenu | Permission | Buttons | CheckUpdates => Level::Layout,
     }
+}
+
+/// Why an older request cannot do this. Nobody has to be asked about it.
+fn only_desktop(action: Action) -> Option<&'static str> {
+    use Action::*;
+    Some(match action {
+        Paste | Primary | Copy => "Use the desktop for clipboard actions.",
+        ClearScrollback => "Clear scrollback in the desktop.",
+        // The system dialog answers to a person, not to a script.
+        ScreenshotArea | ScreenshotScroll | PickColor => {
+            "Use the desktop to select an area or pick a color."
+        }
+        TabColor => "Use gladterm tab color.",
+        Permission => "Only a person can answer an agent.",
+        // The next Enter of the user would press a button.
+        Buttons => "Use the desktop to go to the buttons.",
+        ClosePane | CloseTab | CloseOthers | CloseRight => {
+            "Close tabs in the desktop to review affected panes and drafts."
+        }
+        _ => return None,
+    })
 }
 
 impl Tabs {
@@ -547,24 +570,6 @@ impl Tabs {
                     Action::SplitRight => split(Direction::Right),
                     Action::SplitUp => split(Direction::Up),
                     Action::SplitDown => split(Direction::Down),
-                    Action::Paste | Action::Primary | Action::Copy => {
-                        bail!("Use the desktop for clipboard actions.")
-                    }
-                    Action::ClearScrollback => bail!("Clear scrollback in the desktop."),
-                    // The system dialog answers to a person, not to a script.
-                    Action::ScreenshotArea | Action::ScreenshotScroll | Action::PickColor => {
-                        bail!("Use the desktop to select an area or pick a color.")
-                    }
-                    Action::TabColor => bail!("Use gladterm tab color."),
-                    Action::Permission => bail!("Only a person can answer an agent."),
-                    // The next Enter of the user would press a button.
-                    Action::Buttons => bail!("Use the desktop to go to the buttons."),
-                    Action::ClosePane
-                    | Action::CloseTab
-                    | Action::CloseOthers
-                    | Action::CloseRight => {
-                        bail!("Close tabs in the desktop to review affected panes and drafts.")
-                    }
                     _ => {
                         // Relative actions can implicitly change the target of the next
                         // keystroke. Never let a layout client select an unlisted SSH pane.
@@ -572,6 +577,11 @@ impl Tabs {
                             (0..self.pages.len()).all(local),
                             "Use a local-only window for desktop actions. Select a local pane by ID in a mixed window."
                         );
+                        if action == Action::ScreenshotAll {
+                            self.capture(older.view, w, cx)
+                                .map_err(anyhow::Error::msg)?;
+                            return Ok(Task::ready(Ok(Value::Null)));
+                        }
                         if let Some(chat) = Placement::chat(action) {
                             return self.control_launch(chat, None, vec![], launch, w, cx);
                         }
@@ -737,6 +747,24 @@ mod tests {
             if Placement::chat(spec.action).is_some() {
                 assert_eq!(action_level(spec.action), Level::Input);
             }
+        }
+    }
+
+    #[test]
+    fn actions_that_wait_for_a_person_are_refused() {
+        use Action::*;
+        for action in [
+            Copy,
+            Paste,
+            ScreenshotArea,
+            ScreenshotScroll,
+            PickColor,
+            ClosePane,
+        ] {
+            assert!(only_desktop(action).is_some(), "{}", action.id());
+        }
+        for action in [NewTab, Files, ScreenshotAll, Claude] {
+            assert_eq!(only_desktop(action), None, "{}", action.id());
         }
     }
 }

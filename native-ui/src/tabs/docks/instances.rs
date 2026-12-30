@@ -372,6 +372,8 @@ impl Tabs {
                 }
                 let editor = tabs.editor_item(view);
                 tabs.open_tool(editor.unwrap_or_else(|| tabs.builtin(*k)), w, cx);
+                // A held Enter in the address must not type into the document.
+                tabs.swallow_held = true;
             }),
         ];
         if kind != Kind::Editor {

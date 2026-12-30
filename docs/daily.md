@@ -63,6 +63,7 @@ Existing aliases and functions take priority for Claude Code and Codex. Supporte
 | Settings, keys, hosts, plugins, `startup.lua`, `window.lua` | `~/.config/gladterm-daily/` |
 | Last window layout | `~/.local/state/gladterm-daily/last-window.json` |
 | Last search inputs | `~/.local/state/gladterm-daily/search.json` |
+| Files opened in Editor | `~/.local/state/gladterm-daily/recent-files.json` |
 | Session and desktop control sockets | `$XDG_RUNTIME_DIR/gladterm-daily-<uid>/` |
 
 The menu entry and icon honor `XDG_DATA_HOME`. Configuration and state honor

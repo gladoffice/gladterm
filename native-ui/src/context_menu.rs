@@ -236,7 +236,7 @@ impl RenderOnce for Flyout {
 /// covers the control, which stays in use.
 #[derive(IntoElement)]
 struct Beside {
-    max_height: Option<Pixels>,
+    height: Option<Pixels>,
     panel: Panel,
     control: Bounds<Pixels>,
 }
@@ -246,7 +246,7 @@ impl RenderOnce for Beside {
         let gap = px(4.);
         let below = w.viewport_size().height - self.control.bottom();
         let room = below.max(self.control.top()) - gap - MENU_MARGIN;
-        let room = self.max_height.map_or(room, |height| height.min(room));
+        let room = self.height.map_or(room, |height| height.min(room));
         anchored()
             .attach(self.control, Anchor::BottomLeft)
             .anchor(Anchor::TopLeft)
@@ -531,11 +531,15 @@ impl<C: Clone + 'static> Actions<C> {
         None
     }
 
-    /// Whether a path leaves room for the check of another row, so that all of
+    /// Whether paths leave room for the check of another row, so that all of
     /// them end at the same place.
-    fn spares_check(&self, item: &Item<C>) -> bool {
+    fn spares_checks(&self) -> bool {
         let mut paths = self.items.iter().filter(|item| item.path.is_some());
-        item.path.is_some() && !item.checked && paths.any(|item| item.checked)
+        paths.any(|item| item.checked)
+    }
+
+    fn widest(cx: &App) -> Pixels {
+        crate::theme::ui_width(cx, 460.)
     }
 
     /// The usual width, or more for longer labels up to a limit.
@@ -547,10 +551,11 @@ impl<C: Clone + 'static> Actions<C> {
             let advance = |c| text.advance(font, size, c).map_or(size, |a| a.width);
             label.chars().map(advance).fold(px(0.), |sum, w| sum + w)
         };
+        let spares_checks = self.spares_checks();
         let widest = self.items.iter().map(|item| {
             let marks = [
                 item.dot.is_some() || item.logo.is_some(),
-                item.checked || self.spares_check(item),
+                item.checked || spares_checks && item.path.is_some(),
                 item.submenu.is_some(),
             ];
             let marks = marks.into_iter().filter(|shown| *shown).count();
@@ -559,7 +564,7 @@ impl<C: Clone + 'static> Actions<C> {
             let path = path.map_or(px(0.), |path| measure(path) + PATH_GAP);
             measure(&item.label) + path + measure(&item.keys()) + px(48. + 26. * marks as f32)
         });
-        let limit = crate::theme::ui_width(cx, 460.);
+        let limit = Self::widest(cx);
         widest
             .fold(px(0.), Pixels::max)
             .min(limit)
@@ -610,11 +615,12 @@ impl<C: Clone + 'static> Actions<C> {
     }
 
     /// A menu of a control that keeps the keyboard, such as a text field. A
-    /// click into the control does not close it.
+    /// click into the control does not close it. A long list sets its height and
+    /// is as wide as possible, since measuring every row takes time.
     pub(crate) fn render_beside<T: 'static>(
         &self,
         control: Bounds<Pixels>,
-        max_height: Option<Pixels>,
+        height: Option<Pixels>,
         cx: &Context<T>,
         apply: fn(&mut T, Option<C>, &mut Window, &mut Context<T>),
     ) -> impl IntoElement + use<T, C> {
@@ -626,10 +632,10 @@ impl<C: Clone + 'static> Actions<C> {
                 }
             }));
         deferred(Beside {
-            max_height,
+            height,
             panel: Panel {
                 panel,
-                width: self.fitting_width(cx),
+                width: height.map_or_else(|| self.fitting_width(cx), |_| Self::widest(cx)),
                 scroll: self.scroll.clone(),
             },
             control,
@@ -667,6 +673,8 @@ impl<C: Clone + 'static> Actions<C> {
             panel = panel.track_focus(focus);
         }
         let bounds = opened.map(|(_, menu)| menu.scroll.clone());
+        let spares_checks = self.spares_checks();
+        let submenus = self.items.iter().any(|item| item.submenu.is_some());
         for (i, item) in self.items.iter().enumerate() {
             let name = item.full.as_ref().unwrap_or(&item.label).clone();
             let row = menu_row(
@@ -705,7 +713,7 @@ impl<C: Clone + 'static> Actions<C> {
             })
             .when(item.danger, |s| s.text_color(rgb(error)))
             .when(item.checked, |s| s.child(crate::icon!("check", 15.).ml_2()))
-            .when(self.spares_check(item), |s| {
+            .when(spares_checks && item.path.is_some() && !item.checked, |s| {
                 s.child(div().flex_none().w(px(15.)).ml_2())
             })
             .when_some(item.command.clone(), |s, action| {
@@ -719,7 +727,7 @@ impl<C: Clone + 'static> Actions<C> {
                         cx.notify();
                     }))
             })
-            .when(self.items.iter().any(|item| item.submenu.is_some()), |s| {
+            .when(submenus, |s| {
                 let next = item.submenu.is_some().then_some(i);
                 let open = self.open.clone();
                 let pointer = self.pointer.clone();
@@ -800,7 +808,11 @@ impl<C> Item<C> {
         div()
             .flex()
             .gap(PATH_GAP)
-            .child(crate::tabs::path_end(self.label.clone()).flex_none().max_w_full())
+            .child(
+                crate::tabs::path_end(self.label.clone())
+                    .flex_none()
+                    .max_w_full(),
+            )
             .child(
                 div()
                     .flex()
@@ -808,7 +820,8 @@ impl<C> Item<C> {
                     .min_w_0()
                     .justify_end()
                     .when(!self.label.is_empty(), |s| s.text_color(rgb(muted)))
-                    .child(crate::tabs::path_end(path.clone())),
+                    // A shortened path is a little narrower than its place.
+                    .child(crate::tabs::path_end(path.clone()).text_right()),
             )
             .into_any_element()
     }

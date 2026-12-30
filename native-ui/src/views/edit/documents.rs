@@ -11,7 +11,10 @@ use crate::{
     i18n::tr,
     platform::process,
     theme::UiColors,
-    views::{CloseDocument, View, display_path, document_name, filename, icons, image, tip},
+    views::{
+        CloseDocument, View, display_path, document_name, filename, icons, image, tip,
+        transfer::relocated,
+    },
 };
 pub(crate) use control::{Matches, Query, Spot};
 use gpui::{App, Context, Div, FocusHandle, MouseButton, ScrollHandle, div, prelude::*, px, rgb};
@@ -462,6 +465,7 @@ impl Views {
         }
         self.documents.location = location;
         if matches!(self.page.as_ref(), Some(Load::Ready(_))) {
+            crate::views::recent_files::remember(self.file(), cx);
             self.jump_to_location(cx);
         }
     }
@@ -618,6 +622,7 @@ impl Views {
         if self.editor_focus == *focus {
             self.documents.root = root;
             self.file = Some(path.clone());
+            crate::views::recent_files::remember(Some(&path), cx);
             self.restore_file_address(cx);
         } else if let Some(tab) = self.documents.others.iter_mut().find(|p| p.focus == *focus) {
             tab.root = root;
@@ -640,14 +645,8 @@ impl Views {
         cx: &mut Context<Self>,
     ) {
         let relocate = |path: &mut PathBuf| {
-            if let Some(to) = to
-                && let Ok(suffix) = path.strip_prefix(from)
-            {
-                *path = if suffix.as_os_str().is_empty() {
-                    to.to_owned()
-                } else {
-                    to.join(suffix)
-                };
+            if let Some(new) = relocated(path, (from, to)) {
+                *path = new;
             }
         };
         self.documents.closed.retain_mut(|(root, path)| {
@@ -697,9 +696,6 @@ impl Views {
                 return false;
             }
             relocate(path);
-            if tab.page.is_some() {
-                crate::views::recent_files::remember(Some(path), cx);
-            }
             relocate(&mut tab.root);
             if !path.starts_with(&tab.root) {
                 tab.root = path.parent().unwrap().to_owned();

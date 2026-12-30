@@ -65,6 +65,13 @@ pub(crate) fn recent(cx: &App) -> Vec<PathBuf> {
         .map_or_else(Vec::new, |recent| recent.0.clone())
 }
 
+/// JSON cannot hold a name that is not UTF-8, and one must not stop the save.
+pub(crate) fn saved_recent(cx: &App) -> Vec<PathBuf> {
+    let mut recent = recent(cx);
+    recent.retain(|path| path.to_str().is_some());
+    recent
+}
+
 /// Add the folders of a saved window behind the ones of this run.
 pub(crate) fn restore_recent(paths: Vec<PathBuf>, cx: &mut App) {
     let recent = &mut cx.default_global::<Recent>().0;
@@ -75,17 +82,17 @@ pub(crate) fn restore_recent(paths: Vec<PathBuf>, cx: &mut App) {
     }
 }
 
-fn put_first(recent: &mut Vec<PathBuf>, path: &Path) {
+pub(super) fn put_first(recent: &mut Vec<PathBuf>, path: &Path, kept: usize) {
     recent.retain(|other| other != path);
     recent.insert(0, path.to_owned());
-    recent.truncate(KEPT);
+    recent.truncate(kept);
 }
 
 /// Call this only for a folder that was read. Closing the window saves the list.
 pub(super) fn remember(path: &Path, cx: &mut App) {
     let recent = &mut cx.default_global::<Recent>().0;
     if recent.first().is_none_or(|first| first != path) {
-        put_first(recent, path);
+        put_first(recent, path, KEPT);
     }
 }
 
@@ -422,9 +429,9 @@ impl Views {
 fn recent_folders_stay_few_and_start_with_the_last_one() {
     let mut recent = Vec::new();
     for i in 0..40 {
-        put_first(&mut recent, Path::new(&format!("/work/{i}")));
+        put_first(&mut recent, Path::new(&format!("/work/{i}")), KEPT);
     }
-    put_first(&mut recent, Path::new("/work/9"));
+    put_first(&mut recent, Path::new("/work/9"), KEPT);
     assert_eq!(recent.len(), KEPT);
     assert_eq!(recent[0], Path::new("/work/9"));
     assert_eq!(recent[1], Path::new("/work/39"));

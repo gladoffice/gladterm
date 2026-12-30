@@ -7,6 +7,7 @@ use crate::{
     button::{SETTLE, button, ring},
     context_menu::popup,
     i18n::{msg, tr},
+    packages::installer::{self, Revision},
     platform::notification,
     tabs::{
         board::show_in_system,
@@ -58,7 +59,8 @@ static RESTART: [(&str, Choice); 2] = [("Cancel", Choice::Deny), ("Restart servi
 
 /// What the card asks.
 enum Subject {
-    Permission(Box<Question>),
+    /// With the copy of the plugin that asks.
+    Permission(Box<Question>, Option<Revision>),
     /// A command wants to restart the service. The card lists what ends.
     Restart {
         detail: String,
@@ -69,7 +71,7 @@ enum Subject {
 impl Subject {
     fn choices(&self) -> &'static [(&'static str, Choice)] {
         match self {
-            Self::Permission(question) => {
+            Self::Permission(question, _) => {
                 choices(question.can_last(), question.caller.session.is_some())
             }
             Self::Restart { .. } => &RESTART,
@@ -295,11 +297,12 @@ impl Tabs {
     pub(super) fn show_question(
         &mut self,
         question: Question,
+        revision: Option<Revision>,
         text: SharedString,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Receiver<Choice> {
-        self.show_card(Subject::Permission(question.into()), text, w, cx)
+        self.show_card(Subject::Permission(question.into(), revision), text, w, cx)
     }
 
     fn show_card(
@@ -313,7 +316,7 @@ impl Tabs {
         let mut system = None;
         if !w.is_window_active() {
             let (title, body) = match &subject {
-                Subject::Permission(question) => {
+                Subject::Permission(question, _) => {
                     (heading(&question.caller), kind(question.level).to_owned())
                 }
                 Subject::Restart { detail, .. } => ("Restart service", detail.clone()),
@@ -321,7 +324,7 @@ impl Tabs {
             // Each window can have a question.
             let window = w.window_handle().window_id().as_u64();
             let tag = format!("gladterm-permission-{window}");
-            let muted = matches!(&subject, Subject::Permission(question)
+            let muted = matches!(&subject, Subject::Permission(question, _)
                 if question.caller.session.is_some_and(|id| self.is_muted(id, cx)));
             if !muted {
                 crate::sound::ring(cx);
@@ -331,7 +334,7 @@ impl Tabs {
                 system = Some(tag);
             }
         }
-        if let Subject::Permission(question) = &subject {
+        if let Subject::Permission(question, _) = &subject {
             let sessions = [question.caller.session, question.session];
             let panes = sessions.into_iter().flatten();
             let panes = panes.filter_map(|id| self.pane_with(id, cx)).collect();
@@ -540,27 +543,49 @@ impl Tabs {
         let Some(card) = self.questions.card.take() else {
             return;
         };
-        if let Subject::Permission(question) = &card.subject {
+        if let Subject::Permission(question, _) = &card.subject {
             self.questions.settle(question, choice);
         }
         if choice == Choice::Always
-            && let Subject::Permission(question) = card.subject
-            && let Some(agent) = question.caller.agent
+            && let Subject::Permission(question, revision) = card.subject
+            && let Some(agent) = question.caller.agent.clone()
         {
             let saved = Saved {
                 agent,
                 level: question.level,
             };
-            // Without the file it still counts for this session.
-            if let Err(e) = remember(saved, cx) {
-                self.show_message(
-                    msg("Could not save the permission. {}", &[&tr(&e.to_string())]),
-                    cx,
-                );
+            let in_use = cx.global::<Preferences>().clone();
+            if let Some(id) = question.caller.plugin_id() {
+                let id = id.to_owned();
+                let work = cx.background_spawn(async move {
+                    installer::remember(&id, revision, &saved, in_use)
+                });
+                cx.spawn(async move |tabs, cx| {
+                    let result = work.await;
+                    let _ = tabs.update(cx, |tabs, cx| tabs.remembered(result, cx));
+                })
+                .detach();
+            } else {
+                let result = Preferences::path()
+                    .and_then(|path| Preferences::change(&path, in_use, |p| p.allow(&saved)));
+                self.remembered(result, cx);
             }
         }
         let _ = card.reply.try_send(choice);
         cx.notify();
+    }
+
+    /// Without the file the answer still counts this time.
+    fn remembered(&mut self, result: anyhow::Result<Preferences>, cx: &mut Context<Self>) {
+        match result {
+            Ok(saved) => {
+                cx.global_mut::<Preferences>().agent_permissions = saved.agent_permissions;
+            }
+            Err(e) => self.show_message(
+                msg("Could not save the permission. {}", &[&tr(&e.to_string())]),
+                cx,
+            ),
+        }
     }
 
     fn session_name(&self, session: u64, cx: &gpui::App) -> String {
@@ -621,7 +646,7 @@ impl Tabs {
                         .child(crate::speech::text(value)),
                 )
         };
-        let permission = matches!(subject, Subject::Permission(_));
+        let permission = matches!(subject, Subject::Permission(..));
         let shown = seen.get();
         let answer = |(i, &(label, choice)): (usize, &(&'static str, Choice))| {
             button(label, tr(label))
@@ -646,7 +671,7 @@ impl Tabs {
         let mut details = vec![];
         let mut warnings = None;
         let (title, about, spoken) = match subject {
-            Subject::Permission(question) => {
+            Subject::Permission(question, _) => {
                 lasting = question.can_last();
                 plugin = question.caller.plugin_id().is_some();
                 let agent = question.caller.agent.as_deref().unwrap_or_default();
@@ -880,16 +905,6 @@ pub(in crate::tabs) async fn confirm_restart(
     Ok(choice == Some(Choice::Once))
 }
 
-fn remember(saved: Saved, cx: &mut Context<Tabs>) -> anyhow::Result<()> {
-    let mut disk = Preferences::saved_or(|| cx.global::<Preferences>().clone())?;
-    if !disk.agent_permissions.contains(&saved) {
-        disk.agent_permissions.push(saved);
-        disk.save()?;
-    }
-    cx.global_mut::<Preferences>().agent_permissions = disk.agent_permissions;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -976,7 +991,7 @@ mod tests {
             session,
         };
         let answers = |question: Question| {
-            let choices = Subject::Permission(question.into()).choices();
+            let choices = Subject::Permission(question.into(), None).choices();
             choices
                 .iter()
                 .map(|(_, choice)| *choice)

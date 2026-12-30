@@ -234,6 +234,10 @@ pub struct Call {
     /// the whole request.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<String>,
+    /// The service that the session number belongs to. Every service counts from
+    /// 1, so another one at the same path must not take it for its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance: Option<String>,
 }
 
 impl Call {
@@ -245,6 +249,7 @@ impl Call {
             focus: false,
             caller: std::env::var("GLADTERM_SESSION").ok(),
             plugin: None,
+            instance: None,
         }
     }
 

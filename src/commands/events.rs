@@ -188,9 +188,13 @@ impl Server {
         &self,
         mut client: impl AsyncBufRead + Unpin,
         mut w: impl AsyncWrite + Unpin,
+        look: bool,
     ) -> io::Result<()> {
         let mut changes = self.changes.listen();
-        let mut statuses = self.statuses().await?;
+        let mut statuses = Statuses::new();
+        if look {
+            statuses = self.statuses().await?;
+        }
         let hello = format!("{}\n", json!({"instance":self.instance}));
         send(&mut w, hello.as_bytes()).await?;
         // Logs and screen rules have no event for a new status.
@@ -216,6 +220,9 @@ impl Server {
                         let notice = event("events.dropped", json!({"count":dropped}));
                         send(&mut w, format!("{notice}\n").as_bytes()).await?;
                         dropped = 0;
+                    }
+                    if !look {
+                        continue;
                     }
                     let new = self.statuses().await?;
                     for line in status_changes(&statuses, &new) {

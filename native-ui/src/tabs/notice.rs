@@ -144,7 +144,7 @@ impl Tabs {
         self.set_notice(None, cx);
     }
 
-    pub(super) fn show_message(&mut self, message: String, cx: &mut Context<Self>) {
+    pub(crate) fn show_message(&mut self, message: String, cx: &mut Context<Self>) {
         self.set_notice(Some(Notice::message(message)), cx);
     }
 

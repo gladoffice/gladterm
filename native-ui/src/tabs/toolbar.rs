@@ -409,14 +409,14 @@ impl Tabs {
         let compact = width < px(85.);
         let group = &self.groups[index];
         let id = group.selected;
-        let badge = if visible && let Some(page) = self.terminal_in(id) {
+        let badge = if visible
+            && crate::packages::offers_tab(f32::from(width), cx)
+            && let Some(page) = self.terminal_in(id)
+        {
             crate::packages::tab(
                 f32::from(width),
                 page.downgrade().into(),
-                |cx| {
-                    self.seen(page.entity_id(), page.read(cx))
-                        .unwrap_or_default()
-                },
+                |cx| self.about_terminal(id, page.read(cx)),
                 cx,
             )
         } else {

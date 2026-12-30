@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import signal
 from pathlib import Path
 from time import monotonic, sleep
 
@@ -36,6 +37,7 @@ from flow import (
     x,
 )
 from PIL import Image, ImageGrab
+from restart import next_window
 
 PLUGINS = HOME / ".config/gladterm/plugins"
 SETTINGS = HOME / ".config/gladterm/settings.json"
@@ -189,6 +191,10 @@ def tools(cli, wid, switch, leave_settings):
     def panes():
         return {pane["pane"] for pane in cli.json("pane", "list")["panes"]}
 
+    def lines(pane):
+        rows = cli.json("pane", "list")["panes"]
+        return next(row["rows"] for row in rows if row["pane"] == pane)
+
     def allowed():
         saved = json.loads(SETTINGS.read_text()).get("agent_permissions", [])
         return [(entry["agent"], entry["level"]) for entry in saved]
@@ -220,9 +226,26 @@ def tools(cli, wid, switch, leave_settings):
     cli.text("theme", "mode", "dark")
     wait("dark again", lambda: terminal_active(MOVED))
 
+    # A pane gets the rows someone asks for, with room for the strip or without.
+    below = cli.json("pane", "split", "down")["pane"]
+    for rows in (5, 14, 5, 12):
+        cli.text("pane", "resize", "--pane", below, "--rows", rows)
+        wait(f"{rows} rows", lambda n=rows: lines(below) == n)
+    cli.text("pane", "close", "--end", "--pane", below)
+    wait("one pane", lambda: below not in panes())
+
+    # The question of a plugin that stops goes with it.
+    read = "Read. Runs: gladterm terminal read --pane 1"
+    sleep(1)
+    press(read, Atspi.Role.BUTTON)
+    wait("the question", lambda: named("Deny", Atspi.Role.BUTTON))
+    cli.text("plugin", "reload", "tools")
+    wait("no question", lambda: not named("Deny", Atspi.Role.BUTTON))
+    assert allowed() == []
+
     # Reading asks in the name of the plugin, and it gets only that answer.
     sleep(1)
-    press("Read. Runs: gladterm terminal read --pane 1", Atspi.Role.BUTTON)
+    press(read, Atspi.Role.BUTTON)
     wait("the question", lambda: named("Deny", Atspi.Role.BUTTON))
     assert not named("Allow for this session", Atspi.Role.BUTTON)
     wide("plugin-question")
@@ -310,8 +333,10 @@ def exercise(api):
         assert str(PLUGINS / "blob") in cli.text("plugin", "list")
 
         def state(name):
-            scripts = cli.json("plugin", "status")["scripts"]
-            return next(s for s in scripts if s["name"] == name)["state"]
+            reply = cli.json("plugin", "status")
+            # A command line from before plugins in folders knows only `scripts`.
+            assert not any(s["kind"] == "plugin" for s in reply["scripts"])
+            return next(s for s in reply["folders"] if s["name"] == name)["state"]
 
         def switch(name):
             """Settings lists the folders with a switch for each."""
@@ -477,6 +502,14 @@ def exercise(api):
         sleep(1)
         assert not count(LOUD, WINDOW)
         assert "hostile" in SETTINGS.read_text()
+        # Its successor has none either.
+        cli.json("restart", "window", "--window", cli.window)
+        next_window(cli)
+        try:
+            wait("shell after the restart", terminal_active)
+            cli.fails(MISSING, "plugin", "open", "hostile")
+        finally:
+            os.kill(cli.window, signal.SIGTERM)
 
 
 if __name__ == "__main__":

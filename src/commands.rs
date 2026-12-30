@@ -194,6 +194,18 @@ async fn policy() -> io::Result<Policy> {
     .await
 }
 
+/// The number of a session means another terminal in the next service at the same
+/// path. The command comes again after a question, so this also covers the time
+/// that the user needed.
+fn check_instance(call: &Call, own: &str) -> Result<(), Failure> {
+    if call.instance.as_ref().is_some_and(|named| named != own) {
+        return Err(Failure::missing(
+            "This terminal belongs to another GladTerm service.",
+        ));
+    }
+    Ok(())
+}
+
 /// Where a calling process belongs.
 #[derive(Default)]
 struct Origin {
@@ -251,6 +263,7 @@ impl Server {
     /// Check the permission, then run the command. Nothing here retries.
     pub async fn command(&self, call: Call, pid: Option<u32>) -> Result<Value, Failure> {
         let spec = call.spec()?;
+        check_instance(&call, &self.instance)?;
         let request = ServiceRequest::new(&call)?;
         let level = call.level(spec);
         let mut order = Order {
@@ -550,6 +563,15 @@ mod tests {
     }
 
     #[test]
+    fn a_session_number_counts_only_in_its_own_service() {
+        let mut call = query("terminal read", Level::Read, Some("cat")).call;
+        assert!(check_instance(&call, "new").is_ok());
+        call.instance = Some("old".into());
+        assert!(check_instance(&call, "old").is_ok());
+        assert!(check_instance(&call, "new").is_err());
+    }
+
+    #[test]
     fn the_name_of_a_plugin_gives_no_rights() {
         let saved = |agent: &str| Saved {
             agent: agent.into(),
@@ -597,7 +619,7 @@ mod tests {
                 level: Level::Input,
                 session: Some(2),
             };
-            ask::Asked {
+            Asked {
                 question,
                 receiver: None,
             }

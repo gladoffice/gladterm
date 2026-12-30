@@ -924,21 +924,27 @@ pub struct Changes {
 
 impl Changes {
     pub async fn open(path: &str) -> io::Result<Self> {
-        Self::follow(path, "changes").await
+        Self::follow(path, json!({"op":"changes"})).await
+    }
+
+    /// Without the status of agents, for which the service looks at every session
+    /// once a second. An older service sends that too.
+    pub async fn without_statuses(path: &str) -> io::Result<Self> {
+        Self::follow(path, json!({"op":"changes", "statuses":false})).await
     }
 
     /// The OSC 99 notifications of all sessions.
     pub async fn notices(path: &str) -> io::Result<Self> {
-        Self::follow(path, "notices").await
+        Self::follow(path, json!({"op":"notices"})).await
     }
 
-    async fn follow(path: &str, op: &str) -> io::Result<Self> {
+    async fn follow(path: &str, request: Value) -> io::Result<Self> {
         #[derive(Deserialize)]
         struct Hello {
             instance: String,
         }
         let mut service = Connection::open(path).await?;
-        let hello = service.call(&json!({"op":op})).await?;
+        let hello = service.call(&request).await?;
         // A service without this feature answers. Tell that from a broken line.
         let Hello { instance } =
             decode_reply(&hello).map_err(|e| io::Error::new(io::ErrorKind::Unsupported, e))?;

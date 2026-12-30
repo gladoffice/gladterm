@@ -4,6 +4,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess as sp
 import sys
 import tempfile
@@ -256,6 +257,35 @@ class AgentStatusTests(unittest.TestCase):
         # A shell only knows that some command runs.
         self.show(sid, "\\033]133;C\\007" + READY)
         self.reaches(sid, "ready")
+
+    def test_a_follower_can_leave_out_the_status_of_agents(self):
+        def follow(**fields):
+            client = socket.socket(socket.AF_UNIX)
+            self.addCleanup(client.close)
+            client.connect(str(self.home / f"gladterm-{os.getuid()}/control"))
+            client.settimeout(15)
+            lines = client.makefile()
+            self.addCleanup(lines.close)
+            client.sendall(json.dumps({"op": "changes", **fields}).encode() + b"\n")
+            self.assertIn("instance", json.loads(lines.readline()))
+            return lines
+
+        def until_finished(lines):
+            kinds = []
+            while "command.finished" not in kinds:
+                kinds.append(json.loads(lines.readline())["name"])
+            return kinds
+
+        sid = self.spawn_qwen()
+        every, few = follow(), follow(statuses=False)
+        self.show(sid, WORKING)
+        while json.loads(every.readline())["name"] != "agent.status":
+            pass
+        # The other one would hear of it within a second as well.
+        time.sleep(1.1)
+        self.show(sid, "\\033]133;C\\007\\033]133;D;3\\007" + READY)
+        until_finished(every)
+        self.assertNotIn("agent.status", until_finished(few))
 
     def test_user_rules_replace_add_and_reload(self):
         sid = self.spawn_qwen()

@@ -224,6 +224,16 @@ impl Tabs {
             }
             InWindow::Open { name } => self.open_script(name, order, w, cx),
             InWindow::Show { name } => Answer::later(settled(self.view(&name)?, cx), cx),
+            // A press from here could run a command with the rights of the plugin.
+            InWindow::Press { name, .. }
+                if !self.docks.plugins.contains_key(&name)
+                    && cx.global::<Preferences>().enabled_plugins.contains(&name) =>
+            {
+                Err(Failure::denied(format!(
+                    "Only the user presses the buttons of {name}, in the window."
+                ))
+                .into())
+            }
             InWindow::Press { name, button } => {
                 let view = self.view(&name)?.clone();
                 view.update(cx, |view, cx| {
@@ -357,6 +367,8 @@ impl Tabs {
             let all = &mut saved.options.enabled_plugins;
             if !all.iter().any(|other| other == name) {
                 all.push(name.into());
+                // Someone can have put another folder there meanwhile.
+                saved.options.forget_plugin(name);
             }
             Ok(())
         })
@@ -497,6 +509,12 @@ fn update(
 }
 
 fn review(file: FilePath, yes: bool) -> Result<Review> {
+    if std::path::Path::new(&file.0).is_dir() {
+        return Err(Failure::usage(
+            "To update a folder, open Plugins and use Paste path to review the changes.",
+        )
+        .into());
+    }
     let review = Review::open(file.0)?;
     let name = review.dest.file_name().unwrap().to_string_lossy();
     let Some(previous) = &review.previous else {

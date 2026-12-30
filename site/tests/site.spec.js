@@ -1481,3 +1481,274 @@ test('use the header and version links to read the docs on narrow and wide scree
     await expect(page.locator('article h1')).toBeVisible();
   }
 });
+
+test('reload only the file that the demo asked about', async ({ page }) => {
+  await page.goto('/#tour');
+  const demo = page.locator('.screen');
+  const edit = demo.getByLabel('Demo editor');
+  const file = (path) => demo.locator(`.tree [data-path="${path}"]`);
+  await edit.fill('first draft');
+  await file('src/city.rs').click();
+  await edit.fill('second draft');
+  await demo.getByLabel('Reload original file').click();
+  // Opened without moving the focus or the pointer, the question stays.
+  await file('src/main.rs').dispatchEvent('click');
+  await demo.getByRole('button', { name: 'Discard edits to src/city.rs' }).click();
+  await expect(edit).toHaveValue('first draft');
+  await file('src/city.rs').click();
+  await expect(edit).toHaveValue(/^pub struct City/);
+});
+
+test('create a demo file in the chosen folder or beside the chosen file', async ({ page }) => {
+  await page.goto('/#tour');
+  const demo = page.locator('.screen');
+  const create = async (path, name) => {
+    await demo.locator(`.tree [data-path="${path}"]`).click({ button: 'right' });
+    await demo.getByRole('menuitem', { name: 'New file' }).click();
+    await demo.getByRole('textbox', { name: 'New file name' }).fill(name);
+    await page.keyboard.press('Enter');
+  };
+  await create('src', 'one.rs');
+  await expect(demo.locator('#edit-path')).toHaveText('~/atlas/src/one.rs');
+  await create('src/main.rs', 'two.rs');
+  await expect(demo.locator('#edit-path')).toHaveText('~/atlas/src/two.rs');
+  await create('Cargo.toml', 'three.rs');
+  await expect(demo.locator('#edit-path')).toHaveText('~/atlas/three.rs');
+  await demo.getByLabel('Folder actions').click();
+  await demo.getByRole('menuitem', { name: 'New file' }).click();
+  await demo.getByRole('textbox', { name: 'New file name' }).fill('four.rs');
+  await page.keyboard.press('Enter');
+  await expect(demo.locator('#edit-path')).toHaveText('~/atlas/four.rs');
+});
+
+test('quote a message at the caret without losing the draft', async ({ page }) => {
+  await page.goto('/#tour');
+  const demo = page.locator('.screen');
+  const draft = demo.getByLabel('Chat message');
+  const quote = demo.locator('.messages [data-quote]').first();
+  await draft.fill('Before after');
+  await draft.evaluate((el) => el.setSelectionRange(7, 7));
+  await quote.click();
+  const text = '> Which cities does @src/main.rs print? Please add Lima.\n';
+  await expect(draft).toHaveValue('Before \n' + text + 'after');
+  await page.keyboard.type('and ');
+  await expect(draft).toHaveValue('Before \n' + text + 'and after');
+});
+
+test('an ended shell stays empty after restoring the layout', async ({ page }) => {
+  await page.goto('/#tour');
+  const demo = page.locator('.screen');
+  const input = demo.getByLabel('Demo command');
+  await demo.locator('#demo-new').click();
+  await input.fill('pwd');
+  await input.press('Enter');
+  await expect(demo.locator('.bash-log')).toContainText('/home/tom');
+  await input.fill('half a command');
+  await demo.getByLabel('Detach Bash').click();
+  await demo.getByRole('button', { name: 'End session' }).click();
+  await page.locator('#restore-layout').click();
+  await demo.locator('#demo-new').click();
+  await expect(demo.locator('.bash-log')).toBeEmpty();
+  await expect(input).toHaveValue('');
+});
+
+test('git status in the demo lists the files of the Git pane', async ({ page }) => {
+  await page.goto('/#tour');
+  const demo = page.locator('.screen');
+  const status = async () => {
+    await demo.locator('#demo-new').click();
+    await demo.getByLabel('Demo command').fill('clear');
+    await page.keyboard.press('Enter');
+    await demo.getByLabel('Demo command').fill('git status');
+    await page.keyboard.press('Enter');
+    return demo.locator('.bash-log');
+  };
+  await expect(await status()).toContainText('Working tree clean');
+  await demo.locator('.agent-tab [data-session]').click();
+  await demo.locator('.tree [data-path="src/city.rs"]').click();
+  await demo.getByLabel('Demo editor').fill('// Edited');
+  await expect(await status()).toContainText('Changed: src/city.rs');
+  await expect(demo.locator('.bash-log')).not.toContainText('src/main.rs');
+  await demo.locator('.agent-tab [data-session]').click();
+  await demo.locator('.dialog, .ask').getByRole('radio', { name: 'Yes' }).check();
+  await demo.getByRole('button', { name: 'Confirm' }).click();
+  await expect(await status()).toContainText('Changed: src/main.rs');
+  await expect(demo.locator('.bash-log')).toContainText('Changed: src/city.rs');
+});
+
+test('answering the request reads its notification and changes later replies', async ({ page }) => {
+  await page.goto('/#tour');
+  const demo = page.locator('.screen');
+  const bell = demo.locator('#demo-notifications');
+  const draft = demo.getByLabel('Chat message');
+  const reply = demo.locator('.messages .reply').last();
+  await expect(bell).toHaveAttribute('data-unread', '1');
+  await demo.locator('.ask').getByRole('radio', { name: 'Yes' }).check();
+  await demo.getByRole('button', { name: 'Confirm' }).click();
+  await expect(bell).not.toHaveAttribute('data-unread');
+  await expect(bell).toHaveAccessibleName('Notifications');
+  await bell.click();
+  await expect(demo.locator('.matches')).toBeEmpty();
+  await page.keyboard.press('Escape');
+  await draft.fill('How does this project start?');
+  await draft.press('Enter');
+  await expect(reply).toContainText('It creates four cities');
+  await draft.fill('Explain this file');
+  await draft.press('Enter');
+  await expect(reply).toContainText('Paris, Tokyo, Oslo and Lima');
+});
+
+test('find a message of the demo that is collapsed or shown as source', async ({ page }) => {
+  await page.goto('/#tour');
+  const demo = page.locator('.screen');
+  const message = demo.locator('.messages .message').filter({ has: page.locator('table') });
+  const find = async () => {
+    await demo.locator('.messages').evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await demo.getByRole('button', { name: 'Find in conversation' }).click();
+    await demo.getByRole('textbox', { name: 'Find in conversation' }).fill('three cities so far');
+    await page.keyboard.press('Enter');
+  };
+  await message.locator('[data-fold]').click();
+  await expect(message.locator('.reply')).toBeHidden();
+  await find();
+  await expect(message.locator('.reply')).toBeInViewport();
+  await message.getByRole('button', { name: 'Source' }).click();
+  await demo.locator('.messages > div').evaluate((el) => (el.style.paddingBottom = '2000px'));
+  await find();
+  await expect(message.locator('.source')).toBeInViewport();
+});
+
+test('link only the address in translated text', async ({ page }) => {
+  for (const locale of ['ja', 'zh', 'ko']) {
+    await page.goto('/' + locale + '/');
+    const link = page.locator('.messages .link', { has: page.locator('a') });
+    const address = 'https://doc.rust-lang.org/std/fmt/';
+    await expect(link.locator('a')).toHaveAttribute('href', address);
+    await expect(link.locator('a')).toHaveText(address);
+    await expect(link.locator('button')).toHaveAttribute('data-copy', address);
+  }
+});
+
+test('keep the divider between Files and Editor when the session was on the left', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/#tour');
+  const demo = page.locator('#tour');
+  const box = (name) => demo.locator(name).boundingBox();
+  await demo.getByLabel('Move session pane').click();
+  await demo.locator('[data-show=files]').click();
+  const [files, handle, editor] = await Promise.all(
+    ['.files', '[data-resize=files]', '.editor'].map(box),
+  );
+  expect(handle.x).toBeCloseTo(files.x + files.width, 0);
+  expect(editor.x).toBeCloseTo(handle.x + handle.width, 0);
+  await demo.getByLabel('Resize Files').press('ArrowRight');
+  expect((await box('.files')).width).toBeCloseTo(files.width + 16, 0);
+  await demo.locator('[data-show=chat]').click();
+  expect((await box('.running')).x).toBeLessThan((await box('.files')).x);
+});
+
+test('leaving a picker of the demo with the keyboard closes it', async ({ page }) => {
+  await page.goto('/#tour');
+  const demo = page.locator('.screen');
+  const picker = demo.locator('.picker');
+  await demo.locator('#demo-zoom').click();
+  await page.keyboard.press('F6');
+  await expect(picker).toBeVisible();
+  await expect(demo.getByLabel('Chat mode')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Tab');
+  await expect(picker).toBeVisible();
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Tab');
+  await expect(picker).toBeHidden();
+  await demo.locator('#demo-new').click();
+  await demo.getByLabel('Detach Bash').click();
+  const question = demo.getByRole('dialog', { name: 'Close tab?' });
+  await expect(question).toBeVisible();
+  for (let i = 0; i < 7; i++) await page.keyboard.press('Shift+Tab');
+  await expect(question).toBeHidden();
+  await demo.locator('.agent-tab [data-session]').click();
+  await page.keyboard.press('F6');
+  await expect(demo.getByLabel('Terminal mode')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('write from right to left in the Chat of the demo', async ({ page }) => {
+  await page.goto('/#tour');
+  const demo = page.locator('.screen');
+  const direction = (locator) => locator.evaluate((el) => getComputedStyle(el).direction);
+  await demo.getByRole('button', { name: 'Cancel' }).click();
+  const draft = demo.getByLabel('Chat message');
+  await draft.fill('مرحبا Rust!');
+  expect(await direction(draft)).toBe('rtl');
+  await draft.press('Enter');
+  const question = demo.locator('.messages .question').last();
+  await expect(question).toHaveText('مرحبا Rust!');
+  expect(await direction(question)).toBe('rtl');
+  expect(await direction(demo.locator('.messages .question').first())).toBe('ltr');
+  expect(await direction(demo.locator('.messages .reply').last())).toBe('ltr');
+});
+
+test('do not download the 3D robot without WebGL', async ({ page }) => {
+  const downloads = [];
+  page.on('request', (request) => {
+    if (/\/robot\.[^/]+\.js$/.test(request.url())) downloads.push(request.url());
+  });
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const antenna = page.locator('.mascot .antenna');
+  await antenna.getByRole('button').click();
+  await expect(antenna).toHaveClass(/signal/);
+  await page.locator('h1').hover();
+  await page.waitForTimeout(300);
+  expect(downloads).toEqual([]);
+});
+
+test('browse the guides on a phone after a search', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/docs/');
+  const browse = page.getByRole('button', { name: 'Browse docs' });
+  const chapters = page.locator('#chapters');
+  const search = page.getByRole('searchbox');
+  await search.fill('reattach');
+  await expect(page.locator('#results a').first()).toBeVisible();
+  await browse.click();
+  await expect(browse).toHaveAttribute('aria-expanded', 'true');
+  await expect(chapters).toBeVisible();
+  await expect(page.locator('#results')).toBeHidden();
+  await expect(search).toHaveValue('');
+  await search.fill('reattach');
+  await expect(chapters).toBeHidden();
+  await expect(browse).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('guide search finds text across links and code', async ({ page }) => {
+  for (const locale of ['ko', 'zh', 'en']) {
+    const root = locale === 'en' ? '/docs/' : '/' + locale + '/docs/';
+    await page.goto(root);
+    const entries = await (await page.request.get(root + 'search.json')).json();
+    const text = entries.map((entry) => entry.text).join('\n');
+    const paragraphs = await page
+      .locator('article p:has(a, code, strong)')
+      .evaluateAll((list) => list.map((p) => p.textContent));
+    expect(paragraphs.length).toBeGreaterThan(0);
+    for (const paragraph of paragraphs)
+      expect(text).toContain(paragraph.replace(/\s+/g, ' ').trim().toLowerCase());
+  }
+});
+
+test('choose a language with the keyboard when scripts are off', async ({ browser }) => {
+  const page = await browser.newPage({ javaScriptEnabled: false });
+  watch(page.context());
+  await page.goto('/');
+  await page.locator('.language summary').focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.language-list [lang=en]')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+  await page.close();
+});

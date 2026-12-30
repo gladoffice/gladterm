@@ -8,7 +8,7 @@ use futures_lite::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
 };
 use gladterm_control::{
-    commands::{Code, Failure},
+    commands::{Call, Code, Failure},
     permission::{Query, Question, Reply, Verdict},
 };
 use serde::{Deserialize, Serialize};
@@ -184,11 +184,12 @@ impl<'de> Deserialize<'de> for Delta {
 
 type WireFrame = Frame<Option<Delta>, String>;
 
-// Runs are ordered, never overlap and end inside the grid.
+// Runs are ordered, never overlap or lack a width, and end inside the grid.
 fn fits(runs: &[Run], cols: usize) -> bool {
     runs.iter()
         .try_fold(0, |end, run| {
-            (run.0 >= end && run.0 <= cols && run.5 <= cols - run.0).then(|| run.0 + run.5)
+            (run.0 >= end && run.5 > 0 && run.5 <= cols.saturating_sub(run.0))
+                .then(|| run.0 + run.5)
         })
         .is_some()
 }
@@ -216,6 +217,8 @@ impl WireFrame {
             let line = match row.unwrap_or(Delta::Previous(i)) {
                 Delta::Previous(index) => base
                     .get(index)
+                    // It was checked against the width of the previous frame.
+                    .filter(|row| row.last().is_none_or(|run| run.0 + run.5 <= self.cols))
                     .cloned()
                     .ok_or_else(|| io::Error::other("missing initial row"))?,
                 // Runs are row-relative. Wraps still belong to each physical row.
@@ -384,6 +387,19 @@ impl<'a> RemoteLog<'a> {
 }
 
 impl Connection {
+    /// One more line after the first reply.
+    async fn line(&mut self) -> io::Result<Value> {
+        let mut line = Vec::new();
+        (&mut self.0)
+            .take(MAX_REPLY as u64)
+            .read_until(b'\n', &mut line)
+            .await?;
+        if !line.ends_with(b"\n") {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        Ok(serde_json::from_slice(&line)?)
+    }
+
     async fn open(path: &str) -> io::Result<Self> {
         let socket = timed(local::connect(path)).await?;
         Ok(Self(BufReader::new(socket)))
@@ -790,6 +806,30 @@ pub async fn authorize(path: &str, query: &Query) -> io::Result<Verdict> {
     decode_reply(&control.call(&Message { op, query }).await?)
 }
 
+/// Run a command that the service answers, however long it takes. Dropping this
+/// cancels a wait.
+pub async fn command(path: &str, call: &Call) -> Result<Value, Failure> {
+    #[derive(Serialize)]
+    struct Message<'a> {
+        op: &'static str,
+        #[serde(flatten)]
+        call: &'a Call,
+    }
+    let mut control = Connection::open(path).await.map_err(Failure::before)?;
+    let op = "command";
+    let accepted = control.call(&Message { op, call }).await;
+    let accepted: Value =
+        serde_json::from_slice(&accepted.map_err(Failure::lost)?).map_err(Failure::lost)?;
+    if let Some(e) = Failure::reply(&accepted) {
+        return Err(e.into());
+    }
+    let mut reply = control.line().await.map_err(Failure::lost)?;
+    match Failure::deserialize(&reply) {
+        Ok(failure) => Err(failure),
+        Err(_) => Ok(reply["ok"].take()),
+    }
+}
+
 /// The changes of all sessions, for `gladterm events`.
 pub struct Changes {
     service: Connection,
@@ -822,16 +862,7 @@ impl Changes {
 
     /// The next change. The end of the service is an error.
     pub async fn next(&mut self) -> io::Result<Value> {
-        let mut line = Vec::new();
-        let service = &mut self.service.0;
-        service
-            .take(MAX_REPLY as u64)
-            .read_until(b'\n', &mut line)
-            .await?;
-        if !line.ends_with(b"\n") {
-            return Err(io::ErrorKind::UnexpectedEof.into());
-        }
-        Ok(serde_json::from_slice(&line)?)
+        self.service.line().await
     }
 }
 
@@ -2537,6 +2568,41 @@ mod tests {
         assert!(Arc::ptr_eq(&row, &frame.lines[1]));
         assert!(Arc::ptr_eq(&frame.lines[2], &frame.lines[3]));
         assert_eq!(frame.logical_lines(), ["ok", "ok", "", ""]);
+    }
+
+    #[test]
+    fn a_damaged_frame_is_refused_or_stays_inside_the_grid() {
+        let packet =
+            r##"{"seq":2,"cols":6,"rows":3,"offset":0,"history":1,"cursor":[3,1],"modes":[],
+            "lines":[[[0,"中","#ffffff","#10151e",0,2],[2,"ab","#ffffff","#10151e",0,2]],0,null],
+            "wraps":[0]}"##
+                .as_bytes();
+        let row: Row = vec![Run(0, "before".into(), 1, 2, 0, 6, [None; 2])].into();
+        let base = [row.clone(), row.clone(), row];
+        let apply = |data: &[u8]| decode_reply::<WireFrame>(data)?.apply(&base, &Vec::new());
+        let whole = apply(packet).unwrap();
+        assert_eq!(whole.logical_lines(), ["中abbefore", "before"]);
+        for at in 0..packet.len() {
+            assert!(apply(&packet[..at]).is_err());
+            for bit in 0..8 {
+                let mut data = packet.to_vec();
+                data[at] ^= 1 << bit;
+                let Ok(frame) = apply(&data) else {
+                    continue;
+                };
+                let text = String::from_utf8_lossy(&data);
+                assert_eq!(frame.rows, frame.lines.len(), "{text}");
+                let inside = |(x, y)| x < frame.cols && y < frame.rows;
+                assert!(frame.cursor.is_none_or(inside), "{text}");
+                for line in &frame.lines {
+                    let end = line.iter().fold(0, |end, run| {
+                        assert!(run.0 >= end && run.5 > 0, "{text}");
+                        run.0 + run.5
+                    });
+                    assert!(end <= frame.cols, "{text}");
+                }
+            }
+        }
     }
 
     #[test]

@@ -1125,6 +1125,7 @@ impl Tabs {
             .id("panel")
             .role(Role::Dialog)
             .aria_label(tr(panel.title()))
+            .modal()
             .absolute()
             .inset_0()
             .occlude()
@@ -1159,7 +1160,7 @@ impl Tabs {
                 .flex_1()
                 .text_size(crate::theme::ui_text(cx))
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(tr(label))
+                .child(crate::speech::text(tr(label)))
         };
         let button = |label| super::picker::button(ui, label);
         let title = |label| {
@@ -1177,19 +1178,21 @@ impl Tabs {
                     .id("view-error")
                     .min_h_0()
                     .overflow_y_scroll()
-                    .child(tr(e).to_owned()),
+                    .child(crate::speech::text(tr(e).to_owned())),
             ),
             Panel::Titles(t) => self.render_titles(t, card, cx),
-            Panel::Busy => card.w(gpui::auto()).child(tr("Connecting…")),
+            Panel::Busy => card
+                .w(gpui::auto())
+                .child(crate::speech::news(tr("Connecting…"))),
             Panel::Closing => card
                 .w(gpui::auto())
-                .child(tr("Finishing up before closing…")),
+                .child(crate::speech::news(tr("Finishing up before closing…"))),
             Panel::SaveFailed(e) => card
                 .child(title("Could not save this window"))
-                .child(tr(e).to_owned())
-                .child(tr(
+                .child(crate::speech::news(tr(e).to_owned()))
+                .child(crate::speech::text(tr(
                     "Check your state directory permissions and available space.",
-                ))
+                )))
                 .child(
                     actions().child(stop(button("Close without saving"), cx).on_click(
                         cx.listener(|this, _, w, cx| {
@@ -1201,8 +1204,10 @@ impl Tabs {
                 ),
             Panel::Error(e) => card
                 .child(title("Could not connect"))
-                .child(tr(e).to_owned())
-                .child(tr("Check the socket and start ./gladterm serve if needed."))
+                .child(crate::speech::news(tr(e).to_owned()))
+                .child(crate::speech::text(tr(
+                    "Check the socket and start ./gladterm serve if needed.",
+                )))
                 .child(
                     actions().child(
                         first_stop(button("Retry list"), &self.panel_first, cx)
@@ -1293,7 +1298,7 @@ impl Tabs {
                             .items_center()
                             .gap_2()
                             .text_color(rgb(ui.link))
-                            .child(div().min_w_0().child(summary))
+                            .child(div().min_w_0().child(crate::speech::text(summary)))
                             .child(
                                 div()
                                     .id("session-host")
@@ -1314,10 +1319,13 @@ impl Tabs {
                             .flex()
                             .flex_col()
                             .gap_2()
-                            .child(div().flex_none().child(message))
+                            .child(div().flex_none().child(crate::speech::text(message)))
                             .when_some(warning, |body, warning| {
                                 body.child(
-                                    div().flex_none().text_color(rgb(ui.warning)).child(warning),
+                                    div()
+                                        .flex_none()
+                                        .text_color(rgb(ui.warning))
+                                        .child(crate::speech::text(warning)),
                                 )
                             }),
                     )
@@ -1331,7 +1339,7 @@ impl Tabs {
                                     .truncate()
                                     .text_size(crate::theme::ui_text(cx))
                                     .text_color(rgb(ui.muted))
-                                    .child(tr("Y   Confirm     Esc   Cancel")),
+                                    .child(crate::speech::text(tr("Y   Confirm     Esc   Cancel"))),
                             )
                             .child(
                                 first_stop(button("Cancel"), &self.panel_first, cx).on_click(
@@ -1491,14 +1499,14 @@ impl Tabs {
         )) = pane
         else {
             if let Some(err) = &self.sessions.error {
-                return card.child(err.clone()).child(
+                return card.child(crate::speech::news(err.clone())).child(
                     crate::button::button("retry-sessions", tr("Retry list"))
                         .text_color(rgb(ui.link))
                         .child(tr("Retry list"))
                         .on_click(cx.listener(|t, _, w, cx| t.browse(w, cx))),
                 );
             }
-            return card.child(tr("Connecting…"));
+            return card.child(crate::speech::text(tr("Connecting…")));
         };
         let mut card = card.py_2().gap_1();
         // Keep search and the session list reachable when the dock is split
@@ -1517,7 +1525,7 @@ impl Tabs {
                             div()
                                 .truncate()
                                 .text_color(rgb(ui.link))
-                                .child(format!("SSH    {}", host.target)),
+                                .child(crate::speech::text(format!("SSH    {}", host.target))),
                         )
                     })
                     .when_some(error.as_ref(), |d, text| {
@@ -1531,7 +1539,7 @@ impl Tabs {
                 .flex()
                 .items_center()
                 .justify_center()
-                .h(px(27.))
+                .min_h(px(27.))
                 .gap_1()
                 .px_2()
                 .child(icon)
@@ -1628,14 +1636,14 @@ impl Tabs {
                 .children((!short).then(|| self.other_computer(route, cx)).flatten())
                 .when_some(route.host(), |card, host| {
                     card.child(div().flex().flex_none().items_center().gap_3()
-                        .child(div().flex_1().truncate().text_color(rgb(ui.link)).child(format!("SSH    {}", host.target)))
+                        .child(div().flex_1().truncate().text_color(rgb(ui.link)).child(crate::speech::text(format!("SSH    {}", host.target))))
                         .child(tool("Hosts", crate::icon!("monitor", 15.)).tooltip(tip(tr("Hosts"))).on_click(cx.listener(|this, _, w, cx| this.open_settings(gladterm_control::Action::Hosts, w, cx)))))
                 })
                 .when_some(error.as_ref(), |card, text| {
-                    card.child(div().text_color(rgb(ui.error)).child(text.clone()))
+                    card.child(div().text_color(rgb(ui.error)).child(crate::speech::news(text.clone())))
                 })
                 .when(list.entries.is_empty(), |s| {
-                    s.child(tr("No sessions yet. Choose New shell to start one."))
+                    s.child(crate::speech::text(tr("No sessions yet. Choose New shell to start one.")))
                 })
                 .when(!short && !list.entries.is_empty(), |s| {
                     s.child(picker.search_row(false, cx))
@@ -1644,11 +1652,11 @@ impl Tabs {
                         .child(self.session_rows(route, list, picker, narrow, cx))
                 })
                 .map(|card| if list.entries.is_empty() {
-                    card.child(div().text_size(crate::theme::pane_text(cx)).text_color(rgb(ui.muted)).child(tr("Ctrl+Shift+T   New shell")))
+                    card.child(div().text_size(crate::theme::pane_text(cx)).text_color(rgb(ui.muted)).child(crate::speech::text(tr("Ctrl+Shift+T   New shell"))))
                 } else {
                     if picker.marked.as_ref().is_some_and(|marked| marked.is_empty()) {
                         return card.child(actions().flex_none().text_size(crate::theme::pane_text(cx))
-                            .child(msg("{} selected", &[&0]))
+                            .child(crate::speech::text(msg("{} selected", &[&0])))
                             .child(button("Clear", crate::icon!("x", 15.)).tooltip(tip(tr("Clear"))).on_click(cx.listener(|tabs, _, w, cx| {
                                 if let Some(s) = &mut tabs.sessions.view {
                                     s.picker.marked = None;

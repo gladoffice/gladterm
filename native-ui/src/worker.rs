@@ -434,7 +434,7 @@ impl Drop for Worker {
 #[test]
 fn a_closed_chat_ends_its_worker_while_search_still_holds_a_channel() {
     let (worker, updates) = Worker::start("claude").unwrap();
-    let search = worker.chat_channel(false);
+    let search = worker.chat_channel(false, None);
     drop(worker);
     let ended = async { updates.recv().await.is_err() };
     let late = async {

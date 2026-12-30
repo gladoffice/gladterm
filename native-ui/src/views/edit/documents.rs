@@ -11,7 +11,7 @@ use crate::{
     i18n::tr,
     platform::process,
     theme::UiColors,
-    views::{CloseDocument, View, display_path, document_name, filename, icons, image, tip},
+    views::{CloseDocument, View, display_path, document_name, filename, icons, image, media, tip},
 };
 pub(crate) use control::{Matches, Query, Spot};
 use gpui::{App, Context, Div, FocusHandle, MouseButton, ScrollHandle, div, prelude::*, px, rgb};
@@ -348,16 +348,15 @@ impl Views {
         Some((parked.root.clone(), parked.path.clone()?))
     }
 
-    /// The loaded page of the document with this focus.
-    pub(in crate::views) fn page_of(&self, focus: &FocusHandle) -> Option<&Page> {
+    pub(in crate::views) fn viewport_of(
+        &mut self,
+        focus: &FocusHandle,
+    ) -> Option<&mut image::Viewport> {
         if self.editor_focus == *focus {
-            return match &self.page {
-                Some(Load::Ready(page)) => Some(page),
-                _ => None,
-            };
+            return Some(&mut self.viewport);
         }
-        let parked = self.documents.others.iter().find(|p| p.focus == *focus)?;
-        parked.page.as_ref()
+        let mut others = self.documents.others.iter_mut();
+        others.find(|p| p.focus == *focus).map(|p| &mut p.viewport)
     }
 
     pub(super) fn invalidate_parked(&mut self, focus: &FocusHandle) {
@@ -426,6 +425,7 @@ impl Views {
         }
         self.restore_file_address(cx);
         self.documents.scroll.scroll_to_item(self.documents.active);
+        self.follow_live(cx);
         self.load_visible(cx);
     }
 
@@ -695,6 +695,19 @@ impl Views {
             relocate(path);
             true
         });
+        // The video of a Live Photo has its name, so look for it again.
+        let paired = |photo: Option<&Path>| {
+            let pairs = |moved: &Path| photo.is_some_and(|photo| media::pairs(photo, moved));
+            pairs(from) || to.is_some_and(pairs)
+        };
+        if paired(self.file.as_deref()) {
+            self.viewport.forget_live(cx);
+        }
+        for tab in &mut self.documents.others {
+            if paired(tab.path.as_deref()) {
+                tab.viewport.forget_live(cx);
+            }
+        }
         let active = self.file.as_ref().is_some_and(|p| p.starts_with(from));
         if !active
             && !self
@@ -703,6 +716,7 @@ impl Views {
                 .iter()
                 .any(|d| d.path.as_ref().is_some_and(|p| p.starts_with(from)))
         {
+            self.follow_live(cx);
             return;
         }
         let old_index = self.documents.active;
@@ -741,16 +755,7 @@ impl Views {
             if !path.starts_with(&tab.root) {
                 tab.root = path.parent().unwrap().to_owned();
             }
-            // The video of a Live Photo has its name, so look for another one.
-            if tab.page.as_ref().is_some_and(|page| page.can_be_live())
-                && tab
-                    .edit()
-                    .is_none_or(|edit| !edit.is_picture() && !edit.protected(cx))
-            {
-                tab.page = None;
-                return true;
-            }
-            let name = filename(tab.path.as_ref().unwrap());
+            let name = filename(path);
             if let Some(Edit {
                 buffer: Buffer::Code(draft),
                 ..
@@ -780,7 +785,15 @@ impl Views {
             self.switched(cx);
             self.refresh_git_changes(cx);
         } else {
+            self.follow_live(cx);
             cx.notify();
+        }
+    }
+
+    /// Look for the video of a Live Photo, unless that was done.
+    fn follow_live(&mut self, cx: &mut Context<Self>) {
+        if self.viewport.search.is_none() {
+            self.find_live_video(cx);
         }
     }
 
@@ -822,7 +835,8 @@ impl Views {
                     let close = focus.clone();
                     let middle = focus.clone();
                     let preview = !dirty && path.is_some() && docs.preview == path;
-                    crate::button::reach(div().id(("document", i)))
+                    // A press ends with the document that it began with.
+                    crate::button::reach(div().id(&focus))
                         .role(gpui::Role::Tab)
                         .aria_selected(active)
                         .aria_label(label.clone())

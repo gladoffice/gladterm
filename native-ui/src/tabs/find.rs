@@ -962,7 +962,6 @@ impl Find {
             .role(Role::ListBoxOption)
             .aria_selected(index == self.selected)
             .aria_position_in_set(index)
-            .aria_size_of_set(self.len())
             .h(px(36.))
             .w_full()
             .flex()
@@ -1087,21 +1086,21 @@ impl Find {
             .text_color(rgb(ui.muted));
         let footer = match &self.notice {
             Notice::Error(error) => footer.rounded_md().px_2().py_1()
-                .bg(rgb(0x482d34)).text_color(rgb(0xffb7a3)).child(error.clone()),
-            Notice::Status(text) => footer.child(*text),
+                .bg(rgb(0x482d34)).text_color(rgb(0xffb7a3)).child(crate::speech::news(error.clone())),
+            Notice::Status(text) => footer.child(crate::speech::news(*text)),
             Notice::Shortcuts if self.none_checked() => footer
                 .text_color(rgb(ui.warning))
-                .child(tr("Select at least one terminal.")),
-            Notice::Shortcuts if busy => footer.child(tr(if self.loading {
+                .child(crate::speech::news(tr("Select at least one terminal."))),
+            Notice::Shortcuts if busy => footer.child(crate::speech::text(tr(if self.loading {
                 "Reading terminal history…"
             } else {
                 "Searching…"
-            })),
-            Notice::Shortcuts => footer.child(tr(if watching {
+            }))),
+            Notice::Shortcuts => footer.child(crate::speech::text(tr(if watching {
                 "Read only   ·   Up/Down   Select     Ctrl C   Copy     F5   Refresh     Esc   Back"
             } else {
                 "Up/Down   Select     Enter   Jump     Ctrl C   Copy     F5   Refresh     Esc   Back"
-            })),
+            }))),
         };
         let copy = if self.selected_pane().is_some() {
             "Copy title"
@@ -1202,12 +1201,14 @@ impl Find {
                     row.child(
                         div()
                             .text_size(crate::theme::ui_text(cx))
-                            .child(tr("Watching")),
+                            .child(crate::speech::text(tr("Watching"))),
                     )
                 })
                 .child(copy_button),
         )
-        .child(
+        .child(crate::speech::list(
+            tr("Find"),
+            self.len(),
             uniform_list(
                 "results",
                 self.len(),
@@ -1218,7 +1219,7 @@ impl Find {
             )
             .track_scroll(&self.scroll)
             .flex_1(),
-        )
+        ))
         .children(crate::scrollbar::vertical(&self.scroll, cx))
         .child(footer)
         .children(self.picker_backdrop(cx))

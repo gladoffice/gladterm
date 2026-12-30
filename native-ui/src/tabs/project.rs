@@ -454,7 +454,7 @@ impl Review {
                 .flex_1()
                 .truncate()
                 .text_color(rgb(ui.link))
-                .child(status),
+                .child(crate::speech::news(status)),
         );
         if self.saving.is_none() {
             header = header.child(
@@ -512,6 +512,9 @@ impl Review {
                             .map_or_else(|| path.clone(), |n| format!("{path}:{n}"));
                         let mut item = div()
                             .id(("edit-preview", index))
+                            .role(Role::ListItem)
+                            .aria_label(format!("{label}\n− {}\n+ {}", row.before, row.after))
+                            .aria_position_in_set(index)
                             .flex()
                             .flex_col()
                             .justify_center()
@@ -553,11 +556,15 @@ impl Review {
                     .child(root.display().to_string()),
             )
             .when(!self.saved, |s| {
-                s.child(div().text_color(rgb(ui.warning)).child(tr(
+                s.child(div().text_color(rgb(ui.warning)).child(crate::speech::text(tr(
                     "Review changes before saving. Only the files shown here will be edited.",
-                )))
+                ))))
             })
-            .child(list.track_scroll(&self.scroll).min_h_0().flex_1())
+            .child(crate::speech::list(
+                tr("Review changes"),
+                self.batch.changes.len(),
+                list.track_scroll(&self.scroll).min_h_0().flex_1(),
+            ))
             .children(crate::scrollbar::vertical(&self.scroll, cx))
     }
 }
@@ -1430,6 +1437,7 @@ impl Search {
             .role(Role::ListBoxOption)
             .aria_label(spoken.clone())
             .aria_selected(self.selected == index)
+            .aria_position_in_set(index)
             // The first result would interrupt typing.
             .said_when(self.chosen && self.selected == index, spoken)
             .h(self.row_height(cx))
@@ -1481,9 +1489,9 @@ impl Search {
             };
             return card
                 .gap_2()
-                .child(tr(
+                .child(crate::speech::text(tr(
                     "Save a local content index? It can reveal private information.",
-                ))
+                )))
                 .child(
                     div()
                         .id("index-folder")
@@ -1495,7 +1503,7 @@ impl Search {
                 .child(
                     div()
                         .text_color(rgb(ui.muted))
-                        .child(tr("Y   Confirm     Esc   Cancel")),
+                        .child(crate::speech::text(tr("Y   Confirm     Esc   Cancel"))),
                 )
                 .child(
                     div()
@@ -1542,11 +1550,13 @@ impl Search {
         }
         let mut card = card.when(!history, |card| card.child(scopes));
         if let Some(path) = &self.related {
-            card = card.child(div().truncate().text_color(rgb(ui.link)).child(format!(
-                "{} · {}",
-                tr("Related conversations"),
-                path.display()
-            )));
+            card = card.child(div().truncate().text_color(rgb(ui.link)).child(
+                crate::speech::text(format!(
+                    "{} · {}",
+                    tr("Related conversations"),
+                    path.display()
+                )),
+            ));
         } else {
             let query = div()
                 .flex()
@@ -1672,7 +1682,7 @@ impl Search {
                                 .flex_1()
                                 .truncate()
                                 .text_color(rgb(ui.muted))
-                                .child(self.index_status.clone()),
+                                .child(crate::speech::text(self.index_status.clone())),
                         ),
                 );
             }
@@ -1681,7 +1691,7 @@ impl Search {
                 && self.terms[0].is_empty()
                 && self.filters.session.trim().is_empty()
             {
-                card = card.child(div().flex_none().whitespace_normal().text_color(rgb(ui.muted)).child(tr("Search visible messages in the local history of Claude Code, Codex, OpenCode and Antigravity. A private index with the text of prompts and replies stays on this computer.")));
+                card = card.child(div().flex_none().whitespace_normal().text_color(rgb(ui.muted)).child(crate::speech::text(tr("Search visible messages in the local history of Claude Code, Codex, OpenCode and Antigravity. A private index with the text of prompts and replies stays on this computer."))));
             }
         }
         card = card.children(self.filter_hint(cx));
@@ -1702,15 +1712,19 @@ impl Search {
         } else {
             self.status.clone()
         };
-        card.child(results.track_scroll(&self.scroll).min_h_0().flex_1())
-            .children(crate::scrollbar::vertical(&self.scroll, cx))
-            .child(
-                div()
-                    .id("search-footer")
-                    .text_color(rgb(ui.muted))
-                    .truncate()
-                    .tooltip(super::tip(footer.clone()))
-                    .child(footer),
-            )
+        card.child(crate::speech::list(
+            tr("Search"),
+            self.rows.len(),
+            results.track_scroll(&self.scroll).min_h_0().flex_1(),
+        ))
+        .children(crate::scrollbar::vertical(&self.scroll, cx))
+        .child(
+            div()
+                .id("search-footer")
+                .text_color(rgb(ui.muted))
+                .truncate()
+                .tooltip(super::tip(footer.clone()))
+                .child(footer),
+        )
     }
 }

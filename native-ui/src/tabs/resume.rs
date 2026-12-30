@@ -1185,7 +1185,7 @@ impl Tabs {
                 .max_w(px(560.))
                 .text_center()
                 .text_color(rgb(ui.muted))
-                .child(text)
+                .child(crate::speech::text(text))
         };
         let body = div()
             .size_full()
@@ -1201,7 +1201,7 @@ impl Tabs {
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(saved.title.clone()),
+                    .child(crate::speech::text(saved.title.clone())),
             )
             .child(muted(saved.conversation.directory.display().to_string()));
         let both;
@@ -1231,37 +1231,44 @@ impl Tabs {
             }
         };
         let directory = saved.conversation.directory.clone();
-        body.child(div().max_w(px(560.)).text_center().child(reason.to_owned()))
-            .when(!output.is_empty(), |body| {
-                body.child(
-                    div()
-                        .max_w(px(640.))
-                        .px_3()
-                        .py_2()
-                        .rounded_md()
-                        .bg(rgb(ui.panel))
-                        .text_color(rgb(ui.muted))
-                        .font(crate::fonts::Face::Terminal.current(cx))
-                        .children(output.iter().map(|line| div().child(line.clone()))),
-                )
-            })
-            .child(
+        body.child(
+            div()
+                .max_w(px(560.))
+                .text_center()
+                .child(crate::speech::news(reason.to_owned())),
+        )
+        .when(!output.is_empty(), |body| {
+            body.child(
                 div()
-                    .flex()
-                    .flex_wrap()
-                    .justify_center()
-                    .gap_3()
-                    .child(if unsure {
-                        picker::button(ui, "Continue here")
-                            .on_click(cx.listener(move |t, _, w, cx| t.continue_here(id, w, cx)))
-                    } else {
-                        picker::button(ui, "Try again")
-                            .on_click(cx.listener(move |t, _, w, cx| t.retry_agent(id, w, cx)))
-                    })
-                    .child(picker::button(ui, "Open a shell").on_click(
-                        cx.listener(move |t, _, w, cx| t.shell_instead(&directory, w, cx)),
-                    )),
+                    .max_w(px(640.))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(ui.panel))
+                    .text_color(rgb(ui.muted))
+                    .font(crate::fonts::Face::Terminal.current(cx))
+                    .children(output.iter().map(|line| div().child(line.clone()))),
             )
+        })
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .justify_center()
+                .gap_3()
+                .child(if unsure {
+                    picker::button(ui, "Continue here")
+                        .on_click(cx.listener(move |t, _, w, cx| t.continue_here(id, w, cx)))
+                } else {
+                    picker::button(ui, "Try again")
+                        .on_click(cx.listener(move |t, _, w, cx| t.retry_agent(id, w, cx)))
+                })
+                .child(
+                    picker::button(ui, "Open a shell").on_click(
+                        cx.listener(move |t, _, w, cx| t.shell_instead(&directory, w, cx)),
+                    ),
+                ),
+        )
     }
 }
 

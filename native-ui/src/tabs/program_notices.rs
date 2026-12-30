@@ -328,3 +328,43 @@ mod tests {
         assert!(notices.messages_of(&[(service("b", "new"), 1)]).is_empty());
     }
 }
+
+#[test]
+#[ignore = "run by reader_mutations"]
+fn mutate_reader_osc_data() {
+    use crate::platform::mutations::bytes;
+    let notice = br#"{"number":4,"title":"T","text":"B","urgency":"low","when":"unfocused","report":true,"session":2,"name":"notice"}"#;
+    bytes(notice, |data| {
+        let result = serde_json::from_slice::<Line>(data);
+        if data == notice {
+            assert!(matches!(result, Ok(Line::Notice { number: 4, .. })));
+        }
+        if let Ok(Line::Notice { title, text, .. }) = result {
+            assert!(title.len() + text.unwrap_or_default().len() <= data.len());
+        }
+    });
+    let copy = br#"{"ok":true,"copy":{"primary":false,"text":"a\u200bb"}}"#;
+    bytes(copy, |data| {
+        let copied = serde_json::from_slice::<wire::Answer>(data)
+            .ok()
+            .and_then(|answer| answer.copy);
+        if data == copy {
+            assert_eq!(copied.as_ref().unwrap().text, "a\u{200b}b");
+        }
+        assert!(copied.is_none_or(|copy| copy.text.len() <= data.len()));
+    });
+    let seed = br#"{"directory":"/work","progress":[1,42],"links":[{"uri":"https://example.com","row":0,"start":1,"end":2}]}"#;
+    bytes(seed, |data| {
+        let terminal = serde_json::from_slice::<crate::terminal::Terminal>(data);
+        if data == seed {
+            assert_eq!(terminal.as_ref().unwrap().links.len(), 1);
+        }
+        if let Ok(terminal) = terminal {
+            for link in terminal.links {
+                if let Some(url) = crate::grid::web_url(&link.uri) {
+                    assert!(matches!(url.scheme(), "http" | "https") && url.host().is_some());
+                }
+            }
+        }
+    });
+}

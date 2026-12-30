@@ -250,7 +250,7 @@ impl Hosts {
                             div()
                                 .text_size(crate::theme::ui_text(cx))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .child(tr(title)),
+                                .child(crate::speech::text(tr(title))),
                         ),
                 )
                 .child(crate::scrollbar::Panel(
@@ -346,12 +346,12 @@ impl Hosts {
             );
         }
         let editor = div().flex_none().flex().flex_col().gap_2().border_t_1().border_color(rgb(ui.border)).pt_3()
-            .child(div().font_weight(FontWeight::MEDIUM).child(tr("Add or update an SSH host")))
+            .child(div().font_weight(FontWeight::MEDIUM).child(crate::speech::text(tr("Add or update an SSH host"))))
             .child(self.target.clone())
-            .child(caption().child(tr("GladTerm socket on the host")))
+            .child(caption().child(crate::speech::text(tr("GladTerm socket on the host"))))
             .child(self.socket.clone())
-            .child(caption().child(tr("Use a trusted SSH alias with key-based login. Check the user ID in the path. Saving replaces the same alias.")))
-            .when_some(self.error.clone(), |s, text| s.child(div().text_color(rgb(ui.warning)).child(text)));
+            .child(caption().child(crate::speech::text(tr("Use a trusted SSH alias with key-based login. Check the user ID in the path. Saving replaces the same alias."))))
+            .when_some(self.error.clone(), |s, text| s.child(div().text_color(rgb(ui.warning)).child(crate::speech::news(text))));
         card.child(
             div()
                 .flex_none()
@@ -362,7 +362,7 @@ impl Hosts {
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_size(crate::theme::ui_text(cx))
-                        .child(tr("Hosts")),
+                        .child(crate::speech::text(tr("Hosts"))),
                 ),
         )
         .when(local, |el| {
@@ -376,12 +376,9 @@ impl Hosts {
                 .justify_end()
                 .items_center()
                 .gap_3()
-                .child(
-                    caption()
-                        .flex_1()
-                        .min_w_0()
-                        .child(tr("SSH    ·    OpenSSH config and keys")),
-                )
+                .child(caption().flex_1().min_w_0().child(crate::speech::text(tr(
+                    "SSH    ·    OpenSSH config and keys",
+                ))))
                 .child(
                     crate::button::stop(super::picker::page_button(ui, "Save & connect", true), cx)
                         .on_click(cx.listener(|tabs, _, w, cx| tabs.dial_host(None, w, cx))),

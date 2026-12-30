@@ -85,7 +85,8 @@ impl Questions {
         let asked = self.get(number)?;
         let question = &asked.question;
         self.open.borrow_mut().retain(|(id, ..)| *id != number);
-        if reply == Reply::Session && question.level.can_last() {
+        // A plugin has no session, so its lasting answers are only in the settings.
+        if reply == Reply::Session && question.can_last() && question.caller.session.is_some() {
             let grant = (question.caller.clone(), question.level);
             let mut lasting = self.lasting.borrow_mut();
             if !lasting.contains(&grant) {

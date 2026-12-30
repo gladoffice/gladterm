@@ -152,7 +152,11 @@ impl Find {
         self.row(index, cx)
             .aria_label(pane.title.clone())
             .said_when(self.navigated && index == self.selected, pane.title.clone())
-            .aria_description(detail.clone())
+            .aria_description(if pane.current {
+                format!("{detail} · {}", tr("Current"))
+            } else {
+                detail.clone()
+            })
             .child(
                 div()
                     .text_color(rgb(ui.muted))

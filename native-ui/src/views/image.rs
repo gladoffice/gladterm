@@ -1666,3 +1666,45 @@ mod tests {
         }
     }
 }
+
+#[test]
+#[ignore = "run by reader_mutations"]
+fn mutate_reader_picture_headers() {
+    use crate::platform::mutations::bytes;
+    let heic = include_bytes!("../../tests/data/photo.heic");
+    bytes(heic, |data| {
+        let header = heif::header(Cursor::new(data), true);
+        if data == heic {
+            let photo = header.as_ref().unwrap();
+            assert_eq!((photo.width, photo.height), (100, 120));
+        }
+        if let Some(header) = header {
+            assert!(header.width > 0 && header.height > 0);
+            assert!(header.exif.is_none_or(|exif| exif.len() <= 1024 * 1024));
+        }
+    });
+    bytes(&sample_exif(true), |data| {
+        let _ = photographed(data);
+        assert!(photo(data).len() < 32);
+    });
+    for format in [
+        ImageFormat::Png,
+        ImageFormat::Jpeg,
+        ImageFormat::WebP,
+        ImageFormat::Bmp,
+    ] {
+        let mut file = Cursor::new(Vec::new());
+        DynamicImage::new_rgba8(8, 4)
+            .write_to(&mut file, format)
+            .unwrap();
+        let seed = file.into_inner();
+        bytes(&seed, |data| {
+            let found =
+                raster_format(data).and_then(|kind| read_header(Cursor::new(data), kind, true));
+            if data == seed {
+                let header = found.unwrap();
+                assert_eq!((header.width, header.height), (8, 4));
+            }
+        });
+    }
+}

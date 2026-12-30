@@ -15,6 +15,8 @@ pub mod local;
 pub mod log;
 #[cfg(target_os = "macos")]
 pub mod menu;
+#[cfg(test)]
+pub(crate) mod mutations;
 #[cfg_attr(not(target_os = "linux"), path = "notification/gpui.rs")]
 pub mod notification;
 pub mod office;

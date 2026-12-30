@@ -256,12 +256,26 @@ def exercise(daemon, api):
 
         quiet = reconnect()
         assert received.read_bytes() == b""
+        # The terminal has a message as soon as it is written. F6 before the hook
+        # reports it must not leave it in the draft for a second Send.
+        x("key", "End", "Return")
+        once = f"\x1b[200~{DRAFT}\x1b[201~\r".encode()
+        wait("message in the terminal", lambda: received.read_bytes() == once)
+        x("key", "F6")
+        wait("original terminal", lambda: not chat_active())
+        hook("UserPromptSubmit")
+        hook("Stop")
+        x("key", "F6")
+        wait("Chat after the message", ready)
+        x("type", DRAFT)
+        check_kept_draft(DRAFT)
+        assert received.read_bytes() == once
+
         unknown = reconnect(send=True)
         assert unknown != quiet, "A lost send looked like an ordinary reconnect"
         # The service may have read the message before it noticed the disconnect.
         # It is never sent again.
-        once = f"\x1b[200~{DRAFT}\x1b[201~\r".encode()
-        assert received.read_bytes() in (b"", once)
+        assert received.read_bytes() in (once, once + once)
         before = received.read_bytes()
         assert reconnect() == quiet, "The warning outlived its message"
         assert received.read_bytes() == before

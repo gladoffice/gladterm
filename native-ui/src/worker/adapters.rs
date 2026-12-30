@@ -654,8 +654,8 @@ impl EventLog {
                 session,
                 readonly,
             } => {
+                self.conversation.view = view;
                 *live = Live {
-                    view,
                     readonly,
                     ..Live::default()
                 };
@@ -673,7 +673,7 @@ impl EventLog {
                 session,
                 text,
             } => {
-                live.view = view;
+                self.conversation.view = view;
                 live.ready = true;
                 live.running = true;
                 live.issue = None;
@@ -744,7 +744,6 @@ impl EventLog {
             }
         }
         let live = self.live.as_ref().unwrap();
-        self.conversation.view = live.view;
         self.conversation.idle =
             self.approvals.is_empty() && live.ready && !live.running && live.issue.is_none();
         Ok(())

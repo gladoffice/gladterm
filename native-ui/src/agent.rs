@@ -111,8 +111,8 @@ pub struct Conversation {
     pub asked: bool,
     pub idle: bool,
     pub session: Option<SessionKey>,
-    /// Which view of the OpenCode TUI this is, or 0. Its home screen has no
-    /// session, only this number.
+    /// Which view of the OpenCode TUI this is, or 0. Commands name it. Its home
+    /// screen has no session, only this number.
     pub view: usize,
     /// The view starts later than the conversation.
     pub cut: bool,
@@ -196,8 +196,6 @@ pub struct Live {
     /// Requests that wait, together with that one.
     pub waiting: usize,
     pub issue: Option<String>,
-    /// Which view of the OpenCode TUI this is. Commands name it.
-    pub view: usize,
     /// Everything that was there before is loaded.
     pub ready: bool,
     /// The conversation of a subagent takes no message.

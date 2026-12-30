@@ -715,10 +715,7 @@ impl Client {
         let native = self.can_stop();
         let running = running || native;
         let turn = s.prompts;
-        let stop = match &chat.live {
-            Some(live) if h.is_opencode() => Some(live.view),
-            _ => None,
-        };
+        let stop = (chat.live.is_some() && h.is_opencode()).then_some(s.view);
         let paused = blocked && s.idle && !h.draft_only();
         let alert = !watching && (chat.permission_blocks(&self.frame) || conflict || paused);
         let signal = Color(color);

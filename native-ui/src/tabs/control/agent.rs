@@ -10,7 +10,7 @@ use crate::{
     agents::Kind,
     chat::{
         Harness,
-        deliver::{MESSAGE_SENT, Recipient},
+        deliver::{LEFT, MESSAGE_SENT, Recipient, saved_reply, unknown},
     },
     feed::Log,
     grid,
@@ -52,6 +52,8 @@ const TEXT: usize = 512 * 1024;
 /// A burst of repaints of the agent delays a message by no more than this.
 const PATIENCE: f64 = 3.;
 const START: f64 = 30.;
+/// A program can save a reply a moment after its turn ended.
+const SAVING: Duration = Duration::from_secs(2);
 
 /// Never canceled: the end of the caller drops the task between two files.
 static RUNNING: AtomicBool = AtomicBool::new(false);
@@ -260,7 +262,11 @@ impl Tabs {
                     && page.view.instance == instance
             })
             .collect();
-        found.sort_by_key(|page| page.read(cx).view.watching());
+        found.sort_by_key(|page| {
+            let page = page.read(cx);
+            // A lost connection controls nothing any more.
+            page.view.watching() || page.view.closed()
+        });
         found.first().map(|page| (*page).clone())
     }
 
@@ -554,6 +560,13 @@ impl Tabs {
                 )
                 .into());
             }
+            let mark = if wait {
+                let (before, socket) = (before.clone(), socket.clone());
+                cx.background_spawn(async move { Mark::set(&before, &socket) })
+                    .await
+            } else {
+                None
+            };
             let sent = agent
                 .send(&text, Duration::from_secs_f64(PATIENCE), cx)
                 .await?;
@@ -566,8 +579,8 @@ impl Tabs {
             if wait && reply.is_none() && !sent.confirmed {
                 let now = now.clone();
                 reply = cx
-                    .background_spawn(async move { last_reply(&now, &socket) })
-                    .await;
+                    .background_spawn(async move { late_reply(&now, &socket, mark, &text) })
+                    .await?;
             }
             let AgentState {
                 state,
@@ -598,18 +611,16 @@ impl Tabs {
                 ))
                 .into());
             };
-            let log = agent.log(&socket);
-            let known = {
-                let agent = agent.clone();
-                let find = async move {
-                    let conversation = conversation(&agent, &socket)?;
+            let find = async move {
+                let known = conversation(&agent, &socket).map(|conversation| {
                     // Chat over ACP has the newest messages itself.
                     let native = conversation.acp().is_none();
                     let saved = native.then(|| saved::find(&[&conversation.id], &RUNNING).pop());
-                    Some((conversation.id, saved.flatten()))
-                };
-                cx.background_spawn(find).await
+                    (conversation.id, saved.flatten())
+                });
+                (agent.log(&socket), known)
             };
+            let (log, known) = cx.background_spawn(find).await;
             let (conversation, saved) = known.unzip();
             let transcript = if let Some(saved) = saved.flatten() {
                 saved.transcript
@@ -798,18 +809,61 @@ fn find_saved(id: &str) -> Result<saved::Saved, Failure> {
     })
 }
 
-/// The answer to the last prompt in the file of the conversation.
-fn last_reply(agent: &wire::Agent, socket: &str) -> Option<String> {
+/// The end of the saved conversation before a message was sent.
+struct Mark {
+    conversation: String,
+    end: u64,
+}
+
+fn saved_messages(agent: &wire::Agent, socket: &str) -> Option<(String, Option<Reader>)> {
     let conversation = conversation(agent, socket)?;
     let id = Some(conversation).filter(|saved| saved.acp().is_none())?.id;
-    let saved = saved::find(&[&id], &RUNNING).pop()?;
-    let page = Reader::whole(saved.transcript).older(None, &RUNNING).ok()?;
-    page.entries
-        .iter()
-        .rev()
-        .take_while(|entry| entry.role == Role::Assistant)
-        .next()
-        .map(|entry| entry.text.to_string())
+    let saved = saved::find(&[&id], &RUNNING).pop();
+    Some((id, saved.map(|saved| Reader::whole(saved.transcript))))
+}
+
+impl Mark {
+    fn set(agent: &wire::Agent, socket: &str) -> Option<Self> {
+        let (conversation, reader) = saved_messages(agent, socket)?;
+        let end = reader.map_or(Some(0), |reader| reader.end().ok())?;
+        Some(Self { conversation, end })
+    }
+}
+
+/// The reply in the file of the conversation, if no event log has it. Without a
+/// mark the message started the conversation.
+fn late_reply(
+    agent: &wire::Agent,
+    socket: &str,
+    mark: Option<Mark>,
+    text: &str,
+) -> Result<Option<String>, Failure> {
+    let Some((conversation, Some(reader))) = saved_messages(agent, socket) else {
+        return Ok(None);
+    };
+    if mark
+        .as_ref()
+        .is_some_and(|m| m.conversation != conversation)
+    {
+        return Err(unknown(LEFT));
+    }
+    let start = mark.map_or(0, |mark| mark.end);
+    let until = Instant::now() + SAVING;
+    loop {
+        let mut entries = Vec::new();
+        let mut next = Some(start);
+        while let Some(at) = next {
+            let page = reader.newer(at, &RUNNING);
+            let page = page.map_err(|e| unknown(&e.to_string()))?;
+            entries.extend(page.entries);
+            next = page.next;
+        }
+        let reply = saved_reply(text, &entries);
+        if matches!(reply, Ok(Some(_))) || Instant::now() >= until {
+            return reply;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
 }
 
 #[cfg(test)]

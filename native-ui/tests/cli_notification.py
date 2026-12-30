@@ -159,15 +159,15 @@ def notifications_of_another_window(cli, sender, pane):
 
     # The pane of a muted sender is in the first window only.
     quiet = Agent(cli.api, "gemini")
-    attach = ("tab", "new", "--attach", quiet.session, "--window", cli.window)
-    pane = cli.json(*attach)["pane"]
-    cli.text("notification", "mute", "--pane", pane)
+    first = ("--window", cli.window)
+    pane = cli.json("tab", "new", "--attach", quiet.session, *first)["pane"]
+    cli.text("notification", "mute", "--pane", pane, *first)
     show = ("notification", "show", "Quiet", "--window", second, "--json")
     code, out, error = quiet.run(*show)
     assert code == 0, error
     out = json.loads(out)
     assert not out["window"] and out["id"] not in listed(second)
-    cli.text("notification", "unmute", "--pane", pane)
+    cli.text("notification", "unmute", "--pane", pane, *first)
 
     x("windowfocus", "--sync", child)
     with raises(cli.wid):

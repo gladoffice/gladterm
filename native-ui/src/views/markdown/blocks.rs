@@ -11,8 +11,8 @@ use crate::{
     theme::{Color, Preferences, UiColors},
 };
 use gpui::{
-    AnyElement, ClipboardItem, Context, Div, FontWeight, Hsla, Pixels, Rgba, ScrollHandle, Window,
-    canvas, div, fill, point, prelude::*, px, rgb, size,
+    AnyElement, ClipboardItem, Context, Div, FontWeight, Hsla, Pixels, Rgba, ScrollHandle,
+    SharedString, WeakEntity, Window, canvas, div, fill, point, prelude::*, px, rgb, size,
 };
 use std::{ops::Range, rc::Rc, sync::Arc};
 
@@ -110,6 +110,8 @@ struct Page {
     look: Look,
     /// The space for the content of this row.
     width: Pixels,
+    /// The text of a task that a click can check.
+    task: Option<(SharedString, WeakEntity<Preview>)>,
 }
 
 fn mix(a: u32, b: u32, amount: f32) -> Rgba {
@@ -153,7 +155,13 @@ impl Preview {
         };
         let indent: Pixels = row.frames.iter().map(|frame| indent(frame, size)).sum();
         let column = (self.width - self.margin(size) * 2.).min(size * COLUMN);
+        let is_task = |frame: &Frame| matches!(frame.kind, FrameKind::Item(Some(Marker::Task(..))));
+        let task = row.frames.iter().any(is_task);
         Page {
+            task: (task && self.editable).then(|| {
+                let text = row.kind.text(0).unwrap_or_default().to_owned();
+                (text.into(), cx.weak_entity())
+            }),
             ui,
             light,
             size,
@@ -850,7 +858,22 @@ impl Page {
                 .whitespace_nowrap()
                 .child(format!("{}.", numeral(number, level)))
                 .into_any_element(),
-            Marker::Task(done) => div()
+            Marker::Task(done, place) => div()
+                .id(("task", place.0))
+                .when_some(self.task.clone(), |d, (text, preview)| {
+                    d.role(gpui::Role::CheckBox)
+                        .aria_label(text)
+                        .aria_toggled(done.into())
+                        .cursor_pointer()
+                        .on_mouse_down(gpui::MouseButton::Left, |_, w, cx| {
+                            // The text keeps its selection.
+                            w.prevent_default();
+                            cx.stop_propagation();
+                        })
+                        .on_click(move |_, _, cx| {
+                            let _ = preview.update(cx, |this, cx| this.check(place, cx));
+                        })
+                })
                 .size(px(15.))
                 .rounded(px(3.))
                 .border_1()

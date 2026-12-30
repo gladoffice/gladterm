@@ -136,6 +136,31 @@ class MarkdownPreview(ProjectDesktop):
             wait("text from disk", lambda: copied(620, 172, 3) == "Title two")
             click(380, 380)
 
+    def test_check_tasks(self):
+        text = "# Title\n\n- [ ] one\n- [x] two\n"
+        self.document.write_text(text)
+        edited = "# Title\n\n- [x] one\n- [ ] two\n"
+        with self.project_window():
+            self.open_document()
+
+            def source():
+                press("ctrl+a", "ctrl+c")
+                x("sleep", 0.2)
+                return clipboard()
+
+            wait("both boxes", lambda: source() == text)
+            click(609, 231)
+            click(609, 262)
+            wait("both changed", lambda: source() == edited)
+            capture_view("markdown-tasks")
+            assert self.document.read_text() == text
+            press("ctrl+z")
+            wait("one step back", lambda: source() == edited.replace("[ ]", "[x]"))
+            click(609, 262)
+            press("ctrl+s")
+            wait("saved", lambda: self.document.read_text() == edited)
+            click(380, 380)
+
     def test_hostile_document(self):
         document = Path("src/z-hostile.md")
         with document.open("a") as out:

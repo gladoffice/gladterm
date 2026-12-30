@@ -8,7 +8,7 @@ mod parse;
 
 use super::{Kind, Views, animation, data::Source};
 use crate::{
-    chat_view::Draft,
+    chat_view::{Draft, TextEdit},
     i18n::{msg, tr},
     theme::syntax::Ink,
 };
@@ -76,6 +76,8 @@ pub(crate) struct Preview {
     columns: HashMap<u64, Rc<Vec<Pixels>>>,
     sideways: HashMap<u64, ScrollHandle>,
     copied: Option<u64>,
+    /// Whether a click on a task changes the source.
+    editable: bool,
 }
 
 struct Press {
@@ -88,6 +90,7 @@ pub(crate) enum Event {
     Open(PathBuf, Option<usize>),
     External(PathBuf),
     Failed(String),
+    Task(parse::Place),
 }
 
 impl EventEmitter<Event> for Preview {}
@@ -142,6 +145,7 @@ impl Preview {
             columns: HashMap::new(),
             sideways: HashMap::new(),
             copied: None,
+            editable: true,
         };
         preview.parse(Duration::ZERO, cx);
         preview
@@ -159,7 +163,31 @@ impl Preview {
         let root = path.parent().unwrap_or(path).to_owned();
         let source = Arc::new(Source::blank());
         let text = (crop::Rope::from(text), 0);
-        Self::new(cx.focus_handle(), path, root, text, source, 0, cx)
+        let mut preview = Self::new(cx.focus_handle(), path, root, text, source, 0, cx);
+        preview.editable = false;
+        preview
+    }
+
+    /// Ask for the other state of a task. A click on a document that is about
+    /// to change could mean another one.
+    fn check(&mut self, place: parse::Place, cx: &mut Context<Self>) {
+        if self.parsing.is_none() {
+            cx.emit(Event::Task(place));
+        }
+    }
+
+    /// Show the task that has just changed in the source. The rest stays.
+    fn checked(&mut self, place: parse::Place, code: &Draft) {
+        self.source.1 = code.revision();
+        self.text = code.file().clone();
+        let rows = self.document.iter_mut().flat_map(|d| &mut d.rows);
+        for frame in rows.flat_map(|row| &mut row.frames) {
+            if let parse::FrameKind::Item(Some(parse::Marker::Task(done, at))) = &mut frame.kind
+                && *at == place
+            {
+                *done ^= true;
+            }
+        }
     }
 
     fn sync(&mut self, code: &Entity<Draft>, source: Arc<Source>, cx: &mut Context<Self>) {
@@ -816,12 +844,34 @@ impl Views {
         match event.keystroke.key.as_str() {
             "s" => self.save(w, cx),
             "f" => self.find_in_code(w, cx),
+            "z" => {
+                let Some((code, _)) = self.markdown_text(cx) else {
+                    return;
+                };
+                let code = code.clone();
+                code.update(cx, |code, cx| code.edit(TextEdit::Undo, w, cx));
+            }
             _ => return,
         }
         cx.stop_propagation();
     }
 
-    fn markdown_event(&mut self, _: Entity<Preview>, event: &Event, cx: &mut Context<Self>) {
+    /// Change the source like an edit in the code, with its own step to undo.
+    fn check_task(&self, preview: &Entity<Preview>, place: parse::Place, cx: &mut Context<Self>) {
+        let Some((code, _)) = self.markdown_text(cx) else {
+            return;
+        };
+        if preview.read(cx).source.1 == code.read(cx).revision()
+            && code
+                .clone()
+                .update(cx, |code, cx| code.check_task(place.0, cx))
+        {
+            let code = code.clone();
+            preview.update(cx, |preview, cx| preview.checked(place, code.read(cx)));
+        }
+    }
+
+    fn markdown_event(&mut self, preview: Entity<Preview>, event: &Event, cx: &mut Context<Self>) {
         self.nav.file_error = None;
         match event {
             Event::Open(path, line) => {
@@ -834,6 +884,7 @@ impl Views {
             }
             Event::External(path) => self.open_external(path.clone(), cx),
             Event::Failed(error) => self.nav.file_error = Some(error.clone()),
+            Event::Task(place) => self.check_task(&preview, *place, cx),
         }
         cx.notify();
     }

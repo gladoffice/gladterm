@@ -658,6 +658,8 @@ impl Client {
             }
             MarkdownEvent::External(path) => client.status(path.display().to_string(), cx),
             MarkdownEvent::Failed(error) => client.status(error.clone(), cx),
+            // The plan of an agent is only for reading.
+            MarkdownEvent::Task(_) => {}
         });
         let resized = cx.observe(&preview, |_, _, cx| cx.notify());
         let view = self.form().unwrap();

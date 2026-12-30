@@ -74,7 +74,16 @@ pub(super) enum Marker {
     Bullet(usize),
     /// The number and the nesting level of its ordered list.
     Number(u64, usize),
-    Task(bool),
+    Task(bool, Place),
+}
+
+/// Where the brackets of a task are in the source. The row looks the same
+/// wherever they are.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Place(pub(super) usize);
+
+impl Hash for Place {
+    fn hash<H: Hasher>(&self, _: &mut H) {}
 }
 
 #[derive(Hash)]
@@ -566,7 +575,7 @@ impl Builder<'_> {
                     ..
                 }) = self.frames.last_mut()
                 {
-                    *marker = Some(Marker::Task(*done));
+                    *marker = Some(Marker::Task(*done, Place(range.start)));
                 }
             }
         }
@@ -1462,4 +1471,26 @@ fn a_source_with_parts_that_do_not_show_is_noticed() {
     ] {
         assert!(conceals(source), "{source}");
     }
+}
+
+#[test]
+fn tasks_know_their_brackets_in_the_source() {
+    let source = "---\nname: x\n---\n# 一\r\n\r\n- [ ] a\r\n  1. [x] b `[ ]`\n\n> * [X] c\n\n<details>\n\n- [ ] d\n\n  more\n</details>\n";
+    let document = parse(source, &|| true).unwrap();
+    let frames = document.rows.iter().flat_map(|row| &row.frames);
+    let tasks: Vec<_> = frames
+        .filter_map(|frame| match frame.kind {
+            FrameKind::Item(Some(Marker::Task(done, place))) => {
+                Some((done, &source[place.0..place.0 + 5]))
+            }
+            _ => None,
+        })
+        .collect();
+    let expected = [
+        (false, "[ ] a"),
+        (true, "[x] b"),
+        (true, "[X] c"),
+        (false, "[ ] d"),
+    ];
+    assert_eq!(tasks, expected);
 }

@@ -694,6 +694,12 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
         let (socket, instance) = self.service()?;
+        // The message is for the program that this name stands for now.
+        let name = quiet.agent.clone().unwrap_or_default();
+        let program = move || {
+            Kind::ALL.map(|kind| kind.resolve(&name).map(|agent| (agent.program, agent.args)))
+        };
+        let meant = program();
         let show = cx.spawn_in(w, async move |tabs, cx| {
             if let Some(dir) = quiet.cwd.clone() {
                 // A network folder can take long to answer.
@@ -708,12 +714,12 @@ impl Tabs {
             tabs.update_in(cx, |tabs, w, cx| {
                 let pane = tabs.show_agent(spot, focus, session, w, cx)?;
                 let page = pane.and_then(|pane| Some(tabs.terminal_in(pane)?.downgrade()));
-                anyhow::Ok((id, pane, page))
+                anyhow::Ok((id, pane, page, program() == meant))
             })?
         });
         let show = Self::settle(show, cx);
         let work = cx.spawn(async move |_, cx| {
-            let (id, pane, page) = show.await?;
+            let (id, pane, page, same) = show.await?;
             let mut started = Started {
                 session: id,
                 pane,
@@ -721,6 +727,11 @@ impl Tabs {
             };
             if let Some(text) = message {
                 let deliver = async {
+                    if !same {
+                        return Err(Failure::denied(
+                            "The entry of this agent in Settings changed meanwhile.",
+                        ));
+                    }
                     let mut agent = Recipient::open(page, socket, instance, id, cx).await?;
                     agent.send(&text, patience, cx).await
                 };

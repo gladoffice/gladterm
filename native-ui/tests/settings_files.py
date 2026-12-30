@@ -120,7 +120,11 @@ def exercise(api):
             )
             paste(invalid)
             x("key", "ctrl+s")
-            assert copy_json() == invalid and not path.exists()
+            wait(
+                name + " keeps the refused text",
+                lambda expected=invalid: copy_json() == expected,
+            )
+            assert not path.exists()
             paste(json.dumps(data))
             x("key", "ctrl+s")
             wait(name + " saved", path.is_file)

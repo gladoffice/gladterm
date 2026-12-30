@@ -536,7 +536,6 @@ pub(crate) async fn acp(
 
 type Event = Result<Frame, String>;
 
-/// A prompt that waits for the current screen of its program.
 /// Either the writer takes a guarded write or whoever sent it withdraws it.
 #[derive(Clone, Default)]
 pub struct Claim(Arc<AtomicBool>);
@@ -593,8 +592,63 @@ fn replies() -> (Done, Waiting) {
     (done, Waiting { reply, claim })
 }
 
+/// A message or a key for an agent. It is written once the current screen of
+/// its program is known.
+struct Prompt {
+    id: u64,
+    instance: String,
+    harness: crate::chat::Harness,
+    inline: Option<Box<Inline>>,
+    review: crate::feed::Review,
+    target: Foreground,
+    /// A key works beside a draft. A message needs an empty prompt.
+    key: bool,
+    /// The program runs on this computer, so its files can be read.
+    local: bool,
+    data: Vec<u8>,
+}
+
+impl Prompt {
+    /// The only write, if the program still takes it as it was reviewed. The
+    /// service accepts it only for exactly this screen. This reads files.
+    fn checked(self, latest: &Frame) -> Option<Command> {
+        use crate::{chat::Harness, feed::Review};
+        let ready = if self.key {
+            self.harness.shows_prompt(latest)
+        } else {
+            self.harness.accepts_prompt(latest)
+        };
+        let group = self.target.group;
+        if self.inline != latest.inline
+            || !ready
+            || !self.review.holds(group, latest)
+            || self.local && self.harness == Harness::Claude && Claude::strays(group)
+        {
+            return None;
+        }
+        Some(match self.review {
+            Review::Log(revision) => Command::ChatInput {
+                id: self.id,
+                instance: self.instance,
+                expected: latest.seq,
+                target: self.target,
+                revision,
+                data: self.data,
+            },
+            Review::Transcript(_) | Review::Viewport(_) | Review::Thread(_) => Command::Input {
+                id: self.id,
+                errors: 0,
+                expected: Some(latest.seq),
+                target: Some(self.target),
+                data: self.data,
+            },
+        })
+    }
+}
+
+/// A prompt that waits for the current screen of its program.
 struct Check {
-    prompt: Command,
+    prompt: Prompt,
     done: Option<Done>,
     screen: future::Boxed<io::Result<Frame>>,
 }
@@ -602,12 +656,11 @@ struct Check {
 impl Check {
     /// A busy terminal can take long to answer. A connection of its own keeps
     /// the ordered commands going.
-    fn start(socket: &str, prompt: Command, done: Option<Done>) -> Self {
-        let mut request = json!({"op":"poll", "after":0, "palette":true, "wait":0});
-        if let Command::Prompt { id, instance, .. } = &prompt {
-            request["id"] = json!(id);
-            request["instance"] = json!(instance);
-        }
+    fn start(socket: &str, prompt: Prompt, done: Option<Done>) -> Self {
+        let request = json!({
+            "op": "poll", "instance": prompt.instance, "id": prompt.id, "after": 0,
+            "palette": true, "wait": 0,
+        });
         let socket = socket.to_owned();
         let screen = Box::pin(async move {
             let bytes = Connection::open(&socket)
@@ -1201,19 +1254,7 @@ enum Command {
         id: u64,
     },
     #[serde(skip)]
-    Prompt {
-        id: u64,
-        instance: String,
-        harness: crate::chat::Harness,
-        inline: Option<Box<Inline>>,
-        review: crate::feed::Review,
-        target: Foreground,
-        /// A key works beside a draft. A message needs an empty prompt.
-        key: bool,
-        /// The program runs on this computer, so its files can be read.
-        local: bool,
-        data: Vec<u8>,
-    },
+    Prompt(Prompt),
     Watch {
         id: u64,
     },
@@ -1699,7 +1740,7 @@ impl View {
         key: bool,
         local: bool,
     ) -> Result<Waiting, String> {
-        self.request(Command::Prompt {
+        self.request(Command::Prompt(Prompt {
             instance: self.instance.clone(),
             id: self.id,
             harness,
@@ -1709,7 +1750,7 @@ impl View {
             key,
             local,
             data,
-        })
+        }))
     }
     pub fn chat_input(
         &self,
@@ -1868,7 +1909,7 @@ async fn write_commands(
                 Some(Err(_)) => break,
                 None => {
                     let Check { prompt, done, .. } = check.take().unwrap();
-                    (prompt, done)
+                    (Command::Prompt(prompt), done)
                 }
             }
         };
@@ -1883,6 +1924,8 @@ async fn write_commands(
             }
             refused = None;
         }
+        // How many keys waited at the last reply. Anything between ends their batch.
+        let waiting = std::mem::take(&mut batch);
         // After a release another client can type. Nobody may try the prompt
         // again, even if this client takes control back.
         if matches!(request, Command::Watch { .. })
@@ -1913,7 +1956,6 @@ async fn write_commands(
             {
                 note_folder(session.pid, &found);
             }
-            batch = 0;
             continue;
         }
         if let Command::Directory { id } = request {
@@ -1933,70 +1975,26 @@ async fn write_commands(
             if let Some(done) = done {
                 let _ = done.try_send(Ok(answer));
             }
-            batch = 0;
             continue;
         }
-        if matches!(request, Command::Prompt { .. }) && screen.is_none() {
-            // One that was given up makes room for the next.
-            if check.as_ref().is_some_and(|c| !abandoned(&c.done)) {
-                refuse(done);
-            } else {
-                check = Some(Check::start(socket, request, done));
-            }
-            batch = 0;
-            continue;
-        }
-        // Spinners and status lines outrun the paint stream. Sample once and
-        // require an empty live prompt. The daemon then accepts the sole write
-        // only for that exact frame.
-        if let Command::Prompt {
-            id,
-            instance,
-            harness,
-            inline,
-            review,
-            target,
-            key,
-            local,
-            data,
-        } = request
-        {
-            use crate::feed::Review;
-            let Some(Ok(latest)) = screen else {
-                refuse(done);
+        if let Command::Prompt(prompt) = request {
+            // Spinners and status lines outrun the paint stream, so sample once.
+            let Some(latest) = screen else {
+                // One that was given up makes room for the next.
+                if check.as_ref().is_some_and(|c| !abandoned(&c.done)) {
+                    refuse(done);
+                } else {
+                    check = Some(Check::start(socket, prompt, done));
+                }
                 continue;
-            };
-            let ready = if key {
-                harness.shows_prompt(&latest)
-            } else {
-                harness.accepts_prompt(&latest)
             };
             // From here to the write nothing waits.
-            if inline != latest.inline
-                || !ready
-                || !review.holds(target.group, &latest)
-                || local && harness == crate::chat::Harness::Claude && Claude::strays(target.group)
-            {
+            let write = latest.ok().and_then(|latest| prompt.checked(&latest));
+            let Some(write) = write else {
                 refuse(done);
                 continue;
-            }
-            request = match review {
-                Review::Log(revision) => Command::ChatInput {
-                    id,
-                    instance,
-                    expected: latest.seq,
-                    target,
-                    revision,
-                    data,
-                },
-                Review::Transcript(_) | Review::Viewport(_) | Review::Thread(_) => Command::Input {
-                    id,
-                    errors: 0,
-                    expected: Some(latest.seq),
-                    target: Some(target),
-                    data,
-                },
             };
+            request = write;
         }
         // From here on nobody can withdraw a guarded write, for example because
         // the user leaves Chat. The checks above can take long.
@@ -2006,12 +2004,11 @@ async fn write_commands(
         | Command::ChatInput { .. } = &request
             && done.as_ref().is_some_and(|done| !done.claim.take())
         {
-            batch = 0;
             continue;
         }
         // Only combine keys waiting at the previous input reply. A slow wake
         // must never fold a whole line into the first key. Return stays separate.
-        if batch > 0
+        if waiting > 0
             && let Command::Input {
                 data,
                 expected: None,
@@ -2020,7 +2017,7 @@ async fn write_commands(
             } = &mut request
             && !stands_alone(data)
         {
-            for _ in 0..batch {
+            for _ in 0..waiting {
                 let Ok(next) = queue.try_recv() else { break };
                 match next {
                     (
@@ -2065,11 +2062,9 @@ async fn write_commands(
                 break;
             }
         }
-        batch = if pending.is_none() && matches!(request, Command::Input { expected: None, .. }) {
-            queue.len().saturating_sub(1)
-        } else {
-            0
-        };
+        if pending.is_none() && matches!(request, Command::Input { expected: None, .. }) {
+            batch = queue.len().saturating_sub(1);
+        }
     }
     Ok(None)
 }
@@ -2568,7 +2563,7 @@ mod tests {
     }
 
     fn prompt() -> Command {
-        Command::Prompt {
+        Command::Prompt(Prompt {
             id: 1,
             instance: "a".into(),
             harness: crate::chat::Harness::Claude,
@@ -2581,7 +2576,7 @@ mod tests {
             key: false,
             local: true,
             data: b"prompt\r".to_vec(),
-        }
+        })
     }
 
     #[test]
@@ -2800,9 +2795,9 @@ mod tests {
                 let (events, _updates) = async_channel::bounded(1);
                 let (done, waiting) = replies();
                 let mut request = prompt();
-                if let Command::Prompt { target, local, .. } = &mut request {
-                    target.group = me;
-                    *local = here;
+                if let Command::Prompt(prompt) = &mut request {
+                    prompt.target.group = me;
+                    prompt.local = here;
                 }
                 tx.try_send((request, Some(done))).unwrap();
                 let user = async {

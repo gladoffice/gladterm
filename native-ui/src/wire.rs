@@ -704,6 +704,17 @@ impl Transcript {
         (line + above, byte - start)
     }
 
+    /// The logical line at a physical row, and the byte where the row starts.
+    pub fn line_at(&self, row: usize) -> (usize, usize) {
+        // Each wrap starts one more row than there are lines above it.
+        let rows = self.wraps.iter().enumerate();
+        let above = rows.take_while(|(i, (line, _))| line + i < row).count();
+        match above.checked_sub(1).map(|i| self.wraps[i]) {
+            Some((line, byte)) if line + above == row => (line, byte),
+            _ => (row - above, 0),
+        }
+    }
+
     pub fn jump_delta(&self, line: usize, byte: usize) -> i32 {
         let start = self.wraps.partition_point(|&(i, _)| i < line);
         let rows = self.wraps[start..].partition_point(|&(i, b)| i == line && b <= byte);
@@ -770,7 +781,11 @@ pub async fn authorize(path: &str, query: &Query) -> io::Result<Verdict> {
 }
 
 /// The changes of all sessions, for `gladterm events`.
-pub struct Changes(Connection);
+pub struct Changes {
+    service: Connection,
+    /// The service that answered. Another one can follow it at the same path.
+    pub instance: String,
+}
 
 impl Changes {
     pub async fn open(path: &str) -> io::Result<Self> {
@@ -785,20 +800,20 @@ impl Changes {
     async fn follow(path: &str, op: &str) -> io::Result<Self> {
         #[derive(Deserialize)]
         struct Hello {
-            #[serde(rename = "instance")]
-            _instance: String,
+            instance: String,
         }
-        let mut control = Connection::open(path).await?;
-        let hello = control.call(&json!({"op":op})).await?;
+        let mut service = Connection::open(path).await?;
+        let hello = service.call(&json!({"op":op})).await?;
         // A service without this feature answers. Tell that from a broken line.
-        decode_reply::<Hello>(&hello).map_err(|e| io::Error::new(io::ErrorKind::Unsupported, e))?;
-        Ok(Self(control))
+        let Hello { instance } =
+            decode_reply(&hello).map_err(|e| io::Error::new(io::ErrorKind::Unsupported, e))?;
+        Ok(Self { service, instance })
     }
 
     /// The next change. The end of the service is an error.
     pub async fn next(&mut self) -> io::Result<Value> {
         let mut line = Vec::new();
-        let service = &mut self.0.0;
+        let service = &mut self.service.0;
         service
             .take(MAX_REPLY as u64)
             .read_until(b'\n', &mut line)
@@ -1859,7 +1874,10 @@ mod tests {
     fn a_change_that_never_ends_is_an_error() {
         async_io::block_on(async {
             let (client, mut host) = local::pair().unwrap();
-            let mut changes = Changes(Connection(BufReader::new(client)));
+            let mut changes = Changes {
+                service: Connection(BufReader::new(client)),
+                instance: String::new(),
+            };
             host.write_all(b"{\"session\":1}\n").await.unwrap();
             assert_eq!(changes.next().await.unwrap()["session"], 1);
             // The host keeps the connection open and sends no line break.
@@ -1889,11 +1907,11 @@ mod tests {
         });
         let open = || {
             let opened = async_io::block_on(Changes::notices(path.to_str().unwrap()));
-            opened.map(|_| ()).map_err(|e| e.kind())
+            opened.map(|c| c.instance).map_err(|e| e.kind())
         };
         assert_eq!(open(), Err(io::ErrorKind::Unsupported));
         assert!(open().is_err_and(|kind| kind != io::ErrorKind::Unsupported));
-        assert_eq!(open(), Ok(()));
+        assert_eq!(open(), Ok("a".into()));
         service.join().unwrap();
         assert!(open().is_err_and(|kind| kind != io::ErrorKind::Unsupported));
     }

@@ -1110,7 +1110,12 @@ fn run() -> Result<()> {
         .transpose()
         .context(usage)?;
     // Query fonts while the session connects and the GPU starts.
-    std::thread::spawn(|| std::sync::LazyLock::force(&platform::fonts::EMOJI));
+    let (found, emoji) = async_channel::bounded::<()>(1);
+    std::thread::spawn(move || {
+        if platform::fonts::find_emoji() {
+            let _ = found.send_blocking(());
+        }
+    });
     let mut project = std::env::current_dir()?;
     let mut access = Access::Control;
     let mut temporary = false;
@@ -1198,6 +1203,12 @@ fn run() -> Result<()> {
             eprintln!("Cannot load bundled fonts: {e}");
         }
         cx.set_global(preferences);
+        cx.spawn(async move |cx| {
+            if emoji.recv().await.is_ok() {
+                cx.update(|cx| cx.refresh_windows());
+            }
+        })
+        .detach();
         for message in notices.iter().flatten() {
             theme::LoadNotice::add(message, cx);
         }

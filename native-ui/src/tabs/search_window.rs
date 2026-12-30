@@ -278,15 +278,22 @@ impl Tabs {
             return; // The window is on its way and shows the latest request.
         }
         let main = w.window_handle().downcast::<Tabs>().unwrap();
-        let keys = self.keys.clone();
-        let options = child_window::options([880., 640.], [30., 14.], [680., 360.], w, cx);
-        let window = cx.open_window(options, move |w, cx| {
-            cx.new(|cx| {
-                SearchWindow::watch_focus(w, cx);
-                SearchWindow::new(main, keys, w, cx)
-            })
-        });
+        let memory = memory::load(cx);
         cx.spawn_in(w, async move |this, cx| {
+            memory.await;
+            let window = this.update_in(cx, |tabs, w, cx| {
+                let keys = tabs.keys.clone();
+                let options = child_window::options([880., 640.], [30., 14.], [680., 360.], w, cx);
+                cx.open_window(options, move |w, cx| {
+                    cx.new(|cx| {
+                        SearchWindow::watch_focus(w, cx);
+                        SearchWindow::new(main, keys, w, cx)
+                    })
+                })
+            });
+            let Ok(window) = window else {
+                return; // The main window closed.
+            };
             if let Err(error) = window.await {
                 eprintln!("Cannot open the search window. {error:#}");
                 let _ = this.update_in(cx, |tabs, w, cx| tabs.search_closed(w, cx));

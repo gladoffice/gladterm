@@ -5,6 +5,7 @@ use super::{
     control::{Launch, ask::agent_title},
     launcher::terminal,
     preview::Which,
+    program_notices::Service,
     session_line::About,
     session_name,
     titles::{Mark, shown_path},
@@ -77,6 +78,12 @@ impl gpui::Global for Announced {}
 /// The sessions that the user muted in any window, as service and session.
 #[derive(Default)]
 struct Muted(HashSet<(String, u64)>);
+
+impl Muted {
+    fn has(&self, instance: &str, session: u64) -> bool {
+        self.0.iter().any(|(i, id)| i == instance && *id == session)
+    }
+}
 impl gpui::Global for Muted {}
 
 /// The offset of the notice of the service with the state shown for it, or
@@ -673,7 +680,7 @@ impl Tabs {
         for (_, page) in self.pages.iter().filter(|(key, _)| self.pane_visible(*key)) {
             let page = page.read(cx);
             terminals.push((page.view.instance.clone(), page.view.id));
-            sessions.push((page.route.path(), page.view.id));
+            sessions.push((Service::of(page), page.view.id));
         }
         let mut read = self.program_notices.messages_of(&sessions);
         let critical = self.messages.list.iter();
@@ -1370,14 +1377,20 @@ impl Tabs {
         true
     }
 
-    /// Whether the user muted this local session.
+    /// Whether the user muted this local session. Its pane can be in another window.
     pub(super) fn is_muted(&self, session: u64, cx: &App) -> bool {
-        let sender = self.pages.iter().find_map(|(key, _)| {
+        let Some(muted) = cx.try_global::<Muted>() else {
+            return false;
+        };
+        if let Some(instance) = self.local_instance() {
+            return muted.has(instance, session);
+        }
+        let mut panes = self.pages.iter();
+        let sender = panes.find_map(|(key, _)| {
             self.local_terminal(*key, cx)
                 .filter(|(_, id)| *id == session)
         });
-        let muted = cx.try_global::<Muted>();
-        sender.is_some_and(|terminal| muted.is_some_and(|m| m.0.contains(&terminal)))
+        sender.is_some_and(|(instance, id)| muted.has(&instance, id))
     }
 
     pub(super) fn muted(cx: &App) -> Vec<u64> {

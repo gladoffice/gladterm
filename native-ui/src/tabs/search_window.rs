@@ -68,8 +68,14 @@ pub(super) struct Link {
     choice: Option<(Choice, Option<Target>, Task<()>)>,
 }
 
-/// A pane, the service and session of its terminal, and the view of a picture.
-type Target = (u64, Option<(String, u64)>, Option<gpui::EntityId>);
+/// A pane, the service and session of its terminal, the view of a picture and
+/// the tool that would close.
+type Target = (
+    u64,
+    Option<(String, u64)>,
+    Option<gpui::EntityId>,
+    Option<super::docks::Item>,
+);
 
 /// Whether a command means the pane that was active when the user chose it.
 fn is_for_pane(choice: &Choice) -> bool {
@@ -435,7 +441,10 @@ impl Tabs {
         // This one follows the keyboard into Files and other docks.
         let view =
             matches!(choice, Choice::Command(Cmd::ScreenshotAll)).then(|| self.current_view(w, cx));
-        Some((pane, terminal, view.flatten()))
+        // So do these.
+        let tool = matches!(choice, Choice::Command(Cmd::ClosePane | Cmd::Detach))
+            .then(|| self.focused_tool(w, cx));
+        Some((pane, terminal, view.flatten(), tool.flatten()))
     }
 
     pub(super) fn run_choice(&mut self, w: &mut Window, cx: &mut Context<Self>) {

@@ -756,7 +756,11 @@ impl Tabs {
                 "space" => self.toggle_sessions(Some(i), w, cx),
                 "f2" => self.rename_session(i, w, cx),
                 "delete" => self.confirm_end(i, w, cx),
-                _ => self.choose(i, key == "w", w, cx),
+                _ => {
+                    // The key must not repeat in the terminal.
+                    self.swallow_held = true;
+                    self.choose(i, key == "w", w, cx)
+                }
             }
         } else if plain {
             match key {

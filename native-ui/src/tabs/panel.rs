@@ -309,6 +309,8 @@ impl Tabs {
     /// Cancel a panel. The keyboard returns to the view that had it.
     pub(super) fn dismiss_panel(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let previous = self.panel_return.take();
+        // The key that did this must not repeat in the terminal.
+        self.swallow_held = true;
         self.show(w, cx);
         if let Some(previous) = previous.filter(|focus| focus.is_rendered(w)) {
             w.focus(&previous, cx);
@@ -494,6 +496,7 @@ impl Tabs {
     }
 
     fn close_sessions(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.swallow_held = true;
         if let Some(key) = self.tool_id(&self.session_item()) {
             self.request_close(Close::Pane(key), w, cx);
         } else {

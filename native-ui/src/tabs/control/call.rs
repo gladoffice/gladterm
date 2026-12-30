@@ -578,7 +578,7 @@ impl Tabs {
         mut call: Call,
         window: u64,
         pid: u32,
-        cx: &App,
+        cx: &Context<Self>,
     ) -> Result<Prepared, Failure> {
         let spec = call.spec()?;
         let mut request = WindowRequest::new(&call)?;
@@ -624,6 +624,12 @@ impl Tabs {
         };
         let level = call.level(spec);
         let order = Order {
+            untitled: match &request {
+                WindowRequest::Editor(editor) => {
+                    self.untitled_target(editor, cx).map_err(failure)?
+                }
+                _ => None,
+            },
             window,
             target,
             terminal,

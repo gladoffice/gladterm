@@ -91,6 +91,8 @@ pub(super) struct Order {
     /// The pane to work on, for commands `on Pane`, `on Tab` or `on Terminal`.
     /// The key stays valid while tabs move. The pane can close meanwhile.
     target: Option<u64>,
+    /// The document without a name that the command writes to.
+    untitled: Option<editor::DocumentId>,
     /// The terminal, INSTANCE:SESSION. Commands `on Terminal` also reach
     /// sessions that have no pane in this window.
     terminal: Option<String>,

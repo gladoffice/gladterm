@@ -126,6 +126,13 @@ pub(super) fn instructions(install: Install, version: &str) -> (String, Option<S
             Some(format!("chmod +x ./gladterm-{version}-linux-{arch}.AppImage")),
         ),
         Install::Homebrew => run("brew update && brew upgrade --cask gladterm"),
+        // Without the option snapd waits until every session has ended.
+        Install::Snap => run("sudo snap refresh --ignore-running gladterm"),
+        Install::Scoop => (
+            tr("End your sessions and close GladTerm, then run this command in another terminal.")
+                .into(),
+            Some("scoop update; scoop update gladterm".into()),
+        ),
         Install::MacApp => (
             tr("Download the new app from the release page, quit GladTerm and replace it in Applications.")
                 .into(),

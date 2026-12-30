@@ -1176,6 +1176,9 @@ enum Command {
         target: Option<Foreground>,
         data: Vec<u8>,
         expected: Option<u64>,
+        /// How many errors the window had shown when the user typed this.
+        #[serde(skip)]
+        errors: u64,
     },
     ClearScrollback {
         id: u64,
@@ -1227,6 +1230,9 @@ impl Answer {
 
 type Accepted = Result<(), String>;
 pub(crate) type Response = Result<Answer, String>;
+/// The user can know an error after this time.
+const NOTICED: Duration = Duration::from_secs(1);
+
 type Outbound = (Command, Option<Sender<Response>>);
 pub struct View {
     pub access: Access,
@@ -1240,6 +1246,9 @@ pub struct View {
     pacing: Sender<Duration>,
     /// How often the screen was hidden.
     hides: Arc<AtomicU64>,
+    errors: u64,
+    /// When the window showed the last one.
+    warned: Option<Instant>,
     _io: gpui::Task<()>,
 }
 
@@ -1414,6 +1423,8 @@ impl Session {
             commands,
             pacing,
             hides,
+            errors: 0,
+            warned: None,
             _io: task,
         };
         // The theme can have changed since the claim.
@@ -1511,6 +1522,8 @@ impl View {
             commands,
             pacing: async_channel::bounded(1).0,
             hides: Arc::default(),
+            errors: 0,
+            warned: None,
             _io: gpui::Task::ready(()),
         };
         (view, writer)
@@ -1541,11 +1554,29 @@ impl View {
         let message = Command::Notified { id, number, opened };
         self.send(message, None)
     }
+    /// The window shows an error of the service. Keys that the user typed before
+    /// that and after a refused paste were meant for what it would have left.
+    pub fn saw_error(&mut self) {
+        self.errors += 1;
+        self.warned = Some(Instant::now());
+    }
+    /// How often the tab was hidden.
+    pub fn hides(&self) -> u64 {
+        self.hides.load(Relaxed)
+    }
     pub fn input(&self, data: Vec<u8>, target: Option<Foreground>) -> Accepted {
+        // Nobody reads a message this fast, and Return would run what is left at
+        // the prompt.
+        if matches!(data[..], [b'\r' | b'\n'])
+            && self.warned.is_some_and(|at| at.elapsed() < NOTICED)
+        {
+            return Ok(());
+        }
         self.send(
             Command::Input {
                 id: self.id,
                 data,
+                errors: self.errors,
                 expected: None,
                 target,
             },
@@ -1563,6 +1594,7 @@ impl View {
         self.request(Command::Input {
             id: self.id,
             data,
+            errors: self.errors,
             expected: Some(expected),
             target,
         })
@@ -1716,9 +1748,9 @@ async fn write_commands(
     let mut pending: Option<Outbound> = None;
     let mut check: Option<Check> = None;
     let mut batch = 0;
-    // How many waiting commands are older than the refusal of a paste. Keys among
-    // them were typed for what the paste would have left.
-    let mut stale = 0_usize;
+    // The value of `errors` in a refused paste. The user typed keys with the same
+    // value before the window knew, for what the paste would have left.
+    let mut refused = None;
     loop {
         // With no outstanding request, a readable control stream means
         // disconnect or a protocol error. Watch it even while frames sleep.
@@ -1754,11 +1786,13 @@ async fn write_commands(
         if queue.is_closed() {
             break;
         }
-        if stale > 0 {
-            stale -= 1;
-            if done.is_none() && matches!(request, Command::Input { .. }) {
+        if let (Some(old), Command::Input { errors, .. }) = (refused, &request)
+            && done.is_none()
+        {
+            if *errors <= old {
                 continue;
             }
+            refused = None;
         }
         // After a release another client can type. Nobody may try the prompt
         // again, even if this client takes control back.
@@ -1848,6 +1882,7 @@ async fn write_commands(
                 },
                 Review::Transcript(_) | Review::Viewport(_) => Command::Input {
                     id,
+                    errors: 0,
                     expected: Some(latest.seq),
                     target: Some(target),
                     data,
@@ -1876,7 +1911,7 @@ async fn write_commands(
                 target,
                 ..
             } = &mut request
-            && !submits_line(data)
+            && !stands_alone(data)
         {
             for _ in 0..batch {
                 let Ok(next) = queue.try_recv() else { break };
@@ -1891,7 +1926,7 @@ async fn write_commands(
                         None,
                     ) if *target == next_target
                         && data.len() + more.len() <= 4095
-                        && !submits_line(&more) =>
+                        && !stands_alone(&more) =>
                     {
                         data.extend(more)
                     }
@@ -1913,11 +1948,11 @@ async fn write_commands(
         } else if let Err(e) = accepted {
             // A queued Return cannot follow a rejected prefix. Drop the
             // stream and any remaining input before another key can be sent.
-            if let Command::Input { data, .. } = &request {
-                if !crate::input::pastes_lines(data) {
+            if let Command::Input { data, errors, .. } = &request {
+                if !crate::input::needs_brackets(data) {
                     return Err(io::Error::other(format!("Input rejected: {e}")));
                 }
-                stale = queue.len();
+                refused = Some(*errors);
             }
             if output.send(Err(e)).await.is_err() {
                 break;
@@ -1932,8 +1967,9 @@ async fn write_commands(
     Ok(None)
 }
 
-fn submits_line(data: &[u8]) -> bool {
-    data.contains(&b'\r') || data.contains(&b'\n')
+/// Return, and a paste that the service can refuse.
+fn stands_alone(data: &[u8]) -> bool {
+    crate::input::is_paste(data) || data.contains(&b'\r') || data.contains(&b'\n')
 }
 
 async fn poll(
@@ -2205,6 +2241,7 @@ mod tests {
             for byte in b" ab\r" {
                 let key = Command::Input {
                     id: 1,
+                    errors: 0,
                     data: vec![*byte],
                     target: None,
                     expected: None,
@@ -2229,6 +2266,17 @@ mod tests {
     }
 
     #[test]
+    fn return_waits_until_the_user_can_know_an_error() {
+        // The queue has room for one.
+        let (mut view, _writer) = View::unconnected(Access::Control);
+        let input = |view: &View, text: &str| view.input(text.into(), None).is_ok();
+        view.saw_error();
+        assert!(input(&view, "\r") && input(&view, "\r") && input(&view, "a"));
+        view.warned = Instant::now().checked_sub(NOTICED);
+        assert!(!input(&view, "\r"));
+    }
+
+    #[test]
     fn only_keys_that_waited_behind_a_refused_paste_are_dropped() {
         async_io::block_on(async {
             let (client, server) = local::pair().unwrap();
@@ -2236,9 +2284,10 @@ mod tests {
             let mut peer = BufReader::new(server);
             let (tx, rx) = async_channel::bounded(8);
             let (events, updates) = async_channel::bounded::<Event>(1);
-            let input = |text: &str| {
+            let input = |text: &str, errors| {
                 let key = Command::Input {
                     id: 1,
+                    errors,
                     data: text.into(),
                     target: None,
                     expected: None,
@@ -2246,8 +2295,8 @@ mod tests {
                 tx.try_send((key, None)).unwrap();
             };
             let user = async {
-                input("\x1b[200~one\ntwo\x1b[201~");
-                input("\r");
+                input("\x1b[200~one\ttwo\x1b[201~", 3);
+                input("a", 3);
                 let mut packet = String::new();
                 peer.read_line(&mut packet).await.unwrap();
                 let sent: Value = serde_json::from_str(&packet).unwrap();
@@ -2256,8 +2305,9 @@ mod tests {
                 peer.get_mut().write_all(refusal.as_bytes()).await.unwrap();
                 let error = updates.recv().await.unwrap().unwrap_err();
                 assert_eq!(error, crate::input::PASTE_BLOCKED);
-                // Later keys arrive without any answer to the message.
-                input("y");
+                // The window has not shown the message yet, but does for `y`.
+                input("\r", 3);
+                input("y", 4);
                 packet.clear();
                 peer.read_line(&mut packet).await.unwrap();
                 let sent: Value = serde_json::from_str(&packet).unwrap();
@@ -2483,6 +2533,7 @@ mod tests {
         };
         let adapter = Command::Input {
             id: 1,
+            errors: 0,
             data: b"message\r".to_vec(),
             expected: Some(7),
             target: Some(target()),
@@ -2603,6 +2654,7 @@ mod tests {
                 assert!(waiting.is_empty());
                 let key = Command::Input {
                     id: 1,
+                    errors: 0,
                     data: b"x".to_vec(),
                     target: None,
                     expected: None,

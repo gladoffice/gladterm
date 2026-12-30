@@ -1479,6 +1479,10 @@ impl Client {
                     .update_in(cx, |client, window, cx| match message {
                         Ok(frame) => client.update(frame, window, cx),
                         Err(e) => {
+                            client.view.saw_error();
+                            if e == crate::input::PASTE_BLOCKED {
+                                return client.refuse(crate::input::PASTE_BLOCKED, cx);
+                            }
                             // Pausing drops the task that waits for the reply.
                             client.unconfirmed |= matches!(client.mode, Mode::Sending { .. });
                             client.pause(&e, window, cx)

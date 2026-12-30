@@ -1091,6 +1091,22 @@ impl Session {
         (group, program.as_deref().and_then(crate::process::program))
     }
 
+    /// Whether the program takes pastes in brackets. Output that the service
+    /// already holds can change that, so it goes to the screen first, also from
+    /// an open update. A long backlog counts as no.
+    fn brackets_pastes(&self) -> bool {
+        for _ in 0..8 {
+            if self.behind() {
+                self.catch_up()
+            } else if self.updating() {
+                self.end_update()
+            } else {
+                return self.screen.borrow().brackets_pastes();
+            }
+        }
+        false
+    }
+
     pub fn input(
         &self,
         data: Vec<u8>,
@@ -1116,7 +1132,7 @@ impl Session {
             ));
         }
         // A window can still show the program that asked for the brackets.
-        if crate::input::pastes_lines(&data) && !self.screen.borrow().brackets_pastes() {
+        if crate::input::needs_brackets(&data) && !self.brackets_pastes() {
             return Err(io::Error::other(crate::input::PASTE_BLOCKED));
         }
         // The kernel would silently cut a longer line.
@@ -1335,7 +1351,20 @@ termios.tcsetattr(0, termios.TCSANOW, old)
             wait(&s, |text| text.contains("off")).await;
             let error = paste("one\ntwo").unwrap_err();
             assert_eq!(error.to_string(), crate::input::PASTE_BLOCKED);
+            assert!(paste("one\ttwo").is_err());
             paste("one").unwrap();
+            // Output that waits counts too, however it names the mode.
+            let hold = |output: &[u8]| s.draw(|screen| screen.feed(output));
+            hold(b"\x1b[?2004h\x1b[?2026hbusy");
+            paste("one\ntwo").unwrap();
+            assert!(!s.updating());
+            hold(b"\x1b[?2026h\x1b[?02004;40l");
+            assert!(paste("one\ntwo").is_err());
+            hold(b"\x1b[?2026h$ \x1b[?20\x0004h\x1b[?2026l\x1b[?2026hbusy");
+            assert!(s.behind());
+            paste("one\ntwo").unwrap();
+            hold(&b"\x1b#8".repeat(20));
+            assert!(paste("one\ntwo").is_err() && s.behind());
             s.close();
         };
         task::LocalSet::new().run_until(test).await

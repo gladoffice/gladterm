@@ -24,26 +24,6 @@ const TITLES: usize = 256;
 pub(super) const MARKS: usize = 32;
 const MAX_TITLE: usize = 512;
 const END_UPDATE: &[u8] = b"\x1b[?2026l";
-/// The bracketed paste mode after this output.
-pub(super) fn brackets_after(mut on: bool, output: &[u8]) -> bool {
-    for at in memchr::memchr_iter(0x1b, output) {
-        let command = &output[at + 1..];
-        if command.starts_with(b"c") {
-            on = false;
-        } else if let Some(modes) = command.strip_prefix(b"[?") {
-            let parameter = |b: &u8| b.is_ascii_digit() || *b == b';';
-            let end = modes.iter().position(|b| !parameter(b));
-            let end = end.unwrap_or(modes.len());
-            let named = modes[..end].split(|b| *b == b';').any(|m| m == b"2004");
-            match modes.get(end) {
-                Some(b'h') if named => on = true,
-                Some(b'l') if named => on = false,
-                _ => {}
-            }
-        }
-    }
-    on
-}
 
 /// Written cells and read bytes between two looks at the clock.
 /// Tests take a turn for every command, so they all check how parsing goes on.
@@ -1244,27 +1224,6 @@ mod tests {
                     );
                 }
             }
-        }
-    }
-
-    #[test]
-    fn output_that_waits_already_counts_for_pastes() {
-        for &engine in ENGINES {
-            let (mut screen, _) = engine.open(Size(20, 4)).unwrap();
-            screen.advance(b"\x1b[?2004h\x1b[?2026hbusy");
-            assert!(screen.brackets_pastes());
-            screen.feed(b"\x1b[?1049;2004l");
-            assert!(!screen.brackets_pastes());
-            // The shell that follows asks for them again.
-            screen.feed(b"$ \x1b[?2004h");
-            assert!(screen.brackets_pastes());
-            screen.feed(b"\x1bc");
-            assert!(!screen.brackets_pastes());
-            screen.advance(b"\x1b[?2004h\x1b[?2026l");
-            assert!(screen.brackets_pastes());
-            // More than one turn of output.
-            screen.feed(b"\x1b#8\x1b#8\x1b#8\x1b[?2004l");
-            assert!(screen.behind() && !screen.brackets_pastes());
         }
     }
 

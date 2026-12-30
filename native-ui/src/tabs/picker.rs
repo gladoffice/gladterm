@@ -275,6 +275,27 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
                         ))
                         .child(label)
                 }))
+                .when(!package.program.is_empty(), |details| {
+                    let on = cx.global::<Preferences>().plugin_programs.contains_key(id);
+                    let label = tr("Run its program");
+                    let (plugin, command) = (id.clone(), package.program.clone());
+                    let toggle = switch(format!("program-{id}"), format!("{name}: {label}"), on, ui);
+                    details
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(toggle.on_click(cx.listener(move |settings, _, _, cx| {
+                                    settings.allow_program(plugin.clone(), command.clone(), !on, cx);
+                                })))
+                                .child(label),
+                        )
+                        .child(muted(packages::command(&package.program)))
+                        .child(div().text_color(rgb(ui.warning)).child(crate::speech::text(tr(
+                            "This plugin can do everything you can do. GladTerm cannot limit it.",
+                        ))))
+                })
                 .when(!package.events.is_empty(), |details| {
                     let events: Vec<_> = package.events.iter().map(|e| e.name()).collect();
                     details.child(muted(msg("Events: {}", &[&events.join(", ")])))
@@ -334,6 +355,28 @@ impl SettingsWindow {
             move |tabs, w, cx| tabs.replace_part(part, &id, on, w, cx),
             cx,
         );
+    }
+
+    fn allow_program(
+        &mut self,
+        id: String,
+        command: Vec<String>,
+        on: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let name = id.clone();
+        let copy = cx.background_spawn(async move {
+            on.then(|| packages::installer::allow_program(&name, &command))
+                .transpose()
+        });
+        cx.spawn(async move |this, cx| {
+            let copy = copy.await;
+            let _ = this.update(cx, |settings, cx| {
+                settings
+                    .change_plugins(move |tabs, w, cx| tabs.allow_program(&id, copy?, w, cx), cx);
+            });
+        })
+        .detach();
     }
 
     fn change_plugins(

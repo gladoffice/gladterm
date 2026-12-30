@@ -167,6 +167,7 @@
 4 native-ui/tests/run.sh native-ui/tests/dock_plugin.py
 80 native-ui/tests/run.sh native-ui/tests/plugin_packages.py
 30 native-ui/tests/run.sh native-ui/tests/plugin_parts.py
+25 native-ui/tests/run.sh native-ui/tests/plugin_program.py
 9 native-ui/tests/run.sh native-ui/tests/floating.py
 30 native-ui/tests/run.sh native-ui/tests/markdown_preview.py
 5 native-ui/tests/run.sh native-ui/tests/panel_close.py

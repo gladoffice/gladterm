@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use std::{
     cell::RefCell,
     io,
-    process::{self, Child},
+    process::{self, Child, ChildStderr, ChildStdin, ChildStdout},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -22,9 +22,8 @@ use std::{
 
 #[cfg(windows)]
 pub(super) use system::in_background;
-pub(super) use system::{
-    Processes, arguments, exceeds_memory, kill_with_parent, limit_memory, started_at,
-};
+pub(crate) use system::kill_with_parent;
+pub(super) use system::{Processes, arguments, exceeds_memory, limit_memory, started_at};
 #[cfg(windows)]
 pub use system::{adopt, keep_log, lower_priority, start_service, use_console};
 #[cfg(target_os = "linux")]
@@ -106,24 +105,24 @@ pub(super) fn in_background(cmd: &mut process::Command) {
 }
 
 /// A helper with all processes that it starts. Dropping it ends them.
-pub(super) struct Group {
+pub(crate) struct Group {
     child: Child,
-    memory: u64,
+    memory: Option<u64>,
     #[cfg(windows)]
     _job: system::Job,
 }
 
 impl Group {
     #[cfg(unix)]
-    pub fn spawn(cmd: &mut process::Command, memory: u64) -> io::Result<Self> {
+    pub fn spawn(cmd: &mut process::Command, memory: Option<u64>) -> io::Result<Self> {
         use std::os::unix::process::CommandExt as _;
         let child = cmd.process_group(0).spawn()?;
         Ok(Self { child, memory })
     }
 
     #[cfg(windows)]
-    pub fn spawn(cmd: &mut process::Command, memory: u64) -> io::Result<Self> {
-        let job = system::Job::new(Some(memory)).ok_or(io::ErrorKind::Unsupported)?;
+    pub fn spawn(cmd: &mut process::Command, memory: Option<u64>) -> io::Result<Self> {
+        let job = system::Job::new(memory).ok_or(io::ErrorKind::Unsupported)?;
         let group = Self {
             child: cmd.spawn()?,
             memory,
@@ -131,6 +130,16 @@ impl Group {
         };
         group._job.add(&group.child)?;
         Ok(group)
+    }
+
+    /// Its input, output and error output. All of them have to be pipes.
+    pub fn pipes(&mut self) -> (ChildStdin, ChildStdout, ChildStderr) {
+        let child = &mut self.child;
+        let pipes = (child.stdin.take(), child.stdout.take(), child.stderr.take());
+        let (Some(input), Some(output), Some(errors)) = pipes else {
+            unreachable!("asked for before the start");
+        };
+        (input, output, errors)
     }
 
     /// Until it ends, `stopped` says so or the time is over.
@@ -150,7 +159,8 @@ impl Group {
             if Instant::now() > deadline {
                 return Err(io::ErrorKind::TimedOut.into());
             }
-            if exceeds_memory(self.child.id(), self.memory) {
+            let limit = self.memory;
+            if limit.is_some_and(|limit| exceeds_memory(self.child.id(), limit)) {
                 return Err(io::ErrorKind::OutOfMemory.into());
             }
             std::thread::sleep(Duration::from_millis(20));

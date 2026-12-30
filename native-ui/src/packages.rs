@@ -4,6 +4,7 @@
 mod events;
 mod host;
 pub(crate) mod installer;
+mod program;
 mod tree;
 mod worker;
 pub(crate) use host::{
@@ -98,6 +99,8 @@ struct Manifest {
     places: Vec<Place>,
     #[serde(default)]
     replaces: Vec<Place>,
+    #[serde(default)]
+    program: Vec<String>,
     refresh: Option<std::num::NonZeroU32>,
     #[serde(default)]
     themes: Vec<String>,
@@ -114,12 +117,23 @@ pub(crate) struct Package {
     pub places: Vec<Place>,
     /// What it can draw instead of GladTerm, once the user chooses it for that.
     pub replaces: Vec<Place>,
+    /// A command that runs with all rights of the user, if the user allows it.
+    pub program: Vec<String>,
     refresh: Option<std::time::Duration>,
     pub themes: Vec<String>,
     /// What it hears about while one of its places is visible.
     pub events: Vec<events::Kind>,
     /// Relative paths with slashes, sorted. A tree can name only these.
     pub files: Vec<String>,
+}
+
+/// The program with its arguments, as Settings shows it.
+pub(crate) fn command(program: &[String]) -> String {
+    let quoted = |part: &String| match part.contains([' ', '"', '\'']) {
+        true => format!("{part:?}"),
+        false => part.clone(),
+    };
+    program.iter().map(quoted).collect::<Vec<_>>().join(" ")
 }
 
 pub(crate) type Found = (String, Result<Package, String>);
@@ -189,6 +203,7 @@ fn inspect(folder: PathBuf, id: &str) -> Result<Package, String> {
         version: manifest.version,
         places: manifest.places,
         replaces: manifest.replaces,
+        program: manifest.program,
         refresh: manifest
             .refresh
             .map(|s| std::time::Duration::from_secs(s.get().into())),
@@ -218,6 +233,12 @@ fn parse(text: &str, folder: &str) -> Result<Manifest, String> {
     let twice = |list: &[Place]| (1..list.len()).any(|i| list[..i].contains(&list[i]));
     if places.is_empty() && parts.is_empty() || twice(places) || twice(parts) {
         return Err("Name each place once, and at least one".into());
+    }
+    // Settings shows all of it on one line.
+    let program = &manifest.program;
+    let length: usize = program.iter().map(String::len).sum();
+    if length > 512 || !program.iter().all(|part| caption(part, 512)) {
+        return Err("Write program as a list of a program and its arguments".into());
     }
     if let Some(place) = places.iter().find(|place| place.part().is_some()) {
         return Err(format!("Name {} in replaces", place.name()));
@@ -355,7 +376,7 @@ mod tests {
         for (from, to, expected) in [
             ("api = 0", "api = 1", "knows api = 0"),
             ("api = 0\n", "", "Set api"),
-            ("api = 0", "api = 0\nprogram = 'sh'", "unknown field"),
+            ("api = 0", "api = 0\nprogram = 'sh'", "expected a sequence"),
             ("'status'", "'tabs'", "unknown variant"),
             ("'status'", "'status', 'status'", "once"),
             ("'status'", "", "at least one"),
@@ -385,6 +406,21 @@ mod tests {
             let error = parse(&GOOD.replacen(from, to, 1), "cat").unwrap_err();
             assert!(error.contains(expected), "{to}: {error}");
         }
+    }
+
+    #[test]
+    fn settings_shows_the_whole_program() {
+        let with = |program: &str| parse(&format!("{GOOD}\nprogram = {program}"), "cat");
+        let package = with("['python3', 'my helper.py']").unwrap();
+        assert_eq!(command(&package.program), "python3 \"my helper.py\"");
+        for bad in ["'sh'", "['']", "['sh', '\\n']", "['sh', '\\u202E']"] {
+            let bad = bad
+                .replace("'\\", "\"\\")
+                .replace("n']", "n\"]")
+                .replace("E']", "E\"]");
+            assert!(with(&bad).is_err(), "{bad}");
+        }
+        assert!(with(&format!("['{}']", "a".repeat(513))).is_err());
     }
 
     #[test]

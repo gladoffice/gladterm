@@ -678,7 +678,8 @@ enum Change {
 
 /// What agents may do. They must not change it, whatever they may otherwise do.
 fn protected(name: &str) -> bool {
-    name.starts_with("agent_") || matches!(name, "enabled_plugins" | "plugin_parts")
+    name.starts_with("agent_")
+        || matches!(name, "enabled_plugins" | "plugin_parts" | "plugin_programs")
 }
 
 fn check_protected(old: &Map<String, Value>, new: &Map<String, Value>) -> Result<(), Failure> {
@@ -799,7 +800,11 @@ mod tests {
         all.retain(|name| {
             !matches!(
                 *name,
-                "agent_permissions" | "enabled_plugins" | "plugin_parts" | "files"
+                "agent_permissions"
+                    | "enabled_plugins"
+                    | "plugin_parts"
+                    | "plugin_programs"
+                    | "files"
             )
         });
         all.sort_unstable();
@@ -885,6 +890,15 @@ mod tests {
                 "type": "object",
                 "additionalProperties": {"type": "string"},
                 "description": "The plugin that draws a part instead of GladTerm. An agent cannot change it.",
+                "default": {},
+            }),
+        );
+        properties.insert(
+            "plugin_programs".into(),
+            json!({
+                "type": "object",
+                "additionalProperties": {"type": "string"},
+                "description": "The copies of plugins whose program you allowed in Plugins. An agent cannot change it.",
                 "default": {},
             }),
         );

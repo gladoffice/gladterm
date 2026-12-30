@@ -346,6 +346,8 @@ pub struct Preferences {
     pub enabled_plugins: Vec<String>,
     /// The plugin that draws a part instead of GladTerm, by the name of the part.
     pub plugin_parts: BTreeMap<String, String>,
+    /// The copies whose program the user allowed, by ID.
+    pub plugin_programs: BTreeMap<String, String>,
     pub vertical_scrollbars: bool,
     pub background_opacity: u8,
     pub background_blur: bool,
@@ -459,6 +461,7 @@ impl Default for Preferences {
             agent_permissions: policy.saved,
             enabled_plugins: vec![],
             plugin_parts: BTreeMap::new(),
+            plugin_programs: BTreeMap::new(),
             vertical_scrollbars: true,
             background_opacity: 100,
             background_blur: false,
@@ -642,8 +645,15 @@ impl Preferences {
         Ok(())
     }
 
-    /// Drop the lasting permissions of a plugin and return them.
+    /// The files of a plugin are others now. Also turn it `off` if it has to ask.
+    pub fn replace_plugin(&mut self, id: &str, off: bool) -> Vec<Saved> {
+        self.enabled_plugins.retain(|other| !off || other != id);
+        self.forget_plugin(id)
+    }
+
+    /// Drop what the user allowed a plugin and return its lasting permissions.
     pub fn forget_plugin(&mut self, id: &str) -> Vec<Saved> {
+        self.plugin_programs.remove(id);
         let own = |saved: &mut Saved| Caller::id_of(&saved.agent) == Some(id);
         self.agent_permissions.extract_if(.., own).collect()
     }

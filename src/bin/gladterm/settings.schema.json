@@ -685,6 +685,14 @@
       "description": "The plugin that draws a part instead of GladTerm. An agent cannot change it.",
       "default": {}
     },
+    "plugin_programs": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "The copies of plugins whose program you allowed in Plugins. An agent cannot change it.",
+      "default": {}
+    },
     "files": {
       "type": "object",
       "description": "How new Files panes show folders. The menus of Files change it."

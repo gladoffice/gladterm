@@ -18,7 +18,7 @@ fn reader_mutations() {
     process::limit_memory(&mut command, memory);
     // They take a few seconds. A busy computer needs more.
     let time = Duration::from_secs(if extra() == 0 { 120 } else { 3600 });
-    let group = process::Group::spawn(&mut command, memory).unwrap();
+    let group = process::Group::spawn(&mut command, Some(memory)).unwrap();
     assert!(group.wait(time, || false).unwrap().success());
 }
 

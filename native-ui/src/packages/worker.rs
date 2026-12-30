@@ -3,7 +3,9 @@
 use super::{
     Package, Place,
     events::Event,
-    open_file, read,
+    open_file,
+    program::{LINES, Message, Program},
+    read,
     tree::{self, Node},
 };
 use crate::{
@@ -14,9 +16,11 @@ use crate::{
 use gpui::{EntityId, RenderImage, SharedString};
 use mlua::{Error, Function, Result, Table};
 use std::{
+    cell::RefCell,
     collections::{HashSet, VecDeque},
     hash::{DefaultHasher, Hash, Hasher},
     num::NonZeroU32,
+    rc::Rc,
     sync::{
         Arc, Condvar, Mutex, Weak,
         atomic::{AtomicBool, Ordering},
@@ -87,6 +91,7 @@ pub(super) enum Reply {
 enum Job {
     View(Slot, Context),
     Event(Event),
+    Messages(VecDeque<Message>),
 }
 
 #[derive(Default)]
@@ -97,7 +102,9 @@ struct Queue {
     /// Commands whose results come later.
     orders: usize,
     news: VecDeque<Event>,
-    /// The last job was one of `news`. A view goes next, so that a flood of
+    /// What its own program wrote.
+    messages: VecDeque<Message>,
+    /// The last job was one of `news` or `messages`. A view goes next, so that a flood of
     /// them cannot stop the drawing.
     heard: bool,
 }
@@ -106,6 +113,8 @@ struct Queue {
 struct Mailbox {
     queue: Mutex<Queue>,
     changed: Condvar,
+    /// Its program can go on writing.
+    room: Condvar,
     stopped: Arc<AtomicBool>,
 }
 
@@ -118,7 +127,11 @@ impl Mailbox {
             if self.stopped.load(Ordering::Relaxed) {
                 return None;
             }
-            if queue.views.is_empty() && queue.clicks.is_empty() && queue.news.is_empty() {
+            if queue.views.is_empty()
+                && queue.clicks.is_empty()
+                && queue.news.is_empty()
+                && queue.messages.is_empty()
+            {
                 queue = self.changed.wait(queue).unwrap();
                 continue;
             }
@@ -136,10 +149,40 @@ impl Mailbox {
                 queue.heard = true;
                 return Some(Job::Event(event));
             }
+            if turn && !queue.messages.is_empty() {
+                queue.heard = true;
+                self.room.notify_one();
+                return Some(Job::Messages(std::mem::take(&mut queue.messages)));
+            }
             queue.heard = false;
             let (slot, context) = queue.views.remove(0);
             return Some(Job::View(slot, context));
         }
+    }
+
+    /// Wait until the plugin has room for this. Returns whether it still runs.
+    fn deliver(&self, message: Message) -> bool {
+        let mut queue = self.queue.lock().unwrap();
+        loop {
+            if self.stopped.load(Ordering::Relaxed) {
+                return false;
+            }
+            if queue.messages.len() < LINES {
+                break;
+            }
+            queue = self.room.wait(queue).unwrap();
+        }
+        queue.messages.push_back(message);
+        self.changed.notify_one();
+        true
+    }
+
+    fn stop(&self) {
+        // Its threads look at this with the lock held before they sleep.
+        let _queue = self.queue.lock();
+        self.stopped.store(true, Ordering::Relaxed);
+        self.changed.notify_one();
+        self.room.notify_one();
     }
 }
 
@@ -147,13 +190,20 @@ impl Mailbox {
 pub(super) struct Worker(Arc<Mailbox>);
 
 impl Worker {
-    pub fn start(package: Package, replies: async_channel::Sender<Reply>) -> std::io::Result<Self> {
+    /// `allowed` is the copy whose program may run.
+    pub fn start(
+        package: Package,
+        allowed: Option<String>,
+        replies: async_channel::Sender<Reply>,
+    ) -> std::io::Result<Self> {
         let mailbox = Arc::<Mailbox>::default();
         let mine = mailbox.clone();
         thread::Builder::new()
             .name("gladterm-plugin".into())
             .spawn(move || {
-                if let Err(e) = run(&package, &mine, &replies) {
+                let result = run(&package, allowed.as_deref(), &mine, &replies);
+                mine.stop();
+                if let Err(e) = result {
                     // Leave out where in the interpreter it happened.
                     let text = e.to_string();
                     let text = text.split("\nstack traceback:").next().unwrap_or_default();
@@ -237,10 +287,7 @@ impl Drop for Answers {
 
 impl Drop for Worker {
     fn drop(&mut self) {
-        // The thread looks at this with the lock held before it sleeps.
-        let _queue = self.0.queue.lock();
-        self.0.stopped.store(true, Ordering::Relaxed);
-        self.0.changed.notify_one();
+        self.0.stop();
     }
 }
 
@@ -267,7 +314,12 @@ impl Budget {
     }
 }
 
-fn run(package: &Package, mailbox: &Mailbox, replies: &async_channel::Sender<Reply>) -> Result<()> {
+fn run(
+    package: &Package,
+    allowed: Option<&str>,
+    mailbox: &Arc<Mailbox>,
+    replies: &async_channel::Sender<Reply>,
+) -> Result<()> {
     let mut budget = Budget::default();
     let start = busy();
     let file = open_file(&package.folder, "main.lua")?;
@@ -277,6 +329,26 @@ fn run(package: &Package, mailbox: &Mailbox, replies: &async_channel::Sender<Rep
         .map_err(|_| Error::runtime("Define on as a function"))?;
     if on.is_none() && !package.events.is_empty() {
         return Err(Error::runtime("Define on(event) for the events"));
+    }
+    if on.is_none() && !package.program.is_empty() {
+        return Err(Error::runtime("Define on(event) for the program"));
+    }
+    // The last owner of this is Lua, so the program ends with it.
+    let program = Rc::new(RefCell::new(None));
+    if let Some(allowed) = allowed.filter(|_| !package.program.is_empty()) {
+        let mailbox = mailbox.clone();
+        let started = Program::start(package, allowed, move |message| mailbox.deliver(message));
+        program.replace(Some(started.map_err(Error::runtime)?));
+        let running = program.clone();
+        let send = script.lua.create_function(move |_, message: mlua::Value| {
+            running
+                .borrow()
+                .as_ref()
+                .map_or(Ok(false), |program: &Program| program.send(&message))
+        })?;
+        let table = script.lua.create_table()?;
+        table.raw_set("send", send)?;
+        env.raw_set("program", table)?;
     }
     budget.spend(busy() - start, Instant::now())?;
     let mut files = Files {
@@ -292,6 +364,25 @@ fn run(package: &Package, mailbox: &Mailbox, replies: &async_channel::Sender<Rep
             Job::Event(event) => {
                 if let Some(on) = &on {
                     script.run::<()>(on, event.table(&script.lua)?)?;
+                }
+                budget.spend(busy() - start, Instant::now())?;
+                Reply::Heard
+            }
+            Job::Messages(messages) => {
+                for message in messages {
+                    match message {
+                        Message::Line(data) => {
+                            if let Some(on) = &on {
+                                let event = Event::program(data).table(&script.lua)?;
+                                script.run::<()>(on, event)?;
+                            }
+                        }
+                        Message::End(reason) => {
+                            if let Some(program) = program.take() {
+                                program.end(reason).map_err(Error::runtime)?;
+                            }
+                        }
+                    }
                 }
                 budget.spend(busy() - start, Instant::now())?;
                 Reply::Heard
@@ -427,6 +518,8 @@ impl Files<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    use crate::packages::installer;
     use std::fs;
 
     fn context(status: &'static str) -> Context {
@@ -469,6 +562,7 @@ mod tests {
                 version: "1".into(),
                 places: vec![Place::Status],
                 replaces: vec![],
+                program: vec![],
                 refresh: None,
                 themes: vec![],
                 events: vec![],
@@ -476,7 +570,7 @@ mod tests {
             };
             let (sender, replies) = async_channel::unbounded();
             Self {
-                worker: Worker::start(package, sender).unwrap(),
+                worker: Worker::start(package, None, sender).unwrap(),
                 replies,
                 _dir: dir,
             }
@@ -843,13 +937,14 @@ mod tests {
             version: "1".into(),
             places: vec![Place::Status],
             replaces: vec![],
+            program: vec![],
             refresh: None,
             themes: vec![],
             events: vec![crate::packages::events::Kind::ThemeChanged],
             files: vec![],
         };
         let (sender, replies) = async_channel::unbounded();
-        let _worker = Worker::start(package, sender).unwrap();
+        let _worker = Worker::start(package, None, sender).unwrap();
         let reply = replies.recv_blocking().unwrap();
         assert!(matches!(reply, Reply::Failed(e) if e.contains("for the events")));
     }
@@ -893,7 +988,7 @@ mod tests {
         let plugins = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins");
         let package = super::super::open(&plugins, "blob").unwrap();
         let (sender, replies) = async_channel::unbounded();
-        let worker = Worker::start(package.clone(), sender).unwrap();
+        let worker = Worker::start(package.clone(), None, sender).unwrap();
         let mut files = 0;
         for place in package.places {
             for status in ["unknown", "ready", "working", "approval", "completed"] {
@@ -914,5 +1009,161 @@ mod tests {
             }
         }
         assert_eq!(files, 4);
+    }
+
+    #[cfg(unix)]
+    fn its_package(folder: &std::path::Path) -> Package {
+        Package {
+            folder: folder.into(),
+            name: "Test".into(),
+            version: "1".into(),
+            places: vec![Place::Status],
+            replaces: vec![],
+            program: ["sh", "run.sh"].map(String::from).into(),
+            refresh: None,
+            themes: vec![],
+            events: vec![],
+            files: vec!["main.lua".into(), "run.sh".into()],
+        }
+    }
+
+    /// A plugin whose program is this shell script.
+    #[cfg(unix)]
+    fn with_program(script: &str, lua: &str, allow: bool) -> Plugin {
+        let mut plugin = Plugin::start("function view() end", &[]);
+        let folder = plugin._dir.path();
+        fs::write(folder.join("main.lua"), lua).unwrap();
+        fs::write(folder.join("run.sh"), script).unwrap();
+        let package = its_package(folder);
+        let copy = installer::digest(&installer::revision(&package).unwrap());
+        let (sender, replies) = async_channel::unbounded();
+        plugin.worker = Worker::start(package, allow.then_some(copy), sender).unwrap();
+        plugin.replies = replies;
+        plugin
+    }
+
+    /// Draws how many messages came and the last one.
+    #[cfg(unix)]
+    const ECHO: &str = "local n, last = 0, 'none'
+        function on(event) n = n + 1 last = event.data.text end
+        function view()
+            local sent = program and program.send({text = 'hello'})
+            return {kind = 'text', text = n .. ' ' .. last .. ' ' .. tostring(sent)}
+        end";
+
+    #[cfg(unix)]
+    impl Plugin {
+        /// What it draws now.
+        fn drawn(&self) -> std::result::Result<String, String> {
+            self.worker.view(here(), context("ready"));
+            loop {
+                match self.reply() {
+                    Reply::View { tree, .. } => match tree.as_deref() {
+                        Some(Node::Text { text, .. }) => return Ok(text.to_string()),
+                        _ => panic!("no text"),
+                    },
+                    Reply::Heard => {}
+                    Reply::Failed(error) => return Err(error),
+                }
+            }
+        }
+
+        fn until(&self, wanted: impl Fn(&std::result::Result<String, String>) -> bool) {
+            let start = Instant::now();
+            loop {
+                let text = self.drawn();
+                if wanted(&text) {
+                    return;
+                }
+                assert!(
+                    text.is_ok() && start.elapsed() < Duration::from_secs(20),
+                    "{text:?}"
+                );
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    fn runs(pid: &str) -> bool {
+        let status = std::process::Command::new("kill")
+            .args(["-0", pid])
+            .output();
+        status.unwrap().status.success()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_runs_only_if_its_very_files_are_allowed() {
+        let script = "touch started; exec cat";
+        let plugin = with_program(script, ECHO, false);
+        assert_eq!(plugin.drawn().unwrap(), "0 none nil");
+        thread::sleep(Duration::from_millis(200));
+        assert!(!plugin._dir.path().join("started").exists());
+
+        let plugin = with_program(script, ECHO, true);
+        assert_eq!(plugin.drawn().unwrap(), "0 none true");
+        plugin.until(|text| text.as_ref().is_ok_and(|text| text.ends_with("hello true")));
+
+        let folder = plugin._dir.path();
+        fs::write(folder.join("run.sh"), "touch other").unwrap();
+        let package = its_package(folder);
+        let (sender, replies) = async_channel::unbounded();
+        let _worker = Worker::start(package, Some("0".repeat(64)), sender).unwrap();
+        let failed = replies.recv_blocking().unwrap();
+        assert!(matches!(failed, Reply::Failed(e) if e.contains("files changed")));
+        assert!(!folder.join("other").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_ends_with_its_plugin_and_never_starts_again() {
+        // It ignores polite signals and the end of its input, like its child.
+        let script = "trap '' TERM HUP INT; sleep 60 & echo $! > child
+            echo $$ > parent; while :; do sleep 1; done";
+        let plugin = with_program(script, ECHO, true);
+        plugin.until(|_| plugin._dir.path().join("parent").exists());
+        let pid = |name| fs::read_to_string(plugin._dir.path().join(name)).unwrap();
+        let pids = [pid("parent"), pid("child")].map(|pid| pid.trim().to_owned());
+        assert!(pids.iter().all(|pid| runs(pid)));
+        drop(plugin.worker);
+        let start = Instant::now();
+        while pids.iter().any(|pid| runs(pid)) {
+            assert!(start.elapsed() < Duration::from_secs(5));
+            thread::sleep(Duration::from_millis(20));
+        }
+
+        // A good end is no failure, and nothing starts it again.
+        let plugin = with_program("echo x >> starts", ECHO, true);
+        plugin.until(|text| text.as_ref().is_ok_and(|text| text.ends_with("false")));
+        thread::sleep(Duration::from_millis(300));
+        assert!(plugin.drawn().is_ok());
+        let starts = fs::read_to_string(plugin._dir.path().join("starts")).unwrap();
+        assert_eq!(starts, "x\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_hostile_program_only_stops_its_plugin() {
+        for (script, error) in [
+            ("echo 'it broke' >&2; exit 3", "exit status: 3. it broke"),
+            ("echo no", "has to be JSON"),
+            ("yes | tr -d '\\n'", "64 KiB"),
+            ("exec >&-; sleep 60", "closed its output"),
+            (
+                "yes | head -c 9000000 >&2; echo done >&2; exit 4",
+                "exit status: 4. done",
+            ),
+        ] {
+            let plugin = with_program(script, ECHO, true);
+            plugin.until(|text| text.as_ref().is_err_and(|text| text.contains(error)));
+        }
+        // Too many messages wait on their side, and ours are refused.
+        let flood = "while :; do echo '{\"text\":\"flood\"}'; done";
+        let long = ECHO.replace("'hello'", "string.rep('a', 60000)");
+        let plugin = with_program(flood, &long, true);
+        plugin.until(|text| text.as_ref().is_ok_and(|text| text.contains("flood")));
+        plugin.until(|text| text.as_ref().is_ok_and(|text| text.ends_with("false")));
+        let queue = plugin.worker.0.queue.lock().unwrap();
+        assert!(queue.messages.len() <= LINES);
     }
 }

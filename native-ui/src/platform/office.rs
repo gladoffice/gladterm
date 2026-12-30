@@ -334,9 +334,9 @@ fn run(file: &File, folder: &Path, work: &Path) -> io::Result<File> {
     limit_files(&mut cmd);
     process::kill_with_parent(&mut cmd);
     process::limit_memory(&mut cmd, MEMORY);
-    let mut status = Group::spawn(&mut cmd, MEMORY)?.wait(PATIENCE, stopped)?;
+    let mut status = Group::spawn(&mut cmd, Some(MEMORY))?.wait(PATIENCE, stopped)?;
     if status.code() == Some(AGAIN) {
-        status = Group::spawn(&mut cmd, MEMORY)?.wait(PATIENCE, stopped)?;
+        status = Group::spawn(&mut cmd, Some(MEMORY))?.wait(PATIENCE, stopped)?;
     }
     // It can end well without a result.
     let pdf = File::open(folder.join("document.pdf"));

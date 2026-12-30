@@ -363,14 +363,14 @@ impl SettingsWindow {
             let (plan, result, files, packages) = work.await;
             // Settings can be closed by now. The plugin has new files anyway.
             if let (Ok(()), Plan::Folder(folder)) = (&result, &plan) {
-                cx.update(|cx| packages::installed(&folder.id, folder.previous.is_some(), cx));
+                cx.update(|cx| packages::installed(folder, cx));
             }
             let _ = tabs.update(cx, |tabs, cx| {
                 let mut picker = Picker::new(files, packages, tabs.local(cx));
                 if let Err(e) = result {
                     picker.notice = Some(format!("{e:#}"));
                 } else if let Plan::Folder(folder) = plan {
-                    tabs.editor.forget_plugin(&folder.id);
+                    tabs.editor.replace_plugin(&folder.id, folder.turns_off());
                 } else if let Plan::Adapter(plan) = plan {
                     let file = plan.dest.to_string_lossy();
                     let name = plan.dest.file_name().unwrap().to_string_lossy();

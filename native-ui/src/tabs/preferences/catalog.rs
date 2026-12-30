@@ -240,7 +240,12 @@ mod tests {
         }
         assert_eq!(seen.len(), CATALOG.fields.len());
         // Files has its own menus for its look, and each plugin its switch.
-        keys.extend(["files", "enabled_plugins", "plugin_parts"]);
+        keys.extend([
+            "files",
+            "enabled_plugins",
+            "plugin_parts",
+            "plugin_programs",
+        ]);
         let prefs = serde_json::to_value(crate::theme::Preferences::default()).unwrap();
         assert_eq!(
             keys,

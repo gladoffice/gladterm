@@ -22,6 +22,8 @@ pub(crate) enum Kind {
     Click,
     /// The end of a command from a button.
     Result,
+    /// A line of its own program.
+    Program,
     AgentStatus,
     AgentTool,
     CommandFinished,
@@ -30,9 +32,10 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::Click,
         Self::Result,
+        Self::Program,
         Self::AgentStatus,
         Self::AgentTool,
         Self::CommandFinished,
@@ -45,6 +48,7 @@ impl Kind {
         match self {
             Self::Click => "click",
             Self::Result => "result",
+            Self::Program => "program",
             Self::AgentStatus => "agent.status",
             Self::AgentTool => "agent.tool",
             Self::CommandFinished => "command.finished",
@@ -70,7 +74,9 @@ impl TryFrom<String> for Kind {
 
     fn try_from(name: String) -> Result<Self, String> {
         match Self::named(&name) {
-            Some(Self::Click | Self::Result) => Err(format!("{name} needs no entry in events")),
+            Some(Self::Click | Self::Result | Self::Program) => {
+                Err(format!("{name} needs no entry in events"))
+            }
             Some(kind) => Ok(kind),
             None => Err(format!("unknown event {name:?}")),
         }
@@ -93,6 +99,10 @@ impl Event {
 
     pub fn click(id: &str) -> Self {
         Self::new(Kind::Click, json!({"id":id}))
+    }
+
+    pub fn program(data: Value) -> Self {
+        Self::new(Kind::Program, json!({"data":data}))
     }
 
     /// How the command of a button ended. `value` is what it prints with --json.
@@ -221,7 +231,7 @@ mod tests {
             let parsed = Kind::try_from(kind.name().to_owned());
             assert_eq!(
                 parsed.is_ok(),
-                !matches!(kind, Kind::Click | Kind::Result),
+                !matches!(kind, Kind::Click | Kind::Result | Kind::Program),
                 "{kind:?}"
             );
         }

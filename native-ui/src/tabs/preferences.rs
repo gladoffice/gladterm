@@ -376,7 +376,7 @@ fn merge_saved(
             }
         )+};
     }
-    remembered!(editor_wrap close_tab close_window agent_permissions enabled_plugins plugin_parts files);
+    remembered!(editor_wrap close_tab close_window agent_permissions enabled_plugins plugin_parts plugin_programs files);
     // It can hold a newer rule for agents, so changes on both sides conflict.
     if options.kept == opened.kept {
         merged.kept = disk.kept.clone();
@@ -417,10 +417,10 @@ impl Editor {
     }
 
     /// Follow an installation, which changed only this in the file.
-    pub(super) fn forget_plugin(&mut self, id: &str) {
-        self.options.forget_plugin(id);
+    pub(super) fn replace_plugin(&mut self, id: &str, off: bool) {
+        self.options.replace_plugin(id, off);
         if let Ok(opened) = &mut self.opened {
-            opened.forget_plugin(id);
+            opened.replace_plugin(id, off);
         }
     }
 
@@ -751,7 +751,8 @@ impl super::Tabs {
         if old.notification_sound != options.notification_sound {
             sound::keep(&options.notification_sound, None, cx);
         }
-        let plugins = old.enabled_plugins != options.enabled_plugins;
+        let plugins = old.enabled_plugins != options.enabled_plugins
+            || old.plugin_programs != options.plugin_programs;
         let parts = old.plugin_parts != options.plugin_parts;
         cx.set_global(options);
         if plugins {

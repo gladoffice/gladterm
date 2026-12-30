@@ -7,7 +7,7 @@ pub(crate) use places::{corner, offers_tab, strip, strip_height, tab, toolbar};
 use super::{
     Package, Place,
     events::{self, Event, Kind},
-    installer::{self, Revision},
+    installer::{self, Review, Revision},
     open,
     tree::{Align, Command, Face, Node, Press, Style, Tone},
     worker::{Answers, Context as Input, Drawing, Reply, Slot, Worker},
@@ -29,7 +29,7 @@ use gpui::{
 };
 use std::{
     cell::Cell,
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     num::NonZeroU32,
     rc::Rc,
     sync::Arc,
@@ -72,9 +72,10 @@ pub(crate) fn install(cx: &mut App) {
 
 /// Follow the switches in the settings.
 pub(crate) fn sync(cx: &mut App) {
-    let on = cx.global::<Preferences>().enabled_plugins.clone();
+    let prefs = cx.global::<Preferences>();
+    let (on, programs) = (prefs.enabled_plugins.clone(), prefs.plugin_programs.clone());
     if let Some(host) = host(cx) {
-        host.update(cx, |host, cx| host.keep(&on, cx));
+        host.update(cx, |host, cx| host.keep(&on, &programs, cx));
     }
 }
 
@@ -89,10 +90,11 @@ pub(crate) fn reload(id: &str, cx: &mut App) {
 }
 
 /// The folder of this plugin has other files now. A new one is off.
-pub(crate) fn installed(id: &str, updated: bool, cx: &mut App) {
-    cx.global_mut::<Preferences>().forget_plugin(id);
-    if updated {
-        reload(id, cx);
+pub(crate) fn installed(copy: &Review, cx: &mut App) {
+    let off = copy.turns_off();
+    cx.global_mut::<Preferences>().replace_plugin(&copy.id, off);
+    if copy.previous.is_some() {
+        reload(&copy.id, cx);
     }
 }
 
@@ -233,6 +235,8 @@ struct Plugin {
     package: Option<Package>,
     /// Which copy of the folder this is.
     revision: Option<Revision>,
+    /// The copy whose program may run, as the user allowed it.
+    allowed: Option<String>,
     run: Option<Run>,
     stopped: Option<String>,
     load: Option<Task<()>>,
@@ -558,8 +562,10 @@ impl Plugin {
 
 impl Host {
     /// Stop what is off and load what is new.
-    fn keep(&mut self, on: &[String], cx: &mut Context<Self>) {
-        self.stop(|plugin| !on.contains(&plugin.id), cx);
+    fn keep(&mut self, on: &[String], programs: &BTreeMap<String, String>, cx: &mut Context<Self>) {
+        // The other answer about its program starts a plugin again.
+        let same = |plugin: &Plugin| plugin.allowed.as_ref() == programs.get(&plugin.id);
+        self.stop(|plugin| !on.contains(&plugin.id) || !same(plugin), cx);
         for id in on {
             if self.plugins.iter().any(|plugin| plugin.id == *id) {
                 continue;
@@ -589,6 +595,7 @@ impl Host {
             });
             self.plugins.push(Plugin {
                 id: id.clone(),
+                allowed: programs.get(id).cloned(),
                 package: None,
                 revision: None,
                 run: None,
@@ -719,7 +726,7 @@ impl Host {
         };
         plugin.load = None;
         let (sender, replies) = async_channel::unbounded();
-        let worker = match Worker::start(package, sender) {
+        let worker = match Worker::start(package, plugin.allowed.clone(), sender) {
             Ok(worker) => worker,
             Err(e) => {
                 plugin.stopped = Some(format!("Cannot start the plugin: {e}"));
@@ -1873,6 +1880,7 @@ mod tests {
             version: "1".into(),
             places: vec![Place::Dock],
             replaces: vec![],
+            program: vec![],
             refresh: None,
             themes: vec![],
             events,
@@ -1883,8 +1891,9 @@ mod tests {
         shown.window = window;
         Plugin {
             id: "test".into(),
+            allowed: None,
             run: Some(Run {
-                worker: Worker::start(package.clone(), send).unwrap(),
+                worker: Worker::start(package.clone(), None, send).unwrap(),
                 alive: async_channel::bounded(1),
                 files: HashMap::new(),
                 revision: 0,

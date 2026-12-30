@@ -369,6 +369,24 @@ impl Tabs {
         })
     }
 
+    /// Allow this copy of a plugin to start its program, or none.
+    pub(in crate::tabs) fn allow_program(
+        &mut self,
+        name: &str,
+        copy: Option<String>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        self.change_saved(w, cx, |saved| {
+            let programs = &mut saved.options.plugin_programs;
+            match copy {
+                Some(copy) => programs.insert(name.into(), copy),
+                None => programs.remove(name),
+            };
+            Ok(())
+        })
+    }
+
     /// Let this plugin draw a part, or GladTerm again.
     pub(in crate::tabs) fn replace_part(
         &mut self,

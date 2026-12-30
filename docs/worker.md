@@ -98,7 +98,7 @@ Open **Plugins** with **Ctrl+Shift+X** and turn on **Blob**. The [example](../pl
 
 **Install and update.** The command installs a new folder. It reads the files before asking permission for an agent. To review a folder yourself or update an existing copy, copy its absolute path, open **Plugins** and choose **Paste path**. Review the removed and added lines and the sizes and checksums of binary or large assets. **Back** cancels. **Install** or **Update** writes only the reviewed bytes. If the installed files changed during review, start again.
 
-GladTerm checks a temporary copy next to the destination and renames it into place. The last version stays in `plugins/.ID.previous`. Updating an enabled plugin reloads it in this desktop. Other running desktops can use `gladterm plugin reload ID`. To remove the folder and its backup, turn it off first and run `gladterm plugin remove ID`. Installing, updating, removing and turning on a plugin all forget its [**Always allow**](#buttons-that-run-a-command) answers, because the files under this ID can be different ones.
+GladTerm checks a temporary copy next to the destination and renames it into place. The last version stays in `plugins/.ID.previous`. Updating an enabled plugin reloads it in this desktop. Other running desktops can use `gladterm plugin reload ID`. To remove the folder and its backup, turn it off first and run `gladterm plugin remove ID`. Installing, updating, removing and turning on a plugin all forget its [**Always allow**](#buttons-that-run-a-command) answers and whether its [program](#a-program-of-the-plugin) may run, because the files under this ID can be different ones.
 
 To turn a plugin off, use its switch, **Turn off this plugin** in the right-click menu of its areas (except the mouse-transparent Chat corner), or `gladterm plugin off blob`. **Turn off all plugins** in the command palette stops all of them. `gladterm --no-plugins` and `GLADTERM_NO_STARTUP=1` start the desktop without any.
 
@@ -114,7 +114,7 @@ api = 0
 places = ["composer", "status", "dock"]
 ```
 
-These fields are required, except that a plugin with [`replaces`](#replace-a-part-of-the-window) can leave out `places`. `events` is optional, see [events](#events). An unknown field, place or event is an error. Use at most 256 files and 256 subfolders, up to four levels deep. The installer accepts up to 16 MiB total, 16 KiB for the manifest, 256 KiB for `main.lua` and 1 MiB per other file. Use regular files and portable names. Links, special files, backslashes and Windows device names are errors.
+These fields are required, except that a plugin with [`replaces`](#replace-a-part-of-the-window) can leave out `places`. `events` and `program` are optional, see [events](#events) and [a program](#a-program-of-the-plugin). An unknown field, place or event is an error. Use at most 256 files and 256 subfolders, up to four levels deep. The installer accepts up to 16 MiB total, 16 KiB for the manifest, 256 KiB for `main.lua` and 1 MiB per other file. Use regular files and portable names. Links, special files, backslashes and Windows device names are errors.
 
 Add a line such as `refresh = 5` to call `view` every five seconds for each visible place in the active window. Use a whole number of seconds of at least one. Without it, `view` runs only when something changes.
 
@@ -174,7 +174,7 @@ A plugin never gets commands, paths, messages or the contents of a terminal.
 
 ### Events
 
-Name the other events that the plugin wants in `plugin.toml`, such as `events = ["agent.status", "pane.focused"]`. `click` and `result` need no entry. `event.kind` is the name.
+Name the other events that the plugin wants in `plugin.toml`, such as `events = ["agent.status", "pane.focused"]`. `click`, `result` and `program` need no entry. `event.kind` is the name.
 
 | Event | Fields |
 | --- | --- |
@@ -183,11 +183,12 @@ Name the other events that the plugin wants in `plugin.toml`, such as `events = 
 | `command.finished` | `session` and `exit_code`, if known. Needs the shell integration |
 | `pane.focused` | `pane` and `session`, which is `nil` for a tool or a remote terminal |
 | `theme.changed` | `dark` |
+| `program` | `data`, a message of the [program](#a-program-of-the-plugin) |
 | `result` | `command`, `id` of the button if it has one, `ok`, and `value` or `error` |
 
 A plugin gets events only while one of its places is visible. An empty place counts too, so `view` can return `nil` until something happens. GladTerm asks the service for `agent.status` and `command.finished` only while a visible plugin wants them, and for `agent.status` the service checks all sessions once a second. Of several events of one kind and session that wait for a slow plugin, only the newest arrives.
 
-Events only inform. They cannot stop or change anything, and they hold no command, path or text. The only exception is the `value` of a command that the plugin ran itself.
+Events only inform. They cannot stop or change anything, and they hold no command, path or text. The only exceptions are the `value` of a command that the plugin ran itself and the `data` of its own program.
 
 ### Buttons that run a command
 
@@ -207,6 +208,44 @@ It has the form of `gladterm.command`: the name, the arguments by name, and a ta
 - Buttons cannot run `events`, `permission`, commands of the launcher such as `guide`, commands with a password, or anything outside of the catalog. A command has at most 1024 characters.
 - If the plugin stops, its open question disappears and GladTerm no longer waits for its command. What the command already did stays. A failure appears in the window, and `result` tells the plugin.
 - At most eight commands of a plugin can run or have a result that it did not read yet.
+
+### A program of the plugin
+
+A plugin that needs files, the network or another language can bring a program. Unlike Lua, **it can do everything you can do, and GladTerm cannot limit it.**
+
+```toml
+program = ["python3", "helper.py"]
+```
+
+The list holds the program and its arguments without a shell, up to 512 bytes. A plain name comes from the `PATH` of the desktop. A name with a slash, such as `./tool`, is a file of the plugin, which needs the right to be executed. Installing does not keep that right, so name an interpreter instead. The program starts in the folder of the plugin.
+
+- It never starts by itself. Turn on the plugin and then **Run its program** below it in **Plugins**, which shows the whole command. An agent cannot do that, and a plugin cannot do it for itself.
+- Your answer belongs to exactly these files. An update of a plugin with a program turns the plugin off. If a file changes in another way, the plugin stops at its next start and says so. Turn **Run its program** off and on again to allow the new files. The program should therefore write its own files somewhere else.
+- It starts with the plugin, when one of its places is visible for the first time, and ends with it. Each desktop process has its own. Turning off the plugin ends the program and what it started at once, without a signal that it can handle. On Linux and macOS, a process that leaves its process group can stay. Closing the desktop there ends the program itself, so what it started has to end by itself.
+- `gladterm --no-plugins` and `GLADTERM_NO_STARTUP=1` start no programs.
+
+Both sides send one JSON value per line. Lua sends with `program.send(message)`, and each line of the program arrives as `on(event)` with `kind = "program"` and the value in `data`:
+
+```lua
+function on(event)
+    if event.kind == "program" then branch = event.data.branch end
+end
+
+function view(ctx)
+    if program and not asked then asked = program.send({ask = "branch"}) end
+    return {kind = "text", text = branch or "…"}
+end
+```
+
+```python
+import json, sys
+for line in sys.stdin:
+    print(json.dumps({"branch": "main"}), flush=True)
+```
+
+`program` is `nil` until you allow the program. `program.send` never waits. It returns `false` if the program has ended or 16 messages already wait. A message has at most 64 KiB and 16 levels, and an empty table becomes `{}`. If 16 lines of the program wait, it has to wait too. Lines arrive while no place is visible as well.
+
+A line that is no JSON or is too long stops the plugin. So does a program that ends with an error. Settings and `gladterm plugin status` show the reason with the last line of its error output. GladTerm starts it again only with **Reload** or `gladterm plugin reload ID`. A program that ends without an error stays away, and the plugin goes on.
 
 ### What a plugin can draw
 
@@ -231,6 +270,6 @@ It has the form of `gladterm.command`: the name, the arguments by name, and a ta
 - An image file has at most 1 MiB, and all decoded images of a plugin at most 16 MiB. An SVG file has at most 64 KiB, and all of them 256 KiB.
 - Any error stops the plugin. Settings and the panel show the reason and **Reload**. GladTerm never starts it again by itself.
 
-A plugin cannot send a message, type, answer an approval or run a program by itself. Only your press on a [button with a command](#buttons-that-run-a-command) can, with your permission. A press on it leaves the keyboard where it was, except that a press in another pane selects that pane, as anywhere in it. Install only plugins you trust all the same, because Lua runs in the process of the desktop.
+A plugin cannot send a message, type, answer an approval or run a program by itself. Only your press on a [button with a command](#buttons-that-run-a-command) can, with your permission. The one exception is [its own program](#a-program-of-the-plugin) after you allowed it, which GladTerm cannot limit. A press on it leaves the keyboard where it was, except that a press in another pane selects that pane, as anywhere in it. Install only plugins you trust all the same, because Lua runs in the process of the desktop.
 
-`native-ui/tests/run.sh native-ui/tests/plugin_packages.py` tests the switch, the example and a plugin that fills every place next to an approval. `plugin_parts.py` in the same folder replaces every part and gets it back after errors.
+`native-ui/tests/run.sh native-ui/tests/plugin_packages.py` tests the switch, the example and a plugin that fills every place next to an approval. `plugin_parts.py` in the same folder replaces every part and gets it back after errors. `plugin_program.py` tests the answer about a program, its end and changed files.

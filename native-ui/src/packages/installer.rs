@@ -32,6 +32,21 @@ pub(super) fn revision(package: &Package) -> Result<Revision> {
     Ok(hash.finalize().into())
 }
 
+pub(super) fn digest(revision: &Revision) -> String {
+    revision.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// What to remember when the user allows the program of a plugin after reading
+/// how it is started.
+pub(crate) fn allow_program(id: &str, shown: &[String]) -> Result<String> {
+    let package = open(&plugin_paths::directory()?, id).map_err(anyhow::Error::msg)?;
+    ensure!(
+        !shown.is_empty() && package.program == shown,
+        tr("The installed file changed. Choose it again to review the latest changes.")
+    );
+    Ok(digest(&revision(&package)?))
+}
+
 /// The copy that is installed now.
 pub(crate) fn current(id: &str) -> Result<Revision> {
     revision(&open(&plugin_paths::directory()?, id).map_err(anyhow::Error::msg)?)
@@ -122,10 +137,10 @@ fn require_off(settings: &Path, id: &str) -> Result<()> {
 
 /// "Always allow" was for the files that were here, not for others with this ID.
 /// Without a settings file there are no answers.
-fn forget(settings: &Path, id: &str) -> Result<Vec<Saved>> {
+fn forget(settings: &Path, id: &str, off: bool) -> Result<Vec<Saved>> {
     let mut gone = vec![];
     Preferences::change(settings, Preferences::default(), |p| {
-        gone = p.forget_plugin(id);
+        gone = p.replace_plugin(id, off);
     })?;
     Ok(gone)
 }
@@ -174,6 +189,14 @@ impl Review {
         })
     }
 
+    /// Whether the user has to turn the plugin on again after this. The new
+    /// copy has a program, and the user allowed another one at most.
+    pub fn turns_off(&self) -> bool {
+        let manifest = std::str::from_utf8(&self.next["plugin.toml"]).unwrap_or_default();
+        self.previous.is_some()
+            && super::parse(manifest, &self.id).is_ok_and(|next| !next.program.is_empty())
+    }
+
     pub fn save(&self) -> Result<()> {
         self.publish(&Preferences::path()?)
     }
@@ -198,7 +221,7 @@ impl Review {
         );
         ensure!(installed(&self.dest, &self.id)? == self.previous, changed);
         // Before the new files are there, so that they never have the answers.
-        let answers = forget(settings, &self.id)?;
+        let answers = forget(settings, &self.id, self.turns_off())?;
         let result = self.replace(stage, dir);
         if result.is_err() {
             self.put_back(settings, &answers);
@@ -415,10 +438,44 @@ mod tests {
         );
         // They got into place, and nothing could move them away again.
         let failed = review();
-        let gone = forget(&settings, "cat").unwrap();
+        let gone = forget(&settings, "cat", false).unwrap();
         fs::write(dir.join("cat/main.lua"), "return 4").unwrap();
         failed.put_back(&settings, &gone);
         assert_eq!(answers(&settings), both[1..]);
+    }
+
+    #[test]
+    fn an_update_with_a_program_waits_for_the_user() {
+        let (root, folder) = example();
+        let dir = root.path().join("plugins");
+        let settings = root.path().join("settings.json");
+        let manifest = folder.join("plugin.toml");
+        let original = fs::read_to_string(&manifest).unwrap();
+        // Returns whether the plugin is on and may start a program after this.
+        let update = |program: &str, version: u8| {
+            fs::write(&manifest, format!("{original}{program}# {version}\n")).unwrap();
+            let review = Review::open(folder.display().to_string(), &dir).unwrap();
+            review.publish(&settings).unwrap();
+            let read = || Preferences::read_from(&settings).unwrap();
+            let after = read().map(|(saved, ..)| {
+                let on = saved.enabled_plugins.contains(&"cat".into());
+                (on, saved.plugin_programs.contains_key("cat"))
+            });
+            Preferences::change(&settings, Preferences::default(), |p| {
+                p.enabled_plugins = vec!["cat".into()];
+                p.plugin_programs.insert("cat".into(), "1".into());
+            })
+            .unwrap();
+            after
+        };
+        fs::write(&settings, "{}").unwrap();
+        assert_eq!(update("", 1), Some((false, false)));
+        assert_eq!(update("", 2), Some((true, false)));
+        assert_eq!(update("program = ['sh', 'a']\n", 3), Some((false, false)));
+        assert_eq!(update("program = ['sh', 'b']\n", 4), Some((false, false)));
+        // The files of the program can differ too.
+        assert_eq!(update("program = ['sh', 'b']\n", 5), Some((false, false)));
+        assert_eq!(update("", 6), Some((true, false)));
     }
 
     #[test]

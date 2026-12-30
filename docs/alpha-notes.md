@@ -55,7 +55,7 @@ Until step 4, these features do not work or are incomplete: new pictures and not
 **dev.8 does not open a window if alpha.1 has saved a setting.** A change in Settings, another view in Files or **Remember my choice** is enough. Stop the service and [install the old version](linux-release.md#remove-or-roll-back). Then restore your copy of `~/.config/gladterm`. Without a copy, move the file away, and dev.8 starts with its defaults:
 
 ```sh
-mv ~/.config/gladterm/settings.json ~/.config/gladterm/settings-alpha.json
+mv ~/.config/gladterm/settings.json "$(mktemp -d ~/.config/gladterm/settings-newer.XXXXXX)/"
 ```
 
 dev.8 also ignores shortcuts with several keys. The conversations that Claude Code and Codex save themselves are not affected.

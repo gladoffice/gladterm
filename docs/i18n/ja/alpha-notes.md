@@ -55,7 +55,7 @@ GladTermは、多数のシェルやコーディングエージェントを同時
 **alpha.1で設定を保存すると、dev.8ではウィンドウが開きません。** 設定の変更、「ファイル」のビューの切り替え、**選択を記憶する**のいずれかでも、この状態になります。サービスを停止して[旧バージョンをインストールしてください](linux-release.md#remove-or-roll-back)。次に`~/.config/gladterm`のコピーを復元します。コピーがなければ、下記のようにファイルを別の場所に移してください。dev.8は既定値で起動します。
 
 ```sh
-mv ~/.config/gladterm/settings.json ~/.config/gladterm/settings-alpha.json
+mv ~/.config/gladterm/settings.json "$(mktemp -d ~/.config/gladterm/settings-newer.XXXXXX)/"
 ```
 
 dev.8では1つの操作に複数のキーの組み合わせを割り当てる設定も無視されます。Claude CodeやCodex自体が保存する会話への影響はありません。

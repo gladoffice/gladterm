@@ -55,7 +55,7 @@ GladTerm은 여러 셸과 코딩 에이전트를 열어 두는 사람을 위한 
 **alpha.1에서 설정을 하나라도 저장했다면 dev.8에서 창을 열 수 없습니다.** 설정 변경, 파일의 다른 보기 선택, **선택 기억하기** 등만으로도 해당됩니다. 서비스를 종료하고 [이전 버전을 설치](linux-release.md#remove-or-roll-back)하세요. 그런 다음 `~/.config/gladterm`의 복사본을 복원하세요. 복사본이 없다면 파일을 다른 곳으로 옮기면 dev.8이 기본값으로 시작됩니다.
 
 ```sh
-mv ~/.config/gladterm/settings.json ~/.config/gladterm/settings-alpha.json
+mv ~/.config/gladterm/settings.json "$(mktemp -d ~/.config/gladterm/settings-newer.XXXXXX)/"
 ```
 
 dev.8은 여러 키 조합이 할당된 동작도 무시합니다. Claude Code와 Codex가 자체 저장하는 대화는 영향을 받지 않습니다.

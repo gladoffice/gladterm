@@ -47,7 +47,9 @@ impl Advert {
     /// follow the object, and a read can find nothing or only a part. That is an
     /// error. Another version can have other fields, which is none.
     fn read(file: impl Read) -> Result<Option<Self>> {
-        let mut found = serde_json::Deserializer::from_reader(file.take(65536)).into_iter();
+        // serde_json reads one byte at a time.
+        let input = BufReader::new(file.take(65536));
+        let mut found = serde_json::Deserializer::from_reader(input).into_iter();
         let object: serde_json::Value = found.next().context("Empty file")??;
         ensure!(object.is_object());
         Ok(serde_json::from_value(object).ok())
@@ -661,7 +663,13 @@ impl Claude {
     /// Whether a message typed now can reach a conversation that Chat does not
     /// show.
     pub fn strays(group: u32) -> bool {
-        Self::advertised(group).map_or(true, |found| found.is_some_and(|(claude, _)| claude.parked))
+        // The window thread asks this. Looking for the log, as `advertised` does,
+        // could read every project folder.
+        claude_home().is_some_and(|home| {
+            Self::advert(&home, group).map_or(true, |found| {
+                found.is_some_and(|(info, ..)| info.parked_job_id.is_some())
+            })
+        })
     }
 
     /// The conversation of this process and the directory it belongs to.
@@ -691,7 +699,7 @@ impl Claude {
         claude_home().map_or(Ok(None), |home| Self::advertised_in(&home, group))
     }
 
-    fn advertised_in(home: &Path, group: u32) -> Result<Option<(Self, String)>> {
+    fn advert(home: &Path, group: u32) -> Result<Option<(Advert, PathBuf, Revision)>> {
         let session = home.join("sessions").join(format!("{group}.json"));
         let Ok(file) = open_no_follow(&session) else {
             return Ok(None);
@@ -726,11 +734,18 @@ impl Claude {
         {
             return Ok(None);
         }
+        Ok(Some((info, session, Revision::new(&meta))))
+    }
+
+    fn advertised_in(home: &Path, group: u32) -> Result<Option<(Self, String)>> {
+        let Some((info, session, stamp)) = Self::advert(home, group)? else {
+            return Ok(None);
+        };
         let project = info.cwd.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
         let (log, revision) = project_log(&home.join("projects"), &project, &info.session_id);
         let claude = Self {
             session,
-            stamp: Revision::new(&meta),
+            stamp,
             log,
             revision,
             status: info.status,
@@ -1133,10 +1148,15 @@ mod tests {
             assert!(find().unwrap().is_none(), "{part}");
         }
         // After /resume opened a background session here.
+        HOME.replace(Some(home.path().into()));
+        std::fs::write(&file, info.to_string()).unwrap();
+        assert!(!Claude::strays(me));
         let mut parked = info;
         parked["parkedJobId"] = "0a1b2c3d".into();
         std::fs::write(&file, parked.to_string()).unwrap();
         assert!(find().unwrap().unwrap().0.parked);
+        assert!(Claude::strays(me));
+        HOME.take();
     }
 
     #[test]

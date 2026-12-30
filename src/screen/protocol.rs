@@ -301,10 +301,13 @@ impl<V: Vt> Emulator<V> {
         if self.vt.alternate() != alt {
             if !alt {
                 self.facts.hidden = history;
+                // They would slow every redraw of the program.
+                self.facts.hidden_prompts = std::mem::take(&mut self.facts.info.prompts);
                 self.primary = Some(row);
                 return;
             }
             self.graphics.leave_alternate();
+            self.facts.info.prompts = std::mem::take(&mut self.facts.hidden_prompts);
             let (history, top) = (self.facts.hidden, self.primary.take());
             if top.is_none() && self.vt.history() == HISTORY_LIMIT {
                 // A new width moved these by an unknown number of rows.
@@ -460,6 +463,7 @@ impl<V: Vt> Emulator<V> {
                         self.facts.reports.reset();
                         self.facts.notices.reset();
                         self.facts.hidden = 0;
+                        self.facts.hidden_prompts.clear();
                         self.pixel_mouse = false;
                         self.scheme = None;
                         self.progress.clear();

@@ -468,6 +468,7 @@ impl EventLog {
         if !self
             .entries
             .iter()
+            .rev()
             .any(|entry| matches!(entry,Entry::Message{id,..} if id==key))
         {
             // Claude writes before it calls tools, but the hook of a call can
@@ -504,7 +505,7 @@ impl EventLog {
         }) = self
             .entries
             .iter_mut()
-            .find(|entry| matches!(entry,Entry::Message{id,..} if id==key))
+            .rfind(|entry| matches!(entry,Entry::Message{id,..} if id==key))
         else {
             unreachable!()
         };

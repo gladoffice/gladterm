@@ -110,6 +110,24 @@ class DeadMounts(Service):
         self.typist.call("input", id=self.other, data=list(f"{word}\r".encode()))
         self.until(word, lambda: word in self.screen(self.other), 1.5)
 
+    def test_listing_a_running_session_in_a_hung_folder(self):
+        with dead_mount(self.home / "share") as share:
+            folder = str(share.path) + "/project"
+            shell = self.spawn("/bin/cat", cwd=folder)
+            share.dead = True
+            listing = self.later("list", folders=True)
+            self.assertTrue(share.waiting.wait(10))
+            self.check_other()
+            for result in [listing(10), self.call("list", folders=True)]:
+                rows = {row["id"]: row for row in result["sessions"]}
+                self.assertEqual(rows[shell]["current_directory"], folder)
+                self.assertIn(self.other, rows)
+            # Even the terminal on that mount can still use its PTY.
+            self.call("input", id=shell, data=list(b"still here\r"))
+            self.until("the shell", lambda: "still here" in self.screen(shell))
+            self.check_other()
+            self.call("close", id=shell)
+
     def test_new_session_in_a_dead_folder(self):
         with dead_mount(self.home / "share") as share:
             share.dead = True

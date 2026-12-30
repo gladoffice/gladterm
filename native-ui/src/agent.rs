@@ -569,7 +569,7 @@ impl EventLog {
                 let Some(Entry::Message { next, display, .. }) = self
                     .entries
                     .iter_mut()
-                    .find(|e| matches!(e, Entry::Message{id:k,next:Some(_),..} if k == &id))
+                    .rfind(|e| matches!(e, Entry::Message{id:k,next:Some(_),..} if k == &id))
                 else {
                     return Err(tr("Missing message delta. Check Terminal.").into());
                 };
@@ -648,7 +648,7 @@ impl EventLog {
         let found = self
             .entries
             .iter_mut()
-            .find(|e| matches!(e,Entry::Message{id:k,..} if k==id));
+            .rfind(|e| matches!(e,Entry::Message{id:k,..} if k==id));
         if let Some(Entry::Message {
             body,
             display,
@@ -1031,8 +1031,10 @@ impl EventLog {
                     let body = display.as_ref().unwrap_or(body);
                     let title = if id.starts_with(notice::STATUS) {
                         Some(body.clone())
+                    } else if kind == notice::ID {
+                        notice::title(body)
                     } else {
-                        notice::title(body).filter(|_| kind == notice::ID)
+                        None
                     };
                     // One invisible control in a title would reject the document.
                     let title = title

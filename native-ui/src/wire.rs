@@ -390,7 +390,7 @@ impl Connection {
     /// One more line after the first reply.
     async fn line(&mut self) -> io::Result<Value> {
         let mut line = Vec::new();
-        self.0
+        (&mut self.0)
             .take(MAX_REPLY as u64)
             .read_until(b'\n', &mut line)
             .await?;

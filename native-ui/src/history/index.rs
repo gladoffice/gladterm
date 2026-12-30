@@ -275,7 +275,7 @@ impl Index {
             let changed = dir.metadata().and_then(|info| info.modified()).ok();
             for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
                 match entry.file_type() {
-                    Ok(kind) if kind.is_file() => files.push((entry, changed)),
+                    Ok(kind) if kind.is_file() && ours(&entry) => files.push((entry, changed)),
                     Ok(kind) if kind.is_dir() && dir == self.root && entry.path() != self.dir => {
                         dirs.push(entry.path());
                     }
@@ -297,7 +297,8 @@ impl Index {
         };
         let names = sources.iter().map(|source| name(&source.path()));
         let names = names.collect::<HashSet<_>>();
-        for entry in fs::read_dir(&self.dir).into_iter().flatten().flatten() {
+        let files = fs::read_dir(&self.dir).into_iter().flatten().flatten();
+        for entry in files.filter(ours) {
             let old = if building(&entry) {
                 // Another process may be writing it, or have crashed.
                 let modified = entry.metadata().and_then(|info| info.modified());
@@ -392,7 +393,7 @@ impl Builder {
     pub fn open(dir: PathBuf) -> Option<Self> {
         let index = Index::open(dir)?;
         let mut saved = vec![];
-        for entry in fs::read_dir(&index.dir).ok()?.flatten() {
+        for entry in fs::read_dir(&index.dir).ok()?.flatten().filter(ours) {
             let path = entry.path();
             // Another version may have left it.
             if !building(&entry) && open_index(&path).is_none() && fs::remove_file(&path).is_ok() {
@@ -608,6 +609,11 @@ pub(super) fn build_later(dir: PathBuf, mut sources: Vec<Source>) {
 /// Leave out everything that has not started.
 pub fn stop_indexing() {
     WORK.lock().unwrap().sources.clear();
+}
+
+/// Whether GladTerm made this file. Nothing else here may be removed.
+fn ours(entry: &fs::DirEntry) -> bool {
+    building(entry) || entry.path().extension().is_some_and(|e| e == "messages")
 }
 
 fn building(entry: &fs::DirEntry) -> bool {

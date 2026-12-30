@@ -1003,7 +1003,9 @@ impl Chat {
     pub fn leave_pty_chat(&mut self) -> Option<String> {
         // A key that was not written yet is given up.
         self.pressing = None;
-        if !self.sending || self.harness.is_acp() || self.sends_directly() {
+        // The first message to OpenCode was typed, also if it has a session by now.
+        let direct = self.pending.is_some() && self.sends_directly();
+        if !self.sending || self.harness.is_acp() || direct {
             return None;
         }
         if self.pending.is_some() {
@@ -2333,6 +2335,13 @@ pub(crate) mod tests {
         assert!(!chat.sending && chat.pending.is_none());
         assert_eq!(chat.sent.len(), 1);
         assert_eq!(chat.sent[0].text, "Previous turn");
+        // A session without the typed message must not block OpenCode for good.
+        let mut chat = Chat::new("opencode", None).unwrap();
+        chat.remember(0, "First".into());
+        chat.sending = true;
+        chat.state.session = Some(SessionKey::new("ses_a"));
+        assert_eq!(chat.leave_pty_chat().as_deref(), Some("First"));
+        assert!(!chat.sending);
     }
 
     #[test]

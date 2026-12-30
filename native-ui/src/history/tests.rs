@@ -1357,11 +1357,20 @@ fn the_indexes_of_two_versions_live_side_by_side() {
     builder.update(&source).unwrap();
     assert_eq!(index_files(home), own);
     assert_eq!(theirs.iter().filter(|path| path.exists()).count(), 1);
-    // A deleted transcript leaves no copy in any of them.
+    // A deleted transcript leaves no copy in any of them. Files of the user stay.
     for path in &theirs {
         fs::write(path, "copy").unwrap();
     }
+    let notes = [&root, &root.join(index::VERSION), &root.join("backup")].map(|dir| {
+        fs::create_dir_all(dir).unwrap();
+        dir.join("notes")
+    });
+    for path in &notes {
+        fs::write(path, "mine").unwrap();
+    }
     index.clean(&[], None);
+    Builder::open(root.clone()).unwrap();
+    assert!(notes.iter().all(|path| path.exists()));
     assert!(theirs.iter().all(|path| !path.exists()));
     // The folder of a version that nobody uses goes away.
     fs::write(&theirs[1], "copy").unwrap();

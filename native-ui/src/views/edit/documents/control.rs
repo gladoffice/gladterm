@@ -317,6 +317,7 @@ impl Views {
             );
             return Ok(self.editor_focus.clone());
         }
+        crate::views::recent_files::remember(&file.path, cx);
         let others = &mut self.documents.others;
         let known = others
             .iter_mut()

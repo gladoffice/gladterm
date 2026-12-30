@@ -703,9 +703,12 @@ impl Recipient {
                 let shown = cx
                     .background_spawn(async move { Session::locate(harness, group, phase) })
                     .await;
-                // Without a file about this Claude its screen has to do, as in Chat.
-                // An error means that it writes the file right now.
-                let nameless = harness == Harness::Claude && matches!(shown, Ok(None));
+                // Without a file about this Claude its screen has to do, as in Chat,
+                // unless an earlier attempt knew the conversation. An error means
+                // that it writes the file right now.
+                let nameless = harness == Harness::Claude
+                    && matches!(shown, Ok(None))
+                    && goal.session().is_none();
                 let shown = shown.unwrap_or_default();
                 if let Some(shown) = &shown {
                     goal.stays_in(&shows(match shown {
@@ -727,7 +730,10 @@ impl Recipient {
                 if let Some(thread) = thread {
                     goal.stays_in(&shows(thread))?;
                 }
-                Some(thread.map_or(Review::Viewport(frame.seq), Review::Thread))
+                let nameless = goal.session().is_none();
+                thread
+                    .map(Review::Thread)
+                    .or(nameless.then_some(Review::Viewport(frame.seq)))
             }
             (None, _) => Some(Review::Viewport(frame.seq)),
         };

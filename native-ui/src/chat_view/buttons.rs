@@ -587,9 +587,22 @@ impl Client {
         });
     }
 
-    fn take_message(&mut self, text: String, copy: bool, w: &mut Window, cx: &mut Context<Self>) {
-        if copy {
-            cx.write_to_clipboard(ClipboardItem::new_string(text));
+    /// `copy` is the number of the copy, or None to quote the text.
+    fn take_message(
+        &mut self,
+        text: String,
+        copy: Option<u64>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(number) = copy {
+            // Something newer in the clipboard stays there.
+            if !crate::grid::is_last_copy(number) {
+                return;
+            }
+            if !crate::platform::text::copied(ClipboardItem::new_string(text), cx) {
+                return self.status("The clipboard is busy. Copy again.", cx);
+            }
             self.status("Message copied.", cx);
         } else if let Err(e) = self.conversation.insert_quote(&text, w, cx) {
             self.status(e, cx);
@@ -629,7 +642,7 @@ impl Client {
             (Control::Copy | Control::Quote, Row::Header(i)) => {
                 let s = &source.sections[i];
                 let text = join(&reader.blocks[s.start..s.start + s.count]);
-                let copy = control == Control::Copy;
+                let copy = (control == Control::Copy).then(crate::grid::begin_copy);
                 let state = self.chat.as_ref().map(|chat| chat.state);
                 let partial = state.and_then(|s| s.partial).filter(|_| i == 0);
                 let Some(place) = state.map(|state| state.place()) else {

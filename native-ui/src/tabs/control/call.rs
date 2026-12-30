@@ -97,11 +97,21 @@ pub(super) async fn serve_older(
     cx: &mut AsyncWindowContext,
 ) -> io::Result<()> {
     let pid = gladterm_control::peer_pid(client.get_ref())?;
+    // Resolve the tab before authorization can yield to another command.
+    let tab_pane = match request {
+        Request::ActivateTab { tab } => tabs
+            .read_with(cx, |tabs, _| tabs.tab_pane(tab))
+            .ok()
+            .flatten(),
+        _ => None,
+    };
     let work = async {
         let result = match permit_older(&tabs, &client, pid, &request, cx).await {
             Err(failure) => Err(failure.message),
             Ok(()) => {
-                let reply = tabs.update_in(cx, |tabs, w, cx| tabs.handle(window, request, w, cx));
+                let reply = tabs.update_in(cx, |tabs, w, cx| {
+                    tabs.handle(window, request, tab_pane, w, cx)
+                });
                 match reply {
                     Ok(Ok(reply)) => super::timed(async { Ok(reply.await) }).await?,
                     Ok(Err(e)) | Err(e) => Err(e.to_string()),
@@ -617,6 +627,12 @@ impl Tabs {
         })
     }
 
+    fn tab_pane(&self, tab: usize) -> Option<u64> {
+        self.groups
+            .get(tab.checked_sub(1)?)
+            .map(|group| group.selected)
+    }
+
     /// Choose the pane now, so that a question or a change of focus in between
     /// cannot redirect the command.
     fn target(
@@ -641,9 +657,7 @@ impl Tabs {
         } else if let Some(session) = target.session {
             self.pane_with(session, cx)
         } else if let Some(tab) = target.tab {
-            tab.checked_sub(1)
-                .and_then(|index| self.groups.get(index))
-                .map(|group| group.selected)
+            self.tab_pane(tab)
         } else {
             caller.or_else(|| self.groups.get(self.group).map(|group| group.selected))
         };

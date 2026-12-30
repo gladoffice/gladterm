@@ -1,7 +1,7 @@
 //! Window commands shared by shortcuts, menus, the palette and local control.
 use super::{
-    Action, Axis, Client, Close, Group, Mode, Placement, Tabs, docks::Item, layout::Tile,
-    preview::Which, search_window::Request,
+    Action, Axis, Client, Close, Group, Mode, Placement, Tabs, close::tab_keys, docks::Item,
+    layout::Tile, preview::Which, search_window::Request,
 };
 use crate::platform::{
     input::types_character,
@@ -47,6 +47,11 @@ impl Client {
         {
             return None;
         }
+        if matches!(cmd, Cmd::CloseTab | Cmd::CloseOthers | Cmd::CloseRight)
+            && tabs.unavailable(cmd, Some(self)).is_none()
+        {
+            return Some(Action::Close(tabs.close_target(tabs.group, cmd)));
+        }
         (!shared(cmd, k) || tabs.unavailable(cmd, Some(self)).is_none()).then_some(Action::Run(cmd))
     }
 
@@ -59,33 +64,17 @@ impl Client {
 }
 
 impl Action {
-    /// Follow a tab to its new position after others closed. False if the tab or
-    /// pane that this needs is gone.
-    pub fn follow(&mut self, moved: &impl Fn(usize) -> Option<usize>, gone: &HashSet<u64>) -> bool {
-        let position = match self {
-            Self::RenameTab(i)
-            | Self::ColorTab(i, _)
-            | Self::DuplicateTab(i)
-            | Self::Close(Close::Tab(i) | Close::EndTab(i) | Close::Others(i) | Close::Right(i)) => {
-                i
-            }
-            Self::MoveTab(from, to) => {
-                let (Some(new_from), Some(new_to)) = (moved(*from), moved(*to)) else {
-                    return false;
-                };
-                (*from, *to) = (new_from, new_to);
-                return true;
-            }
-            Self::Select(key) | Self::Close(Close::Pane(key) | Close::Detach(key)) => {
-                return !gone.contains(key);
-            }
-            _ => return true,
-        };
-        let Some(new) = moved(*position) else {
-            return false;
-        };
-        *position = new;
-        true
+    pub(super) fn survives(&self, gone: &HashSet<u64>) -> bool {
+        match self {
+            Self::RenameTab(key)
+            | Self::ColorTab(key, _)
+            | Self::DuplicateTab(key)
+            | Self::Select(key)
+            | Self::Close(Close::Pane(key) | Close::Detach(key)) => !gone.contains(key),
+            Self::MoveTab(from, to) => !gone.contains(from) && !gone.contains(to),
+            Self::Close(Close::Tabs(keys) | Close::EndTab(keys)) => keys.is_disjoint(gone),
+            _ => true,
+        }
     }
 
     /// Holding a key may move through tabs and panes or resize one. It must not
@@ -171,6 +160,7 @@ impl Tabs {
         }
         let closes = tool.is_some() && matches!(cmd, Cmd::ClosePane | Cmd::Detach);
         if !closes
+            && cmd != Cmd::DuplicateTab
             && self.command_unavailable(cmd, cx).is_some()
             && (tool.is_none() || shared(cmd, k))
         {
@@ -250,6 +240,17 @@ impl Tabs {
         view.read(cx).can_fold().then_some((item, view))
     }
 
+    pub(super) fn close_target(&self, index: usize, cmd: Cmd) -> Close {
+        Close::Tabs(match cmd {
+            Cmd::CloseTab => tab_keys([&self.groups[index]]),
+            Cmd::CloseOthers => {
+                tab_keys(self.groups[..index].iter().chain(&self.groups[index + 1..]))
+            }
+            Cmd::CloseRight => tab_keys(&self.groups[index + 1..]),
+            _ => unreachable!(),
+        })
+    }
+
     pub(super) fn command_unavailable(&self, cmd: Cmd, cx: &App) -> Option<&'static str> {
         if cmd.is_editor() && self.text_editor(cx).is_some() {
             return None;
@@ -296,6 +297,7 @@ impl Tabs {
         }
         let disconnected = page.is_some_and(|p| matches!(p.mode, Mode::Disconnected));
         match cmd {
+            DuplicateTab if !self.can_duplicate(self.group) => return Some(super::again::NO_COPY),
             CloseRight if self.group + 1 == self.groups.len() => {
                 return Some("No tabs to the right");
             }
@@ -392,11 +394,11 @@ impl Tabs {
             Search | FileSearch | HistorySearch | Palette | Help => {
                 self.open_search(Request::Section(cmd), w, cx)
             }
-            Rename => self.open_titles(i, w, cx),
+            Rename => self.open_titles(self.groups[i].selected, w, cx),
             TabColor => self.color_menu(w, cx),
             DuplicateTab => self.show_duplicate(i, w, cx),
             ReopenTab => {
-                let work = self.reopen_tab(false, false, w, cx);
+                let work = self.reopen_tab(false, w, cx);
                 self.show_when_open(work, w, cx);
             }
             Next => self.select_view(self.groups[(i + 1) % n].selected, w, cx),
@@ -412,9 +414,9 @@ impl Tabs {
             }
             Detach => self.request_close(Close::Detach(self.groups[i].selected), w, cx),
             ClosePane => self.request_close(Close::Pane(self.groups[i].selected), w, cx),
-            CloseTab => self.request_close(Close::Tab(i), w, cx),
-            CloseOthers => self.request_close(Close::Others(i), w, cx),
-            CloseRight => self.request_close(Close::Right(i), w, cx),
+            CloseTab | CloseOthers | CloseRight => {
+                self.request_close(self.close_target(i, cmd), w, cx)
+            }
             SplitRight | SplitLeft | SplitDown | SplitUp => {
                 let axis = if matches!(cmd, SplitRight | SplitLeft) {
                     Axis::Across

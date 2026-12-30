@@ -246,9 +246,9 @@ impl Tabs {
                         Err(e) => Err(e.to_string()),
                         // Finding a window needs the list, also to ask the user.
                         Ok(req @ Request::List) => {
-                            match this
-                                .update_in(cx, |tabs, w, cx| tabs.handle(window_id, req, w, cx))
-                            {
+                            match this.update_in(cx, |tabs, w, cx| {
+                                tabs.handle(window_id, req, None, w, cx)
+                            }) {
                                 Ok(Ok(reply)) => reply.await,
                                 Ok(Err(e)) | Err(e) => Err(e.to_string()),
                             }
@@ -361,6 +361,7 @@ impl Tabs {
         &mut self,
         window_id: u64,
         req: Request,
+        tab_pane: Option<u64>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Task<Reply>> {
@@ -428,12 +429,10 @@ impl Tabs {
                 find(pane)?;
                 self.select_view(pane, w, cx);
             }
-            Request::ActivateTab { tab } => {
-                ensure!(
-                    (1..=self.groups.len()).contains(&tab),
-                    "Use a tab index from gladterm cli list."
-                );
-                let key = self.groups[tab - 1].selected;
+            Request::ActivateTab { .. } => {
+                let key = tab_pane
+                    .filter(|&key| self.tab_with(key).is_some())
+                    .ok_or_else(|| anyhow::anyhow!("Use a tab index from gladterm cli list."))?;
                 if !self.tools.contains_key(&key) {
                     find(key)?;
                 }

@@ -94,11 +94,22 @@ pub fn valid(name: &str, detail: &str, codex: bool) -> bool {
 fn scalar(value: &str) -> &str {
     let value = value.trim();
     for q in ['"', '\''] {
-        if let Some(rest) = value.strip_prefix(q)
-            && let Some((text, end)) = rest.rsplit_once(q)
-            && (end.is_empty() || end.trim_start().starts_with('#'))
-        {
-            return text;
+        if let Some(rest) = value.strip_prefix(q) {
+            let mut chars = rest.char_indices().peekable();
+            while let Some((i, c)) = chars.next() {
+                if q == '"' && c == '\\' {
+                    chars.next();
+                } else if c == q {
+                    if q == '\'' && chars.next_if(|&(_, c)| c == q).is_some() {
+                        continue;
+                    }
+                    let end = rest[i + 1..].trim_start();
+                    if end.is_empty() || end.starts_with('#') {
+                        return &rest[..i];
+                    }
+                    break;
+                }
+            }
         }
     }
     value.split(" #").next().unwrap().trim()
@@ -239,6 +250,8 @@ mod tests {
         };
         let short = read("---\r\ndescription: 'Run: checks'\r\n---\r\nprivate");
         assert_eq!(short.unwrap(), "Run: checks");
+        assert_eq!(scalar("'It''s #1' # 'note'"), "It''s #1");
+        assert_eq!(scalar(r#""a \" # b" # "note""#), r#"a \" # b"#);
         assert_eq!(read("description: private").unwrap(), "");
         let folded = read("---\ndescription: >-\n  Two\n  lines\nname: x\n---\nprivate");
         assert_eq!(folded.unwrap(), "Two lines");
@@ -277,6 +290,11 @@ mod tests {
             &project,
             "skills/private/SKILL.md",
             "---\nuser-invocable: \"false\" # hidden\n---",
+        );
+        write(
+            &project,
+            "skills/demo/SKILL.md",
+            "---\nname: demo\nuser-invocable: \"false\" # \"private\"\n---",
         );
         let mut scan = Scan::default();
         for root in [&home, &project] {

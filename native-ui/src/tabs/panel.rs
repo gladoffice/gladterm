@@ -25,6 +25,7 @@ pub(super) enum Panel {
     Closing,
     SaveFailed(String),
     ConfirmSessions(Confirm, &'static str),
+    SavingClose,
     CheckingClose { _task: gpui::Task<()> },
     ChooseClose(super::close::Choice),
     Unsaved(edits::Unsaved),
@@ -66,7 +67,7 @@ impl Panel {
             Self::ViewError(_) => "GladTerm · View",
             Self::Titles(_) => "GladTerm · Rename tab",
             Self::Busy => "GladTerm · Connecting",
-            Self::Closing | Self::CheckingClose { .. } => "GladTerm · Closing",
+            Self::Closing | Self::SavingClose | Self::CheckingClose { .. } => "GladTerm · Closing",
             Self::SaveFailed(_) => "GladTerm · Save failed",
             Self::ConfirmSessions(_, title) => title,
             Self::ChooseClose(choice) => choice.title(),
@@ -356,6 +357,7 @@ impl Tabs {
                 self.panel,
                 Some(
                     Panel::CheckingClose { .. }
+                        | Panel::SavingClose
                         | Panel::ChooseClose(_)
                         | Panel::Unsaved(_)
                         | Panel::DiscardWindow(_)
@@ -1111,7 +1113,7 @@ impl Tabs {
         }
         let wait = match self.panel {
             Some(Panel::Busy) => self.sessions.browse.take().is_none(),
-            Some(Panel::Closing) => true,
+            Some(Panel::Closing | Panel::SavingClose) => true,
             _ => false,
         };
         if !wait {
@@ -1209,6 +1211,7 @@ impl Tabs {
                             .on_click(cx.listener(|this, _, w, cx| this.browse(w, cx))),
                     ),
                 ),
+            Panel::SavingClose => card.w(gpui::auto()).child(tr("Saving…")),
             Panel::CheckingClose { .. } => {
                 card.child(title("Checking the foreground application…"))
             }

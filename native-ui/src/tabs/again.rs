@@ -21,6 +21,7 @@ use std::{
 };
 
 const LIMIT: usize = 10;
+pub(super) const NO_COPY: &str = "This tab has no panes to duplicate.";
 
 /// A terminal as it was in its tab.
 #[derive(Clone)]
@@ -230,6 +231,14 @@ impl Tabs {
         self.launchers.is_some() && route.host().is_none()
     }
 
+    pub(super) fn can_duplicate(&self, index: usize) -> bool {
+        let mut copyable = false;
+        self.groups[index].tree.for_each_pane(&mut |key| {
+            copyable |= !matches!(self.tools.get(&key), Some(Item::Plugin(_)));
+        });
+        copyable
+    }
+
     pub(super) fn describe_tab(&self, index: usize, cx: &App) -> Option<Closed> {
         let group = self.groups.get(index)?.clone();
         let mut parts = Vec::new();
@@ -360,17 +369,17 @@ impl Tabs {
     }
 
     pub(super) fn show_duplicate(&mut self, index: usize, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some(tab) = self.describe_tab(index, cx) {
-            let work = self.duplicate_tab(tab, false, w, cx);
-            self.show_when_open(work, w, cx);
-        }
+        let Some(tab) = self.describe_tab(index, cx) else {
+            return self.present(Panel::ViewError(tr(NO_COPY).into()), w, cx);
+        };
+        let work = self.duplicate_tab(tab, w, cx);
+        self.show_when_open(work, w, cx);
     }
 
     /// Open a copy beside a tab. The result is its selected pane.
     pub(super) fn duplicate_tab(
         &mut self,
         tab: Closed,
-        focus: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Task<Result<u64>>> {
@@ -423,7 +432,7 @@ impl Tabs {
                 Ok((*key, job))
             })
             .collect::<Result<Vec<_>>>()?;
-        Ok(self.open_again(tab, jobs, Some(beside), focus, w, cx))
+        Ok(self.open_again(tab, jobs, Some(beside), w, cx))
     }
 
     /// Bring back the tab that was closed last, or with `local` the last one on
@@ -431,7 +440,6 @@ impl Tabs {
     pub(super) fn reopen_tab(
         &mut self,
         local: bool,
-        focus: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Task<Result<u64>>> {
@@ -476,7 +484,7 @@ impl Tabs {
                 .map(|key| Task::ready(Ok(key)))
                 .ok_or_else(|| anyhow!(tr("No closed tab to reopen")));
         }
-        Ok(self.open_again(tab, jobs, None, focus, w, cx))
+        Ok(self.open_again(tab, jobs, None, w, cx))
     }
 
     /// Open all panes and then add the tab, or change nothing. The work goes on
@@ -486,7 +494,6 @@ impl Tabs {
         tab: Closed,
         mut jobs: Vec<(u64, Job)>,
         beside: Option<u64>,
-        focus: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<Result<u64>> {
@@ -590,7 +597,7 @@ impl Tabs {
                     let at = beside
                         .and_then(|key| tabs.tab_with(key))
                         .map_or(index, |i| i + 1);
-                    tabs.insert_again(group, ready, at, focus, w, cx)
+                    tabs.insert_again(group, ready, at, w, cx)
                 }),
                 Err(e) => {
                     // A session can only end once nobody holds it.
@@ -637,7 +644,6 @@ impl Tabs {
         group: Group,
         ready: Vec<(u64, Ready)>,
         at: usize,
-        focus: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> u64 {
@@ -680,7 +686,7 @@ impl Tabs {
         let free = matches!(self.panel, None | Some(Panel::Busy))
             && self.view_menu.is_none()
             && self.drag.is_none();
-        self.add_tab_quietly(group, free.then_some(at + 1), focus, w, cx);
+        self.add_tab_quietly(group, free.then_some(at + 1), false, w, cx);
         key
     }
 

@@ -331,7 +331,7 @@ impl Tabs {
         let copy = |tabs: &Self, pane, cx: &App| {
             let index = tabs.tab_with(pane).ok_or_else(gone)?;
             tabs.describe_tab(index, cx)
-                .ok_or_else(|| Failure::missing("This tab has no panes to duplicate."))
+                .ok_or_else(|| Failure::missing(crate::tabs::again::NO_COPY))
         };
         let check = move |tabs: &Self, cx: &App| -> Result<bool> {
             tabs.check_free(cx)?;
@@ -368,10 +368,8 @@ impl Tabs {
                     "The tabs changed meanwhile. Check tab list and try again."
                 );
                 match again {
-                    Again::Copy(pane) => {
-                        tabs.duplicate_tab(copy(tabs, pane, cx)?, order.focus, w, cx)
-                    }
-                    Again::Closed => tabs.reopen_tab(true, order.focus, w, cx),
+                    Again::Copy(pane) => tabs.duplicate_tab(copy(tabs, pane, cx)?, w, cx),
+                    Again::Closed => tabs.reopen_tab(true, w, cx),
                 }
             })??;
             let key = work.await?;

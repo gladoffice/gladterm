@@ -35,6 +35,17 @@ enum Target {
     Tabs,
 }
 
+/// Capture the panes before a menu choice or shortcut waits for the input method.
+pub(super) fn tab_keys<'a>(groups: impl IntoIterator<Item = &'a Group>) -> HashSet<u64> {
+    let mut keys = HashSet::new();
+    for group in groups {
+        group.tree.for_each_pane(&mut |key| {
+            keys.insert(key);
+        });
+    }
+    keys
+}
+
 // A save or discard prompt can outlive a neighboring tab. Only continue
 // when the original panes still make up whole tabs.
 fn closing_tabs(groups: &[Group], keys: &HashSet<u64>) -> Option<Vec<usize>> {
@@ -60,12 +71,22 @@ fn closing_tabs(groups: &[Group], keys: &HashSet<u64>) -> Option<Vec<usize>> {
 fn closing_tabs_follow_their_panes_across_a_prompt() {
     let mut groups = vec![Group::new(1), Group::new(2), Group::new(4)];
     groups[1].tree.stack(2, 3);
-    let keys = HashSet::from([2, 3]);
+    let keys = tab_keys([&groups[1]]);
     groups.remove(0);
     assert_eq!(closing_tabs(&groups, &keys), Some(vec![0]));
     assert_eq!(closing_tabs(&groups, &HashSet::from([2])), None);
     groups.remove(0);
     assert_eq!(closing_tabs(&groups, &keys), None);
+}
+
+#[test]
+fn closing_tabs_excludes_tabs_inserted_during_an_input_method_switch() {
+    let mut groups = vec![Group::new(1), Group::new(2), Group::new(3)];
+    let last = tab_keys([&groups[2]]);
+    let right = tab_keys(&groups[1..]);
+    groups.insert(1, Group::new(4));
+    assert_eq!(closing_tabs(&groups, &last), Some(vec![3]));
+    assert_eq!(closing_tabs(&groups, &right), Some(vec![2, 3]));
 }
 
 enum Heading {
@@ -311,26 +332,12 @@ impl Tabs {
     }
 
     pub(super) fn request_close(&mut self, target: Close, w: &mut Window, cx: &mut Context<Self>) {
-        let (target, tabs): (_, Vec<_>) = match target {
-            Close::Pane(key) => (Target::Pane(key), vec![]),
-            Close::Detach(key) => (Target::Detach(key), vec![]),
-            Close::Tab(i) => (Target::Tabs, vec![i]),
-            Close::EndTab(i) => (Target::EndTab, vec![i]),
-            Close::Others(i) => (
-                Target::Tabs,
-                (0..self.groups.len()).filter(|&j| j != i).collect(),
-            ),
-            Close::Right(i) => (Target::Tabs, (i + 1..self.groups.len()).collect()),
+        let (target, keys) = match target {
+            Close::Pane(key) => (Target::Pane(key), HashSet::from([key])),
+            Close::Detach(key) => (Target::Detach(key), HashSet::from([key])),
+            Close::Tabs(keys) => (Target::Tabs, keys),
+            Close::EndTab(keys) => (Target::EndTab, keys),
         };
-        let mut keys = HashSet::new();
-        if let Target::Pane(key) | Target::Detach(key) = target {
-            keys.insert(key);
-        }
-        for i in tabs {
-            self.groups[i].tree.for_each_pane(&mut |id| {
-                keys.insert(id);
-            });
-        }
         let views = keys.iter().filter_map(|k| self.tools.get(k));
         if let Some(message) = self.commit_messages(views, cx) {
             return self.ask_discard_message(message, w, cx, move |this, w, cx| {
@@ -434,36 +441,26 @@ impl Tabs {
         self.finish_pending(None, w, cx);
     }
 
-    /// An open menu or the dialog for a tab name means a tab by its position. Let
-    /// it follow its tab, and close it only if that tab is gone.
-    fn follow_tabs(
-        &mut self,
-        closed: &[usize],
-        gone: &HashSet<u64>,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let moved = |i: usize| {
-            let before = closed.iter().filter(|c| **c < i).count();
-            (!closed.contains(&i)).then(|| i - before)
-        };
+    /// Cancel actions whose panes have disappeared.
+    fn follow_tabs(&mut self, gone: &HashSet<u64>, w: &mut Window, cx: &mut Context<Self>) {
         let mut lost = false;
-        if let Some(Panel::Titles(titles)) = &mut self.panel {
-            if let Some(i) = moved(titles.rename) {
-                titles.rename = i;
-            } else {
-                self.panel = None;
-                self.panel_return = None;
-                lost = true;
-            }
+        if let Some(Panel::Titles(titles)) = &self.panel
+            && gone.contains(&titles.rename)
+        {
+            self.panel = None;
+            self.panel_return = None;
+            lost = true;
         }
         if let Some(menu) = &mut self.view_menu
             && let Content::Actions(actions) = &mut menu.content
         {
             let mut stays = true;
             actions.commands_mut(&mut |command| {
-                if let Handoff::Tab(action) = command {
-                    stays &= action.follow(&moved, gone);
+                if let Handoff::Tab(super::Action::Close(Close::Tabs(keys))) = command {
+                    // A neighbor in Close others can leave without closing this menu.
+                    keys.retain(|key| !gone.contains(key));
+                } else if let Handoff::Tab(action) = command {
+                    stays &= action.survives(gone);
                 }
             });
             if !stays {
@@ -484,8 +481,8 @@ impl Tabs {
                 continue;
             }
             page.update(cx, |page, cx| {
-                if let Some(Handoff::Tab(action)) = &mut page.handoff
-                    && !action.follow(&moved, gone)
+                if let Some(Handoff::Tab(action)) = &page.handoff
+                    && !action.survives(gone)
                 {
                     page.handoff = None;
                     page.ime_check = None;
@@ -545,8 +542,7 @@ impl Tabs {
                 remaining
             })
             .collect();
-        let positions: Vec<_> = closed.iter().map(|(tab, _)| tab - 1).collect();
-        self.follow_tabs(&positions, keys, w, cx);
+        self.follow_tabs(keys, w, cx);
         for (tab, pane) in closed {
             self.changed("tab.closed", || serde_json::json!({"tab":tab,"pane":pane}));
         }

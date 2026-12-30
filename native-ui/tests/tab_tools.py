@@ -3,11 +3,36 @@
 import os
 
 from cli import HOME, MISSING, USAGE, main
-from flow import capture, screen, wait, x
+from flow import capture, return_to_main, screen, title, wait, x
 from workspace import palette, send
 
 # The shades for a light and a dark tab.
 BLUE = {(0x25, 0x63, 0xEB), (0x60, 0xA5, 0xFA)}
+
+
+def plugin_tab(cli):
+    views = HOME / ".config/gladterm/views"
+    views.mkdir(exist_ok=True)
+    (views / "demo.lua").write_text(
+        'function view(event) return {{kind="heading", text="Demo"}} end'
+    )
+    name = cli.json("dock", "show", "plugin:demo")["name"]
+    cli.json("dock", "move", name, "tab", "--focus")
+    reason = "This tab has no panes to duplicate."
+    assert reason in cli.fails(MISSING, "tab", "duplicate", "--tab", 2)
+    result = cli.result("cli", "--window", cli.window, "perform", "tab.duplicate")
+    assert result.returncode and reason in result.stderr, result
+
+    # Down skips both disabled actions (Duplicate and Reopen) and reaches Search.
+    x("mousemove", 260, 28, "click", 3, "mousemove", 1200, 980)
+    x("key", "Home", "Down", "Down", "Return")
+    title(cli.wid, "Find")
+    x("key", "Escape")
+    return_to_main(cli.wid)
+    x("key", "ctrl+alt+d")
+    title(cli.wid, "View")
+    x("key", "Escape")
+    cli.text("tab", "close", "--tab", 2)
 
 
 def exercise(cli):
@@ -34,6 +59,8 @@ def exercise(cli):
     home = first["pane"]
     assert first["color"] == "none"
     assert "no closed tab" in cli.fails(MISSING, "tab", "reopen")
+
+    plugin_tab(cli)
 
     # Color from the menu, the palette and the command line.
     x("mousemove", 1200, 980)
@@ -128,4 +155,9 @@ def exercise(cli):
 
 
 if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise SystemExit("Use native-ui/tests/run.sh")
+    config = HOME / ".config/gladterm"
+    config.mkdir(parents=True, exist_ok=True)
+    (config / "keys.json").write_text('{"tab.duplicate":"ctrl-alt-d"}')
     main(exercise, keep=False)

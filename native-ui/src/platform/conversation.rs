@@ -6,10 +6,11 @@ use super::{
     transcript::Claude,
 };
 use gladterm_control::{Conversation, Note};
+#[cfg(test)]
+use std::fs;
 use std::{
     collections::HashSet,
     ffi::OsStr,
-    fs,
     io::{self, BufRead as _, BufReader, Read as _},
     path::{Path, PathBuf},
 };

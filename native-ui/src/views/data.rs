@@ -258,7 +258,7 @@ impl Source {
             let same = metadata.is_file()
                 && metadata.len() == self.metadata().len()
                 && self.unchanged(&mut file)?
-                && files::same_version(&metadata, &file.info()?);
+                && paged::same_version(&metadata, &file.info()?);
             Ok(same.then_some(metadata))
         })
         .ok()?
@@ -813,7 +813,7 @@ fn persist(
         if !metadata.is_file()
             || metadata.dev() != old.dev()
             || metadata.ino() != old.ino()
-            || original.page.is_some() && !files::same_version(old, &metadata)
+            || original.page.is_some() && !paged::same_version(old, &metadata)
         {
             return Err(changed());
         }
@@ -858,7 +858,7 @@ fn persist(
             || latest.ino() != metadata.ino()
             || latest.mode() != metadata.mode()
             || latest.nlink() != 1
-            || original.page.is_some() && !files::same_version(old, &latest)
+            || original.page.is_some() && !paged::same_version(old, &latest)
         {
             return Err(changed());
         }

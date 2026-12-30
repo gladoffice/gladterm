@@ -23,16 +23,6 @@ pub use system::{
 #[cfg(unix)]
 pub use unix::*;
 
-pub fn same_version(old: &Metadata, new: &Metadata) -> bool {
-    old.dev() == new.dev()
-        && old.ino() == new.ino()
-        && old.len() == new.len()
-        && old.mtime() == new.mtime()
-        && old.mtime_nsec() == new.mtime_nsec()
-        && old.ctime() == new.ctime()
-        && old.ctime_nsec() == new.ctime_nsec()
-}
-
 pub const RULE_FILE_LIMIT: u64 = 1024 * 1024;
 
 /// Refuse a folder whose rule files could block the walker or fill the memory.

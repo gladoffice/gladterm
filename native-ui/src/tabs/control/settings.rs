@@ -587,44 +587,43 @@ impl Tabs {
                 }
                 agents_readable(kind)?;
                 agent_unlocked(kind, &id, cx)?;
+                if let Some(name) = &name
+                    && (name.trim().is_empty() || name.contains(char::is_control))
+                {
+                    return Err(Failure::usage("The name of an agent is one line of text.").into());
+                }
                 let key = id.clone();
-                let work = cx.background_spawn(async move {
-                    let logo = svg.map(import).transpose()?;
-                    kind.update(&key, |current| {
+                let work: gpui::Task<Result<AgentEntry>> = cx.background_spawn(async move {
+                    let svg = match svg {
+                        Some(file) => Some(import(file)?.into()),
+                        None => no_svg.then(Default::default),
+                    };
+                    // Without a command, the program can be missing here.
+                    if let Some(program) = command.first() {
+                        agent_program(program)?;
+                    }
+                    let saved = kind.update(&key, |current| {
                         let mut agent = current.unwrap_or_else(|| Agent {
                             name: key.clone(),
                             id: key.clone(),
                             ..Default::default()
                         });
-                        if let Some(name) = name {
-                            if name.trim().is_empty() || name.contains(char::is_control) {
-                                return Err(Failure::usage(
-                                    "The name of an agent is one line of text.",
-                                )
-                                .into());
-                            }
-                            agent.name = name;
-                        }
                         if let Some((program, args)) = command.split_first() {
                             agent.program.clone_from(program);
                             agent.args = args.to_vec();
-                            agent_program(&agent)?;
                         } else if agent.program.is_empty() {
                             return Err(Failure::usage(
                                 "A new agent needs its command, such as -- my-agent --acp.",
                             )
                             .into());
                         }
+                        agent.name = name.unwrap_or(agent.name);
+                        agent.svg = svg.unwrap_or(agent.svg);
                         agent.off = off || agent.off && !on;
-                        if let Some(logo) = logo {
-                            agent.svg = logo.into();
-                        } else if no_svg {
-                            agent.svg = Default::default();
-                        }
                         agent.validate(kind)?;
-                        let result = describe_agent(kind, &agent);
-                        Ok((Some(agent), result))
-                    })
+                        Ok(Some(agent))
+                    })?;
+                    Ok(describe_agent(kind, &saved.unwrap()))
                 });
                 let task = cx.spawn(async move |_, cx| {
                     let agent = work.await?;

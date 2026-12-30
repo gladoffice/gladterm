@@ -98,41 +98,20 @@ impl Tabs {
         cx: &Context<Self>,
     ) -> Result<Option<DocumentId>> {
         use InWindow::*;
-        let view = match request {
-            Insert {
-                file: None,
-                untitled: true,
-                view,
-                ..
-            }
-            | Replace {
-                file: None,
-                untitled: true,
-                view,
-                ..
-            }
-            | Undo {
-                file: None,
-                untitled: true,
-                view,
-            }
-            | Redo {
-                file: None,
-                untitled: true,
-                view,
-            }
-            | Encoding {
-                file: None,
-                untitled: true,
-                view,
-                ..
-            }
-            | SaveAs {
-                file: None, view, ..
-            } => *view,
+        #[rustfmt::skip]
+        let (file, untitled, view) = match request {
+            Insert { file, untitled, view, .. }
+            | Replace { file, untitled, view, .. }
+            | Undo { file, untitled, view }
+            | Redo { file, untitled, view }
+            | Encoding { file, untitled, view, .. } => (file, *untitled, view),
+            SaveAs { file, view, .. } => (file, true, view),
             _ => return Ok(None),
         };
-        let found = self.find_open(None, &Which::new(None, true, view)?, cx)?;
+        if file.is_some() || !untitled {
+            return Ok(None);
+        }
+        let found = self.find_open(None, &Which::new(None, true, *view)?, cx)?;
         Ok(Some((found.pane.entity_id(), found.focus)))
     }
 

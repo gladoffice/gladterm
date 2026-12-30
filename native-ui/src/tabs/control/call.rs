@@ -647,16 +647,9 @@ impl Tabs {
         } else if let Some(session) = target.session {
             self.pane_with(session, cx)
         } else if let Some(tab) = target.tab {
-            let group = tab
-                .checked_sub(1)
+            tab.checked_sub(1)
                 .and_then(|index| self.groups.get(index))
-                .ok_or_else(|| missing("such tab"))?;
-            if spec.object == Object::Terminal {
-                let terminals = self.pages.iter().map(|(key, _)| *key);
-                return Target::only_terminal(terminals.filter(|key| group.tree.contains(*key)))
-                    .map(Some);
-            }
-            Some(group.selected)
+                .map(|group| group.selected)
         } else {
             caller.or_else(|| self.groups.get(self.group).map(|group| group.selected))
         };

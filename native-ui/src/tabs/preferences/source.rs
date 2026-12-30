@@ -232,20 +232,27 @@ impl SettingsWindow {
         let text = source.field.read(cx).file().to_string();
         let kind = self.editor.kind;
         let name = self.page.source_name(kind);
-        let check = || {
-            if let Some(original) = &source.original {
-                anyhow::ensure!(self.page.read_file(kind)? == *original, changed(name));
+        if let Some(original) = &source.original {
+            let error = match self.page.read_file(kind) {
+                Ok(disk) if disk == *original => None,
+                Ok(_) => Some(changed(name)),
+                Err(e) => Some(e.to_string()),
+            };
+            if error.is_some() {
+                self.editor.error = error;
+                cx.notify();
+                return;
             }
-            Ok(())
-        };
+        }
         let result: anyhow::Result<()> = match self.page {
-            Page::Keys => check().and_then(|_| {
-                self.main.update(cx, |tabs, _, cx| {
+            Page::Keys => self
+                .main
+                .update(cx, |tabs, _, cx| {
                     tabs.change_keys(|keys| keys.save_source(&text), cx)
-                })?
-            }),
-            Page::Hosts => check().and_then(|_| remote::save_source(&text).map_err(Into::into)),
-            Page::Acp => kind.save_source(&text, check),
+                })
+                .and_then(|r| r),
+            Page::Hosts => remote::save_source(&text).map_err(Into::into),
+            Page::Acp => kind.save_source(&text),
             _ => return self.finish_preferences(true, w, cx),
         };
         if let Err(e) = result {

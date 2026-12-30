@@ -18,7 +18,7 @@ use std::{
     collections::HashSet,
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, LazyLock, RwLock},
+    sync::{Arc, LazyLock, Mutex, RwLock},
 };
 
 /// How an agent starts: its original program in a terminal, or Chat over ACP.
@@ -284,6 +284,10 @@ type Saved = [RwLock<Result<Vec<Agent>>>; 2];
 
 static SAVED: LazyLock<Saved> = LazyLock::new(|| Kind::ALL.map(|kind| RwLock::new(kind.load())));
 
+/// Held from reading a file until its change is saved. Commands do that in the
+/// background, and `SAVED` stays free for the window meanwhile.
+static CHANGING: Mutex<()> = Mutex::new(());
+
 impl Kind {
     pub const ALL: [Self; 2] = [Self::Tui, Self::Acp];
 
@@ -400,9 +404,10 @@ impl Kind {
 
     /// Read the file again. The agents in use stay if it is missing or unusable.
     pub fn reload(self) -> Result<()> {
+        let _turn = CHANGING.lock().unwrap();
         if self.path()?.try_exists()? {
-            let mut saved = self.cell().write().unwrap();
-            *saved = Ok(self.load().map_err(named(self))?);
+            let new = self.load().map_err(named(self))?;
+            *self.cell().write().unwrap() = Ok(new);
         }
         Ok(())
     }
@@ -467,29 +472,25 @@ impl Kind {
         own
     }
 
-    /// Read, edit and publish one catalog under the same lock as reload.
-    pub fn update<T>(
+    /// Change one agent as the file has it now, or its preset. None removes its
+    /// entry. Returns what was saved.
+    pub fn update(
         self,
         id: &str,
-        change: impl FnOnce(Option<Agent>) -> Result<(Option<Agent>, T)>,
-    ) -> Result<T> {
-        let mut saved = self.cell().write().unwrap();
+        change: impl FnOnce(Option<Agent>) -> Result<Option<Agent>>,
+    ) -> Result<Option<Agent>> {
+        let _turn = CHANGING.lock().unwrap();
         let mut agents = self.load().map_err(named(self))?;
-        let at = agents
-            .iter()
-            .position(|a| a.id == id)
-            .unwrap_or(agents.len());
-        let current = if at < agents.len() {
-            Some(agents.remove(at))
-        } else {
-            self.preset(id)
-        };
-        let (entry, result) = change(current)?;
-        if let Some(agent) = entry {
-            agents.insert(at, agent);
+        let at = agents.iter().position(|a| a.id == id);
+        let entry = change(at.map(|at| agents[at].clone()).or_else(|| self.preset(id)))?;
+        match (at, entry.clone()) {
+            (Some(at), Some(agent)) => agents[at] = agent,
+            (Some(at), None) => drop(agents.remove(at)),
+            (None, Some(agent)) => agents.push(agent),
+            (None, None) => {}
         }
-        *saved = Ok(self.save(agents)?);
-        Ok(result)
+        self.save(agents)?;
+        Ok(entry)
     }
 
     /// Delete an agent of the user, or bring back a built-in one. That one stays
@@ -497,30 +498,32 @@ impl Kind {
     pub fn remove(self, id: &str) -> Result<()> {
         self.update(id, |current| {
             let off = current.is_some_and(|agent| agent.off);
-            Ok((self.preset(id).map(|agent| Agent { off, ..agent }), ()))
-        })
+            Ok(self.preset(id).map(|agent| Agent { off, ..agent }))
+        })?;
+        Ok(())
     }
 
     /// Show this agent in the New menu and the command palette, or leave it out.
     pub fn switch(self, id: &str, off: bool) -> Result<()> {
-        self.update(id, |current| {
-            Ok((current.map(|agent| Agent { off, ..agent }), ()))
-        })
-    }
-
-    pub fn save_source(self, text: &str, check: impl FnOnce() -> Result<()>) -> Result<()> {
-        let agents = self.parse(text.as_bytes(), |agent| agent.validate(self))?;
-        let mut saved = self.cell().write().unwrap();
-        check()?;
-        *saved = Ok(self.save(agents)?);
+        self.update(
+            id,
+            |current| Ok(current.map(|agent| Agent { off, ..agent })),
+        )?;
         Ok(())
     }
 
-    fn save(self, mut agents: Vec<Agent>) -> Result<Vec<Agent>> {
+    pub fn save_source(self, text: &str) -> Result<()> {
+        let agents = self.parse(text.as_bytes(), |agent| agent.validate(self))?;
+        let _turn = CHANGING.lock().unwrap();
+        self.save(agents)
+    }
+
+    fn save(self, mut agents: Vec<Agent>) -> Result<()> {
         // A built-in agent without changes needs no entry.
         agents.retain(|agent| agent.off || self.changed(agent));
         crate::theme::write(&self.path()?, &self.source(&agents)?, true)?;
-        Ok(agents)
+        *self.cell().write().unwrap() = Ok(agents);
+        Ok(())
     }
 
     fn source(self, agents: &[Agent]) -> Result<Vec<u8>> {

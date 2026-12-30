@@ -2,7 +2,7 @@
 //! nearby line break from either direction. A single line can span many pages.
 use super::{Encoding, Source, files, msg, relative_file, tr};
 use crate::platform::{
-    files::{Inspect, Metadata},
+    files::{Inspect, Metadata, MetadataExt},
     process::load_canceled,
 };
 use crop::Rope;
@@ -57,6 +57,16 @@ fn changed() -> io::Error {
     io::Error::other(tr("The file changed. Refresh to reopen it."))
 }
 
+pub(super) fn same_version(old: &Metadata, new: &Metadata) -> bool {
+    old.dev() == new.dev()
+        && old.ino() == new.ino()
+        && old.len() == new.len()
+        && old.mtime() == new.mtime()
+        && old.mtime_nsec() == new.mtime_nsec()
+        && old.ctime() == new.ctime()
+        && old.ctime_nsec() == new.ctime_nsec()
+}
+
 pub(super) fn copy(from: &mut File, to: &mut File, range: Range<u64>) -> io::Result<()> {
     let count = range.end - range.start;
     from.seek(SeekFrom::Start(range.start))?;
@@ -103,7 +113,7 @@ fn containing(file: &File, at: u64, total: u64) -> io::Result<Page> {
 fn read(file: &File, metadata: Metadata, encoding: Encoding, page: Page) -> io::Result<Source> {
     let mut bytes = vec![0; (page.end - page.start) as usize];
     read_exact_at(file, &mut bytes, page.start)?;
-    if !files::same_version(&metadata, &file.info()?) {
+    if !same_version(&metadata, &file.info()?) {
         return Err(changed());
     }
     let decoder = if page.start == 0 {
@@ -142,7 +152,7 @@ pub fn load_segment(
     files::with_project_file(root, relative, |target_path| {
         let file = files::open_no_follow(target_path)?;
         let metadata = file.info()?;
-        if !files::same_version(original.metadata(), &metadata) {
+        if !same_version(original.metadata(), &metadata) {
             return Err(changed());
         }
         let old = original.page.unwrap();
@@ -207,7 +217,7 @@ pub fn segment_location(
     let relative = relative_file(root, path)?;
     let at = files::with_project_file(root, relative, |p| {
         let file = files::open_no_follow(p)?;
-        if !files::same_version(original.metadata(), &file.info()?) {
+        if !same_version(original.metadata(), &file.info()?) {
             return Err(changed());
         }
         offset(file, original, line, column)
@@ -236,8 +246,6 @@ pub fn segment_location(
 mod tests {
     use super::super::{View, load_view, save_text};
     use super::*;
-    #[cfg(unix)]
-    use crate::platform::files::MetadataExt;
     use std::{fs, io::Write};
 
     #[test]

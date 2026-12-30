@@ -194,6 +194,7 @@ pub trait Screen {
     fn activity(&self) -> Reported;
     /// Text for the rules that recognize what an agent does.
     fn look(&self) -> Look;
+    /// Hide the title so far from these rules. It stays the title.
     fn forget_title(&mut self);
     fn compact_if_idle(&mut self, seq: u64) -> bool;
     fn sync_deadline(&self) -> Option<Instant>;
@@ -289,6 +290,8 @@ struct Emulator<V: Vt> {
     copy: Option<Copied>,
     replies: Replies,
     titles: VecDeque<String>,
+    /// Whether the title is from before the program that runs now.
+    old_title: bool,
     programs: Programs,
     changes: Vec<Change>,
     graphics: graphics::Graphics,
@@ -498,13 +501,16 @@ impl<V: Vt> Screen for Emulator<V> {
         Look {
             seq: 0,
             text,
-            title: self.replies.title.borrow().clone(),
+            title: match self.old_title {
+                true => String::new(),
+                false => self.replies.title.borrow().clone(),
+            },
             progress: self.progress.clone(),
         }
     }
 
     fn forget_title(&mut self) {
-        self.replies.title.borrow_mut().clear();
+        self.old_title = true;
         self.progress.clear();
     }
 
@@ -557,6 +563,7 @@ impl<V: Vt> Emulator<V> {
             facts: Default::default(),
             copy: None,
             titles: Default::default(),
+            old_title: false,
             programs: Default::default(),
             changes: vec![],
             graphics: Default::default(),
@@ -980,6 +987,20 @@ pub(crate) mod tests {
         #[cfg(feature = "ghostty")]
         Engine::Ghostty,
     ];
+
+    #[test]
+    fn a_title_from_before_a_program_is_hidden_from_its_rules_only() {
+        for &engine in ENGINES {
+            let (mut screen, replies) = engine.open(Size(20, 4)).unwrap();
+            screen.advance(b"\x1b]2;Build\x07");
+            assert_eq!(screen.look().title, "Build");
+            screen.forget_title();
+            assert_eq!(screen.look().title, "");
+            assert_eq!(*replies.title.borrow(), "Build");
+            screen.advance(b"\x1b]2;Agent\x07");
+            assert_eq!(screen.look().title, "Agent");
+        }
+    }
 
     #[test]
     fn clear_scrollback_keeps_the_live_grid_and_unfinished_escape_sequence() {

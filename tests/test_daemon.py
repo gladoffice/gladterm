@@ -319,6 +319,14 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
             self.assertIn("DONE", visible(frame))
             self.assertNotIn("alt", frame["modes"])
 
+    def test_a_look_at_a_terminal_keeps_its_title(self):
+        self.spawn("print('\\033]2;Build\\007ready', flush=True); input()")
+        self.wait_for("ready")
+        for _ in range(2):
+            command = self.cli("terminal", "get", "--json")
+            text = command.communicate(timeout=10)[0]
+            self.assertRegex(text, r'"title": ?"Build"')
+
     def test_shutdown_does_not_wait_for_an_inline_agent_ignoring_hangup(self):
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)

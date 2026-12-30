@@ -704,6 +704,7 @@ impl<V: Vt> Emulator<V> {
             Some("23") => {
                 if let Some(title) = self.titles.pop_back() {
                     self.replies.title.replace(title);
+                    self.old_title = false;
                 }
             }
             _ => return false,
@@ -963,6 +964,7 @@ impl<V: Vt> Emulator<V> {
                 let title=&value[..value.floor_char_boundary(MAX_TITLE)];
                 let title:String=title.chars().filter(|c|*c>='\x20').collect();
                 self.replies.title.replace(title.trim().to_owned());
+                self.old_title = false;
             }
             // The library knows only its own colors, so it must not answer.
             "21" if value.contains('?')=>{

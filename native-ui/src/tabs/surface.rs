@@ -46,7 +46,6 @@ impl Client {
         let ui = crate::theme::Theme::get(cx).ui();
         let grip = div()
             .id("terminal-grip")
-            .aria_label(hint.clone())
             .tooltip(tip(hint))
             .flex_none()
             .size(px(24.))

@@ -656,6 +656,8 @@ impl Render for Preview {
         let width = self.width;
         div()
             .id("markdown")
+            .role(gpui::Role::Group)
+            .aria_label(tr("Preview"))
             .relative()
             .size_full()
             .overflow_hidden()

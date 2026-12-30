@@ -30,7 +30,7 @@ pub(super) fn button_frame(cx: &gpui::App, label: &'static str) -> gpui::Statefu
     crate::button::button(label, tr(label))
         .font(crate::fonts::Face::Interface.current(cx))
         .px_2()
-        .h(px(27.))
+        .min_h(px(27.))
         .flex()
         .items_center()
         .rounded_md()
@@ -249,7 +249,7 @@ impl ChatView {
             .id(("message", index))
             .when(!tool && !quiet, |s| {
                 s.role(gpui::Role::Heading)
-                    .aria_level(2)
+                    .aria_level(1)
                     .aria_label(title.clone())
             })
             .when(self.on_message(row), |s| {
@@ -288,7 +288,7 @@ impl ChatView {
             .min_w_0()
             .items_center()
             .gap_2()
-            .h(px(27.))
+            .min_h(px(27.))
             .hover(|s| s.text_color(rgb(background.ink(theme.accent.0))))
             .when(!user && !tool && !quiet, |s| s.child(h.mark(21.)))
             .when_some(glyph, |s, (icon, color)| {
@@ -366,7 +366,7 @@ impl ChatView {
                     .text_sm()
                     .text_color(color)
                     .child(rule())
-                    .child(tr("New messages"))
+                    .child(crate::speech::text(tr("New messages")))
                     .child(rule()),
             )
             .child(bar)
@@ -741,7 +741,7 @@ impl Client {
                         .truncate()
                         .text_color(rgb(theme.chat.ink(0xe4efff)))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(h.title.clone()),
+                        .child(crate::speech::text(h.title.clone())),
                 )
             })
             .when_some(self.route.host(), |row, host| {
@@ -778,7 +778,7 @@ impl Client {
                     // The detail beside it gives way first.
                     .map(|s| if compact { s.min_w_0() } else { s.flex_none() })
                     .gap_2()
-                    .h(px(25.))
+                    .min_h(px(25.))
                     .px_2()
                     .rounded_full()
                     .bg(rgb(chip.0))
@@ -925,7 +925,9 @@ impl Client {
         let messages = div()
             .id("messages")
             .when(self.conversation.blocks.is_empty() && !document_menu, |s| {
-                s.track_focus(self.conversation.focus())
+                s.role(gpui::Role::Group)
+                    .aria_label(msg("Chat with {}", &[&h.title]))
+                    .track_focus(self.conversation.focus())
             })
             .on_key_down(cx.listener(|client, event: &gpui::KeyDownEvent, _, cx| {
                 let k = &event.keystroke;
@@ -963,10 +965,9 @@ impl Client {
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_size(crate::theme::ui_text(cx))
                         .line_height(px(32.))
-                        .child(msg("Chat with {}", &[&h.title])),
+                        .child(crate::speech::text(msg("Chat with {}", &[&h.title]))),
                 )
-                .child(div().px_4().text_center().text_color(rgb(theme.chat.ink(0x9bafc8))).text_size(crate::theme::ui_text(cx)).child(
-                    tr(if self.view.watching() {
+                .child(div().px_4().text_center().text_color(rgb(theme.chat.ink(0x9bafc8))).text_size(crate::theme::ui_text(cx)).child(crate::speech::text(tr(if self.view.watching() {
                         "Watching only   ·   Select to copy   ·   Take control to type"
                     } else if h.is_acp() {
                         "Send a prompt here. Press F6 for the connection log."
@@ -976,8 +977,7 @@ impl Client {
                         "F6 opens the original terminal and keeps your draft."
                     } else {
                         "Write a message below to get started."
-                    }),
-                ))
+                    }))))
         } else {
             self.reach_messages(messages, cx)
                 .child(self.conversation.scroller(
@@ -1151,7 +1151,7 @@ impl Client {
                             .text_size(crate::theme::ui_text(cx))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(rgb(0xffcf96))
-                            .child(tr(title)),
+                            .child(crate::speech::text(tr(title))),
                     )
                     .child(buttons),
             )
@@ -1166,7 +1166,7 @@ impl Client {
                 div()
                     .text_size(crate::theme::ui_text(cx))
                     .text_color(rgb(0xafc2d7))
-                    .child(tr(guidance)),
+                    .child(crate::speech::text(tr(guidance))),
             )
     }
 
@@ -1492,7 +1492,7 @@ impl Client {
                         .flex_none()
                         .items_center()
                         .justify_center()
-                        .h(px(31.))
+                        .min_h(px(31.))
                         .px(px(if compact { 10. } else { 16. }))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_size(crate::theme::ui_text(cx))

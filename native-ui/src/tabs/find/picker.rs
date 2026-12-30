@@ -191,7 +191,7 @@ impl Find {
             .flex()
             .items_center()
             .justify_center()
-            .h(px(32.))
+            .min_h(px(32.))
             .rounded_md()
             .border_1()
             .border_color(rgb(if picker.cursor == 0 {
@@ -225,7 +225,7 @@ impl Find {
                     .said_when(picker.cursor == i + 1, source.label.clone())
                     .flex()
                     .items_center()
-                    .h(px(34.))
+                    .min_h(px(34.))
                     .gap_2()
                     .px_2()
                     .rounded_md()

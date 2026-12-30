@@ -1,7 +1,7 @@
 //! One local file operation path for the menu, clipboard and drag targets.
 use super::{
     Entry, UiColors, Views, button, data, display_path, editor_views, files_views, git, git_views,
-    msg, multi, note, tr,
+    msg, multi, notice, tr,
 };
 use crate::platform::{files, process::CancelOnDrop};
 use crate::tabs::dialog::{self, Dialog, Prompt};
@@ -498,7 +498,7 @@ impl Views {
                 .flex_none()
                 .border_t_1()
                 .border_color(rgb(ui.border))
-                .child(note(ui, &moved.text).pb_1())
+                .child(notice(ui, &moved.text).pb_1())
                 .child(
                     div()
                         .flex()
@@ -798,7 +798,7 @@ impl Views {
             tr("Updating files…")
         };
         let row = div().flex_none().flex().items_center().pr_2();
-        Some(row.child(note(ui, label).flex_1().min_w_0()).when(
+        Some(row.child(notice(ui, label).flex_1().min_w_0()).when(
             running.copy.is_some() && !canceled,
             |row| {
                 row.child(

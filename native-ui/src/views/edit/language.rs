@@ -121,6 +121,7 @@ impl Edit {
                 .min_w_0()
                 .max_w(px(112.))
                 .px_1()
+                .aria_expanded(open)
                 .when(open, |button| button.bg(rgb(ui.selected)))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                 .on_click(Self::listener(cx, move |edit, _, w, cx| {
@@ -194,10 +195,17 @@ impl Edit {
             }))
             .child(div().flex_none().child(filter.draft.clone()));
         if matches.is_empty() {
-            return pane
-                .child(popup.child(div().p_2().child(tr("No matches. Try a shorter search."))));
+            return pane.child(
+                popup.child(
+                    div()
+                        .p_2()
+                        .child(crate::speech::news(tr("No matches. Try a shorter search."))),
+                ),
+            );
         }
-        let height = px(27. * matches.len().min(9) as f32);
+        let row = px(27.).max(crate::theme::ui_text(cx) * 1.65);
+        let height = row * matches.len().min(9) as f32;
+        let count = matches.len();
         let list = uniform_list(
             "language-choices",
             matches.len(),
@@ -210,8 +218,9 @@ impl Edit {
                             .role(gpui::Role::ListBoxOption)
                             .aria_label(label(language))
                             .aria_selected(index == cursor)
+                            .aria_position_in_set(index)
                             .said_when(index == cursor, label(language))
-                            .h(px(27.))
+                            .h(row)
                             .px_2()
                             .flex()
                             .items_center()
@@ -234,7 +243,7 @@ impl Edit {
         .h(height);
         pane.child(
             popup
-                .child(list)
+                .child(crate::speech::list(tr("Language"), count, list))
                 .children(crate::scrollbar::vertical(&filter.scroll, cx)),
         )
     }

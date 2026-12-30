@@ -240,7 +240,7 @@ impl Preview {
                             .border_b_1()
                             .border_color(rgb(page.ui.border))
                     })
-                    .child(text.align(*align))
+                    .child(text.align(*align).heading(*level))
                     .into_any_element()
             }
             Block::Paragraph(inline, align) => self

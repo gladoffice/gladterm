@@ -554,7 +554,7 @@ impl Views {
                             .pt_2()
                             .whitespace_normal()
                             .text_color(rgb(ui.error))
-                            .child(error)
+                            .child(crate::speech::news(error))
                     })),
             )
             .into_any_element()
@@ -611,7 +611,7 @@ impl Views {
                 .text_center()
                 .whitespace_normal()
                 .text_color(rgb(ui.error))
-                .child(error)
+                .child(crate::speech::news(error))
         });
         // The first one can be a photo with another shape.
         let picture = match player.picture.clone() {

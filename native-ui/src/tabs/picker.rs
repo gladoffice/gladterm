@@ -134,7 +134,7 @@ impl Picker {
                     div()
                         .text_size(crate::theme::ui_text(cx))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(tr("Plugins")),
+                        .child(crate::speech::text(tr("Plugins"))),
                 )
                 .child(
                     div()
@@ -219,7 +219,11 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
         (_, Err(error)) => Some(error.clone()),
         _ => None,
     };
-    let muted = |text: String| div().text_color(rgb(ui.muted)).child(text);
+    let muted = |text: String| {
+        div()
+            .text_color(rgb(ui.muted))
+            .child(crate::speech::text(text))
+    };
     let switched = id.clone();
     let switch = crate::button::reach(
         div()
@@ -247,15 +251,22 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
                 files += &format!(", … ({})", package.files.len());
             }
             details
-                .child(format!("{}  {}", package.name, package.version))
+                .child(crate::speech::text(format!(
+                    "{}  {}",
+                    package.name, package.version
+                )))
                 .child(muted(format!("{id}  ·  {}", places.join(", "))))
                 .child(muted(msg("Files: {}", &[&files])))
         }
-        Err(_) => details.child(id.clone()),
+        Err(_) => details.child(crate::speech::text(id.clone())),
     };
     let reloaded = id.clone();
     let failed = error.is_some() && on;
-    details = details.children(error.map(|error| div().text_color(rgb(ui.error)).child(error)));
+    details = details.children(error.map(|error| {
+        div()
+            .text_color(rgb(ui.error))
+            .child(crate::speech::news(error))
+    }));
     div()
         .flex()
         .items_start()

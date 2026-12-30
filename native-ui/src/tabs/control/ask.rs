@@ -20,6 +20,7 @@ use gladterm_control::{
     Action,
     permission::{ANSWER_LIMIT, Caller, Level, Question, Saved},
 };
+use gpui::accesskit::Live;
 use gpui::{
     AsyncWindowContext, Context, FocusHandle, FontWeight, KeyDownEvent, Modifiers, MouseButton,
     Role, ScrollHandle, SharedString, Subscription, WeakEntity, Window, div, prelude::*, px,
@@ -655,7 +656,9 @@ impl Tabs {
                         .flex_none()
                         .whitespace_normal()
                         .text_color(rgb(ui.warning))
-                        .child(tr("Enlarge the window to review this request.")),
+                        .child(crate::speech::text(tr(
+                            "Enlarge the window to review this request.",
+                        ))),
                 )
             })
             .child(
@@ -682,6 +685,7 @@ impl Tabs {
         // A small window has room for less of it, so that the note fits.
         let most = px(160.).min(height * 0.25).max(least);
         let top = px(crate::BAR + 8.);
+        let asked = Rc::as_ptr(seen) as usize;
         let (command, noted, seen) = (scroll.clone(), note.clone(), seen.clone());
         let card = popup(cx)
             .on_children_prepainted(move |children, w, _| {
@@ -700,6 +704,18 @@ impl Tabs {
             .role(Role::AlertDialog)
             .aria_label(format!("{title}. {about} {spoken}. {text}"))
             .track_focus(focus)
+            // The keyboard stays where it is, so a reader hears of the question
+            // here. The command follows once the shortcut opens the card.
+            .child(
+                crate::speech::said(
+                    crate::platform::shortcuts::words(format!(
+                        "{title}. {about} {spoken}. {key} {}",
+                        tr(Action::Permission.spec().title)
+                    )),
+                    Live::Assertive,
+                )
+                .id(("asked", asked)),
+            )
             // Only the shortcut moves the keyboard here.
             .on_any_mouse_down(|_, w, _| w.prevent_default())
             .occlude()

@@ -28,6 +28,7 @@ impl Edit {
             )
             .w_auto()
             .px_1()
+            .aria_expanded(self.encoding_open)
             .when(self.encoding_open, |button| button.bg(rgb(ui.selected)))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(Self::listener(cx, move |edit, _, _, cx| {
@@ -55,6 +56,7 @@ impl Edit {
             tabs = tabs.child(
                 tool(hint, div().child(tr(label)), ui)
                     .flex_1()
+                    .aria_toggled((reopen == action).into())
                     .when(reopen == action, |tab| tab.bg(rgb(ui.selected)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(Self::listener(cx, move |edit, _, _, cx| {
@@ -84,6 +86,7 @@ impl Edit {
                 ))
                 .role(gpui::Role::Button)
                 .aria_label(encoding.label())
+                .aria_toggled(active.into())
                 .when(active, |row| row.child(crate::icon!("check", 15.)))
                 .on_click(cx.listener(move |v, _, w, cx| {
                     w.focus(&v.editor_focus, cx);

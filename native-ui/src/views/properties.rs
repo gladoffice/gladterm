@@ -12,6 +12,7 @@ use super::{
     stats::{Stats, count_items},
     tr,
 };
+use crate::speech::Spoken;
 use crate::{
     button::first_stop,
     platform::{
@@ -405,24 +406,28 @@ impl Render for Properties {
                         .when(!section.is_empty(), |title| title.mt_3())
                         .text_color(rgb(ui.muted))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(tr(row.section)),
+                        .child(crate::speech::text(tr(row.section))),
                 );
                 section = row.section;
             }
             rows = rows.child(match self.values.get(i) {
-                Some(focus) => line(row.title).child(self.value(
-                    i,
-                    row.title,
-                    row.text.clone(),
-                    row.path.clone(),
-                    focus,
-                    cx,
-                )),
-                None => line(row.title).child(div().flex_1().min_w_0().child(row.text.clone())),
+                Some(focus) => line(row.title)
+                    .child(self.value(i, row.title, row.text.clone(), row.path.clone(), focus, cx))
+                    .into_any_element(),
+                None => line(row.title)
+                    .id(("fact", i))
+                    .spoken(format!("{}: {}", tr(row.title), row.text))
+                    .child(div().flex_1().min_w_0().child(row.text.clone()))
+                    .into_any_element(),
             });
         }
         if self.waiting {
-            rows = rows.child(div().mt_3().text_color(rgb(ui.muted)).child(tr("Loading…")));
+            rows = rows.child(
+                div()
+                    .mt_3()
+                    .text_color(rgb(ui.muted))
+                    .child(crate::speech::text(tr("Loading…"))),
+            );
         }
         if !self.is_dir || self.rows.is_empty() {
             return rows;

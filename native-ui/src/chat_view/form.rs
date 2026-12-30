@@ -911,6 +911,7 @@ impl Client {
                 Role::RadioGroup
             })
             .aria_label(form.question.clone())
+            .aria_size_of_set(form.options.len())
             .flex()
             .flex_col()
             .gap_1()
@@ -1095,7 +1096,7 @@ impl Client {
                     .items_center()
                     .gap_1()
                     .px_2()
-                    .h(px(25.))
+                    .min_h(px(25.))
                     .rounded_md()
                     .when(current, |s| {
                         s.bg(rgb(ui.selected)).font_weight(FontWeight::SEMIBOLD)
@@ -1191,8 +1192,7 @@ impl Client {
             .aria_label(label.clone())
             .aria_description(description)
             .aria_toggled(checked.into())
-            .aria_position_in_set(i + 1)
-            .aria_size_of_set(view.form.options.len())
+            .aria_position_in_set(i)
             // Screen readers follow the row, as the form keeps the focus.
             .when(i == view.row, |s| s.aria_active_descendant())
             .cursor_pointer()
@@ -1275,7 +1275,7 @@ impl Client {
                         s.bg(rgb(ui.control)).hover(|s| s.bg(rgb(ui.hover)))
                     }
                 })
-                .when(sending, |s| s.opacity(0.5))
+                .when(sending, |s| crate::button::disabled(s).opacity(0.5))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                 .child(label)
         };

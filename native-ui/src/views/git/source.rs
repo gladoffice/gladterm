@@ -630,9 +630,15 @@ impl Views {
                                     .selected
                                     .is(|(group, path)| *group == item.group && *path == item.path);
                                 selectable(row, format!("{} {path}", item.status), selected, ui)
+                                    .aria_position_in_set(index)
                                     .hover(move |s| s.bg(rgb(ui.hover)))
                                     .tooltip(tip(hint))
-                                    .when(item.blocked, |row| row.opacity(0.5))
+                                    .when(item.blocked, |row| {
+                                        row.a11y_synthetic_children(|node| {
+                                            node.parent_node().set_disabled();
+                                        })
+                                        .opacity(0.5)
+                                    })
                                     .child(
                                         div().text_color(rgb(tone)).child(item.status.to_string()),
                                     )
@@ -664,21 +670,27 @@ impl Views {
                     .text_color(rgb(ui.error))
                     .truncate()
                     .tooltip(tip(error.clone()))
-                    .child(error.clone()),
+                    .child(crate::speech::news(error.clone())),
             );
         } else if busy {
-            footer = footer.child(tr("Loading…"));
+            footer = footer.child(crate::speech::text(tr("Loading…")));
         } else if conflicts {
-            footer = footer.child(tr("Use Git in the terminal for this repository."));
+            footer = footer.child(crate::speech::text(tr(
+                "Use Git in the terminal for this repository.",
+            )));
         } else if source.committed {
-            footer = footer.child(tr("Committed"));
+            footer = footer.child(crate::speech::text(tr("Committed")));
         } else if repo.items.is_empty() {
-            footer = footer.child(tr("Working tree clean"));
+            footer = footer.child(crate::speech::text(tr("Working tree clean")));
         } else {
-            footer = footer.child(format!("{} ({})", tr("File changes"), repo.items.len()));
+            footer = footer.child(crate::speech::text(format!(
+                "{} ({})",
+                tr("File changes"),
+                repo.items.len()
+            )));
         }
         content
-            .child(list)
+            .child(crate::speech::list(tr("Changes"), source.rows.len(), list))
             .children(crate::scrollbar::vertical(&source.scroll, cx))
             .child(footer)
     }

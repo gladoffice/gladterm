@@ -705,7 +705,7 @@ pub fn replace(file: tempfile::NamedTempFile, target: &Path) -> io::Result<File>
 /// Windows can fail after it has removed or renamed the old file. The staged
 /// file is then the only one with a known name, so never delete it.
 fn replace_by(
-    staged: tempfile::TempPath,
+    mut staged: tempfile::TempPath,
     target: &Path,
     swap: impl FnMut() -> io::Result<()>,
 ) -> io::Result<()> {
@@ -713,7 +713,7 @@ fn replace_by(
         Ok(()) => {
             // The staged name is free now. It must not be deleted if somebody
             // takes it.
-            std::mem::forget(staged);
+            staged.disable_cleanup(true);
             return Ok(());
         }
         Err(e) if is(&e, ERROR_UNABLE_TO_MOVE_REPLACEMENT) => true,
@@ -721,8 +721,8 @@ fn replace_by(
         Err(e) => return Err(e),
     };
     let path = staged.to_path_buf();
-    if let Err(error) = staged.keep() {
-        std::mem::forget(error.path);
+    if let Err(mut error) = staged.keep() {
+        error.path.disable_cleanup(true);
     }
     if removed && rename_new(&path, target).is_ok() {
         return Ok(());
@@ -735,7 +735,7 @@ fn replace_by(
 
 /// Put a finished file in the place of one that may be open.
 pub fn publish(file: tempfile::NamedTempFile, target: &Path) -> io::Result<()> {
-    let staged = file.into_temp_path();
+    let mut staged = file.into_temp_path();
     let name = wide(&*staged);
     // SAFETY: the path ends with zero.
     system(unsafe { SetFileAttributesW(PCWSTR(name.as_ptr()), FILE_ATTRIBUTE_NORMAL) })?;
@@ -743,7 +743,8 @@ pub fn publish(file: tempfile::NamedTempFile, target: &Path) -> io::Result<()> {
     retry_after(&[ERROR_SHARING_VIOLATION, ERROR_ACCESS_DENIED], || {
         fs::rename(&*staged, target)
     })?;
-    std::mem::forget(staged);
+    // The staged name is free now, as above.
+    staged.disable_cleanup(true);
     Ok(())
 }
 

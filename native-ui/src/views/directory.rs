@@ -439,8 +439,8 @@ impl Views {
                 if open {
                     views.queue_ignored(cx);
                 }
-                views.counts.refresh(&path, &views.dirs[&path].contents);
-                views.counts.extend(counts, &views.dirs);
+                views.counts.outdate(&path, &views.dirs[&path].contents);
+                views.counts.extend(counts);
                 let missing: Vec<_> = views
                     .dirs
                     .keys()

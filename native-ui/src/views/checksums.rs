@@ -69,16 +69,14 @@ impl Memory {
         Ok(files::state_dir()?.join("checksums.json"))
     }
 
-    fn read(path: &Path) -> io::Result<Self> {
-        match std::fs::read(path) {
-            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(e) => Err(e),
-        }
+    fn read(path: &Path) -> Self {
+        let read = || serde_json::from_slice(&std::fs::read(path).ok()?).ok();
+        read().unwrap_or_default()
     }
 
+    /// Another dialog may have saved its own list since this one opened.
     fn write(path: &Path, mode: Mode, names: Vec<String>) -> io::Result<()> {
-        let mut latest = Self::read(path)?;
+        let mut latest = Self::read(path);
         *latest.list(mode) = names;
         let folder = path.parent().unwrap();
         std::fs::create_dir_all(folder)?;
@@ -208,7 +206,7 @@ impl Tool {
             folder: folder_of(&paths).unwrap_or(Path::new("")).to_owned(),
             paths,
             memory: Memory::path()
-                .and_then(|path| Memory::read(&path))
+                .map(|path| Memory::read(&path))
                 .unwrap_or_default(),
             chosen: Vec::new(),
             work: None,
@@ -269,14 +267,10 @@ impl Tool {
         }
         list.clone_from(&names);
         let mode = self.mode;
-        let save =
-            super::preferences::queue(cx, move || Memory::write(&Memory::path()?, mode, names));
-        cx.spawn(async move |this, cx| {
-            if let Err(error) = save.await {
-                let _ = this.update(cx, |tool, cx| {
-                    tool.error = Some(error.to_string());
-                    cx.notify();
-                });
+        cx.background_spawn(async move {
+            let saved = Memory::path().and_then(|path| Memory::write(&path, mode, names));
+            if let Err(e) = saved {
+                eprintln!("Cannot save the chosen checksums. {e}");
             }
         })
         .detach();
@@ -1282,13 +1276,10 @@ mod tests {
     fn separate_dialogs_keep_both_algorithm_choices() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("checksums.json");
-        let mut one = Memory::read(&path).unwrap();
-        let mut many = Memory::read(&path).unwrap();
-        one.one = vec![Sha512.name().into()];
-        many.many = vec![Sha256.name().into(), Sha512.name().into()];
-        Memory::write(&path, Mode::One, one.one).unwrap();
-        Memory::write(&path, Mode::Many, many.many).unwrap();
-        let mut reopened = Memory::read(&path).unwrap();
+        let names = |list: &[Algorithm]| list.iter().map(|one| one.name().into()).collect();
+        Memory::write(&path, Mode::One, names(&[Sha512])).unwrap();
+        Memory::write(&path, Mode::Many, names(&[Sha256, Sha512])).unwrap();
+        let mut reopened = Memory::read(&path);
         assert_eq!(reopened.algorithms(Mode::One), [Sha512]);
         assert_eq!(reopened.algorithms(Mode::Many), [Sha256, Sha512]);
     }

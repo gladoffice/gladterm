@@ -520,30 +520,24 @@ impl Tabs {
                 } else {
                     Use::Shown
                 };
-                let focus = order.focus;
-                let task = cx.spawn_in(w, async move |tabs, cx| {
-                    let found = reach(&tabs, which, how, focus, cx).await?;
-                    let save = work(&tabs, &found, how, focus, cx, move |v, focus, w, cx| {
-                        if let Some(language) = language {
-                            v.set_language(focus, &language, cx)?;
-                        }
-                        if let Some(preview) = preview {
-                            v.set_preview(preview.on(), cx)?;
-                        }
-                        if let Some(zoom) = zoom {
-                            v.zoom_picture(&zoom, w, cx)?;
-                        }
-                        if let Some(page) = page {
-                            v.turn_page(&page, cx)?;
-                        }
-                        Ok(wrap.map(|wrap| Views::wrap_lines(wrap.on(), cx)))
-                    })?;
-                    if let Some(save) = save {
-                        save.await?;
+                self.edit_document(which, how, order, w, cx, move |v, focus, w, cx| {
+                    if let Some(language) = language {
+                        v.set_language(focus, &language, cx)?;
                     }
-                    document_answer(&tabs, &found, cx).await
-                });
-                Answer::later(task, cx)
+                    if let Some(preview) = preview {
+                        v.set_preview(preview.on(), cx)?;
+                    }
+                    if let Some(zoom) = zoom {
+                        v.zoom_picture(&zoom, w, cx)?;
+                    }
+                    if let Some(page) = page {
+                        v.turn_page(&page, cx)?;
+                    }
+                    if let Some(wrap) = wrap {
+                        Views::wrap_lines(wrap.on(), cx)?;
+                    }
+                    Ok(())
+                })
             }
             InWindow::Play { file, at, view } => {
                 let which = Which::new(file, false, view)?;

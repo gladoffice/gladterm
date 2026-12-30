@@ -30,14 +30,12 @@ pub(super) enum Command {
 }
 
 /// Wrap long lines in all Editors.
-pub(super) fn set_wrap(
-    wrap: bool,
-    cx: &mut App,
-) -> impl Future<Output = Result<(), String>> + use<> {
+pub(super) fn set_wrap(wrap: bool, cx: &mut App) -> Result<(), String> {
     let mut prefs = cx.global::<Preferences>().clone();
     prefs.editor_wrap = wrap;
+    Preferences::save_change(cx, |disk| disk.editor_wrap = wrap)?;
     cx.set_global(prefs);
-    crate::views::preferences::change(cx, move |prefs| prefs.editor_wrap = wrap)
+    Ok(())
 }
 
 impl Edit {
@@ -252,19 +250,9 @@ impl Views {
             Some(Command::Save) => self.save(w, cx),
             Some(Command::Wrap) => {
                 let wrap = !cx.global::<Preferences>().editor_wrap;
-                let save = set_wrap(wrap, cx);
-                let focus = self.editor_focus.clone();
-                cx.spawn(async move |this, cx| {
-                    if let Err(error) = save.await {
-                        let _ = this.update(cx, |v, cx| {
-                            if let Some(edit) = v.edit_for_focus(&focus) {
-                                edit.error = Some(error);
-                                cx.notify();
-                            }
-                        });
-                    }
-                })
-                .detach();
+                if let Err(e) = set_wrap(wrap, cx) {
+                    edit.error = Some(e);
+                }
             }
             Some(Command::Fold(what)) => {
                 if let Buffer::Code(code) = &edit.buffer {

@@ -242,12 +242,12 @@ pub(in crate::views) struct Counts {
 impl Counts {
     /// The folder or its entries changed. Keep the old numbers on the screen
     /// until the new ones are known.
-    pub fn refresh(&mut self, folder: &Path, contents: &Contents) {
+    pub fn outdate(&mut self, folder: &Path, contents: &Contents) {
         self.known.retain(|path, count| {
             if path == folder || path.parent() == Some(folder) {
                 count.fresh = false;
             }
-            // Closed children have no listing but can still have cached counts.
+            // Forget folders that are gone, with everything below them.
             let child = path.ancestors().find(|p| p.parent() == Some(folder));
             child.is_none_or(|child| contents.has_folder(child))
         });
@@ -259,15 +259,10 @@ impl Counts {
         }
     }
 
-    pub fn extend(&mut self, counts: Items, dirs: &HashMap<PathBuf, super::Listing>) {
+    pub fn extend(&mut self, counts: Items) {
         self.known.extend(
             counts
                 .into_iter()
-                .filter(|(path, _)| {
-                    path.parent()
-                        .and_then(|p| dirs.get(p))
-                        .is_some_and(|dir| dir.contents.has_folder(path))
-                })
                 .map(|(path, items)| (path, Count { items, fresh: true })),
         );
     }
@@ -298,18 +293,12 @@ impl Views {
         self.saving = Some(cx.spawn(async move |this, cx| {
             // One write is enough while a column or the icons change their size.
             async_io::Timer::after(Duration::from_millis(400)).await;
-            let Ok(save) = this.update(cx, |v, cx| {
-                let look = v.look.clone();
-                super::super::preferences::change(cx, move |prefs| prefs.files = look)
-            }) else {
-                return;
-            };
-            if let Err(error) = save.await {
-                let _ = this.update(cx, |v, cx| {
-                    v.notice = Some(error);
+            let _ = this.update(cx, |v, cx| {
+                if let Err(e) = Preferences::save_change(cx, |disk| disk.files = v.look.clone()) {
+                    v.notice = Some(e);
                     cx.notify();
-                });
-            }
+                }
+            });
         }));
         self.apply_look(&old, cx);
     }
@@ -456,7 +445,7 @@ impl Views {
             let _ = this.update(cx, |v, cx| {
                 v.sorting = None;
                 for (path, contents, counts) in results {
-                    v.counts.extend(counts, &v.dirs);
+                    v.counts.extend(counts);
                     if let Some(dir) = v.dirs.get_mut(&path) {
                         dir.contents.take_order(contents, order);
                     }
@@ -566,7 +555,7 @@ impl Views {
             let _ = this.update(cx, |v, cx| {
                 v.counts.task = None;
                 if (v.look.hidden, v.look.ignored) == (hidden, ignored) {
-                    v.counts.extend(counts, &v.dirs);
+                    v.counts.extend(counts);
                 }
                 cx.notify();
             });
@@ -649,32 +638,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn removed_folders_lose_counts_even_when_a_count_arrives_late() {
+    fn removed_folders_lose_their_counts() {
         let home = tempfile::tempdir().unwrap();
         let root = home.path();
-        let child = root.join("child");
-        let nested = child.join("nested");
-        std::fs::create_dir_all(&nested).unwrap();
-        let listing = |path: &Path| super::super::Listing {
-            contents: Contents::load(path, &Look::default(), None, |_| ())
-                .unwrap()
-                .0,
-            ..Default::default()
-        };
-        let mut dirs = HashMap::from([
-            (root.to_owned(), listing(root)),
-            (child.clone(), listing(&child)),
-        ]);
+        let kept = root.join("kept");
+        let gone = root.join("gone");
+        std::fs::create_dir(&kept).unwrap();
+        let contents = Contents::load(root, &Look::default(), None, |_| ())
+            .unwrap()
+            .0;
         let mut counts = Counts::default();
-        let items = vec![(child.clone(), Some(1)), (nested, Some(0))];
-        counts.extend(items.clone(), &dirs);
-        assert_eq!(counts.fresh().len(), 2);
-        dirs.remove(&child);
-        std::fs::rename(&child, root.join("renamed")).unwrap();
-        dirs.insert(root.to_owned(), listing(root));
-        counts.refresh(root, &dirs[root].contents);
-        counts.extend(items, &dirs);
-        assert!(counts.known.is_empty());
+        let paths = [
+            root.to_owned(),
+            kept.clone(),
+            gone.clone(),
+            gone.join("nested"),
+        ];
+        counts.extend(paths.map(|path| (path, Some(1))).into());
+        counts.outdate(root, &contents);
+        let mut known: Vec<_> = counts.known.keys().collect();
+        known.sort();
+        assert_eq!(known, [root, &kept]);
+        assert!(counts.known.values().all(|count| !count.fresh));
     }
 
     #[test]

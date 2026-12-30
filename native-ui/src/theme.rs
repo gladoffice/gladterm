@@ -619,6 +619,17 @@ impl Preferences {
         Ok(Self::read()?.map_or_else(|| in_use().lasting(), |(settings, ..)| settings))
     }
 
+    /// Change the saved settings and keep what other windows and programs saved.
+    /// Only the window thread writes the file, so two changes never overlap.
+    pub fn save_change(cx: &gpui::App, change: impl FnOnce(&mut Self)) -> Result<(), String> {
+        Self::saved_or(|| cx.global::<Self>().clone())
+            .and_then(|mut disk| {
+                change(&mut disk);
+                disk.save()
+            })
+            .map_err(|e| msg("Check write access to gladterm/settings.json. {}", &[&e]))
+    }
+
     fn lasting(self) -> Self {
         if self.temporary {
             Self::default()

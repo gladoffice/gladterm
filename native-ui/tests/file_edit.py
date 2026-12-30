@@ -97,6 +97,29 @@ class FileEdit(ProjectDesktop):
         check_draft(self.source.read_text())
         click(380, 380)
 
+    def test_editor_address_lists_the_other_two_files(self):
+        second, third = Path("src/second.txt"), Path("src/third.txt")
+        second.write_text("second document")
+        third.write_text("third document")
+        with self.project_window():
+            for row, path in enumerate([self.source, second, third], 1):
+                open_row(58, row)
+                check_draft(path.read_text())
+            click(690, 104)
+
+            def two_files():
+                # Two file rows followed by Clear history, with no fourth row.
+                image = screen()
+                rows = (image.crop((600, y, 910, y + 10)) for y in (145, 177, 218, 250))
+                return [
+                    list(row.getdata()).count(classic.TOOLBAR) > 1600 for row in rows
+                ] == [True, True, True, False]
+
+            wait("two recent files and Clear history", two_files)
+            keys("Down", "Return")
+            check_draft(second.read_text())
+            click(380, 380)
+
     def test_status_bar_changes_files_terminal_and_editor_together(self):
         config = Path.home() / ".config/gladterm/settings.json"
         self.addCleanup(config.unlink, missing_ok=True)

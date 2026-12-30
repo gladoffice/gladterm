@@ -225,7 +225,7 @@ impl FolderMenu {
         cx: &Context<T>,
         apply: fn(&mut T, Option<Choice>, &mut Window, &mut Context<T>),
     ) -> impl IntoElement + use<T> {
-        self.actions.render_beside(row.get(), cx, apply)
+        self.actions.render_beside(row.get(), None, cx, apply)
     }
 }
 

@@ -43,6 +43,7 @@ mod place;
 pub(crate) mod player;
 pub(crate) mod project;
 mod properties;
+pub(crate) mod recent_files;
 mod stats;
 mod summary;
 mod thumbnails;
@@ -362,6 +363,7 @@ impl Views {
         if !visible {
             self.menu = None;
             self.close_folders(cx);
+            self.close_recent_files(cx);
             self.dropdown = Default::default();
             self.close_markdown(cx);
             match self.kind {
@@ -543,6 +545,7 @@ impl Views {
                 let state = match result {
                     Ok((mut doc, widest)) => {
                         if kind == Kind::Editor {
+                            recent_files::remember(views.file(), cx);
                             // Loading a Markdown file again keeps the chosen mode.
                             let first = doc.inspection.as_ref().is_some_and(|i| i.first());
                             // Bytes under such a name have no preview.
@@ -849,6 +852,7 @@ impl Views {
             ui.field
         };
         div()
+            .when_some(self.nav.recent.as_ref(), |pane, menu| menu.measure(pane))
             .id(("view", kind as usize))
             .bg(prefs.pane_background(background))
             .size_full()
@@ -867,6 +871,7 @@ impl Views {
             .child(self.toolbar(ui, cx))
             .children(self.popup(cx))
             .children(self.folder_menu(cx))
+            .children(self.nav.recent.as_ref().and_then(|menu| menu.render(cx)))
             .when(kind == Kind::Editor, |s| {
                 s.children(self.document_tabs(ui, cx))
             })

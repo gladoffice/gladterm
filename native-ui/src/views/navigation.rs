@@ -15,7 +15,7 @@ use gpui::{
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq)]
-enum Visit {
+pub(super) enum Visit {
     Manual,
     Chat(usize, usize),
     File,
@@ -101,7 +101,8 @@ pub(super) enum Operation {
 
 pub(super) struct Navigation {
     address: Entity<Draft>,
-    file_address: Entity<Draft>,
+    pub(super) file_address: Entity<Draft>,
+    pub(super) recent: Option<Box<super::recent_files::Menu>>,
     pub(super) file_focus: gpui::FocusHandle,
     pub(super) file_error: Option<String>,
     _typing: Subscription,
@@ -138,6 +139,7 @@ impl Navigation {
             address,
             file_focus: file_address.read(cx).focus.clone(),
             file_address,
+            recent: None,
             file_error: None,
             _typing: typing,
             history: History::new(root),
@@ -229,8 +231,17 @@ impl Views {
             .id("editor-address")
             .min_w_0()
             .flex_1()
+            .capture_any_mouse_down(cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
+                if e.button == MouseButton::Left {
+                    v.show_recent_files(w, cx);
+                }
+            }))
             // Leaving an unsubmitted path must not mislabel the active save target.
-            .on_mouse_down_out(cx.listener(|v, _, w, cx| {
+            .on_mouse_down_out(cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
+                if v.nav.recent.as_ref().is_some_and(|m| m.contains(e.position)) {
+                    return;
+                }
+                v.close_recent_files(cx);
                 if !crate::tabs::input_menu::active(w, cx)
                     && v.nav.file_focus.is_focused(w)
                     && v.nav.pending.is_none()
@@ -243,6 +254,7 @@ impl Views {
     }
 
     pub(super) fn restore_file_address(&mut self, cx: &mut Context<Self>) {
+        self.nav.recent = None;
         self.nav.file_error = None;
         if self.kind == Kind::Editor {
             self.notice = None;
@@ -288,10 +300,15 @@ impl Views {
             return;
         }
         let k = &event.keystroke;
-        let field = self.nav.file_address.read(cx);
-        if self.editor_composing(cx) {
+        if self.editor_composing(cx) || event.prefer_character_input {
             return;
         }
+        if self.nav.file_focus.is_focused(w) && self.recent_file_key(event, w, cx) {
+            w.prevent_default();
+            cx.stop_propagation();
+            return;
+        }
+        let field = self.nav.file_address.read(cx);
         if k.key == "f4"
             && (k.modifiers == Modifiers::secondary_key(cx)
                 || k.modifiers == (Modifiers::secondary_key(cx) | Modifiers::shift()))
@@ -304,6 +321,7 @@ impl Views {
             self.nav
                 .file_address
                 .update(cx, |field, cx| field.edit(TextEdit::SelectAll, w, cx));
+            self.show_recent_files(w, cx);
         } else if field.focus.is_focused(w) && k.modifiers == Modifiers::default() {
             match k.key.as_str() {
                 "escape" => {
@@ -623,7 +641,7 @@ impl Views {
         self.visit_folder(path, Visit::Files, cx);
     }
 
-    fn visit_folder(&mut self, path: PathBuf, visit: Visit, cx: &mut Context<Self>) {
+    pub(super) fn visit_folder(&mut self, path: PathBuf, visit: Visit, cx: &mut Context<Self>) {
         if !visit.follows() {
             self.line._task = None;
         }

@@ -150,6 +150,7 @@ impl Reader {
             "observer/listening" if self.state == Unknown => self.state = Ready,
             "ready" => self.state = Ready,
             "turn/started" | "working" => self.state = Working,
+            "item/started" if e["item"] == "enteredReviewMode" => self.state = Working,
             // The TUI shows another conversation, or nobody can tell which.
             "view" | "issue" => self.finish(Unknown),
             "submitted" => {
@@ -356,6 +357,10 @@ pub fn collect(jobs: Vec<Job>) -> Vec<Summary> {
     sessions.sort_by_key(|s| s.id);
     sessions
 }
+
+#[cfg(test)]
+#[path = "../shared/replay_state.rs"]
+mod replay_state;
 
 #[cfg(test)]
 mod tests {
@@ -568,18 +573,36 @@ mod tests {
             for case in cases["cases"].as_array().unwrap() {
                 let name = case["name"].as_str().unwrap();
                 let (tracker, mut file) = log();
-                let (mut waits, mut idle) = (false, false);
-                for (n, step) in case["steps"].as_array().unwrap().iter().enumerate() {
-                    waits = step["waits"].as_bool().unwrap_or(waits);
-                    idle = step["idle"].as_bool().unwrap_or(idle);
+                let mut previous = tracker.read();
+                let steps = case["steps"].as_array().unwrap().iter();
+                for (n, (step, want)) in steps.zip(replay_state::states(case)).enumerate() {
                     for row in journals[name][n].as_array().unwrap() {
-                        writeln!(file, "{row}").unwrap();
+                        write!(file, "{row}").unwrap();
+                        assert_eq!(tracker.read(), previous, "{name}, incomplete step {n}");
+                        writeln!(file).unwrap();
+                        previous = tracker.read();
                     }
-                    let state = tracker.read().0;
-                    if waits || step["waits"] == false {
-                        assert_eq!(state == Approval, waits, "{name}, step {n}");
+                    let (state, notice) = previous;
+                    let badge = match want {
+                        // An OpenCode view has no status until the first update.
+                        _ if step["log"]["event"] == "view" => Unknown,
+                        Completed => Ready,
+                        Unavailable => Failed,
+                        other => other,
+                    };
+                    assert_eq!(state, badge, "{name}, step {n}");
+                    // A late tool result can leave the prompt idle without
+                    // completing a second turn.
+                    if want == Completed
+                        && step["idle"] == true
+                        && step["in"]["method"] != "item/completed"
+                    {
+                        assert_eq!(
+                            notice,
+                            Some((file.metadata().unwrap().len(), Completed)),
+                            "{name}, step {n}"
+                        );
                     }
-                    assert!(idle || state != Ready, "{name}, step {n}");
                 }
             }
         }

@@ -439,6 +439,10 @@ impl Session {
                             && let Ok(n @ 1..) = s.read_output::<16384>(pty.get_ref())
                         {
                             left = left.saturating_sub(n)
+                        } else if s.updating() {
+                            // The agent never ended this update. What it asks
+                            // in there must not reach the shell either.
+                            s.end_update();
                         } else {
                             break;
                         }

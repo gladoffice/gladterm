@@ -1,6 +1,9 @@
 //! Questions to the user. The service writes them down and keeps the answers.
 //! Only a window can show one.
-use crate::local_socket::{UnixStream, peer_pid};
+use crate::{
+    local_socket::{UnixStream, peer_pid},
+    session::Receiver,
+};
 use gladterm_control::{
     commands::Call,
     permission::{Caller, Level, Question, Reply},
@@ -23,14 +26,22 @@ const MOST: usize = 256;
 /// A permitted program starts at once.
 const START: Duration = Duration::from_secs(20);
 
+/// A question and what the user saw when it came.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Asked {
+    pub question: Question,
+    /// What ran in the terminal of the question.
+    pub receiver: Option<Receiver>,
+}
+
 #[derive(Default)]
 pub struct Questions {
     /// The first number is random, so that the window of another service cannot
     /// take a question for one of its own.
     last: Cell<Option<u64>>,
-    open: RefCell<Vec<(u64, Instant, Question)>>,
+    open: RefCell<Vec<(u64, Instant, Asked)>>,
     /// Allowed once, for the command that comes again.
-    once: RefCell<Vec<(Instant, Question)>>,
+    once: RefCell<Vec<(Instant, Asked)>>,
     /// Allowed for an agent in a session. A session number is never used again.
     lasting: RefCell<Vec<(Caller, Level)>>,
     /// Terminals that run or received what an agent chose. Commands in them
@@ -42,7 +53,7 @@ pub struct Questions {
 }
 
 impl Questions {
-    pub fn open(&self, question: Question) -> u64 {
+    pub fn open(&self, asked: Asked) -> u64 {
         let number = self.last.get().map_or_else(
             || RandomState::new().build_hasher().finish() >> 12,
             |last| last + 1,
@@ -53,16 +64,16 @@ impl Questions {
         if open.len() >= MOST {
             open.remove(0);
         }
-        open.push((number, Instant::now(), question));
+        open.push((number, Instant::now(), asked));
         number
     }
 
-    pub fn get(&self, number: u64) -> io::Result<Question> {
+    pub fn get(&self, number: u64) -> io::Result<Asked> {
         self.open
             .borrow()
             .iter()
             .find(|(id, ..)| *id == number)
-            .map(|(.., question)| question.clone())
+            .map(|(.., asked)| asked.clone())
             .ok_or_else(|| {
                 io::Error::other(
                     "This question has expired or belongs to another GladTerm service.",
@@ -71,16 +82,17 @@ impl Questions {
     }
 
     pub fn answer(&self, number: u64, reply: Reply) -> io::Result<()> {
-        let question = self.get(number)?;
+        let asked = self.get(number)?;
+        let question = &asked.question;
         self.open.borrow_mut().retain(|(id, ..)| *id != number);
         if reply == Reply::Session && question.level.can_last() {
-            let grant = (question.caller, question.level);
+            let grant = (question.caller.clone(), question.level);
             let mut lasting = self.lasting.borrow_mut();
             if !lasting.contains(&grant) {
                 lasting.push(grant);
             }
         } else {
-            self.keep(vec![question]);
+            self.keep(vec![asked]);
         }
         Ok(())
     }
@@ -107,7 +119,7 @@ impl Questions {
         self.driven.borrow_mut().remove(&session);
     }
 
-    /// An agent may write to a terminal or start a program.
+    /// An agent writes to a terminal or may start a program.
     pub fn drives(&self, caller: &Caller, session: Option<u64>, call: &Call) {
         let Some(agent) = &caller.agent else {
             return;
@@ -157,19 +169,19 @@ impl Questions {
     }
 
     /// Take the single permissions for this command.
-    pub fn approved(&self, call: &Call) -> Vec<Question> {
+    pub fn approved(&self, call: &Call) -> Vec<Asked> {
         let mut once = self.once.borrow_mut();
         once.retain(|(since, _)| since.elapsed() < KEEP);
-        once.extract_if(.., |(_, question)| question.call == *call)
-            .map(|(_, question)| question)
+        once.extract_if(.., |(_, asked)| asked.question.call == *call)
+            .map(|(_, asked)| asked)
             .collect()
     }
 
-    pub fn keep(&self, approved: Vec<Question>) {
+    pub fn keep(&self, approved: Vec<Asked>) {
         let now = Instant::now();
         self.once
             .borrow_mut()
-            .extend(approved.into_iter().map(|question| (now, question)));
+            .extend(approved.into_iter().map(|asked| (now, asked)));
     }
 }
 
@@ -199,22 +211,26 @@ mod tests {
         }
     }
 
+    fn asked(question: &Question) -> Asked {
+        Asked {
+            question: question.clone(),
+            receiver: Some((Some(7), Some("cat".into()))),
+        }
+    }
+
     #[test]
     fn an_answer_for_once_serves_one_command() {
         let questions = Questions::default();
         let asked = question(1, Level::Input);
-        let number = questions.open(asked.clone());
-        assert_eq!(questions.get(number).unwrap(), asked);
+        let number = questions.open(self::asked(&asked));
+        assert_eq!(questions.get(number).unwrap(), self::asked(&asked));
         questions.answer(number, Reply::Once).unwrap();
         assert!(questions.answer(number, Reply::Once).is_err());
         assert!(questions.granted(&asked.caller).is_empty());
         let mut other = asked.call.clone();
         other.focus = true;
         assert!(questions.approved(&other).is_empty());
-        assert_eq!(
-            questions.approved(&asked.call),
-            std::slice::from_ref(&asked)
-        );
+        assert_eq!(questions.approved(&asked.call), [self::asked(&asked)]);
         assert!(questions.approved(&asked.call).is_empty());
     }
 
@@ -263,7 +279,7 @@ mod tests {
     fn an_answer_for_a_session_belongs_to_its_agent_and_level() {
         let questions = Questions::default();
         let asked = question(1, Level::Read);
-        let number = questions.open(asked.clone());
+        let number = questions.open(self::asked(&asked));
         questions.answer(number, Reply::Session).unwrap();
         assert_eq!(questions.granted(&asked.caller), [Level::Read]);
         assert!(
@@ -278,10 +294,10 @@ mod tests {
         assert!(questions.granted(&codex).is_empty());
         // Managing never lasts.
         let manage = question(1, Level::Manage);
-        let number = questions.open(manage.clone());
+        let number = questions.open(self::asked(&manage));
         questions.answer(number, Reply::Session).unwrap();
         assert_eq!(questions.granted(&manage.caller), [Level::Read]);
-        assert_eq!(questions.approved(&manage.call), [manage]);
+        assert_eq!(questions.approved(&manage.call), [self::asked(&manage)]);
         questions.revoke(Some(2));
         assert_eq!(questions.granted(&asked.caller), [Level::Read]);
         questions.forget(2);
@@ -289,7 +305,7 @@ mod tests {
         questions.forget(1);
         assert!(questions.granted(&asked.caller).is_empty());
         questions
-            .answer(questions.open(asked.clone()), Reply::Session)
+            .answer(questions.open(self::asked(&asked)), Reply::Session)
             .unwrap();
         questions.revoke(None);
         assert!(questions.granted(&asked.caller).is_empty());

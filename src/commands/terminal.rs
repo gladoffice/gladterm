@@ -6,7 +6,7 @@ use crate::{
     input::{self, Event, Key, Modes},
     process,
     screen::{At, Range, Size, Text, View},
-    session::{Foreground, Session, soon},
+    session::{Foreground, Receiver, Session, soon},
     valid_label,
 };
 use gladterm_control::{
@@ -58,6 +58,8 @@ pub struct Guard<'a> {
     pub shared: bool,
     /// Refuse unless a shell waits at an empty prompt.
     pub prompt: bool,
+    /// What ran when the user allowed this.
+    pub receiver: Option<&'a Receiver>,
 }
 
 /// The state right before a write. Waiting from here misses nothing.
@@ -68,6 +70,7 @@ pub struct Before {
     /// Commands that had started and ended.
     counts: (u64, u64),
     marked: bool,
+    told: u64,
 }
 
 /// What ends a wait. The first condition that is met counts.
@@ -400,12 +403,9 @@ impl Session {
             position: vt.place().line,
             counts: vt.counts(),
             marked: vt.runs_command().is_some(),
+            told: vt.told(),
         })
-        .unwrap_or(Before {
-            position: 0,
-            counts: (0, 0),
-            marked: false,
-        })
+        .unwrap_or_default()
     }
 
     /// The position before everything on the screen.
@@ -586,6 +586,14 @@ impl Session {
                 "A client on another device controls this terminal. Add --shared if the user wants input from both.",
             ));
         }
+        if guard
+            .receiver
+            .is_some_and(|asked| *asked != self.receiver())
+        {
+            return failed(
+                "Another program runs in this terminal than when the user was asked. Nothing was sent.".into(),
+            );
+        }
         let foreground = self.foreground();
         if let Some(name) = guard.program {
             let now = foreground.as_ref().map(|f| f.program.as_str());
@@ -598,9 +606,14 @@ impl Session {
             }
         }
         if guard.prompt {
-            let (runs, typed) = self
-                .text(|vt| (vt.runs_command(), vt.typed()))
+            let (runs, typed, told) = self
+                .text(|vt| (vt.runs_command(), vt.typed(), vt.told()))
                 .unwrap_or_default();
+            if self.ran.get() == Some(told) {
+                return failed(
+                    "The shell has not started the command of another terminal run yet. Nothing was sent. Try again.".into(),
+                );
+            }
             if typed {
                 return failed(
                     "Unfinished text stands at the prompt. Clear it with terminal key ctrl-u or finish it.".into(),
@@ -633,7 +646,7 @@ impl Server {
                 key(name)?;
             }
         }
-        self.permit(order, Level::Input, Some(id)).await?;
+        let caller = self.permit(order, Level::Input, Some(id)).await?;
         let session = self.find_session(id)?;
         if session
             .events
@@ -645,14 +658,17 @@ impl Server {
                 "This terminal shows a Chat without a terminal program. Use gladterm agent.",
             ));
         }
-        session.whole(3).await?;
+        session.whole_for_input(3).await?;
         let frame = session
             .poll(u64::MAX, 0)
             .await?
             .ok_or_else(|| io::Error::other("No screen."))?;
         // That can wait for output. Nothing after the checks may, or another
         // program could get the input.
-        session.admit(guard)?;
+        session.admit(Guard {
+            receiver: order.receiver(id),
+            ..guard
+        })?;
         let mode = |name| frame.modes.contains(&name);
         let modes = Modes {
             app_cursor: mode("app_cursor"),
@@ -662,6 +678,10 @@ impl Server {
         let data = typed.encode(modes, mode("bracketed"))?;
         let before = session.before();
         session.input(data, None, None)?;
+        if guard.prompt && before.marked {
+            session.ran.set(Some(before.told));
+        }
+        self.questions.drives(&caller, Some(id), &order.call);
         let _ = session.text(|vt| vt.give(before.position));
         Ok(before)
     }
@@ -727,6 +747,9 @@ impl Server {
             }
             if let Some(reason) = met {
                 let position = session.text(|vt| {
+                    // The line with the cursor can grow, so the next answer
+                    // repeats it.
+                    let open = vt.place().line - 1;
                     let position = match reason {
                         Reason::Text { .. } => seen.get().min(open),
                         _ => open,
@@ -747,9 +770,6 @@ impl Server {
             ];
             let next = next_change(&session, revision);
             let change = match pause.into_iter().flatten().min().filter(|_| !busy) {
-                    // The line with the cursor can grow, so the next answer
-                    // repeats it.
-                    let open = vt.place().line - 1;
                 Some(at) => tokio::select! {
                     change = next => Some(change),
                     _ = sleep_until(at.into()) => None,
@@ -980,7 +1000,7 @@ impl Server {
                 let guard = Guard {
                     program: program.as_deref(),
                     shared,
-                    prompt: false,
+                    ..Guard::default()
                 };
                 self.sent(order, Typed::Text(&text, enter), guard).await
             }
@@ -993,7 +1013,7 @@ impl Server {
                 let guard = Guard {
                     program: program.as_deref(),
                     shared,
-                    prompt: false,
+                    ..Guard::default()
                 };
                 self.sent(order, Typed::Keys(&keys, repeat.unwrap_or(1)), guard)
                     .await
@@ -1008,10 +1028,11 @@ impl Server {
                 if command.trim().is_empty() {
                     return Err(Failure::usage("Expected a command."));
                 }
+                let limit = time_limit(timeout)?;
                 let guard = Guard {
-                    program: None,
                     shared,
                     prompt: true,
+                    ..Guard::default()
                 };
                 let before = self
                     .write(order, id, Typed::Text(&command, true), guard)
@@ -1025,7 +1046,6 @@ impl Server {
             }
             InService::New {
                 cwd,
-                let limit = time_limit(timeout)?;
                 workspace,
                 name,
                 cols,
@@ -1041,6 +1061,7 @@ impl Server {
                         "Use --wait with a program after --, and --timeout and --close only with --wait.",
                     ));
                 }
+                let limit = time_limit(timeout)?;
                 let name = name.unwrap_or_default();
                 check_name(&name)?;
                 let cwd = cwd
@@ -1061,7 +1082,6 @@ impl Server {
                     self.find_session(id)?.set_name(&name);
                 }
                 let mut started = Started {
-                let limit = time_limit(timeout)?;
                     session: id,
                     instance: self.instance.clone(),
                     pid,
@@ -1103,6 +1123,7 @@ impl Server {
                     .map(Duration::try_from_secs_f64)
                     .transpose()
                     .map_err(|_| Failure::usage("Use zero or more seconds for --silence."))?;
+                let limit = time_limit(timeout)?;
                 let begin = Cell::new(after);
                 let wait = async {
                     let session = self.find_session(id)?;
@@ -1123,7 +1144,6 @@ impl Server {
                     drop(session);
                     let until = Until {
                         after: Some(after),
-                let limit = time_limit(timeout)?;
                         pattern: pattern.as_ref(),
                         silence,
                         command: running,
@@ -1219,11 +1239,13 @@ impl Server {
                 program,
                 shared,
             } => {
-                let session = self.free(order.session()?, shared)?;
+                let id = order.session()?;
+                let session = self.free(id, shared)?;
                 let guard = Guard {
                     program: program.as_deref(),
                     shared,
-                    prompt: false,
+                    receiver: order.receiver(id),
+                    ..Guard::default()
                 };
                 session.admit(guard)?;
                 let foreground = session.foreground();
@@ -1471,5 +1493,38 @@ mod tests {
             exit_code("session leader exited; output drain timed out"),
             None
         );
+    }
+
+    /// A program can hold back its question in a synchronized update.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn input_waits_for_the_end_of_an_update() {
+        let script = r"read -r _; printf '\033[?2026hquestion'; exec cat";
+        let argv = ["/bin/sh", "-c", script].map(str::to_owned).to_vec();
+        let test = async {
+            let server = Server::default();
+            let launch = (std::path::Path::new("/nonexistent"), "test");
+            let engine = crate::Engine::default();
+            let s = Session::start(Size(80, 24), argv, None, None, engine, None, launch).unwrap();
+            server.sessions.borrow_mut().insert(1, s.clone());
+            s.input(b"\n".to_vec(), None, None).unwrap();
+            while s.whole_for_input(0).await.is_ok() {
+                s.next_change(s.revision()).await.unwrap();
+            }
+            let spec = gladterm_control::commands::find("terminal send").unwrap();
+            let order = Order {
+                pid: std::process::id(),
+                call: gladterm_control::commands::Call::new(spec),
+                approved: vec![],
+                target: Some(1),
+            };
+            let typed = Typed::Text("x", false);
+            let _ = server.write(&order, 1, typed, Guard::default()).await;
+            assert!(s.whole_for_input(0).await.is_ok(), "the update is open");
+            assert!(s.look().unwrap().text.contains("question"));
+            s.close();
+        };
+        let test = tokio::time::timeout(Duration::from_secs(20), test);
+        tokio::task::LocalSet::new().run_until(test).await.unwrap();
     }
 }

@@ -13,7 +13,7 @@ from zipfile import ZipFile
 
 import classic
 from builtin_views import ProjectDesktop, text_at
-from editor import clipboard, keys
+from editor import clipboard, keys, set_clipboard
 from flow import (
     ROOT,
     at_rest,
@@ -207,11 +207,20 @@ class Archives(ProjectDesktop):
             wait("dialog", dialog)
             sleep(1)
             # The field has the keyboard. MD5 of the file, then of another one.
-            x("type", "--delay", 10, "900150983cd24fb0d6963f7d28e17f72")
+            value = "900150983cd24fb0d6963f7d28e17f72"
+            x("type", "--delay", 10, value)
             wait("the same", marked)
             capture("checksums-same")
             keys("BackSpace", "3")
             wait("different", lambda: not marked())
+            # Only the complete filename selects the value, even after a paste.
+            other = value[:-1] + "3"
+            set_clipboard(f"{other}  one.txt old\n{value}  one.txt\n")
+            keys("ctrl+a", "ctrl+v")
+            wait("same for one.txt", marked)
+            set_clipboard(f"{value}  one.txt old\n{other}  one.txt\n")
+            keys("ctrl+a", "ctrl+v")
+            wait("different for one.txt", lambda: not marked())
             sha1 = (270, 434, 612, 452)
             wait("SHA-1", lambda: text_at(sha1))
             click(87, 443)

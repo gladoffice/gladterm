@@ -173,7 +173,7 @@ The packages appear in `target\dist`. `tests\windows_package.py` installs, updat
 - [gladterm.iss](../packaging/windows/gladterm.iss) is the installer. Its Start menu entry has the application ID `gladterm`. The desktop sets the same ID for notifications and taskbar pins.
 - [fetch_7zip.py](../scripts/fetch_7zip.py) takes `7z.exe` and `7z.dll` out of the official installer of 7-Zip and checks its SHA-256.
 - [build_ffmpeg.py](../scripts/build_ffmpeg.py) builds `ffmpeg.exe`. In the workflow, [a job on Linux](../.github/workflows/ffmpeg-windows.yml) does this for both CPUs.
-- The programs contain the C runtime. The script refuses a program that needs the Visual C++ runtime, has the wrong CPU or names a local folder.
+- The programs contain the C runtime. The script refuses a program that needs the Visual C++ runtime or targets the wrong CPU. If it finds a local build path in a program, it stops a release build and only warns for a test build.
 
 #### How a package is made
 

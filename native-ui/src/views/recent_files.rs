@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{context_menu::Actions, platform::files};
 use gpui::{
-    App, Bounds, Context, Div, KeyDownEvent, Modifiers, Pixels, Point, Subscription, Task, Window,
+    Bounds, Context, Div, KeyDownEvent, Modifiers, Pixels, Point, Subscription, Task, Window,
     prelude::*, px,
 };
 use std::{
@@ -57,51 +57,26 @@ fn clear(path: &Path) -> io::Result<()> {
     files::write_state(path, &[(); 0])
 }
 
-/// The last access to the file. The next one waits for it.
-#[derive(Default)]
-struct Queue(Option<Task<()>>);
-impl gpui::Global for Queue {}
-
-fn enqueue(cx: &mut App, work: impl FnOnce(&Path) -> io::Result<()> + Send + 'static) {
-    if !cx.has_global::<Queue>() {
-        cx.set_global(Queue::default());
-        cx.on_app_quit(|cx| {
-            let last = cx.global_mut::<Queue>().0.take();
-            last.unwrap_or(Task::ready(()))
-        })
-        .detach();
-    }
-    let last = cx.global_mut::<Queue>().0.take();
-    let task = cx.background_spawn(async move {
-        if let Some(last) = last {
-            last.await;
-        }
-        let path = files::state_dir().map(|dir| dir.join("recent-files.json"));
-        if let Err(e) = path.and_then(|path| work(&path)) {
-            eprintln!("Cannot save the file history. {e}");
-        }
-    });
-    cx.global_mut::<Queue>().0 = Some(task);
-}
+const NAME: &str = "recent-files.json";
 
 /// Call this only when the user opens a file. A load or a rename must not bring
 /// back what was cleared.
-pub(super) fn remember(path: &Path, cx: &mut App) {
+pub(super) fn remember(path: &Path) {
     // JSON cannot hold a name that is not UTF-8.
     if path.is_absolute() && path.to_str().is_some() {
         let path = path.to_owned();
-        enqueue(cx, move |file| {
+        files::with_state(NAME, move |file| {
             change(file, |list| put_first(list, &path, KEPT))
         });
     }
 }
 
-pub(super) fn relocate(moves: &[Relocation<'_>], cx: &mut App) {
+pub(super) fn relocate(moves: &[Relocation<'_>]) {
     let moves: Vec<_> = moves
         .iter()
         .map(|&(from, to)| (from.to_owned(), to.map(Path::to_owned)))
         .collect();
-    enqueue(cx, move |file| {
+    files::with_state(NAME, move |file| {
         change(file, |list| {
             for (from, to) in &moves {
                 follow(list, (from, to.as_deref()));
@@ -223,7 +198,7 @@ impl Views {
         }
         let current = self.file.clone();
         let (tx, saved) = async_channel::bounded(1);
-        enqueue(cx, move |file| {
+        files::with_state(NAME, move |file| {
             let _ = tx.try_send(read(file));
             Ok(())
         });
@@ -289,7 +264,7 @@ impl Views {
         match choice {
             Some(Choice::File(path)) => self.visit_file(path, w, cx),
             Some(Choice::Clear) => {
-                enqueue(cx, clear);
+                files::with_state(NAME, clear);
                 self.restore_file_address(cx);
                 cx.emit(Kind::Editor);
             }

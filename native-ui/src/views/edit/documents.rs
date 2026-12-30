@@ -477,7 +477,7 @@ impl Views {
         location: Option<(usize, data::Column)>,
         cx: &mut Context<Self>,
     ) {
-        crate::views::recent_files::remember(&path, cx);
+        crate::views::recent_files::remember(&path);
         self.place_document(root, path, location, cx);
     }
 
@@ -675,7 +675,7 @@ impl Views {
         if self.editor_focus == *focus {
             self.documents.root = root;
             self.file = Some(path.clone());
-            crate::views::recent_files::remember(&path, cx);
+            crate::views::recent_files::remember(&path);
             self.restore_file_address(cx);
         } else if let Some(tab) = self.documents.others.iter_mut().find(|p| p.focus == *focus) {
             tab.root = root;

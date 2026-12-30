@@ -1257,6 +1257,8 @@ fn run() -> Result<()> {
         file_index::manager::start();
         cx.on_app_quit(|_| async { platform::office::clean() })
             .detach();
+        cx.on_app_quit(|_| platform::files::state_settled())
+            .detach();
         if let Err(e) = fonts::register(cx.text_system()) {
             eprintln!("Cannot load bundled fonts: {e}");
         }

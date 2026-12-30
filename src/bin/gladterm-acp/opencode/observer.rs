@@ -32,6 +32,7 @@ const HISTORY: usize = 100;
 const KEPT: usize = 512 * 1024;
 const CHANGED: &str = "Conversation changed. Check the latest message before sending.";
 const CHILD: &str = "Open the main conversation in Terminal to send a message.";
+const CHILD_TURN: &str = "Stop this turn in Terminal.";
 const BUSY: &str = "OpenCode is busy. Nothing was sent. Try again.";
 const SETTLED: &str = "Request changed. Check Chat before trying again.";
 const LOST: &str = "Waiting for the OpenCode service…";
@@ -111,6 +112,14 @@ struct Revert {
 struct Page {
     data: Vec<Message>,
     cursor: Cursor,
+}
+
+impl Page {
+    /// Whether the last answer had no end yet when this was read.
+    fn unfinished(&self) -> bool {
+        let last = self.data.iter().find(|m| m.kind == "assistant");
+        last.is_some_and(|m| m.time.completed.is_none())
+    }
 }
 
 #[derive(Deserialize)]
@@ -224,6 +233,8 @@ struct View {
     status: Status,
     /// Messages that Chat has in full. Late events about them say nothing new.
     known: HashSet<String>,
+    /// Those of them that came out of the inbox in this turn.
+    delivered: Vec<String>,
     pieces: Vec<Piece>,
     /// Open calls and their input.
     tools: HashMap<String, (Tool, Value)>,
@@ -627,12 +638,15 @@ impl Observer {
         view.exists = true;
         view.readonly = info.parent.is_some();
         view.status.cost = cost(info.cost);
-        let page: Page = service
-            .get(&format!("{path}/message?order=desc&limit={HISTORY}"))
-            .await?;
+        let messages = format!("{path}/message?order=desc&limit={HISTORY}");
+        let mut page: Page = service.get(&messages).await?;
         // Every open request belongs to a conversation at work.
         let active: Data<HashMap<String, Value>> = service.get("/api/session/active").await?;
         view.running = active.data.contains_key(session);
+        if !view.running && page.unfinished() {
+            // The turn ended between the two answers, so the end is there now.
+            page = service.get(&messages).await?;
+        }
         loaded.records = history(&mut view, page, info.revert);
         let inbox: Data<Vec<Value>> = service.get(&format!("{path}/inbox")).await?;
         for item in &inbox.data {
@@ -753,6 +767,15 @@ impl Observer {
             "form.replied" | "form.cancelled" => {
                 return self.settle(data["id"].as_str().unwrap_or_default(), log);
             }
+            "session.execution.succeeded"
+            | "session.execution.interrupted"
+            | "session.execution.failed"
+                if from != shown =>
+            {
+                // Asked again if it ever starts another turn.
+                self.family.remove(from);
+                return Ok(());
+            }
             _ if from != shown => return Ok(()),
             // Undo and redo change what the TUI shows of the past.
             "session.revert.staged" | "session.revert.cleared" | "session.revert.committed" => {
@@ -790,6 +813,7 @@ impl Observer {
                     return self.load(log).await;
                 };
                 view.known.insert(id.to_owned());
+                view.delivered.push(id.to_owned());
                 match view.inbox.remove(at).1 {
                     Item::User(text) => log.append(Event::Submitted {
                         view: view.number,
@@ -814,6 +838,9 @@ impl Observer {
                 }
                 view.pieces.clear();
                 view.tools.clear();
+                for id in std::mem::take(&mut view.delivered) {
+                    view.known.remove(&id);
+                }
                 let reason = match kind {
                     "session.execution.succeeded" => "end_turn",
                     "session.execution.interrupted" => "cancelled",
@@ -944,6 +971,9 @@ impl Observer {
                 let Some((shown, service)) = self.current(view) else {
                     return rejected(SETTLED);
                 };
+                if shown.readonly {
+                    return rejected(CHILD_TURN);
+                }
                 let path = format!("/api/session/{}/interrupt", shown.session);
                 (service, "POST", path, None)
             }
@@ -1354,6 +1384,109 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn nothing_of_a_finished_turn_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("events.jsonl");
+        std::fs::File::create(&path).unwrap();
+        let mut log = log(&path);
+        let mut observer = observer(dir.path(), "ses_a");
+        observer.view = Some(view("ses_a"));
+        observer.family.insert("ses_b".into(), false);
+        for n in 0..3 {
+            let id = format!("msg_{n}");
+            let item = json!({"type": "user", "payload": {"text": "hello"}});
+            for (kind, session) in [
+                ("session.inbox.enqueued", "ses_a"),
+                ("session.execution.started", "ses_a"),
+                ("session.inbox.delivered", "ses_a"),
+                ("session.execution.succeeded", "ses_b"),
+                ("session.execution.succeeded", "ses_a"),
+            ] {
+                let data = json!({"sessionID": session, "inboxID": id, "item": item});
+                let event = json!({"type": kind, "data": data});
+                observer.event(&event, &mut log).await.unwrap();
+            }
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(text.matches("\"submitted\"").count(), 3, "{text}");
+        assert!(observer.view.as_ref().unwrap().known.is_empty());
+        assert!(observer.family.is_empty());
+    }
+
+    /// The end of the turn falls between the history and the list of turns.
+    #[tokio::test]
+    async fn an_answer_that_ends_while_chat_joins_is_whole() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let dir = tempfile::tempdir().unwrap();
+        let mut observer = observer(dir.path(), "ses_a");
+        let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", server.local_addr().unwrap());
+        std::fs::create_dir_all(&observer.folders.state).unwrap();
+        let file = observer.folders.state.join("service.json");
+        let info = json!({"version": "2.6.6", "url": url, "password": "x",
+            "pid": std::process::id()});
+        std::fs::write(&file, info.to_string()).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::Permissions::from_mode(0o600);
+            std::fs::set_permissions(&file, mode).unwrap();
+        }
+        let answer = |text: &str, completed: Value| {
+            json!({"data": [{"id": "msg_1", "type": "assistant",
+                "time": {"completed": completed},
+                "content": [{"type": "text", "text": text}]}], "cursor": {"next": null}})
+        };
+        let serve = async {
+            let mut open = Vec::new();
+            let mut history = 0;
+            loop {
+                let (stream, _) = server.accept().await.unwrap();
+                let mut stream = BufReader::new(stream);
+                let mut request = String::new();
+                stream.read_line(&mut request).await.unwrap();
+                let mut line = String::new();
+                while line != "\r\n" {
+                    line.clear();
+                    stream.read_line(&mut line).await.unwrap();
+                }
+                let target = request.split(' ').nth(1).unwrap();
+                let body = match target.split('?').next().unwrap() {
+                    "/api/info" => json!({"version": "2.6.6"}),
+                    "/api/event" => {
+                        let head = "HTTP/1.1 200 OK\r\n\r\n";
+                        let hello = "data: {\"type\":\"server.connected\"}\n\n";
+                        let reply = format!("{head}{hello}");
+                        stream.write_all(reply.as_bytes()).await.unwrap();
+                        open.push(stream);
+                        continue;
+                    }
+                    "/api/session/ses_a" => json!({"data": {}}),
+                    "/api/session/ses_a/message" => {
+                        history += 1;
+                        match history {
+                            1 => answer("The first", Value::Null),
+                            _ => answer("The first and the last", json!(1.0)),
+                        }
+                    }
+                    "/api/session/active" => json!({"data": {}}),
+                    "/api/session/ses_a/inbox" => json!({"data": []}),
+                    other => panic!("{other}"),
+                };
+                let body = body.to_string();
+                let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", body.len());
+                stream.write_all((head + &body).as_bytes()).await.unwrap();
+            }
+        };
+        let loaded = tokio::select! {
+            loaded = observer.fetch("ses_a") => loaded.unwrap(),
+            () = serve => unreachable!(),
+        };
+        let records = serde_json::to_string(&loaded.records).unwrap();
+        assert!(records.contains("The first and the last"), "{records}");
+    }
+
+    #[tokio::test]
     async fn a_message_is_only_for_the_view_that_the_user_saw() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("events.jsonl");
@@ -1383,6 +1516,12 @@ mod tests {
         assert_eq!(send(&mut observer, 2).await, LOST);
         observer.view.as_mut().unwrap().readonly = true;
         assert_eq!(send(&mut observer, 2).await, CHILD);
+        let (until, claim) = (Instant::now() + SETTLE, Claim::default());
+        let other = dir.path().join("other.jsonl");
+        std::fs::File::create(&other).unwrap();
+        let mut unused = self::log(&other);
+        let stop = observer.command(Command::Stop { view: 2 }, until, &claim, &mut unused);
+        assert!(matches!(stop.await, Ok(Reply::Rejected(text)) if text == CHILD_TURN));
         // The user pressed /new, and Chat does not show it yet.
         observer.view.as_mut().unwrap().readonly = false;
         let row = json!({"pid": 1, "version": "2.6.6", "type": "home"});

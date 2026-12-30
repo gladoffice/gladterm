@@ -711,7 +711,7 @@ impl Client {
         let running = chat
             .live
             .as_ref()
-            .is_some_and(|live| live.running && !live.cancelling);
+            .is_some_and(|live| live.running && !live.cancelling && !live.readonly);
         let native = self.can_stop();
         let running = running || native;
         let turn = s.prompts;

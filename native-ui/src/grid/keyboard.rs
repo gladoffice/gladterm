@@ -52,6 +52,16 @@ impl Frame {
     }
 }
 
+#[cfg(test)]
+pub(crate) fn all_keys(k: &Keystroke) -> Vec<u8> {
+    let modes = Modes {
+        app_cursor: false,
+        keyboard: 8,
+        modify_keys: 0,
+    };
+    key(k).enhanced(modes, Event::Press).unwrap()
+}
+
 impl Client {
     pub(crate) fn terminal_key(
         &mut self,
@@ -146,7 +156,8 @@ impl Client {
                 && self.frame.terminal.keyboard & 2 != 0
                 && let Some(up) = self.frame.enhanced(k, Event::Release)
             {
-                self.grid.releases.insert(k.key.clone(), up);
+                // The event of the release has the name on the key.
+                self.grid.releases.insert(e.keystroke.key.clone(), up);
             }
             self.raw(data, window, cx);
             cx.stop_propagation();

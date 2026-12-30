@@ -330,7 +330,7 @@ mod tests {
         assert!(notices.take(&service("a", "new"), 2, 1).is_none());
         assert_eq!(notices.take(&a, 2, 1).unwrap().message, 12);
         assert_eq!(notices.shown.len(), 2);
-        assert_eq!(notices.messages_of(&[(b, 1), (a, 2)]), [11]);
+        assert_eq!(notices.messages_of(&[(b.clone(), 1), (a, 2)]), [11]);
         assert!(notices.messages_of(&[(service("b", "new"), 1)]).is_empty());
         // The same service after a lost connection still has them, a new one has not.
         notices.connected(&b);

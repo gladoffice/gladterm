@@ -267,25 +267,33 @@ enum Reply {
 /// inherit normal XDG paths and can still launch the development binary.
 pub fn app_id() -> io::Result<&'static str> {
     let exe = platform::executable()?;
-    Ok(
-        if exe
-            .parent()
-            .is_some_and(|bin| bin.ends_with("gladterm-daily"))
-        {
-            "gladterm-daily"
-        } else {
-            "gladterm"
-        },
-    )
+    Ok(exe.parent().map_or("gladterm", app_id_in))
+}
+
+fn app_id_in(bin: &Path) -> &'static str {
+    if bin.ends_with("gladterm-daily") {
+        "gladterm-daily"
+    } else {
+        "gladterm"
+    }
 }
 
 /// Keep the daemon and the window control sockets in the same profile.
 pub fn runtime_dir() -> io::Result<PathBuf> {
-    Ok(env::var_os("XDG_RUNTIME_DIR")
+    Ok(runtime_folder(app_id()?))
+}
+
+/// The same for the programs in another folder.
+pub fn runtime_dir_of(bin: &Path) -> PathBuf {
+    runtime_folder(app_id_in(bin))
+}
+
+fn runtime_folder(app: &str) -> PathBuf {
+    env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(platform::runtime_parent)
-        .join(platform::runtime_name(app_id()?)))
+        .join(platform::runtime_name(app))
 }
 
 fn window_dir() -> io::Result<PathBuf> {

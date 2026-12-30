@@ -18,6 +18,7 @@ VENDOR = Path(__file__).resolve().parent.parent / "vendor/herdr"
 REPO = "herdrdev/herdr"
 RULES = "src/detect/manifests"
 LIMIT = 256 * 1024
+FILE = re.compile(r"LICENSE|[a-z0-9-]+\.toml")
 
 
 def fetch(url):
@@ -51,9 +52,7 @@ def read(archive):
             ):
                 continue
             if not (
-                member.isfile()
-                and member.size <= LIMIT
-                and re.fullmatch(r"LICENSE|[a-z0-9-]+\.toml", path.name)
+                member.isfile() and member.size <= LIMIT and FILE.fullmatch(path.name)
             ):
                 raise SystemExit(f"Unexpected file {member.name}")
             files[path.name] = tar.extractfile(member).read()
@@ -75,8 +74,11 @@ def main():
     if not re.fullmatch("[0-9a-f]{40}", commit):
         raise SystemExit("Unexpected commit ID")
     new = read(archive)
+    # Anything else there is not from herdr and stays.
     old = {
-        path.name: path.read_bytes() for path in args.output.iterdir() if path != pin
+        path.name: path.read_bytes()
+        for path in args.output.iterdir()
+        if FILE.fullmatch(path.name)
     }
     changed = sorted(name for name in old | new if old.get(name) != new.get(name))
     # Other changes in herdr need no update here.

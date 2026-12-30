@@ -48,8 +48,11 @@ impl Source {
         let Self::File(path) = &self else {
             return Ok(self);
         };
-        let copy = copies().and_then(|folder| copy::of(path, &folder));
-        copy.map(Self::File).map_err(|_| self.broken())
+        let copy = copies().and_then(|folder| copy::of(path, &folder)).ok();
+        let old = || copy::old(path, &plugin_paths::config_dir().ok()?.join("sounds"));
+        copy.or_else(old)
+            .map(Self::File)
+            .ok_or_else(|| self.broken())
     }
 
     pub fn broken(&self) -> Error {
@@ -64,17 +67,20 @@ impl Source {
     }
 }
 
+/// Only GladTerm writes into this folder, so it can also remove files there.
 fn copies() -> Result<PathBuf> {
-    Ok(plugin_paths::config_dir()?.join("sounds"))
+    Ok(platform::files::state_dir()?.join("notification-sounds"))
 }
 
 /// The user saved a sound, or tries one while another is saved. The saved one
 /// gets its copy now, so it plays even if its file soon moves. Copies of sounds
 /// from before go.
 pub fn keep(saved: &str, tried: Option<&str>, cx: &App) {
-    let file = |setting: &str| match Source::named(setting) {
-        Some(Source::File(path)) => Some(path),
-        _ => None,
+    let file = |setting: &str| -> Option<PathBuf> {
+        match Source::named(setting) {
+            Some(Source::File(path)) => Some(path),
+            _ => None,
+        }
     };
     let mut sounds: Vec<_> = file(saved).into_iter().collect();
     let saved = sounds.len();
@@ -86,7 +92,10 @@ pub fn keep(saved: &str, tried: Option<&str>, cx: &App) {
     *LATEST.lock().unwrap() = copy::Kept { sounds, saved };
     cx.background_spawn(async move {
         if let Ok(folder) = copies() {
-            copy::tidy(&LATEST, &folder);
+            copy::tidy(&LATEST, &folder, || {
+                let saved = Preferences::read()?.map(|(saved, ..)| saved.notification_sound);
+                Ok(saved.as_deref().and_then(file))
+            });
         }
     })
     .detach();
@@ -137,4 +146,10 @@ pub fn ring(cx: &mut App) {
         let _ = sound.await;
     });
     cx.set_global(Ring { at, _playing });
+}
+
+#[test]
+fn copies_never_share_a_folder_with_files_of_the_user() {
+    let profile = plugin_paths::config_dir().unwrap();
+    assert_ne!(copies().unwrap(), profile.join("sounds"));
 }

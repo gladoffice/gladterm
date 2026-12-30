@@ -1,5 +1,5 @@
 //! How this copy of GladTerm was installed, judged by where it runs.
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Install {
@@ -21,11 +21,42 @@ pub enum Install {
     Other,
 }
 
+/// Homebrew keeps a folder for each cask that it installed.
+const CASKS: [&str; 3] = [
+    "/opt/homebrew/Caskroom/gladterm",
+    "/usr/local/Caskroom/gladterm",
+    "/home/linuxbrew/.linuxbrew/Caskroom/gladterm",
+];
+
+/// Whether a cask installed this application or image. The folder of each version
+/// has it, or a link to where Homebrew moved it. Another copy can exist beside it.
+fn in_cask(copy: &Path, cask: &Path) -> bool {
+    let entries = |dir: &Path| std::fs::read_dir(dir).into_iter().flatten().flatten();
+    copy.canonicalize().is_ok_and(|copy| {
+        entries(cask)
+            .flat_map(|version| entries(&version.path()))
+            .any(|item| item.path().canonicalize().is_ok_and(|item| item == copy))
+    })
+}
+
 impl Install {
     pub fn detect() -> Self {
         std::env::current_exe()
             .ok()
-            .and_then(|exe| Some(Self::in_folder(exe.parent()?, Path::exists)))
+            .and_then(|exe| {
+                let dir = exe.parent()?;
+                let install = Self::in_folder(dir, Path::exists);
+                let copy: PathBuf = match install {
+                    Self::MacApp => dir.ancestors().nth(2)?.to_owned(),
+                    // appimage-run.sh starts a copy and names the image.
+                    Self::AppImage => std::env::var_os("GLADTERM_APPIMAGE")
+                        .unwrap_or_default()
+                        .into(),
+                    _ => return Some(install),
+                };
+                let cask = CASKS.iter().any(|cask| in_cask(&copy, Path::new(cask)));
+                Some(if cask { Self::Homebrew } else { install })
+            })
             .unwrap_or(Self::Other)
     }
 
@@ -40,19 +71,6 @@ impl Install {
             ("/usr/lib/sysimage/rpm", Install::Rpm),
             ("/var/lib/rpm", Install::Rpm),
         ];
-        // Homebrew keeps a folder for each cask that it installed.
-        const CASKS: [&str; 3] = [
-            "/opt/homebrew/Caskroom/gladterm",
-            "/usr/local/Caskroom/gladterm",
-            "/home/linuxbrew/.linuxbrew/Caskroom/gladterm",
-        ];
-        let or_homebrew = |install| {
-            if CASKS.iter().any(|cask| exists(Path::new(cask))) {
-                Self::Homebrew
-            } else {
-                install
-            }
-        };
         if dir == Path::new("/usr/libexec/gladterm") {
             DATABASES
                 .into_iter()
@@ -61,11 +79,11 @@ impl Install {
         } else if dir.starts_with("/nix/store") {
             Self::Nix
         } else if dir.ends_with("Contents/MacOS") {
-            or_homebrew(Self::MacApp)
+            Self::MacApp
         } else if dir.ends_with(".local/lib/gladterm") {
             Self::Script
         } else if gladterm_control::in_appimage_cache(dir) {
-            or_homebrew(Self::AppImage)
+            Self::AppImage
         } else if exists(&dir.join("unins000.exe")) {
             // Inno Setup puts its uninstaller beside the programs.
             Self::WindowsSetup
@@ -85,6 +103,34 @@ impl Install {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn homebrew_owns_only_its_own_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name);
+        let cask = path("Caskroom/gladterm");
+        std::fs::create_dir_all(cask.join("1.0.0")).unwrap();
+        for app in ["Applications/GladTerm.app", "Downloads/GladTerm.app"] {
+            std::fs::create_dir_all(path(app)).unwrap();
+            assert!(!in_cask(&path(app), &cask), "{app}");
+        }
+        let link = std::os::unix::fs::symlink::<PathBuf, PathBuf>;
+        // An application moves away, and an image stays.
+        let app = path("Applications/GladTerm.app");
+        link(app.clone(), cask.join("1.0.0/GladTerm.app")).unwrap();
+        std::fs::write(cask.join("1.0.0/image"), "").unwrap();
+        link(cask.join("1.0.0/image"), path("Applications/image")).unwrap();
+        std::fs::write(path("Downloads/image"), "").unwrap();
+        for (copy, own) in [
+            ("Applications/GladTerm.app", true),
+            ("Applications/image", true),
+            ("Downloads/GladTerm.app", false),
+            ("Downloads/image", false),
+            ("Downloads/missing", false),
+        ] {
+            assert_eq!(in_cask(&path(copy), &cask), own, "{copy}");
+        }
+    }
 
     #[test]
     fn folders_and_package_databases_tell_the_kind() {
@@ -108,11 +154,6 @@ mod tests {
                 Install::AppImage,
             ),
             (
-                "/home/me/.cache/gladterm/appimage/1f2e",
-                "/home/linuxbrew/.linuxbrew/Caskroom/gladterm",
-                Install::Homebrew,
-            ),
-            (
                 "/nix/store/abc-gladterm-1.0.0/libexec/gladterm",
                 "",
                 Install::Nix,
@@ -121,11 +162,6 @@ mod tests {
                 "/Applications/GladTerm.app/Contents/MacOS",
                 "",
                 Install::MacApp,
-            ),
-            (
-                "/Applications/GladTerm.app/Contents/MacOS",
-                "/opt/homebrew/Caskroom/gladterm",
-                Install::Homebrew,
             ),
             (
                 checkout,

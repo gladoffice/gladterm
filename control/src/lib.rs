@@ -15,7 +15,7 @@ mod unix;
 pub use client::{
     AgentPath, Client, Direction, MAX_REQUEST, PaneInfo, Request, WindowGuard, WindowInfo,
     acp_program, agent_command, app_id, bind_window, exchange, lost_reply, note_active,
-    runtime_dir, stream,
+    runtime_dir, runtime_dir_of, stream,
 };
 pub use conversation::{Conversation, Note, REQUESTS, plain_program};
 #[cfg(target_os = "macos")]

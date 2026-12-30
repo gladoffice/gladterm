@@ -240,6 +240,10 @@ fn stop_idle(socket: &Path) -> Result<()> {
     let node = SocketFile::open(socket)
         .map_err(|e| format!("Check gladterm list before stopping the service ({e})."))?;
     call(socket, json!({"op":"stop_idle"}))?;
+    wait_for_end(socket, &node)
+}
+
+fn wait_for_end(socket: &Path, node: &SocketFile) -> Result<()> {
     // Wait for this socket to disappear, not for a replacement
     // service that may already be accepting connections.
     let deadline = Instant::now() + Duration::from_secs(4);
@@ -733,6 +737,11 @@ fn run(args: &[String]) -> Result<()> {
             .map(|id| session_id(id))
             .collect::<Result<Vec<_>>>()?;
         return restart::from_desktop(bin, Path::new(socket), instance, &ids);
+    }
+    if let [flag, folder] = args
+        && flag == "--internal-end-sessions"
+    {
+        return restart::end(Path::new(folder));
     }
     let runtime = gladterm_control::runtime_dir()?;
     let default = runtime.join("control");

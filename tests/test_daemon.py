@@ -362,6 +362,52 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
             self.assertIn("DONE", visible(frame))
             self.assertNotIn("alt", frame["modes"])
 
+    def test_the_installer_ends_only_the_service_of_its_folder(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        release = Path(__file__).resolve().parents[1] / "target/release"
+        portable, installed = home / "portable", home / "installed"
+        # The name of this folder selects another profile.
+        daily = home / "gladterm-daily"
+        for folder in (portable, installed, daily):
+            folder.mkdir()
+            for name in ("gladterm", "gladtermd"):
+                shutil.copy(release / name, folder)
+        env = {"HOME": str(home), "XDG_RUNTIME_DIR": str(home), "PATH": PATH}
+
+        def run(program, *args):
+            return subprocess.run(
+                [program / "gladterm", *args],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+
+        def end(folder):
+            # Setup runs its own copy of the command.
+            return run(installed, "--internal-end-sessions", f"{folder}/.")
+
+        self.assertNotEqual(end(installed).returncode, 0)
+        opened = run(portable, "open", "--detach", "--", "/bin/cat")
+        self.assertEqual(opened.returncode, 0, opened.stderr)
+        self.addCleanup(end, portable)
+        listed = run(portable, "list").stdout
+        self.assertEqual(len(listed.splitlines()), 1)
+        refused = end(installed)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn(f"The service runs from {portable}", refused.stderr)
+        self.assertEqual(run(portable, "list").stdout, listed)
+        opened = run(daily, "open", "--detach", "--", "/bin/cat")
+        self.assertEqual(opened.returncode, 0, opened.stderr)
+        ended = end(daily)
+        self.assertEqual(ended.returncode, 0, ended.stderr)
+        self.assertNotEqual(run(daily, "list").returncode, 0)
+        self.assertEqual(run(portable, "list").stdout, listed)
+        ended = end(portable)
+        self.assertEqual(ended.returncode, 0, ended.stderr)
+        self.assertNotEqual(run(portable, "list").returncode, 0)
+
     def test_unfinished_output_of_an_inline_agent_asks_nothing_of_the_shell(self):
         root = Path(__file__).resolve().parents[1]
         # Both ask for the kind of terminal, the second one with the first

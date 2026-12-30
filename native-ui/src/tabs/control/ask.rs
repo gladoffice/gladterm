@@ -465,7 +465,7 @@ impl Tabs {
         {
             return true;
         }
-        let shortcut = self.keys.lookup(&e.keystroke) == Some(Action::Permission);
+        let shortcut = self.keys.pressed(e) == Some(Action::Permission);
         let card = self.questions.card.as_ref();
         if !card.is_some_and(|card| card.focus.is_focused(w)) {
             if !shortcut {

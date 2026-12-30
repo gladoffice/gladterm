@@ -225,6 +225,8 @@ pub trait Screen {
     fn scheme_told(&mut self);
     fn offset(&self) -> usize;
     fn reports_focus(&self) -> bool;
+    /// Whether the program takes pastes in brackets once all output that the
+    /// service already holds is on the screen.
     fn brackets_pastes(&self) -> bool;
     fn transcript(&self) -> io::Result<History>;
     fn frame(&mut self, seq: u64, exit: Option<String>) -> io::Result<Frame>;
@@ -394,7 +396,12 @@ impl<V: Vt> Screen for Emulator<V> {
     }
 
     fn brackets_pastes(&self) -> bool {
-        self.vt.mode(2004)
+        let on = self.vt.mode(2004);
+        if self.held.is_empty() && !self.behind() {
+            return on;
+        }
+        let waiting = [&self.held, &self.update, &self.later].map(|part| part.as_slice());
+        protocol::brackets_after(on, &waiting.concat())
     }
 
     fn transcript(&self) -> io::Result<History> {

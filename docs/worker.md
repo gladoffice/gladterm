@@ -164,7 +164,7 @@ Name the other events that the plugin wants in `plugin.toml`, such as `events = 
 | `theme.changed` | `dark` |
 | `result` | `command`, `id` of the button if it has one, `ok`, and `value` or `error` |
 
-A plugin gets events only while one of its places is visible. An empty place counts too, so `view` can return `nil` until something happens. GladTerm asks the service for `agent.status` and `command.finished` only while a visible plugin wants them, because the service then checks all sessions once a second. Of several events of one kind and session that wait for a slow plugin, only the newest arrives.
+A plugin gets events only while one of its places is visible. An empty place counts too, so `view` can return `nil` until something happens. GladTerm asks the service for `agent.status` and `command.finished` only while a visible plugin wants them, and for `agent.status` the service checks all sessions once a second. Of several events of one kind and session that wait for a slow plugin, only the newest arrives.
 
 Events only inform. They cannot stop or change anything, and they hold no command, path or text. The only exception is the `value` of a command that the plugin ran itself.
 
@@ -179,12 +179,13 @@ A button with `run` instead of `on(event)` runs a [command of GladTerm](commands
 
 It has the form of `gladterm.command`: the name, the arguments by name, and a table with `pane`, `session`, `tab` or `focus`. Without a target it works on the pane of the place. The tooltip always shows the whole command.
 
-- Only your own press runs it, with the mouse, the keyboard or a screen reader. Lua, an event and `gladterm plugin press` cannot. A held key counts once, when you release it. A press within 0.4 seconds after the command appeared or changed does not count. The keyboard reaches the buttons in `toolbar`, see its place above.
+- Only your own press runs it, with the mouse, the keyboard or a screen reader. Lua, an event and `gladterm plugin press` cannot. A held key counts once, when you release it. A press within 0.4 seconds after the command appeared or changed does not count, and neither does one on a view that still belongs to the pane you just left. The keyboard reaches the buttons in `toolbar`, see its place above.
 - The plugin is the caller, as `plugin:ID`, and not you. The [permissions of agents](cli.md#permissions-of-agents) apply to it: layout is allowed, and reading, input and managing ask. It cannot write into GladTerm's settings folder.
 - Input to an existing terminal asks every time, even if input is allowed in Settings. The question shows the whole text and the terminal. It is refused while an agent there waits for an approval.
-- **Always allow** belongs to the ID and lasts until you update, remove or turn on the plugin. If you edit the files of an enabled plugin yourself, it stays. You can also remove it in Settings.
+- **Always allow** belongs to the ID and lasts until you update, remove or turn on the plugin. An answer to the question of an earlier version is not saved. If you edit the files of an enabled plugin yourself, it stays. You can also remove it in Settings.
 - Buttons cannot run `events`, `permission`, commands of the launcher such as `guide`, commands with a password, or anything outside of the catalog. A command has at most 1024 characters.
-- The command goes on if the plugin stops meanwhile. A failure appears in the window, and `result` tells the plugin.
+- If the plugin stops, its open question disappears and GladTerm no longer waits for its command. What the command already did stays. A failure appears in the window, and `result` tells the plugin.
+- At most eight commands of a plugin can run or have a result that it did not read yet.
 
 ### What a plugin can draw
 

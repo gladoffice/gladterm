@@ -57,8 +57,8 @@ impl Kind {
         Self::ALL.into_iter().find(|kind| kind.name() == name)
     }
 
-    /// Only these need a connection to the service, which then checks the
-    /// status of all sessions once a second.
+    /// Only these need a connection to the service. For `agent.status` it then
+    /// checks all sessions once a second.
     pub(super) fn needs_service(self) -> bool {
         matches!(self, Self::AgentStatus | Self::CommandFinished)
     }
@@ -99,7 +99,7 @@ impl Event {
     pub fn result(id: Option<&str>, command: &str, result: Result<Value, Failure>) -> Self {
         let mut fields = json!({"id":id, "command":command, "ok":result.is_ok()});
         match result {
-            Ok(value) if value.to_string().len() > RESULT => {
+            Ok(value) if is_long(&value) => {
                 fields["ok"] = false.into();
                 fields["error"] = "The result is too long for a plugin.".into();
             }
@@ -167,10 +167,33 @@ impl Event {
     }
 }
 
+/// Whether this value has more bytes than a plugin gets. It writes nothing down
+/// and stops there.
+fn is_long(value: &Value) -> bool {
+    struct Room(usize);
+    impl io::Write for Room {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            let left = self.0.checked_sub(bytes.len());
+            self.0 = left.ok_or(io::ErrorKind::WriteZero)?;
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    serde_json::to_writer(Room(RESULT), value).is_err()
+}
+
 /// Send what the service reports until nobody listens.
-pub(super) async fn follow(service: String, events: Sender<Event>) {
+pub(super) async fn follow(service: String, statuses: bool, events: Sender<Event>) {
     loop {
-        match wire::Changes::open(&service).await {
+        let changes = if statuses {
+            wire::Changes::open(&service).await
+        } else {
+            wire::Changes::without_statuses(&service).await
+        };
+        match changes {
             Ok(mut changes) => {
                 while let Ok(change) = changes.next().await {
                     if let Some(event) = Event::service(&change)
@@ -232,5 +255,8 @@ mod tests {
         let long = Event::result(None, "terminal read", Ok("x".repeat(RESULT).into()));
         assert_eq!(long.fields["ok"], false);
         assert!(!long.fields.contains_key("value"));
+        // With both quotes.
+        assert!(!is_long(&"x".repeat(RESULT - 2).into()));
+        assert!(is_long(&"x".repeat(RESULT - 1).into()));
     }
 }

@@ -2,11 +2,12 @@
 //! Only drawing asks a plugin for anything or sets a timer, so what nobody sees
 //! costs nothing.
 mod places;
-pub(crate) use places::{corner, strip, tab, toolbar};
+pub(crate) use places::{corner, offers_tab, strip, strip_height, tab, toolbar};
 
 use super::{
     Package, Place,
     events::{self, Event, Kind},
+    installer::{self, Revision},
     open,
     tree::{Align, Command, Face, Node, Press, Style, Tone},
     worker::{Answers, Context as Input, Drawing, Reply, Slot, Worker},
@@ -22,13 +23,14 @@ use crate::{
     views::animation::{self, Playback},
 };
 use gpui::{
-    AnyElement, AnyWeakEntity, App, ClipboardItem, Context, Div, Entity, EntityId, FontWeight,
-    Global, MouseButton, ObjectFit, RenderImage, Role, SharedString, Stateful, Task, Window,
-    WindowId, canvas, div, prelude::*, px, rgb,
+    AccessibleAction, AnyElement, AnyWeakEntity, App, ClipboardItem, Context, Div, Entity,
+    EntityId, FontWeight, Global, MouseButton, ObjectFit, RenderImage, Role, SharedString,
+    Stateful, Task, Window, WindowId, canvas, div, prelude::*, px, rgb,
 };
 use std::{
     collections::HashMap,
     num::NonZeroU32,
+    rc::Rc,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -42,6 +44,9 @@ const COMPLETED: Duration = Duration::from_secs(5);
 const TOGETHER: usize = 3;
 pub(super) const COMPOSER_HEIGHT: f32 = 96.;
 
+/// It closes when the plugin stops or starts again.
+pub(crate) type Ended = async_channel::Receiver<()>;
+
 /// Absent if plugins are off for this process.
 struct Packages(Entity<Host>);
 impl Global for Packages {}
@@ -52,7 +57,7 @@ pub(crate) fn install(cx: &mut App) {
     let closed = host.downgrade();
     cx.on_window_closed(move |cx, window| {
         let _ = closed.update(cx, |host, cx| {
-            host.focused.remove(&window);
+            host.hide(window);
             host.follow(|| None, cx);
         });
     })
@@ -76,6 +81,14 @@ pub(crate) fn reload(id: &str, cx: &mut App) {
             host.stop(|plugin| plugin.id == id, cx);
             sync_later(cx);
         });
+    }
+}
+
+/// The folder of this plugin has other files now. A new one is off.
+pub(crate) fn installed(id: &str, updated: bool, cx: &mut App) {
+    cx.global_mut::<Preferences>().forget_plugin(id);
+    if updated {
+        reload(id, cx);
     }
 }
 
@@ -126,6 +139,13 @@ pub(crate) fn stop(id: Option<&str>, cx: &mut App) {
     }
 }
 
+/// Which copy of a plugin runs here.
+pub(crate) fn revision(id: &str, cx: &App) -> Option<Revision> {
+    let host = host(cx)?.read(cx);
+    let plugin = host.plugins.iter().find(|plugin| plugin.id == id)?;
+    plugin.revision.filter(|_| plugin.run.is_some())
+}
+
 /// Whether any plugin is on, so that its window has to call [`drew`].
 pub(crate) fn enabled(cx: &App) -> bool {
     host(cx).is_some_and(|host| !host.read(cx).plugins.is_empty())
@@ -133,7 +153,7 @@ pub(crate) fn enabled(cx: &App) -> bool {
 
 /// A window has drawn a frame, so everything that is visible has asked for its
 /// view by now. `pane` is the selected one with its session. This is the only
-/// place that starts or ends a listener.
+/// place that starts a listener.
 pub(crate) fn drew(
     window: WindowId,
     pane: Option<(u64, Option<u64>)>,
@@ -174,16 +194,19 @@ struct Host {
     /// Sleeps until the first tick that someone waits for.
     alarm: Option<(Instant, Task<()>)>,
     /// The selected pane of each window in its last frame.
-    focused: HashMap<WindowId, Option<(u64, Option<u64>)>>,
+    focused: HashMap<WindowId, Option<u64>>,
     theme: Option<Theme>,
-    /// Reads the changes of the service while a visible plugin wants them.
-    feed: Option<Task<()>>,
+    /// Reads the changes of the service while a visible plugin wants them, with
+    /// or without the status of agents.
+    feed: Option<(bool, Task<()>)>,
 }
 
 struct Plugin {
     id: String,
     /// Absent until its folder was read.
     package: Option<Package>,
+    /// Which copy of the folder this is.
+    revision: Option<Revision>,
     run: Option<Run>,
     stopped: Option<String>,
     load: Option<Task<()>>,
@@ -192,6 +215,8 @@ struct Plugin {
 /// One start of a plugin.
 struct Run {
     worker: Worker,
+    /// It closes with this start, and that ends what the plugin still wants.
+    alive: (async_channel::Sender<()>, async_channel::Receiver<()>),
     files: HashMap<SharedString, Drawing>,
     /// Rises when all views can differ.
     revision: u64,
@@ -203,11 +228,17 @@ struct Run {
 struct Shown {
     owner: AnyWeakEntity,
     asked: Option<(u64, Input)>,
+    /// The question was taken back while nobody saw the place.
+    again: bool,
+    /// The tree is about another pane or session. It stays on screen until the
+    /// new one comes, but a press there means nothing.
+    stale: bool,
     tree: Option<Arc<Node>>,
     playback: HashMap<SharedString, Playback>,
     turn: Turn,
     refresh_at: Option<Instant>,
     used: bool,
+    answered: bool,
     /// The window that showed it in its last frame.
     window: Option<WindowId>,
     /// It asked for its view since the last frame ended.
@@ -221,32 +252,40 @@ impl Shown {
         Self {
             owner,
             asked: None,
+            again: false,
+            stale: false,
             tree: None,
             playback: HashMap::new(),
             turn: Turn::default(),
             refresh_at: None,
             used: false,
+            answered: false,
             window: None,
             drawn: false,
             since: Instant::now(),
         }
     }
 
-    /// A frame of this window ended.
-    fn drew(&mut self, window: WindowId, now: Instant) {
+    /// A frame of this window ended. Returns whether it hid the place.
+    fn drew(&mut self, window: WindowId, now: Instant) -> bool {
         if std::mem::take(&mut self.drawn) {
             if self.window.replace(window) != Some(window) {
                 self.since = now;
             }
-        } else if self.window == Some(window) {
-            self.window = None;
+            return false;
         }
+        self.window.take_if(|shown| *shown == window).is_some()
+    }
+
+    /// The tree for a press.
+    fn current(&self) -> Option<&Arc<Node>> {
+        self.tree.as_ref().filter(|_| !self.stale)
     }
 
     /// Whether a click can mean this command. One that was meant for what was
     /// here before does not count.
     fn offers(&self, command: &Command, now: Instant) -> bool {
-        let tree = self.tree.as_ref();
+        let tree = self.current();
         tree.is_some_and(|tree| tree.commands().contains(&command))
             && now.saturating_duration_since(self.since) > SETTLE
     }
@@ -257,13 +296,22 @@ impl Shown {
         let old = self.asked.as_ref().map(|(_, old)| (old.pane, old.session));
         if old.is_some_and(|old| old != (pane, session)) {
             self.turn = Turn::default();
+            self.stale = true;
         }
+    }
+
+    /// What the plugin hears about the tool here. The place is being drawn, so
+    /// it is visible, also for the first time.
+    fn tool(&self, package: &Package, input: &Input) -> Option<Event> {
+        let old = self.asked.as_ref().map(|(_, old)| old);
+        Event::tool(old, input).filter(|event| package.events.contains(&event.kind))
     }
 
     /// Returns whether the plugin has to draw this again.
     fn ask(&mut self, revision: u64, input: &Input) -> bool {
+        let again = std::mem::take(&mut self.again);
         let old = self.asked.as_ref();
-        if old.is_some_and(|(of, old)| *of == revision && old == input) {
+        if !again && old.is_some_and(|(of, old)| *of == revision && old == input) {
             return false;
         }
         if old.is_none_or(|(_, old)| old.status != input.status) {
@@ -292,19 +340,27 @@ impl Shown {
         true
     }
 
-    /// Returns whether anything changed on screen.
-    fn accept(&mut self, tree: Option<Arc<Node>>) -> bool {
+    /// Take a tree about this pane and session. Returns whether anything changed
+    /// on screen.
+    fn accept(&mut self, about: (Option<u64>, Option<u64>), tree: Option<Arc<Node>>) -> bool {
+        let now = self.asked.as_ref().map(|(_, now)| (now.pane, now.session));
+        if now.is_some_and(|now| now != about) {
+            return false;
+        }
+        self.answered = true;
+        if std::mem::take(&mut self.stale) {
+            self.since = Instant::now();
+        }
         if self.tree == tree {
             return false;
         }
         let files = tree.as_ref().map_or_else(Vec::new, |tree| tree.images());
         self.playback.retain(|file, _| files.contains(&file));
         self.used |= tree.is_some();
-        let commands = |tree: &Option<Arc<Node>>| {
-            let commands = tree.iter().flat_map(|tree| tree.commands());
-            commands.cloned().collect::<Vec<_>>()
-        };
-        if commands(&self.tree) != commands(&tree) {
+        fn commands(tree: &Option<Arc<Node>>) -> impl Iterator<Item = &Command> {
+            tree.iter().flat_map(|tree| tree.commands())
+        }
+        if !commands(&self.tree).eq(commands(&tree)) {
             self.since = Instant::now();
         }
         self.tree = tree;
@@ -425,6 +481,24 @@ impl Beat {
     }
 }
 
+impl Run {
+    /// Take back the questions for places that `hidden` finds out of sight, so
+    /// that visible ones need not wait behind them.
+    fn hide(&mut self, hidden: impl Fn(&mut Shown) -> bool) {
+        for (slot, shown) in &mut self.slots {
+            if hidden(shown) {
+                shown.again |= self.worker.withdraw(*slot);
+            }
+        }
+    }
+
+    fn retain(&mut self, keep: impl Fn(&Shown) -> bool) {
+        for (slot, _) in self.slots.extract_if(|_, shown| !keep(shown)) {
+            self.worker.withdraw(slot);
+        }
+    }
+}
+
 impl Plugin {
     fn has(&self, place: Place) -> bool {
         self.package
@@ -452,7 +526,9 @@ impl Host {
             let name = id.clone();
             let read = cx.background_spawn(async move {
                 let directory = plugin_paths::directory().map_err(|e| e.to_string())?;
-                open(&directory, &name)
+                let package = open(&directory, &name)?;
+                let revision = installer::revision(&package).map_err(|e| e.to_string())?;
+                Ok((package, revision))
             });
             let name = id.clone();
             let load = cx.spawn(async move |this, cx| {
@@ -460,7 +536,10 @@ impl Host {
                 let _ = this.update(cx, |host, cx| {
                     if let Some(plugin) = host.plugin(&name) {
                         match package {
-                            Ok(package) => plugin.package = Some(package),
+                            Ok((package, revision)) => {
+                                plugin.package = Some(package);
+                                plugin.revision = Some(revision);
+                            }
                             Err(error) => plugin.stopped = Some(error),
                         }
                         cx.refresh_windows();
@@ -470,6 +549,7 @@ impl Host {
             self.plugins.push(Plugin {
                 id: id.clone(),
                 package: None,
+                revision: None,
                 run: None,
                 stopped: None,
                 load: Some(load),
@@ -503,15 +583,24 @@ impl Host {
         cx: &mut Context<Self>,
     ) {
         let now = Instant::now();
-        let runs = self.plugins.iter_mut().filter_map(|p| p.run.as_mut());
-        for shown in runs.flat_map(|run| run.slots.values_mut()) {
-            shown.drew(window, now);
+        for run in self.plugins.iter_mut().filter_map(|p| p.run.as_mut()) {
+            // Closed windows and panes.
+            run.retain(|shown| shown.owner.is_upgradable());
+            run.hide(|shown| shown.drew(window, now));
         }
         let theme = *Theme::get(cx);
         for event in self.changes(window, pane, theme) {
             self.tell(&event);
         }
         self.follow(service, cx);
+    }
+
+    /// This window closes. Its views still exist at this moment.
+    fn hide(&mut self, window: WindowId) {
+        self.focused.remove(&window);
+        for run in self.plugins.iter_mut().filter_map(|p| p.run.as_mut()) {
+            run.hide(|shown| shown.window.take_if(|shown| *shown == window).is_some());
+        }
     }
 
     /// Compare a frame with the one before. The first one changes nothing.
@@ -522,9 +611,9 @@ impl Host {
         theme: Theme,
     ) -> Vec<Event> {
         let mut events = Vec::new();
-        let before = self.focused.insert(window, pane);
+        let before = self.focused.insert(window, pane.map(|(key, _)| key));
         if let Some((key, session)) = pane
-            && before.is_some_and(|before| before.map(|(key, _)| key) != Some(key))
+            && before.is_some_and(|before| before != Some(key))
         {
             events.push(Event::focused(key, session));
         }
@@ -547,21 +636,26 @@ impl Host {
 
     /// Listen to the service exactly while a visible plugin wants to know.
     fn follow(&mut self, service: impl FnOnce() -> Option<String>, cx: &mut Context<Self>) {
-        if !self.plugins.iter().any(|p| p.hears(Kind::needs_service)) {
+        let hears = |wanted: fn(Kind) -> bool| self.plugins.iter().any(|p| p.hears(wanted));
+        if !hears(Kind::needs_service) {
             self.feed = None;
-        } else if self.feed.is_none()
+            return;
+        }
+        let statuses = hears(|kind| kind == Kind::AgentStatus);
+        if self.feed.as_ref().is_none_or(|feed| feed.0 != statuses)
             && let Some(service) = service()
         {
             let (send, changes) = async_channel::bounded(64);
-            let source = cx.background_spawn(events::follow(service, send));
-            self.feed = Some(cx.spawn(async move |this, cx| {
+            let source = cx.background_spawn(events::follow(service, statuses, send));
+            let listen = cx.spawn(async move |this, cx| {
                 let _source = source;
                 while let Ok(event) = changes.recv().await {
                     if this.update(cx, |host, _| host.tell(&event)).is_err() {
                         break;
                     }
                 }
-            }));
+            });
+            self.feed = Some((statuses, listen));
         }
     }
 
@@ -571,15 +665,16 @@ impl Host {
 
     /// Start a plugin that is visible for the first time.
     fn start(&mut self, id: &str, cx: &mut Context<Self>) {
+        // Every frame gets here, and a package can have many files.
         let Some(plugin) = self.plugin(id) else {
-            return;
-        };
-        let Some(package) = plugin.package.clone() else {
             return;
         };
         if plugin.run.is_some() || plugin.stopped.is_some() {
             return;
         }
+        let Some(package) = plugin.package.clone() else {
+            return;
+        };
         plugin.load = None;
         let (sender, replies) = async_channel::unbounded();
         let worker = match Worker::start(package, sender) {
@@ -603,6 +698,7 @@ impl Host {
         });
         plugin.run = Some(Run {
             worker,
+            alive: async_channel::bounded(1),
             files: HashMap::new(),
             revision: 0,
             slots: HashMap::new(),
@@ -616,17 +712,24 @@ impl Host {
         };
         let Some(run) = &mut plugin.run else { return };
         match reply {
-            Reply::View { slot, tree, files } => {
+            Reply::View {
+                slot,
+                about,
+                tree,
+                files,
+            } => {
                 run.files.extend(files);
                 if let Some(shown) = run.slots.get_mut(&slot)
-                    && shown.accept(tree)
+                    && shown.accept(about, tree)
                 {
                     redraw(slot.1, cx);
                 }
             }
             Reply::Heard => {
                 run.revision += 1;
-                for (_, owner) in run.slots.keys() {
+                // The others ask when they are visible again.
+                let shown = run.slots.iter().filter(|(_, shown)| shown.window.is_some());
+                for ((_, owner), _) in shown {
                     redraw(*owner, cx);
                 }
             }
@@ -654,15 +757,9 @@ impl Host {
     ) -> Option<Arc<Node>> {
         self.start(id, cx);
         let plugin = self.plugin(id)?;
-        let interval = plugin
-            .package
-            .as_ref()?
-            .refresh
-            .filter(|_| seen.active_window);
-        let tools = plugin.hears(|kind| kind == Kind::AgentTool);
+        let package = plugin.package.as_ref()?;
+        let interval = package.refresh.filter(|_| seen.active_window);
         let run = plugin.run.as_mut()?;
-        // Closed windows and panes.
-        run.slots.retain(|_, shown| shown.owner.is_upgradable());
         let shown = run
             .slots
             .entry(slot)
@@ -684,8 +781,7 @@ impl Host {
             certain: seen.certain,
             tool: seen.tool.filter(|_| status == "working"),
         };
-        let old = shown.asked.as_ref().map(|(_, old)| old);
-        if let Some(event) = Event::tool(old, &input).filter(|_| tools) {
+        if let Some(event) = shown.tool(package, &input) {
             run.worker.hear(event);
         }
         let refresh = shown.refresh(now, interval);
@@ -763,19 +859,25 @@ impl Host {
         let Some(run) = self.plugin(id).and_then(|plugin| plugin.run.as_mut()) else {
             return;
         };
-        let tree = run.slots.get(&slot).and_then(|shown| shown.tree.as_ref());
+        let tree = run.slots.get(&slot).and_then(|shown| shown.current());
         // The button can be gone by now.
         if tree.is_some_and(|tree| tree.buttons().contains(&button)) {
             run.worker.click(button);
         }
     }
 
-    /// Whether a click may run this command now, and where its result goes.
-    fn order(&mut self, id: &str, slot: Slot, command: &Command) -> Option<Answers> {
+    /// Whether a click may run this command now, and where its result goes unless
+    /// the plugin has too many already.
+    fn order(
+        &mut self,
+        id: &str,
+        slot: Slot,
+        command: &Command,
+    ) -> Option<(Option<Answers>, Ended)> {
         let run = self.plugin(id)?.run.as_ref()?;
         let shown = run.slots.get(&slot)?;
         let offered = shown.offers(command, Instant::now());
-        offered.then(|| run.worker.answers())
+        offered.then(|| (run.worker.answers(), run.alive.1.clone()))
     }
 }
 
@@ -793,18 +895,21 @@ fn release(run: Run, cx: &mut App) {
     }
 }
 
-/// The plugins that have this place, as ID and name.
-fn placed(place: Place, cx: &App) -> Vec<(String, SharedString)> {
-    host(cx).map_or_else(Vec::new, |host| {
-        let plugins = host.read(cx).plugins.iter();
-        let here = plugins.filter(|plugin| plugin.stopped.is_none() && plugin.has(place));
-        here.take(TOGETHER)
-            .filter_map(|plugin| {
-                let package = plugin.package.as_ref()?;
-                Some((plugin.id.clone(), package.name.clone().into()))
-            })
-            .collect()
-    })
+/// The plugins that have this place.
+fn placed(place: Place, cx: &App) -> impl Iterator<Item = (&Plugin, &Package)> {
+    let host = cx.try_global::<Packages>().map(|host| host.0.read(cx));
+    let plugins = host.into_iter().flat_map(|host| &host.plugins);
+    plugins
+        .filter(|plugin| plugin.stopped.is_none())
+        .filter_map(|plugin| Some((plugin, plugin.package.as_ref()?)))
+        .filter(move |(_, package)| package.places.contains(&place))
+        .take(TOGETHER)
+}
+
+/// Whether anything can be here. It is asked in every frame, also without
+/// plugins.
+fn is_used(place: Place, cx: &App) -> bool {
+    placed(place, cx).next().is_some()
 }
 
 /// The plugins in the status bar of a pane.
@@ -825,7 +930,7 @@ pub(crate) fn badge(
 
 /// Whether a plugin draws above the message box.
 pub(crate) fn above_message(cx: &App) -> bool {
-    !placed(Place::Composer, cx).is_empty()
+    is_used(Place::Composer, cx)
 }
 
 /// The plugins above the message box.
@@ -852,7 +957,9 @@ fn row(
     seen: impl FnOnce(&App) -> Seen,
     cx: &mut App,
 ) -> Option<Div> {
-    let plugins = placed(place, cx);
+    let plugins: Vec<(String, SharedString)> = placed(place, cx)
+        .map(|(plugin, package)| (plugin.id.clone(), package.name.clone().into()))
+        .collect();
     if plugins.is_empty() {
         return None;
     }
@@ -1035,15 +1142,37 @@ fn run(host: &Entity<Host>, id: &str, slot: Slot, command: &Command, w: &mut Win
     let Some(tabs) = w.root::<Tabs>().flatten() else {
         return;
     };
-    let Some(answers) = host.update(cx, |host, _| host.order(id, slot, command)) else {
+    let Some((answers, ended)) = host.update(cx, |host, _| host.order(id, slot, command)) else {
+        return;
+    };
+    let Some(answers) = answers else {
+        tabs.update(cx, |tabs, cx| {
+            tabs.show_message(tr("The plugin is still busy. Try again later.").into(), cx);
+        });
         return;
     };
     let result = tabs.update(cx, |tabs, cx| {
-        tabs.run_for_plugin(id, command.call.clone(), w, cx)
+        tabs.run_for_plugin(id, command.call.clone(), ended, w, cx)
     });
     let (id, name) = (command.id.clone(), command.call.command.clone());
-    cx.spawn(async move |_| answers.send(Event::result(id.as_deref(), &name, result.await)))
-        .detach();
+    // A result can be large, so the window does not measure it.
+    cx.background_spawn(async move {
+        answers.send(Event::result(id.as_deref(), &name, result.await));
+    })
+    .detach();
+}
+
+/// GPUI turns the click of a screen reader into one with the mouse on the
+/// center. A place can cut that off, and then something else is there.
+fn pressable(
+    element: Stateful<Div>,
+    act: impl Fn(&mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let act = Rc::new(act);
+    let read = act.clone();
+    element
+        .on_click(move |_, w, cx| act(w, cx))
+        .on_a11y_action(AccessibleAction::Click, move |_, w, cx| read(w, cx))
 }
 
 struct Painter<'a> {
@@ -1141,6 +1270,12 @@ impl Painter<'_> {
             Node::Button { press, face, label } => {
                 let (host, plugin, slot) = (self.host.clone(), self.id.to_owned(), self.slot);
                 let pressed = press.clone();
+                let act = move |w: &mut Window, cx: &mut App| match &pressed {
+                    Press::Click(id) => {
+                        host.update(cx, |host, _| host.click(&plugin, slot, id));
+                    }
+                    Press::Run(command) => run(&host, &plugin, slot, command, w, cx),
+                };
                 // Only the host writes the tooltip of a command, so that the
                 // plugin cannot show another one there.
                 let (hint, spoken) = match press {
@@ -1154,18 +1289,12 @@ impl Painter<'_> {
                         (Some(hint.into()), spoken)
                     }
                 };
-                colors(button(key, spoken), self.ui, false)
+                pressable(colors(button(key, spoken), self.ui, false), act)
                     .flex_none()
                     .px_2()
                     .rounded_md()
                     .text_color(rgb(self.ui.text))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .on_click(move |_, w, cx| match &pressed {
-                        Press::Click(id) => {
-                            host.update(cx, |host, _| host.click(&plugin, slot, id));
-                        }
-                        Press::Run(command) => run(&host, &plugin, slot, command, w, cx),
-                    })
                     .when_some(hint, |s, hint: SharedString| s.tooltip(tip(hint)))
                     .map(|s| match face {
                         Face::Text => s.child(label.clone()),
@@ -1188,19 +1317,22 @@ impl Painter<'_> {
                             .child(text.clone()),
                     )
                     .child(
-                        colors(
-                            button(key, format!("{} · {text}", tr("Copy"))),
-                            self.ui,
-                            false,
+                        pressable(
+                            colors(
+                                button(key, format!("{} · {text}", tr("Copy"))),
+                                self.ui,
+                                false,
+                            ),
+                            move |_, cx| {
+                                let item = ClipboardItem::new_string(value.clone());
+                                cx.write_to_clipboard(item);
+                            },
                         )
                         .flex_none()
                         .px_2()
                         .rounded_md()
                         .text_color(rgb(self.ui.link))
                         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                        .on_click(move |_, _, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(value.clone()));
-                        })
                         .child(tr("Copy")),
                     )
                     .into_any_element()
@@ -1304,6 +1436,9 @@ mod tests {
         }
     }
 
+    /// The pane and session of `input`.
+    const HERE: (Option<u64>, Option<u64>) = (None, None);
+
     fn shown() -> Shown {
         Shown::new(AnyWeakEntity::new_invalid())
     }
@@ -1328,18 +1463,18 @@ mod tests {
         assert!(place.ask(0, &input("working")));
         // A click can change every view.
         assert!(place.ask(1, &input("working")));
-        assert!(place.accept(picture("a.gif")));
-        assert!(!place.accept(picture("a.gif")));
-        assert!(place.accept(None));
+        assert!(place.accept(HERE, picture("a.gif")));
+        assert!(!place.accept(HERE, picture("a.gif")));
+        assert!(place.accept(HERE, None));
     }
 
     #[test]
     fn a_strip_keeps_its_rows_after_the_first_picture() {
         let mut place = shown();
-        place.accept(None);
+        place.accept(HERE, None);
         assert!(!place.used);
-        place.accept(picture("a.gif"));
-        place.accept(None);
+        place.accept(HERE, picture("a.gif"));
+        place.accept(HERE, None);
         assert!(place.used && place.tree.is_none());
     }
 
@@ -1364,7 +1499,7 @@ mod tests {
         let mut place = shown();
         let own = NonZeroU32::new(7);
         place.ask(0, &input("working"));
-        place.accept(picture("a.gif"));
+        place.accept(HERE, picture("a.gif"));
         assert_eq!((place.rounds(None), place.rounds(own)), (None, own));
         place.playback.insert("a.gif".into(), Playback::default());
         place.ask(1, &input("working"));
@@ -1373,7 +1508,7 @@ mod tests {
         assert!(place.playback.is_empty());
         assert_eq!(place.rounds(None), Some(NonZeroU32::MIN));
         place.playback.insert("a.gif".into(), Playback::default());
-        place.accept(picture("b.gif"));
+        place.accept(HERE, picture("b.gif"));
         assert!(place.playback.is_empty());
     }
 
@@ -1482,13 +1617,13 @@ mod tests {
         let (close, closing) = button("{'pane close'}");
         let mut place = shown();
         let later = || Instant::now() + SETTLE * 2;
-        place.accept(list.clone());
+        place.accept(HERE, list.clone());
         assert!(!place.offers(&listed, Instant::now()));
         assert!(place.offers(&listed, later()));
         assert!(!place.offers(&closing, later()));
         // The plugin changes the command just before the click.
         place.since -= SETTLE * 2;
-        place.accept(close);
+        place.accept(HERE, close);
         assert!(!place.offers(&closing, Instant::now()));
         assert!(!place.offers(&listed, later()));
         assert!(place.offers(&closing, later()));
@@ -1504,6 +1639,76 @@ mod tests {
         place.drawn = true;
         place.drew(window, Instant::now());
         assert!(place.offers(&closing, Instant::now()));
+    }
+
+    #[test]
+    fn a_press_never_means_the_pane_that_was_here_before() {
+        let (close, closing) = button("{'pane close'}");
+        let pane = |pane| Input {
+            pane: Some(pane),
+            ..input("ready")
+        };
+        let later = || Instant::now() + SETTLE * 2;
+        let mut place = shown();
+        place.ask(0, &pane(1));
+        place.accept((Some(1), None), close.clone());
+        assert!(place.offers(&closing, later()) && place.current().is_some());
+        // The next tab is in front. The old picture stays until Lua is done.
+        place.turn_to(Some(2), None);
+        assert!(place.ask(0, &pane(2)));
+        assert!(place.tree.is_some());
+        assert!(!place.offers(&closing, later()) && place.current().is_none());
+        // An answer about the old pane was already on its way.
+        assert!(!place.accept((Some(1), None), close.clone()));
+        assert!(place.current().is_none());
+        // The same tree counts from now on, not since it was drawn first.
+        place.since -= SETTLE * 2;
+        place.accept((Some(2), None), close);
+        assert!(!place.offers(&closing, Instant::now()));
+        assert!(place.offers(&closing, later()));
+    }
+
+    #[test]
+    fn a_question_that_was_taken_back_is_asked_again() {
+        let mut place = shown();
+        assert!(place.ask(0, &input("ready")));
+        place.again = true;
+        assert!(place.ask(0, &input("ready")));
+        assert!(!place.ask(0, &input("ready")));
+    }
+
+    #[test]
+    fn the_first_visible_frame_tells_about_a_running_tool() {
+        let mut plugin = plugin(vec![Kind::AgentTool], AnyWeakEntity::new_invalid(), None);
+        let package = plugin.package.as_mut().unwrap();
+        let busy = Input {
+            session: Some(5),
+            tool: Some("command"),
+            ..input("working")
+        };
+        let mut place = shown();
+        assert!(place.tool(package, &busy).is_some());
+        place.ask(0, &busy);
+        assert_eq!(place.tool(package, &busy), None);
+        package.events.clear();
+        assert_eq!(shown().tool(package, &busy), None);
+    }
+
+    #[test]
+    fn a_window_that_closes_shows_nothing_any_more() {
+        let (one, two) = (WindowId::from(1), WindowId::from(2));
+        let mut host = Host::default();
+        for window in [one, two] {
+            let owner = AnyWeakEntity::new_invalid();
+            host.plugins.push(plugin(vec![], owner, Some(window)));
+        }
+        host.hide(one);
+        let shown = |i: usize| {
+            let run = host.plugins[i].run.as_ref().unwrap();
+            run.slots.values().next().unwrap().window
+        };
+        // The view of the window still exists while it closes.
+        assert_eq!((shown(0), shown(1)), (None, Some(two)));
     }
 
     #[test]
@@ -1544,12 +1749,14 @@ mod tests {
             id: "test".into(),
             run: Some(Run {
                 worker: Worker::start(package.clone(), send).unwrap(),
+                alive: async_channel::bounded(1),
                 files: HashMap::new(),
                 revision: 0,
                 slots: HashMap::from([((Place::Dock, EntityId::from(1)), shown)]),
                 _replies: Task::ready(()),
             }),
             package: Some(package),
+            revision: None,
             stopped: None,
             load: None,
         }

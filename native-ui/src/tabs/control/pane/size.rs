@@ -2,14 +2,16 @@
 use crate::{
     BAR,
     grid::Metrics,
+    packages,
     tabs::{
         Tabs,
         layout::{Axis, Divider, GAP, Rect, STRIP, Tile},
     },
+    theme::Preferences,
 };
 use anyhow::{Result, anyhow, bail, ensure};
 use gladterm_control::commands::pane::Size;
-use gpui::{App, px, size};
+use gpui::{App, Entity, px, size};
 
 /// A pane that does not exist yet, to try a division.
 pub(in crate::tabs::control) const NEW: u64 = u64::MAX;
@@ -50,16 +52,21 @@ impl Tabs {
         Some((key, area, self.strip_in(tree, &panes, key)))
     }
 
-    fn plugin_height(&self, pane: u64, cx: &App) -> f32 {
-        self.terminal_in(pane)
-            .map_or(0., |page| page.read(cx).plugin_strip_height)
+    /// What the plugin strip takes from a pane of this height, as when drawing.
+    fn plugin_height(&self, pane: u64, height: f32, cx: &App) -> f32 {
+        let page = self.terminal_in(pane);
+        if page.is_some_and(|page| !page.read(cx).offers_strip()) {
+            return 0.;
+        }
+        packages::strip_height(page.map(Entity::entity_id), height, cx)
     }
 
     /// Columns and lines of a pane in a division.
     pub(super) fn cells(&self, tree: &Tile, pane: u64, cx: &App) -> Option<(usize, usize)> {
         let (_, area, strip) = self.shown(tree, pane)?;
-        let height = area.h - self.plugin_height(pane, cx) - if strip { STRIP } else { 0. };
-        let area = size(px(area.w), px(height.max(0.) + BAR));
+        let height = (area.h - if strip { STRIP } else { 0. }).max(0.);
+        let height = height - self.plugin_height(pane, height, cx);
+        let area = size(px(area.w), px(height + BAR));
         Some(self.metrics(pane, cx).dimensions(area, cx))
     }
 
@@ -111,7 +118,9 @@ impl Tabs {
                 if axis == Axis::Across {
                     width
                 } else {
-                    height + self.plugin_height(pane, cx) + if strip { STRIP } else { 0. }
+                    let plugins = cx.global::<Preferences>().plugin_strip_height;
+                    let plugins = self.plugin_height(pane, height + f32::from(plugins), cx);
+                    height + plugins + if strip { STRIP } else { 0. }
                 }
             }
         };

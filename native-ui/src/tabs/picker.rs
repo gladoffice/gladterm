@@ -367,7 +367,7 @@ impl SettingsWindow {
         };
         if p.preview.is_some() {
             match key {
-                "y" => return self.confirm_install(window, cx),
+                "y" => return self.confirm_install(cx),
                 "backspace" => {
                     p.preview = None;
                     cx.notify();

@@ -1,9 +1,15 @@
 //! The command of a button that a plugin drew. It takes the same way as a
 //! command from outside, but the service sees `plugin:ID` instead of the user.
 use super::{REFUSED, forward, older_service, run};
-use crate::{i18n::msg, packages, tabs::Tabs, wire};
+use crate::{
+    i18n::msg,
+    packages::{self, Ended},
+    tabs::Tabs,
+    wire,
+};
+use futures_lite::future;
 use gladterm_control::{
-    commands::{Call, Failure, Object, Place, Target},
+    commands::{Call, Code, Failure, Object, Place, Target},
     permission::{Caller, Verdict},
 };
 use gpui::{AsyncWindowContext, Context, Task, WeakEntity, Window, canvas, prelude::*};
@@ -19,7 +25,9 @@ pub(super) fn is_caller(call: &Call, verdict: &Verdict) -> bool {
 
 /// It refuses the field, or does not know the request at all.
 pub(super) fn is_older(e: &str) -> bool {
-    e.contains("unknown field `plugin`")
+    ["plugin", "instance"]
+        .iter()
+        .any(|field| e.contains(&format!("unknown field `{field}`")))
         || older_service(&io::Error::other(e))
         || e.starts_with("unknown variant `command`")
 }
@@ -31,22 +39,30 @@ pub(super) fn older() -> Failure {
 }
 
 impl Tabs {
-    /// Run the command of a button. Only call this for a click of the user.
+    /// Run the command of a button. Only call this for a click of the user. Like
+    /// a launcher that somebody interrupts, a plugin that stops takes back its
+    /// question and does not wait for the result.
     pub(crate) fn run_for_plugin(
         &mut self,
         id: &str,
         mut call: Call,
+        ended: Ended,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<Result<Value, Failure>> {
         call.plugin = Some(id.to_owned());
         let id = id.to_owned();
         cx.spawn_in(w, async move |tabs, cx| {
-            let result = answer(&tabs, call, cx).await;
+            let work = async { Some(answer(&tabs, call, cx).await) };
+            let result = future::or(work, async {
+                let _ = ended.recv().await;
+                None
+            })
+            .await;
             let _ = tabs.update_in(cx, |tabs, w, cx| {
                 tabs.drop_question(w, cx);
                 // The user knows what they refused.
-                if let Err(failure) = &result
+                if let Some(Err(failure)) = &result
                     && failure.message != REFUSED
                 {
                     let text = msg(
@@ -56,7 +72,7 @@ impl Tabs {
                     tabs.show_message(text, cx);
                 }
             });
-            result
+            result.unwrap_or_else(|| Err(Failure::denied("The plugin stopped.")))
         })
     }
 
@@ -84,6 +100,7 @@ impl Tabs {
     /// The service knows sessions and no panes.
     fn for_service(&self, call: &mut Call, cx: &Context<Self>) -> Result<String, Failure> {
         let spec = call.spec()?;
+        let another = || Failure::missing("This terminal belongs to another GladTerm service.");
         if spec.object == Object::Terminal && call.target.session.is_none() {
             let none = || Failure::missing("This pane has no terminal. See pane list.");
             let pane = self.target(spec, call.target, None, cx)?.ok_or_else(none)?;
@@ -92,13 +109,16 @@ impl Tabs {
                 // Every service counts its sessions from 1.
                 (self.local_instance() == Some(instance)).then(|| session.parse().ok())?
             });
-            let session = session.ok_or_else(|| {
-                Failure::missing("This terminal belongs to another GladTerm service.")
-            })?;
+            let session = session.ok_or_else(another)?;
             call.target = Target {
                 session: Some(session),
                 ..Target::default()
             };
+        }
+        if call.target.session.is_some() {
+            // Another service can listen at this path by the time this arrives.
+            let instance = self.local_instance().ok_or_else(another)?;
+            call.instance = Some(instance.to_owned());
         }
         Ok(self.command_service()?)
     }
@@ -115,12 +135,19 @@ async fn answer(
         let window = window
             .map_err(closed)?
             .ok_or_else(|| Failure::missing("This window takes no commands. Open a new one."))?;
-        return run(tabs, None, window, std::process::id(), call, cx).await;
+        let value = run(tabs, None, window, std::process::id(), call.clone(), cx).await?;
+        return check(&call, value);
     }
     let service = tabs.update(cx, |tabs, cx| tabs.for_service(&mut call, cx));
     let service = service.map_err(closed)??;
     loop {
-        match wire::command(&service, &call).await {
+        // A reply can have megabytes, and this is the thread of the window.
+        let (path, sent) = (service.clone(), call.clone());
+        let work = cx.background_spawn(async move {
+            let value = wire::command(&path, &sent).await?;
+            check(&sent, value)
+        });
+        match work.await {
             // It refused before any change. Once the user allows it, the same
             // command may run.
             Err(failure) if let Some(question) = failure.question => {
@@ -129,6 +156,14 @@ async fn answer(
             Err(failure) if is_older(&failure.message) => return Err(older()),
             result => return result,
         }
+    }
+}
+
+/// A result can say that the command did not work, as in the launcher.
+fn check(call: &Call, value: Value) -> Result<Value, Failure> {
+    match (call.spec()?.problem)(&value) {
+        Some(problem) => Err(Failure::new(Code::Failed, problem)),
+        None => Ok(value),
     }
 }
 
@@ -167,6 +202,19 @@ mod tests {
         assert!(!is_caller(&wrong, &verdict(Caller::default())));
     }
 
+    #[test]
+    fn a_command_that_found_a_problem_did_not_work() {
+        let bad = Call::new(find("file verify-checksums").unwrap());
+        let reply = |ok| {
+            serde_json::json!({
+                "ok": ok, "counts": {}, "files": [], "unknown_lines": [], "all": false
+            })
+        };
+        assert!(check(&bad, reply(true)).is_ok());
+        assert!(check(&bad, reply(false)).is_err());
+        assert!(check(&call(), Value::Null).is_ok());
+    }
+
     #[cfg(unix)]
     #[test]
     fn an_older_service_runs_nothing_for_a_plugin() {
@@ -194,6 +242,7 @@ mod tests {
         for older in [
             "unknown variant `authorize`, x",
             "unknown variant `command`, x",
+            "unknown field `instance`, x",
         ] {
             assert!(is_older(older));
         }

@@ -431,7 +431,7 @@ impl Tabs {
                 command.arg("--files");
             }
             if no_plugins {
-                command.arg("--no-plugins");
+                command.env(gladterm_control::NO_PLUGINS, "1");
             }
             for value in confirmed.iter().flat_map(|found| found.ending.args()) {
                 command.arg("--end").arg(value);

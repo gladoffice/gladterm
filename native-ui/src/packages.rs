@@ -7,8 +7,9 @@ pub(crate) mod installer;
 mod tree;
 mod worker;
 pub(crate) use host::{
-    Seen, State, above_message, allowed, badge, composer, corner, dock, docked, drew, enabled,
-    install, reload, state, stop, strip, sync, tab, toolbar,
+    Ended, Seen, State, above_message, allowed, badge, composer, corner, dock, docked, drew,
+    enabled, install, installed, offers_tab, reload, revision, state, stop, strip, strip_height,
+    sync, tab, toolbar,
 };
 
 use crate::{

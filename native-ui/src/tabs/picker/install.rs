@@ -7,6 +7,7 @@ use gpui::{
     Context, Div, FontWeight, ListHorizontalSizingBehavior, PathPromptOptions, Window, div,
     prelude::*, px, rgb, uniform_list,
 };
+use unicode_width::UnicodeWidthStr;
 
 enum Plan {
     Adapter(plugins::Review),
@@ -18,6 +19,12 @@ pub(super) struct Preview {
     lines: Vec<String>,
     removed: usize,
     widest: Option<usize>,
+}
+
+/// The line that decides how far the list scrolls.
+fn widest(lines: &[String]) -> Option<usize> {
+    let lines = lines.iter().enumerate();
+    lines.max_by_key(|(_, s)| s.width()).map(|(i, _)| i)
 }
 
 impl Preview {
@@ -78,11 +85,7 @@ impl Preview {
         };
         let removed = lines.len();
         lines.extend(added);
-        let widest = lines
-            .iter()
-            .enumerate()
-            .max_by_key(|(_, s)| s.len())
-            .map(|(i, _)| i);
+        let widest = widest(&lines);
         Ok(Self {
             plan,
             lines,
@@ -271,7 +274,7 @@ impl Preview {
                 )
                 .child(
                     page_button(ui, if update { "Update" } else { "Install" }, true)
-                        .on_click(cx.listener(|tabs, _, w, cx| tabs.confirm_install(w, cx))),
+                        .on_click(cx.listener(|tabs, _, _, cx| tabs.confirm_install(cx))),
                 ),
         )
     }
@@ -339,7 +342,7 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    pub(super) fn confirm_install(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn confirm_install(&mut self, cx: &mut Context<Self>) {
         let Some(mut current) = self.plugins.take() else {
             return;
         };
@@ -353,17 +356,18 @@ impl SettingsWindow {
             let packages = packages::discover().unwrap_or_default();
             (plan, result, plugins::installed(), packages)
         });
-        cx.spawn_in(w, async move |tabs, cx| {
+        cx.spawn(async move |tabs, cx| {
             let (plan, result, files, packages) = work.await;
-            let _ = tabs.update_in(cx, |tabs, _, cx| {
+            // Settings can be closed by now. The plugin has new files anyway.
+            if let (Ok(()), Plan::Folder(folder)) = (&result, &plan) {
+                cx.update(|cx| packages::installed(&folder.id, folder.previous.is_some(), cx));
+            }
+            let _ = tabs.update(cx, |tabs, cx| {
                 let mut picker = Picker::new(files, packages, tabs.local(cx));
                 if let Err(e) = result {
                     picker.notice = Some(format!("{e:#}"));
                 } else if let Plan::Folder(folder) = plan {
-                    tabs.editor.forget_plugin(&folder.id, cx);
-                    if folder.previous.is_some() {
-                        packages::reload(&folder.id, cx);
-                    }
+                    tabs.editor.forget_plugin(&folder.id);
                 } else if let Plan::Adapter(plan) = plan {
                     let file = plan.dest.to_string_lossy();
                     let name = plan.dest.file_name().unwrap().to_string_lossy();
@@ -388,5 +392,14 @@ impl SettingsWindow {
             });
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_widest_line_is_not_the_one_with_the_most_bytes() {
+        let lines = ["字".repeat(100), "a".repeat(250)];
+        assert_eq!(super::widest(&lines), Some(1));
     }
 }

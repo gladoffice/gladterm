@@ -72,6 +72,8 @@ pub(super) enum Drawing {
 pub(super) enum Reply {
     View {
         slot: Slot,
+        /// The pane and session that the tree is about.
+        about: (Option<u64>, Option<u64>),
         tree: Option<Arc<Node>>,
         /// Those that no earlier tree used.
         files: Vec<(SharedString, Drawing)>,
@@ -92,6 +94,8 @@ struct Queue {
     views: Vec<(Slot, Context)>,
     /// What the user did, and the results of that.
     clicks: VecDeque<Event>,
+    /// Commands whose results come later.
+    orders: usize,
     news: VecDeque<Event>,
     /// The last job was one of `news`. A view goes next, so that a flood of
     /// them cannot stop the drawing.
@@ -170,6 +174,15 @@ impl Worker {
         self.0.changed.notify_one();
     }
 
+    /// Forget the question for a place that nobody sees. Returns whether it
+    /// still waited.
+    pub fn withdraw(&self, slot: Slot) -> bool {
+        let mut queue = self.0.queue.lock().unwrap();
+        let before = queue.views.len();
+        queue.views.retain(|(other, _)| *other != slot);
+        queue.views.len() < before
+    }
+
     pub fn click(&self, button: &str) {
         let mut queue = self.0.queue.lock().unwrap();
         if queue.clicks.len() < CLICKS {
@@ -189,8 +202,15 @@ impl Worker {
         self.0.changed.notify_one();
     }
 
-    pub fn answers(&self) -> Answers {
-        Answers(Arc::downgrade(&self.0))
+    /// Room for the result of one more command, unless too many run or their
+    /// results still wait.
+    pub fn answers(&self) -> Option<Answers> {
+        let mut queue = self.0.queue.lock().unwrap();
+        if queue.orders + queue.clicks.len() >= CLICKS {
+            return None;
+        }
+        queue.orders += 1;
+        Some(Answers(Arc::downgrade(&self.0)))
     }
 }
 
@@ -199,11 +219,18 @@ impl Worker {
 pub(super) struct Answers(Weak<Mailbox>);
 
 impl Answers {
-    /// Each one belongs to a click of the user, so their number has no limit.
-    pub fn send(&self, result: Event) {
+    pub fn send(self, result: Event) {
         if let Some(mailbox) = self.0.upgrade() {
             mailbox.queue.lock().unwrap().clicks.push_back(result);
             mailbox.changed.notify_one();
+        }
+    }
+}
+
+impl Drop for Answers {
+    fn drop(&mut self) {
+        if let Some(mailbox) = self.0.upgrade() {
+            mailbox.queue.lock().unwrap().orders -= 1;
         }
     }
 }
@@ -286,6 +313,7 @@ fn run(package: &Package, mailbox: &Mailbox, replies: &async_channel::Sender<Rep
                 };
                 Reply::View {
                     slot,
+                    about: (context.pane, context.session),
                     tree: tree.map(Arc::new),
                     files,
                 }
@@ -540,7 +568,10 @@ mod tests {
         );
         for (status, count) in [("ready", 1), ("working", 0)] {
             plugin.worker.view(here(), context(status));
-            let Reply::View { slot, tree, files } = plugin.reply() else {
+            let Reply::View {
+                slot, tree, files, ..
+            } = plugin.reply()
+            else {
                 panic!("No view");
             };
             assert_eq!((slot, files.len()), (here(), count));
@@ -644,15 +675,16 @@ mod tests {
     #[test]
     fn results_and_changes_reach_lua() {
         let plugin = Plugin::start(LISTENER, &[]);
-        let answers = plugin.worker.answers();
+        let answers = || plugin.worker.answers().unwrap();
+        let late = answers();
         let output = serde_json::json!({"text":"done", "first":null});
-        answers.send(Event::result(Some("read"), "terminal read", Ok(output)));
+        answers().send(Event::result(Some("read"), "terminal read", Ok(output)));
         assert_eq!(
             plugin.text(),
             "command=terminal read id=read kind=result ok=true value=text=done"
         );
         let refused = gladterm_control::commands::Failure::denied("The user denied this.");
-        answers.send(Event::result(None, "tab close", Err(refused)));
+        answers().send(Event::result(None, "tab close", Err(refused)));
         assert_eq!(
             plugin.text(),
             "command=tab close error=The user denied this. kind=result ok=false"
@@ -663,7 +695,25 @@ mod tests {
         assert_eq!(plugin.text(), "dark=true kind=theme.changed");
         // A plugin that was read again gets no result of the old one.
         drop(plugin.worker);
-        answers.send(Event::click("late"));
+        late.send(Event::click("late"));
+    }
+
+    #[test]
+    fn commands_that_run_or_wait_have_a_limit() {
+        let mailbox = Arc::<Mailbox>::default();
+        let worker = Worker(mailbox.clone());
+        let mut running: Vec<_> = (0..CLICKS).map(|_| worker.answers().unwrap()).collect();
+        assert!(worker.answers().is_none());
+        // A result that waits for the plugin still takes the room.
+        running.pop().unwrap().send(Event::click("a"));
+        assert!(worker.answers().is_none());
+        assert!(mailbox.next(&mut None).is_some());
+        // So does a command until it ends, also without a result.
+        running.push(worker.answers().unwrap());
+        assert!(worker.answers().is_none());
+        running.clear();
+        assert!(worker.answers().is_some());
+        assert_eq!(mailbox.queue.lock().unwrap().orders, 0);
     }
 
     #[test]
@@ -717,7 +767,7 @@ mod tests {
         let (send, events) = async_channel::bounded(8);
         let (first, second) = async_io::block_on(futures_lite::future::or(
             async {
-                super::super::events::follow(path.to_str().unwrap().into(), send).await;
+                super::super::events::follow(path.to_str().unwrap().into(), true, send).await;
                 unreachable!()
             },
             async { (events.recv().await.unwrap(), events.recv().await.unwrap()) },
@@ -752,6 +802,22 @@ mod tests {
             assert!(matches!(next(), Job::Event(e) if e == Event::focused(2, Some(session))));
         }
         assert!(mailbox.queue.lock().unwrap().news.is_empty());
+    }
+
+    #[test]
+    fn nothing_waits_for_a_place_that_is_out_of_sight() {
+        let mailbox = Arc::<Mailbox>::default();
+        let worker = Worker(mailbox.clone());
+        let slot = |i| (Place::Tab, EntityId::from(i));
+        // The user runs through fifty tabs.
+        for i in 0..50 {
+            worker.view(slot(i), context("ready"));
+            assert!(i == 0 || worker.withdraw(slot(i - 1)));
+        }
+        assert!(!worker.withdraw(slot(3)));
+        let next = mailbox.next(&mut None).unwrap();
+        assert!(matches!(next, Job::View(shown, _) if shown == slot(49)));
+        assert!(mailbox.queue.lock().unwrap().views.is_empty());
     }
 
     #[test]

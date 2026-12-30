@@ -1,12 +1,12 @@
 //! `gladterm terminal`. `Server::write` and `Server::wait_until` are the only
 //! ways to write to a terminal and to wait for one, also for other groups.
-use super::{Order, done, next_change, time_limit, within};
+use super::{CHANGED, Order, done, next_change, time_limit, within};
 use crate::{
     Server, activity,
     input::{self, Event, Key, Modes},
     process,
     screen::{At, Range, Size, Text, View},
-    session::{Foreground, Receiver, Session, soon},
+    session::{Foreground, Ran, Session, soon},
     valid_label,
 };
 use gladterm_control::{
@@ -26,7 +26,7 @@ use std::{
     collections::VecDeque,
     io,
     path::PathBuf,
-    rc::Rc,
+    rc::{Rc, Weak},
     time::{Duration, Instant},
 };
 use tokio::time::sleep_until;
@@ -58,8 +58,6 @@ pub struct Guard<'a> {
     pub shared: bool,
     /// Refuse unless a shell waits at an empty prompt.
     pub prompt: bool,
-    /// What ran when the user allowed this.
-    pub receiver: Option<&'a Receiver>,
 }
 
 /// The state right before a write. Waiting from here misses nothing.
@@ -70,7 +68,21 @@ pub struct Before {
     /// Commands that had started and ended.
     counts: (u64, u64),
     marked: bool,
-    told: u64,
+    /// The shell edited the line itself.
+    edits: bool,
+}
+
+/// Until this `run` without marks is done, no other one may follow.
+struct Reserved(Weak<Session>, bool);
+
+impl Drop for Reserved {
+    fn drop(&mut self) {
+        if let Some(session) = self.0.upgrade()
+            && session.ran.get() == Some(Ran::Waits)
+        {
+            session.ran.set(self.1.then_some(Ran::Edits))
+        }
+    }
 }
 
 /// What ends a wait. The first condition that is met counts.
@@ -91,8 +103,8 @@ pub enum Running {
     /// The shell marks this one, or its end is number `.1` of all ends.
     Marked(u64, u64),
     /// The shell marks nothing. Watch its processes once the cursor has left
-    /// this row.
-    Process(u64),
+    /// this row, and whether it edits the line again if it did.
+    Process(u64, bool),
 }
 
 pub enum Reason {
@@ -107,6 +119,8 @@ pub struct Ended {
     source: &'static str,
     exit: Option<i32>,
     output: Option<(At, At)>,
+    /// See `Marked`.
+    lost: bool,
 }
 
 pub struct Met {
@@ -356,6 +370,10 @@ impl Ended {
     fn output(&self, id: u64, session: &Session, position: u64, lines: Option<usize>) -> Output {
         let read = |vt: &mut View| {
             let (from, to, gap) = match self.output {
+                _ if self.lost => {
+                    let here = (vt.place().line, 0);
+                    (here, here, true)
+                }
                 Some((from, to)) if from.0 != 0 && to.0 != 0 => {
                     (from, to, from.0 < vt.place().first)
                 }
@@ -403,7 +421,7 @@ impl Session {
             position: vt.place().line,
             counts: vt.counts(),
             marked: vt.runs_command().is_some(),
-            told: vt.told(),
+            edits: !self.collects_lines(),
         })
         .unwrap_or_default()
     }
@@ -507,7 +525,7 @@ impl Session {
         match marked.unwrap_or(None) {
             Some(running) => running,
             None if position.is_none() && self.at_prompt(self.foreground().as_ref()) => None,
-            None => Some(Running::Process(position.unwrap_or(0))),
+            None => Some(Running::Process(position.unwrap_or(0), false)),
         }
         .ok_or_else(|| {
             Failure::new(
@@ -527,6 +545,7 @@ impl Session {
                             source: "shell",
                             exit: command.exit,
                             output: Some((command.start, end)),
+                            lost: command.lost,
                         });
                     }
                     // Some shells report only the end. With several ends, the
@@ -538,21 +557,25 @@ impl Session {
                             .last_exit()
                             .filter(|_| begun < number && ended == before + 1),
                         output: None,
+                        lost: false,
                     })
                 })
                 .ok()?,
-            Running::Process(row) => {
+            Running::Process(row, edits) => {
                 let (moved, prompt) = self
                     .text(|vt| vt.place())
                     .map_or((true, true), |at| (at.line != row, at.cursor.1 != 0));
                 // A shell on Windows runs many commands itself. Until one
                 // writes something, only the missing prompt tells that it runs.
                 let settled = looks >= LOOKS || looks > 0 && (prompt || !cfg!(windows));
-                (settled && moved && self.at_prompt(self.foreground().as_ref())).then_some(Ended {
-                    source: "process",
-                    exit: None,
-                    output: None,
-                })
+                let reads = edits && self.collects_lines();
+                (settled && moved && !reads && self.at_prompt(self.foreground().as_ref()))
+                    .then_some(Ended {
+                        source: "process",
+                        exit: None,
+                        output: None,
+                        lost: false,
+                    })
             }
         }
     }
@@ -611,13 +634,8 @@ impl Session {
                 "A client on another device controls this terminal. Add --shared if the user wants input from both.",
             ));
         }
-        if guard
-            .receiver
-            .is_some_and(|asked| *asked != self.receiver())
-        {
-            return failed(
-                "Another program runs in this terminal than when the user was asked. Nothing was sent.".into(),
-            );
+        if guard.program.is_none() && !guard.prompt {
+            return Ok(());
         }
         let foreground = self.foreground();
         if let Some(name) = guard.program {
@@ -631,24 +649,30 @@ impl Session {
             }
         }
         if guard.prompt {
-            let (runs, typed, told) = self
-                .text(|vt| (vt.runs_command(), vt.typed(), vt.told()))
+            let (runs, typed, counts) = self
+                .text(|vt| (vt.runs_command(), vt.typed(), vt.counts()))
                 .unwrap_or_default();
-            if self.ran.get() == Some(told) {
+            if runs.unwrap_or_else(|| !self.at_prompt(foreground.as_ref())) {
+                return failed(format!(
+                    "No shell waits for a command. {} is in the foreground. Use terminal send for its input.",
+                    foreground.map_or("Another program".into(), |f| f.program)
+                ));
+            }
+            let busy = match self.ran.get() {
+                Some(Ran::Counts(begun, ended)) => runs.is_some() && counts == (begun, ended),
+                Some(Ran::Waits) => runs.is_none(),
+                Some(Ran::Edits) => runs.is_none() && self.collects_lines(),
+                None => false,
+            };
+            if busy {
                 return failed(
-                    "The shell has not started the command of another terminal run yet. Nothing was sent. Try again.".into(),
+                    "The shell still works on the command of another terminal run. Nothing was sent. Try again.".into(),
                 );
             }
             if typed {
                 return failed(
                     "Unfinished text stands at the prompt. Clear it with terminal key ctrl-u or finish it.".into(),
                 );
-            }
-            if runs.unwrap_or_else(|| !self.at_prompt(foreground.as_ref())) {
-                return failed(format!(
-                    "No shell waits for a command. {} is in the foreground. Use terminal send for its input.",
-                    foreground.map_or("Another program".into(), |f| f.program)
-                ));
             }
         }
         Ok(())
@@ -690,10 +714,10 @@ impl Server {
             .ok_or_else(|| io::Error::other("No screen."))?;
         // That can wait for output. Nothing after the checks may, or another
         // program could get the input.
-        session.admit(Guard {
-            receiver: order.receiver(id),
-            ..guard
-        })?;
+        session.admit(guard)?;
+        if !order.fits(id, &session) {
+            return Err(Failure::denied(CHANGED));
+        }
         let mode = |name| frame.modes.contains(&name);
         let modes = Modes {
             app_cursor: mode("app_cursor"),
@@ -703,11 +727,18 @@ impl Server {
         let data = typed.encode(modes, mode("bracketed"))?;
         let before = session.before();
         session.input(data, None, None)?;
-        if guard.prompt && before.marked {
-            session.ran.set(Some(before.told));
+        if guard.prompt {
+            session.ran.set(Some(match before.marked {
+                true => Ran::Counts(before.counts.0, before.counts.1),
+                false => Ran::Waits,
+            }));
         }
         self.questions.drives(&caller, Some(id), &order.call);
-        let _ = session.text(|vt| vt.give(before.position));
+        // The one before includes the line of the cursor, see docs/cli.md.
+        let _ = session.text(|vt| {
+            vt.give(before.position.saturating_sub(1));
+            vt.give(before.position)
+        });
         Ok(before)
     }
 
@@ -772,14 +803,14 @@ impl Server {
             }
             if let Some(reason) = met {
                 let position = session.text(|vt| {
-                    // The line with the cursor can grow, so the next answer
-                    // repeats it.
-                    let open = vt.place().line - 1;
                     let position = match reason {
-                        Reason::Text { .. } => seen.get().min(open),
-                        _ => open,
+                        // The same match must not count again.
+                        Reason::Text { .. } => seen.get(),
+                        _ => (vt.place().line - 1).max(vt.after(start).0),
                     };
-                    vt.give(position.max(vt.after(start).0))
+                    // The one before repeats a line that grows, see docs/cli.md.
+                    vt.give(position.saturating_sub(1));
+                    vt.give(position)
                 });
                 return Ok(Met {
                     reason,
@@ -790,7 +821,7 @@ impl Server {
             // The next output ends this pause.
             let pause = [
                 until.silence.and_then(|time| quiet_since.checked_add(time)),
-                (matches!(until.command, Some(Running::Process(_))) && looks < LOOKS)
+                (matches!(until.command, Some(Running::Process(..))) && looks < LOOKS)
                     .then(|| quiet_since + SETTLE * 2_u32.pow(looks)),
             ];
             let next = next_change(&session, revision);
@@ -864,6 +895,7 @@ impl Server {
                 source: "session",
                 exit,
                 output: None,
+                lost: false,
             },
             Reason::Text { .. } | Reason::Silence => unreachable!("not asked for"),
         };
@@ -940,6 +972,12 @@ impl Server {
                                 "The shell marked no command (OSC 133). Use --lines N or --after N.",
                             ));
                         };
+                        if command.lost {
+                            return Err(Failure::new(
+                                Code::Failed,
+                                "The width changed behind a full-screen program, so nobody knows where the output is. Use --lines N or --after N.",
+                            ));
+                        }
                         // A command that still runs ends at the cursor.
                         let end = command.end.unwrap_or(range.to);
                         gap = command.start.0 < place.first;
@@ -1067,10 +1105,13 @@ impl Server {
                 let before = self
                     .write(order, id, Typed::Text(&command, true), guard)
                     .await?;
+                let _reserved = self
+                    .find_session(id)
+                    .map(|session| Reserved(Rc::downgrade(&session), before.edits));
                 let running = if before.marked {
                     Running::Marked(before.counts.0 + 1, before.counts.1)
                 } else {
-                    Running::Process(before.position)
+                    Running::Process(before.position, before.edits)
                 };
                 done(self.finish(id, before, Some(running), lines, limit).await?)
             }
@@ -1104,6 +1145,7 @@ impl Server {
                 let (id, pid) = self
                     .spawn(argv, cwd, workspace, (size, None), None, deadline)
                     .await?;
+                self.questions.started(id, order.caller.agent.clone());
                 if !name.is_empty() {
                     self.find_session(id)?.set_name(&name);
                 }
@@ -1270,7 +1312,6 @@ impl Server {
                 let guard = Guard {
                     program: program.as_deref(),
                     shared,
-                    receiver: order.receiver(id),
                     ..Guard::default()
                 };
                 // The checks and the signal must not use an older list.
@@ -1578,39 +1619,116 @@ mod tests {
         );
     }
 
+    /// A service with this program as session 1.
+    #[cfg(unix)]
+    fn serve(argv: &[&str]) -> (Server, Rc<Session>) {
+        let argv: Vec<_> = argv.iter().map(|arg| (*arg).to_owned()).collect();
+        let command = crate::startup::command(&argv).unwrap();
+        let program = (&argv[..], command);
+        let server = Server::default();
+        let launch = (std::path::Path::new("/nonexistent"), "test");
+        let engine = crate::Engine::default();
+        let s = Session::start(Size(80, 24), program, None, None, engine, None, launch);
+        let s = s.unwrap();
+        server.sessions.borrow_mut().insert(1, s.clone());
+        (server, s)
+    }
+
+    #[cfg(unix)]
+    async fn type_x(server: &Server, prompt: bool) -> Result<Before, Failure> {
+        let spec = gladterm_control::commands::find("terminal send").unwrap();
+        let order = Order {
+            pid: std::process::id(),
+            call: gladterm_control::commands::Call::new(spec),
+            caller: Default::default(),
+            approved: vec![],
+            target: Some(1),
+        };
+        let guard = Guard {
+            prompt,
+            ..Guard::default()
+        };
+        server.write(&order, 1, Typed::Text("x", true), guard).await
+    }
+
+    #[cfg(unix)]
+    async fn within_time(test: impl Future<Output = ()>) {
+        let test = tokio::time::timeout(Duration::from_secs(20), test);
+        tokio::task::LocalSet::new().run_until(test).await.unwrap();
+    }
+
     /// A program can hold back its question in a synchronized update.
     #[cfg(unix)]
     #[tokio::test]
-    async fn input_waits_for_the_end_of_an_update() {
-        let script = r"read -r _; printf '\033[?2026hquestion'; exec cat";
-        let argv = ["/bin/sh", "-c", script].map(str::to_owned).to_vec();
-        let test = async {
-            let server = Server::default();
-            let launch = (std::path::Path::new("/nonexistent"), "test");
-            let engine = crate::Engine::default();
-            let command = crate::startup::command(&argv).unwrap();
-            let program = (&argv[..], command);
-            let s = Session::start(Size(80, 24), program, None, None, engine, None, launch);
-            let s = s.unwrap();
-            server.sessions.borrow_mut().insert(1, s.clone());
+    async fn a_question_in_an_open_update_gets_no_input() {
+        let script = r"stty -echo; read -r _; printf '\033[?2026h\033]7501;id=a:state=blocked:kind=permission\033\\question'; read -r x; echo got-$x; exec cat";
+        within_time(async {
+            let (server, s) = serve(&["/bin/sh", "-c", script]);
             s.input(b"\n".to_vec(), None, None).unwrap();
             while s.whole_for_input(0).await.is_ok() {
                 s.next_change(s.revision()).await.unwrap();
             }
-            let spec = gladterm_control::commands::find("terminal send").unwrap();
-            let order = Order {
-                pid: std::process::id(),
-                call: gladterm_control::commands::Call::new(spec),
-                approved: vec![],
-                target: Some(1),
-            };
-            let typed = Typed::Text("x", false);
-            let _ = server.write(&order, 1, typed, Guard::default()).await;
-            assert!(s.whole_for_input(0).await.is_ok(), "the update is open");
+            let refused = type_x(&server, false).await.err().unwrap();
+            assert_eq!((refused.code, &*refused.message), (Code::Denied, WAITS));
             assert!(s.look().unwrap().text.contains("question"));
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            assert!(!s.look().unwrap().text.contains("got"));
             s.close();
-        };
-        let test = tokio::time::timeout(Duration::from_secs(20), test);
-        tokio::task::LocalSet::new().run_until(test).await.unwrap();
+        })
+        .await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn drawing_the_prompt_does_not_start_a_command() {
+        let script = r"stty -echo; printf '\033]133;A\007$ '; read -r _; printf '\033]133;B\007now'; exec sleep 60";
+        within_time(async {
+            let (server, s) = serve(&["/bin/sh", "-c", script]);
+            while s.text(|vt| vt.place().cursor.1).unwrap_or(0) == 0 {
+                s.next_change(s.revision()).await.unwrap();
+            }
+            type_x(&server, true).await.unwrap();
+            while !s.look().unwrap().text.contains("now") {
+                s.next_change(s.revision()).await.unwrap();
+            }
+            let refused = type_x(&server, true).await.err().unwrap();
+            assert!(
+                refused.message.contains("another terminal run"),
+                "{refused}"
+            );
+            s.close();
+        })
+        .await;
+    }
+
+    /// Without job control the shell and its program share a process group.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_shell_and_its_program_are_different_receivers() {
+        within_time(async {
+            let (_, s) = serve(&["/bin/sh", "-i"]);
+            let running = async |count| {
+                loop {
+                    let now = s.receiver();
+                    if now.started_count() == Some(count) {
+                        return now;
+                    }
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            };
+            let prompt = running(0).await;
+            assert!(prompt.is(&s.receiver()));
+            s.input(b"set +m; cat\n".to_vec(), None, None).unwrap();
+            let cat = running(1).await;
+            assert!(cat.is(&s.receiver()) && !prompt.is(&cat));
+            s.input(b"\x04".to_vec(), None, None).unwrap();
+            assert!(!cat.is(&running(0).await));
+            s.input(b"cat\n".to_vec(), None, None).unwrap();
+            assert!(!cat.is(&running(1).await), "another cat");
+            let unknown = crate::session::Receiver::default();
+            assert!(!unknown.is(&unknown));
+            s.close();
+        })
+        .await;
     }
 }

@@ -27,6 +27,9 @@ pub struct Marked {
     pub start: At,
     pub end: Option<At>,
     pub exit: Option<i32>,
+    /// A new width behind a full-screen program moved the rows, so nobody knows
+    /// where the output is.
+    pub lost: bool,
 }
 
 #[derive(Default)]
@@ -37,10 +40,14 @@ pub(super) struct Marks {
     ended: (u64, Option<i32>),
     /// Where typed text starts, from OSC 133;B.
     input: Option<At>,
-    /// What an earlier program left there, for example after a carriage return.
+    /// What stands there without being typed: a second prompt at the right edge,
+    /// or what an earlier program left.
     beside: String,
-    /// How many marks of any kind came.
-    told: u64,
+    /// Whether input came since this prompt. Then new text there can be typed.
+    touched: bool,
+    /// The last end belonged to no command. Bash also reports one when it only
+    /// draws its prompt again, with the text at it.
+    repeated: bool,
     /// Rows removed by clearing, a reset or a new width. `evicted` leaves these out.
     removed: u64,
     /// Rows below this number were renumbered by a new width or a reset.
@@ -115,8 +122,8 @@ pub struct Text {
     pub text: String,
 }
 
-/// The rows of a resize, counted in lines from the one with the cursor, and the
-/// cells between the start of the line and a mark.
+/// The rows of a resize, counted in lines from the last one down, and
+/// the cells between the start of the line and a mark.
 pub(super) struct Reflow {
     bottom: u64,
     counts: Vec<(i64, usize)>,
@@ -182,7 +189,11 @@ impl View<'_> {
 
     /// The cells between the start of the line and this one.
     fn cells_before(&self, (row, mut cells): At) -> usize {
-        self.wrapped(self.line_start(row), |above, count| {
+        let start = self.line_start(row);
+        if start == row {
+            return cells;
+        }
+        self.wrapped(start, |above, count| {
             let more = above < row;
             cells += if more { count } else { 0 };
             more
@@ -193,45 +204,50 @@ impl View<'_> {
     /// The opposite, for a line that starts in this row.
     fn cell(&self, start: u64, cells: usize) -> At {
         let mut at = (start, cells);
-        self.wrapped(start, |row, count| {
-            let more = at.1 >= count;
-            if more {
-                at = (row + 1, at.1 - count)
-            }
-            more
-        });
+        if self.wraps(start) {
+            self.wrapped(start, |row, count| {
+                let more = at.1 >= count;
+                if more {
+                    at = (row + 1, at.1 - count)
+                }
+                more
+            });
+        }
         (at.0, at.1.min(self.grid.size().0.into()))
     }
 
-    /// The text from here to the end of the line. Zsh can show a second prompt
-    /// at the right edge, with a gap before it. That one does not count.
+    /// The text from here to the end of the line.
     fn rest(&self, at: At) -> String {
-        let mut beside = false;
+        let mut text = String::new();
+        let range = Range {
+            from: at,
+            to: (self.bottom() + 1, 0),
+            wrapped: false,
+            ansi: false,
+            prompt: false,
+        };
+        self.lines(range, |line| {
+            text = line.text;
+            false
+        });
+        text
+    }
+
+    /// Whether there is a gap and then text up to the right edge, as Zsh shows
+    /// its second prompt.
+    fn at_edge(&self, at: At) -> bool {
+        let mut edge = false;
         let line = self.line(at.0);
         self.grid.rows(line..line + 1, &mut |_, row| {
-            let edge = row.cells.len().saturating_sub(4).max(at.1);
-            beside = !row.wraps
+            let last = row.cells.len().saturating_sub(4).max(at.1);
+            edge = !row.wraps
                 && row.cells.get(at.1).is_some_and(Glyph::is_blank)
-                && !row.cells[edge.min(row.cells.len())..]
+                && !row.cells[last.min(row.cells.len())..]
                     .iter()
                     .all(Glyph::is_blank);
             false
         });
-        let mut text = String::new();
-        if !beside {
-            let range = Range {
-                from: at,
-                to: (self.bottom() + 1, 0),
-                wrapped: false,
-                ansi: false,
-                prompt: false,
-            };
-            self.lines(range, |line| {
-                text = line.text;
-                false
-            });
-        }
-        text
+        edge
     }
 
     /// The last row with text.
@@ -250,6 +266,10 @@ impl View<'_> {
             end = start;
         }
         last
+    }
+
+    fn starts(&self, row: u64) -> bool {
+        row == self.first() || !self.wraps(row - 1)
     }
 
     /// The first row of the line that contains this one.
@@ -319,15 +339,24 @@ impl View<'_> {
     /// can be back at its start.
     pub fn typed(&self) -> bool {
         let marks = &self.facts.marks;
-        self.facts.info.phase == Some('B')
-            && marks
-                .input
-                .is_some_and(|at| at != self.pen() || self.rest(at) != marks.beside)
+        let Some(at) = marks.input.filter(|_| self.facts.info.phase == Some('B')) else {
+            return false;
+        };
+        let rest = self.rest(at);
+        // The second prompt moves with the right edge.
+        let known = rest.trim_start() == marks.beside.trim_start();
+        at != self.pen() || !rest.is_empty() && !known && (marks.touched || !self.at_edge(at))
     }
 
-    /// A number that changes with every mark of the shell.
-    pub fn told(&self) -> u64 {
-        self.facts.marks.told
+    /// Input comes. What stands at the prompt before the first one is not typed.
+    pub fn touch(&mut self) {
+        if self.facts.marks.touched || matches!(self.facts.info.phase, None | Some('C')) {
+            return;
+        }
+        if let Some(at) = self.facts.marks.input.filter(|_| !self.typed()) {
+            self.facts.marks.beside = self.rest(at);
+        }
+        self.facts.marks.touched = true;
     }
 
     pub fn commands(&self) -> impl DoubleEndedIterator<Item = &Marked> {
@@ -446,22 +475,26 @@ impl View<'_> {
     pub(super) fn mark_prompt(&mut self) {
         // A nested shell shows its prompt while the outer command still runs.
         let at = self.pen();
-        self.facts.marks.told += 1;
-        self.facts.marks.end(at, None);
-        self.facts.marks.input = None;
+        let marks = &mut self.facts.marks;
+        marks.end(at, None);
+        marks.input = None;
+        if !std::mem::take(&mut marks.repeated) {
+            marks.touched = false;
+        }
     }
 
     pub(super) fn mark_input(&mut self) {
         let at = self.pen();
-        self.facts.marks.told += 1;
-        self.facts.marks.beside = self.rest(at);
+        // Drawing the prompt again leaves typed text there.
+        if !self.facts.marks.touched {
+            self.facts.marks.beside = self.rest(at);
+        }
         self.facts.marks.input = Some(at);
     }
 
     pub(super) fn mark_start(&mut self) {
         let start = self.pen();
         let marks = &mut self.facts.marks;
-        marks.told += 1;
         marks.end(start, None);
         marks.begun += 1;
         if marks.commands.len() == COMMANDS {
@@ -472,15 +505,18 @@ impl View<'_> {
             start,
             end: None,
             exit: None,
+            lost: false,
         });
     }
 
     /// Returns whether a command ended. An empty line also reports an end.
     pub(super) fn mark_end(&mut self, exit: Option<i32>) -> bool {
         let at = self.pen();
-        self.facts.marks.told += 1;
-        self.facts.marks.ended = (self.facts.marks.ended.0 + 1, exit);
-        self.facts.marks.end(at, exit)
+        let marks = &mut self.facts.marks;
+        marks.ended = (marks.ended.0 + 1, exit);
+        let open = marks.end(at, exit);
+        marks.repeated = !open;
+        open
     }
 
     /// Clearing the history leaves the numbers of the other rows alone. `top` is
@@ -513,33 +549,33 @@ impl View<'_> {
         self.facts.marks.epoch = bottom + 2;
     }
 
-    /// Before a new width replaces every row, count the lines between the
-    /// cursor and the rows that somebody still needs.
+    /// The last row with text or the cursor. A new width can put a cursor above it
+    /// into another line, but the last line stays the last one.
+    fn end(&self, wanted: bool) -> u64 {
+        let last = wanted.then(|| self.last()).flatten();
+        last.unwrap_or(0).max(self.cursor().0)
+    }
+
+    /// Before a new width replaces every row, count the lines between the last
+    /// one and the rows that somebody still needs.
     pub(super) fn before_reflow(&mut self) -> Reflow {
         let mut rows = Vec::new();
         self.facts
             .marks
             .rows(|row, column| rows.push((*row, column.copied())));
-        let (first, bottom, cursor) = (self.first(), self.bottom(), self.cursor().0);
+        let (first, bottom, end) = (self.first(), self.bottom(), self.end(!rows.is_empty()));
         let known = |row: &u64| *row >= first && !self.grid.alternate();
-        let lowest = rows
-            .iter()
-            .map(|(row, _)| *row)
-            .filter(known)
-            .min()
-            .unwrap_or(cursor);
-        // Starts of lines from the bottom up.
-        let starts: Vec<u64> = (lowest..=cursor)
-            .rev()
-            .filter(|row| *row == first || !self.wraps(*row - 1))
-            .collect();
+        let rows_known = rows.iter().map(|(row, _)| *row).filter(known);
+        let lowest = rows_known.clone().min().unwrap_or(end).min(end);
+        let highest = rows_known.max().unwrap_or(end).max(end);
+        let starts: Vec<u64> = (lowest..=highest).filter(|row| self.starts(*row)).collect();
+        let line = |row: u64| starts.partition_point(|start| *start <= row) as i64;
         let counts = rows
             .iter()
             .map(|(row, column)| match row {
                 row if !known(row) => (i64::MIN, 0),
-                row if *row > cursor => (cursor as i64 - *row as i64, 0),
                 row => (
-                    starts.partition_point(|start| start > row) as i64,
+                    line(*row) - line(end),
                     column.map_or(0, |column| self.cells_before((*row, column))),
                 ),
             })
@@ -549,31 +585,39 @@ impl View<'_> {
 
     pub(super) fn after_reflow(&mut self, old: Reflow) {
         self.renumber(old.bottom);
-        let (first, bottom, cursor) = (self.first(), self.bottom(), self.cursor().0);
-        let most = old.counts.iter().map(|(count, _)| *count).max();
-        let most = most.unwrap_or(0);
-        let starts: Vec<u64> = if most < 0 {
-            vec![]
-        } else {
-            (first..=cursor)
-                .rev()
-                .filter(|row| *row == first || !self.wraps(*row - 1))
-                .take(most as usize + 1)
-                .collect()
-        };
+        let (first, bottom) = (self.first(), self.bottom());
+        let end = self.end(!old.counts.is_empty());
+        let counts = old.counts.iter().map(|(count, _)| *count);
+        let counts = counts.filter(|count| *count != i64::MIN);
+        let above = counts.clone().min().unwrap_or(0).min(0).unsigned_abs();
+        let below = counts.max().unwrap_or(0).max(0);
+        // Starts of lines from the last one up, and from there down.
+        let up: Vec<u64> = (first..=end)
+            .rev()
+            .filter(|row| self.starts(*row))
+            .take(above as usize + 1)
+            .collect();
+        let down: Vec<u64> = (end + 1..=bottom)
+            .filter(|row| self.starts(*row))
+            .take(below as usize)
+            .collect();
         let places: Vec<(u64, Option<usize>)> = old
             .counts
             .into_iter()
-            .map(|(count, cells)| match count {
-                i64::MIN => (0, None),
-                _ if count < 0 => ((cursor + count.unsigned_abs()).min(bottom), None),
-                _ => match starts.get(count as usize) {
-                    Some(start) if cells > 0 => {
+            .map(|(count, cells)| {
+                let start = match count {
+                    i64::MIN => return (0, None),
+                    1.. => down.get(count as usize - 1).ok_or(bottom),
+                    _ => up.get(count.unsigned_abs() as usize).ok_or(0),
+                };
+                match start {
+                    Ok(start) if cells > 0 => {
                         let (row, column) = self.cell(*start, cells);
                         (row, Some(column))
                     }
-                    start => (start.copied().unwrap_or(0), None),
-                },
+                    Ok(start) => (*start, None),
+                    Err(row) => (row, None),
+                }
             })
             .collect();
         let mut places = places.into_iter();
@@ -587,6 +631,9 @@ impl View<'_> {
         // The rows behind a full-screen program are unknown. Whoever waits has
         // seen them, so go on at the screen instead of searching all again.
         if self.grid.alternate() {
+            for command in &mut self.facts.marks.commands {
+                command.lost = true
+            }
             let seen = self.top() - 1;
             for cell in self.facts.marks.waiting.iter().filter_map(Weak::upgrade) {
                 cell.set(seen);
@@ -713,6 +760,9 @@ mod tests {
         }
         fn after(&self, row: u64) -> (u64, bool) {
             self.read(|vt| vt.after(row))
+        }
+        fn typed(&self) -> bool {
+            self.read(|vt| vt.typed())
         }
         fn command(&self) -> Marked {
             self.read(|vt| *vt.commands().next_back().unwrap())
@@ -918,6 +968,55 @@ mod tests {
             assert!(!typed(b"", b"\x1b[1;14H12:30\x1b[1;3H"));
             assert!(!typed(b"loading 100%\r", b""));
             assert!(typed(b"loading 100%\r", b"ls\x1b[1;3H"));
+            // Also after the shell has cleared that.
+            assert!(!typed(b"loading 100%\r", b"\x1b[K"));
+        }
+    }
+
+    #[test]
+    fn a_draft_up_to_the_right_edge_is_no_second_prompt() {
+        for &engine in ENGINES {
+            let open = |right: &[u8]| {
+                let vt = Shell::open(engine, 20, 4);
+                vt.advance(b"\x1b]133;D;0\x07\x1b]133;A\x07$ \x1b]133;B\x07");
+                vt.advance(right);
+                assert!(!vt.typed());
+                vt.read(|vt| vt.touch());
+                assert!(!vt.typed());
+                vt
+            };
+            let vt = open(b"");
+            vt.advance(b" ; echo unseen123\x1b[1;3H");
+            assert!(vt.typed());
+            // Bash draws the prompt and the draft again.
+            vt.advance(b"\r\x1b]133;D;0\x07\x1b]133;A\x07$ \x1b]133;B\x07");
+            assert!(vt.typed());
+            // Next to a second prompt, which then stands there alone again.
+            let vt = open(b"\x1b[1;14H12:30\x1b[1;3H");
+            vt.advance(b" ls\x1b[1;3H");
+            assert!(vt.typed());
+            vt.advance(b"   \x1b[1;3H");
+            assert!(!vt.typed());
+            // The one of the next prompt can differ.
+            vt.advance(b"\r\n\x1b]133;C\x07\x1b]133;D;0\x07\x1b]133;A\x07$ \x1b]133;B\x07");
+            vt.advance(b"\x1b[2;14H12:31\x1b[2;3H");
+            assert!(!vt.typed());
+        }
+    }
+
+    #[test]
+    fn marks_below_the_cursor_and_behind_a_program_are_right_or_lost() {
+        for &engine in ENGINES {
+            let vt = Shell::open(engine, 20, 6);
+            vt.advance(b"\r\n12345678\x1b]133;C\x07output\x1b]133;D;0\x07\x1b[H");
+            vt.resize(Size(5, 6));
+            let (last, command) = (vt.place().last, vt.command());
+            assert_eq!(command.start, (last - 1, 3));
+            assert_eq!((command.end, command.lost), (Some((last, 4)), false));
+            vt.advance(b"\x1b[?1049hmenu");
+            vt.resize(Size(15, 6));
+            vt.advance(b"\x1b[?1049l");
+            assert!(vt.command().lost);
         }
     }
 

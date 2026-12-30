@@ -42,12 +42,14 @@ pub fn variable(pid: u32, name: &str) -> Option<String> {
 
 /// Only for a running process of this user.
 pub fn identity(pid: u32) -> Option<Identity> {
-    let path = format!("/proc/{pid}/stat");
     let own = rustix_openpty::rustix::process::geteuid().as_raw();
-    if fs::metadata(&path).ok()?.uid() != own {
-        return None;
-    }
-    let stat = fs::read_to_string(path).ok()?;
+    let owner = fs::metadata(format!("/proc/{pid}/stat")).ok()?.uid();
+    any_identity(pid).filter(|_| owner == own)
+}
+
+/// Also for a program of another user, such as sudo.
+pub fn any_identity(pid: u32) -> Option<Identity> {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     // The program name can contain spaces and parentheses.
     let fields: Vec<_> = stat.rsplit_once(") ")?.1.split(' ').collect();
     if matches!(*fields.first()?, "Z" | "X") {
@@ -60,13 +62,20 @@ pub fn identity(pid: u32) -> Option<Identity> {
     })
 }
 
+/// The processes that this one started and that still run.
+pub fn started_by(pid: u32) -> Option<Vec<u32>> {
+    let list = fs::read_to_string(format!("/proc/{pid}/task/{pid}/children")).ok()?;
+    list.split_whitespace()
+        .map(|pid| pid.parse().ok())
+        .collect()
+}
+
 /// Whether the process sleeps and has no children.
 pub fn waits_alone(pid: u32) -> bool {
-    let dir = format!("/proc/{pid}");
-    fs::read_to_string(format!("{dir}/stat")).is_ok_and(|s| {
+    fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|s| {
         s.rsplit_once(") ")
             .is_some_and(|(_, fields)| fields.starts_with("S "))
-    }) && fs::read(format!("{dir}/task/{pid}/children")).is_ok_and(|b| b.is_empty())
+    }) && started_by(pid).is_some_and(|started| started.is_empty())
 }
 
 #[cfg(test)]

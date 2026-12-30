@@ -149,6 +149,7 @@ mod tests {
             caller,
             decision: Decision::Allow,
             question: None,
+            receiver: None,
         };
         assert!(is_caller(&call(), &verdict(Caller::plugin("cat").unwrap())));
         // The user, an agent and another plugin.

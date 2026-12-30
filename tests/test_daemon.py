@@ -1233,6 +1233,8 @@ os.execlp("cat", "cat")
 
     def spawn_bash(self):
         """A shell that marks its commands."""
+        if sys.platform == "darwin":
+            self.skipTest("The Bash of macOS is too old for the marks")
         home = Path(self.path).parent
         rc = Path(__file__).resolve().parents[1] / "shell/gladterm-bashrc"
         (home / ".bashrc").write_text("PS1='P> '\nunset HISTFILE\n")
@@ -1260,7 +1262,7 @@ os.execlp("cat", "cat")
             self.assertLess(time.monotonic(), deadline, "Both commands were sent")
             time.sleep(0.05)
         both.sort(key=lambda process: process.poll() is None)
-        self.assertIn("not started", both[0].communicate()[0])
+        self.assertIn("another terminal run", both[0].communicate()[0])
         os.kill(pid, signal.SIGCONT)
         output, _ = both[1].communicate(timeout=30)
         self.assertEqual(both[1].returncode, 0, output)
@@ -1275,6 +1277,33 @@ os.execlp("cat", "cat")
         output, _ = self.cli("terminal", "run", "echo x").communicate(timeout=30)
         self.assertIn("Unfinished", output)
         self.assertNotIn("draft", visible(self.wait_for("P>")))
+        # One that starts with a space and ends at the right edge looks like the
+        # second prompt of Zsh.
+        draft = b"\x15 ; echo dr''aft".ljust(77, b"t")
+        self.type_bytes(draft + b"\x01")
+        self.wait_for("P>  ; echo")
+        output, _ = self.cli("terminal", "run", "echo x").communicate(timeout=30)
+        self.assertIn("Unfinished", output)
+        self.type_bytes(b"\x05\x15")
+        output, _ = self.cli("terminal", "run", "echo x").communicate(timeout=30)
+        self.assertTrue(output.startswith("x\n"), output)
+
+    def test_a_shell_without_marks_gets_one_command_at_a_time(self):
+        argv = ["/bin/bash", "--noprofile", "--norc", "-i"]
+        self.sid = self.rpc("spawn", argv=argv, cols=80, rows=12)["id"]
+        self.addCleanup(self.rpc, "close", id=self.sid)
+        self.wait_for("$")
+        first = self.cli("terminal", "run", "read -r value")
+        self.addCleanup(first.wait)
+        self.addCleanup(first.kill)
+        self.wait_for("read -r value")
+        time.sleep(0.3)
+        output, _ = self.cli("terminal", "run", "echo x").communicate(timeout=30)
+        self.assertIn("another terminal run", output)
+        self.type_bytes(b"\r")
+        first.communicate(timeout=30)
+        output, _ = self.cli("terminal", "run", "echo x").communicate(timeout=30)
+        self.assertIn("x\n", output)
 
     def test_a_wrong_time_limit_changes_nothing(self):
         self.spawn_bash()
@@ -1298,6 +1327,25 @@ os.execlp("cat", "cat")
         after = [session["id"] for session in self.rpc("list")["sessions"]]
         self.assertEqual(after, ids)
 
+    def test_a_position_before_the_line_of_the_cursor_includes_it(self):
+        self.spawn("""
+import os, tty
+tty.setraw(0)
+os.write(1, b"stage1")
+os.read(0, 1)
+os.write(1, b" stage2")
+os.read(0, 1)
+""")
+        self.wait_for("stage1")
+        output, _ = self.cli("terminal", "key", "a", "--json").communicate(timeout=30)
+        before = str(json.loads(output)["position"] - 1)
+        self.wait_for("stage2")
+        self.rpc("resize", id=self.sid, cols=60, rows=12)
+        wait = ("terminal", "wait", "--text", "stage2", "--after", before)
+        second = self.cli(*wait, "--timeout", "10")
+        output, _ = second.communicate(timeout=30)
+        self.assertEqual(second.returncode, 0, output)
+
     def test_a_wait_goes_on_in_a_line_that_grows(self):
         self.spawn("""
 import os, tty
@@ -1311,9 +1359,15 @@ os.read(0, 1)
         first, _ = self.cli(
             "terminal", "wait", "--text", "stage1", "--json"
         ).communicate(timeout=30)
-        position = str(json.loads(first)["position"])
+        position = json.loads(first)["position"]
+        # The same match does not count again.
+        again = ("terminal", "wait", "--text", "stage1", "--after", str(position))
+        repeated = self.cli(*again, "--timeout", "0.5")
+        self.assertIn("time limit", repeated.communicate(timeout=30)[0])
+        self.assertNotEqual(repeated.returncode, 0)
         self.type_bytes(b"\r")
-        wait = ("terminal", "wait", "--text", "stage2", "--after", position)
+        # The position minus 1 includes the line that goes on.
+        wait = ("terminal", "wait", "--text", "stage2", "--after", str(position - 1))
         second = self.cli(*wait, "--timeout", "10")
         output, _ = second.communicate(timeout=30)
         self.assertEqual(second.returncode, 0, output)

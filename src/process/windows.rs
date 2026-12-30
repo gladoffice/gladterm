@@ -286,6 +286,22 @@ pub fn identity(pid: u32) -> Option<Identity> {
     })
 }
 
+/// Every program in a console of ours belongs to this user.
+pub fn any_identity(pid: u32) -> Option<Identity> {
+    identity(pid)
+}
+
+/// The console programs that this one started and that still run.
+pub fn started_by(pid: u32) -> Option<Vec<u32>> {
+    let table = snapshot();
+    Some(
+        children(&table, pid)
+            .iter()
+            .map(|entry| entry.pid)
+            .collect(),
+    )
+}
+
 type Table = Arc<Vec<Entry>>;
 
 static TABLE: Mutex<Option<(Instant, Table)>> = Mutex::new(None);

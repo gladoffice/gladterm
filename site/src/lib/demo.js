@@ -74,8 +74,9 @@ function choose(prompt, options, submit, title) {
       if (content) {
         row.append(content.cloneNode(true));
         label(row, name);
-        row.classList.toggle('unread', 'unread' in notifications.dataset);
       } else row.textContent = name;
+      // Messages can run from right to left, paths and code do not.
+      if (prompt === messages.findInConversation) row.dir = 'auto';
       row.disabled = !action;
       row.onclick = () => {
         dismiss();
@@ -186,10 +187,10 @@ const sides = {
   sessions: $('.sessions'),
   git: $('.git'),
 };
-// The files with edits, as Git would list them.
-const changes = () => all('.tree :is([data-draft], [data-changed])');
+// Like in the app, Worktree lists the tracked files that differ on disk. The text of an
+// editor is not saved, and new files are untracked.
 function showChanges() {
-  const rows = changes().map((file) => {
+  const rows = all('.tree [data-changed]').map((file) => {
     const row = document.createElement('button');
     row.textContent = 'M  ' + file.textContent.trim();
     row.onclick = () => file.click();
@@ -224,20 +225,18 @@ let entries = [
     $('#demo-notification').content,
   ],
 ];
-// Opening Notifications marks nothing read. Showing the session of one does.
+// Opening Notifications marks nothing read. Showing the session of one does, and
+// what is read leaves the list.
 function markRead() {
+  entries = [];
   delete notifications.dataset.unread;
   label(notifications, messages.notifications);
 }
 click('demo-notifications', () => {
   choose(messages.notifications, entries, null, messages.notifications);
 });
-function clearNotifications() {
-  entries = [];
-  markRead();
-}
 click('clear-notifications', () => {
-  clearNotifications();
+  markRead();
   results.replaceChildren();
   focus($('#dismiss'));
 });
@@ -312,6 +311,8 @@ function resize(name, size) {
     ? 0
     : (parseFloat(getComputedStyle(screen).getPropertyValue(other)) / 100) * total;
   const limit = total - taken - 300;
+  // Without Files, the style sheet gives half of its width to Editor.
+  if (name === 'editor' && $('.files').hidden) size -= taken / 2;
   screen.style.setProperty(
     property(name),
     (Math.max(145, Math.min(size, limit)) / total) * 100 + '%',
@@ -601,7 +602,7 @@ const request = $('.ask');
 const waiting = () => 'pending' in state;
 function answerRequest(choice) {
   delete state.pending;
-  clearNotifications();
+  markRead();
   request.remove();
   $('.dialog').hidden = true;
   thread.lastElementChild.remove();
@@ -678,7 +679,7 @@ thread.addEventListener('click', (e) => {
     source.previousElementSibling.hidden = !source.hidden;
   } else if (copy != null) copyText(button, copy);
   else if (copyMessage != null) copyText(button, source.textContent);
-  else if (quote != null) insertQuote(source.textContent);
+  else if (quote != null) insertQuote(e, source.textContent);
 });
 
 // Every coding agent opens the one that the demo has.
@@ -703,11 +704,12 @@ $('.command').onsubmit = (e) => {
   const path = args.join(' ').replace(/^\.\//, '').replace(/\/$/, '');
   const answers = {
     pwd: output === bash ? '/home/tom' : '/home/demo/atlas',
-    'git status':
-      'On branch main\n' +
-      (changes()
-        .map((file) => 'Changed: ' + file.dataset.path)
-        .join('\n') || 'Working tree clean'),
+    get 'git status'() {
+      const files = all('.tree :is([data-changed], [data-created])').map(
+        (file) => ('changed' in file.dataset ? 'Changed: ' : 'Untracked: ') + file.dataset.path,
+      );
+      return 'On branch main\n' + (files.join('\n') || 'Working tree clean');
+    },
     'cargo run':
       'Paris: 48.86, 2.35\nTokyo: 35.68, 139.69\nOslo: 59.91, 10.75' +
       (edited() ? '\nLima: -12.05, -77.04' : ''),
@@ -735,16 +737,20 @@ function compose(text) {
   draft.value = text;
   focus(draft);
 }
-// Like in the app, a quote goes where the caret is and keeps the draft.
-function insertQuote(text) {
-  const { selectionStart: start, selectionEnd: end } = draft;
-  const gap = /[^\n]$/.test(draft.value.slice(0, start)) ? '\n' : '';
-  draft.setRangeText(gap + '> ' + text.replaceAll('\n', '\n> ') + '\n', start, end, 'end');
+// Like in the app, a quote goes where the caret is and keeps the draft, and the
+// Enter that chose Quote does not also send it.
+let quoted = -Infinity;
+function insertQuote(event, text) {
+  const { selectionStart, selectionEnd, selectionDirection } = draft;
+  const caret = selectionDirection === 'backward' ? selectionStart : selectionEnd;
+  draft.setRangeText('> ' + text.replaceAll('\n', '\n> ') + '\n', caret, caret, 'end');
   focus(draft);
+  if (!event.detail) quoted = event.timeStamp;
 }
 function send() {
   if (waiting()) return focus(request.querySelector('input'));
-  ask(draft.value.trim() || suggestions[0]);
+  if (!draft.value.trim()) return focus(draft);
+  ask(draft.value.trim());
   compose('');
 }
 click('send', send);
@@ -754,7 +760,7 @@ click('suggest', () =>
     suggestions.map((q) => [q, () => compose(q)]),
   ),
 );
-click('quote', () => insertQuote(editor.path() + '\n' + editor.excerpt()));
+click('quote', (e) => insertQuote(e, editor.path() + '\n' + editor.excerpt()));
 click('copy', () => copyText($('#copy'), draft.value || all('.messages .source').at(-1).textContent));
 click('find-in-conversation', () =>
   choose(
@@ -783,7 +789,7 @@ draft.onkeydown = (e) => {
   if (e.isComposing) return;
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
-    send();
+    if (!e.repeat && e.timeStamp - quoted > 400) send();
   }
   if (e.key === 'Tab' && !draft.value && !e.shiftKey) {
     e.preventDefault();

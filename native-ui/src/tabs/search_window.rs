@@ -692,12 +692,13 @@ impl SearchWindow {
 
     /// Highlight the matches in every terminal being searched.
     fn mark(&mut self, cx: &mut Context<Self>) {
+        let texts = match &self.section {
+            Section::Find(f) => f.texts(),
+            _ => Default::default(),
+        };
         for page in self.pages(cx) {
             let matches = match &mut self.section {
-                Section::Find(f) => {
-                    f.place(page.read(cx));
-                    f.highlight(page.read(cx))
-                }
+                Section::Find(f) => f.highlight(page.read(cx), &texts),
                 _ => None,
             };
             page.update(cx, |page, cx| page.highlight(matches, cx));

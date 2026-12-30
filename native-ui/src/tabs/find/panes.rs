@@ -138,7 +138,7 @@ impl Find {
 
     pub(super) fn pane_row(&self, index: usize, cx: &Context<SearchWindow>) -> gpui::Stateful<Div> {
         let Some(pane) = self.pane(index) else {
-            return self.row(index, cx);
+            return self.row(index, ("match", index), cx);
         };
         let ui = crate::theme::Theme::get(cx).ui();
         let detail = [
@@ -149,7 +149,8 @@ impl Find {
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join(" · ");
-        self.row(index, cx)
+        let key = pane.key;
+        self.row(index, gpui::ElementId::NamedInteger("pane".into(), key), cx)
             .aria_label(pane.title.clone())
             .said_when(self.navigated && index == self.selected, pane.title.clone())
             .aria_description(detail.clone())
@@ -179,7 +180,10 @@ impl Find {
             })
             .on_click(cx.listener(move |search, _, _, cx| {
                 if let Section::Find(f) = &mut search.section {
-                    f.selected = index;
+                    let Some(at) = f.titles.iter().position(|k| *k == key) else {
+                        return;
+                    };
+                    f.selected = at;
                     f.occurrence = 0;
                     f.navigated = true;
                 }

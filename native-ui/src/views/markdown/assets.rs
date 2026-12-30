@@ -425,3 +425,40 @@ fn picture(path: &PathBuf, width: Option<f32>, limit: f32, scale: f32) -> Result
     let drawing = Drawing::new(frames, width as f32, height as f32, 0.)?;
     Ok(Drawing { rounds, ..drawing })
 }
+
+#[test]
+#[ignore = "run by reader_mutations"]
+fn mutate_reader_drawings() {
+    let check = |drawing: Drawing| {
+        assert!(drawing.width.is_finite() && drawing.height.is_finite());
+        assert!(drawing.descent.is_finite() && drawing.bytes <= LIMIT);
+    };
+    let math = |s: &str| formula(s, false, 0, 14., 1.);
+    let chart = |s: &str| diagram(s, false, 1.);
+    for (seed, render) in [
+        (
+            r"\frac{a}{b}",
+            &math as &dyn Fn(&str) -> Result<Drawing, String>,
+        ),
+        ("flowchart LR\nA-->B", &chart),
+    ] {
+        crate::platform::mutations::text(seed, |source| {
+            // Each letter takes a millisecond without optimization.
+            if source.len() > 512 {
+                return;
+            }
+            let result = render(source);
+            if source == seed {
+                assert!(result.is_ok());
+            }
+            if let Ok(drawing) = result {
+                check(drawing);
+            }
+        });
+        assert!(render(&"x".repeat(MAX_DIAGRAM + 1)).is_err());
+    }
+    let nested = format!("{}x{}", "{".repeat(512), "}".repeat(512));
+    if let Ok(drawing) = math(&nested) {
+        check(drawing);
+    }
+}

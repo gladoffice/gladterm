@@ -402,14 +402,28 @@ impl Tabs {
         &self,
         index: usize,
         width: Pixels,
+        visible: bool,
         window: &Window,
-        cx: &Context<Self>,
+        cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let compact = width < px(85.);
         let group = &self.groups[index];
+        let id = group.selected;
+        let badge = if visible && let Some(page) = self.terminal_in(id) {
+            crate::packages::tab(
+                f32::from(width),
+                page.downgrade().into(),
+                |cx| {
+                    self.seen(page.entity_id(), page.read(cx))
+                        .unwrap_or_default()
+                },
+                cx,
+            )
+        } else {
+            None
+        };
         let theme = Theme::get(cx);
         let drop_bg = theme.toolbar.mix(theme.accent, 30);
-        let id = group.selected;
         let header = self.view_header(id, cx);
         let selected = index == self.group;
         let select = self.group_action(index);
@@ -586,6 +600,7 @@ impl Tabs {
                         .child(crate::icon!("circle-fill", 8.)),
                 )
             })
+            .children(badge)
             .when(width >= px(100.) && (selected || !clipped), |s| {
                 s.child(
                     button_frame(cx, "Close tab", 22., false)
@@ -650,14 +665,12 @@ impl Tabs {
             row = row.child(
                 gpui::canvas(
                     move |bounds, w, cx| {
-                        if !w.is_a11y_active()
-                            && !crate::button::reaching()
-                            && !w.content_mask().bounds.intersects(&bounds)
-                        {
+                        let visible = w.content_mask().bounds.intersects(&bounds);
+                        if !w.is_a11y_active() && !crate::button::reaching() && !visible {
                             return None;
                         }
                         let tab = owner.update(cx, |tabs, cx| {
-                            tabs.tab_button(index, bounds.size.width, w, cx)
+                            tabs.tab_button(index, bounds.size.width, visible, w, cx)
                         });
                         let mut tab = reach_tab(tab, ("tab-stop", id), index, &scroll, w, cx)
                             .into_any_element();
@@ -787,6 +800,13 @@ impl Tabs {
                 .child(self.notifications_button(window, cx))
             })
             .child(div().flex_none().w(px(12.)))
+            .when(!moving && window.viewport_size().width >= px(1050.), |s| {
+                s.children(crate::packages::toolbar(
+                    cx.weak_entity().into(),
+                    || self.seen_beside(cx),
+                    cx,
+                ))
+            })
     }
 
     /// The number lies over a corner that leaves the bell in sight. It grows to

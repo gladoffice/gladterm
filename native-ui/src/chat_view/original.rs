@@ -109,7 +109,8 @@ impl Client {
 
     /// After the answer neither the hint nor the original prompt is needed.
     pub(crate) fn settle_permission(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        const HINTS: [&str; 3] = [
+        const HINTS: [&str; 4] = [
+            "Close the open dialog in Terminal first.",
             "Answer the question above first.",
             crate::chat::REVIEW,
             "Review the tool request above.",
@@ -186,13 +187,21 @@ impl Client {
                     .justify_center()
                     .gap_2()
                     .bg(rgb(background))
-                    .h(px(26.))
+                    .min_h(px(26.))
                     .flex_none()
                     .text_color(rgb(edge))
                     .child(crate::icon!("terminal", 14.))
-                    .child(div().truncate().child(tr("Original prompt")))
+                    .child(
+                        div()
+                            .truncate()
+                            .child(crate::speech::text(tr("Original prompt"))),
+                    )
                     .when(!active, |bar| {
-                        bar.child(div().truncate().child(tr("Click terminal to resume")))
+                        bar.child(
+                            div()
+                                .truncate()
+                                .child(crate::speech::text(tr("Click terminal to resume"))),
+                        )
                     })
                     .on_mouse_down(
                         MouseButton::Left,

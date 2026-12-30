@@ -465,7 +465,7 @@ commands! {
         /// Put text into the input box of Chat without sending it.
         ///
         /// The user reviews and sends it. Refused if the terminal does not show Chat, see
-        /// agent view, or if the user has a draft there.
+        /// agent view, or if the user has a draft or the keyboard there.
         Draft "draft" Input on Terminal -> Drafted, covers [] {
             /// Text of the draft.
             text: String = "TEXT",

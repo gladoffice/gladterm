@@ -424,3 +424,55 @@ mod tests {
         }
     }
 }
+
+#[test]
+#[ignore = "run by reader_mutations"]
+fn mutate_reader_imports() {
+    use crate::platform::mutations::bytes;
+    let dir = tempfile::tempdir().unwrap();
+    let plist = "<plist><dict><key>settings</key><array><dict><key>settings</key><dict><key>background</key><string>#123456</string></dict></dict></array></dict></plist>";
+    let sublime =
+        r##"{"variables":{"bg":"hsl(210, 50%, 60%)"},"globals":{"background":"var(bg)"}}"##;
+    let jetbrains =
+        r#"<scheme name="B"><colors><option name="CARET_COLOR" value="ff"/></colors></scheme>"#;
+    let mut colors = vec![
+        ("tmTheme".into(), plist.into()),
+        ("sublime".into(), sublime.into()),
+        ("icls".into(), jetbrains.into()),
+    ];
+    let family = super::library::builtin("github").unwrap();
+    for format in Format::colors(Some(Layer::Terminal)) {
+        let name = format!("{format:?}{}", format.suffix(false));
+        let path = dir.path().join(&name);
+        format.write(family, false, &path, true).unwrap();
+        colors.push((name, std::fs::read(path).unwrap()));
+    }
+    for (name, seed) in colors {
+        let path = dir.path().join(name);
+        bytes(&seed, |data| {
+            std::fs::write(&path, data).unwrap();
+            let themes = read_colors(&path);
+            let count = themes.map_or(0, |themes| themes.len());
+            assert!(count <= THEMES && (data != seed || count > 0), "{path:?}");
+        });
+    }
+
+    let icons = "GladTerm file icons 1\nMine\n[files]\n\tf\n[extensions]\n[folders]\n[expanded]\n[icons]\nf\t<svg/>\n";
+    let path = dir.path().join("Mine.gladicons");
+    std::fs::write(&path, icons).unwrap();
+    let set = &read_icons(&path).unwrap()[0];
+    let vsix = vscode_icons::write(set).unwrap();
+    for (name, seed) in [("Mine.gladicons", icons.as_bytes()), ("Mine.vsix", &vsix)] {
+        let path = dir.path().join(name);
+        bytes(seed, |data| {
+            std::fs::write(&path, data).unwrap();
+            let sets = read_icons(&path);
+            assert!(data != seed || sets.is_ok(), "{name}");
+            for set in sets.into_iter().flatten() {
+                if let Some(icon) = set.lookup(Path::new("x.rs"), false, false, false) {
+                    assert!(set.icons().any(|(key, _)| key == icon));
+                }
+            }
+        });
+    }
+}

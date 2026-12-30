@@ -177,7 +177,7 @@ impl Views {
         let pane = div().flex_1().min_h_0().flex().flex_col();
         let branches = match branches {
             Load::Ready(items) => items,
-            Load::Message(error) => return pane.child(note(ui, error)),
+            Load::Message(error) => return pane.child(notice(ui, error)),
             Load::Pending { .. } => return pane.child(note(ui, tr("Loading…"))),
         };
         let source = self.git_panel.source.as_ref().unwrap();
@@ -199,6 +199,7 @@ impl Views {
                         let selected = source.branch.is(|name| *name == branch.name);
                         let row = div().id(("git-branch", index));
                         selectable(row, branch.name.clone(), selected, ui)
+                            .aria_position_in_set(index)
                             .when(active, |row| row.aria_toggled(gpui::Toggled::True))
                             .w_full()
                             .flex()
@@ -249,7 +250,7 @@ impl Views {
                         .on_click(cx.listener(|v, _, w, cx| v.branch_dialog(None, w, cx))),
                 ),
         )
-        .child(list)
+        .child(crate::speech::list(tr("Branches"), branches.len(), list))
         .children(crate::scrollbar::vertical(&source.scroll, cx))
     }
 
@@ -316,7 +317,7 @@ impl Views {
                 return pane.child(note(ui, tr("No committed lines for this file.")));
             }
             Load::Ready(data) => data,
-            Load::Message(error) => return pane.child(note(ui, error)),
+            Load::Message(error) => return pane.child(notice(ui, error)),
             Load::Pending { .. } => return pane.child(note(ui, tr("Loading…"))),
         };
         let list = uniform_list(
@@ -340,6 +341,7 @@ impl Views {
                         let row = div().id(("blame", index));
                         let name = format!("{} {by}: {text}", index + 1);
                         selectable(row, name, selected, ui)
+                            .aria_position_in_set(index)
                             .w_full()
                             .flex()
                             .items_center()
@@ -376,13 +378,13 @@ impl Views {
         .flex_1()
         .min_h_0()
         .font(crate::fonts::Face::Editor.current(cx));
-        pane.child(list)
+        pane.child(crate::speech::list(tr("Blame"), data.lines.len(), list))
             .children(crate::scrollbar::vertical(&blame.scroll, cx))
             .when(data.truncated, |p| {
                 p.child(
                     status_bar(ui, cx)
                         .text_color(rgb(ui.warning))
-                        .child(tr("Partial preview  ·  ")),
+                        .child(crate::speech::text(tr("Partial preview  ·  "))),
                 )
             })
     }

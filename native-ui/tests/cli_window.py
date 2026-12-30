@@ -61,6 +61,13 @@ def exercise(cli):
     assert set(windows()) == {cli.window, second}
     # Without a hint the commands cannot guess between several windows.
     assert "window list" in cli.fails(USAGE, "window", "get")
+    # Conflicting targets must never silently rename the last window.
+    cli.fails(
+        USAGE, "window", "rename", "--window", cli.window, "--window", second, "Wrong"
+    )
+    assert state(second)["name"] == "Second"
+    cli.text("window", "rename", "--window", second, "--", "--计划 甲")
+    assert state(second)["name"] == "--计划 甲"
     unknown = cli.fails(MISSING, "window", "get", "--window", 99999)
     assert "99999" in unknown and "window list" in unknown, unknown
 
@@ -106,7 +113,8 @@ def exercise(cli):
     # The answer arrives although the last window ends the program.
     cli.text("window", "close", "--keep", "--window", cli.window)
     wait("no window", lambda: not windows())
-    assert session(1) and not session(1)["controlled"]
+    # The service notices the end of the program a moment later.
+    wait("session goes on", lambda: session(1) and not session(1)["controlled"])
 
 
 if __name__ == "__main__":

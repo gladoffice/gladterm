@@ -14,6 +14,7 @@ use super::{
     dialog::{Dialog, Outcome, Prompt},
     layout::{Axis, GAP, Group, Rect, STRIP, Tile},
     tip,
+    unsaved::{Going, Work},
 };
 use crate::{
     dock_plugin::PluginView,
@@ -246,6 +247,27 @@ impl Dock {
 
     /// The length of the stacks that hold one of these views.
     fn extent(&self, axis: Axis, of: impl Fn(&Item) -> bool) -> f32 {
+        self.stacks_with(of)
+            .map(|r| match axis {
+                Axis::Across => (r.x, r.x + r.w),
+                Axis::Down => (r.y, r.y + r.h),
+            })
+            .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+            .map_or(self.size, |(start, end)| end - start)
+    }
+
+    /// Whether the other tools stand side by side without the Editor.
+    fn tool_columns(&self) -> bool {
+        let tools = self.items.iter().enumerate();
+        let tools = tools.filter(|(_, item)| !item.is_editor());
+        let mut tools = tools.map(|(i, _)| i as u64).collect();
+        let tree = self.group.as_ref().map(|group| group.tree.clone());
+        tree.and_then(|tree| tree.retain(&mut tools))
+            .is_some_and(|tree| tree.splits(Axis::Across))
+    }
+
+    /// The places of the stacks that hold one of these views.
+    fn stacks_with(&self, of: impl Fn(&Item) -> bool) -> impl Iterator<Item = Rect> {
         let mut leaves = Vec::new();
         if let Some(group) = &self.group {
             let area = Rect {
@@ -257,13 +279,8 @@ impl Dock {
         }
         leaves
             .into_iter()
-            .filter(|(key, _)| self.members(*key).into_iter().any(&of))
-            .map(|(_, r)| match axis {
-                Axis::Across => (r.x, r.x + r.w),
-                Axis::Down => (r.y, r.y + r.h),
-            })
-            .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
-            .map_or(self.size, |(start, end)| end - start)
+            .filter(move |(key, _)| self.members(*key).into_iter().any(&of))
+            .map(|(_, rect)| rect)
     }
 
     pub(super) fn remove(&mut self, item: &Item) {
@@ -343,12 +360,14 @@ impl Dock {
         let across = split.is_some_and(|(axis, _)| axis == Axis::Across);
         if across && item.is_editor() {
             self.tools = self.tools_width();
-        } else if across {
-            // Two columns of tools need this room also without the Editor.
-            self.tools = self.tools.map(|width| width.max(560.));
         }
+        let columns = self.tool_columns();
         self.select(anchor);
         self.insert(item, split);
+        if (across || !columns) && self.tool_columns() {
+            // They need this room also without the Editor.
+            self.tools = self.tools.map(|width| width.max(560.));
+        }
         if split.is_some_and(|(axis, _)| axis == self.side.axis()) {
             self.size = self.size.max(if across { 560. } else { 360. });
         }
@@ -620,7 +639,7 @@ impl Docks {
             }),
             root: self.project.clone(),
             chosen: self.chosen.clone(),
-            recent: crate::views::project::recent(cx),
+            recent: crate::views::project::saved_recent(cx),
             file: None,
             panes: self
                 .panes
@@ -1066,28 +1085,24 @@ impl Tabs {
             }
             Change::Close(side, i) => {
                 let view = self.docks.slots[side as usize].items[i].clone();
-                if let Some(editor) = self.editor(&view)
-                    && self.needs_save(std::slice::from_ref(&editor), cx)
-                {
-                    return self.ask_save_views(vec![editor], w, cx, move |tabs, w, cx| {
-                        tabs.docks.slots[side as usize].remove(&view);
-                        tabs.show_dock(side, w, cx);
-                    });
-                }
-                if let Some(message) = self.commit_messages([&view], cx) {
-                    return self.ask_discard_message(message, w, cx, move |tabs, w, cx| {
-                        tabs.docks.slots[side as usize].remove(&view);
-                        tabs.show_dock(side, w, cx);
-                    });
-                }
-                let dock = &mut self.docks.slots[side as usize];
-                if let Item::Plugin(name) = &view {
-                    self.docks.plugins.remove(name);
-                }
-                dock.remove(&view);
-                side
+                self.agreed.clear();
+                return self.close_docked(side, view, w, cx);
             }
         };
+        self.show_dock(side, w, cx);
+    }
+
+    fn close_docked(&mut self, side: Side, view: Item, w: &mut Window, cx: &mut Context<Self>) {
+        let again = view.clone();
+        if !self.answered(&Going::View(view.clone()), w, cx, move |tabs, w, cx| {
+            tabs.close_docked(side, again.clone(), w, cx)
+        }) {
+            return;
+        }
+        if let Item::Plugin(name) = &view {
+            self.docks.plugins.remove(name);
+        }
+        self.docks.slots[side as usize].remove(&view);
         self.show_dock(side, w, cx);
     }
     pub(super) fn render_dock(
@@ -1143,15 +1158,25 @@ impl Tabs {
         (!messages.is_empty()).then(|| messages.join("\n\n"))
     }
 
-    pub(super) fn ask_discard_message(
-        &self,
-        message: String,
-        w: &Window,
+    /// Only `answered` asks.
+    pub(super) fn ask_discard_messages(
+        &mut self,
+        messages: Vec<Work>,
+        w: &mut Window,
         cx: &mut Context<Self>,
         next: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
+        if self.panel.is_some() || self.panel_focus.is_focused(w) {
+            // The question about files is over. Canceling this one leaves no panel.
+            self.show(w, cx);
+        }
+        let texts = messages.iter().filter_map(|work| match work {
+            Work::Message(_, text) => Some(text.as_str()),
+            _ => None,
+        });
+        let message = texts.collect::<Vec<_>>().join("\n\n");
         let tabs = cx.weak_entity();
-        let next = Rc::new(next);
+        let next = Rc::new((next, messages));
         Dialog::open(
             tr("Commit message"),
             message,
@@ -1165,7 +1190,10 @@ impl Tabs {
                 let (tabs, next) = (tabs.clone(), next.clone());
                 // The dialog first returns the keyboard.
                 w.defer(cx, move |w, cx| {
-                    let _ = tabs.update(cx, |tabs, cx| next(tabs, w, cx));
+                    let _ = tabs.update(cx, |tabs, cx| {
+                        tabs.agreed.extend_from_slice(&next.1);
+                        next.0(tabs, w, cx)
+                    });
                 });
                 Ok(Outcome::Done)
             },
@@ -1216,6 +1244,7 @@ impl Tabs {
                 Some(Side::Bottom) => "Fixed bottom dock",
                 None => "Tabs",
             }))
+            .aria_size_of_set(items.len())
             .flex()
             .flex_1()
             .min_w_0()
@@ -1240,7 +1269,6 @@ impl Tabs {
                     .aria_label(title.clone())
                     .aria_selected(selected == pos)
                     .aria_position_in_set(pos)
-                    .aria_size_of_set(items.len())
                     .px_2()
                     .flex_none()
                     .h(px(STRIP))
@@ -1480,7 +1508,7 @@ impl Tabs {
             let _ = this.update_in(cx, |tabs, w, cx| {
                 if tabs.search_saving(cx) {
                     tabs.show(w, cx);
-                } else {
+                } else if tabs.window_answered(w, cx) {
                     w.remove_window();
                 }
             });
@@ -1658,6 +1686,32 @@ mod tests {
     }
 
     #[test]
+    fn files_on_the_other_side_of_the_editor_keep_their_width() {
+        let mut docks = docks(&[FILES, EDITOR]);
+        let dock = &mut docks.slots[0];
+        dock.remove(&FILES);
+        dock.place(FILES, EDITOR, Some((Axis::Across, false)));
+        assert_eq!(dock.stacks(), [["editor:2"], ["files:1"]]);
+        dock.remove(&EDITOR);
+        assert_eq!(left(&docks), (220., vec![("files", 220.)]));
+    }
+
+    #[test]
+    fn tools_that_the_editor_leaves_side_by_side_get_room() {
+        let git = Item::Builtin(Kind::Git, 4);
+        let without_editor = |anchor| {
+            let mut docks = docks(&[FILES, EDITOR]);
+            let dock = &mut docks.slots[0];
+            dock.place(git.clone(), anchor, Some((Axis::Down, false)));
+            dock.remove(&EDITOR);
+            dock.size
+        };
+        assert_eq!(without_editor(EDITOR), 560.);
+        // One above the other, they need no more.
+        assert_eq!(without_editor(FILES), 220.);
+    }
+
+    #[test]
     fn closing_one_of_two_editors_leaves_the_whole_dock_to_the_other() {
         let mut docks = docks(&[EDITOR]);
         let dock = &mut docks.slots[0];
@@ -1711,7 +1765,8 @@ mod tests {
         let size = dock.size;
         docks.display(Item::Sessions(3));
         let dock = &docks.slots[0];
-        assert_eq!((dock.size, dock.tools), (size, Some(220.)));
+        // Files and Git stand side by side once the Editor is gone.
+        assert_eq!((dock.size, dock.tools), (size, Some(560.)));
         let right = &mut docks.slots[Side::Right as usize];
         right.select(FILES);
         right.place(EDITOR, FILES, Some((Axis::Across, false)));

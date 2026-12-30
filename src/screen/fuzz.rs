@@ -4,6 +4,11 @@ use super::{tests::ENGINES, *};
 
 struct Random(u64);
 
+/// Set SEEDS to try more.
+fn seeds() -> std::ops::Range<u64> {
+    0..std::env::var("SEEDS").map_or(60, |seeds| seeds.parse().unwrap())
+}
+
 impl Random {
     // SplitMix64
     fn next(&mut self) -> usize {
@@ -151,6 +156,17 @@ impl Random {
                         "\u{202e}x",
                         "\u{fe0f}",
                         "\u{9b}5n",
+                        // Wide characters at both edges, cut in half and wrapped.
+                        "\x1b[999G界\u{301}",
+                        "\x1b[H界\x1b[2G\x1b[P",
+                        "\x1b[2;4r",
+                        "\x1b[?1049h",
+                        "\x1b[?1049l",
+                        "\x1b]8;;http://a.b\x07",
+                        "\x1b]52;c;aGk=\x07",
+                        "\x1b]99;i=1;hello\x1b\\",
+                        "\x1bPq#1;2;9;0;0!30~\x1b\\",
+                        "\x1b_Ga=T,f=24,s=1,v=1,c=3,r=2;AAAA\x1b\\",
                     ])
                     .bytes(),
                 ),
@@ -160,40 +176,100 @@ impl Random {
     }
 }
 
-fn check(screen: &mut dyn Screen, size: Size) -> Frame {
+fn check(screen: &mut dyn Screen, size: Size, at: &str) -> Frame {
     let frame = screen.frame(1, None).unwrap();
-    assert_eq!((frame.cols, frame.rows), (size.0.into(), size.1.into()));
-    assert_eq!(frame.lines.len(), frame.rows);
-    assert!(frame.offset <= frame.history && frame.history <= HISTORY_LIMIT);
-    if let Some((x, y)) = frame.cursor {
-        assert!(x <= frame.cols && y < frame.rows as i32);
+    assert_eq!(
+        (frame.cols, frame.rows),
+        (size.0.into(), size.1.into()),
+        "{at}"
+    );
+    assert_eq!(frame.lines.len(), frame.rows, "{at}");
+    assert!(
+        frame.offset <= frame.history && frame.history <= HISTORY_LIMIT,
+        "{at}"
+    );
+    let grid = screen.text().grid;
+    for (x, y) in frame.cursor.into_iter().chain([grid.cursor()]) {
+        assert!(
+            x < frame.cols && (0..frame.rows as i32).contains(&y),
+            "{x},{y}: {at}"
+        );
+    }
+    grid.rows(0..size.1.into(), &mut |y, row| {
+        assert_eq!(row.cells.len(), frame.cols, "{at}");
+        let mut left = &row.cells[..];
+        while let [cell, rest @ ..] = left {
+            left = match (cell.width, rest) {
+                (1, _) => rest,
+                (2, [tail, rest @ ..]) if tail.width == 0 => rest,
+                // A wide character that did not fit went to the next row.
+                (0, []) if row.wraps => rest,
+                _ => panic!(
+                    "half a character in row {y}, {} from the right: {at}",
+                    left.len()
+                ),
+            };
+        }
+        true
+    });
+    // The window refuses a frame with other runs.
+    for line in &frame.lines {
+        let end = line.iter().fold(0, |end, run| {
+            assert!(run.0 >= end && run.5 > 0, "{at}");
+            run.0 + run.5
+        });
+        assert!(end <= frame.cols, "{at}");
     }
     frame
+}
+
+/// Rebuild the rows from the changes as the window does.
+fn check_changes(previous: &Frame, frame: &Frame, at: &str) {
+    let rows = |frame: &Frame, base| {
+        let bytes = frame.encode(base, true, true, false, None).unwrap();
+        let mut value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        value["lines"].take()
+    };
+    let (old, whole) = (rows(previous, None), rows(frame, None));
+    let changes = rows(frame, Some(previous));
+    for (y, row) in changes.as_array().unwrap().iter().enumerate() {
+        let row = match row {
+            serde_json::Value::Null => &old[y],
+            serde_json::Value::Number(from) => &old[from.as_u64().unwrap() as usize],
+            row => row,
+        };
+        assert_eq!(row, &whole[y], "row {y}: {at}");
+    }
 }
 
 #[test]
 fn malformed_output_never_breaks_the_screen() {
     for &engine in ENGINES {
-        for seed in 0..60 {
+        for seed in seeds() {
             let mut random = Random(seed);
             let mut size = Size(20, 6);
             let (mut whole, answers) = engine.open(size).unwrap();
             let (mut parts, same) = engine.open(size).unwrap();
+            let mut previous = check(&mut *whole, size, "start");
             for step in 0..60 {
                 let output = random.output();
-                whole.advance(&output);
-                let mut rest = &output[..];
-                while !rest.is_empty() {
-                    let n = 1 + random.below(rest.len().min(9));
-                    parts.advance(&rest[..n]);
-                    rest = &rest[n..];
-                }
+                // Anything can happen between two bytes.
+                let (before, after) = output.split_at(random.below(output.len() + 1));
                 let action = random.below(12);
                 if action == 0 {
-                    size = Size(2 + random.below(60) as u16, 1 + random.below(20) as u16)
+                    size = match random.below(8) {
+                        0 => Size(2, 1),
+                        1 => Size(400, 2),
+                        2 => Size(2, 200),
+                        _ => Size(2 + random.below(60) as u16, 1 + random.below(20) as u16),
+                    }
                 }
                 let delta = random.below(50) as i32 - 20;
-                for (screen, replies) in [(&mut whole, &answers), (&mut parts, &same)] {
+                let few = 1 + random.below(9);
+                for (screen, replies, read) in
+                    [(&mut whole, &answers, usize::MAX), (&mut parts, &same, few)]
+                {
+                    before.chunks(read).for_each(|data| screen.advance(data));
                     match action {
                         0 => {
                             replies.size.set(size);
@@ -209,12 +285,16 @@ fn malformed_output_never_breaks_the_screen() {
                         5 => _ = screen.compact_if_idle(1),
                         _ => {}
                     }
+                    after.chunks(read).for_each(|data| screen.advance(data));
                 }
                 let at = format!(
                     "seed {seed}, step {step}: {:?}",
                     output.escape_ascii().to_string()
                 );
-                assert_eq!(check(&mut *whole, size), check(&mut *parts, size), "{at}");
+                let frame = check(&mut *whole, size, &at);
+                assert_eq!(frame, parts.frame(1, None).unwrap(), "{at}");
+                check_changes(&previous, &frame, &at);
+                previous = frame;
                 assert_eq!(
                     whole.transcript().unwrap(),
                     parts.transcript().unwrap(),
@@ -225,6 +305,17 @@ fn malformed_output_never_breaks_the_screen() {
                 assert_eq!(answers.queue.take(), same.queue.take(), "{at}");
             }
         }
+    }
+}
+
+#[test]
+fn text_over_a_picture_that_cut_wide_characters_keeps_every_letter() {
+    for &engine in ENGINES {
+        let (mut screen, _) = engine.open(Size(12, 3)).unwrap();
+        // Two columns, from the middle of one character to that of the next.
+        screen.advance("中文中\x1b[1;2H\x1bPq\"1;1;18;12#1;2;9;0;0!18~\x1b\\".as_bytes());
+        screen.advance(b"\x1b[Habcdef");
+        assert_eq!(screen.look().text, "abcdef", "{engine:?}");
     }
 }
 
@@ -385,9 +476,8 @@ fn difference(steps: &[Step]) -> Option<(usize, String)> {
 #[cfg(feature = "ghostty")]
 #[test]
 fn both_engines_show_ordinary_output_alike() {
-    let seeds = std::env::var("SEEDS").map_or(60, |seeds| seeds.parse().unwrap());
     let mut wrong = 0;
-    for seed in 0..seeds {
+    for seed in seeds() {
         let mut random = Random(seed);
         let mut steps: Vec<_> = (0..200)
             .map(|_| Step::random(&mut random, seed % 2 == 0))

@@ -1,6 +1,6 @@
 //! Per-Chat Lua filters share the ChatView thread. Host state, lifecycle events
 //! and PTY input never come from script return values.
-use super::lua::script::Script;
+use super::lua::script::{Script, diagnostic};
 use crate::plugin_paths as paths;
 use mlua::{Error, Value};
 use std::{
@@ -50,8 +50,9 @@ impl Chain {
             let path = file
                 .to_str()
                 .ok_or_else(|| anyhow::anyhow!("Use UTF-8 hook filenames"))?;
-            let (script, _) = Script::load(path, "handle", stopped.clone())
-                .map_err(|e| anyhow::anyhow!("Fix {} and reload: {e}", file.display()))?;
+            let (script, _) = Script::load(path, "handle", stopped.clone()).map_err(|e| {
+                anyhow::anyhow!("Fix {} and reload: {}", file.display(), diagnostic(e))
+            })?;
             scripts.push((
                 file.file_name().unwrap().to_string_lossy().into_owned(),
                 script,
@@ -95,10 +96,33 @@ impl Chain {
                     _ => Err(Error::runtime("Return text up to 64 KiB or omit it.")),
                 }
             };
-            if let Some(new) = run().map_err(|e| format!("{name}: {e}"))? {
+            if let Some(new) = run().map_err(|e| format!("{name}: {}", diagnostic(e)))? {
                 text = new;
             }
         }
         Ok(text)
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_block_shows_only_the_reason_and_a_failure_one_short_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = "function handle(e)
+        if e.text == 'block' then return {block = 'Remove the address.'} end
+        error(('x'):rep(500000))
+    end";
+    fs::write(dir.path().join("review.lua"), script).unwrap();
+    let chain = Chain::from_dir(dir.path(), "sample", Arc::default())
+        .unwrap()
+        .unwrap();
+    let check = |text: &str| {
+        chain
+            .apply(text.into(), "before_prompt_send", true, false)
+            .unwrap_err()
+    };
+    assert_eq!(check("block"), "review.lua: Remove the address.");
+    let error = check("fail");
+    assert!(error.starts_with("review.lua: "), "{error}");
+    assert!(error.len() < 600 && !error.contains('\n'), "{error}");
 }

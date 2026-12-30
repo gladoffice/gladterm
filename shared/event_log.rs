@@ -141,21 +141,50 @@ impl Revision {
 #[cfg(test)]
 #[test]
 fn interrupted_rollover_hides_the_new_submission_and_stale_tail() {
-    let file = tempfile::tempfile().unwrap();
-    let header = "{\"base\":\"00000000000003000000\",\"event\":\"checkpoint\",\"prompts\":1}\n";
-    let after = 3_000_000 + header.len() as u64;
-    let submitted = "{\"event\":\"submitted\"}\n";
+    let log = tempfile::NamedTempFile::new().unwrap();
+    let reader = log.reopen().unwrap();
+    let file = log.as_file();
+    let old = "{\"event\":\"submitted\"}\n".repeat(12);
+    let after = old.len() as u64;
+    let mut header =
+        "{\"base\":\"00000000000000000000\",\"event\":\"checkpoint\",\"prompts\":12}\n".to_owned();
+    let base = after - header.len() as u64;
+    header.replace_range(
+        format::PREFIX.len()..format::PREFIX.len() + format::DIGITS,
+        &format!("{base:020}"),
+    );
+    let submitted = "{\"event\":\"submitted\",\"text\":\"next\"}\n";
     let next = format!("{header}{submitted}");
-    let end = next.len() as u64;
-    file::write_all_at(&file, b"{\"event\":\"hook\",\"name\":\"Stop\"}\n", end).unwrap();
 
-    // The writer exited after replacing the prefix but before truncating.
-    file.set_len(MAX_JOURNAL + 1).unwrap();
-    file::write_all_at(&file, next.as_bytes(), 0).unwrap();
-    assert!(Batch::read(&file, 0).is_err());
-    assert!(Batch::read(&file, after).is_err());
-
-    file.set_len(end).unwrap();
-    assert_eq!(Batch::read(&file, 0).unwrap().text, next);
-    assert_eq!(Batch::read(&file, after).unwrap().text, submitted);
+    // Reopen at every interruption point in Journal::write_locked. Both a
+    // fresh reader and one at the previous end must reject a mixed prefix.
+    let interrupted = || {
+        for offset in [0, after] {
+            assert!(Batch::read(&log.reopen().unwrap(), offset).is_err());
+        }
+    };
+    for rollback in [false, true] {
+        file.set_len(after).unwrap();
+        file::write_all_at(file, old.as_bytes(), 0).unwrap();
+        assert_eq!(Batch::read(&reader, 0).unwrap().text, old);
+        file.set_len(MAX_JOURNAL + 1).unwrap();
+        interrupted();
+        for end in [1, header.len(), next.len() - 1, next.len()] {
+            file::write_all_at(file, &next.as_bytes()[..end], 0).unwrap();
+            interrupted();
+        }
+        if rollback {
+            for end in [1, old.len()] {
+                file::write_all_at(file, &old.as_bytes()[..end], 0).unwrap();
+                interrupted();
+            }
+            file.set_len(after).unwrap();
+            assert_eq!(Batch::read(&reader, 0).unwrap().text, old);
+            assert!(Batch::read(&reader, after).unwrap().text.is_empty());
+        } else {
+            file.set_len(next.len() as u64).unwrap();
+            assert_eq!(Batch::read(&reader, 0).unwrap().text, next);
+            assert_eq!(Batch::read(&reader, after).unwrap().text, submitted);
+        }
+    }
 }

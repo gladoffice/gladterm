@@ -30,6 +30,12 @@ body:
       description: Include the exact error message if safe to share. How often does it happen?
     validations:
       required: true
+  - type: input
+    id: regression
+    attributes:
+      label: Did it work in an earlier version?
+      description: Name the last version that worked and the first one that did not, if you know them. The output of gladterm --version is enough.
+      placeholder: Worked in 1.0.0-alpha.0.dev.8, fails in 1.0.0-alpha.1
   - type: textarea
     id: environment
     attributes:

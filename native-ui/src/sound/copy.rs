@@ -8,6 +8,7 @@ use std::{
     io::Write as _,
     panic::catch_unwind,
     path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
 };
 
 const LARGEST: u64 = 20 << 20;
@@ -45,12 +46,44 @@ pub fn of(sound: &Path, folder: &Path) -> Result<PathBuf> {
     Ok(copy)
 }
 
+/// The sounds to keep, of which the first `saved` need a copy even if nobody
+/// plays them.
+pub struct Kept {
+    pub sounds: Vec<PathBuf>,
+    pub saved: usize,
+}
+
+/// Copy and clean up for the latest choice, however long an older one took.
+pub fn tidy(latest: &Mutex<Kept>, folder: &Path) {
+    static TURN: Mutex<()> = Mutex::new(());
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let saved = {
+        let kept = latest.lock().unwrap();
+        kept.sounds[..kept.saved].to_vec()
+    };
+    for sound in saved {
+        // Settings and the player report a broken file.
+        let _ = of(&sound, folder);
+    }
+    let sounds = latest.lock().unwrap().sounds.clone();
+    keep_only(&sounds, folder);
+}
+
+/// Whether `place` gives such names. The folder can also hold files of the user.
+fn is_copy(file: &Path) -> bool {
+    let name = file.file_name().and_then(|name| name.to_str());
+    name.and_then(|name| name.strip_suffix(".wav"))
+        .is_some_and(|name| {
+            name.len() == 16 && name.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
+        })
+}
+
 /// Remove the copies of all other sounds.
-pub fn keep_only(sounds: &[PathBuf], folder: &Path) {
+fn keep_only(sounds: &[PathBuf], folder: &Path) {
     let kept: Vec<_> = sounds.iter().map(|sound| place(sound, folder)).collect();
     let copies = fs::read_dir(folder).into_iter().flatten().flatten();
     for old in copies.map(|entry| entry.path()) {
-        if !kept.contains(&old) && old.extension().is_some_and(|end| end == "wav") {
+        if is_copy(&old) && !kept.contains(&old) && !sounds.contains(&old) {
             let _ = fs::remove_file(old);
         }
     }
@@ -142,4 +175,47 @@ fn sounds_become_short_wav_files() {
     assert_eq!(left.collect::<Vec<_>>(), [copy]);
     keep_only(&[], &folder);
     assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+}
+
+#[test]
+fn only_copies_that_nobody_chose_are_removed() {
+    let home = tempfile::tempdir().unwrap();
+    let folder = home.path().join("sounds");
+    fs::create_dir(&folder).unwrap();
+    let bytes = wav(&[9_000; 800], 8_000, 1);
+    let make = |name: &str| {
+        let path = folder.join(name);
+        fs::write(&path, &bytes).unwrap();
+        path
+    };
+    // A recording of the user, and one that looks like a copy but is chosen.
+    let own = make("recording.wav");
+    let chosen = make("0123456789abcdef.wav");
+    let old = make("fedcba9876543210.wav");
+    keep_only(std::slice::from_ref(&chosen), &folder);
+    assert!(own.exists() && chosen.exists() && !old.exists());
+}
+
+#[test]
+fn a_late_cleanup_keeps_the_sound_that_was_saved_after_it() {
+    let home = tempfile::tempdir().unwrap();
+    let folder = home.path().join("sounds");
+    let make = |name: &str| {
+        let path = home.path().join(name);
+        fs::write(&path, wav(&[9_000; 800], 8_000, 1)).unwrap();
+        path
+    };
+    let (a, b) = (make("a"), make("b"));
+    let kept = |sound: &PathBuf| Kept {
+        sounds: vec![sound.clone()],
+        saved: 1,
+    };
+    let latest = Mutex::new(kept(&a));
+    // The user saves B before the task for A runs, and moves its file.
+    *latest.lock().unwrap() = kept(&b);
+    of(&b, &folder).unwrap();
+    fs::remove_file(&b).unwrap();
+    tidy(&latest, &folder);
+    assert!(of(&b, &folder).is_ok());
+    assert!(!place(&a, &folder).exists());
 }

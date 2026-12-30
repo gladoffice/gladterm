@@ -2,6 +2,7 @@
 
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -58,7 +59,7 @@ class PreviewArchive(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, message):
                 check(archive)
 
-    def test_complete_archive(self):
+    def complete(self, notices, desktop=b""):
         payload = subprocess.check_output(
             [ROOT / "scripts/install.sh", "--payload"], text=True
         ).splitlines()
@@ -74,12 +75,32 @@ class PreviewArchive(unittest.TestCase):
                 for name in [*payload, "THIRD-PARTY-LICENSES.txt"]:
                     data = elf if "target/release/" in name else b"text"
                     if name.endswith("/gladterm-ui"):
-                        data += artwork
+                        data += artwork + desktop
+                    if name == "THIRD-PARTY-LICENSES.txt":
+                        data = notices
                     info = tarfile.TarInfo(f"gladterm-test-linux-x86_64/{name}")
                     info.size = len(data)
                     info.mode = 0o755
                     package.addfile(info, BytesIO(data))
             check(archive)
+
+    def test_license_texts_of_the_programs(self):
+        source = b"\0/builder/.cargo/registry/src/index-1/some-crate-1.2.0/src/lib.rs"
+        library = b"\nRust standard library\n"
+        crate = b"\nhttps://crates.io/crates/some-crate/1.2.0  (MIT)  LICENSE\n"
+        self.complete(library + crate, source)
+        with self.assertRaisesRegex(ValueError, "license texts of some-crate-1.2.0"):
+            self.complete(library + crate.replace(b"1.2.0", b"1.1.0"), source)
+        with self.assertRaisesRegex(ValueError, "Rust standard library"):
+            self.complete(crate, source)
+
+    def test_license_texts_of_the_standard_library(self):
+        sys.path.append(str(ROOT / "scripts"))
+        from license_texts import standard_library
+
+        texts = dict(standard_library())
+        self.assertIn("Unicode-3.0", texts["Rust standard library"])
+        self.assertTrue(any(", gimli-" in title for title in texts))
 
     def test_screenshot_is_not_a_release_file(self):
         self.rejected("docs/screenshot.png", b"private", "unexpected files")

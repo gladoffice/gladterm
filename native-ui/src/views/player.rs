@@ -20,7 +20,7 @@ use anyhow::Result;
 use gladterm_control::commands::{Code, Failure, editor::DocumentInfo};
 use gpui::{
     AnyElement, App, AsyncWindowContext, Bounds, ClickEvent, Context, DevicePixels, DispatchPhase,
-    Div, Entity, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
+    Div, Entity, FocusHandle, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, ObjectFit, Pixels, RenderImage, Role, Size, Stateful, Task, WeakEntity, Window,
     accesskit::Action, accesskit::ActionData, canvas, div, prelude::*, px, relative, rgb,
 };
@@ -45,23 +45,26 @@ const CLICK: Pixels = px(4.);
 /// nothing, so this has to look at the position itself.
 pub(crate) async fn started(
     view: &Entity<Views>,
+    document: &FocusHandle,
     from: Duration,
     cx: &mut AsyncWindowContext,
 ) -> Result<()> {
     let late = Instant::now() + Duration::from_secs(10);
+    let clock = view.read_with(cx, |views, _| views.viewport.player.clock.clone());
     loop {
-        let waiting = view.read_with(cx, |views, _| {
-            let player = &views.viewport.player;
-            // A video goes on without its sound.
-            match &player.error {
-                Some(error) if player.playing.is_none() => Err(failed(error.clone())),
-                _ => Ok(player.playing.is_some() && player.position() <= from),
-            }
+        let done = view.read_with(cx, |views, _| {
+            let shown = views.check_shown(document);
+            views.viewport.player.answer(&clock, from, shown)
         })?;
-        if !waiting {
+        if done {
             return Ok(());
         }
         if Instant::now() > late {
+            // It must not start after this answer.
+            view.update(cx, |views, cx| {
+                views.viewport.player.give_up(&clock);
+                cx.notify();
+            });
             let text = "It did not start in time. Check the file and the sound system.";
             return Err(Failure::new(Code::Timeout, text).into());
         }
@@ -108,11 +111,48 @@ impl Player {
         self.move_to(position);
     }
 
+    /// The end of the sound does not take the slider from the user.
+    fn end(&mut self) {
+        let held = self.held;
+        self.pause();
+        self.held = held;
+    }
+
+    /// Its picture leaves the graphics card.
+    pub(super) fn drop_picture(self, cx: &mut App) {
+        if let Some(picture) = self.picture {
+            cx.drop_image(picture, None);
+        }
+    }
+
+    /// Whether nothing is left to wait for after a start at `from` with this
+    /// clock. It keeps the time that it reached, also if this is the player of
+    /// another document by now.
+    fn answer(&self, clock: &Arc<Clock>, from: Duration, shown: Result<()>) -> Result<bool> {
+        if clock.now() > from {
+            return Ok(true);
+        }
+        shown?;
+        match &self.error {
+            // A video goes on without its sound.
+            Some(error) if self.playing.is_none() => Err(failed(error.clone())),
+            _ => Ok(self.playing.is_none() || !Arc::ptr_eq(&self.clock, clock)),
+        }
+    }
+
+    /// Stop what plays with this clock, and nothing newer.
+    fn give_up(&mut self, clock: &Arc<Clock>) {
+        if self.playing.is_some() && Arc::ptr_eq(&self.clock, clock) {
+            self.pause();
+        }
+    }
+
     /// Whether a Live Photo shows its video. At the start it is a photo again.
     pub(super) fn moving(&self) -> bool {
         self.playing.is_some()
             || self.picture.is_some()
             || self.error.is_some()
+            || self.held.is_some()
             || !self.position().is_zero()
     }
 
@@ -181,7 +221,7 @@ impl Views {
             super::Load::Ready(page) => match page.inspection()? {
                 Inspection::Sound(sound) => Some(Track::Sound(sound)),
                 Inspection::Video(video, _) => Some(Track::Video(video)),
-                Inspection::Image(photo) => photo.live().map(Track::Video),
+                Inspection::Image(_) => self.viewport.live.as_ref().map(Track::Video),
                 _ => None,
             },
             _ => None,
@@ -212,8 +252,8 @@ impl Views {
 
     /// The document is gone.
     pub(super) fn close_player(&mut self, cx: &mut Context<Self>) {
-        self.show_picture(None, cx);
-        self.viewport.player = Player::default();
+        std::mem::take(&mut self.viewport.player).drop_picture(cx);
+        cx.notify();
     }
 
     /// Before each frame: end a sound whose file is gone from the Editor, and
@@ -351,7 +391,7 @@ impl Views {
             let result = sound.await;
             let _ = this.update(cx, |views, cx| {
                 let player = &mut views.viewport.player;
-                player.pause();
+                player.end();
                 match result {
                     Ok(()) => {
                         player.move_to(Duration::ZERO);
@@ -410,12 +450,16 @@ impl Views {
         }));
     }
 
+    fn sound_step(&self) -> Duration {
+        if self.is_live() { LIVE_STEP } else { STEP }
+    }
+
     fn step_sound(&mut self, back: bool, cx: &mut Context<Self>) {
         if self.track().and_then(Track::length).is_none() {
             return;
         }
         let at = self.viewport.player.position();
-        let step = if self.is_live() { LIVE_STEP } else { STEP };
+        let step = self.sound_step();
         let to = if back {
             at.saturating_sub(step)
         } else {
@@ -554,7 +598,7 @@ impl Views {
                             .pt_2()
                             .whitespace_normal()
                             .text_color(rgb(ui.error))
-                            .child(error)
+                            .child(crate::speech::news(error))
                     })),
             )
             .into_any_element()
@@ -611,7 +655,7 @@ impl Views {
                 .text_center()
                 .whitespace_normal()
                 .text_color(rgb(ui.error))
-                .child(error)
+                .child(crate::speech::news(error))
         });
         // The first one can be a photo with another shape.
         let picture = match player.picture.clone() {
@@ -716,7 +760,7 @@ impl Views {
                 None => crate::button::disabled(slider).opacity(0.35),
                 Some(length) => slider
                     .aria_max_numeric_value(length.as_secs_f64())
-                    .aria_numeric_value_step(STEP.as_secs_f64())
+                    .aria_numeric_value_step(self.sound_step().as_secs_f64())
                     .on_a11y_action(Action::Decrement, step(true))
                     .on_a11y_action(Action::Increment, step(false))
                     .on_a11y_action(Action::SetValue, move |data, w, cx| {
@@ -797,4 +841,65 @@ fn follow_pointer(views: &WeakEntity<Views>, w: &mut Window) {
             let _ = views.update(cx, |views, cx| views.release_sound(cx));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn playing() -> Player {
+        Player {
+            playing: Some(Task::ready(())),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_late_answer_stops_only_the_playback_it_waited_for() {
+        let mut player = playing();
+        let clock = player.clock.clone();
+        player.give_up(&clock);
+        assert!(player.playing.is_none());
+        player.move_to(Duration::from_secs(2));
+        player.playing = Some(Task::ready(()));
+        player.give_up(&clock);
+        assert!(player.playing.is_some());
+    }
+
+    #[test]
+    fn a_start_is_answered_by_its_own_playback_only() {
+        let from = Duration::from_secs(1);
+        let mut player = playing();
+        player.move_to(from);
+        let clock = player.clock.clone();
+        let answer = |player: &Player, shown| player.answer(&clock, from, shown);
+        assert!(!answer(&player, Ok(())).unwrap());
+        // The Editor shows another document, idle or with an error of its own.
+        let mut other = Player::default();
+        let away = || Err(failed("away"));
+        assert_eq!(answer(&other, away()).unwrap_err().to_string(), "away");
+        other.error = Some("its own".into());
+        assert_eq!(answer(&other, away()).unwrap_err().to_string(), "away");
+        // Somebody paused it, or it failed.
+        player.pause();
+        assert!(answer(&player, Ok(())).unwrap());
+        player.error = Some("no sound".into());
+        assert!(answer(&player, Ok(())).is_err());
+        // It played before the switch.
+        let heard = Arc::new(Clock::new(from + STEP));
+        assert!(other.answer(&heard, from, away()).unwrap());
+    }
+
+    #[test]
+    fn the_end_leaves_the_slider_in_the_hand() {
+        let mut player = playing();
+        player.held = Some(Duration::from_secs(3));
+        player.end();
+        player.move_to(Duration::ZERO);
+        assert_eq!(player.held, Some(Duration::from_secs(3)));
+        // The slider of a Live Photo stays until it is let go.
+        assert!(player.playing.is_none() && player.moving());
+        player.pause();
+        assert!(!player.moving());
+    }
 }

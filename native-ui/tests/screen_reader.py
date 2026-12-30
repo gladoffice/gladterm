@@ -134,6 +134,13 @@ def pressed_by_enter():
     return None
 
 
+def place(node):
+    """The position of a row in its list, and the length of that list."""
+    node.clear_cache()
+    attributes = Atspi.Accessible.get_attributes(node) or {}
+    return attributes.get("posinset"), attributes.get("setsize")
+
+
 def terminal():
     return find(Atspi.Role.TERMINAL)
 
@@ -363,6 +370,9 @@ def unsaved():
     name = "GladTerm · Unsaved changes"
     dialog = wait("question", lambda: find(Atspi.Role.DIALOG, name))
     wait("focus on Save", lambda: pressed_by_enter() == "Save")
+    # The question itself is text of the dialog, not only painted.
+    labels = [n for n in descendants(dialog) if n.get_role_name() == "label"]
+    assert labels, "the dialog has no readable text"
     save = next(n for n in descendants(dialog) if n.get_name() == "Save")
     box = Atspi.Component.get_extents(save, Atspi.CoordType.SCREEN)
     area = box.x, box.y, box.x + box.width, box.y + box.height
@@ -483,6 +493,8 @@ def git_list():
     assert not focused(second)
     x("key", "Down")
     wait("second commit", lambda: focused(find(Atspi.Role.LIST_ITEM, "Second")))
+    second = find(Atspi.Role.LIST_ITEM, "Second")
+    assert place(second) == ("1", "2"), place(second)
     x("key", "Down")
     wait("first commit", lambda: focused(find(Atspi.Role.LIST_ITEM, "First")))
     x("key", "Escape")
@@ -503,6 +515,8 @@ def files():
     for key, name in (("Down", "two.txt"), ("Up", "one.txt")):
         x("key", key)
         wait(name, lambda name=name: focused(find(Atspi.Role.TREE_ITEM, name)))
+    row = find(Atspi.Role.TREE_ITEM, "one.txt")
+    assert place(row) == ("1", "2"), place(row)
     # The path keeps the keyboard while Down moves through the menu below it.
     x("key", "ctrl+l")
     wait("menu of folders", lambda: find(Atspi.Role.MENU_ITEM))

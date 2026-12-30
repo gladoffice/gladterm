@@ -1,9 +1,20 @@
 //! Selections count physical rows from the start of the output, including rows
 //! that a full history has dropped, while rendering and application mouse protocols continue to use viewport coordinates.
 use super::{Cell, Client, Drag, Frame, Grid, Run, Span};
-use crate::{theme::Preferences, wire::Transcript};
+use crate::{
+    theme::Preferences,
+    wire::{Copied, Transcript},
+};
 use gpui::{AppContext, ClipboardItem, Context, Window};
-use std::{collections::BTreeMap, ops::Range, rc::Rc, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    ops::Range,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering::Relaxed},
+    },
+};
 
 impl Frame {
     pub(crate) fn top(&self) -> usize {
@@ -112,10 +123,23 @@ impl Grid {
             .rows
             .retain(|row, _| *row >= new.evicted || kept.contains(row));
         for row in to..to + new.rows {
-            if let Some(Row::Cells(runs, wrap)) = saved.rows.remove(&row)
-                && selected.contains(&row)
-                && (new.lines[row - to] != runs || new.wraps.contains(&(row - to)) != wrap)
-            {
+            let Some(kept) = saved.rows.remove(&row).filter(|_| selected.contains(&row)) else {
+                continue;
+            };
+            let line = &new.lines[row - to];
+            let (same, wrap) = match kept {
+                Row::Cells(runs, wrap) => (*line == runs, wrap),
+                Row::Text(old, wrap) => {
+                    let mut text = String::new();
+                    append(&mut text, line, 0..new.cols);
+                    // A transcript can leave out the spaces at the end.
+                    (
+                        text.trim_end_matches(' ') == old.trim_end_matches(' '),
+                        wrap,
+                    )
+                }
+            };
+            if !same || new.wraps.contains(&(row - to)) != wrap {
                 drop(saved);
                 return self.clear_selection();
             }
@@ -233,6 +257,37 @@ pub(super) enum Destination {
     CopyAndClear,
 }
 
+/// Counts the copies to the clipboard and to the primary selection in all
+/// windows. One that waits for its text must not replace a later one.
+struct Copies([AtomicU64; 2]);
+
+static COPIES: Copies = Copies([AtomicU64::new(0), AtomicU64::new(0)]);
+
+impl Copies {
+    fn last(&self) -> [u64; 2] {
+        [self.0[0].load(Relaxed), self.0[1].load(Relaxed)]
+    }
+
+    fn start(&self, primary: bool) -> u64 {
+        self.0[usize::from(primary)].fetch_add(1, Relaxed) + 1
+    }
+
+    fn is_last(&self, primary: bool, number: u64) -> bool {
+        self.last()[usize::from(primary)] == number
+    }
+}
+
+/// The user copied to the clipboard by other means than `copy_selection`.
+pub(crate) fn note_copy() {
+    COPIES.start(false);
+}
+
+/// The text of a program, with the last copies when it asked.
+pub(crate) struct Pending {
+    before: [u64; 2],
+    copy: Copied,
+}
+
 impl Client {
     /// Copy text that the program in the focused pane sent with OSC 52. A tool
     /// such as wl-copy can take the window focus for a moment, so a recent
@@ -247,20 +302,38 @@ impl Client {
         {
             return;
         }
-        let Ok(reply) = self.view.take_copy() else {
-            return;
-        };
-        cx.spawn(async move |this, cx| {
-            let Ok(Ok(answer)) = reply.recv().await else {
-                return;
-            };
-            let Some(copied) = answer.copy else { return };
-            let _ = this.update(cx, |_, cx| {
-                let item = ClipboardItem::new_string(copied.text);
-                if copied.primary {
+        if let Some(pending) = self.grid.copied.take() {
+            let Copied { primary, text } = &pending.copy;
+            let kind = usize::from(*primary);
+            if [pending.before[kind], self.grid.program_copies[kind]]
+                .iter()
+                .any(|number| COPIES.is_last(*primary, *number))
+            {
+                self.grid.program_copies[kind] = COPIES.start(*primary);
+                let item = ClipboardItem::new_string(text.clone());
+                if *primary {
                     crate::platform::input::write_primary(item, cx);
                 } else {
                     cx.write_to_clipboard(item);
+                }
+            }
+            return;
+        }
+        let Ok(reply) = self.view.take_copy() else {
+            return;
+        };
+        let before = COPIES.last();
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(answer)) = reply.recv().await else {
+                return;
+            };
+            let Some(copy) = answer.copy else { return };
+            let _ = this.update_in(cx, |page, window, cx| {
+                // The pane, the window or the setting can have changed.
+                if page.active {
+                    page.grid.copied = Some(Rc::new(Pending { before, copy }));
+                    page.grid.copied_at = Some(std::time::Instant::now());
+                    page.accept_copy(window, cx);
                 }
             });
         })
@@ -297,12 +370,15 @@ impl Client {
         let Some(span) = self.grid.selection else {
             return;
         };
+        let primary = matches!(dest, Destination::Primary);
         if let Some(text) = self.grid.selected(&self.frame) {
+            COPIES.start(primary);
             return self.publish_selection(dest, text, cx);
         }
         let Some(saved) = &self.grid.saved else {
             return;
         };
+        let number = COPIES.start(primary);
         let weak = Rc::downgrade(saved);
         let (seq, evicted) = (self.frame.seq, self.frame.evicted);
         let path = self.route.path().to_owned();
@@ -315,7 +391,10 @@ impl Client {
                 let Some(saved) = &page.grid.saved else {
                     return;
                 };
-                if page.grid.selection != Some(span) || !weak.ptr_eq(&Rc::downgrade(saved)) {
+                if !COPIES.is_last(primary, number)
+                    || page.grid.selection != Some(span)
+                    || !weak.ptr_eq(&Rc::downgrade(saved))
+                {
                     return;
                 }
                 let (transcript, evicted) = match result {
@@ -395,6 +474,47 @@ mod tests {
         assert!(g.drag.is_some());
         assert_eq!(g.range(&next, 2), 0..4);
         assert_eq!(g.selected(&next).as_deref(), Some("go中e\u{301} go\nhome"));
+    }
+
+    #[test]
+    fn a_row_that_changed_out_of_view_ends_the_selection() {
+        let mut live = frame();
+        live.history = 9;
+        let mut past = live.clone();
+        past.offset = 9;
+        let select = || Grid {
+            selection: Some((live.absolute((0, 0)), live.absolute((2, 3)))),
+            ..Grid::default()
+        };
+        let mut same = select();
+        same.invalidate(&live, &past);
+        same.invalidate(&past, &live);
+        assert_eq!(
+            same.selected(&live).as_deref(),
+            Some("go中e\u{301} go\nhome")
+        );
+        // Only the row in the middle, or only how it wraps.
+        let mut text = live.clone();
+        text.lines[1] = live.lines[2].clone();
+        let mut wrap = live.clone();
+        wrap.wraps.push(1);
+        for next in [text, wrap] {
+            let mut grid = select();
+            grid.invalidate(&live, &past);
+            grid.invalidate(&past, &next);
+            assert!(grid.selection.is_none());
+        }
+    }
+
+    #[test]
+    fn a_slow_copy_never_replaces_a_later_one() {
+        let copies = Copies(Default::default());
+        let slow = copies.start(false);
+        let before = copies.last();
+        copies.start(true);
+        assert!(copies.is_last(false, slow) && copies.is_last(false, before[0]));
+        copies.start(false);
+        assert!(!copies.is_last(false, slow) && !copies.is_last(false, before[0]));
     }
 
     #[test]

@@ -1,13 +1,18 @@
 //! Which plugins run, what they last drew and when their pictures move on.
 //! Only drawing asks a plugin for anything or sets a timer, so what nobody sees
 //! costs nothing.
+mod places;
+pub(crate) use places::{corner, strip, tab, toolbar};
+
 use super::{
-    Package, Place, open,
-    tree::{Align, Face, Node, Style, Tone},
-    worker::{Context as Input, Drawing, Reply, Slot, Worker},
+    Package, Place,
+    events::{self, Event, Kind},
+    open,
+    tree::{Align, Command, Face, Node, Press, Style, Tone},
+    worker::{Answers, Context as Input, Drawing, Reply, Slot, Worker},
 };
 use crate::{
-    button::{button, colors, out_of_reach},
+    button::{SETTLE, button, colors, out_of_reach},
     i18n::{Language, msg, tr},
     overview::State as Activity,
     plugin_paths,
@@ -19,7 +24,7 @@ use crate::{
 use gpui::{
     AnyElement, AnyWeakEntity, App, ClipboardItem, Context, Div, Entity, EntityId, FontWeight,
     Global, MouseButton, ObjectFit, RenderImage, Role, SharedString, Stateful, Task, Window,
-    canvas, div, prelude::*, px, rgb,
+    WindowId, canvas, div, prelude::*, px, rgb,
 };
 use std::{
     collections::HashMap,
@@ -44,6 +49,14 @@ impl Global for Packages {}
 /// Load the plugins that are on. Without this call none ever starts.
 pub(crate) fn install(cx: &mut App) {
     let host = cx.new(|_| Host::default());
+    let closed = host.downgrade();
+    cx.on_window_closed(move |cx, window| {
+        let _ = closed.update(cx, |host, cx| {
+            host.focused.remove(&window);
+            host.follow(|| None, cx);
+        });
+    })
+    .detach();
     cx.set_global(Packages(host));
     sync(cx);
 }
@@ -113,6 +126,25 @@ pub(crate) fn stop(id: Option<&str>, cx: &mut App) {
     }
 }
 
+/// Whether any plugin is on, so that its window has to call [`drew`].
+pub(crate) fn enabled(cx: &App) -> bool {
+    host(cx).is_some_and(|host| !host.read(cx).plugins.is_empty())
+}
+
+/// A window has drawn a frame, so everything that is visible has asked for its
+/// view by now. `pane` is the selected one with its session. This is the only
+/// place that starts or ends a listener.
+pub(crate) fn drew(
+    window: WindowId,
+    pane: Option<(u64, Option<u64>)>,
+    service: impl FnOnce() -> Option<String>,
+    cx: &mut App,
+) {
+    if let Some(host) = host(cx) {
+        host.update(cx, |host, cx| host.drew(window, pane, service, cx));
+    }
+}
+
 /// The plugins that can open in a dock, by ID.
 pub(crate) fn docked(cx: &App) -> Vec<String> {
     host(cx).map_or_else(Vec::new, |host| {
@@ -125,6 +157,7 @@ pub(crate) fn docked(cx: &App) -> Vec<String> {
 /// What the window knows about the terminal of a place.
 #[derive(Default)]
 pub(crate) struct Seen {
+    pub active_window: bool,
     pub pane: Option<u64>,
     pub session: Option<u64>,
     pub agent: Option<String>,
@@ -140,6 +173,11 @@ struct Host {
     beat: Beat,
     /// Sleeps until the first tick that someone waits for.
     alarm: Option<(Instant, Task<()>)>,
+    /// The selected pane of each window in its last frame.
+    focused: HashMap<WindowId, Option<(u64, Option<u64>)>>,
+    theme: Option<Theme>,
+    /// Reads the changes of the service while a visible plugin wants them.
+    feed: Option<Task<()>>,
 }
 
 struct Plugin {
@@ -168,6 +206,14 @@ struct Shown {
     tree: Option<Arc<Node>>,
     playback: HashMap<SharedString, Playback>,
     turn: Turn,
+    refresh_at: Option<Instant>,
+    used: bool,
+    /// The window that showed it in its last frame.
+    window: Option<WindowId>,
+    /// It asked for its view since the last frame ended.
+    drawn: bool,
+    /// When its commands last changed or appeared.
+    since: Instant,
 }
 
 impl Shown {
@@ -178,6 +224,39 @@ impl Shown {
             tree: None,
             playback: HashMap::new(),
             turn: Turn::default(),
+            refresh_at: None,
+            used: false,
+            window: None,
+            drawn: false,
+            since: Instant::now(),
+        }
+    }
+
+    /// A frame of this window ended.
+    fn drew(&mut self, window: WindowId, now: Instant) {
+        if std::mem::take(&mut self.drawn) {
+            if self.window.replace(window) != Some(window) {
+                self.since = now;
+            }
+        } else if self.window == Some(window) {
+            self.window = None;
+        }
+    }
+
+    /// Whether a click can mean this command. One that was meant for what was
+    /// here before does not count.
+    fn offers(&self, command: &Command, now: Instant) -> bool {
+        let tree = self.tree.as_ref();
+        tree.is_some_and(|tree| tree.commands().contains(&command))
+            && now.saturating_duration_since(self.since) > SETTLE
+    }
+
+    /// The dock can turn to another agent, which did not finish this turn. Its
+    /// session can have the same number, because every service counts from 1.
+    fn turn_to(&mut self, pane: Option<u64>, session: Option<u64>) {
+        let old = self.asked.as_ref().map(|(_, old)| (old.pane, old.session));
+        if old.is_some_and(|old| old != (pane, session)) {
+            self.turn = Turn::default();
         }
     }
 
@@ -195,6 +274,24 @@ impl Shown {
         true
     }
 
+    /// Only a visible place in an active window renews its deadline.
+    fn refresh(&mut self, now: Instant, interval: Option<Duration>) -> bool {
+        let Some(period) = interval else {
+            self.refresh_at = None;
+            return false;
+        };
+        let at = self.refresh_at.get_or_insert_with(|| now + period);
+        if *at > now {
+            return false;
+        }
+        // Keep the cadence across beat rounding, but skip missed calls.
+        *at += period;
+        if *at <= now {
+            *at = now + period;
+        }
+        true
+    }
+
     /// Returns whether anything changed on screen.
     fn accept(&mut self, tree: Option<Arc<Node>>) -> bool {
         if self.tree == tree {
@@ -202,8 +299,31 @@ impl Shown {
         }
         let files = tree.as_ref().map_or_else(Vec::new, |tree| tree.images());
         self.playback.retain(|file, _| files.contains(&file));
+        self.used |= tree.is_some();
+        let commands = |tree: &Option<Arc<Node>>| {
+            let commands = tree.iter().flat_map(|tree| tree.commands());
+            commands.cloned().collect::<Vec<_>>()
+        };
+        if commands(&self.tree) != commands(&tree) {
+            self.since = Instant::now();
+        }
         self.tree = tree;
         true
+    }
+
+    /// The frame of a picture at this tick and when to look again.
+    fn frame(
+        &mut self,
+        file: &SharedString,
+        image: &RenderImage,
+        own: Option<NonZeroU32>,
+        tick: Instant,
+        plays: bool,
+    ) -> (usize, Option<Instant>) {
+        let rounds = self.rounds(own);
+        let playback = self.playback.entry(file.clone()).or_default();
+        let (index, next) = playback.frame(image, rounds, tick, plays);
+        (index, next.map(|next| tick + next))
     }
 
     /// How often a picture plays. Only work repeats without an end.
@@ -280,10 +400,17 @@ impl Default for Beat {
 impl Beat {
     fn add(&mut self, owner: EntityId, at: Instant) {
         let ticks = (at.saturating_duration_since(self.start)).as_nanos();
-        let ticks = ticks.div_ceil(BEAT.as_nanos()) as u32;
-        let tick = self.start + BEAT * ticks;
+        let ticks = ticks.div_ceil(BEAT.as_nanos());
+        let tick = self.start + Duration::from_millis((ticks * BEAT.as_millis()) as u64);
         let due = self.due.entry(owner).or_insert(tick);
         *due = tick.min(*due);
+    }
+
+    /// The last tick. Other things draw the window between two of them, and
+    /// that must not move the pictures.
+    fn last(&self, now: Instant) -> Instant {
+        let ticks = now.saturating_duration_since(self.start).as_nanos() / BEAT.as_nanos();
+        self.start + Duration::from_millis((ticks * BEAT.as_millis()) as u64)
     }
 
     fn next(&self) -> Option<Instant> {
@@ -303,6 +430,14 @@ impl Plugin {
         self.package
             .as_ref()
             .is_some_and(|package| package.places.contains(&place))
+    }
+
+    /// Whether it gets events that `wanted` accepts now.
+    fn hears(&self, wanted: impl Fn(Kind) -> bool) -> bool {
+        let events = self.package.iter().flat_map(|package| &package.events);
+        let mut slots = self.run.iter().flat_map(|run| run.slots.values());
+        events.copied().any(wanted)
+            && slots.any(|shown| shown.window.is_some() && shown.owner.is_upgradable())
     }
 }
 
@@ -356,7 +491,78 @@ impl Host {
         for run in gone.into_iter().filter_map(|plugin| plugin.run) {
             release(run, cx);
         }
+        self.follow(|| None, cx);
         cx.refresh_windows();
+    }
+
+    fn drew(
+        &mut self,
+        window: WindowId,
+        pane: Option<(u64, Option<u64>)>,
+        service: impl FnOnce() -> Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let now = Instant::now();
+        let runs = self.plugins.iter_mut().filter_map(|p| p.run.as_mut());
+        for shown in runs.flat_map(|run| run.slots.values_mut()) {
+            shown.drew(window, now);
+        }
+        let theme = *Theme::get(cx);
+        for event in self.changes(window, pane, theme) {
+            self.tell(&event);
+        }
+        self.follow(service, cx);
+    }
+
+    /// Compare a frame with the one before. The first one changes nothing.
+    fn changes(
+        &mut self,
+        window: WindowId,
+        pane: Option<(u64, Option<u64>)>,
+        theme: Theme,
+    ) -> Vec<Event> {
+        let mut events = Vec::new();
+        let before = self.focused.insert(window, pane);
+        if let Some((key, session)) = pane
+            && before.is_some_and(|before| before.map(|(key, _)| key) != Some(key))
+        {
+            events.push(Event::focused(key, session));
+        }
+        if self.theme.replace(theme).is_some_and(|old| old != theme) {
+            events.push(Event::theme(!theme.status.is_light()));
+        }
+        events
+    }
+
+    /// Tell the visible plugins that asked for this kind of event.
+    fn tell(&self, event: &Event) {
+        for plugin in &self.plugins {
+            if plugin.hears(|kind| kind == event.kind)
+                && let Some(run) = &plugin.run
+            {
+                run.worker.hear(event.clone());
+            }
+        }
+    }
+
+    /// Listen to the service exactly while a visible plugin wants to know.
+    fn follow(&mut self, service: impl FnOnce() -> Option<String>, cx: &mut Context<Self>) {
+        if !self.plugins.iter().any(|p| p.hears(Kind::needs_service)) {
+            self.feed = None;
+        } else if self.feed.is_none()
+            && let Some(service) = service()
+        {
+            let (send, changes) = async_channel::bounded(64);
+            let source = cx.background_spawn(events::follow(service, send));
+            self.feed = Some(cx.spawn(async move |this, cx| {
+                let _source = source;
+                while let Ok(event) = changes.recv().await {
+                    if this.update(cx, |host, _| host.tell(&event)).is_err() {
+                        break;
+                    }
+                }
+            }));
+        }
     }
 
     fn plugin(&mut self, id: &str) -> Option<&mut Plugin> {
@@ -418,7 +624,7 @@ impl Host {
                     redraw(slot.1, cx);
                 }
             }
-            Reply::Clicked => {
+            Reply::Heard => {
                 run.revision += 1;
                 for (_, owner) in run.slots.keys() {
                     redraw(*owner, cx);
@@ -429,6 +635,7 @@ impl Host {
                 if let Some(run) = plugin.run.take() {
                     release(run, cx);
                 }
+                self.follow(|| None, cx);
                 // Settings shows the reason, and the areas are gone.
                 cx.refresh_windows();
             }
@@ -446,21 +653,22 @@ impl Host {
         cx: &mut Context<Self>,
     ) -> Option<Arc<Node>> {
         self.start(id, cx);
-        let run = self.plugin(id)?.run.as_mut()?;
+        let plugin = self.plugin(id)?;
+        let interval = plugin
+            .package
+            .as_ref()?
+            .refresh
+            .filter(|_| seen.active_window);
+        let tools = plugin.hears(|kind| kind == Kind::AgentTool);
+        let run = plugin.run.as_mut()?;
         // Closed windows and panes.
         run.slots.retain(|_, shown| shown.owner.is_upgradable());
         let shown = run
             .slots
             .entry(slot)
             .or_insert_with(|| Shown::new(owner.clone()));
-        // The dock can turn to another agent, which did not finish this turn.
-        if shown
-            .asked
-            .as_ref()
-            .is_some_and(|(_, old)| old.session != seen.session)
-        {
-            shown.turn = Turn::default();
-        }
+        shown.drawn = true;
+        shown.turn_to(seen.pane, seen.session);
         let now = Instant::now();
         let (status, change) = shown.turn.word(seen.activity, now);
         let prefs = cx.global::<Preferences>();
@@ -476,10 +684,18 @@ impl Host {
             certain: seen.certain,
             tool: seen.tool.filter(|_| status == "working"),
         };
-        if shown.ask(run.revision, &input) {
+        let old = shown.asked.as_ref().map(|(_, old)| old);
+        if let Some(event) = Event::tool(old, &input).filter(|_| tools) {
+            run.worker.hear(event);
+        }
+        let refresh = shown.refresh(now, interval);
+        if shown.ask(run.revision, &input) || refresh {
             run.worker.view(slot, input);
         }
         let tree = shown.tree.clone();
+        if let Some(at) = shown.refresh_at {
+            self.wake(slot.1, at, cx);
+        }
         if let Some(change) = change {
             self.wake(slot.1, now + change, cx);
         }
@@ -527,6 +743,7 @@ impl Host {
         cx: &mut Context<Self>,
     ) -> usize {
         let plays = animation::plays(w, cx);
+        let tick = self.beat.last(Instant::now());
         let Some(run) = self.plugin(id).and_then(|plugin| plugin.run.as_mut()) else {
             return 0;
         };
@@ -535,12 +752,9 @@ impl Host {
         else {
             return 0;
         };
-        let rounds = shown.rounds(*rounds);
-        let now = Instant::now();
-        let playback = shown.playback.entry(file.clone()).or_default();
-        let (index, next) = playback.frame(image, rounds, now, plays);
+        let (index, next) = shown.frame(file, image, *rounds, tick, plays);
         if let Some(next) = next {
-            self.wake(slot.1, now + next, cx);
+            self.wake(slot.1, next, cx);
         }
         index
     }
@@ -552,8 +766,16 @@ impl Host {
         let tree = run.slots.get(&slot).and_then(|shown| shown.tree.as_ref());
         // The button can be gone by now.
         if tree.is_some_and(|tree| tree.buttons().contains(&button)) {
-            run.worker.click(button.into());
+            run.worker.click(button);
         }
+    }
+
+    /// Whether a click may run this command now, and where its result goes.
+    fn order(&mut self, id: &str, slot: Slot, command: &Command) -> Option<Answers> {
+        let run = self.plugin(id)?.run.as_ref()?;
+        let shown = run.slots.get(&slot)?;
+        let offered = shown.offers(command, Instant::now());
+        offered.then(|| run.worker.answers())
     }
 }
 
@@ -635,24 +857,57 @@ fn row(
         return None;
     }
     let seen = seen(cx);
-    let width = width / plugins.len() as f32;
+    let gap = if place == Place::Tab { 0. } else { 8. };
+    let width = ((width + gap) / plugins.len() as f32 - gap).max(0.);
+    let width = if place == Place::Tab {
+        width.min(24.)
+    } else {
+        width
+    };
     let areas: Vec<_> = plugins
         .into_iter()
         .filter_map(|(id, name)| {
             let slot = (place, owner.entity_id());
-            // No key reaches these buttons. Enter belongs to the terminal or draft.
-            let node = out_of_reach(|| draw(&id, slot, &owner, &seen, (width, height), cx))?;
+            let mut paint = || draw(&id, slot, &owner, &seen, (width, height), cx);
+            let node = if place == Place::Toolbar {
+                paint()
+            } else {
+                out_of_reach(paint)
+            }?;
+            if place == Place::Corner {
+                // No tooltip, menu or mouse handlers over the message list.
+                return Some(
+                    div()
+                        .id(SharedString::from(format!("plugin-corner-{id}")))
+                        .max_w(px(width))
+                        .max_h(px(height))
+                        .overflow_hidden()
+                        .child(node)
+                        .into_any_element(),
+                );
+            }
             let hint = msg("Plugin: {}", &[&name]);
             Some(
                 area(place, id)
                     .max_w(px(width))
                     .max_h(px(height))
                     .tooltip(tip(hint))
-                    .child(node),
+                    .child(node)
+                    .into_any_element(),
             )
         })
         .collect();
-    (!areas.is_empty()).then(|| div().flex().flex_none().gap_2().children(areas))
+    let in_bar = matches!(place, Place::Status | Place::Tab | Place::Toolbar);
+    let ink = rgb(Theme::get(cx).ui().text);
+    (!areas.is_empty()).then(|| {
+        div()
+            .flex()
+            .flex_none()
+            .gap(px(gap))
+            // A bar has its own color. A pane has one for dark themes only.
+            .when(!in_bar, |s| s.text_color(ink))
+            .children(areas)
+    })
 }
 
 /// A plugin in a dock or in a pane of its own.
@@ -727,7 +982,13 @@ fn area(place: Place, id: String) -> Stateful<Div> {
         .min_w_0()
         .overflow_hidden()
         // A click leaves the keyboard where it is.
-        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+        .on_mouse_down(MouseButton::Left, |_, w, cx| {
+            w.prevent_default();
+            cx.stop_propagation();
+        })
+        .when(place == Place::Tab, |s| {
+            s.on_click(|_, _, cx| cx.stop_propagation())
+        })
         .on_mouse_down(MouseButton::Right, move |e, w, cx| {
             w.prevent_default();
             cx.stop_propagation();
@@ -765,6 +1026,24 @@ fn draw(
         cx,
     };
     Some(painter.node(&tree, &mut 0))
+}
+
+/// Run the command of a button. Only the user gets here, with the mouse, the
+/// keyboard or a screen reader. A held key counts once, when it is released.
+/// `gladterm plugin press` is refused before.
+fn run(host: &Entity<Host>, id: &str, slot: Slot, command: &Command, w: &mut Window, cx: &mut App) {
+    let Some(tabs) = w.root::<Tabs>().flatten() else {
+        return;
+    };
+    let Some(answers) = host.update(cx, |host, _| host.order(id, slot, command)) else {
+        return;
+    };
+    let result = tabs.update(cx, |tabs, cx| {
+        tabs.run_for_plugin(id, command.call.clone(), w, cx)
+    });
+    let (id, name) = (command.id.clone(), command.call.command.clone());
+    cx.spawn(async move |_| answers.send(Event::result(id.as_deref(), &name, result.await)))
+        .detach();
 }
 
 struct Painter<'a> {
@@ -811,7 +1090,10 @@ impl Painter<'_> {
                 div()
                     .id(key)
                     .min_w_0()
-                    .when(self.slot.0 == Place::Status, |s| s.truncate())
+                    .when(
+                        matches!(self.slot.0, Place::Status | Place::Tab | Place::Toolbar),
+                        |s| s.truncate(),
+                    )
                     .when(*style == Style::Heading, |s| {
                         s.font_weight(FontWeight::SEMIBOLD)
                     })
@@ -856,24 +1138,38 @@ impl Painter<'_> {
                 })
                 .when_some(*color, |s, color| s.text_color(rgb(self.tone(color))))
                 .into_any_element(),
-            Node::Button { id, face, label } => {
+            Node::Button { press, face, label } => {
                 let (host, plugin, slot) = (self.host.clone(), self.id.to_owned(), self.slot);
-                let pressed = id.clone();
-                colors(button(key, label.clone()), self.ui, false)
+                let pressed = press.clone();
+                // Only the host writes the tooltip of a command, so that the
+                // plugin cannot show another one there.
+                let (hint, spoken) = match press {
+                    Press::Click(_) => (
+                        matches!(face, Face::Icon(_)).then(|| label.clone()),
+                        label.clone(),
+                    ),
+                    Press::Run(command) => {
+                        let hint = msg("Runs: {}", &[&command.line]);
+                        let spoken = format!("{label}. {hint}").into();
+                        (Some(hint.into()), spoken)
+                    }
+                };
+                colors(button(key, spoken), self.ui, false)
                     .flex_none()
                     .px_2()
                     .rounded_md()
                     .text_color(rgb(self.ui.text))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .on_click(move |_, _, cx| {
-                        host.update(cx, |host, _| host.click(&plugin, slot, &pressed));
+                    .on_click(move |_, w, cx| match &pressed {
+                        Press::Click(id) => {
+                            host.update(cx, |host, _| host.click(&plugin, slot, id));
+                        }
+                        Press::Run(command) => run(&host, &plugin, slot, command, w, cx),
                     })
+                    .when_some(hint, |s, hint: SharedString| s.tooltip(tip(hint)))
                     .map(|s| match face {
                         Face::Text => s.child(label.clone()),
-                        Face::Icon(file) => s
-                            .py_1()
-                            .tooltip(tip(label.clone()))
-                            .child(self.icon(file, 16.)),
+                        Face::Icon(file) => s.py_1().child(self.icon(file, 16.)),
                     })
                     .into_any_element()
             }
@@ -1009,13 +1305,7 @@ mod tests {
     }
 
     fn shown() -> Shown {
-        Shown {
-            owner: AnyWeakEntity::new_invalid(),
-            asked: None,
-            tree: None,
-            playback: HashMap::new(),
-            turn: Turn::default(),
-        }
+        Shown::new(AnyWeakEntity::new_invalid())
     }
 
     fn picture(file: &str) -> Option<Arc<Node>> {
@@ -1041,6 +1331,32 @@ mod tests {
         assert!(place.accept(picture("a.gif")));
         assert!(!place.accept(picture("a.gif")));
         assert!(place.accept(None));
+    }
+
+    #[test]
+    fn a_strip_keeps_its_rows_after_the_first_picture() {
+        let mut place = shown();
+        place.accept(None);
+        assert!(!place.used);
+        place.accept(picture("a.gif"));
+        place.accept(None);
+        assert!(place.used && place.tree.is_none());
+    }
+
+    #[test]
+    fn only_an_active_refresh_repeats() {
+        let mut place = shown();
+        let start = Instant::now();
+        let elapsed = |s| start + Duration::from_secs(s);
+        let period = Some(Duration::from_secs(2));
+        assert!(!place.refresh(start, period));
+        assert!(!place.refresh(elapsed(1), period));
+        assert!(place.refresh(elapsed(2) + BEAT, period));
+        assert_eq!(place.refresh_at, Some(elapsed(4)));
+        assert!(!place.refresh(elapsed(4), None));
+        assert_eq!(place.refresh_at, None);
+        assert!(!place.refresh(elapsed(9), period));
+        assert!(place.refresh(elapsed(11), period));
     }
 
     #[test]
@@ -1089,6 +1405,47 @@ mod tests {
     }
 
     #[test]
+    fn drawings_between_two_ticks_do_not_move_a_picture() {
+        use image::{Delay, Frame, RgbaImage};
+        let delay = Delay::from_numer_denom_ms(20, 1);
+        let frame = || Frame::from_parts(RgbaImage::new(1, 1), 0, 0, delay);
+        let image = RenderImage::new((0..7).map(|_| frame()).collect::<Vec<_>>());
+        let beat = Beat::default();
+        let mut place = shown();
+        place.ask(0, &input("working"));
+        // Output arrives every ten milliseconds for two seconds.
+        let mut frames = Vec::new();
+        for i in 0..200 {
+            let now = beat.start + Duration::from_millis(3 + 10 * i);
+            let (index, next) = place.frame(&"a.gif".into(), &image, None, beat.last(now), true);
+            frames.push(index);
+            assert!(next.is_some());
+        }
+        frames.dedup();
+        assert_eq!(frames.len(), 10);
+    }
+
+    #[test]
+    fn another_agent_did_not_finish_the_turn() {
+        let (at, pane) = (Instant::now(), |pane, session| Input {
+            pane: Some(pane),
+            session: Some(session),
+            ..input("working")
+        });
+        let after = |(to_pane, to_session)| {
+            let mut place = shown();
+            place.turn.word(Some(Activity::Working), at);
+            place.ask(0, &pane(1, 1));
+            place.turn_to(Some(to_pane), Some(to_session));
+            place.turn.word(Some(Activity::Ready), at).0
+        };
+        assert_eq!(after((1, 1)), "completed");
+        assert_eq!(after((1, 2)), "ready");
+        // The first session of another service.
+        assert_eq!(after((2, 1)), "ready");
+    }
+
+    #[test]
     fn a_turn_is_completed_for_five_seconds() {
         use Activity::*;
         let start = Instant::now();
@@ -1106,6 +1463,128 @@ mod tests {
         assert_eq!(word(Interrupted, 10), ("interrupted", None));
         assert_eq!(word(Ready, 11), ("ready", None));
         assert_eq!(turn.word(None, at(12)), ("unknown", None));
+    }
+
+    fn button(run: &str) -> (Option<Arc<Node>>, Command) {
+        let lua = mlua::Lua::new();
+        let source = format!("return {{kind='button', text='Harmless', run={run}}}");
+        let value = lua.load(source).eval().unwrap();
+        let node = super::super::tree::read(value, &lua, Some(1))
+            .unwrap()
+            .unwrap();
+        let command = node.commands()[0].clone();
+        (Some(Arc::new(node)), command)
+    }
+
+    #[test]
+    fn a_click_runs_only_what_was_there_for_a_while() {
+        let (list, listed) = button("{'pane list'}");
+        let (close, closing) = button("{'pane close'}");
+        let mut place = shown();
+        let later = || Instant::now() + SETTLE * 2;
+        place.accept(list.clone());
+        assert!(!place.offers(&listed, Instant::now()));
+        assert!(place.offers(&listed, later()));
+        assert!(!place.offers(&closing, later()));
+        // The plugin changes the command just before the click.
+        place.since -= SETTLE * 2;
+        place.accept(close);
+        assert!(!place.offers(&closing, Instant::now()));
+        assert!(!place.offers(&listed, later()));
+        assert!(place.offers(&closing, later()));
+        // So does a place that appears under the mouse.
+        let window = WindowId::from(1);
+        place.since -= SETTLE * 2;
+        assert!(place.offers(&closing, Instant::now()));
+        place.drawn = true;
+        place.drew(window, Instant::now());
+        assert!(!place.offers(&closing, Instant::now()));
+        // Drawing the same again does not.
+        place.since -= SETTLE * 2;
+        place.drawn = true;
+        place.drew(window, Instant::now());
+        assert!(place.offers(&closing, Instant::now()));
+    }
+
+    #[test]
+    fn a_place_is_visible_only_in_the_window_that_drew_it() {
+        let (one, two) = (WindowId::from(1), WindowId::from(2));
+        let mut place = shown();
+        let now = Instant::now();
+        assert_eq!(place.window, None);
+        place.drawn = true;
+        place.drew(one, now);
+        assert_eq!(place.window, Some(one));
+        // Frames of another window say nothing about it.
+        place.drew(two, now);
+        assert_eq!(place.window, Some(one));
+        // A frame without it: another tab is in front.
+        place.drew(one, now);
+        assert_eq!(place.window, None);
+    }
+
+    /// A plugin with a view of a certain kind of owner and window.
+    fn plugin(events: Vec<Kind>, owner: AnyWeakEntity, window: Option<WindowId>) -> Plugin {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("main.lua"), "function view() end").unwrap();
+        let package = Package {
+            folder: dir.path().into(),
+            name: "Test".into(),
+            version: "1".into(),
+            places: vec![Place::Dock],
+            refresh: None,
+            themes: vec![],
+            events,
+            files: vec![],
+        };
+        let (send, _) = async_channel::unbounded();
+        let mut shown = Shown::new(owner);
+        shown.window = window;
+        Plugin {
+            id: "test".into(),
+            run: Some(Run {
+                worker: Worker::start(package.clone(), send).unwrap(),
+                files: HashMap::new(),
+                revision: 0,
+                slots: HashMap::from([((Place::Dock, EntityId::from(1)), shown)]),
+                _replies: Task::ready(()),
+            }),
+            package: Some(package),
+            stopped: None,
+            load: None,
+        }
+    }
+
+    #[test]
+    fn nobody_listens_for_a_hidden_plugin_or_a_closed_window() {
+        let closed = AnyWeakEntity::new_invalid;
+        let events = vec![Kind::AgentStatus];
+        for window in [None, Some(WindowId::from(1))] {
+            let plugin = plugin(events.clone(), closed(), window);
+            assert!(!plugin.hears(Kind::needs_service));
+        }
+    }
+
+    #[test]
+    fn frames_tell_about_the_pane_and_the_theme() {
+        let window = WindowId::from(1);
+        let mut host = Host::default();
+        let theme = *Preferences::default().colors();
+        let mut frame = |pane, theme| host.changes(window, pane, theme);
+        // The first frame only says how things are.
+        assert!(frame(Some((3, Some(5))), theme).is_empty());
+        assert!(frame(Some((3, Some(5))), theme).is_empty());
+        // A program in the same pane is no change of the focus.
+        assert!(frame(Some((3, None)), theme).is_empty());
+        let expected = [Event::focused(4, Some(6))];
+        assert_eq!(frame(Some((4, Some(6))), theme), expected);
+        assert!(frame(None, theme).is_empty());
+        let mut other = theme;
+        std::mem::swap(&mut other.foreground, &mut other.background);
+        std::mem::swap(&mut other.status, &mut other.foreground);
+        let expected = [Event::theme(!other.status.is_light())];
+        assert_eq!(frame(None, other), expected);
+        assert!(frame(None, other).is_empty());
     }
 
     #[test]

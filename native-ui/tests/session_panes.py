@@ -6,8 +6,27 @@ import classic
 from board import ROWS
 from crash import serve, shell, window
 from editor import clipboard
-from flow import click, count, keep_sessions, paste, title, wait, x
+from flow import click, count, keep_sessions, paste, screen, title, wait, x
 from launch_menu import hover_panes
+
+# The warning color of a dark theme.
+WARNING = (255, 214, 154)
+
+
+def warning():
+    """The button that gives the control of the active session away."""
+    right, bottom = 300, ROWS[1]
+    image = screen().convert("RGB")
+    spots = [
+        (left, top)
+        for top in range(60, bottom)
+        for left in range(right)
+        if all(
+            abs(a - b) < 30
+            for a, b in zip(image.getpixel((left, top)), WARNING, strict=True)
+        )
+    ]
+    return spots and tuple(sum(side) // len(spots) for side in zip(*spots, strict=True))
 
 
 def exercise(api):
@@ -48,8 +67,22 @@ def exercise(api):
         wait("left search text", lambda: clipboard() == "frontend")
         x("key", "Escape", "alt+a")
         title(wid, "Session 3")
-        owners = {s["id"] for s in api.call("list")["sessions"] if s["controlled"]}
-        assert owners == {1, 3}
+
+        def owners():
+            sessions = api.call("list")["sessions"]
+            return {s["id"] for s in sessions if s["controlled"]}
+
+        assert owners() == {1, 3}
+
+        # A press on Release that began for session 3 does not release session 1.
+        release = wait("Release", warning)
+        x("mousemove", *release, "mousedown", 1)
+        x("key", "ctrl+Page_Up")
+        title(wid, "Session 1")
+        x("sleep", 0.3, "mouseup", 1, "sleep", 0.5)
+        assert owners() == {1, 3}
+        click(*release)
+        wait("only session 1 released", lambda: owners() == {3})
 
 
 if __name__ == "__main__":

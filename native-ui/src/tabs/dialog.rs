@@ -5,6 +5,7 @@ use super::{
     preferences::button,
     settings_window::SettingsWindow,
 };
+use crate::speech::Spoken;
 use crate::{
     button::{keyboard, step},
     chat_view::Draft,
@@ -482,6 +483,7 @@ impl Render for Dialog {
             .id("dialog")
             .role(Role::Dialog)
             .aria_label(self.title.clone())
+            .modal()
             .absolute()
             .inset_0()
             .occlude()
@@ -561,7 +563,7 @@ impl Render for Dialog {
             let detail = div().flex_none().truncate().text_color(rgb(ui.muted));
             let card = root
                 .child(header)
-                .child(detail.child(self.detail.clone()))
+                .child(detail.child(crate::speech::text(self.detail.clone())))
                 .child(view.clone());
             return self.motion.wrap(overlay, card, cx);
         }
@@ -570,7 +572,11 @@ impl Render for Dialog {
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
-            .child(div().text_color(rgb(ui.muted)).child(self.detail.clone()));
+            .child(
+                div()
+                    .text_color(rgb(ui.muted))
+                    .child(crate::speech::text(self.detail.clone())),
+            );
         let mut buttons = div()
             .flex()
             .flex_none()
@@ -587,6 +593,11 @@ impl Render for Dialog {
                 } else {
                     rgba(0)
                 },
+            )
+            // The dialog keeps the keyboard, and readers follow the answer of Enter.
+            .when(
+                matches!(self.prompt, Prompt::Confirm { .. }) && !self.confirm,
+                |s| s.aria_active_descendant(),
             )
             .on_click(cx.listener(|d, _, w, cx| d.close(w, cx)));
         if let Prompt::Shortcut { keys, selected, .. } = &self.prompt {
@@ -605,6 +616,7 @@ impl Render for Dialog {
                 };
                 crate::button::button(("key", i), spoken.clone())
                     .aria_selected(i == *selected)
+                    .when(i == *selected, |s| s.aria_active_descendant())
                     .tooltip(super::toolbar::tip(spoken))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(cx.listener(move |d, _, _, cx| {
@@ -649,7 +661,7 @@ impl Render for Dialog {
                             div()
                                 .mt_2()
                                 .text_color(rgb(ui.warning))
-                                .child(warning.clone()),
+                                .child(crate::speech::text(warning.clone())),
                         );
                     }
                     action
@@ -671,6 +683,8 @@ impl Render for Dialog {
                     .py_1()
                     .border_2()
                     .border_color(if self.confirm { rgb(ui.text) } else { rgba(0) })
+                    .when(self.confirm, |s| s.aria_active_descendant())
+                    .when(self.busy, crate::button::disabled)
                     .on_click(cx.listener(|d, _, w, cx| d.accept(w, cx))),
             );
         }
@@ -685,7 +699,7 @@ impl Render for Dialog {
                         .text_color(rgb(ui.error))
                         .max_h(ui_text(cx) * 4.)
                         .overflow_y_scroll()
-                        .child(error),
+                        .child(crate::speech::news(error)),
                 )
             })
             .child(buttons.when(self.busy, |s| s.opacity(0.5)));

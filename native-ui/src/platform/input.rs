@@ -229,6 +229,15 @@ pub fn terminal_key<'a>(key: &'a Keystroke, cx: &App) -> Cow<'a, Keystroke> {
     }
 }
 
+/// Whether AltGr types a character here, so that Ctrl+Alt is no shortcut.
+pub fn types_with_alt_gr(key: &Keystroke) -> bool {
+    cfg!(windows) && alt_gr_types(key, right_alt_down())
+}
+
+fn alt_gr_types(key: &Keystroke, right_alt: bool) -> bool {
+    matches!(alt_gr_key(key, right_alt), Cow::Owned(_))
+}
+
 /// Windows reports AltGr as Ctrl and Alt. A program must get the character that
 /// it types, such as a brace on a German keyboard, and not a control character.
 fn alt_gr_key(key: &Keystroke, right_alt: bool) -> Cow<'_, Keystroke> {
@@ -356,6 +365,12 @@ mod tests {
         assert_eq!(sent.modifiers, gpui::Modifiers::default());
         assert_eq!(sent.key_char.as_deref(), Some("{"));
         assert_eq!(*alt_gr_key(&brace, false), brace);
+        // Only the character keeps a shortcut from running.
+        assert!(alt_gr_types(&brace, true) && !alt_gr_types(&brace, false));
+        assert!(!alt_gr_types(
+            &Keystroke::parse("ctrl-alt-7").unwrap(),
+            true
+        ));
         for key in [
             typed("ctrl-alt-c", "\u{3}"),
             Keystroke::parse("ctrl-alt-c").unwrap(),

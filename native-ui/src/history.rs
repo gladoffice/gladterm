@@ -239,6 +239,11 @@ impl Source {
         self.known.as_ref().map_or(&[], |known| &known.folders)
     }
 
+    /// Codex can compress the transcripts of older conversations.
+    fn packed(&self) -> bool {
+        self.agent == Agent::Codex && self.file.extension().is_some_and(|ext| ext == "zst")
+    }
+
     fn file(&self) -> io::Result<fs::File> {
         files::with_project_file(&self.root, &self.file, |path| {
             let file = files::open_no_follow(path)?;
@@ -411,7 +416,8 @@ impl<'a> Target<'a> {
     }
 
     // Character escapes can hide a literal in otherwise searchable JSON. Claude
-    // Code stores "! command" and "/command arguments" with marks in between.
+    // Code stores "! command", "/command arguments" and pasted text with marks
+    // in between.
     fn candidate(&self, line: &str) -> bool {
         let found = match self {
             Self::Text { raw, .. } => raw.as_ref().is_none_or(|raw| raw.is_match(line)),
@@ -423,7 +429,7 @@ impl<'a> Target<'a> {
                 }),
         };
         found
-            || ["\\u", "<bash-input>", "<command-"]
+            || ["\\u", "<bash-input>", "<command-", "<pasted_content "]
                 .iter()
                 .any(|mark| line.contains(mark))
     }
@@ -557,7 +563,15 @@ fn collect(
             let file = relative.join(entry.file_name());
             if kind.is_dir() && depth < max_depth {
                 dirs.push((file, depth + 1));
-            } else if kind.is_file() && file.extension().is_some_and(|ext| ext == "jsonl") {
+                continue;
+            }
+            // While Codex compresses a transcript, both files can exist.
+            let plain = file.with_extension("");
+            let packed = agent == Agent::Codex
+                && file.extension().is_some_and(|ext| ext == "zst")
+                && plain.extension().is_some_and(|ext| ext == "jsonl")
+                && !root.join(&plain).exists();
+            if kind.is_file() && (packed || file.extension().is_some_and(|ext| ext == "jsonl")) {
                 // On Windows the entry of the folder can have an old time while
                 // another program keeps the file open.
                 let modified = fs::symlink_metadata(entry.path())
@@ -595,8 +609,12 @@ fn scan(
     emit: &mut impl FnMut(Hit) -> bool,
 ) -> io::Result<bool> {
     let mut log = source.open_with(scratch)?;
-    let end = log.end()?;
     let rows = index.and_then(|index| index.load(source, &mut log));
+    let end = match &rows {
+        // Unpack a compressed transcript only to show something from it.
+        Some(rows) if source.packed() => rows.range.end,
+        _ => log.end()?,
+    };
     let mut wanted = vec![];
     if let Some(rows) = &rows {
         wanted = rows.wanted(target, end, cancelled);
@@ -824,7 +842,7 @@ const RECORD_LIMIT: usize = 8 * 1024 * 1024;
 // large, active sessions. Drop oversized rows (e.g. embedded screenshots) and resume at the next
 // delimiter. No offsets for unrelated rows need to be retained.
 fn visit_recent(
-    file: &mut fs::File,
+    mut file: &fs::File,
     range: Range<u64>,
     buffer: &mut [u8],
     cancelled: &AtomicBool,

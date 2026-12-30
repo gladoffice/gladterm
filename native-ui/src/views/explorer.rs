@@ -172,7 +172,8 @@ impl Views {
             .id(("entry", index))
             .role(gpui::Role::TreeItem)
             .aria_label(filename(&entry.path))
-            .aria_level(self.tree[index].0 + 1)
+            .aria_level(self.tree[index].0)
+            .aria_position_in_set(index)
             .aria_selected(selected)
             .when(current, |r| r.aria_active_descendant())
             .when(entry.is_dir, |r| {
@@ -460,7 +461,7 @@ impl Views {
             .flex_col()
             .on_mouse_down(MouseButton::Right, cx.listener(Self::root_menu));
         if let Some(text) = &self.notice {
-            pane = pane.child(note(ui, text));
+            pane = pane.child(notice(ui, text));
         }
         pane = pane
             .children(self.transfer_status(ui, cx))
@@ -522,14 +523,18 @@ impl Views {
                     {
                         w.request_animation_frame();
                     }
-                }),
+                })
+                .id("entries")
+                .role(gpui::Role::Tree)
+                .aria_label(tr("Files"))
+                .aria_size_of_set(self.tree.len()),
         );
         if self.look.mode == Mode::Icons {
             pane = pane.child(self.pointer(cx));
         }
         pane = pane.children(crate::scrollbar::vertical(&self.tree_scroll, cx));
         if let Some(error) = self.dirs.values().find_map(|dir| dir.message.as_deref()) {
-            pane = pane.child(note(ui, error));
+            pane = pane.child(notice(ui, error));
         }
         pane = pane.children(self.root_strip(ui, cx));
         // Above the footer, so that the tree does not jump after a drop.
@@ -548,7 +553,11 @@ impl Views {
         let marks = self.file_status.badge(&self.root, ui);
         if self.selection.is_none() {
             let free = self.free_space(cx).map(data::byte_size);
-            bar = bar.children(free.map(|size| div().truncate().child(msg("{} free", &[&size]))));
+            bar = bar.children(free.map(|size| {
+                div()
+                    .truncate()
+                    .child(crate::speech::text(msg("{} free", &[&size])))
+            }));
             bar = bar.children(marks);
         } else if let Some(info) = self.file_details(cx)
             && let Some(path) = &self.selection
@@ -705,7 +714,17 @@ impl Views {
         } else {
             crate::icon!(own "sort-up", 9.)
         };
+        let direction = if self.look.descending {
+            gpui::accesskit::SortDirection::Descending
+        } else {
+            gpui::accesskit::SortDirection::Ascending
+        };
         title(column, ui)
+            .when(sorted, |d| {
+                d.a11y_synthetic_children(move |node| {
+                    node.parent_node().set_sort_direction(direction);
+                })
+            })
             .w(px(width))
             .flex_none()
             .cursor_pointer()

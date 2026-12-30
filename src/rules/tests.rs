@@ -291,3 +291,33 @@ fn invalid_files_and_excessive_rules_are_rejected() {
     );
     assert!(wrong.is_err());
 }
+
+#[test]
+fn damaged_files_are_refused_as_a_whole_or_still_match_safely() {
+    let file = r#"id="test"
+version="2"
+[[rules]]
+id="more"
+regex=["测{2}"]
+[[rules]]
+id="new"
+state="idle"
+region="bottom_non_empty_lines(2)"
+line_regex=['^测试 [0-9]+$']
+any=[{contains=["é"]},{not=[{contains=["x"]}]}]
+"#;
+    for at in 0..file.len() {
+        for bit in 0..8 {
+            let mut data = file.as_bytes().to_vec();
+            data[at] ^= 1 << bit;
+            let Ok(text) = String::from_utf8(data) else {
+                continue;
+            };
+            let mut rules = parse("[[rules]]\nid = \"old\"\ncontains = [\"测试\"]").unwrap();
+            let accepted = rules.merge(&text, "test", ORIGIN).is_ok();
+            assert_eq!(rules.rules.len(), 1 + 2 * usize::from(accepted), "{text}");
+            let rule = found(&rules, "一\n\n测试 3\né");
+            assert!(accepted || rule == Some("old"), "{text}");
+        }
+    }
+}

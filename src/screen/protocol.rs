@@ -301,10 +301,13 @@ impl<V: Vt> Emulator<V> {
         if self.vt.alternate() != alt {
             if !alt {
                 self.facts.hidden = history;
+                // They would slow every redraw of the program.
+                self.facts.hidden_prompts = std::mem::take(&mut self.facts.info.prompts);
                 self.primary = Some(row);
                 return;
             }
             self.graphics.leave_alternate();
+            self.facts.info.prompts = std::mem::take(&mut self.facts.hidden_prompts);
             let (history, top) = (self.facts.hidden, self.primary.take());
             if top.is_none() && self.vt.history() == HISTORY_LIMIT {
                 // A new width moved these by an unknown number of rows.
@@ -460,6 +463,7 @@ impl<V: Vt> Emulator<V> {
                         self.facts.reports.reset();
                         self.facts.notices.reset();
                         self.facts.hidden = 0;
+                        self.facts.hidden_prompts.clear();
                         self.pixel_mouse = false;
                         self.scheme = None;
                         self.progress.clear();
@@ -889,7 +893,11 @@ impl<V: Vt> Emulator<V> {
                         self.facts.info.phase=Some('A');
                         self.text().mark_prompt();
                     }
-                    Some("B")=>{self.facts.info.phase=Some('B');self.text().mark_input();}
+                    Some("B")=>{
+                        self.facts.info.phase=Some('B');
+                        self.text().mark_input();
+                        self.turn.work+=self.area();
+                    }
                     Some("C")=>{
                         self.facts.info.phase=Some('C');
                         self.facts.info.command_exit=None;
@@ -1458,6 +1466,34 @@ mod tests {
             );
             assert_eq!(evicted(b"\x1b[?1049h\x1b[4H\n\n\x1b[?1049l"), 10_017);
             assert_eq!(evicted(b"\x1b[3J"), 10_017);
+        }
+    }
+
+    #[test]
+    fn a_command_without_an_end_takes_a_limited_amount_of_memory() {
+        use super::super::{Alacritty, Emulator, Screen, graphics::MAX_DATA};
+        let size = Size(8, 2);
+        // Both engines sit behind this scanner.
+        let (_, replies) = Engine::Alacritty.open(size).unwrap();
+        let mut screen = Emulator::<Alacritty>::open(size, replies).unwrap();
+        let data = [b'1'; 8192];
+        for (start, limit) in [
+            ("\x1b[", 256),
+            ("\x1b]8;;", 65536),
+            ("\x1b]52;c;", super::COPY_BYTES),
+            ("\x1b_G", 65536),
+            ("\x1bPq", MAX_DATA + 2048),
+            ("\x1b]1337;File=", MAX_DATA + 2048),
+        ] {
+            screen.advance(start.as_bytes());
+            for _ in 0..2 * limit / data.len() + 8 {
+                screen.advance(&data);
+                let taken = screen.scanner.escape.capacity();
+                assert!(taken <= 2 * (limit + data.len()), "{start:?}: {taken}");
+            }
+            screen.advance(b"\x18\rOK");
+            assert!(screen.scanner.escape.capacity() <= 65536, "{start:?}");
+            assert_eq!(screen.look().text, "OK", "{start:?}");
         }
     }
 

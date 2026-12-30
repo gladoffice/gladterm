@@ -4,6 +4,7 @@ use anyhow::{Error, Result, anyhow};
 use gpui::{App, AppContext as _, Global, Task};
 use std::{
     path::PathBuf,
+    sync::Mutex,
     time::{Duration, Instant},
 };
 
@@ -75,17 +76,18 @@ pub fn keep(saved: &str, tried: Option<&str>, cx: &App) {
         Some(Source::File(path)) => Some(path),
         _ => None,
     };
-    let saved = file(saved);
-    let sounds: Vec<_> = saved.iter().cloned().chain(tried.and_then(file)).collect();
+    let mut sounds: Vec<_> = file(saved).into_iter().collect();
+    let saved = sounds.len();
+    sounds.extend(tried.and_then(file));
+    static LATEST: Mutex<copy::Kept> = Mutex::new(copy::Kept {
+        sounds: Vec::new(),
+        saved: 0,
+    });
+    *LATEST.lock().unwrap() = copy::Kept { sounds, saved };
     cx.background_spawn(async move {
-        let Ok(folder) = copies() else {
-            return;
-        };
-        if let Some(saved) = saved {
-            // Settings and the player report a broken file.
-            let _ = copy::of(&saved, &folder);
+        if let Ok(folder) = copies() {
+            copy::tidy(&LATEST, &folder);
         }
-        copy::keep_only(&sounds, &folder);
     })
     .detach();
 }

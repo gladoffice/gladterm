@@ -183,17 +183,30 @@ impl HexEditor {
         digit: gpui::Pixels,
         height: gpui::Pixels,
         cx: &Context<Self>,
-    ) -> Div {
+    ) -> gpui::Stateful<Div> {
         let start = row * HEX_WIDTH;
         let end = (start + HEX_WIDTH).min(self.bytes().len());
+        let bytes = self.bytes()[start..end].iter();
+        let spoken = bytes.fold(format!("{start:06X}"), |text, byte| {
+            format!("{text} {byte:02X}")
+        });
         let byte_width = (digit * 2.65).ceil();
-        let mut line = div().flex().items_center().h(height).px_1().child(
-            div()
-                .w(digit * 7.)
-                .flex_none()
-                .text_color(rgb(ui.muted))
-                .child(format!("{start:06X}")),
-        );
+        let mut line = div()
+            .id(("hex-row", row))
+            .role(gpui::Role::ListItem)
+            .aria_label(spoken)
+            .aria_position_in_set(row)
+            .flex()
+            .items_center()
+            .h(height)
+            .px_1()
+            .child(
+                div()
+                    .w(digit * 7.)
+                    .flex_none()
+                    .text_color(rgb(ui.muted))
+                    .child(format!("{start:06X}")),
+            );
         for ascii in [false, true] {
             for at in start..end {
                 let byte = self.bytes()[at];
@@ -219,7 +232,19 @@ impl HexEditor {
                             cell.bg(rgb(ui.selected)).text_color(rgb(ui.text))
                         })
                         .when(active && !ascii, |cell| {
-                            cell.bg(rgb(ui.accent)).text_color(rgb(ui.on_accent))
+                            let letter = char::from(byte);
+                            let name = match letter.is_ascii_graphic() {
+                                true => format!("{byte:02X} · {letter}"),
+                                false => format!("{byte:02X}"),
+                            };
+                            // The arrow keys move this byte, and typing changes it.
+                            cell.role(gpui::Role::ListBoxOption)
+                                .aria_label(name)
+                                .aria_description(format!("{at:06X}"))
+                                .aria_selected(true)
+                                .aria_active_descendant()
+                                .bg(rgb(ui.accent))
+                                .text_color(rgb(ui.on_accent))
                         })
                         .when(!active, |cell| cell.hover(move |s| s.bg(rgb(ui.hover))))
                         .on_mouse_down(
@@ -266,6 +291,9 @@ impl Render for HexEditor {
         let ui = Theme::get(cx).ui();
         let pane = div()
             .id("hex-editor")
+            .role(gpui::Role::List)
+            .aria_label(tr("Hex"))
+            .aria_size_of_set(self.bytes().len().div_ceil(HEX_WIDTH))
             .track_focus(&self.focus)
             .size_full()
             .min_h_0()

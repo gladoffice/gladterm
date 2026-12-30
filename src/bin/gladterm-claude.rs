@@ -110,6 +110,7 @@ fn launch(project: &Path, program: &Path, args: &[OsString]) -> Result<()> {
     let mut claude = gladterm_control::agent_command(program);
     claude
         .env_remove("GLADTERM_EVENT_DIR")
+        .env_remove("GLADTERM_EVENT_READER")
         .arg("--settings")
         .arg(path)
         .args(args);

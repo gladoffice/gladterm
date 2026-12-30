@@ -348,7 +348,6 @@ impl Picker {
                     .id("session-search")
                     .min_w_0()
                     .flex_1()
-                    .aria_label(tr("Filter sessions"))
                     .tooltip(tip(format!(
                         "{}    {}",
                         tr("Filter sessions"),
@@ -497,7 +496,7 @@ impl Picker {
                     .when(i == menu.cursor, |d| d.aria_active_descendant())
                     .flex()
                     .items_center()
-                    .h(px(26.))
+                    .min_h(px(26.))
                     .px_2()
                     .gap_1()
                     .cursor_pointer()
@@ -811,9 +810,14 @@ impl Tabs {
             .track_scroll(&picker.scroll);
         if picker.items.is_empty() {
             let ui = Theme::get(cx).ui();
-            return rows.child(div().py_2().text_color(rgb(ui.muted)).child(tr(
-                "No matching sessions. Clear the search or change the filter.",
-            )));
+            return rows.child(
+                div()
+                    .py_2()
+                    .text_color(rgb(ui.muted))
+                    .child(crate::speech::news(tr(
+                        "No matching sessions. Clear the search or change the filter.",
+                    ))),
+            );
         }
         // The arrow keys of the list reach its rows.
         rows.children(picker.items.iter().enumerate().map(|(index, item)| {

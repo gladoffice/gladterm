@@ -1,6 +1,8 @@
 //! Extract and compress for the menu, the buttons in Editor and commands. The
 //! work happens in a private folder beside the result. Nothing is replaced.
 use super::super::{
+    Entry,
+    data::same_version,
     display_path, filename, inspection, msg,
     navigation::named_path,
     tr,
@@ -11,7 +13,7 @@ use crate::platform::{
         self, Format, Kind, Level, Lock,
         staging::{self, LeftOut},
     },
-    files,
+    files::{self, Inspect, Metadata},
 };
 use gladterm_control::commands;
 use std::{
@@ -20,7 +22,10 @@ use std::{
     fs,
     io::{self, ErrorKind, Read as _},
     path::{Component, Path, PathBuf},
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 #[derive(Clone)]
@@ -31,9 +36,12 @@ pub(crate) enum Work {
         /// beside the archive.
         to: Option<PathBuf>,
         password: Option<String>,
+        /// The file that the user chose. The first look at it sets this, and a
+        /// later one after a question has to find the same.
+        seen: Arc<OnceLock<Metadata>>,
     },
     Compress {
-        paths: Vec<PathBuf>,
+        entries: Vec<Entry>,
         /// Without an extension.
         name: String,
         format: Format,
@@ -175,10 +183,12 @@ impl Work {
                 archive,
                 to,
                 password,
+                seen,
             } => extract(
                 archive,
                 to.as_deref(),
                 password.as_deref(),
+                seen,
                 canceled,
                 allowed,
             ),
@@ -188,7 +198,7 @@ impl Work {
 
     fn compress(&self, canceled: &AtomicBool, allowed: Allowed) -> Result<Done, Failure> {
         let Self::Compress {
-            paths,
+            entries,
             name,
             format,
             level,
@@ -201,9 +211,12 @@ impl Work {
         self.check().map_err(Failure::Message)?;
         let title = self.title();
         let cannot = |e| explain(e, "Cannot compress {}. {}", &title);
-        let paths = paths
+        if let Some(entry) = entries.iter().find(|e| e.fetch_details().is_none()) {
+            return Err(changed(&entry.path));
+        }
+        let paths = entries
             .iter()
-            .map(|path| files::entry_path(path))
+            .map(|entry| files::entry_path(&entry.path))
             .collect::<io::Result<Vec<_>>>()
             .map_err(|e| cannot(e.into()))?;
         let folder = common_folder(&paths).ok_or(Failure::Canceled)?;
@@ -248,6 +261,18 @@ impl Work {
             })
         })
     }
+}
+
+fn changed(path: &Path) -> Failure {
+    Failure::Message(msg(
+        "{} changed since you selected it. Select it again.",
+        &[&display_path(path)],
+    ))
+}
+
+/// The archive as it is now, for a question before the work.
+pub(super) fn look(archive: &Path) -> io::Result<Metadata> {
+    files::link_info(&files::canonicalize(archive)?)
 }
 
 fn explain(error: archive::Failure, text: &'static str, name: &str) -> Failure {
@@ -317,6 +342,7 @@ fn extract(
     path: &Path,
     to: Option<&Path>,
     password: Option<&str>,
+    seen: &OnceLock<Metadata>,
     canceled: &AtomicBool,
     allowed: Allowed,
 ) -> Result<Done, Failure> {
@@ -329,9 +355,13 @@ fn extract(
         if file.metadata()?.is_file() {
             (&file).take(8192).read_to_end(&mut start)?;
         }
-        Ok((real, file, start))
+        let info = file.info()?;
+        Ok((real, file, info, start))
     };
-    let (real, file, start) = open().map_err(|e: io::Error| cannot(e.into()))?;
+    let (real, file, info, start) = open().map_err(|e: io::Error| cannot(e.into()))?;
+    if !same_version(seen.get_or_init(|| info.clone()), &info) {
+        return Err(changed(path));
+    }
     let kind = inspection::mime(&start).map(|mime| Kind::of(&file, mime));
     let kind = kind.transpose().map_err(|e| cannot(e.into()))?.flatten();
     let kind = kind.ok_or_else(|| {
@@ -463,6 +493,11 @@ mod tests {
         work.run(&AtomicBool::new(false), &|_| Ok(()))
     }
 
+    fn entries(root: &Path, names: &[&str]) -> Vec<Entry> {
+        let read = |name| Entry::read(&root.join(name)).unwrap();
+        names.iter().map(read).collect()
+    }
+
     fn names(folder: &Path) -> Vec<String> {
         let mut names: Vec<_> = fs::read_dir(folder)
             .unwrap()
@@ -525,7 +560,7 @@ mod tests {
         fs::write(root.join("@list"), "second").unwrap();
         for (n, format) in Format::available().into_iter().enumerate() {
             let make = || Work::Compress {
-                paths: vec![root.join("项目"), root.join("@list")],
+                entries: entries(&root, &["项目", "@list"]),
                 name: "all".into(),
                 format,
                 level: Level::ALL[n % 3],
@@ -539,6 +574,7 @@ mod tests {
             assert_eq!(second, [root.join(format!("all 2.{extension}"))]);
             let open = |password: Option<&str>, to: Option<PathBuf>| {
                 run(&Work::Extract {
+                    seen: Arc::default(),
                     archive: first[0].clone(),
                     to,
                     password: password.map(Into::into),
@@ -580,7 +616,7 @@ mod tests {
         for format in Format::available() {
             let [fast, normal, smallest] = Level::ALL.map(|level| {
                 let work = Work::Compress {
-                    paths: vec![root.join("text")],
+                    entries: entries(&root, &["text"]),
                     name: "new".into(),
                     format,
                     level,
@@ -624,11 +660,28 @@ mod tests {
         }
         zip.finish().unwrap();
         let done = run(&Work::Extract {
+            seen: Arc::default(),
             archive,
             to: None,
             password: None,
         });
         (dir, root, done)
+    }
+
+    #[test]
+    #[ignore = "run by reader_mutations"]
+    fn mutate_reader_zip_paths() {
+        let mut paths = Vec::new();
+        crate::platform::mutations::text("../x", |name| {
+            if name.ends_with('x') && name.len() < 100 && !name.contains(char::is_control) {
+                paths.push(format!("{name}{}", paths.len()));
+            }
+        });
+        let members: Vec<_> = paths.iter().map(|s| (s.as_str(), "a")).collect();
+        let (dir, root, done) = unpack(&members, &[]);
+        done.unwrap();
+        assert_eq!(names(dir.path()), ["in"]);
+        assert_eq!(names(&root), ["foo", "foo.zip"]);
     }
 
     #[test]
@@ -659,7 +712,7 @@ mod tests {
         fs::set_permissions(root.join("a/file"), fs::Permissions::from_mode(0o444)).unwrap();
         for format in [Format::Zip, Format::SevenZip, Format::TarGz] {
             let archive = run(&Work::Compress {
-                paths: vec![root.join("a")],
+                entries: entries(&root, &["a"]),
                 name: "new".into(),
                 format,
                 level: Level::Normal,
@@ -669,6 +722,7 @@ mod tests {
             let archive = archive.unwrap().paths.remove(0);
             let extract = || {
                 let done = run(&Work::Extract {
+                    seen: Arc::default(),
                     archive: archive.clone(),
                     to: None,
                     password: None,
@@ -792,6 +846,7 @@ mod tests {
             fs::create_dir(&to).unwrap();
             fs::write(to.join(old), "old").unwrap();
             let done = run(&Work::Extract {
+                seen: Arc::default(),
                 archive: root.join("foo.zip"),
                 to: Some(to.clone()),
                 password: None,
@@ -868,6 +923,7 @@ mod tests {
             let archive = inner.join("foo.zip");
             fs::write(&archive, stored(members)).unwrap();
             let done = run(&Work::Extract {
+                seen: Arc::default(),
                 archive,
                 to: None,
                 password: None,
@@ -984,6 +1040,7 @@ mod tests {
             fs::write(&archive, tar(&members)).unwrap();
             for to in [None, Some(root.clone())] {
                 let done = run(&Work::Extract {
+                    seen: Arc::default(),
                     archive: archive.clone(),
                     to,
                     password: None,
@@ -1010,6 +1067,7 @@ mod tests {
             let root = files::canonicalize(dir.path()).unwrap();
             fs::write(root.join("foo.tar.gz"), gzip(tar)).unwrap();
             let done = run(&Work::Extract {
+                seen: Arc::default(),
                 archive: root.join("foo.tar.gz"),
                 to: None,
                 password: None,
@@ -1025,12 +1083,48 @@ mod tests {
     }
 
     #[test]
+    fn a_file_replaced_during_a_question_is_left_alone() {
+        let dir = files::tempdir().unwrap();
+        let root = files::canonicalize(dir.path()).unwrap();
+        let [a, b] = ["a", "b"].map(|name| root.join(name));
+        fs::write(&a, "one").unwrap();
+        fs::write(&b, "two").unwrap();
+        let compress = |path: &Path, name: &str| Work::Compress {
+            entries: vec![Entry::read(path).unwrap()],
+            name: name.into(),
+            format: Format::Zip,
+            level: Level::Fast,
+            password: Some("p".into()),
+            hide_names: false,
+        };
+        let [first, other] = [(&a, "first"), (&b, "other")]
+            .map(|(path, name)| run(&compress(path, name)).unwrap().paths.remove(0));
+        let mut work = Work::Extract {
+            archive: first.clone(),
+            to: None,
+            password: None,
+            seen: Arc::default(),
+        };
+        assert!(matches!(run(&work), Err(Failure::Password { .. })));
+        fs::rename(&other, &first).unwrap();
+        if let Work::Extract { password, .. } = &mut work {
+            *password = Some("p".into());
+        }
+        assert!(matches!(run(&work), Err(Failure::Message(_))));
+        let work = compress(&a, "again");
+        fs::rename(&b, &a).unwrap();
+        assert!(matches!(run(&work), Err(Failure::Message(_))));
+        assert_eq!(names(&root), ["a", "first.zip"]);
+    }
+
+    #[test]
     fn a_canceled_or_failed_extraction_leaves_nothing() {
         let dir = files::tempdir().unwrap();
         let root = files::canonicalize(dir.path()).unwrap();
         let archive = root.join("broken.zip");
         fs::write(&archive, b"PK\x03\x04 nothing").unwrap();
         let work = Work::Extract {
+            seen: Arc::default(),
             archive,
             to: None,
             password: None,

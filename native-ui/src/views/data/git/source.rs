@@ -5,13 +5,13 @@ use super::{
     Document, check_filters, foreign_filter, git, git_base, home, patch_document, run, run_output,
     tr,
 };
+use crate::platform::files::{self, MetadataExt};
 pub use operations::{Blame, Branch, Hunks, blame};
 use std::{
     fs,
     io::{Seek, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    time::SystemTime,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -22,6 +22,10 @@ pub enum Group {
     Untracked,
 }
 
+/// The inode, the size and both times. A program can set back the time of the last
+/// change, but not the other one.
+type Stamp = (u64, u64, (i64, i64), (i64, i64));
+
 #[derive(Debug)]
 pub struct Item {
     pub group: Group,
@@ -29,7 +33,7 @@ pub struct Item {
     pub path: String,
     /// A nested repository or another entry that only Git itself can handle.
     pub blocked: bool,
-    stamp: Option<(SystemTime, u64)>,
+    stamp: Option<Stamp>,
 }
 
 pub struct Repo {
@@ -88,11 +92,14 @@ fn read(cmd: &mut Command) -> Result<String, String> {
     Ok(output)
 }
 
-fn stamp(path: &Path) -> Result<Option<(SystemTime, u64)>, String> {
-    match fs::symlink_metadata(path) {
-        Ok(m) if m.is_file() || m.is_symlink() => {
-            Ok(Some((m.modified().map_err(|_| changed())?, m.len())))
-        }
+fn stamp(path: &Path) -> Result<Option<Stamp>, String> {
+    match files::link_info(path) {
+        Ok(m) if m.is_file() || m.is_symlink() => Ok(Some((
+            m.ino(),
+            m.len(),
+            (m.mtime(), m.mtime_nsec()),
+            (m.ctime(), m.ctime_nsec()),
+        ))),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         _ => Err(unsupported()),
     }
@@ -568,6 +575,26 @@ mod tests {
         hook("pre-push");
         Repo::load(root).unwrap().apply(&commit).unwrap();
         assert_eq!(git_at(root, &["log", "-1", "--format=%s"]), "Update\n");
+    }
+
+    #[test]
+    fn a_replaced_file_with_the_same_size_and_time_is_not_staged() {
+        let dir = repository();
+        let root = dir.path();
+        let (file, other) = (root.join("file"), root.join(".git/other"));
+        fs::write(&file, "one").unwrap();
+        let time = fs::metadata(&file).unwrap().modified().unwrap();
+        let repo = Repo::load(root).unwrap();
+        assert_eq!(added(&repo, 0), "+one");
+        fs::write(&other, "two").unwrap();
+        let copy = fs::File::options().write(true).open(&other).unwrap();
+        copy.set_modified(time).unwrap();
+        drop(copy);
+        fs::rename(&other, &file).unwrap();
+        assert!(repo.apply(&Action::Toggle(0)).is_err());
+        assert_eq!(git_at(root, &["ls-files"]), "");
+        Repo::load(root).unwrap().apply(&Action::Toggle(0)).unwrap();
+        assert_eq!(git_at(root, &["show", ":file"]), "two");
     }
 
     #[test]

@@ -105,16 +105,19 @@ impl Client {
             Err(error) => return self.status(error, cx),
         };
         cx.spawn(async move |this, cx| {
-            // A terminal escape sequence can name any directory. Ask the local
-            // PTY owner for the live foreground process instead.
-            let job = rx
-                .recv()
-                .await
-                .ok()
-                .and_then(Result::ok)
-                .and_then(|r| r.target);
             let result = cx
                 .background_spawn(async move {
+                    // A terminal escape sequence can name any directory. Ask the
+                    // local PTY owner for the live foreground process instead.
+                    // Input typed after the click waits for this answer. Read the
+                    // directory here at once, before a busy window lets a later
+                    // `cd` run first.
+                    let job = rx
+                        .recv()
+                        .await
+                        .ok()
+                        .and_then(Result::ok)
+                        .and_then(|r| r.target);
                     let cwd = job
                         .filter(|job| {
                             !matches!(job.program.as_str(), "ssh" | "mosh-client" | "telnet")

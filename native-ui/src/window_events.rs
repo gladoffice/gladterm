@@ -1,7 +1,10 @@
 //! Optional, window-local formatting. Lua runs off the desktop thread and
 //! receives only changes to the active local pane's presentation metadata.
 use super::{Tabs, titles::Header};
-use crate::worker::{caption, lua::script::Script};
+use crate::worker::{
+    caption,
+    lua::script::{Script, diagnostic},
+};
 use async_channel::{Receiver, Sender, bounded};
 use gpui::{App, Context, Task, Window};
 use mlua::{Error, LuaString, Result};
@@ -165,7 +168,7 @@ impl Tabs {
             .name("gladterm-window".into())
             .spawn(move || {
                 if let Err(e) = run(&path, initial, stop, requests, &replies) {
-                    let _ = replies.send_blocking(Err(e.to_string().chars().take(512).collect()));
+                    let _ = replies.send_blocking(Err(diagnostic(e)));
                 }
             });
         let reader = cx.spawn_in(w, async move |this, cx| {

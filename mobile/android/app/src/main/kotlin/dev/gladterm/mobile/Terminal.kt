@@ -19,32 +19,46 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.nio.charset.CharacterCodingException
 import uniffi.gladterm_mobile.Snapshot
 import uniffi.gladterm_mobile.TerminalKey
+import uniffi.gladterm_mobile.validDraft
 
 @Composable
 fun ColumnScope.Terminal(page: Page.Terminal, model: Controller) {
     val frame = page.screen
     val typing = frame.controlled && frame.exit == null && frame.offset == 0u
     // A draft survives rotation, but never disconnect, release, or activity recreation.
-    val draft = remember(typing) { mutableStateOf("") }
-    if (shortScreen()) {
-        // With the keyboard open, stacked controls would leave no room for the terminal.
-        Row(Modifier.weight(1f).fillMaxWidth().padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Screen(frame, Modifier.weight(1f).fillMaxHeight())
-            Column(Modifier.width(300.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                Footer(page, model, draft)
+    val draft = remember(typing) { mutableStateOf(TextFieldValue()) }
+    // Move the existing editor, including focus, selection and marked text.
+    val footer = remember(draft) {
+        movableContentOf<Page.Terminal> { current -> Footer(current, model, draft) }
+    }
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        if (shortScreen()) {
+            // Keep the terminal visible beside the keyboard and controls.
+            Row(Modifier.fillMaxSize().padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Screen(frame, Modifier.weight(1f).fillMaxHeight())
+                Column(Modifier.width(300.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                    footer(page)
+                    Status(page)
+                }
+            }
+        } else {
+            val maxControlsHeight = maxHeight * 0.78f
+            Column {
                 Status(page)
+                Screen(frame, Modifier.weight(1f).fillMaxWidth())
+                Column(Modifier.heightIn(max = maxControlsHeight).verticalScroll(rememberScrollState())) {
+                    footer(page)
+                }
             }
         }
-    } else {
-        Status(page)
-        Screen(frame, Modifier.weight(1f).fillMaxWidth())
-        Footer(page, model, draft)
     }
 }
 
@@ -76,7 +90,7 @@ private fun Screen(frame: Snapshot, modifier: Modifier) {
 }
 
 @Composable
-private fun Footer(page: Page.Terminal, model: Controller, draft: MutableState<String>) {
+private fun Footer(page: Page.Terminal, model: Controller, draft: MutableState<TextFieldValue>) {
     val frame = page.screen
     if (frame.offset > 0u) {
         val lines = frame.offset.toInt()
@@ -95,9 +109,18 @@ private fun Footer(page: Page.Terminal, model: Controller, draft: MutableState<S
 }
 
 @Composable
-private fun Controls(page: Page.Terminal, model: Controller, draft: MutableState<String>) {
+private fun Controls(page: Page.Terminal, model: Controller, draft: MutableState<TextFieldValue>) {
     var input by draft
-    val valid = input.none(Char::isISOControl) && input.encodeToByteArray().size <= 4095
+    // Do not wait for the end of a composition. Some keyboards also mark an
+    // ordinary word, and Send types exactly the text that is visible.
+    val valid = remember(input.text) {
+        try {
+            validDraft(input.text)
+        } catch (_: CharacterCodingException) {
+            // UniFFI rejects an incomplete UTF-16 pair during editing.
+            false
+        }
+    }
     val focus = LocalFocusManager.current
     Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -108,15 +131,32 @@ private fun Controls(page: Page.Terminal, model: Controller, draft: MutableState
             modifier = Modifier.weight(1f),
             readOnly = model.busy,
             singleLine = true,
-            placeholder = { Text(stringResource(R.string.single_line)) },
+            label = { Text(stringResource(R.string.single_line)) },
             shape = RoundedCornerShape(14.dp),
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() })
         )
-        Button(onClick = { model.send(page, input) { input = "" } },
-            enabled = input.isNotEmpty() && valid && !model.busy, shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.heightIn(min = 52.dp)) { Text(stringResource(R.string.send)) }
+        // A new frame disposes the pressed button and cancels its gesture.
+        // Never replace the editor itself when the terminal redraws.
+        key(page.screen.revision, input.text) {
+            Button(onClick = { model.send(page, input.text) { input = TextFieldValue() } },
+                enabled = input.text.isNotEmpty() && valid && !model.busy, shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.heightIn(min = 52.dp)) { Text(stringResource(R.string.send)) }
+        }
     }
+    key(page.screen.revision) {
+        Keys(page, model, input.text.isEmpty())
+    }
+    val hint = when {
+        !valid -> R.string.invalid_input
+        input.text.isNotEmpty() -> R.string.draft_hint
+        else -> R.string.send_hint
+    }
+    Hint(stringResource(hint), Modifier.padding(bottom = 8.dp))
+}
+
+@Composable
+private fun Keys(page: Page.Terminal, model: Controller, allowEnter: Boolean) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((key, icon, name) in listOf(
             Triple(TerminalKey.LEFT, R.drawable.arrow_left, R.string.key_left),
@@ -139,16 +179,10 @@ private fun Controls(page: Page.Terminal, model: Controller, draft: MutableState
         for ((key, label) in listOf(TerminalKey.ESCAPE to R.string.key_escape,
             TerminalKey.INTERRUPT to R.string.key_interrupt, TerminalKey.ENTER to R.string.key_enter)) {
             OutlinedButton(onClick = { model.press(page, key) },
-                enabled = !model.busy && (key != TerminalKey.ENTER || input.isEmpty()),
+                enabled = !model.busy && (key != TerminalKey.ENTER || allowEnter),
                 modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) {
                 Text(stringResource(label), fontFamily = FontFamily.Monospace)
             }
         }
     }
-    val hint = when {
-        !valid -> R.string.invalid_input
-        input.isNotEmpty() -> R.string.draft_hint
-        else -> R.string.send_hint
-    }
-    Hint(stringResource(hint), Modifier.padding(bottom = 8.dp))
 }

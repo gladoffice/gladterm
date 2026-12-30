@@ -57,7 +57,7 @@ fn changed() -> io::Error {
     io::Error::other(tr("The file changed. Refresh to reopen it."))
 }
 
-pub(super) fn same_version(old: &Metadata, new: &Metadata) -> bool {
+pub(in crate::views) fn same_version(old: &Metadata, new: &Metadata) -> bool {
     old.dev() == new.dev()
         && old.ino() == new.ino()
         && old.len() == new.len()

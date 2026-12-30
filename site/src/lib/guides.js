@@ -333,9 +333,12 @@ export function markdown(guide, site) {
 
 const entities = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" };
 
+// These tags stand within a line. The gap goes only where another tag ends or begins one.
+const inline = new Set(['a', 'code', 'del', 'em', 'img', 'kbd', 'span', 'strong']);
+
 export function plain(html, gap = '') {
   return html
-    .replace(/<[^>]+>/g, gap)
+    .replace(/<\/?(\w+)[^>]*>/g, (_, tag) => (inline.has(tag) ? '' : gap))
     .replace(/&(amp|lt|gt|quot|#39);/g, (_, name) => entities[name]);
 }
 

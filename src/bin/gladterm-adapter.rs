@@ -25,7 +25,9 @@ fn launch() -> Result<(), Box<dyn std::error::Error>> {
         .get::<Option<mlua::Table>>("env")?
         .unwrap_or(lua.create_table()?);
     let mut child = lua_command::build(launch.get("argv")?, vars)?;
-    child.env_remove("GLADTERM_EVENT_DIR");
+    child
+        .env_remove("GLADTERM_EVENT_DIR")
+        .env_remove("GLADTERM_EVENT_READER");
     let err = gladterm_control::exec(&mut child);
     Err(format!(
         "Cannot start {:?}. Check the daemon's PATH. {err}",
@@ -38,8 +40,11 @@ fn main() -> ExitCode {
     match launch() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
+            let path = PathBuf::from(env::args().nth(2).unwrap_or_default());
+            let name = path.file_name().unwrap_or_default().display();
             eprintln!(
-                "GladTerm: {e}\r\nCheck the adapter's launch function or use gladterm open -- PROGRAM."
+                "GladTerm: {name}: {}\r\nCheck the adapter's launch function or use gladterm open -- PROGRAM.",
+                script::diagnostic(e)
             );
             ExitCode::FAILURE
         }

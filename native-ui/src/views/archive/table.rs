@@ -7,7 +7,7 @@ use super::{
         icons,
         inspection::Inspection,
         look::Column,
-        note, tip, tr,
+        notice, tip, tr,
     },
     Listing, Row,
 };
@@ -42,6 +42,7 @@ impl Row {
             .id(("entry", index))
             .role(Role::ListItem)
             .aria_label(format!("{whole}, {kind}"))
+            .aria_position_in_set(index)
             .h(row_height(cx))
             .w_full()
             .flex()
@@ -111,12 +112,12 @@ impl Views {
             .flex()
             .flex_col()
             .children(self.extract_buttons(ui, cx))
-            .children(self.notice.as_ref().map(|text| note(ui, text)));
+            .children(self.notice.as_ref().map(|text| notice(ui, text)));
         let listing = match listing {
             Ok(listing) => listing,
-            Err(message) => return pane.child(note(ui, message)),
+            Err(message) => return pane.child(notice(ui, message)),
         };
-        let pane = pane.children(listing.notice.map(|text| note(ui, text)));
+        let pane = pane.children(listing.notice.map(|text| notice(ui, text)));
         if listing.rows.is_empty() {
             return pane;
         }
@@ -131,7 +132,9 @@ impl Views {
                         .w(px(Column::Size.width().into())),
                 ),
         )
-        .child(
+        .child(crate::speech::list(
+            tr("Archive"),
+            listing.rows.len(),
             uniform_list(
                 "archive-entries",
                 listing.rows.len(),
@@ -142,7 +145,7 @@ impl Views {
             .track_scroll(scroll)
             .flex_1()
             .min_h_0(),
-        )
+        ))
         .children(crate::scrollbar::vertical(scroll, cx))
     }
 }

@@ -99,7 +99,8 @@ fn open(
         cmd.env("PWD", dir);
     }
     if let Some(events) = events {
-        cmd.env("GLADTERM_EVENT_DIR", events.dir.path());
+        cmd.env("GLADTERM_EVENT_DIR", events.dir.path())
+            .env("GLADTERM_EVENT_READER", &events.reader);
     }
     // Never hand on the token of a terminal that started this service.
     match token {
@@ -142,6 +143,9 @@ pub struct Foreground {
     pub group: u32,
     pub program: String,
 }
+
+/// The process group and the program that get the input now.
+pub type Receiver = (Option<u32>, Option<String>);
 
 /// A connection that can control sessions.
 pub struct Client {
@@ -229,6 +233,9 @@ pub struct Session {
     hung_up: Cell<bool>,
     /// Whether anybody has sent input.
     typed: Cell<bool>,
+    /// `View::told` when `terminal run` sent a command. Until the shell marks
+    /// something, it still has to read that command.
+    pub ran: Cell<Option<u64>>,
     inline: RefCell<Option<task::AbortHandle>>,
     inline_pty: RefCell<Option<Inline>>,
     pub exit: RefCell<Option<String>>,
@@ -292,6 +299,7 @@ impl Session {
             closed: Cell::new(false),
             hung_up: Cell::new(false),
             typed: Cell::new(false),
+            ran: Cell::default(),
             inline: RefCell::default(),
             inline_pty: RefCell::default(),
             exit: RefCell::new(None),
@@ -523,7 +531,11 @@ impl Session {
     /// Wait until no output waits for its turn, so that the screen is whole.
     /// What follows without another `await` sees the same screen.
     pub async fn settled(&self) -> io::Result<()> {
-        while self.behind() {
+        self.free_of(Self::behind).await
+    }
+
+    async fn free_of(&self, busy: fn(&Self) -> bool) -> io::Result<()> {
+        while busy(self) {
             self.next_change(self.revision()).await?;
         }
         Ok(())
@@ -531,7 +543,17 @@ impl Session {
 
     /// The same with a limit.
     pub async fn whole(&self, seconds: u64) -> io::Result<()> {
-        timeout(Duration::from_secs(seconds), self.settled())
+        self.free_within(seconds, Self::behind).await
+    }
+
+    /// Also without an open synchronized update. It can hide a new question of
+    /// the program.
+    pub async fn whole_for_input(&self, seconds: u64) -> io::Result<()> {
+        self.free_within(seconds, Self::updating).await
+    }
+
+    async fn free_within(&self, seconds: u64, busy: fn(&Self) -> bool) -> io::Result<()> {
+        timeout(Duration::from_secs(seconds), self.free_of(busy))
             .await
             .unwrap_or_else(|_| {
                 Err(io::Error::other(
@@ -1037,6 +1059,21 @@ impl Session {
         })
     }
 
+    pub fn receiver(&self) -> Receiver {
+        let group = self.foreground_group();
+        let program = group.and_then(crate::process::executable);
+        (group, program.as_deref().and_then(crate::process::program))
+    }
+
+    /// Refuse a paste in brackets if the program does not ask for them, as far
+    /// as its output was read. A window can still show the program before it.
+    pub fn check_brackets(&self) -> io::Result<()> {
+        if self.screen.borrow().brackets_pastes() {
+            return Ok(());
+        }
+        Err(io::Error::other(crate::input::PASTE_BLOCKED))
+    }
+
     pub fn input(
         &self,
         data: Vec<u8>,
@@ -1248,6 +1285,31 @@ termios.tcsetattr(0, termios.TCSANOW, old)
                 let reports = text.matches("997;").count();
                 assert_eq!(reports, usize::from(python), "{text}");
             }
+            s.close();
+        };
+        task::LocalSet::new().run_until(test).await
+    }
+
+    #[tokio::test]
+    async fn a_paste_in_brackets_needs_a_program_that_asks_for_them() {
+        let script = r"stty -echo; printf '\033[?2004hon'; read x; printf '\033[?2004loff'; read x";
+        let test = async {
+            let s = Session::start(
+                Size(80, 24),
+                ["/bin/sh", "-c", script].map(str::to_owned).to_vec(),
+                None,
+                None,
+                Engine::default(),
+                None,
+                (Path::new("/nonexistent"), "test"),
+            )
+            .unwrap();
+            wait(&s, |text| text == "on").await;
+            s.check_brackets().unwrap();
+            s.input(b"\r".to_vec(), None, None).unwrap();
+            wait(&s, |text| text.contains("off")).await;
+            let error = s.check_brackets().unwrap_err();
+            assert_eq!(error.to_string(), crate::input::PASTE_BLOCKED);
             s.close();
         };
         task::LocalSet::new().run_until(test).await

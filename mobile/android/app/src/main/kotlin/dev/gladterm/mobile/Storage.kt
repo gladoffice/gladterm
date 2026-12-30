@@ -90,7 +90,8 @@ class Storage(context: Context) {
     // Reading first restores the backup that Android 9 and 10 keep after a crash.
     private fun AtomicFile.readOrNull() = try {
         readFully()
-    } catch (_: FileNotFoundException) {
+    } catch (e: FileNotFoundException) {
+        if (baseFile.exists()) throw e
         null
     }
 

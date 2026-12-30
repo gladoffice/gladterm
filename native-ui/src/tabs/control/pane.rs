@@ -13,7 +13,7 @@ use super::{Answer, Order};
 use crate::tabs::{
     Tabs,
     docks::Item,
-    layout::{Axis, Tile},
+    layout::{Axis, NEW_TOOL, Tile},
     pane_drag::Source,
     windows::Open,
 };
@@ -51,6 +51,42 @@ impl Before {
 }
 
 impl Tabs {
+    /// Let `--to-tab` mean a pane. The tab can get another position.
+    pub(super) fn pin_destination(
+        &self,
+        request: &mut InWindow,
+        window: u64,
+        cx: &App,
+    ) -> Result<(), Failure> {
+        if let InWindow::Move {
+            beside,
+            to_tab,
+            to_window,
+            ..
+        } = request
+            && beside.is_none()
+            && let Some(tab) = to_tab.take()
+        {
+            let dest = match to_window {
+                Some(id) if *id != window => self
+                    .other_windows(cx)
+                    .find(|tabs| tabs.window_number() == Some(*id))
+                    .ok_or_else(|| missing_window(*id))?,
+                _ => self,
+            };
+            *beside = Some(dest.selected_in(tab)?);
+        }
+        Ok(())
+    }
+
+    /// The selected pane of a tab, from 1.
+    fn selected_in(&self, tab: usize) -> Result<u64, Failure> {
+        tab.checked_sub(1)
+            .and_then(|index| self.groups.get(index))
+            .map(|group| group.selected)
+            .ok_or_else(|| Failure::missing(format!("No tab {tab}. See tab list.")))
+    }
+
     pub(super) fn pane_command(
         &mut self,
         request: InWindow,
@@ -216,7 +252,8 @@ impl Tabs {
                     for (axis, size) in [(Axis::Across, cols), (Axis::Down, rows)] {
                         if let Some(size) = size {
                             let whole = tabs.geometry.center.length(axis);
-                            tabs.fit(&mut tree, pane, axis, size, whole, cx)?;
+                            let metrics = tabs.metrics(pane, cx);
+                            tabs.fit(&mut tree, pane, (axis, size), Some(whole), metrics, cx)?;
                         }
                     }
                     tabs.groups[index].tree = tree;
@@ -530,7 +567,8 @@ impl Tabs {
                 if let Some(size) = size {
                     let index = self.tab_with(pane).ok_or_else(closed)?;
                     let mut tree = self.groups[index].tree.clone();
-                    self.fit_new(&mut tree, pane, dest, placement.0, size, cx)?;
+                    let metrics = self.metrics(pane, cx);
+                    self.fit(&mut tree, pane, (placement.0, size), None, metrics, cx)?;
                     self.groups[index].tree = tree;
                 }
             }
@@ -567,13 +605,7 @@ impl Tabs {
         Ok(match place {
             Place::Beside(pane, side, size) => Anchor::Split(exists(pane)?, side, size),
             Place::Stack(pane) => Anchor::Stack(exists(pane)?),
-            Place::Tab(tab, side, size) => {
-                let group = tab
-                    .checked_sub(1)
-                    .and_then(|index| self.groups.get(index))
-                    .ok_or_else(|| Failure::missing(format!("No tab {tab}. See tab list.")))?;
-                Anchor::Split(group.selected, side, size)
-            }
+            Place::Tab(tab, side, size) => Anchor::Split(self.selected_in(tab)?, side, size),
             Place::NewTab | Place::NewWindow => Anchor::Tab,
         })
     }
@@ -605,14 +637,11 @@ impl Tabs {
     /// Moving these would open a dialog or is not possible.
     fn movable(&self, pane: u64, cx: &App) -> Result<()> {
         self.tab_with(pane).ok_or_else(closed)?;
-        if let Some(view) = self
-            .tools
-            .get(&pane)
-            .and_then(|item| self.docks.panes.get(item))
-        {
-            let view = view.view.read(cx);
+        if let Some(item) = self.tools.get(&pane) {
+            let view = self.docks.panes.get(item).map(|pane| pane.view.read(cx));
             ensure!(
-                !view.editor_saving() && !view.busy(),
+                !self.resume.starts(item)
+                    && view.is_none_or(|view| !view.editor_saving() && !view.busy()),
                 "Wait for the current operation in this pane to finish."
             );
         }
@@ -691,6 +720,12 @@ impl FontSize {
     }
 }
 
+fn missing_window(id: u64) -> Failure {
+    Failure::missing(format!(
+        "No window {id} in this GladTerm process. See window list."
+    ))
+}
+
 async fn move_to_window(
     this: WeakEntity<Tabs>,
     pane: u64,
@@ -702,11 +737,9 @@ async fn move_to_window(
     let (owner, target) = when_free(&this, cx, move |tabs, w, cx| {
         tabs.movable(pane, cx)?;
         let owner = w.window_handle().downcast::<Tabs>().unwrap();
-        let target = tabs.find_window(id, w, cx).ok_or_else(|| {
-            Failure::missing(format!(
-                "No window {id} in this GladTerm process. See window list."
-            ))
-        })?;
+        let target = tabs
+            .find_window(id, w, cx)
+            .ok_or_else(|| missing_window(id))?;
         tabs.can_leave(pane, focus)?;
         Ok((owner, target))
     })
@@ -714,18 +747,24 @@ async fn move_to_window(
     target.update(cx, |tabs, w, cx| {
         tabs.free(w, cx)?;
         // Check the place first. The pane must not end up elsewhere.
-        match tabs.anchor(place)? {
+        let tried = match tabs.anchor(place)? {
             Anchor::Split(dest, side, size) => {
                 let (axis, first) = split(side);
                 ensure!(tabs.room_for_split(dest, axis, w), narrow());
                 let mut tree = tabs.groups[tabs.tab_with(dest).unwrap()].tree.clone();
-                tree.split(dest, size::NEW, axis, first);
+                let from = owner.read(cx)?;
+                let tool = from.tools.contains_key(&pane);
+                // Its text keeps its size in the other window.
+                let metrics = from.metrics(pane, cx);
+                let new = if tool { NEW_TOOL } else { NEW };
+                tree.split(dest, new, axis, first);
                 if let Some(size) = size {
-                    tabs.fit_new(&mut tree, size::NEW, dest, axis, size, cx)?;
+                    tabs.fit(&mut tree, new, (axis, size), None, metrics, cx)?;
                 }
+                Some((dest, side, new, tree))
             }
-            Anchor::Stack(_) | Anchor::Tab => {}
-        }
+            Anchor::Stack(_) | Anchor::Tab => None,
+        };
         let source = owner.update(cx, |from, w, cx| from.before(w, cx))?;
         let before = tabs.before(w, cx);
         let key = tabs
@@ -738,10 +777,18 @@ async fn move_to_window(
             from.update_window_events(w, cx);
         })?;
         // Nothing can fail that was checked above. A new tab is the last resort.
-        let placed = if matches!(place, Place::NewTab) {
-            Ok(())
-        } else {
-            tabs.put_pane(key, place, focus, w, cx)
+        let placed = match tried {
+            Some((dest, side, new, mut tree)) => {
+                let place = Place::Beside(dest, side, None);
+                tabs.put_pane(key, place, focus, w, cx).map(|()| {
+                    // The division that was tried above, now with the real pane.
+                    tree.swap(new, key);
+                    let index = tabs.tab_with(key).unwrap();
+                    tabs.groups[index].tree = tree;
+                })
+            }
+            None if matches!(place, Place::NewTab) => Ok(()),
+            None => tabs.put_pane(key, place, focus, w, cx),
         };
         tabs.restore(before, key, focus, w, cx);
         placed?;

@@ -17,7 +17,9 @@ impl Location {
             || path.ends_with('/')
             || path.chars().any(|c| c.is_whitespace() || c.is_control())
             || cfg!(windows) && path.ends_with('\\')
-            || (!path.contains(['/', '.']) && !path.starts_with(char::is_uppercase))
+            || (!path.contains(['/', '.'])
+                && !(cfg!(windows) && path.contains('\\'))
+                && !path.starts_with(char::is_uppercase))
             || path.parse::<std::net::IpAddr>().is_ok()
         {
             return None;
@@ -87,6 +89,12 @@ mod tests {
     }
 
     #[test]
+    fn a_backslash_separates_folders_only_on_windows() {
+        let found = Location::parse(r"src\makefile:2");
+        assert_eq!(found.is_some(), cfg!(windows));
+    }
+
+    #[test]
     fn relative_location_uses_the_running_process_directory() {
         let dir = tempfile::tempdir().unwrap();
         let base = crate::platform::files::canonicalize(dir.path()).unwrap();
@@ -100,5 +108,22 @@ mod tests {
         std::fs::remove_file(base.join("日志.txt")).unwrap();
         crate::platform::files::symlink("build", base.join("日志.txt")).unwrap();
         assert!(location.resolve(&base.join("build"), false).is_err());
+    }
+}
+
+#[test]
+#[ignore = "run by reader_mutations"]
+fn mutate_reader_paths() {
+    for seed in [
+        "src/模块.rs:123:4:",
+        "src/main.rs#L2-L18",
+        "file.rs:18446744073709551616",
+    ] {
+        crate::platform::mutations::text(seed, |text| {
+            if let Some(location) = Location::parse(text) {
+                assert!(location.line > 0 && location.path.file_name().is_some());
+                assert!(text.starts_with(location.path.to_str().unwrap()));
+            }
+        });
     }
 }

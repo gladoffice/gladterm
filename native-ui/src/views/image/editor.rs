@@ -2,8 +2,8 @@
 use super::{
     EDIT, Viewport, about,
     drawing::{
-        Area, Change, Grip, History, Object, Segment, Shape, Spot, Version, corners, grips, pixels,
-        pull,
+        Area, Change, Grip, History, Object, Segment, Shape, Spot, Version, corners, grips, kept,
+        pixels, pull,
     },
     fonts::FontMenu,
     frame,
@@ -242,7 +242,10 @@ impl ImageEditor {
     }
 
     pub(in crate::views) fn follow(&mut self, other: &Entity<Self>, cx: &mut Context<Self>) {
+        let old = self.history.now().objects.clone();
         self.history = other.read(cx).history.clone();
+        let new = &self.history.now().objects;
+        self.selection = self.selection.and_then(|i| kept(i, &old, new));
         self.stop();
         self.typing = None;
         self.changed(cx);
@@ -256,6 +259,11 @@ impl ImageEditor {
         let typing = self.typing.as_ref().map(|typing| &typing.field);
         let search = self.font_menu.as_ref().map(|menu| &menu.field);
         (typing.into_iter().chain(search)).any(|field| field.read(cx).canceling_composition())
+    }
+
+    /// Whether a stroke or an object is being dragged.
+    pub(in crate::views) fn held(&self) -> bool {
+        self.live.is_some()
     }
 
     /// What to write. The file gets every edit made until now.
@@ -779,7 +787,10 @@ impl ImageEditor {
             Tool::Text => {
                 let objects = &self.history.now().objects;
                 let text = self.hit(at, 0.).filter(|i| objects[*i].is_text());
-                self.type_text(text, e.position, cx);
+                // The file has nothing outside of the picture.
+                if text.is_some() || self.whole().contains(&at) {
+                    self.type_text(text, e.position, cx);
+                }
             }
             Tool::Brush | Tool::Rectangle | Tool::Ellipse => {
                 self.selection = None;
@@ -845,7 +856,8 @@ impl ImageEditor {
         }
     }
 
-    fn release(&mut self, cx: &mut Context<Self>) {
+    /// End a drag as if the button went up now.
+    pub(in crate::views) fn release(&mut self, cx: &mut Context<Self>) {
         let Some(drag) = self.drag.take() else {
             return;
         };
@@ -871,6 +883,12 @@ impl ImageEditor {
                 return;
             }
             self.selection = Some(index);
+        }
+        // The file has nothing outside of the picture, so this would only write
+        // the same pixels again.
+        if matches!(drag, Drag::Draw(_)) && !object.meets(self.whole()) {
+            self.selection = None;
+            return;
         }
         match objects.get_mut(index) {
             Some(old) => *old = object,
@@ -1169,13 +1187,9 @@ impl ImageEditor {
             .min_h(Draft::field_height(cx).max(px(28.)));
         let row = match &self.panel {
             None => return self.style(row, ui, cx),
-            Some(Panel::Crop(area)) => row.child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .child(format!("{} × {}", area.size.width, area.size.height)),
-            ),
+            Some(Panel::Crop(area)) => row.child(div().flex_1().min_w_0().truncate().child(
+                crate::speech::text(format!("{} × {}", area.size.width, area.size.height)),
+            )),
             Some(Panel::Resize(form)) => {
                 let field = |side: usize| div().w(px(82.)).child(form.fields[side].clone());
                 row.child(field(0))
@@ -1488,9 +1502,10 @@ impl Render for ImageEditor {
             |editor: &mut Self| &mut editor.viewport,
             size.map(|side| side as f32),
             about(
-                div()
-                    .truncate()
-                    .child(format!("{} × {}", size.width, size.height)),
+                div().truncate().child(crate::speech::text(format!(
+                    "{} × {}",
+                    size.width, size.height
+                ))),
                 leave,
                 cx,
             ),
@@ -1505,6 +1520,8 @@ impl Render for ImageEditor {
         );
         div()
             .id("image-editor")
+            .role(gpui::Role::Group)
+            .aria_label(tr("Image"))
             // Open text has this focus.
             .when(self.typing.is_none(), |pane| pane.track_focus(&self.focus))
             .on_key_down(cx.listener(Self::key))

@@ -15,7 +15,7 @@ use gpui::{
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq)]
-enum Visit {
+pub(super) enum Visit {
     Manual,
     Chat(usize, usize),
     File,
@@ -101,7 +101,8 @@ pub(super) enum Operation {
 
 pub(super) struct Navigation {
     address: Entity<Draft>,
-    file_address: Entity<Draft>,
+    pub(super) file_address: Entity<Draft>,
+    pub(super) recent: Option<Box<super::recent_files::Menu>>,
     pub(super) file_focus: gpui::FocusHandle,
     pub(super) file_error: Option<String>,
     _typing: Subscription,
@@ -138,6 +139,7 @@ impl Navigation {
             address,
             file_focus: file_address.read(cx).focus.clone(),
             file_address,
+            recent: None,
             file_error: None,
             _typing: typing,
             history: History::new(root),
@@ -170,14 +172,17 @@ fn typed<'a>(text: &'a str, shown: &str) -> &'a Path {
     Path::new(if text == shown { text } else { text.trim() })
 }
 
-fn read_folder(path: &Path) -> std::io::Result<Folder> {
+fn read_folder(path: &Path, visit: Visit) -> std::io::Result<Folder> {
     let mut root = files::canonicalize(path)?;
     let file = root.is_file().then(|| {
         let file = root.clone();
         root.pop();
         file
     });
-    std::fs::read_dir(&root)?;
+    // Editor lists no folder, and a file can be readable in one that is not.
+    if visit != Visit::File {
+        std::fs::read_dir(&root)?;
+    }
     Ok(Folder {
         root,
         file,
@@ -229,8 +234,21 @@ impl Views {
             .id("editor-address")
             .min_w_0()
             .flex_1()
+            .capture_any_mouse_down(cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
+                if e.button == MouseButton::Left {
+                    v.show_recent_files(w, cx);
+                }
+            }))
             // Leaving an unsubmitted path must not mislabel the active save target.
-            .on_mouse_down_out(cx.listener(|v, _, w, cx| {
+            .on_mouse_down_out(cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
+                if v.nav
+                    .recent
+                    .as_ref()
+                    .is_some_and(|m| m.contains(e.position))
+                {
+                    return;
+                }
+                v.close_recent_files(cx);
                 if !crate::tabs::input_menu::active(w, cx)
                     && v.nav.file_focus.is_focused(w)
                     && v.nav.pending.is_none()
@@ -243,6 +261,7 @@ impl Views {
     }
 
     pub(super) fn restore_file_address(&mut self, cx: &mut Context<Self>) {
+        self.nav.recent = None;
         self.nav.file_error = None;
         if self.kind == Kind::Editor {
             self.notice = None;
@@ -288,10 +307,15 @@ impl Views {
             return;
         }
         let k = &event.keystroke;
-        let field = self.nav.file_address.read(cx);
-        if self.editor_composing(cx) {
+        if self.editor_composing(cx) || event.prefer_character_input {
             return;
         }
+        if self.nav.file_focus.is_focused(w) && self.recent_file_key(event, w, cx) {
+            w.prevent_default();
+            cx.stop_propagation();
+            return;
+        }
+        let field = self.nav.file_address.read(cx);
         if k.key == "f4"
             && (k.modifiers == Modifiers::secondary_key(cx)
                 || k.modifiers == (Modifiers::secondary_key(cx) | Modifiers::shift()))
@@ -304,6 +328,7 @@ impl Views {
             self.nav
                 .file_address
                 .update(cx, |field, cx| field.edit(TextEdit::SelectAll, w, cx));
+            self.show_recent_files(w, cx);
         } else if field.focus.is_focused(w) && k.modifiers == Modifiers::default() {
             match k.key.as_str() {
                 "escape" => {
@@ -623,7 +648,7 @@ impl Views {
         self.visit_folder(path, Visit::Files, cx);
     }
 
-    fn visit_folder(&mut self, path: PathBuf, visit: Visit, cx: &mut Context<Self>) {
+    pub(super) fn visit_folder(&mut self, path: PathBuf, visit: Visit, cx: &mut Context<Self>) {
         if !visit.follows() {
             self.line._task = None;
         }
@@ -637,7 +662,7 @@ impl Views {
         let previous = field.read(cx).text().to_owned();
         let git = self.kind == Kind::Git;
         let job = cx.background_spawn(async move {
-            let mut folder = read_folder(&path).map_err(|error| {
+            let mut folder = read_folder(&path, visit).map_err(|error| {
                 let reason = if visit == Visit::File {
                     "Cannot preview {}. {}"
                 } else {
@@ -907,15 +932,33 @@ mod tests {
         std::fs::create_dir(&path).unwrap();
         let file = path.join("a b.rs");
         std::fs::write(&file, "fn main() {}").unwrap();
-        let folder = read_folder(&file).unwrap();
+        let folder = read_folder(&file, Visit::Manual).unwrap();
         assert_eq!(folder.file, Some(file.clone()));
         assert_eq!(folder.root, path);
         let mut history = History::new(&root);
         history.record(&folder.root, Visit::Manual);
-        assert!(read_folder(&root.join("missing")).is_err());
+        assert!(read_folder(&root.join("missing"), Visit::Manual).is_err());
         assert_eq!(history.paths[history.current], path);
         history.record(&root, Visit::History(0));
         history.record(Path::new("/"), Visit::Manual);
         assert_eq!(history.paths, [root, PathBuf::from("/")]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_opens_from_a_folder_that_cannot_be_listed() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let folder = files::canonicalize(dir.path()).unwrap().join("closed");
+        std::fs::create_dir(&folder).unwrap();
+        let file = folder.join("known.txt");
+        std::fs::write(&file, "").unwrap();
+        let allow = |mode| {
+            std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        allow(0o311);
+        let found = read_folder(&file, Visit::File);
+        allow(0o755);
+        assert_eq!(found.unwrap().file, Some(file));
     }
 }

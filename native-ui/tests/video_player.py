@@ -2,9 +2,10 @@
 
 import os
 import shutil
+import signal
 import subprocess as sp
 import unittest
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from time import monotonic, sleep
 
@@ -12,7 +13,7 @@ import audio_player
 import classic
 from audio_player import PANE
 from builtin_views import open_row
-from cli import main
+from cli import APP, main
 from editor import keys
 from flow import ROOT, capture, click, count, editor_at_right, wait, x
 from PIL import Image, ImageGrab
@@ -61,14 +62,23 @@ def later(second):
 
 
 def decoders():
-    """Every FFmpeg that is running."""
+    """Every FFmpeg that a program of this test started, by its private home."""
+    home = f"HOME={Path.home()}".encode()
     found = []
     for process in Path("/proc").glob("[0-9]*"):
         try:
             program = (process / "cmdline").read_bytes().split(b"\0")[0]
         except OSError:
             continue
-        if program.rsplit(b"/", 1)[-1] == b"ffmpeg":
+        if program.rsplit(b"/", 1)[-1] != b"ffmpeg":
+            continue
+        # Its own environment is empty. Others belong to other users.
+        try:
+            parent = (process / "stat").read_text().rsplit(")", 1)[1].split()[1]
+            environment = Path(f"/proc/{parent}/environ").read_bytes()
+        except OSError:
+            continue
+        if home in environment.split(b"\0"):
             found.append(process.name)
     return found
 
@@ -281,6 +291,103 @@ class VideoPlayer(audio_player.Player):
             self.assertIn(color(), range(1, 8))
             keys("Home")
             wait("the photo at the start", shown)
+
+        self.with_commands(exercise)
+
+    def photo(self, name):
+        photo = self.source.with_name(name)
+        Image.new("RGB", (600, 600), PHOTO).save(photo, quality=95)
+        shutil.copy(LIVE, photo.with_suffix(".MOV"))
+        return photo
+
+    def test_the_video_of_a_photo_is_found_behind_another_tab(self):
+        def held_search(cli, photo):
+            """Open a photo and hold the program that looks for its video."""
+            command = [APP, "file", "open", photo, "--keep"]
+            with sp.Popen(command, stdout=sp.DEVNULL):
+                deadline = monotonic() + 10
+                while monotonic() < deadline:
+                    for program in map(int, decoders()):
+                        with suppress(ProcessLookupError):
+                            os.kill(program, signal.SIGSTOP)
+                            return program
+                    if cli.json("editor", "show").get("sound"):
+                        break
+            return None
+
+        def exercise(cli):
+            # The keyboard in the Editor would keep commands from showing tabs.
+            cli.text("pane", "focus", "--pane", cli.active())
+            wait("no decoder", lambda: not decoders())
+            for n in range(10):
+                photo = self.photo(f"IMG_{n}.JPG")
+                if program := held_search(cli, photo):
+                    break
+            else:
+                self.fail("every search ended too soon")
+            try:
+                documents = cli.json("editor", "list")["documents"]
+                self.assertEqual(
+                    [d["path"] for d in documents if d["current"]], [str(photo)]
+                )
+                cli.json("editor", "show", self.source.with_name("a.mkv"))
+            finally:
+                with suppress(ProcessLookupError):
+                    os.kill(program, signal.SIGCONT)
+            wait("the search is over", lambda: not decoders())
+            sound = lambda: cli.json("editor", "show", photo).get("sound")
+            wait("the button", lambda: sound() == "paused")
+
+        self.with_commands(exercise)
+
+    def test_a_live_photo_keeps_its_video_only_with_its_name(self):
+        def exercise(cli):
+            cli.text("pane", "focus", "--pane", cli.active())
+            photo, behind = self.photo("IMG_1.JPG"), self.photo("IMG_2.JPG")
+            sound = lambda photo: cli.json("editor", "show", photo).get("sound")
+
+            def silent(photo):
+                wait("no button", lambda: sound(photo) is None)
+                wait("no search", lambda: not decoders())
+                self.assertIsNone(sound(photo))
+
+            def rename(old, name):
+                cli.text("file", "rename", old, name)
+                return old.with_name(name)
+
+            for file in (behind, photo):
+                cli.json("file", "open", file, "--keep")
+                wait("the button", lambda file=file: sound(file) == "paused")
+            # No video has the new name, for the photo that is shown and behind.
+            photo, behind = rename(photo, "new-1.JPG"), rename(behind, "new-2.JPG")
+            silent(photo)
+            silent(behind)
+            # The video comes and goes with its own name, too.
+            sound(photo)
+            movie = rename(photo.with_name("IMG_1.MOV"), "new-1.MOV")
+            wait("the button again", lambda: sound(photo) == "paused")
+            movie = rename(movie, "old.MOV")
+            silent(photo)
+            rename(movie, "new-1.MOV")
+            wait("the button once more", lambda: sound(photo) == "paused")
+
+            # The bytes keep their history under the new name.
+            cli.json("editor", "set", photo, "--preview", "off")
+            cli.json("editor", "show", photo, "--focus")
+            unsaved = lambda: cli.json("editor", "show", photo)["unsaved"]
+            keys("ctrl+Home", "0", "0")
+            wait("another byte", unsaved)
+            keys("ctrl+z")
+            wait("the old byte", lambda: not unsaved())
+            photo = rename(photo, "last.JPG")
+            keys("ctrl+y")
+            wait("the byte again", unsaved)
+            # A rename during an edit also ends the old pair.
+            photo = rename(photo, "edited.JPG")
+            keys("ctrl+z")
+            wait("the old byte again", lambda: not unsaved())
+            cli.json("editor", "set", photo, "--preview", "on", "--focus")
+            silent(photo)
 
         self.with_commands(exercise)
 

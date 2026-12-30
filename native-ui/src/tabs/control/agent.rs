@@ -603,22 +603,15 @@ impl Tabs {
         let work = cx.spawn_in(w, async move |_, cx| {
             let mut agent = Recipient::open(page, socket.clone(), instance, id, cx).await?;
             agent.only(asked);
-            let before = agent.look().await?;
-            if wait && before.state == State::Working {
-                return Err(Failure::denied(
-                    "The agent is working, so the reply could belong to another message. Nothing was sent. Wait first with agent wait, or leave out --wait.",
-                )
-                .into());
-            }
             let mark = if wait {
-                let (before, socket) = (before.clone(), socket.clone());
+                let (before, socket) = (agent.look().await?, socket.clone());
                 cx.background_spawn(async move { Mark::set(&before, &socket) })
                     .await
             } else {
                 None
             };
             let sent = agent
-                .send(&text, Duration::from_secs_f64(PATIENCE), cx)
+                .send(&text, Duration::from_secs_f64(PATIENCE), wait, cx)
                 .await?;
             let until = limit.map(|limit| Instant::now() + limit);
             let mut reply = None;
@@ -673,12 +666,16 @@ impl Tabs {
             let (conversation, saved) = known.unzip();
             let transcript = if let Some(saved) = saved.flatten() {
                 saved
-            } else if let Some((path, reader)) = log {
+            } else if let Some(events) = log {
+                let (path, reader) = events.clone();
                 let log = Log::open(path, reader, cx.background_executor()).await?;
                 let mut held = log.held().await?;
                 if let Some(page) = page {
                     page.read_with(cx, |page, _| {
-                        if let Some(chat) = &page.chat {
+                        // The pane can show another agent by now.
+                        if page.follows(Some(&events))
+                            && let Some(chat) = &page.chat
+                        {
                             chat.name_prompts(&mut held);
                         }
                     });
@@ -744,7 +741,7 @@ impl Tabs {
             if let Some(text) = message {
                 let deliver = async {
                     let mut agent = Recipient::open(page, socket, instance, id, cx).await?;
-                    agent.send(&text, patience, cx).await
+                    agent.send(&text, patience, false, cx).await
                 };
                 let sent = deliver.await.map_err(|e| unsent(id, e))?;
                 started.delivery = Some(delivery(sent.confirmed).into());

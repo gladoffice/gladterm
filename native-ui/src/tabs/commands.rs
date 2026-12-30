@@ -1,7 +1,10 @@
 //! Window commands shared by shortcuts, menus, the palette and local control.
 use super::{
-    Action, Axis, Client, Close, Group, Mode, Placement, Tabs, docks::Item, layout::Tile,
-    preview::Which, search_window::Request,
+    Action, Axis, Client, Close, Group, Mode, Placement, Tabs,
+    docks::Item,
+    layout::{LEAST, Tile},
+    preview::Which,
+    search_window::Request,
 };
 use crate::platform::{
     input::types_character,
@@ -577,7 +580,7 @@ impl Tile {
         if *axis != want {
             return false;
         }
-        *fraction = (*fraction + if second { -delta } else { delta }).clamp(0.05, 0.95);
+        *fraction = (*fraction + if second { -delta } else { delta }).clamp(LEAST, 1. - LEAST);
         true
     }
     pub(super) fn rotate(&mut self) {

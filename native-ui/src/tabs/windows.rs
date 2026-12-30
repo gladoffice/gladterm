@@ -404,6 +404,7 @@ impl Tabs {
         }
         for &id in &keys {
             if let Some(item) = self.tools.remove(&id) {
+                self.resume.forget(Some(&item));
                 moved.push((id, item));
             }
         }

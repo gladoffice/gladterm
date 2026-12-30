@@ -51,9 +51,10 @@ pub(super) fn start(
     }
     let root = w.root::<Tabs>().flatten()?;
     let tabs = root.read(cx);
-    let (multiple, tool) = match &source {
-        Source::View(id) => (whole && !tabs.single_tab(*id), tabs.tools.get(id).cloned()),
-        Source::Pinned(item) => (false, Some(item.clone())),
+    let multiple = tabs.moves_several(&source, whole);
+    let tool = match &source {
+        Source::View(id) => tabs.tools.get(id).cloned(),
+        Source::Pinned(item) => Some(item.clone()),
     };
     cx.set_global(Transfer {
         owner,
@@ -83,6 +84,10 @@ fn highlight(area: Rect, split: Split) -> Rect {
 }
 
 impl Tabs {
+    fn moves_several(&self, source: &Source, whole: bool) -> bool {
+        matches!(source, Source::View(id) if whole && !self.single_tab(*id))
+    }
+
     /// Highlights use this while drawing, so it must not read the other window.
     /// GPUI would then run the callbacks of that window in this one.
     fn transfer_landing(&self, drag: &Transfer, w: &Window, cx: &App) -> Option<(Landing, Rect)> {
@@ -194,9 +199,15 @@ impl Tabs {
     }
 
     pub(super) fn drop_from_window(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(drag) = cx.try_global::<Transfer>().cloned() else {
+        let Some(mut drag) = cx.try_global::<Transfer>().cloned() else {
             return;
         };
+        // A command can have added a pane to the tab since the drag began. All of
+        // them move, but only a single one fits into a stack or a dock.
+        let Ok(from) = drag.owner.read(cx) else {
+            return;
+        };
+        drag.multiple = from.moves_several(&drag.source, drag.whole);
         let Some((landing, _)) = self.transfer_landing(&drag, w, cx) else {
             return;
         };

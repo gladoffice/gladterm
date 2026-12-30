@@ -13,7 +13,7 @@ use super::{Answer, Order};
 use crate::tabs::{
     Tabs,
     docks::Item,
-    layout::{Axis, Tile},
+    layout::{Axis, NEW_TOOL, Tile},
     pane_drag::Source,
     windows::Open,
 };
@@ -719,9 +719,11 @@ async fn move_to_window(
                 let (axis, first) = split(side);
                 ensure!(tabs.room_for_split(dest, axis, w), narrow());
                 let mut tree = tabs.groups[tabs.tab_with(dest).unwrap()].tree.clone();
-                tree.split(dest, size::NEW, axis, first);
+                let tool = owner.read(cx)?.tools.contains_key(&pane);
+                let new = if tool { NEW_TOOL } else { NEW };
+                tree.split(dest, new, axis, first);
                 if let Some(size) = size {
-                    tabs.fit_new(&mut tree, size::NEW, dest, axis, size, cx)?;
+                    tabs.fit_new(&mut tree, new, dest, axis, size, cx)?;
                 }
             }
             Anchor::Stack(_) | Anchor::Tab => {}

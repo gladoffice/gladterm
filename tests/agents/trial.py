@@ -264,8 +264,11 @@ capabilities = ["tool_use"]
         ),
         model=(
             "",
-            {"OPENAI_API_KEY": "demo", "OPENAI_BASE_URL": "$URL/v1"},
-            "--backend local",
+            {
+                "OPENAI_COMPATIBLE_API_KEY": "demo",
+                "OPENAI_COMPATIBLE_BASE_URL": "$URL/v1",
+            },
+            "--backend local --model openai-compatible/demo",
         ),
     ),
     # https://maki.sh/install.sh
@@ -302,7 +305,7 @@ capabilities = ["tool_use"]
 put(".config/muse/settings.json", {
     "schema_version": 1, "provider": "meta", "model": "demo",
     "endpoint_transport": {"base_url": url + "/v1", "auth": "command",
-                           "bearer_command": "echo demo"}})
+                           "bearer_command": ["echo", "demo"]}})
             """,
             {},
             "",
@@ -338,10 +341,13 @@ put(".qwen/settings.json", {"security": {"auth": {"selectedType": "openai"}},
                 "OPENAI_BASE_URL": "$URL/v1",
                 "OPENAI_MODEL": "demo",
             },
-            "",
+            "--approval-mode default",
         ),
     ),
 }
+
+# The installer of Cursor also makes this command, and its help names only this.
+AGENTS["agent"] = Agent("agent", AGENTS["cursor-agent"].install)
 
 
 class Trial:
@@ -484,18 +490,24 @@ class Trial:
         program = self.home / ".local/bin" / self.agent.program
         sid = self.spawn("/usr/bin/env", *words, program, *shlex.split(args))
         text = self.look(sid, "with a model", 25)
-        for _ in range(3):
-            if "trust" not in text.lower():
+        for _ in range(4):
+            if "any other key to close" in text:
+                self.send(sid, ESCAPE)
+            elif "trust" in text.lower() or "ENTER/SPACE select" in text:
+                self.send(sid, ENTER)
+            else:
                 break
-            self.send(sid, ENTER)
-            text = self.look(sid, "Enter for the question about trust", 6)
+            text = self.look(sid, "after a question before the start", 8)
         self.send(sid, model.PROMPT.encode())
         time.sleep(1)
         self.send(sid, ENTER)
         self.look(sid, "sent, the model thinks", 3)
-        self.look(sid, "the model asks for a command", 25, ("blocked", "approval"))
-        self.send(sid, ENTER)
-        self.look(sid, "Enter, the model thinks again", 3)
+        text = self.look(
+            sid, "the model asks for a command", 25, ("blocked", "approval")
+        )
+        yes = "y allow" in text.lower() or "[y] approve" in text.lower()
+        self.send(sid, b"y" if yes else ENTER)
+        self.look(sid, "answered, the model thinks again", 3)
         self.look(sid, "after the turn", 20, ("ready", "completed"))
         for _ in range(3):
             self.send(sid, CTRL_C)

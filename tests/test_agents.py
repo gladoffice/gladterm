@@ -411,6 +411,13 @@ class AgentStatusTests(unittest.TestCase):
         answer = self.window(op="answer", question=reply["question"], reply="once")
         self.assertIn("ok", answer)
 
+    def test_an_allowed_close_works_after_the_program_ended(self):
+        agent = self.spawn_caller()
+        ended = self.spawn("/bin/true")
+        self.wait_until("the end", lambda: self.session(ended)["state"] == "exited")
+        self.allow_once(self.command(agent, "terminal close", ended))
+        self.assertIn("ok", self.command(agent, "terminal close", ended))
+
     def test_an_answer_counts_only_for_the_program_that_the_user_saw(self):
         agent = self.spawn_caller()
         shell = self.spawn("/bin/bash", "--norc", "-i")

@@ -502,6 +502,7 @@ impl Session {
     /// a shell on Windows looks the same, so never end a terminal because of this.
     fn at_prompt(&self, foreground: Option<&Foreground>) -> bool {
         let busy = self.updating()
+            || self.reads_line()
             || self
                 .text(|vt| vt.runs_command())
                 .is_ok_and(|runs| runs == Some(true));
@@ -666,8 +667,8 @@ impl Session {
             let busy = match self.ran.get() {
                 Some(Ran::Counts(begun, ended)) => runs.is_some() && counts == (begun, ended),
                 Some(Ran::Waits) => runs.is_none(),
-                Some(Ran::Edits) => runs.is_none() && self.collects_lines(),
-                None => false,
+                // `at_prompt` has looked at the line.
+                Some(Ran::Edits) | None => false,
             };
             if busy {
                 return failed(
@@ -1700,6 +1701,24 @@ mod tests {
         .await;
     }
 
+    /// The user can allow to close a terminal whose program has ended.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_ended_session_stays_the_same_receiver() {
+        within_time(async {
+            let (_, s) = serve(&["/bin/cat"]);
+            let runs = s.receiver();
+            s.input(b"\x04".to_vec(), None, None).unwrap();
+            while s.exit.borrow().is_none() {
+                s.next_change(s.revision()).await.unwrap();
+            }
+            assert!(s.receiver().is(&s.receiver()));
+            assert!(!runs.is(&s.receiver()));
+            s.close();
+        })
+        .await;
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn drawing_the_prompt_does_not_start_a_command() {
@@ -1747,6 +1766,20 @@ mod tests {
             assert!(!cat.is(&running(0).await));
             s.input(b"cat\n".to_vec(), None, None).unwrap();
             assert!(!cat.is(&running(1).await), "another cat");
+            s.input(b"\x04".to_vec(), None, None).unwrap();
+            running(0).await;
+            let line = b"printf '\\033]133;C\\007'; cat; cat\n".to_vec();
+            s.input(line, None, None).unwrap();
+            while s.text(|vt| vt.runs_command()).unwrap() != Some(true) {
+                s.next_change(s.revision()).await.unwrap();
+            }
+            let cat = running(1).await;
+            assert!(cat.is(&s.receiver()));
+            s.input(b"\x04".to_vec(), None, None).unwrap();
+            while cat.is(&s.receiver()) {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            assert!(!cat.is(&running(1).await), "the next one with marks");
             let unknown = crate::session::Receiver::default();
             assert!(!unknown.is(&unknown));
             s.close();

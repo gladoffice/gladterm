@@ -288,10 +288,23 @@ pub fn identity(pid: u32) -> Option<Identity> {
 
 type Table = Arc<Vec<Entry>>;
 
+static TABLE: Mutex<Option<(Instant, Table)>> = Mutex::new(None);
+
+/// The next look at the foreground must not use what `table` kept.
+pub fn look_again() {
+    *TABLE.lock().unwrap() = None;
+}
+
+/// Keep the processes of this moment for a minute.
+#[cfg(test)]
+pub fn keep_list() {
+    let later = Instant::now() + Duration::from_secs(60);
+    *TABLE.lock().unwrap() = Some((later, Arc::new(snapshot())));
+}
+
 /// All processes. An overview asks for every terminal in a row, so keep the
 /// answer for that long. A check before input must not get an old one.
 fn table() -> Table {
-    static TABLE: Mutex<Option<(Instant, Table)>> = Mutex::new(None);
     let mut saved = TABLE.lock().unwrap();
     if let Some((time, table)) = &*saved
         && time.elapsed() < Duration::from_millis(10)
@@ -356,10 +369,7 @@ fn children(table: &[Entry], pid: u32) -> Vec<&Entry> {
 /// Windows has no foreground process groups. Shells and our launchers wait for
 /// the latest program they started, so follow those.
 pub fn foreground(leader: u32) -> Option<u32> {
-    foreground_in(&table(), leader)
-}
-
-fn foreground_in(table: &[Entry], leader: u32) -> Option<u32> {
+    let table = table();
     let mut current = table.iter().find(|entry| entry.pid == leader)?;
     // A cycle cannot exist, but numbers can be reused.
     for _ in 0..64 {
@@ -367,7 +377,7 @@ fn foreground_in(table: &[Entry], leader: u32) -> Option<u32> {
         if !SHELLS.contains(&name) && !name.starts_with("gladterm") {
             break;
         }
-        let Some(next) = children(table, current.pid).pop() else {
+        let Some(next) = children(&table, current.pid).pop() else {
             break;
         };
         current = next;
@@ -409,6 +419,17 @@ pub fn descends(pid: u32, ancestor: u32) -> bool {
 /// Only skip the warning for an interactive shell without other programs.
 pub fn is_idle_shell(_: u32, pid: u32, program: &str) -> bool {
     is_interactive_shell(pid, program) && children(&snapshot(), pid).is_empty()
+}
+
+/// Whether this shell waits for the next command after the one that runs.
+pub fn stays_after_commands(pid: u32, program: &str) -> bool {
+    let keeps = |args: Vec<Vec<u8>>| {
+        let mut options = args.iter().map(|arg| arg.to_ascii_lowercase());
+        options
+            .find(|arg| arg.starts_with(b"/c") || arg.starts_with(b"/k"))
+            .is_some_and(|arg| arg.starts_with(b"/k"))
+    };
+    is_interactive_shell(pid, program) || program == "cmd" && arguments(pid).is_some_and(keeps)
 }
 
 /// Whether this is a shell without a script or a command to run.
@@ -475,6 +496,8 @@ mod tests {
         let own = std::process::id();
         assert_eq!(identity(pid).unwrap().parent, own);
         assert!(descends(pid, own) && !descends(own, pid));
+        // Another test keeps an old list for a while.
+        look_again();
         assert_eq!(foreground(pid), Some(pid));
         assert!(!is_idle_shell(pid, pid, "cmd"));
         child.kill().unwrap();
@@ -482,32 +505,5 @@ mod tests {
         assert_eq!(identity(pid), None);
         assert_eq!(directory(pid), None);
         assert_eq!(executable(pid), None);
-    }
-
-    /// `terminal signal` spares a shell in the foreground, so a list from before
-    /// the first program must give the shell and not look like a program.
-    #[test]
-    fn an_old_list_never_makes_the_shell_a_program_to_end() {
-        let mut shell = Command::new("cmd.exe")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .spawn()
-            .unwrap();
-        let pid = shell.id();
-        let old = snapshot();
-        let input = shell.stdin.as_mut().unwrap();
-        std::io::Write::write_all(input, b"ping -n 60 127.0.0.1\r\n").unwrap();
-        let end = Instant::now() + Duration::from_secs(10);
-        while foreground_in(&snapshot(), pid) == Some(pid) {
-            assert!(Instant::now() < end);
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        let target = foreground_in(&old, pid).unwrap();
-        // A second look finds the program, so it cannot protect the shell.
-        let idle = is_idle_shell(pid, target, "cmd");
-        let spared = is_interactive_shell(target, "cmd");
-        kill_tree(pid);
-        shell.wait().unwrap();
-        assert_eq!((target, idle, spared), (pid, false, true));
     }
 }

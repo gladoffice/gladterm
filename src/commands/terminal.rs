@@ -417,13 +417,30 @@ impl Session {
         .unwrap_or(0)
     }
 
-    /// Whether ending this program would end the shell of the terminal. On
-    /// Windows the foreground is a shell only if the list of processes had none
-    /// below it. Do not look for them again: a program that started since then
-    /// would make the shell look like a program to end.
-    fn is_own_shell(&self, target: &Foreground) -> bool {
-        (cfg!(windows) || target.group == self.pid)
-            && process::is_interactive_shell(target.group, &target.program)
+    /// The program that a signal would reach.
+    fn signal_target(&self, signal: Signal) -> Result<Foreground, Failure> {
+        let foreground = self.foreground();
+        let failed = |text| Err(Failure::new(Code::Failed, text));
+        if self.idle_shell(foreground.as_ref()) {
+            return failed("Only the shell runs here. End it with terminal close.");
+        }
+        let target = foreground
+            .filter(|f| f.group > 1 && i32::try_from(f.group).is_ok())
+            .ok_or_else(|| Failure::missing("No program is in the foreground."))?;
+        // On Windows the foreground is a shell only if the list of processes had
+        // none below it. Do not look for them again: a program that started
+        // since then would make the shell look like a program to end.
+        #[cfg(windows)]
+        let shell = process::stays_after_commands(target.group, &target.program);
+        #[cfg(unix)]
+        let shell = target.group == self.pid
+            && process::is_interactive_shell(target.group, &target.program);
+        if shell && !matches!(signal, Signal::Interrupt | Signal::Continue) {
+            return failed(
+                "The shell itself runs this command. Send interrupt, or end the shell with terminal close --force.",
+            );
+        }
+        Ok(target)
     }
 
     #[cfg(unix)]
@@ -1225,6 +1242,9 @@ impl Server {
                 program,
                 shared,
             } => {
+                // The checks and the signal must not use an older list.
+                #[cfg(windows)]
+                process::look_again();
                 let session = self.free(order.session()?, shared)?;
                 let guard = Guard {
                     program: program.as_deref(),
@@ -1232,24 +1252,7 @@ impl Server {
                     prompt: false,
                 };
                 session.admit(guard)?;
-                let foreground = session.foreground();
-                if session.idle_shell(foreground.as_ref()) {
-                    return Err(Failure::new(
-                        Code::Failed,
-                        "Only the shell runs here. End it with terminal close.",
-                    ));
-                }
-                let target = foreground
-                    .filter(|f| f.group > 1 && i32::try_from(f.group).is_ok())
-                    .ok_or_else(|| Failure::missing("No program is in the foreground."))?;
-                if !matches!(signal, Signal::Interrupt | Signal::Continue)
-                    && session.is_own_shell(&target)
-                {
-                    return Err(Failure::new(
-                        Code::Failed,
-                        "The shell itself runs this command. Send interrupt, or end the shell with terminal close --force.",
-                    ));
-                }
+                let target = session.signal_target(signal)?;
                 session.signal(signal, target.group)?;
                 done(Nothing)
             }
@@ -1394,6 +1397,43 @@ fn check_name(name: &str) -> Result<(), Failure> {
             "Use a name of 1–128 bytes without control characters.",
         ))
     }
+    /// The list of processes is from before the program in the foreground.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_signal_reaches_a_new_program_and_never_its_shell() {
+        let argv = ["cmd.exe", "/d", "/k", "rem"].map(str::to_owned);
+        let test = async {
+            let command = crate::startup::command(&argv).unwrap();
+            let launch = (std::path::Path::new("/nonexistent"), "test");
+            let engine = crate::Engine::default();
+            let program = (&argv[..], command);
+            let s = Session::start(Size(80, 24), program, None, None, engine, None, launch);
+            let s = s.unwrap();
+            process::keep_list();
+            s.input(b"ping -n 60 127.0.0.1\r".to_vec(), None, None)
+                .unwrap();
+            while !s.look().is_some_and(|look| look.text.contains("Pinging")) {
+                s.next_change(s.revision()).await.unwrap();
+            }
+            // The old list knows only the shell, which stays.
+            assert_eq!(s.foreground().unwrap().group, s.pid);
+            assert!(s.signal_target(Signal::Terminate).is_err());
+            process::look_again();
+            let target = s.signal_target(Signal::Terminate).unwrap();
+            assert_eq!(target.program, "ping");
+            s.signal(Signal::Terminate, target.group).unwrap();
+            while process::executable(target.group).is_some() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            assert!(process::executable(s.pid).is_some());
+            process::look_again();
+            assert!(s.signal_target(Signal::Terminate).is_err());
+            s.close();
+        };
+        let test = tokio::time::timeout(Duration::from_secs(30), test);
+        tokio::task::LocalSet::new().run_until(test).await.unwrap();
+    }
+
 }
 
 #[cfg(test)]

@@ -105,6 +105,17 @@ impl Layout {
             .collect()
     }
 
+    /// Show every message as at first. Tells whether this changed the rows.
+    pub fn forget_views(&mut self, len: usize) -> bool {
+        let first: Vec<_> = self.sections.iter().map(View::first).collect();
+        let changed = self.views != first;
+        if changed {
+            self.views = first;
+            self.build(len);
+        }
+        changed
+    }
+
     /// Like `project`, for a document that was loaded again.
     pub fn restore_views(&mut self, blocks: &[Block], kept: &[KeptView]) {
         for old in kept {
@@ -240,21 +251,6 @@ impl Layout {
         hidden: usize,
     ) -> bool {
         before == blocks && self.sections == sections && self.hidden == hidden
-    }
-
-    /// Whether a row stays when Chat goes back to one page. That one ends at
-    /// the size of its text too. A run of short calls counts for more than it
-    /// shows, but never for the other half.
-    pub fn on_last_page(&self, blocks: &[Block], row: usize) -> bool {
-        if row + crate::worker::MAX_BLOCKS < self.len(blocks.len()) {
-            return false;
-        }
-        let first = match self.row(row) {
-            Row::Header(section) => self.sections[section].start,
-            Row::Text { block, .. } => block,
-        };
-        let size: usize = blocks[first..].iter().map(|b| b.text.len() + 1).sum();
-        size <= crate::worker::MAX_TEXT / 2
     }
 
     /// The rows of a section with its header.
@@ -481,23 +477,6 @@ mod tests {
     }
 
     #[test]
-    fn a_page_ends_at_its_rows_or_the_size_of_its_text() {
-        let page = |rows: usize, size: usize| {
-            let block = Block {
-                text: "x".repeat(size),
-                style: "body".into(),
-                links: vec![],
-            };
-            (vec![block; rows], Layout::default())
-        };
-        let (short, layout) = page(300, 20);
-        assert!(layout.on_last_page(&short, 150) && !layout.on_last_page(&short, 50));
-        // Fewer rows than a page has, but more text.
-        let (long, layout) = page(150, 1000);
-        assert!(layout.on_last_page(&long, 140) && !layout.on_last_page(&long, 20));
-    }
-
-    #[test]
     fn equal_lines_that_move_up_are_a_change() {
         let blocks = ["same", "same"].map(|text| Block {
             text: text.into(),
@@ -610,5 +589,9 @@ mod tests {
         assert!(!back.folded(2) && !back.folded(3));
         assert_eq!(back.len(new.len()), 7);
         assert!(load(&new).kept_views(&new).is_empty());
+        // Another conversation can use the same numbers.
+        assert!(back.forget_views(new.len()) && !back.forget_views(new.len()));
+        assert!(back.kept_views(&new).is_empty());
+        assert_eq!(back.len(new.len()), 7);
     }
 }

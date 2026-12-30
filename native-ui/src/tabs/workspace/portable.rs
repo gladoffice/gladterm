@@ -317,7 +317,8 @@ impl Tabs {
             .iter()
             .filter(|(_, page)| page.read(cx).route != self.primary)
             .count();
-        (layout, remote + self.docks.plugins.len())
+        let plugins = self.items().filter(|item| matches!(item, Item::Plugin(_)));
+        (layout, remote + plugins.count())
     }
 
     /// Describe this window, or all of them. Also counts what cannot be saved.

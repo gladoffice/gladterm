@@ -13,6 +13,7 @@ use gpui::{EntityId, RenderImage, SharedString};
 use mlua::{Error, Function, Result, Table};
 use std::{
     collections::{HashSet, VecDeque},
+    hash::{DefaultHasher, Hash, Hasher},
     num::NonZeroU32,
     sync::{
         Arc, Condvar, Mutex,
@@ -31,6 +32,7 @@ const WINDOW: Duration = Duration::from_secs(10);
 const CLICKS: usize = 8;
 const MAX_FILE: u64 = 1024 * 1024;
 const MAX_ICON: u64 = 64 * 1024;
+const MAX_ICONS: u64 = 256 * 1024;
 /// All frames of all images of one plugin.
 const MAX_DECODED: u64 = 16 * 1024 * 1024;
 
@@ -59,7 +61,8 @@ pub(super) enum Drawing {
         image: Arc<RenderImage>,
         rounds: Option<NonZeroU32>,
     },
-    Icon(Arc<[u8]>),
+    /// GPUI keeps drawings by name, so the name follows from the content.
+    Icon(SharedString, Arc<[u8]>),
 }
 
 pub(super) enum Reply {
@@ -208,6 +211,7 @@ fn run(package: &Package, mailbox: &Mailbox, replies: &async_channel::Sender<Rep
         package,
         known: HashSet::new(),
         decoded: 0,
+        icons: 0,
     };
     let mut last = None;
     while let Some(job) = mailbox.next(&mut last) {
@@ -269,6 +273,7 @@ struct Files<'a> {
     package: &'a Package,
     known: HashSet<SharedString>,
     decoded: u64,
+    icons: u64,
 }
 
 impl Files<'_> {
@@ -317,12 +322,20 @@ impl Files<'_> {
         })
     }
 
-    fn icon(&self, file: &str) -> std::result::Result<Drawing, String> {
+    fn icon(&mut self, file: &str) -> std::result::Result<Drawing, String> {
         let bytes = read(&self.package.folder, file, MAX_ICON)?;
         if !std::str::from_utf8(&bytes).is_ok_and(is_safe) {
             return Err(format!("{file}: Use a simple SVG without images"));
         }
-        Ok(Drawing::Icon(bytes.into()))
+        // The window itself turns icons into pixels.
+        self.icons += bytes.len() as u64;
+        if self.icons > MAX_ICONS {
+            return Err("The icons of a plugin can take 256 KiB".into());
+        }
+        let mut hash = DefaultHasher::new();
+        bytes.hash(&mut hash);
+        let name = format!("plugin/{:x}", hash.finish()).into();
+        Ok(Drawing::Icon(name, bytes.into()))
     }
 }
 

@@ -26,6 +26,7 @@ from flow import (
     keep_sessions,
     return_to_main,
     screen,
+    settings_window,
     terminal_active,
     terminal_selected,
     wait,
@@ -161,7 +162,7 @@ def exercise(api):
             assert node.do_action(0)
 
         def leave_settings():
-            x("key", "Escape")
+            x("windowfocus", "--sync", settings_window(wid), "key", "Escape")
             return_to_main(wid)
 
         # AT-SPI had no role for a switch before 2.56.
@@ -239,7 +240,7 @@ def exercise(api):
         wait("hostile saved", lambda: "hostile" in SETTINGS.read_text())
         leave_settings()
         wait("loud picture", lambda: count(LOUD, WINDOW) > 500)
-        click(400, 800)
+        click(400, 750)
         x("type", "Hello")
         press("Allow 0", Atspi.Role.BUTTON)
         wait("its button reacted", lambda: named("Allow 1"))

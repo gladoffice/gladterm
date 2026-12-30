@@ -24,10 +24,7 @@ use gpui::{
 use std::{
     collections::HashMap,
     num::NonZeroU32,
-    sync::{
-        Arc,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -155,7 +152,6 @@ struct Plugin {
 
 /// One start of a plugin.
 struct Run {
-    number: u64,
     worker: Worker,
     files: HashMap<SharedString, Drawing>,
     /// Rises when all views can differ.
@@ -368,7 +364,6 @@ impl Host {
 
     /// Start a plugin that is visible for the first time.
     fn start(&mut self, id: &str, cx: &mut Context<Self>) {
-        static NUMBER: AtomicU64 = AtomicU64::new(0);
         let Some(plugin) = self.plugin(id) else {
             return;
         };
@@ -400,7 +395,6 @@ impl Host {
             }
         });
         plugin.run = Some(Run {
-            number: NUMBER.fetch_add(1, Ordering::Relaxed),
             worker,
             files: HashMap::new(),
             revision: 0,
@@ -452,13 +446,20 @@ impl Host {
     ) -> Option<Arc<Node>> {
         self.start(id, cx);
         let run = self.plugin(id)?.run.as_mut()?;
-        if !run.slots.contains_key(&slot) {
-            run.slots.retain(|_, shown| shown.owner.is_upgradable());
-        }
+        // Closed windows and panes.
+        run.slots.retain(|_, shown| shown.owner.is_upgradable());
         let shown = run
             .slots
             .entry(slot)
             .or_insert_with(|| Shown::new(owner.clone()));
+        // The dock can turn to another agent, which did not finish this turn.
+        if shown
+            .asked
+            .as_ref()
+            .is_some_and(|(_, old)| old.session != seen.session)
+        {
+            shown.turn = Turn::default();
+        }
         let now = Instant::now();
         let (status, change) = shown.turn.word(seen.activity, now);
         let prefs = cx.global::<Preferences>();
@@ -639,6 +640,7 @@ fn row(
             Some(
                 area(place, id)
                     .max_w(px(width))
+                    .max_h(px(height))
                     .tooltip(tip(hint))
                     .child(node),
             )
@@ -665,7 +667,12 @@ pub(crate) fn dock(
             .spoken(text.clone())
             .child(text)
     };
-    match state(id, cx) {
+    // Its new manifest can leave out this place.
+    let moved = host(cx).is_some_and(|host| {
+        let plugin = host.read(cx).plugins.iter().find(|plugin| plugin.id == id);
+        plugin.is_some_and(|plugin| plugin.package.is_some() && !plugin.has(Place::Dock))
+    });
+    match state(id, cx).filter(|_| !moved) {
         None | Some(State::Off) => note(tr("This plugin is off.").into()).into_any_element(),
         Some(State::Failed(error)) => {
             let plugin = id.to_owned();
@@ -931,8 +938,13 @@ impl Painter<'_> {
         let (host, id, slot) = (self.host.clone(), self.id.to_owned(), self.slot);
         let (file, image) = (file.clone(), image.clone());
         canvas(
-            // This runs only while the picture is on screen.
-            move |_, w, cx| host.update(cx, |host, cx| host.frame(&id, slot, &file, w, cx)),
+            // A picture that is scrolled away must not move on.
+            move |bounds, w, cx| {
+                if !bounds.intersects(&w.content_mask().bounds) {
+                    return 0;
+                }
+                host.update(cx, |host, cx| host.frame(&id, slot, &file, w, cx))
+            },
             move |bounds, index, w, _| {
                 let area = ObjectFit::Contain.get_bounds(bounds, image.size(index));
                 let _ = w.paint_image(bounds, area, Default::default(), image, index, false);
@@ -943,12 +955,10 @@ impl Painter<'_> {
 
     fn icon(&self, file: &SharedString, size: f32) -> Div {
         let square = div().flex_none().size(px(size));
-        let Some(Drawing::Icon(svg)) = self.run.files.get(file) else {
+        let Some(Drawing::Icon(name, svg)) = self.run.files.get(file) else {
             return square;
         };
-        let svg = svg.clone();
-        // GPUI keeps drawings by their name, so every start has its own.
-        let name = SharedString::from(format!("plugin/{}/{file}", self.run.number));
+        let (name, svg) = (name.clone(), svg.clone());
         square.child(
             canvas(
                 |_, _, _| (),

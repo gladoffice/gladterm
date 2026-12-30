@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-30 · Plugins in folders
+
+| | |
+|---|---|
+| Code read | The changes after `00b9f788` |
+| Models | Claude Opus 5.6 wrote the code. Codex `gpt-6.3-astra` at medium effort reviewed behavior and performance. Another Claude Opus 5.6 read the packages, tree and worker files with a view to file access and approvals. |
+| Not reviewed | Codex left out the sandbox, file access and imitation of approvals. Only Claude read those parts. The fixes were not read by a second reviewer. |
+| Findings | 2 P1, 6 P2 and 2 P3. Among them: a scrolled-away picture went on moving, the dock could report the end of a turn for another agent, a reloaded plugin kept a place it had given up, closed windows kept their trees, and icons were unlimited work for the window. |
+| Outcome | Eight were fixed. A click in another pane still selects that pane, which the guide now says. Plugins are not turned off after a crash, because a crash cannot be told from a logout. `--no-plugins` starts without them. A window test shows that a hostile plugin in every place leaves an approval visible and unanswered. Not tried on macOS or Windows. |
+
 ### 2026-12-30 · Own commands in Chat and request text in notifications
 
 | | |

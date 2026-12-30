@@ -81,6 +81,8 @@ pub enum Action {
     Visit(SessionPlace),
     /// Go where a message leads, which can have left the list.
     OpenMessage(u64, MessagePlace),
+    /// Turn off a plugin, or all of them.
+    PluginOff(Option<String>),
     ZoomPane,
     Capture(gpui::EntityId),
     Open,
@@ -689,6 +691,11 @@ impl Tabs {
     fn perform_action(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         match action {
             Action::Run(cmd) => self.command(cmd, window, cx),
+            Action::PluginOff(id) => {
+                if let Err(e) = self.turn_off_plugins(id.as_deref(), window, cx) {
+                    self.set_notice(Some(notice::Notice::message(e.to_string())), cx);
+                }
+            }
             Action::ChatPath(path, line, column) => {
                 self.open_chat_path(path, line, column, window, cx)
             }

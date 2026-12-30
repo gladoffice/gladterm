@@ -674,7 +674,7 @@ enum Change {
 
 /// What agents may do. They must not change it, whatever they may otherwise do.
 fn protected(name: &str) -> bool {
-    name.starts_with("agent_")
+    name.starts_with("agent_") || name == "enabled_plugins"
 }
 
 fn check_protected(old: &Map<String, Value>, new: &Map<String, Value>) -> Result<(), Failure> {
@@ -791,7 +791,7 @@ mod tests {
         names.sort_unstable();
         let mut all: Vec<_> = saved.defaults.keys().map(String::as_str).collect();
         // Agents have their own group and Files its own buttons.
-        all.retain(|name| !matches!(*name, "agent_permissions" | "files"));
+        all.retain(|name| !matches!(*name, "agent_permissions" | "enabled_plugins" | "files"));
         all.sort_unstable();
         assert_eq!(names, all);
         for entry in entries() {
@@ -849,7 +849,7 @@ mod tests {
             }
             properties.insert(entry.key.into(), rule);
         }
-        // These two have no entry in the list of settings.
+        // These have no entry in the list of settings.
         properties.insert(
             "agent_permissions".into(),
             json!({
@@ -857,6 +857,15 @@ mod tests {
                 "items": {"type": "object"},
                 "title": Control::AgentPermissions.spec().title,
                 "description": "See gladterm permission list. An agent cannot change it.",
+                "default": [],
+            }),
+        );
+        properties.insert(
+            "enabled_plugins".into(),
+            json!({
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Folders in plugins that may run. An agent cannot change it.",
                 "default": [],
             }),
         );

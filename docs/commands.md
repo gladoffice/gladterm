@@ -6440,6 +6440,24 @@ Permission: layout
 |---|---|
 | `scripts` | One entry per script: name, kind, state, error, file |
 
+#### plugin off
+
+```text
+Usage: gladterm plugin off [NAME] [OPTIONS]
+Turn off a plugin in a folder, or all of them.
+
+It stops at once and stays installed. Settings turns it on again.
+
+Arguments
+  NAME                     Name of the plugin from plugin status. Default: all.
+
+Options
+  --window N               A window number from window list
+  --json                   Print the result as JSON
+
+Permission: manage
+```
+
 #### plugin open
 
 ```text
@@ -6515,13 +6533,14 @@ Permission: input
 
 ```text
 Usage: gladterm plugin reload NAME [OPTIONS]
-Read an open view or window-events again from its file.
+Read an open view, a plugin or window-events again from its files.
 
-It starts with a new state. An error in the file is the result.
+It starts with a new state. An error in the file is the result. For a
+plugin in a folder, plugin status shows the error.
 Chat hooks and adapters load when a Chat opens or reloads (F5).
 
 Arguments
-  NAME                     Name of an open view, or window-events.
+  NAME                     Name of an open view or a plugin that is on, or window-events.
 
 Options
   --window N               A window number from window list
@@ -6558,7 +6577,7 @@ Usage: gladterm plugin folder [KIND] [--open] [OPTIONS]
 Print the folder of a kind of script.
 
 Arguments
-  KIND                     Kind of script. Default: adapter. One of view, adapter, hook, window-events, window, startup.
+  KIND                     Kind of script. Default: adapter. One of view, plugin, adapter, hook, window-events, window, startup.
   --open                   Also create it and show it in the file manager. Needs the permission input.
 
 Options

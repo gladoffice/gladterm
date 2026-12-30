@@ -7,6 +7,7 @@ use super::{
     Mode, Panel, Route, Tabs,
     control::{ask::confirm_restart, update::outdated},
     dialog::{Dialog, Outcome, Prompt},
+    docks::Item,
     settings_window::SettingsWindow,
     wire,
     workspace::portable::{Layouts, Wish},
@@ -359,7 +360,7 @@ impl Tabs {
                 tr("Finish the current operation in the main window first.")
             );
             ensure!(
-                tabs.docks.plugins.is_empty(),
+                !tabs.items().any(|item| matches!(item, Item::Plugin(_))),
                 tr("Close the plugin views first. A restart does not bring them back.")
             );
         }
@@ -408,6 +409,7 @@ impl Tabs {
             .and_then(|()| self.describe_layouts(true, true, w, cx));
         let temporary = self.temporary && self.other_windows(cx).all(|tabs| tabs.temporary);
         let files_only = cx.has_global::<crate::MainWindow>();
+        let no_plugins = !crate::packages::allowed(cx);
         let program = program_name("gladterm");
         let mut command = Command::new(self.launchers.clone().unwrap_or_default().join(program));
         command
@@ -425,6 +427,9 @@ impl Tabs {
             }
             if files_only {
                 command.arg("--files");
+            }
+            if no_plugins {
+                command.arg("--no-plugins");
             }
             for value in confirmed.iter().flat_map(|found| found.ending.args()) {
                 command.arg("--end").arg(value);

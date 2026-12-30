@@ -62,7 +62,7 @@ impl Notice {
 }
 
 impl Tabs {
-    fn set_notice(&mut self, notice: Option<Notice>, cx: &mut Context<Self>) {
+    pub(super) fn set_notice(&mut self, notice: Option<Notice>, cx: &mut Context<Self>) {
         self.notice = notice;
         cx.notify();
     }

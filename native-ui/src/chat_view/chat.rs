@@ -1053,7 +1053,9 @@ impl Client {
             if self.conversation.visible() {
                 root = root.children(self.task_list(pad + side, cx));
             }
-            root = root.child(self.chat_composer(pad + side, blocker, cx));
+            root = root
+                .children(self.plugin_row(pad + side, cx))
+                .child(self.chat_composer(pad + side, blocker, cx));
         }
         if let Some(status) = self.acp_status(cx) {
             root = root.child(status);
@@ -1276,6 +1278,29 @@ impl Client {
             );
         }
         Some(panel)
+    }
+
+    /// The plugins above the message box. They leave while anything waits for an
+    /// answer, so that nothing they draw is next to it.
+    fn plugin_row(&self, margin: gpui::Pixels, cx: &mut Context<Self>) -> Option<Div> {
+        let pane = self.area.unwrap();
+        if pane.h < 360. || !self.conversation.visible() || self.waits(cx) {
+            return None;
+        }
+        let (owner, id) = (cx.weak_entity().into(), cx.entity_id());
+        let width = pane.w - 2. * f32::from(margin);
+        let row = crate::packages::composer(width, owner, |cx| self.seen(id, cx), cx)?;
+        Some(row.mx(margin).mb_1())
+    }
+
+    fn waits(&self, cx: &gpui::App) -> bool {
+        let chat = self.chat.as_ref().unwrap();
+        let tabs = self.tabs.upgrade();
+        chat.asks(&self.frame)
+            || self.form_visible()
+            || self.permission_request().is_some()
+            || self.original_visible()
+            || tabs.is_some_and(|tabs| tabs.read(cx).waits(self))
     }
 
     fn chat_composer(

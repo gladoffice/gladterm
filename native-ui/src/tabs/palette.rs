@@ -614,7 +614,7 @@ pub(super) struct Palette {
     pub(super) input: Entity<Draft>,
     _subscription: Subscription,
     _load: Option<Task<()>>,
-    views: Vec<(String, PathBuf)>,
+    views: Vec<(String, Option<PathBuf>)>,
     /// Labels and launcher entries of the installed agents.
     agents: Vec<(String, String)>,
     rows: Vec<Row>,
@@ -840,8 +840,18 @@ impl SearchWindow {
         };
         p.agents = agents;
         match views {
-            Ok(views) => p.views = views,
+            Ok(views) => {
+                p.views = views
+                    .into_iter()
+                    .map(|(name, path)| (name, Some(path)))
+                    .collect();
+            }
             Err(e) => p.feedback = Some(Err(format!("{e:#}"))),
+        }
+        for name in crate::packages::docked(cx) {
+            if p.views.iter().all(|(other, _)| *other != name) {
+                p.views.push((name, None));
+            }
         }
         if !p.views.is_empty() || !p.agents.is_empty() {
             // They follow every command, so the selected row stays put.

@@ -29,6 +29,7 @@ mod input;
 mod opencode_config;
 #[path = "../../shared/overview.rs"]
 mod overview;
+mod packages;
 mod platform;
 #[path = "../../shared/plugin_paths.rs"]
 mod plugin_paths;
@@ -201,6 +202,13 @@ fn observe_preedit(text: &str, cx: &mut App) {
 }
 
 impl Client {
+    /// What plugins may know about this pane.
+    fn seen(&self, id: gpui::EntityId, cx: &App) -> packages::Seen {
+        let owner = self.tabs.upgrade();
+        let known = owner.and_then(|tabs| tabs.read(cx).seen(id, self));
+        known.unwrap_or_default()
+    }
+
     fn status(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
         self.notice = message.into();
         self.refusal = None;
@@ -968,6 +976,14 @@ impl Render for Client {
                 .map_or(self.notice.as_str(), |(reason, _)| reason),
         };
         let grip = self.footer_grip(cx);
+        // A narrow bar has no room to spare.
+        let height = prefs.bar_height() - 1.;
+        let badge = (!compact).then(|| {
+            let (owner, id) = (cx.weak_entity().into(), cx.entity_id());
+            packages::badge(width * 0.25, height, owner, |cx| self.seen(id, cx), cx)
+        });
+        let badge = badge.flatten();
+        let prefs = cx.global::<theme::Preferences>();
         let root = root.children(self.speech.as_ref().and_then(|s| s.announcement()));
         root.when_some(self.menu.as_deref(), |root, menu| {
             root.child(menu.render(menu_focus.as_ref(), cx))
@@ -1021,6 +1037,7 @@ impl Render for Client {
                         })
                         .child(tr(notice).to_owned()),
                 )
+                .children(badge)
                 .when_some(self.report_hint(width, cx), |footer, hint| {
                     footer.child(hint)
                 })
@@ -1095,6 +1112,7 @@ fn run() -> Result<()> {
     let mut access = Access::Control;
     let mut temporary = false;
     let mut files = false;
+    let mut no_plugins = std::env::var_os("GLADTERM_NO_STARTUP").is_some_and(|v| v == "1");
     let mut instance = None;
     let (mut restart, mut end) = (None, Vec::new());
     while let Some(arg) = args.next() {
@@ -1108,6 +1126,7 @@ fn run() -> Result<()> {
             "--temporary" => temporary = true,
             // `gladterm edit` sends them once the window is open.
             "--files" => files = true,
+            "--no-plugins" => no_plugins = true,
             "--restart" => restart = Some(args.next().context(usage)?),
             "--end" => end.push(args.next().context(usage)?),
             "--instance" => instance = Some(args.next().context(usage)?),
@@ -1180,6 +1199,9 @@ fn run() -> Result<()> {
             theme::LoadNotice::add(message, cx);
         }
         views::icons::Icons::install(cx);
+        if !no_plugins {
+            packages::install(cx);
+        }
         #[cfg(target_os = "macos")]
         platform::menu::install(cx, Tabs::settings_from_menu, Tabs::quit, Tabs::may_quit);
         #[cfg(target_os = "macos")]

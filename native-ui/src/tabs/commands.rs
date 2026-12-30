@@ -267,7 +267,8 @@ impl Tabs {
             | Files | FilesIcons | FilesList | FilesDetails | FilesHidden | FilesIgnored
             | Editor | Git | ChooseProject | Palette | Keys | Help | Settings | NewWindow
             | Minimize | Maximize | Fullscreen | Tools | ScreenshotArea | ScreenshotAll
-            | ScreenshotScroll | PickColor | CheckUpdates | TabMenu | PaneMenu | Buttons => {
+            | ScreenshotScroll | PickColor | CheckUpdates | PluginsOff | TabMenu | PaneMenu
+            | Buttons => {
                 return None;
             }
             // A terminal keeps these keys for its program.
@@ -539,6 +540,7 @@ impl Tabs {
             ScreenshotScroll => self.start_scroll_shot(w, cx),
             PickColor => self.pick_color(cx),
             CheckUpdates => self.check_updates(cx),
+            PluginsOff => self.perform_action(super::Action::PluginOff(None), w, cx),
             Copy | Paste | Primary | ClearScrollback | LineUp | LineDown | PageUp | PageDown
             | Start | End | FontUp | FontDown | FontReset => {
                 self.terminal()

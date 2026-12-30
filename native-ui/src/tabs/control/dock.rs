@@ -273,11 +273,14 @@ impl Tabs {
         let permit = self.permit(order, Level::Input, None, w, cx)?;
         let (focus, window) = (order.focus, order.window);
         let find = cx.background_spawn(async { crate::dock_plugin::discover() });
+        let docked = crate::packages::docked(cx).contains(&name);
         let work = cx.spawn_in(w, async move |tabs, cx| {
             let views = find.await?;
-            let Some((_, path)) = views.into_iter().find(|(other, _)| *other == name) else {
+            let view = views.into_iter().find(|(other, _)| *other == name);
+            let path = view.map(|(_, path)| path);
+            if path.is_none() && !docked {
                 bail!(Failure::missing(format!("No plugin view {name:?}.")));
-            };
+            }
             permit.await?;
             tabs.update_in(cx, |tabs, w, cx| {
                 tabs.quietly(focus, w, cx, |tabs, w, cx| {

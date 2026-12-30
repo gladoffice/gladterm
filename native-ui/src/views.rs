@@ -1,5 +1,5 @@
 //! Local project views. Selection belongs to the window, not a PTY.
-mod animation;
+pub(crate) mod animation;
 mod archive;
 mod band;
 mod browser;
@@ -20,7 +20,10 @@ mod git;
 mod hex;
 pub(crate) mod icons;
 mod image;
-pub(crate) use image::{CHECK_SVG, check_svg, fits, fonts as system_fonts, swap_channels};
+pub(crate) use image::{
+    CHECK_SVG, Failure as ImageFailure, check_svg, fits, fonts as system_fonts, frames,
+    swap_channels,
+};
 mod inspection;
 pub(crate) mod instances;
 mod loader;

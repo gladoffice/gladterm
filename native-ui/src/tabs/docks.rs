@@ -1004,17 +1004,21 @@ impl Tabs {
         }
     }
 
+    /// A view in one file has a path. The others belong to `packages`.
     pub(super) fn open_plugin_view(
         &mut self,
         name: String,
-        path: PathBuf,
+        path: Option<PathBuf>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.docks
-            .plugins
-            .entry(name.clone())
-            .or_insert_with(|| cx.new(|cx| PluginView::new(path, self.docks.project.clone(), cx)));
+        if let Some(path) = path {
+            let project = &self.docks.project;
+            self.docks
+                .plugins
+                .entry(name.clone())
+                .or_insert_with(|| cx.new(|cx| PluginView::new(path, project.clone(), cx)));
+        }
         self.open_tool(Item::Plugin(name), w, cx);
     }
     pub(super) fn move_dock(
@@ -1377,7 +1381,15 @@ impl Tabs {
         let body = div().flex_1().min_h_0().min_w_0().overflow_hidden();
         let body = match item {
             Item::Sessions(id) => body.child(self.render_sessions(*id, rect, cx)),
-            Item::Plugin(name) => body.child(self.docks.plugins[name].clone()),
+            // A view in one file goes first if a folder has the same name.
+            Item::Plugin(name) => body.child(match self.docks.plugins.get(name) {
+                Some(view) => view.clone().into_any_element(),
+                None => {
+                    let owner = cx.weak_entity().into();
+                    let seen = self.seen_beside(cx);
+                    crate::packages::dock(name, rect.w, rect.h - STRIP, owner, seen, cx)
+                }
+            }),
             Item::Agent(id, saved) => body.child(self.render_sleeping(*id, saved, cx)),
             Item::Builtin(..) => body.child(
                 self.docks.panes[item]

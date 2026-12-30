@@ -55,6 +55,7 @@ use std::{
 const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   Without a command, restore the last window or start a single shell.
   Local launches start the service when needed. --socket disables auto-start.
+  --no-plugins          The same without plugins from folders
   /FILE ...             Open files or a folder by their absolute paths, like gladterm edit
   --version, -V         Print the GladTerm version
   serve [--engine libghostty|alacritty]
@@ -65,7 +66,7 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   explain ID [--screen]  Say where the status of an agent comes from. --screen adds the text it was read from.
   wait ID --until STATE[,STATE...] [--timeout SECONDS]
       Return at approval, ready, working, failed or exited. Exit codes: 2 timeout, 3 closed or unknown session, 4 no status.
-  open [--cd DIR] [OPTIONS] [--detach] [-- COMMAND ...]
+  open [--cd DIR] [OPTIONS] [--detach] [--no-plugins] [-- COMMAND ...]
       Opens a fresh window without replacing the saved layout. With --socket, use an absolute host directory or the service default.
   codex [--cd DIR] [--detach]   Start Codex with private local events
   claude [--cd DIR] [--detach]  Start Claude Code with private local events
@@ -750,6 +751,8 @@ fn run(args: &[String]) -> Result<()> {
     } else {
         args
     };
+    let no_plugins = args == ["--no-plugins"];
+    let args = if no_plugins { &[] } else { args };
     let Some((action, rest)) = args.split_first() else {
         // Finder starts applications in the root directory.
         let finder =
@@ -766,7 +769,11 @@ fn run(args: &[String]) -> Result<()> {
                 }
             })?;
         }
-        let err = hand_over(window.arg(socket));
+        window.arg(socket);
+        if no_plugins {
+            window.arg("--no-plugins");
+        }
+        let err = hand_over(&mut window);
         return Err(format!("Cannot open GladTerm ({err}). Run ./native-ui/build.sh.").into());
     };
     if commands::known(args) {

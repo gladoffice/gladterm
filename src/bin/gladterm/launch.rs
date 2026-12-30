@@ -32,6 +32,7 @@ struct Launch<'a> {
     ui: &'a str,
     detach: bool,
     watch: bool,
+    no_plugins: bool,
     // Child arguments, verbatim.
     args: &'a [String],
 }
@@ -90,6 +91,7 @@ impl<'a> Launch<'a> {
             ui: "gpui",
             detach: false,
             watch: false,
+            no_plugins: false,
             args: &[],
         };
         let open = launch.opens();
@@ -154,6 +156,7 @@ impl<'a> Launch<'a> {
                 }
                 "--" if open => break,
                 "--watch" if !open => launch.watch = true,
+                "--no-plugins" => launch.no_plugins = true,
                 "--ui" => {
                     let (value, rest) = args.split_first().ok_or("--ui needs a value")?;
                     launch.ui = value;
@@ -352,6 +355,9 @@ impl<'a> Launch<'a> {
         }
         if self.action == "open" && gpui {
             window.arg("--temporary");
+        }
+        if self.no_plugins && gpui {
+            window.arg("--no-plugins");
         }
         // A remote server must never choose a path on the control machine.
         if local

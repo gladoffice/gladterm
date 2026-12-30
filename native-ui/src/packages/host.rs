@@ -1,0 +1,1114 @@
+//! Which plugins run, what they last drew and when their pictures move on.
+//! Only drawing asks a plugin for anything or sets a timer, so what nobody sees
+//! costs nothing.
+use super::{
+    Package, Place, open,
+    tree::{Align, Face, Node, Style, Tone},
+    worker::{Context as Input, Drawing, Reply, Slot, Worker},
+};
+use crate::{
+    button::{button, colors, out_of_reach},
+    i18n::{Language, msg, tr},
+    overview::State as Activity,
+    plugin_paths,
+    speech::Spoken,
+    tabs::{Tabs, tip},
+    theme::{Preferences, Theme, UiColors},
+    views::animation::{self, Playback},
+};
+use gpui::{
+    AnyElement, AnyWeakEntity, App, ClipboardItem, Context, Div, Entity, EntityId, FontWeight,
+    Global, MouseButton, ObjectFit, RenderImage, Role, SharedString, Stateful, Task, Window,
+    canvas, div, prelude::*, px, rgb,
+};
+use std::{
+    collections::HashMap,
+    num::NonZeroU32,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+/// All pictures of all plugins move on together, at most ten times a second.
+const BEAT: Duration = Duration::from_millis(100);
+/// How long a finished turn is `completed`.
+const COMPLETED: Duration = Duration::from_secs(5);
+/// Plugins next to each other in one place.
+const TOGETHER: usize = 3;
+pub(super) const COMPOSER_HEIGHT: f32 = 96.;
+
+/// Absent if plugins are off for this process.
+struct Packages(Entity<Host>);
+impl Global for Packages {}
+
+/// Load the plugins that are on. Without this call none ever starts.
+pub(crate) fn install(cx: &mut App) {
+    let host = cx.new(|_| Host::default());
+    cx.set_global(Packages(host));
+    sync(cx);
+}
+
+/// Follow the switches in the settings.
+pub(crate) fn sync(cx: &mut App) {
+    let on = cx.global::<Preferences>().enabled_plugins.clone();
+    if let Some(host) = host(cx) {
+        host.update(cx, |host, cx| host.keep(&on, cx));
+    }
+}
+
+/// Read a plugin again. Nothing else restarts one that stopped.
+pub(crate) fn reload(id: &str, cx: &mut App) {
+    if let Some(host) = host(cx) {
+        host.update(cx, |host, cx| {
+            host.stop(|plugin| plugin.id == id, cx);
+            sync_later(cx);
+        });
+    }
+}
+
+/// Outside of any update of the host.
+fn sync_later(cx: &mut App) {
+    cx.defer(sync);
+}
+
+/// Whether plugins can run in this process at all.
+pub(crate) fn allowed(cx: &App) -> bool {
+    cx.has_global::<Packages>()
+}
+
+fn host(cx: &App) -> Option<Entity<Host>> {
+    cx.try_global::<Packages>()
+        .map(|packages| packages.0.clone())
+}
+
+/// What a plugin does now.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum State {
+    Off,
+    /// It starts when one of its places is visible.
+    Waiting,
+    Running,
+    Failed(String),
+}
+
+/// `None` if plugins are off for this process.
+pub(crate) fn state(id: &str, cx: &App) -> Option<State> {
+    let host = host(cx)?.read(cx);
+    let plugin = host.plugins.iter().find(|plugin| plugin.id == id);
+    Some(
+        plugin.map_or(State::Off, |plugin| match (&plugin.stopped, &plugin.run) {
+            (Some(error), _) => State::Failed(error.clone()),
+            (None, Some(_)) => State::Running,
+            (None, None) => State::Waiting,
+        }),
+    )
+}
+
+/// Stop one or all until the settings change.
+pub(crate) fn stop(id: Option<&str>, cx: &mut App) {
+    if let Some(host) = host(cx) {
+        host.update(cx, |host, cx| {
+            host.stop(|plugin| id.is_none_or(|id| plugin.id == id), cx);
+        });
+    }
+}
+
+/// The plugins that can open in a dock, by ID.
+pub(crate) fn docked(cx: &App) -> Vec<String> {
+    host(cx).map_or_else(Vec::new, |host| {
+        let plugins = &host.read(cx).plugins;
+        let in_dock = plugins.iter().filter(|plugin| plugin.has(Place::Dock));
+        in_dock.map(|plugin| plugin.id.clone()).collect()
+    })
+}
+
+/// What the window knows about the terminal of a place.
+#[derive(Default)]
+pub(crate) struct Seen {
+    pub pane: Option<u64>,
+    pub session: Option<u64>,
+    pub agent: Option<String>,
+    pub activity: Option<Activity>,
+    /// The agent reported this itself.
+    pub certain: bool,
+    pub tool: Option<&'static str>,
+}
+
+#[derive(Default)]
+struct Host {
+    plugins: Vec<Plugin>,
+    beat: Beat,
+    /// Sleeps until the first tick that someone waits for.
+    alarm: Option<(Instant, Task<()>)>,
+}
+
+struct Plugin {
+    id: String,
+    /// Absent until its folder was read.
+    package: Option<Package>,
+    run: Option<Run>,
+    stopped: Option<String>,
+    load: Option<Task<()>>,
+}
+
+/// One start of a plugin.
+struct Run {
+    number: u64,
+    worker: Worker,
+    files: HashMap<SharedString, Drawing>,
+    /// Rises when all views can differ.
+    revision: u64,
+    slots: HashMap<Slot, Shown>,
+    _replies: Task<()>,
+}
+
+/// One place of a plugin.
+struct Shown {
+    owner: AnyWeakEntity,
+    asked: Option<(u64, Input)>,
+    tree: Option<Arc<Node>>,
+    playback: HashMap<SharedString, Playback>,
+    turn: Turn,
+}
+
+impl Shown {
+    fn new(owner: AnyWeakEntity) -> Self {
+        Self {
+            owner,
+            asked: None,
+            tree: None,
+            playback: HashMap::new(),
+            turn: Turn::default(),
+        }
+    }
+
+    /// Returns whether the plugin has to draw this again.
+    fn ask(&mut self, revision: u64, input: &Input) -> bool {
+        let old = self.asked.as_ref();
+        if old.is_some_and(|(of, old)| *of == revision && old == input) {
+            return false;
+        }
+        if old.is_none_or(|(_, old)| old.status != input.status) {
+            // Every state plays its pictures from the start.
+            self.playback.clear();
+        }
+        self.asked = Some((revision, input.clone()));
+        true
+    }
+
+    /// Returns whether anything changed on screen.
+    fn accept(&mut self, tree: Option<Arc<Node>>) -> bool {
+        if self.tree == tree {
+            return false;
+        }
+        let files = tree.as_ref().map_or_else(Vec::new, |tree| tree.images());
+        self.playback.retain(|file, _| files.contains(&file));
+        self.tree = tree;
+        true
+    }
+
+    /// How often a picture plays. Only work repeats without an end.
+    fn rounds(&self, own: Option<NonZeroU32>) -> Option<NonZeroU32> {
+        match &self.asked {
+            Some((_, input)) if input.status == "working" => own,
+            _ => Some(NonZeroU32::MIN),
+        }
+    }
+}
+
+/// The word for a state, and the end of a turn for a while after it.
+#[derive(Default)]
+struct Turn {
+    working: bool,
+    done: Option<Instant>,
+}
+
+impl Turn {
+    /// Also returns when the word changes by itself.
+    fn word(&mut self, state: Option<Activity>, now: Instant) -> (&'static str, Option<Duration>) {
+        use Activity::*;
+        let word = match state {
+            Some(Ready | Completed) => {
+                if std::mem::take(&mut self.working) {
+                    self.done = Some(now);
+                }
+                let passed = self.done.map(|done| now.saturating_duration_since(done));
+                let left = passed.and_then(|passed| COMPLETED.checked_sub(passed));
+                return match left.filter(|left| !left.is_zero()) {
+                    Some(left) => ("completed", Some(left)),
+                    None => ("ready", None),
+                };
+            }
+            Some(Working) => {
+                self.working = true;
+                "working"
+            }
+            // The turn goes on after the answer.
+            Some(Approval) => "approval",
+            Some(Blocked) => "blocked",
+            other => {
+                self.working = false;
+                match other {
+                    Some(Interrupted) => "interrupted",
+                    Some(Failed) => "failed",
+                    Some(Running) => "running",
+                    Some(Exited) => "exited",
+                    Some(Unavailable) => "unavailable",
+                    _ => "unknown",
+                }
+            }
+        };
+        self.done = None;
+        (word, None)
+    }
+}
+
+/// Who wants to be drawn at which tick. The ticks are the same for all.
+struct Beat {
+    start: Instant,
+    due: HashMap<EntityId, Instant>,
+}
+
+impl Default for Beat {
+    fn default() -> Self {
+        Self {
+            start: Instant::now(),
+            due: HashMap::new(),
+        }
+    }
+}
+
+impl Beat {
+    fn add(&mut self, owner: EntityId, at: Instant) {
+        let ticks = (at.saturating_duration_since(self.start)).as_nanos();
+        let ticks = ticks.div_ceil(BEAT.as_nanos()) as u32;
+        let tick = self.start + BEAT * ticks;
+        let due = self.due.entry(owner).or_insert(tick);
+        *due = tick.min(*due);
+    }
+
+    fn next(&self) -> Option<Instant> {
+        self.due.values().min().copied()
+    }
+
+    fn take(&mut self, now: Instant) -> Vec<EntityId> {
+        self.due
+            .extract_if(|_, at| *at <= now)
+            .map(|(owner, _)| owner)
+            .collect()
+    }
+}
+
+impl Plugin {
+    fn has(&self, place: Place) -> bool {
+        self.package
+            .as_ref()
+            .is_some_and(|package| package.places.contains(&place))
+    }
+}
+
+impl Host {
+    /// Stop what is off and load what is new.
+    fn keep(&mut self, on: &[String], cx: &mut Context<Self>) {
+        self.stop(|plugin| !on.contains(&plugin.id), cx);
+        for id in on {
+            if self.plugins.iter().any(|plugin| plugin.id == *id) {
+                continue;
+            }
+            let name = id.clone();
+            let read = cx.background_spawn(async move {
+                let directory = plugin_paths::directory().map_err(|e| e.to_string())?;
+                open(&directory, &name)
+            });
+            let name = id.clone();
+            let load = cx.spawn(async move |this, cx| {
+                let package = read.await;
+                let _ = this.update(cx, |host, cx| {
+                    if let Some(plugin) = host.plugin(&name) {
+                        match package {
+                            Ok(package) => plugin.package = Some(package),
+                            Err(error) => plugin.stopped = Some(error),
+                        }
+                        cx.refresh_windows();
+                    }
+                });
+            });
+            self.plugins.push(Plugin {
+                id: id.clone(),
+                package: None,
+                run: None,
+                stopped: None,
+                load: Some(load),
+            });
+        }
+        // The settings hold the order of the areas.
+        let place = |plugin: &Plugin| on.iter().position(|id| *id == plugin.id);
+        self.plugins.sort_by_key(place);
+    }
+
+    fn stop(&mut self, which: impl Fn(&Plugin) -> bool, cx: &mut Context<Self>) {
+        let gone: Vec<_> = self
+            .plugins
+            .extract_if(.., |plugin| which(plugin))
+            .collect();
+        if gone.is_empty() {
+            return;
+        }
+        for run in gone.into_iter().filter_map(|plugin| plugin.run) {
+            release(run, cx);
+        }
+        cx.refresh_windows();
+    }
+
+    fn plugin(&mut self, id: &str) -> Option<&mut Plugin> {
+        self.plugins.iter_mut().find(|plugin| plugin.id == id)
+    }
+
+    /// Start a plugin that is visible for the first time.
+    fn start(&mut self, id: &str, cx: &mut Context<Self>) {
+        static NUMBER: AtomicU64 = AtomicU64::new(0);
+        let Some(plugin) = self.plugin(id) else {
+            return;
+        };
+        let Some(package) = plugin.package.clone() else {
+            return;
+        };
+        if plugin.run.is_some() || plugin.stopped.is_some() {
+            return;
+        }
+        plugin.load = None;
+        let (sender, replies) = async_channel::unbounded();
+        let worker = match Worker::start(package, sender) {
+            Ok(worker) => worker,
+            Err(e) => {
+                plugin.stopped = Some(format!("Cannot start the plugin: {e}"));
+                return;
+            }
+        };
+        let id = id.to_owned();
+        let replies = cx.spawn(async move |this, cx| {
+            loop {
+                let reply = replies.recv().await;
+                let reply = reply.unwrap_or_else(|_| Reply::Failed("The plugin stopped".into()));
+                let failed = matches!(reply, Reply::Failed(_));
+                let result = this.update(cx, |host, cx| host.receive(&id, reply, cx));
+                if failed || result.is_err() {
+                    break;
+                }
+            }
+        });
+        plugin.run = Some(Run {
+            number: NUMBER.fetch_add(1, Ordering::Relaxed),
+            worker,
+            files: HashMap::new(),
+            revision: 0,
+            slots: HashMap::new(),
+            _replies: replies,
+        });
+    }
+
+    fn receive(&mut self, id: &str, reply: Reply, cx: &mut Context<Self>) {
+        let Some(plugin) = self.plugin(id) else {
+            return;
+        };
+        let Some(run) = &mut plugin.run else { return };
+        match reply {
+            Reply::View { slot, tree, files } => {
+                run.files.extend(files);
+                if let Some(shown) = run.slots.get_mut(&slot)
+                    && shown.accept(tree)
+                {
+                    redraw(slot.1, cx);
+                }
+            }
+            Reply::Clicked => {
+                run.revision += 1;
+                for (_, owner) in run.slots.keys() {
+                    redraw(*owner, cx);
+                }
+            }
+            Reply::Failed(error) => {
+                plugin.stopped = Some(error);
+                if let Some(run) = plugin.run.take() {
+                    release(run, cx);
+                }
+                // Settings shows the reason, and the areas are gone.
+                cx.refresh_windows();
+            }
+        }
+    }
+
+    /// Ask for the newest tree of a place and return the one to draw until then.
+    fn view(
+        &mut self,
+        id: &str,
+        slot: Slot,
+        owner: &AnyWeakEntity,
+        seen: &Seen,
+        size: (f32, f32),
+        cx: &mut Context<Self>,
+    ) -> Option<Arc<Node>> {
+        self.start(id, cx);
+        let run = self.plugin(id)?.run.as_mut()?;
+        if !run.slots.contains_key(&slot) {
+            run.slots.retain(|_, shown| shown.owner.is_upgradable());
+        }
+        let shown = run
+            .slots
+            .entry(slot)
+            .or_insert_with(|| Shown::new(owner.clone()));
+        let now = Instant::now();
+        let (status, change) = shown.turn.word(seen.activity, now);
+        let prefs = cx.global::<Preferences>();
+        let input = Input {
+            width: size.0.max(0.) as u32,
+            height: size.1.max(0.) as u32,
+            dark: !prefs.colors().status.is_light(),
+            language: Language::current().tag(),
+            pane: seen.pane,
+            session: seen.session,
+            agent: seen.agent.clone(),
+            status,
+            certain: seen.certain,
+            tool: seen.tool.filter(|_| status == "working"),
+        };
+        if shown.ask(run.revision, &input) {
+            run.worker.view(slot, input);
+        }
+        let tree = shown.tree.clone();
+        if let Some(change) = change {
+            self.wake(slot.1, now + change, cx);
+        }
+        tree
+    }
+
+    /// Draw this view again at the first tick after `at`.
+    fn wake(&mut self, owner: EntityId, at: Instant, cx: &mut Context<Self>) {
+        self.beat.add(owner, at);
+        self.set_alarm(cx);
+    }
+
+    fn set_alarm(&mut self, cx: &mut Context<Self>) {
+        let Some(next) = self.beat.next() else {
+            self.alarm = None;
+            return;
+        };
+        if self.alarm.as_ref().is_some_and(|(at, _)| *at <= next) {
+            return;
+        }
+        let timer = cx
+            .background_executor()
+            .timer(next.saturating_duration_since(Instant::now()));
+        let task = cx.spawn(async move |this, cx| {
+            timer.await;
+            let _ = this.update(cx, |host, cx| {
+                for owner in host.beat.take(Instant::now().max(next)) {
+                    // A hidden view is not drawn and asks for no other tick.
+                    redraw(owner, cx);
+                }
+                host.alarm = None;
+                host.set_alarm(cx);
+            });
+        });
+        self.alarm = Some((next, task));
+    }
+
+    /// The frame of a picture to draw now.
+    fn frame(
+        &mut self,
+        id: &str,
+        slot: Slot,
+        file: &SharedString,
+        w: &Window,
+        cx: &mut Context<Self>,
+    ) -> usize {
+        let plays = animation::plays(w, cx);
+        let Some(run) = self.plugin(id).and_then(|plugin| plugin.run.as_mut()) else {
+            return 0;
+        };
+        let (Some(shown), Some(Drawing::Image { image, rounds })) =
+            (run.slots.get_mut(&slot), run.files.get(file))
+        else {
+            return 0;
+        };
+        let rounds = shown.rounds(*rounds);
+        let now = Instant::now();
+        let playback = shown.playback.entry(file.clone()).or_default();
+        let (index, next) = playback.frame(image, rounds, now, plays);
+        if let Some(next) = next {
+            self.wake(slot.1, now + next, cx);
+        }
+        index
+    }
+
+    fn click(&mut self, id: &str, slot: Slot, button: &str) {
+        let Some(run) = self.plugin(id).and_then(|plugin| plugin.run.as_mut()) else {
+            return;
+        };
+        let tree = run.slots.get(&slot).and_then(|shown| shown.tree.as_ref());
+        // The button can be gone by now.
+        if tree.is_some_and(|tree| tree.buttons().contains(&button)) {
+            run.worker.click(button.into());
+        }
+    }
+}
+
+/// This draws nothing if no window shows the view.
+fn redraw(owner: EntityId, cx: &mut App) {
+    cx.notify(owner);
+}
+
+/// Free the pictures on the graphics card as well.
+fn release(run: Run, cx: &mut App) {
+    for file in run.files.into_values() {
+        if let Drawing::Image { image, .. } = file {
+            cx.drop_image(image, None);
+        }
+    }
+}
+
+/// The plugins that have this place, as ID and name.
+fn placed(place: Place, cx: &App) -> Vec<(String, SharedString)> {
+    host(cx).map_or_else(Vec::new, |host| {
+        let plugins = host.read(cx).plugins.iter();
+        let here = plugins.filter(|plugin| plugin.stopped.is_none() && plugin.has(place));
+        here.take(TOGETHER)
+            .filter_map(|plugin| {
+                let package = plugin.package.as_ref()?;
+                Some((plugin.id.clone(), package.name.clone().into()))
+            })
+            .collect()
+    })
+}
+
+/// The plugins in the status bar of a pane.
+pub(crate) fn badge(
+    width: f32,
+    height: f32,
+    owner: AnyWeakEntity,
+    seen: impl FnOnce(&App) -> Seen,
+    cx: &mut App,
+) -> Option<Div> {
+    row(Place::Status, width, height, owner, seen, cx).map(|row| {
+        row.h_full()
+            .items_center()
+            .overflow_hidden()
+            .whitespace_nowrap()
+    })
+}
+
+/// The plugins above the message box.
+pub(crate) fn composer(
+    width: f32,
+    owner: AnyWeakEntity,
+    seen: impl FnOnce(&App) -> Seen,
+    cx: &mut App,
+) -> Option<Div> {
+    row(Place::Composer, width, COMPOSER_HEIGHT, owner, seen, cx).map(|row| {
+        row.items_end()
+            .max_h(px(COMPOSER_HEIGHT))
+            .overflow_hidden()
+            .text_size(crate::theme::ui_text(cx))
+            .line_height(crate::theme::ui_text(cx) + px(6.))
+    })
+}
+
+fn row(
+    place: Place,
+    width: f32,
+    height: f32,
+    owner: AnyWeakEntity,
+    seen: impl FnOnce(&App) -> Seen,
+    cx: &mut App,
+) -> Option<Div> {
+    let plugins = placed(place, cx);
+    if plugins.is_empty() {
+        return None;
+    }
+    let seen = seen(cx);
+    let width = width / plugins.len() as f32;
+    let areas: Vec<_> = plugins
+        .into_iter()
+        .filter_map(|(id, name)| {
+            let slot = (place, owner.entity_id());
+            // No key reaches these buttons. Enter belongs to the terminal or draft.
+            let node = out_of_reach(|| draw(&id, slot, &owner, &seen, (width, height), cx))?;
+            let hint = msg("Plugin: {}", &[&name]);
+            Some(
+                area(place, id)
+                    .max_w(px(width))
+                    .tooltip(tip(hint))
+                    .child(node),
+            )
+        })
+        .collect();
+    (!areas.is_empty()).then(|| div().flex().flex_none().gap_2().children(areas))
+}
+
+/// A plugin in a dock or in a pane of its own.
+pub(crate) fn dock(
+    id: &str,
+    width: f32,
+    height: f32,
+    owner: AnyWeakEntity,
+    seen: Seen,
+    cx: &mut App,
+) -> AnyElement {
+    let ui = Theme::get(cx).ui();
+    let note = |text: SharedString| {
+        div()
+            .id("plugin-note")
+            .p_3()
+            .text_color(rgb(ui.muted))
+            .spoken(text.clone())
+            .child(text)
+    };
+    match state(id, cx) {
+        None | Some(State::Off) => note(tr("This plugin is off.").into()).into_any_element(),
+        Some(State::Failed(error)) => {
+            let plugin = id.to_owned();
+            div()
+                .p_3()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap_2()
+                .child(
+                    div()
+                        .text_color(rgb(ui.error))
+                        .child(tr("The plugin stopped.")),
+                )
+                .child(error)
+                .child(
+                    colors(button("reload-plugin", tr("Reload")), ui, false)
+                        .px_3()
+                        .py_1()
+                        .rounded_md()
+                        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                        .on_click(move |_, _, cx| reload(&plugin, cx))
+                        .child(tr("Reload")),
+                )
+                .into_any_element()
+        }
+        Some(State::Waiting | State::Running) => {
+            let slot = (Place::Dock, owner.entity_id());
+            let node = draw(id, slot, &owner, &seen, (width - 24., height - 24.), cx);
+            area(Place::Dock, id.to_owned())
+                .size_full()
+                .p_3()
+                .overflow_y_scroll()
+                .children(node)
+                .into_any_element()
+        }
+    }
+}
+
+/// The part of the window that belongs to a plugin. The host says so in a
+/// tooltip or title and in the menu.
+fn area(place: Place, id: String) -> Stateful<Div> {
+    let name = SharedString::from(format!("plugin-{}-{id}", place.name()));
+    div()
+        .id(name)
+        .min_w_0()
+        .overflow_hidden()
+        // A click leaves the keyboard where it is.
+        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+        .on_mouse_down(MouseButton::Right, move |e, w, cx| {
+            w.prevent_default();
+            cx.stop_propagation();
+            if let Some(tabs) = w.root::<Tabs>().flatten() {
+                tabs.update(cx, |tabs, cx| {
+                    tabs.plugin_menu(id.clone(), e.position, w, cx)
+                });
+            }
+        })
+}
+
+fn draw(
+    id: &str,
+    slot: Slot,
+    owner: &AnyWeakEntity,
+    seen: &Seen,
+    size: (f32, f32),
+    cx: &mut App,
+) -> Option<AnyElement> {
+    let host = host(cx)?;
+    let tree = host.update(cx, |host, cx| host.view(id, slot, owner, seen, size, cx))?;
+    let run = host
+        .read(cx)
+        .plugins
+        .iter()
+        .find(|plugin| plugin.id == id)?
+        .run
+        .as_ref()?;
+    let painter = Painter {
+        host: &host,
+        id,
+        slot,
+        run,
+        ui: Theme::get(cx).ui(),
+        cx,
+    };
+    Some(painter.node(&tree, &mut 0))
+}
+
+struct Painter<'a> {
+    host: &'a Entity<Host>,
+    id: &'a str,
+    slot: Slot,
+    run: &'a Run,
+    ui: UiColors,
+    cx: &'a App,
+}
+
+impl Painter<'_> {
+    fn node(&self, node: &Node, count: &mut usize) -> AnyElement {
+        *count += 1;
+        let key = ("plugin-node", *count);
+        match node {
+            Node::Group {
+                column,
+                gap,
+                align,
+                children,
+            } => {
+                let nodes: Vec<_> = children
+                    .iter()
+                    .map(|child| self.node(child, count))
+                    .collect();
+                div()
+                    .flex()
+                    .min_w_0()
+                    .when(*column, |s| s.flex_col())
+                    .gap(px(*gap))
+                    .map(|s| match align {
+                        Some(Align::Start) => s.items_start(),
+                        Some(Align::Center) => s.items_center(),
+                        Some(Align::End) => s.items_end(),
+                        None if *column => s.items_start(),
+                        None => s.items_center(),
+                    })
+                    .children(nodes)
+                    .into_any_element()
+            }
+            Node::Text { text, style, color } => {
+                let color = color.or((*style == Style::Muted).then_some(Tone::Muted));
+                div()
+                    .id(key)
+                    .min_w_0()
+                    .when(self.slot.0 == Place::Status, |s| s.truncate())
+                    .when(*style == Style::Heading, |s| {
+                        s.font_weight(FontWeight::SEMIBOLD)
+                    })
+                    .when(*style == Style::Code, |s| {
+                        s.font(crate::fonts::Face::Terminal.current(self.cx))
+                    })
+                    .when_some(color, |s, color| s.text_color(rgb(self.tone(color))))
+                    .spoken(text.clone())
+                    .child(text.clone())
+                    .into_any_element()
+            }
+            Node::Image {
+                file,
+                label,
+                width,
+                height,
+            } => match self.run.files.get(file) {
+                Some(Drawing::Image { image, .. }) => {
+                    let (width, height) = fit(image, *width, *height);
+                    div()
+                        .id(key)
+                        .role(Role::Image)
+                        .aria_label(label.clone())
+                        .flex_none()
+                        .w(px(width))
+                        .h(px(height))
+                        .child(self.picture(file, image))
+                        .into_any_element()
+                }
+                _ => div().into_any_element(),
+            },
+            Node::Icon {
+                file,
+                label,
+                size,
+                color,
+            } => self
+                .icon(file, *size)
+                .id(key)
+                .when_some(label.clone(), |s, label| {
+                    s.role(Role::Image).aria_label(label)
+                })
+                .when_some(*color, |s, color| s.text_color(rgb(self.tone(color))))
+                .into_any_element(),
+            Node::Button { id, face, label } => {
+                let (host, plugin, slot) = (self.host.clone(), self.id.to_owned(), self.slot);
+                let pressed = id.clone();
+                colors(button(key, label.clone()), self.ui, false)
+                    .flex_none()
+                    .px_2()
+                    .rounded_md()
+                    .text_color(rgb(self.ui.text))
+                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                    .on_click(move |_, _, cx| {
+                        host.update(cx, |host, _| host.click(&plugin, slot, &pressed));
+                    })
+                    .map(|s| match face {
+                        Face::Text => s.child(label.clone()),
+                        Face::Icon(file) => s
+                            .py_1()
+                            .tooltip(tip(label.clone()))
+                            .child(self.icon(file, 16.)),
+                    })
+                    .into_any_element()
+            }
+            Node::Copy(text) => {
+                let value = text.to_string();
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .font(crate::fonts::Face::Terminal.current(self.cx))
+                            .child(text.clone()),
+                    )
+                    .child(
+                        colors(
+                            button(key, format!("{} · {text}", tr("Copy"))),
+                            self.ui,
+                            false,
+                        )
+                        .flex_none()
+                        .px_2()
+                        .rounded_md()
+                        .text_color(rgb(self.ui.link))
+                        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                        .on_click(move |_, _, cx| {
+                            cx.write_to_clipboard(ClipboardItem::new_string(value.clone()));
+                        })
+                        .child(tr("Copy")),
+                    )
+                    .into_any_element()
+            }
+            Node::Progress(value) => div()
+                .id(key)
+                .role(Role::ProgressIndicator)
+                .aria_label(format!("{:.0} %", value * 100.))
+                .flex_none()
+                .w(px(96.))
+                .h(px(6.))
+                .rounded_full()
+                .overflow_hidden()
+                .bg(rgb(self.ui.control))
+                .child(
+                    div()
+                        .h_full()
+                        .w(gpui::relative(*value))
+                        .rounded_full()
+                        .bg(rgb(self.ui.accent)),
+                )
+                .into_any_element(),
+        }
+    }
+
+    fn tone(&self, tone: Tone) -> u32 {
+        match tone {
+            Tone::Text => self.ui.text,
+            Tone::Muted => self.ui.muted,
+            Tone::Accent => self.ui.link,
+            Tone::Warning => self.ui.warning,
+            Tone::Error => self.ui.error,
+        }
+    }
+
+    fn picture(&self, file: &SharedString, image: &Arc<RenderImage>) -> impl IntoElement + use<> {
+        let (host, id, slot) = (self.host.clone(), self.id.to_owned(), self.slot);
+        let (file, image) = (file.clone(), image.clone());
+        canvas(
+            // This runs only while the picture is on screen.
+            move |_, w, cx| host.update(cx, |host, cx| host.frame(&id, slot, &file, w, cx)),
+            move |bounds, index, w, _| {
+                let area = ObjectFit::Contain.get_bounds(bounds, image.size(index));
+                let _ = w.paint_image(bounds, area, Default::default(), image, index, false);
+            },
+        )
+        .size_full()
+    }
+
+    fn icon(&self, file: &SharedString, size: f32) -> Div {
+        let square = div().flex_none().size(px(size));
+        let Some(Drawing::Icon(svg)) = self.run.files.get(file) else {
+            return square;
+        };
+        let svg = svg.clone();
+        // GPUI keeps drawings by their name, so every start has its own.
+        let name = SharedString::from(format!("plugin/{}/{file}", self.run.number));
+        square.child(
+            canvas(
+                |_, _, _| (),
+                move |bounds, (), w, cx| {
+                    let color = w.text_style().color;
+                    let _ = w.paint_svg(bounds, name, Some(&svg), Default::default(), color, cx);
+                },
+            )
+            .size_full(),
+        )
+    }
+}
+
+/// A missing side follows from the other one.
+fn fit(image: &RenderImage, width: Option<f32>, height: Option<f32>) -> (f32, f32) {
+    let own = image.size(0).map(|side| (side.0 as f32).max(1.));
+    match (width, height) {
+        (Some(width), Some(height)) => (width, height),
+        (Some(width), None) => (width, width * own.height / own.width),
+        (None, Some(height)) => (height * own.width / own.height, height),
+        (None, None) => (own.width, own.height),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn input(status: &'static str) -> Input {
+        Input {
+            width: 100,
+            height: 20,
+            dark: true,
+            language: "en",
+            pane: None,
+            session: None,
+            agent: None,
+            status,
+            certain: false,
+            tool: None,
+        }
+    }
+
+    fn shown() -> Shown {
+        Shown {
+            owner: AnyWeakEntity::new_invalid(),
+            asked: None,
+            tree: None,
+            playback: HashMap::new(),
+            turn: Turn::default(),
+        }
+    }
+
+    fn picture(file: &str) -> Option<Arc<Node>> {
+        Some(Arc::new(Node::Image {
+            file: file.to_owned().into(),
+            label: "A".into(),
+            width: None,
+            height: None,
+        }))
+    }
+
+    #[test]
+    fn drawing_again_asks_nothing_and_the_same_tree_draws_nothing() {
+        let mut place = shown();
+        assert!(place.ask(0, &input("ready")));
+        // The cursor blinks, output arrives, another plugin moves.
+        for _ in 0..100 {
+            assert!(!place.ask(0, &input("ready")));
+        }
+        assert!(place.ask(0, &input("working")));
+        // A click can change every view.
+        assert!(place.ask(1, &input("working")));
+        assert!(place.accept(picture("a.gif")));
+        assert!(!place.accept(picture("a.gif")));
+        assert!(place.accept(None));
+    }
+
+    #[test]
+    fn only_work_repeats_and_every_state_starts_over() {
+        let mut place = shown();
+        let own = NonZeroU32::new(7);
+        place.ask(0, &input("working"));
+        place.accept(picture("a.gif"));
+        assert_eq!((place.rounds(None), place.rounds(own)), (None, own));
+        place.playback.insert("a.gif".into(), Playback::default());
+        place.ask(1, &input("working"));
+        assert_eq!(place.playback.len(), 1);
+        place.ask(1, &input("ready"));
+        assert!(place.playback.is_empty());
+        assert_eq!(place.rounds(None), Some(NonZeroU32::MIN));
+        place.playback.insert("a.gif".into(), Playback::default());
+        place.accept(picture("b.gif"));
+        assert!(place.playback.is_empty());
+    }
+
+    #[test]
+    fn an_idle_picture_needs_no_more_ticks() {
+        use image::{Delay, Frame, RgbaImage};
+        let delay = Delay::from_numer_denom_ms(100, 1);
+        let frame = || Frame::from_parts(RgbaImage::new(1, 1), 0, 0, delay);
+        let image = RenderImage::new(vec![frame(), frame(), frame()]);
+        let start = Instant::now();
+        // How often the picture asks for another drawing within ten seconds.
+        let ticks = |status| {
+            let mut place = shown();
+            place.ask(0, &input(status));
+            let mut playback = Playback::default();
+            let (mut at, mut count) = (Duration::ZERO, 0);
+            while at < Duration::from_secs(10) {
+                let rounds = place.rounds(None);
+                let Some(next) = playback.frame(&image, rounds, start + at, true).1 else {
+                    break;
+                };
+                at += next.max(BEAT);
+                count += 1;
+            }
+            count
+        };
+        assert_eq!(ticks("working"), 100);
+        assert_eq!(ticks("ready"), 3);
+    }
+
+    #[test]
+    fn a_turn_is_completed_for_five_seconds() {
+        use Activity::*;
+        let start = Instant::now();
+        let at = |s| start + Duration::from_secs(s);
+        let mut turn = Turn::default();
+        let mut word = |state, s| turn.word(Some(state), at(s));
+        // What finished before the plugin looked is over.
+        assert_eq!(word(Completed, 0), ("ready", None));
+        assert_eq!(word(Working, 1), ("working", None));
+        assert_eq!(word(Approval, 2), ("approval", None));
+        assert_eq!(word(Ready, 3), ("completed", Some(COMPLETED)));
+        assert_eq!(word(Ready, 7), ("completed", Some(Duration::from_secs(1))));
+        assert_eq!(word(Ready, 8), ("ready", None));
+        assert_eq!(word(Working, 9), ("working", None));
+        assert_eq!(word(Interrupted, 10), ("interrupted", None));
+        assert_eq!(word(Ready, 11), ("ready", None));
+        assert_eq!(turn.word(None, at(12)), ("unknown", None));
+    }
+
+    #[test]
+    fn all_views_share_the_same_ticks() {
+        let mut beat = Beat::default();
+        let start = beat.start;
+        let ms = Duration::from_millis;
+        assert_eq!(beat.next(), None);
+        for i in 1..=5 {
+            beat.add(EntityId::from(i), start + ms(20 * i));
+        }
+        beat.add(EntityId::from(6), start + ms(101));
+        // An earlier wish of the same view counts.
+        beat.add(EntityId::from(1), start + ms(900));
+        assert_eq!(beat.next(), Some(start + ms(100)));
+        assert!(beat.take(start + ms(99)).is_empty());
+        assert_eq!(beat.take(start + ms(100)).len(), 5);
+        assert_eq!(beat.next(), Some(start + ms(200)));
+        assert_eq!(beat.take(start + ms(250)), [EntityId::from(6)]);
+        assert_eq!(beat.next(), None);
+    }
+}

@@ -53,7 +53,7 @@ use std::{
 };
 
 const MAX_FILE: u64 = 32 * 1024 * 1024;
-const MAX_DECODED: u64 = 128 * 1024 * 1024;
+pub(super) const MAX_DECODED: u64 = 128 * 1024 * 1024;
 const MAX_SIDE: u32 = 8192;
 
 #[derive(Debug)]
@@ -78,7 +78,7 @@ struct Decoded {
 }
 
 #[derive(Debug)]
-pub(super) enum Failure {
+pub(crate) enum Failure {
     TooLarge,
     Invalid,
 }
@@ -697,7 +697,7 @@ fn decode(bytes: &[u8]) -> Result<Decoded, Failure> {
 
     let format = raster_format(bytes);
     let (mut frames, rounds, name, original) = if let Some(format) = format {
-        let (frames, rounds) = raster(bytes, format)?;
+        let (frames, rounds) = raster(bytes, format, MAX_DECODED)?;
         let first = frames.first().ok_or(Failure::Invalid)?;
         let size = first.buffer().dimensions();
         let name = format.extensions_str()[0].to_uppercase();
@@ -736,7 +736,7 @@ pub(super) fn small(bytes: &[u8], side: u32) -> Result<RgbaImage, Failure> {
     let image = if let Some(format) = raster_format(bytes) {
         let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
         reader.limits(limits());
-        pixels(reader.into_decoder()?, Some(side))?.into_rgba8()
+        pixels(reader.into_decoder()?, Some(side), MAX_DECODED)?.into_rgba8()
     } else {
         svg(bytes, side)?.0.into_buffer()
     };
@@ -921,11 +921,12 @@ pub(crate) fn swap_channels(frames: &mut [Frame]) {
 }
 
 /// The frames of a picture, and how often they play unless they never end.
-type Frames = (Vec<Frame>, Option<NonZeroU32>);
+pub(crate) type Frames = (Vec<Frame>, Option<NonZeroU32>);
 
-/// Decode a raster image, or nothing if the bytes are not one.
-pub(super) fn frames(bytes: &[u8]) -> Option<Result<Frames, Failure>> {
-    raster_format(bytes).map(|format| raster(bytes, format))
+/// Decode a raster image into at most this many bytes, or nothing if it is not
+/// one.
+pub(crate) fn frames(bytes: &[u8], most: u64) -> Option<Result<Frames, Failure>> {
+    raster_format(bytes).map(|format| raster(bytes, format, most))
 }
 
 fn limits() -> Limits {
@@ -936,14 +937,14 @@ fn limits() -> Limits {
     limits
 }
 
-fn raster(bytes: &[u8], format: ImageFormat) -> Result<Frames, Failure> {
+fn raster(bytes: &[u8], format: ImageFormat, most: u64) -> Result<Frames, Failure> {
     let input = Cursor::new(bytes);
     match format {
         ImageFormat::Gif => {
             let mut decoder = GifDecoder::new(input)?;
             decoder.set_limits(limits())?;
             // This format counts the repetitions after the first round.
-            let (frames, repeats) = animation(decoder)?;
+            let (frames, repeats) = animation(decoder, most)?;
             Ok((frames, repeats.map(|n| n.saturating_add(1))))
         }
         ImageFormat::WebP => {
@@ -951,15 +952,15 @@ fn raster(bytes: &[u8], format: ImageFormat) -> Result<Frames, Failure> {
             decoder.set_limits(limits())?;
             if decoder.has_animation() {
                 decoder.set_background_color(Rgba([0; 4]))?;
-                animation(decoder)
+                animation(decoder, most)
             } else {
-                still(decoder)
+                still(decoder, most)
             }
         }
         _ => {
             let mut reader = ImageReader::with_format(input, format);
             reader.limits(limits());
-            still(reader.into_decoder()?)
+            still(reader.into_decoder()?, most)
         }
     }
 }
@@ -990,18 +991,22 @@ fn multi_frame_jpeg(bytes: &[u8]) -> Option<bool> {
     Some(kinds.any(|kind| (kind >> 16) & 0xff == 2))
 }
 
-fn still(decoder: impl ImageDecoder) -> Result<Frames, Failure> {
-    let image = pixels(decoder, None)?;
+fn still(decoder: impl ImageDecoder, most: u64) -> Result<Frames, Failure> {
+    let image = pixels(decoder, None, most)?;
     Ok((vec![Frame::new(image.into_rgba8())], None))
 }
 
 /// Decode one picture the right way up, no larger than a square if given.
-fn pixels(mut decoder: impl ImageDecoder, side: Option<u32>) -> Result<DynamicImage, Failure> {
+fn pixels(
+    mut decoder: impl ImageDecoder,
+    side: Option<u32>,
+    most: u64,
+) -> Result<DynamicImage, Failure> {
     let (width, height) = decoder.dimensions();
     if decoder
         .total_bytes()
         .max(u64::from(width) * u64::from(height) * 4)
-        > MAX_DECODED
+        > most
     {
         return Err(Failure::TooLarge);
     }
@@ -1016,11 +1021,14 @@ fn pixels(mut decoder: impl ImageDecoder, side: Option<u32>) -> Result<DynamicIm
     Ok(image)
 }
 
-fn animation<'a>(decoder: impl AnimationDecoder<'a> + ImageDecoder) -> Result<Frames, Failure> {
+fn animation<'a>(
+    decoder: impl AnimationDecoder<'a> + ImageDecoder,
+    most: u64,
+) -> Result<Frames, Failure> {
     // Composited frames each occupy the entire canvas, even for small GIF deltas.
     let (width, height) = decoder.dimensions();
     let size = u64::from(width) * u64::from(height) * 4;
-    if size > MAX_DECODED {
+    if size > most {
         return Err(Failure::TooLarge);
     }
     let rounds = match decoder.loop_count() {
@@ -1029,7 +1037,7 @@ fn animation<'a>(decoder: impl AnimationDecoder<'a> + ImageDecoder) -> Result<Fr
     };
     let mut frames = Vec::new();
     for frame in decoder.into_frames() {
-        if frames.len() == 2048 || (frames.len() as u64 + 1) * size > MAX_DECODED {
+        if frames.len() == 2048 || (frames.len() as u64 + 1) * size > most {
             return Err(Failure::TooLarge);
         }
         frames.push(frame?);

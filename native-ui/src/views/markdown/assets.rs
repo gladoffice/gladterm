@@ -400,7 +400,7 @@ fn picture(path: &PathBuf, width: Option<f32>, limit: f32, scale: f32) -> Result
     if bytes.len() as u64 > MAX_FILE {
         return Err(image::Failure::TooLarge.message().to_owned());
     }
-    let Some(frames) = image::frames(&bytes) else {
+    let Some(frames) = image::frames(&bytes, image::MAX_DECODED) else {
         let text = std::str::from_utf8(&bytes)
             .ok()
             .filter(|text| bytes.len() <= image::SVG_LIMIT && image::is_svg(text))

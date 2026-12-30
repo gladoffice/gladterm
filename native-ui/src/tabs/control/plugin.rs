@@ -2,10 +2,12 @@
 use super::{Answer, Order};
 use crate::{
     dock_plugin::{self, PluginView, Row},
+    packages,
     platform::files,
     plugin_paths,
     plugins::{self, Review},
     tabs::{Quiet, Tabs, layout::Group},
+    theme::Preferences,
 };
 use anyhow::{Context as _, Result, anyhow};
 use gladterm_control::{
@@ -30,7 +32,7 @@ fn folder(kind: ScriptKind) -> io::Result<PathBuf> {
     let config = plugin_paths::config_dir()?;
     Ok(match kind {
         ScriptKind::View => config.join("views"),
-        ScriptKind::Adapter => plugin_paths::directory()?,
+        ScriptKind::Adapter | ScriptKind::Plugin => plugin_paths::directory()?,
         ScriptKind::Hook => config.join("chat-hooks"),
         ScriptKind::WindowEvents | ScriptKind::Window | ScriptKind::Startup => config,
     })
@@ -66,6 +68,8 @@ struct Running {
     views: HashMap<String, Option<String>>,
     adapters: HashSet<String>,
     events: Option<Option<String>>,
+    /// Plugins in folders that are on. The others are off.
+    packages: HashMap<String, packages::State>,
     /// GLADTERM_NO_STARTUP turns the scripts of windows off.
     off: bool,
 }
@@ -88,6 +92,17 @@ impl Running {
                 Some(error) => ("failed", error.clone()),
             };
             scripts.push(info(ScriptKind::View, &name, &path, state, error));
+        }
+        for (id, package) in packages::discover()? {
+            use packages::State;
+            let (state, error) = match self.packages.get(&id) {
+                None | Some(State::Off) => ("off", package.err()),
+                Some(State::Waiting) => ("installed", None),
+                Some(State::Running) => ("running", None),
+                Some(State::Failed(error)) => ("failed", Some(error.clone())),
+            };
+            let file = folder(ScriptKind::Plugin)?.join(&id).join("main.lua");
+            scripts.push(info(ScriptKind::Plugin, &id, &file, state, error));
         }
         for (_, path) in plugins::installed()? {
             let state = if self.adapters.contains(&path) {
@@ -240,11 +255,29 @@ impl Tabs {
                 self.title(w, cx);
                 Answer::now(Nothing)
             }
+            InWindow::Reload { name }
+                if !self.docks.plugins.contains_key(&name)
+                    && packages::state(&name, cx).is_some_and(|s| s != packages::State::Off) =>
+            {
+                packages::reload(&name, cx);
+                Answer::now(Nothing)
+            }
             InWindow::Reload { name } => {
                 let view = self.view(&name)?.clone();
                 view.update(cx, PluginView::reload);
                 let page = settled(&view, cx);
                 Answer::later(cx.spawn(async move |_, _| page.await.map(|_| Nothing)), cx)
+            }
+            InWindow::Off { name } => {
+                let on = &cx.global::<Preferences>().enabled_plugins;
+                if let Some(name) = name.as_ref().filter(|name| !on.contains(name)) {
+                    return Err(Failure::missing(format!(
+                        "No plugin {name:?} is on. See plugin status."
+                    ))
+                    .into());
+                }
+                self.turn_off_plugins(name.as_deref(), w, cx)?;
+                Answer::now(Nothing)
             }
             InWindow::Update { file, yes } => update(file, yes, order, w, cx),
             InWindow::Folder { kind, open } => {
@@ -279,12 +312,50 @@ impl Tabs {
             let feed = page.read(cx).feed.as_ref()?;
             Some(feed.plugin.clone())
         });
+        let on = cx.global::<Preferences>().enabled_plugins.iter();
+        let packages = on.filter_map(|id| Some((id.clone(), packages::state(id, cx)?)));
         Running {
+            packages: packages.collect(),
             views: views.collect(),
             adapters: adapters.collect(),
             events: self.events.as_ref().map(|events| events.error.clone()),
             off: std::env::var_os("GLADTERM_NO_STARTUP").is_some_and(|s| s == "1"),
         }
+    }
+
+    /// Without a name this turns off all of them. They also stop if the settings
+    /// cannot be saved.
+    pub(in crate::tabs) fn turn_off_plugins(
+        &mut self,
+        name: Option<&str>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        packages::stop(name, cx);
+        self.change_saved(w, cx, |saved| {
+            let on = &mut saved.options.enabled_plugins;
+            on.retain(|other| name.is_some_and(|name| name != other));
+            Ok(())
+        })
+    }
+
+    pub(in crate::tabs) fn switch_plugin(
+        &mut self,
+        name: &str,
+        on: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        if !on {
+            return self.turn_off_plugins(Some(name), w, cx);
+        }
+        self.change_saved(w, cx, |saved| {
+            let all = &mut saved.options.enabled_plugins;
+            if !all.iter().any(|other| other == name) {
+                all.push(name.into());
+            }
+            Ok(())
+        })
     }
 
     fn view(&self, name: &str) -> Result<&Entity<PluginView>, Failure> {
@@ -303,6 +374,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
         let focus = order.focus;
+        let docked = packages::docked(cx).contains(&name);
         let found = {
             let name = name.clone();
             cx.background_executor().spawn(async move {
@@ -314,7 +386,8 @@ impl Tabs {
                     .map(|(_, path)| path)
                     .find(|path| adapter_name(path) == Some(&name));
                 match (view, adapter) {
-                    (Some((_, path)), None) => Ok(Err(path)),
+                    (Some((_, path)), None) => Ok(Err(Some(path))),
+                    (None, None) if docked => Ok(Err(None)),
                     (None, Some(reader)) => Ok(Ok(reader)),
                     (Some(_), Some(_)) => Err(anyhow!(
                         "A view and an adapter are called {name}. Rename one of the files."
@@ -334,7 +407,9 @@ impl Tabs {
                         tabs.show_script(name, path, focus, w, cx)
                     })??;
                     // An error in the script is the result.
-                    page.await?;
+                    if let Some(page) = page {
+                        page.await?;
+                    }
                     return Ok(ScriptPane {
                         pane: None,
                         session: None,
@@ -371,12 +446,13 @@ impl Tabs {
     fn show_script(
         &mut self,
         name: String,
-        path: PathBuf,
+        path: Option<PathBuf>,
         focus: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Result<Task<Result<ViewPage>>> {
+    ) -> Result<Option<Task<Result<ViewPage>>>> {
         self.ready_for_command(cx)?;
+        let package = path.is_none();
         if focus {
             self.open_plugin_view(name.clone(), path, w, cx);
             w.activate_window();
@@ -386,7 +462,10 @@ impl Tabs {
                 tabs.open_plugin_view(name, path, w, cx);
             });
         }
-        Ok(settled(self.view(&name)?, cx))
+        if package {
+            return Ok(None);
+        }
+        Ok(Some(settled(self.view(&name)?, cx)))
     }
 }
 

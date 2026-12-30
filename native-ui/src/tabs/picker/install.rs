@@ -273,7 +273,7 @@ impl SettingsWindow {
         cx.spawn_in(w, async move |tabs, cx| {
             let (plan, result, files) = work.await;
             let _ = tabs.update_in(cx, |tabs, _, cx| {
-                let mut picker = Picker::new(files, tabs.local(cx));
+                let mut picker = Picker::new(files, current.packages, tabs.local(cx));
                 if let Err(e) = result {
                     picker.notice = Some(format!("{e:#}"));
                 } else {

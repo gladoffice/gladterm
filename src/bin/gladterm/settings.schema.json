@@ -655,6 +655,14 @@
       "description": "See gladterm permission list. An agent cannot change it.",
       "default": []
     },
+    "enabled_plugins": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Folders in plugins that may run. An agent cannot change it.",
+      "default": []
+    },
     "files": {
       "type": "object",
       "description": "How new Files panes show folders. The menus of Files change it."

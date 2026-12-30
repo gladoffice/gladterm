@@ -48,7 +48,7 @@ pub(super) enum Request {
 /// Runs in the main window after this one closes.
 pub(super) enum Choice {
     Command(Cmd),
-    View(String, PathBuf),
+    View(String, Option<PathBuf>),
     /// An entry of the New menu.
     Agent(String),
 }

@@ -451,9 +451,8 @@ mod tests {
         );
         assert!(wave[0].1.contains('.') && wave[2].1.contains('.'));
 
-        // Every row and page shows the picture as it was first, however long the
-        // export of an animation takes.
-        let page = |rgb: &str| {
+        // An animation that begins with red and is blue after a minute.
+        let page = |elapsed: u64| {
             let mut page = frame.clone();
             page.lines = vec![Default::default(); 3];
             page.terminal.images = vec![crate::terminal::Placement {
@@ -468,16 +467,45 @@ mod tests {
                 height: 1,
                 view: None,
             }];
-            let data = [(1, rgb.to_owned())];
+            page.terminal.animations = vec![crate::terminal::Animation {
+                key: 1,
+                steps: vec![2],
+                gaps: vec![60_000, 60_000],
+                play: crate::terminal::Play::Looping,
+                elapsed,
+                ..Default::default()
+            }];
+            let blue = crate::terminal::Step::Draw {
+                frame: 1,
+                base: None,
+                color: 0,
+                at: (0, 0),
+                format: 24,
+                size: (1, 1),
+                replace: true,
+            };
+            let blue = serde_json::to_string(&blue).unwrap() + "\nAAD/";
+            let data = [(1, "/wAA".to_owned()), (2, blue)];
             page.pictures = super::super::pictures::resolve(&mut page.terminal, &data, &Vec::new());
             page
         };
-        let (red, blue) = (page("/wAA"), page("AAD/"));
-        let stills = style.stills([&red, &blue]);
-        let mut bytes = vec![];
-        style
-            .render(&blue, &stills, Scale::new(1.), &mut bytes)
-            .unwrap();
-        assert!(bytes.chunks(3).all(|pixel| pixel == [255, 0, 0]));
+        let mut style = style;
+        let (red, blue) = (page(0), page(70_000));
+        for (still, first, second, color) in [
+            (true, &blue, &red, [255, 0, 0]),
+            (false, &blue, &red, [0, 0, 255]),
+            // However long the export takes, all pages show the same frame.
+            (false, &red, &blue, [255, 0, 0]),
+        ] {
+            style.still = still;
+            let stills = style.stills([first, second]);
+            for page in [&red, &blue] {
+                let mut bytes = vec![];
+                style
+                    .render(page, &stills, Scale::new(1.), &mut bytes)
+                    .unwrap();
+                assert!(bytes.chunks(3).all(|pixel| pixel == color), "{still}");
+            }
+        }
     }
 }

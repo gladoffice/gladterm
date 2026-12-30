@@ -7,7 +7,7 @@ from time import sleep
 
 import classic
 from accessibility import Atspi, GLib, accessibility_bus, descendants
-from cli import APP, DENIED, HOME, USAGE, Agent, main, rules
+from cli import APP, DENIED, FAILED, HOME, USAGE, Agent, main, rules
 from flow import ROOT, capture, click, screen, wait, x
 from history_search import transcript
 
@@ -527,6 +527,28 @@ def no_detour(cli, agent, pane):
     assert result.read_text().strip() == str(DENIED)
 
 
+def replaced_document(cli, agent, pane):
+    rules(input="ask")
+    first, second = HOME / "first.txt", HOME / "second.txt"
+    cli.text("editor", "show", "--focus")
+    x("type", "first")
+    wait("first draft", lambda: cli.json("editor", "show", "--untitled")["unsaved"])
+    cli.text("pane", "focus", "--pane", pane)
+    base = agent.start("editor", "insert", "extra", "--untitled", "--end")
+    wait("permission for first draft", asked)
+    cli.text("editor", "save-as", first)
+    cli.text("editor", "close", first)
+    cli.text("editor", "show", "--focus")
+    x("type", "second")
+    wait("second draft", lambda: cli.json("editor", "show", "--untitled")["unsaved"])
+    cli.text("pane", "focus", "--pane", pane)
+    answer("Allow once")
+    code, _, error = agent.finish(base)
+    assert code == FAILED and "editor list" in error, error
+    cli.text("editor", "save-as", second)
+    assert (first.read_text(), second.read_text()) == ("first", "second")
+
+
 def exercise(cli):
     claude, codex = Agent(cli.api), Agent(cli.api, "codex")
     # These commands need no answer by default. Ask for them all the same.
@@ -624,6 +646,7 @@ def exercise(cli):
     assert not asked()
     assert x("getwindowfocus") == focus and cli.active() == active
     no_detour(cli, claude, active)
+    replaced_document(cli, claude, active)
 
 
 if __name__ == "__main__":

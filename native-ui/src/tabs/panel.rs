@@ -3,7 +3,8 @@ mod batch;
 mod edits;
 mod sessions;
 use super::{
-    Access, Client, Close, Route, Tabs, docks::Item, session_line::About, titles::Mark, wire,
+    Access, Client, Close, Route, Tabs, docks::Item, session_line::About, titles::Mark,
+    unsaved::Work, wire,
 };
 use crate::{
     button::{first_stop, step, stop},
@@ -18,6 +19,9 @@ use sessions::Picker;
 pub(crate) use sessions::entry_name;
 use std::collections::{HashMap, HashSet};
 
+/// A wait shows only after this time.
+pub(super) const QUIET: std::time::Duration = std::time::Duration::from_millis(200);
+
 pub(super) enum Panel {
     ViewError(String),
     Titles(super::titles::Titles),
@@ -28,7 +32,7 @@ pub(super) enum Panel {
     CheckingClose { _task: gpui::Task<()> },
     ChooseClose(super::close::Choice),
     Unsaved(edits::Unsaved),
-    DiscardWindow(usize),
+    DiscardWindow(Vec<Work>),
     Detach(super::close::Detach),
     EndTab(HashSet<u64>),
     Error(String),
@@ -72,10 +76,15 @@ impl Panel {
             Self::ChooseClose(choice) => choice.title(),
             Self::Unsaved(_) => "GladTerm · Unsaved changes",
             Self::EndTab(_) => "GladTerm · End session",
-            Self::Detach(request) if request.drafts == 0 => "GladTerm · Close tabs",
+            Self::Detach(request) if request.drafts.is_empty() => "GladTerm · Close tabs",
             Self::DiscardWindow(_) | Self::Detach(_) => "GladTerm · Unsaved drafts",
             Self::Error(_) => "GladTerm · Connection failed",
         }
+    }
+
+    /// It goes away by itself.
+    fn waits(&self) -> bool {
+        matches!(self, Self::Busy | Self::Closing)
     }
 
     /// Whether Tab and the arrows move between the buttons.
@@ -325,7 +334,23 @@ impl Tabs {
                 page.update(cx, |p, cx| p.blur(cx));
             }
         }
-        window.set_window_title(tr(panel.title()));
+        let shown = self.panel_delay.is_none() && self.waiting();
+        self.panel_delay = if panel.waits() && !shown {
+            // Most waits end at once. Showing them would only flicker.
+            Some(cx.spawn_in(window, async move |this, cx| {
+                async_io::Timer::after(QUIET).await;
+                let _ = this.update_in(cx, |tabs, w, cx| {
+                    tabs.panel_delay = None;
+                    if let Some(panel) = &tabs.panel {
+                        w.set_window_title(tr(panel.title()));
+                        cx.notify();
+                    }
+                });
+            }))
+        } else {
+            window.set_window_title(tr(panel.title()));
+            None
+        };
         self.panel_motion = Default::default();
         let focus = if panel.starts_on_button() {
             &self.panel_first
@@ -340,6 +365,7 @@ impl Tabs {
 
     pub(super) fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.quitting = false;
+        self.agreed.clear();
         self.check_window_close(window, cx)
     }
 
@@ -347,6 +373,7 @@ impl Tabs {
     #[cfg(target_os = "macos")]
     pub(super) fn should_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.quitting = true;
+        self.agreed.clear();
         self.check_window_close(window, cx)
     }
 
@@ -373,15 +400,7 @@ impl Tabs {
             self.present(Panel::Closing, window, cx);
             return false;
         }
-        if self.unsaved_editor(cx) {
-            self.ask_save_views(self.editors(), window, cx, |tabs, w, cx| {
-                if tabs.close_after_edits(w, cx) {
-                    w.remove_window();
-                }
-            });
-            return false;
-        }
-        self.close_after_edits(window, cx)
+        self.close_after_questions(window, cx)
     }
 
     pub(super) fn drafts(&self, cx: &gpui::App) -> usize {
@@ -392,42 +411,31 @@ impl Tabs {
 
     #[cfg(target_os = "macos")]
     pub(super) fn has_unsaved(&self, cx: &gpui::App) -> bool {
-        self.unsaved_editor(cx)
+        // All windows go at once, so none keeps a document of another one.
+        crate::views::editor_views(cx)
+            .iter()
+            .any(|view| view.read(cx).editor_protected(cx))
             || self.drafts(cx) > 0
             || self.commit_messages(self.items(), cx).is_some()
     }
 
-    fn close_after_edits(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(message) = self.commit_messages(self.items(), cx) else {
-            return self.close_after_messages(window, cx);
-        };
-        if self.panel_focus.is_focused(window) {
-            // The question about files is over. Canceling this one leaves no panel.
-            self.show(window, cx);
-        }
-        self.ask_discard_message(message, window, cx, |tabs, w, cx| {
-            if tabs.close_after_messages(w, cx) {
-                w.remove_window();
-            }
-        });
-        false
-    }
-
-    fn close_after_messages(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    fn close_after_questions(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if let Some((_, active)) = self.active_page()
             && active.read(cx).composing(cx)
         {
             active.update(cx, |page, cx| page.status(crate::COMPOSING, cx));
             return false;
         }
-        let count = self.drafts(cx);
-        if count == 0 {
-            return self.close_main_window(window, cx);
-        }
-        if !matches!(self.panel, Some(Panel::DiscardWindow(_) | Panel::Detach(_))) {
-            self.present(Panel::DiscardWindow(count), window, cx);
-        }
-        false
+        self.answered_window(window, cx, |tabs, w, cx| {
+            if tabs.close_after_questions(w, cx) {
+                w.remove_window();
+            }
+        }) && self.close_main_window(window, cx)
+    }
+
+    /// Whether only the end of some work gives the window back.
+    pub(super) fn waiting(&self) -> bool {
+        self.panel.as_ref().is_some_and(Panel::waits)
     }
 
     pub(super) fn finish_pending(
@@ -1045,7 +1053,7 @@ impl Tabs {
                     | Panel::DiscardWindow(_)
             )
         ) && !key.is_held
-            && self.keys.lookup(&key.keystroke) == Some(gladterm_control::Action::Sessions)
+            && self.keys.pressed(key) == Some(gladterm_control::Action::Sessions)
         {
             cx.stop_propagation();
             return self.review_sessions(window, cx);
@@ -1129,14 +1137,18 @@ impl Tabs {
             .absolute()
             .inset_0()
             .occlude()
+            .track_focus(&self.panel_focus)
+            .capture_key_down(cx.listener(Self::panel_key));
+        if self.panel_delay.is_some() {
+            return root;
+        }
+        let root = root
             .bg(gpui::rgba(0x050c184d))
             .flex()
             .items_center()
             .justify_center()
             .px_5()
             .py(px(crate::BAR))
-            .track_focus(&self.panel_focus)
-            .capture_key_down(cx.listener(Self::panel_key))
             .font(crate::fonts::Face::Interface.current(cx))
             .text_size(crate::theme::ui_text(cx))
             .line_height(px(22.))
@@ -1196,7 +1208,10 @@ impl Tabs {
                 .child(
                     actions().child(stop(button("Close without saving"), cx).on_click(
                         cx.listener(|this, _, w, cx| {
-                            if !this.search_saving(cx) && !this.stop_transfer(w, cx) {
+                            if !this.search_saving(cx)
+                                && this.window_answered(w, cx)
+                                && !this.stop_transfer(w, cx)
+                            {
                                 w.remove_window();
                             }
                         }),

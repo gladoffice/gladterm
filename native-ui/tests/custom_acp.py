@@ -50,6 +50,11 @@ def exercise(api, wid, command):
     settings(wid)
     paste("unsaved-id")
     sleep(0.65)
+    # A general Save on another page must leave the agent draft open.
+    keys("ctrl+3", "Tab", "Tab", "space", "ctrl+s")
+    sleep(0.4)
+    title(wid, "Settings")
+    keys("ctrl+4")
     keys("ctrl+n")  # Keep the edited form instead of starting another.
     sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"empty", check=True)
     keys("ctrl+a")
@@ -82,7 +87,27 @@ def exercise(api, wid, command):
         "$HOME",
     ], entry
     assert entry["svg"] == logo
+
+    # A reload leaves a dirty name field intact. Saving it must not restore old argv.
+    def arguments():
+        text = sp.check_output([APP, "settings", "agents", "--json"], timeout=10)
+        agents = json.loads(text)["agents"]
+        return next(a["command"][1:] for a in agents if a["id"] == "test-cli")
+
+    keys("ctrl+a")
+    paste("Edited name")
+    sleep(0.65)
+    changed = entry | {"args": ["--changed"]}
+    config.write_text(json.dumps([changed]))
+    wait("new arguments", lambda: arguments() == changed["args"])
+    keys("ctrl+s")
+    sleep(0.4)
+    assert json.loads(config.read_text()) == [changed]
+    keys("ctrl+a", "ctrl+c")
+    wait("agent edit kept", lambda: clipboard() == "Edited name")
     keys("Escape")
+    config.write_text(json.dumps([entry]))
+    wait("original arguments", lambda: arguments() == entry["args"])
     title(wid, "Session 1")
     x("mousemove", 224, 26)
     wait("saved launcher in New", lambda: count(pink, (228, 98, 260, 132)) > 150)

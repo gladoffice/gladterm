@@ -44,6 +44,9 @@ impl Level {
     }
 }
 
+/// Why nobody can type into a terminal whose agent asks something.
+pub const WAITS: &str = "The agent in this terminal waits for the user's approval. Only the user can answer it in the window.";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Rule {
@@ -278,10 +281,7 @@ impl Policy {
     ) -> Decision {
         // Only a person answers an agent's question. This has no exception.
         if level == Level::Input && object.is_some_and(|object| object.waits) {
-            return Decision::Deny(
-                "The agent in this terminal waits for the user's approval. Only the user can answer it in the window."
-                    .into(),
-            );
+            return Decision::Deny(WAITS.into());
         }
         let Some(agent) = &caller.agent else {
             return Decision::Allow;

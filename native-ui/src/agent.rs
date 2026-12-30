@@ -48,7 +48,7 @@ impl From<Harness> for Source {
 }
 
 // Bytes of transcript text on screen, below the document limit in validate().
-const MAX_TEXT: usize = 65000;
+pub(crate) const MAX_TEXT: usize = 65000;
 // A folded run of calls takes one line, so many more of them can stay.
 pub(crate) const MAX_ENTRIES: usize = 1000;
 /// The task list of an agent.
@@ -111,8 +111,8 @@ pub struct Conversation {
     pub asked: bool,
     pub idle: bool,
     pub session: Option<SessionKey>,
-    /// Which view of the OpenCode TUI this is, or 0. Its home screen has no
-    /// session, only this number.
+    /// Which view of the OpenCode TUI this is, or 0. Commands name it. Its home
+    /// screen has no session, only this number.
     pub view: usize,
     /// The view starts later than the conversation.
     pub cut: bool,
@@ -196,8 +196,6 @@ pub struct Live {
     /// Requests that wait, together with that one.
     pub waiting: usize,
     pub issue: Option<String>,
-    /// Which view of the OpenCode TUI this is. Commands name it.
-    pub view: usize,
     /// Everything that was there before is loaded.
     pub ready: bool,
     /// The conversation of a subagent takes no message.
@@ -777,6 +775,28 @@ impl EventLog {
         }
     }
 
+    /// The whole text of a message that Chat shows, also if the view cuts it.
+    pub(super) fn whole(&self, id: &str) -> Option<String> {
+        let (kind, number) = id.rsplit_once('-')?;
+        let number: usize = number.parse().ok()?;
+        let entry = if kind == "user" {
+            let prompt = |e: &&Entry| matches!(e, Entry::User(n, _) if *n == Some(number));
+            self.entries.iter().rev().find(prompt)
+        } else {
+            self.entries.get(number.checked_sub(self.first_entry)?)
+        };
+        let text = match entry? {
+            Entry::User(_, text) => text.as_ref()?,
+            Entry::Message { display, body, .. } => match display {
+                None if self.hooks.is_some() => return None,
+                display => display.as_ref().unwrap_or(body),
+            },
+            Entry::Tool { .. } => return None,
+        };
+        let lines: Vec<_> = text.lines().map(|line| self.reply_line(line)).collect();
+        Some(lines.join("\n"))
+    }
+
     // Events carry no time of their own. A replay cannot tell when it was.
     fn note_times(&mut self) {
         let end = self.first_entry + self.entries.len();
@@ -1191,6 +1211,31 @@ mod tests {
             .collect()
     }
 
+    #[test]
+    fn a_whole_message_is_there_when_the_view_cuts_it() {
+        let mut log = EventLog::default();
+        log.entries.push(Entry::User(Some(0), Some("a\nb".into())));
+        let lines: Vec<_> = (0..2100).map(|n| format!("**line** {n}")).collect();
+        let reply = lines.join("\n");
+        log.message("reply", &reply, true).unwrap();
+        log.pages = super::super::MAX_PAGES;
+        let screen = log.render().unwrap();
+        let section = screen.sections.last().unwrap();
+        assert!(section.count < 2100 && !log.conversation.more);
+        assert_eq!(log.whole(&section.id).unwrap(), reply);
+        assert_eq!(log.whole("user-0").unwrap(), "a\nb");
+        for id in ["message-9", "user-1", "user-more-0x", "work"] {
+            assert_eq!(log.whole(id), None, "{id}");
+        }
+        // One line without an end is cut too.
+        let line = "字".repeat(MAX_TEXT);
+        log.message("line", &line, true).unwrap();
+        log.pages = 1;
+        let screen = log.render().unwrap();
+        assert!(screen.blocks[0].text.len() < line.len());
+        assert_eq!(log.whole(&screen.sections[0].id).unwrap(), line);
+    }
+
     fn activity(state: ActivityState) -> SectionKind {
         SectionKind::Activity { state }
     }
@@ -1370,11 +1415,14 @@ mod tests {
             live: Some(Live::default()),
             ..Default::default()
         };
-        let failed = json!({"event":"finished","data":"Rate limit reached. Wait."});
+        let failed = json!({"event":"error","data":"Rate limit reached. Wait."});
         let doc = reader
             .update(vec![json!({"event":"submitted"}), failed])
             .unwrap();
         assert_eq!(doc.sections[1].title, "Rate limit reached. Wait.");
+        let state = reader.conversation;
+        assert_eq!(state.activity(), crate::overview::State::Failed);
+        assert!(state.idle && !doc.readonly);
         let issue = |reader: &EventLog| reader.live.as_ref().unwrap().issue.clone();
         assert_eq!(issue(&reader).unwrap(), "Rate limit reached. Wait.");
         let doc = reader
@@ -1649,11 +1697,15 @@ mod tests {
         reader
             .update(vec![turn("turn/started", "inProgress"), ready.clone()])
             .unwrap();
+        let working = crate::overview::State::Working;
         assert!(!reader.conversation.idle);
+        assert_eq!(reader.conversation.activity(), working);
         reader
-            .update(vec![turn("turn/completed", "completed"), ready])
+            .update(vec![turn("turn/completed", "failed"), ready])
             .unwrap();
         assert!(reader.conversation.idle);
+        let failed = crate::overview::State::Failed;
+        assert_eq!(reader.conversation.activity(), failed);
     }
 
     fn batch(i: u64, text: &str, done: bool) -> Value {

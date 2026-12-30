@@ -8,7 +8,6 @@ from cli import APP, BASH, HOME, MISSING, Agent, Cli, rules
 from crash import window
 from flow import Connection, keep_sessions, wait, x
 
-
 CONTROL = HOME / f"gladterm-{os.getuid()}/control"
 
 

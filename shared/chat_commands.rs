@@ -95,8 +95,12 @@ fn scalar(value: &str) -> &str {
     let value = value.trim();
     for q in ['"', '\''] {
         if let Some(rest) = value.strip_prefix(q)
-            && let Some((text, end)) = rest.rsplit_once(q)
-            && (end.is_empty() || end.trim_start().starts_with('#'))
+            && let Some(text) = rest.match_indices(q).find_map(|(i, _)| {
+                // The closing quote ends the line or stands before a comment.
+                let (text, end) = (&rest[..i], rest[i + 1..].trim_start());
+                let closes = end.is_empty() || end.starts_with('#');
+                (closes && !(q == '"' && text.ends_with('\\'))).then_some(text)
+            })
         {
             return text;
         }
@@ -239,6 +243,8 @@ mod tests {
         };
         let short = read("---\r\ndescription: 'Run: checks'\r\n---\r\nprivate");
         assert_eq!(short.unwrap(), "Run: checks");
+        assert_eq!(scalar("'It''s #1' # 'note'"), "It''s #1");
+        assert_eq!(scalar(r#""a \" # b" # "note""#), r#"a \" # b"#);
         assert_eq!(read("description: private").unwrap(), "");
         let folded = read("---\ndescription: >-\n  Two\n  lines\nname: x\n---\nprivate");
         assert_eq!(folded.unwrap(), "Two lines");
@@ -277,6 +283,11 @@ mod tests {
             &project,
             "skills/private/SKILL.md",
             "---\nuser-invocable: \"false\" # hidden\n---",
+        );
+        write(
+            &project,
+            "skills/demo/SKILL.md",
+            "---\nname: demo\nuser-invocable: \"false\" # \"private\"\n---",
         );
         let mut scan = Scan::default();
         for root in [&home, &project] {

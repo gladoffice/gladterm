@@ -106,7 +106,8 @@ const OPENCODE: &[Known] = &[(
 /// Agents without a launcher. These options are only for the warning. Each one
 /// was confirmed for the terminal interface in December 2026, in the source, the
 /// documentation or the published package of the agent. Do not add others by
-/// analogy: the same name can mean less elsewhere. Amp and pi never ask. A settings
+/// analogy: the same name can mean less elsewhere. tests/agents/trial.py tries them
+/// with the real programs. Amp and pi never ask. A settings
 /// file or `--settings` can have the same effect, which stays without a warning.
 const OTHERS: &[(&str, &[Known])] = &[
     (
@@ -232,7 +233,7 @@ const OTHERS: &[(&str, &[Known])] = &[
     ("qwen", APPROVAL_MODE),
 ];
 
-/// Not a current option of any agent here, but its name says enough.
+/// Amp still takes it but does not document it. Its name says enough.
 const UNCONFIRMED: &[Known] = &[(&["--dangerously-allow-all"], Nothing, Quiet)];
 
 /// Gemini CLI and its descendant Qwen Code.

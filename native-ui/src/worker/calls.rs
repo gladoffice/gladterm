@@ -1,6 +1,9 @@
 //! One line for each tool call and one title for a run of them.
 use super::tasks::{Change, Outcome, Tasks};
-use crate::i18n::{msg, tr};
+use crate::{
+    i18n::{msg, tr},
+    worker::opencode::{MOST, Tool},
+};
 use gladterm_plugin::harness::Event;
 use serde_json::{Value, json};
 #[allow(dead_code)]
@@ -11,8 +14,6 @@ pub(crate) use text::clip;
 pub(crate) const ID: &str = "work-";
 /// The longest line, below the limit in validate().
 pub(crate) const LINE: usize = 400;
-/// For the counts that a helper records, so that the sum of many calls fits.
-const MOST: usize = u32::MAX as usize;
 const PART: usize = text::LINE;
 const PLAN: usize = 32 * 1024;
 
@@ -99,7 +100,7 @@ impl Detail {
     }
 
     /// The call as the OpenCode helper records it.
-    pub fn opencode(tool: &crate::worker::opencode::Tool) -> Self {
+    pub fn opencode(tool: &Tool) -> Self {
         Self {
             failed: tool.status == "failed",
             line: clip(&tool.line, PART),
@@ -620,11 +621,19 @@ mod tests {
     }
 
     #[test]
-    fn impossible_counts_of_a_call_have_a_sum() {
-        let detail = Detail::codex(&json!({"added": u64::MAX, "removed": u64::MAX}));
+    fn impossible_counts_of_calls_have_a_sum() {
+        let codex = json!({"files": u64::MAX, "added": u64::MAX, "removed": u64::MAX});
+        let opencode = Tool {
+            added: usize::MAX,
+            removed: usize::MAX,
+            ..Tool::default()
+        };
         let mut totals = Totals::default();
-        totals.add("Edit", Some(&detail), false);
-        assert!(totals.title().contains("+4294967295 "));
+        for detail in [Detail::codex(&codex), Detail::opencode(&opencode)] {
+            totals.add("Edit", Some(&detail), false);
+        }
+        assert_eq!((totals.added, totals.removed), (2 * MOST, 2 * MOST));
+        assert_eq!(totals.counts[Kind::Edit as usize], MOST + 1);
     }
 
     #[test]

@@ -301,23 +301,22 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: gladterm-linux-*
-          merge-multiple: true
-          path: dist
-
       - name: Update the Nix and website installer downloads on main
-        working-directory: dist
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=${GITHUB_REF_NAME#v}
-          name=gladterm-$version-linux
-          jq -n --arg version "$version" \
-            --arg x86_64 "$(cut -d' ' -f1 "$name-x86_64.tar.gz.sha256")" \
-            --arg aarch64 "$(cut -d' ' -f1 "$name-aarch64.tar.gz.sha256")" \
-            '{version: $version, sha256: {$x86_64, $aarch64}}' > "$RUNNER_TEMP/linux.json"
+          # Take the published files. If all jobs ran again after the release, their
+          # new archives can differ and are not published.
+          release=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets)
+          jq --arg version "$version" '
+            (.assets | map({key: .name, value: .digest}) | from_entries) as $digests |
+            def sha256($arch):
+              "gladterm-\($version)-linux-\($arch).tar.gz" as $name |
+              $digests[$name] // "" | capture("^sha256:(?<hex>[0-9a-f]{64})$").hex //
+                error("The release has no checksum of \($name).");
+            {version: $version, sha256: {x86_64: sha256("x86_64"), aarch64: sha256("aarch64")}}
+          ' <<< "$release" > "$RUNNER_TEMP/linux.json"
           path="repos/$GITHUB_REPOSITORY/contents/packaging/linux.json"
           # A previous attempt can succeed even if its response was lost.
           if gh api -H "Accept: application/vnd.github.raw+json" "$path?ref=main" |

@@ -11,6 +11,8 @@ from pathlib import Path
 
 from notices import ROOT, VENDOR
 
+SEPARATOR = "\n" + "=" * 72 + "\n"
+
 # These crates offer Apache-2.0 but include no text.
 APACHE = {
     "dispatch2-0.3.1",
@@ -169,7 +171,7 @@ def collect(output, target):
             file=file,
         )
         for body, sources in groups.items():
-            print("\n" + "=" * 72, *sources, "", body, sep="\n", file=file)
+            print(SEPARATOR + "\n".join([*sources, "", body]), file=file)
     print(
         f"Collected {len(groups)} distinct texts for {len(crates)} third-party packages."
     )

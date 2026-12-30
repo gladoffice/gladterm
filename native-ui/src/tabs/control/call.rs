@@ -186,9 +186,11 @@ async fn run(
     call: Call,
     cx: &mut AsyncWindowContext,
 ) -> Result<Value, Failure> {
+    let host = super::host::named(&call, cx).await?;
     let mut ready = tabs
         .update(cx, |tabs, cx| tabs.prepare(call, window, pid, cx))
         .map_err(failure)??;
+    ready.order.host = host;
     if attaches(&ready.request) {
         // Every service counts its sessions from 1, and this one can be replaced
         // while the user reads the question. A window can know an older one.
@@ -196,6 +198,11 @@ async fn run(
         ready.order.instance = Some(list.map_err(Failure::before)?.instance);
     }
     permit(tabs, &ready.service, &ready.query, cx).await?;
+    if super::host::named(&ready.order.call, cx).await? != ready.order.host {
+        return Err(Failure::missing(
+            "This host changed during the question. Check host list and try again.",
+        ));
+    }
     let answer = tabs
         .update_in(cx, |tabs, w, cx| {
             tabs.dispatch(ready.request, &ready.order, w, cx)
@@ -610,7 +617,7 @@ impl Tabs {
         mut call: Call,
         window: u64,
         pid: u32,
-        cx: &App,
+        cx: &Context<Self>,
     ) -> Result<Prepared, Failure> {
         let spec = call.spec()?;
         let mut request = WindowRequest::new(&call)?;
@@ -678,6 +685,12 @@ impl Tabs {
                 .and_then(|pane| self.origin_of(pane, cx))
                 .unwrap_or_else(|| self.launch_origin(cx)),
             instance: None,
+            untitled: match &request {
+                WindowRequest::Editor(editor) => {
+                    self.untitled_target(editor, cx).map_err(failure)?
+                }
+                _ => None,
+            },
             window,
             target,
             terminal,
@@ -685,6 +698,7 @@ impl Tabs {
             focus: call.focus,
             pid,
             reopen,
+            host: None,
             call,
         };
         Ok(Prepared {

@@ -15,6 +15,12 @@ from workspace import send, welcome
 from tests.test_daemon import visible
 
 
+def gone(pid):
+    """Whether this process shows no window."""
+    search = ["xdotool", "search", "--onlyvisible", "--pid", pid]
+    return sp.run(search, check=False, capture_output=True, timeout=5).returncode == 1
+
+
 def end_and_close(api):
     shell(api)
     with window(1, [CLI[0]]) as wid:
@@ -45,18 +51,7 @@ def end_and_close(api):
         close_window(wid)
         title(wid, "Close window")
         click_end()
-        wait(
-            "last window disappeared",
-            lambda: (
-                sp.run(
-                    ["xdotool", "search", "--onlyvisible", "--pid", pid],
-                    check=False,
-                    capture_output=True,
-                    timeout=5,
-                ).returncode
-                == 1
-            ),
-        )
+        wait("last window disappeared", lambda: gone(pid))
         assert not api.call("list")["sessions"]
 
 
@@ -139,6 +134,29 @@ def other_process(api):
         )
 
 
+def layout_not_saved(api):
+    """A layout that cannot be saved never keeps the window open."""
+    saved = Path.home() / ".local/state/gladterm/last-window.json"
+    shell(api)
+    with window(1, [CLI[0]]) as wid:
+        title(wid, "Session 1")
+        saved.unlink(missing_ok=True)
+        # No file can replace a folder.
+        saved.mkdir(parents=True)
+        close_window(wid)
+        title(wid, "Close window")
+        wait("close choices", review_ready)
+        keys("Return")
+        title(wid, "Save failed")
+        capture("save-failed")
+        pid = x("getwindowpid", wid)
+        keys("Tab", "Return")
+        wait("closed without saving", lambda: gone(pid))
+        assert [s["controlled"] for s in api.call("list")["sessions"]] == [False]
+        assert not any(saved.iterdir())
+        saved.rmdir()
+
+
 if __name__ == "__main__":
     assert os.environ["GLADTERM_NATIVE_TEST"] == "1"
     os.chdir(Path.home())
@@ -149,6 +167,8 @@ if __name__ == "__main__":
         exercise(api)
     with local_service() as api:
         other_process(api)
+    with local_service() as api:
+        layout_not_saved(api)
     print(
         "Reviewed local sessions, closed the last window and protected other clients."
     )

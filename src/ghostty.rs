@@ -472,6 +472,14 @@ impl Vt for Ghostty {
         self.change_size(size.0, size.1)
     }
 
+    fn raise(&mut self, rows: u16) {
+        let (x, y) = self.cursor();
+        let feeds = "\n".repeat(rows.into());
+        // A new size has removed the margins.
+        self.erase(&format!("\x1b[{};1H{feeds}", self.size().1));
+        self.move_to((x, y - i32::from(rows)));
+    }
+
     fn scroll(&mut self, delta: i32) {
         let offset = (self.offset() as i64 + i64::from(delta)).clamp(0, self.history() as i64);
         unsafe { gladtermvt_view(self.vt, offset as usize) }

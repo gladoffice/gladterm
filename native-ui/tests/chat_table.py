@@ -21,7 +21,7 @@ TABLE = """| 名称 | URL | 分类 |
 | 知乎 | https://www.zhihu.com | 社区 |
 | 淘宝 | https://www.taobao.com | 购物 |
 | 京东 | https://www.jd.com | 购物 |
-| OpenAI | https://openai.com | 人工智能 |"""
+| OpenAI | https://openai.com | 人工智能<br>一<br>二 |"""
 
 
 def exercise():
@@ -47,7 +47,9 @@ def exercise():
         drag(29, first - 7, 910, last - 7)
         keys("ctrl+c")
         body = "\n".join(
-            "\t".join(cell.strip() for cell in line.split("|")[1:-1])
+            "\t".join(cell.strip() for cell in line.split("|")[1:-1]).replace(
+                "<br>", " "
+            )
             for line in TABLE.splitlines()[2:]
         )
         wait(
@@ -66,6 +68,11 @@ def exercise():
         x("keyup", "shift")
         keys("ctrl+c")
         wait("copy between two clicks", lambda: clipboard() == body)
+        # Beside the first of three lines, a cell with one line in the middle
+        # still selects its own text.
+        drag(29, last - 29, 150, last - 29)
+        keys("ctrl+c")
+        wait("copy one cell of a tall row", lambda: clipboard() == "OpenAI")
         if os.getenv("GLADTERM_CAPTURE"):
             image.save(ROOT / "native-ui/target/chat-table-acp.png")
     except Exception:

@@ -2,8 +2,8 @@
 use super::{
     EDIT, Viewport, about,
     drawing::{
-        Area, Change, Grip, History, Object, Segment, Shape, Spot, Version, corners, grips, kept,
-        pixels, pull,
+        Area, Change, Grip, History, Object, Segment, Shape, Spot, Version, corners, grips, pixels,
+        pull,
     },
     fonts::FontMenu,
     frame,
@@ -242,10 +242,9 @@ impl ImageEditor {
     }
 
     pub(in crate::views) fn follow(&mut self, other: &Entity<Self>, cx: &mut Context<Self>) {
-        let old = self.history.now().objects.clone();
         self.history = other.read(cx).history.clone();
-        let new = &self.history.now().objects;
-        self.selection = self.selection.and_then(|i| kept(i, &old, new));
+        // The same place can have another object now.
+        self.selection = None;
         self.stop();
         self.typing = None;
         self.changed(cx);

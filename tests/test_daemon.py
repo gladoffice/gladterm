@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 import re
+import resource
 import shutil
 import signal
 import socket
@@ -195,6 +196,48 @@ while data := os.read(0, 4096):
         self.assertEqual(engine(engine="unknown"), default)
         self.assertEqual(engine(), default)
 
+    @unittest.skipUnless(os.getenv("CI"), "takes every terminal of the computer")
+    def test_a_computer_without_free_terminals_says_what_to_do(self):
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        resource.setrlimit(resource.RLIMIT_NOFILE, (min(hard, 10000), hard))
+        self.addCleanup(resource.setrlimit, resource.RLIMIT_NOFILE, (soft, hard))
+        taken = []
+        try:
+            with self.assertRaises(OSError) as full:
+                while len(taken) < 9000:
+                    taken.append(os.open("/dev/ptmx", os.O_RDWR | os.O_NOCTTY))
+            argv = [sys.executable, "-c", ""]
+            refused = self.rpc("spawn", argv=argv, cols=80, rows=8)["error"]
+            print(len(taken), full.exception, "|", refused)
+        finally:
+            for device in taken:
+                os.close(device)
+        self.assertIn("No more terminals can open. Close some", refused)
+        self.spawn("print('free again')")
+        self.wait_for("free again")
+
+    @unittest.skipIf(LINUX, "a Linux desktop starts the service with the user's PATH")
+    def test_new_sessions_find_what_was_installed_after_the_start(self):
+        home = Path(self.path).parent
+        tools = home / ".cargo/bin"
+        tools.mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, home / ".cargo")
+        tool = tools / "fresh-tool"
+        tool.write_text("#!/bin/sh\necho fresh $FROM_PROFILE; read _\n")
+        tool.chmod(0o755)
+        profile = home / ".zprofile"
+        self.addCleanup(profile.unlink)
+        profile.write_text("export FROM_PROFILE=profile\n")
+        for argv, text in (
+            (["fresh-tool"], "fresh"),
+            (["/bin/zsh", "-l", "-c", "fresh-tool"], "fresh profile"),
+        ):
+            started = self.rpc("spawn", argv=argv, cols=80, rows=8)
+            self.assertIn("id", started, started)
+            self.sid = started["id"]
+            self.addCleanup(self.rpc, "close", id=self.sid)
+            self.wait_for(text)
+
     def test_exit_during_close_prompt_keeps_history_until_explicit_deletion(self):
         self.spawn("print('ready'); input(); print('final result')")
         self.wait_for("ready")
@@ -318,6 +361,154 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
             frame = self.wait_for("resumed")
             self.assertIn("DONE", visible(frame))
             self.assertNotIn("alt", frame["modes"])
+
+    def test_the_installer_ends_only_the_service_of_its_folder(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        release = Path(__file__).resolve().parents[1] / "target/release"
+        portable, installed = home / "portable", home / "installed"
+        # The name of this folder selects another profile.
+        daily = home / "gladterm-daily"
+        for folder in (portable, installed, daily):
+            folder.mkdir()
+            for name in ("gladterm", "gladtermd"):
+                shutil.copy(release / name, folder)
+        env = {"HOME": str(home), "XDG_RUNTIME_DIR": str(home), "PATH": PATH}
+
+        def run(program, *args):
+            return subprocess.run(
+                [program / "gladterm", *args],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+
+        def end(folder):
+            # Setup runs its own copy of the command.
+            return run(installed, "--internal-end-sessions", f"{folder}/.")
+
+        self.assertNotEqual(end(installed).returncode, 0)
+        opened = run(portable, "open", "--detach", "--", "/bin/cat")
+        self.assertEqual(opened.returncode, 0, opened.stderr)
+        self.addCleanup(end, portable)
+        listed = run(portable, "list").stdout
+        self.assertEqual(len(listed.splitlines()), 1)
+        refused = end(installed)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn(f"The service runs from {portable}", refused.stderr)
+        self.assertEqual(run(portable, "list").stdout, listed)
+        opened = run(daily, "open", "--detach", "--", "/bin/cat")
+        self.assertEqual(opened.returncode, 0, opened.stderr)
+        ended = end(daily)
+        self.assertEqual(ended.returncode, 0, ended.stderr)
+        self.assertNotEqual(run(daily, "list").returncode, 0)
+        self.assertEqual(run(portable, "list").stdout, listed)
+        ended = end(portable)
+        self.assertEqual(ended.returncode, 0, ended.stderr)
+        self.assertNotEqual(run(portable, "list").returncode, 0)
+
+    def test_unfinished_output_of_an_inline_agent_asks_nothing_of_the_shell(self):
+        root = Path(__file__).resolve().parents[1]
+        # Both ask for the kind of terminal, the second one with the first
+        # character of the shell.
+        for end in ("\\033[c", "\\033["):
+            with self.subTest(end), tempfile.TemporaryDirectory() as tmp:
+                program = Path(tmp) / "claude"
+                program.write_text(f"#!/bin/sh\nprintf 'LAST\\033[?2026h{end}'\n")
+                program.chmod(0o700)
+                shell = (
+                    f"export PATH={tmp}:/usr/bin:/bin; "
+                    f'"{root}/gladterm" inline claude; printf "continued\n"; '
+                    # An answer has no line end, so do not wait for one.
+                    "stty -icanon; read -r -t 3 line; echo result:${#line}"
+                )
+                self.sid = self.rpc(
+                    "spawn", argv=["/bin/bash", "-c", shell], cols=80, rows=8
+                )["id"]
+                self.addCleanup(self.rpc, "close", id=self.sid)
+                screen = visible(self.wait_for("result:", exited=True))
+                self.assertIn("LASTcontinued", screen)
+                self.assertIn("result:0", screen)
+
+    def spawn_marked_bash(self):
+        shell = ["/usr/bin/env", "HISTFILE=/dev/null"]
+        shell += ["PS1=\x1b]133;A\x07ready> \x1b]133;B\x07"]
+        shell += ["/bin/bash", "--norc", "--noprofile", "-i"]
+        self.sid = self.rpc("spawn", argv=shell, cols=80, rows=8)["id"]
+        self.addCleanup(self.rpc, "close", id=self.sid)
+        self.wait_for("ready>")
+        self.wait_idle(True)
+
+    def wait_idle(self, idle):
+        deadline = time.monotonic() + 10
+        while True:
+            reply = self.rpc("foreground", id=self.sid, check_idle=True)
+            if reply["idle_shell"] == idle:
+                return
+            self.assertLess(time.monotonic(), deadline, f"idle is not {idle}")
+            time.sleep(0.02)
+
+    def test_a_shell_that_reads_input_itself_is_not_idle(self):
+        self.spawn_marked_bash()
+        # Bash 3.2 of macOS has no PS0 for this mark.
+        self.type_bytes(b"printf '\\033]133;C\\007'; read -r -p 'name? ' value\r")
+        self.wait_for("\nname?")
+        self.type_bytes(b"unfinished")
+        # Bash sleeps here without a child, just as at its prompt.
+        self.wait_for("unfinished")
+        self.wait_idle(False)
+        for args, reason in (
+            (("close",), "A program runs in this terminal"),
+            (("signal", "kill"), "The shell itself runs this command"),
+        ):
+            command = self.cli("terminal", *args)
+            text = command.communicate(timeout=10)[0]
+            self.assertNotEqual(command.returncode, 0, text)
+            self.assertIn(reason, text)
+        command = self.cli("terminal", "signal", "interrupt")
+        text = command.communicate(timeout=10)[0]
+        self.assertEqual(command.returncode, 0, text)
+        self.wait_idle(True)
+
+    def test_an_automatic_close_spares_a_program_that_just_started(self):
+        def sessions():
+            return [s["id"] for s in self.rpc("list")["sessions"]]
+
+        self.spawn_marked_bash()
+        owner = Connection(self.path)
+        self.addCleanup(owner.close)
+        owner.call("claim", id=self.sid)
+        owner.call("input", id=self.sid, data=list(b"sleep 60\r"))
+        self.wait_idle(False)
+        with self.assertRaisesRegex(ValueError, "A program started"):
+            owner.call("close_running", id=self.sid, idle=True)
+        self.assertIn(self.sid, sessions())
+        # A desktop from before this field, or after a question.
+        owner.call("close_running", id=self.sid)
+        self.assertNotIn(self.sid, sessions())
+        self.spawn_marked_bash()
+        owner.call("claim", id=self.sid)
+        owner.call("close_running", id=self.sid, idle=True)
+        self.assertNotIn(self.sid, sessions())
+        # The program that asks for the end may run here, but no other one.
+        self.spawn_marked_bash()
+        owner.call("claim", id=self.sid)
+        owner.call("input", id=self.sid, data=list(b"sleep 60\r"))
+        self.wait_idle(False)
+        group = owner.call("foreground", id=self.sid)["target"]["group"]
+        with self.assertRaisesRegex(ValueError, "A program started"):
+            owner.call("close_running", id=self.sid, idle=True, caller=group + 1)
+        owner.call("close_running", id=self.sid, idle=True, caller=group)
+        self.assertNotIn(self.sid, sessions())
+
+    def test_a_look_at_a_terminal_keeps_its_title(self):
+        self.spawn("print('\\033]2;Build\\007ready', flush=True); input()")
+        self.wait_for("ready")
+        for _ in range(2):
+            command = self.cli("terminal", "get", "--json")
+            text = command.communicate(timeout=10)[0]
+            self.assertRegex(text, r'"title": ?"Build"')
 
     def test_shutdown_does_not_wait_for_an_inline_agent_ignoring_hangup(self):
         home = tempfile.TemporaryDirectory()
@@ -1057,6 +1248,19 @@ os.read(0, 1)
         second = self.cli(*wait, "--timeout", "10")
         output, _ = second.communicate(timeout=30)
         self.assertEqual(second.returncode, 0, output)
+
+    def test_pages_of_wrapped_rows_leave_nothing_out(self):
+        self.spawn("print('a' * 80 + 'b' * 80 + 'c' * 9 + '\\nend'); input()")
+        self.wait_for("end")
+        read = ("terminal", "read", "--wrapped", "--limit", "1", "--json")
+        rows, start = [], ["--history"]
+        for _ in range(4):
+            output, _ = self.cli(*read, *start).communicate(timeout=30)
+            page = json.loads(output)
+            rows.append(page["text"])
+            start = ["--after", str(page["position"])]
+        self.assertEqual(rows, ["a" * 80, "b" * 80, "c" * 9, "end"])
+        self.assertFalse(page["more"])
 
     def test_program_can_end_while_its_output_waits(self):
         self.spawn(

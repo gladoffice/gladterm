@@ -21,6 +21,7 @@ use std::{
 };
 use tokio::{
     io::Interest,
+    process::Command,
     sync::Notify,
     task,
     time::{sleep_until, timeout, timeout_at},
@@ -82,13 +83,12 @@ pub fn touch(program: &OsStr, cwd: Option<&Path>) -> io::Result<()> {
 
 fn open(
     size: Size,
-    argv: &[String],
+    mut cmd: Command,
     cwd: Option<&Path>,
     events: Option<&Events>,
     launch: (&Path, &str),
     token: Option<&str>,
 ) -> io::Result<(Pty, Child)> {
-    let mut cmd = crate::startup::command(argv)?;
     if let Some(dir) = cwd {
         if !dir.is_absolute() {
             return Err(io::Error::other("Use an absolute start directory."));
@@ -97,6 +97,13 @@ fn open(
         // The shells of Git for Windows expect their own form.
         #[cfg(unix)]
         cmd.env("PWD", dir);
+    }
+    // Finder starts the service with the folders of the system alone, and tools
+    // can be new since then. Windows has its own way in pty/windows.rs.
+    if cfg!(target_os = "macos")
+        && let Ok(path) = gladterm_control::AgentPath::detect().joined()
+    {
+        cmd.env("PATH", path);
     }
     if let Some(events) = events {
         cmd.env("GLADTERM_EVENT_DIR", events.dir.path())
@@ -249,7 +256,7 @@ pub struct Session {
 impl Session {
     pub fn start(
         size: Size,
-        argv: Vec<String>,
+        (argv, command): (&[String], Command),
         cwd: Option<PathBuf>,
         workspace: Option<String>,
         engine: Engine,
@@ -257,18 +264,21 @@ impl Session {
         launch: (&Path, &str),
     ) -> io::Result<Rc<Self>> {
         let (mut screen, replies) = engine.open(size.check()?)?;
+        if cfg!(windows) {
+            screen.follow_console();
+        }
         // The log belongs to this PTY, including while detached. Only the
         // producer knows the adapter protocol. Ordinary shells create no files.
         let events = feed
             .map(|(directory, reader)| Events::new(directory, reader, None))
             .transpose()?;
-        let token = match crate::agents::may_report(&argv) {
+        let token = match crate::agents::may_report(argv) {
             true => crate::resume::token()?,
             false => None,
         };
         let (pty, mut child) = open(
             size,
-            &argv,
+            command,
             cwd.as_deref(),
             events.as_ref(),
             launch,
@@ -447,6 +457,10 @@ impl Session {
                             && let Ok(n @ 1..) = s.read_output::<16384>(pty.get_ref())
                         {
                             left = left.saturating_sub(n)
+                        } else if s.updating() {
+                            // The agent never ended this update. What it asks
+                            // in there must not reach the shell either.
+                            s.end_update();
                         } else {
                             break;
                         }
@@ -464,6 +478,9 @@ impl Session {
     }
 
     fn switch_input(&self) {
+        // A sequence without an end must not take in what the next program
+        // writes. Every state of the parser ends with CAN.
+        self.draw(|screen| screen.feed(b"\x18"));
         // Pending input, including a partial paste, belongs to the old PTY.
         self.replies.queue.borrow_mut().clear();
         self.wake.notify_one();
@@ -524,7 +541,7 @@ impl Session {
     }
 
     /// Whether output that the service already holds will change the screen.
-    fn updating(&self) -> bool {
+    pub fn updating(&self) -> bool {
         self.behind() || self.screen.borrow().sync_deadline().is_some()
     }
 
@@ -1031,13 +1048,22 @@ impl Session {
 
     /// Whether closing this terminal ends nothing but a waiting shell.
     pub fn idle_shell(&self, target: Option<&Foreground>) -> bool {
-        // On Windows a shell runs its own commands without another process and
-        // without a sign of it. Trust its marks, or that nobody typed a command.
+        // A shell runs its own commands, such as `read`, without another process.
+        // Trust its marks. Without them a shell on Windows gives no sign of it,
+        // so there it matters whether anybody typed a command.
         let waits = || match self.text(|vt| vt.runs_command()) {
             Ok(Some(runs)) => !runs,
-            _ => !self.typed.get(),
+            _ => cfg!(unix) || !self.typed.get(),
         };
-        self.only_shell(target) && (cfg!(unix) || !self.behind() && waits())
+        self.only_shell(target) && !self.updating() && waits()
+    }
+
+    /// Whether an end without a question loses nothing. The program that asks
+    /// for the end can itself run here.
+    pub fn ends_unasked(&self, caller: Option<u32>) -> bool {
+        let target = self.foreground();
+        let own = caller.is_some() && target.as_ref().map(|target| target.group) == caller;
+        own || self.idle_shell(target.as_ref())
     }
 
     /// Whether an interactive shell has no other programs.
@@ -1052,26 +1078,17 @@ impl Session {
     // Ordinary terminal I/O and rendering skip it. Never return argv or paths.
     pub fn foreground(&self) -> Option<Foreground> {
         let group = self.foreground_group()?;
-        let exe = crate::process::executable(group)?;
-        Some(Foreground {
-            group,
-            program: crate::process::program(&exe)?,
-        })
+        let program = match crate::process::executable(group) {
+            Some(file) => crate::process::program(&file)?,
+            None => crate::agents::hidden(&crate::process::arguments(group)?)?.to_owned(),
+        };
+        Some(Foreground { group, program })
     }
 
     pub fn receiver(&self) -> Receiver {
         let group = self.foreground_group();
         let program = group.and_then(crate::process::executable);
         (group, program.as_deref().and_then(crate::process::program))
-    }
-
-    /// Refuse a paste in brackets if the program does not ask for them, as far
-    /// as its output was read. A window can still show the program before it.
-    pub fn check_brackets(&self) -> io::Result<()> {
-        if self.screen.borrow().brackets_pastes() {
-            return Ok(());
-        }
-        Err(io::Error::other(crate::input::PASTE_BLOCKED))
     }
 
     pub fn input(
@@ -1097,6 +1114,10 @@ impl Session {
             return Err(io::Error::other(
                 "Foreground application changed. Reopen Chat and check the prompt.",
             ));
+        }
+        // A window can still show the program that asked for the brackets.
+        if crate::input::pastes_lines(&data) && !self.screen.borrow().brackets_pastes() {
+            return Err(io::Error::other(crate::input::PASTE_BLOCKED));
         }
         // The kernel would silently cut a longer line.
         if data.len() > CANONICAL_LINE
@@ -1230,12 +1251,12 @@ termios.tcsetattr(0, termios.TCSANOW, old)
 '"#;
         let shell = ["/usr/bin/env", "HISTFILE=/dev/null", "PS1=$ ", "/bin/bash"];
         let argv = [&shell[..], &["--norc", "--noprofile", "-i"]].concat();
-        let argv = argv.into_iter().map(str::to_owned).collect();
+        let argv: Vec<_> = argv.into_iter().map(str::to_owned).collect();
         let launch = (Path::new("/nonexistent"), "test");
         let test = async {
             let s = Session::start(
                 Size(80, 24),
-                argv,
+                (&argv, crate::startup::command(&argv).unwrap()),
                 None,
                 None,
                 Engine::default(),
@@ -1293,10 +1314,11 @@ termios.tcsetattr(0, termios.TCSANOW, old)
     #[tokio::test]
     async fn a_paste_in_brackets_needs_a_program_that_asks_for_them() {
         let script = r"stty -echo; printf '\033[?2004hon'; read x; printf '\033[?2004loff'; read x";
+        let argv = ["/bin/sh", "-c", script].map(str::to_owned);
         let test = async {
             let s = Session::start(
                 Size(80, 24),
-                ["/bin/sh", "-c", script].map(str::to_owned).to_vec(),
+                (&argv, crate::startup::command(&argv).unwrap()),
                 None,
                 None,
                 Engine::default(),
@@ -1305,14 +1327,43 @@ termios.tcsetattr(0, termios.TCSANOW, old)
             )
             .unwrap();
             wait(&s, |text| text == "on").await;
-            s.check_brackets().unwrap();
-            s.input(b"\r".to_vec(), None, None).unwrap();
+            let paste = |text: &str| {
+                let data = format!("\x1b[200~{text}\x1b[201~").into_bytes();
+                s.input(data, None, None)
+            };
+            paste("one\ntwo").unwrap();
             wait(&s, |text| text.contains("off")).await;
-            let error = s.check_brackets().unwrap_err();
+            let error = paste("one\ntwo").unwrap_err();
             assert_eq!(error.to_string(), crate::input::PASTE_BLOCKED);
+            paste("one").unwrap();
             s.close();
         };
         task::LocalSet::new().run_until(test).await
+    }
+
+    #[tokio::test]
+    async fn a_shell_with_an_open_update_is_not_idle() {
+        let argv = ["/bin/bash", "--norc", "--noprofile", "-i"].map(str::to_owned);
+        let test = async {
+            let command = crate::startup::command(&argv).unwrap();
+            let launch = (Path::new("/nonexistent"), "test");
+            let engine = Engine::default();
+            let program = (&argv[..], command);
+            let s = Session::start(Size(80, 24), program, None, None, engine, None, launch);
+            let s = s.unwrap();
+            let idle = || s.idle_shell(s.foreground().as_ref());
+            while !idle() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            // The mark of a command that runs is still inside.
+            s.draw(|screen| screen.feed(b"\x1b[?2026h\x1b]133;C\x07"));
+            assert!(!idle());
+            s.end_update();
+            assert!(!idle());
+            s.close();
+        };
+        let test = timeout(Duration::from_secs(20), test);
+        task::LocalSet::new().run_until(test).await.unwrap();
     }
 
     #[test]

@@ -16,7 +16,10 @@ use serde_json::{Value, json};
 use std::{
     io,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering::Relaxed},
+    },
     time::{Duration, Instant},
 };
 
@@ -107,7 +110,8 @@ pub struct Frame<R = Row, I = Arc<crate::grid::pictures::Picture>> {
     pub lines: Vec<R>,
     pub wraps: Vec<usize>,
     pub exit: Option<String>,
-    /// The first screen after a pause, so what it reports can be old.
+    /// The first screen after a pause, or one asked for before it. What it reports
+    /// can be old.
     #[serde(skip)]
     pub resumed: bool,
 }
@@ -471,11 +475,21 @@ impl Connection {
     }
 
     async fn close_session(&mut self, id: u64, mode: End) -> io::Result<()> {
-        if matches!(mode, End::Running) {
-            match self
-                .command(&json!({"op":"close_running","id":id,"require_control":true}))
-                .await
-            {
+        let mut request = json!({"op":"close_running","id":id,"require_control":true});
+        if let End::Idle { caller } = mode {
+            // A service of 1.0.0-alpha.1 ignores `idle`, so look right before.
+            let reply = self.check_idle(id).await?;
+            let own = caller.is_some() && reply.target.as_ref().map(|t| t.group) == caller;
+            if reply.exit.is_none() && !reply.idle_shell && !own {
+                return Err(io::Error::other(
+                    "A program started in this terminal. Close it again to review.",
+                ));
+            }
+            request["idle"] = true.into();
+            request["caller"] = caller.into();
+        }
+        if !matches!(mode, End::Explicit) {
+            match self.command(&request).await {
                 Err(e) if e.to_string().starts_with("unknown variant `close_running`") => {}
                 result => return result,
             }
@@ -554,12 +568,6 @@ impl Check {
 /// is still there, so a late prompt could be sent twice.
 fn abandoned(done: &Option<Sender<Response>>) -> bool {
     done.as_ref().is_some_and(Sender::is_closed)
-}
-
-/// Whether a prompt must not be written. The checks read files, which can take
-/// long, and the user can leave Chat until they end.
-fn withdrawn(refused: impl FnOnce() -> bool, done: &Option<Sender<Response>>) -> bool {
-    refused() || abandoned(done)
 }
 
 /// Nothing was written. Chat may try again for a moment and repeats every check.
@@ -763,11 +771,21 @@ impl Transcript {
 #[derive(Deserialize)]
 struct ListReply {
     instance: String,
+    /// Only a service on macOS says no, see `SessionList::desktop`.
+    #[serde(default = "yes")]
+    desktop: bool,
     sessions: Vec<Entry>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 pub struct SessionList {
     pub instance: String,
+    /// Whether the service belongs to the login session of the desktop. macOS
+    /// refuses others the login keychain.
+    pub desktop: bool,
     pub entries: Vec<Entry>,
     control: Connection,
 }
@@ -971,8 +989,18 @@ impl Agent {
 pub struct Agents(Connection);
 
 impl Agents {
-    pub async fn open(path: &str) -> io::Result<Self> {
-        Connection::open(path).await.map(Self)
+    /// A new service counts its sessions from 1 again. This connection stays with
+    /// the one that has the session numbers of the caller.
+    pub async fn open(path: &str, instance: &str) -> io::Result<Self> {
+        let mut service = Connection::open(path).await?;
+        // It only reads. Older services answer this too.
+        let reply: Answer = decode_reply(&service.call(&json!({"op":"watch"})).await?)?;
+        if reply.instance.as_deref() != Some(instance) {
+            return Err(io::Error::other(
+                "Session service changed. Open a new session list.",
+            ));
+        }
+        Ok(Self(service))
     }
 
     pub async fn get(&mut self, id: u64) -> io::Result<Agent> {
@@ -1017,6 +1045,7 @@ impl SessionList {
             entries,
             control,
             instance: reply.instance,
+            desktop: reply.desktop,
         })
     }
 }
@@ -1071,6 +1100,12 @@ impl Foreground {
 pub(crate) enum End {
     Explicit,
     Running,
+    /// Like `Running`, but only a shell that still waits. Nobody was asked. A
+    /// refused end leaves the view connected. The program with the number
+    /// `caller` may run: it asks for the end itself.
+    Idle {
+        caller: Option<u32>,
+    },
 }
 
 #[derive(Serialize)]
@@ -1141,13 +1176,7 @@ enum Command {
         target: Option<Foreground>,
         data: Vec<u8>,
         expected: Option<u64>,
-        /// Only while the program takes pastes in brackets, or line breaks in
-        /// the text would run it. Older services ignore this.
-        bracketed: bool,
     },
-    /// The user knows that a paste was refused. Input counts again.
-    #[serde(skip)]
-    Resume,
     ClearScrollback {
         id: u64,
     },
@@ -1209,6 +1238,8 @@ pub struct View {
     colors: Option<Colors>,
     commands: Sender<Outbound>,
     pacing: Sender<Duration>,
+    /// How often the screen was hidden.
+    hides: Arc<AtomicU64>,
     _io: gpui::Task<()>,
 }
 
@@ -1354,52 +1385,24 @@ impl Session {
         } = self;
         let (commands, queue) = async_channel::bounded(128);
         let (pacing, intervals) = async_channel::bounded(1);
+        let hides = Arc::new(AtomicU64::new(1));
+        let hidden = hides.clone();
         let (events, updates) = async_channel::bounded(1);
         let base = (frame.lines.clone(), frame.pictures.clone());
         let decoder = executor.clone();
         let task = executor.spawn(async move {
             // Control goes first when both streams are ready. If either fails,
             // cancel its sibling and release the claim, even on a hidden tab.
-            let result = future::or(
-                write_commands(&socket, &mut control, &queue, &events),
-                async {
-                    // Decoding pictures can take a while. Input shares this
-                    // task, so it must not wait for them.
-                    let decode = |delta: WireFrame, lines: Vec<Row>, pictures| {
-                        let frame = async move { delta.apply(&lines, &pictures) };
-                        Box::pin(decoder.spawn(frame)) as future::Boxed<_>
-                    };
-                    poll(frames, id, 0, base, intervals, &events, decode)
-                        .await
-                        .map(|()| None)
-                },
-            )
-            .await;
-            // The View retains a sender after disconnect. Wake callers waiting
-            // for replies to commands that never reached the control stream.
-            queue.close();
-            while queue.try_recv().is_ok() {}
-            match result {
-                Ok(Some((mode, done))) => {
-                    // Closing wakes a pending poll with an error. Drop that
-                    // poll before we send the command on the owner's stream.
-                    let result = control.close_session(id, mode).await;
-                    let lost = |e: &io::Error| {
-                        Failure::within(e).is_some_and(|failure| failure.code == Code::Unknown)
-                    };
-                    // Without an answer, `View::end` only learns that `done` is gone.
-                    if !result.as_ref().is_err_and(lost) {
-                        let _ = done.try_send(
-                            result
-                                .map(|()| Answer::default())
-                                .map_err(|e| e.to_string()),
-                        );
-                    }
-                }
-                Err(e) => {
-                    let _ = events.send(Err(e.to_string())).await;
-                }
-                Ok(None) => {}
+            // Decoding pictures can take a while. Input shares this task, so
+            // it must not wait for them.
+            let decode = |delta: WireFrame, lines: Vec<Row>, pictures| {
+                let frame = async move { delta.apply(&lines, &pictures) };
+                Box::pin(decoder.spawn(frame)) as future::Boxed<_>
+            };
+            let frames = poll(frames, id, 0, base, (intervals, &hidden), &events, decode);
+            let result = serve_view(&socket, id, &mut control, &queue, &events, frames).await;
+            if let Err(e) = result {
+                let _ = events.send(Err(e.to_string())).await;
             }
         });
         let mut view = View {
@@ -1410,6 +1413,7 @@ impl Session {
             colors,
             commands,
             pacing,
+            hides,
             _io: task,
         };
         // The theme can have changed since the claim.
@@ -1491,6 +1495,26 @@ impl View {
     pub fn watching(&self) -> bool {
         self.access == Access::Watch
     }
+    /// Whether the connection ended. Another client can have control by now.
+    pub fn closed(&self) -> bool {
+        self.commands.is_closed()
+    }
+    #[cfg(test)]
+    pub fn unconnected(access: Access) -> (Self, impl Sized) {
+        let (commands, writer) = async_channel::bounded(1);
+        let view = Self {
+            access,
+            id: 1,
+            instance: "a".into(),
+            folder: Default::default(),
+            colors: None,
+            commands,
+            pacing: async_channel::bounded(1).0,
+            hides: Arc::default(),
+            _io: gpui::Task::ready(()),
+        };
+        (view, writer)
+    }
     pub fn focus(&self, active: bool) -> Accepted {
         self.send(
             Command::Focus {
@@ -1518,22 +1542,15 @@ impl View {
         self.send(message, None)
     }
     pub fn input(&self, data: Vec<u8>, target: Option<Foreground>) -> Accepted {
-        let bracketed =
-            data.starts_with(b"\x1b[200~") && data.iter().any(|c| matches!(c, b'\n' | b'\t'));
         self.send(
             Command::Input {
                 id: self.id,
                 data,
                 expected: None,
                 target,
-                bracketed,
             },
             None,
         )
-    }
-    /// Call this after an error has stopped the typing of the user.
-    pub fn resume_input(&self) {
-        let _ = self.send(Command::Resume, None);
     }
     // A queued request can still be rejected by the daemon. While awaiting
     // this result the UI must not forward subsequent keys to the PTY.
@@ -1548,7 +1565,6 @@ impl View {
             data,
             expected: Some(expected),
             target,
-            bracketed: false,
         })
     }
     #[allow(clippy::too_many_arguments)]
@@ -1631,10 +1647,63 @@ impl View {
                 refresh.map_or(16_667, |d| d.as_micros().clamp(8_333, 33_333) as u64),
             )
         } else {
+            self.hides.fetch_add(1, Relaxed);
             Duration::ZERO
         };
         // Only the most recent visibility/refresh change matters.
         let _ = self.pacing.force_send(interval);
+    }
+}
+
+/// Send the commands and read `frames` until the view is gone or its session ends.
+async fn serve_view(
+    socket: &str,
+    id: u64,
+    control: &mut Connection,
+    queue: &Receiver<Outbound>,
+    events: &Sender<Event>,
+    frames: impl Future<Output = io::Result<()>>,
+) -> io::Result<()> {
+    let mut frames = std::pin::pin!(async { frames.await.map(|()| None) });
+    // The View retains a sender after disconnect. Wake callers waiting
+    // for replies to commands that never reached the control stream.
+    let leave = || {
+        queue.close();
+        while queue.try_recv().is_ok() {}
+    };
+    loop {
+        let commands = write_commands(socket, control, queue, events);
+        let (mode, done) = match future::or(commands, frames.as_mut()).await {
+            Ok(Some(end)) => end,
+            result => {
+                leave();
+                return result.map(|_| ());
+            }
+        };
+        let idle = matches!(mode, End::Idle { .. });
+        if !idle {
+            leave();
+        }
+        // Closing wakes a pending poll with an error. Nobody reads that while
+        // the command is on its way.
+        let result = control.close_session(id, mode).await;
+        let lost =
+            |e: &io::Error| Failure::within(e).is_some_and(|failure| failure.code == Code::Unknown);
+        let stays = idle && result.as_ref().is_err_and(|e| !lost(e));
+        if !stays {
+            leave();
+        }
+        // Without an answer, `View::end` only learns that `done` is gone.
+        if !result.as_ref().is_err_and(lost) {
+            let _ = done.try_send(
+                result
+                    .map(|()| Answer::default())
+                    .map_err(|e| e.to_string()),
+            );
+        }
+        if !stays {
+            return Ok(());
+        }
     }
 }
 
@@ -1647,8 +1716,9 @@ async fn write_commands(
     let mut pending: Option<Outbound> = None;
     let mut check: Option<Check> = None;
     let mut batch = 0;
-    // A paste was refused. Keys that follow it were typed for what it left.
-    let mut refused = false;
+    // How many waiting commands are older than the refusal of a paste. Keys among
+    // them were typed for what the paste would have left.
+    let mut stale = 0_usize;
     loop {
         // With no outstanding request, a readable control stream means
         // disconnect or a protocol error. Watch it even while frames sleep.
@@ -1684,21 +1754,25 @@ async fn write_commands(
         if queue.is_closed() {
             break;
         }
-        if matches!(request, Command::Resume) {
-            refused = false;
-            continue;
+        if stale > 0 {
+            stale -= 1;
+            if done.is_none() && matches!(request, Command::Input { .. }) {
+                continue;
+            }
         }
-        if refused && done.is_none() && matches!(request, Command::Input { .. }) {
-            continue;
+        // After a release another client can type. Nobody may try the prompt
+        // again, even if this client takes control back.
+        if matches!(request, Command::Watch { .. })
+            && let Some(Check {
+                done: Some(done), ..
+            }) = check.take()
+        {
+            let _ = done.try_send(Err(crate::chat::RELEASED.into()));
         }
-        // A prompt was meant for the program as it was before these. After a
-        // release another client can type, even if this one takes control again.
+        // A prompt was meant for the program as it was before these.
         if matches!(
             request,
-            Command::End(_)
-                | Command::Watch { .. }
-                | Command::Input { .. }
-                | Command::ChatInput { .. }
+            Command::End(_) | Command::Input { .. } | Command::ChatInput { .. }
         ) && let Some(check) = check.take()
         {
             refuse(check.done);
@@ -1755,15 +1829,11 @@ async fn write_commands(
                 harness.accepts_prompt(&latest)
             };
             // From here to the write nothing waits.
-            let refused = || {
-                inline != latest.inline
-                    || !ready
-                    || !review.holds(target.group, &latest)
-                    || local
-                        && harness == crate::chat::Harness::Claude
-                        && Claude::strays(target.group)
-            };
-            if withdrawn(refused, &done) {
+            if inline != latest.inline
+                || !ready
+                || !review.holds(target.group, &latest)
+                || local && harness == crate::chat::Harness::Claude && Claude::strays(target.group)
+            {
                 refuse(done);
                 continue;
             }
@@ -1781,9 +1851,21 @@ async fn write_commands(
                     expected: Some(latest.seq),
                     target: Some(target),
                     data,
-                    bracketed: false,
                 },
             };
+        }
+        // Chat sees by this second sender that the write cannot be withdrawn.
+        let _writing = done.clone();
+        // A guarded write waits for a reply. Without one, for example after the user
+        // left Chat, nobody wants it any more. The checks above can take long.
+        if let Command::Input {
+            expected: Some(_), ..
+        }
+        | Command::ChatInput { .. } = &request
+            && abandoned(&done)
+        {
+            batch = 0;
+            continue;
         }
         // Only combine keys waiting at the previous input reply. A slow wake
         // must never fold a whole line into the first key. Return stays separate.
@@ -1792,7 +1874,6 @@ async fn write_commands(
                 data,
                 expected: None,
                 target,
-                bracketed: false,
                 ..
             } = &mut request
             && !submits_line(data)
@@ -1805,7 +1886,6 @@ async fn write_commands(
                             data: more,
                             target: next_target,
                             expected: None,
-                            bracketed: false,
                             ..
                         },
                         None,
@@ -1833,16 +1913,11 @@ async fn write_commands(
         } else if let Err(e) = accepted {
             // A queued Return cannot follow a rejected prefix. Drop the
             // stream and any remaining input before another key can be sent.
-            if let Command::Input { bracketed, .. } = request {
-                if bracketed && e == crate::input::PASTE_BLOCKED {
-                    refused = true;
-                    if output.send(Err(e)).await.is_err() {
-                        break;
-                    }
-                    batch = 0;
-                    continue;
+            if let Command::Input { data, .. } = &request {
+                if !crate::input::pastes_lines(data) {
+                    return Err(io::Error::other(format!("Input rejected: {e}")));
                 }
-                return Err(io::Error::other(format!("Input rejected: {e}")));
+                stale = queue.len();
             }
             if output.send(Err(e)).await.is_err() {
                 break;
@@ -1866,7 +1941,7 @@ async fn poll(
     id: u64,
     mut seq: u64,
     mut base: (Vec<Row>, crate::grid::pictures::Pictures),
-    intervals: Receiver<Duration>,
+    (intervals, hides): (Receiver<Duration>, &AtomicU64),
     output: &Sender<Event>,
     decode: impl Fn(
         WireFrame,
@@ -1875,7 +1950,8 @@ async fn poll(
     ) -> future::Boxed<io::Result<Frame>>,
 ) -> io::Result<()> {
     let mut interval = Duration::ZERO;
-    let mut resumed = false;
+    // The value of `hides` for the last screen that was asked for.
+    let mut known = 0;
     loop {
         if let Ok(next) = intervals.try_recv() {
             interval = next;
@@ -1885,14 +1961,15 @@ async fn poll(
                 break;
             };
             interval = next;
-            resumed = true;
             continue;
         }
         let start = Instant::now();
         // Without a known screen, the service waits until it has a whole one.
         let limit = if seq == 0 { 30 } else { 4 };
-        // What changed during a pause comes at once and is marked.
-        let paused = std::mem::take(&mut resumed);
+        // What changed during a pause comes at once and is marked. A short one can
+        // begin and end while the service still waits for a change.
+        let begun = hides.load(Relaxed);
+        let paused = std::mem::replace(&mut known, begun) != begun;
         let wait = if paused { 0 } else { 1000 };
         let bytes = conn
             .ask(limit, &json!({"op":"poll","id":id,"after":seq,"delta":true,"row_refs":true,"palette":true,"graphics":true,"wait":wait}))
@@ -1916,7 +1993,7 @@ async fn poll(
                 ));
             }
         };
-        frame.resumed = paused;
+        frame.resumed = paused || hides.load(Relaxed) != begun;
         seq = frame.seq;
         base.0.clone_from(&frame.lines);
         base.1.clone_from(&frame.pictures);
@@ -2011,6 +2088,109 @@ mod tests {
         assert!(open().is_err_and(|kind| kind != io::ErrorKind::Unsupported));
     }
 
+    /// Answer the requests of a client in order, and return them.
+    async fn answer(
+        peer: impl futures_lite::AsyncRead + futures_lite::AsyncWrite + Unpin,
+        replies: &[Value],
+    ) -> Vec<Value> {
+        let mut peer = BufReader::new(peer);
+        let mut requests = Vec::new();
+        for reply in replies {
+            let mut packet = String::new();
+            peer.read_line(&mut packet).await.unwrap();
+            let reply = format!("{reply}\n");
+            peer.get_mut().write_all(reply.as_bytes()).await.unwrap();
+            requests.push(serde_json::from_str(&packet).unwrap());
+        }
+        requests
+    }
+
+    fn state(idle: bool, group: u32) -> Value {
+        json!({"ok":true, "idle_shell":idle, "target":{"group":group, "program":"a"}})
+    }
+
+    #[test]
+    fn only_a_close_that_nobody_confirmed_wants_an_idle_shell() {
+        let ok = json!({"ok":true});
+        let idle = |caller| End::Idle { caller };
+        // An older service has no check of its own, so the last look counts.
+        for (mode, replies, expected) in [
+            (
+                idle(None),
+                vec![state(true, 5), ok.clone()],
+                Some((true, None)),
+            ),
+            (
+                idle(Some(7)),
+                vec![state(false, 7), ok.clone()],
+                Some((true, Some(7))),
+            ),
+            (idle(Some(7)), vec![state(false, 8)], None),
+            (idle(None), vec![state(false, 7)], None),
+            (End::Running, vec![ok.clone()], Some((false, None))),
+        ] {
+            let (client, server) = local::pair().unwrap();
+            let mut connection = Connection(BufReader::new(client));
+            let close = connection.close_session(1, mode);
+            let (closed, sent) = async_io::block_on(future::zip(close, answer(server, &replies)));
+            assert_eq!(closed.is_ok(), expected.is_some());
+            let last = sent.last().unwrap();
+            if let Some((idle, caller)) = expected {
+                assert_eq!(last["op"], "close_running");
+                assert_eq!(last["idle"] == true, idle);
+                assert_eq!(last["caller"].as_u64(), caller);
+            } else {
+                assert_eq!(last["op"], "foreground");
+            }
+        }
+    }
+
+    #[test]
+    fn a_refused_close_leaves_the_view_connected() {
+        let (client, server) = local::pair().unwrap();
+        let mut control = Connection(BufReader::new(client));
+        let (commands, queue) = async_channel::bounded(8);
+        let (events, _updates) = async_channel::bounded(1);
+        let (frame, frames) = async_channel::bounded::<()>(1);
+        let polled = std::cell::Cell::new(0);
+        let poll = async {
+            while frames.recv().await.is_ok() {
+                polled.set(polled.get() + 1);
+            }
+            Ok(())
+        };
+        let refusal = json!({"error":"A program started in this terminal."});
+        let ok = json!({"ok":true});
+        let replies = [state(true, 5), refusal, ok.clone(), state(true, 5), ok];
+        let ask = async || {
+            let (done, reply) = async_channel::bounded::<Response>(1);
+            let end = Command::End(End::Idle { caller: None });
+            commands.try_send((end, Some(done))).unwrap();
+            reply.recv().await.unwrap()
+        };
+        let user = async {
+            assert!(ask().await.is_err());
+            // Keys and frames still work, and so does the next close.
+            assert!(!commands.is_closed());
+            frame.send(()).await.unwrap();
+            let focus = Command::Focus {
+                id: 1,
+                active: true,
+            };
+            commands.try_send((focus, None)).unwrap();
+            assert!(ask().await.is_ok());
+        };
+        let view = serve_view("", 1, &mut control, &queue, &events, poll);
+        let all = future::zip(view, future::zip(user, answer(server, &replies)));
+        let (left, ((), sent)) = async_io::block_on(all);
+        left.unwrap();
+        let ops: Vec<_> = sent.iter().map(|request| &request["op"]).collect();
+        let close = ["foreground", "close_running"];
+        assert_eq!(ops, [close[0], close[1], "focus", close[0], close[1]]);
+        assert_eq!(polled.get(), 1);
+        assert!(commands.is_closed());
+    }
+
     #[test]
     fn a_delayed_writer_keeps_the_first_key_and_return_separate() {
         async_io::block_on(async {
@@ -2028,7 +2208,6 @@ mod tests {
                     data: vec![*byte],
                     target: None,
                     expected: None,
-                    bracketed: false,
                 };
                 tx.try_send((key, None)).unwrap();
             }
@@ -2050,37 +2229,35 @@ mod tests {
     }
 
     #[test]
-    fn keys_after_a_refused_paste_wait_until_the_user_knows() {
+    fn only_keys_that_waited_behind_a_refused_paste_are_dropped() {
         async_io::block_on(async {
             let (client, server) = local::pair().unwrap();
             let mut connection = Connection(BufReader::new(client));
             let mut peer = BufReader::new(server);
             let (tx, rx) = async_channel::bounded(8);
             let (events, updates) = async_channel::bounded::<Event>(1);
-            let input = |text: &str, bracketed| {
+            let input = |text: &str| {
                 let key = Command::Input {
                     id: 1,
                     data: text.into(),
                     target: None,
                     expected: None,
-                    bracketed,
                 };
                 tx.try_send((key, None)).unwrap();
             };
             let user = async {
-                input("\x1b[200~one\ntwo\x1b[201~", true);
-                input("\r", false);
+                input("\x1b[200~one\ntwo\x1b[201~");
+                input("\r");
                 let mut packet = String::new();
                 peer.read_line(&mut packet).await.unwrap();
                 let sent: Value = serde_json::from_str(&packet).unwrap();
-                assert_eq!(sent["bracketed"], true);
+                assert_eq!(sent["data"][0], 0x1b);
                 let refusal = format!("{}\n", json!({"error": crate::input::PASTE_BLOCKED}));
                 peer.get_mut().write_all(refusal.as_bytes()).await.unwrap();
                 let error = updates.recv().await.unwrap().unwrap_err();
                 assert_eq!(error, crate::input::PASTE_BLOCKED);
-                input("x\r", false);
-                tx.try_send((Command::Resume, None)).unwrap();
-                input("y", false);
+                // Later keys arrive without any answer to the message.
+                input("y");
                 packet.clear();
                 peer.read_line(&mut packet).await.unwrap();
                 let sent: Value = serde_json::from_str(&packet).unwrap();
@@ -2095,7 +2272,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_first_screen_after_a_pause_is_marked() {
+    fn screens_from_before_the_tab_was_shown_are_marked() {
         let screen = |seq: u64| {
             format!(
                 "{}\n",
@@ -2110,6 +2287,7 @@ mod tests {
             let (pacing, intervals) = async_channel::bounded(1);
             let (events, updates) = async_channel::bounded::<Event>(1);
             let base = (vec![Arc::default()], Vec::new());
+            let hides = AtomicU64::new(1);
             let frames = Connection(BufReader::new(client));
             let reader = async {
                 let end = poll(
@@ -2117,7 +2295,7 @@ mod tests {
                     1,
                     4,
                     base,
-                    intervals,
+                    (intervals, &hides),
                     &events,
                     |_, _, _| unreachable!(),
                 )
@@ -2126,28 +2304,30 @@ mod tests {
             };
             let window = async {
                 pacing.send(Duration::from_millis(1)).await.unwrap();
-                // Nothing changed at first, so the next screen is news.
-                for (reply, resumed) in [
-                    ("{\"seq\":4}\n".to_owned(), None),
-                    (screen(5), Some(false)),
-                    (screen(6), Some(true)),
-                ] {
+                // How often the tab was hidden before the reply, the reply and
+                // whether its screen can be old. `None` is no screen.
+                for (n, (hidden, reply, resumed)) in [
+                    (0, "{\"seq\":4}\n".to_owned(), None),
+                    (0, screen(5), Some(false)),
+                    // It was hidden and shown again while the service waited.
+                    (1, screen(6), Some(true)),
+                    (0, screen(7), Some(true)),
+                    (0, screen(8), Some(false)),
+                ]
+                .into_iter()
+                .enumerate()
+                {
                     let mut packet = String::new();
                     peer.read_line(&mut packet).await.unwrap();
                     let asked: Value = serde_json::from_str(&packet).unwrap();
-                    let first = resumed != Some(false);
-                    assert_eq!(asked["wait"], if first { 0 } else { 1000 });
-                    if resumed == Some(false) {
-                        pacing.force_send(Duration::ZERO).unwrap();
-                    }
+                    let first = matches!(n, 0 | 3);
+                    assert_eq!(asked["wait"], if first { 0 } else { 1000 }, "{n}");
+                    hides.fetch_add(hidden, Relaxed);
+                    pacing.force_send(Duration::from_millis(1)).unwrap();
                     peer.get_mut().write_all(reply.as_bytes()).await.unwrap();
                     if let Some(resumed) = resumed {
                         let frame = updates.recv().await.unwrap().unwrap();
-                        assert_eq!(frame.resumed, resumed);
-                        if !resumed {
-                            Timer::after(Duration::from_millis(50)).await;
-                            pacing.send(Duration::from_millis(1)).await.unwrap();
-                        }
+                        assert_eq!(frame.resumed, resumed, "{n}");
                     }
                 }
             };
@@ -2189,8 +2369,35 @@ mod tests {
             peer.read_line(&mut packet).await.unwrap();
             assert!(packet.contains("watch"), "{packet}");
             let refused = waiting.try_recv().unwrap().err();
-            assert_eq!(refused.as_deref(), Some(crate::chat::PROMPT_CHANGED));
+            assert_eq!(refused.as_deref(), Some(crate::chat::RELEASED));
+            assert_eq!(
+                crate::chat::refused_before_writing(crate::chat::RELEASED),
+                None
+            );
         });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_new_service_is_not_asked_about_an_agent_of_the_old_one() {
+        use std::io::{BufRead, BufReader, Write};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("control");
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let service = std::thread::spawn(move || {
+            [(); 2].map(|()| {
+                let (stream, _) = listener.accept().unwrap();
+                let mut lines = BufReader::new(&stream).lines();
+                assert!(lines.next().unwrap().unwrap().contains("watch"));
+                let reply = b"{\"ok\":true,\"instance\":\"new\"}\n";
+                (&stream).write_all(reply).unwrap();
+                lines.count()
+            })
+        });
+        let open = |instance| async_io::block_on(Agents::open(path.to_str().unwrap(), instance));
+        assert!(open("new").is_ok());
+        assert!(open("old").is_err());
+        assert_eq!(service.join().unwrap(), [0, 0]);
     }
 
     /// The reply with a screen of Claude Code that takes a message.
@@ -2269,15 +2476,49 @@ mod tests {
     }
 
     #[test]
-    fn leaving_chat_during_the_last_checks_withdraws_the_prompt() {
-        let (done, waiting) = async_channel::bounded::<Response>(1);
-        let done = Some(done);
-        assert!(!withdrawn(|| false, &done));
-        let slow = || {
-            waiting.close();
-            false
+    fn a_queued_message_is_not_written_after_the_user_left_chat() {
+        let target = || Foreground {
+            group: 1,
+            program: "agent".into(),
         };
-        assert!(withdrawn(slow, &done));
+        let adapter = Command::Input {
+            id: 1,
+            data: b"message\r".to_vec(),
+            expected: Some(7),
+            target: Some(target()),
+        };
+        let logged = Command::ChatInput {
+            id: 1,
+            instance: "a".into(),
+            data: b"message\r".to_vec(),
+            expected: 7,
+            target: target(),
+            revision: crate::event_log::Revision::new(&std::fs::metadata(".").unwrap()),
+        };
+        async_io::block_on(async {
+            for message in [adapter, logged] {
+                let (client, server) = local::pair().unwrap();
+                let mut connection = Connection(BufReader::new(client));
+                let mut peer = BufReader::new(server);
+                let (tx, rx) = async_channel::bounded(2);
+                let (events, _updates) = async_channel::bounded(1);
+                let (done, waiting) = async_channel::bounded(1);
+                tx.try_send((message, Some(done))).unwrap();
+                drop(waiting);
+                let after = Command::ClearScrollback { id: 1 };
+                tx.try_send((after, None)).unwrap();
+                let user = async {
+                    let mut packet = String::new();
+                    peer.read_line(&mut packet).await.unwrap();
+                    assert!(packet.contains("clear_scrollback"), "{packet}");
+                };
+                let writer = async {
+                    let _ = write_commands("", &mut connection, &rx, &events).await;
+                    panic!("ended early");
+                };
+                future::or(writer, user).await;
+            }
+        });
     }
 
     #[cfg(target_os = "linux")]
@@ -2365,7 +2606,6 @@ mod tests {
                     data: b"x".to_vec(),
                     target: None,
                     expected: None,
-                    bracketed: false,
                 };
                 tx.try_send((key, None)).unwrap();
                 let mut packet = String::new();

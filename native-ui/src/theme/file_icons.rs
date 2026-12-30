@@ -260,6 +260,8 @@ pub struct Library {
     names: Vec<String>,
     original: Vec<String>,
     added: Vec<Set>,
+    /// What the files of removed and renamed themes held at that time.
+    removed: BTreeMap<String, blake3::Hash>,
 }
 
 impl Library {
@@ -280,7 +282,7 @@ impl Library {
         Ok(Self {
             original: names.clone(),
             names,
-            added: Vec::new(),
+            ..Self::default()
         })
     }
 
@@ -294,11 +296,15 @@ impl Library {
         builtin.chain(users)
     }
 
+    /// Load it where the result runs. Imports that are not saved are in memory.
+    pub fn reader(&self, id: &str) -> impl FnOnce() -> Result<Set> + use<> {
+        let added = self.added.iter().find(|set| user_id(&set.name) == id);
+        let (added, id) = (added.cloned(), id.to_owned());
+        move || added.map_or_else(|| Set::load(&id), Ok)
+    }
+
     pub fn get(&self, id: &str) -> Result<Set> {
-        match self.added.iter().find(|set| user_id(&set.name) == id) {
-            Some(set) => Ok(set.clone()),
-            None => Set::load(id),
-        }
+        self.reader(id)()
     }
 
     pub fn unique(&self, name: &str) -> String {
@@ -345,6 +351,11 @@ impl Library {
     }
 
     pub fn remove(&mut self, id: &str) {
+        if let Some(name) = self.original.iter().find(|name| user_id(name) == id)
+            && let Some(hash) = file_hash(name)
+        {
+            self.removed.insert(name.clone(), hash);
+        }
         self.names.retain(|name| user_id(name) != id);
         self.added.retain(|set| user_id(&set.name) != id);
     }
@@ -360,8 +371,12 @@ impl Library {
     }
 
     /// Delete the files of removed themes once the settings no longer use them.
+    /// Keep a file that someone edited meanwhile, like that of a color theme.
     pub fn retire(&mut self) -> Result<()> {
         for name in self.original.iter().filter(|n| !self.names.contains(n)) {
+            if file_hash(name).as_ref() != self.removed.get(name) {
+                continue;
+            }
             let path = user_path(name)?;
             match fs::remove_file(&path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
@@ -371,9 +386,14 @@ impl Library {
                 _ => {}
             }
         }
+        self.removed.clear();
         self.original = self.names.clone();
         Ok(())
     }
+}
+
+fn file_hash(name: &str) -> Option<blake3::Hash> {
+    Some(blake3::hash(&fs::read(user_path(name).ok()?).ok()?))
 }
 
 /// Find the rest of the line that starts with `key` and a tab.

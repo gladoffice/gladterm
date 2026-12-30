@@ -109,6 +109,8 @@ jobs:
             for run in $runs; do
               gh run download "$run" --name gladterm-windows-x86_64 --dir "previous/$run"
             done
+            # People update from the published version.
+            gh release download --repo "$GITHUB_REPOSITORY" --pattern '*-windows-x86_64*' --dir previous/release
           fi
           python tests/windows_package.py target/dist pictures --previous previous/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

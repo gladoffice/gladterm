@@ -20,7 +20,7 @@ use std::{path::Path, sync::Arc};
 #[derive(Clone, Copy)]
 pub(super) enum Target {
     Page(Segment),
-    Location(usize, usize),
+    Location(usize, data::Column),
 }
 
 impl Edit {

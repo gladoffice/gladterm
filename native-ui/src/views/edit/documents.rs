@@ -11,7 +11,10 @@ use crate::{
     i18n::tr,
     platform::process,
     theme::UiColors,
-    views::{CloseDocument, View, display_path, document_name, filename, icons, image, media, tip},
+    views::{
+        CloseDocument, View, display_path, document_name, filename, icons, image, media, tip,
+        transfer::relocated,
+    },
 };
 pub(crate) use control::{Matches, Query, Spot};
 use gpui::{App, Context, Div, FocusHandle, MouseButton, ScrollHandle, div, prelude::*, px, rgb};
@@ -198,7 +201,10 @@ impl Views {
             }) = self.editor_mut()
         {
             if document.original.borrow().page.is_some() {
-                self.request_segment(super::segment::Target::Location(line, col), cx);
+                self.request_segment(
+                    super::segment::Target::Location(line, data::Column::Bytes(col)),
+                    cx,
+                );
                 return;
             }
             code.update(cx, |draft, cx| draft.jump_to_location(line, col, cx));
@@ -499,6 +505,7 @@ impl Views {
         }
         self.documents.location = location;
         if matches!(self.page.as_ref(), Some(Load::Ready(_))) {
+            crate::views::recent_files::remember(self.file(), cx);
             self.jump_to_location(cx);
         }
     }
@@ -627,7 +634,10 @@ impl Views {
             self.remember_closed(self.documents.root.clone(), path);
         }
         self.documents.location = None;
-        if !self.documents.others.is_empty() {
+        if self.documents.others.is_empty() {
+            // The blank document replacing the last tab has its own identity.
+            self.editor_focus = cx.focus_handle();
+        } else {
             self.activate_parked(self.documents.active.min(self.documents.others.len() - 1));
         }
         self.switched(cx);
@@ -655,19 +665,17 @@ impl Views {
         if self.editor_focus == *focus {
             self.documents.root = root;
             self.file = Some(path.clone());
+            crate::views::recent_files::remember(Some(&path), cx);
             self.restore_file_address(cx);
         } else if let Some(tab) = self.documents.others.iter_mut().find(|p| p.focus == *focus) {
             tab.root = root;
-            tab.path = Some(path.clone());
+            tab.path = Some(path);
         }
-        let (inode, details) = (source.inode(), source.details());
         document.original.replace(Arc::new(source));
         document.rewrite.set(false);
         document.saved_revision.set(revision);
         document.saving.set(false);
         document.emit(Update::Saved(inspection), cx);
-        // Other views borrow this one while they refresh.
-        cx.defer(move |cx| Self::update_saved_entry(&path, inode, inode, details, cx));
     }
 
     pub(in crate::views) fn move_documents(
@@ -677,14 +685,8 @@ impl Views {
         cx: &mut Context<Self>,
     ) {
         let relocate = |path: &mut PathBuf| {
-            if let Some(to) = to
-                && let Ok(suffix) = path.strip_prefix(from)
-            {
-                *path = if suffix.as_os_str().is_empty() {
-                    to.to_owned()
-                } else {
-                    to.join(suffix)
-                };
+            if let Some(new) = relocated(path, (from, to)) {
+                *path = new;
             }
         };
         self.documents.closed.retain_mut(|(root, path)| {
@@ -748,9 +750,6 @@ impl Views {
                 return false;
             }
             relocate(path);
-            if tab.page.is_some() {
-                crate::views::recent_files::remember(Some(path), cx);
-            }
             relocate(&mut tab.root);
             if !path.starts_with(&tab.root) {
                 tab.root = path.parent().unwrap().to_owned();

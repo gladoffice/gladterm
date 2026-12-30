@@ -663,7 +663,7 @@ class Service(unittest.TestCase):
                 path = ""
         tools = self.home / "installed 工具"
         tools.mkdir()
-        (tools / "fresh-tool.cmd").write_text("@echo fresh %GLADTERM_TEST_NEW%\n")
+        (tools / "fresh-tool.cmd").write_text("@echo fresh %GLADTERM_TEST_NEW% %USERNAME%\n")
         refused = self.run_cli("terminal", "new", "--", "fresh-tool")
         self.assertNotEqual(refused.returncode, 0)
         self.addCleanup(user, "Path", path)
@@ -674,11 +674,14 @@ class Service(unittest.TestCase):
             check=False,
             capture_output=True,
         )
-        user("GLADTERM_TEST_NEW", "%USERNAME%")
+        # The registry of this account can name another user than its programs
+        # see. Only variables that changed replace those of the service.
+        user("GLADTERM_TEST_NEW", "%USERPROFILE%")
         for command in (["fresh-tool"], ["cmd.exe", "/c", "fresh-tool"]):
             made = self.cli("terminal", "new", "--wait", "--close", "--", *command)
             self.assertIn(
-                f"fresh {os.environ['USERNAME']}", made["finished"]["output"]["text"]
+                "fresh {USERPROFILE} {USERNAME}".format(**os.environ),
+                made["finished"]["output"]["text"],
             )
         # The service was started with a PATH of its own, which stays.
         made = self.cli(

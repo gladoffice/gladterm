@@ -1,6 +1,6 @@
 {
 "about": "Hand-written after the hooks and transcripts of Claude Code 2.1.354 to 2.1.357. PRIVATE marks text that must never be shown. waits: a dialog is open. answered: it closed, but no event says so yet. idle: the program takes a prompt.",
-"versions": "2.1.354 to 2.1.357",
+"versions": "2.1.354, 2.1.355, 2.1.356, 2.1.357",
 "cases": [
 {"name": "text and calls whose hooks finish out of order",
  "steps": [
@@ -30,6 +30,7 @@
   {"type": "user", "message": {"role": "user", "content": [{"tool_use_id": "c", "type": "tool_result", "content": "Exit code 3\nPRIVATE", "is_error": true}]}, "toolUseResult": "Error: Exit code 3"},
   {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "第一行 **bold**\n\nend"}]}}
  ],
+ "tools": ["Read · notes.txt", "Bash · List files", "Bash · Fail on purpose · Failed · Exit code 3"],
  "chat": [
   "You",
   "Claude: 先看看。Look first.",
@@ -147,6 +148,7 @@
   {"in": {"hook_event_name": "MessageDisplay", "message_id": "m1", "index": 0, "final": true, "delta": "Done."}},
   {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "PRIVATEDone."}, "idle": true}
  ],
+ "tools": ["Bash", "Read"],
  "chat": [
   "You",
   "Work: Ran 1 command, read 1 file",
@@ -317,6 +319,7 @@
   "Claude: Agent reported."
  ]},
 {"name": "a background task reports before the first prompt, and a subagent is stopped while it asks",
+ "tools": ["Agent · Write", "TaskStop"],
  "steps": [
   {"in": {"hook_event_name": "SessionStart", "source": "resume"}, "idle": true},
   {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n<summary>Background command \"Build\" completed (exit code 0)</summary>\n<result>ok</result>\n</task-notification>"}, "idle": false},

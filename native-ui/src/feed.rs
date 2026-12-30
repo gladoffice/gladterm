@@ -597,6 +597,7 @@ impl Client {
                             chat.retrying = false;
                             chat.live = live;
                             chat.tasks = update.tasks;
+                            chat.form_requests = update.form_requests;
                             if crate::worker::tasks::progress(&chat.tasks).is_none()
                                 || chat.state.session != state.session
                             {

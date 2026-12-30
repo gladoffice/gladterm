@@ -373,7 +373,20 @@ impl Chat {
             Harness::Claude | Harness::Agy if self.state.permission => {
                 let form = self.parse_form(frame).or_else(recorded)?;
                 let expected = match self.state.dialog {
-                    None => true,
+                    None => {
+                        let tool = match form.kind {
+                            Kind::Plan => "ExitPlanMode",
+                            Kind::Permission => {
+                                let id = &form.request.as_ref()?.id;
+                                let Records::Claude(calls) = self.lookup.records.as_ref()? else {
+                                    return None;
+                                };
+                                &calls.iter().find(|call| call.id == *id)?.name
+                            }
+                            _ => "AskUserQuestion",
+                        };
+                        self.form_requests.iter().any(|name| name == tool)
+                    }
                     Some(Dialog::Question) => !approves(&form),
                     Some(Dialog::Approval) => approves(&form),
                     Some(Dialog::Other) => false,
@@ -382,7 +395,14 @@ impl Chat {
             }
             // Codex asks about a plan after the turn and reports no request.
             Harness::Codex => {
-                recorded().filter(|form| self.state.permission || form.kind == Kind::Plan)
+                let form = recorded()?;
+                let request = form.request.as_ref()?;
+                let current = if form.kind == Kind::Plan {
+                    self.state.idle && !self.state.permission
+                } else {
+                    self.state.permission
+                };
+                (current && self.form_requests.contains(&request.id)).then_some(form)
             }
             _ => None,
         }
@@ -518,6 +538,9 @@ impl Client {
             && !view.rows.admit(form)
         {
             next = None;
+        }
+        if next.is_some() {
+            chat.saw_dialog = true;
         }
         match (chat.form.as_deref_mut(), next) {
             (None, None) => {}

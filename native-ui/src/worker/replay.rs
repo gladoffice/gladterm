@@ -18,6 +18,10 @@ use std::{fs::File, io::Write, time::Instant};
 #[allow(dead_code, clippy::duplicate_mod)]
 #[path = "../../../shared/journal.rs"]
 mod journal;
+#[path = "../../../shared/replay_state.rs"]
+mod replay_state;
+#[path = "replay_versions.rs"]
+mod versions;
 
 const RECORDINGS: [(Source, &str, &str); 3] = [
     (
@@ -43,6 +47,7 @@ struct Step {
     waits: Option<bool>,
     idle: Option<bool>,
     answered: bool,
+    status: State,
 }
 
 struct Case {
@@ -52,6 +57,7 @@ struct Case {
     steps: Vec<Step>,
     rows: Vec<Value>,
     chat: Vec<String>,
+    tools: Vec<String>,
     direct: Vec<String>,
 }
 
@@ -103,7 +109,9 @@ fn cases() -> Vec<Case> {
                 steps: list(&case["steps"])
                     .iter()
                     .zip(&rows)
-                    .map(|(step, rows)| Step {
+                    .zip(replay_state::states(&case))
+                    .map(|((step, rows), status)| Step {
+                        status,
                         records: list(rows),
                         waits: step["waits"].as_bool(),
                         idle: step["idle"].as_bool(),
@@ -112,6 +120,7 @@ fn cases() -> Vec<Case> {
                     .collect(),
                 rows: list(&case["rows"]),
                 chat: lines(&case["chat"]),
+                tools: lines(&case["tools"]),
                 direct: lines(&case["direct"]),
                 name,
             });
@@ -243,6 +252,27 @@ fn chat_shows_the_transcript_of_a_claude_that_runs_in_a_shell() {
         }
     }
     finish(problems);
+}
+
+#[test]
+fn a_partial_claude_transcript_never_publishes_an_idle_prompt() {
+    for case in cases().into_iter().filter(|case| !case.rows.is_empty()) {
+        let text: String = case.rows.iter().map(|row| format!("{row}\n")).collect();
+        let mut reader = case.reader();
+        let batches = transcript::replay_bytes(text.as_bytes().chunks(1));
+        assert_eq!(batches.len(), text.len());
+        for (byte, (events, details, queued)) in text.bytes().zip(batches) {
+            if byte != b'\n' {
+                assert!(matches!(events.as_slice(), [Event::Busy]), "{}", case.name);
+                assert!(details.is_empty() && queued.is_empty());
+            } else {
+                let batch = super::super::Direct::Transcript(events, details);
+                reader.direct(batch).unwrap();
+            }
+        }
+        let screen = reader.render().unwrap();
+        assert_eq!(shown(&reader, &screen), case.direct, "{}", case.name);
+    }
 }
 
 #[test]
@@ -539,9 +569,9 @@ const FORMS: [&str; 3] = [QUESTION, PLAN_REVIEW, COMMAND];
 
 fn codex_plan() -> codex::Pending {
     codex::Pending {
-        id: 8.into(),
+        id: "pl".into(),
         method: "plan".into(),
-        params: json!({"text":"# Paint"}),
+        params: json!({"text":"# Plan 计划\n1. Edit"}),
         changes: Value::Null,
     }
 }
@@ -649,10 +679,26 @@ impl Window {
         }
     }
 
+    // A previous lookup may still be cached when another dialog arrives.
+    fn request(&mut self, row: &Value) {
+        if let Some(Records::Codex(requests)) = &mut self.chat.lookup.records {
+            let at = match dialog_of(row) {
+                COMMAND => 0,
+                QUESTION => 1,
+                _ => return,
+            };
+            requests[at].id = row["requestId"].clone();
+        }
+    }
+
     fn receive(&mut self, reader: &EventLog, readonly: bool) {
         let state = reader.conversation;
         let claude = reader.expected == Some(Source::Claude);
         self.chat.live = reader.live.clone();
+        self.chat.form_requests = reader.form_requests();
+        if state.asked {
+            self.chat.saw_dialog = false;
+        }
         self.chat.asking = state.asked.then(|| gpui::Task::ready(()));
         self.chat.state = state;
         self.reviewed = state.reviewable(readonly, claude);
@@ -940,7 +986,7 @@ fn chat_follows_the_status_and_the_dialogs_of_the_program() {
         for (version, screens) in screens(case.source) {
             let mut reader = case.reader();
             let mut window = Window::new(case.source);
-            let (mut waits, mut idle, mut end) = (false, false, Ready);
+            let (mut waits, mut idle) = (false, false);
             let mut dialog = None;
             for (n, step) in case.steps.iter().enumerate() {
                 waits = step.waits.unwrap_or(waits);
@@ -949,36 +995,16 @@ fn chat_follows_the_status_and_the_dialogs_of_the_program() {
                     let screen = reader.update(vec![row.clone()]).unwrap();
                     window.receive(&reader, screen.readonly);
                     if asks(row) {
+                        window.request(row);
                         dialog = Some(dialog_of(row));
                     }
-                    end = match (&row["event"], &row["status"], &row["name"]) {
-                        (e, _, _) if e == "interrupt" => Interrupted,
-                        (e, _, _) if e == "finished" => match row["data"].as_str() {
-                            Some("cancelled") => Interrupted,
-                            Some("failed") => Failed,
-                            _ => Ready,
-                        },
-                        (e, s, _) if e == "turn/completed" && s == "interrupted" => Interrupted,
-                        (e, s, _) if e == "turn/completed" && s == "failed" => Failed,
-                        (e, _, n) if e == "hook" && n == "StopFailure" => Failed,
-                        (e, _, _) if e == "ready" || e == "turn/completed" => Ready,
-                        (e, _, n) if e == "hook" && n == "Stop" => Ready,
-                        _ => end,
-                    };
                 }
                 if !waits || step.answered {
                     dialog = None;
                 }
-                // Codex reports the reason just before the end of the turn.
-                let broken = step.records.iter().any(|row| row["event"] == "error");
-                // A review has begun, but its turn is not reported yet.
-                let early = |row: &Value| row["item"] == "enteredReviewMode";
-                let begins = step.records.iter().any(early);
-                let status = match (waits, idle) {
-                    (true, _) => Approval,
-                    (_, true) => end,
-                    _ if broken => Unavailable,
-                    _ => Working,
+                let status = match step.status {
+                    Completed => Ready,
+                    other => other,
                 };
                 let shows = dialog.unwrap_or(PROMPT);
                 let frame = &screens.iter().find(|(name, _)| *name == shows).unwrap().1;
@@ -986,13 +1012,14 @@ fn chat_follows_the_status_and_the_dialogs_of_the_program() {
                     Some(live) => live.running,
                     None => case.source == Source::Claude && reader.began.is_some(),
                 };
-                let sends = shows == PROMPT && (idle && !begins || begun);
+                let sends = shows == PROMPT && (idle || begun);
                 let offers = FORMS.contains(&shows);
                 let found = (
                     window.chat.state.activity(),
                     window.sends(frame),
                     window.chat.dialog(frame).is_some(),
                 );
+                window.chat.saw_dialog |= found.2;
                 let mut wrong = found != (status, sends, offers);
                 // A command that sends to an agent never overtakes a request.
                 let claude = case.source == Source::Claude;

@@ -197,6 +197,8 @@ pub(super) struct EventLog {
     // The conversations that Claude showed in this process.
     sessions: claude_session::Sessions,
     turn: Option<String>,
+    // Codex offers a plan only after the turn that proposed it.
+    codex_plan: Option<String>,
     // The Codex turn is over, and the last message in it that the user wrote.
     ended: bool,
     written: Option<String>,
@@ -227,6 +229,19 @@ pub(super) struct EventLog {
 }
 
 impl EventLog {
+    /// The lookup of the terminal dialog may still describe a previous request.
+    /// Claude reports tool names, Codex gives each request its own ID.
+    pub(super) fn form_requests(&self) -> Vec<String> {
+        match self.source {
+            Some(Source::Claude) => self.requests.tools().cloned().collect(),
+            Some(Source::Codex) if self.ended && self.approvals.is_empty() => {
+                self.codex_plan.iter().cloned().collect()
+            }
+            Some(Source::Codex) => self.approvals.iter().cloned().collect(),
+            _ => Vec::new(),
+        }
+    }
+
     pub(super) fn direct(&mut self, batch: super::Direct) -> Result<Screen, String> {
         match batch {
             super::Direct::Transcript(events, details) => {

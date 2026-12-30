@@ -121,10 +121,17 @@ The [recordings](../native-ui/tests/chat_replay/) are written by hand after the 
 
 ```bash
 cargo test --release --locked replay
-(cd native-ui && cargo test --release --locked replay::)
+(cd native-ui && cargo test --release --locked replay:: -- --show-output)
+python3 -m unittest discover -s native-ui/tests -p test_chat_capture.py
 ```
 
 After a deliberate change to a launcher, set `GLADTERM_UPDATE_REPLAY=1` for the first command to write the journals again. Review the difference.
+
+The [version table](../native-ui/src/worker/replay_versions.rs) from `replay_accuracy_by_cli_version` counts the prompts and replies in the final conversation of each case. Each row also reports missing and extra messages, text differences, calls and results, status changes, and false permissions to send or offer a form. Each original case counts once per applicable version. The four newer Claude Code versions share the same hook fixtures and use the 2.1.353 screen strips. Only the captured rejection is available for 2.1.353. Codex includes both the capture and the hand-written cases.
+
+The test compares reply IDs and exact text at every complete record, including partial replies. Managed journals omit the user's words, so the test checks submission markers there and actual prompt text in the Claude transcript. It checks each numbered tool's name and outcome and the lines under folded summaries. Results include failures reported only in that transcript. A request interrupted before a result can leave a call without one. Private command output stays out of the samples.
+
+The [expected status](../shared/replay_state.rs) comes from each CLI input and the recorded observations. A successful turn counts as done even though it shares the idle badge. Sessions must publish its completion notice at the right record. The test counts changes after the first status in each case and checks the order, including approval, interruption and failure.
 
 #### Orders of arrival
 
@@ -132,7 +139,8 @@ Events and screens reach Chat separately. The desktop tests replay each recordin
 
 - After every event, Chat meets every screen: the empty prompt, a permission request, a command to approve, a question, a plan, a draft, a draft with the cursor at its start, earlier output, a half drawn prompt, an unknown screen and an ended program. This covers all delays between the two.
 - Each event is lost once and repeated once. Replies and results of Claude Code also arrive late, because it does not wait for those hooks.
-- Chat reopens after each event.
+- Chat reopens after each event. The file tests append one byte at a time, read the same offset again and reopen successively shorter journals, both before and after each newline. They keep old request details available while changing the journal. Claude transcript reads also split UTF-8 characters and JSON escapes.
+- The [terminal test](../src/agents/tests.rs) redraws the recorded rows with standard cursor and style sequences and splits them inside the sequences and UTF-8 characters. The original captures contain styled cells only.
 
 A test fails if Chat can send into anything but an empty prompt, can send between a request and its dialog, offers an answer that the program did not ask for, or would send a message into another conversation. It also fails if a turn, a reply or the outcome of a call is lost, repeated or out of order. In the recorded order, the status must match the program after every step: ready, working, waiting, interrupted or failed. The checks call the same functions as the window. A failure names the CLI versions and prints the shortest list of events that still shows the problem.
 
@@ -160,4 +168,4 @@ To compare versions, stock CLIs ran the same script against a loopback test serv
 
 Claude Code 2.1.353 has only the drafts and approval sample above. Claude Code runs no hook for a call that it refuses before asking, so a managed session leaves out that call. Codex reports `sleep` and calls between agents that Chat leaves out too.
 
-The orders of arrival leave out OpenCode, whose log has one writer, and Antigravity, which has no log. For OpenCode only the recorded order is checked. The recordings do not cover the keys that answer a dialog, a dialog that opens more than a second after its event, or a program that changes its conversation on screen before it reports the change. When `claude` was typed in a shell, only the transcript is replayed. Separate tests check prompts that wrap, or that a resized program has not drawn again. Sending waits in both cases.
+The orders of arrival leave out OpenCode, whose log has one writer, and Antigravity, which has no log. For OpenCode only the recorded order is checked. The recordings do not cover the keys that answer a dialog, the timing of a live redraw, or a program that changes its conversation on screen before it reports the change. When `claude` was typed in a shell, only the transcript is replayed. Separate tests check prompts that wrap, or that a resized program has not drawn again. Sending waits in both cases.

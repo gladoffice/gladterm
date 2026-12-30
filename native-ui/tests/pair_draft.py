@@ -51,7 +51,9 @@ def unsent():
     image = screen()
     for y in range(ACTION_ROW + 20, 600):
         # Above its label a button is one bar of a single color.
-        row = [image.getpixel((left, y)) == classic.CONTROL for left in range(960)]
+        row = [
+            image.getpixel((left, y)) == classic.CONTROL for left in range(image.width)
+        ]
         bars, start = [], 0
         for same, run in groupby(row):
             width = len(list(run))

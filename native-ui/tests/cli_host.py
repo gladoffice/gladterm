@@ -118,7 +118,7 @@ def connections(cli, remote):
     # Sessions goes back to this computer while the host still answers. Its news
     # reaches the desktop all the same.
     noisy = remote.call("spawn", argv=BASH, cwd="/tmp", cols=80, rows=24)["id"]
-    cli.text("cli", "activate-pane", "--pane-id", active)
+    cli.text("pane", "focus", "--pane", active)
     sleep(6)  # A hidden list looks every five seconds.
     LISTS.write_bytes(b"")
     SLOW.touch()
@@ -135,7 +135,7 @@ def connections(cli, remote):
     x("windowfocus", "--sync", cli.wid)
     cli.text("host", "connect", "lab")
     cli.text("notification", "clear")
-    cli.text("cli", "activate-pane", "--pane-id", pane)
+    cli.text("pane", "focus", "--pane", pane)
 
     # Neither does a pane without a connection count as an open terminal.
     lose_connection()

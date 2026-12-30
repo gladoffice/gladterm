@@ -7,7 +7,6 @@ use super::super::{
     facts::{Facts, Group},
     icons::Icons,
     look::{Column, Look, Mode, Order, Source},
-    msg,
     order::{self, Value},
     stats::{Count, Stat, Stats, count_all},
     thumbnails::Thumbnails,
@@ -243,12 +242,15 @@ pub(in crate::views) struct Counts {
 impl Counts {
     /// The folder or its entries changed. Keep the old numbers on the screen
     /// until the new ones are known.
-    pub fn outdate(&mut self, folder: &Path) {
-        for (path, count) in &mut self.known {
+    pub fn outdate(&mut self, folder: &Path, contents: &Contents) {
+        self.known.retain(|path, count| {
             if path == folder || path.parent() == Some(folder) {
                 count.fresh = false;
             }
-        }
+            // Forget folders that are gone, with everything below them.
+            let child = path.ancestors().find(|p| p.parent() == Some(folder));
+            child.is_none_or(|child| contents.has_folder(child))
+        });
     }
 
     pub fn outdate_all(&mut self) {
@@ -291,28 +293,12 @@ impl Views {
         self.saving = Some(cx.spawn(async move |this, cx| {
             // One write is enough while a column or the icons change their size.
             async_io::Timer::after(Duration::from_millis(400)).await;
-            let Ok((look, in_use)) = this.update(cx, |v, cx| {
-                (v.look.clone(), cx.global::<Preferences>().clone())
-            }) else {
-                return;
-            };
-            let saved = cx
-                .background_spawn(async move {
-                    // Another window may have saved different settings.
-                    let mut disk = Preferences::saved_or(|| in_use)?;
-                    disk.files = look;
-                    disk.save()
-                })
-                .await;
-            if let Err(e) = saved {
-                let _ = this.update(cx, |v, cx| {
-                    v.notice = Some(msg(
-                        "Check write access to gladterm/settings.json. {}",
-                        &[&e],
-                    ));
+            let _ = this.update(cx, |v, cx| {
+                if let Err(e) = Preferences::save_change(cx, |disk| disk.files = v.look.clone()) {
+                    v.notice = Some(e);
                     cx.notify();
-                });
-            }
+                }
+            });
         }));
         self.apply_look(&old, cx);
     }
@@ -650,6 +636,31 @@ pub(in crate::views) fn fact_time(stat: &Stat, group: Group) -> SystemTime {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn removed_folders_lose_their_counts() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path();
+        let kept = root.join("kept");
+        let gone = root.join("gone");
+        std::fs::create_dir(&kept).unwrap();
+        let contents = Contents::load(root, &Look::default(), None, |_| ())
+            .unwrap()
+            .0;
+        let mut counts = Counts::default();
+        let paths = [
+            root.to_owned(),
+            kept.clone(),
+            gone.clone(),
+            gone.join("nested"),
+        ];
+        counts.extend(paths.map(|path| (path, Some(1))).into());
+        counts.outdate(root, &contents);
+        let mut known: Vec<_> = counts.known.keys().collect();
+        known.sort();
+        assert_eq!(known, [root, &kept]);
+        assert!(counts.known.values().all(|count| !count.fresh));
+    }
 
     #[test]
     fn a_refresh_keeps_the_order_until_the_new_one_is_known() {

@@ -66,6 +66,8 @@ def split(cli, first):
 
     before = sessions(cli)
     cli.fails(FAILED, "pane", "split", "right", "--size", 300)
+    # A divider never gives less than 5%.
+    assert "%" in cli.fails(FAILED, "pane", "split", "right", "--size", "4%")
     cli.fails(MISSING, "pane", "split", "right", "--pane", 99)
     cli.fails(USAGE, "pane", "split", "right", "--size", "+5")
     cli.fails(USAGE, "pane", "split", "right", "--env", "nothing")
@@ -571,11 +573,16 @@ def windows(cli, first, second):
     )
     cli.fails(MISSING, "pane", "move", "--window", other, "--to-window", 1)
     assert first in panes(cli, "--window", cli.window)
-    back = cli.json(
-        *("pane", "move", "--window", other, "--pane", moved["pane"]),
-        *("--to-window", cli.window, "--beside", first, "--size", 33),
-    )
-    assert back["window"] == cli.window and back["cols"] == 33
+    # The size counts lines of its own text, not of the usual one.
+    pane = ("--window", other, "--pane", moved["pane"])
+    cli.json("pane", "font", *pane, "--size", 32)
+    below = ("pane", "move", *pane, "--to-window", cli.window, "--beside", first)
+    below += ("--side", "down", "--size")
+    limits = re.findall(r"\d+", cli.fails(FAILED, *below, 300))
+    assert len(limits) == 2, limits
+    assert len(panes(cli, "--window", other)) == 1, "a refused pane moved"
+    back = cli.json(*below, limits[1])
+    assert back["window"] == cli.window and back["rows"] == int(limits[1])
     assert back["session"] == session
     wait("empty window closed", lambda: cli.result("pane", "list").returncode == 0)
     assert cli.active() == first

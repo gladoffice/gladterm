@@ -32,7 +32,6 @@ pub use ask::{Questions, from_window};
 use crate::{
     Server, activity, agents,
     local_socket::UnixStream,
-    overview::State,
     process,
     session::{Receiver, Session, aside, soon},
     startup,
@@ -43,7 +42,7 @@ use gladterm_control::{
 };
 use serde::Serialize;
 use serde_json::Value;
-use std::{io, rc::Rc, time::Duration};
+use std::{io, path::PathBuf, rc::Rc, time::Duration};
 use tokio::time::timeout;
 
 /// What a handler knows besides its arguments.
@@ -169,6 +168,15 @@ pub fn check_plugin(call: &Call, peer: &UnixStream) -> Result<(), Failure> {
         ));
     }
     Ok(())
+}
+
+/// The permissions in the settings at this moment.
+async fn policy() -> io::Result<Policy> {
+    let load = |dir: PathBuf| Policy::load(&dir);
+    aside(soon(), move || {
+        startup::config_dir().map(load).unwrap_or_default()
+    })
+    .await
 }
 
 /// Where a calling process belongs.
@@ -349,6 +357,7 @@ impl Server {
     pub async fn authorize(&self, query: &Query, approved: &[Asked]) -> io::Result<Verdict> {
         let origin = self.origin(query.pid, query.call.caller.clone()).await?;
         let own_files = writes_own_files(&query.call, query.level).await?;
+        let policy = policy().await?;
         let object = match &query.object {
             Some(token) => {
                 let id = self
@@ -363,11 +372,8 @@ impl Server {
         };
         // Nothing may wait from here on. The caller writes right after this.
         let caller = self.caller(origin)?;
-        let policy = startup::config_dir()
-            .map(|dir| Policy::load(&dir))
-            .unwrap_or_default();
         let (caller, mut decision) =
-            judge(&policy, &self.questions, caller, &query, object, own_files)?;
+            judge(&policy, &self.questions, caller, query, object, own_files)?;
         let mut number = None;
         if decision == Decision::Ask {
             let question = Question {
@@ -398,8 +404,7 @@ impl Server {
     async fn waits(&self, id: u64) -> io::Result<bool> {
         self.recognize(Some(id)).await;
         let job = activity::job(id, &*self.session(id)?, Some(true));
-        let state = tokio::task::spawn_blocking(move || job.finish().state).await?;
-        Ok(matches!(state, State::Approval | State::Blocked))
+        Ok(tokio::task::spawn_blocking(move || job.waits()).await?)
     }
 
     /// Let the programs in this session, or in all of them, have a name.
@@ -547,21 +552,29 @@ mod tests {
         let questions = Questions::default();
         let asked = |plugin| {
             let call = query("terminal send", Level::Input, plugin).call;
-            Question {
+            let question = Question {
                 caller: Caller::plugin(plugin.unwrap_or("cat")).unwrap(),
                 call,
                 level: Level::Input,
                 session: Some(2),
+            };
+            ask::Asked {
+                question,
+                receiver: None,
             }
         };
-        let question = asked(Some("cat"));
+        let cat = asked(Some("cat"));
         // A window that asks for more gets one command as well.
-        let number = questions.open(question.clone());
+        let number = questions.open(cat.clone());
         questions.answer(number, Reply::Session).unwrap();
-        assert!(questions.granted(&question.caller).is_empty());
+        assert!(questions.granted(&cat.question.caller).is_empty());
         // Neither the command line nor another plugin can use it.
-        assert!(questions.approved(&asked(None).call).is_empty());
-        assert!(questions.approved(&asked(Some("dog")).call).is_empty());
-        assert_eq!(questions.approved(&question.call), [question]);
+        assert!(questions.approved(&asked(None).question.call).is_empty());
+        assert!(
+            questions
+                .approved(&asked(Some("dog")).question.call)
+                .is_empty()
+        );
+        assert_eq!(questions.approved(&cat.question.call), [cat]);
     }
 }

@@ -36,10 +36,13 @@ pub(crate) const OPEN_COMPOSER: &str = "Ctrl+Shift+E: open the composer.";
 
 const CHECK_PROMPT: &str = "F6: check the prompt or move to the end of a single line.";
 
+/// The user released the terminal before a prompt was written. Never try again.
+pub(crate) const RELEASED: &str = "Watching only. Take control to type or scroll.";
+
 // These refusals all come before the first byte reaches the program. Any other
 // failure leaves delivery unknown and must never be tried again.
 // This gives the text for the user.
-fn refused_before_writing(reason: &str) -> Option<&'static str> {
+pub(crate) fn refused_before_writing(reason: &str) -> Option<&'static str> {
     match reason {
         CONVERSATION_CHANGED => Some(CONVERSATION_CHANGED),
         PROMPT_CHANGED | "screen changed; review the new frame before pasting" => {
@@ -634,6 +637,15 @@ impl Profile {
         };
         self.check_draft(&text)?;
         Ok(text)
+    }
+
+    /// Whether the program runs this text instead of answering it.
+    pub(crate) fn is_command(&self, text: &str) -> bool {
+        // OpenCode runs no command from here. Its messages can start with a path.
+        matches!(
+            self.detector,
+            Detector::Native(Harness::Claude | Harness::Codex)
+        ) && text.starts_with(['!', '/'])
     }
 
     pub(crate) fn is_acp(&self) -> bool {
@@ -1359,7 +1371,7 @@ impl Client {
                 return;
             }
             Intent::Complete
-        } else if native && text.starts_with(['!', '/']) {
+        } else if harness.is_command(&text) {
             Intent::Command
         } else {
             Intent::Message
@@ -2967,6 +2979,18 @@ pub(crate) mod tests {
         assert!(profile.check_draft("Explain this").is_ok());
         for text in ["/new", "!ls", "/new\nmore", " /new"] {
             assert!(profile.check_draft(text).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_path_is_no_command_for_opencode() {
+        let path = "/tmp/example.txt explain this";
+        let profile = Profile::native(Harness::OpenCode);
+        assert!(profile.message(path).is_ok() && !profile.is_command(path));
+        for harness in [Harness::Claude, Harness::Codex] {
+            let profile = Profile::native(harness);
+            assert!(profile.is_command("/clear") && profile.is_command("!ls"));
+            assert!(!profile.is_command("Explain /clear"));
         }
     }
 }

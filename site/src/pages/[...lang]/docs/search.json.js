@@ -1,5 +1,6 @@
 import { editions, plain, render } from '../../../lib/guides';
-import { homePath, space } from '../../../lib/languages';
+import { searchable } from '../../../lib/search';
+import { homePath } from '../../../lib/languages';
 
 export function getStaticPaths() {
   return Object.entries(editions).map(([locale, guides]) => ({
@@ -16,10 +17,7 @@ export function GET({ props }) {
         label: guide.title,
         title: i ? plain(name) : guide.title,
         href: guide.href + (i ? '#' + id : ''),
-        text: plain(chunk, space(guide.lang))
-          .replace(/\s+/g, ' ')
-          .trim()
-          .toLowerCase(),
+        text: searchable(plain(chunk, ' ')),
       };
     });
   });

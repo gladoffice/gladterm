@@ -77,7 +77,7 @@ impl Search {
         let sub = cx.observe(&input, |s, _, cx| {
             s.editor.scroll_top();
             if s.filtering(cx) {
-                s.hosts.stop_sharing();
+                s.hosts.stop_pairing(cx);
             }
             cx.notify();
         });

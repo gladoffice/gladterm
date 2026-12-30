@@ -16,6 +16,15 @@ use std::{
     time::Duration,
 };
 
+/// The ACP program of an agent. Some need a separate one.
+pub fn acp_program(name: &str) -> &str {
+    match name {
+        "claude" => "claude-agent-acp",
+        "codex" => "codex-acp",
+        other => other,
+    }
+}
+
 /// Snapshot the desktop search paths once per menu opening. Never run shell
 /// startup files or search relative to the project selected for the session.
 pub struct AgentPath {

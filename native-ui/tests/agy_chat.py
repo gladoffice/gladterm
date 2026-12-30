@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import signal
+import subprocess as sp
 from pathlib import Path
 
 import classic
@@ -281,6 +282,10 @@ def exercise(api):
         # The draft is gone, so the next message has only its own text.
         send("again")
         assert notes("sent") == ["hello", "again"]
+        read = [APP, "agent", "read", "--session", "1"]
+        wait("answer", lambda: "Answer to again" in first.read_text())
+        done = sp.run(read, check=False, capture_output=True, text=True, timeout=60)
+        assert done.stdout.strip() == "Answer to again", done
 
         # The shortcut hides the composer. Typed text goes nowhere and says so.
         at_rest()

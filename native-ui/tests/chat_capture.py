@@ -72,12 +72,18 @@ def strip(frame, name, phase):
 def journal(log):
     ids = {}
     events = []
-    for line in log.read_text().splitlines():
+    # The last event may still be arriving, even inside a UTF-8 character.
+    for line in log.read_bytes().split(b"\n")[:-1]:
         event = {}
         for key, value in json.loads(line).items():
-            if key in ("threadId", "turnId", "itemId", "requestId", "session_id"):
+            if key in ("threadId", "turnId", "itemId", "requestId", "session_id", "id"):
                 n = ids.setdefault((key, value), len(ids) + 1)
                 event[key] = n if isinstance(value, int) else f"id-{n}"
+            elif key == "line":
+                # A command or a path is private even in a shortened summary.
+                continue
+            elif key == "failed" and isinstance(value, bool):
+                event[key] = value
             elif key in ("event", "name", "phase", "status", "item"):
                 assert re.fullmatch(r"[a-zA-Z/]+", value)
                 event[key] = value

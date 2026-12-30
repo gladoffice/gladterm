@@ -372,6 +372,8 @@ impl Tabs {
                 }
                 let editor = tabs.editor_item(view);
                 tabs.open_tool(editor.unwrap_or_else(|| tabs.builtin(*k)), w, cx);
+                // A held Enter in the address must not type into the document.
+                tabs.swallow_held = true;
             }),
         ];
         if kind != Kind::Editor {
@@ -408,8 +410,14 @@ impl Tabs {
                 |tabs, view, _: &CloseDocument, w, cx| {
                     if tabs.panel.is_none() {
                         let editor = view.clone();
+                        let document = view.read(cx).current_document();
                         tabs.ask_save_document(view, w, cx, move |tabs, w, cx| {
-                            editor.update(cx, |v, cx| v.close_document(cx));
+                            editor.update(cx, |v, cx| {
+                                v.select_buffer(&document, cx);
+                                if v.current_document() == document {
+                                    v.close_document(cx);
+                                }
+                            });
                             if let Some(item) = tabs.editor_item(&editor) {
                                 tabs.open_tool(item, w, cx);
                             }

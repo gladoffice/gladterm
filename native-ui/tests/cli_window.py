@@ -113,7 +113,8 @@ def exercise(cli):
     # The answer arrives although the last window ends the program.
     cli.text("window", "close", "--keep", "--window", cli.window)
     wait("no window", lambda: not windows())
-    assert session(1) and not session(1)["controlled"]
+    # The service notices the end of the program a moment later.
+    wait("session goes on", lambda: session(1) and not session(1)["controlled"])
 
 
 if __name__ == "__main__":

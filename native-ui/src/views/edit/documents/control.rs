@@ -15,7 +15,7 @@ use crate::{
     views::{
         OpenFile, View,
         control::{Place, failed},
-        data::{Encoding, Segment},
+        data::{Column, Encoding, Segment},
         inspection::Inspection,
     },
 };
@@ -108,7 +108,7 @@ impl Views {
         self.documents.others.iter().position(|p| p.focus == *focus)
     }
 
-    fn edit_of(&self, focus: &FocusHandle) -> Option<&Edit> {
+    pub(in crate::views::edit) fn edit_of(&self, focus: &FocusHandle) -> Option<&Edit> {
         if self.editor_focus == *focus {
             return self.current_edit();
         }
@@ -163,6 +163,15 @@ impl Views {
 
     pub(crate) fn document_protected(&self, focus: &FocusHandle, cx: &App) -> bool {
         self.edit_of(focus).is_some_and(|edit| edit.protected(cx))
+    }
+
+    pub(crate) fn document_saving(&self, focus: &FocusHandle) -> bool {
+        let edit = self.edit_of(focus);
+        edit.is_some_and(|edit| edit.document.saving.get())
+    }
+
+    pub(crate) fn document_error(&self, focus: &FocusHandle) -> Option<&str> {
+        self.edit_of(focus)?.error.as_deref()
     }
 
     /// Nothing is loading for this document. A tab behind loads when it is shown.
@@ -383,7 +392,7 @@ impl Views {
         if paged {
             ensure!(self.is_current(focus), unloaded());
             ensure!(!self.document_protected(focus, cx), unsaved());
-            self.request_segment(Target::Location(line, column - 1), cx);
+            self.request_segment(Target::Location(line, Column::Characters(column - 1)), cx);
             return Ok(());
         }
         let at = offset(code.read(cx), line, column)?;

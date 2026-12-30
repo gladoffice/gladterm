@@ -1,5 +1,12 @@
-//! Files shown in Editor panes across all windows, newest first.
-use super::{Views, filename, navigation::Visit, project::short_path, tr};
+//! Files shown in Editor panes, newest first. One private file is the only copy
+//! of the list, so all windows and the next start agree.
+use super::{
+    Kind, Views, filename,
+    navigation::Visit,
+    project::{put_first, short_path},
+    tr,
+    transfer::{Relocation, relocated},
+};
 use crate::{context_menu::Actions, platform::files};
 use gpui::{
     App, Bounds, Context, Div, KeyDownEvent, Modifiers, Pixels, Point, Subscription, Task, Window,
@@ -7,49 +14,90 @@ use gpui::{
 };
 use std::{
     cell::Cell,
+    fs,
+    io::{self, Write as _},
     path::{Path, PathBuf},
     rc::Rc,
 };
 
 const KEPT: usize = 100;
 
+fn read(path: &Path) -> Vec<PathBuf> {
+    let saved = fs::read(path).ok();
+    let list = saved.and_then(|data| serde_json::from_slice::<Vec<PathBuf>>(&data).ok());
+    let mut list = list.unwrap_or_default();
+    // The root of a Windows share is absolute but names no file.
+    list.retain(|path| path.is_absolute() && path.file_name().is_some());
+    list.truncate(KEPT);
+    list
+}
+
+fn change(path: &Path, edit: impl FnOnce(&mut Vec<PathBuf>)) -> io::Result<()> {
+    let old = read(path);
+    let mut new = old.clone();
+    edit(&mut new);
+    if new == old {
+        return Ok(());
+    }
+    let folder = path.parent().unwrap();
+    fs::create_dir_all(folder)?;
+    // Only the user can read a temporary file, and it keeps its permissions.
+    let mut file = tempfile::NamedTempFile::new_in(folder)?;
+    file.write_all(&serde_json::to_vec(&new)?)?;
+    files::publish(file, path)
+}
+
+/// The last access to the file. The next one waits for it.
 #[derive(Default)]
-struct Recent(Vec<PathBuf>);
-impl gpui::Global for Recent {}
+struct Queue(Option<Task<()>>);
+impl gpui::Global for Queue {}
 
-impl Recent {
-    fn record(&mut self, path: &Path) {
-        if path.is_absolute() && self.0.first().is_none_or(|first| first != path) {
-            self.0.retain(|other| other != path);
-            self.0.insert(0, path.to_owned());
-            self.0.truncate(KEPT);
+fn enqueue(cx: &mut App, work: impl FnOnce(&Path) -> io::Result<()> + Send + 'static) {
+    let last = cx.default_global::<Queue>().0.take();
+    let task = cx.background_spawn(async move {
+        if let Some(last) = last {
+            last.await;
         }
-    }
-
-    fn restore(&mut self, paths: Vec<PathBuf>) {
-        for path in paths {
-            if self.0.len() == KEPT {
-                break;
-            }
-            if path.is_absolute() && !self.0.contains(&path) {
-                self.0.push(path);
-            }
+        let path = files::state_dir().map(|dir| dir.join("recent-files.json"));
+        if let Err(e) = path.and_then(|path| work(&path)) {
+            eprintln!("Cannot save the file history. {e}");
         }
-    }
-}
-
-pub(crate) fn paths(cx: &App) -> Vec<PathBuf> {
-    cx.try_global::<Recent>()
-        .map_or_else(Vec::new, |r| r.0.clone())
-}
-
-pub(crate) fn restore(paths: Vec<PathBuf>, cx: &mut App) {
-    cx.default_global::<Recent>().restore(paths);
+    });
+    cx.global_mut::<Queue>().0 = Some(task);
 }
 
 pub(super) fn remember(path: Option<&Path>, cx: &mut App) {
-    if let Some(path) = path {
-        cx.default_global::<Recent>().record(path);
+    // JSON cannot hold a name that is not UTF-8.
+    if let Some(path) = path.filter(|path| path.is_absolute() && path.to_str().is_some()) {
+        let path = path.to_owned();
+        enqueue(cx, move |file| {
+            change(file, |list| put_first(list, &path, KEPT))
+        });
+    }
+}
+
+pub(super) fn relocate(moves: &[Relocation<'_>], cx: &mut App) {
+    let moves: Vec<_> = moves
+        .iter()
+        .map(|&(from, to)| (from.to_owned(), to.map(Path::to_owned)))
+        .collect();
+    enqueue(cx, move |file| {
+        change(file, |list| {
+            for (from, to) in &moves {
+                follow(list, (from, to.as_deref()));
+            }
+        })
+    });
+}
+
+fn follow(list: &mut Vec<PathBuf>, moved: Relocation<'_>) {
+    for path in std::mem::take(list) {
+        let path = if path.starts_with(moved.0) {
+            relocated(&path, moved).filter(|path| path.to_str().is_some())
+        } else {
+            Some(path)
+        };
+        list.extend(path.filter(|path| !list.contains(path)));
     }
 }
 
@@ -101,10 +149,11 @@ fn choices(paths: &[PathBuf], initial: &str, text: &str) -> Actions<Choice> {
         item.full = Some(format!("{name} · {folder}").into());
         item.path = Some(folder.into());
     }
-    if !actions.is_empty() {
-        actions
-            .push(tr("Clear history"), "", Some(Choice::Clear))
-            .divider = true;
+    // Without a match, a path that is being typed needs no menu.
+    let files = !actions.is_empty();
+    if files || query.is_empty() {
+        let clear = actions.push(tr("Clear history"), "", Some(Choice::Clear));
+        clear.divider = files;
     }
     actions
 }
@@ -149,18 +198,23 @@ impl Views {
         if self.nav.recent.is_some() || self.editor_composing(cx) {
             return;
         }
-        let files = paths(cx);
-        if files.is_empty() {
-            return;
-        }
         let current = self.file.clone();
-        let read = cx.background_spawn(async move { available(files, current.as_deref()) });
+        let (tx, saved) = async_channel::bounded(1);
+        enqueue(cx, move |file| {
+            let _ = tx.try_send(read(file));
+            Ok(())
+        });
+        let found = cx.background_spawn(async move {
+            let saved = saved.recv().await.unwrap_or_default();
+            (!saved.is_empty()).then(|| available(saved, current.as_deref()))
+        });
         let load = cx.spawn(async move |this, cx| {
-            let files = read.await;
+            let found = found.await;
             let _ = this.update(cx, |v, cx| {
-                if files.is_empty() {
-                    v.close_recent_files(cx);
-                } else if let Some(menu) = &mut v.nav.recent {
+                let Some(files) = found else {
+                    return v.close_recent_files(cx);
+                };
+                if let Some(menu) = &mut v.nav.recent {
                     menu.files = files;
                     menu.actions = choices(&menu.files, &menu.initial, &menu.text);
                     cx.notify();
@@ -204,14 +258,14 @@ impl Views {
         }
     }
 
-    fn choose_recent(&mut self, choice: Option<Choice>, w: &mut Window, cx: &mut Context<Self>) {
+    fn choose_recent(&mut self, choice: Option<Choice>, _: &mut Window, cx: &mut Context<Self>) {
         self.close_recent_files(cx);
         match choice {
             Some(Choice::File(path)) => self.visit_folder(path, Visit::File, cx),
             Some(Choice::Clear) => {
-                cx.default_global::<Recent>().0.clear();
+                enqueue(cx, |file| change(file, Vec::clear));
                 self.restore_file_address(cx);
-                w.focus(&self.editor_focus, cx);
+                cx.emit(Kind::Editor);
             }
             None => {}
         }
@@ -250,20 +304,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn opened_files_take_precedence_over_restored_paths() {
+    fn the_file_keeps_the_newest_paths_and_nothing_harmful() {
+        let temp = files::tempdir().unwrap();
+        let file = temp.path().join("new/recent-files.json");
+        let path = |i: usize| temp.path().join(i.to_string());
+        for i in (0..120).chain([110]) {
+            change(&file, |list| put_first(list, &path(i), KEPT)).unwrap();
+        }
+        let list = read(&file);
+        assert_eq!(list.len(), 100);
+        assert_eq!(list[..3], [path(110), path(119), path(118)]);
+        assert_eq!(list.last(), Some(&path(20)));
+        change(&file, Vec::clear).unwrap();
+        assert!(read(&file).is_empty());
+        let root = temp.path().ancestors().last().unwrap();
+        let odd = [Path::new("relative"), root, &path(1)];
+        fs::write(&file, serde_json::to_vec(&odd).unwrap()).unwrap();
+        assert_eq!(read(&file), [path(1)]);
+        fs::write(&file, "damaged").unwrap();
+        assert!(read(&file).is_empty());
+    }
+
+    #[test]
+    fn moved_files_keep_their_place_and_trashed_ones_leave() {
         let root = std::env::temp_dir();
-        let file = |i: usize| root.join(i.to_string());
-        let mut recent = Recent::default();
-        recent.record(&file(2));
-        recent.record(Path::new("relative"));
-        recent.restore(vec!["relative".into(), file(1), file(2), file(1)]);
-        assert_eq!(recent.0, [file(2), file(1)]);
-        recent.restore((3..120).map(file).collect());
-        recent.record(&file(4));
-        recent.record(&file(0));
-        assert_eq!(recent.0.len(), 100);
-        assert_eq!(recent.0[..5], [file(0), file(4), file(2), file(1), file(3)]);
-        assert_eq!(recent.0.last(), Some(&file(99)));
+        let paths = |names: &[&str]| names.iter().map(|n| root.join(n)).collect::<Vec<_>>();
+        let mut list = paths(&["a", "old/b", "c", "old/d", "gone/e", "older"]);
+        for (from, to) in [("old", Some("new")), ("gone", None), ("a", Some("c"))] {
+            let to = to.map(|to| root.join(to));
+            follow(&mut list, (&root.join(from), to.as_deref()));
+        }
+        assert_eq!(list, paths(&["c", "new/b", "new/d", "older"]));
     }
 
     #[test]
@@ -307,5 +378,8 @@ mod tests {
             assert!(matches!(press(&mut menu, "enter"), Some(Choice::Clear)));
         }
         assert!(choices(&paths, "current", "absent.txt").is_empty());
+        let mut menu = choices(&[], "current", "current");
+        press(&mut menu, "down");
+        assert!(matches!(press(&mut menu, "enter"), Some(Choice::Clear)));
     }
 }

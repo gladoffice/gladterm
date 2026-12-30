@@ -5,7 +5,7 @@ pub mod acp;
 mod agent;
 #[path = "../../shared/opencode.rs"]
 mod opencode;
-pub(crate) use agent::{ANSWERS, PLAN, calls, notice, summary, tasks};
+pub(crate) use agent::{ANSWERS, MAX_TEXT, PLAN, calls, notice, summary, tasks};
 #[path = "worker/hooks.rs"]
 mod hooks;
 #[path = "lua.rs"]
@@ -202,6 +202,7 @@ enum Job {
     },
     Prompt(String, async_channel::Sender<Result<String, String>>),
     Held(async_channel::Sender<Held>),
+    Whole(String, async_channel::Sender<Option<String>>),
 }
 
 #[derive(Clone, Debug)]
@@ -221,6 +222,15 @@ impl ChatChannel {
         Ok(result)
     }
 
+    /// The whole text of the message with this section ID.
+    pub fn whole(&self, id: String) -> Result<Receiver<Option<String>>, &'static str> {
+        let (reply, result) = async_channel::bounded(1);
+        self.send
+            .try_send(Job::Whole(id, reply))
+            .map_err(|_| BUSY)?;
+        Ok(result)
+    }
+
     pub fn check(&self, text: String) -> Result<Receiver<Result<String, String>>, &'static str> {
         let (reply, result) = async_channel::bounded(1);
         self.send
@@ -228,6 +238,22 @@ impl ChatChannel {
             .map_err(|_| BUSY)?;
         Ok(result)
     }
+}
+
+/// Run the prompt hooks for a program whose Chat nobody opened.
+pub fn check_prompt(program: &str, text: String) -> Receiver<Result<String, String>> {
+    let (reply, result) = async_channel::bounded(1);
+    let program = program.to_owned();
+    // Scripts can take a moment and belong to one thread.
+    std::thread::spawn(move || {
+        let checked = match hooks::Chain::load(&program, Arc::default()) {
+            Ok(Some(hooks)) => hooks.apply(text, "before_prompt_send", true, false),
+            Ok(None) => Ok(text),
+            Err(e) => Err(format!("{e:#}")),
+        };
+        let _ = reply.try_send(checked);
+    });
+    result
 }
 
 pub struct Worker {
@@ -317,6 +343,10 @@ impl Worker {
                             }
                             Job::Held(reply) => {
                                 let _ = reply.try_send(agent.held());
+                                continue;
+                            }
+                            Job::Whole(id, reply) => {
+                                let _ = reply.try_send(agent.whole(&id));
                                 continue;
                             }
                             Job::Prompt(text, reply) => {

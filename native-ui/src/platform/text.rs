@@ -53,6 +53,13 @@ pub fn copied(item: ClipboardItem, cx: &App) -> bool {
 }
 
 struct Desktop(Rc<dyn Platform>);
+
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) fn copy_in_a_test(text: &str) {
+    let desktop = Desktop(gpui_platform::current_platform(true));
+    desktop.write_to_clipboard(ClipboardItem::new_string(text.into()));
+}
+
 struct Text {
     inner: Arc<dyn PlatformTextSystem>,
     spacing: RwLock<HashMap<FontId, Spacing>>,
@@ -154,7 +161,18 @@ impl Platform for Desktop {
     #[cfg(target_os = "linux")]
     forward! { 0;
         read_from_primary() -> Option<ClipboardItem>;
-        write_to_primary(item: ClipboardItem);
+    }
+
+    #[cfg(target_os = "linux")]
+    fn write_to_primary(&self, item: ClipboardItem) {
+        crate::grid::note_copy(true);
+        self.0.write_to_primary(item);
+    }
+
+    // All copies of all windows come through here.
+    fn write_to_clipboard(&self, item: ClipboardItem) {
+        crate::grid::note_copy(false);
+        self.0.write_to_clipboard(item);
     }
 
     forward! { 0;
@@ -224,7 +242,6 @@ impl Platform for Desktop {
         is_cursor_visible() -> bool;
         should_auto_hide_scrollbars() -> bool;
         read_from_clipboard() -> Option<ClipboardItem>;
-        write_to_clipboard(item: ClipboardItem);
         read_from_clipboard_async() -> Task<Result<Option<ClipboardItem>, ClipboardReadError>>;
         write_credentials(url: &str, username: &str, password: &[u8]) -> Task<Result<()>>;
         read_credentials(url: &str) -> Task<Result<Option<(String, Vec<u8>)>>>;

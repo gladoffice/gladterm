@@ -39,6 +39,12 @@ class ReleaseVersion(unittest.TestCase):
                 "mobile/ios/project.yml",
                 "mobile/android/app/build.gradle.kts",
             ]
+            translated = [
+                path.relative_to(ROOT)
+                for path in ROOT.glob("docs/i18n/*/linux-release.md")
+            ]
+            self.assertTrue(translated)
+            paths.extend(translated)
             for crate in CRATES:
                 paths.extend(
                     path.relative_to(ROOT) for path in (ROOT / crate).glob("Cargo.*")
@@ -49,7 +55,11 @@ class ReleaseVersion(unittest.TestCase):
 
             def run(*args, check=True):
                 return subprocess.run(
-                    [sys.executable, "scripts/version.py", *args],
+                    # Windows reads files in the encoding of its language.
+                    [
+                        *(sys.executable, "-X", "warn_default_encoding"),
+                        *("-W", "error::EncodingWarning", "scripts/version.py", *args),
+                    ],
                     cwd=root,
                     capture_output=True,
                     text=True,
@@ -63,6 +73,10 @@ class ReleaseVersion(unittest.TestCase):
 
             guide = root / "docs/linux-release.md"
             rollback = guide.read_text().split("## Remove or roll back")[1]
+            command = "\n./scripts/install.sh --uninstall\n"
+            history = {
+                path: (root / path).read_text().split(command)[1] for path in translated
+            }
             build = metadata()["build-number"]
             run("--set", "7.8.9-beta.2.dev.8")
             run("--next-dev")
@@ -88,6 +102,19 @@ class ReleaseVersion(unittest.TestCase):
                 'CFBundleShortVersionString: "7.8.9"',
                 (root / "mobile/ios/project.yml").read_text(),
             )
+            for path in translated:
+                text = (root / path).read_text()
+                current, rest = text.split(command)
+                self.assertEqual(rest, history[path])
+                self.assertTrue(current.split("\n")[0].endswith("v7.8.9-beta.2.dev.9"))
+                self.assertIn("**v7.8.9-beta.2.dev.9**", current)
+                self.assertIn("refs/tags/v7.8.9-beta.2.dev.9\n", current)
+                self.assertIn("gladterm-7.8.9beta.2.dev.9-1-x86_64.pkg", current)
+                self.assertNotRegex(current, r"gladterm-1\.0\.0|tags/v1")
+            stale = root / translated[0]
+            stale.write_text(stale.read_text().replace("tags/v7.8.9", "tags/v7.8.8", 1))
+            failure = run("--check", check=False)
+            self.assertIn(str(translated[0]), failure.stderr)
             guide.write_text(guide.read_text().replace("7.8.9", "7.8.8", 1))
             failure = run("--check", check=False)
             self.assertNotEqual(failure.returncode, 0)

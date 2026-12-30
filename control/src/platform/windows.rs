@@ -36,9 +36,9 @@ use windows_sys::{
             Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom},
             DACL_SECURITY_INFORMATION, EqualSid, GetAce, GetTokenInformation, INHERIT_ONLY_ACE,
             IsWellKnownSid, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
-            SECURITY_ATTRIBUTES, TOKEN_ELEVATION_TYPE, TOKEN_INFORMATION_CLASS, TOKEN_QUERY,
-            TOKEN_USER, TokenElevation, TokenElevationType, TokenElevationTypeFull, TokenUser,
-            WinBuiltinAdministratorsSid, WinLocalSystemSid,
+            SECURITY_ATTRIBUTES, TOKEN_ACCESS_MASK, TOKEN_DUPLICATE, TOKEN_ELEVATION_TYPE,
+            TOKEN_INFORMATION_CLASS, TOKEN_QUERY, TOKEN_USER, TokenElevation, TokenElevationType,
+            TokenElevationTypeFull, TokenUser, WinBuiltinAdministratorsSid, WinLocalSystemSid,
         },
         Storage::FileSystem::{
             BY_HANDLE_FILE_INFORMATION, CreateDirectoryW, FILE_ATTRIBUTE_REPARSE_POINT,
@@ -48,6 +48,7 @@ use windows_sys::{
         },
         System::{
             Console::{CTRL_BREAK_EVENT, CTRL_C_EVENT, SetConsoleCtrlHandler},
+            Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock},
             Registry::{
                 HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_DWORD,
                 RRF_RT_REG_SZ, RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW,
@@ -138,6 +139,79 @@ pub fn program_dirs() -> Vec<PathBuf> {
     .collect()
 }
 
+/// The variables that Windows gives to a new program of this user. Those of
+/// this process are as old as the process.
+pub fn user_variables() -> io::Result<Vec<(OsString, OsString)>> {
+    let token = own_token(TOKEN_QUERY | TOKEN_DUPLICATE)?;
+    let mut block = null_mut();
+    // SAFETY: the token is open. The system returns a block to free.
+    check(unsafe { CreateEnvironmentBlock(&mut block, token.as_raw_handle(), 0) })?;
+    let mut variables = vec![];
+    let mut next = block.cast::<u16>().cast_const();
+    loop {
+        // SAFETY: the block has strings that end with a zero, then an empty one.
+        let entry = unsafe {
+            let len = (0..).take_while(|&i| *next.add(i) != 0).count();
+            std::slice::from_raw_parts(next, len)
+        };
+        if entry.is_empty() {
+            break;
+        }
+        // Hidden variables such as `=C:` start with the sign.
+        if let Some(end) = entry.iter().skip(1).position(|&c| c == u16::from(b'=')) {
+            let (name, value) = (&entry[..=end], &entry[end + 2..]);
+            variables.push((OsString::from_wide(name), OsString::from_wide(value)));
+        }
+        // SAFETY: another string follows each one that is not empty.
+        next = unsafe { next.add(entry.len() + 1) };
+    }
+    // SAFETY: nothing points into the block any more.
+    unsafe { DestroyEnvironmentBlock(block) };
+    Ok(variables)
+}
+
+/// Add the folders of another PATH that this one lacks.
+pub fn add_folders(path: &OsStr, other: &OsStr) -> OsString {
+    let key = |dir: &Path| {
+        let name = dir.to_string_lossy().to_lowercase();
+        name.trim_end_matches('\\').to_owned()
+    };
+    let mut known: Vec<_> = env::split_paths(path).map(|dir| key(&dir)).collect();
+    let mut all = path.to_owned();
+    for dir in env::split_paths(other) {
+        let name = key(&dir);
+        if name.is_empty() || known.contains(&name) {
+            continue;
+        }
+        known.push(name);
+        if !all.is_empty() {
+            all.push(";");
+        }
+        let quote = if dir.to_string_lossy().contains(';') {
+            "\""
+        } else {
+            ""
+        };
+        all.push(quote);
+        all.push(&dir);
+        all.push(quote);
+    }
+    all
+}
+
+/// PATH of this process with the folders that installers have added since.
+pub fn search_path() -> OsString {
+    let path = env::var_os("PATH").unwrap_or_default();
+    let now = user_variables().unwrap_or_default();
+    match now
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("PATH"))
+    {
+        Some((_, now)) => add_folders(&path, now),
+        None => path,
+    }
+}
+
 /// NTFS ignores the case of names.
 pub fn fold_case(path: PathBuf) -> PathBuf {
     path.to_string_lossy().to_lowercase().into()
@@ -145,17 +219,17 @@ pub fn fold_case(path: PathBuf) -> PathBuf {
 
 // Permissions
 
-fn token<T>(class: TOKEN_INFORMATION_CLASS) -> io::Result<Box<T>> {
+fn own_token(access: TOKEN_ACCESS_MASK) -> io::Result<OwnedHandle> {
     let mut handle = null_mut();
     // SAFETY: the pseudohandle needs no closing. The new handle is ours.
-    let handle = unsafe {
-        check(OpenProcessToken(
-            GetCurrentProcess(),
-            TOKEN_QUERY,
-            &mut handle,
-        ))?;
-        OwnedHandle::from_raw_handle(handle)
-    };
+    unsafe {
+        check(OpenProcessToken(GetCurrentProcess(), access, &mut handle))?;
+        Ok(OwnedHandle::from_raw_handle(handle))
+    }
+}
+
+fn token<T>(class: TOKEN_INFORMATION_CLASS) -> io::Result<Box<T>> {
+    let handle = own_token(TOKEN_QUERY)?;
     let mut data = Box::<T>::new_uninit();
     let mut size = 0;
     // SAFETY: the system writes at most the given size and T has only integers
@@ -710,9 +784,14 @@ pub fn find_program(program: &Path) -> Option<PathBuf> {
     if program.components().count() > 1 || program.is_absolute() {
         return program_file(program.to_owned());
     }
-    env::split_paths(&env::var_os("PATH")?)
-        .filter(|dir| dir.is_absolute())
-        .find_map(|dir| program_file(dir.join(program)))
+    let find = |path: OsString| {
+        env::split_paths(&path)
+            .filter(|dir| dir.is_absolute())
+            .find_map(|dir| program_file(dir.join(program)))
+    };
+    env::var_os("PATH")
+        .and_then(find)
+        .or_else(|| find(search_path()))
 }
 
 /// The path of a program that a command names from its folder. A plain name
@@ -1369,6 +1448,36 @@ mod tests {
             command.get_args().collect::<Vec<_>>(),
             [bin.join("node_modules\\a\\bin\\a.js")]
         );
+    }
+
+    #[test]
+    fn a_path_gets_only_the_folders_it_lacks() {
+        let add = |a: &str, b: &str| add_folders(a.as_ref(), b.as_ref());
+        assert_eq!(
+            add(
+                r"C:\mine;C:\Windows\",
+                r#"c:\windows;C:\New;;"C:\a;b";C:\new\"#
+            ),
+            r#"C:\mine;C:\Windows\;C:\New;"C:\a;b""#
+        );
+        assert_eq!(add("", r"C:\New"), r"C:\New");
+        assert_eq!(add(r"C:\New", ""), r"C:\New");
+    }
+
+    #[test]
+    fn windows_tells_the_variables_of_the_user() {
+        let variables = user_variables().unwrap();
+        let value = |name: &str| {
+            let mut all = variables
+                .iter()
+                .filter(|(key, _)| key.eq_ignore_ascii_case(name));
+            let value = all.next().map(|(_, value)| value.clone());
+            assert!(all.next().is_none(), "{name}");
+            value
+        };
+        assert_eq!(value("SystemRoot"), env::var_os("SystemRoot"));
+        assert_eq!(value("USERPROFILE"), env::var_os("USERPROFILE"));
+        assert!(value("PATH").is_some_and(|path| !path.is_empty()));
     }
 
     #[test]

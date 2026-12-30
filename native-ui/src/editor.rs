@@ -5,10 +5,10 @@ use crate::{
     platform::text::copied,
 };
 use gpui::{
-    App, Bounds, ClipboardEntry, ClipboardItem, Context, Edges, ElementInputHandler, EntityInputHandler,
-    FocusHandle, HighlightStyle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
-    Point, ScrollHandle, TextLayout, UTF16Selection, Window, canvas, div, fill, prelude::*, px,
-    rgb, size,
+    App, Bounds, ClipboardEntry, ClipboardItem, Context, Edges, ElementInputHandler,
+    EntityInputHandler, FocusHandle, HighlightStyle, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, Pixels, Point, ScrollHandle, TextLayout, UTF16Selection, Window, canvas, div,
+    fill, prelude::*, px, rgb, size,
 };
 use std::{borrow::Cow, cell::Cell, ops::Range, rc::Rc};
 use unicode_segmentation::UnicodeSegmentation;

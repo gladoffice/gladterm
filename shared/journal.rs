@@ -284,6 +284,8 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
                     messages.remove(key);
                 }
             }
+            // No request outlives its turn, as in Chat and Sessions.
+            "turn/completed" => pending.clear(),
             _ => permission(name, &row, &mut pending)?,
         }
         offset += line.len();

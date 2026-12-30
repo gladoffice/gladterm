@@ -76,7 +76,7 @@ gladterm --version
 
 The flake uses the same published x64 or ARM64 archive as the website installer. Nix checks the archive and adjusts the executables to find libraries in the Nix store. First use may also download graphics libraries. A graphical desktop is required to open a window. On a headless machine, `nix run github:gladoffice/gladterm -- --version` checks the CLI.
 
-To upgrade, use the new `gladterm` from a new window and [restart the service](guide/README.md#restart-after-an-update) there. Before removing the profile entry, [stop the daemon](#switch-the-daemon) using `gladterm stop`. Check the entry name with `nix profile list`, then use `nix profile upgrade gladterm` or `nix profile remove gladterm`. Settings and session data use the regular GladTerm profile.
+To upgrade, use the new `gladterm` from a new window and [restart the service](guide/README.md#restart-after-an-update) there. Before removing the profile entry, [stop the daemon](#switch-the-daemon) using `gladterm stop`. Check the entry name with `nix profile list`, then use `nix profile upgrade gladterm` or `nix profile remove gladterm`. Without a profile entry, `nix run --refresh github:gladoffice/gladterm` fetches the new version. Nix can otherwise use its copy of the address for an hour. Settings and session data use the regular GladTerm profile.
 
 To stay on one release, add the ID of its commit "Point Linux installers at v…" to the address, as in `github:gladoffice/gladterm/COMMIT`. A release tag gives the version before it, because the archive is published after the tag.
 
@@ -208,10 +208,11 @@ This removes the installed application, menu entry and icon. Configuration, plug
 
 For rollback, run `./scripts/install.sh` from the saved **previous** directory. Installing old files directly over a newer build can leave helpers that the old uninstaller does not recognize. Keep the newer configuration and state separately. Launch `~/.local/bin/gladterm open` and check a new shell.
 
-**dev.8 and earlier do not open a window with settings that a newer version saved.** A change in Settings, another view in Files or **Remember my choice** is enough. Restore your copy of the configuration directory before you open the older version. Without a copy, move the file away, and the older version starts with its defaults:
+**dev.8 and earlier do not open a window with settings that a newer version saved.** A change in Settings, another view in Files or **Remember my choice** is enough. Restore your copy of the configuration directory before you open the older version. Without a copy, move the file into a new folder, and the older version starts with its defaults:
 
 ```bash
-mv ~/.config/gladterm/settings.json ~/.config/gladterm/settings-newer.json
+config=${XDG_CONFIG_HOME:-$HOME/.config}/gladterm
+mv "$config/settings.json" "$(mktemp -d "$config/settings-newer.XXXXXX")/"
 ```
 
 **Returning to dev.3?** Its deb and rpm packages have a [directory permissions issue](#install-a-system-package). Use the [dev.3 tar.gz archive](https://github.com/gladoffice/gladterm/releases/tag/v1.0.0-alpha.0.dev.3) instead. If you need a fresh copy, verify and extract it in a separate directory before removing the newer version.

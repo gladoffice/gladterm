@@ -815,6 +815,17 @@ def exercise(api):
         no_form("typed", "input needed")
         close()
 
+        # The preview would cut a long title. The plan shows as source instead.
+        plan.write_text("# " + "Sand it. " * 3000 + "Then burn it\n")
+        ask("plan", "permission prompt")
+        at_rest(FORM)
+        click(300, FORM[1] + 60)
+        x("key", "ctrl+a", "ctrl+c")
+        wait(
+            "source of the plan", lambda: clipboard().startswith("```markdown\n# Sand")
+        )
+        close()
+
         # Without its file a plan stays in the original prompt.
         plan.unlink()
         no_form("plan", "permission prompt")

@@ -195,7 +195,7 @@ class Desktop(unittest.TestCase):
         cls.bin = cls.home / "Glad Term 终端"
         cls.bin.mkdir()
         for folder in PROGRAMS:
-            for pattern in ("glad*.exe", "7z.exe", "7z.dll", "ffmpeg.exe"):
+            for pattern in ("glad*.exe", "7z.exe", "7z.dll"):
                 for file in folder.glob(pattern):
                     shutil.copy(file, cls.bin)
         cls.program = cls.bin / "gladterm.exe"
@@ -343,6 +343,28 @@ class Desktop(unittest.TestCase):
         self.wait_text(sid, "typed 42 声音 😀")
         image = self.picture("terminal")
         self.assertGreater(len(set(image.resize((200, 150)).getdata())), 20)
+
+    def test_symbols_and_emoji_keep_their_cells(self):
+        sid = self.terminal()
+        shutil.copy(ROOT / "native-ui/tests/data/symbols.txt", self.work)
+        type_text("cls; Get-Content -Encoding utf8 symbols.txt; 'do' + 'ne'")
+        press(ENTER)
+        self.wait_text(sid, "\ndone")
+        self.picture("symbols")
+        self.cli("settings", "set", "font_size=28")
+        self.addCleanup(self.cli, "settings", "reset", "font_size")
+        time.sleep(1)
+        type_text("cls; Get-Content -Encoding utf8 symbols.txt; 'do' + 'ne'")
+        press(ENTER)
+        self.wait_text(sid, "\ndone")
+        image = self.picture("symbols-large")
+        text = self.cli("terminal", "read", "--session", sid)["text"]
+        (PICTURES / "symbols.txt").write_text(text, encoding="utf-8")
+        self.assertIn("|⏺|●|✻|", text)
+        self.assertIn("|🇨🇳|🇯🇵|🇺🇸|", text)
+        # The fonts of Windows have letters in place of flags.
+        reds = sum(r > 200 and g < 70 and b < 70 for r, g, b in image.getdata())
+        self.assertGreater(reds, 300)
 
     def test_the_clipboard_keeps_text_and_pastes_it(self):
         sid = self.terminal()
@@ -510,7 +532,7 @@ class Desktop(unittest.TestCase):
         self.picture("archive")
 
     def test_the_ffmpeg_beside_the_programs_reads_videos(self):
-        self.assertTrue((self.bin / "ffmpeg.exe").is_file())
+        self.assertTrue((self.bin / "gladterm-ffmpeg.exe").is_file())
         video = self.work / "视频.mkv"
         shutil.copy(ROOT / "native-ui/tests/data/colors.mkv", video)
         self.cli("file", "open", video)

@@ -845,7 +845,8 @@ impl ImageEditor {
         }
     }
 
-    fn release(&mut self, cx: &mut Context<Self>) {
+    /// End a drag as if the button went up now.
+    pub(in crate::views) fn release(&mut self, cx: &mut Context<Self>) {
         let Some(drag) = self.drag.take() else {
             return;
         };
@@ -871,6 +872,12 @@ impl ImageEditor {
                 return;
             }
             self.selection = Some(index);
+        }
+        // The file has nothing outside of the picture, so this would only write
+        // the same pixels again.
+        if matches!(drag, Drag::Draw(_)) && !object.meets(self.whole()) {
+            self.selection = None;
+            return;
         }
         match objects.get_mut(index) {
             Some(old) => *old = object,

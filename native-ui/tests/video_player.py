@@ -61,14 +61,23 @@ def later(second):
 
 
 def decoders():
-    """Every FFmpeg that is running."""
+    """Every FFmpeg that a program of this test started, by its private home."""
+    home = f"HOME={Path.home()}".encode()
     found = []
     for process in Path("/proc").glob("[0-9]*"):
         try:
             program = (process / "cmdline").read_bytes().split(b"\0")[0]
         except OSError:
             continue
-        if program.rsplit(b"/", 1)[-1] == b"ffmpeg":
+        if program.rsplit(b"/", 1)[-1] != b"ffmpeg":
+            continue
+        # Its own environment is empty. Others belong to other users.
+        try:
+            parent = (process / "stat").read_text().rsplit(")", 1)[1].split()[1]
+            environment = Path(f"/proc/{parent}/environ").read_bytes()
+        except OSError:
+            continue
+        if home in environment.split(b"\0"):
             found.append(process.name)
     return found
 
@@ -281,6 +290,31 @@ class VideoPlayer(audio_player.Player):
             self.assertIn(color(), range(1, 8))
             keys("Home")
             wait("the photo at the start", shown)
+
+        self.with_commands(exercise)
+
+    def test_a_live_photo_keeps_its_video_only_with_its_name(self):
+        def exercise(cli):
+            sound = lambda photo: cli.json("editor", "show", photo).get("sound")
+            video = self.source.with_name("a.mkv")
+            photos = [self.source.with_name(f"IMG_{n}.JPG") for n in range(3)]
+            for photo in photos:
+                Image.new("RGB", (600, 600), PHOTO).save(photo, quality=95)
+                shutil.copy(LIVE, photo.with_suffix(".MOV"))
+                # The search for the video ends while another tab is shown.
+                cli.json("file", "open", photo, "--keep")
+                cli.json("editor", "show", video)
+                sleep(1)
+                wait("the button", lambda photo=photo: sound(photo) == "paused")
+
+            # No video has the new name, for the photo that is shown and behind.
+            for photo in photos[1:]:
+                name = photo.with_name(f"new-{photo.name}")
+                cli.text("file", "rename", photo, name.name)
+                wait("no button", lambda name=name: sound(name) is None)
+                sleep(1)
+                self.assertIsNone(sound(name))
+            self.assertEqual(sound(photos[0]), "paused")
 
         self.with_commands(exercise)
 

@@ -347,6 +347,12 @@ impl Object {
         }
     }
 
+    /// Whether the bounds of a shape with its line reach into this area.
+    pub(super) fn meets(&self, area: Area) -> bool {
+        self.area()
+            .is_none_or(|own| own.dilate(self.size / 2.).intersects(&area))
+    }
+
     /// Whether a point is on the line of a shape, give or take `slop`.
     pub(super) fn touches(&self, p: Spot, slop: f32) -> bool {
         let reach = self.size / 2. + slop;
@@ -684,6 +690,18 @@ mod tests {
         ])));
         assert!(stroke.touches(point(10., 11.), 1.));
         assert!(!stroke.touches(point(10., 16.), 1.));
+    }
+
+    #[test]
+    fn shapes_beside_the_picture_do_not_meet_it() {
+        let whole = Bounds::new(point(0., 0.), size(100., 50.));
+        let stroke = |y| Shape::Stroke(Arc::new(vec![point(10., y), point(90., y)]));
+        let meets = |y| shape(stroke(y)).meets(whole);
+        assert!(!meets(-20.) && !meets(70.));
+        // Half of this line is on the picture.
+        assert!(meets(0.) && meets(25.));
+        assert!(rectangle(-10., -10., 20., 20.).meets(whole));
+        assert!(!rectangle(110., 0., 20., 20.).meets(whole));
     }
 
     #[test]

@@ -917,7 +917,7 @@ mod tests {
         assert!(error.contains(&*file.to_string_lossy()), "{error}");
         assert_eq!(fs::read_to_string(&file)?, "{ my colors");
         // Another window saved one since. The last save counts.
-        mine.write_file(&file, true)?;
+        crate::theme::write(&file, &mine.bytes()?, true)?;
         lib.write(dir.path())?;
         assert_eq!(lib.original.len(), 1);
         Ok(())

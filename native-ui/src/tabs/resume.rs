@@ -772,6 +772,7 @@ impl Tabs {
         for window in cx.windows().iter().filter_map(|w| w.downcast::<Self>()) {
             let _ = window.update(cx, |tabs, _, cx| {
                 tabs.resume.saved = None;
+                tabs.resume.closings += 1;
                 let saves = !tabs.temporary && tabs.primary_instance.is_some();
                 if saves && tabs.can_resume(cx) {
                     looks

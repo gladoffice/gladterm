@@ -131,8 +131,7 @@ pub fn read_icons(path: &Path) -> Result<Vec<Set>> {
     }
 }
 
-/// The file name selects the format.
-/// The content of a file with this name.
+/// The content of a file with this name, which selects the format.
 pub fn export_icons(set: &Set, path: &Path) -> Result<Vec<u8>> {
     ensure!(path.is_absolute(), tr("Enter an absolute file path."));
     let name = path.to_string_lossy();

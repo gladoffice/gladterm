@@ -360,6 +360,7 @@ impl Client {
         cx.notify();
         match action {
             Some(Command::Copy) => {
+                crate::grid::note_copy();
                 cx.write_to_clipboard(ClipboardItem::new_string(menu.selection));
                 self.status("Copied selected text.", cx);
             }

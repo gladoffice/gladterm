@@ -107,6 +107,9 @@ pub struct Frame<R = Row, I = Arc<crate::grid::pictures::Picture>> {
     pub lines: Vec<R>,
     pub wraps: Vec<usize>,
     pub exit: Option<String>,
+    /// The first screen after a pause, so what it reports can be old.
+    #[serde(skip)]
+    pub resumed: bool,
 }
 
 impl Frame {
@@ -244,6 +247,7 @@ impl WireFrame {
             modes: self.modes,
             wraps: self.wraps,
             exit: self.exit,
+            resumed: false,
         })
     }
 }
@@ -1307,7 +1311,13 @@ impl Session {
             let result = future::or(
                 write_commands(&socket, &mut control, &queue, &events),
                 async {
-                    poll(frames, id, 0, base, intervals, &events, &decoder)
+                    // Decoding pictures can take a while. Input shares this
+                    // task, so it must not wait for them.
+                    let decode = |delta: WireFrame, lines: Vec<Row>, pictures| {
+                        let frame = async move { delta.apply(&lines, &pictures) };
+                        Box::pin(decoder.spawn(frame)) as future::Boxed<_>
+                    };
+                    poll(frames, id, 0, base, intervals, &events, decode)
                         .await
                         .map(|()| None)
                 },
@@ -1799,9 +1809,14 @@ async fn poll(
     mut base: (Vec<Row>, crate::grid::pictures::Pictures),
     intervals: Receiver<Duration>,
     output: &Sender<Event>,
-    executor: &gpui::BackgroundExecutor,
+    decode: impl Fn(
+        WireFrame,
+        Vec<Row>,
+        crate::grid::pictures::Pictures,
+    ) -> future::Boxed<io::Result<Frame>>,
 ) -> io::Result<()> {
     let mut interval = Duration::ZERO;
+    let mut resumed = false;
     loop {
         if let Ok(next) = intervals.try_recv() {
             interval = next;
@@ -1811,22 +1826,23 @@ async fn poll(
                 break;
             };
             interval = next;
+            resumed = true;
             continue;
         }
         let start = Instant::now();
         // Without a known screen, the service waits until it has a whole one.
         let limit = if seq == 0 { 30 } else { 4 };
+        // What changed during a pause comes at once and is marked.
+        let paused = std::mem::take(&mut resumed);
+        let wait = if paused { 0 } else { 1000 };
         let bytes = conn
-            .ask(limit, &json!({"op":"poll","id":id,"after":seq,"delta":true,"row_refs":true,"palette":true,"graphics":true,"wait":1000}))
+            .ask(limit, &json!({"op":"poll","id":id,"after":seq,"delta":true,"row_refs":true,"palette":true,"graphics":true,"wait":wait}))
             .await?;
-        let frame = match serde_json::from_slice::<WireFrame>(&bytes) {
+        let mut frame = match serde_json::from_slice::<WireFrame>(&bytes) {
             Ok(delta) if delta.pictures.is_empty() => delta.apply(&base.0, &base.1)?,
-            // Decoding pictures can take a while. Input shares this task, so
-            // it must not wait for them.
             Ok(delta) => {
                 let (lines, pictures) = std::mem::take(&mut base);
-                let frame = executor.spawn(async move { delta.apply(&lines, &pictures) });
-                frame.await?
+                decode(delta, lines, pictures).await?
             }
             Err(e) => {
                 let status = serde_json::from_slice::<Value>(&bytes)?;
@@ -1841,6 +1857,7 @@ async fn poll(
                 ));
             }
         };
+        frame.resumed = paused;
         seq = frame.seq;
         base.0.clone_from(&frame.lines);
         base.1.clone_from(&frame.pictures);
@@ -2012,6 +2029,67 @@ mod tests {
                 panic!("ended early: {}", end.is_ok());
             };
             future::or(writer, user).await;
+        });
+    }
+
+    #[test]
+    fn only_the_first_screen_after_a_pause_is_marked() {
+        let screen = |seq: u64| {
+            format!(
+                "{}\n",
+                json!({"seq": seq, "cols": 1, "rows": 1, "offset": 0, "history": 0,
+                    "cursor": null, "modes": [], "wraps": [], "exit": null, "inline": null,
+                    "lines": [[]]})
+            )
+        };
+        async_io::block_on(async {
+            let (client, server) = local::pair().unwrap();
+            let mut peer = BufReader::new(server);
+            let (pacing, intervals) = async_channel::bounded(1);
+            let (events, updates) = async_channel::bounded::<Event>(1);
+            let base = (vec![Arc::default()], Vec::new());
+            let frames = Connection(BufReader::new(client));
+            let reader = async {
+                let end = poll(
+                    frames,
+                    1,
+                    4,
+                    base,
+                    intervals,
+                    &events,
+                    |_, _, _| unreachable!(),
+                )
+                .await;
+                panic!("ended early: {}", end.is_ok());
+            };
+            let window = async {
+                pacing.send(Duration::from_millis(1)).await.unwrap();
+                // Nothing changed at first, so the next screen is news.
+                for (reply, resumed) in [
+                    ("{\"seq\":4}\n".to_owned(), None),
+                    (screen(5), Some(false)),
+                    (screen(6), Some(true)),
+                ] {
+                    let mut packet = String::new();
+                    peer.read_line(&mut packet).await.unwrap();
+                    let asked: Value = serde_json::from_str(&packet).unwrap();
+                    let first = resumed != Some(false);
+                    assert_eq!(asked["wait"], if first { 0 } else { 1000 });
+                    if resumed == Some(false) {
+                        pacing.force_send(Duration::ZERO).unwrap();
+                    }
+                    peer.get_mut().write_all(reply.as_bytes()).await.unwrap();
+                    if let Some(resumed) = resumed {
+                        let frame = updates.recv().await.unwrap().unwrap();
+                        assert_eq!(frame.resumed, resumed);
+                        if !resumed {
+                            Timer::after(Duration::from_millis(50)).await;
+                            pacing.send(Duration::from_millis(1)).await.unwrap();
+                        }
+                    }
+                }
+            };
+            future::or(reader, window).await;
         });
     }
 

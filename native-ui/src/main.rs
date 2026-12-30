@@ -486,7 +486,9 @@ impl Client {
     fn update(&mut self, frame: Frame, window: &mut Window, cx: &mut Context<Self>) {
         self.program_activity();
         if self.active && frame.terminal.copies != self.frame.terminal.copies {
-            self.grid.copied_at = Some(std::time::Instant::now());
+            self.grid.copied = None;
+            // What the program copied before this tab was shown again is old.
+            self.grid.copied_at = (!frame.resumed).then(std::time::Instant::now);
             self.accept_copy(window, cx);
         }
         for image in grid::pictures::unused(&self.frame.pictures, &frame.pictures) {

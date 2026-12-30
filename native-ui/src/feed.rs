@@ -1135,6 +1135,7 @@ mod tests {
             modes: vec!["bracketed".into()],
             wraps: vec![],
             exit: None,
+            resumed: false,
             lines: vec![
                 vec![].into(),
                 vec![

@@ -308,6 +308,26 @@ class Primary(Desktop):
 
         return back
 
+    def test_copy_in_a_hidden_tab_never_replaces_a_newer_one(self):
+        fd = self.output_trigger()
+        self.start("sh", "-ec", r"""exec cat "$HOME/trigger" """)
+
+        def copy(text):
+            data = base64.b64encode(text.encode()).decode()
+            os.write(fd, f"\x1b]52;c;{data}\x07".encode())
+
+        with self.window():
+            back = self.second_tab()
+            sleep(0.5)
+            copy("hidden")
+            sleep(0.5)
+            put("clipboard", "newer")
+            back()
+            sleep(1)
+            self.assertEqual(clipboard(), "newer")
+            copy("shown")
+            wait("copy in the visible tab", lambda: clipboard() == "shown")
+
     def test_escape_that_confirms_a_switch_does_not_repeat_in_the_next_tab(self):
         path = Path.home() / "escapes"
         self.start(

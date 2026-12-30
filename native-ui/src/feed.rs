@@ -109,6 +109,17 @@ fn retry_read(since: &mut Option<Instant>, now: Instant) -> bool {
 }
 
 impl Review {
+    fn saved(&self) -> Option<(crate::history::Agent, String)> {
+        use crate::history::Agent;
+        let Self::Transcript(session) = self else {
+            return None;
+        };
+        Some(match &**session {
+            Session::Claude(claude) => (Agent::Claude, claude.id().to_owned()),
+            Session::Agy(agy) => (Agent::Antigravity, agy.id()?.to_owned()),
+        })
+    }
+
     fn claude(&self) -> Option<&Claude> {
         if let Self::Transcript(t) = self
             && let Session::Claude(c) = &**t
@@ -351,7 +362,9 @@ impl Client {
                                 })
                             })?;
                         }
-                        let channel = last.is_none().then(|| worker.chat_channel(update.hooked));
+                        let channel = last
+                            .is_none()
+                            .then(|| worker.chat_channel(update.hooked, review.saved()));
                         last = Some(review);
                         if sender
                             .send(Ok((update, last.clone(), channel, None)))
@@ -858,7 +871,7 @@ impl Source {
                     let _ = crate::wire::acp(path, pid, &acp::Command::Refresh).await;
                 }
                 let channel = (initial && update.conversation.is_some())
-                    .then(|| worker.chat_channel(update.hooked));
+                    .then(|| worker.chat_channel(update.hooked, None));
                 if sender
                     .send(Ok((
                         update,

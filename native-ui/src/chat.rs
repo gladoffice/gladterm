@@ -22,7 +22,7 @@ pub(crate) const REVIEW: &str = "F6: review the permission request.";
 const PATIENCE: Duration = Duration::from_secs(3);
 
 pub(crate) use crate::worker::profile::{Harness, Profile};
-use crate::worker::{BUSY, Live, SessionKey, acp, notice, profile::Detector};
+use crate::worker::{BUSY, Live, Place, SessionKey, acp, notice, profile::Detector};
 
 pub(crate) const PROMPT_CHANGED: &str =
     "Draft or session changed. Check the message and send again.";
@@ -1067,8 +1067,11 @@ impl Client {
         let Mode::Chat(Projection::Events { channel, .. }) = &self.mode else {
             return Err(LOADING);
         };
-        let reply = channel.as_ref().ok_or(LOADING)?.held()?;
-        let group = self.direct_group();
+        let channel = channel.as_ref().ok_or(LOADING)?;
+        let reply = channel.held()?;
+        let saved = channel.saved.as_deref().cloned();
+        let events = self.feed.as_ref().and_then(crate::feed::Source::local_path);
+        let events = events.and_then(std::path::Path::parent).map(Into::into);
         let remote = self.route.host().is_some();
         Ok(cx.spawn(async move |this, cx| {
             let mut held = reply.recv().await.map_err(|_| BUSY)?;
@@ -1078,10 +1081,7 @@ impl Client {
                 }
             });
             let find = cx.background_spawn(async move {
-                if let Some(claude) = group.and_then(Claude::locate) {
-                    held.native = Some(Agent::Claude);
-                    claude.id().clone_into(&mut held.session);
-                }
+                held.identify(saved, events);
                 if remote {
                     held.native = None;
                 }
@@ -1297,7 +1297,7 @@ impl Client {
             return self.status(reason.message(), cx);
         }
         let chat = self.chat.as_ref().unwrap();
-        let session = chat.state.session;
+        let place = chat.state.place();
         let harness = &chat.harness;
         // ACP carries any text. A terminal prompt only accepts printable text.
         let text = if harness.is_acp() {
@@ -1356,7 +1356,7 @@ impl Client {
                     };
                     *checking = None;
                     cx.notify();
-                    if this.chat.as_ref().unwrap().state.left(session) {
+                    if this.chat.as_ref().unwrap().state.moved(place) {
                         return this.status(CONVERSATION_CHANGED, cx);
                     }
                     // Native prompts are checked again right before the write.
@@ -1393,13 +1393,13 @@ impl Client {
                                 );
                             }
                         }
-                        Ok(Ok(_)) => this.write_message(text, intent, session, Instant::now() + PATIENCE, w, cx),
+                        Ok(Ok(_)) => this.write_message(text, intent, place, Instant::now() + PATIENCE, w, cx),
                     }
                 });
             }));
             return self.status("Checking message…", cx);
         }
-        self.write_message(text, intent, session, Instant::now() + PATIENCE, window, cx);
+        self.write_message(text, intent, place, Instant::now() + PATIENCE, window, cx);
     }
 
     /// The harness of a terminal program that can take a key now.
@@ -1550,21 +1550,43 @@ impl Client {
         &mut self,
         text: String,
         intent: Intent,
-        session: Option<SessionKey>,
+        place: Place,
         until: Instant,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let pause = async_io::Timer::after(Duration::from_millis(60));
+        self.send_after(
+            pause,
+            text,
+            place,
+            window,
+            cx,
+            move |this, text, _, w, cx| this.write_message(text, intent, place, until, w, cx),
+        );
+    }
+
+    /// Continue with a message once this is done, unless anything that the user
+    /// saw changed until then.
+    fn send_after<T: 'static>(
+        &mut self,
+        wait: impl Future<Output = T> + 'static,
+        text: String,
+        place: Place,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        send: impl FnOnce(&mut Self, String, T, &mut Window, &mut Context<Self>) + 'static,
+    ) {
         let chat = self.chat.as_mut().unwrap();
         chat.sending = true;
         chat.pending = Some(cx.spawn_in(window, async move |this, cx| {
-            async_io::Timer::after(Duration::from_millis(60)).await;
+            let result = wait.await;
             let _ = this.update_in(cx, |this, w, cx| {
                 let chat = this.chat.as_mut().unwrap();
                 chat.pending = None;
                 chat.sending = false;
                 cx.notify();
-                if this.chat.as_ref().unwrap().state.left(session) {
+                if this.chat.as_ref().unwrap().state.moved(place) {
                     this.status(CONVERSATION_CHANGED, cx);
                 } else if !this.active
                     || !w.is_window_active()
@@ -1575,7 +1597,7 @@ impl Client {
                 } else if let Some(reason) = this.send_blocker() {
                     this.status(reason.message(), cx);
                 } else {
-                    this.write_message(text, intent, session, until, w, cx);
+                    send(this, text, result, w, cx);
                 }
             });
         }));
@@ -1698,29 +1720,31 @@ impl Client {
         else {
             return;
         };
-        if self.review_changed(revision) {
-            return self.status(
-                "Draft kept in Chat. Check Terminal with F6 before continuing.",
-                cx,
-            );
-        }
-        let rx = match self.write_prompt(vec![0x15], target, revision) {
-            Ok(rx) => rx,
-            Err(e) => return self.status(e, cx),
-        };
+        const KEPT: &str = "Draft kept in Chat. Check Terminal with F6 before continuing.";
+        let stale = cx.background_spawn(self.stale(target, revision));
+        let (target, revision) = (target.clone(), revision.clone());
+        let original = original.to_owned();
         if let Mode::Chat(Projection::Events { checking, .. }) = &mut self.mode {
             *checking = Some(cx.spawn(async move |this, cx| {
-                let received = rx.recv().await;
+                let stale = stale.await;
+                let written = this.update(cx, |this, _| {
+                    if stale || !this.active || !this.shows_draft(&target, &revision, &original) {
+                        return Err(KEPT.to_owned());
+                    }
+                    this.write_prompt(vec![0x15], &target, &revision)
+                });
+                let received = match written {
+                    Ok(Ok(rx)) => rx.recv().await,
+                    Ok(Err(reason)) => Ok(Err(reason)),
+                    Err(_) => return,
+                };
                 let _ = this.update(cx, |this, cx| {
                     let Mode::Chat(Projection::Events { checking, .. }) = &mut this.mode else {
                         return;
                     };
                     *checking = None;
                     if !matches!(received, Ok(Ok(_))) {
-                        this.status(
-                            "Draft kept in Chat. Check Terminal with F6 before continuing.",
-                            cx,
-                        );
+                        this.status(KEPT, cx);
                     }
                     cx.notify();
                 });
@@ -1729,13 +1753,51 @@ impl Client {
         cx.notify();
     }
 
-    fn review_changed(&self, revision: &Review) -> bool {
-        let local = self.feed.as_ref().unwrap().local_path();
-        match revision {
-            Review::Log(r) => local.is_some_and(|path| !r.matches(path)),
-            Review::Transcript(t) => !t.current(),
-            Review::Viewport(seq) => *seq != self.frame.seq,
+    /// Whether the program went on since this review, by its files. They can be
+    /// on a slow disk, so never call the result on the window thread.
+    fn stale(
+        &self,
+        target: &crate::Foreground,
+        revision: &Review,
+    ) -> impl Future<Output = bool> + Send + use<> {
+        let log = self.feed.as_ref().and_then(crate::feed::Source::local_path);
+        let log = log.map(std::path::Path::to_owned);
+        let claude = self.local() && target.program == "claude";
+        let group = claude.then_some(target.group);
+        let revision = revision.clone();
+        async move {
+            group.is_some_and(Claude::strays)
+                || match revision {
+                    Review::Log(r) => log.is_some_and(|log| !r.matches(&log)),
+                    Review::Transcript(t) => !t.current(),
+                    Review::Viewport(_) => false,
+                }
         }
+    }
+
+    /// Whether Chat still shows what was reviewed.
+    fn still_shows(&self, seen: &Review) -> bool {
+        let Mode::Chat(Projection::Events { review, .. }) = &self.mode else {
+            return false;
+        };
+        review.as_ref() == Some(seen)
+            && !matches!(seen, Review::Viewport(seq) if *seq != self.frame.seq)
+    }
+
+    fn shows_draft(&self, target: &crate::Foreground, seen: &Review, original: &str) -> bool {
+        let Mode::Chat(Projection::Events {
+            target: Some(now), ..
+        }) = &self.mode
+        else {
+            return false;
+        };
+        let blocker = self
+            .chat
+            .as_ref()
+            .and_then(|chat| chat.harness.prompt_blocker(&self.frame));
+        now == target
+            && self.still_shows(seen)
+            && matches!(blocker, Some(Blocker::OriginalDraft(now)) if now == original)
     }
 
     /// Whether the programs of this pane run on this computer.
@@ -1749,9 +1811,6 @@ impl Client {
         target: &crate::Foreground,
         revision: &Review,
     ) -> Result<async_channel::Receiver<crate::wire::Response>, String> {
-        if self.local() && target.program == "claude" && Claude::strays(target.group) {
-            return Err(CONVERSATION_CHANGED.into());
-        }
         if let Review::Log(r) = revision
             && self
                 .chat
@@ -1770,7 +1829,7 @@ impl Client {
         &mut self,
         text: String,
         intent: Intent,
-        session: Option<SessionKey>,
+        place: Place,
         until: Instant,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -1783,33 +1842,94 @@ impl Client {
         else {
             return;
         };
+        let chat = self.chat.as_ref().unwrap();
         // Every retry comes through here. The user pressed Send for the
         // conversation that was on screen then, not for one opened since.
-        if self.chat.as_ref().unwrap().state.left(session) {
+        if chat.state.moved(place) {
             return self.status(CONVERSATION_CHANGED, cx);
         }
-        let chat = self.chat.as_ref().unwrap();
         if chat.sends_directly() {
             // The helper refuses this if the TUI shows another view now.
             let view = chat.live.as_ref().map_or(0, |live| live.view);
             return self.acp_command(acp::Command::Send { view, text }, window, cx);
         }
-        let native = match chat.harness.detector {
-            Detector::Native(h) => Some(h),
-            _ => None,
-        };
-        // The write itself samples a native prompt. Only the event log, which
-        // announces permission requests, has to be read up to its end.
-        if native.is_some() {
-            if matches!(revision, Review::Log(_)) && self.review_changed(revision) {
-                if Instant::now() >= until {
-                    return self.status(CONVERSATION_CHANGED, cx);
-                }
-                return self.send_again(text, intent, session, until, window, cx);
+        // The write itself samples a native prompt, and the service compares
+        // the event log, which announces permission requests.
+        if let Detector::Native(harness) = chat.harness.detector {
+            let logged = matches!(revision, Review::Log(_))
+                && self.feed.as_ref().is_some_and(|f| f.local_path().is_some());
+            if logged && intent != Intent::Message {
+                // A refused command returns to Terminal, so look before.
+                let stale = cx.background_spawn(self.stale(target, revision));
+                return self.send_after(
+                    stale,
+                    text,
+                    place,
+                    window,
+                    cx,
+                    move |this, text, stale, w, cx| {
+                        if !stale {
+                            this.write_checked(text, intent, place, until, None, w, cx)
+                        } else if Instant::now() < until {
+                            this.send_again(text, intent, place, until, w, cx)
+                        } else {
+                            this.status(CONVERSATION_CHANGED, cx)
+                        }
+                    },
+                );
             }
-        } else if self.review_changed(revision) {
-            return self.status(CONVERSATION_CHANGED, cx);
+            if !logged || chat.state.idle || harness != Harness::Claude {
+                return self.write_checked(text, intent, place, until, None, window, cx);
+            }
+            let group = target.group;
+            let mark = cx.background_spawn(async move { QueueBookmark::capture(group) });
+            return self.send_after(
+                mark,
+                text,
+                place,
+                window,
+                cx,
+                move |this, text, mark, w, cx| {
+                    this.write_checked(text, intent, place, until, mark, w, cx)
+                },
+            );
         }
+        let stale = cx.background_spawn(self.stale(target, revision));
+        let seen = revision.clone();
+        self.send_after(
+            stale,
+            text,
+            place,
+            window,
+            cx,
+            move |this, text, stale, w, cx| {
+                if stale || !this.still_shows(&seen) {
+                    return this.status(CONVERSATION_CHANGED, cx);
+                }
+                this.write_checked(text, intent, place, until, None, w, cx)
+            },
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn write_checked(
+        &mut self,
+        text: String,
+        intent: Intent,
+        place: Place,
+        until: Instant,
+        bookmark: Option<QueueBookmark>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Mode::Chat(Projection::Events {
+            target: Some(target),
+            review: Some(revision),
+            ..
+        }) = &self.mode
+        else {
+            return;
+        };
         let chat = self.chat.as_ref().unwrap();
         if chat.harness.is_acp() {
             return self.acp_command(
@@ -1821,6 +1941,10 @@ impl Client {
                 cx,
             );
         }
+        let native = match chat.harness.detector {
+            Detector::Native(h) => Some(h),
+            _ => None,
+        };
         // One guarded write. Never enqueue a delayed Return which could land
         // in a later dialog, and never retry on a lost acknowledgement.
         let mut data = format!("\x1b[200~{text}\x1b[201~").into_bytes();
@@ -1828,17 +1952,6 @@ impl Client {
             data.push(b'\r');
         }
         let viewport = matches!(revision, Review::Viewport(_));
-        let follow_up = intent == Intent::Message
-            && !chat.state.idle
-            && matches!(chat.harness.detector, Detector::Native(Harness::Claude));
-        let bookmark = if follow_up
-            && matches!(revision, Review::Log(_))
-            && self.feed.as_ref().is_some_and(|f| f.local_path().is_some())
-        {
-            QueueBookmark::capture(target.group)
-        } else {
-            None
-        };
         let write = if let Some(harness) = native {
             self.view.prompt(
                 data,
@@ -1900,7 +2013,7 @@ impl Client {
                     if Instant::now() >= until {
                         return this.status(reason, cx);
                     }
-                    return this.send_again(text, intent, session, until, w, cx);
+                    return this.send_again(text, intent, place, until, w, cx);
                 }
                 if viewport && matches!(received, Ok(Ok(_))) {
                     // With no event channel we can confirm only the guarded

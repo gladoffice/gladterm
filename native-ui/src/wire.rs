@@ -540,6 +540,12 @@ fn abandoned(done: &Option<Sender<Response>>) -> bool {
     done.as_ref().is_some_and(Sender::is_closed)
 }
 
+/// Whether a prompt must not be written. The checks read files, which can take
+/// long, and the user can leave Chat until they end.
+fn withdrawn(refused: impl FnOnce() -> bool, done: &Option<Sender<Response>>) -> bool {
+    refused() || abandoned(done)
+}
+
 /// Nothing was written. Chat may try again for a moment and repeats every check.
 fn refuse(done: Option<Sender<Response>>) {
     if let Some(done) = done {
@@ -1714,12 +1720,15 @@ async fn write_commands(
                 harness.accepts_prompt(&latest)
             };
             // From here to the write nothing waits.
-            if abandoned(&done)
-                || inline != latest.inline
-                || !ready
-                || !review.holds(target.group, &latest)
-                || local && harness == crate::chat::Harness::Claude && Claude::strays(target.group)
-            {
+            let refused = || {
+                inline != latest.inline
+                    || !ready
+                    || !review.holds(target.group, &latest)
+                    || local
+                        && harness == crate::chat::Harness::Claude
+                        && Claude::strays(target.group)
+            };
+            if withdrawn(refused, &done) {
                 refuse(done);
                 continue;
             }
@@ -2201,6 +2210,18 @@ mod tests {
                 future::or(writer, user).await;
             }
         });
+    }
+
+    #[test]
+    fn leaving_chat_during_the_last_checks_withdraws_the_prompt() {
+        let (done, waiting) = async_channel::bounded::<Response>(1);
+        let done = Some(done);
+        assert!(!withdrawn(|| false, &done));
+        let slow = || {
+            waiting.close();
+            false
+        };
+        assert!(withdrawn(slow, &done));
     }
 
     #[cfg(target_os = "linux")]

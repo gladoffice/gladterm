@@ -322,12 +322,26 @@ fn shows(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<R
         && all.name(pid)? == helper
     {
         let variables = all.environment(pid)?;
-        let note = variables
-            .split(|&c| c == 0)
-            .find_map(|entry| entry.strip_prefix(b"GLADTERM_EVENT_DIR="))
+        let variable = |name: &[u8]| {
+            let mut all = variables.split(|&c| c == 0);
+            all.find_map(|entry| entry.strip_prefix(name))
+        };
+        let note = variable(b"GLADTERM_EVENT_DIR=")
             .and_then(|path| Note::read(&path_from(path)))
             .ok_or(io::ErrorKind::NotFound)?;
+        // Two ACP agents can choose the same ID. The helper says which one it
+        // reads. One that an older version started leaves only its command.
+        let plain = |agent: &str| agent.strip_prefix("acp:").unwrap_or(agent).to_owned();
+        let reader =
+            variable(b"GLADTERM_EVENT_READER=").and_then(|agent| str::from_utf8(agent).ok());
         if note.id.as_ref() == Some(&conversation.id) {
+            match reader {
+                Some(agent) if plain(agent) == plain(&conversation.agent) => {
+                    return Ok(Running::Elsewhere);
+                }
+                Some(_) => return Ok(Running::No),
+                None => {}
+            }
             let same = conversation.acp().is_none_or(|agent| {
                 launches(&command).is_some_and(|program| file_name(program) == agent.as_bytes())
             });
@@ -699,6 +713,21 @@ fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
         fs::write(proc.path().join(pid).join("comm"), "gladterm-acp").unwrap();
     }
     assert_eq!(started(), Running::No);
+    note.id = Some("short".into());
+    note.write(events.path()).unwrap();
+    assert_eq!(started(), Running::Elsewhere);
+    // Another agent can have a session of the same name.
+    for (reader, shown) in [
+        ("acp:codex", Running::Elsewhere),
+        ("acp:other", Running::No),
+    ] {
+        let path = events.path().display();
+        let variables = format!("GLADTERM_EVENT_DIR={path}\0GLADTERM_EVENT_READER={reader}\0");
+        for pid in ["1", "3"] {
+            fs::write(proc.path().join(pid).join("environ"), &variables).unwrap();
+        }
+        assert_eq!(started(), shown, "{reader}");
+    }
 
     let claude = conversation("claude", &[]);
     let plain = |folder| ("claude", "claude", folder, 0, &[][..]);

@@ -238,7 +238,11 @@ impl Views {
             }))
             // Leaving an unsubmitted path must not mislabel the active save target.
             .on_mouse_down_out(cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
-                if v.nav.recent.as_ref().is_some_and(|m| m.contains(e.position)) {
+                if v.nav
+                    .recent
+                    .as_ref()
+                    .is_some_and(|m| m.contains(e.position))
+                {
                     return;
                 }
                 v.close_recent_files(cx);

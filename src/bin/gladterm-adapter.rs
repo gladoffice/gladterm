@@ -25,7 +25,9 @@ fn launch() -> Result<(), Box<dyn std::error::Error>> {
         .get::<Option<mlua::Table>>("env")?
         .unwrap_or(lua.create_table()?);
     let mut child = lua_command::build(launch.get("argv")?, vars)?;
-    child.env_remove("GLADTERM_EVENT_DIR");
+    child
+        .env_remove("GLADTERM_EVENT_DIR")
+        .env_remove("GLADTERM_EVENT_READER");
     let err = gladterm_control::exec(&mut child);
     Err(format!(
         "Cannot start {:?}. Check the daemon's PATH. {err}",

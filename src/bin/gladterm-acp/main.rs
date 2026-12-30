@@ -660,6 +660,7 @@ async fn serve(
     let mut cmd = tokio::process::Command::from(gladterm_control::agent_command(program.as_ref()));
     cmd.args(args)
         .env_remove("GLADTERM_EVENT_DIR")
+        .env_remove("GLADTERM_EVENT_READER")
         .env_remove("GLADTERM_INLINE")
         .kill_on_drop(true)
         .stdin(Stdio::piped())

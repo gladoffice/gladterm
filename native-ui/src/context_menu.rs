@@ -803,7 +803,11 @@ impl<C> Item<C> {
         div()
             .flex()
             .gap(PATH_GAP)
-            .child(crate::tabs::path_end(self.label.clone()).flex_none().max_w_full())
+            .child(
+                crate::tabs::path_end(self.label.clone())
+                    .flex_none()
+                    .max_w_full(),
+            )
             .child(
                 div()
                     .flex()

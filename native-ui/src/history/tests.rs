@@ -1669,6 +1669,27 @@ fn finds_prompts_and_replies_of_opencode() {
     assert_eq!(list(&child, &query("")).len(), 1);
     let unknown = Transcript::find_in(held("ses_"), homes(home));
     assert!(matches!(unknown, Transcript::Held(_)));
+
+    // Over ACP only the note of the helper has the ID.
+    let events = tempfile::tempdir().unwrap();
+    let note = gladterm_control::Note {
+        id: Some("ses_two".into()),
+        directory: "/work".into(),
+    };
+    note.write(events.path()).unwrap();
+    let mut noted = held("");
+    noted.identify(None, Some(events.path().into()));
+    let child = Transcript::find_in(noted, homes(home));
+    assert!(matches!(child, Transcript::Saved(_)));
+    // An agent that saves nothing we know stays without one.
+    let mut other = Held::default();
+    other.identify(None, Some(events.path().into()));
+    assert_eq!(other.session, "");
+    // What the messages were read from counts, not what runs there now.
+    let mut shown = held("ses_two");
+    shown.identify(Some((Agent::Claude, "0a1b".into())), None);
+    assert_eq!(shown.native, Some(Agent::Claude));
+    assert_eq!(shown.session, "0a1b");
 }
 
 #[test]

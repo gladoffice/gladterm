@@ -2027,5 +2027,6 @@
   "The result is too long for a plugin.": "结果过长，插件无法接收。",
   "Command rejected": "命令被拒绝",
   "Review and update plugins, turn them on or off, or open a Chat adapter.": "查看和更新插件、开启或关闭插件，或打开对话适配器。",
-  "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "GladTerm服务是在桌面之外启动的，例如通过SSH。其终端中的程序无法使用登录钥匙串，因此Claude Code或gh可能显示为未登录。等您的会话可以结束时，请在“设置”→“关于与更新”中重启服务。"
+  "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "GladTerm服务是在桌面之外启动的，例如通过SSH。其终端中的程序无法使用登录钥匙串，因此Claude Code或gh可能显示为未登录。等您的会话可以结束时，请在“设置”→“关于与更新”中重启服务。",
+  "End your sessions and close GladTerm, then run this command in another terminal.": "结束会话并关闭GladTerm，然后在其他终端中运行以下命令。"
 }

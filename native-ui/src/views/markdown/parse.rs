@@ -1474,3 +1474,63 @@ fn literal_less_than_in_an_html_paragraph_keeps_its_source_position() {
     assert_eq!(line.text, "1 < 2");
     assert!(source.is_char_boundary(doc.rows[0].source));
 }
+
+#[test]
+#[ignore = "run by reader_mutations"]
+fn mutate_reader_markdown() {
+    fn inline(line: &Inline) {
+        let mut end = 0;
+        for (len, style) in &line.spans {
+            end += len;
+            assert!(line.text.is_char_boundary(end));
+            assert!(style.link.is_none_or(|i| usize::from(i) < line.links.len()));
+        }
+        assert_eq!(end, line.text.len());
+        assert_eq!(line.atoms.len(), line.text.matches(ATOM).count());
+    }
+    fn check(source: &str) {
+        let doc = parse(source, &|| true).unwrap();
+        assert!(doc.anchors.values().all(|i| *i < doc.rows.len()));
+        for row in doc.rows {
+            assert!(
+                source.is_char_boundary(row.source),
+                "offset {} in {source:?}",
+                row.source
+            );
+            assert!(row.frames.len() <= DEPTH && row.details.len() <= DEPTH);
+            match row.kind {
+                Kind::Heading(_, line, _) | Kind::Paragraph(line, _) | Kind::Summary(line, _) => {
+                    inline(&line)
+                }
+                Kind::Table(table, i) => {
+                    assert!(table.rows[i].len() <= COLUMNS);
+                    table.rows[i].iter().for_each(inline);
+                }
+                Kind::Code(code, lines) => assert!(code.part(&lines).len() <= LONG),
+                _ => {}
+            }
+        }
+        for (range, _) in addresses(source) {
+            assert!(source.get(range).is_some());
+        }
+    }
+    let sample = include_str!("../../../tests/data/markdown/sample.md");
+    for seed in [
+        "<p>1 < 2</p>",
+        "| 中文 | 居中 |\n|---|---|\n| 99 | $x^2$ |",
+        "<table><tr><th>表<td><b>甲</b></table>",
+        "<details>\n<summary>More <b>details</b></summary>\n</details>",
+        sample
+            .split("\n\n")
+            .find(|s| s.starts_with("A paragraph"))
+            .unwrap(),
+    ] {
+        crate::platform::mutations::text(seed, check);
+    }
+    check(&format!("{}中", "> ".repeat(512)));
+    check(&format!(
+        "{}\n\n```\n{}\n```",
+        "文".repeat(LONG),
+        "字".repeat(LONG)
+    ));
+}

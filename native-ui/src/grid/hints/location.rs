@@ -102,3 +102,20 @@ mod tests {
         assert!(location.resolve(&base.join("build"), false).is_err());
     }
 }
+
+#[test]
+#[ignore = "run by reader_mutations"]
+fn mutate_reader_paths() {
+    for seed in [
+        "src/模块.rs:123:4:",
+        "src/main.rs#L2-L18",
+        "file.rs:18446744073709551616",
+    ] {
+        crate::platform::mutations::text(seed, |text| {
+            if let Some(location) = Location::parse(text) {
+                assert!(location.line > 0 && location.path.file_name().is_some());
+                assert!(text.starts_with(location.path.to_str().unwrap()));
+            }
+        });
+    }
+}

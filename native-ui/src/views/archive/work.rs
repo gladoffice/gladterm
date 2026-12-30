@@ -632,6 +632,22 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "run by reader_mutations"]
+    fn mutate_reader_zip_paths() {
+        let mut paths = Vec::new();
+        crate::platform::mutations::text("../x", |name| {
+            if name.ends_with('x') && name.len() < 100 && !name.contains(char::is_control) {
+                paths.push(format!("{name}{}", paths.len()));
+            }
+        });
+        let members: Vec<_> = paths.iter().map(|s| (s.as_str(), "a")).collect();
+        let (dir, root, done) = unpack(&members, &[]);
+        done.unwrap();
+        assert_eq!(names(dir.path()), ["in"]);
+        assert_eq!(names(&root), ["foo", "foo.zip"]);
+    }
+
+    #[test]
     fn a_folder_of_the_same_name_is_not_nested() {
         let (_dir, root, done) = unpack(&[("foo/a", "1"), ("foo/b/c", "2")], &[]);
         assert_eq!(done.unwrap().paths, [root.join("foo")]);

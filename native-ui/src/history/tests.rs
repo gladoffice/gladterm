@@ -1971,3 +1971,69 @@ fn finds_prompts_and_replies_of_antigravity() {
     assert_eq!(info.model.as_deref(), Some("model-test"));
     assert_eq!(info.updated, Some(time(3)));
 }
+
+#[test]
+#[ignore = "run by reader_mutations"]
+fn mutate_reader_transcripts_and_index() {
+    let target = target("口", None);
+    let mut claude = Value::Null;
+    for agent in Agent::ALL {
+        let row = match agent {
+            Agent::Claude => json!({"type":"user","message":{"content":"窗口"}}),
+            Agent::Codex => {
+                json!({"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"窗口"}]}})
+            }
+            Agent::OpenCode => {
+                json!({"type":"assistant","data":{"time":{"created":42}},"parts":[{"type":"text","text":"窗口"}]})
+            }
+            Agent::Antigravity => {
+                json!({"type":"USER_INPUT","source":"USER_EXPLICIT","content":"<USER_REQUEST>窗口</USER_REQUEST>"})
+            }
+        };
+        let seed = serde_json::to_vec(&row).unwrap();
+        crate::platform::mutations::bytes(&seed, |data| {
+            let Ok(value) = serde_json::from_slice::<Value>(data) else {
+                return;
+            };
+            let _ = local_time(&timestamp(agent, &value));
+            let _ = edits::references(agent, &value, None, Path::new("x.rs"));
+            let found = message(agent, &value);
+            if data == seed {
+                assert_eq!(found.as_ref().unwrap().1, "窗口");
+            }
+            if let Some((_, text)) = found {
+                for part in target.excerpts(&text) {
+                    assert_eq!(&part.text[part.matched.unwrap()], "口");
+                }
+            }
+        });
+        if agent == Agent::Claude {
+            claude = row;
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    log(home, ".claude/projects/work/c.jsonl", &[claude]);
+    let never = AtomicBool::new(false);
+    let sources = sources(&homes(home), &never, &mut Report::default());
+    let folder = home.join("index");
+    build(&folder, &sources);
+    let path = fs::read_dir(&folder)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let index = Index::open(folder).unwrap();
+    let mut log = sources[0].open().unwrap();
+    let seed = fs::read(&path).unwrap();
+    crate::platform::mutations::bytes(&seed, |data| {
+        fs::write(&path, data).unwrap();
+        let rows = index.load(&sources[0], &mut log);
+        assert_eq!(rows.is_some(), data == seed);
+        if let Some(rows) = rows {
+            assert_eq!(rows.wanted(&target, log.end().unwrap(), &never).len(), 1);
+        }
+    });
+}

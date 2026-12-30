@@ -1372,17 +1372,20 @@ impl Tabs {
 
     /// Whether the user muted this local session.
     pub(super) fn is_muted(&self, session: u64, cx: &App) -> bool {
-        let sender = self.pages.iter().find_map(|(key, _)| {
-            self.local_terminal(*key, cx)
-                .filter(|(_, id)| *id == session)
-        });
-        let muted = cx.try_global::<Muted>();
-        sender.is_some_and(|terminal| muted.is_some_and(|m| m.0.contains(&terminal)))
+        // The sender need not have a pane in the receiving window.
+        self.local_instance().is_some_and(|instance| {
+            cx.try_global::<Muted>()
+                .is_some_and(|muted| muted.0.contains(&(instance.to_owned(), session)))
+        })
     }
 
-    pub(super) fn muted(cx: &App) -> Vec<u64> {
+    pub(super) fn muted(&self, cx: &App) -> Vec<u64> {
+        let instance = self.local_instance();
         let muted = cx.try_global::<Muted>().into_iter().flat_map(|m| &m.0);
-        let mut muted: Vec<_> = muted.map(|(_, id)| *id).collect();
+        let mut muted: Vec<_> = muted
+            .filter(|(i, _)| Some(i.as_str()) == instance)
+            .map(|(_, id)| *id)
+            .collect();
         muted.sort_unstable();
         muted
     }

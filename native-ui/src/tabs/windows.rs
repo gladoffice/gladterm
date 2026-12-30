@@ -237,9 +237,13 @@ impl Tabs {
         if !self.can_move_view(cx) || self.dialog.is_some() {
             return None;
         }
-        let (clients, panes) = owner
+        let (clients, panes, background) = owner
             .update(cx, |from, old, cx| {
-                from.move_contents(source, whole, old, self, cx)
+                let background = whole
+                    && matches!(source, Source::View(key)
+                    if from.tab_with(key) != Some(from.group));
+                let (clients, panes) = from.move_contents(source, whole, old, self, cx)?;
+                Some((clients, panes, background))
             })
             .ok()??;
         let moved: Vec<_> = clients.iter().map(|(_, page)| page.clone()).collect();
@@ -260,7 +264,15 @@ impl Tabs {
                 pane.last_followed = last;
             }
         }
-        let _ = owner.update(cx, |from, old, cx| from.show(old, cx));
+        let _ = owner.update(cx, |from, old, cx| {
+            if background {
+                // The selected pane stayed put. A dock may own the keyboard.
+                from.refresh_layout(old, cx);
+                from.update_window_events(old, cx);
+            } else {
+                from.show(old, cx);
+            }
+        });
         self.arriving = true;
         self.report_tab("tab.opened", self.groups.len() - 1, cx);
         cx.notify();

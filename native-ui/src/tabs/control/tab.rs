@@ -165,10 +165,9 @@ impl Tabs {
                     let place = self.new_tool_tab(tool, name, position, order, w, cx);
                     return Answer::now(place);
                 }
-                if let Some(id) = attach
-                    && let Some(tab) = self.tab_of_session(id, cx)
-                {
-                    return Err(anyhow::anyhow!("Session {id} is already in tab {tab}."));
+                let mut origin = self.command_origin(order, cx)?;
+                if let Some(id) = attach {
+                    self.prepare_attach(&mut origin, order.instance.clone(), id, cx)?;
                 }
                 let access = if watch {
                     Access::Watch
@@ -177,7 +176,7 @@ impl Tabs {
                 };
                 let input = agent.is_some();
                 let quiet = Quiet {
-                    origin: Some(self.command_origin(order, cx)?),
+                    origin: Some(origin),
                     agent,
                     argv,
                     cwd: folder(directory)?,
@@ -199,10 +198,8 @@ impl Tabs {
                             let (route, session) = start.await?;
                             tabs.update_in(cx, |tabs, w, cx| {
                                 // Another command can have attached it meanwhile.
-                                if let Some(id) = attach
-                                    && let Some(tab) = tabs.tab_of_session(id, cx)
-                                {
-                                    anyhow::bail!("Session {id} is already in tab {tab}.");
+                                if attach.is_some() {
+                                    tabs.check_attach(&session.instance, session.id, cx)?;
                                 }
                                 let key = tabs.insert_quietly(route, session, w, cx);
                                 let mut group = Group::new(key);
@@ -333,6 +330,7 @@ impl Tabs {
             tabs.describe_tab(index, cx)
                 .ok_or_else(|| Failure::missing("This tab has no panes to duplicate."))
         };
+        let reopen = order.reopen.clone();
         let check = move |tabs: &Self, cx: &App| -> Result<bool> {
             tabs.check_free(cx)?;
             let (local, agent) = match again {
@@ -341,10 +339,14 @@ impl Tabs {
                     bail!(Failure::missing("This window has no closed tab to reopen."))
                 }
                 // Skip the tabs of other hosts. Only a person reopens those.
-                Again::Closed => tabs
-                    .closed
-                    .local()
-                    .map_or((false, false), |tab| tab.traits(false)),
+                Again::Closed => {
+                    let local = tabs.closed.local();
+                    ensure!(
+                        local.map(|tab| tab.key()) == reopen,
+                        "The last closed tab changed. Check the tabs and try again."
+                    );
+                    local.map_or((false, false), |tab| tab.traits(false))
+                }
             };
             ensure!(
                 local,
@@ -475,8 +477,30 @@ impl Tabs {
         Ok(origin)
     }
 
-    fn tab_of_session(&self, id: u64, cx: &App) -> Option<usize> {
-        Some(self.tab_with(self.pane_with(id, cx)?)? + 1)
+    pub(super) fn prepare_attach(
+        &self,
+        origin: &mut LaunchOrigin,
+        instance: Option<String>,
+        id: u64,
+        cx: &App,
+    ) -> Result<()> {
+        let instance = instance.ok_or_else(|| {
+            Failure::missing("This window has no local terminal yet. Open one first.")
+        })?;
+        if let Some(source) = &origin.instance {
+            self.check_instance(source)?;
+        }
+        self.check_attach(&instance, id, cx)?;
+        origin.instance = Some(instance);
+        Ok(())
+    }
+
+    pub(super) fn check_attach(&self, instance: &str, id: u64, cx: &App) -> Result<()> {
+        self.check_instance(instance)?;
+        if let Some(pane) = self.pane_showing(instance, id, cx) {
+            bail!("Session {id} is already in pane {pane}. Use pane move.");
+        }
+        Ok(())
     }
 
     fn new_tool_tab(

@@ -291,6 +291,15 @@ def older_commands(cli, agent, pane):
     assert code == 1 and "denied" in err, err
     code, out, err = older("Allow once", *read)
     assert code == 0 and "echo typed" in out, err
+    other = cli.json("tab", "new")["pane"]
+    base = agent.start("cli", "--window", cli.window, "get-text")
+    wait("read permission", asked)
+    cli.text("pane", "focus", "--pane", other)
+    answer("Allow once")
+    code, out, err = agent.finish(base)
+    assert code == 0 and "echo typed" in out and cli.active() == other, err
+    cli.text("pane", "focus", "--pane", pane)
+    cli.text("tab", "close", "--keep", "--pane", other)
     before = len(cli.json("pane", "list")["panes"])
     code, _, err = older("Deny", "spawn", "--", "/bin/true")
     assert code == 1 and "denied" in err, err
@@ -313,6 +322,35 @@ def older_commands(cli, agent, pane):
     base = agent.start("open", "--detach", "--", "/bin/true")
     answer("Deny")
     assert agent.finish(base)[0] == DENIED
+
+
+def pending_tabs(cli, agent, pane):
+    """Tab positions and the last closed tab change during a question."""
+    first = cli.json("tab", "new", "--tool", "files", "--position", 1)
+    last = cli.json("tab", "new", "--tool", "sessions")
+    base = agent.start("pane", "move", "--pane", last["pane"], "--to-tab", 2)
+    wait("move permission", asked)
+    cli.text("tab", "close", "--pane", first["pane"])
+    answer("Allow once")
+    code, _, err = agent.finish(base)
+    assert code == 0, err
+    tabs = cli.json("tab", "list")["tabs"]
+    assert any({pane, last["pane"]} <= set(tab["panes"]) for tab in tabs)
+    cli.text("pane", "close", "--pane", last["pane"])
+
+    newer = cli.json("tab", "new", "--tool", "git")
+    base = agent.start("tab", "reopen")
+    wait("reopen permission", asked)
+    cli.text("tab", "close", "--pane", newer["pane"])
+    answer("Allow once")
+    code, _, err = agent.finish(base)
+    assert code and "changed" in err, err
+    assert cli.active() == pane
+    for tool in ("git", "files"):
+        reopened = cli.json("tab", "reopen")
+        tab = cli.json("tab", "list")["tabs"][reopened["tab"] - 1]
+        assert tab["tool"] == tool
+    cli.text("tab", "close", "--others", "--keep", "--pane", pane)
 
 
 def no_detour(cli, agent, pane):
@@ -397,6 +435,7 @@ def exercise(cli):
     keyboard(cli, claude, active)
     x("type", "echo typed")
     older_commands(cli, claude, active)
+    pending_tabs(cli, claude, active)
 
     # A rule in Settings wins over all answers.
     rules(layout="deny")

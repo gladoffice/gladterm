@@ -58,8 +58,20 @@ pub(super) fn save_source(text: &str) -> io::Result<()> {
     persist(parse(text.as_bytes())?).map(drop)
 }
 
+fn check_profile(list: &[Host], host: &Host) -> io::Result<()> {
+    if !list.contains(host) {
+        return Err(io::Error::other(tr(
+            "This host changed or was removed. Check the updated list and try again.",
+        )));
+    }
+    Ok(())
+}
+
 pub(super) fn update_profile(host: &Host, forget: bool) -> io::Result<Vec<Host>> {
     let mut list = saved()?;
+    if forget {
+        check_profile(&list, host)?;
+    }
     list.retain(|entry| entry.target != host.target);
     if !forget {
         list.push(host.clone());
@@ -286,6 +298,8 @@ impl Hosts {
                     }))),
             );
         for (i, host) in self.profiles.iter().enumerate() {
+            let forget = host.clone();
+            let connect = host.clone();
             content = content.child(
                 div()
                     .id(("ssh-host", i))
@@ -311,7 +325,7 @@ impl Hosts {
                             .aria_description(host.target.clone())
                             .text_color(rgb(ui.error))
                             .on_click(cx.listener(move |tabs, _, w, cx| {
-                                tabs.forget_host(i, cx);
+                                tabs.forget_host(&forget, cx);
                                 // The next host must not take a second press.
                                 w.focus(&tabs.focus, cx);
                             })),
@@ -325,9 +339,9 @@ impl Hosts {
                         button("Connect")
                             .aria_description(host.target.clone())
                             .text_color(rgb(ui.link))
-                            .on_click(
-                                cx.listener(move |tabs, _, w, cx| tabs.dial_host(Some(i), w, cx)),
-                            ),
+                            .on_click(cx.listener(move |tabs, _, w, cx| {
+                                tabs.dial_host(Some(&connect), w, cx)
+                            })),
                     ),
             );
         }
@@ -472,24 +486,28 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    fn forget_host(&mut self, i: usize, cx: &mut Context<Self>) {
+    fn forget_host(&mut self, host: &Host, cx: &mut Context<Self>) {
         let hosts = &mut self.hosts;
-        match update_profile(&hosts.profiles[i], true) {
+        match update_profile(host, true) {
             Ok(list) => {
-                hosts.highlighted = None;
-                hosts.profiles = list;
+                hosts.refresh(list);
                 hosts.error = None;
             }
-            Err(e) => hosts.error = Some(msg("Cannot update hosts.json. {}", &[&e])),
+            Err(e) => {
+                if let Ok(list) = saved() {
+                    hosts.refresh(list);
+                }
+                hosts.error = Some(msg("Cannot update hosts.json. {}", &[&e]));
+            }
         }
         cx.notify();
     }
 
-    fn dial_host(&mut self, selected: Option<usize>, w: &mut Window, cx: &mut Context<Self>) {
+    fn dial_host(&mut self, selected: Option<&Host>, w: &mut Window, cx: &mut Context<Self>) {
         let hosts = &mut self.hosts;
         let host = match selected {
             Some(_) if !hosts.can_leave(cx) => return,
-            Some(i) => hosts.profiles[i].clone(),
+            Some(host) => host.clone(),
             None if hosts.composing(cx) => return,
             None => Host {
                 target: hosts.target.read(cx).text().trim().to_owned(),
@@ -497,6 +515,10 @@ impl SettingsWindow {
             },
         };
         let open = || -> io::Result<Route> {
+            if selected.is_some() {
+                hosts.refresh(saved()?);
+                check_profile(&hosts.profiles, &host)?;
+            }
             host.validate().map_err(io::Error::other)?;
             let main = self.main.read(cx).map_err(io::Error::other)?;
             let existing = main.open_route(&host, cx)?;
@@ -512,5 +534,23 @@ impl SettingsWindow {
                 cx.notify();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn target_saved_host_must_still_have_the_displayed_socket() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let read = || parse(fs::File::open(file.path()).unwrap()).unwrap();
+        fs::write(file.path(), r#"[{"target":"lab","socket":"/one"}]"#).unwrap();
+        let shown = read().remove(0);
+        fs::write(file.path(), r#"[{"target":"lab","socket":"/two"}]"#).unwrap();
+        let changed = read();
+        assert!(check_profile(&changed, &shown).is_err());
+        assert!(check_profile(&changed, &changed[0]).is_ok());
+        assert!(check_profile(&[], &shown).is_err());
     }
 }

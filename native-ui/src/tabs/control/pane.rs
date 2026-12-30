@@ -51,6 +51,37 @@ impl Before {
 }
 
 impl Tabs {
+    pub(super) fn pin_destination(
+        &self,
+        request: &mut InWindow,
+        window: u64,
+        cx: &App,
+    ) -> Result<(), Failure> {
+        if let InWindow::Move {
+            beside,
+            to_tab,
+            to_window,
+            ..
+        } = request
+            && beside.is_none()
+            && let Some(tab) = to_tab.take()
+        {
+            let dest = match to_window {
+                Some(id) if *id != window => self
+                    .other_windows(cx)
+                    .find(|tabs| tabs.window_number() == Some(*id))
+                    .ok_or_else(|| missing_window(*id))?,
+                _ => self,
+            };
+            let group = tab
+                .checked_sub(1)
+                .and_then(|i| dest.groups.get(i))
+                .ok_or_else(|| Failure::missing(format!("No tab {tab}. See tab list.")))?;
+            *beside = Some(group.selected);
+        }
+        Ok(())
+    }
+
     pub(super) fn pane_command(
         &mut self,
         request: InWindow,
@@ -567,13 +598,7 @@ impl Tabs {
         Ok(match place {
             Place::Beside(pane, side, size) => Anchor::Split(exists(pane)?, side, size),
             Place::Stack(pane) => Anchor::Stack(exists(pane)?),
-            Place::Tab(tab, side, size) => {
-                let group = tab
-                    .checked_sub(1)
-                    .and_then(|index| self.groups.get(index))
-                    .ok_or_else(|| Failure::missing(format!("No tab {tab}. See tab list.")))?;
-                Anchor::Split(group.selected, side, size)
-            }
+            Place::Tab(..) => unreachable!("pin_destination resolved --to-tab"),
             Place::NewTab | Place::NewWindow => Anchor::Tab,
         })
     }
@@ -691,6 +716,12 @@ impl FontSize {
     }
 }
 
+fn missing_window(id: u64) -> Failure {
+    Failure::missing(format!(
+        "No window {id} in this GladTerm process. See window list."
+    ))
+}
+
 async fn move_to_window(
     this: WeakEntity<Tabs>,
     pane: u64,
@@ -702,11 +733,9 @@ async fn move_to_window(
     let (owner, target) = when_free(&this, cx, move |tabs, w, cx| {
         tabs.movable(pane, cx)?;
         let owner = w.window_handle().downcast::<Tabs>().unwrap();
-        let target = tabs.find_window(id, w, cx).ok_or_else(|| {
-            Failure::missing(format!(
-                "No window {id} in this GladTerm process. See window list."
-            ))
-        })?;
+        let target = tabs
+            .find_window(id, w, cx)
+            .ok_or_else(|| missing_window(id))?;
         tabs.can_leave(pane, focus)?;
         Ok((owner, target))
     })

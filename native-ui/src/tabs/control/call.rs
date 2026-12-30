@@ -12,7 +12,7 @@ use futures_lite::{
 };
 use gladterm_control::{
     Action, Request,
-    commands::{Call, Code, Failure, Object, Spec, Target, WindowRequest},
+    commands::{Call, Code, Failure, Object, Spec, Target, WindowRequest, only_terminal},
     permission::{self, Caller, Decision, Level, Query},
 };
 use gpui::{
@@ -93,15 +93,22 @@ pub(super) async fn serve_older(
     tabs: WeakEntity<Tabs>,
     client: Stream,
     window: u64,
-    request: Request,
+    mut request: Request,
     cx: &mut AsyncWindowContext,
 ) -> io::Result<()> {
     let pid = gladterm_control::peer_pid(client.get_ref())?;
     let work = async {
-        let result = match permit_older(&tabs, &client, pid, &request, cx).await {
+        let result = match permit_older(&tabs, &client, pid, &mut request, cx).await {
             Err(failure) => Err(failure.message),
-            Ok(()) => {
-                let reply = tabs.update_in(cx, |tabs, w, cx| tabs.handle(window, request, w, cx));
+            Ok(query) => {
+                let reply = tabs.update_in(cx, |tabs, w, cx| {
+                    if let Request::GetText { pane } = &request
+                        && let Some(token) = &query.object
+                    {
+                        tabs.check_terminal(*pane, token, cx)?;
+                    }
+                    tabs.handle(window, request, w, cx)
+                });
                 match reply {
                     Ok(Ok(reply)) => super::timed(async { Ok(reply.await) }).await?,
                     Ok(Err(e)) | Err(e) => Err(e.to_string()),
@@ -132,9 +139,9 @@ async fn permit_older(
     tabs: &WeakEntity<Tabs>,
     client: &Stream,
     pid: u32,
-    request: &Request,
+    request: &mut Request,
     cx: &mut AsyncWindowContext,
-) -> Result<(), Failure> {
+) -> Result<Query, Failure> {
     let (service, query) = tabs
         .update(cx, |tabs, cx| tabs.older_query(pid, request, cx))
         .map_err(failure)??;
@@ -150,19 +157,20 @@ async fn permit_older(
                     io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
                 ) =>
         {
-            return Ok(());
+            return Ok(query);
         }
         Err(e) => return Err(Failure::before(e)),
     };
     if verdict.caller.agent.is_none() {
-        return Ok(());
+        return Ok(query);
     }
     match verdict.decision {
-        Decision::Allow => Ok(()),
+        Decision::Allow => Ok(query),
         Decision::Deny(reason) => Err(Failure::denied(reason)),
         Decision::Ask => {
             super::timed(send(client, &json!({"accepted":null}))).await?;
-            permit(tabs, &service, &query, cx).await
+            permit(tabs, &service, &query, cx).await?;
+            Ok(query)
         }
     }
 }
@@ -476,6 +484,29 @@ impl Tabs {
         Ok(Some(format!("{}:{}", page.view.instance, page.view.id)))
     }
 
+    fn check_terminal(&self, pane: Option<u64>, token: &str, cx: &App) -> Result<(), Failure> {
+        if let Some(key) = pane
+            && self.terminal_token(key, cx)?.as_deref() != Some(token)
+        {
+            return Err(Failure::missing(
+                "The terminal changed. Check pane list and try again.",
+            ));
+        }
+        if let Some((instance, _)) = token.split_once(':') {
+            self.check_instance(instance)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn check_instance(&self, instance: &str) -> Result<(), Failure> {
+        if self.local_instance().is_some_and(|own| instance != own) {
+            return Err(Failure::missing(
+                "The service changed. Check terminal list and try again.",
+            ));
+        }
+        Ok(())
+    }
+
     /// The local service. It knows the calling process.
     pub(in crate::tabs) fn command_service(&self) -> io::Result<String> {
         if self.primary.host().is_none() {
@@ -488,19 +519,34 @@ impl Tabs {
     fn older_query(
         &self,
         pid: u32,
-        request: &Request,
+        request: &mut Request,
         cx: &App,
     ) -> Result<(String, Query), Failure> {
-        let pane = match request {
-            Request::GetText { pane } => pane.or_else(|| self.active_page().map(|(key, _)| *key)),
-            Request::SendText { pane, .. } => Some(*pane),
+        let active = || self.active_page().map(|(key, _)| *key);
+        let local = |key| {
+            let token = self.terminal_token(key, cx).ok()??;
+            let (instance, _) = token.split_once(':')?;
+            self.check_instance(instance).ok()?;
+            Some(token)
+        };
+        let object = match request {
+            Request::GetText { pane } => {
+                let key = pane.or_else(active).ok_or_else(|| {
+                    Failure::missing("Select a local terminal or specify its pane ID.")
+                })?;
+                *pane = Some(key);
+                Some(self.terminal_token(key, cx)?.ok_or_else(|| {
+                    Failure::missing("Unknown local pane. Use gladterm cli list.")
+                })?)
+            }
+            Request::SendText { pane, .. } => local(*pane),
             Request::Perform {
                 action: Action::Paste | Action::Primary | Action::ClearScrollback,
-            } => self.active_page().map(|(key, _)| *key),
+            } => active().and_then(local),
             _ => None,
         };
         // The user sees the request as its fields.
-        let mut args = match serde_json::to_value(request) {
+        let mut args = match serde_json::to_value(&*request) {
             Ok(Value::Object(args)) => args,
             _ => Default::default(),
         };
@@ -516,14 +562,7 @@ impl Tabs {
             pid,
             call,
             level: super::older_level(request),
-            // A pane can still show a terminal of a service that ended.
-            object: pane
-                .and_then(|pane| self.terminal_token(pane, cx).ok()?)
-                .filter(|token| {
-                    let instance = token.split(':').next();
-                    self.local_instance()
-                        .is_none_or(|own| instance == Some(own))
-                }),
+            object,
             approved: false,
         };
         Ok((self.command_service()?, query))
@@ -537,7 +576,17 @@ impl Tabs {
         cx: &App,
     ) -> Result<Prepared, Failure> {
         let spec = call.spec()?;
-        let request = WindowRequest::new(&call)?;
+        let mut request = WindowRequest::new(&call)?;
+        // Resolve positions before either permission checks or the layout queue.
+        if let WindowRequest::Pane(move_pane) = &mut request {
+            self.pin_destination(move_pane, window, cx)?;
+        }
+        let reopen = match request {
+            WindowRequest::Tab(gladterm_control::commands::tab::InWindow::Reopen {}) => {
+                self.closed.local().map(|tab| tab.key())
+            }
+            _ => None,
+        };
         // Only the handler needs them. The service and its question do not.
         for secret in call.secrets() {
             *secret = true.into();
@@ -575,6 +624,8 @@ impl Tabs {
             window,
             target,
             terminal,
+            reopen,
+            instance: self.local_instance().map(str::to_owned),
             caller,
             focus: call.focus,
             pid,
@@ -641,9 +692,20 @@ impl Tabs {
         } else if let Some(session) = target.session {
             self.pane_with(session, cx)
         } else if let Some(tab) = target.tab {
-            tab.checked_sub(1)
+            let group = tab
+                .checked_sub(1)
                 .and_then(|index| self.groups.get(index))
-                .map(|group| group.selected)
+                .ok_or_else(|| missing("such tab"))?;
+            if spec.object == Object::Terminal {
+                let terminals = self
+                    .pages
+                    .iter()
+                    .map(|(key, _)| *key)
+                    .filter(|key| group.tree.contains(*key));
+                Some(only_terminal(terminals)?)
+            } else {
+                Some(group.selected)
+            }
         } else {
             caller.or_else(|| self.groups.get(self.group).map(|group| group.selected))
         };
@@ -658,6 +720,9 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> anyhow::Result<Answer> {
         use WindowRequest::*;
+        if let Some(token) = &order.terminal {
+            self.check_terminal(order.target, token, cx)?;
+        }
         match request {
             Window(request) => self.window_command(request, order, w, cx),
             Tab(request) => self.tab_command(request, order, w, cx),

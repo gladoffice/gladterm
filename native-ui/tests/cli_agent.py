@@ -286,6 +286,19 @@ def views(cli, project):
 
     hidden = start(cli, "start", "claude", "--cwd", project)
     split = start(cli, "start", "claude", "--cwd", project, "--split", "right")
+    # A tab names its only terminal, even with a tool selected.
+    tool = cli.json(
+        "pane", "split", "down", "--tool", "files", "--pane", hidden.pane, "--focus"
+    )
+    assert cli.active() == tool["pane"]
+    assert cli.json("agent", "view", "--tab", tool["tab"])["pane"] == hidden.pane
+    cli.text("pane", "focus", "--pane", split.pane)
+    cli.text("pane", "close", "--pane", tool["pane"])
+    tab = cli.json("window", "get")["tab"]
+    wait("ready to receive", (split.dir / "received").exists)
+    error = cli.fails(USAGE, "agent", "message", "wrong", "--tab", tab)
+    assert "--pane" in error and split.received() == b""
+    cli.text("pane", "focus", "--pane", active)
     for agent in (hidden, split):
         wait("agent reads its input", (agent.dir / "received").exists)
         assert view(agent, "terminal") == view(agent) == "terminal"

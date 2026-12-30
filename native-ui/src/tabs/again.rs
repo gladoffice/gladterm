@@ -51,18 +51,34 @@ enum Part {
 /// A tab with all that is needed to open it again. Only in memory.
 #[derive(Clone)]
 pub(super) struct Closed {
+    window: Option<u64>,
     index: usize,
     group: Group,
     parts: Vec<(u64, Part)>,
 }
 
 impl Closed {
-    fn new(index: usize, group: Group, parts: Vec<(u64, Part)>) -> Option<Self> {
+    fn new(
+        window: Option<u64>,
+        index: usize,
+        group: Group,
+        parts: Vec<(u64, Part)>,
+    ) -> Option<Self> {
         (!parts.is_empty()).then_some(Self {
+            window,
             index,
             group,
             parts,
         })
+    }
+
+    // Closed tabs can come from another window. Reattaching a session removes
+    // its pane from the entry, so compare all remaining keys.
+    pub fn key(&self) -> (Option<u64>, Vec<u64>) {
+        (
+            self.window,
+            self.parts.iter().map(|(key, _)| *key).collect(),
+        )
     }
 
     /// Whether everything is on this computer, and whether agents start.
@@ -280,7 +296,7 @@ impl Tabs {
                 }),
             ));
         });
-        Closed::new(index, group, parts)
+        Closed::new(self.window_number(), index, group, parts)
     }
 
     /// Call this before the panes with these keys close. It keeps the tabs that
@@ -746,6 +762,7 @@ mod tests {
             (*id, Part::Terminal(terminal))
         };
         Closed {
+            window: Some(1),
             index: 0,
             group: Group::new(ids[0]),
             parts: ids.iter().map(part).collect(),
@@ -759,7 +776,7 @@ mod tests {
 
     #[test]
     fn a_tab_without_copyable_panes_cannot_reopen() {
-        assert!(Closed::new(0, Group::new(1), vec![]).is_none());
+        assert!(Closed::new(None, 0, Group::new(1), vec![]).is_none());
     }
 
     #[test]

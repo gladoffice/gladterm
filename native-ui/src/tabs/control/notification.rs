@@ -41,10 +41,14 @@ impl Tabs {
                     }
                 }
                 let pane = order.pane()?;
+                let instance = order.instance.clone();
                 let caller = self.caller(order, cx)?;
                 let work = cx.spawn_in(w, async move |tabs, cx| {
                     let caller = caller.await?;
                     tabs.update_in(cx, |tabs, w, cx| {
+                        if let Some(instance) = &instance {
+                            tabs.check_instance(instance)?;
+                        }
                         if tabs.tab_with(pane).is_none() {
                             return Err(Failure::missing("The pane was closed.").into());
                         }
@@ -60,7 +64,7 @@ impl Tabs {
             InWindow::List {} => Answer::now(Notifications {
                 window: order.window,
                 notifications: self.notifications(cx),
-                muted: Self::muted(cx),
+                muted: self.muted(cx),
             }),
             InWindow::Open {} => {
                 if order.focus {

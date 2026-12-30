@@ -187,6 +187,19 @@ impl Target {
     }
 }
 
+/// A terminal command must identify exactly one terminal, even in a split tab.
+pub fn only_terminal<T>(mut panes: impl Iterator<Item = T>) -> Result<T, Failure> {
+    let pane = panes
+        .next()
+        .ok_or_else(|| Failure::missing("No terminal there. See pane list."))?;
+    if panes.next().is_some() {
+        return Err(Failure::usage(
+            "This tab has several terminals. Use --pane N, see pane list.",
+        ));
+    }
+    Ok(pane)
+}
+
 /// Leave out what `Spec::complete` adds again at the receiver. An older one
 /// refuses an argument that it does not know, even if it asks for nothing.
 fn given<S: Serializer>(args: &Map<String, Json>, serializer: S) -> Result<S::Ok, S::Error> {

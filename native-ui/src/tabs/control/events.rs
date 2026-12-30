@@ -106,13 +106,27 @@ impl Layout {
         let mut found = Vec::new();
         // A tab has no number of its own. It is the one with most of its panes.
         let mut origin = vec![None; self.tabs.len()];
+        let mut survived = vec![false; old.tabs.len()];
+        let mut pairs = Vec::new();
         for (i, tab) in old.tabs.iter().enumerate() {
-            let best = (0..self.tabs.len())
-                .filter(|&j| origin[j].is_none() && self.tabs[j].common(tab) > 0)
-                .max_by_key(|&j| (self.tabs[j].common(tab), self.tabs[j].has(tab.selected)));
-            match best {
-                Some(j) => origin[j] = Some(i),
-                None => found.push(("tab.closed", json!({"tab":i + 1, "title":tab.title}))),
+            for (j, new) in self.tabs.iter().enumerate() {
+                let common = new.common(tab);
+                if common > 0 {
+                    pairs.push((common, new.has(tab.selected), i, j));
+                }
+            }
+        }
+        // In a merge, let the strongest match claim the surviving tab first.
+        pairs.sort_by_key(|&(common, selected, ..)| std::cmp::Reverse((common, selected)));
+        for (_, _, i, j) in pairs {
+            if !survived[i] && origin[j].is_none() {
+                origin[j] = Some(i);
+                survived[i] = true;
+            }
+        }
+        for (i, tab) in old.tabs.iter().enumerate() {
+            if !survived[i] {
+                found.push(("tab.closed", json!({"tab":i + 1, "title":tab.title})));
             }
         }
         let place = |tab: usize, pane: &Pane| json!({"tab":tab + 1, "pane":pane.key, "session":pane.session, "kind":pane.kind});
@@ -655,6 +669,20 @@ mod tests {
             names(&new, &old),
             ["tab.closed", "pane.closed", "layout.changed"]
         );
+    }
+
+    #[test]
+    fn target_merge_reports_the_single_pane_as_moved() {
+        let old = layout(vec![tab("a", &[1]), tab("b", &[2, 3])], 1);
+        let new = layout(vec![tab("b", &[2, 3, 1])], 0);
+        let changes = new.changes(&old);
+        assert_eq!(
+            names(&new, &old),
+            ["tab.closed", "pane.moved", "layout.changed"]
+        );
+        assert_eq!(changes[0].1, json!({"tab":1, "title":"a"}));
+        assert_eq!(changes[1].1["pane"], 1);
+        assert_eq!(changes[1].1["tab"], 1);
     }
 
     #[test]

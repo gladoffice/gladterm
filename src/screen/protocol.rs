@@ -900,6 +900,7 @@ impl<V: Vt> Emulator<V> {
                         self.turn.work+=self.area();
                     }
                     Some("C")=>{
+                        self.facts.reports.command(&mut self.facts.info);
                         self.facts.info.phase=Some('C');
                         self.facts.info.command_exit=None;
                         self.text().mark_start();
@@ -1314,6 +1315,14 @@ mod tests {
             assert_eq!(t.report.unwrap().state, State::Working);
             screen.advance(b"\x1b]133;A\x07");
             assert!(screen.frame(3, None).unwrap().terminal.report.is_none());
+            // Copilot does not take back its last report when it ends.
+            screen.advance(b"\x1b]7501;state=idle\x07\x1b]133;D;0\x07\x1b]133;A\x07");
+            assert!(screen.activity().program.is_none());
+            // A result stays until the next command.
+            screen.advance(b"\x1b]7501;state=done\x07\x1b]133;D;0\x07\x1b]133;A\x07");
+            assert_eq!(screen.activity().program, Some(State::Completed));
+            screen.advance(b"\x1b]133;C\x07");
+            assert!(screen.activity().program.is_none());
         }
     }
 

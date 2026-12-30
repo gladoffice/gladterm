@@ -1068,11 +1068,11 @@ impl Session {
     // Ordinary terminal I/O and rendering skip it. Never return argv or paths.
     pub fn foreground(&self) -> Option<Foreground> {
         let group = self.foreground_group()?;
-        let exe = crate::process::executable(group)?;
-        Some(Foreground {
-            group,
-            program: crate::process::program(&exe)?,
-        })
+        let program = match crate::process::executable(group) {
+            Some(file) => crate::process::program(&file)?,
+            None => crate::agents::hidden(&crate::process::arguments(group)?)?.to_owned(),
+        };
+        Some(Foreground { group, program })
     }
 
     pub fn receiver(&self) -> Receiver {

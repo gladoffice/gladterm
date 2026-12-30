@@ -195,6 +195,16 @@ class AgentStatusTests(unittest.TestCase):
         self.assertEqual(reply["state"], "unknown")
         self.assertNotIn("esc to stop", reply["screen"]["text"])
 
+    @unittest.skipUnless(sys.platform == "linux", "Only Linux hides the file")
+    def test_an_agent_that_hides_its_file_stays_known(self):
+        # Cursor does this, with PR_SET_DUMPABLE.
+        hide = "import ctypes; ctypes.CDLL(None).prctl(4, 0); print('hidden'); input()"
+        start = 'exec -a "$1" "$2" -c "$3"'
+        name = self.home / "cursor-agent"
+        sid = self.spawn("/bin/bash", "-c", start, "-", name, sys.executable, hide)
+        self.wait_until("the program", lambda: "hidden" in self.text(sid))
+        self.assertEqual(self.session(sid)["agent"], "cursor-agent")
+
     def test_an_agent_without_rules_has_a_name_and_no_guessed_status(self):
         junie = self.home / "junie"
         shutil.copy("/bin/dash", junie)

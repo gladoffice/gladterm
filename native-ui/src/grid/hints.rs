@@ -100,33 +100,20 @@ impl Client {
     }
 
     fn open_local_location(&mut self, location: Location, chat: bool, cx: &mut Context<Self>) {
-        let rx = match self.view.foreground() {
+        let rx = match self.view.working_directory() {
             Ok(rx) => rx,
             Err(error) => return self.status(error, cx),
         };
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_spawn(async move {
-                    // A terminal escape sequence can name any directory. Ask the
-                    // local PTY owner for the live foreground process instead.
-                    // Input typed after the click waits for this answer. Read the
-                    // directory here at once, before a busy window lets a later
-                    // `cd` run first.
-                    let job = rx
-                        .recv()
-                        .await
-                        .ok()
-                        .and_then(Result::ok)
-                        .and_then(|r| r.target);
-                    let cwd = job
-                        .filter(|job| {
-                            !matches!(job.program.as_str(), "ssh" | "mosh-client" | "telnet")
-                        })
-                        .and_then(|job| crate::platform::process::working_directory(job.group).ok())
-                        .ok_or_else(|| {
-                            tr("Cannot read the working folder. Choose a running local terminal.")
-                                .to_owned()
-                        })?;
+                    // A terminal escape sequence can name any directory. This is
+                    // the one of the live foreground process instead.
+                    let reply = rx.recv().await.ok().and_then(Result::ok);
+                    let cwd = reply.and_then(|r| r.working_directory).ok_or_else(|| {
+                        tr("Cannot read the working folder. Choose a running local terminal.")
+                            .to_owned()
+                    })?;
                     let path = location.resolve(&cwd, chat).map_err(|error| {
                         msg("Cannot preview {}. {}", &[&location.path.display(), &error])
                     })?;

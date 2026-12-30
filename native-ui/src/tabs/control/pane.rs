@@ -53,12 +53,7 @@ impl Before {
 
 impl Tabs {
     /// Let `--to-tab` mean a pane. The tab can get another position.
-    pub(super) fn pin_destination(
-        &self,
-        request: &mut InWindow,
-        window: u64,
-        cx: &App,
-    ) -> Result<(), Failure> {
+    pub(super) fn pin_destination(&self, request: &mut InWindow, cx: &App) -> Result<(), Failure> {
         if let InWindow::Move {
             beside,
             to_tab,
@@ -69,7 +64,7 @@ impl Tabs {
             && let Some(tab) = to_tab.take()
         {
             let dest = match to_window {
-                Some(id) if *id != window => self
+                Some(id) if Some(*id) != self.window_number() => self
                     .other_windows(cx)
                     .find(|tabs| tabs.window_number() == Some(*id))
                     .ok_or_else(|| missing_window(*id))?,

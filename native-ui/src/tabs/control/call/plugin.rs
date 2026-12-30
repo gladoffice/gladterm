@@ -131,11 +131,11 @@ async fn answer(
 ) -> Result<Value, Failure> {
     let closed = |_| Failure::missing("The window closed.");
     if call.spec()?.place != Place::Service {
-        let window = tabs.update(cx, |tabs, _| tabs.window_number());
-        let window = window
+        let number = tabs.update(cx, |tabs, _| tabs.window_number());
+        number
             .map_err(closed)?
             .ok_or_else(|| Failure::missing("This window takes no commands. Open a new one."))?;
-        let value = run(tabs, None, window, std::process::id(), call.clone(), cx).await?;
+        let value = run(tabs, None, std::process::id(), call.clone(), cx).await?;
         return check(&call, value);
     }
     let service = tabs.update(cx, |tabs, cx| tabs.for_service(&mut call, cx));

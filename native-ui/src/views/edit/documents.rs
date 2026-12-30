@@ -11,12 +11,15 @@ use crate::{
     i18n::tr,
     platform::process,
     theme::UiColors,
-    views::{CloseDocument, View, display_path, document_name, filename, icons, image, tip},
+    views::{
+        CloseDocument, View, display_path, document_name, filename, icons, image, media, tip,
+        transfer::relocated,
+    },
 };
 pub(crate) use control::{Matches, Query, Spot};
 use gpui::{App, Context, Div, FocusHandle, MouseButton, ScrollHandle, div, prelude::*, px, rgb};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -68,6 +71,31 @@ impl Edit {
         self.encoding_open = false;
         self.navigation = Default::default();
     }
+}
+
+/// Tabs behind the current one whose file gave its place to another open file.
+/// Those with edits stay.
+fn replaced<'a>(
+    current: Option<&'a Path>,
+    tabs: impl Iterator<Item = (Option<&'a Path>, bool)> + Clone,
+) -> Vec<usize> {
+    let edited = tabs.clone().filter(|(_, edited)| *edited);
+    let mut paths: HashSet<_> = edited.filter_map(|(path, _)| path).chain(current).collect();
+    tabs.enumerate()
+        .filter(|(_, (path, edited))| !edited && path.is_some_and(|path| !paths.insert(path)))
+        .map(|(i, _)| i)
+        .collect()
+}
+
+#[test]
+fn a_file_that_replaces_another_closes_its_tab_only_without_edits() {
+    let [a, b, c] = ["/a", "/b", "/c"].map(|path| Some(Path::new(path)));
+    let find = |current, tabs: &[_]| replaced(current, tabs.iter().copied());
+    assert_eq!(find(b, &[(b, false), (c, false)]), [0]);
+    assert!(find(b, &[(b, true), (c, false)]).is_empty());
+    assert_eq!(find(a, &[(b, false), (c, false), (b, false)]), [2]);
+    assert_eq!(find(a, &[(b, false), (b, true)]), [0]);
+    assert!(find(None, &[(None, true), (a, false)]).is_empty());
 }
 
 impl Views {
@@ -323,6 +351,17 @@ impl Views {
         Some((parked.root.clone(), parked.path.clone()?))
     }
 
+    pub(in crate::views) fn viewport_of(
+        &mut self,
+        focus: &FocusHandle,
+    ) -> Option<&mut image::Viewport> {
+        if self.editor_focus == *focus {
+            return Some(&mut self.viewport);
+        }
+        let mut others = self.documents.others.iter_mut();
+        others.find(|p| p.focus == *focus).map(|p| &mut p.viewport)
+    }
+
     pub(super) fn invalidate_parked(&mut self, focus: &FocusHandle) {
         if let Some(tab) = self.documents.others.iter_mut().find(|p| p.focus == *focus) {
             tab.page = None;
@@ -384,8 +423,12 @@ impl Views {
         if self.show_preview && !self.markdown_file() && self.current_protected(cx) {
             self.show_preview = false;
         }
+        if matches!(self.page, Some(Load::Ready(_))) {
+            crate::views::recent_files::remember(self.file(), cx);
+        }
         self.restore_file_address(cx);
         self.documents.scroll.scroll_to_item(self.documents.active);
+        self.follow_live(cx);
         self.load_visible(cx);
     }
 
@@ -459,6 +502,7 @@ impl Views {
         }
         self.documents.location = location;
         if matches!(self.page.as_ref(), Some(Load::Ready(_))) {
+            crate::views::recent_files::remember(self.file(), cx);
             self.jump_to_location(cx);
         }
     }
@@ -521,7 +565,7 @@ impl Views {
                 w.focus(&self.editor_focus, cx);
             }
         } else {
-            self.request_document_close(self.file.clone().as_deref(), w, cx);
+            self.request_document_close(&self.editor_focus.clone(), w, cx);
         }
     }
 
@@ -536,7 +580,7 @@ impl Views {
 
     fn request_document_close(
         &mut self,
-        path: Option<&Path>,
+        focus: &FocusHandle,
         w: &mut gpui::Window,
         cx: &mut Context<Self>,
     ) {
@@ -547,11 +591,11 @@ impl Views {
             .documents
             .others
             .iter()
-            .position(|p| p.path.as_deref() == path && !p.protected(cx))
+            .position(|p| p.focus == *focus && !p.protected(cx))
         {
             self.close_parked(i, cx);
         } else {
-            self.select_document(path, cx);
+            self.select_buffer(focus, cx);
             if self.current_protected(cx) && self.last_document_view() {
                 cx.emit(CloseDocument);
                 return;
@@ -615,6 +659,7 @@ impl Views {
         if self.editor_focus == *focus {
             self.documents.root = root;
             self.file = Some(path.clone());
+            crate::views::recent_files::remember(Some(&path), cx);
             self.restore_file_address(cx);
         } else if let Some(tab) = self.documents.others.iter_mut().find(|p| p.focus == *focus) {
             tab.root = root;
@@ -637,14 +682,8 @@ impl Views {
         cx: &mut Context<Self>,
     ) {
         let relocate = |path: &mut PathBuf| {
-            if let Some(to) = to
-                && let Ok(suffix) = path.strip_prefix(from)
-            {
-                *path = if suffix.as_os_str().is_empty() {
-                    to.to_owned()
-                } else {
-                    to.join(suffix)
-                };
+            if let Some(new) = relocated(path, (from, to)) {
+                *path = new;
             }
         };
         self.documents.closed.retain_mut(|(root, path)| {
@@ -655,6 +694,19 @@ impl Views {
             relocate(path);
             true
         });
+        // The video of a Live Photo has its name, so look for it again.
+        let paired = |photo: Option<&Path>| {
+            let pairs = |moved: &Path| photo.is_some_and(|photo| media::pairs(photo, moved));
+            pairs(from) || to.is_some_and(pairs)
+        };
+        if paired(self.file.as_deref()) {
+            self.viewport.forget_live(cx);
+        }
+        for tab in &mut self.documents.others {
+            if paired(tab.path.as_deref()) {
+                tab.viewport.forget_live(cx);
+            }
+        }
         let active = self.file.as_ref().is_some_and(|p| p.starts_with(from));
         if !active
             && !self
@@ -663,6 +715,7 @@ impl Views {
                 .iter()
                 .any(|d| d.path.as_ref().is_some_and(|p| p.starts_with(from)))
         {
+            self.follow_live(cx);
             return;
         }
         let old_index = self.documents.active;
@@ -714,10 +767,29 @@ impl Views {
             } else {
                 self.documents.active = 0;
             }
+        }
+        if to.is_some() {
+            let docs = &mut self.documents;
+            let tabs = docs.others.iter();
+            let tabs = tabs.map(|tab| (tab.path.as_deref(), tab.protected(cx)));
+            for i in replaced(self.file.as_deref(), tabs).into_iter().rev() {
+                docs.others.remove(i);
+                docs.active -= usize::from(i < docs.active);
+            }
+        }
+        if active {
             self.switched(cx);
             self.refresh_git_changes(cx);
         } else {
+            self.follow_live(cx);
             cx.notify();
+        }
+    }
+
+    /// Look for the video of a Live Photo, unless that was done.
+    fn follow_live(&mut self, cx: &mut Context<Self>) {
+        if self.viewport.search.is_none() {
+            self.find_live_video(cx);
         }
     }
 
@@ -731,13 +803,14 @@ impl Views {
             return None;
         }
         let (before, after) = docs.others.split_at(docs.active);
-        let parked = |p: &Parked| (p.path.clone(), p.protected(cx));
+        let parked = |p: &Parked| (p.path.clone(), p.protected(cx), p.focus.clone());
         let tabs = before
             .iter()
             .map(parked)
             .chain(std::iter::once((
                 self.file.clone(),
                 self.current_protected(cx),
+                self.editor_focus.clone(),
             )))
             .chain(after.iter().map(parked));
         let light = crate::theme::Color(ui.panel).is_light();
@@ -752,13 +825,14 @@ impl Views {
                 .border_b_1()
                 .border_color(rgb(ui.border))
                 .bg(rgb(ui.panel))
-                .children(tabs.enumerate().map(|(i, (path, dirty))| {
+                .children(tabs.enumerate().map(|(i, (path, dirty, focus))| {
                     let active = i == docs.active;
                     let label = document_name(path.as_deref());
-                    let close = path.clone();
-                    let middle = path.clone();
+                    let close = focus.clone();
+                    let middle = focus.clone();
                     let preview = !dirty && path.is_some() && docs.preview == path;
-                    crate::button::reach(div().id(("document", i)))
+                    // A press ends with the document that it began with.
+                    crate::button::reach(div().id(&focus))
                         .role(gpui::Role::Tab)
                         .aria_selected(active)
                         .aria_label(label.clone())
@@ -809,7 +883,7 @@ impl Views {
                                 .child(crate::icon!("x", 13.))
                                 .on_click(cx.listener(move |v, _, w, cx| {
                                     cx.stop_propagation();
-                                    v.request_document_close(close.as_deref(), w, cx);
+                                    v.request_document_close(&close, w, cx);
                                 })),
                         )
                         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
@@ -817,12 +891,12 @@ impl Views {
                             MouseButton::Middle,
                             cx.listener(move |v, _, w, cx| {
                                 cx.stop_propagation();
-                                v.request_document_close(middle.as_deref(), w, cx);
+                                v.request_document_close(&middle, w, cx);
                             }),
                         )
                         .on_click(cx.listener(move |v, e: &gpui::ClickEvent, w, cx| {
                             if !v.editor_composing(cx) {
-                                v.select_document(path.as_deref(), cx);
+                                v.select_buffer(&focus, cx);
                                 if e.click_count() == 2 {
                                     v.keep_document(cx);
                                 }

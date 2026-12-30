@@ -21,7 +21,17 @@ from builtin_views import (
 )
 from crash import title
 from editor import check_draft, check_kept_draft, clipboard, keys
-from flow import at_rest, click, count, return_to_main, screen, settings_window, wait, x
+from flow import (
+    at_rest,
+    capture,
+    click,
+    count,
+    return_to_main,
+    screen,
+    settings_window,
+    wait,
+    x,
+)
 from PIL import Image
 
 
@@ -96,6 +106,48 @@ class FileEdit(ProjectDesktop):
         click(670, 149)
         check_draft(self.source.read_text())
         click(380, 380)
+
+    def test_editor_address_lists_the_other_two_files(self):
+        second, third = Path("src/second.txt"), Path("src/third.txt")
+        second.write_text("second document")
+        third.write_text("third document")
+        with self.project_window():
+            for row, path in enumerate([self.source, second, third], 1):
+                open_row(58, row)
+                check_draft(path.read_text())
+            click(690, 104)
+
+            def two_files():
+                # Two file rows followed by Clear history, with no fourth row.
+                image = screen()
+                rows = (image.crop((600, y, 910, y + 10)) for y in (145, 177, 218, 250))
+                return [
+                    list(row.getdata()).count(classic.TOOLBAR) > 1600 for row in rows
+                ] == [True, True, True, False]
+
+            wait("two recent files and Clear history", two_files)
+            capture("recent-files")
+
+            def hold_return():
+                x("keydown", "Return", "sleep", 1.5, "keyup", "Return")
+
+            # The key goes on repeating after the document has the keyboard.
+            keys("Down")
+            hold_return()
+            check_draft(second.read_text())
+            saved = Path.home() / ".local/state/gladterm/recent-files.json"
+            self.assertEqual(
+                json.loads(saved.read_bytes())[:3],
+                [str(p.resolve()) for p in (second, third, self.source)],
+            )
+            # Clear history is the last row. All of the text is still selected.
+            keys("ctrl+l")
+            wait("the list again", two_files)
+            keys("Up")
+            hold_return()
+            wait("cleared history", lambda: json.loads(saved.read_bytes()) == [])
+            check_draft(second.read_text())
+            click(380, 380)
 
     def test_status_bar_changes_files_terminal_and_editor_together(self):
         config = Path.home() / ".config/gladterm/settings.json"
@@ -830,6 +882,28 @@ class FileEdit(ProjectDesktop):
                 lambda: moved.read_text() == "fn kept() {}",
             )
             self.assertFalse(self.source.exists())
+            click(380, 380)
+
+    def test_a_file_renamed_over_a_dirty_one_keeps_both_tabs(self):
+        with self.project_window():
+            self.edit_code()
+            paste("fn kept() {}")
+            open_row(58, 2)
+            wait("preview beside unsaved source", tabbed_hex)
+            path = str(self.source.resolve())
+            Path("src/z.bin").replace(self.source)
+            renamed = self.source.read_bytes()
+
+            def preview_follows_file():
+                keys("ctrl+l", "ctrl+c")
+                return clipboard() == path
+
+            wait("preview follows the renamed file", preview_follows_file)
+            click(625, 149)
+            check_draft("fn kept() {}")
+            keys("ctrl+s")
+            wait("save conflict", error_message)
+            self.assertEqual(self.source.read_bytes(), renamed)
             click(380, 380)
 
     def test_file_addresses_keep_dirty_tabs_when_changing_folders(self):

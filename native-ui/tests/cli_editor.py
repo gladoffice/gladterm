@@ -2,17 +2,39 @@
 
 import os
 import shutil
+import subprocess as sp
 import wave
 from pathlib import Path
+from time import sleep
 
 from audio_player import PLAYER
-from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
+from cli import APP, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from flow import wait, x
+from PIL import Image
 
 ROOT = HOME.resolve() / "work"
 TOOLS = HOME / "tools"
 DATA = Path(__file__).with_name("data")
 PLAYERS = ("pw-play", "paplay", "aplay")
+
+
+def slow_pdf():
+    """A page with so many clear layers that drawing it takes seconds."""
+    layers = b"/G gs 0.5 0.2 0.1 rg\n" + b"0 0 600 800 re f\n" * 30
+    page = b"/MediaBox[0 0 600 800]/Resources<</ExtGState<</G<</ca .5>>>>>>"
+    objects = [
+        b"<</Type/Catalog/Pages 2 0 R>>",
+        b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        b"<</Type/Page/Parent 2 0 R/Contents 4 0 R%s>>" % page,
+        b"<</Length %d>>stream\n%s\nendstream" % (len(layers), layers),
+    ]
+    out, places = b"%PDF-1.4\n", b""
+    for number, text in enumerate(objects, 1):
+        places += b"%010d 00000 n \n" % len(out)
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, text)
+    table = b"xref\n0 5\n0000000000 65535 f \n%s" % places
+    end = b"trailer<</Size 5/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n" % len(out)
+    return out + table + end
 
 
 def exercise(cli):
@@ -169,6 +191,25 @@ def exercise(cli):
         wait("page 2", lambda: cli.json("editor", "show", rich)["page"] == 2)
         assert cli.json("editor", "set", rich, "--preview", "off")["shows"] == "text"
         cli.text("editor", "close", rich)
+
+    # A command for a page that still loads leaves the document alone that is
+    # shown in its place meanwhile.
+    if shutil.which("pdftoppm"):
+        slow, picture = ROOT / "slow.pdf", ROOT / "a.png"
+        slow.write_bytes(slow_pdf())
+        Image.new("RGB", (40, 40), "red").save(picture)
+        cli.json("file", "open", picture, "--keep")
+        first = sp.Popen([APP, "file", "open", slow, "--keep"], stdout=sp.DEVNULL)
+        wait("its document", lambda: str(slow) in str(cli.json("editor", "list")))
+        command = [APP, "editor", "set", slow, "--zoom", "200"]
+        with sp.Popen(command, stderr=sp.PIPE, text=True) as late:
+            sleep(0.3)
+            cli.json("editor", "show", picture)
+            _, error = late.communicate(timeout=30)
+        assert late.returncode == FAILED, (late.returncode, error)
+        first.wait(30)
+        cli.text("editor", "close", slow)
+        cli.text("editor", "close", picture)
 
     # A sound plays without the keyboard.
     sound = ROOT / "a.wav"

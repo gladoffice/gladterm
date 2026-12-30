@@ -247,6 +247,27 @@ impl Dock {
 
     /// The length of the stacks that hold one of these views.
     fn extent(&self, axis: Axis, of: impl Fn(&Item) -> bool) -> f32 {
+        self.stacks_with(of)
+            .map(|r| match axis {
+                Axis::Across => (r.x, r.x + r.w),
+                Axis::Down => (r.y, r.y + r.h),
+            })
+            .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+            .map_or(self.size, |(start, end)| end - start)
+    }
+
+    /// Whether the other tools stand side by side without the Editor.
+    fn tool_columns(&self) -> bool {
+        let tools = self.items.iter().enumerate();
+        let tools = tools.filter(|(_, item)| !item.is_editor());
+        let mut tools = tools.map(|(i, _)| i as u64).collect();
+        let tree = self.group.as_ref().map(|group| group.tree.clone());
+        tree.and_then(|tree| tree.retain(&mut tools))
+            .is_some_and(|tree| tree.splits(Axis::Across))
+    }
+
+    /// The places of the stacks that hold one of these views.
+    fn stacks_with(&self, of: impl Fn(&Item) -> bool) -> impl Iterator<Item = Rect> {
         let mut leaves = Vec::new();
         if let Some(group) = &self.group {
             let area = Rect {
@@ -258,13 +279,8 @@ impl Dock {
         }
         leaves
             .into_iter()
-            .filter(|(key, _)| self.members(*key).into_iter().any(&of))
-            .map(|(_, r)| match axis {
-                Axis::Across => (r.x, r.x + r.w),
-                Axis::Down => (r.y, r.y + r.h),
-            })
-            .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
-            .map_or(self.size, |(start, end)| end - start)
+            .filter(move |(key, _)| self.members(*key).into_iter().any(&of))
+            .map(|(_, rect)| rect)
     }
 
     pub(super) fn remove(&mut self, item: &Item) {
@@ -344,12 +360,14 @@ impl Dock {
         let across = split.is_some_and(|(axis, _)| axis == Axis::Across);
         if across && item.is_editor() {
             self.tools = self.tools_width();
-        } else if across {
-            // Two columns of tools need this room also without the Editor.
-            self.tools = self.tools.map(|width| width.max(560.));
         }
+        let columns = self.tool_columns();
         self.select(anchor);
         self.insert(item, split);
+        if (across || !columns) && self.tool_columns() {
+            // They need this room also without the Editor.
+            self.tools = self.tools.map(|width| width.max(560.));
+        }
         if split.is_some_and(|(axis, _)| axis == self.side.axis()) {
             self.size = self.size.max(if across { 560. } else { 360. });
         }
@@ -621,7 +639,7 @@ impl Docks {
             }),
             root: self.project.clone(),
             chosen: self.chosen.clone(),
-            recent: crate::views::project::recent(cx),
+            recent: crate::views::project::saved_recent(cx),
             file: None,
             panes: self
                 .panes
@@ -1226,6 +1244,7 @@ impl Tabs {
                 Some(Side::Bottom) => "Fixed bottom dock",
                 None => "Tabs",
             }))
+            .aria_size_of_set(items.len())
             .flex()
             .flex_1()
             .min_w_0()
@@ -1250,7 +1269,6 @@ impl Tabs {
                     .aria_label(title.clone())
                     .aria_selected(selected == pos)
                     .aria_position_in_set(pos)
-                    .aria_size_of_set(items.len())
                     .px_2()
                     .flex_none()
                     .h(px(STRIP))
@@ -1668,6 +1686,32 @@ mod tests {
     }
 
     #[test]
+    fn files_on_the_other_side_of_the_editor_keep_their_width() {
+        let mut docks = docks(&[FILES, EDITOR]);
+        let dock = &mut docks.slots[0];
+        dock.remove(&FILES);
+        dock.place(FILES, EDITOR, Some((Axis::Across, false)));
+        assert_eq!(dock.stacks(), [["editor:2"], ["files:1"]]);
+        dock.remove(&EDITOR);
+        assert_eq!(left(&docks), (220., vec![("files", 220.)]));
+    }
+
+    #[test]
+    fn tools_that_the_editor_leaves_side_by_side_get_room() {
+        let git = Item::Builtin(Kind::Git, 4);
+        let without_editor = |anchor| {
+            let mut docks = docks(&[FILES, EDITOR]);
+            let dock = &mut docks.slots[0];
+            dock.place(git.clone(), anchor, Some((Axis::Down, false)));
+            dock.remove(&EDITOR);
+            dock.size
+        };
+        assert_eq!(without_editor(EDITOR), 560.);
+        // One above the other, they need no more.
+        assert_eq!(without_editor(FILES), 220.);
+    }
+
+    #[test]
     fn closing_one_of_two_editors_leaves_the_whole_dock_to_the_other() {
         let mut docks = docks(&[EDITOR]);
         let dock = &mut docks.slots[0];
@@ -1721,7 +1765,8 @@ mod tests {
         let size = dock.size;
         docks.display(Item::Sessions(3));
         let dock = &docks.slots[0];
-        assert_eq!((dock.size, dock.tools), (size, Some(220.)));
+        // Files and Git stand side by side once the Editor is gone.
+        assert_eq!((dock.size, dock.tools), (size, Some(560.)));
         let right = &mut docks.slots[Side::Right as usize];
         right.select(FILES);
         right.place(EDITOR, FILES, Some((Axis::Across, false)));

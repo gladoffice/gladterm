@@ -1,31 +1,46 @@
 //! Font traits or Fontconfig spacing distinguish fixed-pitch families without loading each face.
-use std::{collections::HashSet, process::Command, sync::LazyLock};
+use std::{collections::HashSet, process::Command, sync::OnceLock};
 
 const BUNDLED_EMOJI: &str = "Noto Color Emoji";
 
 /// The system's color emoji family, or the bundled one. Named explicitly in fallback lists, because
 /// an outline font may otherwise supply emoji first.
-pub static EMOJI: LazyLock<String> = LazyLock::new(|| {
+pub fn emoji() -> &'static str {
     if cfg!(target_os = "macos") {
-        return "Apple Color Emoji".to_owned();
+        return "Apple Color Emoji";
     }
-    // Segoe UI Emoji draws flags as two letters.
-    if cfg!(windows) {
-        return BUNDLED_EMOJI.to_owned();
+    // Segoe UI Emoji draws flags as two letters, so Windows keeps this one too.
+    SYSTEM_EMOJI.get().map_or(BUNDLED_EMOJI, String::as_str)
+}
+
+static SYSTEM_EMOJI: OnceLock<String> = OnceLock::new();
+
+/// Follow the user's Fontconfig choice, such as Twemoji. This can take as long as
+/// a folder with fonts does not answer, so no window waits for it. Returns whether
+/// `emoji` changed.
+pub fn find_emoji() -> bool {
+    if !cfg!(target_os = "linux") {
+        return false;
     }
-    // Follow the user's Fontconfig choice, such as Twemoji.
-    Command::new("fc-match")
+    let family = Command::new("fc-match")
         .args(["--format", "%{color}\\t%{family[0]}", "emoji"])
         .output()
         .ok()
-        .and_then(|result| color_family(&String::from_utf8_lossy(&result.stdout)))
-        .unwrap_or_else(|| BUNDLED_EMOJI.to_owned())
-});
+        .and_then(|result| color_family(&String::from_utf8_lossy(&result.stdout)));
+    family.is_some_and(|family| family != BUNDLED_EMOJI && SYSTEM_EMOJI.set(family).is_ok())
+}
 
 // Without a color font, Fontconfig answers with an ordinary text family.
 fn color_family(reply: &str) -> Option<String> {
     let (color, family) = reply.split_once('\t')?;
     (color == "True" && !family.is_empty()).then(|| family.to_owned())
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn windows_use_the_bundled_emoji_until_the_system_answers() {
+    // No test looks the family up.
+    assert_eq!(emoji(), BUNDLED_EMOJI);
 }
 
 #[test]

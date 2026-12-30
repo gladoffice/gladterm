@@ -262,6 +262,21 @@ mod tests {
         let line: Value = serde_json::from_str(line).unwrap();
         assert_eq!(line["session"], 4);
         assert_eq!(line["notice"], "completed");
+        // Plugins read these fields, see native-ui/src/packages/events.rs.
+        assert_eq!(
+            (&line["agent"], &line["status"]),
+            (&json!("codex"), &json!("ready"))
+        );
+        assert_eq!(
+            (&line["name"], &line["previous"]),
+            (&json!("agent.status"), &json!("ready"))
+        );
+        let ended = super::line("command.finished", 4, Change::Finished(Some(3)).data());
+        let ended: Value = serde_json::from_str(&ended).unwrap();
+        assert_eq!(
+            (&ended["session"], &ended["exit_code"]),
+            (&json!(4), &json!(3))
+        );
         assert!(status_changes(&done, &done).is_empty());
     }
 

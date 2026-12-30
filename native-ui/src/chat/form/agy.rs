@@ -279,6 +279,19 @@ fn create(
     let [head, shown @ .., gap, ask] = above else {
         return None;
     };
+    let [yes, always @ .., no] = labels else {
+        return None;
+    };
+    // Each of these must be complete, as it says what is allowed from now on.
+    let complete = |label: &String| {
+        let Some(rest) = label.strip_prefix(ALWAYS) else {
+            return false;
+        };
+        rest == "non-workspace access"
+            || rest.starts_with("access to '")
+                && (rest.ends_with("' in this conversation")
+                    || rest.ends_with("' (Persist to settings.json)"))
+    };
     let lines: Vec<_> = content.lines().collect();
     // A cut or wrapped line would hide a part of the file.
     let same = |(i, (line, wanted)): (usize, (&Line, &&str))| {
@@ -296,7 +309,9 @@ fn create(
         && shown.iter().zip(&lines).enumerate().all(same)
         && gap.blank()
         && ask.text == ASKS
-        && labels == ["Yes, allow creation", "No, deny creation"];
+        && yes == "Yes, allow creation"
+        && no == "No, deny creation"
+        && always.iter().all(complete);
     known.then(|| permission("Create file", ASKS, labels))?
 }
 
@@ -555,6 +570,32 @@ Question 2/2: Which colors?
             };
             let form = ask_about(100, CREATE, &calls).unwrap();
             assert!(form.request.unwrap().notes.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_file_can_be_allowed_for_good_only_in_full_words() {
+        let with = |options: &str| {
+            let text = format!("> 1. Yes, allow creation\n{options}. No, deny creation");
+            let old = "> 1. Yes, allow creation\n  2. No, deny creation";
+            read(100, &CREATE.replace(old, &text))
+        };
+        for lasting in [
+            "Yes, and always allow access to '/work' in this conversation",
+            "Yes, and always allow access to '/work' (Persist to settings.json)",
+            "Yes, and always allow non-workspace access",
+        ] {
+            let form = with(&format!("  2. {lasting}\n  3")).unwrap();
+            let warns: Vec<_> = form.options.iter().map(Choice::warns).collect();
+            assert_eq!(warns, [false, true, false]);
+            assert_eq!(form.options[1].label, lasting);
+        }
+        for unknown in [
+            "Yes, and always allow access to '/wor…",
+            "Yes, and always allow everything",
+            "Yes, and never ask again",
+        ] {
+            assert_eq!(with(&format!("  2. {unknown}\n  3")), None, "{unknown}");
         }
     }
 

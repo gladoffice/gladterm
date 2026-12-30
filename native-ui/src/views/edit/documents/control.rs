@@ -5,7 +5,9 @@ use super::super::{
     context::set_wrap,
     find_replace::{Action, Hit, Options, Refused, Search},
     language,
+    picture::peers_idle,
     segment::Target,
+    shared::Version,
 };
 use super::{Buffer, Edit, Load, Page, Parked, Views};
 use crate::{
@@ -52,7 +54,7 @@ pub(crate) enum Spot {
 pub(crate) struct Scan {
     code: Entity<Draft>,
     file: crop::Rope,
-    revision: u64,
+    version: Version,
     search: Search,
 }
 
@@ -140,6 +142,15 @@ impl Views {
     /// The document without a name holds text.
     pub(crate) fn has_untitled(&self, cx: &App) -> bool {
         self.dirty_edits(cx).any(|(path, _, _)| path.is_none())
+    }
+
+    /// Some commands work with the document that is shown, whichever it is.
+    pub(crate) fn check_shown(&self, focus: &FocusHandle) -> Result<()> {
+        ensure!(
+            self.is_current(focus),
+            failed("The Editor shows another document now. Try again.")
+        );
+        Ok(())
     }
 
     pub(crate) fn current_document(&self) -> FocusHandle {
@@ -501,6 +512,7 @@ impl Views {
             Failure::usage("TEXT must be on one line.")
         );
         let code = self.code_of(focus, cx)?;
+        let version = self.edit_of(focus).ok_or_else(unloaded)?.version(cx);
         let draft = code.read(cx);
         let file = draft.file().clone();
         let selection = draft.file_selection();
@@ -540,7 +552,7 @@ impl Views {
             selection,
         };
         Ok(Scan {
-            revision: draft.revision(),
+            version,
             file,
             search,
             code: code.clone(),
@@ -563,7 +575,8 @@ impl Views {
             .ok_or_else(|| failed("No matches."))?;
         let code = self.code_of(focus, cx)?;
         ensure!(
-            code == scan.code && code.read(cx).revision() == scan.revision,
+            code == scan.code
+                && (self.edit_of(focus)).is_some_and(|edit| edit.version(cx) == scan.version),
             failed("The document changed during the search. Try again.")
         );
         let extra = hit.extra.unwrap_or_default();
@@ -867,6 +880,9 @@ impl Views {
             !edit.composing(cx),
             failed("Somebody is writing with an input method. Try again later.")
         );
+        if let Some(path) = self.document_path(focus) {
+            peers_idle(&path, cx).map_err(failed)?;
+        }
         if !edit.protected(cx) {
             return Ok(false);
         }
@@ -925,7 +941,11 @@ impl Views {
                 failed("This document is being saved. Try again later.")
             );
             ensure!(
-                discard || !edit.dirty(cx),
+                discard
+                    || !edit.dirty(cx)
+                        && self
+                            .document_path(focus)
+                            .is_none_or(|path| peers_idle(&path, cx).is_ok()),
                 failed("This document has unsaved edits. Add --discard to lose them.")
             );
             let document = edit.document.clone();

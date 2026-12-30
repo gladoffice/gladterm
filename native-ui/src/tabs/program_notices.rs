@@ -1,7 +1,7 @@
 //! Notifications that programs send with OSC 99. The service hands them to the
 //! window that controls their terminal, and the list of notifications treats them like those of
 //! `gladterm notification show`. One idle connection for each service is enough.
-use super::{Client, Tabs};
+use super::{Client, Mode, Tabs};
 use crate::wire;
 use gladterm_control::{commands::notification::Urgency, permission::Caller};
 use gpui::{Context, Entity, Task, Window};
@@ -36,8 +36,24 @@ enum When {
     Invisible,
 }
 
-struct Shown {
+/// A new service at the same path gives the same numbers to other sessions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Service {
     path: String,
+    instance: String,
+}
+
+impl Service {
+    pub(super) fn of(page: &Client) -> Self {
+        Self {
+            path: page.route.path().to_owned(),
+            instance: page.view.instance.clone(),
+        }
+    }
+}
+
+struct Shown {
+    service: Service,
     session: u64,
     /// As the service counts.
     number: u64,
@@ -54,15 +70,14 @@ pub(super) struct ProgramNotices {
 
 impl ProgramNotices {
     /// A program can only mean its own notifications.
-    fn take(&mut self, path: &str, session: u64, number: u64) -> Option<Shown> {
-        let own = |s: &Shown| s.path == path && s.session == session && s.number == number;
+    fn take(&mut self, service: &Service, session: u64, number: u64) -> Option<Shown> {
+        let own = |s: &Shown| s.service == *service && s.session == session && s.number == number;
         let i = self.shown.iter().position(own)?;
         Some(self.shown.swap_remove(i))
     }
 
-    /// The messages from these terminals, given as path and session.
-    pub(super) fn messages_of(&self, terminals: &[(&str, u64)]) -> Vec<u64> {
-        let from = |s: &&Shown| terminals.contains(&(s.path.as_str(), s.session));
+    pub(super) fn messages_of(&self, terminals: &[(Service, u64)]) -> Vec<u64> {
+        let from = |s: &&Shown| terminals.contains(&(s.service.clone(), s.session));
         self.shown.iter().filter(from).map(|s| s.message).collect()
     }
 }
@@ -89,12 +104,16 @@ impl Tabs {
         cx.spawn_in(w, async move |this, cx| {
             match wire::Changes::notices(&path).await {
                 Ok(mut lines) => {
+                    let service = Service {
+                        path: path.clone(),
+                        instance: lines.instance.clone(),
+                    };
                     while let Ok(line) = lines.next().await {
                         let Ok(line) = serde_json::from_value(line) else {
                             continue;
                         };
-                        let done =
-                            this.update_in(cx, |tabs, w, cx| tabs.program_line(&path, line, w, cx));
+                        let done = this
+                            .update_in(cx, |tabs, w, cx| tabs.program_line(&service, line, w, cx));
                         if done.is_err() {
                             return;
                         }
@@ -107,7 +126,9 @@ impl Tabs {
             // The next change of the layout or F5 connects again. The next
             // service at this path counts from the start.
             let _ = this.update(cx, |tabs, _| {
-                tabs.program_notices.shown.retain(|s| s.path != path);
+                tabs.program_notices
+                    .shown
+                    .retain(|s| s.service.path != path);
                 if let Some(task) = tabs.program_notices.services.remove(&path) {
                     task.detach();
                 }
@@ -117,20 +138,29 @@ impl Tabs {
 
     fn controlling(
         &self,
-        path: &str,
+        service: &Service,
         session: u64,
         cx: &Context<Self>,
     ) -> Option<&(u64, Entity<Client>)> {
         self.pages.iter().find(|(_, page)| {
             let page = page.read(cx);
-            page.route.path() == path && page.view.id == session && !page.view.watching()
+            page.view.id == session
+                && !page.view.watching()
+                && !matches!(page.mode, Mode::Disconnected)
+                && Service::of(page) == *service
         })
     }
 
-    fn program_line(&mut self, path: &str, line: Line, w: &mut Window, cx: &mut Context<Self>) {
+    fn program_line(
+        &mut self,
+        service: &Service,
+        line: Line,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let (session, number, replaces, title, text, urgency, when, report) = match line {
             Line::Withdrawn { session, number } => {
-                return self.withdraw_program_notice(path, session, number, cx);
+                return self.withdraw_program_notice(service, session, number, cx);
             }
             Line::Notice {
                 session,
@@ -145,12 +175,12 @@ impl Tabs {
                 session, number, replaces, title, text, urgency, when, report,
             ),
         };
-        let Some((pane, page)) = self.controlling(path, session, cx) else {
+        let Some((pane, page)) = self.controlling(service, session, cx) else {
             return;
         };
         let (pane, page) = (*pane, page.clone());
         if let Some(old) = replaces {
-            self.withdraw_program_notice(path, session, old, cx);
+            self.withdraw_program_notice(service, session, old, cx);
         }
         let client = page.read(cx);
         let focused = w.is_window_active()
@@ -178,7 +208,7 @@ impl Tabs {
             .and_then(Result::ok);
         match added {
             Some((message, _, _)) => self.program_notices.shown.push(Shown {
-                path: path.to_owned(),
+                service: service.clone(),
                 session,
                 number,
                 message,
@@ -195,12 +225,12 @@ impl Tabs {
 
     fn withdraw_program_notice(
         &mut self,
-        path: &str,
+        service: &Service,
         session: u64,
         number: u64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(old) = self.program_notices.take(path, session, number) {
+        if let Some(old) = self.program_notices.take(service, session, number) {
             self.take_back_notification(old.message, cx);
             self.clear_notifications(&[old.message], cx);
             cx.notify();
@@ -241,7 +271,7 @@ impl Tabs {
 
     fn answer_program(&self, shown: &Shown, opened: bool, cx: &Context<Self>) {
         if shown.report
-            && let Some((_, page)) = self.controlling(&shown.path, shown.session, cx)
+            && let Some((_, page)) = self.controlling(&shown.service, shown.session, cx)
         {
             let _ = page.read(cx).view.notified(shown.number, opened);
         }
@@ -272,8 +302,12 @@ mod tests {
 
     #[test]
     fn a_program_withdraws_only_its_own_notification() {
-        let shown = |path: &str, session| Shown {
+        let service = |path: &str, instance: &str| Service {
             path: path.into(),
+            instance: instance.into(),
+        };
+        let shown = |path: &str, session| Shown {
+            service: service(path, "old"),
             session,
             number: 1,
             message: 10 + session,
@@ -283,10 +317,54 @@ mod tests {
             shown: vec![shown("a", 1), shown("a", 2), shown("b", 1)],
             ..Default::default()
         };
-        assert!(notices.take("b", 2, 1).is_none());
-        assert!(notices.take("a", 1, 2).is_none());
-        assert_eq!(notices.take("a", 2, 1).unwrap().message, 12);
+        let (a, b) = (service("a", "old"), service("b", "old"));
+        assert!(notices.take(&b, 2, 1).is_none());
+        assert!(notices.take(&a, 1, 2).is_none());
+        // Another service at this path uses the same numbers.
+        assert!(notices.take(&service("a", "new"), 2, 1).is_none());
+        assert_eq!(notices.take(&a, 2, 1).unwrap().message, 12);
         assert_eq!(notices.shown.len(), 2);
-        assert_eq!(notices.messages_of(&[("b", 1), ("a", 2)]), [11]);
+        assert_eq!(notices.messages_of(&[(b, 1), (a, 2)]), [11]);
+        assert!(notices.messages_of(&[(service("b", "new"), 1)]).is_empty());
     }
+}
+
+#[test]
+#[ignore = "run by reader_mutations"]
+fn mutate_reader_osc_data() {
+    use crate::platform::mutations::bytes;
+    let notice = br#"{"number":4,"title":"T","text":"B","urgency":"low","when":"unfocused","report":true,"session":2,"name":"notice"}"#;
+    bytes(notice, |data| {
+        let result = serde_json::from_slice::<Line>(data);
+        if data == notice {
+            assert!(matches!(result, Ok(Line::Notice { number: 4, .. })));
+        }
+        if let Ok(Line::Notice { title, text, .. }) = result {
+            assert!(title.len() + text.unwrap_or_default().len() <= data.len());
+        }
+    });
+    let copy = br#"{"ok":true,"copy":{"primary":false,"text":"a\u200bb"}}"#;
+    bytes(copy, |data| {
+        let copied = serde_json::from_slice::<wire::Answer>(data)
+            .ok()
+            .and_then(|answer| answer.copy);
+        if data == copy {
+            assert_eq!(copied.as_ref().unwrap().text, "a\u{200b}b");
+        }
+        assert!(copied.is_none_or(|copy| copy.text.len() <= data.len()));
+    });
+    let seed = br#"{"directory":"/work","progress":[1,42],"links":[{"uri":"https://example.com","row":0,"start":1,"end":2}]}"#;
+    bytes(seed, |data| {
+        let terminal = serde_json::from_slice::<crate::terminal::Terminal>(data);
+        if data == seed {
+            assert_eq!(terminal.as_ref().unwrap().links.len(), 1);
+        }
+        if let Ok(terminal) = terminal {
+            for link in terminal.links {
+                if let Some(url) = crate::grid::web_url(&link.uri) {
+                    assert!(matches!(url.scheme(), "http" | "https") && url.host().is_some());
+                }
+            }
+        }
+    });
 }

@@ -546,7 +546,7 @@ impl Tabs {
                     let from = work(&tabs, &found, Use::Shown, false, cx, |v, _, _, cx| {
                         v.play_from(at, cx)
                     })?;
-                    views::player::started(&found.pane, from, cx).await?;
+                    views::player::started(&found.pane, &found.focus, from, cx).await?;
                     document_answer(&tabs, &found, cx).await
                 });
                 Answer::later(task, cx)
@@ -585,12 +585,22 @@ impl Tabs {
                     work(&tabs, &found, how, focus, cx, |v, _, _, cx| {
                         v.start_picture(cx)
                     })?;
-                    settle(&found.pane, |v, _| v.picture_ready(), cx).await?;
+                    let ready = settle(&found.pane, |v, _| v.picture_ready(), cx).await?;
+                    // Another document in its place ends this.
+                    (found.pane).read_with(cx, |v, _| v.check_shown(&found.focus))?;
+                    ensure!(
+                        ready,
+                        Failure::new(
+                            Code::Timeout,
+                            "Loading takes long and goes on. See editor list."
+                        )
+                    );
                     let info = document_answer(&tabs, &found, cx).await?;
-                    if info.shows == "message" {
-                        return Err(failed(info.error.unwrap_or_default()));
+                    match info.shows.as_str() {
+                        "picture" => Ok(info),
+                        "message" => Err(failed(info.error.unwrap_or_default())),
+                        _ => Err(failed("The picture did not open for editing. Try again.")),
                     }
-                    Ok(info)
                 });
                 Answer::later(task, cx)
             }
@@ -761,6 +771,9 @@ fn work<T>(
             found.pane.read(cx).document_path(&found.focus) == found.path,
             failed("The file of this document was moved. See editor list and try again.")
         );
+        if matches!(how, Use::Shown | Use::ShownCursor) {
+            found.pane.read(cx).check_shown(&found.focus)?;
+        }
         tabs.check_use(found, how, focus, w, cx)?;
         found
             .pane

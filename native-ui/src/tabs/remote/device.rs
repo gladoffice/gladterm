@@ -308,7 +308,7 @@ impl Render for Device {
                 .when(!self.pending, |b| {
                     b.on_click(cx.listener(move |this, _, _, cx| this.request(request.clone(), cx)))
                 })
-                .when(self.pending, |b| b.opacity(0.55))
+                .when(self.pending, |b| crate::button::disabled(b).opacity(0.55))
         };
         let mut controls = div().flex().flex_wrap().gap_2();
         let mut body = div().flex().flex_col().gap_2();
@@ -355,7 +355,9 @@ impl Render for Device {
             Some(Content::Sessions { entries, .. }) => {
                 controls = controls.child(action("Refresh", json!({"op":"sessions"})));
                 if entries.is_empty() {
-                    body = body.child(tr("No sessions. Open a terminal on the host and refresh."));
+                    body = body.child(crate::speech::text(tr(
+                        "No sessions. Open a terminal on the host and refresh.",
+                    )));
                 }
                 for entry in entries {
                     let id = entry.id;
@@ -365,7 +367,7 @@ impl Render for Device {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(title)
+                            .child(crate::speech::text(title))
                             .child(
                                 div()
                                     .flex_1()
@@ -392,7 +394,7 @@ impl Render for Device {
                         .text_size(crate::theme::terminal_text(cx))
                         .line_height(crate::theme::terminal_text(cx) + px(5.))
                         .whitespace_nowrap()
-                        .child(frame.text.clone()),
+                        .child(crate::speech::text(frame.text.clone())),
                 );
                 if frame.controlled {
                     controls = controls.child(action("Release", json!({"op":"release"})));
@@ -420,7 +422,7 @@ impl Render for Device {
             }
         }
         if self.content.is_some() && !self.writable {
-            controls = controls.child(tr("Read only"));
+            controls = controls.child(crate::speech::text(tr("Read only")));
         }
         div()
             .flex()
@@ -428,7 +430,11 @@ impl Render for Device {
             .gap_2()
             .child(controls)
             .when_some(self.notice, |s, text| {
-                s.child(div().text_color(rgb(ui.warning)).child(tr(text)))
+                s.child(
+                    div()
+                        .text_color(rgb(ui.warning))
+                        .child(crate::speech::news(tr(text))),
+                )
             })
             .child(body)
     }

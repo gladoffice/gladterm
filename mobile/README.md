@@ -28,9 +28,10 @@ See [pairing and Cloudflare Tunnel](../docs/remote.md#pair-without-ssh) for cont
 The session list shows the PTY, PID and foreground program or configured agent when available. Tap **Refresh** to update the list. Managed agents can report activity such as **Working** or **Needs approval**. For [many agents](../docs/agents.md#status-of-agents-without-events) launched directly from the shell, the host reads the activity from the screen. Others show only a program name. The apps do not show the **Needs input** status of the desktop yet. **Available** and **In use** describe who controls the terminal, independently of agent activity. Always read the current screen before acting on a prompt.
 
 1. If the desktop has control, press **Ctrl+Shift+O** there and click **Release**. On the phone, tap **Take control**. If the desktop was scrolled up, return to the bottom to enable input.
-2. Tap **Send** to type a single line. Check what the program echoes, then tap **Enter** separately to submit. A local draft disables Enter until you send or clear it.
+2. Finish choosing any keyboard candidates, then tap **Send** to type a single line. Check what the program echoes, then tap **Enter** separately to submit. A local draft disables Enter until you send or clear it.
 3. Use the arrows to navigate a menu or shell history. Use **Tab** for completion or focus. **Esc** often closes a menu and **Ctrl+C** can interrupt a running task. Each tap goes directly to the live program, which may act immediately. Navigation keys never edit the phone's unsent draft.
-4. Tap **Release** to let the desktop take control again. Leaving the session also releases control and discards any local draft.
+4. If the screen changes while you hold a key or **Send**, lift your finger, read the new prompt and tap again only if you still want to send the input.
+5. Tap **Release** to let the desktop take control again. Leaving the session also releases control and discards any local draft.
 
 When the app moves to the background, it disconnects and discards unsent input. After a network interruption, reconnect, select the session, and take control again. The app never replays keystrokes. Input you already sent may have taken effect. If the phone takes control and then stops sending requests, a dedicated bridge process on the host times out after 30 seconds, exits, and releases control.
 
@@ -61,6 +62,13 @@ The build produces `mobile/android/app/build/outputs/apk/debug/app-debug.apk` fo
 
 ## Run the tests
 
+Run the shared client tests and check the phone message catalogs from the repository root. The transport tests use loopback sockets.
+
+```bash
+cargo test --locked --manifest-path mobile/core/Cargo.toml
+python3 mobile/tests/messages.py
+```
+
 Follow the [desktop SSH test instructions](../docs/remote.md#test-coverage) to prepare an isolated `sshd` and bubblewrap, then build the release binary at the repository root. The test host listens only on loopback, uses fresh keys in a temporary directory, and starts a separate Bash process. The host test also runs a raw PTY to check the bytes of all eight keys in normal and application cursor modes. The approval prompt comes from a fixture event producer.
 
 ```bash
@@ -69,6 +77,9 @@ PYTHONPATH=$PWD python3 mobile/tests/host.py
   target/debug/bindgen generate --library target/debug/libgladterm_mobile.so \
     --language python --no-format --out-dir target/debug)
 PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" python3 mobile/tests/connection.py
+PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" python3 mobile/tests/pair.py
+# Leave the real invitation open for two minutes and check that it expires.
+PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" python3 mobile/tests/pair.py --expiry
 ```
 
 Use a dedicated, disposable `gladterm-test` emulator with the default English locale for the Android end-to-end test. **The test clears GladTerm's app data on this emulator** and starts the UI Automator test service. It forwards a temporary emulator loopback port to the test SSH server using `adb reverse` and removes the mapping when the test ends. This exercises the SSH connection without testing Wi-Fi or VPN routing. Use the lightweight API 31 AOSP ATD x86_64 image and create the AVD on the first run. This example uses port 5582. Run the install and test commands in a second terminal. The test captures terminal screenshots only on Android 13 or later, because older versions block them.
@@ -90,3 +101,12 @@ The [app language test](tests/languages.py) needs an API 33 or newer disposable 
 ```bash
 PYTHONPATH=$PWD uv run --with uiautomator2==3.12.0 python mobile/tests/languages.py
 ```
+
+### Check on a phone
+
+Use a disposable session and synthetic input. Repeat on Android and iPhone.
+
+1. Open a shell, take control and start composing Chinese, Japanese or Korean text. Before choosing a candidate, rotate both ways and change the keyboard height. Check that the draft stays local and the screen remains readable. On iPhone, **Send** ignores marked text. On Android, it types exactly the text shown in the field, because some keyboards there also mark ordinary words. **Enter** stays disabled. Choose the candidate and send once. Check the exact echo before pressing **Enter**.
+2. Run `printf 'First? '; sleep 5; printf 'Second? '; read answer` in Bash. Hold **Enter** across the change, then lift. Bash should still be waiting. Repeat with a draft and **Send**. The draft must remain local. Drag off a button to cancel, then try a fresh tap.
+3. Interrupt the connection with an unsent draft and again just after sending. Reconnect manually over SSH or with a fresh invitation. Check that the same PTY opens read-only, with an empty editor and no repeated input. Background the app and check that the host releases control.
+4. Try large system text and a screen reader in both orientations. Check the key labels, scrolling, dark colors, camera denial and paste fallback. Cancel a scan and an in-progress connection. Neither should open a session later.

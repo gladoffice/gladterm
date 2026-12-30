@@ -161,6 +161,7 @@ impl Tabs {
             } else {
                 gpui::rgba(0)
             })
+            .when(focused, |s| s.aria_active_descendant())
             .child(crate::icon!("list-collapse", 16.))
             .child(tr("Show sessions"))
             .when(!shortcut.is_empty(), |s| {

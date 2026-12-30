@@ -7,7 +7,7 @@ from pathlib import Path
 import classic
 from crash import serve, shell, window
 from editor import keys
-from flow import ROOT, click, count, screen, wait, x
+from flow import ROOT, click, count, hold_reader, screen, visible_windows, wait, x
 from preferences import settings
 from tab_titles import paste
 from workspace import send, title
@@ -231,6 +231,11 @@ def switch_presets():
         assert json.loads(config.read_bytes()) == saved
 
 
+def written(path):
+    """The file is there and its dialog, which darkens the Save button, is gone."""
+    return path.exists() and count(classic.ACCENT, (863, 711, 920, 740)) > 500
+
+
 def transfer_themes():
     config = Path.home() / ".config/gladterm/settings.json"
     config.write_text('{"language":"en"}')
@@ -244,7 +249,7 @@ def transfer_themes():
         keys("alt+8", "Down", "Down", "Down", "Return", "ctrl+a")
         paste(str(exported))
         keys("Return")
-        wait("all three palettes exported", exported.exists)
+        wait("all three palettes exported", lambda: written(exported))
         data = json.loads(exported.read_text())
         assert data["dark"]["terminal"]["background"] == "#1e1e2e"
         assert data["dark"]["editor"]["syntax"]["function"] == "#d2a8ff"
@@ -252,10 +257,26 @@ def transfer_themes():
         keys("Escape")
         title(wid, "Session 1")
         assert json.loads(config.read_text()) == {"language": "en"}
+        # A slow extension must not trap the user in its import dialog.
+        package = Path.home() / "slow-theme"
+        package.mkdir()
+        (package / "package.json").write_text("{}")
+        labels = package / "package.nls.json"
+        os.mkfifo(labels)
+        settings(wid)
+        keys("alt+8", "Down", "Return", "ctrl+a")
+        paste(str(package))
+        keys("Return")
+        with hold_reader(labels):
+            keys("Escape", "Escape")
+            wait("cancel import", lambda: visible_windows(wid) == [wid], timeout=5)
+        title(wid, "Session 1")
         settings(wid)
         keys("alt+8", "Down", "Return", "ctrl+a")
         paste(str(exported))
-        keys("Return", "Return")
+        keys("Return")
+        wait("themes in the file", lambda: count((30, 30, 46), (640, 420, 700, 440)) > 50)
+        keys("Return")
         click(840, 193)
         wait(
             "imported terminal preview",
@@ -303,6 +324,7 @@ def other_apps():
         keys("alt+8", "Down", "Return", "ctrl+a")
         paste(str(ghostty))
         keys("Return")
+        wait("colors in the file", lambda: count((40, 42, 54), (500, 380, 700, 480)) > 50)
         screen().save(ROOT / "native-ui/target/import-ghostty.png")
         keys("Return")
         click(840, 193)
@@ -322,7 +344,7 @@ def other_apps():
         keys("Down", "Down", "Down")  # GladTerm, VS Code, Zed, iTerm2
         screen().save(ROOT / "native-ui/target/export-iterm2.png")
         keys("Return")
-        wait("exported iTerm2 colors", iterm.exists)
+        wait("exported iTerm2 colors", lambda: written(iterm))
         assert "<key>Ansi 15 Color</key>" in iterm.read_text()
         keys("Escape")
         title(wid, "Session 1")

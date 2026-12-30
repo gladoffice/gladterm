@@ -99,7 +99,8 @@ const copyIcon = `<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24
 ).join('')}</svg>`;
 
 // Like in the app, web addresses and paths in the text are links with a copy button.
-const links = /https?:\/\/[^\s<]+|@?(?:[\w-]+\/)+[\w-]+\.\w+(?::\d+)?/g;
+// Japanese and Chinese text can follow an address without a space.
+const links = /https?:\/\/[!-;=-~]+|@?(?:[\w-]+\/)+[\w-]+\.\w+(?::\d+)?/g;
 export function markup(source, t) {
   const copy = (text, label) =>
     `<button class="copy" data-copy="${escape(text)}" title="${label}" aria-label="${label}">${copyIcon}</button>`;

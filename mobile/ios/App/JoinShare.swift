@@ -9,14 +9,16 @@ struct JoinShare: View {
     @State private var error: String?
     @State private var denied = false
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         NavigationView {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     Text("pair.instructions")
-                    if scanning {
+                    if scanning && phase == .active {
                         QRScanner { value in
+                            guard scanning else { return }
                             scanning = false
                             if let value { accept(value) }
                             else { error = String(localized: "pair.noCamera") }
@@ -27,7 +29,7 @@ struct JoinShare: View {
                             error = nil
                             Task {
                                 denied = !(await AVCaptureDevice.requestAccess(for: .video))
-                                scanning = !denied
+                                scanning = !denied && phase != .background
                             }
                         } label: {
                             Label("pair.scan", image: "scan-qr-code")
@@ -53,8 +55,19 @@ struct JoinShare: View {
             }
             .background(Color.canvas.ignoresSafeArea())
             .navigationTitle("pair.title").navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("cancel", action: cancel) }
+            .toolbar {
+                Button("cancel") {
+                    scanning = false
+                    cancel()
+                }
+            }
         }.navigationViewStyle(.stack)
+            .onChange(of: phase) { phase in
+                if phase == .background {
+                    scanning = false
+                    code = ""
+                }
+            }
             .announces(error)
             .announces(denied ? String(localized: "pair.camera") : nil)
     }
@@ -78,6 +91,15 @@ private struct QRScanner: UIViewRepresentable {
         let camera = AVCaptureSession()
         let queue = DispatchQueue(label: "dev.gladterm.qr")
         var finish: ((String?) -> Void)?
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let orientation = window?.windowScene?.interfaceOrientation,
+                  let video = AVCaptureVideoOrientation(rawValue: orientation.rawValue),
+                  let connection = (layer as? AVCaptureVideoPreviewLayer)?.connection,
+                  connection.isVideoOrientationSupported else { return }
+            connection.videoOrientation = video
+        }
 
         func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject],
                             from connection: AVCaptureConnection) {

@@ -1081,3 +1081,18 @@ fn an_office_document_shows_its_pages_and_rich_text_opens_as_text() {
         "{pages:?}"
     );
 }
+
+#[test]
+fn a_failed_new_file_is_removed_but_not_its_replacement() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("new.txt");
+    let file = fs::File::create_new(&path).unwrap();
+    remove_own(&file, &path);
+    assert!(!path.exists());
+    let file = fs::File::create_new(&path).unwrap();
+    let other = dir.path().join("other.txt");
+    fs::write(&other, "other").unwrap();
+    fs::rename(&other, &path).unwrap();
+    remove_own(&file, &path);
+    assert_eq!(fs::read_to_string(&path).unwrap(), "other");
+}

@@ -462,6 +462,10 @@ impl Bindings {
     }
 
     pub(super) fn reset(&mut self) -> Result<()> {
+        if Self::read(self.os).is_err() {
+            let path = Self::path()?;
+            crate::platform::files::backup(&path, &fs::read(&path)?)?;
+        }
         self.persist(Self::build(Entries::new(), self.os))
             .map_err(|e| anyhow::anyhow!(msg("Check keys.json. {}", &[&e])))
     }
@@ -957,6 +961,7 @@ impl Palette {
             )
             .role(Role::ListBox)
             .aria_label(tr(p.title()))
+            .aria_size_of_set(p.rows.len())
             .track_scroll(&p.scroll)
             .overflow_y_scroll()
             .min_h_0()
@@ -967,7 +972,7 @@ impl Palette {
                     .py_5()
                     .text_center()
                     .text_color(rgb(ui.muted))
-                    .child(tr("No matches. Try a shorter search.")),
+                    .child(crate::speech::news(tr("No matches. Try a shorter search."))),
             );
         }
         for (i, &row) in p.rows.iter().enumerate() {
@@ -1043,6 +1048,7 @@ impl Palette {
                     .role(Role::ListBoxOption)
                     .aria_label(title.clone())
                     .aria_selected(active)
+                    .aria_position_in_set(i)
                     .said_when(active, title)
                     .when(!caps.is_empty(), |d| {
                         d.aria_keyshortcuts(words(caps.join(" ")))
@@ -1083,7 +1089,9 @@ impl Palette {
                                 .child(group),
                         )
                     })
-                    .when(reason.is_some(), |d| d.opacity(0.58))
+                    .when(reason.is_some(), |d| {
+                        crate::button::disabled(d).opacity(0.58)
+                    })
                     .when_some(mark, |s, mark| s.child(mark))
                     .child(info)
                     .children(caps.into_iter().map(|key| keycap(cx, ui, key, false)))
@@ -1115,11 +1123,13 @@ impl Palette {
                 Err(message) => feedback.text_color(rgb(ui.warning)).child(message.clone()),
             });
         } else if p.mode == Cmd::Help {
-            footer = footer.child(tr(
+            footer = footer.child(crate::speech::text(tr(
                 "Ctrl+Tab   Switch section       Up/Down   Browse       Esc   Close",
-            ));
+            )));
         } else if let Some(&(Row::View(_) | Row::Agent(_))) = p.rows.get(p.selected) {
-            footer = footer.child(tr("Up/Down   Select      Enter   Run      Esc   Close"));
+            footer = footer.child(crate::speech::text(tr(
+                "Up/Down   Select      Enter   Run      Esc   Close",
+            )));
         } else if let Some(&Row::Command(cmd)) = p.rows.get(p.selected) {
             let s = cmd.spec();
             let message: gpui::SharedString = if p.searches_chat(s.action) {
@@ -1129,7 +1139,7 @@ impl Palette {
             } else {
                 tr(p.disabled.get(&s.action).copied().unwrap_or(s.detail)).into()
             };
-            footer = footer.child(message).child(
+            footer = footer.child(crate::speech::text(message)).child(
                 div()
                     .flex()
                     .justify_between()
@@ -1141,7 +1151,7 @@ impl Palette {
                     }),
             );
         } else {
-            footer = footer.child(tr("Esc   Close"));
+            footer = footer.child(crate::speech::text(tr("Esc   Close")));
         }
         card.child(p.input.clone())
             .child(rows)

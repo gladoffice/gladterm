@@ -259,7 +259,7 @@ impl SettingsWindow {
             return card.child(
                 div()
                     .text_color(rgb(ui.muted))
-                    .child(tr("No matches. Try a shorter search.")),
+                    .child(crate::speech::news(tr("No matches. Try a shorter search."))),
             );
         }
         let editable = hits
@@ -285,7 +285,7 @@ impl SettingsWindow {
                 div()
                     .text_size(crate::theme::ui_text(cx))
                     .text_color(rgb(ui.muted))
-                    .child(tr(&spec.description)),
+                    .child(crate::speech::text(tr(&spec.description))),
             );
             if matches!(target, Target::Preference(..)) {
                 let editor = self.editor.widget(control, true, cx);

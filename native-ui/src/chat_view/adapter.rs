@@ -197,7 +197,7 @@ impl Client {
                         .map(|[count, _, _]| msg("Plan · {} active", &[&count]))
                 };
                 if let Some(text) = progress {
-                    row = row.child(div().flex_none().child(text));
+                    row = row.child(div().flex_none().child(crate::speech::text(text)));
                 }
             }
             if width >= 680.
@@ -222,7 +222,11 @@ impl Client {
                             ),
                     );
                 }
-                row = row.child(div().flex_none().child(format!("{:.0}%", ratio * 100.)));
+                row = row.child(
+                    div()
+                        .flex_none()
+                        .child(crate::speech::text(format!("{:.0}%", ratio * 100.))),
+                );
             }
         }
         Some(row)
@@ -342,7 +346,7 @@ impl Client {
                         div()
                             .flex_1()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(tr("Chat adapter")),
+                            .child(crate::speech::text(tr("Chat adapter"))),
                     )
                     .child(
                         action(cx, "Copy details").on_click(cx.listener(|client, _, _, cx| {
@@ -369,6 +373,8 @@ impl Client {
         for (key, value) in info {
             details = details.child(
                 div()
+                    .id(key)
+                    .spoken(format!("{}: {value}", tr(key)))
                     .flex()
                     .child(
                         div()

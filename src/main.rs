@@ -154,6 +154,9 @@ enum Request {
         target: Option<session::Foreground>,
         data: Vec<u8>,
         expected: Option<u64>,
+        /// Refuse it unless the program takes pastes in brackets.
+        #[serde(default)]
+        bracketed: bool,
     },
     Resize {
         id: u64,
@@ -571,6 +574,7 @@ impl Server {
             Request::Authorize(mut query) => {
                 // A window asks about the process that called it. Others can only
                 // ask about themselves, also from a sandbox with its own numbers.
+                commands::check_plugin(&query.call, peer)?;
                 if !commands::from_window(peer) {
                     if query.approved {
                         return Err(io::Error::other("Only a GladTerm window can approve."));
@@ -579,9 +583,9 @@ impl Server {
                 }
                 // For a launcher that comes again after an answer.
                 let approved = self.questions.approved(&query.call);
-                return Ok(serde_json::to_vec(
-                    &self.authorize(query, &approved).await?,
-                )?);
+                let verdict = self.authorize(&query, &approved).await?;
+                self.drives(&query, &verdict);
+                return Ok(serde_json::to_vec(&verdict)?);
             }
             Request::Question { question } => {
                 if !commands::from_window(peer) {
@@ -589,8 +593,8 @@ impl Server {
                         "Only a GladTerm window can show a question.",
                     ));
                 }
-                let question = self.questions.get(question)?;
-                return Ok(serde_json::to_vec(&question)?);
+                let asked = self.questions.get(question)?;
+                return Ok(serde_json::to_vec(&asked.question)?);
             }
             Request::Answer { question, reply } => {
                 if !commands::from_window(peer) {
@@ -806,9 +810,13 @@ impl Server {
                 data,
                 expected,
                 target,
-            } => self
-                .session(id)?
-                .control(writer()?, |s| s.input(data, expected, target))?,
+                bracketed,
+            } => self.session(id)?.control(writer()?, |s| {
+                if bracketed {
+                    s.check_brackets()?;
+                }
+                s.input(data, expected, target)
+            })?,
             Request::Resize { id, cols, rows } => self
                 .session(id)?
                 .control(writer()?, |s| s.resize(Size(cols, rows)))?,
@@ -912,10 +920,14 @@ impl Server {
                 Ok(Request::Command(call)) => {
                     send(&mut w, b"{\"accepted\":null}\n").await?;
                     let pid = peer_pid(r.get_ref().as_ref()).ok();
-                    let result = tokio::select! {
-                        result = self.command(call, pid) => result,
-                        // The caller has gone, so nobody waits for the result.
-                        _ = r.fill_buf() => return Ok(()),
+                    let checked = commands::check_plugin(&call, r.get_ref().as_ref());
+                    let result = match checked {
+                        Err(failure) => Err(failure),
+                        Ok(()) => tokio::select! {
+                            result = self.command(call, pid) => result,
+                            // The caller has gone, so nobody waits for the result.
+                            _ = r.fill_buf() => return Ok(()),
+                        },
                     };
                     let mut reply = match result {
                         Ok(value) => serde_json::to_vec(&json!({"ok":value}))?,
@@ -1099,4 +1111,27 @@ async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
     // Only session tasks remain. Wait for the children to be reaped.
     tasks.await;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Request;
+
+    /// Desktops and hosts can be of different versions, see docs/compatibility.md.
+    #[test]
+    fn requests_of_other_versions_stay_readable() {
+        let newer = r#"{"op":"list","field_of_a_newer_client":1}"#;
+        assert!(matches!(
+            serde_json::from_str(newer),
+            Ok(Request::List { .. })
+        ));
+        let error = serde_json::from_str::<Request>(r#"{"op":"newer"}"#).err();
+        // Clients recognize an older service by this text.
+        assert!(
+            error
+                .unwrap()
+                .to_string()
+                .starts_with("unknown variant `newer`")
+        );
+    }
 }

@@ -3,6 +3,7 @@
 import os
 import subprocess as sp
 import sys
+import time
 from contextlib import contextmanager
 from select import select
 
@@ -114,6 +115,16 @@ def exercise(desktop=None):
     )
 
 
+def expiry():
+    """Leave the real share helper idle for its full two-minute lifetime."""
+    with daemon() as (path, _), invitation(path) as (process, code):
+        start = time.monotonic()
+        process.wait(timeout=130)
+        assert time.monotonic() - start >= 118
+        unavailable(code)
+    print("Expired invitation refused OK")
+
+
 def lan():
     # Run with unshare -Urn and Python 3.12+. Neither namespace has an external route.
     os.unshare(os.CLONE_NEWNET)
@@ -157,7 +168,9 @@ def lan():
 
 
 if __name__ == "__main__":
-    if "--lan" in sys.argv:
+    if "--expiry" in sys.argv:
+        expiry()
+    elif "--lan" in sys.argv:
         lan()
     else:
         exercise()

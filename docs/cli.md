@@ -15,21 +15,26 @@ gladterm terminal read --session 3 --lines 50
 - **Target.** Without a target, a command works on the calling terminal, or on the active pane when you run it outside GladTerm. In a terminal that the window does not show, `pane` and `tab` commands and `notification mute` and `unmute` need a target. Choose another one with `--pane N`, `--session N` or `--tab N`.
 - **Numbers.** A **session** is a program with its terminal. It lives in the service, also without a window, and its number is not used again until the service restarts. A **pane** shows one session or tool. It keeps its number while it stays in its window. A **tab** number is a position from 1 and changes when tabs move. In a script, remember the pane or session.
 - **Focus.** Commands leave the keyboard and the visible tab alone. Add `--focus` to go to the result. Commands with that purpose, such as `tab focus`, need no option.
-- **Output.** People get text. `--json` prints one JSON value, or one per line for a stream. With `--json`, an error is `{"error":TEXT,"code":NAME}` on standard error.
+- **Output.** For commands in the [catalog](commands.md), `--json` prints one JSON value on standard output, or one per line for a stream. A command with no result prints `null`. With `--json`, an error is `{"error":TEXT,"code":NAME}` on standard error.
 
-| Exit code | Meaning |
-|---|---|
-| 0 | Done |
-| 1 | Failed |
-| 2 | The time limit passed |
-| 3 | The target does not exist or was closed |
-| 4 | The result is unknown. The command may have run, so check before you repeat it. |
-| 5 | Not allowed, or the terminal waits for a person |
-| 6 | Wrong arguments |
+## Exit codes
 
-If a window or the service does not answer, the code depends on whether the command was already sent. Before that, nothing has happened and the code is 1. After that, it is 4. `agent start --message` is an exception: the agent can run although its message was not sent, and the text says so. `gladterm wait`, `cli`, `lua` and `actions` are older. `wait` has [its own codes](#wait-for-a-status), the others use 1 for every error except the 4 of a lost answer to `cli`.
+| Exit code | JSON error code | Meaning |
+|---|---|---|
+| 0 |  | Done |
+| 1 | `failed` | Failed |
+| 2 | `timeout` | The time limit passed |
+| 3 | `missing` | The target does not exist or was closed |
+| 4 | `unknown` | The result is unknown. The command may have run, so check before you repeat it. |
+| 5 | `denied` | Not allowed, or the terminal waits for a person |
+| 6 | `usage` | Wrong arguments |
+| 77 |  | Only on Windows: GladTerm [does not run as administrator](windows.md#administrator-rights). |
 
-Quote spaces and text that your shell would expand. Arguments must be UTF-8. Keep secrets out of arguments, because other programs and the shell history can show them. Commands that change tabs or views do not wait for you: while a dialog, a drag or unfinished input is in the way, they fail and say so.
+If a window or the service does not answer, the code depends on whether the command was already sent. Before that, nothing has happened and the code is 1. After that, it is 4. `agent start --message` is an exception: the agent can run although its message was not sent, and the text says so. `gladterm wait`, `cli`, `lua` and `actions` are older. `wait` has [its own codes](#wait-for-a-status), the others use 1 for every error except the 4 of a lost answer to `cli`. See [compatibility](compatibility.md) for what can change between versions.
+
+Quote spaces and text that your shell would expand. For a positional argument starting with a dash, put the options first and then `--`, as in `gladterm window rename --window 2 -- "--计划 甲"`. For an option value you can use `--title=--json`. On commands that start programs, everything after `--` belongs to the program. Put GladTerm options such as `--json` before it. A command accepts one target. Two different numbers for the same option are an error.
+
+Arguments must be UTF-8. Keep secrets out of arguments, because other programs and the shell history can show them. Commands that change tabs or views do not wait for you: while a dialog, a drag or unfinished input is in the way, they fail and say so.
 
 After an update, a window or service that was already running does not know the new commands. [Restart them](guide/README.md#restart-after-an-update). `gladterm restart service` also works with a service that is older than this command.
 
@@ -46,7 +51,7 @@ Your own commands need no permission. If GladTerm recognizes an agent such as Cl
 
 `--help` shows the level of each command. Some options need more, such as `--end` or a program after `--`. An agent can always read its own terminal.
 
-**Ask** shows a question in the window with the agent, the terminal and the command. A long command scrolls. GladTerm refuses a command with more than 20,000 characters without a question, because nobody could review it. Choose **Allow once**, **Allow for this session**, **Always allow** or **Deny**. **Allow for this session** and **Always allow** cover every command of that level from this agent. For the level Manage, the question offers only **Allow once** and **Deny**. In a window that is too small for the command, only **Deny** works. **Allow for this session** and **Always allow** also need room for the note about what they cover. The question does not take the keyboard, so typing cannot answer it. To answer without the mouse, press **Ctrl+Alt+G**. The question then has the keyboard with **Deny** selected. Choose with **←**, **→** or **Tab** and press **Enter**. From **Deny**, each of them goes to **Allow once** first. **Page Up** and **Page Down** scroll a long command. **Esc**, **Ctrl+Alt+G** or any other key returns to where you were without an answer. A key that is held down never answers, and for a moment after the switch **Enter** can only deny. After a minute without an answer, the command fails. Without an open window, it fails immediately. Both give exit code 5. Questions appear one at a time, and a window refuses further ones while 16 are waiting.
+**Ask** shows a question in the window with the agent, the terminal and the command. A long command scrolls. GladTerm refuses a command with more than 20,000 characters without a question, because nobody could review it. Choose **Allow once**, **Allow for this session**, **Always allow** or **Deny**. **Allow for this session** and **Always allow** cover every command of that level from this agent. For the level Manage, the question offers only **Allow once** and **Deny**. In a window that is too small for the command, only **Deny** works. **Allow for this session** and **Always allow** also need room for the note about what they cover. **Allow once** for a terminal counts only while the program that ran there at the time of the question is still in the foreground. For a [button of a plugin](worker.md#buttons-that-run-a-command), the question names the plugin. **Allow for this session** is missing then, and input to an open terminal offers only **Allow once** and **Deny**. The question does not take the keyboard, so typing cannot answer it. To answer without the mouse, press **Ctrl+Alt+G**. The question then has the keyboard with **Deny** selected. Choose with **←**, **→** or **Tab** and press **Enter**. From **Deny**, each of them goes to **Allow once** first. **Page Up** and **Page Down** scroll a long command. **Esc**, **Ctrl+Alt+G** or any other key returns to where you were without an answer. A key that is held down never answers, and for a moment after the switch **Enter** can only deny. After a minute without an answer, the command fails. Without an open window, it fails immediately. Both give exit code 5. Questions appear one at a time, and a window refuses further ones while 16 are waiting.
 
 Change the rules or remove an **Always allow** in [Settings → CLI permissions](guide/configuration.md#cli-permissions). For the answers that last for a session, use the command line:
 
@@ -156,7 +161,7 @@ gladterm terminal wait --text "ready in" --after "$position" --timeout 60 --sess
 - **Commands and exit codes.** `run` types at an empty shell prompt. The output of the last command and the exit code of `run` need a shell that marks its commands with OSC 133. New Bash and Zsh tabs [do this by themselves](startup.md#marks-of-prompts-and-commands). Without marks, `run` still waits for the end, but `exit_code` is null. A command that the shell itself runs without any output for about two seconds can then count as finished too early.
 - **Positions.** Row numbers stay with their text while it scrolls. If the history has already dropped a part, `gap` is true. A new width changes the numbers, but positions from recent answers stay valid. The screen of a full-screen program always counts as new.
 - **Limits.** One answer has up to 1,000 lines or 256 KiB, and `find` 100 lines, unless you choose another number of lines. `earlier` and `more` say what is missing. One `send` takes up to 128 KiB. Several lines need a program with bracketed paste.
-- **Refused.** If a client on another device controls the terminal, nothing is typed without `--shared`. `--program NAME` types only while that program is in the foreground. `run` refuses if unfinished text stands at a marked prompt. `close` needs `--force` while something runs.
+- **Refused.** If a client on another device controls the terminal, nothing is typed without `--shared`. `--program NAME` types only while that program is in the foreground. `run` refuses if unfinished text stands at a marked prompt or the shell has not started the command of another `run` yet. `close` needs `--force` while something runs.
 
 ## Agents
 
@@ -319,7 +324,7 @@ gladterm host open lab --cwd /srv -- make
 gladterm update status
 ```
 
-- **Plugins.** `plugin status` shows views, plugins in folders, adapters, hooks and startup scripts with the error of a stopped one. `plugin off [NAME]` turns off one [plugin in a folder](worker.md#plugins-in-folders-experimental) or all of them. To turn another script off, move its file out of its folder, see `plugin folder`. `plugin update` shows what would change until you add `--yes`. `plugin install`, `list`, `remove` and `replay` need no window. An agent that installs, updates or removes a plugin is asked about each time.
+- **Plugins.** `plugin status` shows views, plugins in folders, adapters, hooks and startup scripts with the error of a stopped one. `plugin off [NAME]` turns off one [plugin in a folder](worker.md#plugins-in-folders-experimental) or all of them. To turn another script off, move its file out of its folder, see `plugin folder`. `plugin press` works for the buttons of a view. Only you press the buttons of a plugin in a folder, in the window. `plugin update` shows what would change in a Chat adapter until you add `--yes`. To update a folder, open **Plugins** and choose **Paste path**. `plugin install`, `list`, `remove` and `replay` need no window. `plugin remove` also forgets what you always allowed a plugin in a folder. An agent that installs, updates or removes a plugin is asked about each time.
 - **SSH hosts.** OpenSSH owns ports, keys and trust. Set up key-based login in `~/.ssh/config` first. GladTerm must [run on the host](guide/remote.md). A failed login is the answer of the command and opens no dialog. A host is `connected`, `lost` while its terminals wait for a reconnect, or `closed`. The connection belongs to one window and ends with its last terminal or Sessions view. Programs on the host keep running. `host folders` lists mounted remote folders, for example of SSHFS.
 - **Pairing.** `host pairing` tells whether a phone or computer is paired in Settings and may type. It shows no code or address. Pair and disconnect devices in Settings.
 - **Updates.** `update status` compares the open window, the installed program and the running service. Each keeps its version until it restarts. A window from a development build does not know its commit. `update check` asks GitHub also if automatic checks are off. GladTerm never downloads or installs an update.
@@ -327,7 +332,7 @@ gladterm update status
 
 ## Shell completion
 
-Use **Tab** to finish GladTerm commands in Bash or Zsh. This works in any terminal. From a built checkout, run the following line in the current shell if the launcher is not already on your `PATH`.
+Use **Tab** to finish GladTerm commands in Bash, Zsh or Fish. This works in any terminal. From a built checkout, put the launcher on your `PATH`. In Bash or Zsh, run this from the repository root.
 
 ```sh
 export PATH="$PWD/target/release:$PATH"
@@ -347,7 +352,14 @@ autoload -Uz compinit
 compinit
 ```
 
-For future sessions, use the absolute path to the checkout in place of `$PWD` in your shell configuration. In `~/.bashrc`, add the `source` line. In `~/.zshrc`, put the `fpath` line before your existing `compinit` or framework initialization. The installer leaves these files alone.
+**Fish** loads [the completion function](../shell/gladterm.fish) from the repository root.
+
+```fish
+fish_add_path --path "$PWD/target/release"
+source "$PWD/shell/gladterm.fish"
+```
+
+For future sessions, use the absolute path to the checkout in place of `$PWD` in your shell configuration. In `~/.bashrc`, add the `source` line. In `~/.zshrc`, put the `fpath` line before your existing `compinit` or framework initialization. For Fish, put `gladterm.fish` in `~/.config/fish/completions/`. The installer leaves these files alone.
 
 Type `gladterm cli split-pane --ri` and press **Tab** to complete `--right`. Try `gladterm cli perform pane.ba` for `pane.balance`. Action names come from `gladterm actions` on your `PATH`, even when the command line starts with `./gladterm`. `gladterm pane` and the other groups complete their commands, options and choices in the same way. The catalog includes desktop-only actions. The [window command rules](#window-commands) still apply. Completion does not list your windows or sessions, connect to a remote host or execute the command being edited.
 
@@ -568,7 +580,8 @@ The command asks the service twice a second and costs nothing while nobody waits
 | `gladterm run NAME --acp --resume ID [--cd DIR] [--detach] [-- ARG ...]` | [Continue a saved ACP conversation](agents.md#continuing-a-saved-acp-conversation) by agent session ID. |
 | `gladterm plugin list` | Show installed plugins. |
 | `gladterm plugin install [--native] FILE` | Install a trusted file as it is when the command starts. Use `--native` for a native executable. Review existing copies before updating. |
-| `gladterm plugin remove FILE` | Remove the installed filename including its extension, such as `length.chat.lua`. |
+| `gladterm plugin install FOLDER` | Install a [plugin in a folder](worker.md#plugins-in-folders-experimental). It stays off. |
+| `gladterm plugin remove NAME` | Remove the installed filename including its extension, such as `length.chat.lua`, or the ID of a plugin in a folder that is off. |
 | `gladterm plugin replay NAME EVENTS.jsonl` | Preview an installed Chat adapter with local records offline. |
 
 Agent launches accept the new-session flags above. Use `gladterm open -- claude` or `gladterm open -- codex` for a plain process launch. See [agent integration](agents.md) for event handling and the [extension guide](extensions/README.md) for adapters, scripts and plugin development.

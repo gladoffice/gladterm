@@ -95,13 +95,28 @@ impl SavedWindow {
     }
 
     pub(crate) fn read() -> io::Result<Option<Self>> {
-        let path = location()?;
-        let file = match fs::File::open(&path) {
+        Self::read_from(&location()?)
+    }
+
+    fn read_from(path: &std::path::Path) -> io::Result<Option<Self>> {
+        let file = match fs::File::open(path) {
             Ok(f) => f,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e),
         };
         Ok(Some(serde_json::from_reader(io::BufReader::new(file))?))
+    }
+}
+
+/// Copy a layout that this version cannot read before it gets replaced. A
+/// newer version may have written it.
+fn keep_damaged(path: &std::path::Path) -> io::Result<()> {
+    match fs::read(path) {
+        Ok(bytes) if serde_json::from_slice::<SavedWindow>(&bytes).is_err() => {
+            crate::platform::files::backup(path, &bytes)
+        }
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
     }
 }
 
@@ -163,19 +178,28 @@ impl Snapshot {
             return Ok(false);
         }
         let path = location()?;
+        // Later in this run the file is one of ours.
+        if *stored == 0 {
+            keep_damaged(&path)?;
+        }
+        self.write_to(&path)?;
+        *stored = self.number;
+        Ok(true)
+    }
+
+    fn write_to(&self, path: &std::path::Path) -> io::Result<()> {
         if let Some(data) = &self.data {
             let dir = path.parent().unwrap();
             fs::create_dir_all(dir)?;
             let mut file = NamedTempFile::new_in(dir)?;
             file.write_all(data)?;
-            crate::platform::files::publish(file, &path)?;
+            crate::platform::files::publish(file, path)?;
         } else if let Err(e) = fs::remove_file(path)
             && e.kind() != io::ErrorKind::NotFound
         {
             return Err(e);
         }
-        *stored = self.number;
-        Ok(true)
+        Ok(())
     }
 }
 
@@ -425,13 +449,6 @@ impl Tabs {
         self.remove_pages(&remove, w, cx);
     }
 
-    pub(super) fn save_workspace(&mut self, w: &Window, cx: &mut App) -> io::Result<()> {
-        match self.snapshot(w, cx)? {
-            Some(snapshot) => self.resume.write(snapshot),
-            None => Ok(()),
-        }
-    }
-
     /// None leaves the file alone.
     pub(super) fn snapshot(&self, w: &Window, cx: &mut App) -> io::Result<Option<Snapshot>> {
         let draft = self.draft(w, cx)?;
@@ -564,9 +581,9 @@ impl Tabs {
                 .unwrap_or_else(|| Err(io::ErrorKind::TimedOut.into()))
                 .map(drop)
         });
+        // A full or missing disk must not stop the logout.
         if let Err(e) = saved {
-            self.present(Panel::SaveFailed(e.to_string()), w, cx);
-            return false;
+            eprintln!("Cannot save the window layout. {e}");
         }
         !self.stop_transfer(w, cx)
     }
@@ -759,6 +776,62 @@ impl Tabs {
 mod tests {
     use super::*;
     use crate::views::Kind;
+
+    #[test]
+    fn upgrade_restores_an_alpha_tab_and_protects_the_previous_layout() -> io::Result<()> {
+        let slot = serde_json::json!({"size":252,"items":[],"selected":null});
+        let alpha = serde_json::json!({
+            "instance":"demo","active":7,
+            "tabs":[{"id":7,"font":19,"access":"control","chat":false}],
+            "groups":[{"tree":{"Pane":7},"selected":7}],
+            "docks":{"root":"/","slots":[slot,slot,slot],"panes":[]}
+        });
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("last-window.json");
+        fs::write(&file, alpha.to_string())?;
+        let read = || SavedWindow::read_from(&file);
+        let mut current = serde_json::to_value(read()?.unwrap())?;
+        current["tabs"][0]["future"] = true.into();
+        let save = Snapshot {
+            number: 1,
+            data: Some(serde_json::to_vec(&current)?),
+        };
+        save.write_to(&file)?;
+        let Some(SavedWindow::Layout { mut layout, .. }) = read()? else {
+            panic!()
+        };
+        let live: Vec<wire::Entry> =
+            serde_json::from_str(r#"[{"id":7,"command":"sh","pid":11,"controlled":false}]"#)?;
+        layout.retain_sessions("demo", &live, false);
+        assert_eq!(layout.active, Some(layout.tabs[0].id));
+        assert_eq!(layout.tabs[0].font, 19);
+        assert_eq!(layout.groups[0].selected, 7);
+
+        keep_damaged(&file)?;
+        assert_eq!(fs::read_dir(dir.path())?.count(), 1);
+        let copy = |end: &str| fs::read(file.with_added_extension(end)).ok();
+        let damage = |bad: &[u8]| {
+            fs::write(&file, bad)?;
+            assert!(read().is_err());
+            keep_damaged(&file)?;
+            save.write_to(&file)?;
+            assert!(read()?.is_some());
+            io::Result::Ok(())
+        };
+        // An empty file has nothing to keep, and one copy of the same is enough.
+        damage(b"")?;
+        assert_eq!(copy("backup"), None);
+        for n in [1, 1, 2, 3, 4, 5, 6] {
+            damage(format!("broken {n}").as_bytes())?;
+        }
+        assert_eq!(copy("backup").unwrap(), b"broken 1");
+        for (end, n) in [(2, 2), (3, 3), (4, 4), (5, 6)] {
+            let expected = format!("broken {n}");
+            assert_eq!(copy(&format!("backup-{end}")).unwrap(), expected.as_bytes());
+        }
+        assert_eq!(fs::read_dir(dir.path())?.count(), 6);
+        Ok(())
+    }
 
     #[test]
     fn published_layout_and_numbered_panes_keep_their_own_ids() {

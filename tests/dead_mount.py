@@ -65,7 +65,11 @@ class DeadMount:
                 self._reply(unique, bytes(80))
             elif op == GETATTR and node == 1:
                 self._reply(unique, struct.pack("QII", 0, 0, 0) + _folder(1))
-            elif op == LOOKUP and data[40:] != b"project\0":
+            elif (
+                op == LOOKUP
+                and data[40:] != b"project\0"
+                and not (self.dead and node == 2)
+            ):
                 self._reply(unique, error=ENOENT)
             elif self.dead:
                 self.unanswered.append(unique)

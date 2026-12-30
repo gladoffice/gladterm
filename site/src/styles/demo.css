@@ -341,16 +341,16 @@
     background: var(--accent);
   }
   /* Keep each divider beside the edge it moves: session, | files, | editor. */
-  .panes.reverse .running {
+  .panes.reverse:not(.files-only) .running {
     order: -3;
   }
-  .panes.reverse [data-resize='files'] {
+  .panes.reverse:not(.files-only) [data-resize='files'] {
     order: -2;
   }
-  .panes.reverse .files {
+  .panes.reverse:not(.files-only) .files {
     order: -1;
   }
-  .panes.reverse .editor {
+  .panes.reverse:not(.files-only) .editor {
     order: 1;
   }
   /* Editor above the session, with Files beside both. */

@@ -5,19 +5,25 @@ import unittest
 from pathlib import Path
 
 import classic
+from automation import APP, BASH
 from builtin_views import (
     ProjectDesktop,
     capture_view,
     check_hex,
+    file_row,
+    file_visible,
     hex_address,
+    open_files,
     open_row,
     text_at,
 )
-from crash import title
+from cli import Cli
+from crash import title, window
 from editor import check_draft, check_kept_draft, clipboard, keys
 from file_edit import paste
 from file_previews import dominant
 from flow import child_window, click, count, drag, editor_at_right, screen, wait, x
+from hosts import local_service
 from image_edit import BASE, PANE, PENCIL, RECTANGLE, RED, bounds
 from launch_menu import hover_panes, stack_editor_on_files
 from PIL import Image
@@ -108,6 +114,29 @@ class SharedEditor(ProjectDesktop):
             self.assertEqual(self.source.read_text(), original)
             keys("ctrl+s")
             wait("draft saved", lambda: other.read_text() == "fn kept_second() {}")
+            click(380, 380)
+
+    def test_discard_keeps_edits_made_after_the_question(self):
+        original = self.source.read_text()
+        cli = [APP, "open", "--cd", Path.cwd(), "--", *BASH]
+        with local_service(), window(cli=cli) as wid:
+            open_files()
+            click(142, file_row(0))
+            wait("source file", lambda: file_visible(1))
+            self.open_source()
+            paste("fn first() {}")
+            check_draft("fn first() {}")
+            click(879, 104)  # Discard
+            wait(
+                "discard confirmation",
+                lambda: count(classic.ACCENT, (490, 400, 720, 590)) > 700,
+            )
+            path = self.source.resolve()
+            Cli(None, wid).text("editor", "insert", " // more", "--end", "--file", path)
+            x("key", "Tab", "Return", "sleep", 0.5, "key", "Escape")
+            click(700, 149)
+            check_draft("fn first() {} // more")
+            self.assertEqual(self.source.read_text(), original)
             click(380, 380)
 
     def test_scrolling_and_typing_in_one_view_keep_the_other_at_eof(self):

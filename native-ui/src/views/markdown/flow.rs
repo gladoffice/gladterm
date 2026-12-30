@@ -92,6 +92,8 @@ pub(super) struct Flow {
     wrap: bool,
     selection: Option<Range<Position>>,
     geometry: Rc<RefCell<Geometry>>,
+    /// The level of a heading, for screen readers.
+    heading: Option<u8>,
 }
 
 pub(super) struct Laid {
@@ -269,12 +271,18 @@ impl Flow {
             wrap: true,
             selection: None,
             geometry: geometry.clone(),
+            heading: None,
         }
     }
 
     pub(super) fn at(mut self, start: Position, selection: Option<Range<Position>>) -> Self {
         self.start = start;
         self.selection = selection;
+        self
+    }
+
+    pub(super) fn heading(mut self, level: u8) -> Self {
+        self.heading = Some(level);
         self
     }
 
@@ -814,7 +822,27 @@ impl Element for FlowElement {
     type PrepaintState = Vec<Hitbox>;
 
     fn id(&self) -> Option<ElementId> {
-        None
+        let Position { row, cell, offset } = self.0.start;
+        Some(ElementId::from(format!("text-{row}-{cell}-{offset}")))
+    }
+
+    fn a11y_role(&self) -> Option<gpui::Role> {
+        (!self.0.text.is_empty()).then_some(match self.0.heading {
+            Some(_) => gpui::Role::Heading,
+            None => gpui::Role::Label,
+        })
+    }
+
+    fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
+        // A picture in the text has its own element.
+        let text = self.0.text.replace('\u{fffc}', "");
+        match self.0.heading {
+            Some(level) => {
+                node.set_label(text);
+                node.set_level(usize::from(level).saturating_sub(1));
+            }
+            None => node.set_value(text),
+        }
     }
 
     fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {

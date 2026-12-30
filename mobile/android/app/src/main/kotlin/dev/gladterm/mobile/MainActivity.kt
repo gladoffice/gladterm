@@ -127,7 +127,8 @@ private fun Manager(model: Controller) {
                 if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
             if (model.notice.isNotEmpty()) {
-                Text(model.notice, Modifier.padding(vertical = 8.dp).announced(), color = colors.error)
+                Text(model.notice, Modifier.heightIn(max = 96.dp).verticalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp).announced(), color = colors.error)
             }
             Spacer(Modifier.height(8.dp))
             when (page) {

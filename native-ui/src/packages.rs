@@ -1,12 +1,14 @@
 //! Plugins in folders: `plugins/ID/` with `plugin.toml`, `main.lua` and images.
 //! Lua returns a tree of a few node kinds, which a thread checks and the window
 //! draws. Nothing starts until a plugin is on and one of its places is visible.
+mod events;
 mod host;
+pub(crate) mod installer;
 mod tree;
 mod worker;
 pub(crate) use host::{
-    Seen, State, above_message, allowed, badge, composer, dock, docked, install, reload, state,
-    stop, sync,
+    Seen, State, above_message, allowed, badge, composer, corner, dock, docked, drew, enabled,
+    install, reload, state, stop, strip, sync, tab, toolbar,
 };
 
 use crate::{
@@ -36,6 +38,10 @@ pub(crate) enum Place {
     Composer,
     /// In the status bar of a pane.
     Status,
+    Tab,
+    Toolbar,
+    Strip,
+    Corner,
 }
 
 impl Place {
@@ -44,6 +50,10 @@ impl Place {
             Self::Dock => "dock",
             Self::Composer => "composer",
             Self::Status => "status",
+            Self::Tab => "tab",
+            Self::Toolbar => "toolbar",
+            Self::Strip => "strip",
+            Self::Corner => "corner",
         }
     }
 }
@@ -57,6 +67,11 @@ struct Manifest {
     #[serde(rename = "api")]
     _api: i64,
     places: Vec<Place>,
+    refresh: Option<std::num::NonZeroU32>,
+    #[serde(default)]
+    themes: Vec<String>,
+    #[serde(default)]
+    events: Vec<events::Kind>,
 }
 
 /// A checked folder. This runs nothing.
@@ -66,6 +81,10 @@ pub(crate) struct Package {
     pub name: String,
     pub version: String,
     pub places: Vec<Place>,
+    refresh: Option<std::time::Duration>,
+    pub themes: Vec<String>,
+    /// What it hears about while one of its places is visible.
+    pub events: Vec<events::Kind>,
     /// Relative paths with slashes, sorted. A tree can name only these.
     pub files: Vec<String>,
 }
@@ -104,13 +123,17 @@ fn open(directory: &Path, id: &str) -> Result<Package, String> {
         return Err("Name the folder with 1-32 ASCII letters, digits, - or _".into());
     }
     portable(id)?;
-    let folder = directory.join(id);
+    inspect(directory.join(id), id)
+}
+
+fn inspect(folder: PathBuf, id: &str) -> Result<Package, String> {
     let kind = folder.symlink_metadata().map_err(|e| e.to_string())?;
     if !kind.is_dir() {
         return Err("Use a folder, not a link".into());
     }
     let mut files = Vec::new();
-    walk(&folder, "", FOLDERS, &mut files)?;
+    let mut folders = FILES;
+    walk(&folder, "", FOLDERS, &mut folders, &mut files)?;
     files.sort_unstable();
     for needed in ["plugin.toml", "main.lua"] {
         if !files.iter().any(|file| file == needed) {
@@ -120,11 +143,23 @@ fn open(directory: &Path, id: &str) -> Result<Package, String> {
     let text = read(&folder, "plugin.toml", MANIFEST)?;
     let text = String::from_utf8(text).map_err(|_| "Save plugin.toml as UTF-8")?;
     let manifest = parse(&text, id)?;
+    for (i, theme) in manifest.themes.iter().enumerate() {
+        if files.binary_search(theme).is_err() || manifest.themes[..i].contains(theme) {
+            return Err(
+                crate::i18n::tr("List each theme once using a file in this plugin.").into(),
+            );
+        }
+    }
     Ok(Package {
         folder,
         name: manifest.name,
         version: manifest.version,
         places: manifest.places,
+        refresh: manifest
+            .refresh
+            .map(|s| std::time::Duration::from_secs(s.get().into())),
+        themes: manifest.themes,
+        events: manifest.events,
         files,
     })
 }
@@ -149,10 +184,20 @@ fn parse(text: &str, folder: &str) -> Result<Manifest, String> {
     if places.is_empty() || (1..places.len()).any(|i| places[..i].contains(&places[i])) {
         return Err("Name each place once, and at least one".into());
     }
+    let events = &manifest.events;
+    if (1..events.len()).any(|i| events[..i].contains(&events[i])) {
+        return Err("Name each event once".into());
+    }
     Ok(manifest)
 }
 
-fn walk(folder: &Path, prefix: &str, levels: usize, files: &mut Vec<String>) -> Result<(), String> {
+fn walk(
+    folder: &Path,
+    prefix: &str,
+    levels: usize,
+    folders: &mut usize,
+    files: &mut Vec<String>,
+) -> Result<(), String> {
     for entry in fs::read_dir(folder).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
         let name = entry.file_name();
@@ -164,7 +209,17 @@ fn walk(folder: &Path, prefix: &str, levels: usize, files: &mut Vec<String>) -> 
             if levels == 0 {
                 return Err(format!("Use at most {FOLDERS} levels of folders"));
             }
-            walk(&entry.path(), &format!("{path}/"), levels - 1, files)?;
+            if *folders == 0 {
+                return Err(crate::i18n::tr("Use at most 256 subfolders.").into());
+            }
+            *folders -= 1;
+            walk(
+                &entry.path(),
+                &format!("{path}/"),
+                levels - 1,
+                folders,
+                files,
+            )?;
         } else if !kind.is_file() {
             return Err(format!("{path} is a link or no regular file"));
         } else if files.len() == FILES {
@@ -192,7 +247,12 @@ fn portable(name: &str) -> Result<(), String> {
         })
     });
     let wrong = |c: char| c.is_control() || r#"<>:"/\|?*"#.contains(c);
-    if device || name.is_empty() || name.contains(wrong) || name.ends_with([' ', '.']) {
+    if device
+        || name.len() > 255
+        || !caption(name, 255)
+        || name.contains(wrong)
+        || name.ends_with([' ', '.'])
+    {
         return Err(format!("Rename {name:?}. Windows cannot store it"));
     }
     Ok(())
@@ -201,8 +261,9 @@ fn portable(name: &str) -> Result<(), String> {
 /// Open a file from the list of a package. A folder on the way can have become a
 /// link since.
 fn open_file(folder: &Path, file: &str) -> io::Result<File> {
+    use crate::platform::files::{Inspect, MetadataExt};
     let opened = with_project_file(folder, Path::new(file), open_no_follow)?;
-    if !opened.metadata()?.is_file() {
+    if !opened.metadata()?.is_file() || opened.info()?.nlink() != 1 {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     Ok(opened)
@@ -217,6 +278,18 @@ fn read(folder: &Path, file: &str, most: u64) -> Result<Vec<u8>, String> {
         return Err(format!("Shorten {file} to {} KiB", most / 1024));
     }
     Ok(bytes)
+}
+
+/// Import only the selected file. The theme reader can also handle directories.
+pub(crate) fn theme(
+    folder: &Path,
+    name: &str,
+) -> anyhow::Result<Vec<crate::theme::exchange::Import>> {
+    let bytes = read(folder, name, 1 << 20).map_err(anyhow::Error::msg)?;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join(Path::new(name).file_name().unwrap());
+    fs::write(&path, bytes)?;
+    crate::theme::exchange::read_colors(&path)
 }
 
 #[cfg(test)]
@@ -235,21 +308,44 @@ mod tests {
 
     #[test]
     fn a_manifest_accepts_only_what_it_knows() {
-        assert_eq!(parse(GOOD, "cat").unwrap().places, [Place::Status]);
+        let good = parse(GOOD, "cat").unwrap();
+        assert_eq!(good.places, [Place::Status]);
+        assert!(good.events.is_empty());
         for (from, to, expected) in [
             ("api = 0", "api = 1", "knows api = 0"),
             ("api = 0\n", "", "Set api"),
             ("api = 0", "api = 0\nprogram = 'sh'", "unknown field"),
-            ("'status'", "'tab'", "unknown variant"),
+            ("'status'", "'tabs'", "unknown variant"),
             ("'status'", "'status', 'status'", "once"),
             ("'status'", "", "at least one"),
             ("'cat'", "'dog'", "name of the folder"),
             ("'Cat'", "'C\\tat\u{202e}'", "short name"),
             ("name = 'Cat'\n", "", "missing field"),
             ("places = [", "places = ", "plugin.toml:"),
+            ("api = 0", "api = 0\nevents = ['click']", "needs no entry"),
+            ("api = 0", "api = 0\nevents = ['key']", "unknown event"),
+            (
+                "api = 0",
+                "api = 0\nevents = ['pane.focused', 'pane.focused']",
+                "event once",
+            ),
         ] {
             let error = parse(&GOOD.replacen(from, to, 1), "cat").unwrap_err();
             assert!(error.contains(expected), "{to}: {error}");
+        }
+    }
+
+    #[test]
+    fn new_places_and_whole_seconds() {
+        let all = GOOD.replace("'status'", "'tab', 'toolbar', 'strip', 'corner'");
+        let manifest = parse(&format!("{all}refresh = 1"), "cat").unwrap();
+        assert_eq!(manifest.refresh.unwrap().get(), 1);
+        assert_eq!(
+            manifest.places.iter().map(|p| p.name()).collect::<Vec<_>>(),
+            ["tab", "toolbar", "strip", "corner"]
+        );
+        for value in ["0", "-1", "0.5", "4294967296", "'1'"] {
+            assert!(parse(&format!("{all}refresh = {value}"), "cat").is_err());
         }
     }
 

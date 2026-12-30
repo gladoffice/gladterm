@@ -202,7 +202,12 @@ impl Search {
                 .flex_none()
                 .items_center()
                 .gap_2()
-                .child(div().min_w_0().whitespace_normal().child(text))
+                .child(
+                    div()
+                        .min_w_0()
+                        .whitespace_normal()
+                        .child(crate::speech::text(text)),
+                )
                 .child(clear),
         )
     }
@@ -272,7 +277,7 @@ impl Search {
             .flex_none()
             .items_center()
             .gap_1()
-            .h(px(26.))
+            .min_h(px(26.))
             .max_w(px(240.))
             .px_2()
             .rounded_md()

@@ -5,7 +5,7 @@ use russh::{
     ChannelStream, Preferred, client,
     keys::{Algorithm, HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKeyOrCertificate},
 };
-use serde::Deserialize;
+use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
     borrow::Cow,
@@ -117,6 +117,12 @@ pub struct Snapshot {
     pub offset: u32,
     pub controlled: bool,
     pub exit: Option<String>,
+}
+
+/// The host applies the same rule. An empty draft is valid but cannot be sent.
+#[uniffi::export]
+pub fn valid_draft(text: String) -> bool {
+    text.len() <= 4095 && !text.chars().any(char::is_control)
 }
 
 #[uniffi::export]
@@ -289,10 +295,33 @@ impl Drop for Ssh {
 enum Transport {
     Ssh(Box<Ssh>),
     Paired(Box<io::BufReader<Stream>>),
+    #[cfg(test)]
+    Fixture {
+        replies: &'static [u8],
+        sent: Arc<Mutex<Vec<u8>>>,
+    },
+}
+
+// Both poll and input can return null. An absent, duplicate or ambiguous
+// result must never look like an unchanged screen or a successful write.
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Reply<T> {
+    Result(T),
+    Error(String),
+}
+
+fn read_reply(stream: impl BufRead, bytes: &mut Vec<u8>) -> Result<()> {
+    bytes.clear();
+    stream
+        .take(MAX_REPLY)
+        .read_until(b'\n', bytes)
+        .map_err(lost)?;
+    Ok(())
 }
 
 impl Transport {
-    fn request(&mut self, request: Value) -> Result<Value> {
+    fn request<T: DeserializeOwned>(&mut self, request: Value) -> Result<T> {
         let limit = match request["op"].as_str() {
             Some("watch" | "claim" | "release" | "live") => SCREEN,
             _ => ANSWER,
@@ -311,12 +340,12 @@ impl Transport {
             Self::Paired(stream) => {
                 stream.get_mut().set_deadline(limit);
                 stream.get_mut().write_all(&bytes).map_err(lost)?;
-                bytes.clear();
-                stream
-                    .by_ref()
-                    .take(MAX_REPLY)
-                    .read_until(b'\n', &mut bytes)
-                    .map_err(lost)?;
+                read_reply(stream, &mut bytes)?;
+            }
+            #[cfg(test)]
+            Self::Fixture { replies, sent } => {
+                sent.lock().unwrap().extend_from_slice(&bytes);
+                read_reply(replies, &mut bytes)?;
             }
         }
         if !bytes.ends_with(b"\n") {
@@ -324,19 +353,42 @@ impl Transport {
                 "Host connection closed. Check that the host runs an updated GladTerm service.",
             ));
         }
-        let mut value: Value = serde_json::from_slice(&bytes).map_err(unreadable)?;
-        if let Some(reason) = value.get("error").and_then(Value::as_str) {
+        match serde_json::from_slice(&bytes).map_err(unreadable)? {
+            Reply::Result(result) => Ok(result),
+            Reply::Error(reason) => Err(MobileError::Rejected { reason }),
+        }
+    }
+}
+
+struct Connection {
+    transport: Transport,
+    // The host checks again against the live PTY at the instant of input.
+    screen: Option<(u64, bool)>,
+}
+
+impl Connection {
+    fn screen(&mut self, request: Value, controlled: bool) -> Result<Snapshot> {
+        let frame: Snapshot = self.transport.request(request)?;
+        if frame.controlled != controlled || frame.revision == 0 {
+            return Err(unreadable("Unexpected terminal state"));
+        }
+        self.screen = Some((frame.revision, controlled));
+        Ok(frame)
+    }
+
+    fn input(&mut self, revision: u64, request: Value) -> Result<()> {
+        if self.screen != Some((revision, true)) {
             return Err(MobileError::Rejected {
-                reason: reason.to_string(),
+                reason: "The screen changed. Refresh and try again.".into(),
             });
         }
-        Ok(value["result"].take())
+        self.transport.request(request)
     }
 }
 
 #[derive(uniffi::Object)]
 pub struct Mobile {
-    link: Mutex<Option<Transport>>,
+    link: Mutex<Option<Connection>>,
 }
 
 #[uniffi::export]
@@ -363,11 +415,14 @@ pub fn connect_pair(invitation: String) -> Result<Arc<Mobile>> {
 impl Mobile {
     fn with_transport(link: Transport) -> Arc<Self> {
         Arc::new(Self {
-            link: Mutex::new(Some(link)),
+            link: Mutex::new(Some(Connection {
+                transport: link,
+                screen: None,
+            })),
         })
     }
 
-    fn call<T: serde::de::DeserializeOwned>(&self, request: Value) -> Result<T> {
+    fn call<T>(&self, action: impl FnOnce(&mut Connection) -> Result<T>) -> Result<T> {
         let mut guard = self
             .link
             .lock()
@@ -375,9 +430,7 @@ impl Mobile {
         let link = guard
             .as_mut()
             .ok_or_else(|| disconnected("Reconnect to continue."))?;
-        let response = link
-            .request(request)
-            .and_then(|v| serde_json::from_value(v).map_err(unreadable));
+        let response = action(link);
         // A partial read or write makes the stream unusable. Never retry input.
         if matches!(response, Err(MobileError::Disconnected { .. })) {
             *guard = None;
@@ -409,32 +462,57 @@ impl Mobile {
     }
 
     pub fn sessions(&self) -> Result<Catalog> {
-        let mut catalog: Catalog = self.call(json!({"op":"sessions"}))?;
+        let mut catalog: Catalog = self.call(|link| {
+            let catalog = link.transport.request(json!({"op":"sessions"}))?;
+            link.screen = None;
+            Ok(catalog)
+        })?;
         // The lists of the apps need a different ID for every entry.
         let mut seen = HashSet::new();
         catalog.entries.retain(|entry| seen.insert(entry.id));
         Ok(catalog)
     }
     pub fn watch(&self, id: u64) -> Result<Snapshot> {
-        self.call(json!({"op":"watch","id":id}))
+        self.call(|link| link.screen(json!({"op":"watch","id":id}), false))
     }
     pub fn poll(&self) -> Result<Option<Snapshot>> {
-        self.call(json!({"op":"poll"}))
+        self.call(|link| {
+            let frame: Option<Snapshot> = link.transport.request(json!({"op":"poll"}))?;
+            if let Some(frame) = &frame {
+                if !link.screen.is_some_and(|(revision, controlled)| {
+                    frame.revision > revision && frame.controlled == controlled
+                }) {
+                    return Err(unreadable("Unexpected terminal update"));
+                }
+                link.screen = Some((frame.revision, frame.controlled));
+            }
+            Ok(frame)
+        })
     }
     pub fn claim(&self) -> Result<Snapshot> {
-        self.call(json!({"op":"claim"}))
+        self.call(|link| link.screen(json!({"op":"claim"}), true))
     }
     pub fn release(&self) -> Result<Snapshot> {
-        self.call(json!({"op":"release"}))
+        self.call(|link| link.screen(json!({"op":"release"}), false))
     }
     pub fn live(&self) -> Result<Snapshot> {
-        self.call(json!({"op":"live"}))
+        self.call(|link| link.screen(json!({"op":"live"}), true))
     }
     pub fn send(&self, text: String, revision: u64) -> Result<()> {
-        self.call(json!({"op":"send","text":text,"revision":revision}))
+        self.call(|link| {
+            link.input(
+                revision,
+                json!({"op":"send","text":text,"revision":revision}),
+            )
+        })
     }
     pub fn press(&self, key: TerminalKey, revision: u64) -> Result<()> {
-        self.call(json!({"op":"press","key":key,"revision":revision}))
+        self.call(|link| {
+            link.input(
+                revision,
+                json!({"op":"press","key":key,"revision":revision}),
+            )
+        })
     }
 }
 
@@ -442,6 +520,192 @@ impl Mobile {
 mod tests {
     use super::*;
     use std::{net::TcpListener, thread, time::Instant};
+
+    // Exercise the same framing and public calls as a phone without a listener.
+    fn fixture(replies: &'static [u8]) -> (Arc<Mobile>, Arc<Mutex<Vec<u8>>>) {
+        let sent = Arc::default();
+        let phone = Mobile::with_transport(Transport::Fixture {
+            replies,
+            sent: Arc::clone(&sent),
+        });
+        (phone, sent)
+    }
+
+    fn requests(sent: &Mutex<Vec<u8>>) -> Vec<Value> {
+        serde_json::Deserializer::from_slice(&sent.lock().unwrap())
+            .into_iter()
+            .map(|message| message.unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn held_enter_and_send_do_not_follow_a_changed_prompt() {
+        let (phone, sent) = fixture(
+            b"\
+            {\"result\":{\"text\":\"First?\",\"revision\":4,\"offset\":0,\"controlled\":true}}\n\
+            {\"result\":{\"text\":\"Second?\",\"revision\":5,\"offset\":0,\"controlled\":true}}\n\
+            {\"result\":null}\n",
+        );
+        let down = phone.claim().unwrap();
+        let up = phone.poll().unwrap().unwrap();
+        assert_eq!(up.text, "Second?");
+        assert!(matches!(
+            phone.press(TerminalKey::Enter, down.revision),
+            Err(MobileError::Rejected { .. })
+        ));
+        assert!(matches!(
+            phone.send("y".into(), down.revision),
+            Err(MobileError::Rejected { .. })
+        ));
+        phone.press(TerminalKey::Escape, up.revision).unwrap();
+        assert_eq!(
+            requests(&sent),
+            [
+                json!({"op":"claim"}),
+                json!({"op":"poll"}),
+                json!({"op":"press","revision":5,"key":"escape"}),
+            ]
+        );
+    }
+
+    #[test]
+    fn releasing_control_cancels_input_even_if_the_screen_did_not_change() {
+        let (phone, sent) = fixture(
+            b"\
+            {\"result\":{\"text\":\"Ready\",\"revision\":3,\"offset\":0,\"controlled\":true}}\n\
+            {\"result\":{\"text\":\"Ready\",\"revision\":3,\"offset\":0,\"controlled\":false}}\n",
+        );
+        let down = phone.claim().unwrap();
+        assert!(!phone.release().unwrap().controlled);
+        assert!(matches!(
+            phone.press(TerminalKey::Enter, down.revision),
+            Err(MobileError::Rejected { .. })
+        ));
+        assert_eq!(requests(&sent).len(), 2);
+    }
+
+    #[test]
+    fn reconnect_after_an_ambiguous_write_starts_read_only_without_replay() {
+        let (phone, first) = fixture(
+            b"\
+            {\"result\":{\"text\":\"$\",\"revision\":2,\"offset\":0,\"controlled\":true}}\n\
+            {\"result\":null}",
+        );
+        let screen = phone.claim().unwrap();
+        assert!(matches!(
+            phone.send("x".into(), screen.revision),
+            Err(MobileError::Disconnected { .. })
+        ));
+        assert!(matches!(
+            phone.poll(),
+            Err(MobileError::Disconnected { .. })
+        ));
+        assert_eq!(
+            requests(&first),
+            [
+                json!({"op":"claim"}),
+                json!({"op":"send","revision":2,"text":"x"})
+            ]
+        );
+
+        let (again, second) = fixture(
+            b"\
+            {\"result\":{\"text\":\"$ x\",\"revision\":2,\"offset\":0,\"controlled\":false}}\n",
+        );
+        assert_eq!(again.watch(9).unwrap().text, "$ x");
+        assert!(matches!(
+            again.send("x".into(), screen.revision),
+            Err(MobileError::Rejected { .. })
+        ));
+        assert_eq!(requests(&second), [json!({"op":"watch","id":9})]);
+    }
+
+    #[test]
+    fn a_draft_is_one_line_that_the_host_accepts() {
+        for text in ["", "你好 🙂", &"你".repeat(1365)] {
+            assert!(valid_draft(text.into()));
+        }
+        for text in ["你\r", "a\tb", "\u{9b}A", &"你".repeat(1366)] {
+            assert!(!valid_draft(text.into()));
+        }
+    }
+
+    #[test]
+    fn only_an_explicit_null_confirms_input() {
+        let (phone, sent) = fixture(
+            b"\
+            {\"result\":{\"text\":\"Confirm?\",\"revision\":7,\"offset\":0,\"controlled\":true}}\n\
+            {\"error\":\"Review the prompt.\"}\n\
+            {}\n",
+        );
+        let prompt = phone.claim().unwrap();
+        assert!(matches!(
+            phone.send("n".into(), prompt.revision),
+            Err(MobileError::Rejected { reason }) if reason == "Review the prompt."
+        ));
+        assert!(matches!(
+            phone.press(TerminalKey::Escape, prompt.revision),
+            Err(MobileError::Disconnected { .. })
+        ));
+        assert!(matches!(
+            phone.press(TerminalKey::Enter, prompt.revision),
+            Err(MobileError::Disconnected { .. })
+        ));
+        assert_eq!(requests(&sent).len(), 3);
+    }
+
+    #[test]
+    fn malformed_replies_are_never_successful_null_results() {
+        for bytes in [
+            &b"{}\n"[..],
+            b"null\n",
+            b"[]\n",
+            b"{\"error\":false}\n",
+            b"{\"result\":null,\"error\":\"refused\"}\n",
+            b"{\"result\":null,\"result\":null}\n",
+            b"{\"result\":{\"text\":\"missing fields\"}}\n",
+            b"{\"result\":\"\xff\"}\n",
+            b"{\"result\":null",
+            b"{\"result\":null}",
+        ] {
+            let (phone, sent) = fixture(bytes);
+            assert!(
+                matches!(phone.poll(), Err(MobileError::Disconnected { .. })),
+                "{bytes:?}"
+            );
+            assert!(matches!(
+                phone.sessions(),
+                Err(MobileError::Disconnected { .. })
+            ));
+            assert_eq!(requests(&sent), [json!({"op":"poll"})]);
+        }
+    }
+
+    #[test]
+    fn a_prompt_cannot_change_under_the_same_revision_or_grant_control() {
+        for replies in [
+            &b"{\"result\":{\"text\":\"watch\",\"revision\":7,\"offset\":0,\"controlled\":false}}\n\
+            {\"result\":{\"text\":\"changed\",\"revision\":7,\"offset\":0,\"controlled\":false}}\n"[..],
+            b"{\"result\":{\"text\":\"watch\",\"revision\":7,\"offset\":0,\"controlled\":false}}\n\
+            {\"result\":{\"text\":\"changed\",\"revision\":8,\"offset\":0,\"controlled\":true}}\n",
+        ] {
+            let (phone, _) = fixture(replies);
+            phone.watch(1).unwrap();
+            assert!(matches!(phone.poll(), Err(MobileError::Disconnected { .. })));
+        }
+    }
+
+    #[test]
+    fn expired_invitation_requires_a_fresh_code() {
+        // Expiration closes the listener on the host. The code itself has no clock.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let offer = Invitation::new(&format!("ws://{}", listener.local_addr().unwrap())).unwrap();
+        drop(listener);
+        assert!(
+            matches!(connect_pair(offer.code()), Err(MobileError::Disconnected {reason})
+            if reason.contains("scan a new code") && !reason.contains(&offer.code()))
+        );
+    }
 
     #[test]
     fn scanner_does_not_display_secret_from_an_invalid_invitation() {

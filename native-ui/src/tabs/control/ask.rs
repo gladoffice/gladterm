@@ -20,6 +20,7 @@ use gladterm_control::{
     Action,
     permission::{ANSWER_LIMIT, Caller, Level, Question, Saved},
 };
+use gpui::accesskit::Live;
 use gpui::{
     AsyncWindowContext, Context, FocusHandle, FontWeight, KeyDownEvent, Modifiers, MouseButton,
     Role, ScrollHandle, SharedString, Subscription, WeakEntity, Window, div, prelude::*, px,
@@ -50,11 +51,14 @@ static CHOICES: [(&str, Choice); 4] = [
     ("Always allow", Choice::Always),
 ];
 
+/// A plugin belongs to no session.
+static PLUGIN: [(&str, Choice); 3] = [CHOICES[0], CHOICES[1], CHOICES[3]];
+
 static RESTART: [(&str, Choice); 2] = [("Cancel", Choice::Deny), ("Restart service", Choice::Once)];
 
 /// What the card asks.
 enum Subject {
-    Permission(Question),
+    Permission(Box<Question>),
     /// A command wants to restart the service. The card lists what ends.
     Restart {
         detail: String,
@@ -65,17 +69,19 @@ enum Subject {
 impl Subject {
     fn choices(&self) -> &'static [(&'static str, Choice)] {
         match self {
-            Self::Permission(question) => choices(question.level),
+            Self::Permission(question) => {
+                choices(question.can_last(), question.caller.session.is_some())
+            }
             Self::Restart { .. } => &RESTART,
         }
     }
 }
 
-fn choices(level: Level) -> &'static [(&'static str, Choice)] {
-    if level.can_last() {
-        &CHOICES
-    } else {
-        &CHOICES[..2]
+fn choices(can_last: bool, session: bool) -> &'static [(&'static str, Choice)] {
+    match (can_last, session) {
+        (false, _) => &CHOICES[..2],
+        (true, true) => &CHOICES,
+        (true, false) => &PLUGIN,
     }
 }
 
@@ -210,7 +216,10 @@ impl Questions {
         self.settled
             .iter()
             .find(|(at, caller, level, _)| {
-                *at >= since && *caller == question.caller && *level == question.level
+                question.can_last()
+                    && *at >= since
+                    && *caller == question.caller
+                    && *level == question.level
             })
             .map(|(.., choice)| *choice)
     }
@@ -222,6 +231,14 @@ impl Questions {
             let (caller, level) = (question.caller.clone(), question.level);
             self.settled.push((Instant::now(), caller, level, choice));
         }
+    }
+}
+
+fn heading(caller: &Caller) -> &'static str {
+    if caller.plugin_id().is_some() {
+        "A plugin asks for permission"
+    } else {
+        "An agent asks for permission"
     }
 }
 
@@ -282,7 +299,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Receiver<Choice> {
-        self.show_card(Subject::Permission(question), text, w, cx)
+        self.show_card(Subject::Permission(question.into()), text, w, cx)
     }
 
     fn show_card(
@@ -296,10 +313,9 @@ impl Tabs {
         let mut system = None;
         if !w.is_window_active() {
             let (title, body) = match &subject {
-                Subject::Permission(question) => (
-                    "An agent asks for permission",
-                    kind(question.level).to_owned(),
-                ),
+                Subject::Permission(question) => {
+                    (heading(&question.caller), kind(question.level).to_owned())
+                }
                 Subject::Restart { detail, .. } => ("Restart service", detail.clone()),
             };
             // Each window can have a question.
@@ -615,13 +631,18 @@ impl Tabs {
                 .child(tr(label))
         };
         let mut lasting = false;
+        let mut plugin = false;
         let mut details = vec![];
         let mut warnings = None;
         let (title, about, spoken) = match subject {
             Subject::Permission(question) => {
-                lasting = question.level.can_last();
+                lasting = question.can_last();
+                plugin = question.caller.plugin_id().is_some();
                 let agent = question.caller.agent.as_deref().unwrap_or_default();
-                let mut asked_by = agent_title(agent).to_owned();
+                let mut asked_by = match question.caller.plugin_id() {
+                    Some(id) => msg("Plugin: {}", &[&id]),
+                    None => agent_title(agent).to_owned(),
+                };
                 if let Some(session) = question.caller.session {
                     asked_by = format!("{asked_by} · {}", self.session_name(session, cx));
                 }
@@ -629,7 +650,7 @@ impl Tabs {
                 if let Some(session) = question.session {
                     details.push(detail("Terminal", self.session_name(session, cx)));
                 }
-                let title = tr("An agent asks for permission");
+                let title = tr(heading(&question.caller));
                 (title, kind(question.level).to_owned(), asked_by)
             }
             Subject::Restart { detail, warning } => {
@@ -655,7 +676,9 @@ impl Tabs {
                         .flex_none()
                         .whitespace_normal()
                         .text_color(rgb(ui.warning))
-                        .child(tr("Enlarge the window to review this request.")),
+                        .child(crate::speech::text(tr(
+                            "Enlarge the window to review this request.",
+                        ))),
                 )
             })
             .child(
@@ -682,6 +705,7 @@ impl Tabs {
         // A small window has room for less of it, so that the note fits.
         let most = px(160.).min(height * 0.25).max(least);
         let top = px(crate::BAR + 8.);
+        let asked = Rc::as_ptr(seen) as usize;
         let (command, noted, seen) = (scroll.clone(), note.clone(), seen.clone());
         let card = popup(cx)
             .on_children_prepainted(move |children, w, _| {
@@ -700,6 +724,18 @@ impl Tabs {
             .role(Role::AlertDialog)
             .aria_label(format!("{title}. {about} {spoken}. {text}"))
             .track_focus(focus)
+            // The keyboard stays where it is, so a reader hears of the question
+            // here. The command follows once the shortcut opens the card.
+            .child(
+                crate::speech::said(
+                    crate::platform::shortcuts::words(format!(
+                        "{title}. {about} {spoken}. {key} {}",
+                        tr(Action::Permission.spec().title)
+                    )),
+                    Live::Assertive,
+                )
+                .id(("asked", asked)),
+            )
             // Only the shortcut moves the keyboard here.
             .on_any_mouse_down(|_, w, _| w.prevent_default())
             .occlude()
@@ -752,9 +788,11 @@ impl Tabs {
                         .overflow_y_scroll()
                         .track_scroll(note)
                         .whitespace_normal()
-                        .child(tr(
-                            "The answers for this session and for always cover every command of this kind.",
-                        )),
+                        .child(tr(if plugin {
+                            "An answer that lasts covers every command of this kind, except input to an open terminal."
+                        } else {
+                            "The answers for this session and for always cover every command of this kind."
+                        })),
                 )
             })
             .child(
@@ -892,8 +930,8 @@ mod tests {
             let expected = Press::Select(to);
             assert_eq!(press(&key(text, false), from, 4), expected, "{text} {from}");
         }
-        let order = |level| {
-            buttons(choices(level))
+        let order = |level: Level| {
+            buttons(choices(level.can_last(), true))
                 .iter()
                 .map(|(i, _)| *i)
                 .collect::<Vec<_>>()
@@ -904,7 +942,39 @@ mod tests {
         });
         assert_eq!(order(Level::Read), [0, 3, 2, 1]);
         assert_eq!(order(Level::Manage), [0, 1]);
-        assert_eq!(choices(Level::Manage).len(), 2);
+        assert_eq!(choices(false, true).len(), 2);
+    }
+
+    #[test]
+    fn input_of_a_plugin_to_a_terminal_can_only_be_allowed_once() {
+        use Choice::*;
+        let question = |session| Question {
+            caller: Caller::plugin("cat").unwrap(),
+            call: Call::new(find("terminal send").unwrap()),
+            level: Level::Input,
+            session,
+        };
+        let answers = |question: Question| {
+            let choices = Subject::Permission(question.into()).choices();
+            choices
+                .iter()
+                .map(|(_, choice)| *choice)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(answers(question(Some(2))), [Deny, Once]);
+        assert_eq!(answers(question(None)), [Deny, Once, Always]);
+        // Nor does the answer to a question before it count.
+        let mut questions = Questions::default();
+        let since = Instant::now();
+        questions.settle(&question(None), Always);
+        assert_eq!(questions.settled(&question(None), since), Some(Always));
+        assert_eq!(questions.settled(&question(Some(2)), since), None);
+        // The whole text and the terminal are in the question.
+        let mut call = question(None).call;
+        call.args.insert("text".into(), "y\nrm -r x".into());
+        call.target.session = Some(2);
+        let text = readable(call.line()).unwrap();
+        assert_eq!(text, r#"terminal send --session 2 "y\nrm -r x""#);
     }
 
     #[test]

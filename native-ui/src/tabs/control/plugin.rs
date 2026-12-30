@@ -173,6 +173,10 @@ fn rows(rows: &[Row]) -> ViewPage {
     }
 }
 
+fn stopped(error: &str) -> anyhow::Error {
+    anyhow!("The view stopped. Use plugin reload. {error}")
+}
+
 /// The rows once Lua has finished, or its error.
 fn settled(view: &Entity<PluginView>, cx: &mut Context<Tabs>) -> Task<Result<ViewPage>> {
     let (tx, changes) = async_channel::bounded(1);
@@ -191,7 +195,7 @@ fn settled(view: &Entity<PluginView>, cx: &mut Context<Tabs>) -> Task<Result<Vie
                 })
                 .map_err(|_| closed())?;
             if let Some(page) = page {
-                return page.map_err(|e| anyhow!(e));
+                return page.map_err(|e| stopped(&e));
             }
             changes.recv().await.map_err(|_| closed())?;
         }
@@ -220,13 +224,23 @@ impl Tabs {
             }
             InWindow::Open { name } => self.open_script(name, order, w, cx),
             InWindow::Show { name } => Answer::later(settled(self.view(&name)?, cx), cx),
+            // A press from here could run a command with the rights of the plugin.
+            InWindow::Press { name, .. }
+                if !self.docks.plugins.contains_key(&name)
+                    && cx.global::<Preferences>().enabled_plugins.contains(&name) =>
+            {
+                Err(Failure::denied(format!(
+                    "Only the user presses the buttons of {name}, in the window."
+                ))
+                .into())
+            }
             InWindow::Press { name, button } => {
                 let view = self.view(&name)?.clone();
                 view.update(cx, |view, cx| {
                     let page = view
                         .page()
                         .ok_or_else(|| anyhow!("The view is still working. Try again."))?
-                        .map_err(|e| anyhow!("The view stopped. Use plugin reload. {e}"))?;
+                        .map_err(stopped)?;
                     let known = page
                         .iter()
                         .any(|row| matches!(row, Row::Button { id, .. } if *id == button));
@@ -353,6 +367,8 @@ impl Tabs {
             let all = &mut saved.options.enabled_plugins;
             if !all.iter().any(|other| other == name) {
                 all.push(name.into());
+                // Someone can have put another folder there meanwhile.
+                saved.options.forget_plugin(name);
             }
             Ok(())
         })
@@ -493,6 +509,12 @@ fn update(
 }
 
 fn review(file: FilePath, yes: bool) -> Result<Review> {
+    if std::path::Path::new(&file.0).is_dir() {
+        return Err(Failure::usage(
+            "To update a folder, open Plugins and use Paste path to review the changes.",
+        )
+        .into());
+    }
     let review = Review::open(file.0)?;
     let name = review.dest.file_name().unwrap().to_string_lossy();
     let Some(previous) = &review.previous else {

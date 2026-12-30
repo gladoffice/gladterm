@@ -347,6 +347,38 @@ impl Object {
         }
     }
 
+    /// Whether the line of a shape reaches into this area. The control points
+    /// of a curve can be there without it.
+    pub(super) fn meets(&self, area: Area) -> bool {
+        let (mut start, mut end) = (Spot::default(), Spot::default());
+        self.is_text()
+            || self.outline().into_iter().any(|segment| {
+                let mut curve = vec![end];
+                match segment {
+                    Segment::Move(p) => start = p,
+                    Segment::Line(p) => curve.push(p),
+                    Segment::Quad(a, p) => curve.extend([a, p]),
+                    Segment::Cubic(a, b, p) => curve.extend([a, b, p]),
+                    Segment::Close => curve.push(start),
+                }
+                if curve.len() == 1 {
+                    end = start;
+                    return false;
+                }
+                // Short pieces of a curve are nearly straight.
+                (1..=16).any(|i| {
+                    let mut points = curve.clone();
+                    while points.len() > 1 {
+                        let along = |p: &[Spot]| p[0] + (p[1] - p[0]) * (i as f32 / 16.);
+                        points = points.windows(2).map(along).collect();
+                    }
+                    let piece = corners(end, points[0]);
+                    end = points[0];
+                    piece.dilate(self.size / 2.).intersects(&area)
+                })
+            })
+    }
+
     /// Whether a point is on the line of a shape, give or take `slop`.
     pub(super) fn touches(&self, p: Spot, slop: f32) -> bool {
         let reach = self.size / 2. + slop;
@@ -407,6 +439,12 @@ pub(super) fn svg(object: &Object) -> String {
     )
     .unwrap();
     out
+}
+
+/// The selection after an edit in another view, if it is still the same object.
+pub(super) fn kept(selection: usize, old: &[Object], new: &[Object]) -> Option<usize> {
+    let object = old.get(selection)?;
+    (new.get(selection) == Some(object)).then_some(selection)
 }
 
 /// The picture between two edits.
@@ -557,6 +595,15 @@ mod tests {
     }
 
     #[test]
+    fn an_edit_in_another_view_never_selects_another_object() {
+        let [a, b, c] = [1., 20., 40.].map(|x| rectangle(x, 1., 5., 5.));
+        let old = [a.clone(), b.clone(), c.clone()];
+        assert_eq!(kept(1, &old, &[b.clone(), c.clone()]), None);
+        assert_eq!(kept(1, &old, &[a.clone(), b.clone()]), Some(1));
+        assert_eq!(kept(2, &old, &[a, b]), None);
+    }
+
+    #[test]
     fn typing_is_one_step_and_leaves_none_if_nothing_changed() {
         let mut history = History::new(size(100, 50));
         let since = history.now().clone();
@@ -684,6 +731,27 @@ mod tests {
         ])));
         assert!(stroke.touches(point(10., 11.), 1.));
         assert!(!stroke.touches(point(10., 16.), 1.));
+    }
+
+    #[test]
+    fn shapes_beside_the_picture_do_not_meet_it() {
+        let whole = Bounds::new(point(0., 0.), size(100., 50.));
+        let stroke = |y| Shape::Stroke(Arc::new(vec![point(10., y), point(90., y)]));
+        let meets = |y| shape(stroke(y)).meets(whole);
+        assert!(!meets(-20.) && !meets(70.));
+        // Half of this line is on the picture.
+        assert!(meets(0.) && meets(25.));
+        assert!(rectangle(-10., -10., 20., 20.).meets(whole));
+        assert!(!rectangle(110., 0., 20., 20.).meets(whole));
+        // Lines can go around the picture, or turn before they reach it.
+        assert!(!rectangle(-20., -20., 140., 90.).meets(whole));
+        let curve = |y| {
+            let points = [(10., -30.), (50., y), (90., -30.)];
+            let points = points.map(|(x, y)| point(x, y)).to_vec();
+            shape(Shape::Stroke(Arc::new(points)))
+        };
+        assert!(!curve(1.).meets(whole));
+        assert!(curve(40.).meets(whole));
     }
 
     #[test]

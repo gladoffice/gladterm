@@ -221,6 +221,7 @@ pub trait Screen {
     fn scheme_told(&mut self);
     fn offset(&self) -> usize;
     fn reports_focus(&self) -> bool;
+    fn brackets_pastes(&self) -> bool;
     fn transcript(&self) -> io::Result<History>;
     fn frame(&mut self, seq: u64, exit: Option<String>) -> io::Result<Frame>;
     /// Rows from the oldest one on, without moving the view.
@@ -257,6 +258,8 @@ struct Facts {
     evicted: u64,
     /// Rows of the history behind a full-screen program.
     hidden: usize,
+    /// The prompts of the shell behind it.
+    hidden_prompts: Vec<i32>,
 }
 
 impl Facts {
@@ -379,6 +382,10 @@ impl<V: Vt> Screen for Emulator<V> {
 
     fn reports_focus(&self) -> bool {
         self.vt.mode(1004)
+    }
+
+    fn brackets_pastes(&self) -> bool {
+        self.vt.mode(2004)
     }
 
     fn transcript(&self) -> io::Result<History> {
@@ -615,9 +622,6 @@ impl<V: Vt> Emulator<V> {
         let mut terminal = self.facts.info.clone();
         terminal.keyboard = self.vt.keyboard();
         terminal.resumable = self.programs.reported();
-        if alt {
-            terminal.prompts.clear();
-        }
         for y in &mut terminal.prompts {
             *y -= top
         }
@@ -1138,6 +1142,23 @@ pub(crate) mod tests {
         assert!(screen.compact_if_idle(4));
         screen.scroll(i32::MAX);
         assert_eq!(screen.offset(), HISTORY_LIMIT);
+    }
+
+    #[test]
+    fn prompts_do_not_slow_a_full_screen_program() {
+        for &engine in ENGINES {
+            let (mut screen, _) = engine.open(Size(20, 4)).unwrap();
+            screen.advance(&b"\x1b]133;A\x07$\r\n".repeat(100));
+            let shell = screen.frame(1, None).unwrap().terminal.prompts;
+            assert_eq!(shell.len(), 100);
+            screen.advance(b"\x1b[?1049h");
+            // Outside a batch, every command takes a turn in tests.
+            screen.feed(&b"\x1b[H\x1b[32mready\x1b[m".repeat(100));
+            assert!(!screen.behind());
+            assert!(screen.frame(2, None).unwrap().terminal.prompts.is_empty());
+            screen.advance(b"\x1b[?1049l");
+            assert_eq!(screen.frame(3, None).unwrap().terminal.prompts, shell);
+        }
     }
 
     #[test]

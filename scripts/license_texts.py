@@ -2,6 +2,7 @@
 """Collect distribution notices for one platform from local Cargo sources."""
 
 import argparse
+import html
 import os
 import re
 import subprocess
@@ -87,6 +88,37 @@ def texts(directory):
         )
 
 
+def standard_library():
+    """The notices that the toolchain has for its library, which every program
+    links. They are the same for all targets."""
+    root = subprocess.check_output(
+        ("rustc", "--print", "sysroot"), cwd=ROOT, text=True
+    ).strip()
+    file = Path(root) / "share/doc/rust/COPYRIGHT-library.html"
+    if not file.is_file():
+        raise SystemExit(f"{file} is missing. Install the rustc component again.")
+    page = file.read_text("utf-8")
+
+    def plain(part):
+        lines = html.unescape(re.sub(r"<[^>]+>", "", part)).splitlines()
+        lines = (" ".join(line.split()) for line in lines)
+        return "\n".join(line for line in lines if line)
+
+    title = "Rust standard library"
+    own, crates = page.split('id="out-of-tree-dependencies"')
+    yield title, plain(own[own.index("<h2") :].rsplit("<h2", 1)[0])
+    for crate in crates.split("<h3>")[1:]:
+        name = plain(crate.split("</h3>")[0]).split()[-1]
+        texts = re.findall(
+            r"<code>([^<]+)</code></summary>\s*<pre>(.*?)</pre>", crate, re.DOTALL
+        )
+        # Crates for WebAssembly and other rare targets come without a text.
+        if not texts:
+            yield f"{title}, {name}", plain(crate.split("</h3>")[1])
+        for path, body in texts:
+            yield f"{title}, {name}  {path}", html.unescape(body)
+
+
 def collect(output, target):
     registry = (
         Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")) / "registry/src"
@@ -105,6 +137,8 @@ def collect(output, target):
             groups[body.strip()].append(
                 f"https://crates.io/crates/{name}/{version}  ({license})  {filename}"
             )
+    for source, body in standard_library():
+        groups[body.strip()].append(source)
     for path in [
         *sorted(ROOT.glob("assets/harness/*-LICENSE")),
         *sorted(ROOT.glob("assets/files/*-LICENSE")),

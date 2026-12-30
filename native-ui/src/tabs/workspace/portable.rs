@@ -625,6 +625,25 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "run by reader_mutations"]
+    fn mutate_reader_layouts() {
+        let mut window = layout(json!([{"id":1,"access":"control","font":14}]));
+        window["groups"] = json!([{"name":"Work","selected":1,"tree":{"Pane":1}}]);
+        let seed = serde_json::to_vec(&window).unwrap();
+        crate::platform::mutations::bytes(&seed, |data| {
+            let result = Layouts::parse(data);
+            if data == seed {
+                assert_eq!(result.as_ref().unwrap().0[0].panes(), 1);
+            }
+            if let Ok(layouts) = result {
+                assert!((1..=WINDOWS).contains(&layouts.windows()));
+                let saved = layouts.json().unwrap().to_string();
+                assert!(Layouts::parse(saved.as_bytes()).is_ok());
+            }
+        });
+    }
+
+    #[test]
     fn commands_of_programs_and_relative_folders_never_pass() {
         let folder = if cfg!(windows) { "C:\\tmp" } else { "/tmp" };
         let program = json!({"agent":"program","argv":["pi","--key=secret"],

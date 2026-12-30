@@ -19,6 +19,19 @@ use std::{
     time::Duration,
 };
 
+/// One short line about an error. A script can fail with a text of megabytes.
+pub fn diagnostic(error: impl std::fmt::Display) -> String {
+    let text = error.to_string();
+    // Leave out where in the interpreter it happened.
+    let text = text.split("\nstack traceback:").next().unwrap_or_default();
+    text.strip_prefix("runtime error: ")
+        .unwrap_or(text)
+        .chars()
+        .take(512)
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
+}
+
 pub struct Script {
     pub lua: Lua,
     pub(crate) entry: Function,

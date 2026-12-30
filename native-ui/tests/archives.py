@@ -70,8 +70,12 @@ def select(name):
     selected(name)
 
 
-def menu(row, key="Menu"):
-    keys(key)
+def menu(row, key="Menu", *, blank=False):
+    """Open the menu of the selected entry, or of the folder below the tree."""
+    if blank:
+        x("mousemove", 114, 370, "click", 3)
+    else:
+        keys(key)
     # Even the shortest menu extends past Files over the terminal.
     wait("Files menu", lambda: count(classic.TOOLBAR, (260, 210, 340, 310)) > 4000)
     keys(*["Up"] * row)
@@ -199,7 +203,7 @@ class Archives(ProjectDesktop):
 
         def marked():
             """The row of the algorithm whose value was pasted."""
-            return count((58, 73, 81), (70, 230, 850, 740)) > 5000
+            return count(classic.SELECTED, (70, 230, 850, 740)) > 5000
 
         def different():
             """The verdict in the color of errors. An unknown value has another one."""
@@ -336,7 +340,7 @@ class Archives(ProjectDesktop):
 
     def test_compress_the_folder_that_files_shows(self):
         with self.project_window():
-            menu(COMPRESS)  # Nothing is selected.
+            menu(COMPRESS, blank=True)
             keys("Return")
             wait("dialog", dialog)
             keys("Return")

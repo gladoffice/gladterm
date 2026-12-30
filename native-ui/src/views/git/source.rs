@@ -710,7 +710,7 @@ impl Views {
             )));
         }
         content
-            .child(crate::speech::list(tr("Changes"), source.rows.len(), list))
+            .child(crate::speech::list(tr("Changes"), repo.items.len(), list))
             .children(crate::scrollbar::vertical(&source.scroll, cx))
             .child(footer)
     }

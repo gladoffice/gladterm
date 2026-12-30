@@ -1529,7 +1529,11 @@ impl Tabs {
                         )
                     })
                     .when_some(error.as_ref(), |d, text| {
-                        d.child(div().text_color(rgb(ui.error)).child(text.clone()))
+                        d.child(
+                            div()
+                                .text_color(rgb(ui.error))
+                                .child(crate::speech::news(text.clone())),
+                        )
                     })
                     .child(self.session_rows(route, list, picker, narrow, cx));
             }

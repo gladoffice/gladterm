@@ -490,7 +490,8 @@ impl Review {
         let list = uniform_list(
             "review-changes",
             self.batch.changes.len(),
-            cx.processor(move |search, range: std::ops::Range<usize>, _, cx| {
+            cx.processor(move |search, range: std::ops::Range<usize>, w, cx| {
+                let reading = w.is_a11y_active();
                 let Section::Project(panel) = &search.section else {
                     return Vec::new();
                 };
@@ -513,7 +514,9 @@ impl Review {
                         let mut item = div()
                             .id(("edit-preview", index))
                             .role(Role::ListItem)
-                            .aria_label(format!("{label}\n− {}\n+ {}", row.before, row.after))
+                            .when(reading, |d| {
+                                d.aria_label(format!("{label}\n− {}\n+ {}", row.before, row.after))
+                            })
                             .aria_position_in_set(index)
                             .flex()
                             .flex_col()
@@ -1413,7 +1416,8 @@ impl Search {
         // The logo is the only place that names the agent.
         let spoken = match &self.rows[index] {
             Row::Message(hit) => format!("{} · {label}: {text}", hit.agent),
-            Row::File(_) => text.clone(),
+            Row::File(_) if label.is_empty() => text.clone(),
+            Row::File(_) => format!("{label}: {text}"),
         };
         let project = match &self.rows[index] {
             Row::Message(hit) if self.flags.all || self.related.is_some() => {
@@ -1705,9 +1709,10 @@ impl Search {
                 range.map(|index| p.result(index, cx)).collect::<Vec<_>>()
             }),
         );
+        let hint = !self.copied && self.status.is_empty();
         let footer = if self.copied {
             tr("Copied full line").to_owned()
-        } else if self.status.is_empty() {
+        } else if hint {
             tr("Up/Down   Select     Enter   Jump     Ctrl C   Copy     F5   Refresh     Esc   Back").to_owned()
         } else {
             self.status.clone()
@@ -1724,7 +1729,11 @@ impl Search {
                 .text_color(rgb(ui.muted))
                 .truncate()
                 .tooltip(super::tip(footer.clone()))
-                .child(footer),
+                .child(if hint {
+                    crate::speech::text(footer).into_any_element()
+                } else {
+                    crate::speech::news(footer).into_any_element()
+                }),
         )
     }
 }

@@ -476,14 +476,15 @@ impl Views {
         uniform_list(
             "git-split",
             patch.split.len(),
-            cx.processor(move |views, range: std::ops::Range<usize>, _, cx| {
+            cx.processor(move |views, range: std::ops::Range<usize>, w, cx| {
+                let reading = w.is_a11y_active();
                 let Some(Load::Ready(Page::Preview(page))) = views.page.as_ref() else {
                     return Vec::new();
                 };
                 let Some(patch) = &page.doc.patch else {
                     return Vec::new();
                 };
-                let line = |index| views.page_row(index, page, ui, cx);
+                let line = |index| views.page_row(index, page, reading, ui, cx);
                 range
                     .map(|index| {
                         let item = div().id(("git-pair", index)).flex().w_full();

@@ -182,20 +182,23 @@ impl HexEditor {
         ui: UiColors,
         digit: gpui::Pixels,
         height: gpui::Pixels,
+        reading: bool,
         cx: &Context<Self>,
     ) -> gpui::Stateful<Div> {
         let start = row * HEX_WIDTH;
         let end = (start + HEX_WIDTH).min(self.bytes().len());
-        let bytes = self.bytes()[start..end].iter();
-        let spoken = bytes.fold(format!("{start:06X}"), |text, byte| {
-            format!("{text} {byte:02X}")
-        });
         let byte_width = (digit * 2.65).ceil();
         let mut line = div()
             .id(("hex-row", row))
             .role(gpui::Role::ListItem)
-            .aria_label(spoken)
             .aria_position_in_set(row)
+            .when(reading, |line| {
+                let mut spoken = format!("{start:06X}");
+                for byte in &self.bytes()[start..end] {
+                    let _ = write!(spoken, " {byte:02X}");
+                }
+                line.aria_label(spoken)
+            })
             .flex()
             .items_center()
             .h(height)
@@ -321,9 +324,10 @@ impl Render for HexEditor {
                 uniform_list(
                     "hex-rows",
                     self.bytes().len().div_ceil(HEX_WIDTH),
-                    cx.processor(move |editor, range: std::ops::Range<usize>, _, cx| {
+                    cx.processor(move |editor, range: std::ops::Range<usize>, w, cx| {
+                        let reading = w.is_a11y_active();
                         range
-                            .map(|i| editor.row(i, ui, digit, height, cx))
+                            .map(|i| editor.row(i, ui, digit, height, reading, cx))
                             .collect::<Vec<_>>()
                     }),
                 )

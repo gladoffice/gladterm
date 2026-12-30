@@ -370,10 +370,10 @@ impl Client {
                     }))),
             );
         let mut details = div().id("adapter-details").min_h_0().overflow_y_scroll();
-        for (key, value) in info {
+        for (i, (key, value)) in info.into_iter().enumerate() {
             details = details.child(
                 div()
-                    .id(key)
+                    .id(("detail", i))
                     .spoken(format!("{}: {value}", tr(key)))
                     .flex()
                     .child(

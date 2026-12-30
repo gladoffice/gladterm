@@ -236,7 +236,7 @@ impl Tabs {
             .children(path.map(|path| {
                 div()
                     .text_color(rgb(ui.muted))
-                    .child(crate::views::display_path(path))
+                    .child(crate::speech::text(crate::views::display_path(path)))
             }));
         if busy {
             detail = detail.child(div().mt_2().child(crate::speech::news(tr("Saving…"))));
@@ -261,7 +261,7 @@ impl Tabs {
                         .min_w_0()
                         .truncate()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(heading),
+                        .child(crate::speech::text(heading)),
                 )
                 .when(!busy, |row| row.child(Self::panel_close(cx))),
         )

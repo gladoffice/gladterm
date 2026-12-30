@@ -1002,13 +1002,13 @@ impl Tool {
                         .flex_none()
                         .items_center()
                         .gap_3()
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .text_color(rgb(color))
-                                .child(summary.join(" · ")),
-                        )
+                        .child(div().flex_1().min_w_0().text_color(rgb(color)).child(
+                            if self.complete {
+                                crate::speech::news(summary.join(" · ")).into_any_element()
+                            } else {
+                                crate::speech::text(summary.join(" · ")).into_any_element()
+                            },
+                        ))
                         .child(
                             crate::button::button("all-files", label)
                                 .role(Role::CheckBox)
@@ -1088,9 +1088,13 @@ impl Tool {
                     .flex_1()
                     .min_w(px(120.))
                     .children(message.map(|(text, color)| {
-                        div()
-                            .text_color(rgb(color))
-                            .child(crate::speech::news(text))
+                        let text = if self.error.is_some() || self.note.is_some() {
+                            crate::speech::news(text).into_any_element()
+                        } else {
+                            // The progress changes all the time.
+                            crate::speech::text(text).into_any_element()
+                        };
+                        div().text_color(rgb(color)).child(text)
                     })),
             )
             .when(self.mode == Mode::Many, |s| {

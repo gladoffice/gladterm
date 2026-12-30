@@ -79,7 +79,8 @@ fn is_word(byte: u8) -> bool {
 }
 
 /// Add the calls of the chain that goes on at `at`, and return its end. What
-/// belongs to children and to the closures of events does not count.
+/// belongs to children and to the closures of events does not count. A call that
+/// depends on a condition starts with a question mark.
 fn chain(code: &[u8], mut at: usize, found: &mut Vec<String>) -> usize {
     loop {
         let end = at;
@@ -97,8 +98,15 @@ fn chain(code: &[u8], mut at: usize, found: &mut Vec<String>) -> usize {
             continue;
         }
         let end = closed(code, at);
-        if matches!(&*name, "when" | "when_some" | "when_else" | "map") {
-            conditional(&code[at..end], found);
+        let sometimes = matches!(&*name, "when" | "when_some" | "when_else");
+        if sometimes || name == "map" {
+            let mut inner = vec![];
+            closure(&code[at..end], &mut inner);
+            let mark = |name: String| match sometimes && !name.starts_with('?') {
+                true => format!("?{name}"),
+                false => name,
+            };
+            found.extend(inner.into_iter().map(mark));
         }
         found.push(name);
         at = end;
@@ -106,7 +114,7 @@ fn chain(code: &[u8], mut at: usize, found: &mut Vec<String>) -> usize {
 }
 
 /// Add the calls that a closure makes on its element.
-fn conditional(code: &[u8], found: &mut Vec<String>) {
+fn closure(code: &[u8], found: &mut Vec<String>) {
     let mut at = 0;
     while at < code.len() {
         if starts(code, at) {
@@ -192,12 +200,22 @@ fn problems(file: &str, source: &str) -> Vec<String> {
             continue;
         }
         let calls = calls(&code, start);
-        let has = |names: &[&str]| calls.iter().any(|call| names.contains(&&**call));
-        let role = has(&["role", "spoken", "said_when"]);
-        let name = has(&["aria_label", "aria_labelled_by", "spoken", "said_when"]);
-        let problem = if has(&["on_click"]) && !(role && name) {
+        let always = |name: &&str| calls.iter().any(|call| call == name);
+        let ever = |name: &&str| {
+            calls
+                .iter()
+                .any(|call| call.trim_start_matches('?') == *name)
+        };
+        let roles = ["role", "spoken"];
+        let names = ["aria_label", "aria_labelled_by", "spoken"];
+        // A click that is always there needs a role that is always there.
+        let described = match always(&"on_click") {
+            true => roles.iter().any(always) && names.iter().any(always),
+            false => roles.iter().any(ever) && names.iter().any(ever),
+        };
+        let problem = if ever(&"on_click") && !described {
             "takes clicks and needs a role and a name"
-        } else if has(&["aria_label"]) && !role {
+        } else if ever(&"aria_label") && !roles.iter().any(ever) {
             "has a name that nobody hears without a role"
         } else {
             continue;
@@ -237,15 +255,25 @@ fn every_clickable_element_has_a_role_and_a_name() {
 
 #[test]
 fn the_check_sees_missing_names_and_no_others() {
-    let problems = |source| problems("a.rs", source).len();
+    let problems = |source: &str| problems("a.rs", source).len();
     assert_eq!(problems("div().id(1).on_click(f)"), 1);
     assert_eq!(problems("div().role(Role::Button).on_click(f)"), 1);
     assert_eq!(problems("div().id(1).aria_label(\"Close\")"), 1);
     // The name of a child does not count.
     assert_eq!(problems("div().child(text().spoken(a)).on_click(f)"), 1);
     assert_eq!(problems("div().id(1).spoken(a).on_click(f)"), 0);
+    assert_eq!(problems("div().said_when(a, b).on_click(f)"), 1);
+    let sometimes = "d.role(b).aria_label(c)";
     assert_eq!(
-        problems("div().when(a, |d| d.role(b).aria_label(c)).on_click(f)"),
+        problems(&format!("div().when(a, |d| {sometimes}).on_click(f)")),
+        1
+    );
+    assert_eq!(
+        problems(&format!("div().when(a, |d| {sometimes}.on_click(f))")),
+        0
+    );
+    assert_eq!(
+        problems(&format!("div().map(|d| {sometimes}).on_click(f)")),
         0
     );
     assert_eq!(problems("let mut a = row().id(1);\na = a.on_click(f);"), 1);

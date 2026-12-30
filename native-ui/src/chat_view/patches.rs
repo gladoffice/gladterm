@@ -138,6 +138,7 @@ impl ChatView {
             return line.into_any_element();
         };
         let body = div()
+            .id(("patch", row))
             .w_full()
             .px_3()
             .py_1()

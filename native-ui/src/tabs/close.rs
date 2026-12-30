@@ -619,19 +619,19 @@ impl Tabs {
                         .text_size(crate::theme::ui_text(cx))
                         .font_weight(FontWeight::SEMIBOLD)
                         .truncate()
-                        .child(heading),
+                        .child(crate::speech::text(heading)),
                 )
                 .child(stop(self.review_button(false, cx), cx).tab_index(1))
                 .child(Self::panel_close(cx)),
         )
         .when(discard && !closing_with_kept, |card| {
-            card.child(if drafts == 1 {
+            card.child(crate::speech::text(if drafts == 1 {
                 tr("One pane has a local draft.").to_owned()
             } else {
                 msg("{} panes have local drafts.", &[&drafts])
-            })
+            }))
         })
-        .child(if closing_with_kept {
+        .child(crate::speech::text(if closing_with_kept {
             if drafts == 1 {
                 tr("One draft kept for a detached session will be lost.").to_owned()
             } else {
@@ -647,7 +647,7 @@ impl Tabs {
             tr("Draft text will be lost. Background sessions stay open.").to_owned()
         } else {
             tr("Sessions stay open. Choose Sessions to reattach them.").to_owned()
-        })
+        }))
         .child(
             div()
                 .flex()

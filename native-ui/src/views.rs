@@ -656,6 +656,7 @@ impl Views {
         &self,
         index: usize,
         page: &Preview,
+        reading: bool,
         ui: UiColors,
         cx: &Context<Self>,
     ) -> Stateful<Div> {
@@ -710,15 +711,17 @@ impl Views {
         item.hover(move |s| s.bg(rgb(ui.hover)))
             .map(|item| {
                 let item = item.aria_position_in_set(index);
+                // Scrolling copies no text that nobody reads.
+                let name = if reading { &*row.text } else { "" }.to_owned();
                 if kind != Kind::Git {
                     return item
                         .role(gpui::Role::ListItem)
-                        .aria_label(row.text.clone())
+                        .aria_label(name)
                         .aria_selected(selected)
                         .when(selected, |s| s.bg(rgb(ui.selected)));
                 }
                 let hunk = !selected && self.in_current_hunk(index, page);
-                git::selectable(item, row.text.clone(), selected, ui)
+                git::selectable(item, name, selected, ui)
                     .when(hunk, |s| s.child(explorer::selection_bar(ui)))
             })
             .when(split, |s| {
@@ -801,11 +804,14 @@ impl Views {
             uniform_list(
                 "content",
                 doc.rows.len(),
-                cx.processor(move |views, range: std::ops::Range<usize>, _, cx| {
+                cx.processor(move |views, range: std::ops::Range<usize>, w, cx| {
+                    let reading = w.is_a11y_active();
                     let Some(Load::Ready(Page::Preview(page))) = views.page.as_ref() else {
                         return Vec::new();
                     };
-                    range.map(|i| views.page_row(i, page, ui, cx)).collect()
+                    range
+                        .map(|i| views.page_row(i, page, reading, ui, cx))
+                        .collect()
                 }),
             )
             .with_width_from_item(page.widest)
@@ -1027,6 +1033,7 @@ fn hinted(ui: UiColors, label: &'static str, hint: &str, active: bool) -> Statef
         .child(div().min_w_0().truncate().child(tr(label)))
 }
 
+#[track_caller]
 fn note(ui: UiColors, message: &str) -> Div {
     div()
         .p_3()
@@ -1036,6 +1043,7 @@ fn note(ui: UiColors, message: &str) -> Div {
 }
 
 /// A note that is read once, such as the reason for a failure.
+#[track_caller]
 fn notice(ui: UiColors, message: &str) -> Div {
     div()
         .p_3()

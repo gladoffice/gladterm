@@ -49,6 +49,14 @@ impl New {
     }
 }
 
+/// Stands for the new pane while its place is tried.
+fn new_key(access: Option<Access>) -> u64 {
+    match access {
+        Some(Access::Watch) => NEW_WATCH,
+        _ => NEW,
+    }
+}
+
 pub(super) struct Program {
     pub directory: Option<String>,
     pub env: Vec<String>,
@@ -279,11 +287,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<gpui::Task<Result<super::Placed>>> {
         // Refuse before a program starts.
-        let key = if matches!(quiet.attach, Some((_, Access::Watch))) {
-            NEW_WATCH
-        } else {
-            NEW
-        };
+        let key = new_key(quiet.attach.map(|(_, access)| access));
         let (_, tree) = self.divide_for(new, key, w, cx)?;
         let started = quiet.attach.is_none();
         let quiet = Quiet {
@@ -313,11 +317,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<u64> {
         // The pane can close or shrink while the program starts.
-        let tried = if session.access == Access::Watch {
-            NEW_WATCH
-        } else {
-            NEW
-        };
+        let tried = new_key(Some(session.access));
         let (index, mut tree) = match self.divide_for(new, tried, w, cx) {
             Ok(divided) => divided,
             Err(e) if started => {

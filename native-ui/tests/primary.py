@@ -411,13 +411,16 @@ class Primary(Desktop):
         self.start(
             "sh",
             "-ec",
-            r"""stty raw -echo; : >after; cat "$HOME/trigger" & exec cat >after""",
+            r"""stty raw -echo; : >after; tee written <"$HOME/trigger" & exec cat >after""",
         )
         os.write(fd, b"\x1b[?2004hready")
         wait("bracketed paste", lambda: "bracketed" in self.frame()["modes"])
         with self.window():
             put("clipboard", "one\ntwo")
             os.write(fd, b"\x1b[?2026h\x1b[?2004l")
+            # The file gets it after the terminal.
+            written = Path.home() / "written"
+            wait("end of the program", lambda: written.read_bytes().endswith(b"4l"))
             x("key", "ctrl+shift+v")
             os.write(fd, b"\x1b[?2026l")
             # A Return that follows at once must not run what is at the prompt.

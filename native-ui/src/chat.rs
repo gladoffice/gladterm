@@ -976,8 +976,11 @@ impl Client {
         let Mode::Chat(Projection::Events { channel, .. }) = &self.mode else {
             return Err(LOADING);
         };
-        let reply = channel.as_ref().ok_or(LOADING)?.held()?;
-        let group = self.direct_group();
+        let channel = channel.as_ref().ok_or(LOADING)?;
+        let reply = channel.held()?;
+        let saved = channel.saved.as_deref().cloned();
+        let events = self.feed.as_ref().and_then(crate::feed::Source::local_path);
+        let events = events.and_then(std::path::Path::parent).map(Into::into);
         let remote = self.route.host().is_some();
         Ok(cx.spawn(async move |this, cx| {
             let mut held = reply.recv().await.map_err(|_| BUSY)?;
@@ -987,10 +990,7 @@ impl Client {
                 }
             });
             let find = cx.background_spawn(async move {
-                if let Some(claude) = group.and_then(Claude::locate) {
-                    held.native = Some(Agent::Claude);
-                    claude.id().clone_into(&mut held.session);
-                }
+                held.identify(saved, events);
                 if remote {
                     held.native = None;
                 }

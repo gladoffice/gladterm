@@ -43,6 +43,9 @@ def exercise(api):
     def search(query):
         x("key", "ctrl+shift+f")
         title(wid, "Find")
+        # The window opens with the last search. Its results are not the new ones.
+        x("key", "ctrl+a", "BackSpace")
+        wait("no results of the last search", lambda: matches() == 0)
         paste(query)
 
     shell(api)

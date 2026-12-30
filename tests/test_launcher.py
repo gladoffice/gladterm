@@ -371,9 +371,11 @@ class LauncherTests(unittest.TestCase):
         self.cli("terminal", "rename", *target, "--", name)
         data = self.cli("terminal", "get", *target, "--json")
         self.assertEqual(json.loads(data.stdout)["name"], name)
-        wrong = self.cli("terminal", "get", *target, *target, "--json", check=False)
+        wrong = self.cli("terminal", "get", *target, "--session", "99", "--json", check=False)
         self.assertEqual(wrong.returncode, 6, wrong.stderr)
         self.assertEqual(json.loads(wrong.stderr)["code"], "usage")
+        # An empty list of a script after -- starts the shell.
+        self.cli("close", self.cli("open", "--detach", "--").stdout.strip())
         self.cli("close", sid)
         closed = self.cli("terminal", "get", *target, "--json", check=False)
         self.assertEqual(closed.returncode, 3, closed.stderr)

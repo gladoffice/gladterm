@@ -29,7 +29,7 @@ gladterm terminal read --session 3 --lines 50
 
 If a window or the service does not answer, the code depends on whether the command was already sent. Before that, nothing has happened and the code is 1. After that, it is 4. `agent start --message` is an exception: the agent can run although its message was not sent, and the text says so. `gladterm wait`, `cli`, `lua` and `actions` are older. `wait` has [its own codes](#wait-for-a-status), the others use 1 for every error except the 4 of a lost answer to `cli`.
 
-Quote spaces and text that your shell would expand. For a positional argument starting with a dash, put the options first and then `--`, as in `gladterm window rename --window 2 -- "--计划 甲"`. For an option value you can use `--title=--json`. On commands that start programs, everything after `--` belongs to the program. Put GladTerm options such as `--json` before it. Give each target only once.
+Quote spaces and text that your shell would expand. For a positional argument starting with a dash, put the options first and then `--`, as in `gladterm window rename --window 2 -- "--计划 甲"`. For an option value you can use `--title=--json`. On commands that start programs, everything after `--` belongs to the program. Put GladTerm options such as `--json` before it. A command accepts one target. Two different numbers for the same option are an error.
 
 Arguments must be UTF-8. Keep secrets out of arguments, because other programs and the shell history can show them. Commands that change tabs or views do not wait for you: while a dialog, a drag or unfinished input is in the way, they fail and say so.
 

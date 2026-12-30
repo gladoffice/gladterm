@@ -1068,6 +1068,10 @@ mod tests {
         assert_eq!(error.unwrap_err().code, Code::Denied);
         // A file can also name a rule that the settings do not have.
         assert!(check_protected(&old, &map(json!({"agent_read": "allow"}))).is_err());
+        for name in ["plugin_programs", "plugin_parts"] {
+            let new = map(json!({name: {"cat": "1"}}));
+            assert!(check_protected(&map(json!({name: {}})), &new).is_err());
+        }
     }
 
     #[test]

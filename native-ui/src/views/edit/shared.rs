@@ -355,6 +355,15 @@ impl Views {
             Update::Saved(inspection) => {
                 edit.inspection.clone_from(inspection);
                 edit.error = None;
+                // The player still has the sound or pictures of the old bytes.
+                if matches!(edit.buffer, Buffer::Hex(_))
+                    && let Some(viewport) = self.viewport_of(focus)
+                {
+                    viewport.live = None;
+                    viewport.search = None;
+                    std::mem::take(&mut viewport.player).drop_picture(cx);
+                    self.follow_live(cx);
+                }
                 if active {
                     self.refresh_git_changes(cx);
                 }

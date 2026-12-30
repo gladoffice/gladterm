@@ -201,7 +201,7 @@ pub(crate) struct OpenFile {
     pub root: PathBuf,
     pub path: PathBuf,
     pub how: Open,
-    pub location: Option<(usize, usize)>,
+    pub location: Option<(usize, data::Column)>,
 }
 impl EventEmitter<OpenFile> for Views {}
 
@@ -459,7 +459,7 @@ impl Views {
         &mut self,
         path: PathBuf,
         how: Open,
-        location: Option<(usize, usize)>,
+        location: Option<(usize, data::Column)>,
         cx: &mut Context<Self>,
     ) {
         self.selection = Some(path.clone());

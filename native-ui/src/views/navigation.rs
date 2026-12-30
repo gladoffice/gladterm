@@ -100,7 +100,7 @@ pub(super) enum Operation {
 }
 
 pub(super) struct Navigation {
-    address: Entity<Draft>,
+    pub(super) address: Entity<Draft>,
     pub(super) file_address: Entity<Draft>,
     pub(super) recent: Option<Box<super::recent_files::Menu>>,
     pub(super) file_focus: gpui::FocusHandle,
@@ -160,9 +160,9 @@ pub(super) fn resolve(root: &Path, input: &Path) -> Result<PathBuf, String> {
     Ok(root.join(input))
 }
 
-struct Folder {
-    root: PathBuf,
-    file: Option<PathBuf>,
+pub(super) struct Folder {
+    pub(super) root: PathBuf,
+    pub(super) file: Option<PathBuf>,
     repository: bool,
 }
 
@@ -172,7 +172,7 @@ fn typed<'a>(text: &'a str, shown: &str) -> &'a Path {
     Path::new(if text == shown { text } else { text.trim() })
 }
 
-fn read_folder(path: &Path, visit: Visit) -> std::io::Result<Folder> {
+pub(super) fn read_folder(path: &Path, visit: Visit) -> std::io::Result<Folder> {
     let mut root = files::canonicalize(path)?;
     let file = root.is_file().then(|| {
         let file = root.clone();
@@ -703,7 +703,7 @@ impl Views {
         cx.notify();
     }
 
-    fn show_folder(&mut self, folder: Folder, visit: Visit, cx: &mut Context<Self>) {
+    pub(super) fn show_folder(&mut self, folder: Folder, visit: Visit, cx: &mut Context<Self>) {
         if self.kind == Kind::Git {
             if !visit.follows() {
                 self.pin_directory(cx);
@@ -722,7 +722,12 @@ impl Views {
                 && let Some(index) = self.tree.iter().position(|(_, row)| row.path == *path)
             {
                 self.scroll_to(index, gpui::ScrollStrategy::Nearest);
-                self.request_file(path.clone(), Open::Go, Some((line, column)), cx);
+                self.request_file(
+                    path.clone(),
+                    Open::Go,
+                    Some((line, super::data::Column::Bytes(column))),
+                    cx,
+                );
                 return;
             }
         }
@@ -732,7 +737,12 @@ impl Views {
         }
         if let Some(path) = folder.file {
             if let Visit::Chat(line, column) = visit {
-                self.request_file(path, Open::Go, Some((line, column)), cx);
+                self.request_file(
+                    path,
+                    Open::Go,
+                    Some((line, super::data::Column::Bytes(column))),
+                    cx,
+                );
             } else {
                 self.open_file(path, cx);
             }

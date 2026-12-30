@@ -637,7 +637,9 @@ impl Client {
                 };
                 let wanted = if let Some(serial) = partial {
                     Wanted::Message(serial)
-                } else if s.id.starts_with("user-") {
+                } else if s.id.starts_with("user-")
+                    && !self.chat.as_ref().unwrap().knows(&s.id, &text)
+                {
                     // The view can put its lines on one.
                     Wanted::Prompt {
                         id: s.id.clone(),
@@ -666,9 +668,7 @@ impl Client {
                         }
                         match whole {
                             Some(whole) => this.take_message(whole, copy, w, cx),
-                            None if partial.is_some() => this.status(crate::worker::BUSY, cx),
-                            // This tab alone knows a prompt that it sent.
-                            None => this.take_message(text, copy, w, cx),
+                            None => this.status(crate::worker::BUSY, cx),
                         }
                     });
                 })

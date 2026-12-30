@@ -798,9 +798,7 @@ impl ChatView {
             // Another conversation can use the same numbers.
             self.selection = None;
             self.cursor = None;
-            if let Some(kept) = &mut self.kept {
-                kept.views.clear();
-            }
+            self.kept = None;
             if Rc::make_mut(&mut self.layout).forget_views(self.blocks.len()) {
                 self.reflow(self.layout.len(self.blocks.len()));
             }

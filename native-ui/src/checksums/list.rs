@@ -151,30 +151,43 @@ fn read_link(text: &str) -> Option<(String, &str)> {
 /// The value in what somebody copied for the file `name`, and the algorithms it
 /// can come from. It can be a link, some lines of a list or a value in groups.
 pub fn pasted(text: &str, name: &str) -> Option<(Vec<Algorithm>, String)> {
-    if !name.is_empty()
-        && let Some((_, algorithms, value)) = text
-            .lines()
-            .filter_map(|line| read_line(line, None))
-            .find(|(file, _, _)| file == name)
-    {
+    let named = |line: &str| {
+        // A name can start with what looks like a value, and then SFV is meant.
+        let parts = [
+            read_line(line, None),
+            read_line(line, Some(Algorithm::Crc32)),
+        ];
+        let mut parts = parts.into_iter().flatten();
+        parts.find(|(file, _, _)| !name.is_empty() && file == name)
+    };
+    if let Some((_, algorithms, value)) = text.lines().find_map(named) {
         return Some((algorithms, value));
     }
-    let text = text.trim();
     let found = |value: String| {
         let algorithms = Algorithm::matching(&value);
         (!algorithms.is_empty()).then_some((algorithms, value))
     };
     let grouped = |text: &str| found(text.split_whitespace().collect());
-    if let Some(value) = grouped(text) {
+    let is_value = |word: &&str| found((*word).into()).is_some() || read_link(word).is_some();
+    let words: Vec<_> = text.split_whitespace().collect();
+    let has_value = |line: &&str| {
+        read_line(line, None).is_some() || line.split_whitespace().any(|word| is_value(&word))
+    };
+    let several_lines = text.lines().filter(has_value).count() > 1;
+    // Groups are short. Two whole values never make up one.
+    let several_values = words
+        .iter()
+        .filter(|word| word.len() >= 32 && is_value(word));
+    if !several_lines
+        && several_values.count() < 2
+        && let Some(value) = grouped(text)
+    {
         return Some(value);
     }
     // Of several values, only a line with the whole name above can choose one.
-    let words: Vec<_> = text.split_whitespace().collect();
-    let mut values = words
-        .iter()
-        .filter(|word| !Algorithm::matching(word).is_empty());
+    let mut values = words.iter().filter(|word| is_value(word));
     let value = values.next();
-    if values.next().is_some() {
+    if several_lines || values.next().is_some() {
         return None;
     }
     // Websites put a title or the name on a line or in a cell of its own.
@@ -618,6 +631,22 @@ mod tests {
         ] {
             assert_eq!(pasted(&text, "report").unwrap().1, A, "{text}");
         }
+        // Lines for other files, also without spaces, and values without a name.
+        let link = |name: &str| ed2k_link(name, 3, M);
+        for text in [
+            format!("{}\n{}", link("a"), link("b")),
+            format!("{} {}", link("a"), link("b")),
+            format!("SHA256(a)={A}\nSHA256(b)={other}"),
+            format!("{M}\n{M}"),
+            format!("{M} {M}"),
+            "352441C2\n352441C2\n352441C2\n352441C2".into(),
+        ] {
+            assert_eq!(pasted(&text, "report"), None, "{text}");
+        }
+        assert_eq!(pasted(&link("a"), "report").unwrap().1, M);
+        let dated = "20240101 a.mp4 352441C2\n20240102 b.mp4 11223344";
+        assert_eq!(pasted(dated, "20240102 b.mp4").unwrap().1, "11223344");
+        assert_eq!(pasted(dated, "b.mp4"), None);
         let sfv = "old report 352441C2\r\nreport 11223344\r\n";
         assert_eq!(pasted(sfv, "report").unwrap().1, "11223344");
         assert_eq!(pasted(sfv, "old report").unwrap().1, "352441C2");

@@ -73,11 +73,6 @@ pub(super) fn calculate(
         }
         None => (None, None),
     };
-    if let Some(parent) = save.as_ref().and_then(|(path, _)| path.parent())
-        && paths.iter().all(|path| path.starts_with(parent))
-    {
-        folder = parent;
-    }
     let mut items = gather(folder, &paths)?;
     // The list cannot name itself, whatever its spelling.
     if let Some(old) = old {
@@ -92,6 +87,7 @@ pub(super) fn calculate(
     let bytes = AtomicU64::new(0);
     let mut entries = Vec::new();
     let mut files = Vec::new();
+    let places: Vec<_> = items.iter().map(|item| item.path.clone()).collect();
     for item in items {
         let mut file = FileChecksums {
             name: item.name.clone(),
@@ -126,10 +122,18 @@ pub(super) fn calculate(
         }
         Some(_) if entries.is_empty() => (None, None),
         Some((path, replace)) => {
-            checksums::save(path, folder, entries, algorithms, *replace).map_err(|e| {
+            let fits = checksums::save(path, folder, entries, algorithms, *replace);
+            let fits = fits.map_err(|e| {
                 let message = format!("Cannot write {}. {e}", path.display());
                 Failure::new(Code::Failed, message)
             })?;
+            if fits && let Some(parent) = path.parent() {
+                // The names in the list start there, also below the chosen folder.
+                folder = parent;
+                for (file, place) in files.iter_mut().zip(&places) {
+                    file.name = checksums::list_name(place.strip_prefix(folder).unwrap_or(place));
+                }
+            }
             (None, Some(path.to_string_lossy().into_owned()))
         }
     };
@@ -212,6 +216,20 @@ mod tests {
         );
         let found = verify(&list, &[], true).unwrap();
         assert!(found.ok && found.counts["same"] == 2, "{found:?}");
+    }
+
+    #[test]
+    fn a_list_beside_the_only_files_below_the_folder_needs_no_move() {
+        let dir = files::tempdir().unwrap();
+        let sub = dir.path().join("sub");
+        fs::create_dir(&sub).unwrap();
+        fs::write(sub.join("a"), "abc").unwrap();
+        let list = sub.join("SHA256SUMS");
+        let save = Some((list.clone(), false));
+        let saved = calculate(&[dir.path().to_owned()], &[Algorithm::Sha256], save).unwrap();
+        assert_eq!(Path::new(&saved.folder), sub);
+        assert_eq!(saved.files[0].name, "a");
+        assert!(verify(&list, &[], true).unwrap().ok);
     }
 
     #[cfg(unix)]

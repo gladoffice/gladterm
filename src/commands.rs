@@ -373,7 +373,7 @@ impl Server {
         // Nothing may wait from here on. The caller writes right after this.
         let caller = self.caller(origin)?;
         let (caller, mut decision) =
-            judge(&policy, &self.questions, caller, &query, object, own_files)?;
+            judge(&policy, &self.questions, caller, query, object, own_files)?;
         let mut number = None;
         if decision == Decision::Ask {
             let question = Question {

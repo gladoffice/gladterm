@@ -18,7 +18,7 @@ use std::{
     collections::HashSet,
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, LazyLock, Mutex, RwLock},
+    sync::{Arc, LazyLock, RwLock},
 };
 
 /// How an agent starts: its original program in a terminal, or Chat over ACP.
@@ -284,10 +284,6 @@ type Saved = [RwLock<Result<Vec<Agent>>>; 2];
 
 static SAVED: LazyLock<Saved> = LazyLock::new(|| Kind::ALL.map(|kind| RwLock::new(kind.load())));
 
-/// Held from reading a file until its change is saved. Commands do that in the
-/// background, and `SAVED` stays free for the window meanwhile.
-static CHANGING: Mutex<()> = Mutex::new(());
-
 impl Kind {
     pub const ALL: [Self; 2] = [Self::Tui, Self::Acp];
 
@@ -404,7 +400,6 @@ impl Kind {
 
     /// Read the file again. The agents in use stay if it is missing or unusable.
     pub fn reload(self) -> Result<()> {
-        let _turn = CHANGING.lock().unwrap();
         if self.path()?.try_exists()? {
             let new = self.load().map_err(named(self))?;
             *self.cell().write().unwrap() = Ok(new);
@@ -479,13 +474,13 @@ impl Kind {
     }
 
     /// Change one agent as the file has it now, or its preset. None removes its
-    /// entry. Returns what was saved.
+    /// entry. Returns what was saved. Only the window thread changes the file, so
+    /// two changes never overlap and nobody waits for a lock.
     pub fn update(
         self,
         id: &str,
         change: impl FnOnce(Option<Agent>) -> Result<Option<Agent>>,
     ) -> Result<Option<Agent>> {
-        let _turn = CHANGING.lock().unwrap();
         let mut agents = self.load().map_err(named(self))?;
         let at = agents.iter().position(|a| a.id == id);
         let entry = change(at.map(|at| agents[at].clone()).or_else(|| self.preset(id)))?;
@@ -519,9 +514,7 @@ impl Kind {
     }
 
     pub fn save_source(self, text: &str) -> Result<()> {
-        let agents = self.parse(text.as_bytes(), |agent| agent.validate(self))?;
-        let _turn = CHANGING.lock().unwrap();
-        self.save(agents)
+        self.save(self.parse(text.as_bytes(), |agent| agent.validate(self))?)
     }
 
     fn save(self, mut agents: Vec<Agent>) -> Result<()> {

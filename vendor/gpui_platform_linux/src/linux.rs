@@ -60,6 +60,15 @@ thread_local! {
     static ACTIVATION_TOKEN: std::cell::Cell<Option<String>> = const { std::cell::Cell::new(None) };
 }
 
+thread_local! {
+    static CLIPBOARD_WRITTEN: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// Added by GladTerm. Whether the last copy worked, so that Cut can keep the text.
+pub fn clipboard_written() -> bool {
+    CLIPBOARD_WRITTEN.get()
+}
+
 /// Added by GladTerm. The next window that activates itself uses this token of
 /// another program, which had the click of the user. X11 needs none.
 pub fn use_activation_token(token: String) {

@@ -473,16 +473,33 @@ impl SettingsWindow {
             return;
         }
         self.theme_action(Some(Layer::Ui), Action::Import, w, cx);
-        let dialog = self.editor.dialog.as_mut().unwrap();
-        match crate::packages::theme(folder, name) {
-            Ok(themes) => {
-                dialog.themes = themes;
-                if dialog.themes.len() == 1 {
-                    self.confirm_theme(w, cx);
+        let input = self.editor.dialog.as_ref().unwrap().input.downgrade();
+        let (folder, name) = (folder.to_owned(), name.to_owned());
+        let read = cx.background_spawn(async move { crate::packages::theme(&folder, &name) });
+        cx.spawn_in(w, async move |settings, cx| {
+            let result = read.await;
+            let _ = settings.update_in(cx, |settings, w, cx| {
+                // The user can have closed this dialog, also for another one, or
+                // typed a path.
+                let dialog = settings.editor.dialog.as_mut();
+                let Some(dialog) = dialog.filter(|dialog| {
+                    dialog.input.downgrade() == input && dialog.input.read(cx).text().is_empty()
+                }) else {
+                    return;
+                };
+                match result {
+                    Ok(themes) => {
+                        dialog.themes = themes;
+                        if dialog.themes.len() == 1 {
+                            settings.confirm_theme(w, cx);
+                        }
+                    }
+                    Err(e) => dialog.error = Some(format!("{e:#}")),
                 }
-            }
-            Err(e) => dialog.error = Some(format!("{e:#}")),
-        }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn theme_action(

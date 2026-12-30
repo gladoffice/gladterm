@@ -12,6 +12,9 @@
  * The project to which this file belongs is licensed under either of
  * the Apache 2.0 or the MIT license at the licensee's choice. The terms
  * and conditions of the chosen license apply to this file.
+ *
+ * Modified by GladTerm: pictures reach other programs, text comes before
+ * pictures and one time limit covers a whole read. See NOTICE.md.
  */
 
 // More info about using the clipboard on X11:
@@ -47,7 +50,7 @@ use x11rb::{
     wrapper::ConnectionExt as _,
 };
 
-use gpui::{ClipboardItem, Image, ImageFormat, hash};
+use gpui::{ClipboardEntry, ClipboardItem, Image, ImageFormat, hash};
 use gpui_util::collections::FxHashMap;
 use strum::IntoEnumIterator;
 
@@ -302,9 +305,12 @@ impl Inner {
             return Err(Error::ContentNotAvailable);
         }
         let reader = XContext::new(&self.display)?;
+        // GladTerm: one limit for all attempts, because the window waits for them.
+        let deadline = Instant::now() + LONG_TIMEOUT_DUR;
 
         let highest_precedence_format =
-            match self.read_single(&reader, selection, self.atoms.TARGETS) {
+            match self.read_single(&reader, selection, self.atoms.TARGETS, deadline) {
+                Err(err) if Instant::now() >= deadline => return Err(err),
                 Err(err) => {
                     log::trace!("Clipboard TARGETS query failed with {err:?}");
                     None
@@ -326,7 +332,7 @@ impl Inner {
             };
 
         if let Some(&format) = highest_precedence_format {
-            let data = self.read_single(&reader, selection, format)?;
+            let data = self.read_single(&reader, selection, format, deadline)?;
             if !formats.contains(&data.format) {
                 // This shouldn't happen since the format is from the TARGETS list.
                 log::trace!(
@@ -341,7 +347,7 @@ impl Inner {
 
         log::trace!("Falling back on attempting to convert clipboard to each format.");
         for format in formats {
-            match self.read_single(&reader, selection, *format) {
+            match self.read_single(&reader, selection, *format, deadline) {
                 Ok(data) => {
                     if formats.contains(&data.format) {
                         return Ok(data);
@@ -379,6 +385,7 @@ impl Inner {
         reader: &XContext,
         selection: ClipboardKind,
         target_format: Atom,
+        deadline: Instant,
     ) -> Result<ClipboardData> {
         // Delete the property so that we can detect (using property notify)
         // when the selection owner receives our request.
@@ -405,7 +412,7 @@ impl Inner {
         let mut incr_data: Vec<u8> = Vec::new();
         let mut using_incr = false;
 
-        let mut timeout_end = Instant::now() + LONG_TIMEOUT_DUR;
+        let mut timeout_end = deadline;
 
         while Instant::now() < timeout_end {
             let event = reader.conn.poll_for_event().map_err(into_unknown)?;
@@ -719,9 +726,19 @@ impl Inner {
             log::trace!("Handling request for (probably) the clipboard contents.");
             let data = self.selection_of(selection).data.read();
             if let Some(data_list) = &*data {
-                success = match data_list.iter().find(|d| d.format == event.target) {
-                    Some(data) => {
-                        self.server
+                // GladTerm: the other names of UTF-8 in TARGETS mean the same bytes.
+                let utf8 = [self.atoms.UTF8_MIME_0, self.atoms.UTF8_MIME_1];
+                let format = if utf8.contains(&event.target) {
+                    self.atoms.UTF8_STRING
+                } else {
+                    event.target
+                };
+                success = data_list.iter().any(|data| {
+                    // GladTerm: refuse a picture above the largest request of the X
+                    // server. An error here would end the clipboard thread.
+                    data.format == format
+                        && self
+                            .server
                             .conn
                             .change_property8(
                                 PropMode::REPLACE,
@@ -730,12 +747,9 @@ impl Inner {
                                 event.target,
                                 &data.bytes,
                             )
-                            .map_err(into_unknown)?;
-                        self.server.conn.flush().map_err(into_unknown)?;
-                        true
-                    }
-                    None => false,
-                };
+                            .inspect_err(|error| log::error!("Cannot send the clipboard: {error}"))
+                            .is_ok()
+                });
             } else {
                 // This must mean that we lost ownership of the data
                 // since the other side requested the selection.
@@ -1009,19 +1023,24 @@ impl Clipboard {
         }
     }
 
-    #[allow(unused)]
-    pub(crate) fn set_image(
-        &self,
-        image: Image,
-        selection: ClipboardKind,
-        wait: WaitConfig,
-    ) -> Result<()> {
-        let format = self.image_format_atom(image.format);
-        let data = vec![ClipboardData {
-            bytes: image.bytes,
-            format: self.inner.atoms.PNG__MIME,
-        }];
-        self.inner.write(data, selection, wait)
+    /// GladTerm: offer the text and the pictures of an item, each in its own format.
+    pub(crate) fn set_item(&self, item: &ClipboardItem, selection: ClipboardKind) -> Result<()> {
+        let images = item.entries().iter().filter_map(|entry| match entry {
+            ClipboardEntry::Image(image) => Some(ClipboardData {
+                bytes: image.bytes.clone(),
+                format: self.image_format_atom(image.format),
+            }),
+            _ => None,
+        });
+        let mut data: Vec<_> = images.collect();
+        let text = item.text();
+        if text.is_some() || data.is_empty() {
+            data.push(ClipboardData {
+                bytes: text.unwrap_or_default().into_bytes(),
+                format: self.inner.atoms.UTF8_STRING,
+            });
+        }
+        self.inner.write(data, selection, WaitConfig::None)
     }
 
     pub(crate) fn get_any(&self, selection: ClipboardKind) -> Result<ClipboardItem> {
@@ -1038,11 +1057,10 @@ impl Clipboard {
             self.inner.atoms.TEXT_MIME_UNKNOWN,
         ];
 
-        // image formats first, as they are more specific, and read will return the first
-        // format that the contents can be converted to
-        let mut format_atoms = Vec::with_capacity(image_entries.len() + text_format_atoms.len());
+        // GladTerm: text first as on Wayland, because spreadsheets offer a picture of their
+        // cells, too. Read will return the first format that the contents can be converted to.
+        let mut format_atoms = text_format_atoms.to_vec();
         format_atoms.extend(image_entries.iter().map(|(atom, _)| *atom));
-        format_atoms.extend_from_slice(text_format_atoms);
 
         let result = self.inner.read(&format_atoms, selection)?;
 

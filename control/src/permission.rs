@@ -78,12 +78,16 @@ pub struct Caller {
 
 const PLUGIN: &str = "plugin:";
 
+/// Whether this can name a plugin and its folder.
+pub fn is_plugin_id(id: &str) -> bool {
+    let letter = |c: u8| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_');
+    (1..=32).contains(&id.len()) && id.bytes().all(letter)
+}
+
 impl Caller {
     /// A plugin in a folder. It belongs to no session. `None` for a wrong ID.
     pub fn plugin(id: &str) -> Option<Self> {
-        let letter = |c: u8| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_');
-        let valid = (1..=32).contains(&id.len()) && id.bytes().all(letter);
-        valid.then(|| Self {
+        is_plugin_id(id).then(|| Self {
             session: None,
             agent: Some(format!("{PLUGIN}{id}")),
         })
@@ -246,8 +250,7 @@ impl Policy {
     /// Read the settings of this profile. A file that cannot be read may hold
     /// stricter rules than the defaults, so refuse then.
     pub fn load(config: &Path) -> Self {
-        let path = config.join("settings.json");
-        let bytes = match std::fs::read(&path) {
+        let bytes = match crate::settings(config) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound && !broken_link(config) => {
                 return Self::default();
             }

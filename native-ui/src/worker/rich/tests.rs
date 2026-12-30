@@ -933,12 +933,16 @@ fn the_address_of_a_markdown_link_stays_whole_with_chinese_names() {
         ("[source](./项目/src/main.rs)", "./项目/src/main.rs"),
         ("见[源码](项目/src/main.rs:3)。", "项目/src/main.rs:3"),
         ("[a](./b(1)/说明.md)", "./b(1)/说明.md"),
+        ("[a](<src/docs/项目/main.rs>)", "src/docs/项目/main.rs"),
     ] {
         let block = paragraph(source.into(), "body");
         assert_eq!(link_texts(&block), [target]);
         let shown = markdown::project(&block).unwrap().display.unwrap();
         assert_eq!(link_texts(&shown), [target]);
     }
+    // Chat shows the source of a link with a title.
+    let block = paragraph("[a](src/项目/main.rs \"标题\")".into(), "body");
+    assert_eq!(link_texts(&block), ["src/项目/main.rs"]);
     let doc = message(&[
         "| File | URL |",
         "|---|---|",
@@ -946,6 +950,8 @@ fn the_address_of_a_markdown_link_stays_whole_with_chinese_names() {
         "| `文档/a.md` | <https://example.org/中文> 中文 |",
         "| a \\| b | `https://example.org/中文` |",
         "|| https://example.org/中文 |",
+        "| [docs](https://example.org/中文) | <span title=\"logo.png\">x</span> |",
+        "| [docs](https://example.org/中文) | `a\\|b.md` |",
     ]);
     let lines = Painter::default().chat(&doc);
     let links = |i: usize| link_texts(lines[i].display.as_ref().unwrap());
@@ -953,6 +959,8 @@ fn the_address_of_a_markdown_link_stays_whole_with_chinese_names() {
     assert_eq!(links(3), ["文档/a.md", "https://example.org/中文"]);
     assert_eq!(links(4), ["https://example.org/中文"]);
     assert_eq!(links(5), ["https://example.org/"]);
+    assert_eq!(links(6), ["https://example.org/中文", "logo.png"]);
+    assert_eq!(links(7)[0], "https://example.org/中文");
 }
 
 #[test]

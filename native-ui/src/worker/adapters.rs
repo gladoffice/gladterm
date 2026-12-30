@@ -478,12 +478,7 @@ impl EventLog {
             } else {
                 self.entries.len()
             };
-            let entry = Entry::Message {
-                id: key.into(),
-                body: String::new(),
-                display: None,
-                next: Some(0),
-            };
+            let entry = self.new_message(key.into(), "", Some(0));
             self.insert(at, entry);
         }
         let Some(Entry::Message {
@@ -534,12 +529,8 @@ impl EventLog {
             if self.live.is_some() {
                 self.complete_chunk();
             }
-            self.entries.push(Entry::Message {
-                id: format!("acp:{key}"),
-                body: text.into(),
-                display: None,
-                next: Some(1),
-            });
+            let entry = self.new_message(format!("acp:{key}"), text, Some(1));
+            self.entries.push(entry);
         }
     }
 

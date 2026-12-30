@@ -217,13 +217,11 @@ impl Workspace {
         // Built-in tools are local. A replacement daemon may reuse PTY numbers.
         let same_service = self.instance == instance;
         let had_sessions = !self.tabs.is_empty();
-        // On the same service a missing session was ended on purpose.
-        self.sleeping = self
-            .tabs
-            .extract_if(.., |tab| {
-                resume && tab.agent.is_some() && (!same_service || tab.id >= SLEEPING)
-            })
-            .collect();
+        // On the same service a missing session was ended on purpose. Another
+        // window gets here twice and keeps what the first time found.
+        self.sleeping.extend(self.tabs.extract_if(.., |tab| {
+            resume && tab.agent.is_some() && (!same_service || tab.id >= SLEEPING)
+        }));
         if !same_service {
             self.tabs.clear();
             instance.clone_into(&mut self.instance);
@@ -530,6 +528,12 @@ impl Tabs {
         Ok(Some(Draft::new(saved)))
     }
 
+    /// The panes of all tabs.
+    pub(super) fn panes(&self) -> HashSet<u64> {
+        let terminals = self.pages.iter().map(|(key, _)| *key);
+        terminals.chain(self.tools.keys().copied()).collect()
+    }
+
     /// Returns true if the window can close at once. Otherwise it closes after
     /// its layout is saved, or shows why that failed.
     pub(super) fn save_before_close(
@@ -548,6 +552,7 @@ impl Tabs {
         if self.temporary || self.primary_instance.is_none() {
             return !self.stop_transfer(window, cx);
         }
+        let panes = self.panes();
         let save = self.save_closing(window, cx);
         self.present(Panel::Closing, window, cx);
         cx.spawn_in(window, async move |this, cx| {
@@ -558,6 +563,10 @@ impl Tabs {
                 } else if tabs.search_saving(cx) {
                     tabs.show(w, cx);
                 // Commands and other windows can change something meanwhile.
+                } else if !tabs.panes().is_subset(&panes) {
+                    if tabs.save_before_close(w, cx) {
+                        w.remove_window();
+                    }
                 } else if tabs.window_answered(w, cx) && !tabs.stop_transfer(w, cx) {
                     w.remove_window();
                 }
@@ -961,6 +970,14 @@ mod tests {
         // Session 2 still runs. The user ended session 3.
         assert_eq!(restore("old", true), (vec![2], vec![SLEEPING], false));
         assert_eq!(restore("old", false), (vec![2], vec![], false));
+        // The main window prepares the layouts of the others, which do it again.
+        let mut other: Workspace = serde_json::from_value(saved.clone()).unwrap();
+        for _ in 0..2 {
+            other.retain_sessions("new", &[], true);
+            let waiting: Vec<_> = other.sleeping.iter().map(|tab| tab.id).collect();
+            assert_eq!(waiting, [2, 3, SLEEPING]);
+            assert!(!other.is_empty());
+        }
     }
 
     #[test]

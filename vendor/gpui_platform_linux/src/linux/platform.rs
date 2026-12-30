@@ -1327,12 +1327,28 @@ pub(super) fn get_xkb_compose_state(cx: &xkb::Context) -> Option<xkb::compose::S
 
 #[cfg(feature = "wayland")]
 pub(super) const PIPE_READ_TIMEOUT: Duration = Duration::from_secs(4);
+/// GladTerm: limits for a program that keeps sending while the window waits.
+#[cfg(feature = "wayland")]
+const PIPE_READ_TOTAL: Duration = Duration::from_secs(10);
+#[cfg(feature = "wayland")]
+const PIPE_READ_SIZE: usize = 512 * 1024 * 1024;
 
 #[cfg(feature = "wayland")]
 pub(super) fn read_fd_with_timeout(
-    mut fd: filedescriptor::FileDescriptor,
+    fd: filedescriptor::FileDescriptor,
     timeout: Duration,
 ) -> Result<Vec<u8>> {
+    read_fd_within(fd, timeout, PIPE_READ_TOTAL, PIPE_READ_SIZE)
+}
+
+#[cfg(feature = "wayland")]
+fn read_fd_within(
+    mut fd: filedescriptor::FileDescriptor,
+    timeout: Duration,
+    total: Duration,
+    size: usize,
+) -> Result<Vec<u8>> {
+    let started = std::time::Instant::now();
     fd.set_non_blocking(true)?;
     let mut buffer = Vec::new();
     let mut chunk = [0u8; 8192];
@@ -1354,6 +1370,10 @@ pub(super) fn read_fd_with_timeout(
         if ready == 0 {
             anyhow::bail!("timed out waiting for data on pipe after {timeout:?}");
         }
+        ensure!(
+            started.elapsed() < total && buffer.len() <= size,
+            "the data on the pipe did not end within {total:?} and {size} bytes"
+        );
         match fd.read(&mut chunk) {
             Ok(0) => return Ok(buffer),
             Ok(len) => buffer.extend_from_slice(&chunk[..len]),
@@ -1933,7 +1953,7 @@ mod tests {
 
     #[cfg(feature = "wayland")]
     mod read_fd_with_timeout {
-        use super::super::{PIPE_READ_TIMEOUT, read_fd_with_timeout};
+        use super::super::{PIPE_READ_TIMEOUT, read_fd_with_timeout, read_fd_within};
         use std::io::Write as _;
         use std::time::{Duration, Instant};
 
@@ -2008,6 +2028,22 @@ mod tests {
             let bytes = read_fd_with_timeout(pipe.read, timeout).unwrap();
             writer.join().unwrap();
             assert_eq!(bytes, vec![b'x'; 1000 * chunks]);
+        }
+
+        #[test]
+        fn endless_data_reaches_a_limit() {
+            for (total, size) in [
+                (Duration::from_millis(100), usize::MAX),
+                (Duration::from_secs(60), 100_000),
+            ] {
+                let pipe = filedescriptor::Pipe::new().unwrap();
+                let mut write = pipe.write;
+                let writer = std::thread::spawn(move || while write.write_all(b"more").is_ok() {});
+                let started = Instant::now();
+                assert!(read_fd_within(pipe.read, PIPE_READ_TIMEOUT, total, size).is_err());
+                assert!(started.elapsed() < Duration::from_secs(20));
+                writer.join().unwrap();
+            }
         }
 
         #[test]

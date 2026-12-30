@@ -555,7 +555,7 @@ impl Preferences {
         self.appearance == Appearance::Light
     }
 
-    fn path() -> Result<PathBuf> {
+    pub fn path() -> Result<PathBuf> {
         Ok(crate::plugin_paths::config_dir()?.join("settings.json"))
     }
 
@@ -630,12 +630,43 @@ impl Preferences {
         Ok(())
     }
 
-    /// Drop the lasting permissions of a plugin. Returns whether it had any.
-    pub fn forget_plugin(&mut self, id: &str) -> bool {
-        let before = self.agent_permissions.len();
-        let own = |saved: &Saved| Caller::id_of(&saved.agent) == Some(id);
-        self.agent_permissions.retain(|saved| !own(saved));
-        self.agent_permissions.len() < before
+    /// Drop the lasting permissions of a plugin and return them.
+    pub fn forget_plugin(&mut self, id: &str) -> Vec<Saved> {
+        let own = |saved: &mut Saved| Caller::id_of(&saved.agent) == Some(id);
+        self.agent_permissions.extract_if(.., own).collect()
+    }
+
+    /// Add an "Always allow" answer.
+    pub fn allow(&mut self, saved: &Saved) {
+        if !self.agent_permissions.contains(saved) {
+            self.agent_permissions.push(saved.clone());
+        }
+    }
+
+    /// Change the settings in this file and nothing else there. `edit` runs
+    /// again if somebody else saves meanwhile. Without a file the values
+    /// `in_use` count.
+    pub fn change(path: &std::path::Path, in_use: Self, edit: impl Fn(&mut Self)) -> Result<Self> {
+        let bytes = || match fs::read(path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            bytes => bytes.map(Some),
+        };
+        for _ in 0..8 {
+            let before = bytes()?;
+            let old = Self::read_from(path)?
+                .map_or_else(|| in_use.clone().lasting(), |(settings, ..)| settings);
+            let mut new = old.clone();
+            edit(&mut new);
+            if new == old {
+                return Ok(new);
+            }
+            let text = new.to_json()?;
+            if bytes()? == before {
+                write(path, text.as_bytes(), true)?;
+                return Ok(new);
+            }
+        }
+        Err(anyhow!(tr("Another update is in progress. Try again.")))
     }
 
     /// The saved settings, or the defaults without a file.
@@ -843,7 +874,7 @@ impl Preferences {
         Self::read_from(&Self::path()?)
     }
 
-    fn read_from(path: &std::path::Path) -> Result<Option<Loaded>> {
+    pub fn read_from(path: &std::path::Path) -> Result<Option<Loaded>> {
         let bytes = match fs::read(path) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -936,9 +967,31 @@ mod tests {
             agent_permissions: [vec![saved("plugin:cat")], others.clone()].concat(),
             ..Preferences::default()
         };
-        assert!(settings.forget_plugin("cat"));
+        assert_eq!(settings.forget_plugin("cat"), [saved("plugin:cat")]);
         assert_eq!(settings.agent_permissions, others);
-        assert!(!settings.forget_plugin("cat"));
+        assert!(settings.forget_plugin("cat").is_empty());
+    }
+
+    #[test]
+    fn a_change_keeps_what_somebody_else_saved_meanwhile() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("settings.json");
+        fs::write(&path, r#"{"font_size":19}"#)?;
+        let first = std::cell::Cell::new(true);
+        let new = Preferences::change(&path, Preferences::default(), |p| {
+            if first.replace(false) {
+                fs::write(&path, r#"{"font_size":21}"#).unwrap();
+            }
+            p.wheel_lines = 7;
+        })?;
+        assert_eq!((new.font_size, new.wheel_lines), (21, 7));
+        let saved = Preferences::read_from(&path)?.unwrap().0;
+        assert_eq!((saved.font_size, saved.wheel_lines), (21, 7));
+        // Nothing to change writes nothing.
+        fs::write(&path, "{}")?;
+        Preferences::change(&path, Preferences::default(), |_| ())?;
+        assert_eq!(fs::read(&path)?, b"{}");
+        Ok(())
     }
 
     #[test]

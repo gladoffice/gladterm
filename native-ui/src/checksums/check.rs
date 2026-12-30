@@ -26,7 +26,7 @@ pub struct Item {
 }
 
 /// The relative path as it appears in a list.
-fn list_name(name: &Path) -> String {
+pub fn list_name(name: &Path) -> String {
     let name = name.to_string_lossy();
     if cfg!(windows) {
         name.replace('\\', "/")
@@ -133,6 +133,11 @@ pub fn save(
     let entries: Vec<_> = entries
         .filter(|(file, _)| Some(file) != old.as_ref())
         .collect();
+    // It would replace the only file with a list of nothing.
+    if entries.is_empty() {
+        let taken = tr("That name is taken. Choose a different name.");
+        return Err(io::Error::other(taken));
+    }
     let fits = entries.iter().all(|(file, _)| file.starts_with(to));
     let base = if fits { to } else { &start };
     let entries = entries.into_iter().map(|(file, entry)| Entry {
@@ -293,6 +298,21 @@ mod tests {
         }
         assert_eq!(fs::read_to_string(document).unwrap(), "keep");
         assert!(!root.join("missing").exists());
+    }
+
+    #[test]
+    fn a_list_never_replaces_the_only_file_it_would_name() {
+        let dir = files::tempdir().unwrap();
+        let file = dir.path().join("notes");
+        fs::write(&file, "keep").unwrap();
+        let entry = Entry {
+            name: "notes".into(),
+            size: 4,
+            values: vec!["ab".repeat(32)],
+        };
+        let entries = vec![(file.clone(), entry)];
+        save(&file, dir.path(), entries, &[Algorithm::Sha256], true).unwrap_err();
+        assert_eq!(fs::read_to_string(file).unwrap(), "keep");
     }
 
     #[test]

@@ -213,6 +213,11 @@ impl Client {
         known.unwrap_or_default()
     }
 
+    /// A pane that only watches or shows Chat has no plugin strip.
+    fn offers_strip(&self) -> bool {
+        !self.view.watching() && !matches!(self.mode, Mode::Chat(_))
+    }
+
     fn status(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
         self.notice = message.into();
         self.refusal = None;
@@ -944,13 +949,10 @@ impl Render for Client {
         });
         draft.menu.set(menu_focus.as_ref() == Some(&draft.focus));
         let area = self.area.unwrap();
-        let strip = if !self.view.watching()
-            && !matches!(self.mode, Mode::Chat(_))
-            && area.h >= 180. + f32::from(prefs.plugin_strip_height)
-        {
+        let strip = if self.offers_strip() {
             let id = cx.entity_id();
             packages::strip(
-                area.w,
+                (area.w, area.h),
                 cx.weak_entity().into(),
                 |cx| !matches!(self.mode, Mode::Terminal) || self.waits(cx),
                 |cx| self.seen(id, cx),

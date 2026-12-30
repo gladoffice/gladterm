@@ -33,7 +33,7 @@ use crate::{
     Server, activity, agents,
     local_socket::UnixStream,
     process,
-    session::{Session, aside, soon},
+    session::{Session, aside, no_answer, soon},
     startup,
 };
 use gladterm_control::{
@@ -43,7 +43,10 @@ use gladterm_control::{
 use serde::Serialize;
 use serde_json::Value;
 use std::{io, path::PathBuf, rc::Rc, time::Duration};
-use tokio::time::timeout;
+use tokio::{
+    sync::Semaphore,
+    time::{timeout, timeout_at},
+};
 
 /// Why an answer of the user does not count any more.
 const CHANGED: &str =
@@ -177,11 +180,30 @@ pub fn check_plugin(call: &Call, peer: &UnixStream) -> Result<(), Failure> {
 
 /// The permissions in the settings at this moment.
 async fn policy() -> io::Result<Policy> {
+    // A read from a dead disk keeps its thread after nobody waits any more, so
+    // the next request must not take another one.
+    static ONE: Semaphore = Semaphore::const_new(1);
+    let end = soon();
+    let turn = timeout_at(end.into(), ONE.acquire()).await;
+    let turn = turn.map_err(no_answer)?;
     let load = |dir: PathBuf| Policy::load(&dir);
-    aside(soon(), move || {
+    aside(end, move || {
+        let _until_read = turn;
         startup::config_dir().map(load).unwrap_or_default()
     })
     .await
+}
+
+/// The number of a session means another terminal in the next service at the same
+/// path. The command comes again after a question, so this also covers the time
+/// that the user needed.
+fn check_instance(call: &Call, own: &str) -> Result<(), Failure> {
+    if call.instance.as_ref().is_some_and(|named| named != own) {
+        return Err(Failure::missing(
+            "This terminal belongs to another GladTerm service.",
+        ));
+    }
+    Ok(())
 }
 
 /// Where a calling process belongs.
@@ -241,6 +263,7 @@ impl Server {
     /// Check the permission, then run the command. Nothing here retries.
     pub async fn command(&self, call: Call, pid: Option<u32>) -> Result<Value, Failure> {
         let spec = call.spec()?;
+        check_instance(&call, &self.instance)?;
         let request = ServiceRequest::new(&call)?;
         let level = call.level(spec);
         let mut order = Order {
@@ -540,6 +563,15 @@ mod tests {
     }
 
     #[test]
+    fn a_session_number_counts_only_in_its_own_service() {
+        let mut call = query("terminal read", Level::Read, Some("cat")).call;
+        assert!(check_instance(&call, "new").is_ok());
+        call.instance = Some("old".into());
+        assert!(check_instance(&call, "old").is_ok());
+        assert!(check_instance(&call, "new").is_err());
+    }
+
+    #[test]
     fn the_name_of_a_plugin_gives_no_rights() {
         let saved = |agent: &str| Saved {
             agent: agent.into(),
@@ -587,7 +619,7 @@ mod tests {
                 level: Level::Input,
                 session: Some(2),
             };
-            ask::Asked {
+            Asked {
                 question,
                 receiver: None,
             }

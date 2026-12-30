@@ -5,7 +5,7 @@ pub mod acp;
 mod agent;
 #[path = "../../shared/opencode.rs"]
 mod opencode;
-pub(crate) use agent::{ANSWERS, MAX_TEXT, PLAN, calls, notice, summary, tasks};
+pub(crate) use agent::{ANSWERS, PLAN, Wanted, calls, notice, summary, tasks};
 #[path = "worker/hooks.rs"]
 mod hooks;
 #[path = "lua.rs"]
@@ -89,13 +89,8 @@ fn paragraph(text: String, style: &str) -> Block {
     }
 }
 
-pub(crate) fn valid_id(id: &str) -> bool {
-    !id.is_empty()
-        && id.len() <= 32
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
-}
+/// Parts of a page and views have IDs of the same form as plugins.
+pub(crate) use gladterm_control::permission::is_plugin_id as valid_id;
 
 pub(crate) fn caption(text: &str, max: usize) -> bool {
     !text.trim().is_empty()
@@ -202,7 +197,7 @@ enum Job {
     },
     Prompt(String, async_channel::Sender<Result<String, String>>),
     Held(async_channel::Sender<Held>),
-    Whole(String, async_channel::Sender<Option<String>>),
+    Whole(Wanted, async_channel::Sender<Option<String>>),
 }
 
 #[derive(Clone, Debug)]
@@ -222,11 +217,11 @@ impl ChatChannel {
         Ok(result)
     }
 
-    /// The whole text of the message with this section ID.
-    pub fn whole(&self, id: String) -> Result<Receiver<Option<String>>, &'static str> {
+    /// The whole text of a message.
+    pub fn whole(&self, wanted: Wanted) -> Result<Receiver<Option<String>>, &'static str> {
         let (reply, result) = async_channel::bounded(1);
         self.send
-            .try_send(Job::Whole(id, reply))
+            .try_send(Job::Whole(wanted, reply))
             .map_err(|_| BUSY)?;
         Ok(result)
     }
@@ -345,8 +340,8 @@ impl Worker {
                                 let _ = reply.try_send(agent.held());
                                 continue;
                             }
-                            Job::Whole(id, reply) => {
-                                let _ = reply.try_send(agent.whole(&id));
+                            Job::Whole(wanted, reply) => {
+                                let _ = reply.try_send(agent.whole(&wanted));
                                 continue;
                             }
                             Job::Prompt(text, reply) => {

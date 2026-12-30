@@ -435,9 +435,12 @@ impl Session {
         .unwrap_or(0)
     }
 
-    /// The program that a signal would reach.
-    fn signal_target(&self, signal: Signal) -> Result<Foreground, Failure> {
-        let foreground = self.foreground();
+    /// The program that a signal would reach if this one is in the foreground.
+    fn signal_target(
+        &self,
+        signal: Signal,
+        foreground: Option<Foreground>,
+    ) -> Result<Foreground, Failure> {
         let failed = |text| Err(Failure::new(Code::Failed, text));
         if self.idle_shell(foreground.as_ref()) {
             return failed("Only the shell runs here. End it with terminal close.");
@@ -462,7 +465,7 @@ impl Session {
     }
 
     #[cfg(unix)]
-    fn signal(&self, signal: Signal, group: u32) -> io::Result<()> {
+    fn signal(&self, signal: Signal, target: &Foreground) -> io::Result<()> {
         let signal = match signal {
             Signal::Interrupt => libc::SIGINT,
             Signal::Quit => libc::SIGQUIT,
@@ -474,7 +477,7 @@ impl Session {
         };
         // SAFETY: kill has no memory effects. The kernel just told us
         // that this group is in the foreground of our terminal.
-        if unsafe { libc::kill(-(group as i32), signal) } != 0 {
+        if unsafe { libc::kill(-(target.group as i32), signal) } != 0 {
             return Err(io::Error::last_os_error());
         }
         Ok(())
@@ -482,11 +485,11 @@ impl Session {
 
     /// Windows knows only Ctrl+C and the end of a program with what it started.
     #[cfg(windows)]
-    fn signal(&self, signal: Signal, group: u32) -> io::Result<()> {
+    fn signal(&self, signal: Signal, target: &Foreground) -> io::Result<()> {
         match signal {
             Signal::Interrupt => self.input(b"\x03".to_vec(), None, None),
             Signal::Terminate | Signal::Kill => {
-                process::kill_tree(group);
+                process::kill_tree(target.group, &target.program);
                 Ok(())
             }
             _ => Err(io::Error::other(
@@ -618,8 +621,9 @@ impl Session {
         })?)
     }
 
-    /// Never write where the user does not expect it.
-    fn admit(&self, guard: Guard) -> Result<(), Failure> {
+    /// Never write where the user does not expect it. Returns the program if the
+    /// guard needs it. Another one can be in the foreground a moment later.
+    fn admit(&self, guard: Guard) -> Result<Option<Foreground>, Failure> {
         let failed = |text: String| Err(Failure::new(Code::Failed, text));
         if self.exit.borrow().is_some() {
             return Err(Failure::missing("The program in this terminal has ended."));
@@ -635,13 +639,14 @@ impl Session {
             ));
         }
         if guard.program.is_none() && !guard.prompt {
-            return Ok(());
+            return Ok(None);
         }
         let foreground = self.foreground();
         if let Some(name) = guard.program {
             let now = foreground.as_ref().map(|f| f.program.as_str());
-            let agent = activity::summary(0, self).agent;
-            if now != Some(name) && agent.as_deref() != Some(name) {
+            // This looks at the foreground again.
+            let agent = || activity::summary(0, self).agent.as_deref() == Some(name);
+            if now != Some(name) && !(agent() && self.foreground() == foreground) {
                 return failed(format!(
                     "{} is in the foreground, not {name}. Nothing was sent.",
                     now.unwrap_or("Another program")
@@ -675,7 +680,7 @@ impl Session {
                 );
             }
         }
-        Ok(())
+        Ok(foreground)
     }
 }
 
@@ -1139,11 +1144,12 @@ impl Server {
                     .map(|path| PathBuf::from(path.0))
                     .or_else(|| process::directory(order.pid));
                 let size = Size(cols.unwrap_or(80), rows.unwrap_or(24));
+                let agent = self.questions.starter(&argv);
                 // Nobody gives up on this command, and a network folder can
                 // take long to connect.
                 let deadline = Instant::now() + Duration::from_secs(60);
                 let (id, pid) = self
-                    .spawn(argv, cwd, workspace, (size, None), None, deadline)
+                    .spawn((argv, agent), cwd, workspace, (size, None), None, deadline)
                     .await?;
                 self.questions.started(id, order.caller.agent.clone());
                 if !name.is_empty() {
@@ -1317,9 +1323,9 @@ impl Server {
                 // The checks and the signal must not use an older list.
                 #[cfg(windows)]
                 process::look_again();
-                session.admit(guard)?;
-                let target = session.signal_target(signal)?;
-                session.signal(signal, target.group)?;
+                let checked = session.admit(guard)?.or_else(|| session.foreground());
+                let target = session.signal_target(signal, checked)?;
+                session.signal(signal, &target)?;
                 done(Nothing)
             }
             InService::Close { force, shared } => {
@@ -1502,31 +1508,47 @@ mod tests {
     async fn a_signal_reaches_a_new_program_and_never_its_shell() {
         let argv = ["cmd.exe", "/d", "/k", "rem"].map(str::to_owned);
         let test = async {
+            let server = Server::default();
             let command = crate::startup::command(&argv).unwrap();
             let launch = (std::path::Path::new("/nonexistent"), "test");
             let engine = crate::Engine::default();
             let program = (&argv[..], command);
             let s = Session::start(Size(80, 24), program, None, None, engine, None, launch);
             let s = s.unwrap();
+            server.sessions.borrow_mut().insert(1, s.clone());
+            let spec = gladterm_control::commands::find("terminal signal").unwrap();
+            let order = Order {
+                pid: std::process::id(),
+                call: gladterm_control::commands::Call::new(spec),
+                approved: vec![],
+                target: Some(1),
+            };
+            let end = |program: &str| {
+                let request = InService::Signal {
+                    signal: Signal::Terminate,
+                    program: Some(program.into()),
+                    shared: false,
+                };
+                server.terminal(request, &order)
+            };
             process::keep_list();
             s.input(b"ping -n 60 127.0.0.1\r".to_vec(), None, None)
                 .unwrap();
-            while !s.look().is_some_and(|look| look.text.contains("Pinging")) {
-                s.next_change(s.revision()).await.unwrap();
-            }
+            let ping = loop {
+                if let Some([ping]) = process::started_by(s.pid).as_deref() {
+                    break *ping;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            };
             // The old list knows only the shell, which stays.
-            assert_eq!(s.foreground().unwrap().group, s.pid);
-            assert!(s.signal_target(Signal::Terminate).is_err());
-            process::look_again();
-            let target = s.signal_target(Signal::Terminate).unwrap();
-            assert_eq!(target.program, "ping");
-            s.signal(Signal::Terminate, target.group).unwrap();
-            while process::executable(target.group).is_some() {
+            assert!(end("cmd").await.is_err());
+            process::keep_list();
+            end("ping").await.unwrap();
+            while process::executable(ping).is_some() {
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
+            assert!(end("cmd").await.is_err());
             assert!(process::executable(s.pid).is_some());
-            process::look_again();
-            assert!(s.signal_target(Signal::Terminate).is_err());
             s.close();
         };
         let test = tokio::time::timeout(Duration::from_secs(30), test);

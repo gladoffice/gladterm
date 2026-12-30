@@ -7,7 +7,7 @@ use super::{
     ask::{Choice, readable},
 };
 use crate::{
-    Client,
+    Client, packages,
     platform::local::Stream,
     tabs::Tabs,
     wire::{self, Foreground},
@@ -322,6 +322,18 @@ async fn ask(
         .await
         .map_err(Failure::before)?;
     let text = readable(question.call.line()).map_err(Failure::denied)?;
+    // A lasting answer is only for the copy of the plugin that asks. A program
+    // in a terminal can also ask in the name of a plugin that does not run here.
+    let mut revision = None;
+    if let Some(id) = question.caller.plugin_id() {
+        let known = tabs.update(cx, |_, cx| packages::revision(id, cx));
+        revision = known.map_err(failure)?;
+        if revision.is_none() {
+            let id = id.to_owned();
+            let read = cx.background_spawn(async move { packages::installer::current(&id).ok() });
+            revision = read.await;
+        }
+    }
     let since = Instant::now();
     let turn = tabs
         .update(cx, |tabs, _| tabs.questions.turn())
@@ -338,7 +350,9 @@ async fn ask(
         return Ok(choice);
     }
     let answer = tabs
-        .update_in(cx, |tabs, w, cx| tabs.show_question(question, text, w, cx))
+        .update_in(cx, |tabs, w, cx| {
+            tabs.show_question(question, revision, text, w, cx)
+        })
         .map_err(failure)?;
     let choice = future::or(async { answer.recv().await.ok() }, async {
         Timer::after(permission::ANSWER_LIMIT).await;
@@ -573,6 +587,7 @@ impl Tabs {
             focus: false,
             caller: None,
             plugin: None,
+            instance: None,
         };
         let query = Query {
             pid,

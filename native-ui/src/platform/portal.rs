@@ -7,7 +7,8 @@ use std::{
     collections::HashMap,
     fs,
     io::{Read, Write},
-    path::PathBuf,
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
     sync::atomic::{AtomicU32, Ordering},
     time::{Duration, SystemTime},
 };
@@ -185,7 +186,7 @@ fn save(uri: &str, place: &Place, asked: SystemTime) -> Result<PathBuf> {
         "The desktop returned no picture."
     );
     let mut data = Vec::new();
-    source.take(LIMIT).read_to_end(&mut data)?;
+    (&source).take(LIMIT).read_to_end(&mut data)?;
     let mut picture = NewPicture::create(place)?;
     let file = &mut picture.file;
     if image::guess_format(&data)? == image::ImageFormat::Png {
@@ -194,11 +195,43 @@ fn save(uri: &str, place: &Place, asked: SystemTime) -> Result<PathBuf> {
         image::load_from_memory(&data)?.write_to(file.as_file_mut(), image::ImageFormat::Png)?;
     }
     let path = picture.save()?;
-    if info.modified()? >= asked {
+    // The picture can have taken the place of its source.
+    if info.modified()? >= asked && is_version(&original, &info) {
         // Keeping both is harmless if the desktop protects its file.
-        let _ = fs::remove_file(original);
+        let _ = remove_exactly(&original, &info);
     }
     Ok(path)
+}
+
+/// Whether the file here is the one with this information, unchanged. Its
+/// number is not used again while the caller has it open.
+fn is_version(path: &Path, info: &fs::Metadata) -> bool {
+    let version = |info: &fs::Metadata| {
+        let changed = (info.mtime(), info.mtime_nsec());
+        (info.dev(), info.ino(), info.len(), changed)
+    };
+    path.symlink_metadata()
+        .is_ok_and(|found| version(&found) == version(info))
+}
+
+/// Another program can replace a file at any moment before its removal. Move it
+/// away first and look at what was moved. Anything else goes back.
+fn remove_exactly(path: &Path, info: &fs::Metadata) -> std::io::Result<()> {
+    let folder = tempfile::Builder::new()
+        .prefix(".GladTerm-")
+        .tempdir_in(path.parent().unwrap_or(path))?
+        .keep();
+    let moved = folder.join("picture");
+    let done = files::rename_new(path, &moved).and_then(|()| {
+        if is_version(&moved, info) {
+            fs::remove_file(&moved)
+        } else {
+            files::rename_new(&moved, path)
+        }
+    });
+    // This fails if a file is still inside.
+    let _ = fs::remove_dir(folder);
+    done
 }
 
 fn rgb(channels: [f64; 3]) -> Option<u32> {
@@ -255,6 +288,14 @@ mod tests {
         let moved = save(uri.as_str(), &place, earlier)?;
         assert_eq!(fs::read(&moved)?, data);
         assert!(!source.exists());
+        // The picture replaces the file of the desktop.
+        fs::write(&source, &data)?;
+        let place_there = Place::File {
+            path: source.clone(),
+            replace: true,
+        };
+        assert_eq!(save(uri.as_str(), &place_there, earlier)?, source);
+        assert_eq!(fs::read(&source)?, data);
         // Another format is converted, because the name promises a PNG.
         let jpeg = root.path().join("shot.jpg");
         image::RgbImage::new(2, 1).save(&jpeg)?;
@@ -265,6 +306,21 @@ mod tests {
             image::guess_format(&fs::read(copy)?)?,
             image::ImageFormat::Png
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_file_that_took_the_name_goes_back() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let (path, other) = (root.path().join("shot"), root.path().join("other"));
+        fs::write(&path, "shot")?;
+        fs::write(&other, "other")?;
+        let info = path.metadata()?;
+        fs::rename(&other, &path)?;
+        remove_exactly(&path, &info)?;
+        assert_eq!(fs::read(&path)?, b"other");
+        remove_exactly(&path, &path.metadata()?)?;
+        assert_eq!(fs::read_dir(root.path())?.count(), 0);
         Ok(())
     }
 

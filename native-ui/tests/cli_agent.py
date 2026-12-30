@@ -10,7 +10,21 @@ from threading import Timer
 from time import sleep
 
 from claude_chat import SEND_COLORS
-from cli import APP, DENIED, FAILED, HOME, MISSING, TIMEOUT, UNKNOWN, USAGE, main
+from cli import (
+    APP,
+    BASH,
+    DENIED,
+    FAILED,
+    HOME,
+    MISSING,
+    TIMEOUT,
+    UNKNOWN,
+    USAGE,
+    Agent,
+    main,
+    rules,
+)
+from cli_pane import slow_service
 from crash import window
 from editor import check_kept_draft
 from flow import Connection, click, screen, wait, x
@@ -468,6 +482,65 @@ def reopen(cli, project):
     assert len(list(HOME.glob("runs/*"))) == before, "an old entry came back"
 
 
+def close_while_starting(cli, project):
+    """A window that closes ends the agent that it was still starting."""
+
+    def ids():
+        return [s["id"] for s in cli.api.call("list")["sessions"]]
+
+    other = "--window", cli.json("window", "new", "--window", cli.window)["window"]
+    agent = start(
+        cli, "start", "claude", "--cwd", project, "--message", "third", *other
+    )
+    cli.text(*agent.on("wait", "--timeout", 20))
+    cli.text("tab", "close", "--end", "--pane", agent.pane, *other)
+    before = ids()
+    with slow_service() as relay:
+        relay.hold = "spawn"
+        cli.text("tab", "reopen", "--focus", *other)
+        assert relay.asked.wait(10), "the agent did not start"
+        cli.text("window", "close", "--keep", *other)
+        relay.go.set()
+        sleep(1)
+        wait("agent ended with its window", lambda: ids() == before)
+    # The service did start it.
+    new = cli.api.call("spawn", argv=BASH, cwd=str(HOME), cols=80, rows=24)["id"]
+    assert new > max(before) + 1 and new > agent.session + 1, (new, before)
+
+
+def reopen_denied(cli, project):
+    """The permission counts what the agent showed last, although the request came
+    before anybody knew that."""
+    rules(input="deny")
+    caller = Agent(cli.api)
+    agent = start(cli, "start", "claude", "--cwd", project, "--message", "fourth")
+    cli.text(*agent.on("wait", "--timeout", 20))
+    args = agent.args["args"]
+    note = Path(args[args.index("--settings") + 1]).parent / "conversation.json"
+    shown = note.read_text()
+    note.unlink()
+    os.mkfifo(note)
+    before = len(list(HOME.glob("runs/*")))
+    cli.text("tab", "close", "--keep", "--pane", agent.pane)
+
+    def reader():
+        try:
+            return os.open(note, os.O_WRONLY | os.O_NONBLOCK)
+        except OSError:
+            return None  # Nobody reads yet.
+
+    writer = wait("a reader of the note", reader)
+    request = caller.start("tab", "reopen", "--window", cli.window)
+    os.kill(int(agent.dir.name), signal.SIGTERM)
+    sleep(0.7)
+    os.write(writer, shown.encode())
+    os.close(writer)
+    code, _, error = caller.finish(request)
+    assert code == DENIED, (code, error)
+    sleep(1)
+    assert len(list(HOME.glob("runs/*"))) == before, "a refused agent started"
+
+
 def refuse(cli):
     """A refused message types nothing."""
     # No window controls this one, so the test can type into it.
@@ -601,6 +674,8 @@ def exercise(cli):
     resume(cli, project)
     copy(cli)
     reopen(cli, project)
+    close_while_starting(cli, project)
+    reopen_denied(cli, project)
 
 
 if __name__ == "__main__":

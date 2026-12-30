@@ -78,9 +78,12 @@ impl Closed {
     }
 
     /// Wait for the last look at the agents. It has a time limit of its own.
-    async fn settled(&self) {
-        if let Some(looked) = &self.looked {
-            let _ = looked.recv().await;
+    pub fn settled(&self) -> impl Future<Output = ()> + use<> {
+        let looked = self.looked.clone();
+        async move {
+            if let Some(looked) = looked {
+                let _ = looked.recv().await;
+            }
         }
     }
 

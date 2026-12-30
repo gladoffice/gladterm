@@ -733,8 +733,11 @@ mod tests {
                 event(r#"{"event":"failed","data":"agent ended"}"#),
                 Some(Failed),
             ),
-            // The text of a refused prompt looks like any unknown reason.
-            (event(r#"{"event":"finished","data":"No credit"}"#), None),
+            (
+                event(r#"{"event":"error","data":"No credit"}"#),
+                Some(Failed),
+            ),
+            (event(r#"{"event":"finished","data":"other"}"#), None),
         ] {
             let (tracker, mut file) = log();
             file.write_all(b"{\"event\":\"submitted\"}\n").unwrap();

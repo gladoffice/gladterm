@@ -149,7 +149,7 @@ pub fn resumed_acp(
     if recorded && (conversation.unasked || !agent.looser()) {
         return (agent, true);
     }
-    let preset = Kind::Acp.preset(id);
+    let preset = Kind::Acp.preset(gladterm_control::acp_program(id));
     let known = preset.is_some();
     if let Some(preset) = preset {
         agent.args = preset.args;
@@ -173,7 +173,8 @@ pub fn join(start: Vec<String>, mut args: Vec<String>) -> Vec<String> {
 }
 
 pub fn program(name: &str) -> Option<&'static str> {
-    Some(PROGRAMS[place(name)?.0].0)
+    let lower = cfg!(windows).then(|| name.to_ascii_lowercase());
+    Some(PROGRAMS[place(lower.as_deref().unwrap_or(name))?.0].0)
 }
 
 pub fn title(program: &str) -> Option<&'static str> {
@@ -361,6 +362,10 @@ mod tests {
         assert_eq!(acp::reader("agy").unwrap(), "acp:agy");
         assert_eq!(acp::reader("claude").unwrap(), "claude");
         assert_eq!(acp::reader("hermes").unwrap(), "tui:hermes");
+        assert_eq!(acp::reader("codex").unwrap(), "codex");
+        for (name, program) in [("codex", "codex-acp"), ("claude", "claude-agent-acp")] {
+            assert_eq!(Kind::Acp.resolve(name).unwrap().program, program);
+        }
         assert!(only("amp") && !only("agy") && !only("codex"));
         assert_eq!(entry("tui:amp"), Some("amp"));
         assert_eq!(entry("claude"), Some("claude"));
@@ -408,6 +413,8 @@ mod tests {
         };
         assert_eq!(family(path), Some("claude"));
         assert_eq!(family("claude-wrapper"), None);
+        let upper = cfg!(windows).then_some("codex");
+        assert_eq!(family("CODEX.EXE"), upper);
         assert_eq!(chat(path), Some(Harness::Claude));
         assert_eq!(chat("hermes"), None);
     }

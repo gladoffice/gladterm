@@ -436,6 +436,29 @@ mod tests {
     }
 
     #[test]
+    fn a_request_without_an_answer_ends_with_its_turn() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let mut log = Log::open(file.path()).unwrap();
+        for turn in 1..12 {
+            for event in [
+                "turn/started",
+                "item/permissions/requestApproval",
+                "item/completed",
+                "turn/completed",
+            ] {
+                let text = if event == "item/completed" { 700 } else { 0 };
+                log.send(
+                    &json!({"event":event,"threadId":"t","turnId":turn.to_string(),
+                    "requestId":turn,"item":"agentMessage","itemId":"a",
+                    "text":"x".repeat(text * 1024)}),
+                )
+                .unwrap();
+            }
+        }
+        assert!(file.path().metadata().unwrap().len() < 4 * 1024 * 1024);
+    }
+
+    #[test]
     fn only_a_verified_persistent_root_is_a_conversation() {
         let mut info = json!({"id":"t","source":"vscode","ephemeral":false});
         assert!(conversation("t", &info).unwrap());

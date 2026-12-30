@@ -54,7 +54,7 @@ fn scan(
                 return Ok(found);
             }
             match conversation.agent.as_str() {
-                "claude" => claude(all, pid, conversation, registered(pid)),
+                "claude" => claude(all, pid, conversation, registered),
                 "codex" => codex.look(all, pid, conversation),
                 "program" if !reported.contains(&pid) => program(all, pid, conversation),
                 _ => match conversation.acp() {
@@ -85,9 +85,14 @@ fn claude(
     all: &Processes,
     pid: u32,
     conversation: &Conversation,
-    registered: Option<String>,
+    registered: &dyn Fn(u32) -> Option<String>,
 ) -> io::Result<Running> {
-    if let Some(id) = registered {
+    let known = all.is_claude(pid);
+    if matches!(known, Ok(false)) {
+        return Ok(Running::No);
+    }
+    // This can read the variables of the process, so ask only for Claude Code.
+    if let Some(id) = registered(pid) {
         // Claude::running only looks in the usual configuration folder.
         return Ok(if id == conversation.id {
             Running::Elsewhere
@@ -95,9 +100,7 @@ fn claude(
             Running::No
         });
     }
-    if !all.is_claude(pid)? {
-        return Ok(Running::No);
-    }
+    known?;
     // It gets into the list in its first moments. An older version never does.
     if starting(&all.command(pid)?) && all.age(pid)? < STARTUP {
         return Ok(Running::No);
@@ -636,7 +639,11 @@ fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
                     symlink(file, dir.join("fd").join(fd.to_string())).unwrap();
                 }
             }
-            let registered = |pid| (pid == 9).then(|| other.to_owned());
+            // Reading the variables of a process is slow on some systems.
+            let registered = |pid: u32| {
+                assert_eq!(processes[pid as usize - 1].0, "claude");
+                (pid == 9).then(|| other.to_owned())
+            };
             scan(
                 &Processes::in_folder(proc.path()),
                 conversation,

@@ -16,6 +16,7 @@ use crate::{
     grid,
     history::{self, Entry, Reader, Role, Transcript, saved},
     overview::State,
+    platform::transcript::{Agy, Phase},
     tabs::{
         Quiet, Tabs,
         launcher::{
@@ -31,7 +32,7 @@ use anyhow::Result;
 use gladterm_control::{
     Direction,
     commands::{
-        Failure,
+        Code, Failure,
         agent::{
             AgentInfo, AgentList, AgentState, ChatMessage, ChatText, InWindow, InstalledAgent,
             InstalledList, Program, SavedConversation, SavedList, Sent, Started, certain,
@@ -89,11 +90,40 @@ fn conversation(agent: &wire::Agent, socket: &str) -> Option<gladterm_control::C
         Some((log, reader)) => Check::Note(log.parent()?.to_owned(), reader),
         None => {
             let name = agent.agent.clone()?;
-            Harness::followed(&name)?;
-            Check::Process(agent.target()?.group, name)
+            let group = agent.target()?.group;
+            if Harness::in_terminal(&name)? == Harness::Agy {
+                let agy = Agy::locate(group, Phase::Unknown)?;
+                return Some(gladterm_control::Conversation {
+                    agent: name,
+                    entry: String::new(),
+                    unasked: false,
+                    id: agy.id()?.into(),
+                    argv: vec![],
+                    directory: agy.folder().into(),
+                    launcher: false,
+                });
+            }
+            Check::Process(group, name)
         }
     };
     check.read().flatten()
+}
+
+/// The messages of a conversation in the files of its program. Chat over ACP
+/// has the newest ones itself.
+fn transcript(
+    agent: &wire::Agent,
+    conversation: &gladterm_control::Conversation,
+) -> Option<Transcript> {
+    if conversation.agent == Harness::Agy.program() {
+        // The process names its file, wherever the user keeps it.
+        let agy = Agy::locate(agent.target()?.group, Phase::Unknown)?;
+        return (agy.id()? == conversation.id)
+            .then(|| saved::antigravity(agy.log()))
+            .flatten();
+    }
+    conversation.acp().is_none().then_some(())?;
+    Some(saved::find(&[&conversation.id], &RUNNING).pop()?.transcript)
 }
 
 /// The title in the history of the same agent. Another one can use the same ID.
@@ -620,16 +650,14 @@ impl Tabs {
                 let agent = agent.clone();
                 let find = async move {
                     let conversation = conversation(&agent, &socket)?;
-                    // Chat over ACP has the newest messages itself.
-                    let native = conversation.acp().is_none();
-                    let saved = native.then(|| saved::find(&[&conversation.id], &RUNNING).pop());
-                    Some((conversation.id, saved.flatten()))
+                    let saved = transcript(&agent, &conversation);
+                    Some((conversation.id, saved))
                 };
                 cx.background_spawn(find).await
             };
             let (conversation, saved) = known.unzip();
             let transcript = if let Some(saved) = saved.flatten() {
-                saved.transcript
+                saved
             } else if let Some((path, reader)) = log {
                 let log = Log::open(path, reader, cx.background_executor()).await?;
                 let mut held = log.held().await?;
@@ -696,13 +724,7 @@ impl Tabs {
                     let mut agent = Recipient::open(page, socket, instance, id, cx).await?;
                     agent.send(&text, patience, cx).await
                 };
-                let sent = deliver.await.map_err(|e| {
-                    let reason = e.message;
-                    Failure::new(
-                        e.code,
-                        format!("The agent runs in session {id}, but its first message did not arrive. {reason}"),
-                    )
-                })?;
+                let sent = deliver.await.map_err(|e| unsent(id, e))?;
                 started.delivery = Some(delivery(sent.confirmed).into());
             }
             Ok(started)
@@ -790,6 +812,19 @@ impl Tabs {
     }
 }
 
+/// The agent runs even if its first message did not arrive for certain.
+fn unsent(session: u64, e: Failure) -> Failure {
+    let what = match e.code {
+        Code::Unknown => "it is unknown whether its first message arrived",
+        _ => "its first message did not arrive",
+    };
+    let text = format!(
+        "The agent runs in session {session}, but {what}. {}",
+        e.message
+    );
+    Failure::new(e.code, text)
+}
+
 fn delivery(confirmed: bool) -> &'static str {
     if confirmed { "confirmed" } else { "written" }
 }
@@ -819,10 +854,8 @@ fn find_saved(id: &str) -> Result<saved::Saved, Failure> {
 
 /// The answer to the last prompt in the file of the conversation.
 fn last_reply(agent: &wire::Agent, socket: &str) -> Option<String> {
-    let conversation = conversation(agent, socket)?;
-    let id = Some(conversation).filter(|saved| saved.acp().is_none())?.id;
-    let saved = saved::find(&[&id], &RUNNING).pop()?;
-    let page = Reader::whole(saved.transcript).older(None, &RUNNING).ok()?;
+    let transcript = transcript(agent, &conversation(agent, socket)?)?;
+    let page = Reader::whole(transcript).older(None, &RUNNING).ok()?;
     page.entries
         .iter()
         .rev()
@@ -855,6 +888,14 @@ mod tests {
 
     fn numbers(kept: &Kept) -> Vec<usize> {
         kept.messages.iter().map(|m| m.number).collect()
+    }
+
+    #[test]
+    fn an_unknown_first_message_is_not_reported_as_lost() {
+        let text = |code| unsent(3, Failure::new(code, "Why.")).message;
+        let (unknown, denied) = (text(Code::Unknown), text(Code::Denied));
+        assert!(unknown.contains("unknown whether") && !unknown.contains("did not arrive"));
+        assert!(denied.contains("did not arrive") && denied.contains("session 3"));
     }
 
     #[test]

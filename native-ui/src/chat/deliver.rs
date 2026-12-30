@@ -12,7 +12,7 @@ use async_io::Timer;
 use futures_lite::future;
 use gladterm_control::commands::{Code, Failure};
 use gpui::{AsyncApp, WeakEntity};
-use std::cell::RefCell;
+use std::{cell::RefCell, path::PathBuf};
 
 /// How long to look for the report of a message that was written.
 const REPORT: Duration = Duration::from_secs(5);
@@ -20,6 +20,8 @@ const REPORT: Duration = Duration::from_secs(5);
 const AGAIN: Duration = Duration::from_millis(60);
 /// An agent without an event log is only seen on its screen.
 const LOOK: Duration = Duration::from_millis(500);
+/// How often to ask whether an agent with an event log still runs.
+const ALIVE: Duration = Duration::from_secs(2);
 /// How long to look for the start of a turn that no event log reports.
 const QUIET: Duration = Duration::from_secs(10);
 
@@ -68,6 +70,8 @@ pub(crate) struct Recipient {
     link: Link,
     service: Agents,
     log: Option<Log>,
+    /// The event log and its reader, as the last look at the agent found them.
+    events: Option<(PathBuf, String)>,
 }
 
 /// A message that arrived.
@@ -129,6 +133,19 @@ fn unknown(reason: &str) -> Failure {
     )
 }
 
+/// The service did not say how the agent is after `sent` arrived.
+fn lost(e: std::io::Error, sent: &str) -> Failure {
+    if Failure::before(e).code == Code::Missing {
+        return Failure::missing(format!("{sent}, but the terminal was closed."));
+    }
+    Failure::new(
+        Code::Unknown,
+        format!(
+            "{sent}, but the service does not answer. Do not send it again. Check it with agent read."
+        ),
+    )
+}
+
 /// An agent that just started runs even if its first message cannot be sent.
 fn unsent(e: std::io::Error) -> Failure {
     Failure::without(e, "Nothing was sent.")
@@ -146,6 +163,7 @@ pub(crate) const WATCHING: &str =
     "This window only watches the terminal. Take control in the window first.";
 pub(crate) const MESSAGE_SENT: &str = "The message was sent";
 pub(crate) const WRITING: &str = "The user is writing to this agent.";
+const ENDED: &str = "The message was sent, but the agent ended.";
 const CLOSED: &str = "The pane of this agent was closed.";
 
 /// Why the log allows no message now. The service saw no request before, so
@@ -206,6 +224,7 @@ impl Recipient {
             id,
             link,
             log: None,
+            events: None,
         })
     }
 
@@ -226,18 +245,7 @@ impl Recipient {
     /// The agent after `sent` arrived, such as the message. A connection that
     /// fails now must not look as if nothing happened.
     pub async fn look_after(&mut self, sent: &str) -> Result<wire::Agent, Failure> {
-        self.service.get(self.id).await.map_err(|e| {
-            let reason = match Failure::before(e) {
-                gone if gone.code == Code::Missing => {
-                    return Failure::missing(format!("{sent}, but the terminal was closed."));
-                }
-                _ => "the service does not answer",
-            };
-            Failure::new(
-                Code::Unknown,
-                format!("{sent}, but {reason}. Do not send it again. Check it with agent read."),
-            )
-        })
+        self.service.get(self.id).await.map_err(|e| lost(e, sent))
     }
 
     /// The screen before anything was sent.
@@ -289,8 +297,9 @@ impl Recipient {
             if !path.exists() {
                 return Ok(false);
             }
-            let log = Log::open(path, reader, cx.background_executor()).await;
+            let log = Log::open(path.clone(), reader.clone(), cx.background_executor()).await;
             self.log = Some(log.map_err(failed)?);
+            self.events = Some((path, reader));
         }
         Ok(true)
     }
@@ -370,7 +379,7 @@ impl Recipient {
             _ => None,
         };
         let text = profile.message(text).map_err(Failure::usage)?;
-        let command = native.is_some() && text.starts_with(['!', '/']);
+        let command = profile.is_command(&text);
 
         if agent.state == State::Working && native != Some(Harness::Claude) {
             return Err(Failure::denied(BUSY_AGENT));
@@ -385,10 +394,23 @@ impl Recipient {
             if let Some(reason) = log_blocker(&log.state, native == Some(Harness::Claude)) {
                 return later(reason);
             }
-            if !*checked && let Some(channel) = log.channel.as_ref().filter(|c| c.hooked) {
-                let reply = channel.check(text.clone()).map_err(failed)?;
+        }
+        if !*checked {
+            let reply = match &self.log {
+                Some(log) => log
+                    .channel
+                    .as_ref()
+                    .filter(|channel| channel.hooked)
+                    .map(|channel| channel.check(text.clone()))
+                    .transpose()
+                    .map_err(failed)?,
+                // No Chat of this program has to be open.
+                None => Some(crate::worker::check_prompt(&profile.program, text.clone())),
+            };
+            *checked = true;
+            if let Some(reply) = reply {
                 match reply.recv().await {
-                    Ok(Ok(new)) if new == text => *checked = true,
+                    Ok(Ok(new)) if new == text => return Ok(Attempt::Checked),
                     Ok(Ok(new)) => {
                         return Err(Failure::denied(format!(
                             "A hook changes this message, so nothing was sent. Review its text and send that: {new}"
@@ -401,7 +423,6 @@ impl Recipient {
                     }
                     Err(_) => return Err(failed("The hook stopped. Nothing was sent.")),
                 }
-                return Ok(Attempt::Checked);
             }
         }
         let Some(target) = agent.target().cloned() else {
@@ -631,6 +652,8 @@ impl Recipient {
         if sent.confirmed
             && let Some(log) = &mut self.log
         {
+            let (service, id) = (&mut self.service, self.id);
+            let (socket, events) = (&self.socket, &self.events);
             return limited(until, async {
                 loop {
                     if log.state.left(sent.session) {
@@ -642,7 +665,29 @@ impl Recipient {
                         State::Unavailable => {
                             return Err(unknown("the agent reports no events any more"));
                         }
-                        _ => log.next().await.map_err(|e| unknown(&e.to_string()))?,
+                        _ => {
+                            let news = async { Some(log.next().await) };
+                            let look = async {
+                                Timer::after(ALIVE).await;
+                                None
+                            };
+                            if let Some(news) = future::or(news, look).await {
+                                news.map_err(|e| unknown(&e.to_string()))?;
+                                continue;
+                            }
+                            // A program that ended reports nothing more.
+                            let agent = service.get(id).await;
+                            let agent = agent.map_err(|e| lost(e, MESSAGE_SENT))?;
+                            if agent.state == State::Exited || agent.log(socket) != *events {
+                                // Its last events can still be on the way.
+                                let last = async {
+                                    Timer::after(LOOK).await;
+                                    anyhow::bail!(ENDED)
+                                };
+                                let news = future::or(log.next(), last).await;
+                                news.map_err(|_| Failure::missing(ENDED))?;
+                            }
+                        }
                     }
                 }
                 // OpenCode counts anew after it loaded a conversation again.
@@ -690,9 +735,10 @@ impl Recipient {
                 match agent.state {
                     State::Approval | State::Blocked => return Err(Failure::denied(ASKED)),
                     State::Exited => {
-                        return Err(Failure::missing(
-                            "The message was sent, but the agent ended.",
-                        ));
+                        return Err(Failure::missing(ENDED));
+                    }
+                    _ if agent.agent.is_none() => {
+                        return Err(unknown("no agent runs in this terminal any more"));
                     }
                     State::Working => worked = true,
                     State::Ready | State::Completed | State::Failed | State::Interrupted

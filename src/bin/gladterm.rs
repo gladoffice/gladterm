@@ -479,11 +479,7 @@ fn acp_program(name: &str) -> Result<PathBuf> {
     if !plugin_paths::valid_name(name) || name.ends_with(".lua") {
         return Err("Use an ACP executable name without a path or .lua suffix.".into());
     }
-    let program = match name {
-        "claude" => "claude-agent-acp",
-        "codex" => "codex-acp",
-        other => other,
-    };
+    let program = gladterm_control::acp_program(name);
     if let Some(executable) = gladterm_control::AgentPath::detect().find(program) {
         return Ok(executable);
     }

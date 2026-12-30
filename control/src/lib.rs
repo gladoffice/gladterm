@@ -14,7 +14,8 @@ mod platform;
 mod unix;
 pub use client::{
     AgentPath, Client, Direction, MAX_REQUEST, PaneInfo, Request, WindowGuard, WindowInfo,
-    agent_command, app_id, bind_window, exchange, lost_reply, note_active, runtime_dir, stream,
+    acp_program, agent_command, app_id, bind_window, exchange, lost_reply, note_active,
+    runtime_dir, stream,
 };
 pub use conversation::{Conversation, Note, REQUESTS, plain_program};
 pub use platform::{

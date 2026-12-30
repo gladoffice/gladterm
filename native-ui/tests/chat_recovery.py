@@ -365,6 +365,17 @@ def background_command(api):
         pid = wait("plain Claude", foreground)
         received = work / "received"
         wait("plain prompt", received.exists)
+        # Hooks also check a message while no Chat is open.
+        hooks = home / ".config/gladterm/chat-hooks"
+        hooks.mkdir(parents=True, exist_ok=True)
+        hook = hooks / "no.lua"
+        hook.write_text("function handle(e) return {block = 'Not this one.'} end")
+        command = [APP, "agent", "message", "Hello", "--session", "1"]
+        done = sp.run(command, check=False, capture_output=True, text=True, timeout=60)
+        assert done.returncode == DENIED, done
+        assert "Not this one." in done.stderr, done
+        assert received.read_bytes() == b""
+        hook.rename(home / "no.lua")
         stat = Path(f"/proc/{pid}/stat").read_text()
         start = stat.rpartition(")")[2].split()[19]
         report("busy")

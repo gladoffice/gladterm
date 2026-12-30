@@ -1137,11 +1137,13 @@ impl Tabs {
         group.is_some_and(|group| group.0 == self.messages.group)
     }
 
-    /// The local terminal in a pane, as service and session.
-    fn local_terminal(&self, pane: u64, cx: &App) -> Option<(String, u64)> {
-        let (_, page) = self.pages.iter().find(|(key, _)| *key == pane)?;
-        let page = page.read(cx);
-        (page.route.host().is_none()).then(|| (page.view.instance.clone(), page.view.id))
+    /// The terminals on this computer, as pane, service and session.
+    fn local_terminals<'a>(&'a self, cx: &'a App) -> impl Iterator<Item = (u64, &'a str, u64)> {
+        self.pages
+            .iter()
+            .map(|(key, page)| (*key, page.read(cx)))
+            .filter(|(_, page)| page.route.host().is_none())
+            .map(|(key, page)| (key, page.view.instance.as_str(), page.view.id))
     }
 
     /// The session that sent a message, or the one in the pane it leads to.
@@ -1385,10 +1387,10 @@ impl Tabs {
                 time: a.time,
                 from: None,
                 session: board.local.then_some(a.id),
-                pane: self.pages.iter().map(|(key, _)| *key).find(|key| {
-                    self.local_terminal(*key, cx)
-                        .is_some_and(|(instance, id)| id == a.id && instance == board.instance)
-                }),
+                pane: self
+                    .local_terminals(cx)
+                    .find(|(_, instance, id)| *id == a.id && *instance == board.instance)
+                    .map(|(key, ..)| key),
                 status: json!(a.state).as_str().map(str::to_owned),
                 urgency: None,
                 title: a.title.clone(),
@@ -1413,9 +1415,12 @@ impl Tabs {
 
     /// Returns whether the pane has a local terminal.
     pub(super) fn mute(&mut self, pane: u64, mute: bool, cx: &mut App) -> bool {
-        let Some(terminal) = self.local_terminal(pane, cx) else {
+        let mut terminals = self.local_terminals(cx);
+        let Some((_, instance, id)) = terminals.find(|(key, ..)| *key == pane) else {
             return false;
         };
+        let terminal = (instance.to_owned(), id);
+        drop(terminals);
         let muted = &mut cx.default_global::<Muted>().0;
         if mute {
             muted.insert(terminal);
@@ -1433,12 +1438,8 @@ impl Tabs {
         if let Some(instance) = self.local_instance() {
             return muted.has(instance, session);
         }
-        let mut panes = self.pages.iter();
-        let sender = panes.find_map(|(key, _)| {
-            self.local_terminal(*key, cx)
-                .filter(|(_, id)| *id == session)
-        });
-        sender.is_some_and(|(instance, id)| muted.has(&instance, id))
+        let sender = self.local_terminals(cx).find(|(.., id)| *id == session);
+        sender.is_some_and(|(_, instance, id)| muted.has(instance, id))
     }
 
     /// The muted sessions of the local services that this window shows.

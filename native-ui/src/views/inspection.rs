@@ -163,7 +163,7 @@ impl Inspection {
     pub(super) fn in_player(&self, views: &Views) -> bool {
         match self {
             Self::Sound(_) | Self::Video(..) => true,
-            Self::Image(photo) => photo.live().is_some() && views.viewport.player.moving(),
+            Self::Image(_) => views.viewport.live.is_some() && views.viewport.player.moving(),
             _ => false,
         }
     }
@@ -275,7 +275,7 @@ fn page_number(
             .child(msg("Page {} of {}", &[&page, &total]))
             .on_click(cx.listener(move |v: &mut Views, _, w, cx| {
                 let field = cx.new(|cx| {
-                    let mut input = Draft::pane_field("", cx);
+                    let mut input = Draft::pane_field(msg("Page {} of {}", &[&page, &total]), cx);
                     input.set_text(page.to_string(), cx);
                     input
                 });
@@ -292,7 +292,7 @@ fn page_number(
         .items_center()
         .gap_1()
         .child(div().w(px(74.)).child(field.clone()))
-        .child(format!("/ {total}"))
+        .child(crate::speech::text(format!("/ {total}")))
         .on_mouse_down_out(cx.listener(|v: &mut Views, _, w, cx| {
             if crate::tabs::input_menu::active(w, cx) {
                 return;

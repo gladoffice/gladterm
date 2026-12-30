@@ -11,7 +11,7 @@ use super::{
     Entry, Views, data, display_path, editor_views, files_views,
     look::Mode,
     msg, process,
-    transfer::{Clip, Relocation},
+    transfer::{Clip, Relocation, relocated},
 };
 use crate::platform::files::watch;
 use gpui::{AppContext, Context, Task};
@@ -196,6 +196,7 @@ impl Views {
     // it and buffers open in any window, including inactive documents.
     pub(super) fn broadcast_moves(&mut self, moves: &[Relocation<'_>], cx: &mut Context<Self>) {
         Clip::invalidate(moves, cx);
+        super::recent_files::relocate(moves, cx);
         self.relocate_tree(moves, cx);
         for files in files_views(cx) {
             if files.entity_id() != cx.entity_id() {
@@ -214,15 +215,7 @@ impl Views {
     fn relocate_tree(&mut self, moves: &[Relocation<'_>], cx: &mut Context<Self>) {
         let mut moved = false;
         for &(from, to) in moves {
-            let relocate = |path: &Path| {
-                let suffix = path.strip_prefix(from).ok()?;
-                let dest = to?;
-                Some(if suffix.as_os_str().is_empty() {
-                    dest.to_owned()
-                } else {
-                    dest.join(suffix)
-                })
-            };
+            let relocate = |path: &Path| relocated(path, (from, to));
             let root_moved = self.root.starts_with(from);
             if root_moved {
                 let next =
@@ -439,7 +432,7 @@ impl Views {
                 if open {
                     views.queue_ignored(cx);
                 }
-                views.counts.outdate(&path);
+                views.counts.outdate(&path, &views.dirs[&path].contents);
                 views.counts.extend(counts);
                 let missing: Vec<_> = views
                     .dirs

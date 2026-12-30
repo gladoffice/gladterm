@@ -1,5 +1,7 @@
 //! Commands from the catalog: find the target, check the permission, run the
 //! handler of the group and send the result.
+mod plugin;
+
 use super::{
     Answer, Order,
     ask::{Choice, readable},
@@ -12,7 +14,7 @@ use futures_lite::{
 };
 use gladterm_control::{
     Action, Request,
-    commands::{Call, Code, Failure, Object, Spec, Target, WindowRequest},
+    commands::{Call, Code, Failure, Object, Spec, Target, WindowRequest, tab},
     permission::{self, Caller, Decision, Level, Query},
 };
 use gpui::{
@@ -21,6 +23,8 @@ use gpui::{
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{io, time::Instant};
+
+const REFUSED: &str = "The user denied this. Do not try another way.";
 
 /// A command that is ready for the permission check.
 struct Prepared {
@@ -65,7 +69,10 @@ pub(super) async fn serve(
     let pid = gladterm_control::peer_pid(client.get_ref())?;
     let work = async {
         let result = match request {
-            Request::Command(call) => run(&tabs, &client, window, pid, call, cx).await,
+            Request::Command(call) if call.plugin.is_some() => Err(Failure::denied(
+                "Only the user runs the command of a plugin, in the window.",
+            )),
+            Request::Command(call) => run(&tabs, Some(&client), window, pid, call, cx).await,
             Request::Ask { question } => forward(&tabs, question, cx).await,
             _ => unreachable!("see listen"),
         };
@@ -93,12 +100,12 @@ pub(super) async fn serve_older(
     tabs: WeakEntity<Tabs>,
     client: Stream,
     window: u64,
-    request: Request,
+    mut request: Request,
     cx: &mut AsyncWindowContext,
 ) -> io::Result<()> {
     let pid = gladterm_control::peer_pid(client.get_ref())?;
     let work = async {
-        let result = match permit_older(&tabs, &client, pid, &request, cx).await {
+        let result = match permit_older(&tabs, &client, pid, &mut request, cx).await {
             Err(failure) => Err(failure.message),
             Ok(()) => {
                 let reply = tabs.update_in(cx, |tabs, w, cx| tabs.handle(window, request, w, cx));
@@ -132,7 +139,7 @@ async fn permit_older(
     tabs: &WeakEntity<Tabs>,
     client: &Stream,
     pid: u32,
-    request: &Request,
+    request: &mut Request,
     cx: &mut AsyncWindowContext,
 ) -> Result<(), Failure> {
     let (service, query) = tabs
@@ -162,23 +169,41 @@ async fn permit_older(
         Decision::Deny(reason) => Err(Failure::denied(reason)),
         Decision::Ask => {
             super::timed(send(client, &json!({"accepted":null}))).await?;
-            permit(tabs, &service, &query, cx).await
+            let meant = |cx: &mut AsyncWindowContext| {
+                tabs.read_with(cx, |tabs, _| tabs.implied(request))
+                    .map_err(failure)
+            };
+            let before = meant(cx)?;
+            permit(tabs, &service, &query, cx).await?;
+            if meant(cx)? != before {
+                return Err(Failure::missing(
+                    "The tabs changed during the question. Check them and try again.",
+                ));
+            }
+            Ok(())
         }
     }
 }
 
 async fn run(
     tabs: &WeakEntity<Tabs>,
-    client: &Stream,
+    client: Option<&Stream>,
     window: u64,
     pid: u32,
     call: Call,
     cx: &mut AsyncWindowContext,
 ) -> Result<Value, Failure> {
-    let ready = tabs
+    let host = super::host::named(&call, cx).await?;
+    let mut ready = tabs
         .update(cx, |tabs, cx| tabs.prepare(call, window, pid, cx))
         .map_err(failure)??;
+    ready.order.host = host;
     permit(tabs, &ready.service, &ready.query, cx).await?;
+    if super::host::named(&ready.order.call, cx).await? != ready.order.host {
+        return Err(Failure::missing(
+            "This host changed during the question. Check host list and try again.",
+        ));
+    }
     let answer = tabs
         .update_in(cx, |tabs, w, cx| {
             tabs.dispatch(ready.request, &ready.order, w, cx)
@@ -189,6 +214,7 @@ async fn run(
         Answer::Now(value) => Ok(value),
         Answer::Later(task) => task.await.map_err(failure),
         Answer::Stream(items) => {
+            let client = client.ok_or_else(|| Failure::usage("This command never ends."))?;
             while let Ok(item) = items.recv().await {
                 // A paused reader can continue later.
                 send(client, &json!({"item":item?})).await?;
@@ -207,6 +233,13 @@ async fn permit(
     cx: &mut AsyncWindowContext,
 ) -> Result<(), Failure> {
     let verdict = match wire::authorize(service, query).await {
+        // Whatever an older service says about the window is not about the plugin.
+        Ok(verdict) if !plugin::is_caller(&query.call, &verdict) => {
+            return Err(plugin::older());
+        }
+        Err(e) if query.call.plugin.is_some() && plugin::is_older(&e.to_string()) => {
+            return Err(plugin::older());
+        }
         Ok(verdict) => verdict,
         Err(e) if older_service(&e) => {
             if query.level > Level::Layout {
@@ -304,9 +337,7 @@ async fn ask(
     drop(answer);
     let _ = tabs.update_in(cx, |tabs, w, cx| tabs.drop_question(w, cx));
     match choice {
-        Some(Choice::Deny) => Err(Failure::denied(
-            "The user denied this. Do not try another way.",
-        )),
+        Some(Choice::Deny) => Err(Failure::denied(REFUSED)),
         Some(choice) => Ok(choice),
         None => Err(Failure::denied(
             "The user did not answer the question in the window.",
@@ -485,14 +516,33 @@ impl Tabs {
         Ok(path.to_string_lossy().into_owned())
     }
 
+    /// The pane or closed tab that an older request means without naming it.
+    fn implied(&self, request: &Request) -> Option<u64> {
+        match request {
+            Request::Perform {
+                action: Action::ReopenTab,
+            } => self.closed.last(),
+            Request::Perform { .. }
+            | Request::SetTabTitle { .. }
+            | Request::GetPaneDirection { .. }
+            | Request::SplitPane { .. }
+            | Request::Chat { .. } => self.groups.get(self.group).map(|group| group.selected),
+            _ => None,
+        }
+    }
+
     fn older_query(
         &self,
         pid: u32,
-        request: &Request,
+        request: &mut Request,
         cx: &App,
     ) -> Result<(String, Query), Failure> {
         let pane = match request {
-            Request::GetText { pane } => pane.or_else(|| self.active_page().map(|(key, _)| *key)),
+            Request::GetText { pane } => {
+                // Another pane can be selected after the question.
+                *pane = pane.or_else(|| self.active_page().map(|(key, _)| *key));
+                *pane
+            }
             Request::SendText { pane, .. } => Some(*pane),
             Request::Perform {
                 action: Action::Paste | Action::Primary | Action::ClearScrollback,
@@ -500,7 +550,7 @@ impl Tabs {
             _ => None,
         };
         // The user sees the request as its fields.
-        let mut args = match serde_json::to_value(request) {
+        let mut args = match serde_json::to_value(&*request) {
             Ok(Value::Object(args)) => args,
             _ => Default::default(),
         };
@@ -511,6 +561,7 @@ impl Tabs {
             target: Target::default(),
             focus: false,
             caller: None,
+            plugin: None,
         };
         let query = Query {
             pid,
@@ -534,10 +585,18 @@ impl Tabs {
         mut call: Call,
         window: u64,
         pid: u32,
-        cx: &App,
+        cx: &Context<Self>,
     ) -> Result<Prepared, Failure> {
         let spec = call.spec()?;
-        let request = WindowRequest::new(&call)?;
+        let mut request = WindowRequest::new(&call)?;
+        // Positions can change while the user reads a question or while other
+        // commands go first. Choose what they mean now.
+        let mut reopen = None;
+        match &mut request {
+            WindowRequest::Pane(request) => self.pin_destination(request, window, cx)?,
+            WindowRequest::Tab(tab::InWindow::Reopen {}) => reopen = self.closed.local(),
+            _ => {}
+        }
         // Only the handler needs them. The service and its question do not.
         for secret in call.secrets() {
             *secret = true.into();
@@ -572,12 +631,20 @@ impl Tabs {
         };
         let level = call.level(spec);
         let order = Order {
+            untitled: match &request {
+                WindowRequest::Editor(editor) => {
+                    self.untitled_target(editor, cx).map_err(failure)?
+                }
+                _ => None,
+            },
             window,
             target,
             terminal,
             caller,
             focus: call.focus,
             pid,
+            reopen,
+            host: None,
             call,
         };
         Ok(Prepared {
@@ -641,9 +708,16 @@ impl Tabs {
         } else if let Some(session) = target.session {
             self.pane_with(session, cx)
         } else if let Some(tab) = target.tab {
-            tab.checked_sub(1)
+            let group = tab
+                .checked_sub(1)
                 .and_then(|index| self.groups.get(index))
-                .map(|group| group.selected)
+                .ok_or_else(|| missing("such tab"))?;
+            if spec.object == Object::Terminal {
+                let terminals = self.pages.iter().map(|(key, _)| *key);
+                return Target::only_terminal(terminals.filter(|key| group.tree.contains(*key)))
+                    .map(Some);
+            }
+            Some(group.selected)
         } else {
             caller.or_else(|| self.groups.get(self.group).map(|group| group.selected))
         };

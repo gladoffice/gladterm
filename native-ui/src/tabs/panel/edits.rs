@@ -1,9 +1,14 @@
 //! Hold the requested operation until the editor is safe to leave.
 use super::{Panel, Tabs, msg, tr};
-use crate::{button::ring, theme::Theme, views::Views};
+use crate::{
+    button::ring,
+    tabs::unsaved::Work,
+    theme::Theme,
+    views::{Stamp, Views},
+};
 use gpui::{
-    Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, Subscription, Window, div,
-    prelude::*, rgb,
+    Context, Div, Entity, FocusHandle, FontWeight, KeyDownEvent, Modifiers, Subscription, Window,
+    div, prelude::*, rgb,
 };
 
 type Run = Box<dyn FnOnce(&mut Tabs, &mut Window, &mut Context<Tabs>)>;
@@ -16,15 +21,18 @@ struct Continue {
 
 pub(in crate::tabs) struct Unsaved {
     next: Continue,
-    pending: Vec<(Entity<Views>, gpui::FocusHandle)>,
+    pending: Vec<(Entity<Views>, FocusHandle)>,
     views: Entity<Views>,
+    // A command can show another document in the same Editor meanwhile.
+    document: FocusHandle,
+    seen: Option<Stamp>,
     focus: usize,
     saving: Option<Subscription>,
 }
 
 impl Unsaved {
     fn busy(&self, cx: &gpui::App) -> bool {
-        self.saving.is_some() && self.views.read(cx).current_saving()
+        self.saving.is_some() && self.views.read(cx).document_saving(&self.document)
     }
 }
 
@@ -33,7 +41,7 @@ const ACTIONS: [&str; 3] = ["Cancel", "Don’t save", "Save"];
 fn unsaved_documents(
     editors: &[Entity<Views>],
     cx: &gpui::App,
-) -> Vec<(Entity<Views>, gpui::FocusHandle)> {
+) -> Vec<(Entity<Views>, FocusHandle)> {
     let mut pending = Vec::new();
     for v in editors {
         pending.extend(
@@ -93,6 +101,7 @@ impl Tabs {
         cx: &mut Context<Self>,
         next: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
+        self.agreed.clear();
         let document = view.read(cx).editor_focus().unwrap();
         let next = Continue {
             run: Box::new(next),
@@ -103,7 +112,7 @@ impl Tabs {
 
     fn prompt_document(
         &mut self,
-        mut pending: Vec<(Entity<Views>, gpui::FocusHandle)>,
+        mut pending: Vec<(Entity<Views>, FocusHandle)>,
         next: Continue,
         w: &mut Window,
         cx: &mut Context<Self>,
@@ -118,15 +127,22 @@ impl Tabs {
                 return;
             }
             views.update(cx, |v, cx| v.select_buffer(&document, cx));
-            if !views.read(cx).current_protected(cx) {
+            let view = views.read(cx);
+            let seen = view.stamp(&document, cx);
+            let agreed = seen.clone().map(Work::Document);
+            if !view.document_protected(&document, cx)
+                || next.discards && agreed.is_some_and(|work| self.agreed.contains(&work))
+            {
                 continue;
             }
-            let saving = views.read(cx).current_saving();
+            let saving = view.document_saving(&document);
             self.present(
                 Panel::Unsaved(Unsaved {
                     pending,
                     next,
                     views,
+                    document,
+                    seen,
                     focus: 2,
                     saving: None,
                 }),
@@ -148,29 +164,35 @@ impl Tabs {
         if prompt.busy(cx) {
             return;
         }
+        let (views, document) = (prompt.views.clone(), prompt.document.clone());
+        views.update(cx, |v, cx| v.select_buffer(&document, cx));
         if action == 0 {
-            let views = prompt.views.clone();
             if let Some(item) = self.editor_item(&views) {
                 self.open_tool(item, w, cx);
             }
             return;
         }
         if action == 2 {
-            prompt.saving = Some(cx.observe_in(&prompt.views, w, |tabs, views, w, cx| {
-                if views.read(cx).current_saving() {
+            prompt.saving = Some(cx.observe_in(&views, w, move |tabs, views, w, cx| {
+                if views.read(cx).document_saving(&document) {
                     return;
                 }
                 if matches!(tabs.panel, Some(Panel::Unsaved(_))) {
-                    if views.read(cx).current_protected(cx) {
+                    if views.read(cx).document_protected(&document, cx) {
                         cx.notify();
                     } else {
                         tabs.continue_close(w, cx);
                     }
                 }
             }));
-            prompt.views.update(cx, |v, cx| v.save(w, cx));
+            views.update(cx, |v, cx| v.save(w, cx));
             cx.notify();
             return;
+        }
+        if prompt.next.discards {
+            // It comes up again if it is not what the user saw.
+            self.agreed.extend(prompt.seen.take().map(Work::Document));
+            prompt.pending.push((views, document));
         }
         self.continue_close(w, cx);
     }
@@ -226,7 +248,8 @@ impl Tabs {
     pub(super) fn render_unsaved(&self, prompt: &Unsaved, card: Div, cx: &Context<Self>) -> Div {
         let ui = Theme::get(cx).ui();
         let views = prompt.views.read(cx);
-        let path = views.file();
+        let path = views.document_path(&prompt.document);
+        let path = path.as_deref();
         let heading = msg("Save changes to {}?", &[&crate::views::document_name(path)]);
         let busy = prompt.busy(cx);
         let mut detail = div()
@@ -239,14 +262,14 @@ impl Tabs {
                     .child(crate::views::display_path(path))
             }));
         if busy {
-            detail = detail.child(div().mt_2().child(tr("Saving…")));
+            detail = detail.child(div().mt_2().child(crate::speech::news(tr("Saving…"))));
         } else {
-            detail = detail.when_some(views.editor_error(), |div, error| {
+            detail = detail.when_some(views.document_error(&prompt.document), |div, error| {
                 div.child(
                     gpui::div()
                         .mt_2()
                         .text_color(rgb(ui.error))
-                        .child(error.to_owned()),
+                        .child(crate::speech::news(error.to_owned())),
                 )
             });
         }

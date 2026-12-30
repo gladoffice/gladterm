@@ -195,11 +195,7 @@ impl Tabs {
                     when_free(&this, cx, |_, _, _| Ok(())).await?;
                 }
                 this.update_in(cx, |tabs, w, cx| {
-                    if let Some(pane) = tabs.pane_with(session, cx) {
-                        return Err(anyhow!(
-                            "Session {session} is already in pane {pane}. Use pane move."
-                        ));
-                    }
+                    tabs.check_attach(session, cx)?;
                     tabs.open_beside(new, quiet, turn, window, w, cx)
                 })??
                 .await
@@ -229,7 +225,8 @@ impl Tabs {
         let mut tree = self.groups[index].tree.clone();
         new.divide(&mut tree, key);
         if let Some(size) = new.size {
-            self.fit_new(&mut tree, key, new.beside, axis, size, cx)?;
+            let metrics = self.metrics(key, cx);
+            self.fit(&mut tree, key, (axis, size), None, metrics, cx)?;
         }
         if new.whole {
             // All panes of the tab give up some of their space.
@@ -314,6 +311,9 @@ impl Tabs {
                 return Err(anyhow!("{e} The new program was stopped."));
             }
             return Err(e);
+        }
+        if !started {
+            self.check_attach(session.id, cx)?;
         }
         let before = self.before(w, cx);
         let key = self.insert_quietly(route, session, w, cx);

@@ -72,6 +72,8 @@ function look() {
   if (canvas.dataset.static) return;
   if (!createRobot) {
     if (!loading) {
+      // The renderer uses this context. Without one, do not download it.
+      if (!canvas.getContext('webgl2', { alpha: true, antialias: true })) return showBadgeOnly();
       loading = true;
       import('./robot.js').then(({ robot }) => {
         createRobot = robot;
@@ -81,11 +83,6 @@ function look() {
     return;
   }
   if (!model) {
-    if (!canvas.getContext('webgl2', { alpha: true, antialias: true })) {
-      showBadgeOnly();
-      createRobot = null;
-      return;
-    }
     model = createRobot(canvas, antenna, () => {
       if (pointer?.tap && !release) release = setTimeout(leave, 1200);
     });

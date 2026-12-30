@@ -67,7 +67,7 @@ pub fn file_name(algorithms: &[Algorithm]) -> String {
     }
 }
 
-/// SFV cannot escape anything. Such names get a line as from GNU programs.
+/// SFV cannot escape anything. Use a tagged CRC32 line for names it cannot represent.
 fn fits_sfv(name: &str) -> bool {
     !name.contains(['\n', '\r']) && !name.starts_with(';') && name.trim() == name
 }
@@ -89,7 +89,7 @@ pub fn write(algorithms: &[Algorithm], entries: &[Entry], path: Option<&Path>) -
                 [Algorithm::Crc32] if plain && fits_sfv(name) => {
                     writeln!(text, "{name} {}", value.to_uppercase())
                 }
-                [_] if plain => {
+                [_] if plain && *algorithm != Algorithm::Crc32 => {
                     let (mark, name) = escape(name);
                     writeln!(text, "{mark}{value}  {name}")
                 }
@@ -151,23 +151,39 @@ fn read_link(text: &str) -> Option<(String, &str)> {
 /// The value in what somebody copied for the file `name`, and the algorithms it
 /// can come from. It can be a link, some lines of a list or a value in groups.
 pub fn pasted(text: &str, name: &str) -> Option<(Vec<Algorithm>, String)> {
+    if !name.is_empty()
+        && let Some((_, algorithms, value)) = text
+            .lines()
+            .filter_map(|line| read_line(line, None))
+            .find(|(file, _, _)| file == name)
+    {
+        return Some((algorithms, value));
+    }
     let text = text.trim();
     let found = |value: String| {
         let algorithms = Algorithm::matching(&value);
         (!algorithms.is_empty()).then_some((algorithms, value))
     };
     let grouped = |text: &str| found(text.split_whitespace().collect());
-    if let Some(value) = beside(text, name).or_else(|| grouped(text)) {
+    if let Some(value) = grouped(text) {
         return Some(value);
     }
-    let words = text.split_whitespace();
-    if words
-        .filter(|word| !Algorithm::matching(word).is_empty())
-        .count()
-        > 1
-    {
-        // None of them is for this file.
+    // Of several values, only a line with the whole name above can choose one.
+    let words: Vec<_> = text.split_whitespace().collect();
+    let mut values = words
+        .iter()
+        .filter(|word| !Algorithm::matching(word).is_empty());
+    let value = values.next();
+    if values.next().is_some() {
         return None;
+    }
+    // Websites put a title or the name on a line or in a cell of its own.
+    let text = &words.join(" ");
+    if let Some(value) = value
+        && !name.is_empty()
+        && text.replacen(value, "", 1).trim() == name
+    {
+        return found((*value).into());
     }
     // "SHA-256: 9f86...", but not the name of an unknown algorithm.
     if let Some((title, value)) = text.rsplit_once(':')
@@ -179,46 +195,6 @@ pub fn pasted(text: &str, name: &str) -> Option<(Vec<Algorithm>, String)> {
         };
     }
     read_line(text, None).map(|(_, algorithms, value)| (algorithms, value))
-}
-
-/// The value right beside this name. The field for it puts lines beside each other.
-fn beside(text: &str, name: &str) -> Option<(Vec<Algorithm>, String)> {
-    if name.is_empty() {
-        return None;
-    }
-    let first = text.split_whitespace().next()?;
-    // Only SFV starts with a name and has the values after the names.
-    let sfv = Algorithm::matching(first).is_empty();
-    let mut end = 0;
-    for word in text.split_whitespace() {
-        let start = end + text[end..].find(word)?;
-        end = start + word.len();
-        let algorithms = Algorithm::matching(word);
-        if algorithms.is_empty() {
-            continue;
-        }
-        let (before, after) = (text[..start].trim_end(), text[end..].trim_start());
-        // SHA256 (name) = value
-        if let Some(tag) = before.strip_suffix(&format!("({name}) ="))
-            && let Some(one) = tag
-                .split_whitespace()
-                .next_back()
-                .and_then(Algorithm::named)
-        {
-            return one.accepts(word).then(|| (vec![one], word.into()));
-        }
-        let is_here = if sfv {
-            let rest = before.strip_suffix(name);
-            rest.is_some_and(|rest| rest.is_empty() || rest.ends_with(' '))
-        } else {
-            let rest = after.trim_start_matches('*').strip_prefix(name);
-            rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
-        };
-        if is_here {
-            return Some((algorithms, word.into()));
-        }
-    }
-    None
 }
 
 type Parts = (String, Vec<Algorithm>, String);
@@ -387,6 +363,30 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "run by reader_mutations"]
+    fn mutate_reader_checksum_lists() {
+        for seed in [
+            format!("{A}  a b.zip"),
+            format!("SHA256 (../x) = {A}"),
+            format!("ed2k://|file|a%20b.avi|3|{M}|/"),
+            "a b.mkv 352441C2".into(),
+        ] {
+            crate::platform::mutations::text(&seed, |text| {
+                let list = read(text, Path::new("CHECKSUMS"));
+                if text == seed {
+                    assert_eq!(list.lines.len(), 1);
+                }
+                for line in list.lines {
+                    if let Some(path) = line.path {
+                        assert!(path.components().all(|c| matches!(c, Component::Normal(_))));
+                    }
+                    assert!(line.algorithms.iter().all(|a| a.accepts(&line.value)));
+                }
+            });
+        }
+    }
+
+    #[test]
     fn lists_of_many_programs_can_be_read() {
         use Algorithm::*;
         for (text, path, name, algorithms, value) in [
@@ -511,7 +511,13 @@ mod tests {
 
     #[test]
     fn a_list_verifies_under_any_name() {
-        let names = ["20240101 a.mp4", "#a", "docs/a", "docs/b/a"];
+        let names = [
+            "20240101 a.mp4",
+            "#a",
+            ";report deadbeef",
+            "docs/a",
+            "docs/b/a",
+        ];
         for (algorithm, value) in [
             (Algorithm::Crc32, "352441c2"),
             (Algorithm::Blake3, A),
@@ -584,19 +590,36 @@ mod tests {
         // A file can have the name of its value.
         assert_eq!(pasted(&format!("{M}  {M}"), M).unwrap().1, M);
         assert_eq!(pasted(&format!("BLAKE2b-256: {A}"), "a"), None);
-        for text in ["a 352441C2 b.zip 11223344", "352441c2  a 11223344  b.zip"] {
+        for text in ["a 352441C2\nb.zip 11223344", "352441c2  a\n11223344  b.zip"] {
             assert_eq!(pasted(text, "a").unwrap().1.to_lowercase(), "352441c2");
             assert_eq!(pasted(text, "b.zip").unwrap().1, "11223344");
             assert_eq!(pasted(text, "c"), None);
         }
-        // Of several lines, the one of this file counts.
+    }
+
+    #[test]
+    fn pasted_lists_match_whole_names_including_spaces() {
         let other = A.replace('b', "c");
         for text in [
-            format!("{other}  a.zip {A}  b.zip"),
-            format!("SHA256 (a.zip) = {other} SHA256 (b.zip) = {A}"),
+            format!("{other}  report old\n{A}  report"),
+            format!("SHA256 (report old) = {other}\nSHA256 (report) = {A}"),
         ] {
-            assert_eq!(pasted(&text, "b.zip").unwrap().1, A);
-            assert_eq!(pasted(&text, "c.zip"), None);
+            assert_eq!(pasted(&text, "report").unwrap().1, A);
+            assert_eq!(pasted(&text, "report old").unwrap().1, other);
+            assert_eq!(pasted(&text, "missing"), None);
+            assert_eq!(pasted(&text.replace('\n', " "), "report"), None);
         }
+        // One value beside or below its name or title.
+        for text in [
+            format!("report\t{A}"),
+            format!("report\n{A}\n"),
+            format!("{A}\nreport"),
+            format!("SHA-256:\n{A}"),
+        ] {
+            assert_eq!(pasted(&text, "report").unwrap().1, A, "{text}");
+        }
+        let sfv = "old report 352441C2\r\nreport 11223344\r\n";
+        assert_eq!(pasted(sfv, "report").unwrap().1, "11223344");
+        assert_eq!(pasted(sfv, "old report").unwrap().1, "352441C2");
     }
 }

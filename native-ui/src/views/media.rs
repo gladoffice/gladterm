@@ -323,10 +323,19 @@ pub(super) fn player(file: &File, mime: &str) -> Option<Result<Inspection, Strin
     Some(open().map_err(|error: Error| error.message()))
 }
 
+/// The names that an iPhone gives the video of a Live Photo.
+const MOVING: [&str; 2] = ["MOV", "mov"];
+
+/// Whether another place of this file or folder can give a photo another video.
+pub(super) fn pairs(photo: &Path, moved: &Path) -> bool {
+    photo.starts_with(moved)
+        || (MOVING.iter()).any(|extension| photo.with_extension(extension) == moved)
+}
+
 /// The moving part of a Live Photo. An iPhone exports it next to the photo, with
 /// the same name. Any long video with this name is something else.
 pub(super) fn live(photo: &Path) -> Option<Video> {
-    let file = ["MOV", "mov"].iter().find_map(|extension| {
+    let file = MOVING.iter().find_map(|extension| {
         let file = files::open_no_follow(&photo.with_extension(extension)).ok()?;
         file.metadata().ok()?.is_file().then_some(file)
     })?;
@@ -412,6 +421,17 @@ fn frame(file: &File, args: &[&str], limit: usize) -> Result<(PathBuf, Vec<u8>),
 mod tests {
     use super::*;
     use std::{fs, process::Command};
+
+    #[test]
+    fn a_photo_depends_on_its_own_name_and_the_one_of_its_video() {
+        let photo = Path::new("/a/b/IMG_1.JPG");
+        for moved in ["/a", "/a/b/IMG_1.JPG", "/a/b/IMG_1.MOV", "/a/b/IMG_1.mov"] {
+            assert!(pairs(photo, Path::new(moved)), "{moved}");
+        }
+        for moved in ["/a/b/IMG_2.MOV", "/a/IMG_1.MOV", "/a/b/IMG_1.mp4"] {
+            assert!(!pairs(photo, Path::new(moved)), "{moved}");
+        }
+    }
 
     #[test]
     fn previewing_a_two_color_movie_shows_its_first_frame() {

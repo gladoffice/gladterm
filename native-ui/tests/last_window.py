@@ -139,6 +139,30 @@ def other_process(api):
         )
 
 
+def layout_not_saved(api):
+    """A layout that cannot be saved never keeps the window open."""
+    saved = Path.home() / ".local/state/gladterm/last-window.json"
+    shell(api)
+    with window(1, [CLI[0]]) as wid:
+        title(wid, "Session 1")
+        saved.unlink(missing_ok=True)
+        # No file can replace a folder.
+        saved.mkdir(parents=True)
+        close_window(wid)
+        title(wid, "Close window")
+        wait("close choices", review_ready)
+        keys("Return")
+        title(wid, "Save failed")
+        capture("save-failed")
+        keys("Tab", "Return")
+        wait(
+            "closed without saving",
+            lambda: not api.call("list")["sessions"][0]["controlled"],
+        )
+        assert not any(saved.iterdir())
+        saved.rmdir()
+
+
 if __name__ == "__main__":
     assert os.environ["GLADTERM_NATIVE_TEST"] == "1"
     os.chdir(Path.home())
@@ -149,6 +173,8 @@ if __name__ == "__main__":
         exercise(api)
     with local_service() as api:
         other_process(api)
+    with local_service() as api:
+        layout_not_saved(api)
     print(
         "Reviewed local sessions, closed the last window and protected other clients."
     )

@@ -1,7 +1,7 @@
 //! Close a pane without a question. What the interface would ask needs an option.
 use super::{Answer, Order, queue::Turn, when_free};
 use crate::{
-    tabs::{Mode, Tabs, close::all_ended},
+    tabs::{Mode, Tabs, close::all_ended, unsaved::Going},
     theme::{ClosePolicy, Preferences},
     views::Views,
     wire::End,
@@ -109,12 +109,19 @@ impl Tabs {
                     turn = permitted(&this, &order, Level::Manage, object, turn, cx).await?;
                 }
                 when_free(&this, cx, |_, _, _| Ok(())).await?;
+                if ends {
+                    let agents = this.update(cx, |tabs, cx| {
+                        tabs.read_closing_agents(&HashSet::from([pane]), cx)
+                    })?;
+                    agents.await;
+                }
                 // Nothing may wait after this check, or a program can start.
+                let mut mode = End::Explicit;
                 if ends && !how.force {
                     // Typed at the prompt of this pane, the command itself is
                     // the program in the foreground.
                     let own = (order.caller == Some(pane)).then_some(order.pid);
-                    idle(&this, pane, own, cx).await?;
+                    mode = idle(&this, pane, own, cx).await?;
                 }
                 // Look again. The user can have typed a draft while this waited.
                 this.update_in(cx, move |tabs, w, cx| {
@@ -128,7 +135,7 @@ impl Tabs {
                         ends || loses || !matches!(step, Step::Detach { loses: true, .. }),
                         "The user changed something in this pane. Try again."
                     );
-                    tabs.close_now(pane, step, turn, w, cx)
+                    tabs.close_now(pane, step, mode, turn, w, cx)
                 })??
                 .await
             }),
@@ -215,11 +222,15 @@ impl Tabs {
         &mut self,
         pane: u64,
         step: Step,
+        mode: End,
         turn: Turn,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<gpui::Task<Result<()>>> {
         let keys = HashSet::from([pane]);
+        // What is unsaved now is in the options of the command.
+        let going = Going::Panes(keys.clone());
+        let agreed = self.unsaved(&going, cx);
         let requests = match step {
             Step::Save(_) => bail!("The file changed again. Try again."),
             Step::Detach { keep_draft, .. } => {
@@ -229,17 +240,22 @@ impl Tabs {
                 self.close_pane(&keys, w, cx);
                 return Ok(gpui::Task::ready(Ok(())));
             }
-            Step::End => self.end_panes(&keys, End::Explicit, cx),
+            Step::End => self.end_panes(&keys, mode, cx),
         };
         let work = cx.spawn_in(w, async move |this, cx| {
             let _turn = turn;
             let (ended, failed) = requests.await;
             all_ended(&failed)?;
             this.update_in(cx, |tabs, w, cx| {
+                let new = tabs.unsaved_since(&agreed, &going, cx);
                 tabs.forget_ended(&ended, cx);
+                ensure!(
+                    !new,
+                    "The session ended, but the user wrote something in this pane meanwhile. It stays open."
+                );
                 tabs.close_pane(&ended, w, cx);
-            })?;
-            Ok(())
+                Ok(())
+            })?
         });
         Ok(Self::settle(work, cx))
     }
@@ -317,14 +333,17 @@ async fn save(
             loop {
                 let (saving, dirty) = this.update(cx, |_, cx| {
                     let view = view.read(cx);
-                    (view.current_saving(), view.current_protected(cx))
+                    (
+                        view.document_saving(&document),
+                        view.document_protected(&document, cx),
+                    )
                 })?;
                 if !saving {
                     if !dirty {
                         return Ok(());
                     }
                     let reason = this.update(cx, |_, cx: &mut Context<Tabs>| {
-                        view.read(cx).editor_error().map(str::to_owned)
+                        view.read(cx).document_error(&document).map(str::to_owned)
                     })?;
                     bail!(
                         "The file was not saved. {}",
@@ -339,13 +358,14 @@ async fn save(
     Ok(())
 }
 
-/// Only an idle shell or a finished program can end without --force.
+/// Only an idle shell or a finished program can end without --force. Returns how
+/// to end it, because a program can still start after this.
 async fn idle(
     this: &WeakEntity<Tabs>,
     pane: u64,
     own: Option<u32>,
     cx: &mut AsyncWindowContext,
-) -> Result<()> {
+) -> Result<End> {
     let check = this.update(cx, |tabs, cx: &mut Context<Tabs>| {
         let cx: &App = cx;
         let client = tabs.terminal_in(pane).ok_or_else(super::closed)?;
@@ -366,11 +386,12 @@ async fn idle(
     let reply = reply.ok_or_else(|| {
         anyhow!("Cannot tell whether a program runs in this pane. Use --force to end it anyway.")
     })?;
-    if reply.idle_shell || reply.exit.is_some() {
-        return Ok(());
+    if reply.exit.is_some() {
+        return Ok(End::Explicit);
     }
-    if own.is_some() && reply.target.as_ref().map(|target| target.group) == own {
-        return Ok(());
+    let target = reply.target.as_ref().map(|target| target.group);
+    if reply.idle_shell || own.is_some() && target == own {
+        return Ok(End::Idle { caller: own });
     }
     let program = reply
         .target

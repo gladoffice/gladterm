@@ -26,9 +26,9 @@ PANEL = UI["status"]
 COMPOSER = UI["composer"]
 MESSAGE = UI["message"]
 TEXT = UI["foreground"]
-MUTED = mix(PANEL, TEXT, 75)
+MUTED = mix(PANEL, TEXT, 80)
 BORDER = mix(PANEL, TEXT, 14)
-SELECTED = mix(PANEL, ACCENT, 20)
+SELECTED = mix(PANEL, ACCENT, 18)
 HOVER = mix(PANEL, ACCENT, 13)
 
 # A request for a permission has its own colors in Chat.

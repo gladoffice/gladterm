@@ -703,11 +703,12 @@ impl<V: Vt> Emulator<V> {
                     self.titles.pop_front();
                 }
                 let title = self.replies.title.borrow().clone();
-                self.titles.push_back(title)
+                self.titles.push_back((title, self.old_title))
             }
             Some("23") => {
-                if let Some(title) = self.titles.pop_back() {
+                if let Some((title, old)) = self.titles.pop_back() {
                     self.replies.title.replace(title);
+                    self.old_title = old;
                 }
             }
             _ => return false,
@@ -971,6 +972,7 @@ impl<V: Vt> Emulator<V> {
                 let title=&value[..value.floor_char_boundary(MAX_TITLE)];
                 let title:String=title.chars().filter(|c|*c>='\x20').collect();
                 self.replies.title.replace(title.trim().to_owned());
+                self.old_title = false;
             }
             // The library knows only its own colors, so it must not answer.
             "21" if value.contains('?')=>{
@@ -1466,6 +1468,34 @@ mod tests {
             );
             assert_eq!(evicted(b"\x1b[?1049h\x1b[4H\n\n\x1b[?1049l"), 10_017);
             assert_eq!(evicted(b"\x1b[3J"), 10_017);
+        }
+    }
+
+    #[test]
+    fn a_command_without_an_end_takes_a_limited_amount_of_memory() {
+        use super::super::{Alacritty, Emulator, Screen, graphics::MAX_DATA};
+        let size = Size(8, 2);
+        // Both engines sit behind this scanner.
+        let (_, replies) = Engine::Alacritty.open(size).unwrap();
+        let mut screen = Emulator::<Alacritty>::open(size, replies).unwrap();
+        let data = [b'1'; 8192];
+        for (start, limit) in [
+            ("\x1b[", 256),
+            ("\x1b]8;;", 65536),
+            ("\x1b]52;c;", super::COPY_BYTES),
+            ("\x1b_G", 65536),
+            ("\x1bPq", MAX_DATA + 2048),
+            ("\x1b]1337;File=", MAX_DATA + 2048),
+        ] {
+            screen.advance(start.as_bytes());
+            for _ in 0..2 * limit / data.len() + 8 {
+                screen.advance(&data);
+                let taken = screen.scanner.escape.capacity();
+                assert!(taken <= 2 * (limit + data.len()), "{start:?}: {taken}");
+            }
+            screen.advance(b"\x18\rOK");
+            assert!(screen.scanner.escape.capacity() <= 65536, "{start:?}");
+            assert_eq!(screen.look().text, "OK", "{start:?}");
         }
     }
 

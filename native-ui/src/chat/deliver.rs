@@ -78,6 +78,9 @@ pub(crate) struct Delivered {
     turn: bool,
     /// The conversation that got it.
     session: Option<SessionKey>,
+    /// How many prompts and which view there were before.
+    prompts: usize,
+    view: usize,
     notice: Option<(u64, State)>,
 }
 
@@ -103,6 +106,18 @@ fn accepted(reply: std::io::Result<acp::Reply>) -> Result<(), Failure> {
         Ok(_) => Err(unknown("unexpected reply")),
         Err(e) => Err(unknown(&e.to_string())),
     }
+}
+
+/// The last text of the agent between this prompt and the next one.
+fn reply_to(prompt: usize, messages: Vec<crate::history::Message>) -> Option<String> {
+    let earlier = |m: &crate::history::Message| m.prompt.is_some_and(|n| n <= prompt);
+    let start = messages.iter().rposition(earlier).map_or(0, |i| i + 1);
+    let reply = messages.into_iter().skip(start);
+    reply
+        .take_while(|m| m.prompt.is_none())
+        .map(|m| m.text)
+        .filter(|text| !text.trim().is_empty())
+        .last()
 }
 
 fn unknown(reason: &str) -> Failure {
@@ -185,7 +200,7 @@ impl Recipient {
             }
         };
         Ok(Self {
-            service: Agents::open(&socket).await.map_err(unsent)?,
+            service: Agents::open(&socket, &instance).await.map_err(unsent)?,
             socket,
             instance,
             id,
@@ -307,9 +322,9 @@ impl Recipient {
         let _turn = Turn::take(&self.instance, self.id)?;
         let mut until = Instant::now() + patience;
         let mut checked = false;
-        let mut session = None;
+        let mut place = None;
         loop {
-            match self.attempt(text, &mut checked, &mut session, cx).await? {
+            match self.attempt(text, &mut checked, &mut place, cx).await? {
                 Attempt::Done(delivered) => return Ok(delivered),
                 Attempt::Checked => until = Instant::now() + patience,
                 Attempt::Later(reason) if Instant::now() >= until => return Err(reason),
@@ -324,7 +339,7 @@ impl Recipient {
         &mut self,
         text: &str,
         checked: &mut bool,
-        session: &mut Option<SessionKey>,
+        place: &mut Option<Place>,
         cx: &mut AsyncApp,
     ) -> Result<Attempt, Failure> {
         self.check_page(cx)?;
@@ -336,11 +351,15 @@ impl Recipient {
         }
         // The program can open another conversation between two attempts.
         if let Some(log) = &self.log {
-            if log.state.left(*session) {
+            if place.is_some_and(|place| log.state.moved(place)) {
                 return Err(Failure::denied(CONVERSATION_CHANGED));
             }
-            *session = log.state.session;
+            // OpenCode reports what it shows a moment after it started.
+            if log.view != 0 || log.state.session.is_some() {
+                *place = Some(log.state.place());
+            }
         }
+        let session = place.and_then(|place| place.session);
         let Some(profile) = self.profile(&agent).filter(|p| !p.draft_only()) else {
             return Err(Failure::denied(
                 "GladTerm cannot check the prompt of this program. Read it with terminal read and use terminal send.",
@@ -482,6 +501,7 @@ impl Recipient {
                     "The screen of the agent keeps changing, so nothing was sent. Try again later.",
                 );
             }
+            Ok(Err(reason)) if reason == RELEASED => return Err(Failure::denied(WATCHING)),
             Ok(Err(reason)) if reason.starts_with("Foreground application changed") => {
                 return later("Another program runs in front of the agent.");
             }
@@ -498,7 +518,7 @@ impl Recipient {
             && self
                 .log
                 .as_ref()
-                .is_some_and(|l| l.state.prompts > index && !l.state.left(*session))
+                .is_some_and(|l| l.state.prompts > index && !l.state.left(session))
         {
             self.show_in_chat(index, text, cx);
         } else {
@@ -508,7 +528,9 @@ impl Recipient {
         Ok(Attempt::Done(Delivered {
             confirmed,
             turn: !command,
-            session: *session,
+            session,
+            prompts: index,
+            view: view.unwrap_or_default(),
             notice: agent.notice,
         }))
     }
@@ -525,6 +547,9 @@ impl Recipient {
         let Some((path, _)) = agent.log(&self.socket) else {
             return later("The agent is still starting.");
         };
+        // The user can have taken or lost the terminal in the meantime.
+        self.check_page(cx)?;
+        let view = self.log.as_ref().map_or(0, |log| log.view);
         accepted(wire::acp(&path, helper, &command).await)?;
         self.reported(&text, after, 0).await;
         self.show_in_chat(after, text, cx);
@@ -532,6 +557,8 @@ impl Recipient {
             confirmed: true,
             turn: true,
             session: self.log.as_ref().and_then(|log| log.state.session),
+            prompts: after,
+            view,
             notice: agent.notice,
         }))
     }
@@ -618,6 +645,16 @@ impl Recipient {
                         _ => log.next().await.map_err(|e| unknown(&e.to_string()))?,
                     }
                 }
+                // OpenCode counts anew after it loaded a conversation again.
+                let own = if log.view == sent.view {
+                    sent.prompts
+                } else {
+                    log.state.prompts.saturating_sub(1)
+                };
+                if log.state.prompts > own + 1 {
+                    // Claude Code can answer both at once.
+                    return Err(unknown("another message followed before the turn ended"));
+                }
                 // The hook for the last text can finish after the one for the end.
                 let quiet = async {
                     Timer::after(Duration::from_millis(300)).await;
@@ -634,12 +671,7 @@ impl Recipient {
                 {
                     return Err(unknown(LEFT));
                 }
-                let reply = held
-                    .messages
-                    .into_iter()
-                    .rev()
-                    .take_while(|m| m.prompt.is_none());
-                Ok(reply.map(|m| m.text).find(|text| !text.trim().is_empty()))
+                Ok(reply_to(own, held.messages))
             })
             .await;
         }
@@ -699,6 +731,9 @@ impl Recipient {
                     "The agent is not working. Nothing was sent.",
                 ));
             }
+            if self.view(cx, View::watching)? {
+                return Err(Failure::denied(WATCHING));
+            }
             let sent = match (&profile.detector, &self.log) {
                 (_, Some(log)) if profile.has_helper() => {
                     let ((path, _), helper) = agent
@@ -716,9 +751,6 @@ impl Recipient {
                     true
                 }
                 (Detector::Native(harness), log) => {
-                    if self.view(cx, View::watching)? {
-                        return Err(Failure::denied(WATCHING));
-                    }
                     if target.program != profile.program
                         // Escape would close a dialog or answer a question.
                         || prompt_row(&frame, *harness).is_none()
@@ -806,4 +838,33 @@ fn only_a_certain_refusal_allows_a_script_to_repeat() {
     assert_eq!(code(Ok(Reply::Unknown)), Err(Code::Unknown));
     let lost = std::io::ErrorKind::TimedOut.into();
     assert_eq!(code(Err(lost)), Err(Code::Unknown));
+}
+
+#[cfg(test)]
+#[test]
+fn a_reply_ends_at_the_next_message() {
+    let message = |prompt, text: &str| crate::history::Message {
+        prompt,
+        text: text.into(),
+        time: None,
+    };
+    let held = || {
+        vec![
+            message(Some(3), "Before"),
+            message(None, "Old"),
+            message(Some(4), ""),
+            message(None, "Looking"),
+            message(None, "Done"),
+            message(None, " "),
+            message(Some(5), "Next"),
+            message(None, "Other"),
+        ]
+    };
+    assert_eq!(reply_to(4, held()).as_deref(), Some("Done"));
+    assert_eq!(reply_to(5, held()).as_deref(), Some("Other"));
+    // A long next turn can push this one out of the log.
+    assert_eq!(reply_to(2, held()), None);
+    let mut started = held();
+    started.truncate(7);
+    assert_eq!(reply_to(4, started).as_deref(), Some("Done"));
 }

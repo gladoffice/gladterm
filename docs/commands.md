@@ -3379,7 +3379,7 @@ Options
 
 JSON fields: view, matches, limited, line, column
 
-Permission: layout
+Permission: read
 ```
 
 | JSON field | Meaning |
@@ -6414,7 +6414,7 @@ Permission: layout
 
 ### plugin
 
-Lua views, Chat adapters, hooks and startup scripts.
+Plugins in folders, Lua views, Chat adapters, hooks and startup scripts.
 
 #### plugin status
 
@@ -6424,8 +6424,9 @@ List the installed Lua scripts and their state.
 
 A hook runs in every new Chat, window and window-events run in every
 window and startup runs for every new terminal.
-gladterm plugin install, remove and list manage the files of Chat
-adapters and work without a window.
+gladterm plugin install FILE_OR_FOLDER, list and remove NAME manage
+Chat adapters and plugin folders without a window. New folders stay off.
+To remove a folder, turn it off first and use its ID.
 
 Options
   --window N               A window number from window list
@@ -6555,6 +6556,7 @@ Permission: input
 Usage: gladterm plugin update FILE [--yes] [OPTIONS]
 Replace an installed Chat adapter with another version.
 
+For folders, review the differences in Settings > Plugins with Paste path.
 Without --yes it only says what would change. Open tabs keep the old
 version until their Chat reloads. With --yes it needs the permission
 "manage" and installs the file as it was before the question.

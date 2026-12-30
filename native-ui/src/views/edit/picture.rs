@@ -12,12 +12,34 @@ use crate::{
     },
 };
 use gpui::{AppContext, Context, Window};
-use std::sync::Arc;
+use std::{path::Path, sync::Arc};
 
 impl Edit {
     pub(super) fn is_picture(&self) -> bool {
         matches!(self.buffer, Buffer::Image(_))
     }
+}
+
+/// Saving ends the editing of a picture in every view. Another one can have a
+/// stroke, a composition or a panel that this view does not know about.
+pub(super) fn peers_idle(path: &Path, cx: &Context<Views>) -> Result<(), String> {
+    let busy = editor_views(cx)
+        .into_iter()
+        .filter(|v| v.entity_id() != cx.entity_id())
+        .any(|v| {
+            let edit = v.read(cx).document_at(path);
+            edit.is_some_and(|edit| match &edit.buffer {
+                Buffer::Image(e) => {
+                    let e = e.read(cx);
+                    e.held() || e.composing(cx) || e.unapplied(cx)
+                }
+                _ => false,
+            })
+        });
+    if busy {
+        return Err(tr("Another Editor is changing this picture. Finish there first.").into());
+    }
+    Ok(())
 }
 
 impl Views {

@@ -27,7 +27,7 @@ If the file has an error, the windows keep the values in use and one of them sho
 
 The files can be links. On Linux, a change of the linked file applies at once too. On macOS and Windows it applies with the next change in the settings folder.
 
-An open Settings window takes over the change and keeps your other unsaved edits. If you have edited the same setting there, your edit stays, a message says that the file changed and **Save** does not overwrite it. Copy what you need and reopen Settings.
+An open Settings window takes over the change and keeps your other unsaved edits. If you have edited the same setting there, your edit stays, a message says that the file changed and **Save** does not overwrite it. Copy what you need and reopen Settings. On the Agents page, save or discard your agent edits before saving another page. If the agent changed on disk, copy your edits and reopen the form before saving.
 
 ## Let an agent change GladTerm
 

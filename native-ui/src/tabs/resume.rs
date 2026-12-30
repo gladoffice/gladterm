@@ -2,7 +2,7 @@
 //! computer. A saved pane starts its program only when it first becomes visible.
 use super::{
     Client, Mode, Panel, Placement, Settings, Tabs, control, docks::Item, grid, launcher, picker,
-    wire, workspace::Snapshot,
+    wire,
 };
 use crate::{
     agents::{Agent, Kind, Launch},
@@ -21,8 +21,8 @@ use gladterm_control::{
     commands::{Code, Failure},
 };
 use gpui::{
-    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, Subscription, Task, Window,
-    WindowId, div, prelude::*, px, rgb,
+    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, Subscription, Task, WeakEntity,
+    Window, WindowId, div, prelude::*, px, rgb,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -53,7 +53,7 @@ pub(super) struct Sleeping {
 impl Sleeping {
     pub fn new(conversation: Conversation, chat: bool, font: u8) -> Self {
         let title = if !conversation.argv.is_empty() {
-            program_name(&conversation).to_owned()
+            program_name(&conversation)
         } else if let Some(name) = Kind::Tui.name(&conversation.entry) {
             name
         } else if let Some(harness) = Harness::lookup(&conversation.agent) {
@@ -82,20 +82,21 @@ impl Sleeping {
     pub fn mark(&self, size: f32) -> Div {
         let name = match self.conversation.argv.is_empty() {
             true => &launcher::terminal::anew(&self.conversation),
-            false => program_name(&self.conversation),
+            false => &program_name(&self.conversation),
         };
         crate::icons::agent_mark(name, size).unwrap_or_else(|| crate::icon!("bot", size))
     }
 }
 
 /// The name with which the agent is known here.
-fn program_name(conversation: &Conversation) -> &str {
-    conversation
-        .argv
-        .first()
-        .map(|program| conversation::program_name(program))
-        .or(conversation.acp())
-        .unwrap_or(&conversation.agent)
+fn program_name(conversation: &Conversation) -> String {
+    match conversation.argv.first() {
+        Some(program) => conversation::program_name(program),
+        None => {
+            let agent = conversation.acp().unwrap_or(&conversation.agent);
+            agent.to_owned()
+        }
+    }
 }
 
 /// What a terminal pane knows about the conversation of its agent.
@@ -178,7 +179,7 @@ impl Check {
                         .ok()?
                         .map(|(id, directory)| (id, directory.into()))
                 } else if agent == "codex" {
-                    conversation::codex_argument(pid).zip(process::working_directory(pid).ok())
+                    conversation::codex_thread(pid).zip(process::working_directory(pid).ok())
                 } else {
                     None
                 };
@@ -216,7 +217,8 @@ impl Client {
     }
 
     fn check_agent(&self) -> Check {
-        if matches!(self.mode, Mode::Disconnected) {
+        // The end of a session was the last time to look.
+        if self.agent.ended || matches!(self.mode, Mode::Disconnected) {
             return Check::Keep;
         }
         if self.route.host().is_some() || self.view.watching() || self.frame.exit.is_some() {
@@ -239,9 +241,10 @@ impl Client {
     }
 }
 
-/// One pane to look at and where its service keeps the reports of programs.
+/// One pane to look at and where its service keeps the reports of programs. A
+/// file that hangs must not keep a closed pane and its control of the session.
 struct Pane {
-    page: Entity<Client>,
+    page: WeakEntity<Client>,
     check: Check,
     reported: Option<(String, u64)>,
 }
@@ -250,7 +253,7 @@ impl Pane {
     fn read(
         self,
         programs: Option<&wire::Programs>,
-    ) -> (Entity<Client>, Option<Option<Conversation>>) {
+    ) -> (WeakEntity<Client>, Option<Option<Conversation>>) {
         let mut found = self.check.read();
         if found == Some(None)
             && let Some((instance, id)) = self.reported
@@ -277,7 +280,7 @@ fn conversation_of(program: &wire::Program) -> Option<Conversation> {
         launcher: false,
     };
     let name = program_name(&conversation);
-    let agent = launcher::terminal::known(name) || Kind::Acp.known(name);
+    let agent = launcher::terminal::known(&name) || Kind::Acp.known(&name);
     Some(conversation).filter(|c| agent && c.valid())
 }
 
@@ -408,26 +411,39 @@ impl Resume {
         states.any(|state| matches!(state, State::Starting))
     }
 
+    /// The doubts that this pane shows. An answer covers no others.
+    fn asked(&self, id: u64) -> Option<Doubts> {
+        match self.states.get(&id)? {
+            State::Unsure(doubts) => Some(*doubts),
+            _ => None,
+        }
+    }
+
+    /// The new program of this pane belongs to the window that started it.
+    pub fn starts(&self, item: &Item) -> bool {
+        matches!(item, Item::Agent(id, _) if matches!(self.states.get(id), Some(State::Starting)))
+    }
+
+    /// The pane moves to another window and still shows there why it waits.
+    pub fn hand_over(&mut self, item: &Item, dest: &mut Self) {
+        if let Item::Agent(id, _) = item
+            && let Some(state) = self.states.remove(id)
+        {
+            dest.states.insert(*id, state);
+        }
+    }
+
     /// The pane left the window. A program that still starts is ended later.
     pub fn forget(&mut self, item: Option<&Item>) {
-        if let Some(Item::Agent(id, _)) = item
-            && !matches!(self.states.get(id), Some(State::Starting))
+        if let Some(item @ Item::Agent(id, _)) = item
+            && !self.starts(item)
         {
             self.states.remove(id);
         }
     }
-
-    /// Skip a write that would change nothing.
-    pub fn write(&mut self, new: Snapshot) -> std::io::Result<()> {
-        if self.saved.is_none() || self.saved != new.data {
-            new.store()?;
-            self.saved = new.data;
-        }
-        Ok(())
-    }
 }
 
-type Found = Vec<(Entity<Client>, Option<Option<Conversation>>)>;
+type Found = Vec<(WeakEntity<Client>, Option<Option<Conversation>>)>;
 
 async fn look(path: String, checks: Vec<Pane>) -> Found {
     let programs = reports(&path, &checks).await;
@@ -449,7 +465,7 @@ pub(super) async fn within<T>(limit: Duration, work: impl Future<Output = T>) ->
 fn learn(found: Found, closing: bool, cx: &mut App) {
     for (page, found) in found {
         if let Some(found) = found {
-            page.update(cx, |page, _| page.learn_agent(found, closing));
+            let _ = page.update(cx, |page, _| page.learn_agent(found, closing));
         }
     }
 }
@@ -493,7 +509,7 @@ fn command(
 ) -> Result<(Vec<String>, bool), String> {
     let mut known = true;
     let (name, program, extra) = if let Some(program) = conversation.argv.first() {
-        let name = program_name(conversation).to_owned();
+        let name = program_name(conversation);
         (name, program.clone(), vec![])
     } else if let Some(agent) =
         launcher::terminal::resumed(conversation, |id| resolve(Kind::Tui, id))
@@ -683,20 +699,22 @@ impl Tabs {
         }
         pages
             .into_iter()
-            .map(|page| {
-                let client = page.read(cx);
-                let check = client.check_agent();
-                let here = client.route == self.primary
-                    && client.frame.terminal.resumable
-                    && client.frame.exit.is_none()
-                    && !client.view.watching();
-                Pane {
-                    page: page.clone(),
-                    check,
-                    reported: here.then(|| (client.view.instance.clone(), client.view.id)),
-                }
-            })
+            .map(|page| self.agent_check(page, cx))
             .collect()
+    }
+
+    fn agent_check(&self, page: &Entity<Client>, cx: &App) -> Pane {
+        let client = page.read(cx);
+        let check = client.check_agent();
+        let here = client.route == self.primary
+            && client.frame.terminal.resumable
+            && client.frame.exit.is_none()
+            && !client.view.watching();
+        Pane {
+            page: page.downgrade(),
+            check,
+            reported: here.then(|| (client.view.instance.clone(), client.view.id)),
+        }
     }
 
     // None leaves the saved layout alone, as without any agent.
@@ -716,7 +734,7 @@ impl Tabs {
             || checks.iter().any(|pane| {
                 matches!(pane.check, Check::Note(..) | Check::Process(..))
                     || pane.reported.is_some()
-                    || pane.page.read(cx).agent.known.is_some()
+                    || (pane.page.upgrade()).is_some_and(|page| page.read(cx).agent.known.is_some())
             });
         agents.then(|| (self.primary.path().to_owned(), checks))
     }
@@ -732,15 +750,38 @@ impl Tabs {
         self.learn_in_time(self.agent_checks(cx), cx)
     }
 
+    /// The same before a logout, which gives no window time to go on. Each one is
+    /// saved together with the others, so one look at each service is enough.
     #[cfg(target_os = "macos")]
-    pub(super) fn learn_at_logout(&mut self, cx: &mut Context<Self>) {
-        self.resume.saved = None;
-        if self.can_resume(cx) {
-            let found = look(self.primary.path().to_owned(), self.agent_checks(cx));
-            let found = cx.background_spawn(found);
-            if let Some(found) = async_io::block_on(within(CLOSING, found)) {
-                learn(found, true, cx);
+    pub(super) fn learn_at_logout(cx: &mut App) {
+        let mut looks = HashMap::new();
+        for window in cx.windows().iter().filter_map(|w| w.downcast::<Self>()) {
+            let _ = window.update(cx, |tabs, _, cx| {
+                tabs.resume.saved = None;
+                let saves = !tabs.temporary && tabs.primary_instance.is_some();
+                if saves && tabs.can_resume(cx) {
+                    looks
+                        .entry(tabs.primary.path().to_owned())
+                        .or_insert_with(|| {
+                            let mut checks = tabs.agent_checks(cx);
+                            checks.retain(|pane| {
+                                let page = pane.page.upgrade();
+                                page.is_some_and(|page| page.read(cx).route == tabs.primary)
+                            });
+                            checks
+                        });
+                }
+            });
+        }
+        let found = cx.background_spawn(async move {
+            let mut found = Vec::new();
+            for (path, checks) in looks {
+                found.extend(look(path, checks).await);
             }
+            found
+        });
+        if let Some(found) = async_io::block_on(within(CLOSING, found)) {
+            learn(found, true, cx);
         }
     }
 
@@ -754,12 +795,10 @@ impl Tabs {
         if !self.can_resume(cx) {
             return Task::ready(vec![]);
         }
-        let closing = |page: &Entity<Client>| {
-            let mut pages = self.pages.iter();
-            pages.any(|(key, other)| keys.contains(key) && other == page)
-        };
-        let mut checks = self.agent_checks(cx);
-        checks.retain(|pane| closing(&pane.page));
+        let closing = self.pages.iter().filter(|(key, _)| keys.contains(key));
+        let checks = closing
+            .map(|(_, page)| self.agent_check(page, cx))
+            .collect();
         self.learn_in_time(checks, cx)
     }
 
@@ -769,10 +808,8 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Task<Vec<Entity<Client>>> {
         let route = &self.primary;
-        let local = checks
-            .iter()
-            .filter(|pane| pane.page.read(cx).route == *route);
-        let pages = local.map(|pane| pane.page.clone()).collect();
+        let pages = checks.iter().filter_map(|pane| pane.page.upgrade());
+        let pages = pages.filter(|page| page.read(cx).route == *route).collect();
         let found = cx.background_spawn(look(route.path().to_owned(), checks));
         cx.spawn(async move |_, cx| {
             if let Some(found) = within(CLOSING, found).await {
@@ -780,23 +817,6 @@ impl Tabs {
             }
             pages
         })
-    }
-
-    /// Tabs that just closed can come back with what their agents show now.
-    pub(super) fn learn_closed(&self, keys: &HashSet<u64>, cx: &mut Context<Self>) {
-        let agents = self.read_closing_agents(keys, cx);
-        cx.spawn(async move |_, cx| {
-            let agents = agents.await;
-            cx.update(|cx| {
-                // The list goes to another window if this one closes.
-                for window in cx.windows() {
-                    if let Some(window) = window.downcast::<Self>() {
-                        let _ = window.update(cx, |tabs, _, cx| tabs.closed.learn(&agents, cx));
-                    }
-                }
-            });
-        })
-        .detach();
     }
 
     /// Look for open conversations now, without blocking the window.
@@ -956,7 +976,7 @@ impl Tabs {
                 match (result, key) {
                     (Ok(session), Some(key)) => tabs.wake(key, id, saved, session, w, cx),
                     (Ok(session), None) => {
-                        // The pane was closed or moved while its program started.
+                        // The pane was closed while its program started.
                         let (instance, session_id) = (session.instance.clone(), session.id);
                         drop(session);
                         cx.background_spawn(async move {
@@ -1118,10 +1138,9 @@ impl Tabs {
     /// The user knows that no other program has the conversation open, or agrees
     /// to the arguments in Settings.
     fn continue_here(&mut self, id: u64, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(State::Unsure(confirmed)) = self.resume.states.get(&id) else {
+        let Some(confirmed) = self.resume.asked(id) else {
             return;
         };
-        let confirmed = *confirmed;
         if self.panel.is_some() {
             return;
         }
@@ -1185,7 +1204,7 @@ impl Tabs {
                 .max_w(px(560.))
                 .text_center()
                 .text_color(rgb(ui.muted))
-                .child(text)
+                .child(crate::speech::text(text))
         };
         let body = div()
             .size_full()
@@ -1201,7 +1220,7 @@ impl Tabs {
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(saved.title.clone()),
+                    .child(crate::speech::text(saved.title.clone())),
             )
             .child(muted(saved.conversation.directory.display().to_string()));
         let both;
@@ -1231,37 +1250,44 @@ impl Tabs {
             }
         };
         let directory = saved.conversation.directory.clone();
-        body.child(div().max_w(px(560.)).text_center().child(reason.to_owned()))
-            .when(!output.is_empty(), |body| {
-                body.child(
-                    div()
-                        .max_w(px(640.))
-                        .px_3()
-                        .py_2()
-                        .rounded_md()
-                        .bg(rgb(ui.panel))
-                        .text_color(rgb(ui.muted))
-                        .font(crate::fonts::Face::Terminal.current(cx))
-                        .children(output.iter().map(|line| div().child(line.clone()))),
-                )
-            })
-            .child(
+        body.child(
+            div()
+                .max_w(px(560.))
+                .text_center()
+                .child(crate::speech::news(reason.to_owned())),
+        )
+        .when(!output.is_empty(), |body| {
+            body.child(
                 div()
-                    .flex()
-                    .flex_wrap()
-                    .justify_center()
-                    .gap_3()
-                    .child(if unsure {
-                        picker::button(ui, "Continue here")
-                            .on_click(cx.listener(move |t, _, w, cx| t.continue_here(id, w, cx)))
-                    } else {
-                        picker::button(ui, "Try again")
-                            .on_click(cx.listener(move |t, _, w, cx| t.retry_agent(id, w, cx)))
-                    })
-                    .child(picker::button(ui, "Open a shell").on_click(
-                        cx.listener(move |t, _, w, cx| t.shell_instead(&directory, w, cx)),
-                    )),
+                    .max_w(px(640.))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(ui.panel))
+                    .text_color(rgb(ui.muted))
+                    .font(crate::fonts::Face::Terminal.current(cx))
+                    .children(output.iter().map(|line| div().child(line.clone()))),
             )
+        })
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .justify_center()
+                .gap_3()
+                .child(if unsure {
+                    picker::button(ui, "Continue here")
+                        .on_click(cx.listener(move |t, _, w, cx| t.continue_here(id, w, cx)))
+                } else {
+                    picker::button(ui, "Try again")
+                        .on_click(cx.listener(move |t, _, w, cx| t.retry_agent(id, w, cx)))
+                })
+                .child(
+                    picker::button(ui, "Open a shell").on_click(
+                        cx.listener(move |t, _, w, cx| t.shell_instead(&directory, w, cx)),
+                    ),
+                ),
+        )
     }
 }
 
@@ -1455,7 +1481,14 @@ mod tests {
     fn a_report_names_its_agent_in_the_form_of_the_system() {
         let folder = std::env::temp_dir();
         let path = folder.join(gladterm_control::program_name("pi"));
+        let shouted = "PI.EXE".to_owned();
         for program in [
+            // Windows reports the case in which somebody typed it.
+            if cfg!(windows) {
+                shouted
+            } else {
+                "pi".to_owned()
+            },
             "pi".to_owned(),
             gladterm_control::program_name("pi"),
             path.into_os_string().into_string().unwrap(),
@@ -1476,22 +1509,33 @@ mod tests {
 
     #[test]
     fn a_pane_that_left_keeps_only_a_starting_program() {
-        let mut resume = Resume::default();
-        let mut pane = |state| {
-            let item = Item::agent(Sleeping::new(conversation("a"), true, 14));
-            let Item::Agent(id, _) = &item else {
-                unreachable!()
-            };
-            resume.states.insert(*id, state);
-            resume.forget(Some(&item));
-            resume.states.contains_key(id)
+        let agent = || Item::agent(Sleeping::new(conversation("a"), true, 14));
+        let id = |item: &Item| match item {
+            Item::Agent(id, _) => *id,
+            _ => unreachable!(),
         };
-        assert!(!pane(State::Failed("Gone".into(), vec!["output".into()])));
-        assert!(!pane(State::Unsure(Doubts {
-            elsewhere: true,
-            arguments: false,
-        })));
-        assert!(pane(State::Starting));
+        let failed = || State::Failed("Gone".into(), vec!["output".into()]);
+        let (mut here, mut there) = (Resume::default(), Resume::default());
+        for state in [failed(), State::Unsure(Doubts::NONE)] {
+            let item = agent();
+            here.states.insert(id(&item), state);
+            here.forget(Some(&item));
+        }
+        assert!(here.states.is_empty());
+        let item = agent();
+        here.states.insert(id(&item), State::Starting);
+        here.forget(Some(&item));
+        assert!(here.starts(&item) && here.starting());
+        // Another window shows the same reason and starts nothing by itself.
+        let item = agent();
+        here.states.insert(id(&item), failed());
+        assert!(!here.starts(&item));
+        here.hand_over(&item, &mut there);
+        assert!(!here.states.contains_key(&id(&item)));
+        assert!(matches!(
+            there.states.get(&id(&item)),
+            Some(State::Failed(..))
+        ));
     }
 
     #[test]
@@ -1518,10 +1562,14 @@ mod tests {
             .current_dir(folder.path())
             .spawn()
             .unwrap();
-        let confirmed = Doubts {
+        // The user answers what the pane showed before.
+        let mut resume = Resume::default();
+        let shown = Doubts {
             arguments: true,
             ..Doubts::NONE
         };
+        resume.states.insert(1, State::Unsure(shown));
+        let confirmed = resume.asked(1).unwrap();
         let socket = folder.path().join("none");
         let result = async_io::block_on(open(
             &saved,
@@ -1533,12 +1581,10 @@ mod tests {
         ));
         other.kill().unwrap();
         other.wait().unwrap();
-        // It names both, so that the next answer is enough.
-        let Err(Refusal::Unsure(doubts)) = result else {
-            panic!("The conversation started.");
-        };
-        assert!(doubts.elsewhere && doubts.arguments);
-        assert!(!doubts.within(confirmed) && doubts.within(doubts));
+        // The pane names both, and the next answer is enough.
+        resume.states.insert(1, result.err().unwrap().into());
+        let confirmed = resume.asked(1).unwrap();
+        assert!(confirmed.elsewhere && confirmed.arguments);
     }
 
     #[test]

@@ -8,11 +8,15 @@ from contextlib import closing
 from pathlib import Path
 from time import sleep
 
-from cli import DENIED, FAILED, HOME, MISSING, TIMEOUT, UNKNOWN, USAGE, main
+from claude_chat import SEND_COLORS
+from cli import APP, DENIED, FAILED, HOME, MISSING, TIMEOUT, UNKNOWN, USAGE, main
+from crash import window
 from editor import check_kept_draft
-from flow import Connection, wait, x
+from flow import Connection, click, screen, wait, x
 from history_search import transcript
+from workspace import title
 
+from tests.test_acp import RPC
 from tests.test_daemon import visible
 
 BIN = HOME / ".local/bin"
@@ -123,7 +127,27 @@ with open(os.path.join(here, "received"), "wb", buffering=0) as received:
                 hook("Stop")
                 if text == "leave":
                     switch()
+                if text == "twice":
+                    # The user sends the next message right after this turn.
+                    time.sleep(0.15)
+                    hook("UserPromptSubmit")
+                    save("user", "more")
+                    time.sleep(0.5)
+                    say("Another answer")
+                    hook("Stop")
                 draw()
+"""
+
+# Works on its first message until somebody stops it.
+WORKER = """
+from pathlib import Path
+
+send(id=read()["id"], result={"sessionId": "active"})
+turn = read()
+assert read()["method"] == "session/cancel"
+(Path.home() / "stopped").touch()
+send(id=turn["id"], result={"stopReason": "cancelled"})
+read()
 """
 
 
@@ -138,6 +162,9 @@ def install():
     start = BIN / "claude"
     start.write_text(f'#!/bin/sh\nexec "{python}" -I "{script}" "$@"\n')
     start.chmod(0o755)
+    worker = BIN / "kimi"
+    worker.write_text("#!/usr/bin/python3 -u\n" + RPC + WORKER)
+    worker.chmod(0o755)
 
 
 def save_old(project):
@@ -271,6 +298,15 @@ def talk(cli, project):
     assert cli.active() == active, "the focus moved"
 
 
+def send_button():
+    image = screen()
+    for y in range(image.height - 1, 400, -1):
+        row = [n for n in range(image.width) if image.getpixel((n, y)) in SEND_COLORS]
+        if len(row) > 40:
+            return row[len(row) // 2], y - 10
+    return None
+
+
 def views(cli, project):
     """Chat and the original program change places. A draft waits for the user."""
     active = cli.active()
@@ -286,6 +322,19 @@ def views(cli, project):
 
     hidden = start(cli, "start", "claude", "--cwd", project)
     split = start(cli, "start", "claude", "--cwd", project, "--split", "right")
+    # A tab names its only terminal, even with a tool selected.
+    tool = cli.json(
+        "pane", "split", "down", "--tool", "files", "--pane", hidden.pane, "--focus"
+    )
+    assert cli.active() == tool["pane"]
+    assert cli.json("agent", "view", "--tab", tool["tab"])["pane"] == hidden.pane
+    cli.text("pane", "focus", "--pane", split.pane)
+    cli.text("pane", "close", "--pane", tool["pane"])
+    tab = cli.json("window", "get")["tab"]
+    wait("ready to receive", (split.dir / "received").exists)
+    error = cli.fails(USAGE, "agent", "message", "wrong", "--tab", tab)
+    assert "--pane" in error and split.received() == b""
+    cli.text("pane", "focus", "--pane", active)
     for agent in (hidden, split):
         wait("agent reads its input", (agent.dir / "received").exists)
         assert view(agent, "terminal") == view(agent) == "terminal"
@@ -345,6 +394,18 @@ def views(cli, project):
         x("key", "Return")
         sleep(1)
         assert agent.received() == sent, "Enter sent the new draft"
+        # Send was pressed for the text before.
+        left, top = wait("Send button", send_button)
+        click(left, 250)
+        x("mousemove", left, top, "mousedown", 1, "sleep", 0.3)
+        cli.json(*agent.on("draft", "other", "--replace"))
+        sleep(0.5)
+        x("mouseup", 1)
+        sleep(1)
+        assert agent.received() == sent, "Send sent a draft that nobody has seen"
+        click(left, top)
+        wait("sent", lambda a=agent, s=sent: a.received() == s + paste("other"))
+        cli.text(*agent.on("wait", "--timeout", 20))
         cli.text("pane", "close", "--end", "--force", "--discard", "--pane", agent.pane)
     cli.text("pane", "focus", "--pane", active)
 
@@ -435,10 +496,14 @@ def refuse(cli):
     assert agent.received() == before
     sent = cli.json(*agent.on("message", "again", "--wait", "--timeout", 20))
     assert sent["reply"] == "You said: again", sent
+    # The answer to the next message is not the one to this.
+    sent = cli.json(*agent.on("message", "twice", "--wait", "--timeout", 20))
+    assert sent["reply"] == "You said: twice", sent
+    cli.text(*agent.on("wait", "--timeout", 20))
     # The turn ends together with its conversation, so its reply is gone.
     left = cli.fails(UNKNOWN, *agent.on("message", "leave", "--wait", "--timeout", 20))
     assert "another conversation" in left, left
-    before += paste("again") + paste("leave")
+    before += paste("again") + paste("twice") + paste("leave")
     assert agent.received() == before
 
     # The end of the time limit does not take back the message.
@@ -472,6 +537,21 @@ def refuse(cli):
     assert "approval" in cli.fails(DENIED, *agent.on("message", "yes"))
     assert "approval" in cli.fails(DENIED, *agent.on("interrupt"))
     assert agent.received() == before, "an approval was answered"
+
+
+def watch(cli):
+    """A window that only watches an agent cannot stop it."""
+    session = cli.json("agent", "start", "kimi", "--detached")["session"]
+    cli.text("agent", "message", "--session", session, "work")
+    stop = "agent", "interrupt", "--session", session
+    with window(cli=[APP, "attach", "--watch", str(session)]) as wid:
+        title(wid, f"Watching {session}")
+        refused = cli.fails(DENIED, *stop, "--window", x("getwindowpid", wid))
+        assert "only watches" in refused, refused
+    assert not (HOME / "stopped").exists(), "the turn was stopped"
+    state = cli.json(*stop)
+    assert state["state"] == "interrupted", state
+    assert (HOME / "stopped").exists()
 
 
 def resume(cli, project):
@@ -508,6 +588,7 @@ def exercise(cli):
     saved(cli, project)
     talk(cli, project)
     refuse(cli)
+    watch(cli)
     views(cli, project)
     resume(cli, project)
     copy(cli)

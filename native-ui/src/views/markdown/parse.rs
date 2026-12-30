@@ -381,8 +381,9 @@ struct Builder<'a> {
     cells: Vec<Inline>,
     /// Open tables inside of a cell. Their text joins the cell.
     inner: usize,
-    /// The lines of an open HTML block.
+    /// The lines of an open HTML block, and where each starts in it and in the source.
     html: String,
+    html_lines: Vec<(usize, usize)>,
     /// The language and text of an open code block.
     code: Option<(String, String)>,
     /// The address and alternative text of an open image.
@@ -473,6 +474,7 @@ pub(super) fn parse(source: &str, wanted: &dyn Fn() -> bool) -> Option<Document>
         cells: Vec::new(),
         inner: 0,
         html: String::new(),
+        html_lines: Vec::new(),
         code: None,
         image: None,
         picture: None,
@@ -554,8 +556,11 @@ impl Builder<'_> {
                 }
             }
             // A tag, comment or script can cover several lines.
-            Event::Html(source) => self.html.push_str(source),
-            Event::InlineHtml(source) => self.html(source),
+            Event::Html(source) => {
+                self.html_lines.push((self.html.len(), range.start));
+                self.html.push_str(source);
+            }
+            Event::InlineHtml(source) => self.html(source, &[(0, range.start)]),
             Event::FootnoteReference(name) => self.footnote_reference(name),
             Event::SoftBreak => match &mut self.image {
                 Some((_, alt)) => alt.push(' '),
@@ -721,7 +726,8 @@ impl Builder<'_> {
             }
             TagEnd::HtmlBlock => {
                 let source = std::mem::take(&mut self.html);
-                self.html(&source);
+                let lines = std::mem::take(&mut self.html_lines);
+                self.html(&source, &lines);
                 self.flush();
             }
             TagEnd::CodeBlock => self.end_code(),
@@ -1494,4 +1500,74 @@ fn tasks_know_their_brackets_in_the_source() {
         (false, "[ ] e"),
     ];
     assert_eq!(tasks, expected);
+}
+
+#[test]
+fn literal_less_than_in_html_keeps_its_source_position() {
+    // The marks of a quote are not part of its HTML.
+    for (source, at) in [("<p>1 <", 5), ("> <p>\n> 中<", 11)] {
+        let doc = parse(source, &|| true).unwrap();
+        assert_eq!(doc.rows.last().unwrap().source, at, "{source}");
+    }
+}
+
+#[test]
+#[ignore = "run by reader_mutations"]
+fn mutate_reader_markdown() {
+    fn inline(line: &Inline) {
+        let mut end = 0;
+        for (len, style) in &line.spans {
+            end += len;
+            assert!(line.text.is_char_boundary(end));
+            assert!(style.link.is_none_or(|i| usize::from(i) < line.links.len()));
+        }
+        assert_eq!(end, line.text.len());
+        assert_eq!(line.atoms.len(), line.text.matches(ATOM).count());
+    }
+    fn check(source: &str) {
+        let doc = parse(source, &|| true).unwrap();
+        assert!(doc.anchors.values().all(|i| *i < doc.rows.len()));
+        for row in doc.rows {
+            assert!(
+                source.is_char_boundary(row.source),
+                "offset {} in {source:?}",
+                row.source
+            );
+            assert!(row.frames.len() <= DEPTH && row.details.len() <= DEPTH);
+            match row.kind {
+                Kind::Heading(_, line, _) | Kind::Paragraph(line, _) | Kind::Summary(line, _) => {
+                    inline(&line)
+                }
+                Kind::Table(table, i) => {
+                    assert!(table.rows[i].len() <= COLUMNS);
+                    table.rows[i].iter().for_each(inline);
+                }
+                Kind::Code(code, lines) => assert!(code.part(&lines).len() <= LONG),
+                _ => {}
+            }
+        }
+        for (range, _) in addresses(source) {
+            assert!(source.get(range).is_some());
+        }
+    }
+    let sample = include_str!("../../../tests/data/markdown/sample.md");
+    for seed in [
+        "<p>1 < 2</p>",
+        "> <p>\n> 中 < 文</p>\n",
+        "| 中文 | 居中 |\n|---|---|\n| 99 | $x^2$ |",
+        "<table><tr><th>表<td><b>甲</b></table>",
+        "<details>\n<summary>More <b>details</b></summary>\n</details>",
+        sample
+            .split("\n\n")
+            .find(|s| s.starts_with("A paragraph"))
+            .unwrap(),
+    ] {
+        crate::platform::mutations::text(seed, check);
+    }
+    check(&format!("{}中", "> ".repeat(512)));
+    check(&format!(
+        "{}\n\n```\n{}\n```",
+        "文".repeat(LONG),
+        "字".repeat(LONG)
+    ));
 }

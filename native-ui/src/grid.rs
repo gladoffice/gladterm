@@ -28,6 +28,7 @@ use gpui::{
     px, rgb, size,
 };
 use std::ops::Range;
+use unicode_width::UnicodeWidthStr;
 
 const X: f32 = 20.;
 const Y: f32 = 12.;
@@ -471,7 +472,8 @@ impl Grid {
 }
 
 /// The first row of the original prompt that a panel of `rows` shows. A dialog
-/// can end far above the bottom of the screen, so follow its last row.
+/// can end far above the bottom of the screen, so follow its last row, and keep
+/// the selected row of a long list in view.
 fn crop_top(f: &Frame, rows: usize, dialog: bool) -> usize {
     let cursor = f.cursor.map(|(_, y)| y.saturating_sub(1));
     let content = f
@@ -482,7 +484,53 @@ fn crop_top(f: &Frame, rows: usize, dialog: bool) -> usize {
         Some(last) if dialog => last + 1,
         _ => f.rows,
     };
-    end.saturating_sub(rows).min(cursor.unwrap_or(usize::MAX))
+    let picked = dialog.then(|| selected_row(f)).flatten();
+    let shown = picked.map(|row| row.saturating_sub(1)).or(cursor);
+    end.saturating_sub(rows).min(shown.unwrap_or(usize::MAX))
+}
+
+/// The row that a list of a program marks as selected. An old message starts
+/// with the same arrow, but in the first column and without a choice beside it.
+fn selected_row(f: &Frame) -> Option<usize> {
+    let text = |row: usize| -> String {
+        let runs = f.lines.get(row).map_or(&[][..], |line| &line[..]);
+        let mut text = String::new();
+        let mut col = 0;
+        for run in runs {
+            text.extend(std::iter::repeat_n(' ', run.0.saturating_sub(col)));
+            text.push_str(&run.1);
+            col = run.0 + run.5;
+        }
+        text
+    };
+    // The number of a choice and the columns where it starts and ends.
+    let choice = |text: &str, number: Option<usize>| {
+        let mut places = text.match_indices(". ").filter_map(|(end, _)| {
+            let start = text[..end]
+                .trim_end_matches(|c: char| c.is_ascii_digit())
+                .len();
+            let found = text[start..end].parse::<usize>().ok()?;
+            let arrow = text[..start].trim_end().ends_with(['❯', '›', '>']);
+            number
+                .map_or(arrow, |number| number == found)
+                .then(|| (found, text[..start].width(), text[..end].width()))
+        });
+        places.next()
+    };
+    (0..f.lines.len()).rev().find(|&row| {
+        let line = text(row);
+        if let Some((number, start, end)) = choice(&line, None) {
+            let around = (row.saturating_sub(3)..=row + 3).filter(|&other| other != row);
+            return around.map(text).any(|other| {
+                [number.wrapping_sub(1), number + 1]
+                    .into_iter()
+                    .any(|next| {
+                        choice(&other, Some(next)).is_some_and(|(_, a, b)| a == start || b == end)
+                    })
+            });
+        }
+        line.starts_with(' ') && line.trim_start().starts_with(['❯', '›'])
+    })
 }
 
 impl Client {
@@ -561,7 +609,10 @@ impl Client {
             .in_chat()
             .then(|| self.chat.as_ref().unwrap().original.origin.clone());
         let preview = self.in_chat() && !self.original_active();
-        let dialog = self.chat.as_ref().is_some_and(|c| c.state.permission);
+        let dialog = self
+            .chat
+            .as_ref()
+            .is_some_and(|c| c.state.permission || c.harness.hides_prompt(&frame));
         let page = cx.weak_entity();
         // The text of a cropped prompt gets its place while it is painted.
         let locate = self.speech.as_ref().map(|speech| speech.locate());
@@ -1205,6 +1256,48 @@ pub(crate) mod tests {
                 vec![run(0, "home", 4)].into(),
             ],
         }
+    }
+
+    #[test]
+    fn a_long_list_keeps_its_selected_row_in_view() {
+        let screen = |rows: &[&str]| {
+            let mut f = frame();
+            let run = |text: &&str| vec![Run(0, (*text).into(), 0, 0, 0, text.len(), [None; 2])];
+            f.lines = rows.iter().map(|text| run(text).into()).collect();
+            f.rows = rows.len();
+            f
+        };
+        let list = |selected: usize, arrow: &str| {
+            let blank = " ".repeat(arrow.chars().count());
+            let mut rows = vec!["❯ 1. an old message".to_owned(), String::new()];
+            rows.extend(
+                (1..=12)
+                    .map(|n| format!("{} {n}. choice", if n == selected { arrow } else { &blank })),
+            );
+            rows.push("  esc to close".into());
+            rows.extend(vec![String::new(); 5]);
+            let rows: Vec<_> = rows.iter().map(String::as_str).collect();
+            screen(&rows)
+        };
+        // Follow the last row of the list instead of the blank rows below it.
+        assert_eq!(crop_top(&list(12, "  ❯"), 6, true), 9);
+        assert_eq!(crop_top(&list(12, "  ❯"), 6, false), 14);
+        // A selected row farther up stays in view.
+        assert_eq!(crop_top(&list(3, "  ❯"), 6, true), 3);
+        assert_eq!(crop_top(&list(3, "›"), 6, true), 3);
+        assert_eq!(crop_top(&list(3, "over the text  ›"), 6, true), 3);
+        let names = screen(&[
+            "❯ old",
+            "",
+            "  one",
+            "  ❯ two",
+            "  three",
+            "  four",
+            "  five",
+        ]);
+        assert_eq!(crop_top(&names, 3, true), 2);
+        // Only an old message starts like this.
+        assert_eq!(crop_top(&list(0, "   "), 6, true), 9);
     }
 
     #[test]

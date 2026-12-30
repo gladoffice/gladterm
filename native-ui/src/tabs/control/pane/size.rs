@@ -34,8 +34,53 @@ fn start(area: Rect, axis: Axis) -> f32 {
     if axis == Axis::Across { area.x } else { area.y }
 }
 
+/// Where the divider of a pane can stand, as lengths of this pane.
+struct Reach {
+    divider: u64,
+    /// The pane is on the second side.
+    second: bool,
+    span: f32,
+    low: f32,
+    high: f32,
+}
+
+impl Reach {
+    fn new(bar: &Divider, area: Rect) -> Self {
+        let span = bar.parent.length(bar.axis) - GAP;
+        let (low, high) = bar.axis.limits(span);
+        Self {
+            divider: bar.second,
+            second: start(area, bar.axis) > start(bar.bar, bar.axis),
+            span,
+            low,
+            high,
+        }
+    }
+
+    fn set(&self, tree: &mut Tile, length: f32) {
+        let length = length.clamp(self.low, self.high);
+        let first = if self.second {
+            self.span - length
+        } else {
+            length
+        };
+        tree.drag(self.divider, first / self.span.max(1.));
+    }
+
+    /// Refuse a length that the divider cannot give, in percent of `whole`.
+    fn check(&self, length: f32, whole: f32) -> Result<()> {
+        ensure!(
+            (self.low - 1. ..=self.high + 1.).contains(&length),
+            "This pane can have {:.0}% to {:.0}% here.",
+            (self.low / whole * 100.).ceil(),
+            (self.high / whole * 100.).floor()
+        );
+        Ok(())
+    }
+}
+
 impl Tabs {
-    fn metrics(&self, pane: u64, cx: &App) -> Metrics {
+    pub(super) fn metrics(&self, pane: u64, cx: &App) -> Metrics {
         self.terminal_in(pane).map_or_else(
             || Metrics::configured(cx, None),
             |client| client.read(cx).grid.metrics,
@@ -50,23 +95,38 @@ impl Tabs {
         Some((key, area, self.strip_in(tree, &panes, key)))
     }
 
+    fn plugin_height(&self, pane: u64, cx: &App) -> f32 {
+        self.terminal_in(pane)
+            .map_or(0., |page| page.read(cx).plugin_strip_height)
+    }
+
     /// Columns and lines of a pane in a division.
     pub(super) fn cells(&self, tree: &Tile, pane: u64, cx: &App) -> Option<(usize, usize)> {
+        self.cells_with(self.metrics(pane, cx), tree, pane, cx)
+    }
+
+    fn cells_with(
+        &self,
+        metrics: Metrics,
+        tree: &Tile,
+        pane: u64,
+        cx: &App,
+    ) -> Option<(usize, usize)> {
         let (_, area, strip) = self.shown(tree, pane)?;
-        let height = area.h - if strip { STRIP } else { 0. };
+        let height = area.h - self.plugin_height(pane, cx) - if strip { STRIP } else { 0. };
         let area = size(px(area.w), px(height.max(0.) + BAR));
-        Some(self.metrics(pane, cx).dimensions(area, cx))
+        Some(metrics.dimensions(area, cx))
     }
 
     /// Give a pane a size along one axis by moving its nearest divider. Percent
-    /// refer to `whole`.
+    /// refer to `whole`, or for a new pane to the one that was divided.
     pub(super) fn fit(
         &self,
         tree: &mut Tile,
         pane: u64,
-        axis: Axis,
-        size: Size,
-        whole: f32,
+        (axis, size): (Axis, Size),
+        whole: Option<f32>,
+        metrics: Metrics,
         cx: &App,
     ) -> Result<()> {
         let (shown, area, strip) = self.shown(tree, pane).ok_or_else(super::closed)?;
@@ -77,6 +137,7 @@ impl Tabs {
             "lines"
         };
         let Some(bar) = divider(self.divide(tree), shown, Some(axis)) else {
+            ensure!(whole.is_some(), super::closed());
             bail!(
                 "The pane already fills the {} of its tab.",
                 if axis == Axis::Across {
@@ -86,7 +147,11 @@ impl Tabs {
                 }
             );
         };
-        let cells = |tree: &Tile| self.cells(tree, pane, cx).map_or(0, along);
+        let whole = whole.unwrap_or(bar.parent.length(axis));
+        let cells = |tree: &Tile| {
+            let cells = self.cells_with(metrics, tree, pane, cx);
+            cells.map_or(0, along)
+        };
         let wanted = match size {
             Size::Cells(n) => Some(n as usize),
             Size::MoreCells(n) => Some(
@@ -102,68 +167,36 @@ impl Tabs {
             Size::MorePercent(n) => area.length(axis) + whole * n / 100.,
             _ => {
                 let n = wanted.unwrap() as f32;
-                let (width, height) = self.metrics(pane, cx).room(n, n, cx);
+                let (width, height) = metrics.room(n, n, cx);
                 if axis == Axis::Across {
                     width
                 } else {
-                    height + if strip { STRIP } else { 0. }
+                    height + self.plugin_height(pane, cx) + if strip { STRIP } else { 0. }
                 }
             }
         };
-        let span = bar.parent.length(axis) - GAP;
-        let (low, high) = axis.limits(span);
-        let second = start(area, axis) > start(bar.bar, axis);
-        let set = |tree: &mut Tile, length: f32| {
-            let first = if second { span - length } else { length };
-            tree.drag(bar.second, first / span.max(1.));
-        };
+        let reach = Reach::new(&bar, area);
         let mut next = tree.clone();
-        set(&mut next, length.clamp(low, high));
-        let fits = match wanted {
-            Some(n) => cells(&next) == n,
-            None => (low - 1. ..=high + 1.).contains(&length),
+        reach.set(&mut next, length);
+        let Some(wanted) = wanted else {
+            reach.check(length, whole)?;
+            *tree = next;
+            return Ok(());
         };
-        if !fits {
-            if wanted.is_none() {
-                bail!(
-                    "This pane can have {:.0}% to {:.0}% here.",
-                    (low / whole * 100.).ceil(),
-                    (high / whole * 100.).floor()
-                );
-            }
+        if cells(&next) != wanted {
             let limit = |length| {
                 let mut tree = tree.clone();
-                set(&mut tree, length);
+                reach.set(&mut tree, length);
                 cells(&tree)
             };
             bail!(
                 "This pane can have {} to {} {name} here.",
-                limit(low),
-                limit(high)
+                limit(reach.low),
+                limit(reach.high)
             );
         }
         *tree = next;
         Ok(())
-    }
-
-    /// The size of a pane that was just split off from `beside`. Percent refer
-    /// to the pane that was divided.
-    pub(super) fn fit_new(
-        &self,
-        tree: &mut Tile,
-        pane: u64,
-        beside: u64,
-        axis: Axis,
-        size: Size,
-        cx: &App,
-    ) -> Result<()> {
-        ensure!(pane != beside, "Choose another pane.");
-        let (shown, ..) = self.shown(tree, pane).ok_or_else(super::closed)?;
-        let whole = divider(self.divide(tree), shown, Some(axis))
-            .ok_or_else(super::closed)?
-            .parent
-            .length(axis);
-        self.fit(tree, pane, axis, size, whole, cx)
     }
 }
 
@@ -194,5 +227,45 @@ mod tests {
         assert_eq!(find(4, Some(Axis::Across)), Some((Axis::Across, 4)));
         assert_eq!(find(4, Some(Axis::Down)), Some((Axis::Down, 3)));
         assert_eq!(find(5, None), None);
+    }
+    fn reach(tree: &Tile, width: f32, pane: u64) -> Reach {
+        let area = Rect {
+            w: width,
+            h: 800.,
+            ..Rect::default()
+        };
+        let (mut panes, mut bars) = (vec![], vec![]);
+        tree.arrange(area, &mut panes, &mut bars);
+        let area = panes.iter().find(|(key, _)| *key == pane).unwrap().1;
+        Reach::new(&divider((panes, bars), pane, None).unwrap(), area)
+    }
+
+    #[test]
+    fn a_share_that_no_divider_can_give_is_refused() {
+        let mut tree = Tile::Pane(1);
+        tree.split(1, 2, Axis::Across, false);
+        for (width, low, high) in [(5000., 5, 94), (1000., 17, 82)] {
+            for pane in [1, 2] {
+                let reach = reach(&tree, width, pane);
+                let check = |percent: i32| reach.check(width * percent as f32 / 100., width);
+                assert!(check(low).is_ok() && check(high).is_ok());
+                assert!(check(high + 2).is_err());
+                let error = check(4).unwrap_err().to_string();
+                assert!(error.contains(&format!("{low}% to {high}%")), "{error}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_pane_without_any_room_has_no_size() {
+        // Each of these divides what is left of the first pane.
+        let mut tree = Tile::Pane(1);
+        for new in 2..9 {
+            tree.split(1, new, Axis::Across, false);
+        }
+        let reach = reach(&tree, 200., 1);
+        assert!(reach.span < 0.);
+        reach.set(&mut tree, 100.);
+        assert!(reach.check(100., 200.).is_err());
     }
 }

@@ -31,7 +31,7 @@ pub use ask::{Questions, from_window};
 
 use crate::{
     Server, activity, agents,
-    overview::State,
+    local_socket::UnixStream,
     process,
     session::{Receiver, Session, aside, soon},
     startup,
@@ -42,7 +42,7 @@ use gladterm_control::{
 };
 use serde::Serialize;
 use serde_json::Value;
-use std::{io, rc::Rc, time::Duration};
+use std::{io, path::PathBuf, rc::Rc, time::Duration};
 use tokio::time::timeout;
 
 /// What a handler knows besides its arguments.
@@ -128,6 +128,53 @@ async fn writes_own_files(call: &Call, level: Level) -> io::Result<bool> {
     }
     aside(soon(), move || {
         paths.iter().any(|path| protects(&config, path.as_ref()))
+    })
+    .await
+}
+
+/// Who acts, and what the rules say about it. The button of a plugin acts for
+/// the plugin, and never with more rights than the process that asks.
+fn judge(
+    policy: &Policy,
+    questions: &Questions,
+    process: Caller,
+    query: &Query,
+    object: Option<Accessed>,
+    own_files: bool,
+) -> io::Result<(Caller, Decision)> {
+    let decide = |caller: &Caller| {
+        if caller.agent.is_some() && own_files {
+            return Decision::Deny(
+                "Only the user changes the files of GladTerm itself. Ask the user to do it.".into(),
+            );
+        }
+        policy.decide(caller, query.level, object, &questions.granted(caller))
+    };
+    let decision = decide(&process);
+    let Some(id) = &query.call.plugin else {
+        return Ok((process, decision));
+    };
+    let plugin = Caller::plugin(id).ok_or_else(|| io::Error::other("Invalid plugin ID."))?;
+    let decision = decision.stricter(decide(&plugin));
+    Ok((plugin, decision))
+}
+
+/// Only a desktop window runs the button of a plugin. Another program could show
+/// the user a question in the name of a plugin.
+pub fn check_plugin(call: &Call, peer: &UnixStream) -> Result<(), Failure> {
+    if call.plugin.is_some() && !from_window(peer) {
+        return Err(Failure::denied(
+            "Only a GladTerm window runs the commands of a plugin.",
+        ));
+    }
+    Ok(())
+}
+
+/// The permissions in the settings at this moment.
+async fn policy() -> io::Result<Policy> {
+    let load = |dir: PathBuf| Policy::load(&dir);
+    aside(soon(), move || {
+        startup::config_dir().map(load).unwrap_or_default()
     })
     .await
 }
@@ -310,6 +357,7 @@ impl Server {
     pub async fn authorize(&self, query: &Query, approved: &[Asked]) -> io::Result<Verdict> {
         let origin = self.origin(query.pid, query.call.caller.clone()).await?;
         let own_files = writes_own_files(&query.call, query.level).await?;
+        let policy = policy().await?;
         let object = match &query.object {
             Some(token) => {
                 let id = self
@@ -324,17 +372,9 @@ impl Server {
         };
         // Nothing may wait from here on. The caller writes right after this.
         let caller = self.caller(origin)?;
-        let policy = startup::config_dir()
-            .map(|dir| Policy::load(&dir))
-            .unwrap_or_default();
-        let granted = self.questions.granted(&caller);
-        let mut decision = policy.decide(&caller, query.level, object, &granted);
+        let (caller, mut decision) =
+            judge(&policy, &self.questions, caller, query, object, own_files)?;
         let mut number = None;
-        if caller.agent.is_some() && own_files {
-            decision = Decision::Deny(
-                "Only the user changes the files of GladTerm itself. Ask the user to do it.".into(),
-            );
-        }
         if decision == Decision::Ask {
             let question = Question {
                 caller: caller.clone(),
@@ -364,8 +404,7 @@ impl Server {
     async fn waits(&self, id: u64) -> io::Result<bool> {
         self.recognize(Some(id)).await;
         let job = activity::job(id, &*self.session(id)?, Some(true));
-        let state = tokio::task::spawn_blocking(move || job.finish().state).await?;
-        Ok(matches!(state, State::Approval | State::Blocked))
+        Ok(tokio::task::spawn_blocking(move || job.waits()).await?)
     }
 
     /// Let the programs in this session, or in all of them, have a name.
@@ -411,5 +450,131 @@ impl Server {
                 .or_else(|| origin.agent.map(str::to_owned))
                 .or_else(|| self.questions.driver(id)),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gladterm_control::{
+        commands::find,
+        permission::{Reply, Saved},
+    };
+
+    fn query(command: &str, level: Level, plugin: Option<&str>) -> Query {
+        let mut call = Call::new(find(command).unwrap());
+        call.plugin = plugin.map(str::to_owned);
+        Query {
+            pid: 1,
+            call,
+            level,
+            object: None,
+            approved: false,
+        }
+    }
+
+    fn claude() -> Caller {
+        Caller {
+            session: Some(1),
+            agent: Some("claude".into()),
+        }
+    }
+
+    #[test]
+    fn a_plugin_never_acts_as_the_user() {
+        let questions = Questions::default();
+        let judge = |level, plugin, own_files| {
+            let query = query("terminal read", level, plugin);
+            let user = Caller::default();
+            judge(
+                &Policy::default(),
+                &questions,
+                user,
+                &query,
+                None,
+                own_files,
+            )
+            .unwrap()
+        };
+        assert_eq!(
+            judge(Level::Manage, None, true),
+            (Caller::default(), Decision::Allow)
+        );
+        for level in [Level::Read, Level::Input, Level::Manage] {
+            let (caller, decision) = judge(level, Some("cat"), false);
+            assert_eq!(caller.agent.as_deref(), Some("plugin:cat"));
+            assert_eq!(decision, Decision::Ask);
+            // It cannot write the settings with the permissions either.
+            let (_, decision) = judge(level, Some("cat"), true);
+            assert!(matches!(decision, Decision::Deny(_)));
+        }
+    }
+
+    #[test]
+    fn the_name_of_a_plugin_gives_no_rights() {
+        let saved = |agent: &str| Saved {
+            agent: agent.into(),
+            level: Level::Read,
+        };
+        let questions = Questions::default();
+        let judge = |saved: Vec<Saved>, plugin| {
+            let policy = Policy {
+                saved,
+                ..Policy::default()
+            };
+            let query = query("terminal read", Level::Read, Some(plugin));
+            judge(&policy, &questions, claude(), &query, None, false)
+        };
+        // An agent that claims a plugin with more rights, and the reverse.
+        let (_, decision) = judge(vec![saved("plugin:cat")], "cat").unwrap();
+        assert_eq!(decision, Decision::Ask);
+        let (_, decision) = judge(vec![saved("claude")], "cat").unwrap();
+        assert_eq!(decision, Decision::Ask);
+        let both = vec![saved("claude"), saved("plugin:cat")];
+        assert_eq!(judge(both.clone(), "cat").unwrap().1, Decision::Allow);
+        assert_eq!(judge(both, "dog").unwrap().1, Decision::Ask);
+        assert!(judge(vec![], "cat\n").is_err());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn only_a_window_names_a_plugin() {
+        let (here, _there) = UnixStream::pair().unwrap();
+        let call = |plugin| query("pane list", Level::Layout, plugin).call;
+        // This test is no window.
+        assert!(check_plugin(&call(None), &here).is_ok());
+        let refused = check_plugin(&call(Some("cat")), &here).unwrap_err();
+        assert_eq!(refused.code, Code::Denied);
+    }
+
+    #[test]
+    fn an_answer_for_a_plugin_serves_one_command_of_that_plugin() {
+        let questions = Questions::default();
+        let asked = |plugin| {
+            let call = query("terminal send", Level::Input, plugin).call;
+            let question = Question {
+                caller: Caller::plugin(plugin.unwrap_or("cat")).unwrap(),
+                call,
+                level: Level::Input,
+                session: Some(2),
+            };
+            ask::Asked {
+                question,
+                receiver: None,
+            }
+        };
+        let cat = asked(Some("cat"));
+        // A window that asks for more gets one command as well.
+        let number = questions.open(cat.clone());
+        questions.answer(number, Reply::Session).unwrap();
+        assert!(questions.granted(&cat.question.caller).is_empty());
+        // Neither the command line nor another plugin can use it.
+        assert!(questions.approved(&asked(None).question.call).is_empty());
+        assert!(
+            questions
+                .approved(&asked(Some("dog")).question.call)
+                .is_empty()
+        );
+        assert_eq!(questions.approved(&cat.question.call), [cat]);
     }
 }

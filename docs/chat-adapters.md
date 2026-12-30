@@ -124,6 +124,8 @@ cargo test --release --locked replay
 (cd native-ui && cargo test --release --locked replay::)
 ```
 
+The four Claude Code versions sent the same hooks, so they share one set of recordings, written by hand. A pass says nothing about differences between them. To list the number of events, messages, calls and changes of status that were compared for each program, add `-- --show-output` to the second command.
+
 After a deliberate change to a launcher, set `GLADTERM_UPDATE_REPLAY=1` for the first command to write the journals again. Review the difference.
 
 #### Orders of arrival
@@ -132,9 +134,9 @@ Events and screens reach Chat separately. The desktop tests replay each recordin
 
 - After every event, Chat meets every screen: the empty prompt, a permission request, a command to approve, a question, a plan, a draft, a draft with the cursor at its start, earlier output, a half drawn prompt, an unknown screen and an ended program. This covers all delays between the two.
 - Each event is lost once and repeated once. Replies and results of Claude Code also arrive late, because it does not wait for those hooks.
-- Chat reopens after each event.
+- Chat reopens after each event. A separate test also writes the journal byte by byte and cuts it before and after the end of every record. Part of a record never counts.
 
-A test fails if Chat can send into anything but an empty prompt, can send between a request and its dialog, offers an answer that the program did not ask for, or would send a message into another conversation. It also fails if a turn, a reply or the outcome of a call is lost, repeated or out of order. In the recorded order, the status must match the program after every step: ready, working, waiting, interrupted or failed. The checks call the same functions as the window. A failure names the CLI versions and prints the shortest list of events that still shows the problem.
+A test fails if Chat can send into anything but an empty prompt, can send between a request and its dialog, keeps a message back although Claude Code shows its empty prompt again, offers an answer that the program did not ask for, or would send a message into another conversation. It also fails if a turn, a reply or the outcome of a call is lost, repeated or out of order. In the recorded order, the status must match the program after every step: ready, working, waiting, done, interrupted or failed. The checks call the same functions as the window. A failure names the CLI versions and prints the shortest list of events that still shows the problem.
 
 Chat stops and leaves the conversation in Terminal if an event is repeated that must not be, such as a part of a reply, or if the start of a turn or a conversation is lost. The tests accept that only for these events.
 
@@ -154,7 +156,7 @@ To compare versions, stock CLIs ran the same script against a loopback test serv
 | Subagents and background tasks | One line for each result. Stopping a subagent also ends its request. | Start of each agent |
 | Pictures and long output | Name of the call. Output stays in the program. | Same |
 | Resumed conversation | New messages. Earlier ones only if `claude` was typed in a shell. | New messages |
-| `/compact`, `/init` and `/review` | Yes. Local commands such as `/status` stay in the program. | Yes |
+| `/compact`, `/init` and `/review` | Yes. A command such as `/context` shows its output only if `claude` was typed in a shell. | Yes |
 | `!` shell commands | Only if `claude` was typed in a shell | Yes |
 | Journal rotation and partial records | Yes | Yes |
 

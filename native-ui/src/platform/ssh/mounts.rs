@@ -23,19 +23,21 @@ fn source_host(source: &str) -> String {
         .to_owned()
 }
 
+/// macOS tells only that a mount uses FUSE. SSHFS names a source
+/// user@host:folder or alias:/folder, where rclone has remote:folder.
+#[cfg(any(target_os = "macos", test))]
+fn from_sshfs(source: &str) -> bool {
+    source.split_once(':').is_some_and(|(host, folder)| {
+        host.contains('@') || !host.is_empty() && !host.contains('/') && folder.starts_with('/')
+    })
+}
+
 #[cfg(target_os = "macos")]
 pub(crate) fn folders() -> Vec<Mount> {
     let table = crate::platform::files::mounts().unwrap_or_default();
-    // SSHFS names a source user@host:path. Other FUSE programs have no user.
     let mut mounts: Vec<_> = table
         .into_iter()
-        .filter(|mount| {
-            mount.kind.contains("fuse")
-                && mount
-                    .source
-                    .split_once(':')
-                    .is_some_and(|(host, _)| host.contains('@'))
-        })
+        .filter(|mount| mount.kind.contains("fuse") && from_sshfs(&mount.source))
         .filter_map(|mount| {
             let label = mount.path.to_str()?.to_owned();
             (!label.chars().any(char::is_control)).then(|| Mount {
@@ -180,6 +182,26 @@ mod linux {
             assert_eq!(entries[0].host, "workstation");
             fs::remove_dir(target).unwrap();
             assert!(sftp(path).is_empty());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::from_sshfs;
+
+    #[test]
+    fn an_ssh_alias_needs_no_user() {
+        for source in [
+            "me@box:",
+            "me@box:src",
+            "myhost:/srv/project",
+            "me@[::1]:/src",
+        ] {
+            assert!(from_sshfs(source), "{source}");
+        }
+        for source in ["cloud:", "cloud:photos", "/dev/disk4", ":/x", "/a:/b"] {
+            assert!(!from_sshfs(source), "{source}");
         }
     }
 }

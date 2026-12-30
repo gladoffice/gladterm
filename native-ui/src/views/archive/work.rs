@@ -211,9 +211,11 @@ impl Work {
         self.check().map_err(Failure::Message)?;
         let title = self.title();
         let cannot = |e| explain(e, "Cannot compress {}. {}", &title);
-        if let Some(entry) = entries.iter().find(|e| e.fetch_details().is_none()) {
-            return Err(changed(&entry.path));
-        }
+        let unchanged = || {
+            let gone = entries.iter().find(|e| e.fetch_details().is_none());
+            gone.map_or(Ok(()), |entry| Err(changed(&entry.path)))
+        };
+        unchanged()?;
         let paths = entries
             .iter()
             .map(|entry| files::entry_path(&entry.path))
@@ -253,6 +255,8 @@ impl Work {
             });
             archive::compress(pinned, &names, relative, *format, *level, lock, canceled)
                 .map_err(cannot)?;
+            // 7-Zip opens the files by their names.
+            unchanged()?;
             let name = name.file_name().unwrap();
             let path = publish(&output, pinned, folder, name, false, allowed)?;
             Ok(Done {
@@ -271,8 +275,9 @@ fn changed(path: &Path) -> Failure {
 }
 
 /// The archive as it is now, for a question before the work.
-pub(super) fn look(archive: &Path) -> io::Result<Metadata> {
-    files::link_info(&files::canonicalize(archive)?)
+pub(super) fn look(archive: &Path) -> Result<Metadata, Failure> {
+    let info = files::canonicalize(archive).and_then(|real| files::link_info(&real));
+    info.map_err(|e| explain(e.into(), "Cannot extract {}. {}", &filename(archive)))
 }
 
 fn explain(error: archive::Failure, text: &'static str, name: &str) -> Failure {
@@ -374,6 +379,10 @@ fn extract(
         let contents = staging.contents();
         let ignored =
             archive::extract(&real, &file, kind, &contents, password, canceled).map_err(cannot)?;
+        // 7-Zip opens the archive by its name.
+        if !files::link_info(&real).is_ok_and(|now| same_version(&info, &now)) {
+            return Err(changed(path));
+        }
         let broken = |e: io::Error| cannot(e.into());
         staging::unlock(&contents).map_err(broken)?;
         let Some((made, mut outside)) = staging::make_links(&contents, ignored).map_err(broken)?
@@ -666,6 +675,22 @@ mod tests {
             password: None,
         });
         (dir, root, done)
+    }
+
+    #[test]
+    #[ignore = "run by reader_mutations"]
+    fn mutate_reader_zip_paths() {
+        let mut paths = Vec::new();
+        crate::platform::mutations::text("../x", |name| {
+            if name.ends_with('x') && name.len() < 100 && !name.contains(char::is_control) {
+                paths.push(format!("{name}{}", paths.len()));
+            }
+        });
+        let members: Vec<_> = paths.iter().map(|s| (s.as_str(), "a")).collect();
+        let (dir, root, done) = unpack(&members, &[]);
+        done.unwrap();
+        assert_eq!(names(dir.path()), ["in"]);
+        assert_eq!(names(&root), ["foo", "foo.zip"]);
     }
 
     #[test]
@@ -1099,6 +1124,40 @@ mod tests {
         fs::rename(&b, &a).unwrap();
         assert!(matches!(run(&work), Err(Failure::Message(_))));
         assert_eq!(names(&root), ["a", "first.zip"]);
+    }
+
+    #[test]
+    fn a_file_replaced_just_before_the_program_starts_is_not_used() {
+        let dir = files::tempdir().unwrap();
+        let root = files::canonicalize(dir.path()).unwrap();
+        let [a, b] = ["a", "b"].map(|name| root.join(name));
+        fs::write(&a, "one").unwrap();
+        let compress = |name: &str| Work::Compress {
+            entries: vec![Entry::read(&a).unwrap()],
+            name: name.into(),
+            format: Format::Zip,
+            level: Level::Fast,
+            password: None,
+            hide_names: false,
+        };
+        let archive = run(&compress("first")).unwrap().paths.remove(0);
+        let extract = Work::Extract {
+            archive: archive.clone(),
+            to: None,
+            password: None,
+            seen: Arc::default(),
+        };
+        for (work, path) in [(compress("again"), &a), (extract, &archive)] {
+            fs::copy(path, &b).unwrap();
+            // The work asks for its private folder after the first look.
+            let result = work.run(&AtomicBool::new(false), &|_| {
+                let _ = fs::rename(&b, path);
+                Ok(())
+            });
+            assert!(matches!(result, Err(Failure::Message(_))), "{result:?}");
+        }
+        assert_eq!(names(&root), ["a", "first.zip"]);
+        assert!(look(&root.join("gone.zip")).is_err());
     }
 
     #[test]

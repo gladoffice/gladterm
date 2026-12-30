@@ -21,7 +21,17 @@ from builtin_views import (
 )
 from crash import title
 from editor import check_draft, check_kept_draft, clipboard, keys
-from flow import at_rest, click, count, return_to_main, screen, settings_window, wait, x
+from flow import (
+    at_rest,
+    capture,
+    click,
+    count,
+    return_to_main,
+    screen,
+    settings_window,
+    wait,
+    x,
+)
 from PIL import Image
 
 
@@ -116,7 +126,26 @@ class FileEdit(ProjectDesktop):
                 ] == [True, True, True, False]
 
             wait("two recent files and Clear history", two_files)
-            keys("Down", "Return")
+            capture("recent-files")
+
+            def hold_return():
+                x("keydown", "Return", "sleep", 1.5, "keyup", "Return")
+
+            # The key goes on repeating after the document has the keyboard.
+            keys("Down")
+            hold_return()
+            check_draft(second.read_text())
+            saved = Path.home() / ".local/state/gladterm/recent-files.json"
+            self.assertEqual(
+                json.loads(saved.read_bytes())[:3],
+                [str(p.resolve()) for p in (second, third, self.source)],
+            )
+            # Clear history is the last row. All of the text is still selected.
+            keys("ctrl+l")
+            wait("the list again", two_files)
+            keys("Up")
+            hold_return()
+            wait("cleared history", lambda: json.loads(saved.read_bytes()) == [])
             check_draft(second.read_text())
             click(380, 380)
 

@@ -241,9 +241,11 @@ impl Render for PluginView {
                     .child(
                         div()
                             .text_color(rgb(ui.error))
-                            .child(tr("Check your Lua file, then click Reload.")),
+                            .child(crate::speech::news(tr(
+                                "Check your Lua file, then click Reload.",
+                            ))),
                     )
-                    .child(message.clone());
+                    .child(crate::speech::news(message.clone()));
             }
             Ok(rows) => {
                 for (i, row) in rows.iter().enumerate() {

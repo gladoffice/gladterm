@@ -1,6 +1,9 @@
 //! One line for each tool call and one title for a run of them.
 use super::tasks::{Change, Outcome, Tasks};
-use crate::i18n::{msg, tr};
+use crate::{
+    i18n::{msg, tr},
+    worker::opencode::{MOST, Tool},
+};
 use gladterm_plugin::harness::Event;
 use serde_json::{Value, json};
 #[allow(dead_code)]
@@ -97,13 +100,13 @@ impl Detail {
     }
 
     /// The call as the OpenCode helper records it.
-    pub fn opencode(tool: &crate::worker::opencode::Tool) -> Self {
+    pub fn opencode(tool: &Tool) -> Self {
         Self {
             failed: tool.status == "failed",
             line: clip(&tool.line, PART),
             error: clip(&tool.error, PART),
-            added: tool.added,
-            removed: tool.removed,
+            added: tool.added.min(MOST),
+            removed: tool.removed.min(MOST),
             answers: tool.answers.clone(),
             ..Self::default()
         }
@@ -123,7 +126,7 @@ impl Detail {
 
     /// Read the fields that the Codex launcher records.
     pub fn codex(row: &Value) -> Self {
-        let number = |key: &str| row[key].as_u64().unwrap_or(0) as usize;
+        let number = |key: &str| row[key].as_u64().unwrap_or(0).min(MOST as u64) as usize;
         Self {
             failed: row["failed"] == true,
             line: clip(row["line"].as_str().unwrap_or_default(), PART),
@@ -615,6 +618,22 @@ mod tests {
             result(&row).answers,
             "Tools?\n→ Search\n→ Export, CSV\n→ red"
         );
+    }
+
+    #[test]
+    fn impossible_counts_of_calls_have_a_sum() {
+        let codex = json!({"files": u64::MAX, "added": u64::MAX, "removed": u64::MAX});
+        let opencode = Tool {
+            added: usize::MAX,
+            removed: usize::MAX,
+            ..Tool::default()
+        };
+        let mut totals = Totals::default();
+        for detail in [Detail::codex(&codex), Detail::opencode(&opencode)] {
+            totals.add("Edit", Some(&detail), false);
+        }
+        assert_eq!((totals.added, totals.removed), (2 * MOST, 2 * MOST));
+        assert_eq!(totals.counts[Kind::Edit as usize], MOST + 1);
     }
 
     #[test]

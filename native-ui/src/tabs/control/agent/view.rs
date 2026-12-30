@@ -107,6 +107,7 @@ impl Client {
             Failure::denied("Undo cannot restore this draft. Copy and clear it in Chat first.")
         );
         editor.update(cx, |draft, cx| draft.transform(&text, cx));
+        self.conversation.refilled = true;
         w.notify_text_input_changed(&editor.read(cx).focus);
         if let Some(feed) = &mut self.feed {
             feed.draft = true;

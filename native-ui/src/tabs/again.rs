@@ -2,7 +2,7 @@
 //! that still run are attached. Everything else is a new process. Never keep or
 //! repeat a command that somebody typed.
 use super::{
-    Access, Client, Mode, Panel, Route, Settings, Start, Tabs,
+    Access, Mode, Panel, Route, Settings, Start, Tabs,
     docks::{Item, SavedPane},
     grid, launcher,
     layout::Group,
@@ -13,14 +13,19 @@ use super::{
 use crate::{feed::Location, i18n::tr, views::Kind};
 use anyhow::{Result, anyhow};
 use gladterm_control::Conversation;
-use gpui::{App, Context, Entity, Task, Window, prelude::*};
+use gpui::{App, Context, Task, Window, prelude::*};
 use std::{
     collections::{HashMap, HashSet},
     path::Path,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
 };
 
 const LIMIT: usize = 10;
+pub(super) const NO_COPY: &str = "This tab has no panes to duplicate.";
 
 /// A terminal as it was in its tab.
 #[derive(Clone)]
@@ -37,8 +42,8 @@ struct Terminal {
     /// The entry of the New menu that started it. Only this one may give its
     /// arguments to the conversation.
     launched: Option<crate::agents::Launch>,
-    conversation: Option<Conversation>,
-    /// Shared with the search for it, which can still go on.
+    /// Both are shared with the search for them, which can still go on.
+    conversation: Arc<Mutex<Option<Conversation>>>,
     folder: wire::LastFolder,
 }
 
@@ -51,18 +56,32 @@ enum Part {
 /// A tab with all that is needed to open it again. Only in memory.
 #[derive(Clone)]
 pub(super) struct Closed {
+    /// Unique in this process, also after its window closed.
+    id: u64,
     index: usize,
     group: Group,
     parts: Vec<(u64, Part)>,
+    /// Closes once it is known what the agents showed at the end.
+    looked: Option<async_channel::Receiver<()>>,
 }
 
 impl Closed {
     fn new(index: usize, group: Group, parts: Vec<(u64, Part)>) -> Option<Self> {
-        (!parts.is_empty()).then_some(Self {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        (!parts.is_empty()).then(|| Self {
+            id: NEXT.fetch_add(1, Ordering::Relaxed),
             index,
             group,
             parts,
+            looked: None,
         })
+    }
+
+    /// Wait for the last look at the agents. It has a time limit of its own.
+    async fn settled(&self) {
+        if let Some(looked) = &self.looked {
+            let _ = looked.recv().await;
+        }
     }
 
     /// Whether everything is on this computer, and whether agents start.
@@ -76,7 +95,7 @@ impl Closed {
                     agent |= if copy {
                         terminal.launcher.is_some()
                     } else {
-                        terminal.conversation.is_some()
+                        terminal.conversation.lock().unwrap().is_some()
                     };
                 }
                 Part::View(item, _) => agent |= matches!(item, Item::Agent(..)),
@@ -101,8 +120,16 @@ impl ClosedTabs {
         self.0.iter().rposition(|tab| tab.traits(false).0)
     }
 
-    pub fn local(&self) -> Option<&Closed> {
-        self.last_local().map(|index| &self.0[index])
+    pub fn local(&self) -> Option<u64> {
+        self.last_local().map(|index| self.0[index].id)
+    }
+
+    pub fn last(&self) -> Option<u64> {
+        self.0.last().map(|tab| tab.id)
+    }
+
+    pub fn get(&self, id: u64) -> Option<&Closed> {
+        self.0.iter().find(|tab| tab.id == id)
     }
 
     pub fn take(&mut self) -> Vec<Closed> {
@@ -119,23 +146,6 @@ impl ClosedTabs {
     fn postpone(&mut self, tab: Closed) {
         if self.0.len() < LIMIT {
             self.0.insert(0, tab);
-        }
-    }
-
-    /// What the agents of these panes showed at the end.
-    pub fn learn(&mut self, pages: &[Entity<Client>], cx: &App) {
-        let parts = self.0.iter_mut().flat_map(|tab| &mut tab.parts);
-        for (_, part) in parts {
-            if let Part::Terminal(terminal) = part
-                && terminal.host.is_none()
-                && let Some(page) = pages.iter().map(|page| page.read(cx)).find(|page| {
-                    page.view.id == terminal.id
-                        && page.view.instance == terminal.instance
-                        && page.view.access == terminal.access
-                })
-            {
-                terminal.conversation = page.agent.last().cloned();
-            }
         }
     }
 
@@ -228,8 +238,9 @@ impl Terminal {
                 self.access
             });
         }
-        if let Some(conversation) = self.conversation.as_ref().filter(|_| resume) {
-            return Fate::Resume(conversation.clone());
+        let conversation = self.conversation.lock().unwrap().clone();
+        if let Some(conversation) = conversation.filter(|_| resume) {
+            return Fate::Resume(conversation);
         }
         Fate::Shell(self.folder.lock().unwrap().clone())
     }
@@ -245,6 +256,15 @@ async fn discard(started: Vec<(Route, String, u64)>) {
 impl Tabs {
     pub(super) fn on_this_computer(&self, route: &Route) -> bool {
         self.launchers.is_some() && route.host().is_none()
+    }
+
+    /// Whether `describe_tab` finds anything that can open again.
+    pub(super) fn can_duplicate(&self, index: usize) -> bool {
+        let mut copyable = false;
+        self.groups[index].tree.for_each_pane(&mut |key| {
+            copyable |= !matches!(self.tools.get(&key), Some(Item::Plugin(_)));
+        });
+        copyable
     }
 
     pub(super) fn describe_tab(&self, index: usize, cx: &App) -> Option<Closed> {
@@ -292,8 +312,12 @@ impl Tabs {
                     chat: matches!(page.mode, Mode::Chat(_) | Mode::Sleeping),
                     launcher,
                     launched: page.launched.clone(),
-                    conversation,
-                    folder: page.view.folder.clone(),
+                    conversation: Arc::new(Mutex::new(conversation)),
+                    // Only a list tells the folder on another computer.
+                    folder: match page.route.host() {
+                        None => page.view.folder.clone(),
+                        Some(_) => Arc::new(page.shown_folder().into()),
+                    },
                 }),
             ));
         });
@@ -303,9 +327,8 @@ impl Tabs {
     /// Call this before the panes with these keys close. It keeps the tabs that
     /// close as a whole.
     pub(super) fn remember_closed(&mut self, keys: &HashSet<u64>, cx: &mut Context<Self>) {
-        self.learn_closed(keys, cx);
         // The first of several tabs comes back first, so that all positions fit.
-        let closed: Vec<_> = (0..self.groups.len())
+        let mut closed: Vec<_> = (0..self.groups.len())
             .rev()
             .filter(|&index| {
                 let mut whole = true;
@@ -316,6 +339,9 @@ impl Tabs {
             })
             .filter_map(|index| self.describe_tab(index, cx))
             .collect();
+        if !closed.is_empty() {
+            self.learn_closed(keys, &mut closed, cx);
+        }
         // A kept session can go to another folder and end before its tab comes back.
         if self.launchers.is_some() {
             let parts = closed.iter().flat_map(|tab| &tab.parts);
@@ -341,6 +367,35 @@ impl Tabs {
             .detach();
         }
         self.closed.add(closed);
+    }
+
+    /// These tabs close before it is known what their agents show now.
+    fn learn_closed(&self, keys: &HashSet<u64>, closed: &mut [Closed], cx: &mut Context<Self>) {
+        let agents = self.read_closing_agents(keys, cx);
+        let (looking, looked) = async_channel::bounded(1);
+        let mut shown = Vec::new();
+        for tab in closed {
+            tab.looked = Some(looked.clone());
+            for (key, part) in &tab.parts {
+                if let Part::Terminal(terminal) = part
+                    && let Some(page) = self.terminal_in(*key)
+                {
+                    shown.push((page.clone(), terminal.conversation.clone()));
+                }
+            }
+        }
+        cx.spawn(async move |_, cx| {
+            let agents = agents.await;
+            cx.update(|cx| {
+                for (page, conversation) in shown {
+                    if agents.contains(&page) {
+                        *conversation.lock().unwrap() = page.read(cx).agent.last().cloned();
+                    }
+                }
+            });
+            drop(looking);
+        })
+        .detach();
     }
 
     /// A session came back in some other way, in any window.
@@ -378,7 +433,7 @@ impl Tabs {
 
     pub(super) fn show_duplicate(&mut self, index: usize, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(tab) = self.describe_tab(index, cx) {
-            let work = self.duplicate_tab(tab, false, w, cx);
+            let work = self.duplicate_tab(tab, w, cx);
             self.show_when_open(work, w, cx);
         }
     }
@@ -387,7 +442,6 @@ impl Tabs {
     pub(super) fn duplicate_tab(
         &mut self,
         tab: Closed,
-        focus: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Task<Result<u64>>> {
@@ -440,22 +494,20 @@ impl Tabs {
                 Ok((*key, job))
             })
             .collect::<Result<Vec<_>>>()?;
-        Ok(self.open_again(tab, jobs, Some(beside), focus, w, cx))
+        Ok(self.open_again(tab, jobs, Some(beside), w, cx))
     }
 
-    /// Bring back the tab that was closed last, or with `local` the last one on
-    /// this computer. The result is its selected pane.
+    /// Bring back this closed tab, or the one that was closed last. The result is
+    /// its selected pane.
     pub(super) fn reopen_tab(
         &mut self,
-        local: bool,
-        focus: bool,
+        id: Option<u64>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Task<Result<u64>>> {
-        let index = if local {
-            self.closed.last_local()
-        } else {
-            self.closed.0.len().checked_sub(1)
+        let index = match id {
+            Some(id) => self.closed.0.iter().position(|tab| tab.id == id),
+            None => self.closed.0.len().checked_sub(1),
         };
         let index = index.ok_or_else(|| anyhow!(tr("No closed tab to reopen")))?;
         let tab = self.closed.0.remove(index);
@@ -493,7 +545,7 @@ impl Tabs {
                 .map(|key| Task::ready(Ok(key)))
                 .ok_or_else(|| anyhow!(tr("No closed tab to reopen")));
         }
-        Ok(self.open_again(tab, jobs, None, focus, w, cx))
+        Ok(self.open_again(tab, jobs, None, w, cx))
     }
 
     /// Open all panes and then add the tab, or change nothing. The work goes on
@@ -503,7 +555,6 @@ impl Tabs {
         tab: Closed,
         mut jobs: Vec<(u64, Job)>,
         beside: Option<u64>,
-        focus: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<Result<u64>> {
@@ -513,6 +564,7 @@ impl Tabs {
             let mut ready = Vec::new();
             let mut started = Vec::new();
             let result = async {
+                tab.settled().await;
                 let mut lists: HashMap<String, Sessions> = HashMap::new();
                 let mut tries = 5;
                 for (key, job) in jobs {
@@ -561,7 +613,10 @@ impl Tabs {
                                     start.resume = Some((t.id, access));
                                     // The service does not know who started it.
                                     launched = t.launched;
-                                    (start, t.font, t.chat, t.conversation)
+                                    {
+                                        let conversation = t.conversation.lock().unwrap().clone();
+                                        (start, t.font, t.chat, conversation)
+                                    }
                                 }
                                 Fate::Shell(folder) => {
                                     // The host checks a remote folder itself.
@@ -607,7 +662,7 @@ impl Tabs {
                     let at = beside
                         .and_then(|key| tabs.tab_with(key))
                         .map_or(index, |i| i + 1);
-                    tabs.insert_again(group, ready, at, focus, w, cx)
+                    tabs.insert_again(group, ready, at, w, cx)
                 }),
                 Err(e) => {
                     // A session can only end once nobody holds it.
@@ -654,7 +709,6 @@ impl Tabs {
         group: Group,
         ready: Vec<(u64, Ready)>,
         at: usize,
-        focus: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> u64 {
@@ -693,11 +747,15 @@ impl Tabs {
             .expect("a tab has at least one pane");
         group.remap(&keys);
         let key = group.selected;
-        // A dialog, menu or drag that began meanwhile can refer to a position.
+        // A dialog, menu or drag that began meanwhile can refer to a position, and
+        // so can an action that waits for the input method.
         let free = matches!(self.panel, None | Some(Panel::Busy))
             && self.view_menu.is_none()
-            && self.drag.is_none();
-        self.add_tab_quietly(group, free.then_some(at + 1), focus, w, cx);
+            && self.drag.is_none()
+            && !self
+                .active_page()
+                .is_some_and(|(_, page)| page.read(cx).handoff.is_some());
+        self.add_tab_quietly(group, free.then_some(at + 1), false, w, cx);
         key
     }
 
@@ -744,7 +802,7 @@ mod tests {
             chat: false,
             launcher: None,
             launched: None,
-            conversation: None,
+            conversation: Arc::default(),
             folder: wire::LastFolder::default(),
         }
     }
@@ -763,9 +821,11 @@ mod tests {
             (*id, Part::Terminal(terminal))
         };
         Closed {
+            id: ids[0],
             index: 0,
             group: Group::new(ids[0]),
             parts: ids.iter().map(part).collect(),
+            looked: None,
         }
     }
 
@@ -813,7 +873,11 @@ mod tests {
         assert!(closed.local().is_none());
         closed.add(vec![tab(&[3]), tab(&[4]), remote(5), remote(7)]);
         assert_eq!(closed.last_local(), Some(2));
-        assert_eq!(closed.local().unwrap().parts[0].0, 4);
+        assert_eq!(closed.local(), Some(4));
+        // A question about it goes on while another tab closes.
+        closed.add(vec![tab(&[9])]);
+        assert_eq!(closed.get(4).unwrap().parts[0].0, 4);
+        assert_eq!(closed.local(), Some(9));
     }
 
     #[test]
@@ -862,7 +926,7 @@ mod tests {
         }))
         .unwrap();
         let t = Terminal {
-            conversation: Some(conversation.clone()),
+            conversation: Arc::new(Mutex::new(Some(conversation.clone()))),
             ..terminal()
         };
         let gone = ("a".into(), vec![]);
@@ -871,5 +935,39 @@ mod tests {
         // While it runs, nothing may start a second one.
         let live = sessions("a", false, None);
         assert_eq!(t.fate(&live, true), Fate::Attach(Access::Control));
+    }
+
+    #[test]
+    fn a_tab_that_opens_again_waits_for_what_its_agent_showed_last() {
+        let conversation = |id: &str| -> Conversation {
+            let value = json!({"agent":"claude","id":id,"directory":"/","launcher":true});
+            serde_json::from_value(value).unwrap()
+        };
+        let mut closed = tab(&[7]);
+        let (looking, looked) = async_channel::bounded(1);
+        closed.looked = Some(looked);
+        // Closing another tab of the same session later has its own record.
+        let later = tab(&[7]);
+        let part = |tab: &Closed| match &tab.parts[0].1 {
+            Part::Terminal(terminal) => terminal.clone(),
+            Part::View(..) => unreachable!(),
+        };
+        let found = part(&closed).conversation;
+        *found.lock().unwrap() = Some(conversation("old"));
+        let look = async move {
+            futures_lite::future::yield_now().await;
+            *found.lock().unwrap() = Some(conversation("new"));
+            drop(looking);
+        };
+        let open = async {
+            closed.settled().await;
+            part(&closed).fate(&("a".into(), vec![]), true)
+        };
+        let (fate, ()) = async_io::block_on(futures_lite::future::zip(open, look));
+        assert_eq!(fate, Fate::Resume(conversation("new")));
+        assert_eq!(
+            part(&later).fate(&("a".into(), vec![]), true),
+            Fate::Shell(None)
+        );
     }
 }

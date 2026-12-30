@@ -1,0 +1,241 @@
+"""Nothing unsaved goes without an answer, also if it changes behind a question."""
+
+import os
+import subprocess as sp
+from contextlib import contextmanager
+from pathlib import Path
+
+from acp_fixture import chat, desktop, typing
+from cli import APP, FAILED, HOME, Cli, main
+from closing import click_end, review_ready
+from editor import check_kept_draft, keys
+from flow import settings_window, title, wait, x
+from sessions import close_window
+from workspace import send
+
+WORK = HOME.resolve() / "work"
+GATE = HOME / "gate"
+
+# A host that does not answer until the test lets the connection fail.
+SSH = f"""#!/bin/sh
+while [ ! -e '{GATE}' ]; do sleep 0.1; done
+exit 255
+"""
+
+
+def edit(cli, file, window):
+    """Change a file in the Editor of a window, but not on the disk."""
+    here = ("--window", window)
+    cli.json("file", "open", file, "--keep", *here)
+    cli.json("editor", "show", file, "--focus", *here)
+    cli.text("pane", "focus", "--pane", 1, *here)
+    cli.json("editor", "replace", "old", "new", "--file", file, *here)
+
+
+def exercise(cli):
+    WORK.mkdir()
+    another_document(cli)
+    shared_document(cli)
+    host_form(cli)
+    last_window(cli)
+
+
+def another_document(cli):
+    """A command shows another file while the question about one is open."""
+    here = ("--window", cli.window)
+    a, b = WORK / "a.txt", WORK / "b.txt"
+    for file in (a, b):
+        file.write_text("old\n")
+    editor = cli.json("tab", "new", "--tool", "editor", "--focus")
+    for file in (a, b):
+        edit(cli, file, cli.window)
+    cli.json("editor", "show", a, "--focus", *here)
+    keys("ctrl+shift+w")
+    title(cli.wid, "Unsaved changes")
+    cli.json("editor", "show", b, *here)
+    keys("Return")
+    wait("the file in the question saved", lambda: a.read_text() == "new\n")
+    x("sleep", 0.3)
+    # Now it asks about the other one.
+    title(cli.wid, "Unsaved changes")
+    assert b.read_text() == "old\n"
+    keys("Escape")
+    assert cli.json("editor", "show", b, *here)["unsaved"]
+    cli.text("tab", "close", "--discard", "--pane", editor["pane"], *here)
+
+
+def shared_document(cli):
+    """The other window with the file closes behind the question of this one."""
+    file = WORK / "shared.txt"
+    file.write_text("old\n")
+    other = cli.json("window", "new", "--window", cli.window)["window"]
+    edit(cli, file, cli.window)
+    cli.json("file", "open", file, "--keep", "--window", other)
+    cli.json("editor", "show", file, "--focus", "--window", other)
+    wait(
+        "edits in both windows",
+        lambda: cli.json("editor", "show", file, "--window", other)["unsaved"],
+    )
+    x("windowfocus", "--sync", cli.wid)
+    close_window(cli.wid)
+    title(cli.wid, "Close window")
+    cli.text("window", "close", "--keep", "--window", other)
+    keys("Return")  # Keep running
+    title(cli.wid, "Unsaved changes")
+    keys("Escape")
+    here = ("--window", cli.window)
+    assert cli.json("editor", "show", file, *here)["unsaved"]
+    cli.json("editor", "revert", file, "--discard", *here)
+
+
+def host_form(cli):
+    """A failed connection and a restart leave a host that is being entered."""
+    here = ("--window", cli.window)
+
+    def hosts():
+        cli.text("settings", "open", "hosts", *here)
+        return settings_window(cli.wid, "GladTerm · Hosts")
+
+    hosts()
+    x("type", "slow")
+    x("key", "Return", "Return")
+    wait("connection", lambda: cli.json("window", "get", *here)["blocked"])
+    other = cli.json("window", "new", *here)["window"]
+    cli.text("settings", "open", "hosts", "--window", other)
+    settings_window(cli.wid, "GladTerm · Hosts")
+    x("type", "unfinished")
+    GATE.touch()
+    wait("failure", lambda: not cli.json("window", "get", *here)["blocked"])
+    x("sleep", 0.5)
+    settings_window(cli.wid, "GladTerm · Hosts")
+    check_kept_draft("unfinished")
+    assert "edits" in cli.fails(FAILED, "restart", "window", *here)
+    x("key", "Escape")
+    cli.text("window", "close", "--keep", "--window", other)
+
+
+def last_window(cli):
+    """The window takes no more text once the command that closes it answered."""
+    file = WORK / "late.txt"
+    file.write_text("old\n")
+    here = ("--window", cli.window)
+    cli.json("file", "open", file, "--keep", *here)
+    cli.json("editor", "show", file, "--focus", *here)
+    cli.text("window", "close", "--keep", *here)
+    late = cli.result("editor", "insert", "late", "--file", file, *here)
+    assert late.returncode, late.stdout
+
+
+@contextmanager
+def reading(note):
+    """The block runs while what closes waits for the note of its agent, which
+    happens before a session ends and before the layout of a window is saved."""
+
+    def reader():
+        try:
+            return os.open(note, os.O_WRONLY | os.O_NONBLOCK)
+        except OSError:
+            return None  # Nobody reads yet.
+
+    writer = wait("a reader of the note", reader)
+    try:
+        yield
+    finally:
+        note.unlink()
+        os.close(writer)
+
+
+def text_while_closing(api, wid):
+    """The user answered, but text arrives before anything is gone."""
+    cli = Cli(api, wid)
+    wait("shell", lambda: typing(api))
+    send('"$GLADTERM_TEST_CLI" inline kimi --acp -- acp')
+    wait("Chat", chat)
+    [session] = api.call("list")["sessions"]
+    variables = Path(f"/proc/{session['pid']}/environ").read_text().split("\0")
+    [events] = [v for v in variables if v.startswith("GLADTERM_EVENT_DIR=")]
+    note = Path(events.partition("=")[2]) / "conversation.json"
+
+    def close():
+        """Each question comes once."""
+        close_window(wid)
+        title(wid, "Unsaved drafts")
+        keys("Tab", "Return")  # Discard
+        title(wid, "Close window")
+        wait("close choices", review_ready)
+
+    def command(*args):
+        """Type while the command waits. Then it has to refuse."""
+        os.mkfifo(note)
+        line = [APP, *args, "--window", str(cli.window)]
+        with sp.Popen(line, stderr=sp.PIPE, text=True) as process:
+            with reading(note):
+                keys("Right")
+                x("type", "x")
+                x("sleep", 0.3)
+            error = process.communicate(timeout=30)[1]
+        assert process.returncode == FAILED, (process.returncode, error)
+        return error
+
+    def draft(text):
+        cli.text("agent", "draft", text, "--replace", "--session", session["id"])
+
+    def runs():
+        [now] = api.call("list")["sessions"]
+        return now["pid"] == session["pid"] and now["exit"] is None
+
+    note.unlink(missing_ok=True)
+    pane = str(cli.active())
+    error = command("pane", "close", "--end", "--force", "--pane", pane)
+    assert "wrote a message" in error, error
+    assert runs()
+    check_kept_draft("x")
+
+    # End in the question of the window.
+    close()
+    os.mkfifo(note)
+    click_end()
+    with reading(note):
+        draft("first")
+    title(wid, "Session 1")
+    x("sleep", 0.5)
+    assert runs()
+    check_kept_draft("first")
+
+    # Keep running
+    close()
+    os.mkfifo(note)
+    keys("Return")
+    with reading(note):
+        title(wid, "Closing")
+        draft("second")
+    title(wid, "Unsaved drafts")
+    keys("Escape")
+    check_kept_draft("second")
+
+    error = command("window", "close", "--keep", "--discard")
+    assert "stays open" in error, error
+    check_kept_draft("secondx")
+
+    # Without new text nothing asks again.
+    close()
+    keys("Return")
+    wait(
+        "window closed",
+        lambda: not any(s["controlled"] for s in api.call("list")["sessions"]),
+    )
+
+
+if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise RuntimeError("Run via native-ui/tests/run.sh")
+    programs = Path.home() / "bin"
+    programs.mkdir()
+    (programs / "ssh").write_text(SSH)
+    (programs / "ssh").chmod(0o700)
+    os.environ["PATH"] = f"{programs}:{os.environ['PATH']}"
+    main(exercise, keep=False)
+    # The next window starts without the tabs of this one.
+    (HOME / ".local/state/gladterm/last-window.json").unlink(missing_ok=True)
+    with desktop("unsaved-work") as (_, api, wid):
+        text_while_closing(api, wid)

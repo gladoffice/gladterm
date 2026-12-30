@@ -17,19 +17,23 @@ pub use client::{
     agent_command, app_id, bind_window, exchange, lost_reply, note_active, runtime_dir, stream,
 };
 pub use conversation::{Conversation, Note, REQUESTS, plain_program};
-#[cfg(windows)]
-pub use platform::{
-    ELEVATED_CODE, batch, find_program, ignore_interrupts, keep_handles, program_command,
-    refuse_elevated, short_path, thread_time,
-};
 pub use platform::{
     Listening, SocketFile, UnixListener, UnixStream, config_home, exec, executable, file,
     hand_over, is_private, peer_pid, private_dir, privileged, program_name, random, shells,
     spawn_service, without_console,
 };
+#[cfg(windows)]
+pub use platform::{
+    batch, find_program, ignore_interrupts, keep_handles, program_command, refuse_elevated,
+    short_path, thread_time,
+};
 
 /// Why GladTerm on Windows does not start. The desktop translates it.
 pub const ELEVATED: &str = "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.";
+
+/// The exit code of `gladterm` then. The Start menu program and the installer
+/// compare it.
+pub const ELEVATED_CODE: u8 = 77;
 
 /// A shell that the user can choose for a new terminal.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -185,7 +189,7 @@ catalog! {
         Maximize "window.maximize" "Toggle maximization" "Maximize this window or restore its previous size." [];
         Fullscreen "window.fullscreen" "Toggle fullscreen" "Enter fullscreen or restore the previous window size." [];
         Settings "settings.open" "Settings" "Edit fonts, colors, theme and scrolling." ["ctrl-,"];
-        Plugins "plugins.open" "Plugins" "Choose a plugin and open it in a Chat tab." ["ctrl-shift-x"];
+        Plugins "plugins.open" "Plugins" "Review and update plugins, turn them on or off, or open a Chat adapter." ["ctrl-shift-x"];
         Palette "commands.open" "Command palette" "Search actions by name, identifier or shortcut." ["ctrl-shift-p"];
         Keys "keys.open" "Keyboard shortcuts" "Record a key, remove a binding or restore the default." ["ctrl-alt-k"];
         Help "help.open" "Help and shortcuts" "Browse contextual controls and learn about each command." ["ctrl-alt-h"];

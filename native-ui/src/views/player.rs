@@ -20,7 +20,7 @@ use anyhow::Result;
 use gladterm_control::commands::{Code, Failure, editor::DocumentInfo};
 use gpui::{
     AnyElement, App, AsyncWindowContext, Bounds, ClickEvent, Context, DevicePixels, DispatchPhase,
-    Div, Entity, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
+    Div, Entity, FocusHandle, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, ObjectFit, Pixels, RenderImage, Role, Size, Stateful, Task, WeakEntity, Window,
     accesskit::Action, accesskit::ActionData, canvas, div, prelude::*, px, relative, rgb,
 };
@@ -45,21 +45,18 @@ const CLICK: Pixels = px(4.);
 /// nothing, so this has to look at the position itself.
 pub(crate) async fn started(
     view: &Entity<Views>,
+    document: &FocusHandle,
     from: Duration,
     cx: &mut AsyncWindowContext,
 ) -> Result<()> {
     let late = Instant::now() + Duration::from_secs(10);
     let clock = view.read_with(cx, |views, _| views.viewport.player.clock.clone());
     loop {
-        let waiting = view.read_with(cx, |views, _| {
-            let player = &views.viewport.player;
-            // A video goes on without its sound.
-            match &player.error {
-                Some(error) if player.playing.is_none() => Err(failed(error.clone())),
-                _ => Ok(player.playing.is_some() && player.position() <= from),
-            }
+        let done = view.read_with(cx, |views, _| {
+            let shown = views.check_shown(document);
+            views.viewport.player.answer(&clock, from, shown)
         })?;
-        if !waiting {
+        if done {
             return Ok(());
         }
         if Instant::now() > late {
@@ -119,6 +116,28 @@ impl Player {
         let held = self.held;
         self.pause();
         self.held = held;
+    }
+
+    /// Its picture leaves the graphics card.
+    pub(super) fn drop_picture(self, cx: &mut App) {
+        if let Some(picture) = self.picture {
+            cx.drop_image(picture, None);
+        }
+    }
+
+    /// Whether nothing is left to wait for after a start at `from` with this
+    /// clock. It keeps the time that it reached, also if this is the player of
+    /// another document by now.
+    fn answer(&self, clock: &Arc<Clock>, from: Duration, shown: Result<()>) -> Result<bool> {
+        if clock.now() > from {
+            return Ok(true);
+        }
+        shown?;
+        match &self.error {
+            // A video goes on without its sound.
+            Some(error) if self.playing.is_none() => Err(failed(error.clone())),
+            _ => Ok(self.playing.is_none() || !Arc::ptr_eq(&self.clock, clock)),
+        }
     }
 
     /// Stop what plays with this clock, and nothing newer.
@@ -202,7 +221,7 @@ impl Views {
             super::Load::Ready(page) => match page.inspection()? {
                 Inspection::Sound(sound) => Some(Track::Sound(sound)),
                 Inspection::Video(video, _) => Some(Track::Video(video)),
-                Inspection::Image(photo) => photo.live().map(Track::Video),
+                Inspection::Image(_) => self.viewport.live.as_ref().map(Track::Video),
                 _ => None,
             },
             _ => None,
@@ -233,8 +252,8 @@ impl Views {
 
     /// The document is gone.
     pub(super) fn close_player(&mut self, cx: &mut Context<Self>) {
-        self.show_picture(None, cx);
-        self.viewport.player = Player::default();
+        std::mem::take(&mut self.viewport.player).drop_picture(cx);
+        cx.notify();
     }
 
     /// Before each frame: end a sound whose file is gone from the Editor, and
@@ -579,7 +598,7 @@ impl Views {
                             .pt_2()
                             .whitespace_normal()
                             .text_color(rgb(ui.error))
-                            .child(error)
+                            .child(crate::speech::news(error))
                     })),
             )
             .into_any_element()
@@ -636,7 +655,7 @@ impl Views {
                 .text_center()
                 .whitespace_normal()
                 .text_color(rgb(ui.error))
-                .child(error)
+                .child(crate::speech::news(error))
         });
         // The first one can be a photo with another shape.
         let picture = match player.picture.clone() {
@@ -845,6 +864,30 @@ mod tests {
         player.playing = Some(Task::ready(()));
         player.give_up(&clock);
         assert!(player.playing.is_some());
+    }
+
+    #[test]
+    fn a_start_is_answered_by_its_own_playback_only() {
+        let from = Duration::from_secs(1);
+        let mut player = playing();
+        player.move_to(from);
+        let clock = player.clock.clone();
+        let answer = |player: &Player, shown| player.answer(&clock, from, shown);
+        assert!(!answer(&player, Ok(())).unwrap());
+        // The Editor shows another document, idle or with an error of its own.
+        let mut other = Player::default();
+        let away = || Err(failed("away"));
+        assert_eq!(answer(&other, away()).unwrap_err().to_string(), "away");
+        other.error = Some("its own".into());
+        assert_eq!(answer(&other, away()).unwrap_err().to_string(), "away");
+        // Somebody paused it, or it failed.
+        player.pause();
+        assert!(answer(&player, Ok(())).unwrap());
+        player.error = Some("no sound".into());
+        assert!(answer(&player, Ok(())).is_err());
+        // It played before the switch.
+        let heard = Arc::new(Clock::new(from + STEP));
+        assert!(other.answer(&heard, from, away()).unwrap());
     }
 
     #[test]

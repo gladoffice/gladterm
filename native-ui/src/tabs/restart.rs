@@ -96,8 +96,10 @@ fn layout_file() -> Result<PathBuf> {
     Ok(names.find(|path| path.symlink_metadata().is_err()).unwrap())
 }
 
-fn save(path: &Path, layouts: Layouts) -> Result<()> {
-    crate::theme::write(path, &serde_json::to_vec(&layouts.json()?)?, true)
+async fn save(path: &Path, layouts: Layouts) -> Result<()> {
+    let (path, data) = (path.to_owned(), serde_json::to_vec(&layouts.json()?)?);
+    let written = aside(move || crate::theme::write(&path, &data, true)).await;
+    written.unwrap_or_else(|| Err(anyhow::anyhow!("The write ended early.")))
 }
 
 /// Run something that blocks for long outside of the shared threads.
@@ -366,7 +368,7 @@ impl Tabs {
         }
         let settings = SettingsWindow::find(cx);
         ensure!(
-            !settings.is_some_and(|s| s.read(cx).is_ok_and(|s| s.editor.edited(cx))),
+            !settings.is_some_and(|s| s.read(cx).is_ok_and(|s| s.unsaved(cx))),
             tr("Save or discard your edits first.")
         );
         Ok(())
@@ -420,7 +422,7 @@ impl Tabs {
         cx.spawn_in(w, async move |tabs, cx| {
             let (layouts, _) = layouts?.await?;
             let file = layout_file()?;
-            save(&file, layouts)?;
+            save(&file, layouts).await?;
             command.arg("--restart").arg(&file);
             if temporary {
                 command.arg("--temporary");
@@ -444,10 +446,17 @@ impl Tabs {
                             &[&format_args!("{e:#}")]
                         ))
                     })?;
+                // Not inside of an update of one window: each one saves the others.
+                let app: &mut AsyncApp = cx;
+                for write in app.update(save_windows) {
+                    if let Err(e) = write.await {
+                        eprintln!("Cannot save the window layout. {e}");
+                    }
+                }
                 // The user could go on working while it started.
                 let layouts =
                     tabs.update_in(cx, |tabs, w, cx| tabs.describe_layouts(true, true, w, cx))??;
-                save(&file, layouts.await?.0)?;
+                save(&file, layouts.await?.0).await?;
                 if let Some(found) = &confirmed {
                     ensure!(
                         Found::load(&tabs, 1, cx).await?.is_within(found),
@@ -455,10 +464,8 @@ impl Tabs {
                     );
                 }
                 tabs.update_in(cx, |tabs, _, cx| tabs.check_restart(confirming, cx))??;
-                // Not inside of an update of one window: each one saves the others.
                 let app: &mut AsyncApp = cx;
                 app.update(|cx| {
-                    save_windows(cx);
                     next.take_over()?;
                     leave(cx);
                     Ok(())
@@ -615,13 +622,15 @@ async fn ask(
 }
 
 /// Another start can still use the normal file if the next program fails.
-fn save_windows(cx: &mut App) {
+fn save_windows(cx: &mut App) -> Vec<Task<std::io::Result<()>>> {
     let windows = cx.windows();
-    for window in windows.iter().filter_map(|w| w.downcast::<Tabs>()) {
-        if let Ok(Err(e)) = window.update(cx, |tabs, w, cx| tabs.save_workspace(w, cx)) {
-            eprintln!("Cannot save the window layout. {e}");
-        }
-    }
+    let windows = windows.iter().filter_map(|w| w.downcast::<Tabs>());
+    windows
+        .filter_map(|window| {
+            let save = window.update(cx, |tabs, w, cx| tabs.save_closing(w, cx));
+            save.ok()
+        })
+        .collect()
 }
 
 impl SettingsWindow {
@@ -677,7 +686,11 @@ impl SettingsWindow {
 }
 
 /// Close all windows after the replies are out. The process ends with them.
+/// Their views end now, so nobody types into them after the last check.
 fn leave(cx: &mut App) {
+    for window in cx.windows() {
+        let _ = window.update(cx, |_, w, cx| super::child_window::blank(w, cx));
+    }
     cx.spawn(async |cx| {
         async_io::Timer::after(Duration::from_millis(200)).await;
         cx.update(|cx| {

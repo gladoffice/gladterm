@@ -19,7 +19,9 @@ use tokio::{process::Command, time::timeout};
 
 fn codex(program: &std::path::Path, foreground: bool) -> Command {
     let mut cmd = Command::from(gladterm_control::agent_command(program));
-    cmd.kill_on_drop(true).env_remove("GLADTERM_EVENT_DIR");
+    cmd.kill_on_drop(true)
+        .env_remove("GLADTERM_EVENT_DIR")
+        .env_remove("GLADTERM_EVENT_READER");
     bound_child::in_group(&mut cmd, foreground);
     cmd
 }

@@ -3,8 +3,14 @@ mod background;
 mod choice;
 mod end;
 use super::{
-    Client, Close, Drag, Mode, Panel, Route, Tabs, docks::Item, layout::Group, panel::entry_name,
-    session_title, toolbar::Content, wire,
+    Client, Close, Drag, Mode, Panel, Route, Tabs,
+    docks::Item,
+    layout::Group,
+    panel::entry_name,
+    session_title,
+    toolbar::Content,
+    unsaved::{Going, Work},
+    wire,
 };
 use crate::{
     Handoff,
@@ -77,7 +83,13 @@ enum Heading {
 pub(super) struct Detach {
     keys: HashSet<u64>,
     heading: Heading,
-    pub drafts: usize,
+    pub drafts: Vec<Work>,
+}
+
+impl KeptDraft {
+    pub fn text(&self) -> &str {
+        &self.text
+    }
 }
 
 fn session_label(page: &Client) -> String {
@@ -149,6 +161,7 @@ impl Tabs {
             } else {
                 gpui::rgba(0)
             })
+            .when(focused, |s| s.aria_active_descendant())
             .child(crate::icon!("list-collapse", 16.))
             .child(tr("Show sessions"))
             .when(!shortcut.is_empty(), |s| {
@@ -264,7 +277,7 @@ impl Tabs {
 
     // A group close can only offer Keep if every affected draft can be recovered.
     fn can_keep(&self, request: &Detach, cx: &Context<Self>) -> bool {
-        request.drafts > 0 && self.can_keep_drafts(&request.keys, cx)
+        !request.drafts.is_empty() && self.can_keep_drafts(&request.keys, cx)
     }
 
     pub(super) fn can_keep_drafts(&self, keys: &HashSet<u64>, cx: &Context<Self>) -> bool {
@@ -286,6 +299,7 @@ impl Tabs {
         }
         let keys = request.keys.clone();
         self.keep_drafts(&keys, cx);
+        self.agree_to_drafts(&keys, cx);
         self.detach_pages(&keys, w, cx);
     }
 
@@ -331,32 +345,23 @@ impl Tabs {
                 keys.insert(id);
             });
         }
-        let views = keys.iter().filter_map(|k| self.tools.get(k));
-        if let Some(message) = self.commit_messages(views, cx) {
-            return self.ask_discard_message(message, w, cx, move |this, w, cx| {
-                this.close_after_message(target, keys.clone(), w, cx)
-            });
-        }
-        self.close_after_message(target, keys, w, cx);
+        self.agreed.clear();
+        self.close_panes(target, keys, w, cx);
     }
 
-    fn close_after_message(
+    fn close_panes(
         &mut self,
         target: Target,
         keys: HashSet<u64>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let closing: Vec<_> = keys
-            .iter()
-            .filter_map(|k| self.tools.get(k).and_then(|i| self.editor(i)))
-            .collect();
-        if self.needs_save(&closing, cx) {
-            return self.ask_save_views(closing, w, cx, move |this, w, cx| {
-                this.close_after_editor(target, keys, w, cx)
-            });
+        let (going, again) = (Going::Panes(keys.clone()), keys.clone());
+        if self.answered(&going, w, cx, move |this, w, cx| {
+            this.close_panes(target, again.clone(), w, cx)
+        }) {
+            self.close_after_editor(target, keys, w, cx);
         }
-        self.close_after_editor(target, keys, w, cx);
     }
 
     fn close_after_editor(
@@ -380,14 +385,11 @@ impl Tabs {
             self.learn_sessions(&keys, cx);
             return self.present(Panel::EndTab(keys), w, cx);
         }
-        let drafts = self
-            .closing_sessions(&keys)
-            .filter(|(_, page)| page.read(cx).conversation.has_draft(cx))
-            .count();
-        if drafts == 0 && matches!(target, Target::Detach(_)) {
+        let drafts = self.unanswered_drafts(&Going::Panes(keys.clone()), cx);
+        if drafts.is_empty() && matches!(target, Target::Detach(_)) {
             return self.detach_pages(&keys, w, cx);
         }
-        if drafts == 0
+        if drafts.is_empty()
             && (tabs.len() < 2
                 || cx.global::<crate::theme::Preferences>().close_tab
                     != crate::theme::ClosePolicy::Keep)
@@ -428,7 +430,27 @@ impl Tabs {
         );
     }
 
+    /// The last step of closing panes. Whether their sessions go on is settled.
     fn detach_pages(&mut self, keys: &HashSet<u64>, w: &mut Window, cx: &mut Context<Self>) {
+        let (going, again) = (Going::Panes(keys.clone()), keys.clone());
+        if !self.answered(&going, w, cx, move |tabs, w, cx| {
+            tabs.detach_pages(&again, w, cx)
+        }) {
+            return;
+        }
+        let drafts = self.unanswered_drafts(&going, cx);
+        if !drafts.is_empty() {
+            let heading = match keys.iter().next() {
+                Some(key) if keys.len() == 1 => Heading::Session(*key),
+                _ => Heading::Text(tr("Close tabs").to_owned()),
+            };
+            let request = Detach {
+                keys: keys.clone(),
+                heading,
+                drafts,
+            };
+            return self.present(Panel::Detach(request), w, cx);
+        }
         self.remember_closed(keys, cx);
         self.remove_pages(keys, w, cx);
         self.finish_pending(None, w, cx);
@@ -581,15 +603,15 @@ impl Tabs {
                     }
                     Heading::Text(text) => text.clone(),
                 };
-                (heading, request.drafts)
+                (heading, request.drafts.len())
             }
-            Panel::DiscardWindow(count) => {
+            Panel::DiscardWindow(drafts) => {
                 let heading = if self.quitting {
                     tr("Quit GladTerm")
                 } else {
                     tr("Close window?")
                 };
-                (heading.to_owned(), *count)
+                (heading.to_owned(), drafts.len())
             }
             _ => unreachable!(),
         };
@@ -696,10 +718,14 @@ impl Tabs {
                     })
                     .on_click(cx.listener(|this, _, w, cx| match this.panel.take() {
                         Some(Panel::Detach(request)) => {
+                            this.agreed.extend(request.drafts);
                             this.detach_pages(&request.keys, w, cx);
                         }
-                        Some(Panel::DiscardWindow(_)) if this.close_main_window(w, cx) => {
-                            w.remove_window();
+                        Some(Panel::DiscardWindow(drafts)) => {
+                            this.agreed.extend(drafts);
+                            if this.close_main_window(w, cx) {
+                                w.remove_window();
+                            }
                         }
                         _ => {}
                     })),

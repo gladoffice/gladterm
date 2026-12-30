@@ -8,6 +8,15 @@ struct Host: Codable, Equatable, Identifiable {
 
     var id: String { "\(user)@\(host):\(port)" }
 
+    /// The changed list to save. A list that cannot be read is never replaced.
+    static func update(_ saved: Data, _ edit: ([Host]) -> [Host]) throws -> Data {
+        try JSONEncoder().encode(edit(list(saved)))
+    }
+
+    static func list(_ saved: Data) throws -> [Host] {
+        saved.isEmpty ? [] : try JSONDecoder().decode([Host].self, from: saved)
+    }
+
     static func authorization(publicKey: String, control: Bool) -> String {
         let mode = control ? " --control" : ""
         return "restrict,command=\"~/.local/bin/gladterm mobile\(mode)\" \(publicKey)"

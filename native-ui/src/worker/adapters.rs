@@ -128,6 +128,10 @@ impl EventLog {
                 return Ok(());
             }
             self.ended = name == "turn/completed";
+            // No request outlives its turn. Sessions follows the same rule.
+            if self.ended {
+                self.approvals.clear();
+            }
         }
         self.codex_event(name, r)
     }
@@ -166,6 +170,8 @@ impl EventLog {
             }
             "thread/status/changed" if r["status"] == "active" => self.status = "Working",
             "turn/started" => self.status = "Working",
+            // Codex enters review before announcing the new turn.
+            "item/started" if r["item"] == "enteredReviewMode" => self.status = "Working",
             "item/agentMessage/delta" | "item/completed" if r["item"] == "agentMessage" => {
                 let done = name == "item/completed";
                 let id = id(r, "itemId")?.to_owned();
@@ -528,6 +534,9 @@ impl EventLog {
     }
 
     fn chunk(&mut self, key: &str, text: &str) {
+        // The agent chooses the ID. It must not look like one of ours, which
+        // mark plans, answers and notices.
+        let key = format!("acp:{key}");
         if let Some(Entry::Message {
             body,
             id,
@@ -535,7 +544,7 @@ impl EventLog {
             next: Some(_),
             ..
         }) = self.entries.last_mut()
-            && id == key
+            && *id == key
         {
             *display = None;
             body.push_str(text);
@@ -544,7 +553,7 @@ impl EventLog {
                 self.complete_chunk();
             }
             self.entries.push(Entry::Message {
-                id: key.into(),
+                id: key,
                 body: text.into(),
                 display: None,
                 next: Some(1),
@@ -742,6 +751,7 @@ impl EventLog {
             }
         }
         let live = self.live.as_ref().unwrap();
+        self.conversation.view = live.view;
         self.conversation.idle =
             self.approvals.is_empty() && live.ready && !live.running && live.issue.is_none();
         Ok(())

@@ -23,6 +23,8 @@ use std::{path::PathBuf, time::Duration};
 /// A slow disk can take this long for one file.
 const SAVING: Duration = Duration::from_secs(120);
 
+pub(super) type DocumentId = (gpui::EntityId, FocusHandle);
+
 /// The options that choose a document.
 struct Which {
     file: Option<FilePath>,
@@ -30,6 +32,7 @@ struct Which {
     view: Option<u64>,
     /// For commands that change the text or the file.
     guard: Option<Task<Result<Guard>>>,
+    approved: Option<DocumentId>,
 }
 
 impl Which {
@@ -43,6 +46,7 @@ impl Which {
             untitled,
             view,
             guard: None,
+            approved: None,
         })
     }
 
@@ -50,6 +54,7 @@ impl Which {
     fn writes(self, tabs: &Tabs, order: &Order, cx: &mut Context<Tabs>) -> Result<Self> {
         Ok(Self {
             guard: Some(tabs.guard(order, cx)?),
+            approved: order.untitled.clone(),
             ..self
         })
     }
@@ -86,6 +91,30 @@ struct OpenDocument {
 }
 
 impl Tabs {
+    /// An untitled document has no path to identify it across a permission question.
+    pub(super) fn untitled_target(
+        &self,
+        request: &InWindow,
+        cx: &Context<Self>,
+    ) -> Result<Option<DocumentId>> {
+        use InWindow::*;
+        #[rustfmt::skip]
+        let (file, untitled, view) = match request {
+            Insert { file, untitled, view, .. }
+            | Replace { file, untitled, view, .. }
+            | Undo { file, untitled, view }
+            | Redo { file, untitled, view }
+            | Encoding { file, untitled, view, .. } => (file, *untitled, view),
+            SaveAs { file, view, .. } => (file, true, view),
+            _ => return Ok(None),
+        };
+        if file.is_some() || !untitled {
+            return Ok(None);
+        }
+        let found = self.find_open(None, &Which::new(None, true, *view)?, cx)?;
+        Ok(Some((found.pane.entity_id(), found.focus)))
+    }
+
     fn find_open(
         &self,
         paths: Option<&[PathBuf]>,
@@ -546,7 +575,7 @@ impl Tabs {
                     let from = work(&tabs, &found, Use::Shown, false, cx, |v, _, _, cx| {
                         v.play_from(at, cx)
                     })?;
-                    views::player::started(&found.pane, from, cx).await?;
+                    views::player::started(&found.pane, &found.focus, from, cx).await?;
                     document_answer(&tabs, &found, cx).await
                 });
                 Answer::later(task, cx)
@@ -585,12 +614,22 @@ impl Tabs {
                     work(&tabs, &found, how, focus, cx, |v, _, _, cx| {
                         v.start_picture(cx)
                     })?;
-                    settle(&found.pane, |v, _| v.picture_ready(), cx).await?;
+                    let ready = settle(&found.pane, |v, _| v.picture_ready(), cx).await?;
+                    // Another document in its place ends this.
+                    (found.pane).read_with(cx, |v, _| v.check_shown(&found.focus))?;
+                    ensure!(
+                        ready,
+                        Failure::new(
+                            Code::Timeout,
+                            "Loading takes long and goes on. See editor list."
+                        )
+                    );
                     let info = document_answer(&tabs, &found, cx).await?;
-                    if info.shows == "message" {
-                        return Err(failed(info.error.unwrap_or_default()));
+                    match info.shows.as_str() {
+                        "picture" => Ok(info),
+                        "message" => Err(failed(info.error.unwrap_or_default())),
+                        _ => Err(failed("The picture did not open for editing. Try again.")),
                     }
-                    Ok(info)
                 });
                 Answer::later(task, cx)
             }
@@ -725,6 +764,12 @@ async fn reach(
     };
     let found = tabs.update_in(cx, |tabs, w, cx| {
         let found = tabs.find_open(paths.as_deref(), &which, cx)?;
+        if let Some((pane, document)) = which.approved {
+            ensure!(
+                found.pane.entity_id() == pane && found.focus == document,
+                failed("The untitled document changed. See editor list and try again.")
+            );
+        }
         tabs.check_use(&found, how, focus, w, cx)?;
         if focus {
             tabs.check_free(cx)?;
@@ -761,12 +806,9 @@ fn work<T>(
             found.pane.read(cx).document_path(&found.focus) == found.path,
             failed("The file of this document was moved. See editor list and try again.")
         );
-        // Some changes go to the document that is shown, whichever it is.
-        ensure!(
-            !matches!(how, Use::Shown | Use::ShownCursor)
-                || found.pane.read(cx).current_document() == found.focus,
-            failed("The Editor shows another document now. Try again.")
-        );
+        if matches!(how, Use::Shown | Use::ShownCursor) {
+            found.pane.read(cx).check_shown(&found.focus)?;
+        }
         tabs.check_use(found, how, focus, w, cx)?;
         found
             .pane

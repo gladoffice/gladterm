@@ -10,7 +10,7 @@ use crate::sound;
 use anyhow::{Context, Result, anyhow, ensure};
 use gladterm_control::{
     commands::tab::TabColor,
-    permission::{Policy, Rule, Saved, broken_link},
+    permission::{Caller, Policy, Rule, Saved, broken_link},
 };
 use gpui::{App, SharedString};
 use serde::{Deserialize, Serialize};
@@ -144,10 +144,11 @@ impl Theme {
         };
         let accent = self.accent;
         let on_accent = accent.ink(0xffffff);
-        let link = if accent.luma().abs_diff(base.luma()) >= 85 {
-            accent
-        } else {
-            accent.mix(text, 70)
+        let link = match accent.luma().abs_diff(base.luma()) >= 85 {
+            // A little darker, so that it is also legible on a selected row.
+            true if base.is_light() => accent.mix(text, 15),
+            true => accent,
+            false => accent.mix(text, 70),
         };
         UiColors {
             warning: if base.is_light() { 0x8c4a03 } else { 0xffd69a },
@@ -159,10 +160,10 @@ impl Theme {
             popup: self.toolbar.0,
             control: self.tab.0,
             border: base.mix(text, 14).0,
-            selected: base.mix(accent, 20).0,
+            selected: base.mix(accent, 18).0,
             hover: base.mix(accent, 13).0,
             text: text.0,
-            muted: base.mix(text, 75).0,
+            muted: base.mix(text, 80).0,
             accent: accent.0,
             on_accent,
             accent_hover: if accent.0 == crate::SKY {
@@ -316,6 +317,7 @@ pub struct Preferences {
     /// Read by the launcher of a new Bash or Zsh, not by the desktop.
     pub shell_marks: bool,
     pub wheel_lines: u8,
+    pub plugin_strip_height: u8,
     /// Popups only. The list collects them in any case.
     pub popup_notifications: bool,
     pub notification_request: bool,
@@ -432,6 +434,7 @@ impl Default for Preferences {
             program_copy: true,
             shell_marks: true,
             wheel_lines: 3,
+            plugin_strip_height: 48,
             popup_notifications: true,
             notification_request: false,
             notification_sound: sound::DEFAULT.into(),
@@ -595,6 +598,10 @@ impl Preferences {
             tr("Choose font_size from 10 to 32 and wheel_lines from 1 to 20.")
         );
         ensure!(
+            (24..=96).contains(&self.plugin_strip_height),
+            tr("Choose a plugin strip height from 24 to 96 px.")
+        );
+        ensure!(
             Self::BACKGROUND_OPACITY.contains(&self.background_opacity),
             tr("Choose background_opacity from 50 to 100.")
         );
@@ -612,6 +619,14 @@ impl Preferences {
         Ok(())
     }
 
+    /// Drop the lasting permissions of a plugin. Returns whether it had any.
+    pub fn forget_plugin(&mut self, id: &str) -> bool {
+        let before = self.agent_permissions.len();
+        let own = |saved: &Saved| Caller::id_of(&saved.agent) == Some(id);
+        self.agent_permissions.retain(|saved| !own(saved));
+        self.agent_permissions.len() < before
+    }
+
     /// The saved settings, or the defaults without a file.
     pub fn load() -> Result<Self> {
         Ok(Self::read()?.map_or_else(Self::default, |(settings, ..)| settings))
@@ -621,6 +636,17 @@ impl Preferences {
     /// defaults, because a change of the file applies to all windows.
     pub fn saved_or(in_use: impl FnOnce() -> Self) -> Result<Self> {
         Ok(Self::read()?.map_or_else(|| in_use().lasting(), |(settings, ..)| settings))
+    }
+
+    /// Change the saved settings and keep what other windows and programs saved.
+    /// Only the window thread writes the file, so two changes never overlap.
+    pub fn save_change(cx: &gpui::App, change: impl FnOnce(&mut Self)) -> Result<(), String> {
+        Self::saved_or(|| cx.global::<Self>().clone())
+            .and_then(|mut disk| {
+                change(&mut disk);
+                disk.save()
+            })
+            .map_err(|e| msg("Check write access to gladterm/settings.json. {}", &[&e]))
     }
 
     fn lasting(self) -> Self {
@@ -886,6 +912,22 @@ mod tests {
     }
 
     #[test]
+    fn a_plugin_loses_only_its_own_permissions() {
+        let saved = |agent: &str| Saved {
+            agent: agent.into(),
+            level: gladterm_control::permission::Level::Read,
+        };
+        let others = vec![saved("cat"), saved("plugin:cat2"), saved("claude")];
+        let mut settings = Preferences {
+            agent_permissions: [vec![saved("plugin:cat")], others.clone()].concat(),
+            ..Preferences::default()
+        };
+        assert!(settings.forget_plugin("cat"));
+        assert_eq!(settings.agent_permissions, others);
+        assert!(!settings.forget_plugin("cat"));
+    }
+
+    #[test]
     fn settings_of_a_newer_version_load_and_stay_in_the_file() {
         let newer = serde_json::json!({
             "font_size": 16,
@@ -1146,6 +1188,56 @@ mod tests {
         p.use_scheme_background = false;
         assert_eq!(p.code().background, Color(0x1e1e2e));
     }
+    /// WCAG 2.2 asks for 4.5 for text and 3 for marks such as the focus ring.
+    #[test]
+    fn text_of_every_bundled_theme_is_legible() {
+        let light = |color: u32| {
+            let channel = |shift: u32| {
+                let value = f64::from((color >> shift) & 255) / 255.;
+                match value <= 0.04045 {
+                    true => value / 12.92,
+                    false => ((value + 0.055) / 1.055).powf(2.4),
+                }
+            };
+            0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0) + 0.05
+        };
+        let ratio = |a: u32, b: u32| light(a).max(light(b)) / light(a).min(light(b));
+        let mut faint = vec![];
+        for (id, theme) in &*library::BUILTINS {
+            for colors in [theme.light.ui, theme.dark.ui].into_iter().flatten() {
+                let ui = colors.ui();
+                let popup = colors.ui_on(colors.toolbar);
+                let grounds = [ui.panel, ui.field, ui.control, ui.hover, ui.selected];
+                let mut pairs = vec![
+                    ("on accent", ui.on_accent, ui.accent),
+                    ("on accent", ui.on_accent, ui.accent_hover),
+                    ("danger", ui.error, ui.danger),
+                    ("danger", ui.error, ui.danger_hover),
+                    ("popup text", ui.text, ui.popup),
+                    ("popup muted", ui.muted, ui.popup),
+                    ("popup error", popup.error, ui.popup),
+                    ("popup link", popup.link, ui.popup),
+                ];
+                for ground in grounds {
+                    pairs.push(("text", ui.text, ground));
+                    pairs.push(("muted", ui.muted, ground));
+                    pairs.push(("link", ui.link, ground));
+                }
+                for ground in [ui.panel, ui.field] {
+                    pairs.push(("warning", ui.warning, ground));
+                    pairs.push(("error", ui.error, ground));
+                }
+                for (name, ink, ground) in pairs {
+                    let ratio = ratio(ink, ground);
+                    if ratio < 4.5 {
+                        faint.push(format!("{id}: {name} {ink:06x} on {ground:06x} {ratio:.2}"));
+                    }
+                }
+            }
+        }
+        assert!(faint.is_empty(), "{faint:#?}");
+    }
+
     #[test]
     fn tab_marks_stand_out_from_light_and_dark_tabs() {
         for appearance in [Appearance::Light, Appearance::Dark] {
@@ -1182,4 +1274,21 @@ mod tests {
             assert!(Color::try_from(bad.to_owned()).is_err());
         }
     }
+}
+
+#[test]
+#[ignore = "run by reader_mutations"]
+fn mutate_reader_settings() {
+    let seed = br#"{"font_size":16,"wheel_lines":3}"#;
+    crate::platform::mutations::bytes(seed, |data| {
+        let result = Preferences::parse(data, "settings.json");
+        if data == seed {
+            assert_eq!(result.as_ref().unwrap().0.font_size, 16);
+        }
+        if let Ok((settings, _)) = result {
+            settings.validate().unwrap();
+            let saved = settings.to_json().unwrap();
+            assert!(Preferences::parse(saved.as_bytes(), "settings.json").is_ok());
+        }
+    });
 }

@@ -162,11 +162,13 @@ impl Families {
                 .px_2()
                 .line_height(px(ROW))
                 .text_color(rgb(ui.muted))
-                .child(tr("No matches"));
+                .child(crate::speech::news(tr("No matches")));
         }
         div()
             .relative()
-            .child(
+            .child(crate::speech::list(
+                tr("Font"),
+                self.hits.len(),
                 uniform_list(
                     "font-matches",
                     self.hits.len(),
@@ -177,7 +179,7 @@ impl Families {
                 .track_scroll(&self.scroll)
                 .h(px(rows.min(self.hits.len()) as f32 * ROW))
                 .w_full(),
-            )
+            ))
             .children(crate::scrollbar::vertical(&self.scroll, cx))
     }
 
@@ -194,6 +196,7 @@ impl Families {
             .role(Role::ListBoxOption)
             .aria_label(name.clone())
             .aria_selected(i == self.at)
+            .aria_position_in_set(i)
             .said_when(i == self.at, name.clone())
             .flex()
             .w_full()

@@ -28,6 +28,9 @@ pub(super) struct Source {
     committed: bool,
     writing: bool,
     stale: bool,
+    /// Another view changed the repository while this one was loading. An open
+    /// patch has to follow too.
+    behind: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -247,14 +250,15 @@ impl Views {
     /// Load the changes again if something happened while nobody saw their list
     /// or while it was loading.
     pub(in crate::views) fn reload_stale(&mut self, cx: &mut Context<Self>) {
-        if self.visible
-            && self.git_panel.loading.is_none()
+        if self.git_panel.loading.is_none()
             && let Some(source) = &self.git_panel.source
-            && source.stale
-            && source.patch.is_none()
-            && source.branches.is_none()
+            && (source.behind
+                || source.stale
+                    && self.visible
+                    && source.patch.is_none()
+                    && source.branches.is_none())
         {
-            self.refresh_git_source(cx);
+            self.reload_source(source.behind, cx);
         }
     }
 
@@ -272,6 +276,7 @@ impl Views {
         if self.git_panel.loading.is_some() {
             if let Some(source) = &mut self.git_panel.source {
                 source.stale = true;
+                source.behind |= stay;
             }
             return;
         }
@@ -285,6 +290,7 @@ impl Views {
         }
         if let Some(source) = &mut self.git_panel.source {
             source.stale = false;
+            source.behind = false;
         }
         let root = self.root.clone();
         let job = cx.background_spawn(async move { Repo::load(&root) });
@@ -493,7 +499,11 @@ impl Views {
                             }
                         }
                     }
-                    Err(error) => panel.failure = Some(error),
+                    Err(error) => {
+                        // Something can have changed meanwhile.
+                        v.reload_stale(cx);
+                        v.git_panel.failure = Some(error);
+                    }
                 }
                 cx.notify();
             });
@@ -650,9 +660,15 @@ impl Views {
                                     .selected
                                     .is(|(group, path)| *group == item.group && *path == item.path);
                                 selectable(row, format!("{} {path}", item.status), selected, ui)
+                                    .aria_position_in_set(index)
                                     .hover(move |s| s.bg(rgb(ui.hover)))
                                     .tooltip(tip(hint))
-                                    .when(item.blocked, |row| row.opacity(0.5))
+                                    .when(item.blocked, |row| {
+                                        row.a11y_synthetic_children(|node| {
+                                            node.parent_node().set_disabled();
+                                        })
+                                        .opacity(0.5)
+                                    })
                                     .child(
                                         div().text_color(rgb(tone)).child(item.status.to_string()),
                                     )
@@ -684,21 +700,27 @@ impl Views {
                     .text_color(rgb(ui.error))
                     .truncate()
                     .tooltip(tip(error.clone()))
-                    .child(error.clone()),
+                    .child(crate::speech::news(error.clone())),
             );
         } else if busy {
-            footer = footer.child(tr("Loading…"));
+            footer = footer.child(crate::speech::text(tr("Loading…")));
         } else if conflicts {
-            footer = footer.child(tr("Use Git in the terminal for this repository."));
+            footer = footer.child(crate::speech::text(tr(
+                "Use Git in the terminal for this repository.",
+            )));
         } else if source.committed {
-            footer = footer.child(tr("Committed"));
+            footer = footer.child(crate::speech::text(tr("Committed")));
         } else if repo.items.is_empty() {
-            footer = footer.child(tr("Working tree clean"));
+            footer = footer.child(crate::speech::text(tr("Working tree clean")));
         } else {
-            footer = footer.child(format!("{} ({})", tr("File changes"), repo.items.len()));
+            footer = footer.child(crate::speech::text(format!(
+                "{} ({})",
+                tr("File changes"),
+                repo.items.len()
+            )));
         }
         content
-            .child(list)
+            .child(crate::speech::list(tr("Changes"), source.rows.len(), list))
             .children(crate::scrollbar::vertical(&source.scroll, cx))
             .child(footer)
     }

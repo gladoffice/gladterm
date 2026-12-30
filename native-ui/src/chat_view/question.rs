@@ -141,7 +141,7 @@ impl Asked {
             form.tabs[i].answered = answered;
             if form.kind == Kind::Submit {
                 let text = if answered {
-                    self.picks[i].answer(&self.pages[i])
+                    self.picks[i].answer(&self.pages[i]).join(", ")
                 } else {
                     tr("Not answered").into()
                 };
@@ -150,6 +150,12 @@ impl Asked {
         }
         form
     }
+}
+
+/// Whether OpenCode no longer waits for this question. The next one can have a
+/// form that only Terminal shows.
+fn settled(key: u64, live: Option<&crate::worker::Live>) -> bool {
+    live.and_then(|live| live.review) != Some(key)
 }
 
 impl FormView {
@@ -184,10 +190,7 @@ impl Client {
                 cx.notify();
             }
             // While Terminal is open the choices wait here.
-            _ if shown.is_some()
-                && in_chat
-                && !(chat.state.permission && chat.review.is_none()) =>
-            {
+            _ if in_chat && shown.is_some_and(|key| settled(key, chat.live.as_ref())) => {
                 self.close_form(w, cx);
             }
             _ => {}
@@ -260,18 +263,30 @@ mod tests {
         asked.picks[0].checked[2] = true;
         // The text row alone is no answer.
         assert_eq!(asked.answers().unwrap_err().0, 0);
-        asked.picks[0].text = " dark\n blue ".into();
+        asked.picks[0].text = " dark  blue ".into();
         assert_eq!(asked.answers().unwrap_err().0, 1);
         asked.picks[1].checked = vec![true, true];
         assert_eq!(
             Value::Object(asked.answers().unwrap()),
-            json!({"q0": "dark blue", "q1": ["a", "b"]})
+            json!({"q0": "dark  blue", "q1": ["a", "b"]})
         );
         let submit = asked.page(2);
+        assert_eq!(submit.answers[0], ("color".into(), "dark  blue".into()));
         assert_eq!(submit.answers[1], ("sizes".into(), "First, Second".into()));
         assert!(submit.tabs[0].answered && submit.tabs[1].answered);
         asked.picks[0].checked = vec![false, true, false];
         assert_eq!(asked.answers().unwrap()["q0"], "b");
+    }
+
+    #[test]
+    fn a_question_goes_away_when_another_one_waits() {
+        let waits = |review| crate::worker::Live {
+            review,
+            ..Default::default()
+        };
+        assert!(!settled(4, Some(&waits(Some(4)))));
+        assert!(settled(4, Some(&waits(Some(5)))));
+        assert!(settled(4, Some(&waits(None))) && settled(4, None));
     }
 
     #[test]

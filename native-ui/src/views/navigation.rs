@@ -172,14 +172,17 @@ fn typed<'a>(text: &'a str, shown: &str) -> &'a Path {
     Path::new(if text == shown { text } else { text.trim() })
 }
 
-fn read_folder(path: &Path) -> std::io::Result<Folder> {
+fn read_folder(path: &Path, visit: Visit) -> std::io::Result<Folder> {
     let mut root = files::canonicalize(path)?;
     let file = root.is_file().then(|| {
         let file = root.clone();
         root.pop();
         file
     });
-    std::fs::read_dir(&root)?;
+    // Editor lists no folder, and a file can be readable in one that is not.
+    if visit != Visit::File {
+        std::fs::read_dir(&root)?;
+    }
     Ok(Folder {
         root,
         file,
@@ -238,7 +241,11 @@ impl Views {
             }))
             // Leaving an unsubmitted path must not mislabel the active save target.
             .on_mouse_down_out(cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
-                if v.nav.recent.as_ref().is_some_and(|m| m.contains(e.position)) {
+                if v.nav
+                    .recent
+                    .as_ref()
+                    .is_some_and(|m| m.contains(e.position))
+                {
                     return;
                 }
                 v.close_recent_files(cx);
@@ -655,7 +662,7 @@ impl Views {
         let previous = field.read(cx).text().to_owned();
         let git = self.kind == Kind::Git;
         let job = cx.background_spawn(async move {
-            let mut folder = read_folder(&path).map_err(|error| {
+            let mut folder = read_folder(&path, visit).map_err(|error| {
                 let reason = if visit == Visit::File {
                     "Cannot preview {}. {}"
                 } else {
@@ -925,15 +932,33 @@ mod tests {
         std::fs::create_dir(&path).unwrap();
         let file = path.join("a b.rs");
         std::fs::write(&file, "fn main() {}").unwrap();
-        let folder = read_folder(&file).unwrap();
+        let folder = read_folder(&file, Visit::Manual).unwrap();
         assert_eq!(folder.file, Some(file.clone()));
         assert_eq!(folder.root, path);
         let mut history = History::new(&root);
         history.record(&folder.root, Visit::Manual);
-        assert!(read_folder(&root.join("missing")).is_err());
+        assert!(read_folder(&root.join("missing"), Visit::Manual).is_err());
         assert_eq!(history.paths[history.current], path);
         history.record(&root, Visit::History(0));
         history.record(Path::new("/"), Visit::Manual);
         assert_eq!(history.paths, [root, PathBuf::from("/")]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_opens_from_a_folder_that_cannot_be_listed() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let folder = files::canonicalize(dir.path()).unwrap().join("closed");
+        std::fs::create_dir(&folder).unwrap();
+        let file = folder.join("known.txt");
+        std::fs::write(&file, "").unwrap();
+        let allow = |mode| {
+            std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        allow(0o311);
+        let found = read_folder(&file, Visit::File);
+        allow(0o755);
+        assert_eq!(found.unwrap().file, Some(file));
     }
 }

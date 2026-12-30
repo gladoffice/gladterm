@@ -483,6 +483,17 @@ class ImageEdit(ProjectDesktop):
             wait("no stroke", lambda: count(RED, PANE) == 0)
             click(380, 380)
 
+    def test_a_text_beside_the_picture_changes_nothing(self):
+        with self.project_window():
+            open_row(58, 1)
+            self.edit()
+            self.write("Hi", 30, -40)
+            keys("ctrl+s")
+            sleep(0.6)
+            self.assertFalse(self.closed(), "there was nothing to save")
+            self.assertEqual(self.file.read_bytes(), self.original)
+            click(380, 380)
+
     def test_escape_cancels_a_crop_drag(self):
         with self.project_window():
             open_row(58, 1)

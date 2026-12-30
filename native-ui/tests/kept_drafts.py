@@ -195,6 +195,15 @@ def other_agent(api, wid):
 
     # The draft waits for the agent it was written for.
     reattach()
+    # Only this window has it, so ending the shell must not lose it silently.
+    refused = sp.run(
+        [CLI[0], "tab", "close", "--tab", "1", "--end"],
+        capture_output=True,
+        check=False,
+        timeout=30,
+        text=True,
+    )
+    assert refused.returncode == 1 and "draft" in refused.stderr, refused
     send('stty sane; "$GLADTERM_TEST_CLI" inline kimi --acp -- acp')
     wait("the same agent", chat)
     check_kept_draft(text)

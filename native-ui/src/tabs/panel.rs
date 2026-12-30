@@ -3,7 +3,8 @@ mod batch;
 mod edits;
 mod sessions;
 use super::{
-    Access, Client, Close, Route, Tabs, docks::Item, session_line::About, titles::Mark, wire,
+    Access, Client, Close, Route, Tabs, docks::Item, session_line::About, titles::Mark,
+    unsaved::Work, wire,
 };
 use crate::{
     button::{first_stop, step, stop},
@@ -18,6 +19,9 @@ use sessions::Picker;
 pub(crate) use sessions::entry_name;
 use std::collections::{HashMap, HashSet};
 
+/// A wait shows only after this time.
+pub(super) const QUIET: std::time::Duration = std::time::Duration::from_millis(200);
+
 pub(super) enum Panel {
     ViewError(String),
     Titles(super::titles::Titles),
@@ -28,7 +32,7 @@ pub(super) enum Panel {
     CheckingClose { _task: gpui::Task<()> },
     ChooseClose(super::close::Choice),
     Unsaved(edits::Unsaved),
-    DiscardWindow(usize),
+    DiscardWindow(Vec<Work>),
     Detach(super::close::Detach),
     EndTab(HashSet<u64>),
     Error(String),
@@ -72,10 +76,15 @@ impl Panel {
             Self::ChooseClose(choice) => choice.title(),
             Self::Unsaved(_) => "GladTerm · Unsaved changes",
             Self::EndTab(_) => "GladTerm · End session",
-            Self::Detach(request) if request.drafts == 0 => "GladTerm · Close tabs",
+            Self::Detach(request) if request.drafts.is_empty() => "GladTerm · Close tabs",
             Self::DiscardWindow(_) | Self::Detach(_) => "GladTerm · Unsaved drafts",
             Self::Error(_) => "GladTerm · Connection failed",
         }
+    }
+
+    /// It goes away by itself.
+    fn waits(&self) -> bool {
+        matches!(self, Self::Busy | Self::Closing)
     }
 
     /// Whether Tab and the arrows move between the buttons.
@@ -325,7 +334,23 @@ impl Tabs {
                 page.update(cx, |p, cx| p.blur(cx));
             }
         }
-        window.set_window_title(tr(panel.title()));
+        let shown = self.panel_delay.is_none() && self.panel.as_ref().is_some_and(Panel::waits);
+        self.panel_delay = if panel.waits() && !shown {
+            // Most waits end at once. Showing them would only flicker.
+            Some(cx.spawn_in(window, async move |this, cx| {
+                async_io::Timer::after(QUIET).await;
+                let _ = this.update_in(cx, |tabs, w, cx| {
+                    tabs.panel_delay = None;
+                    if let Some(panel) = &tabs.panel {
+                        w.set_window_title(tr(panel.title()));
+                        cx.notify();
+                    }
+                });
+            }))
+        } else {
+            window.set_window_title(tr(panel.title()));
+            None
+        };
         self.panel_motion = Default::default();
         let focus = if panel.starts_on_button() {
             &self.panel_first
@@ -340,6 +365,7 @@ impl Tabs {
 
     pub(super) fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.quitting = false;
+        self.agreed.clear();
         self.check_window_close(window, cx)
     }
 
@@ -347,6 +373,7 @@ impl Tabs {
     #[cfg(target_os = "macos")]
     pub(super) fn should_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.quitting = true;
+        self.agreed.clear();
         self.check_window_close(window, cx)
     }
 
@@ -373,15 +400,7 @@ impl Tabs {
             self.present(Panel::Closing, window, cx);
             return false;
         }
-        if self.unsaved_editor(cx) {
-            self.ask_save_views(self.editors(), window, cx, |tabs, w, cx| {
-                if tabs.close_after_edits(w, cx) {
-                    w.remove_window();
-                }
-            });
-            return false;
-        }
-        self.close_after_edits(window, cx)
+        self.close_after_questions(window, cx)
     }
 
     pub(super) fn drafts(&self, cx: &gpui::App) -> usize {
@@ -392,42 +411,26 @@ impl Tabs {
 
     #[cfg(target_os = "macos")]
     pub(super) fn has_unsaved(&self, cx: &gpui::App) -> bool {
-        self.unsaved_editor(cx)
+        // All windows go at once, so none keeps a document of another one.
+        crate::views::editor_views(cx)
+            .iter()
+            .any(|view| view.read(cx).editor_protected(cx))
             || self.drafts(cx) > 0
             || self.commit_messages(self.items(), cx).is_some()
     }
 
-    fn close_after_edits(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(message) = self.commit_messages(self.items(), cx) else {
-            return self.close_after_messages(window, cx);
-        };
-        if self.panel_focus.is_focused(window) {
-            // The question about files is over. Canceling this one leaves no panel.
-            self.show(window, cx);
-        }
-        self.ask_discard_message(message, window, cx, |tabs, w, cx| {
-            if tabs.close_after_messages(w, cx) {
-                w.remove_window();
-            }
-        });
-        false
-    }
-
-    fn close_after_messages(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    fn close_after_questions(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if let Some((_, active)) = self.active_page()
             && active.read(cx).composing(cx)
         {
             active.update(cx, |page, cx| page.status(crate::COMPOSING, cx));
             return false;
         }
-        let count = self.drafts(cx);
-        if count == 0 {
-            return self.close_main_window(window, cx);
-        }
-        if !matches!(self.panel, Some(Panel::DiscardWindow(_) | Panel::Detach(_))) {
-            self.present(Panel::DiscardWindow(count), window, cx);
-        }
-        false
+        self.answered_window(window, cx, |tabs, w, cx| {
+            if tabs.close_after_questions(w, cx) {
+                w.remove_window();
+            }
+        }) && self.close_main_window(window, cx)
     }
 
     pub(super) fn finish_pending(
@@ -1125,17 +1128,22 @@ impl Tabs {
             .id("panel")
             .role(Role::Dialog)
             .aria_label(tr(panel.title()))
+            .modal()
             .absolute()
             .inset_0()
             .occlude()
+            .track_focus(&self.panel_focus)
+            .capture_key_down(cx.listener(Self::panel_key));
+        if self.panel_delay.is_some() {
+            return root;
+        }
+        let root = root
             .bg(gpui::rgba(0x050c184d))
             .flex()
             .items_center()
             .justify_center()
             .px_5()
             .py(px(crate::BAR))
-            .track_focus(&self.panel_focus)
-            .capture_key_down(cx.listener(Self::panel_key))
             .font(crate::fonts::Face::Interface.current(cx))
             .text_size(crate::theme::ui_text(cx))
             .line_height(px(22.))
@@ -1159,7 +1167,7 @@ impl Tabs {
                 .flex_1()
                 .text_size(crate::theme::ui_text(cx))
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(tr(label))
+                .child(crate::speech::text(tr(label)))
         };
         let button = |label| super::picker::button(ui, label);
         let title = |label| {
@@ -1177,23 +1185,28 @@ impl Tabs {
                     .id("view-error")
                     .min_h_0()
                     .overflow_y_scroll()
-                    .child(tr(e).to_owned()),
+                    .child(crate::speech::text(tr(e).to_owned())),
             ),
             Panel::Titles(t) => self.render_titles(t, card, cx),
-            Panel::Busy => card.w(gpui::auto()).child(tr("Connecting…")),
+            Panel::Busy => card
+                .w(gpui::auto())
+                .child(crate::speech::news(tr("Connecting…"))),
             Panel::Closing => card
                 .w(gpui::auto())
-                .child(tr("Finishing up before closing…")),
+                .child(crate::speech::news(tr("Finishing up before closing…"))),
             Panel::SaveFailed(e) => card
                 .child(title("Could not save this window"))
-                .child(tr(e).to_owned())
-                .child(tr(
+                .child(crate::speech::news(tr(e).to_owned()))
+                .child(crate::speech::text(tr(
                     "Check your state directory permissions and available space.",
-                ))
+                )))
                 .child(
                     actions().child(stop(button("Close without saving"), cx).on_click(
                         cx.listener(|this, _, w, cx| {
-                            if !this.search_saving(cx) && !this.stop_transfer(w, cx) {
+                            if !this.search_saving(cx)
+                                && this.window_answered(w, cx)
+                                && !this.stop_transfer(w, cx)
+                            {
                                 w.remove_window();
                             }
                         }),
@@ -1201,8 +1214,10 @@ impl Tabs {
                 ),
             Panel::Error(e) => card
                 .child(title("Could not connect"))
-                .child(tr(e).to_owned())
-                .child(tr("Check the socket and start ./gladterm serve if needed."))
+                .child(crate::speech::news(tr(e).to_owned()))
+                .child(crate::speech::text(tr(
+                    "Check the socket and start ./gladterm serve if needed.",
+                )))
                 .child(
                     actions().child(
                         first_stop(button("Retry list"), &self.panel_first, cx)
@@ -1293,7 +1308,7 @@ impl Tabs {
                             .items_center()
                             .gap_2()
                             .text_color(rgb(ui.link))
-                            .child(div().min_w_0().child(summary))
+                            .child(div().min_w_0().child(crate::speech::text(summary)))
                             .child(
                                 div()
                                     .id("session-host")
@@ -1314,10 +1329,13 @@ impl Tabs {
                             .flex()
                             .flex_col()
                             .gap_2()
-                            .child(div().flex_none().child(message))
+                            .child(div().flex_none().child(crate::speech::text(message)))
                             .when_some(warning, |body, warning| {
                                 body.child(
-                                    div().flex_none().text_color(rgb(ui.warning)).child(warning),
+                                    div()
+                                        .flex_none()
+                                        .text_color(rgb(ui.warning))
+                                        .child(crate::speech::text(warning)),
                                 )
                             }),
                     )
@@ -1331,7 +1349,7 @@ impl Tabs {
                                     .truncate()
                                     .text_size(crate::theme::ui_text(cx))
                                     .text_color(rgb(ui.muted))
-                                    .child(tr("Y   Confirm     Esc   Cancel")),
+                                    .child(crate::speech::text(tr("Y   Confirm     Esc   Cancel"))),
                             )
                             .child(
                                 first_stop(button("Cancel"), &self.panel_first, cx).on_click(
@@ -1491,14 +1509,14 @@ impl Tabs {
         )) = pane
         else {
             if let Some(err) = &self.sessions.error {
-                return card.child(err.clone()).child(
+                return card.child(crate::speech::news(err.clone())).child(
                     crate::button::button("retry-sessions", tr("Retry list"))
                         .text_color(rgb(ui.link))
                         .child(tr("Retry list"))
                         .on_click(cx.listener(|t, _, w, cx| t.browse(w, cx))),
                 );
             }
-            return card.child(tr("Connecting…"));
+            return card.child(crate::speech::text(tr("Connecting…")));
         };
         let mut card = card.py_2().gap_1();
         // Keep search and the session list reachable when the dock is split
@@ -1517,7 +1535,7 @@ impl Tabs {
                             div()
                                 .truncate()
                                 .text_color(rgb(ui.link))
-                                .child(format!("SSH    {}", host.target)),
+                                .child(crate::speech::text(format!("SSH    {}", host.target))),
                         )
                     })
                     .when_some(error.as_ref(), |d, text| {
@@ -1531,7 +1549,7 @@ impl Tabs {
                 .flex()
                 .items_center()
                 .justify_center()
-                .h(px(27.))
+                .min_h(px(27.))
                 .gap_1()
                 .px_2()
                 .child(icon)
@@ -1628,14 +1646,14 @@ impl Tabs {
                 .children((!short).then(|| self.other_computer(route, cx)).flatten())
                 .when_some(route.host(), |card, host| {
                     card.child(div().flex().flex_none().items_center().gap_3()
-                        .child(div().flex_1().truncate().text_color(rgb(ui.link)).child(format!("SSH    {}", host.target)))
+                        .child(div().flex_1().truncate().text_color(rgb(ui.link)).child(crate::speech::text(format!("SSH    {}", host.target))))
                         .child(tool("Hosts", crate::icon!("monitor", 15.)).tooltip(tip(tr("Hosts"))).on_click(cx.listener(|this, _, w, cx| this.open_settings(gladterm_control::Action::Hosts, w, cx)))))
                 })
                 .when_some(error.as_ref(), |card, text| {
-                    card.child(div().text_color(rgb(ui.error)).child(text.clone()))
+                    card.child(div().text_color(rgb(ui.error)).child(crate::speech::news(text.clone())))
                 })
                 .when(list.entries.is_empty(), |s| {
-                    s.child(tr("No sessions yet. Choose New shell to start one."))
+                    s.child(crate::speech::text(tr("No sessions yet. Choose New shell to start one.")))
                 })
                 .when(!short && !list.entries.is_empty(), |s| {
                     s.child(picker.search_row(false, cx))
@@ -1644,11 +1662,11 @@ impl Tabs {
                         .child(self.session_rows(route, list, picker, narrow, cx))
                 })
                 .map(|card| if list.entries.is_empty() {
-                    card.child(div().text_size(crate::theme::pane_text(cx)).text_color(rgb(ui.muted)).child(tr("Ctrl+Shift+T   New shell")))
+                    card.child(div().text_size(crate::theme::pane_text(cx)).text_color(rgb(ui.muted)).child(crate::speech::text(tr("Ctrl+Shift+T   New shell"))))
                 } else {
                     if picker.marked.as_ref().is_some_and(|marked| marked.is_empty()) {
                         return card.child(actions().flex_none().text_size(crate::theme::pane_text(cx))
-                            .child(msg("{} selected", &[&0]))
+                            .child(crate::speech::text(msg("{} selected", &[&0])))
                             .child(button("Clear", crate::icon!("x", 15.)).tooltip(tip(tr("Clear"))).on_click(cx.listener(|tabs, _, w, cx| {
                                 if let Some(s) = &mut tabs.sessions.view {
                                     s.picker.marked = None;

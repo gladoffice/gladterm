@@ -2137,7 +2137,7 @@ Usage: gladterm agent draft TEXT [--replace] [OPTIONS]
 Put text into the input box of Chat without sending it.
 
 The user reviews and sends it. Refused if the terminal does not show Chat, see
-agent view, or if the user has a draft there.
+agent view, or if the user has a draft or the keyboard there.
 
 Arguments
   TEXT                     Text of the draft.

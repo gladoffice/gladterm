@@ -166,7 +166,7 @@ impl Tabs {
                 session_ends
                     && !tabs.search_saving(cx)
                     && !tabs.has_unsaved(cx)
-                    && tabs.save_before_close(w, cx)
+                    && tabs.save_at_logout(w, cx)
             });
             ready.unwrap_or(false)
         }) {

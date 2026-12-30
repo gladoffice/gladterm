@@ -526,7 +526,9 @@ impl Tabs {
     ) {
         for key in keys {
             self.changed("pane.closed", || serde_json::json!({"pane": key}));
-            if let Some(Item::Plugin(name)) = self.tools.remove(key) {
+            let item = self.tools.remove(key);
+            self.resume.forget(item.as_ref());
+            if let Some(Item::Plugin(name)) = item {
                 self.docks.plugins.remove(&name);
             }
         }

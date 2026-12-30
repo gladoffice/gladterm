@@ -111,8 +111,7 @@ impl Tabs {
             }
         };
         let span = bar.parent.length(axis) - GAP;
-        let low = axis.minimum().min(span / 2.);
-        let high = span - low;
+        let (low, high) = axis.limits(span);
         let second = start(area, axis) > start(bar.bar, axis);
         let set = |tree: &mut Tile, length: f32| {
             let first = if second { span - length } else { length };

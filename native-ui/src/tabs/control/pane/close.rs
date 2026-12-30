@@ -109,6 +109,12 @@ impl Tabs {
                     turn = permitted(&this, &order, Level::Manage, object, turn, cx).await?;
                 }
                 when_free(&this, cx, |_, _, _| Ok(())).await?;
+                if ends {
+                    let agents = this.update(cx, |tabs, cx| {
+                        tabs.read_closing_agents(&HashSet::from([pane]), cx)
+                    })?;
+                    agents.await;
+                }
                 // Nothing may wait after this check, or a program can start.
                 if ends && !how.force {
                     // Typed at the prompt of this pane, the command itself is

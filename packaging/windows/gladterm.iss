@@ -110,8 +110,9 @@ const
   Service = 'gladtermd.exe';
   { The exit code of gladterm.exe if it refuses to run as administrator. }
   Elevated = 77;
+  { Not gladterm-ffmpeg.exe. It ends with its window, and the user can replace it. }
   ProgramNames = 'gladterm.exe|gladtermd.exe|gladterm-ui.exe|gladterm-start.exe|gladterm-adapter.exe' +
-    '|gladterm-acp.exe|gladterm-codex.exe|gladterm-claude.exe|gladterm-ffmpeg.exe';
+    '|gladterm-acp.exe|gladterm-codex.exe|gladterm-claude.exe';
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{DCA74AF4-CFF6-488B-89F2-D17AF5AC402B}_is1';
   { The folder that setup itself added to PATH, or an empty text. }
   PathValue = 'GladTerm: Added to PATH';

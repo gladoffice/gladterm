@@ -565,6 +565,7 @@ async fn report(
     cx: &mut AsyncWindowContext,
 ) -> Result<Picture> {
     let file = path.clone();
+    let number = copy.then(crate::grid::begin_copy);
     let (size, bytes) = cx
         .background_spawn(async move {
             let size = image::image_dimensions(&file)?;
@@ -572,6 +573,9 @@ async fn report(
             Ok::<_, anyhow::Error>((size, bytes))
         })
         .await?;
+    // Something newer in the clipboard stays there.
+    let bytes = bytes.filter(|_| number.is_some_and(crate::grid::is_last_copy));
+    let copied = bytes.is_some();
     if let Some(bytes) = bytes {
         let picture = Image::from_bytes(ImageFormat::Png, bytes);
         tabs.update(cx, |_, cx| {
@@ -583,7 +587,7 @@ async fn report(
         width: size.0,
         height: size.1,
         scale,
-        copied: copy,
+        copied,
     })
 }
 

@@ -16,7 +16,7 @@ mod search;
 pub(crate) use search::{Search, Text as SearchText};
 mod selection;
 use selection::Destination;
-pub(crate) use selection::{note_copy, notice};
+pub(crate) use selection::{begin_copy, is_last_copy, note_copy, notice};
 pub(crate) mod pictures;
 use super::{
     BAR, Client, Mode,

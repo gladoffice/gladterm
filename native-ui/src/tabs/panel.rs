@@ -18,6 +18,9 @@ use sessions::Picker;
 pub(crate) use sessions::entry_name;
 use std::collections::{HashMap, HashSet};
 
+/// A wait shows only after this time.
+pub(super) const QUIET: std::time::Duration = std::time::Duration::from_millis(200);
+
 pub(super) enum Panel {
     ViewError(String),
     Titles(super::titles::Titles),
@@ -76,6 +79,11 @@ impl Panel {
             Self::DiscardWindow(_) | Self::Detach(_) => "GladTerm · Unsaved drafts",
             Self::Error(_) => "GladTerm · Connection failed",
         }
+    }
+
+    /// It goes away by itself.
+    fn waits(&self) -> bool {
+        matches!(self, Self::Busy | Self::Closing)
     }
 
     /// Whether Tab and the arrows move between the buttons.
@@ -325,7 +333,23 @@ impl Tabs {
                 page.update(cx, |p, cx| p.blur(cx));
             }
         }
-        window.set_window_title(tr(panel.title()));
+        let shown = self.panel_delay.is_none() && self.panel.as_ref().is_some_and(Panel::waits);
+        self.panel_delay = if panel.waits() && !shown {
+            // Most waits end at once. Showing them would only flicker.
+            Some(cx.spawn_in(window, async move |this, cx| {
+                async_io::Timer::after(QUIET).await;
+                let _ = this.update_in(cx, |tabs, w, cx| {
+                    tabs.panel_delay = None;
+                    if let Some(panel) = &tabs.panel {
+                        w.set_window_title(tr(panel.title()));
+                        cx.notify();
+                    }
+                });
+            }))
+        } else {
+            window.set_window_title(tr(panel.title()));
+            None
+        };
         self.panel_motion = Default::default();
         let focus = if panel.starts_on_button() {
             &self.panel_first
@@ -1129,14 +1153,18 @@ impl Tabs {
             .absolute()
             .inset_0()
             .occlude()
+            .track_focus(&self.panel_focus)
+            .capture_key_down(cx.listener(Self::panel_key));
+        if self.panel_delay.is_some() {
+            return root;
+        }
+        let root = root
             .bg(gpui::rgba(0x050c184d))
             .flex()
             .items_center()
             .justify_center()
             .px_5()
             .py(px(crate::BAR))
-            .track_focus(&self.panel_focus)
-            .capture_key_down(cx.listener(Self::panel_key))
             .font(crate::fonts::Face::Interface.current(cx))
             .text_size(crate::theme::ui_text(cx))
             .line_height(px(22.))

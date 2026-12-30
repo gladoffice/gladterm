@@ -1,5 +1,6 @@
 """Drive actual X11 actions through ./gladterm and compare with a second PTY observer."""
 
+import errno
 import os
 import shutil
 import signal
@@ -57,6 +58,20 @@ def wait(what, test, *, timeout=30):
             raise TimeoutError(what)
         sleep(0.06)
     return value
+
+
+def hold_reader(path):
+    """Wait for a reader of a private FIFO. It gets EOF when the caller closes."""
+
+    def connect():
+        try:
+            return os.fdopen(os.open(path, os.O_WRONLY | os.O_NONBLOCK), "w")
+        except OSError as error:
+            if error.errno != errno.ENXIO:
+                raise
+            return None
+
+    return wait(f"reader of {path.name}", connect)
 
 
 SETTINGS_TITLES = {"Settings", "Keyboard shortcuts", "Hosts", "Plugins"}

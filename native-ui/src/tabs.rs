@@ -256,6 +256,8 @@ pub struct Tabs {
     sessions: panel::SessionState,
     panel: Option<Panel>,
     panel_motion: dialog::Motion,
+    /// Runs while a short wait does not show yet.
+    panel_delay: Option<gpui::Task<()>>,
     dialog: Option<gpui::Entity<dialog::Dialog>>,
     panel_focus: gpui::FocusHandle,
     /// Takes no text. The keyboard waits here after the tab of an open dialog or
@@ -363,6 +365,7 @@ impl Tabs {
             sessions: panel::SessionState::new(cx),
             panel: None,
             panel_motion: Default::default(),
+            panel_delay: None,
             dialog: None,
             panel_focus: cx.focus_handle(),
             nowhere: cx.focus_handle(),

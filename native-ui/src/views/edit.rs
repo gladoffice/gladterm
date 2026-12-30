@@ -118,6 +118,13 @@ impl Edit {
         }
     }
 
+    /// Saving ends the editing of a picture, so it takes a stroke that is still held.
+    fn end_drag(&self, cx: &mut App) {
+        if let Buffer::Image(editor) = &self.buffer {
+            editor.update(cx, ImageEditor::release);
+        }
+    }
+
     fn unapplied(&self, cx: &App) -> bool {
         matches!(&self.buffer, Buffer::Image(e) if e.read(cx).unapplied(cx))
     }
@@ -449,6 +456,7 @@ impl Views {
         if edit.document.saving.get() || edit.composing(cx) {
             return;
         }
+        edit.end_drag(cx);
         if edit.unapplied(cx) {
             edit.error = Some(apply_first().into());
             cx.notify();
@@ -607,12 +615,13 @@ impl Views {
             return Err(tr("Enter a file path.").into());
         };
         let (folder, name) = (folder.to_owned(), name.to_owned());
-        let Some(Edit {
-            buffer, document, ..
-        }) = self.edit_for_focus(focus)
-        else {
+        let Some(edit) = self.edit_for_focus(focus) else {
             return Ok(Outcome::Done);
         };
+        edit.end_drag(cx);
+        let Edit {
+            buffer, document, ..
+        } = edit;
         let original = document.original.borrow().clone();
         let mut revision = 0;
         let picture = matches!(buffer, Buffer::Image(_));

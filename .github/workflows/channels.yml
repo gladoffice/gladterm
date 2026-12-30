@@ -1,0 +1,210 @@
+# Fill in the files for WinGet, the AUR, Scoop and Snap from the published release
+# and install them. A maintainer can submit the artifacts. Nothing is submitted.
+name: Package channels
+on:
+  push:
+    branches: ['**']
+    paths:
+      - .github/workflows/channels.yml
+      - packaging/aur/**
+      - packaging/scoop/**
+      - packaging/snap/**
+      - packaging/winget/**
+      - scripts/channels.py
+      - scripts/linux_repository.sh
+      - scripts/winget.py
+      - tests/aur.sh
+      - tests/installed-shell.sh
+      - tests/linux-repository.sh
+      - tests/snap.sh
+      - tests/windows/scoop.ps1
+  workflow_run:
+    workflows: ['Linux preview packages']
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fill:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.fill.outputs.version }}
+      previous: ${{ steps.fill.outputs.previous }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Fill in every channel
+        id: fill
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          scripts/channels.py channels
+          version=$(jq -r .version packaging/linux.json)
+          previous=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --json tagName \
+            --jq "map(.tagName) | .[index(\"v$version\") + 1] | ltrimstr(\"v\")")
+          mkdir previous
+          python3 - "$previous" > previous/snapcraft.yaml <<'PY'
+          import sys
+          from functools import partial
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          import homebrew_cask as cask
+          known = partial(cask.checked, cask.published(sys.argv[1]))
+          print(cask.fill(Path("packaging/snap/snapcraft.yaml.in"), sys.argv[1], known), end="")
+          PY
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gladterm-channels
+          path: channels
+          include-hidden-files: true
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: previous-snapcraft
+          path: previous
+          retention-days: 2
+
+  aur:
+    needs: fill
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ needs.fill.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - &channels
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gladterm-channels
+          path: channels
+      - name: Build, install and run the package on Arch Linux
+        if: runner.arch == 'X64'
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work archlinux:base-devel \
+            bash tests/aur.sh channels/aur "$VERSION"
+      # Arch Linux publishes no container for ARM64.
+      - name: Build the ARM64 package
+        if: runner.arch == 'ARM64'
+        run: |
+          .github/apt.sh makepkg pacman-package-manager fakeroot libarchive-tools zstd
+          cd channels/aur
+          PKGEXT=.pkg.tar.zst makepkg --nodeps
+          mkdir package reference
+          tar --zstd -xf ./*.pkg.tar.zst -C package usr
+          dpkg-deb -x ./*.deb reference
+          test "$(readlink package/usr/share/licenses/gladterm-bin)" = ../doc/gladterm
+          diff -r --exclude=licenses package/usr reference/usr
+          package/usr/bin/gladterm --version | grep -F "GladTerm $VERSION ("
+
+  windows:
+    needs: fill
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.fill.outputs.version }}
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - *channels
+      - uses: ./.github/actions/windows-rights
+      - name: Validate, install and remove the WinGet package
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          winget --version
+          winget validate --manifest channels\winget --disable-interactivity
+          winget settings --enable LocalManifestFiles
+          winget install --manifest channels\winget --silent --disable-interactivity `
+            --accept-package-agreements --accept-source-agreements
+          $program = "$env:LOCALAPPDATA\Programs\GladTerm\gladterm.exe"
+          $installed = "$(& $program --version)"
+          $installed
+          if (-not $installed.StartsWith("GladTerm $env:VERSION (")) { throw 'Wrong version' }
+          winget list --name GladTerm --accept-source-agreements --disable-interactivity
+          winget uninstall --manifest channels\winget --silent --disable-interactivity
+          if (Test-Path $program) { throw 'The program is still there.' }
+      - name: Install, update and remove the Scoop package
+        if: ${{ !cancelled() }}
+        run: tests\windows\scoop.ps1 channels\scoop\gladterm.json $env:VERSION
+
+  snap:
+    needs: fill
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.fill.outputs.version }}
+      PREVIOUS: ${{ needs.fill.outputs.previous }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - *channels
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: previous-snapcraft
+          path: previous
+      - name: Pack this release and the previous one
+        run: |
+          .github/apt.sh xvfb xauth xdotool mesa-vulkan-drivers libvulkan1 libxkbcommon-x11-0 \
+            libfontconfig1 libwayland-client0 fonts-dejavu-core desktop-file-utils openssh-server
+          sudo snap install snapcraft --classic
+          for folder in previous channels/snap; do
+            (cd "$folder" && sudo snapcraft pack --destructive-mode)
+          done
+      - name: Use the computer from the snap and update it beside a session
+        run: tests/snap.sh previous/*.snap "$PREVIOUS" channels/snap/*.snap "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gladterm-snap-${{ runner.arch }}
+          path: channels/snap/*.snap
+          compression-level: 0
+          retention-days: 30
+
+  repository:
+    needs: fill
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.fill.outputs.version }}
+      PREVIOUS: ${{ needs.fill.outputs.previous }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Install and update from signed apt and dnf repositories
+        run: |
+          .github/apt.sh apt-utils createrepo-c gnupg
+          tests/linux-repository.sh "$PREVIOUS" "$VERSION"

@@ -1,8 +1,8 @@
 //! Continue agent conversations whose processes ended with the service or the
 //! computer. A saved pane starts its program only when it first becomes visible.
 use super::{
-    Client, Mode, Panel, Placement, Settings, Tabs, control, docks::Item, grid, launcher, picker,
-    wire,
+    Client, Mode, Panel, Placement, Settings, Tabs, again::existing, control, docks::Item, grid,
+    launcher, picker, wire,
 };
 use crate::{
     agents::{Agent, Kind, Launch},
@@ -1280,10 +1280,9 @@ impl Tabs {
         if self.panel.is_some() {
             return;
         }
-        let directory = directory.to_owned();
-        let there = cx.background_spawn(async move { directory.is_dir().then_some(directory) });
+        let directory = directory.to_str().map(str::to_owned);
         cx.spawn_in(w, async move |tabs, cx| {
-            let folder = within(CLOSING, there).await.flatten();
+            let cwd = existing(directory, cx).await;
             let _ = tabs.update_in(cx, |tabs, w, cx| {
                 if tabs.panel.is_none() {
                     let launch = control::Launch {

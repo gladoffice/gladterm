@@ -11,6 +11,8 @@ import { translator } from '../lib/locales';
 const { locale, who = 'claude', source = '', calls, title, pending } = Astro.props;
 const t = translator(locale);
 const work = !!calls;
+// What someone types can run from right to left.
+const dir = who === 'you' ? 'auto' : undefined;
 const failed = work && calls.some((call) => call.failed);
 ---
 
@@ -50,8 +52,8 @@ const failed = work && calls.some((call) => call.failed);
     </ul>
   ) : (
     <div class="content">
-      <div class={who === 'you' ? 'question' : 'reply'} set:html={markup(source, t)} />
-      <pre class="source" hidden>{source}</pre>
+      <div class={who === 'you' ? 'question' : 'reply'} dir={dir} set:html={markup(source, t)} />
+      <pre class="source" dir={dir} hidden>{source}</pre>
     </div>
   )}
 </div>

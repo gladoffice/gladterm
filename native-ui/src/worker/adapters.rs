@@ -128,6 +128,10 @@ impl EventLog {
                 return Ok(());
             }
             self.ended = name == "turn/completed";
+            // No request outlives its turn. Sessions follows the same rule.
+            if self.ended {
+                self.approvals.clear();
+            }
         }
         self.codex_event(name, r)
     }
@@ -166,6 +170,8 @@ impl EventLog {
             }
             "thread/status/changed" if r["status"] == "active" => self.status = "Working",
             "turn/started" => self.status = "Working",
+            // Codex enters review before announcing the new turn.
+            "item/started" if r["item"] == "enteredReviewMode" => self.status = "Working",
             "item/agentMessage/delta" | "item/completed" if r["item"] == "agentMessage" => {
                 let done = name == "item/completed";
                 let id = id(r, "itemId")?.to_owned();

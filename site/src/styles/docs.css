@@ -237,6 +237,15 @@ article blockquote {
   #browse[aria-expanded='false'] ~ #chapters {
     display: none;
   }
+  /* Without a script, the button cannot open the list. */
+  @media (scripting: none) {
+    #browse {
+      display: none;
+    }
+    #browse[aria-expanded='false'] ~ #chapters {
+      display: block;
+    }
+  }
   article {
     font-size: 16px;
   }

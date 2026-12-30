@@ -81,6 +81,12 @@ impl Conversation {
             }
     }
 
+    /// Whether no other agent can have a conversation with this ID. ACP agents
+    /// choose their own names, and some only count.
+    pub fn unique(&self) -> bool {
+        self.acp().is_none() || uuid(&self.id)
+    }
+
     pub fn same(&self, other: &Self) -> bool {
         self.agent == other.agent
             && self.id == other.id

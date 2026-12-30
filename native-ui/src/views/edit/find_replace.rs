@@ -45,7 +45,8 @@ pub(super) struct Search {
 #[derive(Default)]
 pub(super) struct Hit {
     pub selection: Range<usize>,
-    pub change: Option<(Rope, usize)>,
+    /// The new text, the part of the old one that has all edits, and their size.
+    pub change: Option<(Rope, Range<usize>, usize)>,
     pub extra: Option<Vec<Range<usize>>>,
     /// More matches follow the first `MAX_CURSORS`.
     pub limited: bool,
@@ -76,6 +77,7 @@ impl Search {
         }
         let mut tree = file.clone();
         let mut touched = 0;
+        let mut span = file.byte_len()..0;
         let mut replaced = 0;
         let mut first = None;
         let mut extra = (self.action == Action::SelectAll).then(Vec::new);
@@ -165,13 +167,14 @@ impl Search {
                             first.get_or_insert(pos..pos + replacement.len());
                             if replacement != matched.as_str() {
                                 touched += range.len() + replacement.len();
+                                span = span.start.min(range.start)..span.end.max(range.end);
                                 tree.replace(pos..pos + range.len(), &replacement);
                             }
                             if !all {
                                 let caret = pos + replacement.len();
                                 return Ok(Some(Hit {
                                     selection: caret..caret,
-                                    change: (touched > 0).then_some((tree, touched)),
+                                    change: (touched > 0).then_some((tree, span, touched)),
                                     replaced,
                                     ..Default::default()
                                 }));
@@ -193,7 +196,7 @@ impl Search {
         Ok(first.map(|selection| Hit {
             extra,
             selection,
-            change: (touched > 0).then_some((tree, touched)),
+            change: (touched > 0).then_some((tree, span, touched)),
             limited: false,
             replaced,
         }))

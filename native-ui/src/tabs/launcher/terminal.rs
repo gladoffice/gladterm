@@ -173,11 +173,8 @@ pub fn join(start: Vec<String>, mut args: Vec<String>) -> Vec<String> {
 }
 
 pub fn program(name: &str) -> Option<&'static str> {
-    let name = match cfg!(windows) {
-        true => &name.to_ascii_lowercase(),
-        false => name,
-    };
-    Some(PROGRAMS[place(name)?.0].0)
+    let lower = cfg!(windows).then(|| name.to_ascii_lowercase());
+    Some(PROGRAMS[place(lower.as_deref().unwrap_or(name))?.0].0)
 }
 
 pub fn title(program: &str) -> Option<&'static str> {

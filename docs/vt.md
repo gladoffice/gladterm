@@ -73,7 +73,7 @@ These measurements predate the shared emulator. Clients can scroll back at most 
 
 ## Protocol and platform limits
 
-In [45 recordings and reduced cases](../research/replay/README.md), both engines now produce the same final text and cursor for 40 recordings. The other five are differences between the libraries, listed below. For each engine, we fed the entire recording at once and in chunks of 1, 7, 128, or 4096 bytes. The complete final frame, all accessible scrollback pages, and the replies matched across chunk sizes. [A second test](../src/screen/fuzz.rs) sends the same random commands to both engines and compares every frame, reply and event. It names the few steps that cause a difference.
+In [45 recordings and reduced cases](../research/replay/README.md), both engines now produce the same final text and cursor for 40 recordings. The other five are differences between the libraries, listed below. For each engine, we fed the entire recording at once and in chunks of 1, 7, 128, or 4096 bytes. The complete final frame, all accessible scrollback pages, and the replies matched across chunk sizes. [A second test](../src/screen/fuzz.rs) sends the same random commands to both engines and compares every frame, reply and event. It names the few steps that cause a difference. A third sends broken and hostile output, resizes between any two bytes and checks every cell. Set `SEEDS=600` for longer runs of these two.
 
 Ghostty gives each half of a flag two columns. The Rust layer hands it the private characters U+10F000 to U+10F019 of one column in their place and turns them back when it reads rows, so a flag takes 2 columns with both engines.
 

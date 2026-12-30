@@ -218,7 +218,7 @@ impl Recipient {
             }
         };
         Ok(Self {
-            service: Agents::open(&socket).await.map_err(unsent)?,
+            service: Agents::open(&socket, &instance).await.map_err(unsent)?,
             socket,
             instance,
             id,
@@ -522,6 +522,7 @@ impl Recipient {
                     "The screen of the agent keeps changing, so nothing was sent. Try again later.",
                 );
             }
+            Ok(Err(reason)) if reason == RELEASED => return Err(Failure::denied(WATCHING)),
             Ok(Err(reason)) if reason.starts_with("Foreground application changed") => {
                 return later("Another program runs in front of the agent.");
             }
@@ -651,6 +652,8 @@ impl Recipient {
         if sent.confirmed
             && let Some(log) = &mut self.log
         {
+            let (service, id) = (&mut self.service, self.id);
+            let (socket, events) = (&self.socket, &self.events);
             return limited(until, async {
                 loop {
                     if log.state.left(sent.session) {
@@ -673,10 +676,9 @@ impl Recipient {
                                 continue;
                             }
                             // A program that ended reports nothing more.
-                            let agent = self.service.get(self.id).await;
+                            let agent = service.get(id).await;
                             let agent = agent.map_err(|e| lost(e, MESSAGE_SENT))?;
-                            let events = agent.log(&self.socket);
-                            if agent.state == State::Exited || events != self.events {
+                            if agent.state == State::Exited || agent.log(socket) != *events {
                                 // Its last events can still be on the way.
                                 let last = async {
                                     Timer::after(LOOK).await;

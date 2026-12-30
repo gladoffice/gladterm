@@ -10,6 +10,7 @@ mod navigate;
 mod picture;
 mod segment;
 mod shared;
+pub(crate) use shared::Stamp;
 
 use super::{
     Kind, Load, Page, Views,
@@ -29,8 +30,8 @@ use crate::{
     theme::UiColors,
 };
 use gpui::{
-    App, Context, Div, Entity, FocusHandle, KeyDownEvent, MouseButton, Subscription, Window, div,
-    prelude::*, px, rgb,
+    App, Context, Div, Entity, FocusHandle, KeyDownEvent, MouseButton, Stateful, Subscription,
+    Window, div, prelude::*, px, rgb,
 };
 use std::{path::Path, rc::Rc, sync::Arc};
 
@@ -113,7 +114,9 @@ impl Edit {
             }
             Buffer::Hex(e) => e.read(cx).bytes() != self.document.original.borrow().bytes,
             Buffer::Image(e) => {
-                self.composing(cx) || e.read(cx).revision() != self.document.saved_revision.get()
+                self.composing(cx)
+                    || e.read(cx).held()
+                    || e.read(cx).revision() != self.document.saved_revision.get()
             }
         }
     }
@@ -142,7 +145,12 @@ impl Edit {
         }
     }
 
-    pub(super) fn toolbar(&self, bar: Div, ui: UiColors, cx: &Context<Views>) -> Div {
+    pub(super) fn toolbar(
+        &self,
+        bar: Stateful<Div>,
+        ui: UiColors,
+        cx: &Context<Views>,
+    ) -> Stateful<Div> {
         if self.document.saving.get() {
             return bar.child(crate::speech::news(tr("Saving…")));
         }
@@ -277,7 +285,7 @@ impl Page {
         }
     }
 
-    fn can_be_live(&self) -> bool {
+    pub(super) fn can_be_live(&self) -> bool {
         matches!(self.inspection(), Some(Inspection::Image(photo)) if photo.can_be_live())
     }
 
@@ -378,7 +386,9 @@ impl Views {
             if let Page::Editor(edit) = page
                 && protected
             {
-                return edit.toolbar(bar, ui, cx);
+                // A press ends with the document that it began with.
+                let edits = div().id(&self.editor_focus).flex().items_center();
+                return bar.child(edit.toolbar(edits.min_w_0().gap_1(), ui, cx));
             }
         }
         if self.file.is_none() {
@@ -421,7 +431,7 @@ impl Views {
         Some(kind)
     }
 
-    pub(crate) fn current_saving(&self) -> bool {
+    pub(super) fn current_saving(&self) -> bool {
         matches!(self.page.as_ref(), Some(Load::Ready(Page::Editor(edit))) if edit.document.saving.get())
     }
 
@@ -454,10 +464,16 @@ impl Views {
             return;
         };
         let moving = Self::moving(&path, cx);
+        let idle = picture::peers_idle(&path, cx);
         let Some(edit) = self.edit_for_focus(focus) else {
             return;
         };
         if edit.document.saving.get() || edit.composing(cx) {
+            return;
+        }
+        if let Err(message) = idle {
+            edit.error = Some(message);
+            cx.notify();
             return;
         }
         edit.end_drag(cx);
@@ -495,9 +511,7 @@ impl Views {
             }
             Buffer::Hex(e) => {
                 let bytes = e.read(cx).bytes().to_vec();
-                cx.background_spawn(async move {
-                    data::save(&root, &path, &original, &bytes).map(saved)
-                })
+                cx.background_spawn(async move { data::save_hex(&root, &path, &original, &bytes) })
             }
             Buffer::Image(e) => {
                 let editor = e.read(cx);
@@ -619,6 +633,9 @@ impl Views {
             return Err(tr("Enter a file path.").into());
         };
         let (folder, name) = (folder.to_owned(), name.to_owned());
+        if let Some((_, path)) = self.location_of(focus) {
+            picture::peers_idle(&path, cx)?;
+        }
         let Some(edit) = self.edit_for_focus(focus) else {
             return Ok(Outcome::Done);
         };
@@ -674,6 +691,10 @@ impl Views {
             let warned = result.as_ref().is_err_and(|error| *error == warning);
             let _ = this.update(cx, |v, cx| {
                 let result = result.map(|(root, path, source, inspection)| {
+                    let (inode, details) = (source.inode(), source.details());
+                    let saved = path.clone();
+                    // Other views borrow this one while they refresh.
+                    cx.defer(move |cx| Self::update_saved_entry(&saved, inode, inode, details, cx));
                     let picture = v.edit_for_focus(&focus).filter(|edit| edit.is_picture());
                     if let Some(document) = picture.map(|edit| edit.document.clone()) {
                         // The copy has the edits now, so its original drops them.

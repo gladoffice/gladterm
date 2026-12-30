@@ -114,8 +114,7 @@ fn program(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result
         // Without arguments it names no conversation.
         return Ok(Running::No);
     };
-    let program = file_name(program.as_bytes());
-    if !runs(&all.command(pid)?, program) {
+    if !runs(&all.command(pid)?, program.as_bytes()) {
         return Ok(Running::No);
     }
     same_folder(all, pid, conversation)
@@ -139,7 +138,7 @@ fn runs(command: &[u8], program: &[u8]) -> bool {
         .split(|&c| c == 0)
         .filter(|word| !word.is_empty() && !word.starts_with(b"-"))
         .take(2)
-        .any(|word| file_name(word) == program)
+        .any(|word| same_program(word, program))
 }
 
 fn same_folder(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<Running> {
@@ -241,10 +240,21 @@ pub(super) fn path_from(bytes: &[u8]) -> PathBuf {
     String::from_utf8_lossy(bytes).into_owned().into()
 }
 
-/// The name of a program without its folder and, on Windows, without `.exe`.
-pub fn program_name(path: &str) -> &str {
+/// The name of a program without its folder. Windows writes it in any case and
+/// with or without `.exe`.
+pub fn program_name(path: &str) -> String {
     // The cuts are at ASCII characters.
-    std::str::from_utf8(file_name(path.as_bytes())).unwrap_or(path)
+    let name = std::str::from_utf8(file_name(path.as_bytes())).unwrap_or(path);
+    if cfg!(windows) {
+        name.to_ascii_lowercase()
+    } else {
+        name.to_owned()
+    }
+}
+
+fn same_program(a: &[u8], b: &[u8]) -> bool {
+    let (a, b) = (file_name(a), file_name(b));
+    a == b || cfg!(windows) && a.eq_ignore_ascii_case(b)
 }
 
 fn file_name(path: &[u8]) -> &[u8] {
@@ -378,7 +388,7 @@ fn repeats(command: &[u8], argv: &[String]) -> bool {
     let Some(at) = words.len().checked_sub(rest.len()).filter(|&at| at > 0) else {
         return false;
     };
-    file_name(words[at - 1]) == file_name(program.as_bytes())
+    same_program(words[at - 1], program.as_bytes())
         && words[at..]
             .iter()
             .zip(rest)
@@ -453,6 +463,11 @@ fn only_a_program_that_continues_the_conversation_counts() {
     assert!(!repeats(b"pi\0--session\0b\0", &argv));
     assert!(!repeats(b"cat\0--session\0a b\0", &argv));
     assert!(!repeats(b"pi\0", &argv[..1]));
+    // Only Windows ignores the case, and never that of an argument.
+    let shouted = b"C:\\Tools\\PI.EXE\0--session\0a b\0";
+    assert_eq!(repeats(shouted, &argv), cfg!(windows));
+    assert_eq!(runs(shouted, b"pi"), cfg!(windows));
+    assert!(!repeats(b"pi\0--session\0A B\0", &argv));
 }
 
 #[cfg(all(test, target_os = "linux"))]
@@ -718,11 +733,27 @@ fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
     assert_eq!(started(), Running::Unknown);
     for pid in ["1", "3"] {
         fs::write(proc.path().join(pid).join("comm"), "gladterm-acp").unwrap();
+        let command = "gladterm-acp\0/work\0codex\0";
+        fs::write(proc.path().join(pid).join("cmdline"), command).unwrap();
     }
     assert_eq!(started(), Running::No);
     note.id = Some("short".into());
     note.write(events.path()).unwrap();
     assert_eq!(started(), Running::Elsewhere);
+    // The command of an older helper names another agent.
+    let other_agent = Conversation {
+        agent: "acp:other".into(),
+        ..acp.clone()
+    };
+    let other_agent = || {
+        scan(
+            &Processes::in_folder(proc.path()),
+            &other_agent,
+            &[],
+            &|_| None,
+        )
+    };
+    assert_eq!(other_agent(), Running::Unknown);
     // Another agent can have a session of the same name.
     for (reader, shown) in [
         ("acp:codex", Running::Elsewhere),

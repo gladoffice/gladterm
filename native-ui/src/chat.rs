@@ -36,10 +36,13 @@ pub(crate) const OPEN_COMPOSER: &str = "Ctrl+Shift+E: open the composer.";
 
 const CHECK_PROMPT: &str = "F6: check the prompt or move to the end of a single line.";
 
+/// The user released the terminal before a prompt was written. Never try again.
+pub(crate) const RELEASED: &str = "Watching only. Take control to type or scroll.";
+
 // These refusals all come before the first byte reaches the program. Any other
 // failure leaves delivery unknown and must never be tried again.
 // This gives the text for the user.
-fn refused_before_writing(reason: &str) -> Option<&'static str> {
+pub(crate) fn refused_before_writing(reason: &str) -> Option<&'static str> {
     match reason {
         CONVERSATION_CHANGED => Some(CONVERSATION_CHANGED),
         PROMPT_CHANGED | "screen changed; review the new frame before pasting" => {

@@ -376,7 +376,8 @@ pub(crate) fn search(
         };
         scanned = true;
         total.skipped = total.skipped.max(part.skipped);
-        total.indexed |= part.indexed;
+        // The contents come last, and only they decide it if both are searched.
+        total.indexed = part.indexed;
         if !running || cancelled.load(Relaxed) {
             break;
         }

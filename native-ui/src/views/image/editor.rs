@@ -2,8 +2,8 @@
 use super::{
     EDIT, Viewport, about,
     drawing::{
-        Area, Change, Grip, History, Object, Segment, Shape, Spot, Version, corners, grips, kept,
-        pixels, pull,
+        Area, Change, Grip, History, Object, Segment, Shape, Spot, Version, corners, grips, pixels,
+        pull,
     },
     fonts::FontMenu,
     frame,
@@ -242,10 +242,9 @@ impl ImageEditor {
     }
 
     pub(in crate::views) fn follow(&mut self, other: &Entity<Self>, cx: &mut Context<Self>) {
-        let old = self.history.now().objects.clone();
         self.history = other.read(cx).history.clone();
-        let new = &self.history.now().objects;
-        self.selection = self.selection.and_then(|i| kept(i, &old, new));
+        // The same place can have another object now.
+        self.selection = None;
         self.stop();
         self.typing = None;
         self.changed(cx);
@@ -259,6 +258,11 @@ impl ImageEditor {
         let typing = self.typing.as_ref().map(|typing| &typing.field);
         let search = self.font_menu.as_ref().map(|menu| &menu.field);
         (typing.into_iter().chain(search)).any(|field| field.read(cx).canceling_composition())
+    }
+
+    /// Whether a stroke or an object is being dragged.
+    pub(in crate::views) fn held(&self) -> bool {
+        self.live.is_some()
     }
 
     /// What to write. The file gets every edit made until now.
@@ -782,7 +786,10 @@ impl ImageEditor {
             Tool::Text => {
                 let objects = &self.history.now().objects;
                 let text = self.hit(at, 0.).filter(|i| objects[*i].is_text());
-                self.type_text(text, e.position, cx);
+                // The file has nothing outside of the picture.
+                if text.is_some() || self.whole().contains(&at) {
+                    self.type_text(text, e.position, cx);
+                }
             }
             Tool::Brush | Tool::Rectangle | Tool::Ellipse => {
                 self.selection = None;

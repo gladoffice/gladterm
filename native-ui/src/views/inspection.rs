@@ -163,7 +163,7 @@ impl Inspection {
     pub(super) fn in_player(&self, views: &Views) -> bool {
         match self {
             Self::Sound(_) | Self::Video(..) => true,
-            Self::Image(photo) => photo.live().is_some() && views.viewport.player.moving(),
+            Self::Image(_) => views.viewport.live.is_some() && views.viewport.player.moving(),
             _ => false,
         }
     }

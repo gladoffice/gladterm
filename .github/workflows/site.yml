@@ -8,6 +8,8 @@ on:
       - assets/fonts/**
       - assets/brand/**
       - assets/files/**
+      - assets/harness/claude-code.svg
+      - assets/markdown.svg
       - LICENSE
       - assets/gladterm.svg
       - assets/gladterm-16.svg

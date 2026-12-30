@@ -6,6 +6,7 @@ from time import sleep
 from cli import FAILED, HOME, MISSING, USAGE, Agent, main
 from editor import clipboard, keys
 from flow import wait, x
+from PIL import Image
 
 ROOT = HOME.resolve() / "work"
 
@@ -106,6 +107,8 @@ def several_views(cli):
         wait(f"{name} {files}", matches)
 
     git("reset", "--hard")
+    Image.new("RGB", (40, 30), "green").save(ROOT / "picture.png")
+    commit("Picture")
     for name in "ab":
         (ROOT / f"{name}.txt").write_text("changed\n")
     first = cli.json("git", "views")["views"][0]["view"]
@@ -123,7 +126,7 @@ def several_views(cli):
     assert view(first)["file"] == str(ROOT / "a.txt")
 
     # Another view covers the list while the Editor saves a file.
-    cli.json("dock", "new", "files", "--to", "right")
+    other = cli.json("dock", "new", "files", "--to", "right")
     assert not view(number)["visible"]
     c = ROOT / "c.txt"
     cli.json("file", "open", c, "--keep")
@@ -134,6 +137,16 @@ def several_views(cli):
     cli.json("dock", "show", second["name"])
     staged, changes = ("b.txt", "staged"), ("a.txt", "changes")
     ready(number, "status", staged, changes, ("c.txt", "changes"))
+
+    # A picture saved under a new name is a new file for it too.
+    cli.json("dock", "show", other["name"])
+    assert not view(number)["visible"]
+    picture = ROOT / "picture.png"
+    cli.json("editor", "picture", picture)
+    cli.json("editor", "save-as", ROOT / "copy.png", "--file", picture)
+    cli.json("dock", "show", second["name"])
+    files = staged, changes, ("c.txt", "changes")
+    ready(number, "status", *files, ("copy.png", "untracked"))
 
 
 def keyboard(cli):

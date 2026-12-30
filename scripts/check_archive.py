@@ -7,11 +7,14 @@ import sys
 import tarfile
 from pathlib import Path
 
+from license_texts import SEPARATOR, standard_library
+
 ROOT = Path(__file__).resolve().parents[1]
 MACHINES = {"x86_64": 62, "aarch64": 183}
 # Error messages in a program name the source files of the crates in it.
 CRATE = re.compile(rb"/registry/src/[^/\0]+/([A-Za-z0-9_+.-]+-\d[A-Za-z0-9_+.-]*)/")
 NOTICE = re.compile(rb"^https://crates\.io/crates/([^/\s]+)/(\S+)", re.MULTILINE)
+LEGAL = re.compile(rb"licen[sc]e|copyright|permission", re.IGNORECASE)
 
 
 def check(archive):
@@ -63,12 +66,18 @@ def check(archive):
         raise ValueError(
             f"Restore missing files in the archive: {sorted(map(str, pending))}"
         )
-    known = {b"-".join(crate) for crate in NOTICE.findall(notices)}
+    known, bodies = set(), set()
+    for group in notices.split(SEPARATOR.encode()):
+        sources, _, body = group.partition(b"\n\n")
+        bodies.add(body.strip())
+        if LEGAL.search(body):
+            known.update(b"-".join(crate) for crate in NOTICE.findall(sources))
     if missing := crates - known:
         names = b", ".join(sorted(missing)).decode()
         raise ValueError(f"Add the missing license texts of {names}.")
-    if b"\nRust standard library\n" not in notices:
-        raise ValueError("Add the license texts of the Rust standard library.")
+    for source, body in standard_library():
+        if body.strip().encode() not in bodies:
+            raise ValueError(f"Add the missing license text of {source}.")
     print(
         f"Checked {archive.name} including {len(payload) + 1} files "
         f"and the license texts of {len(crates)} crates in the programs."

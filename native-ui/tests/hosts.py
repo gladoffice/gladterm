@@ -262,8 +262,30 @@ def exercise(local, remote, accept, unknown=None):
     assert layout["instance"] == local.call("list")["instance"]
     assert [t["id"] for t in layout["tabs"]] == [1, 2]
     assert "workstation" not in saved.read_text()
+    wait(
+        "local sessions released",
+        lambda: not any(s["controlled"] for s in local.call("list")["sessions"]),
+    )
+    local.call("claim", id=1, instance=layout["instance"])
     with window(cli=[CLI[0]]) as wid:
+        title("Watching 1")
+        local.call("watch")
+        # Both services have a session 1.
+        handle = x("getwindowpid", wid)
+        reply = sp.run(
+            [*CLI, "terminal", "send", "wrong", "--window", handle],
+            check=False,
+            timeout=10,
+            text=True,
+            capture_output=True,
+        )
+        assert reply.returncode == 3, reply
+        assert "another GladTerm service" in reply.stderr, reply
+        take_control()
         title("Session 1")
+        command("echo $((n*11))")
+        wait("restored local shell", lambda: "\n154\n" in raw(local))
+        assert "wrong" not in raw(local) + raw(remote)
         x("key", "ctrl+Page_Down")
         title("Session 2")
         assert not any(s["controlled"] for s in remote.call("list")["sessions"])

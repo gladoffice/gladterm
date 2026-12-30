@@ -1660,10 +1660,14 @@ async fn write_commands(
         if refused && done.is_none() && matches!(request, Command::Input { .. }) {
             continue;
         }
-        // A prompt was meant for the program as it was before these.
+        // A prompt was meant for the program as it was before these. After a
+        // release another client can type, even if this one takes control again.
         if matches!(
             request,
-            Command::End(_) | Command::Input { .. } | Command::ChatInput { .. }
+            Command::End(_)
+                | Command::Watch { .. }
+                | Command::Input { .. }
+                | Command::ChatInput { .. }
         ) && let Some(check) = check.take()
         {
             refuse(check.done);
@@ -2135,6 +2139,27 @@ mod tests {
             local: true,
             data: b"prompt\r".to_vec(),
         }
+    }
+
+    #[test]
+    fn a_release_drops_a_prompt_that_waits_for_its_screen() {
+        async_io::block_on(async {
+            let (client, server) = local::pair().unwrap();
+            let mut connection = Connection(BufReader::new(client));
+            let mut peer = BufReader::new(server);
+            let (tx, rx) = async_channel::bounded(3);
+            let (events, _updates) = async_channel::bounded(1);
+            let (done, waiting) = async_channel::bounded(1);
+            tx.try_send((prompt(), Some(done))).unwrap();
+            tx.try_send((Command::Watch { id: 1 }, None)).unwrap();
+            let mut writer = std::pin::pin!(write_commands("", &mut connection, &rx, &events));
+            assert!(future::poll_once(writer.as_mut()).await.is_none());
+            let mut packet = String::new();
+            peer.read_line(&mut packet).await.unwrap();
+            assert!(packet.contains("watch"), "{packet}");
+            let refused = waiting.try_recv().unwrap().err();
+            assert_eq!(refused.as_deref(), Some(crate::chat::PROMPT_CHANGED));
+        });
     }
 
     /// The reply with a screen of Claude Code that takes a message.

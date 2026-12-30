@@ -17,7 +17,7 @@ use gladterm_control::{
             TerminalDetails, TerminalInfo, TerminalList, Waited,
         },
     },
-    permission::Level,
+    permission::{Level, WAITS},
 };
 use regex_automata::{meta::Regex, util::syntax};
 use serde_json::Value;
@@ -580,6 +580,11 @@ impl Session {
         let failed = |text: String| Err(Failure::new(Code::Failed, text));
         if self.exit.borrow().is_some() {
             return Err(Failure::missing("The program in this terminal has ended."));
+        }
+        // The agent can have asked since `permit`, which let its rules load.
+        // Look at the screen that gets the input, without a pause in between.
+        if activity::job(0, self, Some(true)).waits() {
+            return Err(Failure::denied(WAITS));
         }
         if !guard.shared && self.controlled_elsewhere() {
             return Err(Failure::denied(
@@ -1408,6 +1413,30 @@ fn check_name(name: &str) -> Result<(), Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The terminal changes between the permission and the last checks.
+    #[tokio::test]
+    async fn nothing_is_typed_once_a_program_asks() {
+        let script =
+            r"read -r _; printf '\033]7501;id=a:state=blocked:kind=permission\033\\asks'; exec cat";
+        let argv = ["/bin/sh", "-c", script].map(str::to_owned).to_vec();
+        let test = async {
+            let launch = (std::path::Path::new("/nonexistent"), "test");
+            let engine = crate::Engine::default();
+            let s = Session::start(Size(80, 24), argv, None, None, engine, None, launch).unwrap();
+            s.admit(Guard::default()).unwrap();
+            s.input(b"\n".to_vec(), None, None).unwrap();
+            while !s.look().is_some_and(|look| look.text.contains("asks")) {
+                s.next_change(s.revision()).await.unwrap();
+            }
+            let refused = s.admit(Guard::default()).unwrap_err();
+            assert_eq!((refused.code, &*refused.message), (Code::Denied, WAITS));
+            s.close();
+        };
+        let limit = Duration::from_secs(20);
+        let test = tokio::time::timeout(limit, test);
+        tokio::task::LocalSet::new().run_until(test).await.unwrap();
+    }
 
     fn bytes(names: &[&str], modes: Modes) -> String {
         let names: Vec<_> = names.iter().map(|name| (*name).to_owned()).collect();

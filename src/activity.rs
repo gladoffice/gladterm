@@ -322,6 +322,11 @@ impl Job {
         self.summary
     }
 
+    /// Whether an agent in the terminal waits for a person.
+    pub fn waits(self) -> bool {
+        matches!(self.finish().state, State::Approval | State::Blocked)
+    }
+
     /// Say why the session has its state, with the screen text only on request.
     pub fn explain(self, screen: bool) -> Value {
         let mut reply = match &self.source {

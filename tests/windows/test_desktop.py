@@ -344,6 +344,22 @@ class Desktop(unittest.TestCase):
         image = self.picture("terminal")
         self.assertGreater(len(set(image.resize((200, 150)).getdata())), 20)
 
+    def test_symbols_and_emoji_keep_their_cells(self):
+        sid = self.terminal()
+        shutil.copy(ROOT / "native-ui/tests/data/symbols.txt", self.work)
+        type_text("cls; Get-Content -Encoding utf8 symbols.txt; 'do' + 'ne'")
+        press(ENTER)
+        self.wait_text(sid, "\ndone")
+        self.picture("symbols")
+        self.cli("settings", "set", "font_size=28")
+        self.addCleanup(self.cli, "settings", "reset", "font_size")
+        time.sleep(1)
+        type_text("cls; Get-Content -Encoding utf8 symbols.txt; 'do' + 'ne'")
+        press(ENTER)
+        self.wait_text(sid, "\ndone")
+        self.picture("symbols-large")
+        print(self.cli("terminal", "read", "--session", sid)["text"])
+
     def test_the_clipboard_keeps_text_and_pastes_it(self):
         sid = self.terminal()
         subprocess.run(

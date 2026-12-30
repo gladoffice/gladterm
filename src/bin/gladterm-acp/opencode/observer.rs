@@ -1532,10 +1532,11 @@ mod tests {
             .open(&observer.route.address);
         std::io::Write::write_all(&mut route.unwrap(), format!("{row}\n").as_bytes()).unwrap();
         let (until, claim) = (Instant::now() + SETTLE, Claim::default());
-        let stop = observer.command(Command::Stop { view: 2 }, until, &claim, &mut log);
+        let stop = observer.command(Command::Stop { view: 2 }, until, &claim, &mut unused);
         assert!(matches!(stop.await, Ok(Reply::Rejected(text)) if text == SETTLED));
+        assert_eq!(names(&other), ["view", "ready"]);
         assert_eq!(send(&mut observer, 2).await, CHANGED);
-        assert_eq!(names(&path), ["view", "ready"]);
+        assert!(names(&path).is_empty());
     }
 
     /// A service that takes a request and never answers.

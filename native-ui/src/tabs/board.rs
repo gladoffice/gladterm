@@ -1261,7 +1261,7 @@ impl Tabs {
             let mut pages = self.pages.iter().map(|(_, page)| page.read(cx));
             let page = pages.find(|page| page.view.instance == about.instance);
             let path = page.map_or(self.primary.path(), |page| page.route.path());
-            Self::ask_about(path.into(), vec![number], false, cx);
+            Self::ask_about(path.into(), about.instance.clone(), vec![number], false, cx);
         }
         self.messages.list.push_front(message);
         if self.messages.list.len() > KEPT

@@ -36,7 +36,7 @@ from flow import (
     wait,
     x,
 )
-from PIL import Image, ImageGrab
+from PIL import Image, ImageChops, ImageGrab
 from restart import next_window
 
 PLUGINS = HOME / ".config/gladterm/plugins"
@@ -93,7 +93,7 @@ function view(ctx)
     end
     if ctx.place == "toolbar" then
         return {kind = "row", gap = 6, children = {
-            dot, {kind = "button", text = "Add tab", run = {"tab new"}},
+            dot, {kind = "button", text = "Add tab", run = {"tab new", title = "A title that only the plugin chose"}},
         }}
     end
     return {kind = "row", gap = 10, children = {
@@ -104,6 +104,7 @@ function view(ctx)
     }}
 end
 """
+ADD_TAB = 'Add tab. Runs: gladterm tab new --title "A title that only the plugin chose"'
 DOT = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>'
 
 
@@ -163,17 +164,20 @@ def box(name, *roles):
     return area.x, area.y, area.x + area.width, area.y + area.height
 
 
-def tip_changes(name, area):
-    """Whether resting on this button changes the area beside it."""
+def tip_width(name, area):
+    """How much of the area beside this button its tooltip changes."""
     left, top, right, bottom = box(name, Atspi.Role.BUTTON)
     x("mousemove", 600, 450)
     sleep(1)
-    before = ImageGrab.grab(xdisplay=os.environ["DISPLAY"], bbox=area).tobytes()
+    before = ImageGrab.grab(xdisplay=os.environ["DISPLAY"], bbox=area)
     x("mousemove", (left + right) // 2, (top + bottom) // 2)
     sleep(2)
-    after = ImageGrab.grab(xdisplay=os.environ["DISPLAY"], bbox=area).tobytes()
+    after = ImageGrab.grab(xdisplay=os.environ["DISPLAY"], bbox=area)
     x("mousemove", 600, 450)
-    return before != after
+    changed = ImageChops.difference(
+        before.convert("RGB"), after.convert("RGB")
+    ).getbbox()
+    return changed[2] - changed[0] if changed else 0
 
 
 def wide(name):
@@ -184,7 +188,7 @@ def wide(name):
         image.save(ROOT / "native-ui/target" / f"native-{name}.png")
 
 
-def tools(cli, wid, switch, leave_settings):
+def tools(cli, wid, switch, leave_settings, ask):
     """Show the places around a pane, run commands and hear about others."""
     folder = HOME / "tools"
     folder.mkdir()
@@ -226,7 +230,13 @@ def tools(cli, wid, switch, leave_settings):
     cli.api.call("close", id=session)
     wide("plugin-places-chat")
     below_bar = (600, 54, WIDE, 200)
-    assert tip_changes("Add tab. Runs: gladterm tab new", below_bar)
+    whole = tip_width(ADD_TAB, below_bar)
+    # Chat shows this question, but the program reports none to the service.
+    ask(True)
+    wait("the original prompt", lambda: named("Original prompt"))
+    assert not tip_width(ADD_TAB, below_bar)
+    ask(False)
+    wait("no question", lambda: not named("Original prompt"))
 
     # The terminal has the strip below its grid.
     click(TERMINAL_X + MOVED, 26)
@@ -234,7 +244,9 @@ def tools(cli, wid, switch, leave_settings):
     strip = box("Tools in strip")
     assert strip[0] >= 20 and strip[1] > 700 and strip[3] < 866
     assert not named("Tools in corner")
-    assert tip_changes("Add tab. Runs: gladterm tab new", below_bar)
+    # Beside a grid it leaves out the words that the plugin chose.
+    short = tip_width(ADD_TAB, below_bar)
+    assert 0 < short < whole - 50, (short, whole)
     wide("plugin-places-dark")
     cli.text("theme", "mode", "light")
     sleep(1)
@@ -266,14 +278,14 @@ def tools(cli, wid, switch, leave_settings):
     assert not named("Allow for this session", Atspi.Role.BUTTON)
     wide("plugin-question")
     # No plugin can put its words above a question.
-    assert not tip_changes("Add tab. Runs: gladterm tab new", below_bar)
+    assert not tip_width(ADD_TAB, below_bar)
     sleep(1)
     press("Always allow", Atspi.Role.BUTTON)
     wait("the result", lambda: named("Got terminal read worked"))
     assert allowed() == [("plugin:tools", "read")]
 
     # The mouse, a screen reader and the keyboard are the user. A command is not.
-    name = "Add tab. Runs: gladterm tab new"
+    name = ADD_TAB
     cli.fails(DENIED, "plugin", "press", "tools", "read")
     first = panes()
 
@@ -396,6 +408,11 @@ def exercise(api):
             new.write_text(json.dumps(row))
             new.replace(claude / "sessions" / f"{pid}.json")
 
+        def ask(on):
+            """The dialog of the program, without a report about it."""
+            (work / "dialog").write_text("one")
+            os.kill(pid, signal.SIGUSR1 if on else signal.SIGUSR2)
+
         report("idle")
         wait("Chat offered for it", terminal_selected)
         click(CHAT_X, 26)
@@ -439,7 +456,7 @@ def exercise(api):
             f"{working:.1f} % working with a moving one, {without:.1f} % working without."
         )
 
-        tools(cli, wid, switch, leave_settings)
+        tools(cli, wid, switch, leave_settings, ask)
 
         # This one takes all the room it gets. The message box stays usable.
         switch("Hostile")
@@ -473,7 +490,7 @@ def exercise(api):
         try:
             (work / "dialog").write_text("run")
             os.kill(pid, 10)
-            wait("dialog", lambda: notes("opened") == ["run"])
+            wait("dialog", lambda: notes("opened") == ["one", "run"])
             report("waiting", "permission prompt")
             wait("form", lambda: count(classic.PERMISSION, FORM) > 10000)
             sleep(3)

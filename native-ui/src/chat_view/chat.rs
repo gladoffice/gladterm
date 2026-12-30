@@ -1304,11 +1304,16 @@ impl Client {
 
     pub(crate) fn waits(&self, cx: &gpui::App) -> bool {
         let tabs = self.tabs.upgrade();
+        self.asks() || tabs.is_some_and(|tabs| tabs.read(cx).waits(self))
+    }
+
+    /// Whether Chat itself shows a question. The service can report it later or,
+    /// while Sessions shows another host, not at all.
+    pub(crate) fn asks(&self) -> bool {
         self.chat.as_ref().is_some_and(|chat| {
             chat.asks(&self.frame) || chat.question.is_some() || chat.review.is_some()
         }) || self.form_visible()
             || self.original_visible()
-            || tabs.is_some_and(|tabs| tabs.read(cx).waits(self))
     }
 
     fn chat_composer(

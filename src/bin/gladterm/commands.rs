@@ -555,7 +555,7 @@ fn resolve(call: &mut Call, window: &Selected) -> std::result::Result<Option<Str
     if own && info.panes.iter().any(is_caller) {
         return Ok(None);
     }
-    let mut panes = info
+    let panes = info
         .panes
         .iter()
         .filter(|pane| match (target.pane, target.tab) {
@@ -563,14 +563,7 @@ fn resolve(call: &mut Call, window: &Selected) -> std::result::Result<Option<Str
             (_, Some(tab)) => pane.tab == tab,
             _ => pane.active,
         });
-    let pane = panes
-        .next()
-        .ok_or_else(|| Failure::missing("No terminal there. See pane list."))?;
-    if panes.next().is_some() {
-        return Err(Failure::usage(
-            "This tab has several terminals. Use --pane N, see pane list.",
-        ));
-    }
+    let pane = commands::Target::only_terminal(panes)?;
     call.target = commands::Target {
         session: Some(pane.session),
         ..Default::default()

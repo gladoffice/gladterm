@@ -249,7 +249,8 @@ impl Client {
     fn switch(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
         // A right click can arrive after the host sees a paste but before
         // its reply gets here. Keep a newly opened menu in charge of the keys.
-        if !matches!(self.mode, Mode::Sending { .. }) {
+        let replying = matches!(self.mode, Mode::Sending { .. });
+        if !replying {
             self.menu = None;
         }
         self.handoff = None;
@@ -270,7 +271,10 @@ impl Client {
         self.stop_form();
         self.conversation.reset(cx);
         self.grid.reset();
-        if self.can_focus_input(window, cx) {
+        // A dock can take the keyboard while a paste or folder change is pending.
+        if (!replying || self.focus.contains_focused(window, cx))
+            && self.can_focus_input(window, cx)
+        {
             window.focus(&self.focus, cx);
         }
         if self.ime.update_caret() && matches!(self.mode, Mode::Terminal) {

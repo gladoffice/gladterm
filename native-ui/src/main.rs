@@ -1178,7 +1178,6 @@ fn run() -> Result<()> {
         if let Err(e) = fonts::register(cx.text_system()) {
             eprintln!("Cannot load bundled fonts: {e}");
         }
-        request_preview::enable(preferences.notification_request);
         cx.set_global(preferences);
         for message in notices.iter().flatten() {
             theme::LoadNotice::add(message, cx);

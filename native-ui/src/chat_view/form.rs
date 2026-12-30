@@ -85,7 +85,6 @@ fn read_requests(path: &std::path::Path) -> Option<Vec<codex::Pending>> {
 #[derive(Default)]
 pub(crate) struct Lookup {
     pub(crate) records: Option<Records>,
-    pub(crate) request_offset: Option<u64>,
     /// Agents in the background cause many events during one dialog.
     claude: transcript::Pending,
     reading: Option<Task<()>>,
@@ -171,6 +170,11 @@ impl Picks {
 }
 
 impl FormView {
+    /// The page, as long as the screen of the program shows it.
+    pub(crate) fn shown(&self) -> Option<&Form> {
+        self.present.then_some(&self.form)
+    }
+
     fn new(form: Form, rows: TextRows, cx: &mut Context<Client>) -> Self {
         let text = cx.new(|cx| Draft::field(tr("Type your answer"), "", cx));
         let typing = cx.observe(&text, |client, text, cx| {
@@ -440,15 +444,12 @@ impl Client {
             lookup.tries = 0;
         } else if lookup.reading.is_none() && lookup.tries < TRIES {
             lookup.tries += 1;
-            // An earlier lookup can finish after a new request arrived.
-            let request_offset = chat.request_event.as_ref().map(|event| event.offset);
             let mut claude = std::mem::take(&mut lookup.claude);
             let read = cx.background_spawn(async move { (source.read(&mut claude), claude) });
             lookup.reading = Some(cx.spawn_in(w, async move |this, cx| {
                 let (records, claude) = read.await;
                 let _ = this.update_in(cx, |this, w, cx| {
                     if let Some(chat) = &mut this.chat {
-                        chat.lookup.request_offset = request_offset;
                         chat.lookup.records = Some(records);
                         chat.lookup.claude = claude;
                     }

@@ -957,13 +957,11 @@ impl Tabs {
     }
 
     fn request_detail(&self, board: &Board, alert: &Alert, cx: &App) -> Option<String> {
-        let (offset, State::Approval) = alert.event? else {
-            return None;
-        };
+        alert.event?;
         // The unread alert can outlive the request or cover a different event.
         let sessions = &board.feed.snapshot.as_ref()?.sessions;
         let entry = sessions.iter().find(|s| s.id == alert.id)?;
-        if entry.state != State::Approval || entry.notice != alert.event {
+        if entry.state != alert.state || entry.notice != alert.event {
             return None;
         }
         self.pages.iter().find_map(|(_, page)| {
@@ -975,7 +973,7 @@ impl Tabs {
             {
                 return None;
             }
-            crate::request_preview::describe(page.chat.as_ref()?, offset)
+            crate::request_preview::describe(page.chat.as_ref()?)
         })
     }
 

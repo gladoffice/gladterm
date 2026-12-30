@@ -735,7 +735,6 @@ impl super::Tabs {
         if old.notification_sound != options.notification_sound {
             sound::keep(&options.notification_sound, None, cx);
         }
-        crate::request_preview::enable(options.notification_request);
         cx.set_global(options);
         if icons {
             Icons::install(cx);

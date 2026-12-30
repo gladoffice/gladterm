@@ -1,134 +1,73 @@
-//! Only a desktop popup gets a preview. Chat retains just the identity of
-//! the request at the end of its managed event batch.
+//! What a waiting agent asks, for the popup on the desktop. Only the form that
+//! Chat shows counts, because GladTerm compared it with the screen.
 use crate::{
     chat::{
         Chat,
-        form::{Records, codex},
+        form::{Action, Body, Form, Kind, Records},
     },
     i18n::msg,
+    worker::acp::Review,
 };
 use regex::Regex;
 use serde_json::Value;
-use std::sync::{
-    LazyLock,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::LazyLock;
 
-// The background feed has no access to GPUI preferences.
-static ENABLED: AtomicBool = AtomicBool::new(false);
-
-pub fn enable(enabled: bool) {
-    ENABLED.store(enabled, Ordering::Relaxed);
-}
-
-pub struct Event {
-    pub offset: u64,
-    request: Request,
-}
-
-enum Request {
-    Helper(u64),
-    Codex(Value, &'static str),
-    Claude(String),
-}
-
-impl Event {
-    pub fn latest(offset: u64, records: &[Value]) -> Option<Self> {
-        if !ENABLED.load(Ordering::Relaxed) {
-            return None;
-        }
-        Self::read(offset, records.last()?)
-    }
-
-    fn read(offset: u64, row: &Value) -> Option<Self> {
-        let codex = |method| {
-            let id = &row["requestId"];
-            (id.is_string() || id.is_number()).then(|| Request::Codex(id.clone(), method))
-        };
-        let request = match row["event"].as_str()? {
-            "permission" => Request::Helper(row["data"].as_u64()?),
-            "item/commandExecution/requestApproval" => {
-                codex("item/commandExecution/requestApproval")?
-            }
-            "item/fileChange/requestApproval" => codex("item/fileChange/requestApproval")?,
-            // The observer groups questions and other permission requests.
-            "item/permissions/requestApproval" => codex("item/tool/requestUserInput")?,
-            "tool" if row["phase"] == "PermissionRequest" => {
-                Request::Claude(row["id"].as_str().filter(|s| !s.is_empty())?.to_owned())
-            }
-            _ => return None,
-        };
-        Some(Self { offset, request })
-    }
-}
-
-pub fn describe(chat: &Chat, offset: u64) -> Option<String> {
-    let event = chat.request_event.as_ref()?;
-    if event.offset != offset || !chat.state.permission || chat.answered.is_some() || chat.retrying
-    {
+pub fn describe(chat: &Chat) -> Option<String> {
+    if chat.answered.is_some() || chat.retrying {
         return None;
     }
-    match &event.request {
-        Request::Helper(key) => {
-            if let Some(q) = &chat.question {
-                return (q.key == *key).then(|| question(&q.fields.first()?.text))?;
-            }
-            let review = chat.review.as_ref().filter(|r| r.key == *key)?;
-            let field = |name| {
-                review
-                    .fields
-                    .iter()
-                    .find(|(k, _)| k == name)
-                    .map(|(_, v)| v.as_str())
-            };
-            if let Some(command) = field("Command") {
-                return run(command);
-            }
-            // A File field alone could also be a read.
-            let full: Value = serde_json::from_str(field("Full request")?).ok()?;
-            if full["action"] == "edit" || full["kind"] == "edit" {
-                return edit(field("File")?);
-            }
-            None
-        }
-        _ if chat.lookup.request_offset != Some(offset) => None,
-        Request::Codex(id, method) => {
-            let Records::Codex(pending) = chat.lookup.records.as_ref()? else {
-                return None;
-            };
-            let [p] = pending.as_slice() else { return None };
-            if p.id != *id || p.method != *method {
-                return None;
-            }
-            match *method {
-                "item/commandExecution/requestApproval" => {
-                    let words = shlex::split(p.params["command"].as_str()?)?;
-                    run(&codex::script(&words)?)
-                }
-                "item/fileChange/requestApproval" => match p.changes.as_array()?.as_slice() {
-                    [change] => edit(change["path"].as_str()?),
-                    _ => None,
-                },
-                "item/tool/requestUserInput" => {
-                    let q = &p.params["questions"][0];
-                    (q["isSecret"] == false).then(|| question(q["question"].as_str()?))?
-                }
-                _ => None,
-            }
-        }
-        Request::Claude(id) => {
-            let Records::Claude(calls) = chat.lookup.records.as_ref()? else {
-                return None;
-            };
-            let call = calls.iter().find(|call| call.id == *id)?;
-            match call.name.as_str() {
-                "Bash" => run(call.input["command"].as_str()?),
-                "Edit" | "Write" => edit(call.input["file_path"].as_str()?),
-                "AskUserQuestion" => question(call.input["questions"][0]["question"].as_str()?),
-                _ => None,
-            }
-        }
+    // A program that asks a question need not call it a permission.
+    if let Some(form) = chat.form.as_ref().and_then(|view| view.shown()) {
+        return of_form(form, chat.lookup.records.as_ref());
     }
+    if !chat.state.permission {
+        return None;
+    }
+    if let Some(q) = &chat.question {
+        return question(&q.fields.first()?.text);
+    }
+    of_review(chat.review.as_ref()?)
+}
+
+fn of_form(form: &Form, records: Option<&Records>) -> Option<String> {
+    if matches!(form.kind, Kind::Single | Kind::Multiple) {
+        return question(&form.question);
+    }
+    let request = form.request.as_ref()?;
+    match &request.body {
+        Body::Text(text) => {
+            let command = match records? {
+                Records::Claude(calls) => calls
+                    .iter()
+                    .any(|c| c.id == request.id && matches!(&*c.name, "Bash" | "PowerShell")),
+                Records::Codex(pending) => pending.iter().any(|p| {
+                    let id = p.id.to_string();
+                    id == request.id && p.method == "item/commandExecution/requestApproval"
+                }),
+                Records::Agy(_) => true,
+            };
+            command.then(|| run(text))?
+        }
+        Body::Changes(changes) => match changes.as_slice() {
+            [change] if matches!(change.action, Action::Edit | Action::Add) => edit(&change.path),
+            _ => None,
+        },
+        Body::Plan(_) | Body::Question => None,
+    }
+}
+
+fn of_review(review: &Review) -> Option<String> {
+    let field = |name| {
+        let found = review.fields.iter().find(|(k, _)| k == name);
+        found.map(|(_, v)| v.as_str())
+    };
+    if let Some(command) = field("Command") {
+        return run(command);
+    }
+    // A File field alone could also be a read.
+    let full: Value = serde_json::from_str(field("Full request")?).ok()?;
+    let edits = full["action"] == "edit" || full["kind"] == "edit";
+    edits.then(|| edit(field("File")?))?
 }
 
 fn run(command: &str) -> Option<String> {
@@ -208,26 +147,31 @@ fn preview(label: &str, text: &str, first_line: bool) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{theme::Preferences, worker::acp};
+    use crate::chat::form::{Change, Request, claude, codex};
+    use crate::theme::Preferences;
     use serde_json::json;
 
-    fn waiting(method: &str, params: Value, changes: Value) -> Chat {
-        let mut chat = Chat::new("codex", None).unwrap();
-        chat.state.permission = true;
-        let kind = if method == "item/tool/requestUserInput" {
-            "item/permissions/requestApproval"
-        } else {
-            method
-        };
-        chat.request_event = Event::read(73, &json!({"event":kind,"requestId":8}));
-        chat.lookup.request_offset = Some(73);
-        chat.lookup.records = Some(Records::Codex(vec![codex::Pending {
-            id: json!(8),
-            method: method.into(),
-            params,
-            changes,
-        }]));
-        chat
+    fn form(id: &str, body: Body) -> Form {
+        Form {
+            kind: Kind::Permission,
+            request: Some(Request {
+                id: id.into(),
+                about: Vec::new(),
+                folder: String::new(),
+                body,
+                notes: Vec::new(),
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn change(path: &str, action: Action) -> Change {
+        let (path, lines) = (path.into(), vec!["+private content".into()]);
+        Change {
+            path,
+            action,
+            lines,
+        }
     }
 
     #[test]
@@ -240,81 +184,85 @@ mod tests {
     }
 
     #[test]
-    fn the_current_request_names_only_the_operation() {
-        let chat = waiting(
-            "item/commandExecution/requestApproval",
-            json!({"command":"/bin/sh -lc 'npm test'"}),
-            Value::Null,
-        );
-        assert_eq!(describe(&chat, 73).as_deref(), Some("Run: npm test"));
-        let chat = waiting(
-            "item/fileChange/requestApproval",
-            json!({}),
-            json!([{"path":"/private/project/main.rs","diff":"private content"}]),
-        );
-        assert_eq!(describe(&chat, 73).as_deref(), Some("Edit: main.rs"));
-        assert_eq!(edit(r"C:\work\main.rs").as_deref(), Some("Edit: main.rs"));
-        let chat = waiting(
-            "item/tool/requestUserInput",
-            json!({"questions":[{"isSecret":false,"question":"Which branch?\nPrivate notes"}]}),
-            Value::Null,
-        );
+    fn a_form_names_only_the_operation() {
+        let calls = |name: &str| {
+            Records::Claude(vec![claude::Call {
+                id: "a".into(),
+                name: name.into(),
+                input: Value::Null,
+                folder: String::new(),
+            }])
+        };
+        let text = |id| form(id, Body::Text("npm test".into()));
+        let bash = calls("Bash");
         assert_eq!(
-            describe(&chat, 73).as_deref(),
+            of_form(&text("a"), Some(&bash)).as_deref(),
+            Some("Run: npm test")
+        );
+        // The arguments of another tool, another call and no record at all.
+        assert_eq!(of_form(&text("a"), Some(&calls("WebFetch"))), None);
+        assert_eq!(of_form(&text("b"), Some(&bash)), None);
+        assert_eq!(of_form(&text("a"), None), None);
+        let pending = |method: &str| {
+            Records::Codex(vec![codex::Pending {
+                id: json!(8),
+                method: method.into(),
+                params: Value::Null,
+                changes: Value::Null,
+            }])
+        };
+        let codex = pending("item/commandExecution/requestApproval");
+        assert_eq!(
+            of_form(&text("8"), Some(&codex)).as_deref(),
+            Some("Run: npm test")
+        );
+        let other = pending("mcpServer/elicitation/request");
+        assert_eq!(of_form(&text("8"), Some(&other)), None);
+
+        let one = vec![change("/private/project/main.rs", Action::Edit)];
+        let two = [one.clone(), one.clone()].concat();
+        let shown = |changes| of_form(&form("a", Body::Changes(changes)), None);
+        assert_eq!(shown(one).as_deref(), Some("Edit: main.rs"));
+        assert_eq!(shown(two), None);
+        assert_eq!(shown(vec![change("a.rs", Action::Delete)]), None);
+        assert_eq!(
+            of_form(&form("a", Body::Plan("private".into())), None),
+            None
+        );
+        assert_eq!(edit(r"C:\work\main.rs").as_deref(), Some("Edit: main.rs"));
+
+        let asked = Form {
+            question: "Which branch?\nPrivate notes".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            of_form(&asked, None).as_deref(),
             Some("Question: Which branch?")
         );
+        assert_eq!(run(" \n\t "), None);
     }
 
     #[test]
-    fn a_new_event_never_uses_an_old_lookup_or_another_helpers_review() {
-        let mut chat = waiting(
-            "item/commandExecution/requestApproval",
-            json!({"command":"old"}),
-            Value::Null,
-        );
-        assert_eq!(describe(&chat, 74), None);
-        chat.lookup.request_offset = Some(72);
-        assert_eq!(describe(&chat, 73), None);
-        chat.lookup.request_offset = Some(73);
-        chat.request_event = Event::read(
-            73,
-            &json!({
-                "event":"item/commandExecution/requestApproval","requestId":9
-            }),
-        );
-        assert_eq!(describe(&chat, 73), None);
-        chat.request_event = Event::read(73, &json!({"event":"permission","data":9}));
-        chat.review = Some(acp::Review {
+    fn a_review_counts_only_while_the_agent_waits() {
+        let review = |fields: &[(&str, &str)]| Review {
             key: 8,
             detail: String::new(),
             can_allow: true,
-            fields: vec![("Command".into(), "echo ok".into())],
-        });
-        assert_eq!(describe(&chat, 73), None);
-        chat.review.as_mut().unwrap().key = 9;
-        assert_eq!(describe(&chat, 73).as_deref(), Some("Run: echo ok"));
-        chat.state.permission = false;
-        assert_eq!(describe(&chat, 73), None);
-    }
-
-    #[test]
-    fn unknown_and_secret_requests_keep_the_status_alone() {
-        for chat in [
-            waiting("mcpServer/elicitation/request", json!({}), Value::Null),
-            waiting(
-                "item/commandExecution/requestApproval",
-                Value::Null,
-                Value::Null,
-            ),
-            waiting(
-                "item/tool/requestUserInput",
-                json!({"questions":[{"isSecret":true,"question":"private"}]}),
-                Value::Null,
-            ),
-        ] {
-            assert_eq!(describe(&chat, 73), None);
-        }
-        assert_eq!(run(" \n\t "), None);
+            fields: fields
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+        };
+        let mut chat = Chat::new("codex", None).unwrap();
+        chat.review = Some(review(&[("Command", "echo ok")]));
+        assert_eq!(describe(&chat), None);
+        chat.state.permission = true;
+        assert_eq!(describe(&chat).as_deref(), Some("Run: echo ok"));
+        chat.review = Some(review(&[("File", "/a/b.rs"), ("Full request", "{}")]));
+        assert_eq!(describe(&chat), None);
+        let full = ("Full request", r#"{"kind":"edit"}"#);
+        chat.review = Some(review(&[("File", "/a/b.rs"), full]));
+        assert_eq!(describe(&chat).as_deref(), Some("Edit: b.rs"));
     }
 
     #[test]

@@ -196,7 +196,7 @@ fn command(rows: &[Line], hints: &[&str], request: &Pending, cols: usize) -> Mat
 
 /// The words after `-c`, which is how Codex starts a shell. The dialog does not
 /// name the shell, and the model can choose one, so only a usual one will do.
-pub(crate) fn script(words: &[String]) -> Option<String> {
+fn script(words: &[String]) -> Option<String> {
     match words {
         [shell, flag, script] if matches!(flag.as_str(), "-c" | "-lc") => {
             usual(shell, cfg!(windows)).then(|| script.clone())

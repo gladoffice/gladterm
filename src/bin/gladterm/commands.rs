@@ -60,9 +60,9 @@ pub fn known(args: &[String]) -> bool {
         return false;
     };
     let older = group.name == "plugin"
-        && args.get(1).is_some_and(|name| {
-            !name.starts_with('-') && group.commands().all(|spec| spec.command != name)
-        });
+        && args
+            .get(1)
+            .is_some_and(|name| matches!(name.as_str(), "install" | "list" | "remove" | "replay"));
     !older && group.commands().next().is_some()
 }
 
@@ -227,6 +227,8 @@ pub fn send(
     item: impl FnMut(Value) -> io::Result<()>,
 ) -> std::result::Result<Value, Failure> {
     let spec = call.spec()?;
+    // An older service or window starts the command before it reads this.
+    commands::time_limit(call.args.get("timeout").and_then(Value::as_f64))?;
     match spec.place {
         Place::Launcher => match LauncherRequest::new(&call)? {
             LauncherRequest::Window(request) => commands::window::launch(request),
@@ -633,23 +635,18 @@ fn resolve(call: &mut Call, window: &Selected) -> std::result::Result<Option<Str
 
 /// The session and the service of the only terminal in this tab.
 fn terminal_in(list: PaneList, tab: usize) -> std::result::Result<(u64, String), Failure> {
-    let missing = || Failure::missing("No terminal there. See pane list.");
-    let mut panes = list
+    let panes = list
         .panes
         .into_iter()
         .filter(|pane| pane.tab == tab && pane.session.is_some());
-    let pane = panes.next().ok_or_else(missing)?;
-    if panes.next().is_some() {
-        return Err(Failure::usage(
-            "This tab has several terminals. Use --pane N, see pane list.",
-        ));
-    }
+    let pane = commands::Target::only_terminal(panes)?;
     if pane.host.is_some() {
         return Err(Failure::denied(
             "This terminal runs on another host. Use gladterm there.",
         ));
     }
-    pane.session.zip(pane.instance).ok_or_else(missing)
+    let known = pane.session.zip(pane.instance);
+    known.ok_or_else(|| Failure::missing("No terminal there. See pane list."))
 }
 
 /// Every service counts its sessions from 1, and the next one can listen at the
@@ -761,6 +758,15 @@ mod tests {
         assert!(find(2).unwrap_err().message.contains("another host"));
         assert_eq!(find(3).unwrap(), (5, "i".to_owned()));
         assert_eq!(find(4).unwrap_err().code, commands::Code::Missing);
+    }
+
+    #[test]
+    fn a_wrong_time_limit_is_refused_before_anything_is_sent() {
+        let mut call = Call::new(commands::find("terminal run").unwrap());
+        call.args.insert("timeout".to_owned(), json!(-1.0));
+        let nobody = Path::new("/nonexistent/control");
+        let refused = send(nobody, &Selected::default(), call, |_| Ok(()));
+        assert_eq!(refused.unwrap_err().code, commands::Code::Usage);
     }
 
     #[test]

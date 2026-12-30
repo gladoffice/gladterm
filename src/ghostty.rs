@@ -68,6 +68,7 @@ unsafe extern "C" {
     fn gladtermvt_untrack(tracked: Handle);
     fn gladtermvt_wraps(vt: Handle, row: u32) -> bool;
     fn gladtermvt_read(vt: Handle) -> i32;
+    fn gladtermvt_skip_row(vt: Handle) -> i32;
     fn gladtermvt_row(
         vt: Handle,
         cells: *mut Cell,
@@ -352,6 +353,10 @@ impl Grid for Ghostty {
                 if at >= lines.end {
                     break 'all;
                 }
+                if at < line {
+                    failed = failed || unsafe { gladtermvt_skip_row(self.vt) } != 0;
+                    continue;
+                }
                 failed = failed || self.fill(y, &mut row).is_err();
                 if failed {
                     // Without memory the rest looks empty. Callers count on
@@ -363,7 +368,7 @@ impl Grid for Ghostty {
                     row.clear();
                     row.cells.resize(info.cols.into(), blank);
                 }
-                if at >= line && !visit(at, &row) {
+                if !visit(at, &row) {
                     break 'all;
                 }
             }

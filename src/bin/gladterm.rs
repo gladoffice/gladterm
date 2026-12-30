@@ -823,14 +823,6 @@ fn run(args: &[String]) -> Result<()> {
         ("mobile", []) => mobile::serve(&socket, false),
         ("mobile", [flag]) if flag == "--control" => mobile::serve(&socket, true),
         ("plugin", _) => {
-            if let [op, ..] = rest
-                && !matches!(op.as_str(), "install" | "list" | "remove" | "replay")
-            {
-                return Err(Failure::usage(format!(
-                    "Unknown command plugin {op:?}. Run gladterm plugin --help."
-                ))
-                .into());
-            }
             let mut desktop = client(bin, "gpui")?;
             match rest {
                 [op, file] if op == "install" && Path::new(file).is_dir() => {

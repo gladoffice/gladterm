@@ -37,7 +37,7 @@ use crate::{
     startup,
 };
 use gladterm_control::{
-    commands::{Call, Code, Failure, Kind, Object, ServiceRequest, Spec},
+    commands::{Call, Code, Failure, Kind, Object, ServiceRequest, Spec, time_limit},
     permission::{Accessed, Caller, Decision, Level, Policy, Query, Question, Verdict, protects},
 };
 use serde::Serialize;
@@ -90,14 +90,6 @@ impl Order {
 #[allow(dead_code)]
 pub async fn next_change(session: &Session, after: u64) -> Result<u64, Failure> {
     session.next_change(after).await.map_err(Into::into)
-}
-
-/// Read a time limit. Do this before the command changes anything.
-pub fn time_limit(seconds: Option<f64>) -> Result<Option<Duration>, Failure> {
-    seconds
-        .map(Duration::try_from_secs_f64)
-        .transpose()
-        .map_err(|_| Failure::usage("Use a time limit of zero or more seconds."))
 }
 
 /// Give up after this time. `None` waits without a limit.

@@ -151,7 +151,7 @@ gladterm terminal new --wait --close -- make test     # its own session, needs n
 gladterm terminal key ctrl-c --session 3
 ```
 
-To type something and wait for the reaction, pass on the `position` of the answer. Then nothing in between is lost. The line of the cursor does not count, because the typed text appears there. For a program that goes on in this line, pass on the position minus 1.
+To type something and wait for the reaction, pass on the `position` of the answer. Then nothing in between is lost. The line of the cursor does not count, because the typed text appears there. After `wait --text` and `--regex`, the position is behind the line that matched, so the same match does not count again. For a program that goes on in such a line, pass on the position minus 1.
 
 ```sh
 position=$(gladterm terminal send "npm run dev" --enter --session 3 --json | jq .position)

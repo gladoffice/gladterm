@@ -1111,12 +1111,15 @@ impl Session {
     // Only explicit queries and foreground-guarded input look up a process.
     // Ordinary terminal I/O and rendering skip it. Never return argv or paths.
     pub fn foreground(&self) -> Option<Foreground> {
+        let (group, program) = self.front()?;
+        program.map(|program| Foreground { group, program })
+    }
+
+    /// The group in the foreground, and its program if the system tells.
+    fn front(&self) -> Option<(u32, Option<String>)> {
         let group = self.foreground_group()?;
-        let exe = crate::process::executable(group)?;
-        Some(Foreground {
-            group,
-            program: crate::process::program(&exe)?,
-        })
+        let program = crate::process::executable(group);
+        Some((group, program.as_deref().and_then(crate::process::program)))
     }
 
     pub fn collects_lines(&self) -> bool {
@@ -1128,12 +1131,10 @@ impl Session {
         use crate::process;
         #[cfg(windows)]
         process::look_again();
-        let Some(group) = self.foreground_group() else {
+        let Some((group, program)) = self.front() else {
             return Receiver::default();
         };
         let start = process::any_identity(group).map(|process| process.start);
-        let program = process::executable(group);
-        let program = program.as_deref().and_then(process::program);
         let commands = self.state(|vt| Some((vt.counts().0, vt.runs_command()?)));
         let shell = commands.is_none()
             && program

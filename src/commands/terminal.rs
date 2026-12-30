@@ -634,6 +634,9 @@ impl Session {
                 "A client on another device controls this terminal. Add --shared if the user wants input from both.",
             ));
         }
+        if guard.program.is_none() && !guard.prompt {
+            return Ok(());
+        }
         let foreground = self.foreground();
         if let Some(name) = guard.program {
             let now = foreground.as_ref().map(|f| f.program.as_str());
@@ -800,14 +803,14 @@ impl Server {
             }
             if let Some(reason) = met {
                 let position = session.text(|vt| {
-                    // The line with the cursor can grow, so the next answer
-                    // repeats it.
-                    let open = vt.place().line - 1;
                     let position = match reason {
-                        Reason::Text { .. } => seen.get().min(open),
-                        _ => open,
+                        // The same match must not count again.
+                        Reason::Text { .. } => seen.get(),
+                        _ => (vt.place().line - 1).max(vt.after(start).0),
                     };
-                    vt.give(position.max(vt.after(start).0))
+                    // The one before repeats a line that grows, see docs/cli.md.
+                    vt.give(position.saturating_sub(1));
+                    vt.give(position)
                 });
                 return Ok(Met {
                     reason,

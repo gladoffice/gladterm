@@ -1201,9 +1201,15 @@ os.read(0, 1)
         first, _ = self.cli(
             "terminal", "wait", "--text", "stage1", "--json"
         ).communicate(timeout=30)
-        position = str(json.loads(first)["position"])
+        position = json.loads(first)["position"]
+        # The same match does not count again.
+        again = ("terminal", "wait", "--text", "stage1", "--after", str(position))
+        repeated = self.cli(*again, "--timeout", "0.5")
+        self.assertIn("time limit", repeated.communicate(timeout=30)[0])
+        self.assertNotEqual(repeated.returncode, 0)
         self.type_bytes(b"\r")
-        wait = ("terminal", "wait", "--text", "stage2", "--after", position)
+        # The position minus 1 includes the line that goes on.
+        wait = ("terminal", "wait", "--text", "stage2", "--after", str(position - 1))
         second = self.cli(*wait, "--timeout", "10")
         output, _ = second.communicate(timeout=30)
         self.assertEqual(second.returncode, 0, output)

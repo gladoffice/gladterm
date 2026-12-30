@@ -16,7 +16,7 @@ A source build on Linux can run with an older or need a newer glibc, depending o
 
 GladTerm never installs an update by itself. An update replaces files. Open windows and the service with your terminals keep running the old version until you [restart them](guide/README.md#restart-after-an-update).
 
-- **Service and window.** Use the same version of both, also on remote hosts. After an update they can differ for a while. Running programs continue. If the service is too old to check permissions, the window refuses most newer commands. The older `cli` and `lua` commands continue to work. `gladterm update status` compares the versions.
+- **Service and window.** Use the same version of both, also on remote hosts. After an update they can differ for a while. Running programs continue. If the service is too old to check permissions, the window refuses most newer commands. The older `cli` and `lua` commands continue to work. A check that is new in one of them works only once both are new. `gladterm update status` compares the versions.
 - **Settings.** A newer version reads the settings of an older one. Going back is not guaranteed. From 1.0.0-alpha.1 on, an older version still opens a window with newer settings, uses its defaults for the unknown ones and keeps them in the file. A [rule for agents](guide/configuration.md#cli-permissions) with an unknown value refuses instead. Versions before that [need a copy of the old file](linux-release.md#remove-or-roll-back).
 - **Fixes.** There is no branch for older releases yet, so a fix comes with the next release.
 

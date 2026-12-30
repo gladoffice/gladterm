@@ -767,9 +767,8 @@ impl WindowsWindowInner {
         if lparam == 0 {
             // Japanese IME may send this message with lparam = 0, which indicates that
             // there is no composition string.
-            self.with_input_handler(|input_handler| {
-                input_handler.replace_text_in_range(None, "");
-            })?;
+            // GladTerm: an empty text would replace the selection if nothing is marked.
+            self.with_input_handler(|input_handler| input_handler.unmark_text())?;
             Some(0)
         } else {
             if lparam & GCS_RESULTSTR.0 > 0 {
@@ -1800,12 +1799,13 @@ fn retrieve_composition_cursor_position(ctx: HIMC) -> usize {
 }
 
 fn should_use_ime_cursor_position(ctx: HIMC, cursor_pos: usize) -> bool {
-    let attrs_size = unsafe { ImmGetCompositionStringW(ctx, GCS_COMPATTR, None, 0) } as usize;
-    if attrs_size == 0 {
+    let attrs_size = unsafe { ImmGetCompositionStringW(ctx, GCS_COMPATTR, None, 0) };
+    // GladTerm: errors are negative.
+    if attrs_size <= 0 {
         return false;
     }
 
-    let mut attrs = vec![0u8; attrs_size];
+    let mut attrs = vec![0u8; attrs_size as usize];
     let result = unsafe {
         ImmGetCompositionStringW(
             ctx,

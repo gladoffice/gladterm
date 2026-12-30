@@ -1,3 +1,4 @@
+// Modified by GladTerm so that a failed copy is reported and tried again. See NOTICE.md.
 use std::sync::LazyLock;
 
 use anyhow::Result;
@@ -67,9 +68,10 @@ fn get_clipboard_data(format: u32) -> Option<LockedGlobal> {
     LockedGlobal::lock(global)
 }
 
-pub(crate) fn write_to_clipboard(item: ClipboardItem) {
+/// GladTerm: false if the clipboard did not take the item, so that Cut can keep the text.
+pub fn write_to_clipboard(item: ClipboardItem) -> bool {
     let Some(_clip) = ClipboardGuard::open() else {
-        return;
+        return false;
     };
 
     let result: Result<()> = (|| {
@@ -86,7 +88,9 @@ pub(crate) fn write_to_clipboard(item: ClipboardItem) {
 
     if let Err(e) = result {
         log::error!("Failed to write to clipboard: {e}");
+        return false;
     }
+    true
 }
 
 pub(crate) fn read_from_clipboard() -> Option<ClipboardItem> {
@@ -346,6 +350,13 @@ struct ClipboardGuard;
 
 impl ClipboardGuard {
     fn open() -> Option<Self> {
+        // GladTerm: other programs look at each new content for a moment.
+        for _ in 0..4 {
+            if unsafe { OpenClipboard(None) }.is_ok() {
+                return Some(Self);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         match unsafe { OpenClipboard(None) } {
             Ok(()) => Some(Self),
             Err(e) => {

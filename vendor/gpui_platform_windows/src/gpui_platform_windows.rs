@@ -35,6 +35,8 @@ pub(crate) use vsync::*;
 pub(crate) use window::*;
 pub(crate) use wrapper::*;
 
+/// Used by GladTerm to cut text only after the clipboard has it.
+pub use clipboard::write_to_clipboard;
 pub use direct_write::DirectWriteTextSystem;
 /// Added by GladTerm for a test of the desktop, since nothing runs the tests of this crate.
 pub use drag_source::file_list;

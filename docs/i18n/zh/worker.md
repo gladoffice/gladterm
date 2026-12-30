@@ -177,7 +177,7 @@ places = ["composer", "status", "dock"]
 {kind = "button", text = "Read", id = "read", run = {"terminal read", {pane = 3}}}
 ```
 
-它的形式与`gladterm.command`相同：名称、按名称传递的参数，以及带`pane`、`session`、`tab`或`focus`的表。没有目标时，它作用于该位置所在的窗格。工具提示总是显示完整的命令。
+它的形式与`gladterm.command`相同：名称、按名称传递的参数，以及带`pane`、`session`、`tab`或`focus`的表。没有目标时，它作用于该位置所在的窗格。工具提示显示完整的命令。当窗口显示终端网格时，它只显示命令名称，其他按钮则只显示插件ID。有内容在等待回答时，插件没有工具提示。屏幕阅读器始终读出完整的命令。
 
 - 只有你自己用鼠标、键盘或屏幕阅读器按下才会运行它。Lua、事件和`gladterm plugin press`都不能。按住的按键只算一次，在松开时计入。在命令出现或变化后0.4秒内的按下不算数，对仍属于你刚离开的窗格的视图按下也不算数。键盘可以到达`toolbar`中的按钮，见上面的位置说明。
 - 调用者是插件（`plugin:ID`），而不是你。[智能体权限](cli.md#permissions-of-agents)对它适用：布局操作允许，读取、输入和管理需要询问。它不能写入GladTerm的设置文件夹。

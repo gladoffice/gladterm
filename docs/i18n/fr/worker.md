@@ -177,7 +177,7 @@ Un bouton avec `run` au lieu de `on(event)` lance une [commande de GladTerm](com
 {kind = "button", text = "Read", id = "read", run = {"terminal read", {pane = 3}}}
 ```
 
-Il prend la forme de `gladterm.command` : le nom, les arguments par nom, et une table avec `pane`, `session`, `tab` ou `focus`. Sans cible, il agit sur le volet de l’emplacement. L’infobulle affiche toujours la commande entière.
+Il prend la forme de `gladterm.command` : le nom, les arguments par nom, et une table avec `pane`, `session`, `tab` ou `focus`. Sans cible, il agit sur le volet de l’emplacement. L’infobulle affiche la commande entière. Tant que la fenêtre affiche une grille de terminal, elle ne contient que le nom de la commande, ou l’ID de l’extension pour les autres boutons. Tant qu’une réponse est attendue, les extensions n’ont pas d’infobulles. Les lecteurs d’écran entendent toujours la commande entière.
 
 - Seule votre propre pression le lance, avec la souris, le clavier ou un lecteur d’écran. Lua, un événement et `gladterm plugin press` ne le peuvent pas. Une touche maintenue compte une fois, au moment où vous la relâchez. Une pression dans les 0,4 seconde qui suivent l’apparition ou le changement de la commande ne compte pas, pas plus qu’une pression sur une vue qui appartient encore au volet que vous venez de quitter. Le clavier atteint les boutons de `toolbar`, voir son emplacement ci-dessus.
 - L’appelant est l’extension, en tant que `plugin:ID`, et non vous. Les [autorisations des agents](cli.md#permissions-of-agents) s’appliquent à elle : la disposition est autorisée ; la lecture, la saisie et la gestion demandent. Elle ne peut pas écrire dans le dossier des paramètres de GladTerm.

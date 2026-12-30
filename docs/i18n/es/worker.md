@@ -177,7 +177,7 @@ Un botón con `run` en lugar de `on(event)` ejecuta un [comando de GladTerm](com
 {kind = "button", text = "Read", id = "read", run = {"terminal read", {pane = 3}}}
 ```
 
-Tiene la forma de `gladterm.command`: el nombre, los argumentos por nombre y una tabla con `pane`, `session`, `tab` o `focus`. Sin destino, actúa sobre el panel del lugar. La descripción emergente siempre muestra el comando completo.
+Tiene la forma de `gladterm.command`: el nombre, los argumentos por nombre y una tabla con `pane`, `session`, `tab` o `focus`. Sin destino, actúa sobre el panel del lugar. La descripción emergente muestra el comando completo. Mientras la ventana muestra una cuadrícula de terminal, solo contiene el nombre del comando, o el ID del complemento en los demás botones. Mientras hay una respuesta pendiente, los complementos no tienen descripciones emergentes. Los lectores de pantalla siempre oyen el comando completo.
 
 - Solo lo ejecuta tu propia pulsación, con el ratón, el teclado o un lector de pantalla. Lua, un evento y `gladterm plugin press` no pueden. Una tecla mantenida cuenta una vez, al soltarla. Una pulsación en los 0,4 segundos siguientes a la aparición o el cambio del comando no cuenta, ni tampoco una en una vista que todavía pertenezca al panel que acabas de dejar. El teclado llega a los botones de `toolbar`; consulta su lugar más arriba.
 - Quien llama es el complemento, como `plugin:ID`, y no tú. Se le aplican los [permisos de los agentes](cli.md#permissions-of-agents): la disposición está permitida, y la lectura, la entrada y la gestión preguntan. No puede escribir en la carpeta de ajustes de GladTerm.

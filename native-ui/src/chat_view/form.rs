@@ -34,8 +34,8 @@ use crate::{
 use gladterm_control::REQUESTS;
 use gpui::{
     AnyElement, App, AsyncWindowContext, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight,
-    KeyDownEvent, MouseButton, Role, ScrollHandle, Stateful, Subscription, Task, WeakEntity,
-    Window, accesskit::Live, div, prelude::*, px, rgb,
+    KeyDownEvent, MouseButton, MouseDownEvent, Role, ScrollHandle, Stateful, Subscription, Task,
+    WeakEntity, Window, accesskit::Live, div, prelude::*, px, rgb,
 };
 use std::{
     io::Read,
@@ -1297,6 +1297,19 @@ impl Client {
             .items_center()
             .justify_end()
             .gap_2()
+            // X11 cancels a composition before it reports the press. A click
+            // would then send the text without it.
+            .capture_any_mouse_down(cx.listener(|client, e: &MouseDownEvent, w, cx| {
+                if e.button == MouseButton::Left
+                    && client
+                        .form()
+                        .is_some_and(|view| view.text.read(cx).canceling_composition())
+                {
+                    w.prevent_default();
+                    cx.stop_propagation();
+                    client.status(crate::COMPOSING, cx);
+                }
+            }))
             .when(view.form.kind == Kind::Permission, |s| {
                 let hint = tr("Scroll to review the full request");
                 s.child(

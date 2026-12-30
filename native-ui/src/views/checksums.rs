@@ -648,12 +648,13 @@ impl Tool {
         let verdict = matching.map(|matching| {
             let row = |icon: Div, color, text: String| {
                 let icon = icon.flex_none().text_color(rgb(color));
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(icon)
-                    .child(div().flex_1().min_w_0().text_color(rgb(color)).child(text))
+                div().flex().items_center().gap_2().child(icon).child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_color(rgb(color))
+                        .child(crate::speech::news(text)),
+                )
             };
             match matching {
                 Match::Same(one) => row(
@@ -798,12 +799,14 @@ impl Tool {
             .border_1()
             .border_color(rgb(ui.border))
             .rounded_md()
-            .child(
+            .child(crate::speech::list(
+                tr("Checksums"),
+                count,
                 uniform_list("checksum-rows", count, rows)
                     .track_scroll(&self.rows)
                     .flex_1()
                     .min_h_0(),
-            )
+            ))
             .children(crate::scrollbar::vertical(&self.rows, cx))
     }
 
@@ -812,7 +815,8 @@ impl Tool {
             .id(("row", index))
             .role(Role::ListItem)
             .aria_label(whole.clone())
-            .h(px(28.))
+            .aria_position_in_set(index)
+            .min_h(px(28.))
             .w_full()
             .px_2()
             .flex()
@@ -962,7 +966,9 @@ impl Tool {
             Some(path) => path_end(display_path(path)),
             None => div()
                 .text_color(rgb(ui.muted))
-                .child(tr("Choose a list of checksums, such as SHA256SUMS.")),
+                .child(crate::speech::text(tr(
+                    "Choose a list of checksums, such as SHA256SUMS.",
+                ))),
         };
         let shown = if self.all {
             self.checked.len()
@@ -1078,9 +1084,14 @@ impl Tool {
             .justify_end()
             .gap_2()
             .child(
-                div().flex_1().min_w(px(120.)).children(
-                    message.map(|(text, color)| div().text_color(rgb(color)).child(text)),
-                ),
+                div()
+                    .flex_1()
+                    .min_w(px(120.))
+                    .children(message.map(|(text, color)| {
+                        div()
+                            .text_color(rgb(color))
+                            .child(crate::speech::news(text))
+                    })),
             )
             .when(self.mode == Mode::Many, |s| {
                 s.child(act("Copy list", ready, Self::copy_list)).child(act(

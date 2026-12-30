@@ -7,6 +7,10 @@ use std::collections::{HashMap, HashSet};
 
 pub const GAP: f32 = 6.;
 pub const STRIP: f32 = 34.;
+/// A tool that does not exist yet, to try a division. It has a header.
+pub const NEW_TOOL: u64 = u64::MAX - 1;
+/// No side of a divider gets a smaller share.
+pub const LEAST: f32 = 0.05;
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub enum Axis {
@@ -15,6 +19,11 @@ pub enum Axis {
 }
 
 impl Axis {
+    /// How long either side of a divider can be if both share `span`.
+    pub fn limits(self, span: f32) -> (f32, f32) {
+        let low = self.minimum().min(span / 2.).max(span * LEAST);
+        (low, span - low)
+    }
     pub fn minimum(self) -> f32 {
         match self {
             Self::Across => 170.,
@@ -284,7 +293,7 @@ impl Tile {
         let second = panes[1].contains(id);
         if !panes[usize::from(second)].share(id, share) {
             let first = if second { 1. - share } else { share };
-            *fraction = first.clamp(0.05, 0.95);
+            *fraction = first.clamp(LEAST, 1. - LEAST);
         }
         true
     }
@@ -329,6 +338,15 @@ impl Tile {
         }
     }
 
+    /// Whether some panes stand side by side, or one above the other.
+    pub fn splits(&self, along: Axis) -> bool {
+        match self {
+            Self::Split { axis, panes, .. } => {
+                *axis == along || panes.iter().any(|pane| pane.splits(along))
+            }
+            _ => false,
+        }
+    }
     pub fn retain(self, ids: &mut HashSet<u64>) -> Option<Self> {
         self.prune(&mut |id| ids.remove(&id))
     }
@@ -357,7 +375,7 @@ impl Tile {
                 match (a.prune(keep), b.prune(keep)) {
                     (Some(a), Some(b)) => Some(Self::Split {
                         axis,
-                        fraction: fraction.clamp(0.05, 0.95),
+                        fraction: fraction.clamp(LEAST, 1. - LEAST),
                         panes: Box::new([a, b]),
                     }),
                     (a, b) => a.or(b),
@@ -373,7 +391,7 @@ impl Tile {
             return false;
         };
         if panes[1].first() == second {
-            *fraction = frac.clamp(0.05, 0.95);
+            *fraction = frac.clamp(LEAST, 1. - LEAST);
             return true;
         }
         panes.iter_mut().any(|pane| pane.drag(second, frac))
@@ -405,6 +423,26 @@ impl Tile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_divider_reaches_exactly_its_limits() {
+        for width in [300., 1000., 5000.] {
+            let (low, high) = Axis::Across.limits(width - GAP);
+            for (wanted, reached) in [(0., low), (low, low), (high, high), (width, high)] {
+                let mut tree = Tile::Pane(1);
+                tree.split(1, 2, Axis::Across, false);
+                tree.drag(2, wanted / (width - GAP));
+                let area = Rect {
+                    w: width,
+                    h: 600.,
+                    ..Rect::default()
+                };
+                let mut panes = Vec::new();
+                tree.arrange(area, &mut panes, &mut Vec::new());
+                assert!((panes[0].1.w - reached).abs() <= 1., "{width} {wanted}");
+            }
+        }
+    }
 
     fn visible(tree: &Tile) -> Vec<u64> {
         let mut leaves = Vec::new();

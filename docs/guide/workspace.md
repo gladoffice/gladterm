@@ -407,7 +407,9 @@ File searches stay on the selected filesystem. Choose a mounted folder directly 
 
 ### Edit a local file
 
-Choose a file in **Files**, or open **Editor** with **Ctrl+Shift+K**. A new Editor opens in the left dock, to the right of Files. [Drag it](#split-a-pinned-dock) to any other place. In Editor, press **Ctrl+L** to enter a path such as `~/src/main.rs`. Relative paths start in the editor’s working folder. Initially this comes from Files or the workspace. **Enter** opens the file and sets its parent as the editor’s working folder. Files keeps its own location. **Esc** restores the previous address.
+Choose a file in **Files**, or open **Editor** with **Ctrl+Shift+K**. A new Editor opens in the left dock, to the right of Files. [Drag it](#split-a-pinned-dock) to any other place. In Editor, press **Ctrl+L** to enter a path such as `~/src/main.rs`. Relative paths start in the editor’s working folder. Initially this comes from Files or the workspace. **Enter** opens the file and sets its parent as the editor’s working folder. Files keeps its own location.
+
+Click the Editor address or press **Ctrl+L** to see the last 100 files opened across all windows, newest first. The list skips the current file. Scroll for older files or type part of a filename or folder to filter the list. Matching ignores case. Click a file or select it with **Up** or **Down** and press **Enter**. With no selection, **Enter** opens the path you typed. **Esc** closes the list, then a second **Esc** restores the previous address. Choose **Clear history** at the bottom to clear the list for all windows. The list is kept in `~/.local/state/gladterm/recent-files.json`, which only your account can read.
 
 Without a file, Editor is an empty document that you can type in right away. **Save** asks for a path and never replaces an existing file. Once it contains text, closing it asks whether to save, as with any edited file.
 
@@ -488,7 +490,8 @@ Preview covers GitHub Flavored Markdown: tables, task lists, alerts, footnotes, 
 - Scroll with the arrow keys, **Page Up**, **Page Down**, **Space**, **Home** and **End**.
 - Drag to select text across paragraphs and press **Ctrl+C**. Double-click selects a word and a triple click selects the block. **Ctrl+A** and **Ctrl+C** copy the Markdown source of the whole file.
 - **Ctrl+F** switches to Code and opens Find there.
-- Web links open in the system browser. Links to local files open in Editor and links to headings scroll to them.
+- Click the box of a task to check or clear it. This edits the file like a change in Code: **Save** and **Discard** appear, **Ctrl+S** saves and **Ctrl+Z** takes the last edit back. Boxes inside a table do not react.
+- Web links open in the system browser. Links to local files open in Editor and links to headings scroll to them. A link to a folder opens its `README.md`. Without one, the folder is selected in Files.
 
 Preview never uses the network. A picture on the web appears as a link with its description. GladTerm draws supported diagrams itself: flowchart, sequence, class, state, entity relationship, Gantt, pie, Git graph, mind map, timeline, user journey, quadrant and XY charts. Files over 16 MiB open only in Code.
 

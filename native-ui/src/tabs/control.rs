@@ -95,6 +95,8 @@ pub(super) struct Order {
     /// The terminal, INSTANCE:SESSION. Commands `on Terminal` also reach
     /// sessions that have no pane in this window.
     terminal: Option<String>,
+    /// The closed tab that `tab reopen` brings back.
+    reopen: Option<u64>,
     /// The pane of the calling terminal, if this window has it.
     #[allow(dead_code)]
     pub caller: Option<u64>,
@@ -206,28 +208,44 @@ fn older_level(req: &Request) -> Level {
     match req {
         Request::GetText { .. } => Level::Read,
         Request::SendText { .. } | Request::Chat { .. } => Level::Input,
-        Request::Perform { action } if super::Placement::chat(*action).is_some() => Level::Input,
-        Request::Perform {
-            action:
-                Action::Paste
-                | Action::Primary
-                | Action::DuplicateTab
-                | Action::ReopenTab
-                | Action::AcpChat,
-        } => Level::Input,
-        // Closing can end sessions, depending on the settings.
-        Request::Perform {
-            action:
-                Action::CloseTab
-                | Action::CloseOthers
-                | Action::CloseRight
-                | Action::ClosePane
-                | Action::ClearScrollback,
-        } => Level::Manage,
+        Request::Perform { action } => action_level(*action),
         Request::Spawn { argv, .. } | Request::SplitPane { argv, .. } if !argv.is_empty() => {
             Level::Input
         }
         _ => Level::Layout,
+    }
+}
+
+/// What an agent needs for a desktop action. A new action must choose its level.
+fn action_level(action: Action) -> Level {
+    use Action::*;
+    match action {
+        // The picture shows the text of any view, also of a file or a Chat.
+        ScreenshotArea | ScreenshotAll | ScreenshotScroll | PickColor => Level::Read,
+        // These start programs or write to a terminal or the clipboard.
+        Copy | Paste | Primary | DuplicateTab | ReopenTab | Claude | OpenCode | Codex | AcpChat => {
+            Level::Input
+        }
+        // Closing can end sessions, depending on the settings.
+        CloseTab | CloseOthers | CloseRight | ClosePane | ClearScrollback | PluginsOff => {
+            Level::Manage
+        }
+        NewTab | Rename | Next | Previous | Last | MoveLeft | MoveRight | TabColor | Detach => {
+            Level::Layout
+        }
+        SplitRight | SplitDown | SplitLeft | SplitUp | PreviousPane | Cycle | Zoom | Left
+        | Right | Up | Down | Wider | Narrower | Taller | Shorter | Balance | Rotate | Promote => {
+            Level::Layout
+        }
+        Notifications | Sessions | Hosts | ConnectionLog | PreviousUserMessage
+        | NextUserMessage | Reconnect => Level::Layout,
+        Search | FileSearch | HistorySearch | Files | FilesIcons | FilesList | FilesDetails
+        | FilesHidden | FilesIgnored | Editor | Git | ChooseProject => Level::Layout,
+        Fold | Unfold | FoldAll | UnfoldAll | FoldLevel1 | FoldLevel2 | FoldLevel3 => Level::Layout,
+        Find | LineUp | LineDown | PageUp | PageDown | Start | End | FontUp | FontDown
+        | FontReset => Level::Layout,
+        Tools | NewWindow | Minimize | Maximize | Fullscreen | Settings | Plugins | Palette
+        | Keys | Help | TabMenu | PaneMenu | Permission | Buttons | CheckUpdates => Level::Layout,
     }
 }
 
@@ -601,5 +619,31 @@ impl Tabs {
                 Err(_) => Err("Window closed. Check the session list.".into()),
             }
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_action_needs_at_least_the_level_of_its_command() {
+        for spec in gladterm_control::commands::GROUPS
+            .iter()
+            .flat_map(|group| group.commands())
+        {
+            for action in spec.covers.iter().filter_map(|name| Action::named(name)) {
+                // The action only opens the search bar for the user.
+                if action != Action::Find {
+                    let level = older_level(&Request::Perform { action });
+                    assert!(level >= spec.level, "{}", action.id());
+                }
+            }
+        }
+        for spec in Action::ALL {
+            if Placement::chat(spec.action).is_some() {
+                assert_eq!(action_level(spec.action), Level::Input);
+            }
+        }
     }
 }

@@ -1,5 +1,6 @@
 """Exercise the GPUI source control list against a disposable Git index."""
 
+import os
 import subprocess as sp
 import unittest
 from pathlib import Path
@@ -385,6 +386,41 @@ class SourceControl(ProjectDesktop):
                 "reviewed path staged",
                 lambda: git("diff", "--cached", "--name-only") == "src/main.rs\n",
             )
+            click(380, 380)
+
+    def test_a_commit_confirmed_during_a_refresh_says_why_it_did_not_start(self):
+        git("add", "src/main.rs")
+        # Git waits in the first file until somebody writes to it.
+        held, plain, exclude = (
+            Path(".git", n) for n in ("held", "plain", "info/exclude")
+        )
+        os.mkfifo(held)
+        plain.touch()
+        exclude.parent.mkdir(exist_ok=True)
+        cli = [APP, "open", "--cd", Path.cwd(), "--", *BASH]
+        with local_service(), window(cli=cli) as wid:
+            keys("ctrl+shift+b")
+            self.open_list()
+            click(75, 756)
+            x("type", "Keep this")
+            click(868, 756)  # Commit staged
+            wait("commit confirmation", lambda: text_at((311, 394, 612, 477)))
+            os.link(held, ".git/next")
+            Path(".git/next").replace(exclude)
+            commands = Cli(None, wid)
+            with sp.Popen([APP, "git", "refresh"], stdout=sp.DEVNULL) as refresh:
+                wait(
+                    "refresh runs",
+                    lambda: commands.json("git", "views")["views"][0]["loading"],
+                )
+                x("key", "Tab", "Return", "sleep", 0.5)
+                asked = text_at((311, 394, 612, 477))
+                plain.replace(exclude)
+                os.close(os.open(held, os.O_WRONLY | os.O_NONBLOCK))
+                refresh.wait(20)
+            self.assertTrue(asked, "the question is still open")
+            self.assertEqual(git("log", "-1", "--format=%s"), "base\n")
+            x("key", "Escape")
             click(380, 380)
 
     def test_preview_unstage_and_commit(self):

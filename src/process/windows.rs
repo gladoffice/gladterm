@@ -311,6 +311,13 @@ pub fn look_again() {
     *TABLE.lock().unwrap() = None;
 }
 
+/// Keep the processes of this moment for a minute.
+#[cfg(test)]
+pub fn keep_list() {
+    let later = Instant::now() + Duration::from_secs(60);
+    *TABLE.lock().unwrap() = Some((later, Arc::new(snapshot())));
+}
+
 /// All processes. An overview asks for every terminal in a row, so keep the
 /// answer for that long. A check before input must not get an old one.
 fn table() -> Table {
@@ -430,6 +437,17 @@ pub fn is_idle_shell(_: u32, pid: u32, program: &str) -> bool {
     is_interactive_shell(pid, program) && children(&snapshot(), pid).is_empty()
 }
 
+/// Whether this shell waits for the next command after the one that runs.
+pub fn stays_after_commands(pid: u32, program: &str) -> bool {
+    let keeps = |args: Vec<Vec<u8>>| {
+        let mut options = args.iter().map(|arg| arg.to_ascii_lowercase());
+        options
+            .find(|arg| arg.starts_with(b"/c") || arg.starts_with(b"/k"))
+            .is_some_and(|arg| arg.starts_with(b"/k"))
+    };
+    is_interactive_shell(pid, program) || program == "cmd" && arguments(pid).is_some_and(keeps)
+}
+
 /// Whether this is a shell without a script or a command to run.
 pub fn is_interactive_shell(pid: u32, program: &str) -> bool {
     if !SHELLS.contains(&program) {
@@ -494,6 +512,8 @@ mod tests {
         let own = std::process::id();
         assert_eq!(identity(pid).unwrap().parent, own);
         assert!(descends(pid, own) && !descends(own, pid));
+        // Another test keeps an old list for a while.
+        look_again();
         assert_eq!(foreground(pid), Some(pid));
         assert!(!is_idle_shell(pid, pid, "cmd"));
         child.kill().unwrap();

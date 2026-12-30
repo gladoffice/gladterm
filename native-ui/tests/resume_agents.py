@@ -307,8 +307,23 @@ def restart(project, missing):
             title(again, "Session 1")
             stays([])
             assert sessions() == [1, 2, 3, 4]
+            # A note on a file system that hangs. Reading it never ends.
+            pid = next(s["pid"] for s in api.call("list")["sessions"] if s["id"] == 1)
+            variables = Path(f"/proc/{pid}/environ").read_text().split("\0")
+            [events] = [v for v in variables if v.startswith("GLADTERM_EVENT_DIR=")]
+            note = Path(events.partition("=")[2]) / "conversation.json"
+            assert json.loads(note.read_text())["id"] == FIRST
+            note.unlink()
+            os.mkfifo(note)
+            SAVED.unlink()
             close_window(again)
-            wait("detached again", lambda: len(agents()) == 7)
+            wait(
+                "closed without the note",
+                lambda: not any(s["controlled"] for s in api.call("list")["sessions"]),
+            )
+            # What was known before is saved.
+            kept = [(a["agent"], a["id"]) for a in agents()]
+            assert sorted(kept) == sorted(entries), kept
 
 
 def disabled():

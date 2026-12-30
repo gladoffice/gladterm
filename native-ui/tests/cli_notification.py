@@ -141,10 +141,11 @@ def raises(wid):
             requests.terminate()
 
 
-def notifications_of_another_window(cli):
+def notifications_of_another_window(cli, sender, pane):
     """Each main window has a list of its own and opens no other window for it."""
     added = cli.json("notification", "show", "First window", "--urgency", "low")["id"]
-    second = cli.json("window", "new", "--window", cli.window)["window"]
+    opened = cli.json("window", "new", "--window", cli.window)
+    second = opened["window"]
     child = wait(
         "second window",
         lambda: next((v for v in visible_windows(cli.wid) if v != cli.wid), None),
@@ -155,6 +156,18 @@ def notifications_of_another_window(cli):
         return [entry["id"] for entry in found]
 
     assert added in listed(cli.window) and added not in listed(second)
+
+    # The pane of a muted sender is in the first window only.
+    quiet = Agent(cli.api, "gemini")
+    pane = cli.json("tab", "new", "--attach", quiet.session)["pane"]
+    cli.text("notification", "mute", "--pane", pane)
+    show = ("notification", "show", "Quiet", "--window", second, "--json")
+    code, out, error = quiet.run(*show)
+    assert code == 0, error
+    out = json.loads(out)
+    assert not out["window"] and out["id"] not in listed(second)
+    cli.text("notification", "unmute", "--pane", pane)
+
     x("windowfocus", "--sync", child)
     with raises(cli.wid):
         cli.text("notification", "open", "--window", cli.window, "--focus")
@@ -328,7 +341,7 @@ def exercise(cli):
     x("key", "Down", "Return")
     wait("pane of the second row", lambda: cli.active() == first)
     assert [entry["pane"] for entry in entries()] == [second]
-    notifications_of_another_window(cli)
+    notifications_of_another_window(cli, codex, tab["pane"])
     permission(cli, agent)
 
 

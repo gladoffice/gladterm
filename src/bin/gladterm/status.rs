@@ -3,6 +3,7 @@ use crate::{Result, read, session_id};
 use gladterm_control::commands::{Failure, agent::Until};
 use serde_json::{Value, json};
 use std::{
+    io::{self, Write},
     path::Path,
     process::exit,
     thread,
@@ -28,7 +29,7 @@ pub fn explain(socket: &Path, instance: Option<String>, args: &[String]) -> Resu
     };
     let request = json!({"op":"explain", "id":session_id(id)?, "screen":screen});
     let reply = crate::commands::send_to(socket, instance, &request).map_err(crate::unanswered)?;
-    println!("{reply:#}");
+    crate::commands::say(&format!("{reply:#}\n"))?;
     Ok(())
 }
 
@@ -68,7 +69,7 @@ impl Wait {
 pub fn wait(socket: &Path, args: &[String]) -> Result<()> {
     let wait = Wait::parse(args).ok_or(WAIT)?;
     let fail = |code, text: &str| {
-        eprintln!("{text}");
+        let _ = writeln!(io::stderr(), "{text}");
         exit(code)
     };
     let start = Instant::now();
@@ -89,7 +90,7 @@ pub fn wait(socket: &Path, args: &[String]) -> Result<()> {
             fail(CLOSED, "Session closed or unknown. Use gladterm list.")
         };
         if wait.until.contains(&state) {
-            println!("{state}");
+            crate::commands::say(&format!("{state}\n"))?;
             return Ok(());
         }
         if state == "exited" {

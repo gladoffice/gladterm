@@ -83,6 +83,7 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         private set
     var busy by mutableStateOf(false)
         private set
+    var pastingInvitation by mutableStateOf(false)
     var notice by mutableStateOf("")
         private set
 
@@ -204,6 +205,7 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         val catalog = withContext(lane) {
             val client = connect()
             link = client
+            ensureActive()
             client.sessions()
         }
         page = Page.Sessions(host, catalog)
@@ -244,7 +246,7 @@ class Controller(private val scope: CoroutineScope, context: Context) {
             action {
                 page = Page.Sessions(current.host, remote { sessions() })
             }
-        } else if (!busy || current is Page.Connecting) {
+        } else if (!busy || current is Page.Connecting || current is Page.Add) {
             disconnect()
             page = Page.Home
             notice = ""
@@ -252,10 +254,16 @@ class Controller(private val scope: CoroutineScope, context: Context) {
     }
 
     fun disconnect(reason: String = resources.getString(R.string.connection_closed)): Boolean {
+        pastingInvitation = false
         val host = when (val current = page) {
             is Page.Sessions -> current.host
             is Page.Terminal -> current.host
             is Page.Connecting -> current.host
+            is Page.Add -> {
+                job?.cancel()
+                busy = false
+                return false
+            }
             else -> return false
         }
         job?.cancel()

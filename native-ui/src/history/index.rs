@@ -22,7 +22,7 @@ use std::{
 };
 
 /// Another version can recognize other messages.
-const MAGIC: &[u8] = concat!("GladTerm messages 2 ", env!("CARGO_PKG_VERSION"), "\n").as_bytes();
+const MAGIC: &[u8] = concat!("GladTerm messages 3 ", env!("CARGO_PKG_VERSION"), "\n").as_bytes();
 /// Older messages of a transcript with more text are read from it as before.
 const TEXT_LIMIT: usize = if cfg!(test) { 64 } else { 32 * 1024 } * 1024;
 /// All transcripts together. The most recent ones come first.
@@ -192,7 +192,7 @@ struct Stamp {
 impl Stamp {
     fn of(log: &Log) -> io::Result<Self> {
         let file = match log {
-            Log::Lines(file) => file,
+            Log::Lines(file) | Log::Packed(file, _) => file,
             Log::Session(session) => {
                 return Ok(Self {
                     length: session.end(),
@@ -225,9 +225,9 @@ fn hash(value: &(impl Hash + ?Sized)) -> u64 {
 /// Both ends of the indexed part, to recognize a file that only grew. A
 /// database gives the versions of all messages in it.
 fn ends(log: &mut Log, end: u64) -> io::Result<u64> {
-    let file = match log {
-        Log::Lines(file) => file,
+    let mut file = match log {
         Log::Session(session) => return Ok(session.digest(end)),
+        _ => log.lines()?,
     };
     let mut bytes = [0; 8192];
     let half = end.min(4096) as usize;
@@ -307,7 +307,12 @@ impl Index {
         let now = Stamp::of(log).ok()?;
         let same = now.length == stamp.length && now.time == stamp.time;
         // The last message in a database can change without a new one.
-        let grew = now.length > stamp.length || matches!(log, Log::Session(_));
+        // A compressed file is always complete.
+        let grew = match log {
+            Log::Lines(_) => now.length > stamp.length,
+            Log::Packed(..) => false,
+            Log::Session(_) => true,
+        };
         if now.file != stamp.file || !(same || grew && ends(log, range.end).ok()? == ends_then) {
             return None;
         }
@@ -323,6 +328,9 @@ impl Index {
 
 /// Whether this transcript should get a new index.
 pub(super) fn outdated(rows: Option<&Rows>, log: &Log) -> io::Result<bool> {
+    if rows.is_some() && matches!(log, Log::Packed(..)) {
+        return Ok(false);
+    }
     let (end, limit) = rows.map_or((0, 0), |rows| (rows.range.end, TAIL_LIMIT));
     Ok(log.bytes_from(end)? > limit)
 }
@@ -375,7 +383,7 @@ impl Builder {
             return Ok(());
         };
         let modified = match &log {
-            Log::Lines(file) => match file.metadata() {
+            Log::Lines(file) | Log::Packed(file, _) => match file.metadata() {
                 Ok(info) => info.modified().unwrap_or(SystemTime::UNIX_EPOCH),
                 Err(_) => return Ok(()),
             },
@@ -397,7 +405,11 @@ impl Builder {
         // Without room only its place was saved. There may be room now.
         let saved = saved.filter(|rows| !rows.range.is_empty());
         let from = saved.as_ref().map_or(0, |rows| rows.range.end);
-        let mut rows = build(source.agent, log, from..stamp.length)?;
+        let end = match log {
+            Log::Packed(..) => log.end().ok()?,
+            _ => stamp.length,
+        };
+        let mut rows = build(source.agent, log, from..end)?;
         let (old, new) = digests(log, from, rows.range.end).ok()?;
         if let Some(saved) = saved {
             let fits = rows.records.len() + saved.records.len() <= TEXT_LIMIT;
@@ -406,7 +418,7 @@ impl Builder {
                 rows.records.extend(saved.records);
             } else if old != saved.digest || rows.range.start == from {
                 // The indexed part changed too, or the oldest text has to go.
-                rows = build(source.agent, log, 0..stamp.length)?;
+                rows = build(source.agent, log, 0..end)?;
             }
         }
         rows.digest = new;
@@ -553,9 +565,9 @@ fn building(entry: &fs::DirEntry) -> bool {
 /// Hash the transcript up to both places, to recognize a change in the part
 /// that is already indexed.
 fn digests(log: &mut Log, old: u64, new: u64) -> io::Result<(u64, u64)> {
-    let file = match log {
-        Log::Lines(file) => file,
+    let mut file = match log {
         Log::Session(session) => return Ok((session.digest(old), session.digest(new))),
+        _ => log.lines()?,
     };
     let mut hash = DefaultHasher::new();
     let mut buffer = vec![0; 64 * 1024];

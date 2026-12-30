@@ -67,7 +67,10 @@ impl Layout {
         let mut views: Vec<_> = sections
             .iter()
             .map(|s| View {
-                folded: notice(s) || work(s),
+                // The program shows the output of a command in full too.
+                folded: notice(s)
+                    && !(s.id.starts_with(crate::worker::notice::OUTPUT) && s.count > 1)
+                    || work(s),
                 ..View::default()
             })
             .collect();
@@ -275,7 +278,7 @@ impl Layout {
         self.lines
             .iter()
             .skip(block + 1)
-            .take_while(|line| matches!(line.gutter, Some(Gutter::Code(_))))
+            .take_while(|line| line.code)
             .count()
     }
 
@@ -307,6 +310,37 @@ mod tests {
     use gladterm_plugin::SectionKind;
 
     #[test]
+    fn copying_code_includes_every_line_of_a_diff() {
+        use crate::worker::rich::Gutter;
+        let line = |code, gutter| Line {
+            code,
+            gutter,
+            ..Line::default()
+        };
+        let lines = vec![
+            line(false, None),
+            line(true, Some(Gutter::Code(1))),
+            line(true, Some(Gutter::Hunk)),
+            line(
+                true,
+                Some(Gutter::Diff {
+                    old: Some(1),
+                    new: None,
+                }),
+            ),
+            line(false, None),
+        ];
+        let blocks = ["```diff", "--- a", "@@ -1 +0,0 @@", "-old", "```"].map(|text| Block {
+            text: text.into(),
+            style: "body".into(),
+            links: vec![],
+        });
+        let layout = Layout::default().project(&[], &blocks, vec![], lines);
+        assert_eq!(layout.code_below(0), 3);
+        assert_eq!(layout.code_below(4), 0);
+    }
+
+    #[test]
     fn filtering_keeps_new_and_old_lines_and_resets_on_edit() {
         let mut blocks = ["@@ -1,2 +1,2 @@", " context", "-old", "+new"].map(|text| Block {
             text: text.into(),
@@ -335,6 +369,31 @@ mod tests {
         let changed = layout.project(&old, &blocks, vec![section], lines.into());
         assert!(!changed.alternate(0));
         assert_eq!(changed.visible(&blocks, 2).unwrap().text, " context");
+    }
+
+    #[test]
+    fn only_the_output_of_a_command_starts_open() {
+        let blocks = ["a", "b"].map(|text| Block {
+            text: text.into(),
+            style: "code".into(),
+            links: vec![],
+        });
+        for (id, count, folded) in [
+            ("notice-output-3", 2, false),
+            ("notice-output-3", 1, true),
+            ("notice-3", 2, true),
+        ] {
+            let section = Section {
+                id: id.into(),
+                title: "Command output".into(),
+                kind: SectionKind::Card,
+                start: 0,
+                count,
+            };
+            let lines = (0..count).map(|_| Line::default()).collect();
+            let layout = Layout::default().project(&[], &blocks[..count], vec![section], lines);
+            assert_eq!(layout.folded(0), folded, "{id} {count}");
+        }
     }
 
     #[test]

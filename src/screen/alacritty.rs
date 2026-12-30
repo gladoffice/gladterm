@@ -482,6 +482,15 @@ impl Vt for Alacritty {
         // All cells of a row share one allocation for the number of the row.
         cell.set_underline_color(Some(color(strip.row)));
         let line = &mut grid[Line(strip.line)];
+        // Release the other halves of wide characters at both ends. The library
+        // would erase a neighbor when text replaces a half that stayed.
+        let end = Column(strip.x + strip.cols);
+        if end < line.len() {
+            line[end].flags.remove(F::WIDE_CHAR_SPACER)
+        }
+        if strip.x > 0 && line[Column(strip.x)].flags.contains(F::WIDE_CHAR_SPACER) {
+            line[Column(strip.x - 1)].clear_wide()
+        }
         for col in 0..strip.cols {
             let place = &mut line[Column(strip.x + col)];
             let mut cell = cell.clone();

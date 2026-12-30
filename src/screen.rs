@@ -194,6 +194,7 @@ pub trait Screen {
     fn activity(&self) -> Reported;
     /// Text for the rules that recognize what an agent does.
     fn look(&self) -> Look;
+    /// Hide the title so far from these rules. It stays the title.
     fn forget_title(&mut self);
     fn compact_if_idle(&mut self, seq: u64) -> bool;
     fn sync_deadline(&self) -> Option<Instant>;
@@ -221,6 +222,7 @@ pub trait Screen {
     fn scheme_told(&mut self);
     fn offset(&self) -> usize;
     fn reports_focus(&self) -> bool;
+    fn brackets_pastes(&self) -> bool;
     fn transcript(&self) -> io::Result<History>;
     fn frame(&mut self, seq: u64, exit: Option<String>) -> io::Result<Frame>;
     /// Rows from the oldest one on, without moving the view.
@@ -257,6 +259,8 @@ struct Facts {
     evicted: u64,
     /// Rows of the history behind a full-screen program.
     hidden: usize,
+    /// The prompts of the shell behind it.
+    hidden_prompts: Vec<i32>,
 }
 
 impl Facts {
@@ -288,7 +292,10 @@ struct Emulator<V: Vt> {
     facts: Facts,
     copy: Option<Copied>,
     replies: Replies,
-    titles: VecDeque<String>,
+    /// Saved titles with their `old_title`.
+    titles: VecDeque<(String, bool)>,
+    /// Whether the title is from before the program that runs now.
+    old_title: bool,
     programs: Programs,
     changes: Vec<Change>,
     graphics: graphics::Graphics,
@@ -379,6 +386,10 @@ impl<V: Vt> Screen for Emulator<V> {
 
     fn reports_focus(&self) -> bool {
         self.vt.mode(1004)
+    }
+
+    fn brackets_pastes(&self) -> bool {
+        self.vt.mode(2004)
     }
 
     fn transcript(&self) -> io::Result<History> {
@@ -498,13 +509,16 @@ impl<V: Vt> Screen for Emulator<V> {
         Look {
             seq: 0,
             text,
-            title: self.replies.title.borrow().clone(),
+            title: match self.old_title {
+                true => String::new(),
+                false => self.replies.title.borrow().clone(),
+            },
             progress: self.progress.clone(),
         }
     }
 
     fn forget_title(&mut self) {
-        self.replies.title.borrow_mut().clear();
+        self.old_title = true;
         self.progress.clear();
     }
 
@@ -557,6 +571,7 @@ impl<V: Vt> Emulator<V> {
             facts: Default::default(),
             copy: None,
             titles: Default::default(),
+            old_title: false,
             programs: Default::default(),
             changes: vec![],
             graphics: Default::default(),
@@ -615,9 +630,6 @@ impl<V: Vt> Emulator<V> {
         let mut terminal = self.facts.info.clone();
         terminal.keyboard = self.vt.keyboard();
         terminal.resumable = self.programs.reported();
-        if alt {
-            terminal.prompts.clear();
-        }
         for y in &mut terminal.prompts {
             *y -= top
         }
@@ -982,6 +994,26 @@ pub(crate) mod tests {
     ];
 
     #[test]
+    fn a_title_from_before_a_program_is_hidden_from_its_rules_only() {
+        for &engine in ENGINES {
+            let (mut screen, replies) = engine.open(Size(20, 4)).unwrap();
+            screen.advance(b"\x1b]2;Build\x07");
+            assert_eq!(screen.look().title, "Build");
+            screen.forget_title();
+            assert_eq!(screen.look().title, "");
+            assert_eq!(*replies.title.borrow(), "Build");
+            screen.advance(b"\x1b]2;Agent\x07");
+            assert_eq!(screen.look().title, "Agent");
+            // The agent puts back what the shell had, for the user only.
+            screen.advance(b"\x1b]2;Build\x07");
+            screen.forget_title();
+            screen.advance(b"\x1b[22;2t\x1b]2;Agent\x07\x1b[23;2t");
+            assert_eq!(screen.look().title, "");
+            assert_eq!(*replies.title.borrow(), "Build");
+        }
+    }
+
+    #[test]
     fn clear_scrollback_keeps_the_live_grid_and_unfinished_escape_sequence() {
         for &engine in ENGINES {
             let (mut screen, replies) = engine.open(Size(12, 3)).unwrap();
@@ -1138,6 +1170,23 @@ pub(crate) mod tests {
         assert!(screen.compact_if_idle(4));
         screen.scroll(i32::MAX);
         assert_eq!(screen.offset(), HISTORY_LIMIT);
+    }
+
+    #[test]
+    fn prompts_do_not_slow_a_full_screen_program() {
+        for &engine in ENGINES {
+            let (mut screen, _) = engine.open(Size(20, 4)).unwrap();
+            screen.advance(&b"\x1b]133;A\x07$\r\n".repeat(100));
+            let shell = screen.frame(1, None).unwrap().terminal.prompts;
+            assert_eq!(shell.len(), 100);
+            screen.advance(b"\x1b[?1049h");
+            // Outside a batch, every command takes a turn in tests.
+            screen.feed(&b"\x1b[H\x1b[32mready\x1b[m".repeat(100));
+            assert!(!screen.behind());
+            assert!(screen.frame(2, None).unwrap().terminal.prompts.is_empty());
+            screen.advance(b"\x1b[?1049l");
+            assert_eq!(screen.frame(3, None).unwrap().terminal.prompts, shell);
+        }
     }
 
     #[test]

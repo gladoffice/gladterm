@@ -232,7 +232,7 @@ pub struct Tabs {
     walk: Option<bars::Walk>,
     /// The bars used the last key, or it left a pane. While it is held, its
     /// repeats must not reach a program.
-    swallow_held: bool,
+    pub(crate) swallow_held: bool,
     incoming: Option<docks::Incoming>,
     board: Option<board::Board>,
     /// The path and alerts of the other services that this window watched before.
@@ -256,6 +256,8 @@ pub struct Tabs {
     sessions: panel::SessionState,
     panel: Option<Panel>,
     panel_motion: dialog::Motion,
+    /// Runs while a short wait does not show yet.
+    panel_delay: Option<gpui::Task<()>>,
     dialog: Option<gpui::Entity<dialog::Dialog>>,
     panel_focus: gpui::FocusHandle,
     /// Takes no text. The keyboard waits here after the tab of an open dialog or
@@ -363,6 +365,7 @@ impl Tabs {
             sessions: panel::SessionState::new(cx),
             panel: None,
             panel_motion: Default::default(),
+            panel_delay: None,
             dialog: None,
             panel_focus: cx.focus_handle(),
             nowhere: cx.focus_handle(),
@@ -1400,6 +1403,7 @@ impl Client {
             notice: String::new(),
             view,
             viewport: Some((frame.cols, frame.rows)),
+            plugin_strip_height: 0.,
             size_hint: None,
             refusal: None,
             cursor_timer: None,
@@ -1469,7 +1473,8 @@ impl Client {
                         Err(e) => {
                             // Pausing drops the task that waits for the reply.
                             client.unconfirmed |= matches!(client.mode, Mode::Sending { .. });
-                            client.pause(&e, window, cx)
+                            client.pause(&e, window, cx);
+                            client.view.resume_input();
                         }
                     })
                     .is_err()

@@ -37,6 +37,23 @@ pub(super) enum Update {
     Reload(View),
 }
 
+/// The text that a search or a question is about. Another page of a large file
+/// starts at the same revision again.
+#[derive(Clone)]
+pub(super) struct Version {
+    source: Arc<Source>,
+    revision: u64,
+    encoding: data::Encoding,
+}
+
+impl PartialEq for Version {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.source, &other.source)
+            && self.revision == other.revision
+            && self.encoding == other.encoding
+    }
+}
+
 struct Events;
 impl EventEmitter<Update> for Events {}
 
@@ -69,6 +86,14 @@ impl Drop for Edit {
 }
 
 impl Edit {
+    pub(super) fn version(&self, cx: &App) -> Version {
+        Version {
+            source: self.document.original.borrow().clone(),
+            revision: self.buffer.revision(cx),
+            encoding: self.document.encoding.get(),
+        }
+    }
+
     /// Without edits there is nothing to save, so later ones ask again.
     fn end_consent(&mut self, cx: &App) {
         if self.dirty(cx) {
@@ -344,4 +369,20 @@ impl Views {
             })
             .collect()
     }
+}
+
+#[test]
+fn another_page_is_another_version_at_the_same_revision() {
+    let version = |source: &Arc<Source>, revision, encoding| Version {
+        source: source.clone(),
+        revision,
+        encoding,
+    };
+    let (page, next) = (Arc::new(Source::blank()), Arc::new(Source::blank()));
+    let utf8 = page.encoding;
+    let seen = version(&page, 0, utf8);
+    assert!(seen == version(&page, 0, utf8));
+    assert!(seen != version(&next, 0, utf8));
+    assert!(seen != version(&page, 1, utf8));
+    assert!(seen != version(&page, 0, data::Encoding::ALL[1]));
 }

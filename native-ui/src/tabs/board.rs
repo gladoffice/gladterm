@@ -5,6 +5,7 @@ use super::{
     control::{Launch, ask::agent_title},
     launcher::terminal,
     preview::Which,
+    program_notices::Service,
     session_line::About,
     session_name,
     titles::{Mark, shown_path},
@@ -77,7 +78,30 @@ impl gpui::Global for Announced {}
 /// The sessions that the user muted in any window, as service and session.
 #[derive(Default)]
 struct Muted(HashSet<(String, u64)>);
+
+impl Muted {
+    fn has(&self, instance: &str, session: u64) -> bool {
+        self.0.iter().any(|(i, id)| i == instance && *id == session)
+    }
+}
 impl gpui::Global for Muted {}
+
+impl Muted {
+    /// Forget the sessions of this service that are gone.
+    fn prune(&mut self, now: &Overview) {
+        self.0.retain(|(instance, id)| {
+            *instance != now.instance || now.sessions.iter().any(|s| s.id == *id)
+        });
+    }
+
+    fn of(&self, services: &[&str]) -> Vec<u64> {
+        let own = self.0.iter().filter(|(i, _)| services.contains(&&**i));
+        let mut own: Vec<_> = own.map(|(_, id)| *id).collect();
+        own.sort_unstable();
+        own.dedup();
+        own
+    }
+}
 
 /// The offset of the notice of the service with the state shown for it, or
 /// nothing for the end of the program.
@@ -608,6 +632,9 @@ impl Tabs {
         let mut named = false;
         let changed = match result {
             Ok(data) => {
+                if cx.has_global::<Muted>() {
+                    cx.global_mut::<Muted>().prune(&data);
+                }
                 let list = self.sessions.view.as_ref().map(|s| &s.list);
                 let refresh = list.is_some_and(|list| list_changed(list, &data));
                 let recovered = board.error.take().is_some();
@@ -673,7 +700,7 @@ impl Tabs {
         for (_, page) in self.pages.iter().filter(|(key, _)| self.pane_visible(*key)) {
             let page = page.read(cx);
             terminals.push((page.view.instance.clone(), page.view.id));
-            sessions.push((page.route.path(), page.view.id));
+            sessions.push((Service::of(page), page.view.id));
         }
         let mut read = self.program_notices.messages_of(&sessions);
         let critical = self.messages.list.iter();
@@ -1370,21 +1397,31 @@ impl Tabs {
         true
     }
 
-    /// Whether the user muted this local session.
+    /// Whether the user muted this local session. Its pane can be in another window.
     pub(super) fn is_muted(&self, session: u64, cx: &App) -> bool {
-        let sender = self.pages.iter().find_map(|(key, _)| {
+        let Some(muted) = cx.try_global::<Muted>() else {
+            return false;
+        };
+        if let Some(instance) = self.local_instance() {
+            return muted.has(instance, session);
+        }
+        let mut panes = self.pages.iter();
+        let sender = panes.find_map(|(key, _)| {
             self.local_terminal(*key, cx)
                 .filter(|(_, id)| *id == session)
         });
-        let muted = cx.try_global::<Muted>();
-        sender.is_some_and(|terminal| muted.is_some_and(|m| m.0.contains(&terminal)))
+        sender.is_some_and(|(instance, id)| muted.has(&instance, id))
     }
 
-    pub(super) fn muted(cx: &App) -> Vec<u64> {
-        let muted = cx.try_global::<Muted>().into_iter().flat_map(|m| &m.0);
-        let mut muted: Vec<_> = muted.map(|(_, id)| *id).collect();
-        muted.sort_unstable();
-        muted
+    /// The muted sessions of the local services that this window shows.
+    pub(super) fn muted(&self, cx: &App) -> Vec<u64> {
+        let board = self.board.iter().filter(|board| board.local);
+        let mut services: Vec<_> = board.map(|board| &*board.instance).collect();
+        let pages = self.pages.iter().map(|(_, page)| page.read(cx));
+        let pages = pages.filter(|page| page.route.host().is_none());
+        services.extend(pages.map(|page| &*page.view.instance));
+        let muted = cx.try_global::<Muted>();
+        muted.map_or_else(Vec::new, |muted| muted.of(&services))
     }
 
     pub(super) fn summary(&self, instance: &str, id: u64) -> Option<&Summary> {
@@ -1414,6 +1451,7 @@ impl Tabs {
         let agent = summary.and_then(|summary| summary.agent.clone());
         let chat = client.chat.as_ref().filter(|_| client.in_chat());
         Seen {
+            active_window: self.focused,
             pane: Some(pane),
             session: Some(client.view.id),
             agent: agent.or_else(|| client.recognized.map(str::to_owned)),
@@ -1431,10 +1469,13 @@ impl Tabs {
 
     /// The same for a view beside the terminals. It follows the active one.
     pub(super) fn seen_beside(&self, cx: &App) -> Seen {
-        self.active_page()
-            .map_or_else(Seen::default, |(pane, page)| {
-                self.about_terminal(*pane, page.read(cx))
-            })
+        self.current.and_then(|i| self.pages.get(i)).map_or_else(
+            || Seen {
+                active_window: self.focused,
+                ..Seen::default()
+            },
+            |(pane, page)| self.about_terminal(*pane, page.read(cx)),
+        )
     }
 
     /// Whether the user has to answer something in this window or terminal.
@@ -1701,6 +1742,20 @@ mod tests {
                 break;
             }
         }
+    }
+
+    #[test]
+    fn a_muted_session_is_forgotten_at_its_end_and_belongs_to_its_service() {
+        let entry = |service: &str, id| (service.to_owned(), id);
+        let all = [entry("test", 8), entry("test", 9), entry("other", 9)];
+        let mut muted = Muted(HashSet::from(all));
+        assert_eq!(muted.of(&["test", "test"]), [8, 9]);
+        muted.prune(&one(8, State::Ready, None));
+        assert_eq!(
+            muted.0,
+            HashSet::from([entry("test", 8), entry("other", 9)])
+        );
+        assert_eq!(muted.of(&["test"]), [8]);
     }
 
     #[test]

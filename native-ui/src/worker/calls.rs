@@ -11,6 +11,8 @@ pub(crate) use text::clip;
 pub(crate) const ID: &str = "work-";
 /// The longest line, below the limit in validate().
 pub(crate) const LINE: usize = 400;
+/// For the counts that a helper records, so that the sum of many calls fits.
+const MOST: usize = u32::MAX as usize;
 const PART: usize = text::LINE;
 const PLAN: usize = 32 * 1024;
 
@@ -102,8 +104,8 @@ impl Detail {
             failed: tool.status == "failed",
             line: clip(&tool.line, PART),
             error: clip(&tool.error, PART),
-            added: tool.added,
-            removed: tool.removed,
+            added: tool.added.min(MOST),
+            removed: tool.removed.min(MOST),
             answers: tool.answers.clone(),
             ..Self::default()
         }
@@ -123,7 +125,7 @@ impl Detail {
 
     /// Read the fields that the Codex launcher records.
     pub fn codex(row: &Value) -> Self {
-        let number = |key: &str| row[key].as_u64().unwrap_or(0) as usize;
+        let number = |key: &str| row[key].as_u64().unwrap_or(0).min(MOST as u64) as usize;
         Self {
             failed: row["failed"] == true,
             line: clip(row["line"].as_str().unwrap_or_default(), PART),
@@ -615,6 +617,14 @@ mod tests {
             result(&row).answers,
             "Tools?\n→ Search\n→ Export, CSV\n→ red"
         );
+    }
+
+    #[test]
+    fn impossible_counts_of_a_call_have_a_sum() {
+        let detail = Detail::codex(&json!({"added": u64::MAX, "removed": u64::MAX}));
+        let mut totals = Totals::default();
+        totals.add("Edit", Some(&detail), false);
+        assert!(totals.title().contains("+4294967295 "));
     }
 
     #[test]

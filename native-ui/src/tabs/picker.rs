@@ -134,7 +134,7 @@ impl Picker {
                     div()
                         .text_size(crate::theme::ui_text(cx))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(tr("Plugins")),
+                        .child(crate::speech::text(tr("Plugins"))),
                 )
                 .child(
                     div()
@@ -219,7 +219,11 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
         (_, Err(error)) => Some(error.clone()),
         _ => None,
     };
-    let muted = |text: String| div().text_color(rgb(ui.muted)).child(text);
+    let muted = |text: String| {
+        div()
+            .text_color(rgb(ui.muted))
+            .child(crate::speech::text(text))
+    };
     let switched = id.clone();
     let switch = crate::button::reach(
         div()
@@ -241,21 +245,41 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
     details = match package {
         Ok(package) => {
             let places: Vec<_> = package.places.iter().map(|place| place.name()).collect();
-            let shown = package.files.iter().take(12).map(String::as_str);
-            let mut files = shown.collect::<Vec<_>>().join(", ");
-            if package.files.len() > 12 {
-                files += &format!(", … ({})", package.files.len());
-            }
+            let files = package.files.join(", ");
             details
-                .child(format!("{}  {}", package.name, package.version))
+                .child(crate::speech::text(format!(
+                    "{}  {}",
+                    package.name, package.version
+                )))
                 .child(muted(format!("{id}  ·  {}", places.join(", "))))
+                .when(!package.events.is_empty(), |details| {
+                    let events: Vec<_> = package.events.iter().map(|e| e.name()).collect();
+                    details.child(muted(msg("Events: {}", &[&events.join(", ")])))
+                })
                 .child(muted(msg("Files: {}", &[&files])))
+                .children(package.themes.iter().map(|name| {
+                    let folder = package.folder.clone();
+                    let name = name.clone();
+                    let label = format!("{} · {name}", tr("Import theme"));
+                    let key = SharedString::from(format!("theme-{id}/{name}"));
+                    crate::button::button(key, label.clone())
+                        .text_color(rgb(ui.link))
+                        .child(label)
+                        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                        .on_click(cx.listener(move |settings, _, w, cx| {
+                            settings.plugin_theme(&folder, &name, w, cx);
+                        }))
+                }))
         }
-        Err(_) => details.child(id.clone()),
+        Err(_) => details.child(crate::speech::text(id.clone())),
     };
     let reloaded = id.clone();
     let failed = error.is_some() && on;
-    details = details.children(error.map(|error| div().text_color(rgb(ui.error)).child(error)));
+    details = details.children(error.map(|error| {
+        div()
+            .text_color(rgb(ui.error))
+            .child(crate::speech::news(error))
+    }));
     div()
         .flex()
         .items_start()

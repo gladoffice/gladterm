@@ -6,7 +6,7 @@ use crate::{
     theme::Theme,
 };
 use gladterm_control::commands::{Code, Failure};
-use gpui::{Context, Div, FontWeight, Window, div, prelude::*, rgb};
+use gpui::{Context, Div, FontWeight, Task, Window, div, prelude::*, rgb};
 
 /// The panes whose session ended, and why the others did not.
 type Ended = (HashSet<u64>, Vec<Failure>);
@@ -26,27 +26,36 @@ pub(in crate::tabs) fn all_ended(failed: &[Failure]) -> Result<(), Failure> {
 }
 
 impl Tabs {
-    /// Ask the sessions in these panes to end. The requests are already sent.
+    /// Ask the sessions in these panes to end. Without the task they stay.
     pub(in crate::tabs) fn end_panes(
         &self,
         keys: &HashSet<u64>,
         mode: wire::End,
         cx: &mut Context<Self>,
-    ) -> impl Future<Output = Ended> + use<> {
+    ) -> Task<Ended> {
         // The agents take what is known about them along.
-        self.read_closing_agents(keys, cx);
+        let agents = self.read_closing_agents(keys, cx);
         // Keep the original channels. Never reacquire a session by its numeric ID.
-        let requests: Vec<_> = self
+        let panes: Vec<_> = self
             .closing_sessions(keys)
             .map(|(key, page)| {
-                let page = page.read(cx);
-                if self.on_this_computer(&page.route) {
-                    page.view.note_folder();
-                }
-                (*key, session_label(page), page.view.end(mode))
+                let here = self.on_this_computer(&page.read(cx).route);
+                (*key, page.clone(), here)
             })
             .collect();
-        async move {
+        cx.spawn(async move |_, cx| {
+            agents.await;
+            let requests: Vec<_> = cx.update(|cx| {
+                let requests = panes.iter().map(|(key, page, here)| {
+                    let page = page.read(cx);
+                    if *here {
+                        page.view.note_folder();
+                    }
+                    (*key, session_label(page), page.view.end(mode))
+                });
+                requests.collect()
+            });
+            drop(panes);
             let mut ended = HashSet::new();
             let mut failed = Vec::new();
             for (key, label, request) in requests {
@@ -61,7 +70,7 @@ impl Tabs {
                 }
             }
             (ended, failed)
-        }
+        })
     }
 
     pub(in crate::tabs) fn forget_ended(&mut self, ended: &HashSet<u64>, cx: &mut Context<Self>) {
@@ -93,16 +102,13 @@ impl Tabs {
     pub(super) fn end_pages(
         &mut self,
         keys: HashSet<u64>,
-        targets: Option<&HashSet<u64>>,
+        targets: Option<(&HashSet<u64>, wire::End)>,
         window: bool,
         background: Option<Background>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (targets, mode) = match targets {
-            Some(live) => (live, wire::End::Running),
-            None => (&keys, wire::End::Explicit),
-        };
+        let (targets, mode) = targets.unwrap_or((&keys, wire::End::Explicit));
         let requests = self.end_panes(targets, mode, cx);
         let detached = background.map(|group| {
             let path = self.primary.path().to_owned();
@@ -182,22 +188,22 @@ impl Tabs {
         };
         card.gap_3()
             .child(div().flex().items_center().gap_2().flex_none()
-                .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).text_size(crate::theme::ui_text(cx)).child(tr(heading)))
+                .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).text_size(crate::theme::ui_text(cx)).child(crate::speech::text(tr(heading))))
                 .child(stop(self.review_button(false, cx), cx).tab_index(1))
                 .child(Self::panel_close(cx)))
             .child(div().id("ending-tab").min_h_0().overflow_y_scroll().flex().flex_col().gap_2()
-                .child(div().flex_none().text_color(rgb(ui.link)).child(labels.join(", ")))
-                .child(div().flex_none().child(tr(if !allowed {
+                .child(div().flex_none().text_color(rgb(ui.link)).child(crate::speech::text(labels.join(", "))))
+                .child(div().flex_none().child(crate::speech::text(tr(if !allowed {
                     "Take control of every pane before ending this tab. Reconnect any offline panes first."
                 } else if single {
                     "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost."
                 } else {
                     "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost."
-                })))
+                }))))
                 .when(allowed && drafts, |s| s.child(div().flex_none().text_color(rgb(ui.warning))
-                    .child(tr("Closing this tab will discard its local drafts.")))))
+                    .child(crate::speech::text(tr("Closing this tab will discard its local drafts."))))))
             .child(div().flex().items_center().justify_end().flex_none().gap_3()
-                .when(allowed, |s| s.child(div().flex_1().min_w_0().truncate().text_size(crate::theme::ui_text(cx)).text_color(rgb(ui.muted)).child(tr("Y   Confirm     Esc   Cancel"))))
+                .when(allowed, |s| s.child(div().flex_1().min_w_0().truncate().text_size(crate::theme::ui_text(cx)).text_color(rgb(ui.muted)).child(crate::speech::text(tr("Y   Confirm     Esc   Cancel")))))
                 .child(first_stop(div().id("cancel-end-tab").role(gpui::Role::Button).aria_label(tr("Cancel")).cursor_pointer().rounded_md().py_1().px_3()
                     .bg(rgb(ui.control)).hover(|s| s.bg(rgb(ui.hover))).child(tr("Cancel")), &self.panel_first, cx)
                     .on_click(cx.listener(|tabs,_,w,cx| tabs.dismiss_panel(w,cx))))

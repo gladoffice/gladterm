@@ -8,9 +8,24 @@ use crate::{
 use gpui::{ScrollHandle, anchored, deferred};
 
 pub(super) struct Picker {
-    /// Row 0 is All. Sessions follow in the order of their tabs.
-    cursor: usize,
+    /// None is All. The list below it can change while it is open.
+    cursor: Option<Id>,
     scroll: ScrollHandle,
+}
+
+/// Row 0 is All. Sessions follow in the order of their tabs. None is a session
+/// that ended.
+fn cursor_row(cursor: Option<&Id>, sources: &[Source]) -> Option<usize> {
+    let Some(id) = cursor else {
+        return Some(0);
+    };
+    Some(sources.iter().position(|s| s.id == *id)? + 1)
+}
+
+/// Search the active terminal too. False if that changes nothing.
+fn check_current(sources: &mut [Source]) -> bool {
+    let current = sources.iter_mut().find(|s| s.current && !s.checked);
+    current.map(|source| source.checked = true).is_some()
 }
 
 impl Find {
@@ -19,7 +34,7 @@ impl Find {
             return;
         }
         self.picker = open.then(|| Picker {
-            cursor: 0,
+            cursor: None,
             scroll: ScrollHandle::new(),
         });
         cx.notify();
@@ -47,12 +62,8 @@ impl Find {
 
     /// Ctrl+Shift+F in a terminal that is not searched yet.
     pub(in crate::tabs) fn search_current(&mut self, cx: &mut Context<SearchWindow>) {
-        if self.sources.iter().any(|s| s.current && !s.checked) {
-            let before = self.checked();
-            for source in &mut self.sources {
-                source.checked = source.current;
-            }
-            self.every = false;
+        let before = self.checked();
+        if check_current(&mut self.sources) {
             self.recheck(&before, cx);
         }
     }
@@ -79,16 +90,18 @@ impl Find {
             return false;
         }
         let rows = self.sources.len() + 1;
-        picker.cursor = match key {
-            "up" => (picker.cursor + rows - 1) % rows,
-            "down" => (picker.cursor + 1) % rows,
+        let row = cursor_row(picker.cursor.as_ref(), &self.sources);
+        let next = match key {
+            "up" => (row.unwrap_or(0) + rows - 1) % rows,
+            "down" => (row.unwrap_or(0) + 1) % rows,
             "home" => 0,
             "end" => rows - 1,
             "space" | "enter" | "escape" | "tab" if e.is_held => return true,
             "space" | "enter" => {
-                let row = picker.cursor.checked_sub(1);
-                let id = row.and_then(|i| self.sources.get(i)).map(|s| s.id.clone());
-                self.check(id.as_ref(), cx);
+                if row.is_some() {
+                    let id = picker.cursor.clone();
+                    self.check(id.as_ref(), cx);
+                }
                 return true;
             }
             "escape" | "tab" => {
@@ -97,9 +110,9 @@ impl Find {
             }
             _ => return false,
         };
-        picker
-            .scroll
-            .scroll_to_item(picker.cursor.saturating_sub(1));
+        let session = next.checked_sub(1);
+        picker.cursor = session.map(|i| self.sources[i].id.clone());
+        picker.scroll.scroll_to_item(session.unwrap_or(0));
         cx.notify();
         true
     }
@@ -186,15 +199,15 @@ impl Find {
         let all = self.all_checked();
         let all_button = crate::button::button("all-sessions", tr("All"))
             .aria_toggled(all.into())
-            .said_when(picker.cursor == 0, tr("All"))
+            .said_when(picker.cursor.is_none(), tr("All"))
             .flex_none()
             .flex()
             .items_center()
             .justify_center()
-            .h(px(32.))
+            .min_h(px(32.))
             .rounded_md()
             .border_1()
-            .border_color(rgb(if picker.cursor == 0 {
+            .border_color(rgb(if picker.cursor.is_none() {
                 ui.link
             } else {
                 ui.border
@@ -216,21 +229,22 @@ impl Find {
             .track_scroll(&picker.scroll);
         for (i, source) in self.sources.iter().enumerate() {
             let id = source.id.clone();
+            let marked = picker.cursor.as_ref() == Some(&id);
             rows = rows.child(
                 div()
                     .id(("search-source", i))
                     .role(Role::CheckBox)
                     .aria_label(source.label.clone())
                     .aria_toggled(source.checked.into())
-                    .said_when(picker.cursor == i + 1, source.label.clone())
+                    .said_when(marked, source.label.clone())
                     .flex()
                     .items_center()
-                    .h(px(34.))
+                    .min_h(px(34.))
                     .gap_2()
                     .px_2()
                     .rounded_md()
                     .cursor_pointer()
-                    .when(picker.cursor == i + 1, |s| s.bg(rgb(ui.selected)))
+                    .when(marked, |s| s.bg(rgb(ui.selected)))
                     .hover(|s| s.bg(rgb(ui.hover)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(cx.listener(move |search, _, _, cx| {
@@ -270,5 +284,48 @@ impl Find {
             .child(all_button)
             .child(rows)
             .children(crate::scrollbar::vertical(&picker.scroll, cx))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn source(id: u64, current: bool, checked: bool) -> Source {
+        Source {
+            id: ("test".into(), id),
+            key: None,
+            label: String::new(),
+            metadata: String::new(),
+            host: None,
+            path: String::new(),
+            current,
+            checked,
+            watching: false,
+        }
+    }
+
+    #[test]
+    fn the_cursor_stays_with_its_session_and_never_becomes_all() {
+        let mut sources: Vec<_> = (1..=3).map(|id| source(id, false, false)).collect();
+        let cursor = sources[2].id.clone();
+        assert_eq!(cursor_row(None, &sources), Some(0));
+        assert_eq!(cursor_row(Some(&cursor), &sources), Some(3));
+        sources.remove(0);
+        assert_eq!(cursor_row(Some(&cursor), &sources), Some(2));
+        sources.pop();
+        assert_eq!(cursor_row(Some(&cursor), &sources), None);
+    }
+
+    #[test]
+    fn searching_from_another_terminal_keeps_the_checked_ones() {
+        let mut sources = [
+            source(1, false, true),
+            source(2, false, false),
+            source(3, true, false),
+        ];
+        assert!(check_current(&mut sources));
+        assert_eq!(sources.map(|s| s.checked), [true, false, true]);
+        assert!(!check_current(&mut [source(1, true, true)]));
     }
 }

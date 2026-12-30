@@ -379,6 +379,47 @@ fn decode(text: &str) -> Vec<Value> {
 }
 
 #[test]
+fn upgrade_reads_an_alpha_journal_and_ends_one_with_an_incomplete_record() {
+    use journal::{Journal, Kind};
+    use std::fs;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("events.jsonl");
+    let alpha = b"{\"event\":\"submitted\",\"session_id\":\"s\"}\n";
+    let next = json!({"event":"message","message_id":"m","session_id":"s",
+        "delta":"retained","index":0,"final":true,"future":1});
+    let batch = || Batch::read(&File::open(&path).unwrap(), 0);
+    for bad in [b"".as_slice(), b"\xff\n", b"[]\n", &alpha[..12]] {
+        fs::write(&path, bad).unwrap();
+        match bad {
+            b"" => assert!(batch().unwrap().text.is_empty()),
+            b"[]\n" => {
+                let mut reader = EventLog::default();
+                reader.expect(Source::Claude);
+                assert!(reader.update(decode(&batch().unwrap().text)).is_err());
+            }
+            b"\xff\n" => assert!(batch().is_err()),
+            _ => {
+                assert!(batch().unwrap().text.is_empty());
+                // The reader waits for the end of the line. The next event
+                // must reach it as an error, or Chat would stay silent.
+                let mut log = Journal::open(&path).unwrap();
+                let error = json!({"event":"observer/error"});
+                log.append(&error, Kind::Failure).unwrap();
+                let text = batch().unwrap().text;
+                assert!(serde_json::from_str::<Value>(text.trim_end()).is_err());
+            }
+        }
+    }
+    fs::write(&path, alpha).unwrap();
+    let mut log = Journal::open(&path).unwrap();
+    log.append(&next, Kind::Record).unwrap();
+    let mut reader = EventLog::default();
+    reader.expect(Source::Claude);
+    let screen = reader.update(decode(&batch().unwrap().text)).unwrap();
+    assert_eq!(shown(&reader, &screen), ["You", "Claude: retained"]);
+}
+
+#[test]
 fn a_journal_read_in_pieces_shows_the_same_conversation() {
     for case in cases() {
         let mut file = tempfile::tempfile().unwrap();
@@ -1098,4 +1139,35 @@ fn no_order_of_arrival_allows_more_or_loses_a_turn() {
     }
     println!("{count} runs in {:?}", started.elapsed());
     finish(problems);
+}
+
+#[test]
+#[ignore = "run by reader_mutations"]
+fn mutate_reader_chat_records() {
+    let check = |screen: Result<Screen, String>| {
+        if let Ok(screen) = screen {
+            super::super::validate(&screen, 1).unwrap();
+        }
+    };
+    let size = |rows: &[Value]| json!(rows).to_string().len();
+    let cases = cases();
+    for (source, ..) in RECORDINGS {
+        let own = cases.iter().filter(|case| case.source == source);
+        let case = own.max_by_key(|case| size(&case.records())).unwrap();
+        let seed = json!(case.records()).to_string();
+        crate::platform::mutations::bytes(seed.as_bytes(), |data| {
+            if let Ok(records) = serde_json::from_slice(data) {
+                check(case.reader().update(records));
+            }
+        });
+    }
+    let case = cases.iter().max_by_key(|case| size(&case.rows)).unwrap();
+    crate::platform::mutations::bytes(json!(case.rows).to_string().as_bytes(), |data| {
+        let rows = serde_json::from_slice::<Vec<Value>>(data).unwrap_or_default();
+        let chunks = rows.chunks(rows.len().max(1));
+        for (events, details, _) in transcript::replay(chunks) {
+            let batch = super::super::Direct::Transcript(events, details);
+            check(case.reader().direct(batch));
+        }
+    });
 }

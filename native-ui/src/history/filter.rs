@@ -93,7 +93,11 @@ impl Source {
             Agent::OpenCode => Some(self.file.as_os_str()),
             Agent::Antigravity => self.file.iter().next(),
         };
-        part.unwrap_or_default().to_string_lossy()
+        let name = part.unwrap_or_default().to_string_lossy();
+        match name.strip_suffix(".jsonl") {
+            Some(name) if self.packed() => name.to_owned().into(),
+            _ => name,
+        }
     }
 }
 

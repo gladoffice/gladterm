@@ -432,6 +432,7 @@ pub(crate) fn plan_extract(
         archive,
         to,
         password,
+        seen: Default::default(),
     })
 }
 
@@ -477,16 +478,17 @@ pub(crate) fn plan_compress(
     // A folder comes right before its contents, so that nothing is added twice.
     paths.sort();
     paths.dedup_by(|path, folder| path.starts_with(folder));
+    let mut entries = Vec::new();
     for path in &paths {
         if path.file_name().is_none() {
             return Err(Failure::usage("Choose something inside the root folder."));
         }
-        path.symlink_metadata().map_err(|e| unavailable(path, &e))?;
+        entries.push(Entry::read(path).map_err(|e| unavailable(path, &e))?);
         guard.check(path)?;
     }
     let work = Work::Compress {
         name: name.unwrap_or_else(|| archive::default_name(&paths)),
-        paths,
+        entries,
         format,
         level,
         password,

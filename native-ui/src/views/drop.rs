@@ -238,7 +238,7 @@ impl Views {
         let strip = div()
             .id("drop-root")
             .flex_none()
-            .h(px(30.))
+            .min_h(px(30.))
             .px_3()
             .flex()
             .items_center()

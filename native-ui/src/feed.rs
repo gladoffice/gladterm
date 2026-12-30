@@ -109,6 +109,17 @@ fn retry_read(since: &mut Option<Instant>, now: Instant) -> bool {
 }
 
 impl Review {
+    fn saved(&self) -> Option<(crate::history::Agent, String)> {
+        use crate::history::Agent;
+        let Self::Transcript(session) = self else {
+            return None;
+        };
+        Some(match &**session {
+            Session::Claude(claude) => (Agent::Claude, claude.id().to_owned()),
+            Session::Agy(agy) => (Agent::Antigravity, agy.id()?.to_owned()),
+        })
+    }
+
     fn claude(&self) -> Option<&Claude> {
         if let Self::Transcript(t) = self
             && let Session::Claude(c) = &**t
@@ -124,7 +135,7 @@ impl Review {
         match self {
             Self::Transcript(session) => match &**session {
                 Session::Agy(agy) => agy.shown_by(group, crate::chat::agy_phase(frame)),
-                Session::Claude(_) => true,
+                Session::Claude(claude) => claude.shown_by(group),
             },
             Self::Log(_) | Self::Viewport(_) => true,
         }
@@ -258,11 +269,8 @@ impl Client {
                     missing = 0;
                     let review = match (snapshot, previous) {
                         (Some(t), Some(Review::Transcript(old))) if !old.same_session(&t) => {
-                            anyhow::ensure!(
-                                harness == Harness::Agy,
-                                crate::chat::CONVERSATION_CHANGED
-                            );
-                            // Its lock names the new one, so follow it from the start.
+                            // After /clear or /resume the program itself names the new
+                            // one, so follow it from the start.
                             (worker, replies) = Worker::start(&source.plugin)?;
                             reader = Reader::default();
                             last = None;
@@ -332,8 +340,11 @@ impl Client {
                                 _ => false,
                             };
                             update.reply.readonly |= state.permission;
-                            if let Session::Agy(agy) = &**t {
-                                note_agy(state, agy);
+                            match &**t {
+                                Session::Agy(agy) => note_agy(state, agy),
+                                Session::Claude(claude) => {
+                                    state.session = Some(SessionKey::new(claude.id()));
+                                }
                             }
                         }
                         if harness == Harness::Claude
@@ -351,7 +362,9 @@ impl Client {
                                 })
                             })?;
                         }
-                        let channel = last.is_none().then(|| worker.chat_channel(update.hooked));
+                        let channel = last
+                            .is_none()
+                            .then(|| worker.chat_channel(update.hooked, review.saved()));
                         last = Some(review);
                         if sender
                             .send(Ok((update, last.clone(), channel, None)))
@@ -858,7 +871,7 @@ impl Source {
                     let _ = crate::wire::acp(path, pid, &acp::Command::Refresh).await;
                 }
                 let channel = (initial && update.conversation.is_some())
-                    .then(|| worker.chat_channel(update.hooked));
+                    .then(|| worker.chat_channel(update.hooked, None));
                 if sender
                     .send(Ok((
                         update,
@@ -1135,6 +1148,7 @@ mod tests {
             modes: vec!["bracketed".into()],
             wraps: vec![],
             exit: None,
+            resumed: false,
             lines: vec![
                 vec![].into(),
                 vec![

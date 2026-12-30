@@ -2,7 +2,7 @@
 //! that still run are attached. Everything else is a new process. Never keep or
 //! repeat a command that somebody typed.
 use super::{
-    Access, Mode, Panel, Route, Settings, Start, Tabs,
+    Access, Client, Mode, Panel, Route, Settings, Start, Tabs,
     docks::{Item, SavedPane},
     grid, launcher,
     layout::Group,
@@ -13,10 +13,11 @@ use super::{
 use crate::{feed::Location, i18n::tr, views::Kind};
 use anyhow::{Result, anyhow};
 use gladterm_control::Conversation;
-use gpui::{App, Context, Task, Window, prelude::*};
+use gpui::{App, Context, Entity, Task, Window, prelude::*};
 use std::{
     collections::{HashMap, HashSet},
     path::Path,
+    sync::atomic::{AtomicU64, Ordering},
     time::Duration,
 };
 
@@ -51,6 +52,8 @@ enum Part {
 /// A tab with all that is needed to open it again. Only in memory.
 #[derive(Clone)]
 pub(super) struct Closed {
+    /// Unique in this process, also after its window closed.
+    id: u64,
     index: usize,
     group: Group,
     parts: Vec<(u64, Part)>,
@@ -58,7 +61,9 @@ pub(super) struct Closed {
 
 impl Closed {
     fn new(index: usize, group: Group, parts: Vec<(u64, Part)>) -> Option<Self> {
-        (!parts.is_empty()).then_some(Self {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        (!parts.is_empty()).then(|| Self {
+            id: NEXT.fetch_add(1, Ordering::Relaxed),
             index,
             group,
             parts,
@@ -101,8 +106,16 @@ impl ClosedTabs {
         self.0.iter().rposition(|tab| tab.traits(false).0)
     }
 
-    pub fn local(&self) -> Option<&Closed> {
-        self.last_local().map(|index| &self.0[index])
+    pub fn local(&self) -> Option<u64> {
+        self.last_local().map(|index| self.0[index].id)
+    }
+
+    pub fn last(&self) -> Option<u64> {
+        self.0.last().map(|tab| tab.id)
+    }
+
+    pub fn get(&self, id: u64) -> Option<&Closed> {
+        self.0.iter().find(|tab| tab.id == id)
     }
 
     pub fn take(&mut self) -> Vec<Closed> {
@@ -119,6 +132,23 @@ impl ClosedTabs {
     fn postpone(&mut self, tab: Closed) {
         if self.0.len() < LIMIT {
             self.0.insert(0, tab);
+        }
+    }
+
+    /// What the agents of these panes showed at the end.
+    pub fn learn(&mut self, pages: &[Entity<Client>], cx: &App) {
+        let parts = self.0.iter_mut().flat_map(|tab| &mut tab.parts);
+        for (_, part) in parts {
+            if let Part::Terminal(terminal) = part
+                && terminal.host.is_none()
+                && let Some(page) = pages.iter().map(|page| page.read(cx)).find(|page| {
+                    page.view.id == terminal.id
+                        && page.view.instance == terminal.instance
+                        && page.view.access == terminal.access
+                })
+            {
+                terminal.conversation = page.agent.last().cloned();
+            }
         }
     }
 
@@ -286,7 +316,7 @@ impl Tabs {
     /// Call this before the panes with these keys close. It keeps the tabs that
     /// close as a whole.
     pub(super) fn remember_closed(&mut self, keys: &HashSet<u64>, cx: &mut Context<Self>) {
-        self.read_closing_agents(keys, cx);
+        self.learn_closed(keys, cx);
         // The first of several tabs comes back first, so that all positions fit.
         let closed: Vec<_> = (0..self.groups.len())
             .rev()
@@ -426,19 +456,18 @@ impl Tabs {
         Ok(self.open_again(tab, jobs, Some(beside), focus, w, cx))
     }
 
-    /// Bring back the tab that was closed last, or with `local` the last one on
-    /// this computer. The result is its selected pane.
+    /// Bring back this closed tab, or the one that was closed last. The result is
+    /// its selected pane.
     pub(super) fn reopen_tab(
         &mut self,
-        local: bool,
+        id: Option<u64>,
         focus: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Task<Result<u64>>> {
-        let index = if local {
-            self.closed.last_local()
-        } else {
-            self.closed.0.len().checked_sub(1)
+        let index = match id {
+            Some(id) => self.closed.0.iter().position(|tab| tab.id == id),
+            None => self.closed.0.len().checked_sub(1),
         };
         let index = index.ok_or_else(|| anyhow!(tr("No closed tab to reopen")))?;
         let tab = self.closed.0.remove(index);
@@ -746,6 +775,7 @@ mod tests {
             (*id, Part::Terminal(terminal))
         };
         Closed {
+            id: ids[0],
             index: 0,
             group: Group::new(ids[0]),
             parts: ids.iter().map(part).collect(),
@@ -796,7 +826,11 @@ mod tests {
         assert!(closed.local().is_none());
         closed.add(vec![tab(&[3]), tab(&[4]), remote(5), remote(7)]);
         assert_eq!(closed.last_local(), Some(2));
-        assert_eq!(closed.local().unwrap().parts[0].0, 4);
+        assert_eq!(closed.local(), Some(4));
+        // A question about it goes on while another tab closes.
+        closed.add(vec![tab(&[9])]);
+        assert_eq!(closed.get(4).unwrap().parts[0].0, 4);
+        assert_eq!(closed.local(), Some(9));
     }
 
     #[test]

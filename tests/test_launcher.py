@@ -364,6 +364,24 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(result.returncode, 4, result.stderr)
         self.assertIn("may have run", result.stderr)
 
+    def test_session_targets_and_names_survive_without_a_window(self):
+        sid = self.cli("open", "--detach", "--", "/bin/sh").stdout.strip()
+        target = "--session", sid
+        name = "--计划 甲"
+        self.cli("terminal", "rename", *target, "--", name)
+        data = self.cli("terminal", "get", *target, "--json")
+        self.assertEqual(json.loads(data.stdout)["name"], name)
+        wrong = self.cli("terminal", "get", *target, "--session", "99", "--json", check=False)
+        self.assertEqual(wrong.returncode, 6, wrong.stderr)
+        self.assertEqual(json.loads(wrong.stderr)["code"], "usage")
+        # An empty list of a script after -- starts the shell.
+        self.cli("close", self.cli("open", "--detach", "--").stdout.strip())
+        self.cli("close", sid)
+        closed = self.cli("terminal", "get", *target, "--json", check=False)
+        self.assertEqual(closed.returncode, 3, closed.stderr)
+        self.assertEqual(closed.stdout, "")
+        self.assertEqual(json.loads(closed.stderr)["code"], "missing")
+
     def test_an_unknown_session_has_one_code(self):
         for args in [
             ("close", "99"),

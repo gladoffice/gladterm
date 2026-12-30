@@ -9,12 +9,10 @@ use gladterm_control::{Conversation, Note};
 use std::{
     collections::HashSet,
     ffi::OsStr,
-    io,
+    fs,
+    io::{self, BufRead as _, BufReader, Read as _},
     path::{Path, PathBuf},
 };
-
-#[cfg(test)]
-use std::fs;
 
 /// Whether another program on this computer already has a conversation open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,7 +87,15 @@ fn claude(
     conversation: &Conversation,
     registered: Option<String>,
 ) -> io::Result<Running> {
-    if registered.is_some() || !all.is_claude(pid)? {
+    if let Some(id) = registered {
+        // Claude::running only looks in the usual configuration folder.
+        return Ok(if id == conversation.id {
+            Running::Elsewhere
+        } else {
+            Running::No
+        });
+    }
+    if !all.is_claude(pid)? {
         return Ok(Running::No);
     }
     // It gets into the list in its first moments. An older version never does.
@@ -221,15 +227,21 @@ fn launched(all: &Processes, pid: u32, launcher: &str) -> io::Result<bool> {
 }
 
 #[cfg(unix)]
-fn path_from(bytes: &[u8]) -> PathBuf {
+pub(super) fn path_from(bytes: &[u8]) -> PathBuf {
     use std::os::unix::ffi::OsStrExt;
     OsStr::from_bytes(bytes).into()
 }
 
 /// The arguments and variables of a process are UTF-8 here.
 #[cfg(windows)]
-fn path_from(bytes: &[u8]) -> PathBuf {
+pub(super) fn path_from(bytes: &[u8]) -> PathBuf {
     String::from_utf8_lossy(bytes).into_owned().into()
+}
+
+/// The name of a program without its folder and, on Windows, without `.exe`.
+pub fn program_name(path: &str) -> &str {
+    // The cuts are at ASCII characters.
+    std::str::from_utf8(file_name(path.as_bytes())).unwrap_or(path)
 }
 
 fn file_name(path: &[u8]) -> &[u8] {
@@ -241,8 +253,40 @@ fn file_name(path: &[u8]) -> &[u8] {
     }
 }
 
-/// The thread a plain `codex resume ID` was started with.
-pub fn codex_argument(pid: u32) -> Option<String> {
+/// The conversation of a plain Codex. One that runs without the shared server
+/// keeps the transcripts it opened, so after `/new` the latest one counts.
+/// Otherwise only `codex resume ID` tells it.
+pub fn codex_thread(pid: u32) -> Option<String> {
+    let files = Processes::new().files(pid).unwrap_or_default();
+    codex_latest(&files).or_else(|| codex_argument(pid))
+}
+
+/// The conversation of the user that changed last among these files.
+fn codex_latest(files: &[PathBuf]) -> Option<String> {
+    let mut rollouts: Vec<_> = files
+        .iter()
+        .filter(|path| path.extension() == Some(OsStr::new("jsonl")))
+        .filter_map(|path| Some((path.metadata().ok()?.modified().ok()?, path)))
+        .collect();
+    rollouts.sort_unstable();
+    let own = |path: &&PathBuf| {
+        let mut line = Vec::new();
+        let read = fs::File::open(path)
+            .and_then(|file| BufReader::new(file.take(HEADER)).read_until(b'\n', &mut line));
+        let row: serde_json::Value = serde_json::from_slice(&line).unwrap_or_default();
+        // Subagents have transcripts too.
+        read.is_ok()
+            && row["type"] == "session_meta"
+            && row["payload"]["source"]["subagent"].is_null()
+    };
+    let latest = rollouts.into_iter().rev().map(|(_, path)| path).find(own)?;
+    codex_file(latest).map(str::to_owned)
+}
+
+/// More than the first record of Codex, which has its instructions.
+const HEADER: u64 = 4 * 1024 * 1024;
+
+fn codex_argument(pid: u32) -> Option<String> {
     let mut arguments = arguments(pid)?.into_iter();
     arguments.find(|argument| argument == b"resume")?;
     String::from_utf8(arguments.next()?).ok()
@@ -265,6 +309,9 @@ fn shows(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<R
     if !conversation.argv.is_empty() {
         return Ok(found(repeats(&command, &conversation.argv)));
     }
+    // Agents choose short names for ACP sessions. Another program can use the
+    // same. A UUID is unique, for example that of Codex behind its adapter.
+    let unique = conversation.acp().is_none() || conversation.id.len() == 36;
     // Our launchers note what their agent shows.
     let helper = match conversation.agent.as_str() {
         "claude" => None,
@@ -275,19 +322,46 @@ fn shows(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<R
         && all.name(pid)? == helper
     {
         let variables = all.environment(pid)?;
-        let note = variables
-            .split(|&c| c == 0)
-            .find_map(|entry| entry.strip_prefix(b"GLADTERM_EVENT_DIR="))
+        let variable = |name: &[u8]| {
+            let mut all = variables.split(|&c| c == 0);
+            all.find_map(|entry| entry.strip_prefix(name))
+        };
+        let note = variable(b"GLADTERM_EVENT_DIR=")
             .and_then(|path| Note::read(&path_from(path)))
             .ok_or(io::ErrorKind::NotFound)?;
+        // Two ACP agents can choose the same ID. The helper says which one it
+        // reads. One that an older version started leaves only its command.
+        let plain = |agent: &str| agent.strip_prefix("acp:").unwrap_or(agent).to_owned();
+        let reader =
+            variable(b"GLADTERM_EVENT_READER=").and_then(|agent| str::from_utf8(agent).ok());
         if note.id.as_ref() == Some(&conversation.id) {
-            return Ok(Running::Elsewhere);
+            match reader {
+                Some(agent) if plain(agent) == plain(&conversation.agent) => {
+                    return Ok(Running::Elsewhere);
+                }
+                Some(_) => return Ok(Running::No),
+                None => {}
+            }
+            let same = conversation.acp().is_none_or(|agent| {
+                launches(&command).is_some_and(|program| file_name(program) == agent.as_bytes())
+            });
+            return Ok(if unique || same {
+                Running::Elsewhere
+            } else {
+                Running::Unknown
+            });
         }
     }
-    // Agents choose short names for ACP sessions. Another program can use the
-    // same. A UUID is unique, for example that of Codex behind its adapter.
-    let unique = conversation.acp().is_none() || conversation.id.len() == 36;
     Ok(found(unique && continues(&command, &conversation.id)))
+}
+
+/// The program in `gladterm-acp [--resume ID] DIR PROGRAM [ARG ...]`.
+fn launches(command: &[u8]) -> Option<&[u8]> {
+    let mut words = command.split(|&c| c == 0).skip(1);
+    if words.next()? == b"--resume" {
+        words.nth(1)?;
+    }
+    words.next()
 }
 
 /// Whether this command line, possibly behind an interpreter, is the program
@@ -473,6 +547,45 @@ fn an_incomplete_search_never_says_that_a_conversation_is_free() {
 
 #[cfg(all(test, target_os = "linux"))]
 #[test]
+fn a_short_id_is_certain_only_for_the_same_agent() {
+    let events = tempfile::tempdir().unwrap();
+    let look = |id: &str, command: &str| {
+        let note = Note {
+            id: Some(id.into()),
+            directory: "/tmp".into(),
+        };
+        note.write(events.path()).unwrap();
+        let proc = tempfile::tempdir().unwrap();
+        let dir = proc.path().join("10");
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("comm"), "gladterm-acp\n").unwrap();
+        fs::write(dir.join("cmdline"), command.replace(' ', "\0") + "\0").unwrap();
+        let path = events.path().display();
+        fs::write(dir.join("environ"), format!("GLADTERM_EVENT_DIR={path}\0")).unwrap();
+        let goose = Conversation {
+            agent: "acp:goose".into(),
+            entry: String::new(),
+            unasked: false,
+            id: id.into(),
+            argv: vec![],
+            directory: "/tmp".into(),
+            launcher: true,
+        };
+        scan(&Processes::in_folder(proc.path()), &goose, &[], &|_| None)
+    };
+    for start in ["gladterm-acp /tmp", "gladterm-acp --resume 1 /tmp"] {
+        let goose = format!("{start} /opt/goose acp");
+        assert_eq!(look("1", &goose), Running::Elsewhere);
+        // Another agent counts its sessions, too. The user may know better.
+        let other = format!("{start} /opt/other goose");
+        assert_eq!(look("1", &other), Running::Unknown);
+        let uuid = "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01";
+        assert_eq!(look(uuid, &other), Running::Elsewhere);
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
 fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
     use std::os::unix::fs::symlink;
     let id = "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01";
@@ -598,8 +711,39 @@ fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
     assert_eq!(started(), Running::Unknown);
     for pid in ["1", "3"] {
         fs::write(proc.path().join(pid).join("comm"), "gladterm-acp").unwrap();
+        let command = "gladterm-acp\0/work\0codex\0";
+        fs::write(proc.path().join(pid).join("cmdline"), command).unwrap();
     }
     assert_eq!(started(), Running::No);
+    note.id = Some("short".into());
+    note.write(events.path()).unwrap();
+    assert_eq!(started(), Running::Elsewhere);
+    // The command of an older helper names another agent.
+    let other_agent = Conversation {
+        agent: "acp:other".into(),
+        ..acp.clone()
+    };
+    let other_agent = || {
+        scan(
+            &Processes::in_folder(proc.path()),
+            &other_agent,
+            &[],
+            &|_| None,
+        )
+    };
+    assert_eq!(other_agent(), Running::Unknown);
+    // Another agent can have a session of the same name.
+    for (reader, shown) in [
+        ("acp:codex", Running::Elsewhere),
+        ("acp:other", Running::No),
+    ] {
+        let path = events.path().display();
+        let variables = format!("GLADTERM_EVENT_DIR={path}\0GLADTERM_EVENT_READER={reader}\0");
+        for pid in ["1", "3"] {
+            fs::write(proc.path().join(pid).join("environ"), &variables).unwrap();
+        }
+        assert_eq!(started(), shown, "{reader}");
+    }
 
     let claude = conversation("claude", &[]);
     let plain = |folder| ("claude", "claude", folder, 0, &[][..]);
@@ -720,4 +864,37 @@ fn real_processes_are_found_by_name_file_note_and_folder() {
     assert_eq!(look("codex"), Running::Elsewhere);
     stop(agent);
     assert_eq!(look("claude"), Running::No);
+}
+
+#[cfg(test)]
+#[test]
+fn a_plain_codex_shows_what_it_wrote_last() {
+    use std::time::{Duration, SystemTime};
+    let folder = tempfile::tempdir().unwrap();
+    let write = |n: u64, id: &str, source: &str| {
+        let path = folder
+            .path()
+            .join(format!("rollout-2026-12-23T10-00-0{n}-{id}.jsonl"));
+        let row =
+            format!(r#"{{"type":"session_meta","payload":{{"id":"{id}","source":{source}}}}}"#);
+        fs::write(&path, row + "\n{}\n").unwrap();
+        let time = SystemTime::UNIX_EPOCH + Duration::from_secs(1000 + n);
+        let file = fs::File::options().write(true).open(&path).unwrap();
+        file.set_modified(time).unwrap();
+        path
+    };
+    let id = |n: u64| format!("0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f0{n}");
+    let resumed = write(1, &id(1), r#""cli""#);
+    let new = write(2, &id(2), r#""cli""#);
+    let helper = write(3, &id(3), r#"{"subagent":{"other":"review"}}"#);
+    let lock = folder
+        .path()
+        .join(format!("thread-writer-locks/{}.lock", id(4)));
+    assert_eq!(
+        codex_latest(&[new.clone(), lock.clone(), resumed.clone(), helper]),
+        Some(id(2))
+    );
+    assert_eq!(codex_latest(&[resumed]), Some(id(1)));
+    // The shared server keeps the files, or nothing was written yet.
+    assert_eq!(codex_latest(&[lock]), None);
 }

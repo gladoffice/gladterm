@@ -1,11 +1,13 @@
 //! Theme editing shares the Settings draft. Only an explicit export writes outside it.
 use super::*;
+use crate::tabs::panel::QUIET;
 use crate::theme::{
     exchange::{self, Format, Import},
     file_icons::DEFAULT,
     library::{Family, is_own},
 };
 use anyhow::Result;
+use futures_lite::future;
 use std::path::Path;
 
 impl Layer {
@@ -260,7 +262,7 @@ impl Editor {
                     .id(("custom-note", l as usize))
                     .flex_wrap()
                     .mb_2()
-                    .child(help_text(cx, ui).child(format!("{name} · {text}")))
+                    .child(help_text(cx, ui).child(crate::speech::text(format!("{name} · {text}"))))
                     .child(
                         button(cx, ui, action)
                             .aria_label(format!("{action} · {name}"))
@@ -388,7 +390,22 @@ impl Action {
         matches!(self, Self::Import | Self::Export | Self::All)
     }
 }
+enum Transfer {
+    Colors(Vec<Import>),
+    Icons(Vec<crate::theme::file_icons::Set>),
+    Exported,
+}
+
+/// Reading or writing the chosen file, which can be on a slow disk.
+#[derive(Clone, Copy, PartialEq)]
+enum Transferring {
+    No,
+    Quietly,
+    Shown,
+}
+
 pub(super) struct Dialog {
+    transfer: Transferring,
     motion: crate::tabs::dialog::Motion,
     // Colors have three layers. File icons have none.
     layer: Option<Layer>,
@@ -442,6 +459,30 @@ impl SettingsWindow {
         }
         actions
     }
+    pub(in crate::tabs) fn plugin_theme(
+        &mut self,
+        folder: &Path,
+        name: &str,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.select(Page::Appearance, w, cx);
+        if self.page != Page::Appearance {
+            return;
+        }
+        self.theme_action(Some(Layer::Ui), Action::Import, w, cx);
+        let dialog = self.editor.dialog.as_mut().unwrap();
+        match crate::packages::theme(folder, name) {
+            Ok(themes) => {
+                dialog.themes = themes;
+                if dialog.themes.len() == 1 {
+                    self.confirm_theme(w, cx);
+                }
+            }
+            Err(e) => dialog.error = Some(format!("{e:#}")),
+        }
+    }
+
     fn theme_action(
         &mut self,
         layer: Option<Layer>,
@@ -488,6 +529,7 @@ impl SettingsWindow {
             input.update(cx, |v, cx| v.edit(TextEdit::SelectAll, w, cx));
         }
         p.dialog = Some(Dialog {
+            transfer: Transferring::No,
             motion: Default::default(),
             layer,
             action: a,
@@ -514,10 +556,106 @@ impl SettingsWindow {
         w.focus(&self.focus, cx);
         cx.notify();
     }
+    fn transfer_theme(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let p = &mut self.editor;
+        let d = p.dialog.as_mut().unwrap();
+        let input = d.input.clone();
+        let path = std::path::PathBuf::from(input.read(cx).text().trim());
+        let replace = d.confirmed.as_ref() == Some(&path);
+        let work = match (d.action, d.layer) {
+            (Action::Import, Some(_)) => {
+                cx.background_spawn(
+                    async move { exchange::read_colors(&path).map(Transfer::Colors) },
+                )
+            }
+            (Action::Import, None) => {
+                cx.background_spawn(async move { exchange::read_icons(&path).map(Transfer::Icons) })
+            }
+            (action, Some(layer)) => {
+                let format = formats(d.layer, action)[d.format];
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                let name = name
+                    .strip_suffix(format.suffix(false))
+                    .unwrap_or(&name)
+                    .to_owned();
+                let family = p
+                    .options
+                    .export(name, (action == Action::Export).then_some(layer));
+                let light = p.options.is_light();
+                cx.background_spawn(async move {
+                    format
+                        .write(&family, light, &path, replace)
+                        .map(|()| Transfer::Exported)
+                })
+            }
+            (_, None) => {
+                let set = p.icon_library.get(&p.options.file_icons);
+                cx.background_spawn(async move {
+                    exchange::write_icons(&set?, &path, replace).map(|()| Transfer::Exported)
+                })
+            }
+        };
+        d.transfer = Transferring::Quietly;
+        cx.spawn_in(w, async move |this, cx| {
+            let mut work = work;
+            let late = async {
+                async_io::Timer::after(QUIET).await;
+                None
+            };
+            let result = match future::or(async { Some((&mut work).await) }, late).await {
+                Some(result) => result,
+                None => {
+                    let _ = this.update_in(cx, |s, w, cx| {
+                        if let Some(d) = &mut s.editor.dialog
+                            && d.input == input
+                        {
+                            d.transfer = Transferring::Shown;
+                            d.error = None;
+                            w.focus(&s.focus, cx);
+                            cx.notify();
+                        }
+                    });
+                    work.await
+                }
+            };
+            let _ = this.update_in(cx, |s, w, cx| {
+                let Some(d) = s.editor.dialog.as_mut().filter(|d| d.input == input) else {
+                    return;
+                };
+                d.transfer = Transferring::No;
+                d.error = None;
+                match result {
+                    Ok(Transfer::Exported) => return s.close_themes(w, cx),
+                    Ok(Transfer::Colors(themes)) => {
+                        d.themes = themes;
+                        if d.themes.len() == 1 {
+                            return s.confirm_theme(w, cx);
+                        }
+                        w.focus(&s.focus, cx);
+                    }
+                    Ok(Transfer::Icons(sets)) => {
+                        d.icons = sets.into_iter().map(|set| Icons::new("", set)).collect();
+                        w.focus(&s.focus, cx);
+                    }
+                    Err(e) => {
+                        d.error = Some(format!("{e:#}"));
+                        w.focus(&input.read(cx).focus.clone(), cx);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn confirm_theme(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let p = &mut self.editor;
-        if p.dialog.as_ref().unwrap().input.read(cx).composing() {
+        let d = p.dialog.as_ref().unwrap();
+        if d.transfer != Transferring::No || d.input.read(cx).composing() {
             return;
+        }
+        if d.action.path() && d.import.is_none() && d.themes.is_empty() && d.icons.is_empty() {
+            return self.transfer_theme(w, cx);
         }
         let mut d = p.dialog.take().unwrap();
         let text = d.input.read(cx).text().trim().to_owned();
@@ -538,12 +676,6 @@ impl SettingsWindow {
                         p.library
                             .import(&mut p.options, f.clone(), d.included, d.only_light)?;
                     } else {
-                        if d.themes.is_empty() {
-                            d.themes = exchange::read_colors(Path::new(&text))?;
-                            if d.themes.len() > 1 {
-                                return Ok(false);
-                            }
-                        }
                         let theme = d.themes.swap_remove(d.index);
                         d.themes.clear();
                         d.only_light = theme.only_light();
@@ -551,18 +683,9 @@ impl SettingsWindow {
                         let f = Family::complete(name, theme.modes, &p.options.paint);
                         d.included = Layer::ALL.map(|k| f.has(k));
                         d.import = Some(f);
+                        d.index = 0;
                         return Ok(false);
                     }
-                }
-                Action::Export | Action::All => {
-                    let path = Path::new(&text);
-                    let format = formats(d.layer, a)[d.format];
-                    let name = path.file_name().unwrap_or_default().to_string_lossy();
-                    let suffix = format.suffix(false);
-                    let name = name.strip_suffix(suffix).unwrap_or(&name).to_owned();
-                    let family = p.options.export(name, (a == Action::Export).then_some(l));
-                    let replace = d.confirmed.as_deref() == Some(path);
-                    format.write(&family, p.options.is_light(), path, replace)?;
                 }
                 Action::Rename => {
                     let old = p.options.id(l).to_owned();
@@ -605,8 +728,11 @@ impl SettingsWindow {
         };
         let k = e.keystroke.key.as_str();
         let menu = d.action == Action::Menu;
-        let count = d.icons.len().max(d.themes.len());
-        if d.input.read(cx).composing() {
+        let layers: Vec<_> = d.import.as_ref().map_or(vec![], |f| {
+            Layer::ALL.into_iter().filter(|l| f.has(*l)).collect()
+        });
+        let count = d.icons.len().max(d.themes.len()).max(layers.len());
+        if d.transfer != Transferring::No && k != "escape" || d.input.read(cx).composing() {
             return true;
         }
         match k {
@@ -622,6 +748,14 @@ impl SettingsWindow {
                 let back = k == "up" || e.keystroke.modifiers.shift;
                 self.editor.dialog.as_mut().unwrap().index = (i + if back { n - 1 } else { 1 }) % n;
                 cx.notify();
+            }
+            "space" if !layers.is_empty() => {
+                if !e.is_held
+                    && let Some(&layer) = layers.get(d.index)
+                {
+                    d.included[layer as usize] ^= true;
+                    cx.notify();
+                }
             }
             "up" | "down" if matches!(d.action, Action::Export | Action::All) => {
                 let n = formats(d.layer, d.action).len();
@@ -664,6 +798,7 @@ impl SettingsWindow {
             let value: Result<Option<std::path::PathBuf>> = receiver.await;
             let _ = this.update(cx, |s, cx| {
                 if let Some(d) = &mut s.editor.dialog
+                    && d.transfer == Transferring::No
                     && d.input == input
                 {
                     match value {
@@ -707,7 +842,13 @@ impl SettingsWindow {
         let mut cancel = row().justify_end().child(
             button(cx, ui, tr("Cancel")).on_click(cx.listener(|s, _, w, cx| s.close_themes(w, cx))),
         );
-        if a == Action::Menu {
+        if d.transfer == Transferring::Shown {
+            card = card.child(if a == Action::Import {
+                tr("Loading…")
+            } else {
+                tr("Saving…")
+            });
+        } else if a == Action::Menu {
             let layer = d.layer;
             for (i, act) in self.actions(d.layer).into_iter().enumerate() {
                 card = card.child(
@@ -734,6 +875,7 @@ impl SettingsWindow {
                         .id(("import-theme", i))
                         .role(Role::Button)
                         .aria_label(name.clone())
+                        .aria_selected(i == d.index)
                         .said_when(i == d.index, name.clone())
                         .cursor_pointer()
                         .flex_none()
@@ -763,16 +905,22 @@ impl SettingsWindow {
                         s.child(label(cx, ui, tr("Save to keep the imported icons.")))
                     });
             } else if let Some(f) = &d.import {
-                card = card.child(f.name.clone());
-                for l in Layer::ALL {
-                    if !f.has(l) {
-                        continue;
-                    }
+                card = card.child(crate::speech::text(f.name.clone()));
+                let layers = Layer::ALL.into_iter().filter(|l| f.has(*l));
+                for (i, l) in layers.enumerate() {
+                    let name = tr(l.control().name());
                     let mut line = row()
                         .id(("import-layer", l as usize))
+                        .role(Role::CheckBox)
+                        .aria_label(name)
+                        .aria_toggled(d.included[l as usize].into())
+                        .said_when(i == d.index, name)
+                        .when(i == d.index, |s| crate::button::ring(s, cx))
+                        .px_2()
+                        .rounded_md()
                         .cursor_pointer()
                         .child(crate::icons::checkbox(d.included[l as usize], ui))
-                        .child(tr(l.control().name()))
+                        .child(name)
                         .child(div().flex_1());
                     let modes = [(true, f.light), (false, f.dark)].into_iter();
                     let modes = modes.filter(|(light, _)| d.only_light.is_none_or(|o| o == *light));
@@ -793,11 +941,11 @@ impl SettingsWindow {
                     })));
                 }
                 if let Some(light) = d.only_light {
-                    card = card.child(help_text(cx, ui).child(if light {
+                    card = card.child(help_text(cx, ui).child(crate::speech::text(if light {
                         tr("This theme has only light colors. Dark mode keeps its current colors.")
                     } else {
                         tr("This theme has only dark colors. Light mode keeps its current colors.")
-                    }));
+                    })));
                 }
                 card = card.child(label(cx, ui, tr("Save to keep the imported colors.")));
             } else if a == Action::Delete {
@@ -805,7 +953,7 @@ impl SettingsWindow {
                     Some(l) => own_name(p.options.id(l), p.base(l)),
                     None => p.icon_name().to_owned(),
                 };
-                card = card.child(msg("Delete {}?", &[&name]));
+                card = card.child(crate::speech::text(msg("Delete {}?", &[&name])));
             } else {
                 card = card
                     .child(label(
@@ -835,24 +983,25 @@ impl SettingsWindow {
             if matches!(a, Action::Export | Action::All) && formats.len() > 1 {
                 let chips = formats.iter().enumerate().map(|(i, format)| {
                     choice(cx, ui, format.name(), format.name(), i == d.format)
+                        .aria_toggled((i == d.format).into())
                         .on_click(cx.listener(move |s, _, _, cx| s.choose_format(i, cx)))
                 });
                 card = card.child(row().flex_wrap().children(chips));
                 if formats[d.format].single_mode() {
-                    card = card.child(help_text(cx, ui).child(tr(
+                    card = card.child(help_text(cx, ui).child(crate::speech::text(tr(
                         "This format holds one color mode. GladTerm exports the one shown in Settings.",
-                    )));
+                    ))));
                 }
             } else if a == Action::Import
                 && d.import.is_none()
                 && d.icons.is_empty()
                 && d.themes.is_empty()
             {
-                card = card.child(help_text(cx, ui).child(if d.layer.is_none() {
+                card = card.child(help_text(cx, ui).child(crate::speech::text(if d.layer.is_none() {
                     tr("Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.")
                 } else {
                     tr("Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.")
-                }));
+                })));
             }
             let name = match a {
                 Action::Import => tr("Import"),
@@ -867,7 +1016,11 @@ impl SettingsWindow {
         }
         let card = card
             .when_some(d.error.clone(), |s, error| {
-                s.child(div().text_color(rgb(ui.error)).child(error))
+                s.child(
+                    div()
+                        .text_color(rgb(ui.error))
+                        .child(crate::speech::news(error)),
+                )
             })
             .child(cancel);
         Some(
@@ -876,6 +1029,7 @@ impl SettingsWindow {
                     .id("theme-overlay")
                     .role(Role::Dialog)
                     .aria_label(caption)
+                    .modal()
                     .occlude()
                     .size_full()
                     .flex()
@@ -902,22 +1056,10 @@ impl Editor {
     fn icon_action(&mut self, d: &mut Dialog, text: String) -> Result<bool> {
         let old = self.options.file_icons.clone();
         match d.action {
-            Action::Import if d.icons.is_empty() => {
-                d.icons = exchange::read_icons(Path::new(&text))?
-                    .into_iter()
-                    .map(|set| Icons::new("", set))
-                    .collect();
-                return Ok(false);
-            }
             Action::Import => {
                 let id = self.icon_library.import(d.icons[d.index].set(), None)?;
                 self.select_icons(id);
             }
-            Action::Export => exchange::write_icons(
-                &self.icon_library.get(&old)?,
-                Path::new(&text),
-                d.confirmed.as_deref() == Some(Path::new(&text)),
-            )?,
             Action::Rename => {
                 let id = self.icon_library.rename(&old, &text)?;
                 self.select_icons(id);

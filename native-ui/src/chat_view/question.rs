@@ -152,6 +152,12 @@ impl Asked {
     }
 }
 
+/// Whether OpenCode no longer waits for this question. The next one can have a
+/// form that only Terminal shows.
+fn settled(key: u64, live: Option<&crate::worker::Live>) -> bool {
+    live.and_then(|live| live.review) != Some(key)
+}
+
 impl FormView {
     fn turn_to(&mut self, i: usize, cx: &mut Context<Client>) {
         // All pages keep their choices here, sent or not.
@@ -184,10 +190,7 @@ impl Client {
                 cx.notify();
             }
             // While Terminal is open the choices wait here.
-            _ if shown.is_some()
-                && in_chat
-                && !(chat.state.permission && chat.review.is_none()) =>
-            {
+            _ if in_chat && shown.is_some_and(|key| settled(key, chat.live.as_ref())) => {
                 self.close_form(w, cx);
             }
             _ => {}
@@ -272,6 +275,17 @@ mod tests {
         assert!(submit.tabs[0].answered && submit.tabs[1].answered);
         asked.picks[0].checked = vec![false, true, false];
         assert_eq!(asked.answers().unwrap()["q0"], "b");
+    }
+
+    #[test]
+    fn a_question_goes_away_when_another_one_waits() {
+        let waits = |review| crate::worker::Live {
+            review,
+            ..Default::default()
+        };
+        assert!(!settled(4, Some(&waits(Some(4)))));
+        assert!(settled(4, Some(&waits(Some(5)))));
+        assert!(settled(4, Some(&waits(None))) && settled(4, None));
     }
 
     #[test]

@@ -39,7 +39,7 @@ pub(super) fn tokens(mut source: &str) -> Vec<Token<'_>> {
             if unclosed > 64 {
                 break;
             }
-            found.push(Token::Text("<"));
+            found.push(Token::Text(&source[..1]));
             source = &source[1..];
             continue;
         };

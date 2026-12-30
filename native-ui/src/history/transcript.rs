@@ -54,6 +54,24 @@ impl Hit {
     }
 }
 
+impl Held {
+    /// Name the saved conversation that these messages belong to. A plain
+    /// program tells it, and the helper of an ACP agent notes its only one.
+    pub fn identify(&mut self, saved: Option<(Agent, String)>, events: Option<PathBuf>) {
+        if let Some((agent, id)) = saved {
+            self.native = Some(agent);
+            self.session = id;
+        } else if self.native.is_some()
+            && self.session.is_empty()
+            && let Some(id) = events
+                .and_then(|events| gladterm_control::Note::read(&events))
+                .and_then(|note| note.id)
+        {
+            self.session = id;
+        }
+    }
+}
+
 impl Transcript {
     pub fn find(held: Held) -> Self {
         Self::find_in(held, Homes::new())

@@ -448,6 +448,52 @@ class ImageEdit(ProjectDesktop):
             self.assertLessEqual(max(abs(width - 120), abs(height - 80)), 1)
             click(380, 380)
 
+    def test_saving_takes_the_stroke_that_is_still_held(self):
+        with self.project_window():
+            open_row(58, 1)
+            self.edit()
+            drag(*self.spot(30, 40), *self.spot(130, 40))
+            before = wait("stroke", lambda: count(RED, PANE))
+            x("mousemove", *self.spot(30, 100), "mousedown", 1)
+            x("mousemove", *self.spot(80, 100), "sleep", 0.2)
+            x("mousemove", *self.spot(130, 100), "sleep", 0.2)
+            wait("second stroke", lambda: count(RED, PANE) > 1.5 * before)
+            keys("ctrl+s")
+            wait("saved", lambda: self.closed() and bounds())
+            x("mouseup", 1)
+            image = Image.open(self.file)
+            for top in (30, 90):
+                box = red(image.crop((0, top, 200, top + 20))).getbbox()
+                self.assertTrue(box and box[2] - box[0] > 90, (top, box))
+            click(380, 380)
+
+    def test_a_stroke_beside_the_picture_changes_nothing(self):
+        with self.project_window():
+            open_row(58, 1)
+            self.edit()
+            drag(*self.spot(30, -40), *self.spot(130, -40))
+            keys("ctrl+s")
+            sleep(0.6)
+            self.assertFalse(self.closed(), "there was nothing to save")
+            self.assertEqual(self.file.read_bytes(), self.original)
+            # A stroke can still come from there.
+            drag(*self.spot(80, -40), *self.spot(80, 60))
+            wait("stroke on the picture", lambda: count(RED, PANE) > 40)
+            keys("ctrl+z")
+            wait("no stroke", lambda: count(RED, PANE) == 0)
+            click(380, 380)
+
+    def test_a_text_beside_the_picture_changes_nothing(self):
+        with self.project_window():
+            open_row(58, 1)
+            self.edit()
+            self.write("Hi", 30, -40)
+            keys("ctrl+s")
+            sleep(0.6)
+            self.assertFalse(self.closed(), "there was nothing to save")
+            self.assertEqual(self.file.read_bytes(), self.original)
+            click(380, 380)
+
     def test_escape_cancels_a_crop_drag(self):
         with self.project_window():
             open_row(58, 1)

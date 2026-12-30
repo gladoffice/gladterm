@@ -1,7 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if [[ ! -x target/release/gladterm ]]; then
+bin=${GLADTERM_TEST_BIN:-$PWD/target/release}
+if [[ ! -x $bin/gladterm ]]; then
     echo 'Build GladTerm first with cargo build --release --locked.' >&2
     exit 1
 fi
@@ -18,7 +19,7 @@ bind -x '"\C-g":printf "%s\n" "${READLINE_LINE% }"'
 BASH
         printf '%s\t\a\025\nexit\n' "$1"
     } | env -i HOME="$test_home" XDG_RUNTIME_DIR="$test_home" TERM=dumb HISTFILE=/dev/null INPUTRC=/dev/null \
-        PATH="$PWD/target/release:/usr/bin:/bin" bash --noprofile --norc -i 2>/dev/null)
+        PATH="$bin:/usr/bin:/bin" bash --noprofile --norc -i 2>/dev/null)
     if [[ $actual != "$expected" ]]; then
         printf 'Tab after "%s" gave "%s", expected "%s"\n' "$1" "$actual" "$expected" >&2
         exit 1
@@ -56,6 +57,11 @@ check 'gladterm cli chat op' 'gladterm cli chat opencode'
 check 'gladterm run opencode --ac' 'gladterm run opencode --acp'
 check 'gladterm run opencode --acp --na'
 check 'gladterm plugin ins' 'gladterm plugin install'
+check 'gladterm comm' 'gladterm commands'
+check 'gladterm commands --mar' 'gladterm commands --markdown'
+check 'gladterm open --no-p' 'gladterm open --no-plugins'
+check 'gladterm run opencode --acp --res' 'gladterm run opencode --acp --resume'
+check 'gladterm inline cod' 'gladterm inline codex'
 check 'gladterm termin' 'gladterm terminal'
 check 'gladterm terminal li' 'gladterm terminal list'
 check 'gladterm terminal list --js' 'gladterm terminal list --json'

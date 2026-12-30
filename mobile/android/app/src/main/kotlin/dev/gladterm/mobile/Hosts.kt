@@ -31,7 +31,6 @@ fun Host?.connectionTitle() = this?.endpoint ?: stringResource(R.string.pair_onc
 
 @Composable
 private fun QuickPair(model: Controller) {
-    var paste by remember { mutableStateOf(false) }
     val scanner = rememberLauncherForActivityResult(ScanContract()) { scan ->
         scan.contents?.let(model::pair)
     }
@@ -43,15 +42,15 @@ private fun QuickPair(model: Controller) {
                 scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                     .setPrompt(prompt).setBeepEnabled(false).setOrientationLocked(false))
             }
-            TextButton(onClick = { paste = true }, modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = { model.pastingInvitation = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.paste_invite))
             }
         }
     }
-    if (paste) {
+    if (model.pastingInvitation) {
         var invite by remember { mutableStateOf("") }
         AlertDialog(
-            onDismissRequest = { paste = false },
+            onDismissRequest = { model.pastingInvitation = false },
             title = { Text(stringResource(R.string.paste_invite)) },
             text = {
                 OutlinedTextField(invite, { invite = it }, singleLine = true,
@@ -61,12 +60,12 @@ private fun QuickPair(model: Controller) {
             },
             confirmButton = {
                 TextButton(enabled = invite.isNotBlank() && !model.busy, onClick = {
-                    paste = false
+                    model.pastingInvitation = false
                     model.pair(invite)
                 }) { Text(stringResource(R.string.connect)) }
             },
             dismissButton = {
-                TextButton(onClick = { paste = false }) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = { model.pastingInvitation = false }) { Text(stringResource(R.string.cancel)) }
             }
         )
     }

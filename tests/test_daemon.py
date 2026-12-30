@@ -319,6 +319,108 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
             self.assertIn("DONE", visible(frame))
             self.assertNotIn("alt", frame["modes"])
 
+    def test_unfinished_output_of_an_inline_agent_asks_nothing_of_the_shell(self):
+        root = Path(__file__).resolve().parents[1]
+        # Both ask for the kind of terminal, the second one with the first
+        # character of the shell.
+        for end in ("\\033[c", "\\033["):
+            with self.subTest(end), tempfile.TemporaryDirectory() as tmp:
+                program = Path(tmp) / "claude"
+                program.write_text(f"#!/bin/sh\nprintf 'LAST\\033[?2026h{end}'\n")
+                program.chmod(0o700)
+                shell = (
+                    f"export PATH={tmp}:/usr/bin:/bin; "
+                    f'"{root}/gladterm" inline claude; printf "continued\n"; '
+                    # An answer has no line end, so do not wait for one.
+                    "stty -icanon; read -r -t 3 line; echo result:${#line}"
+                )
+                self.sid = self.rpc(
+                    "spawn", argv=["/bin/bash", "-c", shell], cols=80, rows=8
+                )["id"]
+                self.addCleanup(self.rpc, "close", id=self.sid)
+                screen = visible(self.wait_for("result:", exited=True))
+                self.assertIn("LASTcontinued", screen)
+                self.assertIn("result:0", screen)
+
+    def spawn_marked_bash(self):
+        shell = ["/usr/bin/env", "HISTFILE=/dev/null"]
+        shell += ["PS1=\x1b]133;A\x07ready> \x1b]133;B\x07"]
+        shell += ["/bin/bash", "--norc", "--noprofile", "-i"]
+        self.sid = self.rpc("spawn", argv=shell, cols=80, rows=8)["id"]
+        self.addCleanup(self.rpc, "close", id=self.sid)
+        self.wait_for("ready>")
+        self.wait_idle(True)
+
+    def wait_idle(self, idle):
+        deadline = time.monotonic() + 10
+        while True:
+            reply = self.rpc("foreground", id=self.sid, check_idle=True)
+            if reply["idle_shell"] == idle:
+                return
+            self.assertLess(time.monotonic(), deadline, f"idle is not {idle}")
+            time.sleep(0.02)
+
+    def test_a_shell_that_reads_input_itself_is_not_idle(self):
+        self.spawn_marked_bash()
+        # Bash 3.2 of macOS has no PS0 for this mark.
+        self.type_bytes(b"printf '\\033]133;C\\007'; read -r -p 'name? ' value\r")
+        self.wait_for("\nname?")
+        self.type_bytes(b"unfinished")
+        # Bash sleeps here without a child, just as at its prompt.
+        self.wait_for("unfinished")
+        self.wait_idle(False)
+        for args, reason in (
+            (("close",), "A program runs in this terminal"),
+            (("signal", "kill"), "The shell itself runs this command"),
+        ):
+            command = self.cli("terminal", *args)
+            text = command.communicate(timeout=10)[0]
+            self.assertNotEqual(command.returncode, 0, text)
+            self.assertIn(reason, text)
+        command = self.cli("terminal", "signal", "interrupt")
+        text = command.communicate(timeout=10)[0]
+        self.assertEqual(command.returncode, 0, text)
+        self.wait_idle(True)
+
+    def test_an_automatic_close_spares_a_program_that_just_started(self):
+        def sessions():
+            return [s["id"] for s in self.rpc("list")["sessions"]]
+
+        self.spawn_marked_bash()
+        owner = Connection(self.path)
+        self.addCleanup(owner.close)
+        owner.call("claim", id=self.sid)
+        owner.call("input", id=self.sid, data=list(b"sleep 60\r"))
+        self.wait_idle(False)
+        with self.assertRaisesRegex(ValueError, "A program started"):
+            owner.call("close_running", id=self.sid, idle=True)
+        self.assertIn(self.sid, sessions())
+        # A desktop from before this field, or after a question.
+        owner.call("close_running", id=self.sid)
+        self.assertNotIn(self.sid, sessions())
+        self.spawn_marked_bash()
+        owner.call("claim", id=self.sid)
+        owner.call("close_running", id=self.sid, idle=True)
+        self.assertNotIn(self.sid, sessions())
+        # The program that asks for the end may run here, but no other one.
+        self.spawn_marked_bash()
+        owner.call("claim", id=self.sid)
+        owner.call("input", id=self.sid, data=list(b"sleep 60\r"))
+        self.wait_idle(False)
+        group = owner.call("foreground", id=self.sid)["target"]["group"]
+        with self.assertRaisesRegex(ValueError, "A program started"):
+            owner.call("close_running", id=self.sid, idle=True, caller=group + 1)
+        owner.call("close_running", id=self.sid, idle=True, caller=group)
+        self.assertNotIn(self.sid, sessions())
+
+    def test_a_look_at_a_terminal_keeps_its_title(self):
+        self.spawn("print('\\033]2;Build\\007ready', flush=True); input()")
+        self.wait_for("ready")
+        for _ in range(2):
+            command = self.cli("terminal", "get", "--json")
+            text = command.communicate(timeout=10)[0]
+            self.assertRegex(text, r'"title": ?"Build"')
+
     def test_shutdown_does_not_wait_for_an_inline_agent_ignoring_hangup(self):
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)
@@ -1614,6 +1716,37 @@ os.write(1,b"received "+first+second)
         self.assertIn(
             "read handover", visible(self.wait_for("read handover", exited=True))
         )
+
+    def test_a_lost_controller_leaves_no_half_request_and_one_successor(self):
+        self.spawn("print('ready',flush=True);print('read',input())")
+        before = self.wait_for("ready")
+        observers = [Connection(self.path) for _ in range(2)]
+        for observer in observers:
+            self.addCleanup(observer.close)
+            observer.call("watch")
+        # Even complete JSON is no request without the end of its line.
+        for op, fields in [
+            ("input", {"data": list(b"lost\r")}),
+            ("resize", {"cols": 61, "rows": 9}),
+        ]:
+            with contextlib.closing(Connection(self.path)) as owner:
+                owner.call("claim", id=self.sid)
+                owner.socket.sendall(request(op, id=self.sid, **fields)[:-1])
+            deadline = time.monotonic() + 10
+            while observers[0].call("list")["sessions"][0]["controlled"]:
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.01)
+            frame = observers[0].call("poll", id=self.sid, after=0, wait=0)
+            self.assertEqual(frame, before)
+        for observer in observers:
+            observer.socket.sendall(request("claim", id=self.sid))
+        replies = [json.loads(o.reader.readline()) for o in observers]
+        winner = next(i for i, reply in enumerate(replies) if "ok" in reply)
+        self.assertIn("already controlled", replies[1 - winner]["error"])
+        with self.assertRaisesRegex(ValueError, "Read only"):
+            observers[1 - winner].call("input", id=self.sid, data=list(b"wrong\r"))
+        observers[winner].call("input", id=self.sid, data=list(b"right\r"))
+        self.wait_for("read right", exited=True)
 
     def test_wrong_service_instance_cannot_spawn_claim_or_read_a_reused_id(self):
         self.spawn("print('ready',flush=True);input()")

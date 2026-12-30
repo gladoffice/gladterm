@@ -3,7 +3,9 @@
 //! and directory of its conversation.
 pub(super) mod portable;
 use super::{
-    Access, Group, Mode, Panel, Placement, Settings, Tabs, docks, grid, resume::Sleeping, wire,
+    Access, Group, Mode, Panel, Placement, Settings, Tabs, docks, grid,
+    resume::{Sleeping, within},
+    wire,
 };
 use crate::{
     i18n::{msg, tr},
@@ -23,6 +25,7 @@ use std::{
         Mutex,
         atomic::{AtomicU64, Ordering},
     },
+    time::Duration,
 };
 use tempfile::NamedTempFile;
 
@@ -43,6 +46,11 @@ struct Tab {
 // The service counts sessions from 1. Panes that wait to continue a
 // conversation have no session, so their IDs start above any real one.
 const SLEEPING: u64 = 1 << 32;
+
+/// After this the user can close without saving.
+const WRITE: Duration = Duration::from_secs(5);
+#[cfg(target_os = "macos")]
+const LOGOUT: Duration = Duration::from_secs(2);
 
 #[derive(Serialize, Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
@@ -87,13 +95,28 @@ impl SavedWindow {
     }
 
     pub(crate) fn read() -> io::Result<Option<Self>> {
-        let path = location()?;
-        let file = match fs::File::open(&path) {
+        Self::read_from(&location()?)
+    }
+
+    fn read_from(path: &std::path::Path) -> io::Result<Option<Self>> {
+        let file = match fs::File::open(path) {
             Ok(f) => f,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e),
         };
         Ok(Some(serde_json::from_reader(io::BufReader::new(file))?))
+    }
+}
+
+/// Copy a layout that this version cannot read before it gets replaced. A
+/// newer version may have written it.
+fn keep_damaged(path: &std::path::Path) -> io::Result<()> {
+    match fs::read(path) {
+        Ok(bytes) if serde_json::from_slice::<SavedWindow>(&bytes).is_err() => {
+            crate::platform::files::backup(path, &bytes)
+        }
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
     }
 }
 
@@ -103,14 +126,48 @@ pub(super) struct Snapshot {
     pub data: Option<Vec<u8>>,
 }
 
-impl Snapshot {
+/// The layout at one moment. The conversations can still change.
+struct Draft {
+    number: u64,
+    saved: Option<SavedWindow>,
+}
+
+/// What the agent in a session of a service shows, if anything. Only the pane
+/// that controls the session knows, not those that watch it.
+type Shown = HashMap<(String, u64, Access), Option<Conversation>>;
+
+impl Draft {
     /// Take it in the thread of the interface, where the layout changes.
-    fn new(data: Option<Vec<u8>>) -> Self {
+    fn new(saved: Option<SavedWindow>) -> Self {
         static TAKEN: AtomicU64 = AtomicU64::new(1);
         let number = TAKEN.fetch_add(1, Ordering::Relaxed);
-        Self { number, data }
+        Self { number, saved }
     }
 
+    fn learn(mut self, shown: &Shown) -> Self {
+        if let Some(SavedWindow::Layout { layout, windows }) = &mut self.saved {
+            for layout in std::iter::once(&mut **layout).chain(windows) {
+                for tab in &mut layout.tabs {
+                    let session = (layout.instance.clone(), tab.id, tab.access);
+                    if let Some(agent) = shown.get(&session) {
+                        tab.agent.clone_from(agent);
+                    }
+                }
+            }
+        }
+        self
+    }
+
+    fn finish(self) -> io::Result<Snapshot> {
+        let data = self.saved.map(|saved| serde_json::to_vec(&saved));
+        Ok(Snapshot {
+            number: self.number,
+            data: data.transpose()?,
+        })
+    }
+}
+
+impl Snapshot {
     /// Windows can wait for a file that another program has open. Whichever
     /// thread gets here first, an older layout never replaces a newer one.
     /// Returns whether this one was written.
@@ -121,19 +178,28 @@ impl Snapshot {
             return Ok(false);
         }
         let path = location()?;
+        // Later in this run the file is one of ours.
+        if *stored == 0 {
+            keep_damaged(&path)?;
+        }
+        self.write_to(&path)?;
+        *stored = self.number;
+        Ok(true)
+    }
+
+    fn write_to(&self, path: &std::path::Path) -> io::Result<()> {
         if let Some(data) = &self.data {
             let dir = path.parent().unwrap();
             fs::create_dir_all(dir)?;
             let mut file = NamedTempFile::new_in(dir)?;
             file.write_all(data)?;
-            crate::platform::files::publish(file, &path)?;
+            crate::platform::files::publish(file, path)?;
         } else if let Err(e) = fs::remove_file(path)
             && e.kind() != io::ErrorKind::NotFound
         {
             return Err(e);
         }
-        *stored = self.number;
-        Ok(true)
+        Ok(())
     }
 }
 
@@ -383,15 +449,45 @@ impl Tabs {
         self.remove_pages(&remove, w, cx);
     }
 
-    pub(super) fn save_workspace(&mut self, w: &Window, cx: &mut App) -> io::Result<()> {
-        match self.snapshot(w, cx)? {
-            Some(snapshot) => self.resume.write(snapshot),
-            None => Ok(()),
-        }
-    }
-
     /// None leaves the file alone.
     pub(super) fn snapshot(&self, w: &Window, cx: &mut App) -> io::Result<Option<Snapshot>> {
+        let draft = self.draft(w, cx)?;
+        draft.map(Draft::finish).transpose()
+    }
+
+    /// Save the layout as it is now, before a window closes. Only the task waits
+    /// for the service and the file system.
+    pub(super) fn save_closing(
+        &mut self,
+        w: &Window,
+        cx: &mut Context<Self>,
+    ) -> Task<io::Result<()>> {
+        let draft = match self.draft(w, cx) {
+            Ok(Some(draft)) => draft,
+            Ok(None) => return Task::ready(Ok(())),
+            Err(e) => return Task::ready(Err(e)),
+        };
+        let agents = self.read_all_agents(cx);
+        cx.spawn(async move |_, cx| {
+            let agents = agents.await;
+            let shown = cx.update(|cx| {
+                let pages = agents.iter().map(|page| page.read(cx));
+                pages
+                    .map(|page| {
+                        let session = (page.view.instance.clone(), page.view.id, page.view.access);
+                        (session, page.agent.conversation().cloned())
+                    })
+                    .collect()
+            });
+            let store = cx.background_spawn(async move { draft.learn(&shown).finish()?.store() });
+            within(WRITE, store)
+                .await
+                .unwrap_or_else(|| Err(io::ErrorKind::TimedOut.into()))
+                .map(drop)
+        })
+    }
+
+    fn draft(&self, w: &Window, cx: &mut App) -> io::Result<Option<Draft>> {
         let Some(instance) = self.primary_instance.clone().filter(|_| !self.temporary) else {
             return Ok(None);
         };
@@ -431,10 +527,11 @@ impl Tabs {
         } else {
             window.map(|window| SavedWindow::Geometry { window })
         };
-        let data = saved.map(|saved| serde_json::to_vec(&saved)).transpose()?;
-        Ok(Some(Snapshot::new(data)))
+        Ok(Some(Draft::new(saved)))
     }
 
+    /// Returns true if the window can close at once. Otherwise it closes after
+    /// its layout is saved, or shows why that failed.
     pub(super) fn save_before_close(
         &mut self,
         window: &mut Window,
@@ -445,12 +542,46 @@ impl Tabs {
             self.show(window, cx);
             return false;
         }
-        self.read_agents_now(cx);
-        if let Err(e) = self.save_workspace(window, cx) {
-            self.present(Panel::SaveFailed(e.to_string()), window, cx);
-            return false;
+        if self.temporary || self.primary_instance.is_none() {
+            return !self.stop_transfer(window, cx);
         }
-        !self.stop_transfer(window, cx)
+        let save = self.save_closing(window, cx);
+        self.present(Panel::Closing, window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let saved = save.await;
+            let _ = this.update_in(cx, |tabs, w, cx| {
+                if let Err(e) = saved {
+                    tabs.present(Panel::SaveFailed(e.to_string()), w, cx);
+                } else if tabs.search_saving(cx) {
+                    tabs.show(w, cx);
+                } else if !tabs.stop_transfer(w, cx) {
+                    w.remove_window();
+                }
+            });
+        })
+        .detach();
+        false
+    }
+
+    /// The system ends the program right after this answer, so here alone the
+    /// window has to wait, but not for long.
+    #[cfg(target_os = "macos")]
+    pub(super) fn save_at_logout(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.learn_at_logout(cx);
+        let saved = self.snapshot(w, cx).and_then(|snapshot| {
+            let Some(snapshot) = snapshot else {
+                return Ok(());
+            };
+            let store = cx.background_spawn(async move { snapshot.store() });
+            async_io::block_on(within(LOGOUT, store))
+                .unwrap_or_else(|| Err(io::ErrorKind::TimedOut.into()))
+                .map(drop)
+        });
+        // A full or missing disk must not stop the logout.
+        if let Err(e) = saved {
+            eprintln!("Cannot save the window layout. {e}");
+        }
+        !self.stop_transfer(w, cx)
     }
 
     fn reopen_window(&self, layout: Workspace, cx: &mut Context<Self>) {
@@ -643,6 +774,62 @@ mod tests {
     use crate::views::Kind;
 
     #[test]
+    fn upgrade_restores_an_alpha_tab_and_protects_the_previous_layout() -> io::Result<()> {
+        let slot = serde_json::json!({"size":252,"items":[],"selected":null});
+        let alpha = serde_json::json!({
+            "instance":"demo","active":7,
+            "tabs":[{"id":7,"font":19,"access":"control","chat":false}],
+            "groups":[{"tree":{"Pane":7},"selected":7}],
+            "docks":{"root":"/","slots":[slot,slot,slot],"panes":[]}
+        });
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("last-window.json");
+        fs::write(&file, alpha.to_string())?;
+        let read = || SavedWindow::read_from(&file);
+        let mut current = serde_json::to_value(read()?.unwrap())?;
+        current["tabs"][0]["future"] = true.into();
+        let save = Snapshot {
+            number: 1,
+            data: Some(serde_json::to_vec(&current)?),
+        };
+        save.write_to(&file)?;
+        let Some(SavedWindow::Layout { mut layout, .. }) = read()? else {
+            panic!()
+        };
+        let live: Vec<wire::Entry> =
+            serde_json::from_str(r#"[{"id":7,"command":"sh","pid":11,"controlled":false}]"#)?;
+        layout.retain_sessions("demo", &live, false);
+        assert_eq!(layout.active, Some(layout.tabs[0].id));
+        assert_eq!(layout.tabs[0].font, 19);
+        assert_eq!(layout.groups[0].selected, 7);
+
+        keep_damaged(&file)?;
+        assert_eq!(fs::read_dir(dir.path())?.count(), 1);
+        let copy = |end: &str| fs::read(file.with_added_extension(end)).ok();
+        let damage = |bad: &[u8]| {
+            fs::write(&file, bad)?;
+            assert!(read().is_err());
+            keep_damaged(&file)?;
+            save.write_to(&file)?;
+            assert!(read()?.is_some());
+            io::Result::Ok(())
+        };
+        // An empty file has nothing to keep, and one copy of the same is enough.
+        damage(b"")?;
+        assert_eq!(copy("backup"), None);
+        for n in [1, 1, 2, 3, 4, 5, 6] {
+            damage(format!("broken {n}").as_bytes())?;
+        }
+        assert_eq!(copy("backup").unwrap(), b"broken 1");
+        for (end, n) in [(2, 2), (3, 3), (4, 4), (5, 6)] {
+            let expected = format!("broken {n}");
+            assert_eq!(copy(&format!("backup-{end}")).unwrap(), expected.as_bytes());
+        }
+        assert_eq!(fs::read_dir(dir.path())?.count(), 6);
+        Ok(())
+    }
+
+    #[test]
     fn published_layout_and_numbered_panes_keep_their_own_ids() {
         let saved = NamedTempFile::new().unwrap();
         let data = serde_json::json!({
@@ -691,6 +878,47 @@ mod tests {
             "tree":{"Pane":0}});
         let layout = saved(serde_json::json!([]), alone);
         assert!(layout.is_empty() && !layout.docks.has_tools());
+    }
+
+    #[test]
+    fn a_closing_window_saves_what_its_agents_show_at_the_end() {
+        let agent = |id: &str| serde_json::json!({"agent":"claude","directory":"/tmp","launcher":true,"id":id});
+        let known = agent("0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01");
+        let later = agent("0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f02");
+        let slot = serde_json::json!({"size":252,"items":[],"selected":null});
+        let layout = |ids: &[u64]| {
+            let tabs: Vec<_> = ids
+                .iter()
+                .map(|id| serde_json::json!({"id":id,"access":"control","font":14,"agent":known}))
+                .collect();
+            serde_json::from_value::<Workspace>(serde_json::json!({
+                "instance":"demo","tabs":tabs,"groups":[],"active":null,
+                "docks":{"root":"/","slots":[slot, slot, slot]}
+            }))
+            .unwrap()
+        };
+        let draft = Draft::new(Some(SavedWindow::Layout {
+            layout: Box::new(layout(&[1, 2, 3])),
+            windows: vec![layout(&[4])],
+        }));
+        let show = |instance: &str, id, agent: Option<&serde_json::Value>| {
+            let agent = agent.map(|agent| serde_json::from_value(agent.clone()).unwrap());
+            ((instance.to_owned(), id, Access::Control), agent)
+        };
+        let shown = HashMap::from([
+            show("demo", 1, Some(&later)),
+            show("demo", 2, None),
+            show("other", 3, Some(&later)),
+            show("demo", 4, Some(&later)),
+        ]);
+        let data = draft.learn(&shown).finish().unwrap().data.unwrap();
+        let saved: serde_json::Value = serde_json::from_slice(&data).unwrap();
+        let agent = |tabs: &serde_json::Value, i: usize| tabs[i]["agent"].clone();
+        assert_eq!(agent(&saved["tabs"], 0), later);
+        assert!(agent(&saved["tabs"], 1).is_null());
+        // Without an answer the last known conversation stays.
+        assert_eq!(agent(&saved["tabs"], 2), known);
+        assert_eq!(agent(&saved["windows"][0]["tabs"], 0), later);
     }
 
     #[test]

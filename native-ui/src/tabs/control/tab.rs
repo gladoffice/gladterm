@@ -165,10 +165,8 @@ impl Tabs {
                     let place = self.new_tool_tab(tool, name, position, order, w, cx);
                     return Answer::now(place);
                 }
-                if let Some(id) = attach
-                    && let Some(tab) = self.tab_of_session(id, cx)
-                {
-                    return Err(anyhow::anyhow!("Session {id} is already in tab {tab}."));
+                if let Some(id) = attach {
+                    self.check_attach(id, cx)?;
                 }
                 let access = if watch {
                     Access::Watch
@@ -199,10 +197,8 @@ impl Tabs {
                             let (route, session) = start.await?;
                             tabs.update_in(cx, |tabs, w, cx| {
                                 // Another command can have attached it meanwhile.
-                                if let Some(id) = attach
-                                    && let Some(tab) = tabs.tab_of_session(id, cx)
-                                {
-                                    anyhow::bail!("Session {id} is already in tab {tab}.");
+                                if let Some(id) = attach {
+                                    tabs.check_attach(id, cx)?;
                                 }
                                 let key = tabs.insert_quietly(route, session, w, cx);
                                 let mut group = Group::new(key);
@@ -333,6 +329,7 @@ impl Tabs {
             tabs.describe_tab(index, cx)
                 .ok_or_else(|| Failure::missing("This tab has no panes to duplicate."))
         };
+        let reopen = order.reopen;
         let check = move |tabs: &Self, cx: &App| -> Result<bool> {
             tabs.check_free(cx)?;
             let (local, agent) = match again {
@@ -341,10 +338,18 @@ impl Tabs {
                     bail!(Failure::missing("This window has no closed tab to reopen."))
                 }
                 // Skip the tabs of other hosts. Only a person reopens those.
-                Again::Closed => tabs
-                    .closed
-                    .local()
-                    .map_or((false, false), |tab| tab.traits(false)),
+                Again::Closed => match reopen {
+                    Some(id) => tabs
+                        .closed
+                        .get(id)
+                        .ok_or_else(|| {
+                            Failure::missing(
+                                "This tab is open again or was forgotten. See tab list.",
+                            )
+                        })?
+                        .traits(false),
+                    None => (false, false),
+                },
             };
             ensure!(
                 local,
@@ -371,7 +376,7 @@ impl Tabs {
                     Again::Copy(pane) => {
                         tabs.duplicate_tab(copy(tabs, pane, cx)?, order.focus, w, cx)
                     }
-                    Again::Closed => tabs.reopen_tab(true, order.focus, w, cx),
+                    Again::Closed => tabs.reopen_tab(reopen, order.focus, w, cx),
                 }
             })??;
             let key = work.await?;
@@ -475,8 +480,13 @@ impl Tabs {
         Ok(origin)
     }
 
-    fn tab_of_session(&self, id: u64, cx: &App) -> Option<usize> {
-        Some(self.tab_with(self.pane_with(id, cx)?)? + 1)
+    /// A window shows a session once. Check it again after connecting, because
+    /// another command can have attached it meanwhile.
+    pub(super) fn check_attach(&self, id: u64, cx: &App) -> Result<()> {
+        if let Some(pane) = self.pane_with(id, cx) {
+            bail!("Session {id} is already in pane {pane}. Use pane move.");
+        }
+        Ok(())
     }
 
     fn new_tool_tab(
@@ -827,7 +837,7 @@ impl Tabs {
                 Some(ending) => ending.await,
                 None => Default::default(),
             };
-            tabs.update_in(cx, |tabs, w, cx| {
+            let save = tabs.update_in(cx, |tabs, w, cx| -> Result<_> {
                 tabs.forget_ended(&ended, cx);
                 // The user can go on working while the sessions end.
                 let editors = tabs.doomed_editors(doomed, &keys);
@@ -848,18 +858,20 @@ impl Tabs {
                     if !ended.is_empty() {
                         tabs.drop_panes(&ended, w, cx);
                     }
-                    return all_ended(&failed).map(|()| Nothing).map_err(Into::into);
+                    return all_ended(&failed).map(|()| None).map_err(Into::into);
                 }
                 if whole {
                     // Keep the split tree for the saved layout, like the interface.
-                    tabs.read_agents_now(cx);
-                    tabs.save_workspace(w, cx)?;
-                    Self::remove_soon(w, cx);
-                } else {
-                    tabs.drop_panes(&keys, w, cx);
+                    return Ok(Some(tabs.save_closing(w, cx)));
                 }
-                Ok(Nothing)
-            })?
+                tabs.drop_panes(&keys, w, cx);
+                Ok(None)
+            })??;
+            if let Some(save) = save {
+                save.await?;
+                tabs.update_in(cx, |_, w, cx| Self::remove_soon(w, cx))?;
+            }
+            Ok(Nothing)
         })
     }
 

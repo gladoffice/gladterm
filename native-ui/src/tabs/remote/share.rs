@@ -133,7 +133,7 @@ impl Render for Share {
             div()
                 .text_color(rgb(ui.muted))
                 .text_size(crate::theme::ui_text(cx))
-                .child(tr(text))
+                .child(crate::speech::text(tr(text)))
         };
         let body = div().flex().flex_col().gap_3();
         let permissions = if self.control {
@@ -160,7 +160,7 @@ impl Render for Share {
                         .child(option("Allow control",self.control).on_click(cx.listener(|s,_,_,cx| {s.control=true;cx.notify();}))))
                     .child(note(permissions))
                     .child(note("Anyone with the code can connect once. Only share it privately with a trusted device."))
-                    .when_some(if let State::Ended(reason) = self.state {Some(reason)}else{None},|el,reason|el.child(note(reason).text_color(rgb(ui.warning))))
+                    .when_some(if let State::Ended(reason) = self.state {Some(reason)}else{None},|el,reason|el.child(div().text_color(rgb(ui.warning)).text_size(crate::theme::ui_text(cx)).child(crate::speech::news(tr(reason)))))
                     .child(div().flex().child(button("Create pairing code",true).on_click(cx.listener(|s,_,_,cx|s.start(cx)))))
             }
             State::Starting => body.child(note("Starting…")),
@@ -183,7 +183,7 @@ impl Render for Share {
                     .child(note(permissions))
                     .child(button("Copy invitation",false).on_click(move |_,_,cx|cx.write_to_clipboard(ClipboardItem::new_string(code.clone()))))
             }
-            State::Connected => body.child(note("Device connected. Close this panel to disconnect.")).child(note(permissions)),
+            State::Connected => body.child(crate::speech::news(tr("Device connected. Close this panel to disconnect."))).child(note(permissions)),
         }.when(matches!(self.state, State::Waiting(..)|State::Connected|State::Starting),|el|el.child(
             button("Stop sharing",false).text_color(rgb(ui.error)).on_click(cx.listener(|s,_,_,cx|{s.task=None;s.state=State::Setup;cx.notify();}))))
     }

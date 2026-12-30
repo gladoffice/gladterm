@@ -38,6 +38,12 @@ objdump -T target/release/* native-ui/target/release/gladterm-ui |
 
 To publish, wait for **GladTerm Linux** to pass on `main`, then push the matching `v` tag for an alpha, beta or release candidate. Publication requires a matching version, successful CI for the commit, valid package checksums and verified build provenance for the ten Linux packages, both macOS images and the four Windows packages. If a macOS or Windows build fails or its runner never starts, nothing is published, for Linux either. Choose **Re-run failed jobs**, which builds the tagged commit again. The release includes checksum files only for the macOS and Windows packages. The others stay in Actions. Regular branch pushes do not publish downloads. If the release exists but the final **installers** job fails, choose **Re-run failed jobs** within seven days, while the workflow files are available. It updates `packaging/linux.json` without publishing again.
 
+### Check notices and repeat a build
+
+`THIRD-PARTY-LICENSES.txt` comes from the packages in both `Cargo.lock` files for one system, and from the Rust standard library of the installed toolchain. The archive check compares it with the crates that the finished programs name and stops if a text is missing.
+
+Two builds of one commit do not give identical files yet. The workflow built the commit of v1.0.0-alpha.1 twice. In the Linux x64 archive, only `gladtermd`, `gladterm-ui` and `ffmpeg` differed. The other programs and all texts were the same. The scripts now set `CONST_RANDOM_SEED` to the commit, because the const-random crate otherwise puts new random numbers into each build. The terminal engine still contains the path of its build cache. To check where a download comes from, use its [provenance](linux-release.md#verify-the-download) instead of your own build.
+
 ## macOS
 
 ### Build an image

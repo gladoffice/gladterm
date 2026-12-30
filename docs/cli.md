@@ -17,6 +17,8 @@ gladterm terminal read --session 3 --lines 50
 - **Focus.** Commands leave the keyboard and the visible tab alone. Add `--focus` to go to the result. Commands with that purpose, such as `tab focus`, need no option.
 - **Output.** For commands in the [catalog](commands.md), `--json` prints one JSON value on standard output, or one per line for a stream. A command with no result prints `null`. With `--json`, an error is `{"error":TEXT,"code":NAME}` on standard error.
 
+## Exit codes
+
 | Exit code | JSON error code | Meaning |
 |---|---|---|
 | 0 |  | Done |
@@ -26,8 +28,9 @@ gladterm terminal read --session 3 --lines 50
 | 4 | `unknown` | The result is unknown. The command may have run, so check before you repeat it. |
 | 5 | `denied` | Not allowed, or the terminal waits for a person |
 | 6 | `usage` | Wrong arguments |
+| 77 |  | Only on Windows: GladTerm [does not run as administrator](windows.md#administrator-rights). |
 
-If a window or the service does not answer, the code depends on whether the command was already sent. Before that, nothing has happened and the code is 1. After that, it is 4. `agent start --message` is an exception: the agent can run although its message was not sent, and the text says so. `gladterm wait`, `cli`, `lua` and `actions` are older. `wait` has [its own codes](#wait-for-a-status), the others use 1 for every error except the 4 of a lost answer to `cli`.
+If a window or the service does not answer, the code depends on whether the command was already sent. Before that, nothing has happened and the code is 1. After that, it is 4. `agent start --message` is an exception: the agent can run although its message was not sent, and the text says so. `gladterm wait`, `cli`, `lua` and `actions` are older. `wait` has [its own codes](#wait-for-a-status), the others use 1 for every error except the 4 of a lost answer to `cli`. See [compatibility](compatibility.md) for what can change between versions.
 
 Quote spaces and text that your shell would expand. For a positional argument starting with a dash, put the options first and then `--`, as in `gladterm window rename --window 2 -- "--计划 甲"`. For an option value you can use `--title=--json`. On commands that start programs, everything after `--` belongs to the program. Put GladTerm options such as `--json` before it. Give each target only once.
 

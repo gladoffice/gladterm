@@ -8,6 +8,8 @@ mod complete;
 mod coverage;
 mod help;
 mod parse;
+#[cfg(test)]
+mod published;
 mod values;
 
 pub use complete::complete;

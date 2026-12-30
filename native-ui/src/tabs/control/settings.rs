@@ -30,7 +30,7 @@ use gladterm_control::{
     },
     permission::Rule,
 };
-use gpui::{AppContext as _, Context, Window};
+use gpui::{AppContext as _, Context, Task, Window};
 use serde_json::{Map, Value, json};
 use std::{fs, io::ErrorKind, path::Path};
 
@@ -438,24 +438,28 @@ impl Tabs {
                 Answer::background(async move { Ok(Saved::load()?.setting(&entry)) }, cx)
             }
             InWindow::Set { values } => {
-                let saved = Saved::load()?;
-                let mut changed = Map::new();
-                for item in values {
-                    let (name, text) = item.split_once('=').ok_or_else(|| {
-                        Failure::usage(format!("Write SETTING=VALUE, not {item:?}."))
-                    })?;
-                    let setting = saved.setting(&find(name)?);
-                    if changed
-                        .insert(name.to_owned(), value(&setting, text)?)
-                        .is_some()
-                    {
-                        return Err(Failure::usage(format!("{name} occurs twice.")).into());
+                // The path of a folder or sound can be on a slow disk.
+                let change = cx.background_spawn(async move {
+                    let saved = Saved::load()?;
+                    let mut changed = Map::new();
+                    for item in values {
+                        let (name, text) = item.split_once('=').ok_or_else(|| {
+                            Failure::usage(format!("Write SETTING=VALUE, not {item:?}."))
+                        })?;
+                        let setting = saved.setting(&find(name)?);
+                        if changed
+                            .insert(name.to_owned(), value(&setting, text)?)
+                            .is_some()
+                        {
+                            return Err(Failure::usage(format!("{name} occurs twice.")).into());
+                        }
                     }
-                }
-                if changed.is_empty() {
-                    return Err(Failure::usage("Name a setting, such as font_size=16.").into());
-                }
-                self.change_settings(order, Change::Set(changed), w, cx)
+                    if changed.is_empty() {
+                        return Err(Failure::usage("Name a setting, such as font_size=16.").into());
+                    }
+                    Ok(Change::Set(changed))
+                });
+                self.change_settings(order, change, w, cx)
             }
             InWindow::Reset {
                 settings,
@@ -467,7 +471,7 @@ impl Tabs {
                     return Err(Failure::usage("Name settings, or use --page or --all.").into());
                 }
                 if all {
-                    return self.change_settings(order, Change::ResetAll, w, cx);
+                    return self.change_settings(order, Task::ready(Ok(Change::ResetAll)), w, cx);
                 }
                 let mut defaults = outside::values(&Preferences::default());
                 let mut reset = Map::new();
@@ -489,7 +493,7 @@ impl Tabs {
                         reset.insert(name, value);
                     }
                 }
-                self.change_settings(order, Change::Load(reset), w, cx)
+                self.change_settings(order, Task::ready(Ok(Change::Load(reset))), w, cx)
             }
             InWindow::Export { file, replace } => Answer::background(
                 async move {
@@ -693,13 +697,14 @@ impl Tabs {
     fn change_settings(
         &self,
         order: &Order,
-        change: Change,
+        change: Task<Result<Change>>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
         let caller = self.caller(order, cx)?;
         let task = cx.spawn_in(w, async move |tabs, cx| {
             let agent = caller.await?.agent;
+            let change = change.await?;
             tabs.update_in(cx, |tabs, w, cx| {
                 tabs.save_settings(agent.is_some(), change, w, cx)
             })?

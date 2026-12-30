@@ -299,6 +299,18 @@ struct Doubts {
     arguments: bool,
 }
 
+impl Doubts {
+    const NONE: Self = Self {
+        elsewhere: false,
+        arguments: false,
+    };
+
+    /// Whether the user has seen and confirmed each of them.
+    fn within(self, confirmed: Self) -> bool {
+        self.elsewhere <= confirmed.elsewhere && self.arguments <= confirmed.arguments
+    }
+}
+
 enum Refusal {
     Unsure(Doubts),
     Reason(String),
@@ -582,11 +594,13 @@ async fn open(
         Running::Elsewhere => return Err(already_running().into()),
         Running::Unknown | Running::No => {}
     }
+    // Another program can have started since the user confirmed. Name all
+    // doubts then, so that one more answer is enough.
     let doubts = Doubts {
-        elsewhere: running == Running::Unknown && !confirmed.elsewhere,
-        arguments: !known_arguments && !confirmed.arguments,
+        elsewhere: running == Running::Unknown,
+        arguments: !known_arguments,
     };
-    if doubts.elsewhere || doubts.arguments {
+    if !doubts.within(confirmed) {
         return Err(Refusal::Unsure(doubts));
     }
     let argv: Vec<_> = argv.iter().map(String::as_str).collect();
@@ -820,7 +834,7 @@ impl Tabs {
                 .map(|(id, saved)| (id, saved.clone()))
                 .collect();
             for (id, saved) in waiting {
-                tabs.resume_agent(id, saved, false, w, cx);
+                tabs.resume_agent(id, saved, Doubts::NONE, w, cx);
             }
             cx.notify();
         });
@@ -830,7 +844,7 @@ impl Tabs {
         &mut self,
         id: u64,
         saved: Arc<Sleeping>,
-        confirmed: bool,
+        confirmed: Doubts,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -862,10 +876,7 @@ impl Tabs {
         let job = cx.background_spawn(async move {
             open(
                 &conversation,
-                Doubts {
-                    elsewhere: confirmed,
-                    arguments: confirmed,
-                },
+                confirmed,
                 &launchers,
                 &socket,
                 instance.as_deref(),
@@ -1045,7 +1056,11 @@ impl Tabs {
     /// The user knows that no other program has the conversation open, or agrees
     /// to the arguments in Settings.
     fn continue_here(&mut self, id: u64, w: &mut Window, cx: &mut Context<Self>) {
-        if self.panel.is_some() || !matches!(self.resume.states.get(&id), Some(State::Unsure(_))) {
+        let Some(State::Unsure(confirmed)) = self.resume.states.get(&id) else {
+            return;
+        };
+        let confirmed = *confirmed;
+        if self.panel.is_some() {
             return;
         }
         let saved = self.tools.values().find_map(|item| match item {
@@ -1053,7 +1068,7 @@ impl Tabs {
             _ => None,
         });
         if let Some(saved) = saved {
-            self.resume_agent(id, saved, true, w, cx);
+            self.resume_agent(id, saved, confirmed, w, cx);
             cx.notify();
         }
     }
@@ -1415,6 +1430,46 @@ mod tests {
             arguments: false,
         })));
         assert!(pane(State::Starting));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_doubt_that_appears_after_the_answer_is_asked_again() {
+        let folder = tempfile::tempdir().unwrap();
+        install(folder.path(), &["gladterm-acp"]);
+        // An agent of the user whose arguments nobody noted.
+        let saved = Conversation {
+            agent: "acp:sleep".into(),
+            directory: folder.path().into(),
+            ..conversation("1")
+        };
+        // It also runs in the same folder, and nobody knows what it shows.
+        let mut other = std::process::Command::new("sleep")
+            .arg("60")
+            .current_dir(folder.path())
+            .spawn()
+            .unwrap();
+        let confirmed = Doubts {
+            arguments: true,
+            ..Doubts::NONE
+        };
+        let socket = folder.path().join("none");
+        let result = async_io::block_on(open(
+            &saved,
+            confirmed,
+            folder.path(),
+            socket.to_str().unwrap(),
+            None,
+            (80, 24),
+        ));
+        other.kill().unwrap();
+        other.wait().unwrap();
+        // It names both, so that the next answer is enough.
+        let Err(Refusal::Unsure(doubts)) = result else {
+            panic!("The conversation started.");
+        };
+        assert!(doubts.elsewhere && doubts.arguments);
+        assert!(!doubts.within(confirmed) && doubts.within(doubts));
     }
 
     #[test]

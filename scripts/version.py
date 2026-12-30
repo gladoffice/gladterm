@@ -38,7 +38,7 @@ def update(version, build):
 
     def edit(path, pattern, replacement):
         file = ROOT / path
-        text = changes[file] if file in changes else file.read_text()
+        text = changes[file] if file in changes else file.read_text("utf-8")
         result, count = re.subn(pattern, replacement, text, flags=re.MULTILINE)
         if not count:
             raise SystemExit(
@@ -94,24 +94,38 @@ def update(version, build):
         r"^These instructions target [*][*]v[^*]+",
         f"These instructions target **v{version}",
     )
-    # Rewrite current install examples only. Rollback commands and historical notes stay pinned.
-    file = ROOT / guide
-    current, boundary, history = changes[file].partition("## Remove or roll back")
-    if not boundary:
-        raise SystemExit("Check the rollback section in docs/linux-release.md")
-    changes[file] = current
-    edit(guide, r"(?<=gladterm-)[\w.-]+(?=-linux-)", version)
-    edit(
-        guide,
-        r"(?<=gladterm-)[\w.]+(?=-1-x86_64.pkg.tar.zst)",
-        version.replace("-", ""),
-    )
-    edit(guide, r"(?<=--source-ref refs/tags/v)[\w.-]+", version)
-    changes[file] += boundary + history
+    guides = [guide]
+    for file in sorted(ROOT.glob("docs/i18n/*/linux-release.md")):
+        guides.append(file.relative_to(ROOT))
+        # The title and the first paragraph. A translator changes other words.
+        edit(
+            guides[-1],
+            r"\A(# .*?v)[0-9A-Za-z.-]+(.*\n\n.*?[*][*]v)[0-9A-Za-z.-]+",
+            rf"\g<1>{version}\g<2>{version}",
+        )
+    # Rewrite current install examples only. Rollback commands and historical notes
+    # stay pinned. They follow this command in every language.
+    rollback = "```bash\n./scripts/install.sh --uninstall\n```"
+    for guide in guides:
+        file = ROOT / guide
+        current, boundary, history = changes[file].partition(rollback)
+        if not boundary:
+            raise SystemExit(f"Check the rollback section in {guide}")
+        changes[file] = current
+        edit(guide, r"(?<=gladterm-)[\w.-]+(?=-linux-)", version)
+        edit(
+            guide,
+            r"(?<=gladterm-)[\w.]+(?=-1-x86_64.pkg.tar.zst)",
+            version.replace("-", ""),
+        )
+        edit(guide, r"(?<=--source-ref refs/tags/v)[\w.-]+", version)
+        changes[file] += boundary + history
     packaging = "docs/packaging.md"
     edit(packaging, r"(?<=gladterm-)[\w.-]+(?=-linux-)", version)
     edit(packaging, r"(?<=tests/linux-packages.sh target/dist )[\w.-]+", version)
-    return {path: text for path, text in changes.items() if path.read_text() != text}
+    return {
+        path: text for path, text in changes.items() if path.read_text("utf-8") != text
+    }
 
 
 def main():
@@ -125,7 +139,7 @@ def main():
         "--next-dev", action="store_true", help="increment the final .dev.N"
     )
     args = parser.parse_args()
-    package = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]
+    package = tomllib.loads((ROOT / "Cargo.toml").read_text("utf-8"))["package"]
     old = package["version"]
     version = args.set or old
     if args.next_dev:
@@ -140,7 +154,7 @@ def main():
             print(f"Stale version in {path.relative_to(ROOT)}", file=sys.stderr)
         raise SystemExit(f"Run python3 scripts/version.py --set {version}")
     for path, text in changes.items():
-        path.write_text(text)
+        path.write_text(text, "utf-8", newline="\n")
     print(f"v{version} ({phase(version)}), build {build}")
 
 

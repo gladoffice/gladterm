@@ -83,7 +83,7 @@ cargo build --release --locked
 
 点击放大镜或按**Ctrl+Alt+P**打开**终端**搜索，默认只搜索当前终端。如果上次搜索的是**全部**，则搜索所有会话。可输入标签页标题、PTY序号或命令输出中的文字。按**Ctrl+Tab**依次切换**终端**、**文件**、**AI对话**、**命令**和**帮助**。将鼠标悬停在放大镜上也可直接选择分区。
 
-在同一个列表（**Alt+Down**）中[勾选要搜索的会话](docs/guide/terminal.md#choose-sessions)，或按**Alt+A**全选。本窗口以外的会话只读。按**F3**和**Shift+F3**在匹配项间前后跳转，按**F5**刷新。
+在同一个列表（**Alt+Down**）中[勾选要搜索的会话](docs/guide/terminal.md#choose-sessions)，或按**Alt+A**全选或全不选。本窗口以外的会话只读。按**F3**和**Shift+F3**在匹配项间前后跳转，按**F5**刷新。
 
 将窗格标题、固定栏页签或终端底栏PTY编号左侧的六点手柄拖到另一窗格。拖到边缘可分屏，拖到中央可[叠放视图](docs/guide/workspace.md#arrange-existing-views)。拖到顶栏的**新建标签页**或**新建窗口**，或拖到另一个窗口，可[把视图移过去](docs/guide/workspace.md#move-work-to-another-window)。Shell会继续运行，编辑器会保留未保存的内容。固定栏只接收工具页签，可以[把文件和编辑器并排固定](docs/guide/workspace.md#split-a-pinned-dock)，切换终端标签页时仍能看到两者。
 

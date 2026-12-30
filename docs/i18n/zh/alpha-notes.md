@@ -55,7 +55,7 @@ GladTerm是一款终端，适合同时打开多个Shell和编程智能体的人�
 **如果alpha.1保存过任何设置，dev.8就无法打开窗口**。包括在设置中作过更改、在文件视图中换过显示方式，或勾选过**记住我的选择**。先停止服务并[安装旧版本](linux-release.md#remove-or-roll-back)，再恢复`~/.config/gladterm`的备份。如果没有备份，请将文件移到别处，dev.8便会使用默认设置启动：
 
 ```sh
-mv ~/.config/gladterm/settings.json ~/.config/gladterm/settings-alpha.json
+mv ~/.config/gladterm/settings.json "$(mktemp -d ~/.config/gladterm/settings-newer.XXXXXX)/"
 ```
 
 dev.8也会忽略一项操作绑定了多个快捷键的设置。Claude Code和Codex自行保存的对话不受影响。

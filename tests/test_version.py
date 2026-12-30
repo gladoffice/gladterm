@@ -1,5 +1,6 @@
 """Exercise release preparation on real manifests without changing the checkout."""
 
+import re
 import shutil
 import subprocess
 import sys
@@ -102,8 +103,12 @@ class ReleaseVersion(unittest.TestCase):
                 'CFBundleShortVersionString: "7.8.9"',
                 (root / "mobile/ios/project.yml").read_text(),
             )
+            # The one command there that moves a file of the user.
+            (backup,) = re.findall(r"```bash\n(config=[^`]*)```", rollback)
             for path in translated:
                 text = (root / path).read_text()
+                self.assertIn(backup, history[path])
+                self.assertNotIn("settings-newer.json", text)
                 current, rest = text.split(command)
                 self.assertEqual(rest, history[path])
                 self.assertTrue(current.split("\n")[0].endswith("v7.8.9-beta.2.dev.9"))

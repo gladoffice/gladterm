@@ -553,6 +553,26 @@ impl Tabs {
         }
     }
 
+    /// The last grouping has been read. A choice made meanwhile is in it.
+    pub(in crate::tabs) fn recall_grouping(&mut self, cx: &mut Context<Self>) {
+        let group = memory::grouping(cx);
+        if let Some(Sessions {
+            list,
+            picker,
+            parked,
+            ..
+        }) = &mut self.sessions.view
+        {
+            for picker in std::iter::once(picker).chain(parked.values_mut()) {
+                if picker.filters.grouping().is_empty() && !group.is_empty() {
+                    picker.filters.group_by(&group);
+                    picker.filter_rows(list);
+                    cx.notify();
+                }
+            }
+        }
+    }
+
     fn choose_filter(
         &mut self,
         field: Field,
@@ -756,7 +776,11 @@ impl Tabs {
                 "space" => self.toggle_sessions(Some(i), w, cx),
                 "f2" => self.rename_session(i, w, cx),
                 "delete" => self.confirm_end(i, w, cx),
-                _ => self.choose(i, key == "w", w, cx),
+                _ => {
+                    // The key must not repeat in the terminal.
+                    self.swallow_held = true;
+                    self.choose(i, key == "w", w, cx)
+                }
             }
         } else if plain {
             match key {

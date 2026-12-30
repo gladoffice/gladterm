@@ -151,8 +151,8 @@ impl Theme {
             false => accent.mix(text, 70),
         };
         UiColors {
-            warning: if base.is_light() { 0x8c4a03 } else { 0xffd69a },
-            error: if base.is_light() { 0xaa263a } else { 0xffb2b5 },
+            warning: if base.is_light() { 0x864703 } else { 0xffd69a },
+            error: if base.is_light() { 0xa6253a } else { 0xffb2b5 },
             danger: if base.is_light() { 0xf8dde0 } else { 0x432733 },
             danger_hover: if base.is_light() { 0xf2c9ce } else { 0x61313a },
             panel: base.0,
@@ -1236,8 +1236,6 @@ mod tests {
                     pairs.push(("text", ui.text, ground));
                     pairs.push(("muted", ui.muted, ground));
                     pairs.push(("link", ui.link, ground));
-                }
-                for ground in [ui.panel, ui.field] {
                     pairs.push(("warning", ui.warning, ground));
                     pairs.push(("error", ui.error, ground));
                 }

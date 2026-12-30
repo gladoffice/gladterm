@@ -152,7 +152,7 @@ impl Tabs {
                 let updates = cx.global::<Updates>();
                 let release = updates.newer().ok_or_else(|| Failure::missing(NONE))?;
                 let version = release.version.to_string();
-                let (instructions, command) = instructions(Install::detect(), &version);
+                let (instructions, command) = instructions(Install::get(), &version);
                 Answer::now(Notes {
                     page: release.page(),
                     notes: release.notes.clone(),

@@ -5,7 +5,8 @@
 //! NSAccessibility on macOS and UI Automation on Windows.
 use crate::{Client, grid::Metrics, i18n::msg, wire::Frame, wire::Run};
 use gpui::{
-    A11ySubtreeBuilder, Context, Div, Pixels, Point, Role, SharedString, Stateful, Task, Window,
+    A11ySubtreeBuilder, Context, Div, ElementId, Pixels, Point, Role, SharedString, Stateful, Task,
+    Window,
     accesskit::{Live, Node, Rect, TextDirection, TextPosition, TextSelection},
     div,
     prelude::*,
@@ -14,6 +15,7 @@ use gpui::{
 use std::{
     cell::Cell,
     ops::Range,
+    panic::Location,
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -34,11 +36,19 @@ const RUN: usize = 250;
 
 type Place = (usize, usize);
 
-/// Text that a reader can reach. A plain string is only painted. Of equal texts
-/// below one parent a reader gets the first.
+/// Two nodes with one ID stop a debug build, and a release build drops the second.
+/// The line that draws a text keeps equal texts apart. A loop also needs an ID
+/// around each text, and a helper that calls this has to track its caller.
+#[track_caller]
+fn place() -> ElementId {
+    ElementId::CodeLocation(*Location::caller())
+}
+
+/// Text that a reader can reach. A plain string is only painted.
+#[track_caller]
 pub fn text(text: impl Into<SharedString>) -> gpui::Text {
     let text = text.into();
-    gpui::text!(id = text.clone(), text)
+    gpui::Text::new((place(), text.clone()).into(), text)
 }
 
 /// A sentence for readers only, read when it appears or changes.
@@ -53,10 +63,11 @@ pub fn said(text: impl Into<SharedString>, live: Live) -> Stateful<Div> {
 
 /// Text that is also read once when it appears or changes, such as an error.
 /// Leave out what changes all the time, such as a progress.
+#[track_caller]
 pub fn news(text: impl Into<SharedString>) -> Stateful<Div> {
     let text = text.into();
     div()
-        .id((gpui::ElementId::from("news"), text.clone()))
+        .id((place(), text.clone()))
         .min_w_0()
         .spoken(text.clone())
         .announced(Live::Polite)
@@ -65,9 +76,10 @@ pub fn news(text: impl Into<SharedString>) -> Stateful<Div> {
 
 /// A container that tells readers the length of its list. `aria_size_of_set` does
 /// nothing on a row, which only says its position.
+#[track_caller]
 pub fn list(name: &'static str, count: usize, rows: impl IntoElement) -> Stateful<Div> {
     div()
-        .id("list")
+        .id(place())
         .role(Role::List)
         .aria_label(name)
         .aria_size_of_set(count)
@@ -883,5 +895,15 @@ mod tests {
         let mut full = screen(0, &["menu", "row"]);
         full.flows = false;
         assert!(reader.unread(&full).is_none());
+    }
+
+    #[test]
+    fn equal_texts_have_different_ids() {
+        let id = |element: &dyn Fn() -> Option<ElementId>| element();
+        let name = id(&|| gpui::Element::id(&text("Import")));
+        let button = id(&|| gpui::Element::id(&text("Import")));
+        assert!(name.is_some() && name != button);
+        // A button is named after its text too.
+        assert_ne!(name, Some("Import".into()));
     }
 }

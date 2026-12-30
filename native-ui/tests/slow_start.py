@@ -20,7 +20,7 @@ waiting = []
 def forward(source, target, slow):
     with suppress(OSError):
         while data := source.recv(65536):
-            if slow and b'"spawn"' in data:
+            if slow and slow in data:
                 waiting.append(True)
                 sleep(3)
             target.sendall(data)
@@ -28,8 +28,8 @@ def forward(source, target, slow):
         target.shutdown(socket.SHUT_WR)
 
 
-def slow_service():
-    """Stand before the service and let each new terminal take three seconds."""
+def slow_service(slow=b'"spawn"'):
+    """Stand before the service and let such a request take three seconds."""
     real = SOCKET + ".real"
     os.rename(SOCKET, real)
     door = socket.socket(socket.AF_UNIX)
@@ -42,7 +42,7 @@ def slow_service():
             client = door.accept()[0]
             server = socket.socket(socket.AF_UNIX)
             server.connect(real)
-            for pair in (client, server, True), (server, client, False):
+            for pair in (client, server, slow), (server, client, None):
                 Thread(target=forward, args=pair, daemon=True).start()
 
     Thread(target=run, daemon=True).start()
@@ -50,6 +50,31 @@ def slow_service():
 
 def docked():
     return json.loads(SAVED.read_text())["docks"]["slots"][0]["items"]
+
+
+def opens_without_fonts():
+    """The window does not wait for a folder with fonts that never answers."""
+    programs = Path.home() / "slow"
+    programs.mkdir()
+    asked, release = programs / "asked", programs / "release"
+    query = programs / "fc-match"
+    query.write_text(
+        f"#!/bin/sh\ntouch {asked}\nuntil [ -e {release} ]; do sleep 0.1; done\n"
+    )
+    query.chmod(0o755)
+    path = os.environ["PATH"]
+    os.environ["PATH"] = f"{programs}:{path}"
+    try:
+        with window() as wid:
+            wait("the question about the font", asked.exists)
+            title(wid, "Session 1")
+            release.touch()
+            sleep(0.5)
+            title(wid, "Session 1")
+            close_window(wid)
+    finally:
+        release.touch()
+        os.environ["PATH"] = path
 
 
 def opens_slowly(session="1"):
@@ -68,6 +93,9 @@ def opens_slowly(session="1"):
 
 def main():
     keep_sessions()
+    with serve():
+        opens_without_fonts()
+        SAVED.unlink(missing_ok=True)
     with serve():
         with window() as wid:
             title(wid, "Session 1")

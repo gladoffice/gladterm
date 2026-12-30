@@ -8,7 +8,6 @@ use super::{
 use crate::platform::files::{self, MetadataExt};
 pub use operations::{Blame, Branch, Hunks, blame};
 use std::{
-    fs,
     io::{Seek, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -407,6 +406,7 @@ impl Repo {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use tempfile::{TempDir, tempdir};
 
     fn git_at(root: &Path, args: &[&str]) -> String {

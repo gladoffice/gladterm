@@ -209,7 +209,8 @@ cargo build --release --locked
 **dev.8以前は、新しいバージョンが保存した設定ではウィンドウを開けません**。設定を1つ変える、「ファイル」で別の表示に切り替える、**選択を記憶する**を選ぶだけでも該当します。古いバージョンを開く前に、保存しておいた設定ディレクトリを復元してください。コピーがない場合は、該当ファイルを別の場所に移すと、古いバージョンが既定値で起動します。
 
 ```bash
-mv ~/.config/gladterm/settings.json ~/.config/gladterm/settings-newer.json
+config=${XDG_CONFIG_HOME:-$HOME/.config}/gladterm
+mv "$config/settings.json" "$(mktemp -d "$config/settings-newer.XXXXXX")/"
 ```
 
 **dev.3に戻す場合**：同版のdebとrpmには[ディレクトリのアクセス権の問題](#install-a-system-package)があります。代わりに[dev.3のtar.gzアーカイブ](https://github.com/gladoffice/gladterm/releases/tag/v1.0.0-alpha.0.dev.3)を使ってください。アーカイブを改めて用意する場合は、新しいバージョンを削除する前に検証し、別のディレクトリに展開してください。

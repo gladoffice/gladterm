@@ -768,9 +768,10 @@ pub(crate) struct Chat {
     // Absolute prompt numbers survive journal rotation. User text stays in this tab.
     sent: VecDeque<Sent>,
     pending: Option<Task<()>>,
-    /// The result of the write that `pending` waits for.
-    write: Option<async_channel::Receiver<crate::wire::Response>>,
-    /// The user left Chat while the message was being written.
+    /// The write that `pending` waits for.
+    write: Option<crate::wire::Claim>,
+    /// Chat gave up a message that was being written. Its result only tells
+    /// whether the text is still a draft.
     left: bool,
     /// Ends the wait for a report of the last message.
     overdue: Option<Task<()>>,
@@ -1002,22 +1003,26 @@ impl Chat {
         if !self.sending || self.harness.is_acp() || self.sends_directly() {
             return None;
         }
-        // The writer holds a second sender from here on, and none at the end.
-        // Only its result tells whether the text is still a draft.
-        let written = |rx: &async_channel::Receiver<_>| rx.sender_count() != 1;
-        if self.pending.is_some() && self.write.as_ref().is_some_and(written) {
-            self.left = true;
+        if self.pending.is_some() {
+            self.withdraw();
             return None;
         }
         self.sending = false;
-        self.write = None;
-        if self.pending.take().is_some() {
-            // Nobody waits for the write now, so it never happens.
-            return None;
-        }
         // Terminal or a new controller may submit a different prompt at the
         // same ordinal.
         self.sent.pop_back().map(|sent| sent.text)
+    }
+
+    /// Give up the message on its way. If the writer has it already, the task
+    /// that waits for the result stays and settles the draft.
+    fn withdraw(&mut self) {
+        if self.pending.is_some() && self.write.as_ref().is_some_and(|write| !write.take()) {
+            self.left = true;
+            return;
+        }
+        self.pending = None;
+        self.write = None;
+        self.sending = false;
     }
 
     fn record_pty_write(
@@ -1036,7 +1041,7 @@ impl Chat {
             self.sending = false;
             return Err(reason);
         }
-        self.remember(index, text);
+        self.send_as(index, text);
         self.trim_sent();
         Ok(())
     }
@@ -1073,19 +1078,26 @@ impl Chat {
         Some(text)
     }
 
-    fn remember(&mut self, index: usize, text: String) {
+    fn send_as(&mut self, index: usize, text: String) {
         // A replay can rewind the submission count. Never let a cached
         // earlier turn win a lookup for a re-used position.
         self.sent
             .truncate(self.sent.partition_point(|s| s.index < index));
-        self.sent.push_back(Sent {
+        self.remember(index, text);
+    }
+
+    /// The command line can report its message after Chat sent the next one.
+    fn remember(&mut self, index: usize, text: String) {
+        let sent = Sent {
             index,
             links: crate::worker::chat_links(&text),
             text,
             bookmark: None,
             withdrawn: false,
             notices: self.state.notices,
-        });
+        };
+        let at = self.sent.partition_point(|s| s.index < index);
+        self.sent.insert(at, sent);
     }
 
     /// Only this tab knows the text of the prompts it sent.
@@ -1241,16 +1253,16 @@ impl Client {
         let first = chat.state.session == Some(SessionKey::FIRST);
         let moved = direct && !first && chat.state.left(state.session) && {
             chat.sent.clear();
-            chat.pending = None;
-            std::mem::take(&mut chat.sending)
+            let sending = chat.sending;
+            chat.withdraw();
+            sending
         };
         if state.prompts < chat.state.prompts {
             // A reloaded stream lost part of its tail. Do not assign an old
             // message to the next terminal submission or clear an unsent draft.
             chat.sent.retain(|s| s.index < state.prompts);
             if chat.sending {
-                chat.pending = None;
-                chat.sending = false;
+                chat.withdraw();
             }
         }
         if state.asked {
@@ -1407,7 +1419,7 @@ impl Client {
             return self.status(reason.message(), cx);
         }
         let chat = self.chat.as_ref().unwrap();
-        let place = chat.state.place();
+        let mut place = chat.state.place();
         let harness = &chat.harness;
         // ACP carries any text. A terminal prompt only accepts printable text.
         let text = if harness.is_acp() {
@@ -1441,10 +1453,11 @@ impl Client {
             self.conversation.sent();
             cx.notify();
         }
+        let thread = self.codex_thread(cx);
         if let Mode::Chat(Projection::Events {
             channel: Some(channel),
             checking,
-            review: Some(revision),
+            review: Some(_),
             ..
         }) = &mut self.mode
             && channel.hooked
@@ -1453,15 +1466,13 @@ impl Client {
                 Ok(rx) => rx,
                 Err(e) => return self.status(e, cx),
             };
-            let typed = matches!(harness.detector, Detector::Native(_));
-            let seen = (!typed).then(|| (revision.clone(), self.frame.seq));
             *checking = Some(cx.spawn_in(window, async move |this, cx| {
+                if let Some(thread) = thread {
+                    place.thread = thread.await;
+                }
                 let result = rx.recv().await;
                 let _ = this.update_in(cx, |this, w, cx| {
-                    let Mode::Chat(Projection::Events {
-                        checking, review, ..
-                    }) = &mut this.mode
-                    else {
+                    let Mode::Chat(Projection::Events { checking, .. }) = &mut this.mode else {
                         return;
                     };
                     *checking = None;
@@ -1469,10 +1480,9 @@ impl Client {
                     if this.chat.as_ref().unwrap().state.moved(place) {
                         return this.status(CONVERSATION_CHANGED, cx);
                     }
-                    // Native prompts are checked again right before the write.
-                    if seen.is_some_and(|(revision, seq)| {
-                        *review != Some(revision) || seq != this.frame.seq
-                    }) || this.send_blocker().is_some()
+                    // What the agent reported meanwhile is no reason to refuse.
+                    // Every way to send checks the prompt, turn or view again.
+                    if this.send_blocker().is_some()
                         || !this.active
                         || !w.is_window_active()
                         || this.handoff.is_some()
@@ -1747,7 +1757,7 @@ impl Client {
         let sending = matches!(cmd, acp::Command::Prompt { .. });
         if let acp::Command::Prompt { after, text } = &cmd {
             chat.sending = true;
-            chat.remember(*after, text.clone());
+            chat.send_as(*after, text.clone());
         }
         let queued = match &cmd {
             acp::Command::Send { text, .. } => Some(text.clone()),
@@ -1878,7 +1888,7 @@ impl Client {
                 || match revision {
                     Review::Log(r) => log.is_some_and(|log| !r.matches(&log)),
                     Review::Transcript(t) => !t.current(),
-                    Review::Viewport(_) => false,
+                    Review::Viewport(_) | Review::Thread(_) => false,
                 }
         }
     }
@@ -1918,7 +1928,7 @@ impl Client {
         data: Vec<u8>,
         target: &crate::Foreground,
         revision: &Review,
-    ) -> Result<async_channel::Receiver<crate::wire::Response>, String> {
+    ) -> Result<crate::wire::Waiting, String> {
         if let Review::Log(r) = revision
             && self
                 .chat
@@ -1933,11 +1943,26 @@ impl Client {
         }
     }
 
+    /// Look for the conversation of a plain Codex on this computer.
+    fn codex_thread(&self, cx: &App) -> Option<Task<Option<SessionKey>>> {
+        let Mode::Chat(Projection::Events {
+            target: Some(target),
+            review: Some(Review::Viewport(_)),
+            ..
+        }) = &self.mode
+        else {
+            return None;
+        };
+        let group = target.group;
+        (self.local() && target.program == Harness::Codex.program())
+            .then(|| cx.background_spawn(async move { crate::feed::codex_key(group) }))
+    }
+
     fn write_message(
         &mut self,
         text: String,
         intent: Intent,
-        place: Place,
+        mut place: Place,
         until: Instant,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -1976,6 +2001,21 @@ impl Client {
                         } else {
                             this.status(CONVERSATION_CHANGED, cx)
                         }
+                    },
+                );
+            }
+            if place.thread.is_none()
+                && let Some(thread) = self.codex_thread(cx)
+            {
+                return self.send_after(
+                    thread,
+                    text,
+                    place,
+                    window,
+                    cx,
+                    move |this, text, thread, w, cx| {
+                        place.thread = thread;
+                        this.write_checked(text, intent, place, until, None, w, cx)
                     },
                 );
             }
@@ -2053,7 +2093,7 @@ impl Client {
                 target.clone(),
                 harness,
                 &self.frame,
-                revision.clone(),
+                place.thread.map_or(revision.clone(), Review::Thread),
                 false,
                 self.local(),
             )
@@ -2095,7 +2135,7 @@ impl Client {
         let index = chat.state.prompts;
         let notices = chat.state.notices;
         chat.sending = true;
-        chat.write = Some(rx.clone());
+        chat.write = Some(rx.claim.clone());
         chat.early.clear();
         chat.pending = Some(cx.spawn_in(window, async move |this, cx| {
             let received = rx.recv().await;
@@ -2131,7 +2171,7 @@ impl Client {
                     chat.pending = None;
                     chat.sending = false;
                     this.conversation.clear_sent_draft(&text, cx);
-                    this.status("F6   Original terminal   ·   Ctrl+Shift+E   Composer", cx);
+                    this.status("Sent   ·   F6   Original terminal", cx);
                     return;
                 }
                 match chat.record_pty_write(received, index, text) {
@@ -2238,20 +2278,19 @@ pub(crate) mod tests {
         chat.remember(0, "Previous turn".into());
         chat.sending = true;
         chat.pending = Some(Task::ready(()));
-        let (done, rx) = async_channel::bounded(1);
-        chat.write = Some(rx);
+        let write = crate::wire::Claim::default();
+        chat.write = Some(write.clone());
         assert_eq!(chat.leave_pty_chat(), None);
         assert!(!chat.sending && chat.pending.is_none());
-        assert!(done.is_closed(), "the write can still happen");
+        assert!(!write.take(), "the write can still happen");
         assert_eq!(chat.sent.len(), 1);
         // The result of a write that runs decides about the draft.
-        let (done, rx) = async_channel::bounded(1);
-        let _writer = done.clone();
-        (chat.sending, chat.write) = (true, Some(rx));
+        let write = crate::wire::Claim::default();
+        assert!(write.take());
+        (chat.sending, chat.write) = (true, Some(write));
         chat.pending = Some(Task::ready(()));
         assert_eq!(chat.leave_pty_chat(), None);
         assert!(chat.sending && chat.left && chat.pending.is_some());
-        assert!(!done.is_closed());
         (chat.left, chat.write) = (false, None);
         chat.sending = true;
         chat.record_pty_write(Ok(Ok(Default::default())), 1, "Still editing".into())
@@ -2282,6 +2321,15 @@ pub(crate) mod tests {
             assert_eq!(chat.take_queued(&["Next".into()], direct), None);
             assert!(chat.sending);
         }
+    }
+
+    #[test]
+    fn a_late_report_of_the_command_line_keeps_the_next_message() {
+        let mut chat = Chat::new("acp:kimi", None).unwrap();
+        chat.send_as(1, "typed in Chat".into());
+        chat.remember(0, "from the command line".into());
+        let sent: Vec<_> = chat.sent.iter().map(|s| (s.index, &*s.text)).collect();
+        assert_eq!(sent, [(0, "from the command line"), (1, "typed in Chat")]);
     }
 
     #[test]

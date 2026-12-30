@@ -631,7 +631,7 @@ impl Render for Tabs {
                 if tabs.dialog.is_some() || tabs.panel.is_some() {
                     return;
                 }
-                if tabs.forward_key(e, cx) {
+                if tabs.forward_key(e, w, cx) {
                     w.prevent_default();
                     return cx.stop_propagation();
                 }

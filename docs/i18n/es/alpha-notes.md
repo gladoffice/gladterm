@@ -55,7 +55,7 @@ Hasta completar el paso 4, estas funciones no están disponibles o solo funciona
 **dev.8 no abre ninguna ventana si alpha.1 ha guardado un ajuste.** Basta con cambiar algo en Ajustes, elegir otra vista en Archivos o marcar **Recordar mi elección**. Detén el servicio e [instala la versión anterior](linux-release.md#remove-or-roll-back). A continuación restaura tu copia de `~/.config/gladterm`. Si no tienes una copia, mueve el archivo a otra ubicación para que dev.8 se inicie con sus valores predeterminados:
 
 ```sh
-mv ~/.config/gladterm/settings.json ~/.config/gladterm/settings-alpha.json
+mv ~/.config/gladterm/settings.json "$(mktemp -d ~/.config/gladterm/settings-newer.XXXXXX)/"
 ```
 
 dev.8 también ignora las asignaciones de varias combinaciones de teclas a una misma acción. Las conversaciones que guardan los propios Claude Code y Codex no se ven afectadas.

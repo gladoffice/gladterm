@@ -283,6 +283,16 @@ pub(crate) fn note_copy(primary: bool) {
     COPIES.start(primary);
 }
 
+/// Copying a picture begins with reading its file. The number shows later
+/// whether something newer was copied.
+pub(crate) fn begin_copy() -> u64 {
+    COPIES.start(false)
+}
+
+pub(crate) fn is_last_copy(number: u64) -> bool {
+    COPIES.is_last(false, number)
+}
+
 /// When a program copied, and the last copies of GladTerm at that time.
 pub(crate) type Notice = (std::time::Instant, [u64; 2]);
 
@@ -299,7 +309,7 @@ impl Client {
         if !self.active || !window.is_window_active() || self.view.watching() {
             return;
         }
-        let Some((_, before)) = self.grid.copied_at.take().filter(|(at, _)| recent(*at)) else {
+        let Some((at, before)) = self.grid.copied_at.take().filter(|(at, _)| recent(*at)) else {
             return;
         };
         if !cx.global::<Preferences>().program_copy {
@@ -325,16 +335,18 @@ impl Client {
         let Ok(reply) = self.view.take_copy() else {
             return;
         };
+        let hides = self.view.hides();
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(answer)) = reply.recv().await else {
                 return;
             };
             let Some(copy) = answer.copy else { return };
             let _ = this.update_in(cx, |page, window, cx| {
-                // The pane, the window or the setting can have changed.
-                if page.active {
+                // The window or the setting can have changed. A pane that was
+                // hidden since then can have copied something else.
+                if page.active && page.view.hides() == hides {
                     page.grid.copied = Some(Rc::new(copy));
-                    page.grid.copied_at = Some((std::time::Instant::now(), before));
+                    page.grid.copied_at = Some((at, before));
                     page.accept_copy(window, cx);
                 }
             });
@@ -537,10 +549,10 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn every_copy_of_the_window_ends_the_wait_of_an_older_one() {
-        let (copy, primary) = (COPIES.start(false), COPIES.start(true));
+        let (copy, primary) = (begin_copy(), COPIES.start(true));
         let before = notice().1;
         crate::platform::text::copy_in_a_test("newer");
-        assert!(!COPIES.is_last(false, copy) && !COPIES.is_last(false, before[0]));
+        assert!(!is_last_copy(copy) && !COPIES.is_last(false, before[0]));
         assert!(COPIES.is_last(true, primary) && COPIES.is_last(true, before[1]));
     }
 

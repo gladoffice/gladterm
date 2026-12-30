@@ -208,7 +208,7 @@ impl Edit {
                 draft.set_code_language(language, cx);
             }
             if let Some((line, column, top)) = place {
-                draft.jump_to_location(line, column, cx);
+                draft.jump_to_location(line, data::Column::Bytes(column), cx);
                 draft.restore_top(top);
             }
         });
@@ -244,6 +244,7 @@ impl Views {
         if original.page.is_none() {
             return;
         }
+        edit.error = None;
         let source = original.clone();
         let cancel = process::CancelOnDrop::default();
         let flag = cancel.flag();

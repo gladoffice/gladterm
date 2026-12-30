@@ -3,12 +3,11 @@
 use super::{Buffer, Context, Draft, Range, TextLayout, Window, motion::Motion};
 use gpui::{Bounds, fill, px, rgb, size};
 
-#[derive(Clone, Copy)]
 pub(super) enum Batch<'a> {
     Insert(&'a str),
     Newline,
-    /// Delete each selection, or up to where this motion leads.
-    Delete(Motion),
+    /// Delete one of these for each selection.
+    Delete(Vec<Range<usize>>),
 }
 
 impl Buffer {
@@ -71,9 +70,31 @@ impl Buffer {
             .join("\n")
     }
 
-    pub(super) fn deletion(&self, at: usize, motion: Motion) -> Range<usize> {
-        let to = self.target(at, motion);
-        at.min(to)..at.max(to)
+    /// Delete at every caret, or return false after opening folds there.
+    pub(super) fn delete(&mut self, motion: Motion) -> bool {
+        let selections = self.sorted_selections();
+        let deletion = |range: &Range<usize>| {
+            if !range.is_empty() {
+                return range.clone();
+            }
+            let to = self.target(range.start, motion);
+            range.start.min(to)..range.start.max(to)
+        };
+        let ranges: Vec<_> = selections.iter().map(deletion).collect();
+        if !self.folds.is_empty() {
+            let carets = selections.iter().zip(&ranges);
+            let carets = carets.filter(|(selection, _)| selection.is_empty());
+            let carets: Vec<_> = carets.map(|(_, range)| range.clone()).collect();
+            if self.reveal(&carets) {
+                return false;
+            }
+        }
+        if let [range] = &ranges[..] {
+            self.replace(Some(range.clone()), "");
+        } else {
+            self.batch(Batch::Delete(ranges), false);
+        }
+        true
     }
 
     pub(super) fn batch(&mut self, action: Batch<'_>, typing: bool) {
@@ -84,12 +105,10 @@ impl Buffer {
         let mut head = 0;
         let mut touched = 0;
         let mut ranges: Vec<(Range<usize>, bool)> = Vec::with_capacity(self.extra.len() + 1);
-        for mut range in self.sorted_selections() {
+        for (i, mut range) in self.sorted_selections().into_iter().enumerate() {
             let mut active = range == primary;
-            if let Batch::Delete(motion) = action
-                && range.is_empty()
-            {
-                range = self.deletion(range.start, motion);
+            if let Batch::Delete(deleted) = &action {
+                range = deleted[i].clone();
             }
             // Cursors may delete the same text, or text around a selection.
             while let Some((last, was_active)) = ranges.pop_if(|(last, _)| last.end > range.start) {
@@ -225,7 +244,7 @@ mod tests {
         assert_eq!(b.text.file(), "  a\r\n  \r\n\tb\r\n\t");
         let mut b = file("e\u{301}猫");
         b.toggle_cursor(3);
-        b.batch(Batch::Delete(Motion::Left), false);
+        assert!(b.delete(Motion::Left));
         assert_eq!(b.text.file(), "猫");
         assert!(b.extra.is_empty());
         assert_eq!(b.head, 0);
@@ -238,7 +257,7 @@ mod tests {
         b.set_selection(7..11);
         assert_eq!(&*b.text.slice(b.selection()), "👩");
         b.toggle_cursor(0);
-        b.batch(Batch::Delete(Motion::Right), false);
+        assert!(b.delete(Motion::Right));
         assert_eq!(b.text.file(), "!");
         assert!(b.extra.is_empty());
         assert!(b.undo());

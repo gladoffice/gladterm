@@ -20,6 +20,7 @@ pub use values::{FilePath, Kind, Nothing, Reply, Secret, Shape, Value};
 use crate::permission::Level;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value as Json};
+use std::time::Duration;
 
 /// Which program answers a command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -581,6 +582,14 @@ groups! {
 
 pub fn group(name: &str) -> Option<&'static Group> {
     GROUPS.iter().copied().find(|group| group.name == name)
+}
+
+/// Read a time limit. Do this before the command changes anything.
+pub fn time_limit(seconds: Option<f64>) -> Result<Option<Duration>, Failure> {
+    seconds
+        .map(Duration::try_from_secs_f64)
+        .transpose()
+        .map_err(|_| Failure::usage("Use a time limit of zero or more seconds."))
 }
 
 /// Find a command by its full name, such as `pane list`.

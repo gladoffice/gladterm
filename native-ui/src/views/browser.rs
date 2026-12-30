@@ -3,6 +3,7 @@ use super::archive::Extract;
 use super::dropdown::Place;
 use super::look::Column;
 use super::multi::Batch;
+use super::navigation::{Folder, Visit, read_folder};
 use super::transfer::{Change, Clip, Transfer};
 use super::*;
 use crate::context_menu::{Actions, matches_shortcut};
@@ -612,28 +613,47 @@ impl Views {
         self.selection = Some(link.clone());
         self.multi.clear();
         let selected = Some(link.clone());
+        let address = self.nav.address.read(cx).text().to_owned();
         let job = cx.background_spawn(async move {
-            let target = crate::platform::files::canonicalize(&link)
-                .map_err(|e| msg("Cannot list {}. {}", &[&link.display(), &e]))?;
-            let is_dir = target.is_dir();
-            Ok::<_, String>((target, is_dir))
+            let read = || {
+                // The folder around a file can be unreadable.
+                let folder = read_folder(&link, Visit::File)?;
+                if folder.file.is_none() {
+                    std::fs::read_dir(&folder.root)?;
+                }
+                Ok(folder)
+            };
+            read().map_err(|e: std::io::Error| msg("Cannot list {}. {}", &[&link.display(), &e]))
         });
         // Going somewhere else in the meantime wins over a slow target.
         self.nav.pending = Some(cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |v, cx| {
                 v.cancel_navigation();
-                // Another entry was chosen while the target was slow.
-                if v.selection != selected || v.multi.active() {
+                cx.notify();
+                // So does another entry or a path that somebody types.
+                let field = v.nav.address.read(cx);
+                if v.selection != selected
+                    || v.multi.active()
+                    || field.canceling_composition()
+                    || field.text() != address
+                {
                     return;
                 }
                 match result {
-                    Ok((path, true)) => v.navigate(path, cx),
-                    Ok((path, false)) => {
-                        let inside = path.starts_with(&v.root);
-                        let root = path.parent().filter(|_| !inside).unwrap_or(&v.root);
+                    Ok(folder) if folder.file.is_none() => {
+                        v.line._task = None;
+                        v.show_folder(folder, Visit::Manual, cx)
+                    }
+                    Ok(Folder { root, file, .. }) => {
+                        let path = file.unwrap();
+                        let root = if path.starts_with(&v.root) {
+                            v.root.clone()
+                        } else {
+                            root
+                        };
                         cx.emit(OpenFile {
-                            root: root.to_owned(),
+                            root,
                             path,
                             how,
                             location: None,
@@ -641,7 +661,6 @@ impl Views {
                     }
                     Err(error) => v.notice = Some(error),
                 }
-                cx.notify();
             });
         }));
         cx.notify();

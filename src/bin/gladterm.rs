@@ -107,12 +107,7 @@ fn connect(path: &Path) -> io::Result<UnixStream> {
 }
 
 fn call(socket: &Path, request: Value) -> Result<Value> {
-    let stream = connect(socket).map_err(|e| no_connection(socket, &e))?;
-    let response = converse(stream, &request)?;
-    if let Some(e) = Failure::reply(&response) {
-        return Err(Failure::from(e).into());
-    }
-    Ok(response)
+    commands::send_to(socket, None, &request)
 }
 
 /// Like `call`, for requests that change nothing.
@@ -284,8 +279,15 @@ fn alert(message: &str) {
 
 fn start_local(bin: &Path, socket: &Path) -> Result<fs::File> {
     let dir = lock_runtime(socket.parent().unwrap())?;
+    start_locked(bin, socket)?;
+    Ok(dir)
+}
+
+/// Returns whether it started a service. Otherwise another one runs already.
+/// The caller holds the lock of the folder.
+fn start_locked(bin: &Path, socket: &Path) -> Result<bool> {
     match connect(socket) {
-        Ok(_) => return Ok(dir),
+        Ok(_) => return Ok(false),
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e)
             if e.kind() == io::ErrorKind::ConnectionRefused
@@ -327,7 +329,7 @@ fn start_local(bin: &Path, socket: &Path) -> Result<fs::File> {
                     "This service starts outside the desktop of this Mac, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. To avoid this, open GladTerm on the Mac itself first."
                 );
             }
-            return Ok(dir);
+            return Ok(true);
         }
         if daemon.try_wait()?.is_some() || Instant::now() >= deadline {
             return Err(
@@ -729,14 +731,10 @@ fn run(args: &[String]) -> Result<()> {
         local_window(&mut window, bin, false);
         return Err(replace(window.arg(socket).args(rest)).into());
     }
-    if let [flag, socket, instance, ids @ ..] = args
+    if let [flag, socket, instance, seen @ ..] = args
         && flag == "--internal-restart-service"
     {
-        let ids = ids
-            .iter()
-            .map(|id| session_id(id))
-            .collect::<Result<Vec<_>>>()?;
-        return restart::from_desktop(bin, Path::new(socket), instance, &ids);
+        return restart::from_desktop(bin, Path::new(socket), instance, seen);
     }
     if let [flag, folder] = args
         && flag == "--internal-end-sessions"
@@ -825,7 +823,7 @@ fn run(args: &[String]) -> Result<()> {
     ) {
         return launch::run(bin, &socket, local, action, rest);
     }
-    commands::permit_older(&socket, local, action, rest)?;
+    let instance = commands::permit_older(&socket, local, action, rest)?;
     match (action.as_str(), rest) {
         ("commands", _) => commands::list(rest),
         ("complete", _) => commands::complete(rest),
@@ -839,14 +837,6 @@ fn run(args: &[String]) -> Result<()> {
         ("mobile", []) => mobile::serve(&socket, false),
         ("mobile", [flag]) if flag == "--control" => mobile::serve(&socket, true),
         ("plugin", _) => {
-            if let [op, ..] = rest
-                && !matches!(op.as_str(), "install" | "list" | "remove" | "replay")
-            {
-                return Err(Failure::usage(format!(
-                    "Unknown command plugin {op:?}. Run gladterm plugin --help."
-                ))
-                .into());
-            }
             let mut desktop = client(bin, "gpui")?;
             match rest {
                 [op, file] if op == "install" && Path::new(file).is_dir() => {
@@ -975,10 +965,11 @@ fn run(args: &[String]) -> Result<()> {
             Ok(())
         }
         ("close", [id]) => {
-            call(&socket, json!({"op":"close","id":session_id(id)?}))?;
+            let request = json!({"op":"close","id":session_id(id)?});
+            commands::send_to(&socket, instance, &request)?;
             Ok(())
         }
-        ("explain", _) => status::explain(&socket, rest),
+        ("explain", _) => status::explain(&socket, instance, rest),
         ("wait", _) => status::wait(&socket, rest),
         ("-h" | "--help", []) => {
             commands::say(&format!(

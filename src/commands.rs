@@ -33,11 +33,11 @@ use crate::{
     Server, activity, agents,
     local_socket::UnixStream,
     process,
-    session::{Receiver, Session, aside, soon},
+    session::{Session, aside, soon},
     startup,
 };
 use gladterm_control::{
-    commands::{Call, Code, Failure, Kind, Object, ServiceRequest, Spec},
+    commands::{Call, Code, Failure, Kind, Object, ServiceRequest, Spec, time_limit},
     permission::{Accessed, Caller, Decision, Level, Policy, Query, Question, Verdict, protects},
 };
 use serde::Serialize;
@@ -45,11 +45,17 @@ use serde_json::Value;
 use std::{io, path::PathBuf, rc::Rc, time::Duration};
 use tokio::time::timeout;
 
+/// Why an answer of the user does not count any more.
+const CHANGED: &str =
+    "This terminal does not run the same as when the user was asked. Nothing was done.";
+
 /// What a handler knows besides its arguments.
 pub struct Order {
     /// The process behind the command.
     pid: u32,
     call: Call,
+    /// Who asks, once the permission is checked.
+    caller: Caller,
     /// What the user allowed once for this command.
     approved: Vec<Asked>,
     /// The terminal the command works on, for commands `on Terminal`.
@@ -64,11 +70,18 @@ impl Order {
             .ok_or_else(|| Failure::usage("Choose a terminal with --session N. See terminal list."))
     }
 
-    /// What ran in this terminal when the user was asked about the command.
-    fn receiver(&self, session: u64) -> Option<&Receiver> {
-        let mut approved = self.approved.iter();
-        let asked = approved.find(|asked| asked.question.session == Some(session))?;
-        asked.receiver.as_ref()
+    /// Whether the user, if asked, meant what runs in this terminal now.
+    fn fits(&self, id: u64, session: &Session) -> bool {
+        let approved = self.approved.iter();
+        let mut asked = approved
+            .filter(|asked| {
+                asked.question.session == Some(id) && asked.question.level >= Level::Input
+            })
+            .peekable();
+        asked.peek().is_none() || {
+            let now = session.receiver();
+            asked.any(|asked| asked.fits(&now))
+        }
     }
 }
 
@@ -77,14 +90,6 @@ impl Order {
 #[allow(dead_code)]
 pub async fn next_change(session: &Session, after: u64) -> Result<u64, Failure> {
     session.next_change(after).await.map_err(Into::into)
-}
-
-/// Read a time limit. Do this before the command changes anything.
-pub fn time_limit(seconds: Option<f64>) -> Result<Option<Duration>, Failure> {
-    seconds
-        .map(Duration::try_from_secs_f64)
-        .transpose()
-        .map_err(|_| Failure::usage("Use a time limit of zero or more seconds."))
 }
 
 /// Give up after this time. `None` waits without a limit.
@@ -238,14 +243,18 @@ impl Server {
         let spec = call.spec()?;
         let request = ServiceRequest::new(&call)?;
         let level = call.level(spec);
-        let order = Order {
+        let mut order = Order {
+            caller: Caller::default(),
             target: self.target(&call, spec)?,
             approved: self.questions.approved(&call),
             call,
             pid: pid.ok_or_else(|| Failure::denied("Cannot identify the calling process."))?,
         };
         let result = match self.permit(&order, level, order.target).await {
-            Ok(_) => self.dispatch(request, &order).await,
+            Ok(caller) => {
+                order.caller = caller;
+                self.dispatch(request, &order).await
+            }
             Err(failure) => Err(failure),
         };
         if result.as_ref().is_err_and(|e| e.question.is_some()) {
@@ -327,13 +336,7 @@ impl Server {
         };
         let verdict = self.authorize(&query, &order.approved).await?;
         match verdict.decision {
-            Decision::Allow => {
-                // `write` knows whether a terminal has received something.
-                if session.is_none() {
-                    self.drives(&query, &verdict);
-                }
-                Ok(verdict.caller)
-            }
+            Decision::Allow => Ok(verdict.caller),
             Decision::Deny(reason) => Err(Failure::denied(reason)),
             Decision::Ask => Err(Failure {
                 question: verdict.question,
@@ -344,11 +347,21 @@ impl Server {
         }
     }
 
-    /// Remember what an agent may type or start now.
+    /// Remember what an agent may type or start through a window or launcher.
     pub fn drives(&self, query: &Query, verdict: &Verdict) {
         if verdict.decision == Decision::Allow && query.level == Level::Input {
             let session = query.object.as_deref();
             let session = session.and_then(|token| self.own_session(token));
+            // The window writes to agents only, and refuses this.
+            let refused = |id: u64| {
+                query.call.command.starts_with("agent ")
+                    && self
+                        .session(id)
+                        .is_ok_and(|session| activity::summary(id, &session).agent.is_none())
+            };
+            if session.is_some_and(refused) {
+                return;
+            }
             self.questions.drives(&verdict.caller, session, &query.call);
         }
     }
@@ -374,7 +387,7 @@ impl Server {
         let caller = self.caller(origin)?;
         let (caller, mut decision) =
             judge(&policy, &self.questions, caller, query, object, own_files)?;
-        let mut number = None;
+        let (mut number, mut receiver) = (None, None);
         if decision == Decision::Ask {
             let question = Question {
                 caller: caller.clone(),
@@ -382,14 +395,29 @@ impl Server {
                 level: query.level,
                 session: object.map(|object| object.session),
             };
-            let same = |asked: &Asked| asked.question == question;
-            if query.approved || approved.iter().any(same) {
-                decision = Decision::Allow;
+            let session = question.session.map(|id| self.session(id)).transpose()?;
+            let now = session.map(|session| session.receiver());
+            let mut asked: Vec<_> = approved.iter().collect();
+            let latest = query
+                .approved
+                .then(|| self.questions.latest(&question))
+                .flatten();
+            asked.extend(&latest);
+            asked.retain(|asked| asked.question == question);
+            if !asked.is_empty() {
+                let fits = |asked: &&Asked| now.as_ref().is_none_or(|now| asked.fits(now));
+                decision = if asked.iter().any(fits) {
+                    Decision::Allow
+                } else {
+                    Decision::Deny(CHANGED.into())
+                };
+                receiver = now
+                    .and_then(|now| now.foreground())
+                    .map(|now| (now.group, now.program));
             } else {
-                let session = question.session.map(|id| self.session(id)).transpose()?;
                 number = Some(self.questions.open(Asked {
                     question,
-                    receiver: session.map(|session| session.receiver()),
+                    receiver: now,
                 }));
             }
         }
@@ -397,6 +425,7 @@ impl Server {
             caller,
             decision,
             question: number,
+            receiver,
         })
     }
 

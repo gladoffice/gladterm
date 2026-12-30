@@ -59,14 +59,20 @@ pub fn started_by_agent(socket: &std::path::Path, call: &Call) -> crate::Result<
         object: None,
         approved: false,
     };
-    let socket = &own_service(socket);
-    Ok(match authorize(socket, &query)? {
-        Authorized::NoService => false,
-        Authorized::OlderService => {
-            older_agent(&crate::overview(socket)?, call.caller.as_deref()).is_some()
+    // The first one comes from the environment, so ask the other one too.
+    for socket in [&own_service(socket), socket] {
+        let agent = match authorize(socket, &query)? {
+            Authorized::NoService => false,
+            Authorized::OlderService => {
+                older_agent(&crate::overview(socket)?, call.caller.as_deref()).is_some()
+            }
+            Authorized::Verdict(verdict) => verdict.caller.agent.is_some(),
+        };
+        if agent {
+            return Ok(true);
         }
-        Authorized::Verdict(verdict) => verdict.caller.agent.is_some(),
-    })
+    }
+    Ok(false)
 }
 
 fn install_at(harness: Harness) -> Result<PathBuf, Failure> {

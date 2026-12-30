@@ -338,14 +338,21 @@ impl Tabs {
                     Failure::usage("Lines and columns start at 1.")
                 );
                 let which = Which::new(file, untitled, view)?;
-                self.edit_document(
-                    which,
-                    Use::ShownCursor,
-                    order,
-                    w,
-                    cx,
-                    move |v, focus, w, cx| v.go_to(focus, line, column.unwrap_or(1), w, cx),
-                )
+                let (focus, how) = (order.focus, Use::ShownCursor);
+                let task = cx.spawn_in(w, async move |tabs, cx| {
+                    let found = reach(&tabs, which, how, focus, cx).await?;
+                    work(&tabs, &found, how, focus, cx, |v, focus, w, cx| {
+                        v.go_to(focus, line, column.unwrap_or(1), w, cx)
+                    })?;
+                    let ready = |v: &Views, _: &gpui::App| v.document_ready(&found.focus);
+                    let ready = settle(&found.pane, ready, cx).await?;
+                    let done = found
+                        .pane
+                        .update(cx, |v, _| v.finish_jump(&found.focus, ready));
+                    done?;
+                    document_answer(&tabs, &found, cx).await
+                });
+                Answer::later(task, cx)
             }
             InWindow::Select {
                 from,

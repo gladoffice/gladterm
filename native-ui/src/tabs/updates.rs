@@ -39,7 +39,7 @@ pub(super) struct Details {
 
 impl Details {
     fn new(release: Release) -> Self {
-        let (steps, command) = instructions(Install::detect(), &release.version.to_string());
+        let (steps, command) = instructions(Install::get(), &release.version.to_string());
         Self {
             release,
             steps,

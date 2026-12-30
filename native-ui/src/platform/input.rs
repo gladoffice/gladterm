@@ -223,7 +223,7 @@ pub fn terminal_key<'a>(key: &'a Keystroke, cx: &App) -> Cow<'a, Keystroke> {
     if cfg!(target_os = "macos") && key.modifiers.alt {
         option_key(key, cx.keyboard_layout().id())
     } else if cfg!(windows) {
-        alt_gr_key(key, right_alt_down())
+        alt_gr_key(key, right_alt_down)
     } else {
         Cow::Borrowed(key)
     }
@@ -232,17 +232,21 @@ pub fn terminal_key<'a>(key: &'a Keystroke, cx: &App) -> Cow<'a, Keystroke> {
 /// Whether AltGr types a character here, so that Ctrl+Alt is no shortcut. Only
 /// Windows prefers the character of a key.
 pub fn types_with_alt_gr(e: &KeyDownEvent) -> bool {
-    e.prefer_character_input && right_alt_down()
+    let m = e.keystroke.modifiers;
+    e.prefer_character_input && m.control && m.alt && right_alt_down()
 }
 
 /// Windows reports AltGr as Ctrl and Alt. A program must get the character that
 /// it types, such as a brace on a German keyboard, and not a control character.
-fn alt_gr_key(key: &Keystroke, right_alt: bool) -> Cow<'_, Keystroke> {
+fn alt_gr_key(key: &Keystroke, right_alt: impl FnOnce() -> bool) -> Cow<'_, Keystroke> {
     let m = key.modifiers;
-    let typed = key.key_char.as_deref().is_some_and(|text| {
-        text.chars().all(|c| !c.is_control()) && *text != *key.key && !text.is_empty()
-    });
-    if !(m.control && m.alt && right_alt && typed) {
+    let typed = || {
+        key.key_char.as_deref().is_some_and(|text| {
+            text.chars().all(|c| !c.is_control()) && *text != *key.key && !text.is_empty()
+        })
+    };
+    // Only a key that can matter asks the system.
+    if !(m.control && m.alt && typed() && right_alt()) {
         return Cow::Borrowed(key);
     }
     let mut key = key.clone();
@@ -373,16 +377,22 @@ mod tests {
             ..Keystroke::parse(key).unwrap()
         };
         let brace = typed("ctrl-alt-7", "{");
-        let sent = alt_gr_key(&brace, true).into_owned();
+        let sent = alt_gr_key(&brace, || true).into_owned();
         assert_eq!(sent.modifiers, gpui::Modifiers::default());
         assert_eq!(sent.key_char.as_deref(), Some("{"));
         assert_eq!(crate::grid::all_keys(&sent), b"\x1b[123u");
-        assert_eq!(*alt_gr_key(&brace, false), brace);
+        assert_eq!(*alt_gr_key(&brace, || false), brace);
+        // Ordinary keys never ask the system about AltGr.
+        let plain = Keystroke {
+            modifiers: gpui::Modifiers::default(),
+            ..brace.clone()
+        };
+        assert_eq!(*alt_gr_key(&plain, || unreachable!()), plain);
         for key in [
             typed("ctrl-alt-c", "\u{3}"),
             Keystroke::parse("ctrl-alt-c").unwrap(),
         ] {
-            assert_eq!(*alt_gr_key(&key, true), key);
+            assert_eq!(*alt_gr_key(&key, || true), key);
         }
     }
 

@@ -51,13 +51,13 @@ To use the ZIP, extract its folder to a place you can write to and open `gladter
 
 Run the new installer over the old version. If the session service is running, the installer asks what to do.
 
-- **Keep all sessions running** is the default. The installer moves the programs in use aside as `.exe.old-1` and puts the new ones in their place. Running sessions and open windows stay on the old version. To switch, [restart the window and the service](guide/README.md#restart-after-an-update). The next update removes the files that it moved, and no others.
+- **Keep all sessions running** is the default. The installer moves the programs in use aside as `.exe.old-1` and puts the new ones in their place. Running sessions and open windows stay on the old version. To switch, [restart the window and the service](guide/README.md#restart-after-an-update). The next update removes the files that it moved, and no others. Files that 1.0.0-alpha.1 moved stay, because it kept no record. Delete them once no old window or session runs. Your own `gladterm-ffmpeg.exe` also stays, and the setup log says so.
 - **End all sessions** also ends the programs in them. If a session does not end, no files change. The installer ends only the service of the folder that it updates. If a portable copy provides your sessions, they go on.
 - **Cancel** changes nothing.
 
 The installer asks before it replaces a newer version. A silent installation replaces it without a question.
 
-Run the installer outside GladTerm if you want to end the sessions. It would otherwise end itself.
+Run the installer outside GladTerm if you want to end the sessions. It would otherwise end itself. An agent that runs the installer cannot end them.
 
 For the ZIP, end your sessions, run `gladterm stop`, close the windows and replace the folder. Windows does not replace programs that run, so a restart cannot update this copy.
 

@@ -5,7 +5,7 @@ use crate::{
     Client, Foreground, Frame, Mode, Projection,
     chat::Harness,
     history::{Agent, Shown},
-    worker::{Conversation, Request, Update, Worker, acp, profile::acp_name},
+    worker::{Conversation, Request, SessionKey, Update, Worker, acp, profile::acp_name},
 };
 use anyhow::{Context as _, Result};
 use gpui::{AppContext, Context, Window};
@@ -20,6 +20,14 @@ pub(super) enum Review {
     Log(Revision),
     Transcript(Arc<Session>),
     Viewport(u64),
+    /// Of a plain Codex. Its screen names no conversation, but its files do.
+    Thread(SessionKey),
+}
+
+/// The conversation of a plain Codex, if its files tell it. It has none before
+/// the first message. This reads files.
+pub(super) fn codex_key(group: u32) -> Option<SessionKey> {
+    crate::platform::conversation::codex_thread(group)?.map(|id| SessionKey::new(&id))
 }
 
 #[derive(Clone)]
@@ -145,6 +153,8 @@ impl Review {
                 Session::Agy(agy) => agy.shown_by(group, crate::chat::agy_phase(frame)),
                 Session::Claude(claude) => claude.shown_by(group),
             },
+            // One that cannot be known must not block Chat.
+            Self::Thread(key) => codex_key(group).is_none_or(|now| now == *key),
             Self::Log(_) | Self::Viewport(_) => true,
         }
     }
@@ -343,7 +353,7 @@ impl Client {
                                     crate::chat::viewport(&page.frame, harness)
                                 })?)
                             }
-                            Review::Log(_) => unreachable!(),
+                            Review::Log(_) | Review::Thread(_) => unreachable!(),
                         };
                         retry = None;
                         reading = None;
@@ -1121,6 +1131,42 @@ mod tests {
     use crate::platform::files::symlink;
     use crate::wire::Run;
     use std::{fs, io::Write};
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_message_for_codex_stays_in_the_thread_that_the_user_saw() {
+        use super::{Review, SessionKey, codex_key};
+        struct Codex(std::process::Child);
+        impl Drop for Codex {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+        let folder = tempfile::tempdir().unwrap();
+        // A program that has the file of this thread open.
+        let start = |id: Option<&str>| {
+            let mut command = std::process::Command::new("sleep");
+            command.arg("60").stdin(std::process::Stdio::null());
+            if let Some(id) = id {
+                let name = format!("rollout-2026-12-23T10-00-00-{id}.jsonl");
+                let path = folder.path().join(name);
+                let head = serde_json::json!({"type": "session_meta", "payload": {"id": id}});
+                fs::write(&path, format!("{head}\n")).unwrap();
+                command.stdin(fs::File::open(path).unwrap());
+            }
+            Codex(command.spawn().unwrap())
+        };
+        let id = |n| format!("0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f0{n}");
+        let (a, b, new) = (start(Some(&id(1))), start(Some(&id(2))), start(None));
+        let key = SessionKey::new(&id(1));
+        assert_eq!(codex_key(a.0.id()), Some(key));
+        let frame = crate::grid::tests::frame();
+        let holds = |codex: &Codex| Review::Thread(key).holds(codex.0.id(), &frame);
+        assert!(holds(&a) && !holds(&b));
+        // Codex can hide its files. That is no reason to refuse.
+        assert!(holds(&new));
+    }
 
     #[test]
     fn managed_commands_only_come_from_the_session_socket() {

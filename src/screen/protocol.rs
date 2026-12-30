@@ -75,7 +75,9 @@ fn redraw_prefix(data: &[u8]) -> usize {
         else {
             return start;
         };
-        if !matches!(params[n], b'm' | b'A'..=b'H' | b'K' | b'd' | b'f') {
+        // An erase to the left can cut a wide character.
+        let left = params[n] == b'K' && params[..n].contains(&b'1');
+        if left || !matches!(params[n], b'm' | b'A'..=b'H' | b'K' | b'd' | b'f') {
             return start;
         }
         start += 3 + n;
@@ -684,6 +686,12 @@ impl<V: Vt> Emulator<V> {
             // Zero means one here, but not for Ghostty.
             [b'0', end @ (b'@' | b'L' | b'M' | b'P' | b'S' | b'T' | b'X')] => {
                 self.ansi(&[27, b'[', *end])
+            }
+            // Alacritty would also clear text left of the cursor.
+            [count @ .., b'P'] if count.iter().all(u8::is_ascii_digit) => {
+                let room = self.columns() - self.vt.cursor().0;
+                let count = text[..count.len()].parse().unwrap_or(1).min(room);
+                self.ansi(format!("\x1b[{count}P").as_bytes())
             }
             _ => self.ansi(data),
         }
@@ -1532,7 +1540,7 @@ mod tests {
     #[test]
     fn a_command_without_an_end_takes_a_limited_amount_of_memory() {
         use super::super::{Alacritty, Emulator, Screen, graphics::MAX_DATA};
-        let size = Size(8, 2);
+        let size = Size(12, 2);
         // Both engines sit behind this scanner.
         let (_, replies) = Engine::Alacritty.open(size).unwrap();
         let mut screen = Emulator::<Alacritty>::open(size, replies).unwrap();
@@ -1551,9 +1559,11 @@ mod tests {
                 let taken = screen.scanner.escape.capacity();
                 assert!(taken <= 2 * (limit + data.len()), "{start:?}: {taken}");
             }
-            screen.advance(b"\x18\rOK");
+            // Older text must not pass for this one.
+            let text = format!("OK {limit}");
+            screen.advance(format!("\x18\x1b[2J\r{text}").as_bytes());
             assert!(screen.scanner.escape.capacity() <= 65536, "{start:?}");
-            assert_eq!(screen.look().text, "OK", "{start:?}");
+            assert_eq!(screen.look().text, text, "{start:?}");
         }
     }
 

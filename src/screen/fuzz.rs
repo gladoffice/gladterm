@@ -164,7 +164,8 @@ impl Random {
                         "\x1b[?1049l",
                         "\x1b]8;;http://a.b\x07",
                         "\x1b]52;c;aGk=\x07",
-                        "\x1b]99;i=1;hello\x1b\\",
+                        // More than ten notices in a minute would depend on the clock.
+                        "\x1b]99;i=1:p=?;\x1b\\",
                         "\x1bPq#1;2;9;0;0!30~\x1b\\",
                         "\x1b_Ga=T,f=24,s=1,v=1,c=3,r=2;AAAA\x1b\\",
                     ])
@@ -223,23 +224,11 @@ fn check(screen: &mut dyn Screen, size: Size, at: &str) -> Frame {
     frame
 }
 
-/// Rebuild the rows from the changes as the window does.
-fn check_changes(previous: &Frame, frame: &Frame, at: &str) {
-    let rows = |frame: &Frame, base| {
-        let bytes = frame.encode(base, true, true, false, None).unwrap();
-        let mut value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        value["lines"].take()
-    };
-    let (old, whole) = (rows(previous, None), rows(frame, None));
-    let changes = rows(frame, Some(previous));
-    for (y, row) in changes.as_array().unwrap().iter().enumerate() {
-        let row = match row {
-            serde_json::Value::Null => &old[y],
-            serde_json::Value::Number(from) => &old[from.as_u64().unwrap() as usize],
-            row => row,
-        };
-        assert_eq!(row, &whole[y], "row {y}: {at}");
-    }
+/// The rows as the service sends them.
+fn sent(frame: &Frame, base: Option<&Frame>) -> Vec<serde_json::Value> {
+    let bytes = frame.encode(base, true, true, false, None).unwrap();
+    let mut value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    serde_json::from_value(value["lines"].take()).unwrap()
 }
 
 #[test]
@@ -251,6 +240,7 @@ fn malformed_output_never_breaks_the_screen() {
             let (mut whole, answers) = engine.open(size).unwrap();
             let (mut parts, same) = engine.open(size).unwrap();
             let mut previous = check(&mut *whole, size, "start");
+            let mut old = sent(&previous, None);
             for step in 0..60 {
                 let output = random.output();
                 // Anything can happen between two bytes.
@@ -293,8 +283,20 @@ fn malformed_output_never_breaks_the_screen() {
                 );
                 let frame = check(&mut *whole, size, &at);
                 assert_eq!(frame, parts.frame(1, None).unwrap(), "{at}");
-                check_changes(&previous, &frame, &at);
-                previous = frame;
+                // Rebuild the rows from the changes as the window does.
+                let rebuilt: Vec<_> = sent(&frame, Some(&previous))
+                    .into_iter()
+                    .enumerate()
+                    .map(|(y, row)| match row {
+                        serde_json::Value::Null => old[y].clone(),
+                        serde_json::Value::Number(y) => old[y.as_u64().unwrap() as usize].clone(),
+                        row => row,
+                    })
+                    .collect();
+                let rows = sent(&frame, None);
+                assert_eq!(rows.len(), frame.rows, "{at}");
+                assert_eq!(rebuilt, rows, "{at}");
+                (previous, old) = (frame, rows);
                 assert_eq!(
                     whole.transcript().unwrap(),
                     parts.transcript().unwrap(),
@@ -309,13 +311,47 @@ fn malformed_output_never_breaks_the_screen() {
 }
 
 #[test]
-fn text_over_a_picture_that_cut_wide_characters_keeps_every_letter() {
+fn text_beside_a_cut_wide_character_keeps_every_letter() {
+    // One cell, and two.
+    let one = "\x1bPq\"1;1;9;12#1;2;9;0;0!9~\x1b\\";
+    let two = "\x1bPq\"1;1;18;12#1;2;9;0;0!18~\x1b\\";
+    for (output, text) in [
+        (format!("中文中\x1b[1;2H{two}\x1b[Habcdef"), "abcdef"),
+        (format!("A中\x1b[1;2H\x1b[P{one}"), "A"),
+        ("中\r\x1b[1K\rAB".into(), "AB"),
+        ("中\r\x1b[1J\rAB".into(), "AB"),
+        ("中\r\x1b[X\rAB".into(), "AB"),
+        ("中文\x1b[2G\x1b[2P\x1b[HA".into(), "A"),
+        ("abcdef\x1b[5G\x1b[4P".into(), "abcd"),
+        ("中\r\x1b[P\rA\r\x1b[CB".into(), "AB"),
+        ("中\x1b[2G\x1b[@\rABC".into(), "ABC"),
+        ("abcd中\r\x1b[@\rABCDEF".into(), "ABCDEF"),
+    ] {
+        for &engine in ENGINES {
+            let (mut screen, _) = engine.open(Size(6, 4)).unwrap();
+            screen.advance(output.as_bytes());
+            let lines = screen.transcript().unwrap().lines;
+            let lines: Vec<_> = lines.iter().map(|(_, line)| line.trim_end()).collect();
+            assert_eq!(lines.join("\n").trim_end(), text, "{engine:?}: {output:?}");
+        }
+    }
+    // A wide character that wrapped left an empty cell above. Ghostty forgets it.
+    for cut in [one, "\x1b[2X", "\x1b[2G\x1b[P", "\x1b[2G\x1b[1K"] {
+        let (mut screen, _) = Engine::Alacritty.open(Size(6, 4)).unwrap();
+        screen.advance(format!("abcde中Z\x1b[2;1H{cut}\x1b[2;1HXYZ").as_bytes());
+        assert_eq!(
+            screen.transcript().unwrap().lines[0].1,
+            "abcde XYZ",
+            "{cut:?}"
+        );
+    }
     for &engine in ENGINES {
-        let (mut screen, _) = engine.open(Size(12, 3)).unwrap();
-        // Two columns, from the middle of one character to that of the next.
-        screen.advance("中文中\x1b[1;2H\x1bPq\"1;1;18;12#1;2;9;0;0!18~\x1b\\".as_bytes());
-        screen.advance(b"\x1b[Habcdef");
-        assert_eq!(screen.look().text, "abcdef", "{engine:?}");
+        let (mut screen, replies) = engine.open(Size(6, 4)).unwrap();
+        screen.advance("\x1b[?1049habcd中".as_bytes());
+        replies.size.set(Size(5, 4));
+        screen.resize(Size(5, 4)).unwrap();
+        screen.advance(b"\x1b[HABCDE");
+        assert_eq!(screen.look().text, "ABCDE", "{engine:?}");
     }
 }
 
@@ -336,8 +372,8 @@ enum Step {
 
 #[cfg(feature = "ghostty")]
 impl Step {
-    /// The engines treat the half of a wide character differently, so `wide`
-    /// text comes without styles, links and commands that can cut it.
+    /// The engines clear the half of a wide character with different colors, so
+    /// `wide` text comes without styles and links.
     fn random(random: &mut Random, wide: bool) -> Self {
         let n = random.below(9);
         let one = |random: &mut Random, from: &[&str]| from[random.below(from.len())].to_owned();
@@ -392,7 +428,19 @@ impl Step {
             27 => return Self::Scroll(random.below(20) as i32 - 6),
             28 => return if n == 0 { Self::Clear } else { Self::Idle },
             29 => return Self::Flush,
-            _ if wide => "one".into(),
+            30.. if wide => {
+                // Cut characters in the middle, then write beside them.
+                let x = 1 + random.below(20);
+                let cut = match random.below(8) {
+                    0 | 1 => "\x1b[1K".into(),
+                    // Alacritty spares the first row when the cursor is on the second.
+                    2 => format!("\x1b[4;{x}H\x1b[1J"),
+                    3 => "\x1bPq\"1;1;9;12#1;2;9;0;0!9~\x1b\\".into(),
+                    _ => format!("\x1b[{n}") + &one(random, &["@", "P", "X"]),
+                };
+                let y = 1 + random.below(17);
+                format!("\x1b[{x}G{cut}\x1b[{y}G") + &one(random, &["ab", "abc", "界"])
+            }
             30 | 31 => {
                 let styles = "0 1 2 3 7 8 9 4 4:3 24 31 42 95 38;5;200 48;2;1;2;3 39 49 27 22";
                 let styles: Vec<_> = styles.split(' ').collect();

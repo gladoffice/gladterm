@@ -99,7 +99,9 @@ Ghostty gives each half of a flag two columns. The Rust layer hands it the priva
 | Taller window during a full-screen program, with the cursor of the shell above its last row | brings rows of the shell back | adds empty rows below them |
 | Narrower and wider again with the cursor to the right of the text on its row | keeps the lines apart | can join the line with the next one |
 | Entering the alternate screen | fills it with the current background | leaves it blank |
-| Overwriting half of a wide character | can lose the character beside it | exact |
+| `CSI 1 J` with the cursor on the second row | keeps the first row | clears it |
+| Insert mode (IRM) that moves or cuts a wide character | can lose the character beside it | exact |
+| Overwriting a wide character that wrapped to its row | keeps the empty cell above in copied text | forgets it |
 | DECSTR, 47, 1047, margins 69, 2027, DA3 | no support | support |
 | OSC 21 | no support | sets and resets colors, never answers |
 | OSC 8 with 2,047 to 4,096 bytes, or some 3,000 different links close together | keeps every link | keeps the text without some links |

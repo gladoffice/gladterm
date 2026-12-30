@@ -76,6 +76,7 @@ const ADDITIONS: &[(&str, &str)] = &[
     ("codex", include_str!("rules/codex.toml")),
     ("gemini", include_str!("rules/gemini.toml")),
     ("kilo", include_str!("rules/kilo.toml")),
+    ("letta", include_str!("rules/letta.toml")),
 ];
 
 const fn plain(name: &'static str, programs: &'static [&'static str]) -> Agent {

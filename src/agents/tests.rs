@@ -649,7 +649,32 @@ fn documented_screens_of_every_agent() {
             Blocked,
             "command_approval",
         ),
-        ("letta", "› ", "", "", Ready, "composer_idle"),
+        ("letta", "› ", "", "", Ready, "composer_empty"),
+        (
+            "letta",
+            "› Try \"debug this error\"",
+            "",
+            "",
+            Ready,
+            "composer_idle",
+        ),
+        (
+            // Captured from 0.34.130.
+            "letta",
+            "› run the demo command
+• Run rm -rf ./gladterm-demo-folder
+  └  (Command completed with no output)
+• The demo is over.
+──────
+›
+──────
+      Tutor · demo",
+            "",
+            "",
+            Ready,
+            "composer_empty",
+        ),
+        ("letta", "› a draft", "", "", Unknown, "composer_input"),
         (
             "letta",
             "Something else",

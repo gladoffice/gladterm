@@ -17,6 +17,8 @@ gladterm terminal read --session 3 --lines 50
 - **Focus.** Commands leave the keyboard and the visible tab alone. Add `--focus` to go to the result. Commands with that purpose, such as `tab focus`, need no option.
 - **Output.** People get text. `--json` prints one JSON value, or one per line for a stream. With `--json`, an error is `{"error":TEXT,"code":NAME}` on standard error.
 
+## Exit codes
+
 | Exit code | Meaning |
 |---|---|
 | 0 | Done |
@@ -26,8 +28,9 @@ gladterm terminal read --session 3 --lines 50
 | 4 | The result is unknown. The command may have run, so check before you repeat it. |
 | 5 | Not allowed, or the terminal waits for a person |
 | 6 | Wrong arguments |
+| 77 | Only on Windows: GladTerm [does not run as administrator](windows.md#administrator-rights). |
 
-If a window or the service does not answer, the code depends on whether the command was already sent. Before that, nothing has happened and the code is 1. After that, it is 4. `agent start --message` is an exception: the agent can run although its message was not sent, and the text says so. `gladterm wait`, `cli`, `lua` and `actions` are older. `wait` has [its own codes](#wait-for-a-status), the others use 1 for every error except the 4 of a lost answer to `cli`.
+If a window or the service does not answer, the code depends on whether the command was already sent. Before that, nothing has happened and the code is 1. After that, it is 4. `agent start --message` is an exception: the agent can run although its message was not sent, and the text says so. `gladterm wait`, `cli`, `lua` and `actions` are older. `wait` has [its own codes](#wait-for-a-status), the others use 1 for every error except the 4 of a lost answer to `cli`. See [compatibility](compatibility.md) for what can change between versions.
 
 Quote spaces and text that your shell would expand. Arguments must be UTF-8. Keep secrets out of arguments, because other programs and the shell history can show them. Commands that change tabs or views do not wait for you: while a dialog, a drag or unfinished input is in the way, they fail and say so.
 

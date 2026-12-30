@@ -1100,3 +1100,26 @@ async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
     tasks.await;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Request;
+
+    /// Desktops and hosts can be of different versions, see docs/compatibility.md.
+    #[test]
+    fn requests_of_other_versions_stay_readable() {
+        let newer = r#"{"op":"list","field_of_a_newer_client":1}"#;
+        assert!(matches!(
+            serde_json::from_str(newer),
+            Ok(Request::List { .. })
+        ));
+        let error = serde_json::from_str::<Request>(r#"{"op":"newer"}"#).err();
+        // Clients recognize an older service by this text.
+        assert!(
+            error
+                .unwrap()
+                .to_string()
+                .starts_with("unknown variant `newer`")
+        );
+    }
+}

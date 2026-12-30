@@ -10,7 +10,7 @@ GladTerm是用Rust和GPUI开发的可编程终端，以Linux为主，另有macOS
 
 ## 试用预览版
 
-在[GitHub Releases](https://github.com/gladoffice/gladterm/releases)中选择Linux x64或ARM64安装包，按对应版本的说明安装。Ubuntu或Debian选**deb**，Fedora选**rpm**，Arch Linux选**pkg.tar.zst**。无须管理员权限即可运行**AppImage**，也可以用**tar.gz**安装到个人目录。安装前请按[安装指南](docs/linux-release.md#verify-the-download)验证下载文件的构建来源签名。安装包包含桌面端、命令行工具、Shell集成、字体和主题。也可以[从源码构建](#首次启动)。各智能体的CLI需单独安装。升级前请先查看[预览说明和已知限制](docs/alpha-notes.md)。
+在[GitHub Releases](https://github.com/gladoffice/gladterm/releases)中选择Linux x64或ARM64安装包，按对应版本的说明安装。Ubuntu或Debian选**deb**，Fedora选**rpm**，Arch Linux选**pkg.tar.zst**。无须管理员权限即可运行**AppImage**，也可以用**tar.gz**安装到个人目录。安装前请按[安装指南](docs/linux-release.md#verify-the-download)验证下载文件的构建来源签名。安装包包含桌面端、命令行工具、Shell集成、字体和主题。也可以[从源码构建](#首次启动)。各智能体的CLI需单独安装。升级前请先查看[预览说明和已知限制](docs/alpha-notes.md)以及[兼容性说明](docs/compatibility.md)。
 
 要安装到个人目录，可以先[查看安装脚本](https://gladterm.com/install.sh)，再运行下面的命令。脚本会根据处理器架构下载并校验压缩包，安装到`~/.local`，无需sudo。
 

@@ -1374,9 +1374,9 @@ fn the_indexes_of_two_versions_live_side_by_side() {
     assert!(theirs.iter().all(|path| !path.exists()));
     // The folder of a version that nobody uses goes away.
     fs::write(&theirs[1], "copy").unwrap();
-    let old = SystemTime::now() - std::time::Duration::from_secs(8 * 24 * 3600);
     #[cfg(unix)]
     {
+        let old = SystemTime::now() - std::time::Duration::from_secs(8 * 24 * 3600);
         fs::File::open(&other).unwrap().set_modified(old).unwrap();
         Builder::open(root).unwrap();
         assert!(!other.exists());

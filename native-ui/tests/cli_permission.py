@@ -10,6 +10,7 @@ from accessibility import Atspi, GLib, accessibility_bus, descendants
 from cli import APP, DENIED, FAILED, HOME, USAGE, Agent, main, rules
 from flow import ROOT, capture, click, screen, wait, x
 from history_search import transcript
+from PIL import Image
 
 SAVED = "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01"
 # Runs until the test tells it to fail.
@@ -394,8 +395,11 @@ def older_commands(cli, agent, pane):
     assert code == 1 and "does not allow" in err, err
     assert older(None, "list")[0] == 0
     rules(layout="ask")
-    code, _, err = older("Deny", "perform", "terminal.paste")
-    assert code == 1 and "denied" in err, err
+    # Nobody is asked about what only a person can do.
+    for action in ("terminal.paste", "screenshot.area", "pane.close"):
+        code, _, err = older(None, "perform", action)
+        assert code == 1 and "desktop" in err, err
+    older_screenshot(cli, agent, pane)
 
     # The launcher asks too, and refuses without an answer.
     base = agent.start("open", "--detach", "--", "/bin/true")
@@ -530,6 +534,38 @@ def replaced_agent(cli, agent, pane):
         ), err
     cli.text("pane", "focus", "--pane", pane)
     cli.text("tab", "close", "--others", "--keep", "--pane", pane)
+
+
+def older_screenshot(cli, agent, pane):
+    """The picture shows the view that had the keyboard when the agent asked."""
+    folder = HOME / "Pictures/GladTerm"
+
+    def shot(during=None):
+        before = set(folder.glob("*.png"))
+        command = "cli", "--window", cli.window, "perform", "screenshot.all"
+        base = agent.start(*command)
+        if during:
+            wait("screenshot permission", asked)
+            during()
+            answer("Allow once")
+        code, _, err = agent.finish(base)
+        assert code == 0, err
+        (path,) = wait("picture", lambda: set(folder.glob("*.png")) - before)
+        with Image.open(path) as picture:
+            return picture.size
+
+    # Its own terminal needs no permission, as for the other commands.
+    own = cli.json("tab", "new", "--attach", agent.session, "--focus")["pane"]
+    shot()
+    cli.text("tab", "close", "--keep", "--pane", own)
+
+    cli.text("pane", "focus", "--pane", pane)
+    cli.text("dock", "show", "files")
+    cli.text("dock", "resize", "left", "--size", 240)
+    width, _ = shot(lambda: cli.text("dock", "show", "files", "--focus"))
+    assert width > 300, width
+    cli.text("dock", "hide", "left")
+    cli.text("pane", "focus", "--pane", pane)
 
 
 def no_detour(cli, agent, pane):

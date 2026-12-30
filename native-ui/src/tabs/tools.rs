@@ -279,8 +279,16 @@ impl Tabs {
         w: &Window,
         cx: &mut Context<Self>,
     ) -> Result<(), &'static str> {
-        let view = self
-            .current_view(w, cx)
+        self.capture(self.current_view(w, cx), w, cx)
+    }
+
+    pub(super) fn capture(
+        &mut self,
+        view: Option<EntityId>,
+        w: &Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), &'static str> {
+        let view = view
             .filter(|&id| self.can_capture(id, cx))
             .ok_or("This view has nothing to save.")?;
         if self.capturing {

@@ -584,19 +584,6 @@ impl Check {
         self.judge(&mut verdict)
     }
 
-    /// Use the rules from the last `run`, or the bundled ones before the first.
-    pub fn run_loaded(&self) -> (State, Notice) {
-        let mut verdict = self.verdict.lock().unwrap();
-        verdict.rules.get_or_insert_with(|| {
-            Arc::new(Loaded {
-                rules: Loaded::bundled(self.agent),
-                stamp: None,
-                warning: None,
-            })
-        });
-        self.judge(&mut verdict)
-    }
-
     fn judge(&self, verdict: &mut Verdict) -> (State, Notice) {
         verdict.report(self.reported);
         if let Some(look) = &self.look

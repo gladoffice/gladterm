@@ -665,7 +665,7 @@ impl Client {
             MarkdownEvent::Open(path, line) => {
                 client.open_chat_path(path.clone(), line.unwrap_or(1), 1, cx)
             }
-            MarkdownEvent::Folder(path) => client.status(path.display().to_string(), cx),
+            MarkdownEvent::Folder(path) => client.open_chat_path(path.clone(), 1, 1, cx),
             MarkdownEvent::Failed(error) => client.status(error.clone(), cx),
             // The plan of an agent is only for reading.
             MarkdownEvent::Task(..) => {}

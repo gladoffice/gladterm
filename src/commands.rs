@@ -456,7 +456,7 @@ impl Server {
     async fn waits(&self, id: u64) -> io::Result<bool> {
         self.recognize(Some(id)).await;
         let job = activity::job(id, &*self.session(id)?, Some(true));
-        Ok(tokio::task::spawn_blocking(move || job.waits()).await?)
+        Ok(tokio::task::spawn_blocking(move || job.waits()).await??.0)
     }
 
     /// Let the programs in this session, or in all of them, have a name.

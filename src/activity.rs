@@ -1,6 +1,9 @@
 //! Project managed logs only when an overview is requested. Read the original
 //! file descriptor off the PTY reactor. A log record can never authorize input.
-use crate::{event_log::Batch, overview::State};
+use crate::{
+    event_log::{Batch, Revision},
+    overview::State,
+};
 use gladterm_control::file;
 use serde_json::Value;
 use std::{
@@ -21,6 +24,9 @@ use claude_session::{Row, Sessions};
 
 type Status = (State, Option<(u64, State)>);
 
+/// How long input for an agent waits for its log.
+const PATIENCE: Duration = Duration::from_secs(1);
+
 pub struct Activity {
     reader: Mutex<Reader>,
     latest: Mutex<Status>,
@@ -29,6 +35,8 @@ pub struct Activity {
 struct Reader {
     file: File,
     offset: u64,
+    /// The log at the last complete reading.
+    revision: Option<Revision>,
     state: State,
     notice: Option<(u64, State)>,
     pending: HashSet<String>,
@@ -42,6 +50,7 @@ impl Activity {
             reader: Mutex::new(Reader {
                 file,
                 offset: 0,
+                revision: None,
                 state: State::Unknown,
                 notice: None,
                 pending: HashSet::new(),
@@ -62,6 +71,26 @@ impl Activity {
             return status;
         }
         *self.latest.lock().unwrap()
+    }
+
+    /// Wait a moment for whoever has the log, and never answer with an earlier
+    /// state. Also tells which log this was.
+    fn fresh(&self) -> io::Result<(State, Option<Revision>)> {
+        let start = Instant::now();
+        loop {
+            if let Ok(mut reader) = self.reader.try_lock()
+                && let Some(status) = reader.read()
+            {
+                *self.latest.lock().unwrap() = status;
+                return Ok((status.0, reader.revision));
+            }
+            if start.elapsed() > PATIENCE {
+                return Err(io::Error::other(
+                    "The log of this agent is busy. Nothing was sent. Try again.",
+                ));
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
     }
 
     // Read only from the file opened at spawn. The client never supplies a path.
@@ -124,12 +153,14 @@ impl Reader {
                 }
             }
             if !batch.more {
+                self.revision = Some(batch.revision);
                 return Ok(());
             }
         }
     }
 
     fn finish(&mut self, state: State) {
+        self.revision = None;
         self.pending.clear();
         // The log ended or skipped ahead. Nothing in it can settle a request.
         if matches!(state, State::Unavailable | State::Unknown) {
@@ -321,6 +352,10 @@ pub fn job(id: u64, session: &Session, look: Option<bool>) -> Job {
     }
 }
 
+fn asks(state: State) -> bool {
+    matches!(state, State::Approval | State::Blocked)
+}
+
 impl Job {
     pub fn source(&self) -> &'static str {
         match &self.source {
@@ -341,17 +376,20 @@ impl Job {
         self.summary
     }
 
-    /// Whether an agent in the terminal waits for a person.
-    pub fn waits(self) -> bool {
-        matches!(self.finish().state, State::Approval | State::Blocked)
+    /// Whether an agent waits for a person, if that needs no log and no rules.
+    pub fn known(&self) -> Option<bool> {
+        matches!(self.source, Source::Summary(_)).then(|| asks(self.summary.state))
     }
 
-    /// The same without a look at files of rules, which could block all terminals.
-    pub fn waits_now(self) -> bool {
-        if let Source::Screen(check) = &self.source {
-            return matches!(check.run_loaded().0, State::Approval | State::Blocked);
-        }
-        self.waits()
+    /// Whether an agent waits for a person now, and the log that says so. This
+    /// can take a moment.
+    pub fn waits(self) -> io::Result<(bool, Option<Revision>)> {
+        let (state, log) = match &self.source {
+            Source::Summary(_) => (self.summary.state, None),
+            Source::Events(tracker) => tracker.fresh()?,
+            Source::Screen(check) => (check.run().0, None),
+        };
+        Ok((asks(state), log))
     }
 
     /// Say why the session has its state, with the screen text only on request.

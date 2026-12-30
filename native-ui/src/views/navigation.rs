@@ -198,6 +198,8 @@ fn locate(root: &Path, file: &Path) -> Result<(Option<PathBuf>, PathBuf), String
         .map_err(|e| msg("Cannot preview {}. {}", &[&file.display(), &e]))?;
     if let Ok(base) = files::canonicalize(root)
         && let Ok(relative) = file.strip_prefix(base)
+        // The tree lists what is in this folder, not the folder itself.
+        && !relative.as_os_str().is_empty()
     {
         return Ok((None, root.join(relative)));
     }
@@ -586,11 +588,17 @@ impl Views {
     pub(crate) fn show_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.notice = None;
         let root = self.root.clone();
+        let previous = self.nav.address.read(cx).text().to_owned();
         let job = cx.background_spawn(async move { locate(&root, &path) });
         self.nav.pending = Some(cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |v, cx| {
                 v.cancel_navigation();
+                // Somebody types an address or a filter meanwhile.
+                if v.address_composing(cx) || v.nav.address.read(cx).text() != previous {
+                    cx.notify();
+                    return;
+                }
                 match result {
                     Ok((root, path)) => {
                         // Icons show one folder at a time.
@@ -602,6 +610,12 @@ impl Views {
                         v.multi.clear();
                         // The filter could hide the file.
                         v.filter = None;
+                        // Nothing lists the top of a file system.
+                        if path == v.root {
+                            v.selection = None;
+                            cx.notify();
+                            return;
+                        }
                         for dir in path.ancestors().skip(1) {
                             if !dir.starts_with(&v.root) {
                                 break;
@@ -971,6 +985,19 @@ mod tests {
         history.record(&root, Visit::History(0));
         history.record(Path::new("/"), Visit::Manual);
         assert_eq!(history.paths, [root, PathBuf::from("/")]);
+    }
+
+    #[test]
+    fn the_shown_folder_is_found_in_the_one_above() {
+        let dir = tempfile::tempdir().unwrap();
+        let above = files::canonicalize(dir.path()).unwrap();
+        let folder = above.join("docs");
+        let file = folder.join("a.md");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(&file, "").unwrap();
+        assert_eq!(locate(&folder, &file).unwrap(), (None, file));
+        let found = locate(&folder, &folder).unwrap();
+        assert_eq!(found, (Some(above), folder));
     }
 
     #[cfg(unix)]

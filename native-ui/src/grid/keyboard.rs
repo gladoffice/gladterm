@@ -76,17 +76,24 @@ impl Client {
             let prefs = cx.global::<Preferences>();
             let command = match k.key.as_str() {
                 "c" if prefs.ctrl_c_copy && self.grid.selection.is_some() => Some(Action::Copy),
-                // A program can read a copied picture itself after Ctrl+V.
-                "v" if prefs.ctrl_v_paste
-                    && !cx.read_from_clipboard().is_some_and(|item| {
-                        item.text().is_none()
-                            && item
-                                .entries()
-                                .iter()
-                                .any(|e| matches!(e, gpui::ClipboardEntry::Image(_)))
-                    }) =>
-                {
+                // Reading the clipboard can take long, so a held key never does.
+                "v" if prefs.ctrl_v_paste && (e.is_held || self.view.watching()) => {
                     Some(Action::Paste)
+                }
+                "v" if prefs.ctrl_v_paste => {
+                    let item = cx.read_from_clipboard();
+                    // A program can read a copied picture itself after Ctrl+V.
+                    let picture = item.as_ref().is_some_and(|item| {
+                        let is_image = |e: &_| matches!(e, gpui::ClipboardEntry::Image(_));
+                        item.text().is_none() && item.entries().iter().any(is_image)
+                    });
+                    if !picture {
+                        if let Some(item) = item {
+                            gpui::EntityInputHandler::paste(self, item, window, cx);
+                        }
+                        return cx.stop_propagation();
+                    }
+                    None
                 }
                 _ => None,
             };

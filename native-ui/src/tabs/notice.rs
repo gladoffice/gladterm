@@ -209,10 +209,13 @@ impl Tabs {
 
     fn copy_picture(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let read = cx.background_spawn(async move { std::fs::read(path) });
+        let number = crate::grid::begin_copy();
         cx.spawn(async move |this, cx| {
             let bytes = read.await;
             let _ = this.update(cx, |tabs, cx| {
                 let notice = match bytes {
+                    // The user copied something else in the meantime.
+                    Ok(_) if !crate::grid::is_last_copy(number) => return,
                     Ok(bytes) => {
                         let image = Image::from_bytes(ImageFormat::Png, bytes);
                         cx.write_to_clipboard(ClipboardItem::new_image(&image));

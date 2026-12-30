@@ -564,8 +564,13 @@ impl Tabs {
         }
         // A restarted service has a new name, and its old sessions are gone.
         if let Some((path, instance, _)) = &watched {
-            self.feeds
-                .retain(|i, (old, _)| old != path || i == instance);
+            self.feeds.retain(|i, (old, _)| {
+                let stays = old != path || i == instance;
+                if !stays && cx.has_global::<Muted>() {
+                    cx.global_mut::<Muted>().0.retain(|(muted, _)| muted != i);
+                }
+                stays
+            });
         }
         self.board = watched.map(|(path, instance, local)| Board {
             // What this window collected before it showed another host.
@@ -1449,11 +1454,21 @@ impl Tabs {
 
     /// The sessions for which `is_muted` holds.
     pub(super) fn muted(&self, cx: &App) -> Vec<u64> {
-        let all = cx.try_global::<Muted>().into_iter().flat_map(|m| &m.0);
-        let all: std::collections::BTreeSet<_> = all.map(|(_, id)| *id).collect();
-        all.into_iter()
-            .filter(|id| self.is_muted(*id, cx))
-            .collect()
+        let Some(muted) = cx.try_global::<Muted>().filter(|m| !m.0.is_empty()) else {
+            return Vec::new();
+        };
+        let mut sessions = std::collections::BTreeMap::new();
+        if let Some(instance) = self.local_instance() {
+            let own = muted.0.iter().filter(|(i, _)| i == instance);
+            sessions.extend(own.map(|(_, id)| (*id, true)));
+        } else {
+            for (_, instance, id) in self.local_terminals(cx) {
+                let is_muted = || muted.has(instance, id);
+                sessions.entry(id).or_insert_with(is_muted);
+            }
+        }
+        sessions.retain(|_, muted| *muted);
+        sessions.into_keys().collect()
     }
 
     pub(super) fn summary(&self, instance: &str, id: u64) -> Option<&Summary> {

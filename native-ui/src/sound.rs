@@ -68,8 +68,10 @@ impl Source {
 }
 
 /// Only GladTerm writes into this folder, so it can also remove files there.
+/// Profiles that share the state folder must not remove each other's copies.
 fn copies() -> Result<PathBuf> {
-    Ok(platform::files::state_dir()?.join("notification-sounds"))
+    let profile = copy::number(&plugin_paths::config_dir()?);
+    Ok(platform::files::state_dir()?.join(format!("notification-sounds-{profile}")))
 }
 
 /// The user saved a sound, or tries one while another is saved. The saved one

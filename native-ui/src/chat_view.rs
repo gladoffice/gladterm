@@ -749,7 +749,10 @@ impl ChatView {
         }
         let pages = if self.at_end() {
             // Earlier rows can hold a selection, or a click that Shift extends.
-            if self.selection.is_some() {
+            let held = |s: &Selection| {
+                s.anchor != s.head || !self.layout.on_last_page(&self.blocks, s.anchor.0)
+            };
+            if self.selection.as_ref().is_some_and(held) {
                 return;
             }
             1

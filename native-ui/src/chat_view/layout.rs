@@ -253,6 +253,19 @@ impl Layout {
         before == blocks && self.sections == sections && self.hidden == hidden
     }
 
+    /// Whether a row stays when Chat goes back to one page. That one ends at
+    /// the size of its text too, and folded lines count. A run of short calls
+    /// counts for more than it shows, but never for the other half.
+    pub fn on_last_page(&self, blocks: &[Block], row: usize) -> bool {
+        let first = match self.row(row) {
+            Row::Header(section) => self.sections[section].start,
+            Row::Text { block, .. } => block,
+        };
+        let rest = &blocks[first..];
+        let size: usize = rest.iter().map(|b| b.text.len() + 1).sum();
+        rest.len() <= crate::worker::MAX_BLOCKS && size <= crate::worker::MAX_TEXT / 2
+    }
+
     /// The rows of a section with its header.
     pub fn span(&self, section: usize) -> std::ops::Range<usize> {
         let header = |row: &Row| matches!(row, Row::Header(i) if *i == section);
@@ -474,6 +487,37 @@ mod tests {
             let layout = Layout::default().project(&[], &blocks[..count], vec![section], lines);
             assert_eq!(layout.folded(0), folded, "{id} {count}");
         }
+    }
+
+    #[test]
+    fn a_page_ends_at_its_lines_or_the_size_of_its_text() {
+        let page = |rows: usize, size: usize| {
+            let block = Block {
+                text: "x".repeat(size),
+                style: "body".into(),
+                links: vec![],
+            };
+            (vec![block; rows], Layout::default())
+        };
+        let (short, layout) = page(300, 20);
+        assert!(layout.on_last_page(&short, 150) && !layout.on_last_page(&short, 50));
+        // Fewer rows than a page has, but more text.
+        let (long, layout) = page(150, 1000);
+        assert!(layout.on_last_page(&long, 140) && !layout.on_last_page(&long, 20));
+        // Folded lines take their part of a page.
+        let section = |id: &str, start, count| Section {
+            id: id.into(),
+            title: "Title".into(),
+            kind: SectionKind::Card,
+            start,
+            count,
+        };
+        let sections = vec![section("message-1", 0, 150), section("message-2", 150, 150)];
+        let lines = vec![Line::default(); 300];
+        let mut layout = Layout::default().project(&[], &short, sections, lines);
+        layout.toggle(1, 300);
+        assert!(layout.len(300) < 200);
+        assert!(layout.on_last_page(&short, 120) && !layout.on_last_page(&short, 90));
     }
 
     #[test]

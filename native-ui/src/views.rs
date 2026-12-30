@@ -584,19 +584,15 @@ impl Views {
 
     /// The photo does not wait for this.
     fn find_live_video(&mut self, cx: &mut Context<Self>) {
-        use inspection::Inspection::Image;
-        let Some(Load::Ready(page)) = &self.page else {
-            return;
-        };
-        let Some(Image(photo)) = page.inspection() else {
-            return;
-        };
-        let Some(path) = self.file.clone().filter(|_| photo.can_be_live()) else {
+        self.viewport.live = None;
+        self.viewport.search = None;
+        let photo = matches!(&self.page, Some(Load::Ready(page)) if page.can_be_live());
+        let Some(file) = self.file.clone().filter(|_| photo) else {
             return;
         };
         let cancel = process::CancelOnDrop::default();
         let canceled = cancel.flag();
-        let (root, file) = (self.documents.root.clone(), path.clone());
+        let root = self.documents.root.clone();
         let focus = self.editor_focus.clone();
         let job = cx.background_spawn(async move {
             process::cancelable(canceled, || data::live_video(&root, &file))
@@ -606,11 +602,8 @@ impl Views {
             let Some(video) = job.await else { return };
             let _ = this.update(cx, |views, cx| {
                 // The photo can be in a tab behind by now.
-                if views.document_path(&focus).as_ref() == Some(&path)
-                    && let Some(Image(photo)) =
-                        views.page_of(&focus).and_then(|page| page.inspection())
-                {
-                    photo.set_live(video);
+                if let Some(viewport) = views.viewport_of(&focus) {
+                    viewport.live = Some(video);
                     cx.notify();
                 }
             });

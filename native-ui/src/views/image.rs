@@ -48,7 +48,7 @@ use std::{
     num::NonZeroU32,
     panic::resume_unwind,
     rc::Rc,
-    sync::{Arc, LazyLock, Mutex, OnceLock},
+    sync::{Arc, LazyLock, Mutex},
     time::{Duration, Instant},
 };
 
@@ -72,8 +72,6 @@ struct Decoded {
     original: Option<(u32, u32)>,
     /// A still picture in a format that can be written.
     editable: bool,
-    /// The moving part of a Live Photo.
-    live: OnceLock<Box<Video>>,
 }
 
 #[derive(Debug)]
@@ -185,8 +183,21 @@ pub(super) struct Viewport {
     /// Waits for its next frame.
     alarm: Option<Task<()>>,
     pub(super) player: super::player::Player,
-    /// Looks for the video of a Live Photo.
+    /// The short video that the camera took around a Live Photo.
+    pub(super) live: Option<Video>,
+    /// Looks for that video. It stays here afterwards, so none looks twice.
     pub(super) search: Option<Task<()>>,
+}
+
+impl Viewport {
+    /// The photo or its video has another name now.
+    pub(super) fn forget_live(&mut self, cx: &mut gpui::App) {
+        if self.search.take().is_none() {
+            return;
+        }
+        self.live = None;
+        std::mem::take(&mut self.player).drop_picture(cx);
+    }
 }
 
 impl Default for Viewport {
@@ -200,6 +211,7 @@ impl Default for Viewport {
             playback: Default::default(),
             alarm: None,
             player: Default::default(),
+            live: None,
             search: None,
         }
     }
@@ -521,7 +533,6 @@ impl Picture {
             format: String::new(),
             original: None,
             editable: false,
-            live: OnceLock::new(),
         }))
     }
 
@@ -550,7 +561,6 @@ impl Picture {
             format,
             original,
             editable: false,
-            live: OnceLock::new(),
         }))
     }
 
@@ -558,17 +568,6 @@ impl Picture {
     pub(super) fn can_be_live(&self) -> bool {
         let format = self.0.as_ref().map(|picture| picture.format.as_str());
         matches!(format, Ok("JPG" | "HEIC" | "HEIF"))
-    }
-
-    /// Add the short video that the camera took around the photo.
-    pub(super) fn set_live(&self, video: Video) {
-        if let Ok(picture) = &self.0 {
-            let _ = picture.live.set(Box::new(video));
-        }
-    }
-
-    pub(super) fn live(&self) -> Option<&Video> {
-        Some(self.0.as_ref().ok()?.live.get()?)
     }
 
     pub(super) fn size(&self) -> Option<Size<f32>> {
@@ -612,7 +611,7 @@ impl Picture {
         cx: &Context<Views>,
     ) -> AnyElement {
         let viewport = &views.viewport;
-        let live = self.live().filter(|_| file);
+        let live = viewport.live.as_ref().filter(|_| file);
         if let Some(video) = live
             && viewport.player.moving()
         {
@@ -780,7 +779,6 @@ fn decode(bytes: &[u8]) -> Result<Decoded, Failure> {
         editable: format
             .is_some_and(|format| render::writable(format) && !several_pictures(bytes, format))
             && frames.len() == 1,
-        live: OnceLock::new(),
         image: Arc::new(RenderImage::new(frames)),
         tint: None,
         rounds,

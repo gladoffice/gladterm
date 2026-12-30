@@ -221,7 +221,7 @@ impl Views {
             super::Load::Ready(page) => match page.inspection()? {
                 Inspection::Sound(sound) => Some(Track::Sound(sound)),
                 Inspection::Video(video, _) => Some(Track::Video(video)),
-                Inspection::Image(photo) => photo.live().map(Track::Video),
+                Inspection::Image(_) => self.viewport.live.as_ref().map(Track::Video),
                 _ => None,
             },
             _ => None,
@@ -252,8 +252,8 @@ impl Views {
 
     /// The document is gone.
     pub(super) fn close_player(&mut self, cx: &mut Context<Self>) {
-        self.show_picture(None, cx);
-        self.viewport.player = Player::default();
+        std::mem::take(&mut self.viewport.player).drop_picture(cx);
+        cx.notify();
     }
 
     /// Before each frame: end a sound whose file is gone from the Editor, and

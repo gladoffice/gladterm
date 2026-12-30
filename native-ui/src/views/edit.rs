@@ -284,7 +284,7 @@ impl Page {
         }
     }
 
-    fn can_be_live(&self) -> bool {
+    pub(super) fn can_be_live(&self) -> bool {
         matches!(self.inspection(), Some(Inspection::Image(photo)) if photo.can_be_live())
     }
 

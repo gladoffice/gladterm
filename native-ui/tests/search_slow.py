@@ -51,7 +51,7 @@ def late_memory(typed=""):
         if typed:
             x("type", typed)
             sleep(1.5)
-            assert field() == typed
+            wait("the typed text", lambda: field() == typed)
         answer(text)
         wait("the text", lambda: field() == query)
         x("key", "End")
@@ -83,7 +83,7 @@ def early_choices():
             answer(text)
             sleep(1.5)
             if long:
-                assert field() == long
+                wait("the long text", lambda text=long: field() == text)
             else:
                 assert saved("terminal")["query"] == ""
             x("key", "Escape")

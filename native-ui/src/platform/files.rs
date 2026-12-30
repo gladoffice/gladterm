@@ -10,6 +10,7 @@ pub mod watch;
 use std::{
     env, fs, io,
     path::{Component, Path, PathBuf, Prefix},
+    sync::{LazyLock, mpsc},
     time::SystemTime,
 };
 #[cfg(windows)]
@@ -240,6 +241,36 @@ pub fn write_state(path: &Path, state: &impl serde::Serialize) -> io::Result<()>
     let mut file = tempfile::NamedTempFile::new_in(dir)?;
     io::Write::write_all(&mut file, &serde_json::to_vec(state)?)?;
     publish(file, path)
+}
+
+/// Read or change a small file of the state folder, after everything that was
+/// asked before. A folder that does not answer keeps only this one thread.
+pub fn with_state(name: &'static str, work: impl FnOnce(&Path) -> io::Result<()> + Send + 'static) {
+    in_order(Box::new(move || {
+        if let Err(e) = state_dir().and_then(|dir| work(&dir.join(name))) {
+            eprintln!("Cannot save {name}. {e}");
+        }
+    }));
+}
+
+/// Ends when everything that was asked before is done.
+pub fn state_settled() -> impl Future<Output = ()> + use<> {
+    let (done, wait) = async_channel::bounded::<()>(1);
+    in_order(Box::new(move || drop(done)));
+    async move {
+        let _ = wait.recv().await;
+    }
+}
+
+type Work = Box<dyn FnOnce() + Send>;
+
+fn in_order(work: Work) {
+    static QUEUE: LazyLock<mpsc::Sender<Work>> = LazyLock::new(|| {
+        let (tx, rx) = mpsc::channel::<Work>();
+        std::thread::spawn(move || rx.into_iter().for_each(|work| work()));
+        tx
+    });
+    let _ = QUEUE.send(work);
 }
 
 /// One process at a time reads and replaces such a file. A folder without locks,

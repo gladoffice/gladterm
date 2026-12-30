@@ -196,7 +196,7 @@ impl Views {
     // it and buffers open in any window, including inactive documents.
     pub(super) fn broadcast_moves(&mut self, moves: &[Relocation<'_>], cx: &mut Context<Self>) {
         Clip::invalidate(moves, cx);
-        super::recent_files::relocate(moves, cx);
+        super::recent_files::relocate(moves);
         self.relocate_tree(moves, cx);
         for files in files_views(cx) {
             if files.entity_id() != cx.entity_id() {

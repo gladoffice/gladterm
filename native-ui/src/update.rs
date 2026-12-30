@@ -12,7 +12,6 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
-    io::Write,
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -89,12 +88,7 @@ impl Saved {
     }
 
     fn write(&self, path: &Path) -> Result<()> {
-        let dir = path.parent().unwrap();
-        fs::create_dir_all(dir)?;
-        let mut file = tempfile::NamedTempFile::new_in(dir)?;
-        file.write_all(&serde_json::to_vec(self)?)?;
-        crate::platform::files::publish(file, path)?;
-        Ok(())
+        Ok(files::write_state(path, self)?)
     }
 
     /// Seconds until the next automatic check. A time in the future comes from
@@ -309,6 +303,7 @@ fn fetch(port: Option<u16>) -> Result<Release> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
     use std::{io::Read, net::TcpListener};
 
     fn release(tag: &str) -> Result<Release> {

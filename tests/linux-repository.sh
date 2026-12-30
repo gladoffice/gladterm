@@ -9,8 +9,14 @@ cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 export GNUPGHOME=$work/gnupg
 mkdir -m 700 "$GNUPGHOME"
-gpg --batch --passphrase '' --quick-generate-key 'GladTerm test' ed25519 sign never
+gpg --batch --passphrase '' --quick-generate-key 'GladTerm test' ed25519 cert never
 key=$(gpg --list-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
+gpg --batch --passphrase '' --quick-add-key "$key" ed25519 sign never
+# Sign without the certifying key, as docs/packaging.md says.
+gpg --batch --armor --export-secret-subkeys "$key" > "$work/signing.asc"
+gpg --batch --yes --delete-secret-keys "$key"
+gpg --batch --import "$work/signing.asc"
+gpg --list-secret-keys
 
 offer() {
     mkdir "$work/$1"

@@ -26,7 +26,7 @@ $null = New-Item -ItemType Directory bucket\bucket
 $file = "$work\bucket\bucket\gladterm.json"
 Copy-Item $source $file
 Commit 'Add GladTerm'
-scoop bucket add gladterm-test "$work\bucket"
+scoop bucket add gladterm-test "file:///$("$work\bucket".Replace('\', '/'))"
 scoop install gladterm-test/gladterm
 Check 'version' ("$(gladterm --version)".StartsWith("GladTerm $Version ("))
 Check 'shortcut' (Test-Path $shortcut)

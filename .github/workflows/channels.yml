@@ -135,6 +135,8 @@ jobs:
       - name: Validate, install and remove the WinGet package
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
+          Install-PSResource Microsoft.WinGet.Client -TrustRepository
+          Repair-WinGetPackageManager -Latest -Force
           winget --version
           winget validate --manifest channels\winget --disable-interactivity
           winget settings --enable LocalManifestFiles

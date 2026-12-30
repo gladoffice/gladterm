@@ -65,7 +65,7 @@ cat "$work/files"
 if grep -E '^(SNAP|LD_)' "$work/environment"; then echo 'The shell knows the snap.' >&2; exit 1; fi
 grep -x "HOME=$HOME" "$work/environment"
 grep -x "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" "$work/environment"
-grep '^GLADTERM_CLI=' "$work/environment"
+grep '^GLADTERM' "$work/environment"
 cat "/proc/$(cat "$work/pid")/cgroup"
 before=$(gladterm list)
 [[ $before == *"pid $(cat "$work/pid") "* ]]

@@ -18,6 +18,8 @@ use std::{fs::File, io::Write, time::Instant};
 #[allow(dead_code, clippy::duplicate_mod)]
 #[path = "../../../shared/journal.rs"]
 mod journal;
+#[path = "../../../shared/replay_state.rs"]
+mod replay_state;
 
 const RECORDINGS: [(Source, &str, &str); 3] = [
     (
@@ -43,6 +45,7 @@ struct Step {
     waits: Option<bool>,
     idle: Option<bool>,
     answered: bool,
+    status: State,
 }
 
 struct Case {
@@ -52,6 +55,7 @@ struct Case {
     steps: Vec<Step>,
     rows: Vec<Value>,
     chat: Vec<String>,
+    tools: Vec<String>,
     direct: Vec<String>,
 }
 
@@ -103,7 +107,9 @@ fn cases() -> Vec<Case> {
                 steps: list(&case["steps"])
                     .iter()
                     .zip(&rows)
-                    .map(|(step, rows)| Step {
+                    .zip(replay_state::states(&case))
+                    .map(|((step, rows), status)| Step {
+                        status,
                         records: list(rows),
                         waits: step["waits"].as_bool(),
                         idle: step["idle"].as_bool(),
@@ -112,6 +118,7 @@ fn cases() -> Vec<Case> {
                     .collect(),
                 rows: list(&case["rows"]),
                 chat: lines(&case["chat"]),
+                tools: lines(&case["tools"]),
                 direct: lines(&case["direct"]),
                 name,
             });
@@ -245,6 +252,117 @@ fn chat_shows_the_transcript_of_a_claude_that_runs_in_a_shell() {
     finish(problems);
 }
 
+/// What the CLI did, without inferring it from the journal.
+fn status(state: Conversation) -> State {
+    match (state.activity(), state.status) {
+        (State::Ready, "Completed" | "Stopped") => State::Completed,
+        (other, _) => other,
+    }
+}
+
+/// Chat reads a journal that grows byte by byte, and one that ends anywhere.
+#[test]
+fn every_record_of_a_growing_or_cut_journal_counts_once() {
+    let mut table = std::collections::BTreeMap::new();
+    for case in cases().into_iter().filter(|c| c.source != Source::OpenCode) {
+        let mut file = tempfile::tempfile().unwrap();
+        let mut live = case.reader();
+        let (mut run, mut screens) = (Vec::new(), Vec::new());
+        let (mut end, mut last, mut changes) = (0, None, 0);
+        for step in &case.steps {
+            for row in &step.records {
+                run.push(row.clone());
+                let label = format!("{}, event {}", case.name, run.len());
+                let line = format!("{row}\n");
+                for byte in line.as_bytes() {
+                    // A part of a record is nothing yet.
+                    assert_eq!(Batch::read(&file, end).unwrap().text, "", "{label}");
+                    file.write_all(&[*byte]).unwrap();
+                }
+                let batch = Batch::read(&file, end).unwrap();
+                assert_eq!(batch.text, line, "{label}");
+                end += line.len() as u64;
+                let screen = live.update(decode(&batch.text)).unwrap();
+                assert_eq!(kept(&live), said(case.source, &run), "{label}");
+                assert_eq!(status(live.conversation), step.status, "{label}");
+                changes += usize::from(last.replace(step.status) != Some(step.status));
+                screens.push((step.status, screen, end));
+            }
+        }
+        for (n, (state, screen, end)) in screens.iter().enumerate().rev() {
+            let label = format!("{}, reopened after event {}", case.name, n + 1);
+            // The next record lacks only its line break.
+            if n + 1 < run.len() {
+                file.set_len(screens[n + 1].2 - 1).unwrap();
+            }
+            let batch = Batch::read(&file, 0).unwrap();
+            assert_eq!(batch.text.len() as u64, *end, "{label}");
+            let mut reader = case.reader();
+            let again = reader.update(decode(&batch.text)).unwrap();
+            assert_eq!(again.blocks, screen.blocks, "{label}");
+            assert_eq!(again.sections, screen.sections, "{label}");
+            assert_eq!(again.readonly, screen.readonly, "{label}");
+            assert_eq!(status(reader.conversation), *state, "{label}");
+        }
+        // A summary can be correct although two calls exchanged their details.
+        live.describe(case.details());
+        let screen = live.render().unwrap();
+        let work = screen
+            .sections
+            .iter()
+            .filter(|s| s.id.starts_with(calls::ID));
+        let lines = work
+            .filter(|s| s.count > 1)
+            .flat_map(|s| &screen.blocks[s.start..s.start + s.count])
+            .map(|block| block.text.as_str());
+        assert_eq!(lines.collect::<Vec<_>>(), case.tools, "{}", case.name);
+
+        let chat = shown(&live, &screen);
+        let count = |role: &str| chat.iter().filter(|line| line.starts_with(role)).count();
+        let ends = said(case.source, &run).calls;
+        let open = ends.iter().filter(|call| call.ends_with("open")).count();
+        let row = table.entry(case.versions).or_insert([0; 7]);
+        let replies = count("Claude: ") + count("Codex: ");
+        let new = [
+            1,
+            run.len(),
+            count(YOU),
+            replies,
+            ends.len(),
+            ends.len() - open,
+            changes,
+        ];
+        for (sum, n) in row.iter_mut().zip(new) {
+            *sum += n;
+        }
+    }
+    println!("cases, events, prompts, replies, calls, results, changes of status");
+    for (versions, row) in table {
+        println!("{versions}: {row:?}");
+    }
+}
+
+#[test]
+fn a_partial_claude_transcript_never_publishes_an_idle_prompt() {
+    for case in cases().into_iter().filter(|case| !case.rows.is_empty()) {
+        let text: String = case.rows.iter().map(|row| format!("{row}\n")).collect();
+        let mut reader = case.reader();
+        let batches = transcript::replay_bytes(text.as_bytes().chunks(1));
+        assert_eq!(batches.len(), text.len());
+        for (byte, (events, details, queued)) in text.bytes().zip(batches) {
+            if byte != b'\n' {
+                assert!(matches!(events.as_slice(), [Event::Busy]), "{}", case.name);
+                assert!(details.is_empty() && queued.is_empty());
+            } else {
+                let batch = super::super::Direct::Transcript(events, details);
+                reader.direct(batch).unwrap();
+            }
+        }
+        let screen = reader.render().unwrap();
+        assert_eq!(shown(&reader, &screen), case.direct, "{}", case.name);
+    }
+}
+
 #[test]
 fn seeded_rereads_of_a_growing_transcript_keep_the_same_messages() {
     for case in cases().into_iter().filter(|case| !case.rows.is_empty()) {
@@ -376,6 +494,47 @@ fn decode(text: &str) -> Vec<Value> {
     lines
         .map(|line| serde_json::from_str(line).unwrap())
         .collect()
+}
+
+#[test]
+fn upgrade_reads_an_alpha_journal_and_ends_one_with_an_incomplete_record() {
+    use journal::{Journal, Kind};
+    use std::fs;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("events.jsonl");
+    let alpha = b"{\"event\":\"submitted\",\"session_id\":\"s\"}\n";
+    let next = json!({"event":"message","message_id":"m","session_id":"s",
+        "delta":"retained","index":0,"final":true,"future":1});
+    let batch = || Batch::read(&File::open(&path).unwrap(), 0);
+    for bad in [b"".as_slice(), b"\xff\n", b"[]\n", &alpha[..12]] {
+        fs::write(&path, bad).unwrap();
+        match bad {
+            b"" => assert!(batch().unwrap().text.is_empty()),
+            b"[]\n" => {
+                let mut reader = EventLog::default();
+                reader.expect(Source::Claude);
+                assert!(reader.update(decode(&batch().unwrap().text)).is_err());
+            }
+            b"\xff\n" => assert!(batch().is_err()),
+            _ => {
+                assert!(batch().unwrap().text.is_empty());
+                // The reader waits for the end of the line. The next event
+                // must reach it as an error, or Chat would stay silent.
+                let mut log = Journal::open(&path).unwrap();
+                let error = json!({"event":"observer/error"});
+                log.append(&error, Kind::Failure).unwrap();
+                let text = batch().unwrap().text;
+                assert!(serde_json::from_str::<Value>(text.trim_end()).is_err());
+            }
+        }
+    }
+    fs::write(&path, alpha).unwrap();
+    let mut log = Journal::open(&path).unwrap();
+    log.append(&next, Kind::Record).unwrap();
+    let mut reader = EventLog::default();
+    reader.expect(Source::Claude);
+    let screen = reader.update(decode(&batch().unwrap().text)).unwrap();
+    assert_eq!(shown(&reader, &screen), ["You", "Claude: retained"]);
 }
 
 #[test]
@@ -831,6 +990,8 @@ fn conversation(run: &[Value]) -> Option<&str> {
 
 struct End {
     state: (State, bool, bool, usize),
+    /// Whether the empty prompt takes a message, at the latest in a second.
+    free: bool,
     shown: Vec<String>,
 }
 
@@ -848,6 +1009,7 @@ fn arrive(
     let mut window = Window::new(case.source);
     let mut seen: Vec<(Conversation, Option<&str>)> = Vec::new();
     let mut offers = [None, None];
+    let mut free = false;
     for n in at_once.clamp(1, run.len())..=run.len() {
         let first = if seen.is_empty() { 0 } else { n - 1 };
         let Ok(screen) = reader.update(run[first..n].to_vec()) else {
@@ -877,9 +1039,16 @@ fn arrive(
             let text = format!("{name}, event {n}");
             return Err(("Chat offers what nobody asked,", text));
         }
-        // The dialog of a new request may not be on screen yet.
-        if asks(&run[n - 1]) && window.sends(&screens[0].1) {
+        // The dialog of a new request may not be on screen yet. One second later
+        // the empty prompt of Claude is proof enough, whatever the log misses.
+        let asks = asks(&run[n - 1]);
+        let sends = window.sends(&screens[0].1);
+        if asks && sends {
             return Err(("Chat can send before a dialog opens", format!("event {n}")));
+        }
+        free = sends || case.source == Source::Claude && state.asked;
+        if case.source == Source::Claude && reader.began.is_some() && !free {
+            return Err(("Chat keeps a message back", format!("after event {n}")));
         }
         // Someone pressed Send in an earlier conversation.
         let now = conversation(&run[..n]);
@@ -907,6 +1076,7 @@ fn arrive(
             state.idle,
             state.prompts,
         ),
+        free,
         shown: shown(&reader, &screen),
     }))
 }
@@ -940,7 +1110,7 @@ fn chat_follows_the_status_and_the_dialogs_of_the_program() {
         for (version, screens) in screens(case.source) {
             let mut reader = case.reader();
             let mut window = Window::new(case.source);
-            let (mut waits, mut idle, mut end) = (false, false, Ready);
+            let (mut waits, mut idle) = (false, false);
             let mut dialog = None;
             for (n, step) in case.steps.iter().enumerate() {
                 waits = step.waits.unwrap_or(waits);
@@ -951,34 +1121,13 @@ fn chat_follows_the_status_and_the_dialogs_of_the_program() {
                     if asks(row) {
                         dialog = Some(dialog_of(row));
                     }
-                    end = match (&row["event"], &row["status"], &row["name"]) {
-                        (e, _, _) if e == "interrupt" => Interrupted,
-                        (e, _, _) if e == "finished" => match row["data"].as_str() {
-                            Some("cancelled") => Interrupted,
-                            Some("failed") => Failed,
-                            _ => Ready,
-                        },
-                        (e, s, _) if e == "turn/completed" && s == "interrupted" => Interrupted,
-                        (e, s, _) if e == "turn/completed" && s == "failed" => Failed,
-                        (e, _, n) if e == "hook" && n == "StopFailure" => Failed,
-                        (e, _, _) if e == "ready" || e == "turn/completed" => Ready,
-                        (e, _, n) if e == "hook" && n == "Stop" => Ready,
-                        _ => end,
-                    };
                 }
                 if !waits || step.answered {
                     dialog = None;
                 }
-                // Codex reports the reason just before the end of the turn.
-                let broken = step.records.iter().any(|row| row["event"] == "error");
-                // A review has begun, but its turn is not reported yet.
-                let early = |row: &Value| row["item"] == "enteredReviewMode";
-                let begins = step.records.iter().any(early);
-                let status = match (waits, idle) {
-                    (true, _) => Approval,
-                    (_, true) => end,
-                    _ if broken => Unavailable,
-                    _ => Working,
+                let status = match step.status {
+                    Completed => Ready,
+                    other => other,
                 };
                 let shows = dialog.unwrap_or(PROMPT);
                 let frame = &screens.iter().find(|(name, _)| *name == shows).unwrap().1;
@@ -986,7 +1135,7 @@ fn chat_follows_the_status_and_the_dialogs_of_the_program() {
                     Some(live) => live.running,
                     None => case.source == Source::Claude && reader.began.is_some(),
                 };
-                let sends = shows == PROMPT && (idle && !begins || begun);
+                let sends = shows == PROMPT && (idle || begun);
                 let offers = FORMS.contains(&shows);
                 let found = (
                     window.chat.state.activity(),
@@ -1055,13 +1204,21 @@ fn no_order_of_arrival_allows_more_or_loses_a_turn() {
             let Some(whole) = check("as recorded".into(), run.clone(), 0, false) else {
                 continue;
             };
-            let mut same = Vec::new();
+            let (mut same, mut stuck) = (Vec::new(), Vec::new());
             for n in 0..run.len() {
                 let mut other = run.clone();
                 other.remove(n);
                 // Later events can make no sense without the start.
                 let starts = ["ready", "turn/started"].contains(&run[n]["event"].as_str().unwrap());
-                check(format!("event {} lost", n + 1), other, 0, starts);
+                let name = format!("event {} lost", n + 1);
+                // Without the end of its turn Codex can still be at work.
+                if let Some(end) = check(name.clone(), other, 0, starts)
+                    && whole.free
+                    && !end.free
+                    && run[n]["event"] != "turn/completed"
+                {
+                    stuck.push(format!("{}, {name}: Chat keeps waiting", case.name));
+                }
                 let mut other = run.clone();
                 other.insert(n, run[n].clone());
                 check(format!("event {} twice", n + 1), other, 0, true);
@@ -1086,6 +1243,7 @@ fn no_order_of_arrival_allows_more_or_loses_a_turn() {
                     }
                 }
             }
+            problems.append(&mut stuck);
             for (name, end, all) in same {
                 if end.state != whole.state || all && end.shown != whole.shown {
                     problems.push(format!(
@@ -1098,4 +1256,44 @@ fn no_order_of_arrival_allows_more_or_loses_a_turn() {
     }
     println!("{count} runs in {:?}", started.elapsed());
     finish(problems);
+}
+
+#[test]
+#[ignore = "run by reader_mutations"]
+fn mutate_reader_chat_records() {
+    let check = |screen: Result<Screen, String>| {
+        if let Ok(screen) = screen {
+            super::super::validate(&screen, 1).unwrap();
+        }
+    };
+    let size = |rows: &[Value]| json!(rows).to_string().len();
+    let cases = cases();
+    for (source, ..) in RECORDINGS {
+        let own = cases.iter().filter(|case| case.source == source);
+        let case = own.max_by_key(|case| size(&case.records())).unwrap();
+        let seed = json!(case.records()).to_string();
+        crate::platform::mutations::bytes(seed.as_bytes(), |data| {
+            if let Ok(records) = serde_json::from_slice(data) {
+                check(case.reader().update(records));
+            }
+        });
+    }
+    let case = cases.iter().max_by_key(|case| size(&case.rows)).unwrap();
+    let seed: String = case.rows.iter().map(|row| format!("{row}\n")).collect();
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("f00.jsonl");
+    crate::platform::mutations::bytes(seed.as_bytes(), |data| {
+        std::fs::write(&log, data).unwrap();
+        let read = transcript::read_log(&log, &mut 0);
+        assert!(read.is_ok() || data != seed.as_bytes());
+        let Ok((events, details, _)) = read else {
+            return;
+        };
+        let mut reader = case.reader();
+        let screen = reader.direct(super::super::Direct::Transcript(events, details));
+        if data == seed.as_bytes() {
+            assert_eq!(shown(&reader, screen.as_ref().unwrap()), case.direct);
+        }
+        check(screen);
+    });
 }

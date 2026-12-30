@@ -8,7 +8,7 @@ mod parse;
 
 use super::{Kind, Views, animation, data::Source};
 use crate::{
-    chat_view::Draft,
+    chat_view::{Draft, TextEdit},
     i18n::{msg, tr},
     theme::syntax::Ink,
 };
@@ -76,6 +76,10 @@ pub(crate) struct Preview {
     columns: HashMap<u64, Rc<Vec<Pixels>>>,
     sideways: HashMap<u64, ScrollHandle>,
     copied: Option<u64>,
+    /// Whether a click on a task changes the source.
+    editable: bool,
+    /// The document is only the source as code.
+    literal: bool,
 }
 
 struct Press {
@@ -86,8 +90,10 @@ struct Press {
 
 pub(crate) enum Event {
     Open(PathBuf, Option<usize>),
-    External(PathBuf),
+    Folder(PathBuf),
     Failed(String),
+    /// The task to change, by its row and its place in the source.
+    Task(usize, parse::Place),
 }
 
 impl EventEmitter<Event> for Preview {}
@@ -142,6 +148,8 @@ impl Preview {
             columns: HashMap::new(),
             sideways: HashMap::new(),
             copied: None,
+            editable: true,
+            literal: false,
         };
         preview.parse(Duration::ZERO, cx);
         preview
@@ -150,24 +158,45 @@ impl Preview {
     /// Show text that nobody edits here, such as the plan of an agent. The
     /// source itself appears if the preview would leave out a part of it.
     pub(crate) fn document(path: &Path, text: &str, cx: &mut Context<Self>) -> Self {
-        let source = parse::conceals(text).then(|| {
-            let runs = text.split(|c| c != '`').map(str::len);
-            let fence = "`".repeat(runs.max().unwrap_or(0).max(2) + 1);
-            format!("{fence}markdown\n{text}\n{fence}\n")
-        });
+        let source = parse::conceals(text).then(|| parse::literal(text));
+        let literal = source.is_some();
         let text = source.as_deref().unwrap_or(text);
         let root = path.parent().unwrap_or(path).to_owned();
         let source = Arc::new(Source::blank());
         let text = (crop::Rope::from(text), 0);
-        Self::new(cx.focus_handle(), path, root, text, source, 0, cx)
+        let mut preview = Self::new(cx.focus_handle(), path, root, text, source, 0, cx);
+        preview.editable = false;
+        preview.literal = literal;
+        preview
+    }
+
+    /// The state of a task, unless the document is about to change. A click
+    /// could then mean another task.
+    fn task(&mut self, row: usize, place: parse::Place) -> Option<&mut bool> {
+        if self.parsing.is_some() {
+            return None;
+        }
+        let row = self.document.as_mut()?.rows.get_mut(row)?;
+        row.frames
+            .iter_mut()
+            .find_map(|frame| match &mut frame.kind {
+                parse::FrameKind::Item(Some(parse::Marker::Task(done, at))) if *at == place => {
+                    Some(done)
+                }
+                _ => None,
+            })
     }
 
     fn sync(&mut self, code: &Entity<Draft>, source: Arc<Source>, cx: &mut Context<Self>) {
         let draft = code.read(cx);
         if self.source.1 != draft.revision() || !Arc::ptr_eq(&self.source.0, &source) {
+            // Saving replaces only the source, not the text.
+            let same = self.source.1 == draft.revision() && self.text == *draft.file();
             self.source = (source, draft.revision());
-            self.text = draft.file().clone();
-            self.parse(PAUSE, cx);
+            if !same {
+                self.text = draft.file().clone();
+                self.parse(PAUSE, cx);
+            }
         }
     }
 
@@ -193,7 +222,14 @@ impl Preview {
             let _ = this.update(cx, |this, cx| {
                 this.parsing = None;
                 this.failed = document.is_err();
-                this.show(document.ok().flatten().unwrap_or_default(), cx);
+                let document = document.ok().flatten();
+                // Nobody may approve a plan by a part of it.
+                if !this.editable && !this.literal && document.as_ref().is_none_or(|d| d.cut) {
+                    this.literal = true;
+                    this.text = parse::literal(&this.text.to_string()).into();
+                    return this.parse(Duration::ZERO, cx);
+                }
+                this.show(document.unwrap_or_default(), cx);
             });
         }));
     }
@@ -375,18 +411,7 @@ impl Preview {
             .strip_prefix('L')
             .and_then(|l| l.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok());
         let file = path.clone();
-        let job = cx.background_spawn(async move {
-            let path = std::fs::canonicalize(&file).map_err(|e| e.to_string())?;
-            let readme = path.join("README.md");
-            Ok::<_, String>(if !path.is_dir() {
-                // Keep the name that the document uses for a linked file.
-                Event::Open(file, line)
-            } else if readme.is_file() {
-                Event::Open(file.join("README.md"), None)
-            } else {
-                Event::External(path)
-            })
-        });
+        let job = cx.background_spawn(async move { local(file, line) });
         cx.spawn(async move |this, cx| {
             let event = job.await.unwrap_or_else(|e| {
                 Event::Failed(msg("Cannot open {}. {}", &[&path.display(), &e]))
@@ -656,6 +681,8 @@ impl Render for Preview {
         let width = self.width;
         div()
             .id("markdown")
+            .role(gpui::Role::Group)
+            .aria_label(tr("Preview"))
             .relative()
             .size_full()
             .overflow_hidden()
@@ -816,12 +843,46 @@ impl Views {
         match event.keystroke.key.as_str() {
             "s" => self.save(w, cx),
             "f" => self.find_in_code(w, cx),
+            "z" => {
+                let Some((code, _)) = self.markdown_text(cx) else {
+                    return;
+                };
+                let code = code.clone();
+                code.update(cx, |code, cx| code.edit(TextEdit::Undo, w, cx));
+            }
             _ => return,
         }
         cx.stop_propagation();
     }
 
-    fn markdown_event(&mut self, _: Entity<Preview>, event: &Event, cx: &mut Context<Self>) {
+    /// Change the source like an edit in the code, with its own step to undo.
+    fn check_task(
+        &self,
+        preview: &Entity<Preview>,
+        row: usize,
+        place: parse::Place,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((code, source)) = self.markdown_text(cx) else {
+            return;
+        };
+        let code = code.clone();
+        preview.update(cx, |preview, cx| {
+            // The file can have changed after this page was drawn.
+            preview.sync(&code, source, cx);
+            let Some(done) = preview.task(row, place) else {
+                return;
+            };
+            if code.update(cx, |code, cx| code.check_task(place.0, cx)) {
+                *done ^= true;
+                let code = code.read(cx);
+                preview.source.1 = code.revision();
+                preview.text = code.file().clone();
+            }
+        });
+    }
+
+    fn markdown_event(&mut self, preview: Entity<Preview>, event: &Event, cx: &mut Context<Self>) {
         self.nav.file_error = None;
         match event {
             Event::Open(path, line) => {
@@ -832,8 +893,9 @@ impl Views {
                     self.open_location(root, path.clone(), *line, 0, cx);
                 }
             }
-            Event::External(path) => self.open_external(path.clone(), cx),
+            Event::Folder(path) => cx.emit(super::ShowInFiles(path.clone())),
             Event::Failed(error) => self.nav.file_error = Some(error.clone()),
+            Event::Task(row, place) => self.check_task(&preview, *row, *place, cx),
         }
         cx.notify();
     }
@@ -905,6 +967,19 @@ fn selected_text(document: &Document, visible: &[usize], selection: &Range<Posit
     result
 }
 
+/// What a link to a file or folder opens. Everything stays inside GladTerm.
+fn local(file: PathBuf, line: Option<usize>) -> std::io::Result<Event> {
+    let path = std::fs::canonicalize(&file)?;
+    Ok(if !path.is_dir() {
+        // Keep the name that the document uses for a linked file.
+        Event::Open(file, line)
+    } else if path.join("README.md").is_file() {
+        Event::Open(file.join("README.md"), None)
+    } else {
+        Event::Folder(file)
+    })
+}
+
 /// Percent-encoded addresses may contain any UTF-8 name.
 fn decode(address: &str) -> String {
     let mut bytes = Vec::with_capacity(address.len());
@@ -920,4 +995,28 @@ fn decode(address: &str) -> String {
         at += if value.is_some() { 3 } else { 1 };
     }
     String::from_utf8(bytes).unwrap_or_else(|_| address.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_link_opens_files_and_folders_inside_gladterm() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = |name: &str| {
+            let path = dir.path().join(name);
+            std::fs::create_dir(&path).unwrap();
+            path
+        };
+        let (docs, tool) = (folder("docs"), folder("Tool.app"));
+        let readme = docs.join("README.md");
+        std::fs::write(&readme, "# Docs").unwrap();
+        let opened = |path: &Path| local(path.to_owned(), Some(3)).unwrap();
+        assert!(matches!(opened(&readme), Event::Open(path, Some(3)) if path == readme));
+        assert!(matches!(opened(&docs), Event::Open(path, None) if path == readme));
+        // On macOS a program is a folder.
+        assert!(matches!(opened(&tool), Event::Folder(path) if path == tool));
+        assert!(local(dir.path().join("missing"), None).is_err());
+    }
 }

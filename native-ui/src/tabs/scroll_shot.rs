@@ -2,6 +2,7 @@
 //! join what passes by into one tall picture. The user scrolls. GladTerm never
 //! sends input to another program.
 use super::{Tabs, preferences::button, toolbar};
+use crate::speech::Spoken;
 use crate::{
     i18n::tr,
     platform::{
@@ -15,6 +16,7 @@ use crate::{
 use anyhow::{Context as _, Result};
 use async_channel::{Receiver, Sender};
 use futures_lite::future;
+use gpui::accesskit::Live;
 use gpui::{
     AnyWindowHandle, AsyncWindowContext, Bounds, Context, CursorStyle, FocusHandle, FontWeight,
     KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit,
@@ -457,7 +459,13 @@ impl AreaWindow {
     }
 
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
-        if e.keystroke.modifiers != Modifiers::default() || e.is_held {
+        let modifiers = e.keystroke.modifiers;
+        let plain = modifiers == Modifiers::default();
+        if e.keystroke.key == "tab" && (plain || modifiers == Modifiers::shift()) {
+            crate::button::step(modifiers.shift, w, cx);
+            return cx.stop_propagation();
+        }
+        if !plain || e.is_held {
             return;
         }
         match e.keystroke.key.as_str() {
@@ -572,7 +580,7 @@ impl Render for AreaWindow {
         } else {
             "Drag over the part that scrolls. Leave out side bars and fixed toolbars."
         };
-        let action = |label| button(cx, ui, tr(label)).py(px(6.));
+        let action = |label| crate::button::in_reach(cx, || button(cx, ui, tr(label)).py(px(6.)));
         let footer = div()
             .h(px(FOOTER))
             .flex_none()
@@ -587,7 +595,8 @@ impl Render for AreaWindow {
                     .id("hint")
                     .text_color(rgb(ui.muted))
                     .role(Role::Status)
-                    .child(tr(hint)),
+                    .announced(Live::Polite)
+                    .child(crate::speech::text(tr(hint))),
             )
             .child(action("Cancel").on_click(|_, w, _| w.remove_window()))
             .when(!self.source_is_window, |footer| {
@@ -619,6 +628,9 @@ impl Render for AreaWindow {
             .text_size(crate::theme::ui_text(cx))
             .bg(rgb(ui.panel))
             .text_color(rgb(ui.text))
+            .id("scroll-shot")
+            .role(Role::Dialog)
+            .aria_label(tr("GladTerm · Scroll select"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
             .on_mouse_move(cx.listener(|page, e, w, _| page.drag.motion(e, w)))

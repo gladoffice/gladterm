@@ -133,22 +133,37 @@ fn location() -> io::Result<PathBuf> {
     Ok(files::state_dir()?.join("search.json"))
 }
 
+/// One process at a time reads and replaces the file. A folder without locks, as
+/// on some network drives, still remembers searches.
+fn lock(path: &Path) -> io::Result<fs::File> {
+    fs::create_dir_all(path.parent().unwrap())?;
+    let mut options = fs::File::options();
+    let file = options.create(true).truncate(false).write(true);
+    let file = file.open(path.with_extension("lock"))?;
+    if let Err(e) = file.lock() {
+        eprintln!("Cannot lock the last searches. {e}");
+    }
+    Ok(file)
+}
+
 /// Another GladTerm process can have written the same file, so this puts only
 /// the changes since `before` into it.
 fn update(path: &Path, before: &Memory, after: &Memory) -> io::Result<()> {
+    let _turn = lock(path)?;
     let mut memory = read(path);
     merge(&mut memory, before, after)?;
     write(path, &memory)
 }
 
 /// The number of the state that this process saved last, and the state.
-static SAVED: Mutex<Option<(u64, Memory)>> = Mutex::new(None);
+type Saved = Option<(u64, Memory)>;
+static SAVED: Mutex<Saved> = Mutex::new(None);
 
-/// Put this state into the file unless a newer one is there. A reset replaces
-/// the whole file, also what other processes wrote.
-fn save(
+/// Whichever thread gets here first, an older state never replaces a newer one.
+/// With a reset, only the grouping of Sessions stays of what the file had.
+fn store(
+    saved: &mut Saved,
     path: &Path,
-    saved: &mut Option<(u64, Memory)>,
     number: u64,
     memory: &Memory,
     reset: bool,
@@ -158,12 +173,27 @@ fn save(
         return Ok(());
     }
     if reset {
-        write(path, memory)?;
+        let _turn = lock(path)?;
+        let mut memory = memory.clone();
+        if memory.sessions == before.sessions {
+            memory.sessions = read(path).sessions;
+        }
+        write(path, &memory)?;
     } else {
         update(path, before, memory)?;
     }
     (*last, *before) = (number, memory.clone());
     Ok(())
+}
+
+/// Whether the file now has this state or a newer one.
+fn save(number: u64, memory: &Memory, reset: bool) -> bool {
+    let mut saved = SAVED.lock().unwrap();
+    let result = location().and_then(|path| store(&mut saved, &path, number, memory, reset));
+    if let Err(e) = &result {
+        eprintln!("Cannot save the last searches. {e}");
+    }
+    result.is_ok()
 }
 
 struct Store {
@@ -177,8 +207,8 @@ struct Store {
     /// Runs while a thread writes the file. Later changes wait for it together, so
     /// a slow folder keeps only one thread.
     writing: Option<Task<()>>,
-    /// The next write must replace the file.
-    reset: bool,
+    /// The change that must replace the file. Each write does until one succeeds.
+    reset: Option<u64>,
 }
 
 impl Global for Store {}
@@ -193,7 +223,7 @@ impl Store {
                 waiting: None,
                 reading: Some(reading),
                 writing: None,
-                reset: false,
+                reset: None,
             });
             // The write of a window that just closed can still be on its way.
             cx.on_app_quit(|cx| {
@@ -219,8 +249,7 @@ impl Store {
         let (tx, rx) = async_channel::bounded(1);
         std::thread::spawn(move || {
             let memory = location().map_or_else(|_| Memory::default(), |path| read(&path));
-            // A reset can have been faster.
-            (SAVED.lock().unwrap()).get_or_insert_with(|| (0, memory.clone()));
+            *SAVED.lock().unwrap() = Some((0, memory.clone()));
             let _ = tx.send_blocking(memory);
         });
         let late = rx.clone();
@@ -248,26 +277,25 @@ impl Store {
     }
 
     /// Put what the user chose meanwhile over what the file had.
-    fn take(&mut self, memory: Memory) {
+    fn take(&mut self, mut memory: Memory) {
         self.reading = None;
+        if self.reset.is_some() {
+            memory = Memory {
+                sessions: memory.sessions,
+                ..Memory::default()
+            };
+        }
         let chosen = std::mem::replace(&mut self.memory, memory);
         if let Err(e) = merge(&mut self.memory, &Memory::default(), &chosen) {
             eprintln!("Cannot remember this search. {e}");
         }
     }
 
-    fn write(&mut self) -> impl FnOnce() + Send + use<> {
+    fn write(&mut self) -> impl FnOnce() -> bool + Send + use<> {
         self.waiting = None;
         let (number, memory) = (self.number, self.memory.clone());
-        let reset = std::mem::take(&mut self.reset);
-        move || {
-            let mut saved = SAVED.lock().unwrap();
-            let result =
-                location().and_then(|path| save(&path, &mut saved, number, &memory, reset));
-            if let Err(e) = result {
-                eprintln!("Cannot save the last searches. {e}");
-            }
-        }
+        let reset = self.reset.is_some();
+        move || save(number, &memory, reset)
     }
 }
 
@@ -302,12 +330,15 @@ pub(super) fn flush(cx: &mut App) {
     if store.waiting.is_none() || store.reading.is_some() || store.writing.is_some() {
         return;
     }
+    let number = store.number;
     let write = store.write();
     let write = cx.background_spawn(async move { write() });
     let writing = cx.spawn(async move |cx| {
-        write.await;
+        let written = write.await;
         cx.update(|cx| {
-            Store::get(cx).writing = None;
+            let store = Store::get(cx);
+            store.writing = None;
+            store.reset = store.reset.filter(|reset| !written || *reset > number);
             flush(cx);
         });
     });
@@ -330,13 +361,16 @@ fn change(before: &Memory, after: &Memory, cx: &mut App) {
     }
 }
 
-/// Forget everything, also in the search windows that are open.
+/// Forget all searches, also in the windows that are open. The grouping of
+/// Sessions stays.
 pub(in crate::tabs) fn reset(cx: &mut App) {
     let store = Store::get(cx);
-    store.memory = Memory::default();
+    store.memory = Memory {
+        sessions: std::mem::take(&mut store.memory.sessions),
+        ..Memory::default()
+    };
     store.number += 1;
-    store.reading = None;
-    store.reset = true;
+    store.reset = Some(store.number);
     store.waiting = Some(Task::ready(()));
     flush(cx);
     for window in cx.windows() {
@@ -458,13 +492,22 @@ mod tests {
             waiting: None,
             reading: None,
             writing: None,
-            reset: false,
+            reset: None,
         };
         let mut saved = sample();
         saved.files.names = false;
-        store.take(saved);
-        let mut expected = sample();
+        saved.sessions.group = "project".into();
+        store.take(saved.clone());
+        let mut expected = saved.clone();
         expected.terminal.query = "typed".into();
+        expected.files.names = true;
+        assert_eq!(store.memory, expected);
+        // After a reset only the grouping of Sessions comes from the file.
+        store.memory = Memory::default();
+        store.reset = Some(3);
+        store.take(saved.clone());
+        expected = Memory::default();
+        expected.sessions = saved.sessions;
         assert_eq!(store.memory, expected);
     }
 
@@ -519,19 +562,75 @@ mod tests {
     }
 
     #[test]
-    fn a_reset_replaces_the_file_and_an_older_state_does_not() {
+    fn a_process_waits_for_the_change_of_another_one() {
+        let dir = files::tempdir().unwrap();
+        let path = dir.path().join("search.json");
+        let other = lock(&path).unwrap();
+        let mut after = Memory::default();
+        after.files.query = "ours".into();
+        std::thread::scope(|scope| {
+            let ours = scope.spawn(|| update(&path, &Memory::default(), &after));
+            // The other process has read the file and now replaces it.
+            std::thread::sleep(Duration::from_millis(100));
+            let mut memory = Memory::default();
+            memory.terminal.query = "theirs".into();
+            write(&path, &memory).unwrap();
+            drop(other);
+            ours.join().unwrap().unwrap();
+        });
+        after.terminal.query = "theirs".into();
+        assert_eq!(read(&path), after);
+    }
+
+    #[test]
+    fn a_late_reset_keeps_what_came_after_it() {
         let dir = files::tempdir().unwrap();
         let path = dir.path().join("search.json");
         write(&path, &sample()).unwrap();
-        // Another process saved a text that this one never read.
-        let mut saved = Some((0, Memory::default()));
+        let mut saved = Some((3, sample()));
+        let mut after = Memory::default();
+        after.help.query = "keys".into();
+        store(&mut saved, &path, 5, &after, false).unwrap();
+        store(&mut saved, &path, 4, &Memory::default(), true).unwrap();
+        assert_eq!(read(&path), after);
+        store(&mut saved, &path, 6, &Memory::default(), true).unwrap();
+        assert_eq!(read(&path), Memory::default());
+    }
+
+    #[test]
+    fn a_reset_keeps_the_grouping_of_sessions() {
+        let dir = files::tempdir().unwrap();
+        let path = dir.path().join("search.json");
+        let grouped = |group: &str| Memory {
+            sessions: Sessions {
+                group: group.into(),
+            },
+            ..Memory::default()
+        };
+        let mut file = sample();
+        file.sessions.group = "project".into();
+        // Another process grouped them after this one read the file.
+        write(&path, &file).unwrap();
+        let mut saved = Some((0, sample()));
+        store(&mut saved, &path, 1, &Memory::default(), true).unwrap();
+        assert_eq!(read(&path), grouped("project"));
+        // This process grouped them, and the change was not written yet.
+        write(&path, &file).unwrap();
+        let mut saved = Some((0, file));
+        store(&mut saved, &path, 1, &grouped("directory"), true).unwrap();
+        assert_eq!(read(&path), grouped("directory"));
+    }
+
+    #[test]
+    fn a_later_save_carries_a_reset_that_was_not_written() {
+        let dir = files::tempdir().unwrap();
+        let path = dir.path().join("search.json");
+        // Another process saved its searches after this one read the file.
+        write(&path, &sample()).unwrap();
         let mut memory = Memory::default();
         memory.help.query = "typed after the reset".into();
-        save(&path, &mut saved, 2, &memory, true).unwrap();
+        store(&mut None, &path, 2, &memory, true).unwrap();
         assert_eq!(read(&path), memory);
-        save(&path, &mut saved, 1, &sample(), false).unwrap();
-        assert_eq!(read(&path), memory);
-        assert_eq!(saved, Some((2, memory)));
     }
 
     #[test]

@@ -4,7 +4,11 @@ use crate::{
     i18n::tr,
     plugins::paths,
     speech::Spoken,
-    worker::{caption, lua::script::Script, valid_id},
+    worker::{
+        caption,
+        lua::script::{Script, diagnostic},
+        valid_id,
+    },
 };
 use anyhow::Context as _;
 use gpui::{
@@ -150,8 +154,7 @@ impl PluginView {
             .name("gladterm-view".into())
             .spawn(move || {
                 if let Err(e) = run(&file, &project, stop, requests, &updates) {
-                    let error = e.to_string().chars().take(512).collect();
-                    let _ = updates.send_blocking(Err(error));
+                    let _ = updates.send_blocking(Err(diagnostic(e)));
                 }
             });
         let task = cx.spawn(async move |this, cx| {
@@ -238,9 +241,11 @@ impl Render for PluginView {
                     .child(
                         div()
                             .text_color(rgb(ui.error))
-                            .child(tr("Check your Lua file, then click Reload.")),
+                            .child(crate::speech::news(tr(
+                                "Check your Lua file, then click Reload.",
+                            ))),
                     )
-                    .child(message.clone());
+                    .child(crate::speech::news(message.clone()));
             }
             Ok(rows) => {
                 for (i, row) in rows.iter().enumerate() {

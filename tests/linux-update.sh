@@ -4,7 +4,16 @@
 #
 # usage: tests/linux-update.sh KIND FILES PICTURES
 # FILES has a folder for each version, and the older one is current/.
+# Or, as a regular user with two unpacked Linux archives:
+# tests/linux-update.sh rollback OLD_DIRECTORY NEW_DIRECTORY
 set -euo pipefail
+if [[ ${1:-} == rollback ]]; then
+    [[ $# == 3 && $EUID != 0 ]] || {
+        echo 'Run tests/linux-update.sh rollback OLD_DIRECTORY NEW_DIRECTORY as a regular user.' >&2
+        exit 1
+    }
+    exec xvfb-run -a -s '-screen 0 1280x960x24' python3 -I "$(dirname "$0")/upgrade.py" "$2" "$3"
+fi
 kind=$1 files=$(realpath "$2") pictures=$(realpath "$3")
 [[ -e /.dockerenv && $EUID == 0 ]] || { echo 'Run this as root in a disposable container.' >&2; exit 1; }
 old=$(cat "$files/current/version") new=$(cat "$files/next/version") arch=$(uname -m)
@@ -56,6 +65,7 @@ case $kind in
         program=$home/apps/GladTerm.AppImage ;;
     targz)
         sudo -u tester tar -xzf "$files"/current/*.tar.gz -C "$home/apps"
+        sudo -u tester tar -xzf "$files"/next/*.tar.gz -C "$home/apps"
         sudo -u tester HOME="$home" "$home/apps/gladterm-$old-linux-$arch/scripts/install.sh"
         program=$home/.local/bin/gladterm
         # Stand in for gladterm.com and github.com with an authority of our own.
@@ -124,6 +134,11 @@ start() {
     exit 1
 }
 picture() { import -display :7 -window root "$pictures/$kind-$1.png"; }
+
+if [[ $kind == targz ]]; then
+    user python3 -I "$(realpath tests/upgrade.py)" "$home/apps/gladterm-$old-linux-$arch" \
+        "$home/apps/gladterm-$new-linux-$arch"
+fi
 
 start
 sleep 7 # The first automatic check follows after five seconds.

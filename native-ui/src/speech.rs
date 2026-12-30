@@ -5,7 +5,7 @@
 //! NSAccessibility on macOS and UI Automation on Windows.
 use crate::{Client, grid::Metrics, i18n::msg, wire::Frame, wire::Run};
 use gpui::{
-    A11ySubtreeBuilder, Context, Div, Pixels, Point, Role, Stateful, Task, Window,
+    A11ySubtreeBuilder, Context, Div, Pixels, Point, Role, SharedString, Stateful, Task, Window,
     accesskit::{Live, Node, Rect, TextDirection, TextPosition, TextSelection},
     div,
     prelude::*,
@@ -34,9 +34,54 @@ const RUN: usize = 250;
 
 type Place = (usize, usize);
 
+/// Text that a reader can reach. A plain string is only painted. Of equal texts
+/// below one parent a reader gets the first.
+pub fn text(text: impl Into<SharedString>) -> gpui::Text {
+    let text = text.into();
+    gpui::text!(id = text.clone(), text)
+}
+
+/// A sentence for readers only, read when it appears or changes.
+pub fn said(text: impl Into<SharedString>, live: Live) -> Stateful<Div> {
+    div()
+        .id("said")
+        .absolute()
+        .size(px(1.))
+        .spoken(text)
+        .announced(live)
+}
+
+/// Text that is also read once when it appears or changes, such as an error.
+/// Leave out what changes all the time, such as a progress.
+pub fn news(text: impl Into<SharedString>) -> Stateful<Div> {
+    let text = text.into();
+    div()
+        .id((gpui::ElementId::from("news"), text.clone()))
+        .min_w_0()
+        .spoken(text.clone())
+        .announced(Live::Polite)
+        .child(text)
+}
+
+/// A container that tells readers the length of its list. `aria_size_of_set` does
+/// nothing on a row, which only says its position.
+pub fn list(name: &'static str, count: usize, rows: impl IntoElement) -> Stateful<Div> {
+    div()
+        .id("list")
+        .role(Role::List)
+        .aria_label(name)
+        .aria_size_of_set(count)
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_w_0()
+        .min_h_0()
+        .child(rows)
+}
+
 /// Give an element text that is read in place, like a paragraph.
 pub trait Spoken: StatefulInteractiveElement + Sized {
-    fn spoken(self, text: impl Into<gpui::SharedString>) -> Self {
+    fn spoken(self, text: impl Into<SharedString>) -> Self {
         self.role(Role::Label).aria_value(text)
     }
 
@@ -46,26 +91,24 @@ pub trait Spoken: StatefulInteractiveElement + Sized {
         self.a11y_synthetic_children(move |node| node.parent_node().set_live(live))
     }
 
+    /// Nothing behind this dialog answers while it is open.
+    fn modal(self) -> Self {
+        self.a11y_synthetic_children(|node| node.parent_node().set_modal())
+    }
+
     /// Say the name of a row once it is `current`, or once its name changes.
     /// This is for a list whose keys go to something else, such as the text
     /// field above it. Where the list itself has the focus, a reader follows
     /// `aria_active_descendant`, which would take the focus from that field and
     /// does nothing in a deferred popup.
-    fn said_when(self, current: bool, name: impl Into<gpui::SharedString>) -> Self
+    fn said_when(self, current: bool, name: impl Into<SharedString>) -> Self
     where
         Self: ParentElement,
     {
         if !current {
             return self;
         }
-        self.child(
-            div()
-                .id("current-row")
-                .absolute()
-                .size(px(1.))
-                .spoken(name)
-                .announced(Live::Polite),
-        )
+        self.child(said(name, Live::Polite))
     }
 }
 
@@ -506,6 +549,8 @@ pub struct Speech {
     answer: Option<&'static str>,
     /// The last Chat section that was read or was there before.
     section: Option<Option<String>>,
+    /// The conversation that it belongs to.
+    session: Option<crate::worker::SessionKey>,
     said: Option<(u64, String)>,
     count: u64,
 }
@@ -620,6 +665,10 @@ impl Client {
         });
         if self.in_chat() {
             let chat = self.chat.as_ref().unwrap();
+            if chat.state.left(speech.session) {
+                speech.section = None;
+            }
+            speech.session = chat.state.session;
             let last = speech.section.take();
             let first = last.is_none();
             let (end, reply) = self.conversation.unread_reply(
@@ -686,6 +735,9 @@ impl Client {
         )
     }
 }
+
+#[cfg(test)]
+mod coverage;
 
 #[cfg(test)]
 mod tests {

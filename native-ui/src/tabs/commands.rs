@@ -1,10 +1,13 @@
 //! Window commands shared by shortcuts, menus, the palette and local control.
 use super::{
-    Action, Axis, Client, Close, Group, Mode, Placement, Tabs, docks::Item, layout::Tile,
-    preview::Which, search_window::Request,
+    Action, Axis, Client, Close, Group, Mode, Placement, Tabs,
+    docks::Item,
+    layout::{LEAST, Tile},
+    preview::Which,
+    search_window::Request,
 };
 use crate::platform::{
-    input::types_character,
+    input::{types_character, types_with_alt_gr},
     shortcuts::{EDITOR, FILES, SESSIONS, listed},
 };
 use crate::views::{Kind, Mode as LookMode, Views};
@@ -31,6 +34,9 @@ impl Client {
     pub fn shortcut(&self, ev: &KeyDownEvent, w: &Window, cx: &App) -> Option<Action> {
         let k = &ev.keystroke;
         let m = k.modifiers;
+        if types_with_alt_gr(ev) {
+            return None;
+        }
         if !m.control && !m.platform && !m.shift && !m.alt {
             return None;
         }
@@ -296,6 +302,7 @@ impl Tabs {
         }
         let disconnected = page.is_some_and(|p| matches!(p.mode, Mode::Disconnected));
         match cmd {
+            DuplicateTab if !self.can_duplicate(self.group) => return Some(super::again::NO_COPY),
             CloseRight if self.group + 1 == self.groups.len() => {
                 return Some("No tabs to the right");
             }
@@ -396,7 +403,7 @@ impl Tabs {
             TabColor => self.color_menu(w, cx),
             DuplicateTab => self.show_duplicate(i, w, cx),
             ReopenTab => {
-                let work = self.reopen_tab(false, false, w, cx);
+                let work = self.reopen_tab(None, w, cx);
                 self.show_when_open(work, w, cx);
             }
             Next => self.select_view(self.groups[(i + 1) % n].selected, w, cx),
@@ -577,7 +584,7 @@ impl Tile {
         if *axis != want {
             return false;
         }
-        *fraction = (*fraction + if second { -delta } else { delta }).clamp(0.05, 0.95);
+        *fraction = (*fraction + if second { -delta } else { delta }).clamp(LEAST, 1. - LEAST);
         true
     }
     pub(super) fn rotate(&mut self) {

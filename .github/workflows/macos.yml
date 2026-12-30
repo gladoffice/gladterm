@@ -97,7 +97,9 @@ jobs:
           set +e
           trap 'failed=1; echo "::error::$BASH_COMMAND"' ERR
           ./gladterm --version
-          tests/run.sh tests.test_daemon tests.test_acp tests.test_startup tests.test_launcher
+          tests/run.sh tests.test_daemon tests.test_acp tests.test_startup tests.test_launcher \
+            tests.test_agents tests.test_shell_marks.Zsh tests.test_stress
+          GLADTERM_ENGINE=alacritty tests/run.sh tests.test_daemon
           tests/chat-shell.sh
           zsh -f tests/completion-zsh.zsh
           exit "${failed:-0}"
@@ -218,12 +220,15 @@ jobs:
         run: |
           python3 ../scripts/fetch_7zip.py
           python3 ../scripts/build_ffmpeg.py
-          cargo test --release --locked --no-fail-fast
+          cargo test --release --locked --workspace --no-fail-fast
       - name: Use a real window
         if: ${{ !cancelled() }}
         run: |
           cargo build --release --locked --features ghostty
           native-ui/tests/macos.sh "$RUNNER_TEMP/pictures"
+      - name: Start the service over SSH
+        if: ${{ !cancelled() }}
+        run: tests/macos-ssh.sh "$RUNNER_TEMP/pictures"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

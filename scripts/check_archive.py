@@ -7,8 +7,14 @@ import sys
 import tarfile
 from pathlib import Path
 
+from license_texts import SEPARATOR, standard_library
+
 ROOT = Path(__file__).resolve().parents[1]
 MACHINES = {"x86_64": 62, "aarch64": 183}
+# Error messages in a program name the source files of the crates in it.
+CRATE = re.compile(rb"/registry/src/[^/\0]+/([A-Za-z0-9_+.-]+-\d[A-Za-z0-9_+.-]*)/")
+NOTICE = re.compile(rb"^https://crates\.io/crates/([^/\s]+)/(\S+)", re.MULTILINE)
+LEGAL = re.compile(rb"licen[sc]e|copyright|permission", re.IGNORECASE)
 
 
 def check(archive):
@@ -21,6 +27,7 @@ def check(archive):
     directories = {d for p in pending for d in p.parents if d != Path(".")}
     paths = (os.fsencode(Path.home()) + b"/", os.fsencode(ROOT) + b"/")
     private_key = re.compile(rb"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----")
+    crates, notices = set(), b""
     with tarfile.open(archive, "r|gz") as package:
         for member in package:
             path = Path(member.name)
@@ -45,6 +52,9 @@ def check(archive):
                 raise ValueError(
                     f"Check the CPU architecture and executable bits of {path}."
                 )
+            crates.update(CRATE.findall(data))
+            if path.name == "THIRD-PARTY-LICENSES.txt":
+                notices = data
             if path.name == "gladterm-ui":
                 for asset in [
                     *ROOT.glob("assets/harness/**/*.svg"),
@@ -56,7 +66,22 @@ def check(archive):
         raise ValueError(
             f"Restore missing files in the archive: {sorted(map(str, pending))}"
         )
-    print(f"Checked {archive.name} including {len(payload) + 1} files.")
+    known, bodies = set(), set()
+    for group in notices.split(SEPARATOR.encode()):
+        sources, _, body = group.partition(b"\n\n")
+        bodies.add(body.strip())
+        if LEGAL.search(body):
+            known.update(b"-".join(crate) for crate in NOTICE.findall(sources))
+    if missing := crates - known:
+        names = b", ".join(sorted(missing)).decode()
+        raise ValueError(f"Add the missing license texts of {names}.")
+    for source, body in standard_library():
+        if body.strip().encode() not in bodies:
+            raise ValueError(f"Add the missing license text of {source}.")
+    print(
+        f"Checked {archive.name} including {len(payload) + 1} files "
+        f"and the license texts of {len(crates)} crates in the programs."
+    )
 
 
 if __name__ == "__main__":

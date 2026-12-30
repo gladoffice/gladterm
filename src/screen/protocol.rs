@@ -24,6 +24,27 @@ const TITLES: usize = 256;
 pub(super) const MARKS: usize = 32;
 const MAX_TITLE: usize = 512;
 const END_UPDATE: &[u8] = b"\x1b[?2026l";
+/// The bracketed paste mode after this output.
+pub(super) fn brackets_after(mut on: bool, output: &[u8]) -> bool {
+    for at in memchr::memchr_iter(0x1b, output) {
+        let command = &output[at + 1..];
+        if command.starts_with(b"c") {
+            on = false;
+        } else if let Some(modes) = command.strip_prefix(b"[?") {
+            let parameter = |b: &u8| b.is_ascii_digit() || *b == b';';
+            let end = modes.iter().position(|b| !parameter(b));
+            let end = end.unwrap_or(modes.len());
+            let named = modes[..end].split(|b| *b == b';').any(|m| m == b"2004");
+            match modes.get(end) {
+                Some(b'h') if named => on = true,
+                Some(b'l') if named => on = false,
+                _ => {}
+            }
+        }
+    }
+    on
+}
+
 /// Written cells and read bytes between two looks at the clock.
 /// Tests take a turn for every command, so they all check how parsing goes on.
 pub(super) const STEP: usize = if cfg!(test) { 1 } else { 16 * 1024 };
@@ -301,11 +322,21 @@ impl<V: Vt> Emulator<V> {
         if self.vt.alternate() != alt {
             if !alt {
                 self.facts.hidden = history;
+                // They would slow every redraw of the program.
+                self.facts.hidden_prompts = std::mem::take(&mut self.facts.info.prompts);
                 self.primary = Some(row);
                 return;
             }
             self.graphics.leave_alternate();
+            self.facts.info.prompts = std::mem::take(&mut self.facts.hidden_prompts);
             let (history, top) = (self.facts.hidden, self.primary.take());
+            if self.console {
+                let back = history as i32 - self.vt.history() as i32;
+                let bottom = i32::from(self.vt.size().1) - 1;
+                let line = top.as_ref().and_then(|top| self.vt.find(top, bottom));
+                // Without memory only the rows from the history are too many.
+                let _ = self.keep_top(line.unwrap_or(back.max(0)));
+            }
             if top.is_none() && self.vt.history() == HISTORY_LIMIT {
                 // A new width moved these by an unknown number of rows.
                 self.facts.info.prompts.clear();
@@ -460,6 +491,7 @@ impl<V: Vt> Emulator<V> {
                         self.facts.reports.reset();
                         self.facts.notices.reset();
                         self.facts.hidden = 0;
+                        self.facts.hidden_prompts.clear();
                         self.pixel_mouse = false;
                         self.scheme = None;
                         self.progress.clear();
@@ -699,11 +731,12 @@ impl<V: Vt> Emulator<V> {
                     self.titles.pop_front();
                 }
                 let title = self.replies.title.borrow().clone();
-                self.titles.push_back(title)
+                self.titles.push_back((title, self.old_title))
             }
             Some("23") => {
-                if let Some(title) = self.titles.pop_back() {
+                if let Some((title, old)) = self.titles.pop_back() {
                     self.replies.title.replace(title);
+                    self.old_title = old;
                 }
             }
             _ => return false,
@@ -889,8 +922,13 @@ impl<V: Vt> Emulator<V> {
                         self.facts.info.phase=Some('A');
                         self.text().mark_prompt();
                     }
-                    Some("B")=>{self.facts.info.phase=Some('B');self.text().mark_input();}
+                    Some("B")=>{
+                        self.facts.info.phase=Some('B');
+                        self.text().mark_input();
+                        self.turn.work+=self.area();
+                    }
                     Some("C")=>{
+                        self.facts.reports.command(&mut self.facts.info);
                         self.facts.info.phase=Some('C');
                         self.facts.info.command_exit=None;
                         self.text().mark_start();
@@ -963,6 +1001,7 @@ impl<V: Vt> Emulator<V> {
                 let title=&value[..value.floor_char_boundary(MAX_TITLE)];
                 let title:String=title.chars().filter(|c|*c>='\x20').collect();
                 self.replies.title.replace(title.trim().to_owned());
+                self.old_title = false;
             }
             // The library knows only its own colors, so it must not answer.
             "21" if value.contains('?')=>{
@@ -1209,6 +1248,27 @@ mod tests {
     }
 
     #[test]
+    fn output_that_waits_already_counts_for_pastes() {
+        for &engine in ENGINES {
+            let (mut screen, _) = engine.open(Size(20, 4)).unwrap();
+            screen.advance(b"\x1b[?2004h\x1b[?2026hbusy");
+            assert!(screen.brackets_pastes());
+            screen.feed(b"\x1b[?1049;2004l");
+            assert!(!screen.brackets_pastes());
+            // The shell that follows asks for them again.
+            screen.feed(b"$ \x1b[?2004h");
+            assert!(screen.brackets_pastes());
+            screen.feed(b"\x1bc");
+            assert!(!screen.brackets_pastes());
+            screen.advance(b"\x1b[?2004h\x1b[?2026l");
+            assert!(screen.brackets_pastes());
+            // More than one turn of output.
+            screen.feed(b"\x1b#8\x1b#8\x1b#8\x1b[?2004l");
+            assert!(screen.behind() && !screen.brackets_pastes());
+        }
+    }
+
+    #[test]
     fn a_long_update_takes_turns_and_stays_whole() {
         for &engine in ENGINES {
             for end in [&b"\x1b[?2026l"[..], b""] {
@@ -1304,6 +1364,14 @@ mod tests {
             assert_eq!(t.report.unwrap().state, State::Working);
             screen.advance(b"\x1b]133;A\x07");
             assert!(screen.frame(3, None).unwrap().terminal.report.is_none());
+            // Copilot does not take back its last report when it ends.
+            screen.advance(b"\x1b]7501;state=idle\x07\x1b]133;D;0\x07\x1b]133;A\x07");
+            assert!(screen.activity().program.is_none());
+            // A result stays until the next command.
+            screen.advance(b"\x1b]7501;state=done\x07\x1b]133;D;0\x07\x1b]133;A\x07");
+            assert_eq!(screen.activity().program, Some(State::Completed));
+            screen.advance(b"\x1b]133;C\x07");
+            assert!(screen.activity().program.is_none());
         }
     }
 
@@ -1458,6 +1526,34 @@ mod tests {
             );
             assert_eq!(evicted(b"\x1b[?1049h\x1b[4H\n\n\x1b[?1049l"), 10_017);
             assert_eq!(evicted(b"\x1b[3J"), 10_017);
+        }
+    }
+
+    #[test]
+    fn a_command_without_an_end_takes_a_limited_amount_of_memory() {
+        use super::super::{Alacritty, Emulator, Screen, graphics::MAX_DATA};
+        let size = Size(8, 2);
+        // Both engines sit behind this scanner.
+        let (_, replies) = Engine::Alacritty.open(size).unwrap();
+        let mut screen = Emulator::<Alacritty>::open(size, replies).unwrap();
+        let data = [b'1'; 8192];
+        for (start, limit) in [
+            ("\x1b[", 256),
+            ("\x1b]8;;", 65536),
+            ("\x1b]52;c;", super::COPY_BYTES),
+            ("\x1b_G", 65536),
+            ("\x1bPq", MAX_DATA + 2048),
+            ("\x1b]1337;File=", MAX_DATA + 2048),
+        ] {
+            screen.advance(start.as_bytes());
+            for _ in 0..2 * limit / data.len() + 8 {
+                screen.advance(&data);
+                let taken = screen.scanner.escape.capacity();
+                assert!(taken <= 2 * (limit + data.len()), "{start:?}: {taken}");
+            }
+            screen.advance(b"\x18\rOK");
+            assert!(screen.scanner.escape.capacity() <= 65536, "{start:?}");
+            assert_eq!(screen.look().text, "OK", "{start:?}");
         }
     }
 

@@ -11,7 +11,7 @@ In a fresh local shell, run the program normally. The original interface appears
 
 The desktop looks at the local foreground process and known interpreter scripts. Arbitrary wrappers and remote process names may be unavailable. For a recognized native Claude Code or Codex process, switching views never starts another program. **Chat** is on the left and **Terminal** is on the right. Other ACP programs and ACP conversations have no such switch.
 
-If the shell bypassed startup integration, opening Chat checks the local foreground job again. For Claude Code, GladTerm matches the PID and process start time against the CLI's session metadata and reads recent user and assistant messages from that session's JSONL transcript. If `/resume` or the list of agents opens a background session in this terminal, Claude Code does not say which one it shows. GladTerm notices this only on this computer, not over SSH. Chat then closes instead of sending your message to a conversation that you do not see. Continue in Terminal. Chat reads up to the last 4 MiB of the transcript when it opens. Chat and local history search include follow-ups that Claude accepts between tool calls. They skip pending queue entries, background notifications and messages from other agents. A shared Codex server can hold unrelated threads. Without a verified event source, Chat shows only the current terminal viewport and cannot reconstruct off-screen history or display structured tool events. Use **F6** for decisions and to check delivery. Sending still requires a matching foreground program and an empty native prompt. The terminal service checks the foreground process group and screen revision before writing.
+If the shell bypassed startup integration, opening Chat checks the local foreground job again. For Claude Code, GladTerm matches the PID and process start time against the CLI's session metadata and reads recent user and assistant messages from that session's JSONL transcript. If its shell set another `CLAUDE_CONFIG_DIR`, GladTerm reads that folder instead. Chat also shows commands that Claude Code runs itself and what they printed, such as `/context`. It follows `/clear` and `/resume` to the new conversation and keeps your draft. `/skills`, `/cost` and other panels leave nothing in the transcript, so they appear only in the original screen. If `/resume` or the list of agents opens a background session in this terminal, Claude Code does not say which one it shows. GladTerm notices this only on this computer, not over SSH. Chat then closes instead of sending your message to a conversation that you do not see. Continue in Terminal. Chat reads up to the last 4 MiB of the transcript when it opens. Chat and local history search include follow-ups that Claude accepts between tool calls. They skip pending queue entries, background notifications and messages from other agents. A shared Codex server can hold unrelated threads. Without a verified event source, Chat shows only the current terminal viewport and cannot reconstruct off-screen history or display structured tool events. Use **F6** for decisions and to check delivery. Sending still requires a matching foreground program and an empty native prompt. The terminal service checks the foreground process group and screen revision before writing.
 
 ### Antigravity in its terminal
 
@@ -117,8 +117,11 @@ The rules cover Amp, Antigravity, Claude Code, Cline, Codex, Cursor, Devin, Droi
 
 - The status is only for display and notifications. It never sends, approves or allows anything, and Chat ignores it.
 - **Ready** from the screen means that a prompt is visible. It does not prove that the work is finished.
-- Rules can miss a new version of an agent. Some agents, including OpenCode, Kilo, Pi, Qoder, Droid, Kimi, Cursor and GitHub Copilot, have no rule for an idle prompt. They return to **Unknown** after a turn and give no notification of the end.
-- Claude Code and Codex were tested with recorded prompts of versions 2.1.353 and 0.179.0. All other agents were tested only with screens written from the texts in the rules. None was tested live.
+- Rules can miss a new version of an agent. Some agents, including OpenCode, Pi, Qoder, Droid, Kimi, Cursor and GitHub Copilot, have no rule for an idle prompt. Where the program does not report its status itself, they return to **Unknown** after a turn and give no notification of the end.
+- Claude Code and Codex were tested with recorded prompts of versions 2.1.353 and 0.179.0.
+- On December 30, 2026 sixteen other agents were [started with their real programs](../.github/workflows/agents-trial.yml), each in a new home directory without an account: Amp 0.0.1798632045, Cline 3.0.77, GitHub Copilot 1.0.129, Cursor 2026.12.29, Devin 3000.18.13, Droid 1.42.0, Gemini CLI 0.74.1, Hermes 1.1.2, Kilo 7.11.3, Kimi 2.12.0, Kiro 3.14.0, Letta 0.34.130, Maki 0.8.3, Muse 1.5.5, Pi 1.12.0 and Qwen Code 0.35.0. GladTerm recognized all of them. Cline, Copilot, Gemini CLI, Hermes, Kilo, Kimi, Letta, Maki, Muse, Pi and Qwen Code also took a turn with a test model on the same computer.
+- Copilot, Hermes, Kimi, Maki, Muse, Pi and Qwen Code report their status themselves. Copilot says that it is ready even while it asks whether you trust the folder.
+- Amp, Cursor, Devin, Droid and Kiro ask you to sign in first. Their status stays **Unknown** on that screen, and nobody has tested it after signing in. Their rules, and those of Antigravity, Grok and Qoder, were tested only with screens written from the texts in the rules.
 
 **Agents with a name only.** Other agents of the New menu open in Chat over ACP. They get their name and logo in Sessions when you start their terminal program yourself. There are no screen rules for them, so their status stays **Unknown** unless the program reports it with OSC 7501. Started through ACP, they have their full status from events.
 
@@ -247,8 +250,8 @@ A terminal session ends when its service stops or the computer restarts. GladTer
 
 | Agent | Continues with | GladTerm learns the ID from |
 |---|---|---|
-| Claude Code | `claude --resume ID` | Event hooks of the GladTerm launcher, or the session list that Claude Code keeps for its running processes |
-| Codex | `codex resume ID` | The app-server used by the GladTerm launcher. For Codex started another way, only the ID in `codex resume ID` |
+| Claude Code | `claude --resume ID` | Event hooks of the GladTerm launcher, or the session list that Claude Code keeps for its running processes. One with another `CLAUDE_CONFIG_DIR` than the window does not come back |
+| Codex | `codex resume ID` | The app-server used by the GladTerm launcher. For Codex started with `--no-daemon` on Linux or macOS, the transcript that it wrote last. Otherwise only the ID in `codex resume ID`, also after `/new` |
 | OpenCode, if it started with [Chat](#opencode-in-chat) | `opencode --session ID` | The Chat connection |
 | [ACP agents](#continuing-a-saved-acp-conversation) | `gladterm run NAME --acp --resume ID` | The ACP session, if the agent can load or resume sessions |
 | Pi and other known agents that report it | The reported command | [OSC 7577](#programs-that-report-how-to-resume-them) |
@@ -392,7 +395,7 @@ Chat needs the [MessageDisplay hook, introduced in 2.1.152](https://github.com/a
 
 Chat and the TUI of OpenCode 2 show the same conversation. Click **OpenCode** in the **+** menu, type `opencode` in a default Bash or Zsh shell, or run `gladterm run opencode --native`. Press **F6** to switch.
 
-- **Conversations.** Chat follows `/new`, `/sessions` and other switches in the TUI. It shows the last 100 messages of a conversation that was there before, up to 512 KiB. The conversation of a subagent is read-only. Chat does not show reasoning.
+- **Conversations.** Chat follows `/new`, `/sessions` and other switches in the TUI. It shows the last 100 messages of a conversation that was there before, up to 512 KiB. The conversation of a subagent is read-only, so you also stop it in Terminal. Chat does not show reasoning.
 - **Sending.** A message goes to the conversation that the TUI shows. If you switched in the meantime, GladTerm keeps the draft and tells you. During a turn the message waits in the queue of OpenCode. On the home screen GladTerm types the first message into the empty prompt, because OpenCode creates the conversation from there. Nothing is sent twice.
 - **Commands.** Use Terminal for `/` and `!` commands.
 - **Requests.** Permission requests and questions, including those of subagents, appear in both views. The first answer counts, and the other view closes the request. **Allow** in Chat allows a request once. Use Terminal for a permanent rule and for questions that Chat cannot show in full.
@@ -458,13 +461,13 @@ The desktop reads these files on demand.
 | Agent | Files | Variable |
 |---|---|---|
 | Claude Code | `~/.claude/projects` | `CLAUDE_CONFIG_DIR` |
-| Codex | `~/.codex/sessions` and `~/.codex/archived_sessions` | `CODEX_HOME` |
+| Codex, also compressed as `.jsonl.zst` | `~/.codex/sessions` and `~/.codex/archived_sessions` | `CODEX_HOME` |
 | OpenCode 2 | `~/.local/share/opencode/opencode.db` | `XDG_DATA_HOME` |
 | Antigravity | `~/.gemini/antigravity-cli/brain`, with titles and folders from `conversation_summaries.db` | |
 
 GladTerm opens the two databases read-only for short moments and never creates files next to them. It reads no accounts or credentials from OpenCode's database. If another version changed the format or the database is busy, the search says so and still shows the results of the other agents.
 
-Searches start with recently modified files and read newer messages first within each file. A message that has no time counts as old as the next newer result in its session. The time filter skips files that have not changed since then. GladTerm skips unreadable records and single records over 8 MiB. It searches prompts and replies, excluding tool output, private reasoning and the separate sessions of subagents. A visible message may still contain sensitive information.
+Searches start with recently modified files and read newer messages first within each file. A message that has no time counts as old as the next newer result in its session. The time filter skips files that have not changed since then. GladTerm skips unreadable records, single records over 8 MiB and compressed files that hold more than 512 MiB. It searches prompts and replies, excluding tool output, private reasoning and the separate sessions of subagents. A visible message may still contain sensitive information.
 
 **Related conversations** looks for a file path in supported edit requests, including Claude Code's Edit and Write tools, Codex's apply_patch and the edit and write tools of OpenCode and Antigravity, then shows the preceding user prompt. A request can fail or be declined. Edits made through ordinary shell commands may be missing.
 
@@ -554,7 +557,7 @@ The same local daemon manages each [ACP helper process](../src/bin/gladterm-acp/
 
 The event file stores assistant replies, submission markers, tool IDs, kinds and statuses, approval sequence numbers, reported configuration identifiers, usage and plan summaries, and errors in plaintext. For each tool call it also stores the one line that Chat shows, cut to 160 characters: the command, the paths of the files or the title from the agent. A later update of the call can add another line. These lines can contain sensitive information, such as a password in a command. The file omits tool output, file contents, changes, all other tool input and the content of approval requests. The launch directory is provided separately when connecting. Only the sending tab keeps the original prompts, with the most recent 32 available for redrawing. Replies and errors may also contain sensitive information. If you close the window and reconnect, placeholders appear for submitted prompts. The helper [reclaims old turns](#long-conversations-and-search) as you work. If it runs out of space within a turn, check the last request before starting another session. Closing the session on the daemon removes the directory. The agent manages its own history and credentials.
 
-Each single-line protocol message can be up to 8 MiB. Up to 16 approval requests can be pending at once. GladTerm disables approval when request details exceed 16 KiB. Startup times out after 90 seconds. If the agent fails to acknowledge a stop request within 12 seconds, the connection closes. Check the state of your project before continuing.
+Each single-line protocol message can be up to 8 MiB. Up to 16 approval requests can be pending at once. GladTerm disables approval when the request, as Chat shows it, has more than 44,000 characters. The command appears twice there, so about 20,000 characters of it fit. Startup times out after 90 seconds. If the agent fails to acknowledge a stop request within 12 seconds, the connection closes. Check the state of your project before continuing.
 
 GladTerm currently supports ACP v1 over standard streams, plain-text conversations, tool status, and one-time approvals. Interactive ACP sign-in, images, model switching, and client file and terminal requests are unavailable. The PTY is for diagnostics only and never sends messages. If you need to sign in or resolve a missing local dependency, use the original program.
 

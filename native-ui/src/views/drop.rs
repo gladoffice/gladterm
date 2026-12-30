@@ -13,6 +13,7 @@ use gpui::{
     Stateful, Task, Window, div, prelude::*, px, rgb,
 };
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -61,8 +62,17 @@ pub(crate) fn offered(entries: &Batch) -> Option<ExternalDragPayload> {
 /// Asking a server that is away could stop the window, so check the mounts first.
 fn local_files(entries: &[Entry], mounts: &[(PathBuf, bool)]) -> Vec<(PathBuf, bool)> {
     let mut entries = multi::roots(entries);
+    // A plain file is on the mount of its folder. Thousands of selected files
+    // would otherwise stop the window while it looks up the same folder.
+    let mut folders = HashMap::new();
     entries.retain(|entry| {
-        !files::on_slow_mount(mounts, &entry.path)
+        let slow = match entry.path.parent() {
+            Some(folder) if !entry.is_dir && !entry.link => *folders
+                .entry(folder.to_owned())
+                .or_insert_with(|| files::on_slow_mount(mounts, folder)),
+            _ => files::on_slow_mount(mounts, &entry.path),
+        };
+        !slow
             // Another program could wait forever for data from a pipe.
             && std::fs::metadata(&entry.path).is_ok_and(|kind| kind.is_file() || kind.is_dir())
     });
@@ -238,7 +248,7 @@ impl Views {
         let strip = div()
             .id("drop-root")
             .flex_none()
-            .h(px(30.))
+            .min_h(px(30.))
             .px_3()
             .flex()
             .items_center()
@@ -291,7 +301,10 @@ mod tests {
     fn other_programs_get_only_files_of_this_computer() {
         let home = files::tempdir().unwrap();
         let path = |name: &str| home.path().join(name);
-        let item = |name: &str, is_dir| entry(path(name).to_str().unwrap(), is_dir);
+        let item = |name: &str, is_dir| Entry {
+            link: path(name).is_symlink(),
+            ..entry(path(name).to_str().unwrap(), is_dir)
+        };
         for folder in ["folder", "host"] {
             std::fs::create_dir(path(folder)).unwrap();
             std::fs::write(path(folder).join("inside"), "").unwrap();

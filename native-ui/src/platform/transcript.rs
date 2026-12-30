@@ -6,7 +6,7 @@ pub(crate) mod patch;
 use super::{
     files::{self, Inspect, MetadataExt, open_no_follow},
     log::Revision,
-    process::started_at,
+    process::{Processes, started_at},
 };
 use crate::chat::form::claude::Call;
 use crate::i18n::tr;
@@ -47,7 +47,9 @@ impl Advert {
     /// follow the object, and a read can find nothing or only a part. That is an
     /// error. Another version can have other fields, which is none.
     fn read(file: impl Read) -> Result<Option<Self>> {
-        let mut found = serde_json::Deserializer::from_reader(file.take(65536)).into_iter();
+        // serde_json reads one byte at a time.
+        let input = BufReader::new(file.take(65536));
+        let mut found = serde_json::Deserializer::from_reader(input).into_iter();
         let object: serde_json::Value = found.next().context("Empty file")??;
         ensure!(object.is_object());
         Ok(serde_json::from_value(object).ok())
@@ -134,6 +136,11 @@ impl QueueBookmark {
             let row: serde_json::Value = serde_json::from_str(&buf).ok()?;
             buf.clear();
             if row["type"] == "user" {
+                // Calls go on while the message waits.
+                let results = row["message"]["content"].as_array();
+                if results.is_some_and(|all| all.iter().any(|b| b["type"] == "tool_result")) {
+                    continue;
+                }
                 return Some(QueueResult::Finished);
             }
             if row["type"] != "queue-operation" {
@@ -457,11 +464,32 @@ fn claude_home() -> Option<PathBuf> {
     crate::chat_commands::claude_home()
 }
 
+/// The folder that this Claude Code uses, if its shell or an alias chose another
+/// one than this window has.
+fn own_home(group: u32) -> Option<PathBuf> {
+    let variables = Processes::new().environment(group).ok()?;
+    let folder = |name: &[u8]| {
+        variables
+            .split(|&c| c == 0)
+            .find_map(|entry| entry.strip_prefix(name))
+            .map(super::conversation::path_from)
+            .filter(|path| path.is_absolute())
+    };
+    folder(b"CLAUDE_CONFIG_DIR=").or_else(|| {
+        let home: &[u8] = if cfg!(windows) {
+            b"USERPROFILE="
+        } else {
+            b"HOME="
+        };
+        Some(folder(home)?.join(".claude"))
+    })
+}
+
 /// The plan that the live session of this process asks to approve, with its
 /// path. The dialog shows the path of the file, or only the end of it.
 pub(crate) fn plan(group: u32, shown: &str) -> Option<(PathBuf, String)> {
     let claude = Claude::locate(group)?;
-    read_plan(&claude_home()?.join("plans"), claude.id(), shown)
+    read_plan(&claude.home()?.join("plans"), claude.id(), shown)
 }
 
 fn read_plan(folder: &Path, session: &str, shown: &str) -> Option<(PathBuf, String)> {
@@ -661,13 +689,27 @@ impl Claude {
     /// Whether a message typed now can reach a conversation that Chat does not
     /// show.
     pub fn strays(group: u32) -> bool {
-        Self::advertised(group).map_or(true, |found| found.is_some_and(|(claude, _)| claude.parked))
+        // The window thread asks this. Looking for the log, as `advertised` does,
+        // could read every project folder.
+        claude_home().is_some_and(|home| {
+            Self::advert(&home, group).map_or(true, |found| {
+                found.is_some_and(|(info, ..)| info.parked_job_id.is_some())
+            })
+        })
+    }
+
+    /// Whether the process shows this conversation right now.
+    pub fn shown_by(&self, group: u32) -> bool {
+        matches!(Self::advertised(group), Ok(Some((now, _))) if now.id() == self.id() && !now.parked)
     }
 
     /// The conversation of this process and the directory it belongs to.
     /// There is nothing to continue before its first message.
     pub fn conversation(group: u32) -> Result<Option<(String, String)>> {
-        let found = Self::advertised(group)?.filter(|(claude, _)| claude.revision.is_some());
+        // `claude --resume` looks only in the usual folder.
+        let usual = claude_home();
+        let found = Self::advertised(group)?
+            .filter(|(claude, _)| claude.revision.is_some() && claude.home() == usual.as_deref());
         Ok(found.map(|(claude, directory)| (claude.id().to_owned(), directory)))
     }
 
@@ -688,10 +730,24 @@ impl Claude {
 
     /// An error means that Claude Code is writing the file right now.
     fn advertised(group: u32) -> Result<Option<(Self, String)>> {
-        claude_home().map_or(Ok(None), |home| Self::advertised_in(&home, group))
+        let usual = claude_home();
+        if let Some(home) = &usual
+            && let Some(found) = Self::advertised_in(home, group)?
+        {
+            return Ok(Some(found));
+        }
+        match own_home(group).filter(|home| usual.as_ref() != Some(home)) {
+            Some(home) => Self::advertised_in(&home, group),
+            None => Ok(None),
+        }
     }
 
-    fn advertised_in(home: &Path, group: u32) -> Result<Option<(Self, String)>> {
+    /// The configuration folder of this Claude Code.
+    pub fn home(&self) -> Option<&Path> {
+        self.session.parent()?.parent()
+    }
+
+    fn advert(home: &Path, group: u32) -> Result<Option<(Advert, PathBuf, Revision)>> {
         let session = home.join("sessions").join(format!("{group}.json"));
         let Ok(file) = open_no_follow(&session) else {
             return Ok(None);
@@ -726,11 +782,18 @@ impl Claude {
         {
             return Ok(None);
         }
+        Ok(Some((info, session, Revision::new(&meta))))
+    }
+
+    fn advertised_in(home: &Path, group: u32) -> Result<Option<(Self, String)>> {
+        let Some((info, session, stamp)) = Self::advert(home, group)? else {
+            return Ok(None);
+        };
         let project = info.cwd.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
         let (log, revision) = project_log(&home.join("projects"), &project, &info.session_id);
         let claude = Self {
             session,
-            stamp: Revision::new(&meta),
+            stamp,
             log,
             revision,
             status: info.status,
@@ -827,7 +890,21 @@ impl Claude {
 }
 
 fn message(row: &serde_json::Value, offset: u64) -> Option<Event> {
+    if let Some(text) = notice::output(row) {
+        let id = format!("{}{offset}", notice::OUTPUT);
+        return Some(Event::Message { id, text });
+    }
+    if let Some(text) = notice::remark(row) {
+        return Some(Event::Message {
+            id: format!("{}{offset}", notice::EVENT),
+            text: calls::clip(&text, calls::LINE),
+        });
+    }
     let (role, text, automatic) = visible_message(row)?;
+    // A command that printed nothing.
+    if automatic && notice::printed(&text) {
+        return None;
+    }
     Some(if automatic && notice::interrupted(&text) {
         Event::Message {
             id: format!("{}{offset}", notice::STATUS),
@@ -879,6 +956,8 @@ fn visible_message(row: &serde_json::Value) -> Option<(&str, String, bool)> {
             }
             ("user", &a["prompt"])
         }
+        // A command such as `/context` that starts no turn.
+        "system" if row["subtype"] == "local_command" => ("user", &row["content"]),
         _ => return None,
     };
     let text = match content.as_str() {
@@ -901,30 +980,43 @@ fn visible_message(row: &serde_json::Value) -> Option<(&str, String, bool)> {
     (!text.is_empty()).then_some((role, text, automatic))
 }
 
+/// Read what a transcript has behind `offset`, for tests of Chat.
+#[cfg(test)]
+pub(crate) fn read_log(log: &Path, offset: &mut u64) -> Result<Batch> {
+    let stamp = Revision::new(&log.metadata()?);
+    let claude = Claude {
+        session: log.into(),
+        stamp,
+        log: log.into(),
+        revision: Some(stamp),
+        status: "idle".into(),
+        waiting_for: String::new(),
+        parked: false,
+    };
+    claude.events(offset)
+}
+
 /// Read a transcript that grows by some rows at a time, for tests of Chat.
 #[cfg(test)]
 pub(crate) fn replay<'a>(chunks: impl Iterator<Item = &'a [serde_json::Value]>) -> Vec<Batch> {
+    replay_bytes(chunks.map(|rows| {
+        rows.iter()
+            .map(|row| format!("{row}\n"))
+            .collect::<String>()
+    }))
+}
+
+#[cfg(test)]
+pub(crate) fn replay_bytes(chunks: impl Iterator<Item = impl AsRef<[u8]>>) -> Vec<Batch> {
+    use std::io::Write;
     let home = tempfile::tempdir().unwrap();
     let log = home.path().join("f00.jsonl");
-    let mut text = String::new();
+    let mut file = std::fs::File::create(&log).unwrap();
     let mut offset = 0;
     chunks
-        .map(|rows| {
-            if !rows.is_empty() {
-                text.extend(rows.iter().map(|row| format!("{row}\n")));
-                std::fs::write(&log, &text).unwrap();
-            }
-            let stamp = Revision::new(&log.metadata().unwrap());
-            let claude = Claude {
-                session: log.clone(),
-                stamp,
-                log: log.clone(),
-                revision: Some(stamp),
-                status: "idle".into(),
-                waiting_for: String::new(),
-                parked: false,
-            };
-            claude.events(&mut offset).unwrap()
+        .map(|bytes| {
+            file.write_all(bytes.as_ref()).unwrap();
+            read_log(&log, &mut offset).unwrap()
         })
         .collect()
 }
@@ -1133,10 +1225,15 @@ mod tests {
             assert!(find().unwrap().is_none(), "{part}");
         }
         // After /resume opened a background session here.
+        HOME.replace(Some(home.path().into()));
+        std::fs::write(&file, info.to_string()).unwrap();
+        assert!(!Claude::strays(me));
         let mut parked = info;
         parked["parkedJobId"] = "0a1b2c3d".into();
         std::fs::write(&file, parked.to_string()).unwrap();
         assert!(find().unwrap().unwrap().0.parked);
+        assert!(Claude::strays(me));
+        HOME.take();
     }
 
     #[test]
@@ -1354,6 +1451,114 @@ mod tests {
     }
 
     #[test]
+    fn commands_of_claude_itself_show_what_they_printed() {
+        let local = |text: &str| {
+            serde_json::json!({"type":"system","subtype":"local_command",
+            "content":text,"level":"info","isMeta":false})
+        };
+        let user = |text: &str| serde_json::json!({"type":"user","message":{"content":text}});
+        let command = "<command-name>/context</command-name>\n            \
+            <command-message>context</command-message>\n            <command-args></command-args>";
+        let Some(Event::Submitted { text: Some(text) }) = message(&local(command), 1) else {
+            panic!("not a command")
+        };
+        assert_eq!(text, "/context");
+        assert_eq!(claude_message(&local(command)).unwrap().1, "/context");
+        let grid = "<local-command-stdout> \u{1b}[1mContext usage\u{1b}[22m\n\
+            \u{1b}[38;5;244m⛀ \u{1b}]8;;https://a.test\u{7}Free\u{1b}]8;;\u{1b}\\ space\u{1b}[39m\n\
+            </local-command-stdout>";
+        for row in [local(grid), user(grid)] {
+            assert!(claude_message(&row).is_none());
+            let Some(Event::Message { id, text }) = message(&row, 7) else {
+                panic!("no output")
+            };
+            assert_eq!(id, "notice-output-7");
+            assert_eq!(text, " Context usage\n⛀ Free space");
+        }
+        let bash = user("<bash-stdout>hi</bash-stdout><bash-stderr>oh</bash-stderr>");
+        assert!(matches!(message(&bash, 1), Some(Event::Message { text, .. }) if text == "hi\noh"));
+        for empty in [
+            user("<local-command-stdout></local-command-stdout>"),
+            user("<bash-stdout></bash-stdout><bash-stderr></bash-stderr>"),
+            local("<local-command-stdout>\u{1b}[0m</local-command-stdout>"),
+        ] {
+            assert!(message(&empty, 1).is_none(), "{empty}");
+        }
+        let warning = |subtype: &str, meta: bool| {
+            serde_json::json!({"type":"system",
+            "subtype":subtype,"content":"Unknown command:\n/nonsense","isMeta":meta})
+        };
+        let Some(Event::Message { id, text }) = message(&warning("informational", false), 9) else {
+            panic!("no remark")
+        };
+        assert_eq!(
+            (id.as_str(), text.as_str()),
+            ("notice-status-event-9", "Unknown command: /nonsense")
+        );
+        assert!(message(&warning("informational", true), 9).is_none());
+        assert!(message(&warning("turn_duration", false), 9).is_none());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn claude_with_a_folder_of_its_own_is_found_and_followed() {
+        let usual = tempfile::tempdir().unwrap();
+        let own = tempfile::tempdir().unwrap();
+        HOME.set(Some(usual.path().into()));
+        let start = |own: Option<&Path>| {
+            let mut command = std::process::Command::new("sleep");
+            command.arg("60").env_remove("CLAUDE_CONFIG_DIR");
+            command.env("HOME", usual.path());
+            if let Some(own) = own {
+                command.env("CLAUDE_CONFIG_DIR", own);
+            }
+            command.spawn().unwrap()
+        };
+        let list = |home: &Path, pid: u32, id: &str| {
+            let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
+            let start = stat
+                .rsplit_once(')')
+                .unwrap()
+                .1
+                .split_whitespace()
+                .nth(19)
+                .unwrap();
+            let info = serde_json::json!({"pid":pid,"procStart":start,"sessionId":id,
+                "cwd":"/work","status":"idle"});
+            std::fs::create_dir_all(home.join("sessions")).unwrap();
+            std::fs::create_dir_all(home.join("projects/-work")).unwrap();
+            std::fs::write(home.join(format!("projects/-work/{id}.jsonl")), "{}\n").unwrap();
+            std::fs::write(home.join(format!("sessions/{pid}.json")), info.to_string()).unwrap();
+        };
+        let mut child = start(Some(own.path()));
+        let pid = child.id();
+        // Its variables appear at the end of exec.
+        while own_home(pid).as_deref() != Some(own.path()) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        list(own.path(), pid, "a1");
+        let first = Claude::locate(pid).unwrap();
+        assert_eq!((first.id(), first.home()), ("a1", Some(own.path())));
+        // `claude --resume` would look in the usual folder.
+        assert_eq!(Claude::conversation(pid).unwrap(), None);
+        assert!(first.shown_by(pid));
+        // The user enters /clear or /resume.
+        list(own.path(), pid, "b2");
+        assert!(!first.shown_by(pid));
+        let second = Claude::locate(pid).unwrap();
+        assert!(second.id() == "b2" && second.shown_by(pid));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        let mut child = start(None);
+        list(usual.path(), child.id(), "c3");
+        let found = Claude::conversation(child.id()).unwrap();
+        assert_eq!(found, Some(("c3".into(), "/work".into())));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        HOME.set(None);
+    }
+
+    #[test]
     fn a_damaged_row_hides_only_itself() {
         let home = tempfile::tempdir().unwrap();
         let log = home.path().join("f00.jsonl");
@@ -1515,6 +1720,25 @@ mod tests {
         writeln!(file).unwrap();
         assert_eq!(check(), QueueResult::Withdrawn);
         assert_eq!(mark.tail("second"), Some(QueueResult::Finished));
+        let row = |content| serde_json::json!({"type":"user","message":{"content":content}});
+        let result = row(serde_json::json!([{"type":"tool_result","tool_use_id":"a"}]));
+        let typed = row(serde_json::json!("Other"));
+        // Claude Code takes a message between two calls. It was not withdrawn.
+        let taken = event("remove", "Please explain");
+        for (rows, expected) in [
+            (format!("{queue}{result}\n"), QueueResult::Waiting),
+            (format!("{queue}{result}\n{edit}"), QueueResult::Withdrawn),
+            (
+                format!("{queue}{result}\n{taken}{edit}"),
+                QueueResult::Finished,
+            ),
+            (format!("{queue}{typed}\n{edit}"), QueueResult::Finished),
+        ] {
+            file.set_len(mark.offset).unwrap();
+            file.seek(SeekFrom::Start(mark.offset)).unwrap();
+            file.write_all(rows.as_bytes()).unwrap();
+            assert_eq!(check(), expected, "{rows}");
+        }
 
         for other in [
             format!("{queue}{}{queue}{edit}", event("dequeue", "")),

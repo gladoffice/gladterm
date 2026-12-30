@@ -76,9 +76,29 @@ struct Announced(ReadAlerts);
 impl gpui::Global for Announced {}
 
 /// The sessions that the user muted in any window, as service and session.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Muted(HashSet<(String, u64)>);
+
+impl Muted {
+    fn has(&self, instance: &str, session: u64) -> bool {
+        self.0.iter().any(|(i, id)| i == instance && *id == session)
+    }
+}
 impl gpui::Global for Muted {}
+
+impl Muted {
+    /// Forget the sessions of this service that are gone. `known` holds the ones
+    /// from before the question, because the answer can miss newer ones.
+    fn prune(&mut self, known: &Self, now: &Overview) {
+        if known.0.is_empty() {
+            return;
+        }
+        let live: HashSet<_> = now.sessions.iter().map(|s| s.id).collect();
+        self.0.retain(|session| {
+            session.0 != now.instance || live.contains(&session.1) || !known.0.contains(session)
+        });
+    }
+}
 
 /// The offset of the notice of the service with the state shown for it, or
 /// nothing for the end of the program.
@@ -514,6 +534,11 @@ impl Tabs {
         local.map(|instance| (self.primary.path().into(), instance, true))
     }
 
+    /// Whether the last look at the watched service failed.
+    pub(super) fn board_failed(&self) -> bool {
+        self.board.as_ref().is_some_and(|b| b.error.is_some())
+    }
+
     fn board_visible(&self) -> bool {
         self.shows_popup(Which::Notifications) || self.sessions_visible()
     }
@@ -584,10 +609,13 @@ impl Tabs {
         cx.spawn(async move |this, cx| {
             loop {
                 let (socket, expected) = (path.clone(), instance.clone());
+                let muted = cx.update(|cx| cx.try_global::<Muted>().cloned().unwrap_or_default());
                 let result = cx
                     .background_spawn(async move { wire::overview(&socket, &expected).await })
                     .await;
-                let pause = this.update(cx, |tabs, cx| tabs.accept_overview(&instance, result, cx));
+                let pause = this.update(cx, |tabs, cx| {
+                    tabs.accept_overview(&instance, result, &muted, cx)
+                });
                 let Ok(Some(pause)) = pause else { break };
                 async_io::Timer::after(pause).await;
             }
@@ -599,6 +627,7 @@ impl Tabs {
         &mut self,
         instance: &str,
         result: std::io::Result<Overview>,
+        muted: &Muted,
         cx: &mut Context<Self>,
     ) -> Option<Duration> {
         let before = self.marks(cx);
@@ -609,6 +638,9 @@ impl Tabs {
         let mut named = false;
         let changed = match result {
             Ok(data) => {
+                if cx.has_global::<Muted>() {
+                    cx.global_mut::<Muted>().prune(muted, &data);
+                }
                 let list = self.sessions.view.as_ref().map(|s| &s.list);
                 let refresh = list.is_some_and(|list| list_changed(list, &data));
                 let recovered = board.error.take().is_some();
@@ -654,7 +686,9 @@ impl Tabs {
             return;
         }
         let Some(board) = &self.board else { return };
-        let shown = self.shown_sessions(&board.instance, cx);
+        let shown = self.shown_sessions(cx);
+        let shown = shown.filter(|(instance, _)| *instance == board.instance);
+        let shown: Vec<_> = shown.map(|(_, id)| id).collect();
         let seen = board.feed.alerts_of(&shown);
         if !seen.is_empty() && !self.mark_notifications_read(&seen, cx).is_empty() {
             cx.notify();
@@ -703,12 +737,13 @@ impl Tabs {
             && self.zoomed.is_none_or(|z| z == key)
     }
 
-    /// The sessions of a service that are on screen in this window.
-    fn shown_sessions(&self, instance: &str, cx: &App) -> Vec<u64> {
+    /// The sessions on screen in this window, as service and session. A pane
+    /// without a connection shows nothing new.
+    fn shown_sessions<'a>(&'a self, cx: &'a App) -> impl Iterator<Item = (&'a str, u64)> {
         let pages = self.pages.iter().filter(|(key, _)| self.pane_visible(*key));
-        let views = pages.map(|(_, page)| &page.read(cx).view);
-        let own = views.filter(|view| view.instance == instance);
-        own.map(|view| view.id).collect()
+        let pages = pages.map(|(_, page)| page.read(cx));
+        let live = pages.filter(|page| !matches!(page.mode, super::Mode::Disconnected));
+        live.map(|page| (page.view.instance.as_str(), page.view.id))
     }
 
     /// Take over what the user read in another window.
@@ -895,7 +930,13 @@ impl Tabs {
         let new = board.feed.alerts.iter().filter(|a| a.number > last);
         let numbers: Vec<_> = new.map(|a| a.number).collect();
         if !numbers.is_empty() {
-            Self::ask_about(board.path.clone(), numbers, news, cx);
+            Self::ask_about(
+                board.path.clone(),
+                board.instance.clone(),
+                numbers,
+                news,
+                cx,
+            );
         }
         self.sync_read(cx);
         self.withdraw_popups(cx);
@@ -904,7 +945,13 @@ impl Tabs {
     /// Ask a service once for the names and current folders of the sessions in
     /// new entries. After its end a session keeps the folder that was known.
     /// With that, `news` can go to the desktop.
-    fn ask_about(path: String, numbers: Vec<u64>, news: bool, cx: &mut Context<Self>) {
+    fn ask_about(
+        path: String,
+        instance: String,
+        numbers: Vec<u64>,
+        news: bool,
+        cx: &mut Context<Self>,
+    ) {
         // Like the watch, this must not keep an SSH tunnel alive.
         cx.spawn(async move |this, cx| {
             let socket = path.clone();
@@ -915,7 +962,7 @@ impl Tabs {
             let _ = this.update(cx, |tabs, cx| {
                 let Ok(list) = list else {
                     if news {
-                        tabs.announce(&numbers, None, &seen, cx);
+                        tabs.announce(&instance, &numbers, None, &seen, cx);
                     }
                     return;
                 };
@@ -951,7 +998,7 @@ impl Tabs {
                     }
                 }
                 if news {
-                    tabs.announce(&numbers, Some(&list), &seen, cx);
+                    tabs.announce(&instance, &numbers, Some(&list), &seen, cx);
                 }
                 cx.notify();
             });
@@ -959,10 +1006,16 @@ impl Tabs {
         .detach();
     }
 
-    fn request_detail(&self, board: &Board, alert: &Alert, cx: &App) -> Option<String> {
+    fn request_detail(
+        &self,
+        instance: &str,
+        feed: &Activity,
+        alert: &Alert,
+        cx: &App,
+    ) -> Option<String> {
         alert.event?;
         // The unread alert can outlive the request or cover a different event.
-        let sessions = &board.feed.snapshot.as_ref()?.sessions;
+        let sessions = &feed.snapshot.as_ref()?.sessions;
         let entry = sessions.iter().find(|s| s.id == alert.id)?;
         if entry.state != alert.state || entry.notice != alert.event {
             return None;
@@ -970,7 +1023,7 @@ impl Tabs {
         self.pages.iter().find_map(|(_, page)| {
             let page = page.read(cx);
             if page.view.id != alert.id
-                || page.view.instance != board.instance
+                || page.view.instance != instance
                 || !page.in_chat()
                 || page.frame.exit.is_some()
             {
@@ -984,6 +1037,7 @@ impl Tabs {
     /// program is in front. Nobody needs a hint about a terminal in `seen`.
     fn announce(
         &mut self,
+        instance: &str,
         numbers: &[u64],
         list: Option<&wire::SessionList>,
         seen: &[(String, u64)],
@@ -992,18 +1046,20 @@ impl Tabs {
         /// More than these become one.
         const SINGLE: usize = 3;
         let popups = cx.global::<Preferences>().popup_notifications;
-        let Some(board) = &self.board else { return };
+        // The window can show another host by now.
+        let Some((.., feed)) = self.activity().find(|(_, i, _)| *i == instance) else {
+            return;
+        };
         if !popups && !sound::is_on(cx) {
             return;
         }
-        let instance = &board.instance;
         let failed = |id| {
             let entry = list.and_then(|list| Some(&list.entries[list.index_of(id)?]));
             let exit = entry.and_then(|entry| entry.exit.as_deref());
             exit.is_some_and(|exit| exit != "exit status: 0")
         };
         let mut new = Vec::new();
-        for alert in board.feed.alerts.iter().rev() {
+        for alert in feed.alerts.iter().rev() {
             if !numbers.contains(&alert.number)
                 || seen.iter().any(|(i, id)| *id == alert.id && i == instance)
                 // Closing a shell is no news.
@@ -1018,15 +1074,15 @@ impl Tabs {
         if new.is_empty() {
             return;
         }
-        let instance = instance.clone();
         sound::ring(cx);
         if !popups || cx.active_window().is_some() {
             return;
         }
         if new.len() > SINGLE {
+            let new: Vec<_> = new.iter().map(|alert| alert.id).collect();
             // The entry that an older popup shows is gone.
             self.messages.popups.retain(|(i, id)| {
-                let old = *i == instance && new.iter().any(|alert| alert.id == *id);
+                let old = *i == instance && new.contains(id);
                 if old {
                     notification::withdraw(&session_tag(i, *id), cx);
                 }
@@ -1037,6 +1093,7 @@ impl Tabs {
             let title = msg("{} new notifications", &[&new.len()]);
             return show_in_system(GROUP.into(), title, String::new(), cx);
         }
+        let mut shown = Vec::new();
         for alert in new {
             let id = alert.id;
             let about = &alert.about;
@@ -1045,15 +1102,17 @@ impl Tabs {
             let title = format!("{} · {name}", about.program);
             let mut text = alert_label(alert.state).to_owned();
             if cx.global::<Preferences>().notification_request
-                && let Some(detail) = self.request_detail(board, alert, cx)
+                && let Some(detail) = self.request_detail(instance, feed, alert, cx)
             {
                 text = format!("{text} · {detail}");
             }
             if let Some(path) = &about.path {
                 text = format!("{text} · {}", shown_path(path, about.local));
             }
-            show_in_system(session_tag(&instance, id), title, text, cx);
-            let popup = (instance.clone(), id);
+            show_in_system(session_tag(instance, id), title, text, cx);
+            shown.push((instance.to_owned(), id));
+        }
+        for popup in shown {
             if !self.messages.popups.contains(&popup) {
                 self.messages.popups.push(popup);
             }
@@ -1083,11 +1142,13 @@ impl Tabs {
         group.is_some_and(|group| group.0 == self.messages.group)
     }
 
-    /// The local terminal in a pane, as service and session.
-    fn local_terminal(&self, pane: u64, cx: &App) -> Option<(String, u64)> {
-        let (_, page) = self.pages.iter().find(|(key, _)| *key == pane)?;
-        let page = page.read(cx);
-        (page.route.host().is_none()).then(|| (page.view.instance.clone(), page.view.id))
+    /// The terminals on this computer, as pane, service and session.
+    fn local_terminals<'a>(&'a self, cx: &'a App) -> impl Iterator<Item = (u64, &'a str, u64)> {
+        self.pages
+            .iter()
+            .map(|(key, page)| (*key, page.read(cx)))
+            .filter(|(_, page)| page.route.host().is_none())
+            .map(|(key, page)| (key, page.view.instance.as_str(), page.view.id))
     }
 
     /// The session that sent a message, or the one in the pane it leads to.
@@ -1200,7 +1261,7 @@ impl Tabs {
             let mut pages = self.pages.iter().map(|(_, page)| page.read(cx));
             let page = pages.find(|page| page.view.instance == about.instance);
             let path = page.map_or(self.primary.path(), |page| page.route.path());
-            Self::ask_about(path.into(), vec![number], false, cx);
+            Self::ask_about(path.into(), about.instance.clone(), vec![number], false, cx);
         }
         self.messages.list.push_front(message);
         if self.messages.list.len() > KEPT
@@ -1331,10 +1392,10 @@ impl Tabs {
                 time: a.time,
                 from: None,
                 session: board.local.then_some(a.id),
-                pane: self.pages.iter().map(|(key, _)| *key).find(|key| {
-                    self.local_terminal(*key, cx)
-                        .is_some_and(|(instance, id)| id == a.id && instance == board.instance)
-                }),
+                pane: self
+                    .local_terminals(cx)
+                    .find(|(_, instance, id)| *id == a.id && *instance == board.instance)
+                    .map(|(key, ..)| key),
                 status: json!(a.state).as_str().map(str::to_owned),
                 urgency: None,
                 title: a.title.clone(),
@@ -1359,9 +1420,12 @@ impl Tabs {
 
     /// Returns whether the pane has a local terminal.
     pub(super) fn mute(&mut self, pane: u64, mute: bool, cx: &mut App) -> bool {
-        let Some(terminal) = self.local_terminal(pane, cx) else {
+        let mut terminals = self.local_terminals(cx);
+        let Some((_, instance, id)) = terminals.find(|(key, ..)| *key == pane) else {
             return false;
         };
+        let terminal = (instance.to_owned(), id);
+        drop(terminals);
         let muted = &mut cx.default_global::<Muted>().0;
         if mute {
             muted.insert(terminal);
@@ -1371,25 +1435,25 @@ impl Tabs {
         true
     }
 
-    /// Whether the user muted this local session.
+    /// Whether the user muted this local session. Its pane can be in another window.
     pub(super) fn is_muted(&self, session: u64, cx: &App) -> bool {
-        // Another window can show it. A window of another host knows the local
-        // service only from its panes.
-        let sender = match self.local_instance() {
-            Some(instance) => Some((instance.to_owned(), session)),
-            None => self
-                .pane_with(session, cx)
-                .and_then(|pane| self.local_terminal(pane, cx)),
+        let Some(muted) = cx.try_global::<Muted>() else {
+            return false;
         };
-        let muted = cx.try_global::<Muted>();
-        sender.is_some_and(|terminal| muted.is_some_and(|m| m.0.contains(&terminal)))
+        if let Some(instance) = self.local_instance() {
+            return muted.has(instance, session);
+        }
+        let sender = self.local_terminals(cx).find(|(.., id)| *id == session);
+        sender.is_some_and(|(_, instance, id)| muted.has(instance, id))
     }
 
-    pub(super) fn muted(cx: &App) -> Vec<u64> {
-        let muted = cx.try_global::<Muted>().into_iter().flat_map(|m| &m.0);
-        let mut muted: Vec<_> = muted.map(|(_, id)| *id).collect();
-        muted.sort_unstable();
-        muted
+    /// The sessions for which `is_muted` holds.
+    pub(super) fn muted(&self, cx: &App) -> Vec<u64> {
+        let all = cx.try_global::<Muted>().into_iter().flat_map(|m| &m.0);
+        let all: std::collections::BTreeSet<_> = all.map(|(_, id)| *id).collect();
+        all.into_iter()
+            .filter(|id| self.is_muted(*id, cx))
+            .collect()
     }
 
     pub(super) fn summary(&self, instance: &str, id: u64) -> Option<&Summary> {
@@ -1419,6 +1483,7 @@ impl Tabs {
         let agent = summary.and_then(|summary| summary.agent.clone());
         let chat = client.chat.as_ref().filter(|_| client.in_chat());
         Seen {
+            active_window: self.focused,
             pane: Some(pane),
             session: Some(client.view.id),
             agent: agent.or_else(|| client.recognized.map(str::to_owned)),
@@ -1436,10 +1501,13 @@ impl Tabs {
 
     /// The same for a view beside the terminals. It follows the active one.
     pub(super) fn seen_beside(&self, cx: &App) -> Seen {
-        self.active_page()
-            .map_or_else(Seen::default, |(pane, page)| {
-                self.about_terminal(*pane, page.read(cx))
-            })
+        self.current.and_then(|i| self.pages.get(i)).map_or_else(
+            || Seen {
+                active_window: self.focused,
+                ..Seen::default()
+            },
+            |(pane, page)| self.about_terminal(*pane, page.read(cx)),
+        )
     }
 
     /// Whether the user has to answer something in this window or terminal.
@@ -1472,12 +1540,13 @@ impl Tabs {
                     != Some(seq)
                 && let Some(board) = &self.board
             {
-                let (path, id) = (board.path.clone(), view.id);
+                let (path, instance, id) = (board.path.clone(), view.instance.clone(), view.id);
                 let page = page.downgrade();
                 cx.spawn(async move |_, cx| {
                     let advice = cx
                         .background_spawn(async move {
-                            let agent = wire::Agents::open(&path).await.ok()?.get(id).await.ok()?;
+                            let agents = wire::Agents::open(&path, &instance).await;
+                            let agent = agents.ok()?.get(id).await.ok()?;
                             agent.rule?.advice()
                         })
                         .await;
@@ -1574,9 +1643,8 @@ fn seen_sessions(cx: &App) -> Vec<(String, u64)> {
         .filter_map(|window| window.read(cx).ok())
         .find(|tabs| tabs.focused);
     let Some(tabs) = active else { return vec![] };
-    let pages = tabs.pages.iter().filter(|(key, _)| tabs.pane_visible(*key));
-    let views = pages.map(|(_, page)| &page.read(cx).view);
-    views.map(|view| (view.instance.clone(), view.id)).collect()
+    let shown = tabs.shown_sessions(cx);
+    shown.map(|(instance, id)| (instance.into(), id)).collect()
 }
 
 /// Show something on the desktop. A click opens the message with this tag.
@@ -1706,6 +1774,22 @@ mod tests {
                 break;
             }
         }
+    }
+
+    #[test]
+    fn a_muted_session_is_forgotten_at_its_end() {
+        let entry = |service: &str, id| (service.to_owned(), id);
+        let known = Muted(HashSet::from([
+            entry("test", 8),
+            entry("test", 9),
+            entry("other", 9),
+        ]));
+        let mut muted = known.clone();
+        // It started and was muted while the service answered.
+        muted.0.insert(entry("test", 10));
+        muted.prune(&known, &one(8, State::Ready, None));
+        let left = [entry("test", 8), entry("other", 9), entry("test", 10)];
+        assert_eq!(muted.0, HashSet::from(left));
     }
 
     #[test]

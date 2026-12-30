@@ -1,0 +1,312 @@
+exit codes: failed=1 timeout=2 missing=3 unknown=4 denied=5 usage=6 elevated=77
+command window get: --json --window .blocked .focused .fullscreen .height .maximized .name .pane .project .tab .tabs .title .width .window
+command window new: -- --agent --directory --focus --json --title --tool --tool=editor --tool=files --tool=git --tool=sessions --window .active .pane .session .tab .window
+command window close: --discard --end --json --keep --window
+command window focus: --json --window
+command window rename: --json --reset --window
+command window resize: --height --json --width --window
+command window minimize: --json --window
+command window maximize: --json --window =off =on =toggle
+command window fullscreen: --json --window =off =on =toggle
+command window list: --json .windows
+command tab list: --json --window .tabs .window
+command tab new: -- --agent --attach --directory --focus --json --position --title --tool --tool=editor --tool=files --tool=git --tool=sessions --watch --window .active .pane .session .tab .window
+command tab close: --current --discard --end --json --keep --others --pane --right --session --tab --window
+command tab focus: --current --json --pane --session --tab --window .active .pane .session .tab .window
+command tab next: --json --window .active .pane .session .tab .window
+command tab previous: --json --window .active .pane .session .tab .window
+command tab last: --json --window .active .pane .session .tab .window
+command tab move: --current --focus --json --left --new-window --pane --position --right --session --tab --to-window --window .active .pane .session .tab .window
+command tab rename: --current --json --pane --reset --session --tab --window
+command tab color: --current --json --pane --session --tab --window =blue =green =none =purple =red =yellow
+command tab duplicate: --current --focus --json --pane --session --tab --window .active .pane .session .tab .window
+command tab reopen: --focus --json --window .active .pane .session .tab .window
+command pane list: --json --window .panes .window
+command pane split: -- --agent --current --directory --env --focus --json --pane --session --size --tab --tool --tool=editor --tool=files --tool=git --tool=sessions --whole-tab --window .cols .pane .rows .session .tab .window =down =left =right =up
+command pane attach: --current --focus --json --pane --session --side --side=down --side=left --side=right --side=up --size --tab --watch --window .cols .pane .rows .session .tab .window
+command pane close: --current --discard --end --force --json --keep --pane --save --session --tab --window
+command pane focus: --current --json --pane --session --tab --window .cols .pane .rows .session .tab .window =down =left =next =previous =right =up
+command pane move: --beside --current --focus --json --new-tab --new-window --pane --session --side --side=down --side=left --side=right --side=up --size --stack --tab --to-tab --to-window --window .cols .pane .rows .session .tab .window
+command pane swap: --current --focus --json --pane --session --tab --window --with .cols .pane .rows .session .tab .window =down =left =next =previous =right =up
+command pane rotate: --current --json --pane --session --tab --window
+command pane resize: --cols --current --json --pane --rows --session --tab --window .cols .pane .rows .session .tab .window
+command pane balance: --current --json --nearest --pane --session --tab --window
+command pane zoom: --current --focus --json --off --pane --session --tab --window
+command pane rename: --current --json --pane --reset --session --tab --window
+command pane font: --current --json --pane --reset --session --size --tab --window .pane .size
+command dock list: --json --window .docks .views .window
+command dock show: --focus --json --window .name .pane .path .place .stack .tab .title .view .visible .window
+command dock new: --beside --focus --json --split --split=down --split=left --split=right --split=up --to --to=bottom --to=left --to=right --to=tab --to=window --window .name .pane .path .place .stack .tab .title .view .visible .window =editor =files =git =sessions
+command dock hide: --json --window
+command dock toggle: --focus --json --window .name .pane .path .place .stack .tab .title .view .visible .window
+command dock move: --beside --focus --json --position --split --split=down --split=left --split=right --split=up --to-window --window .name .pane .path .place .stack .tab .title .view .visible .window =bottom =left =right =tab =window
+command dock pin: --focus --json --to --to=bottom --to=left --to=right --window .name .pane .path .place .stack .tab .title .view .visible .window
+command dock unpin: --focus --json --window .name .pane .path .place .stack .tab .title .view .visible .window
+command dock resize: --by --json --percent --reset --size --window .active .shown .side .size .stacks .window
+command dock balance: --json --window .active .shown .side .size .stacks .window =bottom =left =right
+command dock sidebar: --focus --json --window .active .shown .side .size .stacks .window
+command layout save: --all --file --json --replace --window .file .layout .name .omitted .panes .windows
+command layout list: --json --window .layouts
+command layout show: --file --json --window .layout
+command layout restore: --dry-run --file --focus --here --json --only --replace --window .dry_run .windows
+command layout delete: --json --window
+command layout reset: --json --window --yes
+command terminal selection: --current --json --pane --session --tab --window .session .text
+command terminal copy: --current --json --pane --session --tab --window
+command terminal font: --current --json --pane --session --tab --window .size =decrease =increase =reset
+command terminal list: --json .instance .terminals
+command terminal get: --current --json --pane --session --tab --window .agent .alternate .cols .controlled .current_directory .cursor_col .cursor_row .directory .ended .engine .first_row .instance .last_exit_code .last_row .name .pid .program .rows .screen_row .scrolled .session .shell .state .title .workspace
+command terminal read: --after --ansi --command --current --from --history --json --limit --lines --pane --session --tab --to --window --wrapped .earlier .first .gap .last .more .position .session .text
+command terminal find: --after --current --ignore-case --json --limit --pane --regex --session --tab --window .matches .more .position .session
+command terminal send: --current --enter --json --pane --program --session --shared --tab --window .position .session
+command terminal key: --current --json --pane --program --repeat --session --shared --tab --window .position .session
+command terminal run: --current --json --lines --pane --session --shared --tab --timeout --window .exit_code .output .session .source
+command terminal new: -- --close --cols --cwd --json --lines --name --rows --timeout --wait --workspace .finished .instance .pid .session
+command terminal wait: --after --command --current --end --json --pane --regex --session --silence --tab --text --timeout --window .exit_code .gap .line .position .reason .row .session
+command terminal clear: --current --json --pane --session --shared --tab --window
+command terminal reset: --current --json --pane --session --shared --tab --window
+command terminal scroll: --by --current --json --pane --row --session --shared --tab --window =down =end =start =up
+command terminal resize: --current --json --pane --session --tab --window
+command terminal rename: --current --json --pane --session --shared --tab --window
+command terminal signal: --current --json --pane --program --session --shared --tab --window =continue =hangup =interrupt =kill =quit =stop =terminate
+command terminal close: --current --force --json --pane --session --shared --tab --window
+command agent list: --json --window .agents .window
+command agent installed: --json --window .agents .warning
+command agent start: --beside --cwd --detached --focus --json --message --model --split --split=down --split=left --split=right --split=up --timeout --window .delivery .pane .session
+command agent message: --current --json --pane --session --tab --timeout --wait --window .certain .delivery .reply .session .source .state
+command agent draft: --current --json --pane --replace --session --tab --window .pane .replaced .session
+command agent view: --current --focus --json --pane --session --tab --window .pane .pending .session .view =chat =terminal
+command agent read: --all --current --find --from --json --last --message --pane --session --tab --to --window .agent .conversation .messages .next .total
+command agent interrupt: --current --json --pane --session --tab --window .certain .session .source .state
+command agent resume: --beside --closed-elsewhere --detached --focus --json --split --split=down --split=left --split=right --split=up --window .delivery .pane .session
+command agent conversations: --agent --agent=agy --agent=claude --agent=codex --agent=opencode --directory --json --limit --window .conversations .more .warning
+command agent show: --find --from --json --last --message --to --window .agent .conversation .messages .next .total
+command agent wait: --current --json --pane --session --tab --timeout --until --until=approval --until=exited --until=failed --until=ready --until=working --window .certain .session .source .state
+command file open: --column --focus --json --keep --line --view --window .current .kind .path .view .visible
+command file show: --focus --json --view --window .columns .dock .editor .expanded .filter .folder .folders_first .follow .hidden .icon_size .ignored .loading .mode .notice .order .selected .session .sort .tab .view .visible
+command file launch: --containing --json --window
+command file views: --json --window .views .window
+command file folder: --go --go=back --go=forward --go=up --json --view --window .columns .dock .editor .expanded .filter .folder .folders_first .follow .hidden .icon_size .ignored .loading .mode .notice .order .selected .session .sort .tab .view .visible
+command file follow: --json --session --view --window .columns .dock .editor .expanded .filter .folder .folders_first .follow .hidden .icon_size .ignored .loading .mode .notice .order .selected .session .sort .tab .view .visible =active =fixed =session
+command file set: --columns --editor --filter --folders-first --folders-first=off --folders-first=on --hidden --hidden=off --hidden=on --icon-size --ignored --ignored=off --ignored=on --json --mode --mode=details --mode=icons --mode=list --order --order=ascending --order=descending --sort --view --window .columns .dock .editor .expanded .filter .folder .folders_first .follow .hidden .icon_size .ignored .loading .mode .notice .order .selected .session .sort .tab .view .visible
+command file columns: --json --window .columns
+command file entries: --from --json --limit --view --window .entries .folder .next .total .view
+command file expand: --json --view --window .columns .dock .editor .expanded .filter .folder .folders_first .follow .hidden .icon_size .ignored .loading .mode .notice .order .selected .session .sort .tab .view .visible
+command file collapse: --json --view --window .columns .dock .editor .expanded .filter .folder .folders_first .follow .hidden .icon_size .ignored .loading .mode .notice .order .selected .session .sort .tab .view .visible
+command file select: --all --json --view --window .columns .dock .editor .expanded .filter .folder .folders_first .follow .hidden .icon_size .ignored .loading .mode .notice .order .selected .session .sort .tab .view .visible
+command file refresh: --json --view --window .columns .dock .editor .expanded .filter .folder .folders_first .follow .hidden .icon_size .ignored .loading .mode .notice .order .selected .session .sort .tab .view .visible
+command file properties: --checksum --json --total --window .path .properties
+command file checksum: --algorithm --json --replace --save --window .files .folder .list .saved
+command file verify-checksums: --all --json --window .all .counts .files .ok .unknown_lines
+command file rename: --json --standard-folders --window .changes .warning
+command file move: --json --standard-folders --to --window .changes .warning
+command file copy: --json --to --window .changes .warning
+command file duplicate: --json --window .changes .warning
+command file extract: --here --json --password-stdin --to --window .left_out .paths
+command file compress: --format --format=7z --format=tar.gz --format=tar.xz --format=tar.zst --format=zip --hide-names --json --level --level=fast --level=normal --level=smallest --name --password-stdin --window .left_out .paths
+command file trash: --json --standard-folders --window .changes .warning
+command editor list: --json --window .documents .window .wrap
+command editor show: --focus --json --untitled --view --window .column .current .dock .encoding .error .folds .language .length .line .lines .page .page_start .pages .path .position .saving .selected .shows .size .sound .tab .temporary .unsaved .view .visible
+command editor goto: --column --file --focus --json --untitled --view --window .column .current .dock .encoding .error .folds .language .length .line .lines .page .page_start .pages .path .position .saving .selected .shows .size .sound .tab .temporary .unsaved .view .visible
+command editor select: --all --file --focus --json --next-occurrence --occurrences --untitled --view --window .column .current .dock .encoding .error .folds .language .length .line .lines .page .page_start .pages .path .position .saving .selected .shows .size .sound .tab .temporary .unsaved .view .visible
+command editor find: --all --file --focus --ignore-case --in-selection --json --previous --regex --untitled --view --window --word .column .limited .line .matches .view
+command editor replace: --all --file --ignore-case --in-selection --json --regex --untitled --view --window --word .column .limited .line .matches .view
+command editor insert: --column --end --file --json --line --untitled --view --window .column .current .dock .encoding .error .folds .language .length .line .lines .page .page_start .pages .path .position .saving .selected .shows .size .sound .tab .temporary .unsaved .view .visible
+command editor undo: --json --untitled --view --window .column .current .dock .encoding .error .folds .language .length .line .lines .page .page_start .pages .path .position .saving .selected .shows .size .sound .tab .temporary .unsaved .view .visible
+command editor redo: --json --untitled --view --window .column .current .dock .encoding .error .folds .language .length .line .lines .page .page_start .pages .path .position .saving .selected .shows .size .sound .tab .temporary .unsaved .view .visible
+command editor fold: --all --file --focus --json --level --untitled --view --window .column .current .dock .encoding .error .folds .language .length .line .lines .page .page_start .pages .path .position .saving .selected .shows .size .sound .tab .temporary .unsaved .view .visible
+command editor unfold: --all --file --focus --json --untitled --view --window .column .current .dock .encoding .error .folds .language .length .line .lines .page .page_start .pages .path .position .saving .selected .shows .size .sound .tab .temporary .unsaved .view .visible
+command editor set: --json --language --page --preview --preview=off --preview=on --untitled --view --window --wrap --wrap=off --wrap=on --zoom .column .current .dock .encoding .error .folds .language .length .line .lines .page .page_start .pages .path .position .saving .selected .shows .size .sound .tab .temporary .unsaved .view .visible
+command editor play: --at --json --view --window .column .current .dock .encoding .error .folds .language .length .line .lines .page .page_start .pages .path .position .saving .selected .shows .size .sound .tab .temporary .unsaved .view .visible
+command editor pause: --json --view --window .column .current .dock .encoding .error .folds .language .length .line .lines .page .page_start .pages .path .position .saving .selected .shows .size .sound .tab .temporary .unsaved .view .visible
+command editor encoding: --convert --file --json --untitled --view --window .column .current .dock .encoding .error .folds .language .length .line .lines .page .page_start .pages .path .position .saving .selected .shows .size .sound .tab .temporary .unsaved .view .visible
+command editor picture: --focus --json --view --window .column .current .dock .encoding .error .folds .language .length .line .lines .page .page_start .pages .path .position .saving .selected .shows .size .sound .tab .temporary .unsaved .view .visible
+command editor save: --json --view --window .column .current .dock .encoding .error .folds .language .length .line .lines .page .page_start .pages .path .position .saving .selected .shows .size .sound .tab .temporary .unsaved .view .visible
+command editor save-as: --file --json --view --window .column .current .dock .encoding .error .folds .language .length .line .lines .page .page_start .pages .path .position .saving .selected .shows .size .sound .tab .temporary .unsaved .view .visible
+command editor revert: --discard --json --view --window .column .current .dock .encoding .error .folds .language .length .line .lines .page .page_start .pages .path .position .saving .selected .shows .size .sound .tab .temporary .unsaved .view .visible
+command editor close: --json --untitled --view --window
+command editor reopen: --focus --json --view --window .column .current .dock .encoding .error .folds .language .length .line .lines .page .page_start .pages .path .position .saving .selected .shows .size .sound .tab .temporary .unsaved .view .visible
+command edit: --activation-token --json --window
+command git show: --directory --file --focus --json --view --window .branch .commit .dock .file .files .folder .follow .from .list_files .loading .notice .shows .source .split .tab .truncated .view .visible
+command git diff: --directory --focus --from --json --staged --to --unstaged --view --window .branch .commit .dock .file .files .folder .follow .from .list_files .loading .notice .shows .source .split .tab .truncated .view .visible
+command git history: --directory --focus --json --view --window .branch .commit .dock .file .files .folder .follow .from .list_files .loading .notice .shows .source .split .tab .truncated .view .visible
+command git status: --directory --focus --json --view --window .branch .commit .dock .file .files .folder .follow .from .list_files .loading .notice .shows .source .split .tab .truncated .view .visible
+command git blame: --focus --json --view --window .branch .commit .dock .file .files .folder .follow .from .list_files .loading .notice .shows .source .split .tab .truncated .view .visible
+command git views: --json --window .views .window
+command git folder: --json --view --window .branch .commit .dock .file .files .folder .follow .from .list_files .loading .notice .shows .source .split .tab .truncated .view .visible
+command git follow: --files --json --session --view --window .branch .commit .dock .file .files .folder .follow .from .list_files .loading .notice .shows .source .split .tab .truncated .view .visible =active =auto =files =fixed =session
+command git set: --json --list-files --list-files=off --list-files=on --split --split=off --split=on --view --window .branch .commit .dock .file .files .folder .follow .from .list_files .loading .notice .shows .source .split .tab .truncated .view .visible
+command git refresh: --json --view --window .branch .commit .dock .file .files .folder .follow .from .list_files .loading .notice .shows .source .split .tab .truncated .view .visible
+command search terminals: --all --case --context --current --json --limit --pane --regex --session --tab --window --word .matches .searched .truncated .unavailable
+command search files: --all --case --contents --context --directory --glob --hidden --ignored --indexed --json --limit --names --regex --window --word .directory .indexed .matches .skipped .truncated
+command search conversations: --agent --agent=agy --agent=claude --agent=codex --agent=opencode --case --conversation --directory --json --limit --regex --speaker --speaker=assistant --speaker=user --time --time=month --time=today --time=week --time=year --window --word .matches .skipped .truncated .warning
+command search edits: --json --limit --window .matches .skipped .truncated .warning
+command search go: --column --current --focus --json --pane --session --tab --text --window .line .pane .text
+command search window: --all --at --case --conversation --directory --edits --focus --glob --hidden --ignored --indexed --json --names --regex --section --section=commands --section=conversations --section=files --section=help --section=terminals --window --word
+command search close: --json --window
+command search indexes: --json --window .excluded .indexes .refresh
+command search index: --contents --delete --json --window .excluded .indexes .refresh
+command search exclude: --json --undo --window .excluded .indexes .refresh
+command search refresh: --json --window .excluded .indexes .refresh =off =on
+command screenshot pane: --all --copy --current --json --pane --replace --session --tab --window .copied .height .path .scale .width
+command screenshot tab: --copy --current --focus --json --pane --replace --session --tab --window .copied .height .path .scale .width
+command screenshot window: --copy --json --of --of=main --of=search --of=settings --replace --window .copied .height .path .scale .width
+command screenshot screen: --copy --json --replace --window .copied .height .path .scale .width
+command screenshot scroll: --copy --json --stop --window .copied .height .path .scale .width
+command screenshot color: --json --of --of=main --of=search --of=settings --window .color .copied
+command screenshot pick: --copy --json --window .color .copied
+command notification show: --current --json --pane --session --tab --urgency --urgency=critical --urgency=low --urgency=normal --window .id .system .window
+command notification open: --focus --json --window
+command notification list: --json --window .muted .notifications .window
+command notification mark-read: --json --window .notifications
+command notification clear: --json --window .notifications
+command notification mute: --current --json --pane --session --tab --window
+command notification unmute: --current --json --pane --session --tab --window
+command events: --all-windows --json --once --pane --session --tab --text --timeout --window .count .name .pane .session .tab .text .time .window
+command settings list: --changed --json --page --page=about --page=acp --page=appearance --page=fonts --page=hosts --page=keys --page=language --page=permissions --page=plugins --page=search --page=terminal --page=tools --window .settings
+command settings get: --json --window .applies .default .description .kind .label .max .min .page .setting .value .values
+command settings set: --json --window .changes
+command settings reset: --all --json --page --page=about --page=acp --page=appearance --page=fonts --page=hosts --page=keys --page=language --page=permissions --page=plugins --page=search --page=terminal --page=tools --window .changes
+command settings export: --json --replace --window .content .path
+command settings import: --json --window .changes
+command settings open: --focus --json --window =about =acp =appearance =fonts =hosts =keys =language =permissions =plugins =search =terminal =tools
+command settings fonts: --json --monospace --window .fonts
+command settings agents: --json --tui --window .agents
+command settings set-agent: -- --json --name --no-svg --off --on --svg --tui --window .command .custom .id .logo .name .off
+command settings remove-agent: --json --tui --window
+command settings check-agent: --json --window .message
+command settings schema: --json .schema
+command theme list: --for --for=editor --for=interface --for=terminal --json --window .editor .interface .interface_background .mode .terminal .themes
+command theme show: --for --for=editor --for=interface --for=terminal --json --mode --mode=dark --mode=light --window .dark .light .theme
+command theme use: --for --for=editor --for=interface --for=terminal --json --window .mode .name .theme .used_by
+command theme mode: --json --window =dark =light
+command theme set: --for --for=editor --for=interface --for=terminal --json --mode --mode=dark --mode=light --name --window .mode .name .theme .used_by
+command theme duplicate: --json --window .mode .name .theme .used_by
+command theme rename: --json --window .mode .name .theme .used_by
+command theme delete: --json --window --yes
+command theme reset: --for --for=editor --for=interface --for=terminal --json --window
+command theme import: --for --for=editor --for=interface --for=terminal --json --name --theme --window .mode .name .theme .used_by
+command theme export: --for --for=editor --for=interface --for=terminal --format --format=alacritty --format=ghostty --format=gladterm --format=iterm2 --format=kitty --format=vscode --format=wezterm --format=windows-terminal --format=zed --json --mode --mode=dark --mode=light --replace --theme --window .file
+command icons list: --json --window .themes
+command icons use: --json --window .active .name .source .theme
+command icons rename: --json --window .active .name .source .theme
+command icons delete: --json --window --yes
+command icons import: --json --name --theme --window .active .name .source .theme
+command icons export: --json --replace --theme --window .file
+command shortcut list: --custom --json --window .shortcuts
+command shortcut find: --json --window .action .key .reserved
+command shortcut set: --json --window .action .custom .default .keys .section .title
+command shortcut add: --json --window .action .custom .default .keys .section .title
+command shortcut remove: --json --window .action .custom .default .keys .section .title
+command shortcut reset: --all --json --window .shortcuts
+command shortcut conflicts: --json --window .conflicts .problem
+command shortcut export: --json --replace --window .content .path
+command shortcut import: --json --window .shortcuts
+command shortcut schema: --json .schema
+command plugin status: --json --window .scripts
+command plugin open: --focus --json --window .pane .session
+command plugin show: --json --window .rows
+command plugin press: --json --window .rows
+command plugin reload: --json --window
+command plugin update: --json --window --yes
+command plugin folder: --json --open --window .folder =adapter =hook =startup =view =window =window-events
+command host list: --json --window .hosts
+command host connect: --focus --json --window .host .sessions
+command host disconnect: --discard-drafts --json --window .detached .host .remaining
+command host open: -- --attach --cwd --focus --json --watch --window .host .pane .session .tab
+command host add: --json --socket --window
+command host set: --json --socket --window
+command host remove: --json --window
+command host folders: --json --window .folders
+command host pairing: --json --window .control .devices .joined .sharing
+command update status: --json --window .automatic .differ .installed .release .service .window
+command update check: --json --window .installed .release
+command update notes: --json --window .command .instructions .notes .page .version
+command update dismiss: --json --window
+command update service: --json .commit .version
+command restart window: --json --window .state
+command restart service: --json --window --yes .state
+command permission list: --json .caller .levels .saved
+command permission revoke: --json --session
+command guide: --json .text .topic =agents =chat =commands =lua =plugins =settings =shortcuts =themes
+command skill: --install --install=claude --install=codex --json .path .text
+command status: --json .agents .detached .service .sessions
+setting agent_input: string allow ask deny
+setting agent_layout: string allow ask deny
+setting agent_manage: string allow ask deny
+setting agent_permissions: array
+setting agent_read: string allow ask deny
+setting always_blink: boolean
+setting appearance: string dark light
+setting auto_spacing: boolean
+setting background_blur: boolean
+setting background_opacity: integer
+setting bar_fallbacks: array
+setting bar_family: string
+setting bar_ligatures: boolean
+setting bar_size: integer
+setting chat_fallbacks: array
+setting chat_family: string
+setting chat_ligatures: boolean
+setting chat_size: integer
+setting check_updates: boolean
+setting chinese_punctuation: boolean
+setting cjk: string auto cn hk jp kr tw
+setting close_tab: string ask end keep
+setting close_window: string ask end keep
+setting color_scheme: string
+setting composer_fallbacks: array
+setting composer_family: string
+setting composer_ligatures: boolean
+setting composer_size: integer
+setting confirm_running: boolean
+setting ctrl_c_copy: boolean
+setting ctrl_v_paste: boolean
+setting cursor_shape: string hollow_block solid_block vertical_bar
+setting default_sidebar: boolean
+setting editor_cjk_columns: boolean
+setting editor_fallbacks: array
+setting editor_family: string
+setting editor_ligatures: boolean
+setting editor_size: integer
+setting editor_theme: string
+setting editor_wrap: boolean
+setting file_icons: string
+setting files: object
+setting font_fallbacks: array
+setting font_family: string
+setting font_ligatures: boolean
+setting font_size: integer
+setting full_width: boolean
+setting language: string ar bg bn ca cs da de el en es et fa fi fr he hi hr hu id it ja ko lt lv ms nb nl pl pt-BR pt-PT ro ru sk sl sr sv th tr uk vi zh-CN zh-TW
+setting minimum_contrast: string 3 4.5 7 off
+setting normalize_spaces: boolean
+setting notification_badge: boolean
+setting notification_sound: string
+setting pane_fallbacks: array
+setting pane_family: string
+setting pane_ligatures: boolean
+setting pane_size: integer
+setting popup_notifications: boolean
+setting program_copy: boolean
+setting remember_window: boolean
+setting restore_layout: boolean
+setting restore_windows: boolean
+setting resume_agents: boolean
+setting right_click_copy_paste: boolean
+setting screenshot_folder: string
+setting shell_marks: boolean
+setting status_fallbacks: array
+setting status_family: string
+setting status_ligatures: boolean
+setting status_size: integer
+setting terminal_engine: string alacritty libghostty
+setting terminal_theme: string
+setting ui_fallbacks: array
+setting ui_family: string
+setting ui_ligatures: boolean
+setting ui_size: integer
+setting use_scheme_background: boolean
+setting vertical_scrollbars: boolean
+setting wheel_lines: integer
+actions: buttons.focus chat.acp chat.claude chat.codex chat.log chat.opencode commands.open editor.fold editor.fold_all editor.fold_level_1 editor.fold_level_2 editor.fold_level_3 editor.unfold editor.unfold_all file.search files.details files.hidden files.icons files.ignored files.list font.decrease font.increase font.reset help.open history.search host.connect keys.open launcher.pane launcher.tab pane.balance pane.close pane.detach pane.down pane.left pane.narrow pane.next pane.previous pane.right pane.rotate pane.shorter pane.split_down pane.split_left pane.split_right pane.split_up pane.taller pane.to_tab pane.up pane.widen pane.zoom permission.focus plugins.open project.choose screenshot.all screenshot.area screenshot.scroll scroll.down scroll.end scroll.line_down scroll.line_up scroll.start scroll.up session.list session.notifications session.reconnect settings.open tab.close tab.close_others tab.close_right tab.color tab.duplicate tab.last tab.move_left tab.move_right tab.new tab.next tab.previous tab.rename tab.reopen terminal.clear_scrollback terminal.copy terminal.find terminal.paste terminal.primary terminal.search_window tools.color tools.open updates.check view.editor view.files view.git window.fullscreen window.maximize window.minimize window.new

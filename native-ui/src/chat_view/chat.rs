@@ -13,8 +13,8 @@ use crate::{
 };
 use gladterm_plugin::{Block, Section, SectionKind};
 use gpui::{
-    App, Context, Div, FontWeight, MouseButton, Window, accesskit::Live, div, prelude::*, px, rgb,
-    size,
+    App, Context, Div, FontWeight, MouseButton, StyledText, Window, accesskit::Live, div,
+    prelude::*, px, rgb, size,
 };
 use pulldown_cmark::Alignment;
 
@@ -30,7 +30,7 @@ pub(super) fn button_frame(cx: &gpui::App, label: &'static str) -> gpui::Statefu
     crate::button::button(label, tr(label))
         .font(crate::fonts::Face::Interface.current(cx))
         .px_2()
-        .h(px(27.))
+        .min_h(px(27.))
         .flex()
         .items_center()
         .rounded_md()
@@ -249,7 +249,7 @@ impl ChatView {
             .id(("message", index))
             .when(!tool && !quiet, |s| {
                 s.role(gpui::Role::Heading)
-                    .aria_level(2)
+                    .aria_level(1)
                     .aria_label(title.clone())
             })
             .when(self.on_message(row), |s| {
@@ -288,7 +288,7 @@ impl ChatView {
             .min_w_0()
             .items_center()
             .gap_2()
-            .h(px(27.))
+            .min_h(px(27.))
             .hover(|s| s.text_color(rgb(background.ink(theme.accent.0))))
             .when(!user && !tool && !quiet, |s| s.child(h.mark(21.)))
             .when_some(glyph, |s, (icon, color)| {
@@ -366,7 +366,7 @@ impl ChatView {
                     .text_sm()
                     .text_color(color)
                     .child(rule())
-                    .child(tr("New messages"))
+                    .child(crate::speech::text(tr("New messages")))
                     .child(rule()),
             )
             .child(bar)
@@ -420,11 +420,11 @@ impl ChatView {
             .line_height(px(font + 8.))
             .border_b_1()
             .border_color(rgb(theme.ui().border));
-        let mut spans = vec![];
         let mut start = 0;
         let parts = super::fragments(b, &[]);
         for ((text, align), width) in b.text.split('\t').zip(alignment).zip(widths) {
             let end = start + text.len();
+            let mut spans = vec![];
             let mut cell = div()
                 .flex_1()
                 .flex_grow(f32::from(width))
@@ -486,16 +486,17 @@ impl ChatView {
                     };
                 }
             }
-            cells = cells.child(cell);
+            if spans.is_empty() {
+                let empty = StyledText::new("");
+                spans.push((start, empty.layout().clone()));
+                cell = cell.child(empty);
+            }
+            // Each cell takes its own clicks. Text of another one can be nearer.
+            let source = super::Source::Message(row, self.layout.clone());
+            cells = cells.child(self.selectable(source, cell, spans, cx));
             start = end + 1;
         }
-        self.selectable(
-            super::Source::Message(row, self.layout.clone()),
-            cells,
-            spans,
-            cx,
-        )
-        .id(("table-row", row))
+        cells.id(("table-row", row))
     }
     pub(super) fn message_line(
         &self,
@@ -711,14 +712,11 @@ impl Client {
         let running = chat
             .live
             .as_ref()
-            .is_some_and(|live| live.running && !live.cancelling);
+            .is_some_and(|live| live.running && !live.cancelling && !live.readonly);
         let native = self.can_stop();
         let running = running || native;
         let turn = s.prompts;
-        let stop = match &chat.live {
-            Some(live) if h.is_opencode() => Some(live.view),
-            _ => None,
-        };
+        let stop = (chat.live.is_some() && h.is_opencode()).then_some(s.view);
         let paused = blocked && s.idle && !h.draft_only();
         let alert = !watching && (chat.permission_blocks(&self.frame) || conflict || paused);
         let signal = Color(color);
@@ -741,7 +739,7 @@ impl Client {
                         .truncate()
                         .text_color(rgb(theme.chat.ink(0xe4efff)))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(h.title.clone()),
+                        .child(crate::speech::text(h.title.clone())),
                 )
             })
             .when_some(self.route.host(), |row, host| {
@@ -778,7 +776,7 @@ impl Client {
                     // The detail beside it gives way first.
                     .map(|s| if compact { s.min_w_0() } else { s.flex_none() })
                     .gap_2()
-                    .h(px(25.))
+                    .min_h(px(25.))
                     .px_2()
                     .rounded_full()
                     .bg(rgb(chip.0))
@@ -925,7 +923,9 @@ impl Client {
         let messages = div()
             .id("messages")
             .when(self.conversation.blocks.is_empty() && !document_menu, |s| {
-                s.track_focus(self.conversation.focus())
+                s.role(gpui::Role::Group)
+                    .aria_label(msg("Chat with {}", &[&h.title]))
+                    .track_focus(self.conversation.focus())
             })
             .on_key_down(cx.listener(|client, event: &gpui::KeyDownEvent, _, cx| {
                 let k = &event.keystroke;
@@ -963,10 +963,9 @@ impl Client {
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_size(crate::theme::ui_text(cx))
                         .line_height(px(32.))
-                        .child(msg("Chat with {}", &[&h.title])),
+                        .child(crate::speech::text(msg("Chat with {}", &[&h.title]))),
                 )
-                .child(div().px_4().text_center().text_color(rgb(theme.chat.ink(0x9bafc8))).text_size(crate::theme::ui_text(cx)).child(
-                    tr(if self.view.watching() {
+                .child(div().px_4().text_center().text_color(rgb(theme.chat.ink(0x9bafc8))).text_size(crate::theme::ui_text(cx)).child(crate::speech::text(tr(if self.view.watching() {
                         "Watching only   ·   Select to copy   ·   Take control to type"
                     } else if h.is_acp() {
                         "Send a prompt here. Press F6 for the connection log."
@@ -976,16 +975,19 @@ impl Client {
                         "F6 opens the original terminal and keeps your draft."
                     } else {
                         "Write a message below to get started."
-                    }),
-                ))
+                    }))))
         } else {
-            self.reach_messages(messages, cx)
+            let corner = (!self.waits(cx)).then(|| {
+                crate::packages::corner(cx.weak_entity().into(), || self.seen(cx.entity_id(), cx), cx)
+            });
+            self.reach_messages(messages.relative(), cx)
                 .child(self.conversation.scroller(
                     side,
                     self.speech.is_some(),
                     document_menu,
                     cx,
                 ))
+                .children(corner.flatten())
         });
         root = root.children(self.conversation.queued(pad + side, cx));
         let terminal_colors = cx.global::<Preferences>().terminal();
@@ -1151,7 +1153,7 @@ impl Client {
                             .text_size(crate::theme::ui_text(cx))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(rgb(0xffcf96))
-                            .child(tr(title)),
+                            .child(crate::speech::text(tr(title))),
                     )
                     .child(buttons),
             )
@@ -1166,7 +1168,7 @@ impl Client {
                 div()
                     .text_size(crate::theme::ui_text(cx))
                     .text_color(rgb(0xafc2d7))
-                    .child(tr(guidance)),
+                    .child(crate::speech::text(tr(guidance))),
             )
     }
 
@@ -1297,12 +1299,11 @@ impl Client {
         Some(row.mx(margin).mb_1())
     }
 
-    fn waits(&self, cx: &gpui::App) -> bool {
-        let chat = self.chat.as_ref().unwrap();
+    pub(crate) fn waits(&self, cx: &gpui::App) -> bool {
         let tabs = self.tabs.upgrade();
-        chat.asks(&self.frame)
-            || self.form_visible()
-            || self.permission_request().is_some()
+        self.chat.as_ref().is_some_and(|chat| {
+            chat.asks(&self.frame) || chat.question.is_some() || chat.review.is_some()
+        }) || self.form_visible()
             || self.original_visible()
             || tabs.is_some_and(|tabs| tabs.read(cx).waits(self))
     }
@@ -1492,7 +1493,7 @@ impl Client {
                         .flex_none()
                         .items_center()
                         .justify_center()
-                        .h(px(31.))
+                        .min_h(px(31.))
                         .px(px(if compact { 10. } else { 16. }))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_size(crate::theme::ui_text(cx))
@@ -1508,6 +1509,7 @@ impl Client {
                             |client, e: &gpui::MouseDownEvent, w, cx| {
                                 if e.button == MouseButton::Left {
                                     w.prevent_default();
+                                    client.conversation.refilled = false;
                                     if client.conversation.editor.read(cx).canceling_composition() {
                                         cx.stop_propagation();
                                     }
@@ -1523,7 +1525,16 @@ impl Client {
                                         theme.ui().accent_hover
                                     }))
                                 })
-                                .on_click(cx.listener(|client, _, window, cx| {
+                                .on_click(cx.listener(|client, e, window, cx| {
+                                    // The button was pressed for another text.
+                                    if matches!(e, gpui::ClickEvent::Mouse(_))
+                                        && client.conversation.refilled
+                                    {
+                                        return client.status(
+                                            "Draft or session changed. Check the message and send again.",
+                                            cx,
+                                        );
+                                    }
                                     client.send_message(window, cx)
                                 }))
                         })

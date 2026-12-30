@@ -530,16 +530,16 @@ impl Agent {
             return Err("Unexpected ACP response. Check the agent version.".into());
         }
         self.clear_permissions().await?;
-        let reason = if let Some(error) = frame.get("error") {
+        let end = if let Some(error) = frame.get("error") {
             let reason = rpc_error(error);
             println!("Prompt failed. {reason}");
-            reason
+            Event::Error(reason)
         } else {
             let reason = frame["result"]["stopReason"]
                 .as_str()
                 .ok_or("Missing ACP stop reason.")?;
             println!("Turn {} ended ({})", self.turn, diagnostic(reason));
-            diagnostic(reason)
+            Event::Finished(diagnostic(reason))
         };
         // Missing usage must clear the previous turn's counters.
         let result = &frame["result"];
@@ -551,7 +551,7 @@ impl Agent {
         self.activity.finish();
         self.report(self.status.turn(usage))?;
         self.phase = Phase::Idle;
-        self.log.append(Event::Finished(reason))
+        self.log.append(end)
     }
 
     async fn control(&mut self, mut stream: UnixStream) -> Result<()> {
@@ -660,6 +660,7 @@ async fn serve(
     let mut cmd = tokio::process::Command::from(gladterm_control::agent_command(program.as_ref()));
     cmd.args(args)
         .env_remove("GLADTERM_EVENT_DIR")
+        .env_remove("GLADTERM_EVENT_READER")
         .env_remove("GLADTERM_INLINE")
         .kill_on_drop(true)
         .stdin(Stdio::piped())

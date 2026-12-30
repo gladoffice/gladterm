@@ -5,7 +5,7 @@ pub mod acp;
 mod agent;
 #[path = "../../shared/opencode.rs"]
 mod opencode;
-pub(crate) use agent::{ANSWERS, PLAN, calls, notice, summary, tasks};
+pub(crate) use agent::{ANSWERS, MAX_TEXT, PLAN, calls, notice, summary, tasks};
 #[path = "worker/hooks.rs"]
 mod hooks;
 #[path = "lua.rs"]
@@ -16,7 +16,7 @@ pub mod profile;
 pub mod rich;
 
 use crate::{history::Held, rules};
-pub use agent::{Conversation, Live, SessionKey};
+pub use agent::{Conversation, Live, Place, SessionKey};
 use async_channel::Receiver;
 pub use gladterm_plugin::{Block, Screen};
 pub struct Request {
@@ -34,7 +34,6 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
-        mpsc,
     },
     thread,
 };
@@ -203,12 +202,16 @@ enum Job {
     },
     Prompt(String, async_channel::Sender<Result<String, String>>),
     Held(async_channel::Sender<Held>),
+    Whole(String, async_channel::Sender<Option<String>>),
 }
 
 #[derive(Clone, Debug)]
 pub struct ChatChannel {
-    send: mpsc::SyncSender<Job>,
+    send: async_channel::Sender<Job>,
     pub hooked: bool,
+    /// The saved conversation that a plain program shows. Another one gets a
+    /// worker of its own, so this always belongs to the messages held here.
+    pub saved: Option<Box<(crate::history::Agent, String)>>,
 }
 
 impl ChatChannel {
@@ -216,6 +219,15 @@ impl ChatChannel {
     pub fn held(&self) -> Result<Receiver<Held>, &'static str> {
         let (reply, result) = async_channel::bounded(1);
         self.send.try_send(Job::Held(reply)).map_err(|_| BUSY)?;
+        Ok(result)
+    }
+
+    /// The whole text of the message with this section ID.
+    pub fn whole(&self, id: String) -> Result<Receiver<Option<String>>, &'static str> {
+        let (reply, result) = async_channel::bounded(1);
+        self.send
+            .try_send(Job::Whole(id, reply))
+            .map_err(|_| BUSY)?;
         Ok(result)
     }
 
@@ -228,8 +240,24 @@ impl ChatChannel {
     }
 }
 
+/// Run the prompt hooks for a program whose Chat nobody opened.
+pub fn check_prompt(program: &str, text: String) -> Receiver<Result<String, String>> {
+    let (reply, result) = async_channel::bounded(1);
+    let program = program.to_owned();
+    // Scripts can take a moment and belong to one thread.
+    std::thread::spawn(move || {
+        let checked = match hooks::Chain::load(&program, Arc::default()) {
+            Ok(Some(hooks)) => hooks.apply(text, "before_prompt_send", true, false),
+            Ok(None) => Ok(text),
+            Err(e) => Err(format!("{e:#}")),
+        };
+        let _ = reply.try_send(checked);
+    });
+    result
+}
+
 pub struct Worker {
-    send: mpsc::SyncSender<Job>,
+    send: async_channel::Sender<Job>,
 
     stopped: Arc<AtomicBool>,
 }
@@ -261,23 +289,27 @@ impl Worker {
         let plugin = plugin.to_owned();
         // One projection and one explicit prompt can be queued. Do not retain a
         // sender in the worker itself: closing a tab must end the request loop.
-        let (send, requests) = mpsc::sync_channel(2);
+        let (send, requests) = async_channel::bounded(2);
         let (results, rx) = async_channel::bounded(1);
         thread::Builder::new()
             .name("gladterm-plugin".into())
             .spawn(move || {
                 let run = || -> Result<(), String> {
+                    let failed = |error: &dyn std::fmt::Display| {
+                        let file = Path::new(&plugin).file_name().unwrap_or_default();
+                        format!("{}: {}", file.display(), lua::script::diagnostic(error))
+                    };
                     // Start parsing only after the first queued request. A
                     // syntax error must reach the caller as the actual error,
                     // not as a race with a disconnected request channel.
-                    let mut requests = requests.into_iter().peekable();
+                    let mut requests = std::iter::from_fn(|| requests.recv_blocking().ok()).peekable();
                     if requests.peek().is_none() {
                         return Ok(());
                     }
                     let mut adapter = if plugin.ends_with(".chat.lua") {
                         Some(
                             lua::ChatAdapter::load(&plugin, cancelled.clone())
-                                .map_err(|e| e.to_string())?,
+                                .map_err(|e| failed(&e))?,
                         )
                     } else {
                         None
@@ -313,6 +345,10 @@ impl Worker {
                                 let _ = reply.try_send(agent.held());
                                 continue;
                             }
+                            Job::Whole(id, reply) => {
+                                let _ = reply.try_send(agent.whole(&id));
+                                continue;
+                            }
                             Job::Prompt(text, reply) => {
                                 let result = agent.hooks.as_ref().unwrap().apply(
                                     text,
@@ -343,7 +379,7 @@ impl Worker {
                         let reply = if let Some(batch) = direct {
                             agent.direct(batch)?
                         } else if let Some(adapter) = &mut adapter {
-                            adapter.project(request, &mut agent)?
+                            adapter.project(request, &mut agent).map_err(|e| failed(&e))?
                         } else {
                             // A session switch clears the old checklist. The transcript
                             // details already belong to the newly selected session.
@@ -393,10 +429,15 @@ impl Worker {
         reply.recv().await?.map_err(anyhow::Error::msg)
     }
 
-    pub fn chat_channel(&self, hooked: bool) -> ChatChannel {
+    pub fn chat_channel(
+        &self,
+        hooked: bool,
+        saved: Option<(crate::history::Agent, String)>,
+    ) -> ChatChannel {
         ChatChannel {
             send: self.send.clone(),
             hooked,
+            saved: saved.map(Box::new),
         }
     }
     pub fn direct(&self, batch: Direct, initial: bool, pages: usize) -> Result<(), String> {
@@ -414,5 +455,47 @@ impl Worker {
 impl Drop for Worker {
     fn drop(&mut self) {
         self.stopped.store(true, Ordering::Relaxed);
+        // Search and prompt checks may still hold a ChatChannel.
+        self.send.close();
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_closed_chat_ends_its_worker_while_search_still_holds_a_channel() {
+    let (worker, updates) = Worker::start("claude").unwrap();
+    let search = worker.chat_channel(false, None);
+    drop(worker);
+    let ended = async { updates.recv().await.is_err() };
+    let late = async {
+        async_io::Timer::after(std::time::Duration::from_secs(5)).await;
+        false
+    };
+    assert!(async_io::block_on(futures_lite::future::or(ended, late)));
+    assert!(search.held().is_err());
+}
+
+#[cfg(test)]
+#[test]
+fn a_failed_adapter_is_named_in_a_short_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sample.chat.lua");
+    let start = "chat = {title = 'Sample', program = 'sample'} function launch() end";
+    for script in [
+        "function (".to_owned(),
+        format!("{start} function handle() error(('x'):rep(500000)) end"),
+    ] {
+        std::fs::write(&path, script).unwrap();
+        let (worker, updates) = Worker::start(path.to_str().unwrap()).unwrap();
+        let request = Request {
+            initial: true,
+            records: vec![serde_json::json!({})],
+            details: vec![],
+            pages: 1,
+        };
+        worker.enqueue(request).unwrap();
+        let error = updates.recv_blocking().unwrap().unwrap_err();
+        assert!(error.starts_with("sample.chat.lua: "), "{error}");
+        assert!(error.len() < 600 && !error.contains('\n'), "{error}");
     }
 }

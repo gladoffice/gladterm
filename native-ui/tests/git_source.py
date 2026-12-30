@@ -1,5 +1,6 @@
 """Exercise the GPUI source control list against a disposable Git index."""
 
+import os
 import subprocess as sp
 import unittest
 from pathlib import Path
@@ -27,6 +28,24 @@ from workspace import send, title
 
 def git(*args):
     return sp.check_output(["git", *args], text=True, timeout=5)
+
+
+def held_git():
+    """Two functions that make Git wait in a file it reads, and let it go on."""
+    held, plain, exclude = (Path(".git", n) for n in ("held", "plain", "info/exclude"))
+    os.mkfifo(held)
+    plain.touch()
+    exclude.parent.mkdir(exist_ok=True)
+
+    def hold():
+        os.link(held, ".git/next")
+        Path(".git/next").replace(exclude)
+
+    def release():
+        plain.replace(exclude)
+        os.close(os.open(held, os.O_WRONLY | os.O_NONBLOCK))
+
+    return hold, release
 
 
 def selected_path():
@@ -385,6 +404,65 @@ class SourceControl(ProjectDesktop):
                 "reviewed path staged",
                 lambda: git("diff", "--cached", "--name-only") == "src/main.rs\n",
             )
+            click(380, 380)
+
+    def test_a_refused_change_loads_what_happened_meanwhile(self):
+        hold, release = held_git()
+        cli = [APP, "open", "--cd", Path.cwd(), "--", *BASH]
+        with local_service(), window(cli=cli) as wid:
+            keys("ctrl+shift+b")
+            self.open_list()
+            commands = Cli(None, wid)
+
+            def view():
+                return commands.json("git", "views")["views"][0]
+
+            other = Path("other.txt").resolve()
+            other.write_text("a\n")
+            hold()
+            click(918, 817)  # Stage
+            wait("Git runs", lambda: view()["loading"])
+            commands.json("file", "open", other, "--keep")
+            commands.json("editor", "insert", "b\n", "--end", "--file", other)
+            commands.json("editor", "save", other)
+            self.assertTrue(view()["loading"] and view()["visible"])
+            release()
+
+            def loaded():
+                now = view()
+                paths = [file["path"] for file in now["files"]]
+                return not now["loading"] and "other.txt" in paths
+
+            wait("list with the other file", loaded)
+            self.assertEqual(git("diff", "--cached", "--name-only"), "")
+            capture("source-control-refused")
+            click(380, 380)
+
+    def test_a_commit_confirmed_during_a_refresh_says_why_it_did_not_start(self):
+        git("add", "src/main.rs")
+        hold, release = held_git()
+        cli = [APP, "open", "--cd", Path.cwd(), "--", *BASH]
+        with local_service(), window(cli=cli) as wid:
+            keys("ctrl+shift+b")
+            self.open_list()
+            click(75, 756)
+            x("type", "Keep this")
+            click(868, 756)  # Commit staged
+            wait("commit confirmation", lambda: text_at((311, 394, 612, 477)))
+            hold()
+            commands = Cli(None, wid)
+            with sp.Popen([APP, "git", "refresh"], stdout=sp.DEVNULL) as refresh:
+                wait(
+                    "refresh runs",
+                    lambda: commands.json("git", "views")["views"][0]["loading"],
+                )
+                x("key", "Tab", "Return", "sleep", 0.5)
+                asked = text_at((311, 394, 612, 477))
+                release()
+                refresh.wait(20)
+            self.assertTrue(asked, "the question is still open")
+            self.assertEqual(git("log", "-1", "--format=%s"), "base\n")
+            x("key", "Escape")
             click(380, 380)
 
     def test_preview_unstage_and_commit(self):

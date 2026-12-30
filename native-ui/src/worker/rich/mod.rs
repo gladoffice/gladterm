@@ -57,6 +57,8 @@ pub struct Line {
     pub display: Option<Box<Block>>,
     pub spans: Vec<(Range<usize>, Ink)>,
     pub gutter: Option<Gutter>,
+    /// Belongs to a fenced block, whatever its gutter shows.
+    pub code: bool,
 }
 
 fn language(lang: &str) -> Option<&str> {
@@ -213,6 +215,7 @@ impl Painter {
                         let carried = blocks.iter().take_while(|b| b.style == "code").count();
                         let (code, rest) = lines[start..end].split_at_mut(carried);
                         for (n, line) in code.iter_mut().enumerate() {
+                            line.code = true;
                             line.gutter = Some(Gutter::Code(n + 1));
                         }
                         markdown::tables(&blocks[carried..], rest);
@@ -220,6 +223,8 @@ impl Painter {
                     };
                     self.messages.insert(section.id.clone(), entry);
                 }
+                // The programs show a prompt as the user wrote it.
+                SectionKind::Card if section.id.starts_with("user-") => {}
                 SectionKind::Card | SectionKind::Activity { .. } => {
                     self.prose(doc, start..end, &mut lines)
                 }
@@ -273,6 +278,7 @@ impl Painter {
                         label.links.truncate(block.links.len());
                         lines[i].display = Some(Box::new(label));
                         for (n, line) in lines[start..end].iter_mut().enumerate() {
+                            line.code = true;
                             line.gutter = Some(Gutter::Code(n + 1));
                         }
                         self.syntax.paint(

@@ -16,6 +16,7 @@ from crash import serve, shell, window
 from editor import check_draft, check_kept_draft, keys
 from flow import (
     CLI,
+    ROOT,
     SOCKET,
     Connection,
     capture,
@@ -292,6 +293,36 @@ class Panes(unittest.TestCase):
             title(wid, "Session 3")
             self.assertEqual(visible_windows(wid), [wid])
             self.assertEqual(len(self.api.call("list")["sessions"]), 3)
+
+    def test_a_pane_added_during_a_drag_moves_with_its_tab(self):
+        def run(*args):
+            command = [ROOT / "gladterm", *map(str, args), "--json"]
+            return json.loads(sp.check_output(command, timeout=30))
+
+        def panes(number):
+            rows = run("pane", "list", "--window", number)["panes"]
+            return {row["session"]: row for row in rows}
+
+        with window(1) as wid:
+            title(wid, "Session 1")
+            child = self.two_windows(wid)
+            keys("ctrl+shift+t")  # Keep the window open when its first tab leaves.
+            title(child, "Session 3")
+            numbers = [row["window"] for row in run("window", "list")["windows"]]
+            [first] = [n for n in numbers if 1 in panes(n)]
+            [second] = [n for n in numbers if 2 in panes(n)]
+            # Drag the tab of session 2 to the center of the other window.
+            x("mousemove", 913, 26, "mousedown", 1, "mousemove", 900, 40, "sleep", 0.15)
+            x("mousemove", 779, 360, "sleep", 0.1, "mousemove", 370, 380, "sleep", 0.2)
+            pane = panes(second)[2]["pane"]
+            run("pane", "split", "right", "--window", second, "--pane", pane)
+            self.assertEqual(set(panes(second)), {2, 3, 4})
+            x("mouseup", 1)
+            wait("whole tab moved", lambda: set(panes(second)) == {3})
+            moved = panes(first)
+            self.assertEqual(set(moved), {1, 2, 4})
+            self.assertEqual(moved[2]["tab"], moved[4]["tab"])
+            self.assertNotEqual(moved[1]["tab"], moved[2]["tab"])
 
     def test_move_group_then_pane_to_real_windows(self):
         with window(1) as wid:

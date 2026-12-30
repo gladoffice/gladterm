@@ -20,7 +20,7 @@ use std::{path::Path, sync::Arc};
 #[derive(Clone, Copy)]
 pub(super) enum Target {
     Page(Segment),
-    Location(usize, usize),
+    Location(usize, data::Column),
 }
 
 impl Edit {
@@ -180,9 +180,9 @@ impl Edit {
                     .pb_1()
                     .text_center()
                     .text_color(rgb(ui.muted))
-                    .child(tr(
+                    .child(crate::speech::text(tr(
                         "Line numbers, search and edits apply to this page only.",
-                    )),
+                    ))),
             );
         pane.child(cx.global::<crate::theme::Preferences>().status_bar(banner))
     }

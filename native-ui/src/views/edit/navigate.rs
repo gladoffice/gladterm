@@ -136,7 +136,7 @@ impl Edit {
         let replacing = prompt.mode == Mode::Replace;
         let bar = strip(ui, cx).min_h(px(40.)).py_1().flex_wrap();
         let bar = if prompt.mode == Mode::Line {
-            bar.child(tr("Go to line"))
+            bar.child(crate::speech::text(tr("Go to line")))
                 .child(div().min_w_0().flex_1().child(prompt.input.clone()))
                 .child(submit(
                     "Go to line",
@@ -231,14 +231,19 @@ impl Edit {
                 )
             })
             .when_some(prompt.error.as_ref(), |p, error| {
-                p.child(div().px_2().text_color(rgb(ui.error)).child(error.clone()))
+                p.child(
+                    div()
+                        .px_2()
+                        .text_color(rgb(ui.error))
+                        .child(crate::speech::news(error.clone())),
+                )
             })
             .when(prompt.pending.is_some(), |p| {
                 p.child(
                     div()
                         .px_2()
                         .text_color(rgb(ui.muted))
-                        .child(tr("Searching…")),
+                        .child(crate::speech::news(tr("Searching…"))),
                 )
             });
         pane.child(card)
@@ -628,7 +633,7 @@ impl Edit {
             Ok(Some(hit)) => {
                 p.empty_at = hit.selection.is_empty().then_some(hit.selection.start);
                 p.replaced = action == Action::Replace;
-                if let Some((tree, _)) = &hit.change {
+                if let Some((tree, _, _)) = &hit.change {
                     if p.in_selection {
                         p.selected.end =
                             tree.byte_len() - (code.read(cx).file().byte_len() - p.selected.end);

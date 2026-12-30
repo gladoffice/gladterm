@@ -10,7 +10,7 @@ use crate::sound;
 use anyhow::{Context, Result, anyhow, ensure};
 use gladterm_control::{
     commands::tab::TabColor,
-    permission::{Policy, Rule, Saved, broken_link},
+    permission::{Caller, Policy, Rule, Saved, broken_link},
 };
 use gpui::{App, SharedString};
 use serde::{Deserialize, Serialize};
@@ -144,10 +144,11 @@ impl Theme {
         };
         let accent = self.accent;
         let on_accent = accent.ink(0xffffff);
-        let link = if accent.luma().abs_diff(base.luma()) >= 85 {
-            accent
-        } else {
-            accent.mix(text, 70)
+        let link = match accent.luma().abs_diff(base.luma()) >= 85 {
+            // A little darker, so that it is also legible on a selected row.
+            true if base.is_light() => accent.mix(text, 15),
+            true => accent,
+            false => accent.mix(text, 70),
         };
         UiColors {
             warning: if base.is_light() { 0x8c4a03 } else { 0xffd69a },
@@ -159,10 +160,10 @@ impl Theme {
             popup: self.toolbar.0,
             control: self.tab.0,
             border: base.mix(text, 14).0,
-            selected: base.mix(accent, 20).0,
+            selected: base.mix(accent, 18).0,
             hover: base.mix(accent, 13).0,
             text: text.0,
-            muted: base.mix(text, 75).0,
+            muted: base.mix(text, 80).0,
             accent: accent.0,
             on_accent,
             accent_hover: if accent.0 == crate::SKY {
@@ -316,6 +317,7 @@ pub struct Preferences {
     /// Read by the launcher of a new Bash or Zsh, not by the desktop.
     pub shell_marks: bool,
     pub wheel_lines: u8,
+    pub plugin_strip_height: u8,
     /// Popups only. The list collects them in any case.
     pub popup_notifications: bool,
     pub notification_request: bool,
@@ -432,6 +434,7 @@ impl Default for Preferences {
             program_copy: true,
             shell_marks: true,
             wheel_lines: 3,
+            plugin_strip_height: 48,
             popup_notifications: true,
             notification_request: false,
             notification_sound: sound::DEFAULT.into(),
@@ -480,6 +483,16 @@ pub fn ui_width(cx: &App, width: f32) -> gpui::Pixels {
 
 /// Write a whole file or nothing. A link stays, and its file changes.
 pub(crate) fn write(path: &std::path::Path, bytes: &[u8], replace: bool) -> Result<()> {
+    write_if(path, bytes, replace, || true)
+}
+
+/// The disk can be slow, so ask again right before the file appears.
+pub(crate) fn write_if(
+    path: &std::path::Path,
+    bytes: &[u8],
+    replace: bool,
+    wanted: impl FnOnce() -> bool,
+) -> Result<()> {
     let linked;
     let path = if path.is_symlink() {
         linked = crate::platform::files::canonicalize(path)
@@ -488,7 +501,12 @@ pub(crate) fn write(path: &std::path::Path, bytes: &[u8], replace: bool) -> Resu
     } else {
         path
     };
+    // A rename would replace a file that its owner made read-only.
+    if replace && path.metadata().is_ok_and(|m| m.permissions().readonly()) {
+        anyhow::bail!(msg("Check permissions for {}", &[&path.display()]));
+    }
     let file = Preferences::stage(path, bytes)?;
+    anyhow::ensure!(wanted(), "Canceled.");
     if replace {
         crate::platform::files::publish(file, path)?;
     } else {
@@ -591,6 +609,10 @@ impl Preferences {
             tr("Choose font_size from 10 to 32 and wheel_lines from 1 to 20.")
         );
         ensure!(
+            (24..=96).contains(&self.plugin_strip_height),
+            tr("Choose a plugin strip height from 24 to 96 px.")
+        );
+        ensure!(
             Self::BACKGROUND_OPACITY.contains(&self.background_opacity),
             tr("Choose background_opacity from 50 to 100.")
         );
@@ -608,6 +630,14 @@ impl Preferences {
         Ok(())
     }
 
+    /// Drop the lasting permissions of a plugin. Returns whether it had any.
+    pub fn forget_plugin(&mut self, id: &str) -> bool {
+        let before = self.agent_permissions.len();
+        let own = |saved: &Saved| Caller::id_of(&saved.agent) == Some(id);
+        self.agent_permissions.retain(|saved| !own(saved));
+        self.agent_permissions.len() < before
+    }
+
     /// The saved settings, or the defaults without a file.
     pub fn load() -> Result<Self> {
         Ok(Self::read()?.map_or_else(Self::default, |(settings, ..)| settings))
@@ -617,6 +647,17 @@ impl Preferences {
     /// defaults, because a change of the file applies to all windows.
     pub fn saved_or(in_use: impl FnOnce() -> Self) -> Result<Self> {
         Ok(Self::read()?.map_or_else(|| in_use().lasting(), |(settings, ..)| settings))
+    }
+
+    /// Change the saved settings and keep what other windows and programs saved.
+    /// Only the window thread writes the file, so two changes never overlap.
+    pub fn save_change(cx: &gpui::App, change: impl FnOnce(&mut Self)) -> Result<(), String> {
+        Self::saved_or(|| cx.global::<Self>().clone())
+            .and_then(|mut disk| {
+                change(&mut disk);
+                disk.save()
+            })
+            .map_err(|e| msg("Check write access to gladterm/settings.json. {}", &[&e]))
     }
 
     fn lasting(self) -> Self {
@@ -799,8 +840,11 @@ impl Preferences {
 
     /// `None` without a file.
     pub fn read() -> Result<Option<Loaded>> {
-        let path = Self::path()?;
-        let bytes = match fs::read(&path) {
+        Self::read_from(&Self::path()?)
+    }
+
+    fn read_from(path: &std::path::Path) -> Result<Option<Loaded>> {
+        let bytes = match fs::read(path) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => {
@@ -813,7 +857,10 @@ impl Preferences {
     }
 
     fn stage(path: &std::path::Path, bytes: &[u8]) -> Result<NamedTempFile> {
-        let dir = path.parent().unwrap();
+        // The root folder has no parent.
+        let dir = path
+            .parent()
+            .with_context(|| tr("Enter an absolute file path."))?;
         fs::create_dir_all(dir)?;
         let mut file = NamedTempFile::new_in(dir)?;
         file.write_all(bytes)?;
@@ -829,6 +876,70 @@ impl Preferences {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn upgrade_preserves_settings_and_never_promotes_a_bad_permission() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("settings.json");
+        let alpha = br#"{"font_size":19,"agent_input":"deny","agent_permissions":[{"agent":"demo","level":"read"}]}"#;
+        let load = || Preferences::read_from(&path).map(|p| p.unwrap().0);
+        fs::write(&path, alpha)?;
+        let mut settings = load()?;
+        assert_eq!(settings.font_size, 19);
+        assert_eq!(settings.agent_input, Rule::Deny);
+        assert_eq!(settings.agent_permissions.len(), 1);
+        assert!(!settings.notification_request && settings.enabled_plugins.is_empty());
+        settings.notification_request = true;
+        settings.enabled_plugins.push("demo".into());
+        let mut data = serde_json::to_value(settings)?;
+        data["future"] = serde_json::json!({"nested": [1, 2]});
+        data["wheel_lines"] = "many".into();
+        data["agent_read"] = 12.into();
+        data["agent_permissions"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({"agent": "other", "level": "read", "scope": "local"}));
+        fs::write(&path, data.to_string())?;
+        let mut settings = load()?;
+        assert_eq!(settings.agent_read, Rule::Deny);
+        assert_eq!(settings.agent_permissions.len(), 1);
+        settings.font_size += 1;
+        write(&path, settings.to_json()?.as_bytes(), true)?;
+        data["font_size"] = 20.into();
+        assert_eq!(serde_json::from_slice::<Value>(&fs::read(&path)?)?, data);
+        assert_eq!(Policy::load(dir.path()).saved, settings.agent_permissions);
+        for bad in [b"".as_slice(), b"broken", &alpha[..23], b"[]"] {
+            fs::write(&path, bad)?;
+            let (temporary, warning) = Preferences::or_defaults(load());
+            assert!(warning.is_some() && !temporary.resume_agents && !temporary.check_updates);
+            assert_eq!(Policy::load(dir.path()).layout, Rule::Deny);
+            assert_eq!(fs::read(&path)?, bad);
+        }
+        fs::write(&path, alpha)?;
+        let mut mode = path.metadata()?.permissions();
+        mode.set_readonly(true);
+        fs::set_permissions(&path, mode)?;
+        assert_eq!(load()?.font_size, 19);
+        assert!(write(&path, settings.to_json()?.as_bytes(), true).is_err());
+        assert_eq!(fs::read(&path)?, alpha);
+        Ok(())
+    }
+
+    #[test]
+    fn a_plugin_loses_only_its_own_permissions() {
+        let saved = |agent: &str| Saved {
+            agent: agent.into(),
+            level: gladterm_control::permission::Level::Read,
+        };
+        let others = vec![saved("cat"), saved("plugin:cat2"), saved("claude")];
+        let mut settings = Preferences {
+            agent_permissions: [vec![saved("plugin:cat")], others.clone()].concat(),
+            ..Preferences::default()
+        };
+        assert!(settings.forget_plugin("cat"));
+        assert_eq!(settings.agent_permissions, others);
+        assert!(!settings.forget_plugin("cat"));
+    }
 
     #[test]
     fn settings_of_a_newer_version_load_and_stay_in_the_file() {
@@ -1091,6 +1202,56 @@ mod tests {
         p.use_scheme_background = false;
         assert_eq!(p.code().background, Color(0x1e1e2e));
     }
+    /// WCAG 2.2 asks for 4.5 for text and 3 for marks such as the focus ring.
+    #[test]
+    fn text_of_every_bundled_theme_is_legible() {
+        let light = |color: u32| {
+            let channel = |shift: u32| {
+                let value = f64::from((color >> shift) & 255) / 255.;
+                match value <= 0.04045 {
+                    true => value / 12.92,
+                    false => ((value + 0.055) / 1.055).powf(2.4),
+                }
+            };
+            0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0) + 0.05
+        };
+        let ratio = |a: u32, b: u32| light(a).max(light(b)) / light(a).min(light(b));
+        let mut faint = vec![];
+        for (id, theme) in &*library::BUILTINS {
+            for colors in [theme.light.ui, theme.dark.ui].into_iter().flatten() {
+                let ui = colors.ui();
+                let popup = colors.ui_on(colors.toolbar);
+                let grounds = [ui.panel, ui.field, ui.control, ui.hover, ui.selected];
+                let mut pairs = vec![
+                    ("on accent", ui.on_accent, ui.accent),
+                    ("on accent", ui.on_accent, ui.accent_hover),
+                    ("danger", ui.error, ui.danger),
+                    ("danger", ui.error, ui.danger_hover),
+                    ("popup text", ui.text, ui.popup),
+                    ("popup muted", ui.muted, ui.popup),
+                    ("popup error", popup.error, ui.popup),
+                    ("popup link", popup.link, ui.popup),
+                ];
+                for ground in grounds {
+                    pairs.push(("text", ui.text, ground));
+                    pairs.push(("muted", ui.muted, ground));
+                    pairs.push(("link", ui.link, ground));
+                }
+                for ground in [ui.panel, ui.field] {
+                    pairs.push(("warning", ui.warning, ground));
+                    pairs.push(("error", ui.error, ground));
+                }
+                for (name, ink, ground) in pairs {
+                    let ratio = ratio(ink, ground);
+                    if ratio < 4.5 {
+                        faint.push(format!("{id}: {name} {ink:06x} on {ground:06x} {ratio:.2}"));
+                    }
+                }
+            }
+        }
+        assert!(faint.is_empty(), "{faint:#?}");
+    }
+
     #[test]
     fn tab_marks_stand_out_from_light_and_dark_tabs() {
         for appearance in [Appearance::Light, Appearance::Dark] {
@@ -1127,4 +1288,21 @@ mod tests {
             assert!(Color::try_from(bad.to_owned()).is_err());
         }
     }
+}
+
+#[test]
+#[ignore = "run by reader_mutations"]
+fn mutate_reader_settings() {
+    let seed = br#"{"font_size":16,"wheel_lines":3}"#;
+    crate::platform::mutations::bytes(seed, |data| {
+        let result = Preferences::parse(data, "settings.json");
+        if data == seed {
+            assert_eq!(result.as_ref().unwrap().0.font_size, 16);
+        }
+        if let Ok((settings, _)) = result {
+            settings.validate().unwrap();
+            let saved = settings.to_json().unwrap();
+            assert!(Preferences::parse(saved.as_bytes(), "settings.json").is_ok());
+        }
+    });
 }

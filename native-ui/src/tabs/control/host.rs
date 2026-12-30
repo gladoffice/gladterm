@@ -1,5 +1,5 @@
 //! `gladterm host`
-use super::{Answer, Order};
+use super::{Answer, Order, call::failure};
 use crate::{
     Client,
     platform::{local::suggested_remote_socket, ssh::mounts},
@@ -13,14 +13,14 @@ use crate::{
 };
 use anyhow::{Result, anyhow};
 use gladterm_control::commands::{
-    Failure, Nothing,
+    Call, Failure, Nothing,
     host::{
         HostClosed, HostInfo, HostList, HostPane, HostSession, HostSessions, InWindow, Pairing,
         RemoteFolder, RemoteFolders,
     },
 };
-use gpui::{App, Context, Entity, Window};
-use std::collections::HashSet;
+use gpui::{App, AppContext, AsyncApp, Context, Entity, Window};
+use std::{collections::HashSet, rc::Rc};
 
 /// What `host open` starts or attaches.
 struct Terminal {
@@ -53,11 +53,20 @@ fn unknown(name: &str) -> Failure {
     Failure::missing(format!("No saved host {name:?}. See host list."))
 }
 
-fn saved(name: &str) -> Result<Host> {
-    remote::saved()?
-        .into_iter()
-        .find(|host| host.target == name)
-        .ok_or_else(|| unknown(name).into())
+/// The saved host that a command works on, read without blocking the window.
+pub(super) async fn named(call: &Call, cx: &AsyncApp) -> Result<Option<Host>, Failure> {
+    let uses = ["host open", "host connect", "host set", "host remove"];
+    let name = call.args.get("host").and_then(|name| name.as_str());
+    let Some(name) = name.filter(|_| uses.contains(&call.command.as_str())) else {
+        return Ok(None);
+    };
+    let list = cx.background_spawn(async { remote::saved() }).await;
+    let list = list.map_err(|e| failure(e.into()))?;
+    Ok(list.into_iter().find(|host| host.target == name))
+}
+
+fn saved<'a>(name: &str, order: &'a Order) -> Result<&'a Host, Failure> {
+    order.host.as_ref().ok_or_else(|| unknown(name))
 }
 
 /// Whether this terminal lost its connection. `None` if it is on another host.
@@ -141,16 +150,20 @@ impl Tabs {
             }
             InWindow::Set { host, socket } => {
                 let host = new_host(host, Some(socket))?;
-                saved(&host.target)?;
-                for tabs in self.other_windows(cx) {
-                    tabs.open_route(&host, cx)?;
-                }
-                self.open_route(&host, cx)?;
+                saved(&host.target, order)?;
+                let used = std::iter::once(&*self)
+                    .chain(self.other_windows(cx))
+                    .any(|tabs| tabs.keeps_socket(&host, cx));
+                anyhow::ensure!(
+                    !used,
+                    "A window still uses the old socket of {0}. Run host disconnect {0} there first.",
+                    host.target
+                );
                 save(&host, false, cx)?;
                 Answer::now(Nothing)
             }
             InWindow::Remove { host } => {
-                save(&saved(&host)?, true, cx)?;
+                save(saved(&host, order)?, true, cx)?;
                 Answer::now(Nothing)
             }
             InWindow::Folders {} => Answer::background(
@@ -207,12 +220,15 @@ impl Tabs {
                     .collect::<Vec<_>>()
             };
             let all: Vec<bool> = windows.iter().flat_map(|tabs| count(tabs)).collect();
-            let browsed = windows
+            let mut browsed = windows
                 .iter()
-                .any(|tabs| tabs.browsed_host().is_some_and(|h| h.target == host));
-            let state = if all.contains(&false) || all.is_empty() && browsed {
+                .filter(|tabs| tabs.browsed_host().is_some_and(|h| h.target == host))
+                .map(|tabs| tabs.board_failed())
+                .peekable();
+            let closed = all.is_empty() && browsed.peek().is_none();
+            let state = if all.contains(&false) || all.is_empty() && browsed.any(|failed| !failed) {
                 "connected"
-            } else if all.is_empty() {
+            } else if closed {
                 "closed"
             } else {
                 "lost"
@@ -231,10 +247,6 @@ impl Tabs {
     }
 
     /// Reuse the connection of this window. Merely making a route dials nothing.
-    fn host_route(&self, name: &str, cx: &App) -> Result<Route> {
-        self.route_to(&saved(name)?, cx)
-    }
-
     pub(in crate::tabs) fn route_to(&self, host: &Host, cx: &App) -> Result<Route> {
         if let Some(route) = self.open_route(host, cx)? {
             return Ok(route);
@@ -269,18 +281,37 @@ impl Tabs {
         }
     }
 
+    /// Name the host of a command that runs until the result is dropped.
+    fn host_work(&mut self, name: &str) -> Rc<str> {
+        let work: Rc<str> = name.into();
+        self.host_work.retain(|work| work.strong_count() > 0);
+        self.host_work.push(Rc::downgrade(&work));
+        work
+    }
+
+    /// The numbers that the user knows can belong to a service that was replaced.
+    fn service_replaced(&self, route: &Route, instance: &str, cx: &App) -> bool {
+        let pages = self.pages.iter().map(|(_, page)| page.read(cx));
+        let pages = pages.map(|page| (&page.route, &page.view.instance));
+        let browsed = self.sessions.view.as_ref();
+        let browsed = browsed.map(|view| (&view.route, &view.list.instance));
+        pages
+            .chain(browsed)
+            .any(|(known, old)| known == route && old != instance)
+    }
+
     fn connect_host(
-        &self,
+        &mut self,
         name: &str,
         order: &Order,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
         self.ready_for_command(cx)?;
-        let route = self.host_route(name, cx)?;
-        let name = name.to_owned();
+        let route = self.route_to(saved(name, order)?, cx)?;
+        let name = self.host_work(name);
         let focus = order.focus;
-        let job = load(route.clone(), cx);
+        let job = load(route.clone(), true, cx);
         let work = cx.spawn_in(w, async move |tabs, cx| {
             let list = job.await?;
             tabs.update_in(cx, |tabs, w, cx| {
@@ -294,7 +325,7 @@ impl Tabs {
                     ended: entry.exit.is_some(),
                 });
                 let reply = HostSessions {
-                    host: name,
+                    host: name.to_string(),
                     sessions: sessions.collect(),
                 };
                 tabs.new_sessions(route, list, None, cx)
@@ -323,6 +354,11 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<HostClosed> {
         self.ready_for_command(cx)?;
+        let mut work = self.host_work.iter().filter_map(std::rc::Weak::upgrade);
+        anyhow::ensure!(
+            !work.any(|name| *name == *host),
+            "Another command for {host} is still running. Try again afterwards."
+        );
         let keys: HashSet<u64> = self
             .pages
             .iter()
@@ -377,7 +413,7 @@ impl Tabs {
     }
 
     fn open_on_host(
-        &self,
+        &mut self,
         name: &str,
         terminal: Terminal,
         order: &Order,
@@ -385,10 +421,10 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
         terminal.check()?;
-        let route = self.host_route(name, cx)?;
-        let name = name.to_owned();
+        let route = self.route_to(saved(name, order)?, cx)?;
+        let name = self.host_work(name);
         let focus = order.focus;
-        let job = load(route.clone(), cx);
+        let job = load(route.clone(), false, cx);
         let work = cx.spawn_in(w, async move |tabs, cx| {
             let list = job.await?;
             let instance = list.instance;
@@ -410,16 +446,29 @@ impl Tabs {
             // This window may already show the session.
             if let Some((id, _)) = attach {
                 let open = tabs.update_in(cx, |tabs, w, cx| {
+                    anyhow::ensure!(
+                        !tabs.service_replaced(&route, &instance, cx),
+                        "The GladTerm service on {name} was replaced, so session numbers changed. Detach its old tabs, run host connect and check the number."
+                    );
                     let Some(index) = tabs.session_index(&route, &instance, id, cx) else {
                         return Ok(None);
                     };
-                    let pane = tabs.pages[index].0;
+                    let (pane, page) = &tabs.pages[index];
+                    let (pane, page) = (*pane, page.read(cx));
+                    anyhow::ensure!(
+                        !matches!(page.mode, Mode::Disconnected),
+                        "Pane {pane} has session {id}, but lost its connection. Reconnect it with F5 or close it."
+                    );
+                    anyhow::ensure!(
+                        !terminal.watch || page.view.watching(),
+                        "Pane {pane} already controls session {id}. Release it there first, or omit --watch."
+                    );
                     if focus {
                         tabs.ready_for_command(cx)?;
                         tabs.select_view(pane, w, cx);
                         w.activate_window();
                     }
-                    Ok::<_, anyhow::Error>(Some(tabs.host_pane(name.clone(), pane, cx)))
+                    Ok::<_, anyhow::Error>(Some(tabs.host_pane(&name, pane, cx)))
                 })??;
                 if let Some(pane) = open {
                     return Ok(pane);
@@ -442,15 +491,15 @@ impl Tabs {
             tabs.update_in(cx, |tabs, w, cx| {
                 let pane = tabs.insert_quietly(route, session, w, cx);
                 tabs.add_tab_quietly(Group::new(pane), None, focus, w, cx);
-                tabs.host_pane(name, pane, cx)
+                tabs.host_pane(&name, pane, cx)
             })
         });
         Answer::later(Self::settle(work, cx), cx)
     }
 
-    fn host_pane(&self, host: String, pane: u64, cx: &App) -> HostPane {
+    fn host_pane(&self, host: &str, pane: u64, cx: &App) -> HostPane {
         HostPane {
-            host,
+            host: host.into(),
             pane,
             tab: self.tab_with(pane).unwrap() + 1,
             session: self.terminal_in(pane).unwrap().read(cx).view.id,
@@ -458,11 +507,15 @@ impl Tabs {
     }
 }
 
-/// Connect and read the sessions, as the Hosts page does.
-fn load(route: Route, cx: &App) -> gpui::Task<std::io::Result<SessionList>> {
+/// Connect and read the sessions, with what Sessions shows about them or without.
+fn load(route: Route, shown: bool, cx: &App) -> gpui::Task<std::io::Result<SessionList>> {
     cx.background_executor().spawn(async move {
         route.ensure().await?;
-        SessionList::shown(route.path(), true).await
+        if shown {
+            SessionList::shown(route.path(), true).await
+        } else {
+            SessionList::brief(route.path()).await
+        }
     })
 }
 

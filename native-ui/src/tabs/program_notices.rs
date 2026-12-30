@@ -76,6 +76,12 @@ impl ProgramNotices {
         Some(self.shown.swap_remove(i))
     }
 
+    /// A new service at this path counts from the start.
+    fn connected(&mut self, service: &Service) {
+        self.shown
+            .retain(|s| s.service.path != service.path || s.service == *service);
+    }
+
     pub(super) fn messages_of(&self, terminals: &[(Service, u64)]) -> Vec<u64> {
         let from = |s: &&Shown| terminals.contains(&(s.service.clone(), s.session));
         self.shown.iter().filter(from).map(|s| s.message).collect()
@@ -108,6 +114,10 @@ impl Tabs {
                         path: path.clone(),
                         instance: lines.instance.clone(),
                     };
+                    let known = this.update(cx, |tabs, _| tabs.program_notices.connected(&service));
+                    if known.is_err() {
+                        return;
+                    }
                     while let Ok(line) = lines.next().await {
                         let Ok(line) = serde_json::from_value(line) else {
                             continue;
@@ -123,12 +133,8 @@ impl Tabs {
                 Err(e) if e.kind() == std::io::ErrorKind::Unsupported => return,
                 Err(_) => {}
             }
-            // The next change of the layout or F5 connects again. The next
-            // service at this path counts from the start.
+            // The next change of the layout or F5 connects again.
             let _ = this.update(cx, |tabs, _| {
-                tabs.program_notices
-                    .shown
-                    .retain(|s| s.service.path != path);
                 if let Some(task) = tabs.program_notices.services.remove(&path) {
                     task.detach();
                 }
@@ -324,7 +330,52 @@ mod tests {
         assert!(notices.take(&service("a", "new"), 2, 1).is_none());
         assert_eq!(notices.take(&a, 2, 1).unwrap().message, 12);
         assert_eq!(notices.shown.len(), 2);
-        assert_eq!(notices.messages_of(&[(b, 1), (a, 2)]), [11]);
+        assert_eq!(notices.messages_of(&[(b.clone(), 1), (a, 2)]), [11]);
         assert!(notices.messages_of(&[(service("b", "new"), 1)]).is_empty());
+        // The same service after a lost connection still has them, a new one has not.
+        notices.connected(&b);
+        notices.connected(&service("a", "new"));
+        assert_eq!(notices.shown.len(), 1);
+        assert!(notices.take(&b, 1, 1).is_some());
     }
+}
+
+#[test]
+#[ignore = "run by reader_mutations"]
+fn mutate_reader_osc_data() {
+    use crate::platform::mutations::bytes;
+    let notice = br#"{"number":4,"title":"T","text":"B","urgency":"low","when":"unfocused","report":true,"session":2,"name":"notice"}"#;
+    bytes(notice, |data| {
+        let result = serde_json::from_slice::<Line>(data);
+        if data == notice {
+            assert!(matches!(result, Ok(Line::Notice { number: 4, .. })));
+        }
+        if let Ok(Line::Notice { title, text, .. }) = result {
+            assert!(title.len() + text.unwrap_or_default().len() <= data.len());
+        }
+    });
+    let copy = br#"{"ok":true,"copy":{"primary":false,"text":"a\u200bb"}}"#;
+    bytes(copy, |data| {
+        let copied = serde_json::from_slice::<wire::Answer>(data)
+            .ok()
+            .and_then(|answer| answer.copy);
+        if data == copy {
+            assert_eq!(copied.as_ref().unwrap().text, "a\u{200b}b");
+        }
+        assert!(copied.is_none_or(|copy| copy.text.len() <= data.len()));
+    });
+    let seed = br#"{"directory":"/work","progress":[1,42],"links":[{"uri":"https://example.com","row":0,"start":1,"end":2}]}"#;
+    bytes(seed, |data| {
+        let terminal = serde_json::from_slice::<crate::terminal::Terminal>(data);
+        if data == seed {
+            assert_eq!(terminal.as_ref().unwrap().links.len(), 1);
+        }
+        if let Ok(terminal) = terminal {
+            for link in terminal.links {
+                if let Some(url) = crate::grid::web_url(&link.uri) {
+                    assert!(matches!(url.scheme(), "http" | "https") && url.host().is_some());
+                }
+            }
+        }
+    });
 }

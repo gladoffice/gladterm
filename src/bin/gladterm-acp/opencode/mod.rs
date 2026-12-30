@@ -120,6 +120,7 @@ async fn connect(folders: &Folders) -> Result<(Service, String)> {
 fn opencode(program: &Path) -> Command {
     let mut cmd = Command::from(gladterm_control::agent_command(program));
     cmd.env_remove("GLADTERM_EVENT_DIR")
+        .env_remove("GLADTERM_EVENT_READER")
         .env_remove("GLADTERM_INLINE");
     cmd
 }

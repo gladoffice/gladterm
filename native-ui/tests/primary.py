@@ -69,6 +69,11 @@ class Primary(Desktop):
             x("click", 3, "key", "End", "Home", "Up", "Escape", "z")
             wait("typing after dismissal", lambda: path.read_bytes().endswith(b"z"))
             self.assertEqual(path.read_bytes(), paste * 2 + b"z")
+            # A held Return chooses once. Its repeats would run a command line.
+            x("click", 3, "key", "Down")
+            x("keydown", "Return", "sleep", 1.5, "keyup", "Return", "key", "y")
+            wait("typing after a held key", lambda: path.read_bytes().endswith(b"y"))
+            self.assertEqual(path.read_bytes(), paste * 2 + b"z" + paste + b"y")
 
     def test_motion_reports_cells_not_pixels(self):
         path = Path.home() / "motion"
@@ -277,6 +282,151 @@ class Primary(Desktop):
             copy("c", "disabled")
             sleep(1)
             self.assertEqual(clipboard(), "kept")
+
+    def second_tab(self, *confirm):
+        """Open a tab with a shell. Returns the function that goes back."""
+        wid = x("getwindowfocus").strip()
+
+        def name():
+            return x("getwindowname", wid)
+
+        def others():
+            return {s["id"] for s in self.api.call("list")["sessions"]} - before
+
+        before = {s["id"] for s in self.api.call("list")["sessions"]}
+        first = name()
+        x("key", "ctrl+shift+t", *confirm)
+        (sid,) = wait("second session", others)
+        self.addCleanup(self.api.call, "close", id=sid)
+        wait("second tab", lambda: name() != first)
+        sleep(0.5)  # Its terminal gets the keyboard after the title.
+
+        def back(*confirm):
+            x("key", "ctrl+Prior")
+            if confirm:
+                x(*confirm)
+            wait("first tab", lambda: name() == first)
+
+        return back
+
+    def test_copy_in_a_hidden_tab_never_replaces_a_newer_one(self):
+        fd = self.output_trigger()
+        self.start("sh", "-ec", r"""exec cat "$HOME/trigger" """)
+
+        def copy(text):
+            data = base64.b64encode(text.encode()).decode()
+            os.write(fd, f"\x1b]52;c;{data}\x07".encode())
+
+        with self.window():
+            back = self.second_tab()
+            copy("hidden")
+            sleep(0.5)
+            put("clipboard", "newer")
+            back()
+            sleep(1)
+            self.assertEqual(clipboard(), "newer")
+            copy("shown")
+            wait("copy in the visible tab", lambda: clipboard() == "shown")
+
+    def test_escape_that_confirms_a_switch_does_not_repeat_in_the_next_tab(self):
+        path = Path.home() / "escapes"
+        self.start(
+            "sh", "-ec", "stty raw -echo; : >escapes; exec tee escapes >/dev/null"
+        )
+        # An input method that may hide a candidate makes GladTerm ask first.
+        os.environ["XMODIFIERS"] = "@im=none-here"
+        self.addCleanup(os.environ.pop, "XMODIFIERS")
+        with self.window():
+            back = self.second_tab("Escape")
+            back("keydown", "Escape", "sleep", 1.5, "keyup", "Escape")
+            x("key", "z")
+            wait("typing in the first tab", lambda: path.read_bytes().endswith(b"z"))
+            self.assertEqual(path.read_bytes(), b"z")
+
+    def test_a_key_that_closes_something_does_not_repeat_in_the_terminal(self):
+        path = Path.home() / "held"
+        self.start("sh", "-ec", "stty raw -echo; : >held; exec cat >held")
+
+        def hold(key, last):
+            # Without a window manager, a closed window passes on no keyboard.
+            back = ("windowfocus", wid)
+            x("keydown", key, "sleep", 0.1, *back, "sleep", 1.5, "keyup", key)
+            return_to_main(wid)
+            x("key", last)
+            wait("typing goes on", lambda: path.read_bytes().endswith(last.encode()))
+
+        with self.window():
+            wid = x("getwindowfocus").strip()
+            x("key", "ctrl+shift+p")
+            settings_window(wid)
+            x("type", "clear scrollback")
+            sleep(0.5)
+            hold("Return", "a")
+            x("key", "ctrl+alt+shift+n")
+            sleep(0.5)
+            hold("Escape", "b")
+            self.assertEqual(path.read_bytes(), b"ab")
+
+    def test_escape_that_ends_a_paste_review_or_a_pause_does_not_repeat(self):
+        path = Path.home() / "review"
+        self.start("sh", "-ec", "stty raw -echo; : >review; exec cat >review")
+        # With an input method that may hide a candidate, a paste is reviewed.
+        os.environ["XMODIFIERS"] = "@im=none-here"
+        self.addCleanup(os.environ.pop, "XMODIFIERS")
+        with self.window():
+            put("clipboard", "text")
+            x("key", "ctrl+shift+v")
+            sleep(0.5)
+            # The first Escape cancels the review, the second one ends the pause.
+            for _ in range(2):
+                x("keydown", "Escape", "sleep", 1.5, "keyup", "Escape")
+                self.assertEqual(path.read_bytes(), b"")
+            x("key", "z")
+            wait("typing goes on", lambda: path.read_bytes() == b"z")
+
+    def test_a_paste_for_a_program_that_ended_never_blocks_typing(self):
+        path = Path.home() / "after"
+        fd = self.output_trigger()
+        # The update stays open, so the window still shows the first program.
+        self.start(
+            "sh",
+            "-ec",
+            r"""stty raw -echo; : >after; cat "$HOME/trigger" & exec cat >after""",
+        )
+        os.write(fd, b"\x1b[?2004hready")
+        wait("bracketed paste", lambda: "bracketed" in self.frame()["modes"])
+        with self.window():
+            put("clipboard", "one\ntwo")
+            os.write(fd, b"\x1b[?2026h\x1b[?2004l")
+            x("key", "ctrl+shift+v")
+            os.write(fd, b"\x1b[?2026l")
+            sleep(1)
+            self.assertEqual(path.read_bytes(), b"")
+            x("mousemove", 400, 300, "click", 1)
+            x("key", "z")
+            wait("typing after the message", lambda: path.read_bytes() == b"z")
+
+    def test_a_copy_during_a_quick_tab_switch_never_replaces_a_newer_one(self):
+        fd = self.output_trigger()
+        self.start("sh", "-ec", r"""exec cat "$HOME/trigger" """)
+
+        def copy(text):
+            data = base64.b64encode(text.encode()).decode()
+            os.write(fd, f"\x1b]52;c;{data}\x07".encode())
+
+        with self.window():
+            back = self.second_tab()
+            back()
+            sleep(2)
+            # The service still waits for a change when the tab returns.
+            put("clipboard", "newer")
+            x("key", "ctrl+Next")
+            copy("hidden")
+            back()
+            sleep(1.5)
+            self.assertEqual(clipboard(), "newer")
+            copy("shown")
+            wait("copy in the visible tab", lambda: clipboard() == "shown")
 
     def test_terminal_mouse_reporting_owns_middle_click(self):
         path = Path.home() / "bytes"

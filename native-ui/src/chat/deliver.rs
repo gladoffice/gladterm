@@ -4,6 +4,7 @@
 use super::*;
 use crate::{
     feed::{Log, Review},
+    history::{Entry, Role},
     overview::State,
     platform::transcript::Session,
     wire::{self, Access, Agents, View},
@@ -12,7 +13,7 @@ use async_io::Timer;
 use futures_lite::future;
 use gladterm_control::commands::{Code, Failure};
 use gpui::{AsyncApp, WeakEntity};
-use std::cell::RefCell;
+use std::{cell::RefCell, path::PathBuf};
 
 /// How long to look for the report of a message that was written.
 const REPORT: Duration = Duration::from_secs(5);
@@ -20,6 +21,8 @@ const REPORT: Duration = Duration::from_secs(5);
 const AGAIN: Duration = Duration::from_millis(60);
 /// An agent without an event log is only seen on its screen.
 const LOOK: Duration = Duration::from_millis(500);
+/// How often to ask whether an agent with an event log still runs.
+const ALIVE: Duration = Duration::from_secs(2);
 /// How long to look for the start of a turn that no event log reports.
 const QUIET: Duration = Duration::from_secs(10);
 
@@ -67,6 +70,8 @@ pub(crate) struct Recipient {
     id: u64,
     link: Link,
     service: Agents,
+    /// The event log and its reader, as the last look at the agent found them.
+    events: Option<(PathBuf, String)>,
     log: Option<Log>,
 }
 
@@ -76,9 +81,125 @@ pub(crate) struct Delivered {
     pub confirmed: bool,
     /// Commands open a picker or act at once. They start no turn.
     turn: bool,
-    /// The conversation that got it.
+    text: String,
+    /// The conversation it was meant for. The first message of OpenCode has none.
     session: Option<SessionKey>,
+    /// How many prompts and which view there were before.
+    prompts: usize,
+    view: usize,
     notice: Option<(u64, State)>,
+}
+
+impl Delivered {
+    /// Whether this log shows the message, or why it cannot tell any more.
+    fn seen(&self, state: &Conversation) -> Result<bool, Failure> {
+        if state.left(self.session) {
+            return Err(unknown(LEFT));
+        }
+        self.same_view(state)?;
+        if state.prompts > self.prompts + 1 {
+            // Claude Code can answer both at once.
+            return Err(unknown(FOLLOWED));
+        }
+        Ok(state.prompts > self.prompts)
+    }
+
+    fn same_view(&self, state: &Conversation) -> Result<(), Failure> {
+        if self.session.is_some() && state.view != self.view {
+            // All prompts have other numbers now.
+            return Err(unknown("OpenCode loaded the conversation again"));
+        }
+        Ok(())
+    }
+
+    /// The last text of the agent between this message and the next one.
+    fn reply(&self, messages: Vec<crate::history::Message>) -> Result<Option<String>, Failure> {
+        let earlier = |m: &crate::history::Message| m.prompt.is_some_and(|n| n <= self.prompts);
+        let start = match messages.iter().rposition(earlier) {
+            // A long turn can push its own message out of the log.
+            None => 0,
+            // Only OpenCode reports the text.
+            Some(i)
+                if messages[i].prompt == Some(self.prompts)
+                    && (messages[i].text.is_empty()
+                        || same_text(&messages[i].text, &self.text)) =>
+            {
+                i + 1
+            }
+            Some(_) => return Err(unknown("the agent reported another message")),
+        };
+        let reply = messages.into_iter().skip(start);
+        Ok(reply
+            .take_while(|m| m.prompt.is_none())
+            .map(|m| m.text)
+            .filter(|text| !text.trim().is_empty())
+            .last())
+    }
+}
+
+/// Whether a report is about this message. Long ones are cut in a log.
+fn same_text(a: &str, b: &str) -> bool {
+    let start = |text: &str| -> String {
+        let words = text.split_whitespace().flat_map(str::chars);
+        words.take(1000).collect()
+    };
+    start(a) == start(b)
+}
+
+/// The reply to a message in the entries that were saved since it was sent.
+pub(crate) fn saved_reply(text: &str, entries: &[Entry]) -> Result<Option<String>, Failure> {
+    let mut sent = (entries.iter().enumerate()).filter(|(_, entry)| entry.role == Role::User);
+    match (sent.next(), sent.next()) {
+        (None, _) => Err(unknown("the agent did not save the message")),
+        (Some((_, first)), _) if !same_text(&first.text, text) => {
+            Err(unknown("the agent saved another message"))
+        }
+        (_, Some(_)) => Err(unknown(FOLLOWED)),
+        (Some((i, _)), None) => Ok((entries[i + 1..].iter().rev())
+            .map(|entry| entry.text.to_string())
+            .find(|text| !text.trim().is_empty())),
+    }
+}
+
+/// Without an event log only the program itself names its conversation. Every
+/// attempt is for the one that the first attempt found.
+fn stay(place: &mut Option<Place>, session: &Session) -> Result<(), Failure> {
+    let now = Conversation {
+        session: Some(match session {
+            Session::Claude(claude) => SessionKey::new(claude.id()),
+            Session::Agy(agy) => agy.id().map_or(SessionKey::FIRST, SessionKey::new),
+        }),
+        ..Default::default()
+    };
+    if now.moved(*place.get_or_insert(now.place())) {
+        return Err(Failure::denied(CONVERSATION_CHANGED));
+    }
+    Ok(())
+}
+
+/// Why nothing can be sent through this connection.
+fn unusable(view: &View, disconnected: bool) -> Option<&'static str> {
+    // The pane of a lost connection still says that it controls the terminal.
+    if disconnected || view.closed() {
+        Some("The pane lost its connection. Reconnect it in the window first.")
+    } else {
+        view.watching().then_some(WATCHING)
+    }
+}
+
+/// How the helper stops this turn.
+fn stop(opencode: bool, readonly: bool, state: &Conversation) -> Result<acp::Command, Failure> {
+    if readonly {
+        // An older helper would stop it.
+        return Err(Failure::denied("Stop this turn in Terminal."));
+    }
+    Ok(if opencode {
+        acp::Command::Stop { view: state.view }
+    } else {
+        acp::Command::Cancel {
+            turn: state.prompts,
+        }
+    })
 }
 
 enum Attempt {
@@ -105,11 +226,24 @@ fn accepted(reply: std::io::Result<acp::Reply>) -> Result<(), Failure> {
     }
 }
 
-fn unknown(reason: &str) -> Failure {
+pub(crate) fn unknown(reason: &str) -> Failure {
     Failure::new(
         Code::Unknown,
         format!(
             "The result is unknown ({reason}). Read the terminal before you continue. Do not send the message again."
+        ),
+    )
+}
+
+/// The service did not say how the agent is after `sent` arrived.
+fn lost(e: std::io::Error, sent: &str) -> Failure {
+    if Failure::before(e).code == Code::Missing {
+        return Failure::missing(format!("{sent}, but the terminal was closed."));
+    }
+    Failure::new(
+        Code::Unknown,
+        format!(
+            "{sent}, but the service does not answer. Do not send it again. Check it with agent read."
         ),
     )
 }
@@ -123,6 +257,8 @@ fn failed(error: impl std::fmt::Display) -> Failure {
     Failure::new(Code::Failed, error.to_string())
 }
 
+pub(crate) const LEFT: &str = "the agent opened another conversation";
+const FOLLOWED: &str = "another message followed before the turn ended";
 const APPROVAL: &str =
     "The agent waits for the user's approval. Only the user can answer it in the window.";
 const BUSY_AGENT: &str =
@@ -131,6 +267,7 @@ pub(crate) const WATCHING: &str =
     "This window only watches the terminal. Take control in the window first.";
 pub(crate) const MESSAGE_SENT: &str = "The message was sent";
 pub(crate) const WRITING: &str = "The user is writing to this agent.";
+const ENDED: &str = "The message was sent, but the agent ended.";
 const CLOSED: &str = "The pane of this agent was closed.";
 
 /// Why the log allows no message now. The service saw no request before, so
@@ -185,11 +322,12 @@ impl Recipient {
             }
         };
         Ok(Self {
-            service: Agents::open(&socket).await.map_err(unsent)?,
+            service: Agents::open(&socket, &instance).await.map_err(unsent)?,
             socket,
             instance,
             id,
             link,
+            events: None,
             log: None,
         })
     }
@@ -211,18 +349,7 @@ impl Recipient {
     /// The agent after `sent` arrived, such as the message. A connection that
     /// fails now must not look as if nothing happened.
     pub async fn look_after(&mut self, sent: &str) -> Result<wire::Agent, Failure> {
-        self.service.get(self.id).await.map_err(|e| {
-            let reason = match Failure::before(e) {
-                gone if gone.code == Code::Missing => {
-                    return Failure::missing(format!("{sent}, but the terminal was closed."));
-                }
-                _ => "the service does not answer",
-            };
-            Failure::new(
-                Code::Unknown,
-                format!("{sent}, but {reason}. Do not send it again. Check it with agent read."),
-            )
-        })
+        self.service.get(self.id).await.map_err(|e| lost(e, sent))
     }
 
     /// The screen before anything was sent.
@@ -234,15 +361,12 @@ impl Recipient {
 
     /// Whether the user is busy in this pane.
     fn check_page(&self, cx: &AsyncApp) -> Result<(), Failure> {
+        self.check_link(cx)?;
         let Link::Page(page) = &self.link else {
             return Ok(());
         };
         page.read_with(cx, |page, cx| {
-            Err(Failure::denied(if page.view.watching() {
-                WATCHING
-            } else if matches!(page.mode, Mode::Disconnected) {
-                "The pane lost its connection. Reconnect it in the window first."
-            } else if page.conversation.has_draft(cx) {
+            Err(Failure::denied(if page.conversation.has_draft(cx) {
                 "The user has an unsent draft for this agent in Chat."
             } else if page.busy(cx) || page.chat.as_ref().is_some_and(|chat| chat.sending) {
                 WRITING
@@ -251,6 +375,18 @@ impl Recipient {
             }))
         })
         .map_err(|_| Failure::missing(CLOSED))?
+    }
+
+    fn check_link(&self, cx: &AsyncApp) -> Result<(), Failure> {
+        let reason = match &self.link {
+            Link::Own(view, _) => unusable(view, false),
+            Link::Page(page) => page
+                .read_with(cx, |page, _| {
+                    unusable(&page.view, matches!(page.mode, Mode::Disconnected))
+                })
+                .map_err(|_| Failure::missing(CLOSED))?,
+        };
+        reason.map_or(Ok(()), |reason| Err(Failure::denied(reason)))
     }
 
     /// The state of the agent, or why it takes no message at all.
@@ -267,11 +403,22 @@ impl Recipient {
     }
 
     async fn read_log(&mut self, agent: &wire::Agent, cx: &AsyncApp) -> Result<bool, Failure> {
+        // The disk can be slow, and all windows share this thread.
+        let (agent, socket) = (agent.clone(), self.socket.clone());
+        let find = async move {
+            let (path, reader) = agent.log(&socket)?;
+            Some((path.exists(), (path, reader)))
+        };
+        let (exists, events) = cx.background_spawn(find).await.unzip();
+        if self.events != events {
+            // Another program runs there now.
+            (self.events, self.log) = (events, None);
+        }
         if let Some(log) = &mut self.log {
             log.catch_up().map_err(failed)?;
-        } else if let Some((path, reader)) = agent.log(&self.socket) {
+        } else if let Some((path, reader)) = self.events.clone() {
             // The launcher creates it in its first moments.
-            if !path.exists() {
+            if exists == Some(false) {
                 return Ok(false);
             }
             let log = Log::open(path, reader, cx.background_executor()).await;
@@ -281,7 +428,6 @@ impl Recipient {
     }
 
     fn profile(&self, agent: &wire::Agent) -> Option<Profile> {
-        let reader = agent.log(&self.socket).map(|(_, reader)| reader);
         let loaded = self.log.as_ref().and_then(|log| log.profile.as_ref());
         if let Some(p) = loaded {
             return Some(Profile {
@@ -290,8 +436,8 @@ impl Recipient {
                 detector: p.detector.clone(),
             });
         }
-        match reader {
-            Some(reader) => Chat::new(&reader, None).map(|chat| chat.harness),
+        match &self.events {
+            Some((_, reader)) => Chat::new(reader, None).map(|chat| chat.harness),
             None => Harness::in_terminal(agent.agent.as_deref()?).map(Profile::native),
         }
     }
@@ -307,9 +453,9 @@ impl Recipient {
         let _turn = Turn::take(&self.instance, self.id)?;
         let mut until = Instant::now() + patience;
         let mut checked = false;
-        let mut session = None;
+        let mut place = None;
         loop {
-            match self.attempt(text, &mut checked, &mut session, cx).await? {
+            match self.attempt(text, &mut checked, &mut place, cx).await? {
                 Attempt::Done(delivered) => return Ok(delivered),
                 Attempt::Checked => until = Instant::now() + patience,
                 Attempt::Later(reason) if Instant::now() >= until => return Err(reason),
@@ -324,7 +470,7 @@ impl Recipient {
         &mut self,
         text: &str,
         checked: &mut bool,
-        session: &mut Option<SessionKey>,
+        place: &mut Option<Place>,
         cx: &mut AsyncApp,
     ) -> Result<Attempt, Failure> {
         self.check_page(cx)?;
@@ -336,11 +482,15 @@ impl Recipient {
         }
         // The program can open another conversation between two attempts.
         if let Some(log) = &self.log {
-            if log.state.left(*session) {
+            if place.is_some_and(|place| log.state.moved(place)) {
                 return Err(Failure::denied(CONVERSATION_CHANGED));
             }
-            *session = log.state.session;
+            // OpenCode reports what it shows a moment after it started.
+            if log.state.view != 0 || log.state.session.is_some() {
+                *place = Some(log.state.place());
+            }
         }
+        let mut session = place.and_then(|place| place.session);
         let Some(profile) = self.profile(&agent).filter(|p| !p.draft_only()) else {
             return Err(Failure::denied(
                 "GladTerm cannot check the prompt of this program. Read it with terminal read and use terminal send.",
@@ -351,7 +501,7 @@ impl Recipient {
             _ => None,
         };
         let text = profile.message(text).map_err(Failure::usage)?;
-        let command = native.is_some() && text.starts_with(['!', '/']);
+        let command = profile.is_command(&text);
 
         if agent.state == State::Working && native != Some(Harness::Claude) {
             return Err(Failure::denied(BUSY_AGENT));
@@ -360,16 +510,29 @@ impl Recipient {
         if let Some(log) = &self.log {
             index = log.state.prompts;
             notices = log.state.notices;
-            if log.running && !log.state.permission {
+            if log.live.running && !log.state.permission {
                 return Err(Failure::denied(BUSY_AGENT));
             }
             if let Some(reason) = log_blocker(&log.state, native == Some(Harness::Claude)) {
                 return later(reason);
             }
-            if !*checked && let Some(channel) = log.channel.as_ref().filter(|c| c.hooked) {
-                let reply = channel.check(text.clone()).map_err(failed)?;
+        }
+        if !*checked {
+            let reply = match &self.log {
+                Some(log) => log
+                    .channel
+                    .as_ref()
+                    .filter(|channel| channel.hooked)
+                    .map(|channel| channel.check(text.clone()))
+                    .transpose()
+                    .map_err(failed)?,
+                // No Chat of this program has to be open.
+                None => Some(crate::worker::check_prompt(&profile.program, text.clone())),
+            };
+            *checked = true;
+            if let Some(reply) = reply {
                 match reply.recv().await {
-                    Ok(Ok(new)) if new == text => *checked = true,
+                    Ok(Ok(new)) if new == text => return Ok(Attempt::Checked),
                     Ok(Ok(new)) => {
                         return Err(Failure::denied(format!(
                             "A hook changes this message, so nothing was sent. Review its text and send that: {new}"
@@ -382,13 +545,12 @@ impl Recipient {
                     }
                     Err(_) => return Err(failed("The hook stopped. Nothing was sent.")),
                 }
-                return Ok(Attempt::Checked);
             }
         }
         let Some(target) = agent.target().cloned() else {
             return later("The agent is still starting.");
         };
-        let view = self.log.as_ref().map(|log| log.view);
+        let view = self.log.as_ref().map(|log| log.state.view);
         let direct = match view.filter(|_| profile.is_opencode() && session.is_some()) {
             Some(view) => Some(acp::Command::Send {
                 view,
@@ -404,7 +566,7 @@ impl Recipient {
                 return later("The agent is still starting.");
             };
             return self
-                .send_direct(&agent, helper, command, index, text, cx)
+                .send_direct(&agent, helper, command, session, index, text, cx)
                 .await;
         }
         if target.program != profile.program {
@@ -446,15 +608,19 @@ impl Recipient {
                     Harness::Agy => super::agy_phase(&frame),
                     _ => Phase::Unknown,
                 };
-                let session = cx
+                let shown = cx
                     .background_spawn(async move { Session::locate(harness, group, phase) })
                     .await
                     .unwrap_or_default();
+                if let Some(shown) = &shown {
+                    stay(place, shown)?;
+                    session = place.and_then(|place| place.session);
+                }
                 // The dialog can open while the prompt still looks empty.
-                if session.as_ref().is_some_and(|s| s.dialog().is_some()) {
+                if shown.as_ref().is_some_and(|s| s.dialog().is_some()) {
                     return later(APPROVAL);
                 }
-                session.map(|session| Review::Transcript(session.into()))
+                shown.map(|session| Review::Transcript(session.into()))
             }
             (None, _) => Some(Review::Viewport(frame.seq)),
         };
@@ -462,11 +628,12 @@ impl Recipient {
             return later("The agent is not ready for a message yet.");
         };
         // The service compares the log only for the native programs.
-        if let (None, Review::Log(revision), Some((path, _))) =
-            (native, &review, agent.log(&self.socket))
-            && !revision.matches(&path)
-        {
-            return later("The agent is not ready for a message yet.");
+        if let (None, Review::Log(revision), Some((path, _))) = (native, &review, &self.events) {
+            let (revision, path) = (*revision, path.clone());
+            let current = cx.background_spawn(async move { revision.matches(&path) });
+            if !current.await {
+                return later("The agent is not ready for a message yet.");
+            }
         }
         let data = format!("\x1b[200~{text}\x1b[201~\r").into_bytes();
         self.check_page(cx)?;
@@ -482,6 +649,7 @@ impl Recipient {
                     "The screen of the agent keeps changing, so nothing was sent. Try again later.",
                 );
             }
+            Ok(Err(reason)) if reason == RELEASED => return Err(Failure::denied(WATCHING)),
             Ok(Err(reason)) if reason.starts_with("Foreground application changed") => {
                 return later("Another program runs in front of the agent.");
             }
@@ -493,14 +661,13 @@ impl Recipient {
                 return Err(unknown("the connection was lost"));
             }
         }
-        let confirmed = !command && self.reported(&text, index, notices).await;
-        if confirmed
-            && self
-                .log
-                .as_ref()
-                .is_some_and(|l| l.state.prompts > index && !l.state.left(*session))
-        {
-            self.show_in_chat(index, text, cx);
+        let confirmed = !command
+            && self.reported(&text, index, notices).await
+            && self.log.as_ref().is_some_and(|l| !l.state.left(session));
+        if confirmed && self.log.as_ref().is_some_and(|l| l.state.prompts > index) {
+            if native != Some(Harness::OpenCode) {
+                self.show_in_chat(index, text.clone(), cx);
+            }
         } else {
             // Until the program repaints, its prompt still looks empty.
             self.repainted(frame.seq).await;
@@ -508,30 +675,43 @@ impl Recipient {
         Ok(Attempt::Done(Delivered {
             confirmed,
             turn: !command,
-            session: *session,
+            text,
+            session,
+            prompts: index,
+            view: view.unwrap_or_default(),
             notice: agent.notice,
         }))
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn send_direct(
         &mut self,
         agent: &wire::Agent,
         helper: u32,
         command: acp::Command,
+        session: Option<SessionKey>,
         after: usize,
         text: String,
         cx: &mut AsyncApp,
     ) -> Result<Attempt, Failure> {
-        let Some((path, _)) = agent.log(&self.socket) else {
+        let Some((path, _)) = self.events.clone() else {
             return later("The agent is still starting.");
         };
+        // The user can have taken or lost the terminal in the meantime.
+        self.check_page(cx)?;
+        let view = self.log.as_ref().map_or(0, |log| log.state.view);
         accepted(wire::acp(&path, helper, &command).await)?;
-        self.reported(&text, after, 0).await;
-        self.show_in_chat(after, text, cx);
+        // OpenCode reports the text itself, maybe later or behind another one.
+        if self.reported(&text, after, 0).await && matches!(command, acp::Command::Prompt { .. }) {
+            self.show_in_chat(after, text.clone(), cx);
+        }
         Ok(Attempt::Done(Delivered {
             confirmed: true,
             turn: true,
-            session: self.log.as_ref().and_then(|log| log.state.session),
+            text,
+            session,
+            prompts: after,
+            view,
             notice: agent.notice,
         }))
     }
@@ -567,15 +747,13 @@ impl Recipient {
         }
     }
 
-    /// The log never holds the text of a prompt. Tell the Chat of this pane.
+    /// This log never holds the text of a prompt. Tell the Chat of this pane.
     fn show_in_chat(&self, index: usize, text: String, cx: &mut AsyncApp) {
         if let Link::Page(page) = &self.link {
             let _ = page.update(cx, |page, _| {
                 if let Some(chat) = &mut page.chat {
                     chat.remember(index, text);
-                    if chat.sent.len() > 32 {
-                        chat.sent.pop_front();
-                    }
+                    chat.trim_sent();
                 }
             });
         }
@@ -587,9 +765,9 @@ impl Recipient {
         &mut self,
         sent: &Delivered,
         until: Option<Instant>,
+        cx: &AsyncApp,
     ) -> Result<Option<String>, Failure> {
         const ASKED: &str = "The message was sent. The agent now waits for the user's approval. Only the user can answer it in the window.";
-        const LEFT: &str = "the agent opened another conversation";
         if !sent.turn {
             // Wrong arguments would invite the caller to send it again.
             return Err(Failure::new(
@@ -604,10 +782,20 @@ impl Recipient {
         if sent.confirmed
             && let Some(log) = &mut self.log
         {
+            let quiet = Instant::now() + QUIET;
+            let (service, id) = (&mut self.service, self.id);
+            let (socket, events) = (&self.socket, &self.events);
             return limited(until, async {
                 loop {
-                    if log.state.left(sent.session) {
-                        return Err(unknown(LEFT));
+                    if !sent.seen(&log.state)? {
+                        // The last answer is not the one to this message.
+                        let next = async { log.next().await.map_err(|e| unknown(&e.to_string())) };
+                        let late = async {
+                            Timer::at(quiet).await;
+                            Err(unknown("the agent did not report the message"))
+                        };
+                        future::or(next, late).await?;
+                        continue;
                     }
                     match log.state.activity() {
                         State::Approval => return Err(Failure::denied(ASKED)),
@@ -615,7 +803,32 @@ impl Recipient {
                         State::Unavailable => {
                             return Err(unknown("the agent reports no events any more"));
                         }
-                        _ => log.next().await.map_err(|e| unknown(&e.to_string()))?,
+                        _ => {
+                            let news = async { Some(log.next().await) };
+                            let look = async {
+                                Timer::after(ALIVE).await;
+                                None
+                            };
+                            if let Some(news) = future::or(news, look).await {
+                                news.map_err(|e| unknown(&e.to_string()))?;
+                                continue;
+                            }
+                            // A program that ended reports nothing more.
+                            let agent = service.get(id).await;
+                            let agent = agent.map_err(|e| lost(e, MESSAGE_SENT))?;
+                            let ended = agent.state == State::Exited;
+                            let socket = socket.clone();
+                            let place = cx.background_spawn(async move { agent.log(&socket) });
+                            if ended || place.await != *events {
+                                // Its last events can still be on the way.
+                                let last = async {
+                                    Timer::after(LOOK).await;
+                                    anyhow::bail!(ENDED)
+                                };
+                                let news = future::or(log.next(), last).await;
+                                news.map_err(|_| Failure::missing(ENDED))?;
+                            }
+                        }
                     }
                 }
                 // The hook for the last text can finish after the one for the end.
@@ -634,12 +847,8 @@ impl Recipient {
                 {
                     return Err(unknown(LEFT));
                 }
-                let reply = held
-                    .messages
-                    .into_iter()
-                    .rev()
-                    .take_while(|m| m.prompt.is_none());
-                Ok(reply.map(|m| m.text).find(|text| !text.trim().is_empty()))
+                sent.same_view(&log.state)?;
+                sent.reply(held.messages)
             })
             .await;
         }
@@ -658,9 +867,10 @@ impl Recipient {
                 match agent.state {
                     State::Approval | State::Blocked => return Err(Failure::denied(ASKED)),
                     State::Exited => {
-                        return Err(Failure::missing(
-                            "The message was sent, but the agent ended.",
-                        ));
+                        return Err(Failure::missing(ENDED));
+                    }
+                    _ if agent.agent.is_none() => {
+                        return Err(unknown("no agent runs in this terminal any more"));
                     }
                     State::Working => worked = true,
                     State::Ready | State::Completed | State::Failed | State::Interrupted
@@ -699,26 +909,18 @@ impl Recipient {
                     "The agent is not working. Nothing was sent.",
                 ));
             }
+            self.check_link(cx)?;
             let sent = match (&profile.detector, &self.log) {
                 (_, Some(log)) if profile.has_helper() => {
-                    let ((path, _), helper) = agent
-                        .log(&self.socket)
-                        .zip(profile.helper(&target))
-                        .ok_or_else(|| failed("The connection to the agent is missing."))?;
-                    let command = if profile.is_opencode() {
-                        acp::Command::Stop { view: log.view }
-                    } else {
-                        acp::Command::Cancel {
-                            turn: log.state.prompts,
-                        }
-                    };
-                    accepted(wire::acp(&path, helper, &command).await)?;
+                    let ((path, _), helper) =
+                        (self.events.as_ref())
+                            .zip(profile.helper(&target))
+                            .ok_or_else(|| failed("The connection to the agent is missing."))?;
+                    let command = stop(profile.is_opencode(), log.live.readonly, &log.state)?;
+                    accepted(wire::acp(path, helper, &command).await)?;
                     true
                 }
                 (Detector::Native(harness), log) => {
-                    if self.view(cx, View::watching)? {
-                        return Err(Failure::denied(WATCHING));
-                    }
                     if target.program != profile.program
                         // Escape would close a dialog or answer a question.
                         || prompt_row(&frame, *harness).is_none()
@@ -806,4 +1008,132 @@ fn only_a_certain_refusal_allows_a_script_to_repeat() {
     assert_eq!(code(Ok(Reply::Unknown)), Err(Code::Unknown));
     let lost = std::io::ErrorKind::TimedOut.into();
     assert_eq!(code(Err(lost)), Err(Code::Unknown));
+}
+
+#[cfg(test)]
+fn sent(prompts: usize, session: Option<&str>) -> Delivered {
+    Delivered {
+        confirmed: true,
+        turn: true,
+        text: "Hello  you\n".into(),
+        session: session.map(SessionKey::new),
+        prompts,
+        view: 1,
+        notice: None,
+    }
+}
+
+#[cfg(test)]
+fn code<T>(result: Result<T, Failure>) -> Option<Code> {
+    result.err().map(|failure| failure.code)
+}
+
+#[cfg(test)]
+#[test]
+fn a_reply_ends_at_the_next_message() {
+    let message = |prompt, text: &str| crate::history::Message {
+        prompt,
+        text: text.into(),
+        time: None,
+    };
+    let held = || {
+        vec![
+            message(Some(3), "Before"),
+            message(None, "Old"),
+            message(Some(4), "Hello you"),
+            message(None, "Looking"),
+            message(None, "Done"),
+            message(None, " "),
+            message(Some(5), ""),
+            message(None, "Other"),
+        ]
+    };
+    let reply = |prompt, held| sent(prompt, None).reply(held);
+    assert_eq!(reply(4, held()).ok().flatten().as_deref(), Some("Done"));
+    assert_eq!(reply(5, held()).ok().flatten().as_deref(), Some("Other"));
+    // The log shows another message in this place, or not yet this one.
+    assert_eq!(code(reply(3, held())), Some(Code::Unknown));
+    assert_eq!(code(reply(6, held())), Some(Code::Unknown));
+    let mut started = held();
+    started.truncate(7);
+    assert_eq!(reply(4, started).ok().flatten().as_deref(), Some("Done"));
+    // A long turn can push its own message out of the log.
+    let rest = held().split_off(4);
+    assert_eq!(reply(4, rest).ok().flatten().as_deref(), Some("Done"));
+}
+
+#[cfg(test)]
+#[test]
+fn only_the_log_that_got_the_message_can_report_it() {
+    let state = |session, prompts, view| Conversation {
+        session: Some(SessionKey::new(session)),
+        prompts,
+        view,
+        ..Default::default()
+    };
+    let a = sent(2, Some("a"));
+    assert_eq!(a.seen(&state("a", 2, 1)).ok(), Some(false));
+    assert_eq!(a.seen(&state("a", 3, 1)).ok(), Some(true));
+    // The messages of another conversation count on from there, and so do
+    // those of the same one after OpenCode loaded it again.
+    for state in [state("b", 3, 2), state("a", 3, 2), state("a", 4, 1)] {
+        assert_eq!(code(a.seen(&state)), Some(Code::Unknown));
+    }
+    // The first message creates the conversation and a view for it.
+    assert_eq!(sent(0, None).seen(&state("a", 1, 2)).ok(), Some(true));
+}
+
+#[cfg(test)]
+#[test]
+fn a_saved_reply_belongs_to_the_message() {
+    let entry = |role, text: &str| Entry {
+        role,
+        text: text.into(),
+        time: String::new(),
+        matches: vec![],
+    };
+    let own = || {
+        vec![
+            entry(Role::Assistant, "Old"),
+            entry(Role::User, "Hello you"),
+            entry(Role::Assistant, "Done"),
+        ]
+    };
+    let read = |entries: &[Entry]| saved_reply("Hello you\n", entries);
+    assert_eq!(read(&own()).ok().flatten().as_deref(), Some("Done"));
+    assert_eq!(read(&own()[..2]).ok(), Some(None));
+    let mut next = own();
+    next.extend([entry(Role::User, "More"), entry(Role::Assistant, "Other")]);
+    for entries in [&next[..], &next[3..], &next[..1]] {
+        assert_eq!(code(read(entries)), Some(Code::Unknown));
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_lost_connection_or_a_watching_window_sends_nothing() {
+    let (view, writer) = View::unconnected(Access::Control);
+    assert_eq!(unusable(&view, false), None);
+    assert!(unusable(&view, true).is_some_and(|reason| reason.contains("connection")));
+    drop(writer);
+    assert!(unusable(&view, false).is_some_and(|reason| reason.contains("connection")));
+    let (view, _writer) = View::unconnected(Access::Watch);
+    assert_eq!(unusable(&view, false), Some(WATCHING));
+}
+
+#[cfg(test)]
+#[test]
+fn the_turn_of_a_subagent_is_not_stopped() {
+    let state = Conversation {
+        view: 3,
+        prompts: 2,
+        ..Default::default()
+    };
+    let command = |opencode| stop(opencode, false, &state);
+    assert!(matches!(command(true), Ok(acp::Command::Stop { view: 3 })));
+    assert!(matches!(
+        command(false),
+        Ok(acp::Command::Cancel { turn: 2 })
+    ));
+    assert_eq!(code(stop(true, true, &state)), Some(Code::Denied));
 }

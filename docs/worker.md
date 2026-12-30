@@ -25,7 +25,7 @@ Regular `.lua` files in this directory run in filename order. Each script receiv
 
 | event.kind | event.text | When the hook runs |
 | --- | --- | --- |
-| `before_prompt_send` | Current draft | When you click Send or press Enter. If a hook changes the draft, Chat shows the revised text and runs the entire chain again when you confirm. Processing the same content again should leave it unchanged. |
+| `before_prompt_send` | Current draft | When you click Send or press Enter. If a hook changes the draft, Chat shows the revised text and runs the entire chain again when you confirm. Processing the same content again should leave it unchanged. `gladterm agent message` runs the same chain, also while no Chat is open, and sends nothing if a hook changes or blocks the text. |
 | `before_message_display` | Full assistant message text accumulated so far | Once per changed message in each event batch, before Markdown layout. Reloading also processes existing records. |
 
 `event.initial` indicates whether Chat is reading the initial records. `event.complete` indicates whether the adapter has marked the message complete. For draft submission, these values are `false` and `true` respectively. Return `{}` to keep the original text, `{text = "…"}` to replace it, or `{block = "reason"}` to stop processing. Hooks can return up to 64 KiB of text. Sending still requires a draft of at most 64 KiB and a suitable original screen state. If an input script fails, Chat keeps the draft. If output processing fails, press F6 to see the original screen. Scripts cannot change tools, approvals, or the conditions for sending.
@@ -75,19 +75,32 @@ The first call to `view(event)` receives `kind = "open"`. Clicking a regular but
 
 After building, run `native-ui/tests/run.sh native-ui/tests/dock_plugin.py` to test installation, switching command lists, copying, timeouts, reloading after a fix, and closing the view under Xvfb with an isolated HOME.
 
+## Recover from a script failure
+
+A dock view, a Chat mapper and its hooks keep their loaded code when you replace or remove a file. **Reload** in a dock or **F5** in Chat starts a fresh worker with the files now on disk. A removed hook drops out of the chain. For a missing view or adapter, restore the file before reloading or close the view. If a prompt hook fails, review the draft before sending it again. A block reason tells you what to change in the draft.
+
+A [Rust event producer](chat-adapters.md#events) runs as the original program in its PTY. The desktop reads its events on a Chat worker thread. Closing Chat stops that worker and leaves the program running. Start a new session to use a changed launch function. If the event file exceeds 1 MiB, continue in Terminal and shorten the log at the source.
+
+GladTerm shows up to 512 characters of a script error or block reason on one line.
+
+After building, run `python3 native-ui/tests/plugin_offline.py` for launcher and replay failures without a display or daemon. Run `native-ui/tests/run.sh native-ui/tests/plugin_stress.py` for ten open views, updates, removal, keyboard input and worker cleanup.
+
 ## Plugins in folders (experimental)
 
 A plugin in a folder has its own images and can draw in several places. This interface is an experiment. It has the version `api = 0` and can change in any release without a transition.
 
 ```sh
-plugins="${XDG_CONFIG_HOME:-$HOME/.config}/gladterm/plugins"
-mkdir -p "$plugins"
-cp -ri plugins/blob "$plugins/"
+gladterm plugin install plugins/blob
+gladterm plugin list
 ```
 
-Open **Plugins** with **Ctrl+Shift+X** and turn on **Blob**. The [example](../plugins/blob/main.lua) sits above the message box of Chat and in the status bar of a pane, and moves while the agent works. Its panel is in the command palette under **blob**. A new folder is always off. Settings shows the places and files of a plugin before you turn it on.
+Open **Plugins** with **Ctrl+Shift+X** and turn on **Blob**. The [example](../plugins/blob/main.lua) sits above the message box of Chat and in the status bar of a pane, and moves while the agent works. Its panel is in the command palette under **blob**. A new folder is always off. Settings shows its name, version, ID, places, events and files before you turn it on.
 
-To turn a plugin off, use its switch, **Turn off this plugin** in the right-click menu of everything it draws, or `gladterm plugin off blob`. **Turn off all plugins** in the command palette stops all of them. `gladterm --no-plugins` and `GLADTERM_NO_STARTUP=1` start the desktop without any.
+**Install and update.** The command installs a new folder. It reads the files before asking permission for an agent. To review a folder yourself or update an existing copy, copy its absolute path, open **Plugins** and choose **Paste path**. Review the removed and added lines and the sizes and checksums of binary or large assets. **Back** cancels. **Install** or **Update** writes only the reviewed bytes. If the installed files changed during review, start again.
+
+GladTerm checks a temporary copy next to the destination and renames it into place. The last version stays in `plugins/.ID.previous`. Updating an enabled plugin reloads it in this desktop. Other running desktops can use `gladterm plugin reload ID`. To remove the folder and its backup, turn it off first and run `gladterm plugin remove ID`. Installing, updating, removing and turning on a plugin all forget its [**Always allow**](#buttons-that-run-a-command) answers, because the files under this ID can be different ones.
+
+To turn a plugin off, use its switch, **Turn off this plugin** in the right-click menu of its areas (except the mouse-transparent Chat corner), or `gladterm plugin off blob`. **Turn off all plugins** in the command palette stops all of them. `gladterm --no-plugins` and `GLADTERM_NO_STARTUP=1` start the desktop without any.
 
 ### Files
 
@@ -101,15 +114,23 @@ api = 0
 places = ["composer", "status", "dock"]
 ```
 
-All five fields are required, and an unknown field or place is an error. A folder holds at most 256 files on four levels. Links and names that another system cannot store are errors.
+These five fields are required. `events` is optional, see [events](#events). An unknown field, place or event is an error. Use at most 256 files and 256 subfolders, up to four levels deep. The installer accepts up to 16 MiB total, 16 KiB for the manifest, 256 KiB for `main.lua` and 1 MiB per other file. Use regular files and portable names. Links, special files, backslashes and Windows device names are errors.
+
+Add a line such as `refresh = 5` to call `view` every five seconds for each visible place in the active window. Use a whole number of seconds of at least one. Without it, `view` runs only when something changes.
+
+Add `themes = ["colors/night.json"]` to offer theme files of the folder. Choose **Import theme** beside a file in **Plugins** to preview it in the regular theme importer. Installing, updating or enabling a plugin never applies a theme.
 
 | Place | Where |
 | --- | --- |
 | `composer` | Above the message box of Chat, up to 96 pixels high. It disappears while the pane waits for an approval or an answer. |
 | `status` | The status bar of a pane. A narrow pane leaves it out. |
 | `dock` | A panel that you open from the command palette or with `gladterm plugin open ID` |
+| `tab` | Beside the activity dot on a visible terminal tab. Each plugin gets at most 24 pixels of width. Narrow tabs omit it. |
+| `toolbar` | Beside the window status when the window is at least 1,050 pixels wide and there is space after the tab controls. Buttons join the keyboard order of the bar. |
+| `strip` | Below the grid of a terminal you control. Choose **Settings → Terminal → Plugin strip height** (24–96 pixels, default 48). Short panes omit it. |
+| `corner` | Bottom right of the Chat message list. Only `image` and `text`, optionally in rows or columns. Clicks and scrolling reach the messages. It disappears while an answer is pending. |
 
-Up to three plugins share `composer` or `status`, in the order of `enabled_plugins`.
+Up to three plugins share each place outside a dock, in the order of `enabled_plugins`. The strip takes rows from the terminal only after a plugin first returns a tree there. Later `nil` results and pending questions leave the reserved space blank so the terminal keeps its size. Turning off the last plugin using the strip returns the space to the grid.
 
 ### `view(ctx)` and `on(event)`
 
@@ -117,7 +138,7 @@ Up to three plugins share `composer` or `status`, in the order of `enabled_plugi
 
 | Field | Value |
 | --- | --- |
-| `place` | `composer`, `status` or `dock` |
+| `place` | One of the place names above |
 | `width`, `height` | The room in pixels |
 | `dark`, `language` | The look and language of the window |
 | `pane`, `session` | Numbers, or `nil` |
@@ -130,6 +151,41 @@ A plugin never gets commands, paths, messages or the contents of a terminal.
 
 `on(event)` is optional. A press on a button calls it with `kind = "click"` and the `id` of the button. Every visible place is drawn again afterwards.
 
+### Events
+
+Name the other events that the plugin wants in `plugin.toml`, such as `events = ["agent.status", "pane.focused"]`. `click` and `result` need no entry. `event.kind` is the name.
+
+| Event | Fields |
+| --- | --- |
+| `agent.status` | `session`, `agent`, `status`, `previous`. For every local session, with the words of `gladterm events` |
+| `agent.tool` | `session`, `pane`, `agent` and `tool`, which is `nil` once the tool ended. Only for the agent of a place where the plugin is visible, and once for each such place |
+| `command.finished` | `session` and `exit_code`, if known. Needs the shell integration |
+| `pane.focused` | `pane` and `session`, which is `nil` for a tool or a remote terminal |
+| `theme.changed` | `dark` |
+| `result` | `command`, `id` of the button if it has one, `ok`, and `value` or `error` |
+
+A plugin gets events only while one of its places is visible. An empty place counts too, so `view` can return `nil` until something happens. GladTerm asks the service for `agent.status` and `command.finished` only while a visible plugin wants them, because the service then checks all sessions once a second. Of several events of one kind and session that wait for a slow plugin, only the newest arrives.
+
+Events only inform. They cannot stop or change anything, and they hold no command, path or text. The only exception is the `value` of a command that the plugin ran itself.
+
+### Buttons that run a command
+
+A button with `run` instead of `on(event)` runs a [command of GladTerm](commands.md):
+
+```lua
+{kind = "button", text = "Split", run = {"pane split", side = "right"}}
+{kind = "button", text = "Read", id = "read", run = {"terminal read", {pane = 3}}}
+```
+
+It has the form of `gladterm.command`: the name, the arguments by name, and a table with `pane`, `session`, `tab` or `focus`. Without a target it works on the pane of the place. The tooltip always shows the whole command.
+
+- Only your own press runs it, with the mouse, the keyboard or a screen reader. Lua, an event and `gladterm plugin press` cannot. A held key counts once, when you release it. A press within 0.4 seconds after the command appeared or changed does not count. The keyboard reaches the buttons in `toolbar`, see its place above.
+- The plugin is the caller, as `plugin:ID`, and not you. The [permissions of agents](cli.md#permissions-of-agents) apply to it: layout is allowed, and reading, input and managing ask. It cannot write into GladTerm's settings folder.
+- Input to an existing terminal asks every time, even if input is allowed in Settings. The question shows the whole text and the terminal. It is refused while an agent there waits for an approval.
+- **Always allow** belongs to the ID and lasts until you update, remove or turn on the plugin. If you edit the files of an enabled plugin yourself, it stays. You can also remove it in Settings.
+- Buttons cannot run `events`, `permission`, commands of the launcher such as `guide`, commands with a password, or anything outside of the catalog. A command has at most 1024 characters.
+- The command goes on if the plugin stops meanwhile. A failure appears in the window, and `result` tells the plugin.
+
 ### What a plugin can draw
 
 | `kind` | Fields |
@@ -138,7 +194,7 @@ A plugin never gets commands, paths, messages or the contents of a terminal.
 | `text` | `text`, `style` (`body`, `heading`, `muted`, `code`), `color` |
 | `image` | `file`, `label`, `width`, `height` |
 | `icon` | `file` (SVG), `label`, `size`, `color` |
-| `button` | `id`, `text` or `icon` with `label` |
+| `button` | `id` or `run`, `text` or `icon` with `label` |
 | `copy` | `text` |
 | `progress` | `value` from 0 to 1 |
 
@@ -152,6 +208,6 @@ A plugin never gets commands, paths, messages or the contents of a terminal.
 - An image file has at most 1 MiB, and all decoded images of a plugin at most 16 MiB. An SVG file has at most 64 KiB, and all of them 256 KiB.
 - Any error stops the plugin. Settings and the panel show the reason and **Reload**. GladTerm never starts it again by itself.
 
-A plugin cannot send a message, type, answer an approval or run a program. A press on it leaves the keyboard where it was, except that a press in another pane selects that pane, as anywhere in it. Install only plugins you trust all the same, because Lua runs in the process of the desktop.
+A plugin cannot send a message, type, answer an approval or run a program by itself. Only your press on a [button with a command](#buttons-that-run-a-command) can, with your permission. A press on it leaves the keyboard where it was, except that a press in another pane selects that pane, as anywhere in it. Install only plugins you trust all the same, because Lua runs in the process of the desktop.
 
 `native-ui/tests/run.sh native-ui/tests/plugin_packages.py` tests the switch, the example and a plugin that fills every place next to an approval.

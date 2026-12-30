@@ -4,6 +4,7 @@ use super::{Buffer, Draft, Edit, HexEditor, Inspection, Source, Views, data, nav
 use crate::views::{
     View, editor_views, filename,
     image::{ImageEditor, Opened},
+    instances::has_window,
 };
 use gpui::{App, Context, Entity, EntityId, EventEmitter, FocusHandle, Subscription, prelude::*};
 use std::{
@@ -35,6 +36,57 @@ pub(super) enum Update {
     /// Another program changed the text on disk.
     Reread(String, Option<Arc<Inspection>>),
     Reload(View),
+}
+
+/// One state of a document. Any edit makes another one.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Stamp {
+    document: EntityId,
+    revision: u64,
+    encoding: data::Encoding,
+    /// Text of an input method, or a crop or resize that is not applied.
+    unfinished: bool,
+}
+
+impl Stamp {
+    #[cfg(test)]
+    pub(crate) fn test(document: EntityId, revision: u64) -> Self {
+        Self {
+            document,
+            revision,
+            encoding: data::Encoding::UTF8,
+            unfinished: false,
+        }
+    }
+}
+
+/// The Editor that asks about a document, if none stays that shows it.
+fn asker(
+    owners: &[EntityId],
+    closing: &[EntityId],
+    stays: impl Fn(EntityId) -> bool,
+) -> Option<EntityId> {
+    if owners.iter().any(|v| !closing.contains(v) && stays(*v)) {
+        return None;
+    }
+    closing.iter().copied().find(|v| owners.contains(v))
+}
+
+/// The text that a search or a question is about. Another page of a large file
+/// starts at the same revision again.
+#[derive(Clone)]
+pub(super) struct Version {
+    source: Arc<Source>,
+    revision: u64,
+    encoding: data::Encoding,
+}
+
+impl PartialEq for Version {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.source, &other.source)
+            && self.revision == other.revision
+            && self.encoding == other.encoding
+    }
 }
 
 struct Events;
@@ -69,6 +121,14 @@ impl Drop for Edit {
 }
 
 impl Edit {
+    pub(super) fn version(&self, cx: &App) -> Version {
+        Version {
+            source: self.document.original.borrow().clone(),
+            revision: self.buffer.revision(cx),
+            encoding: self.document.encoding.get(),
+        }
+    }
+
     /// Without edits there is nothing to save, so later ones ask again.
     fn end_consent(&mut self, cx: &App) {
         if self.dirty(cx) {
@@ -330,18 +390,54 @@ impl Views {
         closing: &[Entity<Views>],
         cx: &App,
     ) -> Vec<FocusHandle> {
+        let closing: Vec<_> = closing.iter().map(Entity::entity_id).collect();
         self.dirty_edits(cx)
             .filter_map(|(_, edit, focus)| {
                 let owners = edit.document.owners.borrow();
-                if owners
-                    .iter()
-                    .any(|v| !closing.iter().any(|c| c.entity_id() == *v))
-                {
-                    return None;
-                }
-                let first = closing.iter().find(|c| owners.contains(&c.entity_id()))?;
-                (first.entity_id() == edit.owner).then(|| focus.clone())
+                let asker = asker(&owners, &closing, |v| has_window(v, cx))?;
+                (asker == edit.owner).then(|| focus.clone())
             })
             .collect()
     }
+
+    pub(crate) fn stamp(&self, document: &FocusHandle, cx: &App) -> Option<Stamp> {
+        let edit = self.edit_of(document)?;
+        Some(Stamp {
+            document: edit.document.events.entity_id(),
+            revision: edit.buffer.revision(cx),
+            encoding: edit.document.encoding.get(),
+            unfinished: edit.composing(cx) || edit.unapplied(cx),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_last_editor_of_a_document_asks_about_it() {
+        let [a, b, c] = [1, 2, 3].map(EntityId::from);
+        assert_eq!(asker(&[a, b], &[a], |_| true), None);
+        assert_eq!(asker(&[a, b], &[c, b, a], |_| true), Some(b));
+        // The window of b was removed in the same update, so it keeps nothing.
+        assert_eq!(asker(&[a, b], &[a], |v| v != b), Some(a));
+        assert_eq!(asker(&[a], &[c], |_| false), None);
+    }
+}
+
+#[test]
+fn another_page_is_another_version_at_the_same_revision() {
+    let version = |source: &Arc<Source>, revision, encoding| Version {
+        source: source.clone(),
+        revision,
+        encoding,
+    };
+    let (page, next) = (Arc::new(Source::blank()), Arc::new(Source::blank()));
+    let utf8 = page.encoding;
+    let seen = version(&page, 0, utf8);
+    assert!(seen == version(&page, 0, utf8));
+    assert!(seen != version(&next, 0, utf8));
+    assert!(seen != version(&page, 1, utf8));
+    assert!(seen != version(&page, 0, data::Encoding::ALL[1]));
 }

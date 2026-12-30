@@ -71,6 +71,11 @@ impl Buffer {
             .join("\n")
     }
 
+    pub(super) fn deletion(&self, at: usize, motion: Motion) -> Range<usize> {
+        let to = self.target(at, motion);
+        at.min(to)..at.max(to)
+    }
+
     pub(super) fn batch(&mut self, action: Batch<'_>, typing: bool) {
         self.cancel_composition();
         let primary = self.selection();
@@ -84,8 +89,7 @@ impl Buffer {
             if let Batch::Delete(motion) = action
                 && range.is_empty()
             {
-                let to = self.target(range.start, motion);
-                range = range.start.min(to)..range.end.max(to);
+                range = self.deletion(range.start, motion);
             }
             // Cursors may delete the same text, or text around a selection.
             while let Some((last, was_active)) = ranges.pop_if(|(last, _)| last.end > range.start) {
@@ -94,6 +98,7 @@ impl Buffer {
             }
             ranges.push((range, active));
         }
+        let all = ranges[0].0.start..ranges[ranges.len() - 1].0.end;
         for (range, active) in ranges {
             let newline;
             let insert = match action {
@@ -118,7 +123,7 @@ impl Buffer {
         next.dedup();
         next.retain(|r| r.start != head);
         if touched > 0 {
-            self.commit_batch(tree, (head, head), touched, typing);
+            self.commit_batch(tree, all, (head, head), touched, typing);
         } else {
             self.set_selection(head..head);
         }

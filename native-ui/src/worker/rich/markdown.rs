@@ -42,6 +42,19 @@ fn remap(block: &Block, text: &str, pieces: &[(Range<usize>, usize)]) -> Option<
         .collect()
 }
 
+// The Markdown parser can split a single literal such as ~/src at a potential
+// emphasis marker. Join only contiguous source.
+fn keep(pieces: &mut Vec<(Range<usize>, usize)>, literal: Range<usize>, start: usize) {
+    if let Some((prev, base)) = pieces.last_mut()
+        && prev.end == literal.start
+        && *base + prev.len() == start
+    {
+        prev.end = literal.end;
+    } else {
+        pieces.push((literal, start));
+    }
+}
+
 #[derive(Default)]
 struct Inline {
     style: Emphasis,
@@ -230,16 +243,7 @@ pub(super) fn project(block: &Block) -> Option<Line> {
         let start = text.len();
         text.push_str(&source[literal.clone()]);
         if !block.links.is_empty() {
-            // The Markdown parser can split a single literal such as ~/src
-            // at a potential emphasis marker. Join only contiguous source.
-            if let Some((prev, base)) = pieces.last_mut()
-                && prev.end == literal.start
-                && *base + prev.len() == start
-            {
-                prev.end = literal.end;
-            } else {
-                pieces.push((literal, start));
-            }
+            keep(&mut pieces, literal, start);
         }
         if ink != Emphasis::default() && text.len() != start {
             spans.push((start..text.len(), Ink::Inline(ink)));
@@ -256,7 +260,7 @@ pub(super) fn project(block: &Block) -> Option<Line> {
             links,
         })),
         spans,
-        gutter: None,
+        ..Line::default()
     })
 }
 
@@ -308,6 +312,8 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
         let mut rows = Vec::new();
         let mut inline = Inline::default();
         let mut row = Line::default();
+        // Where each literal of the row is in its own source line.
+        let mut pieces = Vec::new();
         let mut text = String::new();
         let mut cells = 0;
         let mut supported = true;
@@ -331,6 +337,11 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
                 }
                 Event::Text(s) | Event::Code(s) => {
                     let offset = text.len();
+                    if let Some(at) = source[range.clone()].find(s.as_ref()) {
+                        let line = starts[starts.partition_point(|i| *i <= range.start) - 1];
+                        let at = range.start + at - line;
+                        keep(&mut pieces, at..at + s.len(), offset);
+                    }
                     text.extend(s.chars().map(|c| if c == '\t' { ' ' } else { c }));
                     if ink != Emphasis::default() && text.len() > offset {
                         row.spans.push((offset..text.len(), Ink::Inline(ink)));
@@ -355,6 +366,8 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
                 Event::End(TagEnd::Link) => {
                     if let Some(dest) = link.take() {
                         text.push_str("  ");
+                        let line = starts[starts.partition_point(|i| *i <= dest.start) - 1];
+                        keep(&mut pieces, dest.start - line..dest.end - line, text.len());
                         text.push_str(&source[dest]);
                     }
                 }
@@ -380,7 +393,7 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
                         .into(),
                         links: vec![],
                     }));
-                    rows.push(std::mem::take(&mut row));
+                    rows.push((std::mem::take(&mut row), std::mem::take(&mut pieces)));
                     cells = 0;
                 }
                 Event::Start(Tag::TableHead | Tag::TableRow) => {}
@@ -393,16 +406,19 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
         } else if supported && rows.len() + 1 == end - start {
             rows.insert(
                 1,
-                Line {
-                    display: Some(Box::new(Block {
-                        text: String::new(),
-                        style: "separator".into(),
-                        links: vec![],
-                    })),
-                    ..Default::default()
-                },
+                (
+                    Line {
+                        display: Some(Box::new(Block {
+                            text: String::new(),
+                            style: "separator".into(),
+                            links: vec![],
+                        })),
+                        ..Default::default()
+                    },
+                    vec![],
+                ),
             );
-            for ((mut row, line), original) in rows
+            for (((mut row, pieces), line), original) in rows
                 .into_iter()
                 .zip(&mut lines[start..end])
                 .zip(&blocks[start..end])
@@ -412,7 +428,9 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
                 {
                     row.gutter = Some(Gutter::Table(alignment, widths));
                     if !original.links.is_empty() {
-                        shown.links = crate::worker::chat_links(&shown.text);
+                        // Only the source says where some addresses end.
+                        shown.links = remap(original, &shown.text, &pieces)
+                            .unwrap_or_else(|| crate::worker::chat_links(&shown.text));
                         shown.links.truncate(original.links.len());
                     }
                 }
@@ -420,4 +438,44 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
             }
         }
     }
+}
+
+#[test]
+#[ignore = "run by reader_mutations"]
+fn mutate_reader_chat_tables_and_links() {
+    fn links(block: &Block) {
+        let edges = rules::boundaries(&block.text);
+        let mut end = 0;
+        for link in &block.links {
+            let (a, b) = link.bounds();
+            assert!(end <= a && a < b);
+            for i in [a, b] {
+                assert!(edges.binary_search_by_key(&i, |p| p.1).is_ok());
+            }
+            end = b;
+        }
+    }
+    let seed = "| 中 | Link |\n|---|---|\n| **字** | [web](https://example.com) |\n| src/main.rs:2:4 | `文.md` |";
+    crate::platform::mutations::text(seed, |text| {
+        let blocks: Vec<_> = text
+            .lines()
+            .map(|s| crate::worker::paragraph(s.into(), "markdown"))
+            .collect();
+        let mut lines: Vec<_> = blocks
+            .iter()
+            .map(|b| project(b).unwrap_or_default())
+            .collect();
+        tables(&blocks, &mut lines);
+        if text == seed {
+            assert!(matches!(lines[0].gutter, Some(Gutter::Table(..))));
+        }
+        for (block, line) in blocks.iter().zip(lines) {
+            links(block);
+            let shown = line.display.as_deref().unwrap_or(block);
+            links(shown);
+            for (range, _) in line.spans {
+                assert!(shown.text.get(range).is_some());
+            }
+        }
+    });
 }

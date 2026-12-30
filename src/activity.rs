@@ -150,6 +150,7 @@ impl Reader {
             "observer/listening" if self.state == Unknown => self.state = Ready,
             "ready" => self.state = Ready,
             "turn/started" | "working" => self.state = Working,
+            "item/started" if e["item"] == "enteredReviewMode" => self.state = Working,
             // The TUI shows another conversation, or nobody can tell which.
             "view" | "issue" => self.finish(Unknown),
             "submitted" => {
@@ -322,6 +323,11 @@ impl Job {
         self.summary
     }
 
+    /// Whether an agent in the terminal waits for a person.
+    pub fn waits(self) -> bool {
+        matches!(self.finish().state, State::Approval | State::Blocked)
+    }
+
     /// Say why the session has its state, with the screen text only on request.
     pub fn explain(self, screen: bool) -> Value {
         let mut reply = match &self.source {
@@ -353,6 +359,10 @@ pub fn collect(jobs: Vec<Job>) -> Vec<Summary> {
 }
 
 #[cfg(test)]
+#[path = "../shared/replay_state.rs"]
+mod replay_state;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use State::*;
@@ -362,6 +372,37 @@ mod tests {
         // Like a real writer, do not share the position with the reader.
         let file = tempfile::NamedTempFile::new().unwrap();
         (Activity::new(file.reopen().unwrap()), file.into_file())
+    }
+
+    /// The window can ask while a record is half written, or much later. Try
+    /// every place for the cut and damage every bit.
+    #[test]
+    fn a_journal_read_in_parts_or_later_gives_the_same_status() {
+        let whole = r#"{"event":"working"}
+{"event":"permission","data":"编辑"}
+{"event":"resolved","data":"编辑"}
+{"event":"permission","data":2}
+{"event":"finished","data":"end_turn"}
+{"event":"submitted"}
+{"event":"interrupt"}
+"#;
+        for at in 0..whole.len() {
+            for damage in [0, 1, 2, 4, 8, 16, 32, 64, 128] {
+                let mut data = whole.as_bytes().to_vec();
+                data[at] ^= damage;
+                let (live, mut file) = log();
+                for part in [&data[..at], &data[at..]] {
+                    file.write_all(part).unwrap();
+                    live.read();
+                }
+                let (live, later) = (live.read(), Activity::new(file).read());
+                assert_eq!(live.0, later.0, "byte {at}, bits {damage}");
+                // Only the place of the damage depends on the size of a read.
+                if live.0 != Unavailable {
+                    assert_eq!(live.1, later.1, "byte {at}, bits {damage}");
+                }
+            }
+        }
     }
 
     #[test]
@@ -532,18 +573,36 @@ mod tests {
             for case in cases["cases"].as_array().unwrap() {
                 let name = case["name"].as_str().unwrap();
                 let (tracker, mut file) = log();
-                let (mut waits, mut idle) = (false, false);
-                for (n, step) in case["steps"].as_array().unwrap().iter().enumerate() {
-                    waits = step["waits"].as_bool().unwrap_or(waits);
-                    idle = step["idle"].as_bool().unwrap_or(idle);
+                let mut previous = tracker.read();
+                let steps = case["steps"].as_array().unwrap().iter();
+                for (n, (step, want)) in steps.zip(replay_state::states(case)).enumerate() {
                     for row in journals[name][n].as_array().unwrap() {
-                        writeln!(file, "{row}").unwrap();
+                        write!(file, "{row}").unwrap();
+                        assert_eq!(tracker.read(), previous, "{name}, incomplete step {n}");
+                        writeln!(file).unwrap();
+                        previous = tracker.read();
                     }
-                    let state = tracker.read().0;
-                    if waits || step["waits"] == false {
-                        assert_eq!(state == Approval, waits, "{name}, step {n}");
+                    let (state, notice) = previous;
+                    let badge = match want {
+                        // An OpenCode view has no status until the first update.
+                        _ if step["log"]["event"] == "view" => Unknown,
+                        Completed => Ready,
+                        Unavailable => Failed,
+                        other => other,
+                    };
+                    assert_eq!(state, badge, "{name}, step {n}");
+                    // A late tool result can leave the prompt idle without
+                    // completing a second turn.
+                    if want == Completed
+                        && step["idle"] == true
+                        && step["in"]["method"] != "item/completed"
+                    {
+                        assert_eq!(
+                            notice,
+                            Some((file.metadata().unwrap().len(), Completed)),
+                            "{name}, step {n}"
+                        );
                     }
-                    assert!(idle || state != Ready, "{name}, step {n}");
                 }
             }
         }
@@ -674,8 +733,11 @@ mod tests {
                 event(r#"{"event":"failed","data":"agent ended"}"#),
                 Some(Failed),
             ),
-            // The text of a refused prompt looks like any unknown reason.
-            (event(r#"{"event":"finished","data":"No credit"}"#), None),
+            (
+                event(r#"{"event":"error","data":"No credit"}"#),
+                Some(Failed),
+            ),
+            (event(r#"{"event":"finished","data":"other"}"#), None),
         ] {
             let (tracker, mut file) = log();
             file.write_all(b"{\"event\":\"submitted\"}\n").unwrap();

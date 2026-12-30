@@ -1,12 +1,18 @@
 //! Types of arguments and results.
 use crate::Direction;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use unicode_width::UnicodeWidthStr;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
     Flag,
-    Integer,
-    Number,
+    Integer {
+        min: i64,
+        max: u64,
+    },
+    Number {
+        max: f64,
+    },
     Text,
     /// Relative to the caller's directory. The launcher makes it absolute.
     Path,
@@ -30,17 +36,31 @@ pub trait Value {
     const SHAPE: Shape = Shape::Required;
 }
 
-macro_rules! kinds {
-    ($($kind:ident: $($ty:ty),+;)+) => {
-        $($(impl Value for $ty { const KIND: Kind = Kind::$kind; })+)+
+macro_rules! integers {
+    ($($ty:ty),+) => {
+        $(impl Value for $ty {
+            const KIND: Kind = Kind::Integer { min: <$ty>::MIN as i64, max: <$ty>::MAX as u64 };
+        })+
     };
 }
-kinds! {
-    Integer: u8, u16, u32, u64, usize, i32, i64;
-    Number: f32, f64;
-    Text: String;
-    Path: FilePath;
-    Secret: Secret;
+integers!(u8, u16, u32, u64, usize, i32, i64);
+
+impl Value for f32 {
+    const KIND: Kind = Kind::Number {
+        max: f32::MAX as f64,
+    };
+}
+impl Value for f64 {
+    const KIND: Kind = Kind::Number { max: f64::MAX };
+}
+impl Value for String {
+    const KIND: Kind = Kind::Text;
+}
+impl Value for FilePath {
+    const KIND: Kind = Kind::Path;
+}
+impl Value for Secret {
+    const KIND: Kind = Kind::Secret;
 }
 
 impl Value for bool {
@@ -118,17 +138,13 @@ pub fn table<const N: usize>(
             }
         })
     }));
-    let width: [usize; N] = std::array::from_fn(|i| {
-        lines
-            .iter()
-            .map(|row| row[i].chars().count())
-            .max()
-            .unwrap()
-    });
+    let width: [usize; N] =
+        std::array::from_fn(|i| lines.iter().map(|row| row[i].width()).max().unwrap());
     let rows = lines.iter().map(|row| {
         let mut line = String::new();
         for (cell, width) in row.iter().zip(width) {
-            line.push_str(&format!("{cell:<width$}  "));
+            line.push_str(cell);
+            line.extend(std::iter::repeat_n(' ', width + 2 - cell.width()));
         }
         line.truncate(line.trim_end().len());
         line

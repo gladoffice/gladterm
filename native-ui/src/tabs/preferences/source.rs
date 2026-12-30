@@ -149,7 +149,7 @@ impl Editor {
         card.child(
             row()
                 .child(crate::icon!("code-xml", 18.))
-                .child(page.source_name(self.kind)),
+                .child(crate::speech::text(page.source_name(self.kind))),
         )
         .child(
             div()
@@ -161,7 +161,12 @@ impl Editor {
                 .child(source.field.clone()),
         )
         .when_some(error.cloned(), |d, message| {
-            d.child(label(cx, ui, message).text_color(rgb(ui.error)))
+            d.child(
+                div()
+                    .text_size(crate::theme::ui_text(cx))
+                    .text_color(rgb(ui.error))
+                    .child(crate::speech::news(message)),
+            )
         })
         .child(buttons)
     }
@@ -207,7 +212,7 @@ impl SettingsWindow {
             editor.staged().0.to_json().unwrap()
         };
         if page == Page::Hosts {
-            self.hosts.stop_sharing();
+            self.hosts.stop_pairing(cx);
         }
         let focus = cx.focus_handle();
         let name = page.source_name(editor.kind);

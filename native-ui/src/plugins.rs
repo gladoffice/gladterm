@@ -208,6 +208,7 @@ impl Review {
 
 pub fn command(args: &[String]) -> Result<()> {
     match args {
+        [op, path] if op == "install-folder" => crate::packages::installer::install(path.clone()),
         [op, path] if op == "install" => install(path),
 
         [op, name, file] if op == "replay" => {
@@ -224,7 +225,18 @@ pub fn command(args: &[String]) -> Result<()> {
             for (kind, path) in installed()? {
                 println!("{}\t{path}", kind.label());
             }
+            for (_, package) in crate::packages::discover()? {
+                if let Ok(package) = package {
+                    println!("Plugin\t{}", package.folder.display());
+                }
+            }
             Ok(())
+        }
+        [op, name] if op == "remove" && crate::worker::valid_id(name) => {
+            if !directory()?.join(name).is_dir() {
+                return Err(not_installed(name).into());
+            }
+            crate::packages::installer::remove(name)
         }
         [op, name] if op == "remove" => {
             let path = installed()?
@@ -239,7 +251,7 @@ pub fn command(args: &[String]) -> Result<()> {
             Ok(())
         }
         _ => Err(Failure::usage(
-            "Usage: gladterm plugin install FILE | list | remove NAME | replay NAME EVENTS.jsonl",
+            "Usage: gladterm plugin install FILE_OR_FOLDER | list | remove NAME | replay NAME EVENTS.jsonl",
         )
         .into()),
     }
@@ -271,4 +283,37 @@ fn an_update_replaces_only_the_reviewed_text() {
     save(&dest, &b"two"[..], Some("one")).unwrap();
     assert!(save(&dest, &b"three"[..], Some("one")).is_err());
     assert_eq!(installed_text(&dest).unwrap().as_deref(), Some("two"));
+}
+
+#[test]
+fn upgrade_replays_an_alpha_adapter_without_replacing_a_bad_copy() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let adapter = dir.path().join("demo.chat.lua");
+    let events = dir.path().join("events.jsonl");
+    fs::write(
+        &events,
+        b"{\"type\":\"submitted\",\"session\":\"s\",\"text\":\"hello\"}\n",
+    )?;
+    let alpha = r#"chat = {title="Demo", program="demo"}
+        function launch() end
+        function handle(row) return row end"#;
+    let replay = || crate::feed::replay(adapter.to_str().unwrap(), &events);
+    for bad in [
+        b"".as_slice(),
+        b"\xff",
+        &alpha.as_bytes()[..40],
+        b"chat = 1; function launch() end",
+    ] {
+        fs::write(&adapter, bad)?;
+        assert!(replay().is_err());
+        assert!(save(&adapter, alpha.as_bytes(), None).is_err());
+        assert_eq!(fs::read(&adapter)?, bad);
+    }
+    fs::write(&adapter, alpha)?;
+    replay()?;
+    let newer = format!("{alpha}\nchat.future = true");
+    save(&adapter, newer.as_bytes(), Some(alpha))?;
+    replay()?;
+    assert_eq!(fs::read_to_string(adapter)?, newer);
+    Ok(())
 }

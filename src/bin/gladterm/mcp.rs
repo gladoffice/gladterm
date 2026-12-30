@@ -326,7 +326,7 @@ impl Server {
 
 pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     if matches!(args, [flag] if flag=="--help" || flag=="-h") {
-        println!("{USAGE}");
+        crate::commands::say(&format!("{USAGE}\n"))?;
         return Ok(());
     }
     let mut server = Server {

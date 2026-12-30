@@ -1,29 +1,101 @@
-//! Review one local file. Inspecting it never starts a ChatView or a launcher.
+//! Review a local file or folder. Inspecting it never starts a ChatView or a launcher.
 use super::{Picker, SettingsWindow, page_button, plugins};
 use crate::i18n::{msg, tr};
+use crate::packages::{self, installer};
+use crate::speech::Spoken;
 use gpui::{
     Context, Div, FontWeight, ListHorizontalSizingBehavior, PathPromptOptions, Window, div,
     prelude::*, px, rgb, uniform_list,
 };
 
+enum Plan {
+    Adapter(plugins::Review),
+    Folder(installer::Review),
+}
+
 pub(super) struct Preview {
-    plan: plugins::Review,
+    plan: Plan,
     lines: Vec<String>,
     removed: usize,
     widest: Option<usize>,
 }
 
 impl Preview {
-    fn new(plan: plugins::Review) -> Self {
+    fn open(path: String) -> anyhow::Result<Self> {
+        let mut lines = Vec::new();
+        let mut added = Vec::new();
+        let plan = if std::path::Path::new(&path).is_dir() {
+            let plan = installer::Review::open(path, &crate::plugin_paths::directory()?)?;
+            let old = plan.previous.as_ref();
+            let names = plan
+                .next
+                .keys()
+                .chain(old.into_iter().flat_map(|p| p.keys()));
+            for name in names.collect::<std::collections::BTreeSet<_>>() {
+                let before = old.and_then(|p| p.get(name));
+                let after = plan.next.get(name);
+                if before == after {
+                    continue;
+                }
+                let text = |bytes: Option<&Vec<u8>>| {
+                    let bytes = bytes?;
+                    if (name == "main.lua"
+                        || name == "plugin.toml"
+                        || (bytes.len() <= 64 * 1024
+                            && !bytes.contains(&0)
+                            && bytes.split(|&b| b == b'\n').take(1025).count() <= 1024))
+                        && let Ok(text) = std::str::from_utf8(bytes)
+                    {
+                        return Some(text.to_owned());
+                    }
+                    use sha2::{Digest, Sha256};
+                    let hash = crate::checksums::hex(&Sha256::digest(bytes));
+                    Some(format!("{} B  SHA-256 {hash}", bytes.len()))
+                };
+                if before.is_some() {
+                    lines.push(format!("--- {name}"));
+                }
+                if after.is_some() {
+                    added.push(format!("+++ {name}"));
+                }
+                Self::changes(
+                    text(before).as_deref().unwrap_or_default(),
+                    text(after).as_deref().unwrap_or_default(),
+                    &mut lines,
+                    &mut added,
+                );
+            }
+            Plan::Folder(plan)
+        } else {
+            let plan = plugins::Review::open(path)?;
+            Self::changes(
+                plan.previous.as_deref().unwrap_or_default(),
+                &plan.next,
+                &mut lines,
+                &mut added,
+            );
+            Plan::Adapter(plan)
+        };
+        let removed = lines.len();
+        lines.extend(added);
+        let widest = lines
+            .iter()
+            .enumerate()
+            .max_by_key(|(_, s)| s.len())
+            .map(|(i, _)| i);
+        Ok(Self {
+            plan,
+            lines,
+            removed,
+            widest,
+        })
+    }
+
+    fn changes(previous: &str, next: &str, removed: &mut Vec<String>, added: &mut Vec<String>) {
         // A single replacement range is enough to show all edits without a
         // diff dependency. Keep the line terminators to expose EOF changes.
-        let old = plan
-            .previous
-            .as_deref()
-            .unwrap_or("")
-            .split_inclusive('\n')
-            .collect::<Vec<_>>();
-        let new = plan.next.split_inclusive('\n').collect::<Vec<_>>();
+        let old = previous.split_inclusive('\n').collect::<Vec<_>>();
+        let new = next.split_inclusive('\n').collect::<Vec<_>>();
         let first = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
         let tail = old[first..]
             .iter()
@@ -31,8 +103,7 @@ impl Preview {
             .zip(new[first..].iter().rev())
             .take_while(|(a, b)| a == b)
             .count();
-        let mut lines = Vec::new();
-        for (marker, group) in [('-', &old), ('+', &new)] {
+        for (marker, group, lines) in [('-', &old, removed), ('+', &new, added)] {
             for (i, line) in group[first..group.len() - tail].iter().enumerate() {
                 let body = line.strip_suffix('\n').unwrap_or(line);
                 let mut row = format!("{:>5}  {marker}  ", first + i + 1);
@@ -48,27 +119,32 @@ impl Preview {
                 lines.push(row);
             }
         }
-        let removed = old.len() - first - tail;
-        let widest = lines
-            .iter()
-            .enumerate()
-            .max_by_key(|(_, s)| s.len())
-            .map(|(i, _)| i);
-        Self {
-            plan,
-            lines,
-            removed,
-            widest,
-        }
     }
 
     pub(super) fn render(&self, card: Div, cx: &Context<SettingsWindow>) -> Div {
         let ui = crate::theme::Theme::get(cx).ui();
-        let plan = &self.plan;
-        let update = plan.previous.is_some();
-        let permission = "This adapter can launch programs with your full user permissions. Only install it if you trust its source.";
+        let (source, dest, update, kind, size, permission) = match &self.plan {
+            Plan::Adapter(p) => (
+                &p.source,
+                &p.dest,
+                p.previous.is_some(),
+                p.kind.label(),
+                p.next.len(),
+                "This adapter can launch programs with your full user permissions. Only install it if you trust its source.",
+            ),
+            Plan::Folder(p) => (
+                &p.source,
+                &p.dest,
+                p.previous.is_some(),
+                "Plugin",
+                p.next.values().map(Vec::len).sum(),
+                "New plugins stay off. Updating an enabled plugin reloads it.",
+            ),
+        };
         let row = |label: &'static str, text: String| {
             div()
+                .id(("row", label.len()))
+                .spoken(format!("{}: {text}", tr(label)))
                 .flex()
                 .gap_2()
                 .text_size(crate::theme::ui_text(cx))
@@ -100,7 +176,10 @@ impl Preview {
                         } else {
                             (0x122e30, 0xade2cd)
                         };
+                        let sign = if i < preview.removed { "-" } else { "+" };
                         div()
+                            .id(("change", i))
+                            .spoken(format!("{sign} {}", preview.lines[i]))
                             .px_2()
                             .h(crate::theme::terminal_text(cx) + px(6.))
                             .whitespace_nowrap()
@@ -138,22 +217,22 @@ impl Preview {
                     div()
                         .text_size(crate::theme::ui_text(cx))
                         .text_color(rgb(ui.link))
-                        .child(msg(
+                        .child(crate::speech::text(msg(
                             "{}   ·   {} bytes",
-                            &[&tr(plan.kind.label()), &plan.next.len()],
-                        )),
+                            &[&tr(kind), &size],
+                        ))),
                 ),
         )
         .child(
             div()
-                .child(row("From", plan.source.clone()))
-                .child(row("To", plan.dest.display().to_string())),
+                .child(row("From", source.clone()))
+                .child(row("To", dest.display().to_string())),
         )
         .child(
             div()
                 .text_size(crate::theme::ui_text(cx))
                 .text_color(rgb(ui.warning))
-                .child(tr(permission)),
+                .child(crate::speech::text(tr(permission))),
         )
         .child(list)
         .child(
@@ -180,7 +259,7 @@ impl Preview {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .h(px(30.))
+                        .min_h(px(30.))
                         .child(crate::icon!("arrow-left", 16.))
                         .tooltip(super::super::toolbar::tip(tr("Back")))
                         .on_click(cx.listener(|tabs, _, _, cx| {
@@ -237,7 +316,7 @@ impl SettingsWindow {
             .await;
             let result = match selected {
                 Ok(Some(path)) => cx
-                    .background_spawn(async move { plugins::Review::open(path).map(Preview::new) })
+                    .background_spawn(async move { Preview::open(path) })
                     .await
                     .map(Some),
                 Ok(None) => Ok(None),
@@ -267,16 +346,25 @@ impl SettingsWindow {
         let plan = current.preview.take().unwrap().plan;
         cx.notify();
         let work = cx.background_spawn(async move {
-            let result = plan.save();
-            (plan, result, plugins::installed())
+            let result = match &plan {
+                Plan::Adapter(p) => p.save(),
+                Plan::Folder(p) => p.save(),
+            };
+            let packages = packages::discover().unwrap_or_default();
+            (plan, result, plugins::installed(), packages)
         });
         cx.spawn_in(w, async move |tabs, cx| {
-            let (plan, result, files) = work.await;
+            let (plan, result, files, packages) = work.await;
             let _ = tabs.update_in(cx, |tabs, _, cx| {
-                let mut picker = Picker::new(files, current.packages, tabs.local(cx));
+                let mut picker = Picker::new(files, packages, tabs.local(cx));
                 if let Err(e) = result {
                     picker.notice = Some(format!("{e:#}"));
-                } else {
+                } else if let Plan::Folder(folder) = plan {
+                    tabs.editor.forget_plugin(&folder.id, cx);
+                    if folder.previous.is_some() {
+                        packages::reload(&folder.id, cx);
+                    }
+                } else if let Plan::Adapter(plan) = plan {
                     let file = plan.dest.to_string_lossy();
                     let name = plan.dest.file_name().unwrap().to_string_lossy();
                     if let Some(i) = picker.files.iter().position(|(_, f)| f == &file) {

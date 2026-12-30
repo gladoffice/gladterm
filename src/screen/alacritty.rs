@@ -263,6 +263,9 @@ impl Grid for Alacritty {
         let point = self.vt.grid().cursor.point;
         (point.column.0, point.line.0)
     }
+    fn wrap_pending(&self) -> bool {
+        self.vt.grid().cursor.input_needs_wrap
+    }
     fn alternate(&self) -> bool {
         self.vt.mode().contains(M::ALT_SCREEN)
     }
@@ -381,6 +384,18 @@ impl Vt for Alacritty {
         Ok(())
     }
 
+    fn raise(&mut self, rows: u16) {
+        let grid = self.vt.grid_mut();
+        // The new rows do not take the background of the next text.
+        let template = std::mem::take(&mut grid.cursor.template);
+        let all = Line(0)..Line(grid.screen_lines() as i32);
+        grid.scroll_up(&all, rows.into());
+        grid.cursor.template = template;
+        for cursor in [&mut grid.cursor, &mut grid.saved_cursor] {
+            cursor.point.line = Line((cursor.point.line.0 - i32::from(rows)).max(0));
+        }
+    }
+
     fn scroll(&mut self, delta: i32) {
         self.vt.scroll_display(if delta == i32::MIN {
             Scroll::Bottom
@@ -439,10 +454,6 @@ impl Vt for Alacritty {
         self.vt.mode().contains(M::INSERT)
     }
 
-    fn wrap_pending(&self) -> bool {
-        self.vt.grid().cursor.input_needs_wrap
-    }
-
     fn keyboard(&self) -> u8 {
         [
             M::DISAMBIGUATE_ESC_CODES,
@@ -483,6 +494,15 @@ impl Vt for Alacritty {
         // All cells of a row share one allocation for the number of the row.
         cell.set_underline_color(Some(color(strip.row)));
         let line = &mut grid[Line(strip.line)];
+        // Release the other halves of wide characters at both ends. The library
+        // would erase a neighbor when text replaces a half that stayed.
+        let end = Column(strip.x + strip.cols);
+        if end < line.len() {
+            line[end].flags.remove(F::WIDE_CHAR_SPACER)
+        }
+        if strip.x > 0 && line[Column(strip.x)].flags.contains(F::WIDE_CHAR_SPACER) {
+            line[Column(strip.x - 1)].clear_wide()
+        }
         for col in 0..strip.cols {
             let place = &mut line[Column(strip.x + col)];
             let mut cell = cell.clone();

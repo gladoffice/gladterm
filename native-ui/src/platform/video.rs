@@ -23,7 +23,12 @@ const LOOK: Duration = Duration::from_millis(100);
 
 /// The programs to try, in this order.
 pub fn programs() -> impl Iterator<Item = PathBuf> {
-    let name = format!("ffmpeg{}", env::consts::EXE_SUFFIX);
+    // On Windows its folder can be on PATH, see build_ffmpeg.py.
+    let name = if cfg!(windows) {
+        "gladterm-ffmpeg.exe"
+    } else {
+        "ffmpeg"
+    };
     let own = if cfg!(test) {
         // Cargo decides where the program of the tests goes.
         Some(concat!(env!("CARGO_MANIFEST_DIR"), "/target/release/own").into())

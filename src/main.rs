@@ -202,6 +202,12 @@ enum Request {
     },
     CloseRunning {
         id: u64,
+        /// Only if nothing but a waiting shell would end.
+        #[serde(default)]
+        idle: bool,
+        /// With `idle`, this program may run too: it asks for the end itself.
+        #[serde(default)]
+        caller: Option<u32>,
     },
     /// Every change of the sessions as JSON lines until the client leaves.
     Changes,
@@ -339,10 +345,10 @@ impl Server {
     /// Start a session. Returns its number and process.
     async fn spawn(
         &self,
-        mut argv: Vec<String>,
+        argv: Vec<String>,
         cwd: Option<PathBuf>,
         workspace: Option<String>,
-        (size, engine): (Size, Engine),
+        (size, engine): (Size, Option<Engine>),
         events: Option<String>,
         deadline: Instant,
     ) -> io::Result<(u64, u32)> {
@@ -351,13 +357,22 @@ impl Server {
                 "Use a workspace name of 1–128 bytes without control characters.",
             ));
         }
-        if argv.is_empty() {
-            argv = startup::default_shell();
-        }
+        // Before anything waits, or another start of the same program takes this.
         let agent = self.questions.starter(&argv);
-        let program = startup::command(&argv)?.as_std().get_program().to_owned();
         let folder = cwd.clone();
-        aside(deadline, move || touch(&program, folder.as_deref())).await??;
+        let (argv, command, chosen) = aside(deadline, move || {
+            let argv = match argv.is_empty() {
+                true => startup::default_shell(),
+                false => argv,
+            };
+            let command = startup::command(&argv)?;
+            touch(command.as_std().get_program(), folder.as_deref())?;
+            let chosen = || gladterm_control::terminal_engine(&startup::config_dir()?);
+            let chosen = engine.is_none().then(chosen).flatten();
+            io::Result::Ok((argv, command, chosen))
+        })
+        .await??;
+        let engine = engine.unwrap_or_else(|| self.engine(chosen.as_deref()));
         // Nothing may wait from here on. The program can ask about its session
         // at once, and a service that stops takes no new one.
         if self.stopping.get() {
@@ -366,7 +381,7 @@ impl Server {
         let id = self.next.get() + 1;
         let s = Session::start(
             size,
-            argv,
+            (&argv, command),
             cwd,
             workspace,
             engine,
@@ -531,7 +546,7 @@ impl Server {
                         argv,
                         cwd,
                         workspace,
-                        (Size(cols, rows), engine),
+                        (Size(cols, rows), Some(engine)),
                         events,
                         deadline,
                     )
@@ -571,6 +586,7 @@ impl Server {
             Request::Authorize(mut query) => {
                 // A window asks about the process that called it. Others can only
                 // ask about themselves, also from a sandbox with its own numbers.
+                commands::check_plugin(&query.call, peer)?;
                 if !commands::from_window(peer) {
                     if query.approved {
                         return Err(io::Error::other("Only a GladTerm window can approve."));
@@ -579,9 +595,9 @@ impl Server {
                 }
                 // For a launcher that comes again after an answer.
                 let approved = self.questions.approved(&query.call);
-                return Ok(serde_json::to_vec(
-                    &self.authorize(query, &approved).await?,
-                )?);
+                let verdict = self.authorize(&query, &approved).await?;
+                self.drives(&query, &verdict);
+                return Ok(serde_json::to_vec(&verdict)?);
             }
             Request::Question { question } => {
                 if !commands::from_window(peer) {
@@ -589,8 +605,8 @@ impl Server {
                         "Only a GladTerm window can show a question.",
                     ));
                 }
-                let question = self.questions.get(question)?;
-                return Ok(serde_json::to_vec(&question)?);
+                let asked = self.questions.get(question)?;
+                return Ok(serde_json::to_vec(&asked.question)?);
             }
             Request::Answer { question, reply } => {
                 if !commands::from_window(peer) {
@@ -644,9 +660,13 @@ impl Server {
                         row
                     })
                     .collect();
-                return Ok(json!({"instance":self.instance,"sessions":items})
-                    .to_string()
-                    .into_bytes());
+                #[cfg_attr(not(target_os = "macos"), expect(unused_mut))]
+                let mut reply = json!({"instance":self.instance,"sessions":items});
+                #[cfg(target_os = "macos")]
+                {
+                    reply["desktop"] = gladterm_control::in_desktop_session().into();
+                }
+                return Ok(reply.to_string().into_bytes());
             }
             Request::Rename { instance, id, name } => {
                 self.check_instance(Some(instance))?;
@@ -850,7 +870,7 @@ impl Server {
             } => self
                 .session(id)?
                 .control(writer()?, |s| s.scroll(delta, expected))?,
-            Request::Close { id, .. } | Request::CloseRunning { id } => {
+            Request::Close { id, .. } | Request::CloseRunning { id, .. } => {
                 let client = writer()?;
                 let session = self.session(id)?;
                 let require_control = !matches!(
@@ -866,6 +886,16 @@ impl Server {
                 // A program can exit while the desktop is showing the close prompt.
                 if matches!(req, Request::CloseRunning { .. }) && session.exit.borrow().is_some() {
                     return Ok(b"{\"ok\":true}".to_vec());
+                }
+                // Nobody was asked, and the check of the desktop can be old.
+                if let Request::CloseRunning {
+                    idle: true, caller, ..
+                } = req
+                    && !session.ends_unasked(caller)
+                {
+                    return Err(io::Error::other(
+                        "A program started in this terminal. Close it again to review.",
+                    ));
                 }
                 if base.as_ref().is_some_and(|(sid, _, _)| *sid == id) {
                     *base = None;
@@ -912,10 +942,14 @@ impl Server {
                 Ok(Request::Command(call)) => {
                     send(&mut w, b"{\"accepted\":null}\n").await?;
                     let pid = peer_pid(r.get_ref().as_ref()).ok();
-                    let result = tokio::select! {
-                        result = self.command(call, pid) => result,
-                        // The caller has gone, so nobody waits for the result.
-                        _ = r.fill_buf() => return Ok(()),
+                    let checked = commands::check_plugin(&call, r.get_ref().as_ref());
+                    let result = match checked {
+                        Err(failure) => Err(failure),
+                        Ok(()) => tokio::select! {
+                            result = self.command(call, pid) => result,
+                            // The caller has gone, so nobody waits for the result.
+                            _ = r.fill_buf() => return Ok(()),
+                        },
                     };
                     let mut reply = match result {
                         Ok(value) => serde_json::to_vec(&json!({"ok":value}))?,
@@ -1002,6 +1036,8 @@ fn main() -> io::Result<()> {
             ));
         }
     };
+    #[cfg(windows)]
+    pty::start_service();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
@@ -1099,4 +1135,41 @@ async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
     // Only session tasks remain. Wait for the children to be reaped.
     tasks.await;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Request;
+
+    /// Desktops and hosts can be of different versions, see docs/compatibility.md.
+    #[test]
+    fn requests_of_other_versions_stay_readable() {
+        let newer = r#"{"op":"list","field_of_a_newer_client":1}"#;
+        assert!(matches!(
+            serde_json::from_str(newer),
+            Ok(Request::List { .. })
+        ));
+        let error = serde_json::from_str::<Request>(r#"{"op":"newer"}"#).err();
+        // Clients recognize an older service by this text.
+        assert!(
+            error
+                .unwrap()
+                .to_string()
+                .starts_with("unknown variant `newer`")
+        );
+        // A receiver must not run a command without a part that it ignores.
+        let call = r#""command":"window list""#;
+        let query = format!(
+            r#"{{"op":"authorize","pid":1,"level":"layout","object":null,"call":{{{call}}}"#
+        );
+        for request in [format!(r#"{{"op":"command",{call}"#), query] {
+            let read = |end| serde_json::from_str::<Request>(&format!("{request}{end}")).is_ok();
+            assert!(read("}"), "{request}");
+            assert!(!read(r#","newer":1}"#), "{request}");
+        }
+        let window = |request| serde_json::from_str::<gladterm_control::Request>(request).is_ok();
+        assert!(window(r#"{"op":"list","newer":1}"#));
+        assert!(window(r#"{"op":"activate_pane","pane":1}"#));
+        assert!(!window(r#"{"op":"activate_pane","pane":1,"newer":1}"#));
+    }
 }

@@ -17,11 +17,13 @@ private actor Link {
         switch destination {
         case .ssh(let host):
             let key = try DeviceKey.load()
+            try Task.checkCancellation()
             connection = try Mobile(host: host.host, port: host.port, user: host.user,
                                     fingerprint: host.fingerprint, secret: key.secret)
         case .share(let code):
             connection = try connectPair(invitation: code)
         }
+        try Task.checkCancellation()
         let catalog = try connection.sessions()
         client = connection
         return catalog
@@ -47,6 +49,7 @@ final class Session: ObservableObject {
 
     func disconnect() {
         operation?.cancel()
+        notice = nil
         link = nil
         catalog = nil
         terminal = nil
@@ -103,6 +106,7 @@ final class Session: ObservableObject {
             try await link.run { client -> Result<Snapshot?, Error> in
                 try action(client)
                 // The host accepted the input. A failed poll must not restore it.
+                try Task.checkCancellation()
                 return Result { try client.poll() }
             }
         }, apply: { result in

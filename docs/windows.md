@@ -22,7 +22,7 @@ Get-FileHash .\gladterm-*-setup.exe
 With [GitHub CLI](https://cli.github.com/) you can also check that GladTerm's release workflow built it. Give the exact filename.
 
 ```powershell
-gh attestation verify gladterm-VERSION-windows-x86_64-setup.exe --repo gladoffice/gladterm --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml
+gh attestation verify gladterm-VERSION-windows-x86_64-setup.exe --repo gladoffice/gladterm --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml --source-ref refs/tags/vVERSION
 ```
 
 ## Open an unsigned installer
@@ -40,7 +40,7 @@ For the ZIP, open **Properties** of the downloaded file, select **Unblock** and 
 
 The installer is in English or Chinese and copies GladTerm to `%LOCALAPPDATA%\Programs\GladTerm` for your account. It adds **GladTerm** to the Start menu and offers two options.
 
-- **Add the gladterm command to PATH** is selected. Open a new terminal afterwards.
+- **Add the gladterm command to PATH** is selected. Open a new terminal afterwards. New terminals of a running GladTerm see changed variables too, without a restart of its service.
 - **Add "Open in GladTerm" to the menu of folders** is not selected. On Windows 11 the entry is under **Show more options**.
 
 **Open with** in Explorer can use an installed GladTerm for every file. It is not the default for any type unless you [choose that](guide/workspace.md#open-files-with-gladterm). The uninstaller removes the entry.
@@ -51,8 +51,8 @@ To use the ZIP, extract its folder to a place you can write to and open `gladter
 
 Run the new installer over the old version. If the session service is running, the installer asks what to do.
 
-- **Keep all sessions running** is the default. The installer moves the programs in use aside as `.exe.old-1` and puts the new ones in their place. Running sessions and open windows stay on the old version. To switch, [restart the window and the service](guide/README.md#restart-after-an-update). The next update removes the old files.
-- **End all sessions** also ends the programs in them. If a session does not end, no files change.
+- **Keep all sessions running** is the default. The installer moves the programs in use aside as `.exe.old-1` and puts the new ones in their place. Running sessions and open windows stay on the old version. To switch, [restart the window and the service](guide/README.md#restart-after-an-update). The next update removes the files that it moved, and no others.
+- **End all sessions** also ends the programs in them. If a session does not end, no files change. The installer ends only the service of the folder that it updates. If a portable copy provides your sessions, they go on.
 - **Cancel** changes nothing.
 
 The installer asks before it replaces a newer version. A silent installation replaces it without a question.
@@ -98,7 +98,7 @@ The installer comes from [Inno Setup](https://jrsoftware.org/ishelp/topic_setupc
 | `/VERYSILENT /SUPPRESSMSGBOXES` | Ask nothing. Sessions keep running |
 | `/SESSIONS=end` | End all sessions. [As administrator](#administrator-rights), change nothing while the service runs and exit with code 7 |
 | `/SESSIONS=cancel` | Change nothing while the service runs and exit with code 7 |
-| `/MERGETASKS=folder` | Add the folder menu entry. `!folder` removes it, `!path` leaves PATH alone |
+| `/MERGETASKS=folder` | Add the folder menu entry. `!folder` removes it. `!path` removes the folder from PATH if the installer added it. An entry of your own stays, and so does the entry of 1.0.0-alpha.1, which kept no note of it |
 | `/DIR="D:\GladTerm"` | Install to another folder |
 | `/LOG="setup.log"` | Write a log |
 

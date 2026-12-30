@@ -48,7 +48,7 @@ impl From<Harness> for Source {
 }
 
 // Bytes of transcript text on screen, below the document limit in validate().
-const MAX_TEXT: usize = 65000;
+pub(crate) const MAX_TEXT: usize = 65000;
 // A folded run of calls takes one line, so many more of them can stay.
 pub(crate) const MAX_ENTRIES: usize = 1000;
 /// The task list of an agent.
@@ -111,6 +111,9 @@ pub struct Conversation {
     pub asked: bool,
     pub idle: bool,
     pub session: Option<SessionKey>,
+    /// Which view of the OpenCode TUI this is, or 0. Commands name it. Its home
+    /// screen has no session, only this number.
+    pub view: usize,
     /// The view starts later than the conversation.
     pub cut: bool,
     /// Another page would show some of the missing part.
@@ -139,7 +142,31 @@ impl SessionKey {
     }
 }
 
+/// What the program showed when the user sent a message.
+#[derive(Clone, Copy, Debug)]
+pub struct Place {
+    pub session: Option<SessionKey>,
+    view: usize,
+}
+
 impl Conversation {
+    pub fn place(&self) -> Place {
+        Place {
+            session: self.session,
+            view: self.view,
+        }
+    }
+
+    /// Whether a message that waits could now reach another conversation than
+    /// the one it was meant for.
+    pub fn moved(&self, from: Place) -> bool {
+        self.left(from.session)
+            || from.session.is_none()
+                && self.view != from.view
+                // The first report can name the screen that the user saw.
+                && (from.view != 0 || self.session.is_some())
+    }
+
     /// Whether the program left the conversation that a message was meant for.
     /// Before the first event there was none to leave.
     pub fn left(&self, meant: Option<SessionKey>) -> bool {
@@ -169,8 +196,6 @@ pub struct Live {
     /// Requests that wait, together with that one.
     pub waiting: usize,
     pub issue: Option<String>,
-    /// Which view of the OpenCode TUI this is. Commands name it.
-    pub view: usize,
     /// Everything that was there before is loaded.
     pub ready: bool,
     /// The conversation of a subagent takes no message.
@@ -569,7 +594,7 @@ impl EventLog {
                 let Some(Entry::Message { next, display, .. }) = self
                     .entries
                     .iter_mut()
-                    .find(|e| matches!(e, Entry::Message{id:k,next:Some(_),..} if k == &id))
+                    .rfind(|e| matches!(e, Entry::Message{id:k,next:Some(_),..} if k == &id))
                 else {
                     return Err(tr("Missing message delta. Check Terminal.").into());
                 };
@@ -648,7 +673,7 @@ impl EventLog {
         let found = self
             .entries
             .iter_mut()
-            .find(|e| matches!(e,Entry::Message{id:k,..} if k==id));
+            .rfind(|e| matches!(e,Entry::Message{id:k,..} if k==id));
         if let Some(Entry::Message {
             body,
             display,
@@ -748,6 +773,28 @@ impl EventLog {
             session: self.session.clone().unwrap_or_default(),
             ..Held::default()
         }
+    }
+
+    /// The whole text of a message that Chat shows, also if the view cuts it.
+    pub(super) fn whole(&self, id: &str) -> Option<String> {
+        let (kind, number) = id.rsplit_once('-')?;
+        let number: usize = number.parse().ok()?;
+        let entry = if kind == "user" {
+            let prompt = |e: &&Entry| matches!(e, Entry::User(n, _) if *n == Some(number));
+            self.entries.iter().rev().find(prompt)
+        } else {
+            self.entries.get(number.checked_sub(self.first_entry)?)
+        };
+        let text = match entry? {
+            Entry::User(_, text) => text.as_ref()?,
+            Entry::Message { display, body, .. } => match display {
+                None if self.hooks.is_some() => return None,
+                display => display.as_ref().unwrap_or(body),
+            },
+            Entry::Tool { .. } => return None,
+        };
+        let lines: Vec<_> = text.lines().map(|line| self.reply_line(line)).collect();
+        Some(lines.join("\n"))
     }
 
     // Events carry no time of their own. A replay cannot tell when it was.
@@ -1029,10 +1076,15 @@ impl EventLog {
                         .find(|kind| id.starts_with(kind))
                         .unwrap_or("message-");
                     let body = display.as_ref().unwrap_or(body);
-                    let title = if id.starts_with(notice::STATUS) {
+                    let output = id.starts_with(notice::OUTPUT);
+                    let kind = if output { notice::OUTPUT } else { kind };
+                    let title = if id.starts_with(notice::STATUS) || output && !body.contains('\n')
+                    {
                         Some(body.clone())
+                    } else if kind == notice::ID {
+                        notice::title(body)
                     } else {
-                        notice::title(body).filter(|_| kind == notice::ID)
+                        None
                     };
                     // One invisible control in a title would reject the document.
                     let title = title
@@ -1080,7 +1132,7 @@ impl EventLog {
                             )
                             .into());
                         }
-                        let style = if n < carried {
+                        let style = if n < carried || output {
                             "code"
                         } else if answers {
                             // The words of a dialog are not Markdown.
@@ -1099,6 +1151,8 @@ impl EventLog {
                                 "Plan"
                             } else if answers {
                                 "Your answers"
+                            } else if output {
+                                "Command output"
                             } else if !reply {
                                 "Summary"
                             } else if self.source == Some(Source::Acp) {
@@ -1155,6 +1209,31 @@ mod tests {
         replies
             .flat_map(|m| m.text.lines().map(str::to_owned))
             .collect()
+    }
+
+    #[test]
+    fn a_whole_message_is_there_when_the_view_cuts_it() {
+        let mut log = EventLog::default();
+        log.entries.push(Entry::User(Some(0), Some("a\nb".into())));
+        let lines: Vec<_> = (0..2100).map(|n| format!("**line** {n}")).collect();
+        let reply = lines.join("\n");
+        log.message("reply", &reply, true).unwrap();
+        log.pages = super::super::MAX_PAGES;
+        let screen = log.render().unwrap();
+        let section = screen.sections.last().unwrap();
+        assert!(section.count < 2100 && !log.conversation.more);
+        assert_eq!(log.whole(&section.id).unwrap(), reply);
+        assert_eq!(log.whole("user-0").unwrap(), "a\nb");
+        for id in ["message-9", "user-1", "user-more-0x", "work"] {
+            assert_eq!(log.whole(id), None, "{id}");
+        }
+        // One line without an end is cut too.
+        let line = "字".repeat(MAX_TEXT);
+        log.message("line", &line, true).unwrap();
+        log.pages = 1;
+        let screen = log.render().unwrap();
+        assert!(screen.blocks[0].text.len() < line.len());
+        assert_eq!(log.whole(&screen.sections[0].id).unwrap(), line);
     }
 
     fn activity(state: ActivityState) -> SectionKind {
@@ -1270,6 +1349,30 @@ mod tests {
     }
 
     #[test]
+    fn the_output_of_a_command_keeps_its_columns() {
+        let mut log = EventLog::default();
+        for (id, text) in [("1", "# a\n  * b"), ("2", "Kept model as `Opus`")] {
+            let id = format!("{}{id}", notice::OUTPUT);
+            log.apply(Event::Message {
+                id,
+                text: text.into(),
+            })
+            .unwrap();
+        }
+        let screen = log.render().unwrap();
+        let [grid, line] = &screen.sections[..] else {
+            panic!("{:?}", screen.sections)
+        };
+        assert_eq!((grid.title.as_str(), grid.count), ("Command output", 2));
+        assert!(screen.blocks[..2].iter().all(|block| block.style == "code"));
+        assert_eq!(screen.blocks[1].text, "  * b");
+        assert_eq!(
+            (line.title.as_str(), line.count),
+            ("Kept model as `Opus`", 1)
+        );
+    }
+
+    #[test]
     fn controls_in_the_title_of_a_notice_do_not_stop_chat() {
         for (summary, title) in [
             ("Build \u{1b}[1m\u{202e}done", "Build [1mdone"),
@@ -1312,11 +1415,14 @@ mod tests {
             live: Some(Live::default()),
             ..Default::default()
         };
-        let failed = json!({"event":"finished","data":"Rate limit reached. Wait."});
+        let failed = json!({"event":"error","data":"Rate limit reached. Wait."});
         let doc = reader
             .update(vec![json!({"event":"submitted"}), failed])
             .unwrap();
         assert_eq!(doc.sections[1].title, "Rate limit reached. Wait.");
+        let state = reader.conversation;
+        assert_eq!(state.activity(), crate::overview::State::Failed);
+        assert!(state.idle && !doc.readonly);
         let issue = |reader: &EventLog| reader.live.as_ref().unwrap().issue.clone();
         assert_eq!(issue(&reader).unwrap(), "Rate limit reached. Wait.");
         let doc = reader
@@ -1425,6 +1531,20 @@ mod tests {
             Some("example/test")
         );
         assert_eq!(reader.conversation.prompts, 1);
+    }
+
+    #[test]
+    fn an_acp_agent_can_name_its_messages_like_ours() {
+        for id in ["plan-1", "answers-1", "notice-status-1"] {
+            let mut reader = EventLog {
+                live: Some(Live::default()),
+                ..Default::default()
+            };
+            let text = json!({"event":"text","data":{"id":id,"text":"A reply"}});
+            let screen = reader.update(vec![text]).unwrap();
+            assert!(screen.sections[0].id.starts_with("message-"), "{id}");
+            assert_eq!(replies(&reader), ["A reply"], "{id}");
+        }
     }
 
     #[test]
@@ -1577,11 +1697,15 @@ mod tests {
         reader
             .update(vec![turn("turn/started", "inProgress"), ready.clone()])
             .unwrap();
+        let working = crate::overview::State::Working;
         assert!(!reader.conversation.idle);
+        assert_eq!(reader.conversation.activity(), working);
         reader
-            .update(vec![turn("turn/completed", "completed"), ready])
+            .update(vec![turn("turn/completed", "failed"), ready])
             .unwrap();
         assert!(reader.conversation.idle);
+        let failed = crate::overview::State::Failed;
+        assert_eq!(reader.conversation.activity(), failed);
     }
 
     fn batch(i: u64, text: &str, done: bool) -> Value {
@@ -2333,6 +2457,39 @@ mod tests {
         assert!(!at(Some(SessionKey::FIRST)).left(Some(SessionKey::FIRST)));
         assert!(at(resumed).left(Some(SessionKey::FIRST)));
         assert!(!at(resumed).left(None));
+    }
+
+    #[test]
+    fn a_message_for_the_home_screen_never_goes_to_a_conversation_opened_since() {
+        use super::super::opencode::Event::{Ready, View};
+        let mut reader = EventLog {
+            live: Some(Live::default()),
+            ..Default::default()
+        };
+        reader.expect(Source::OpenCode);
+        let mut show = |view, session: Option<&str>| {
+            let session = session.map(str::to_owned);
+            for event in [
+                View {
+                    view,
+                    session,
+                    readonly: false,
+                },
+                Ready,
+            ] {
+                reader.opencode_event(event).unwrap();
+            }
+            reader.conversation
+        };
+        let start = Conversation::default();
+        let home = show(1, None);
+        assert!(!home.moved(home.place()) && !home.moved(start.place()));
+        let opened = show(2, Some("ses_a"));
+        assert!(opened.moved(home.place()) && opened.moved(start.place()));
+        // Loading the same conversation again changes only the number.
+        let again = show(3, Some("ses_a"));
+        assert!(!again.moved(opened.place()));
+        assert!(show(4, None).moved(opened.place()));
     }
 
     #[test]

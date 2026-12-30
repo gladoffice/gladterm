@@ -37,6 +37,10 @@ pub(super) struct Marks {
     ended: (u64, Option<i32>),
     /// Where typed text starts, from OSC 133;B.
     input: Option<At>,
+    /// What an earlier program left there, for example after a carriage return.
+    beside: String,
+    /// How many marks of any kind came.
+    told: u64,
     /// Rows removed by clearing, a reset or a new width. `evicted` leaves these out.
     removed: u64,
     /// Rows below this number were renumbered by a new width or a reset.
@@ -48,23 +52,20 @@ pub(super) struct Marks {
 }
 
 impl Marks {
-    fn rows(&mut self, mut change: impl FnMut(&mut u64)) {
-        for command in &mut self.commands {
-            change(&mut command.start.0);
-            if let Some(end) = &mut command.end {
-                change(&mut end.0)
-            }
-        }
-        if let Some(input) = &mut self.input {
-            change(&mut input.0)
+    /// Change every row that somebody still needs. A mark also has a column.
+    fn rows(&mut self, mut change: impl FnMut(&mut u64, Option<&mut usize>)) {
+        let ends = self.commands.iter_mut();
+        let ends = ends.flat_map(|command| [Some(&mut command.start), command.end.as_mut()]);
+        for (row, column) in ends.chain([self.input.as_mut()]).flatten() {
+            change(row, Some(column))
         }
         for (_, row) in &mut self.given {
-            change(row)
+            change(row, None)
         }
         self.waiting.retain(|cell| {
             cell.upgrade().is_some_and(|cell| {
                 let mut row = cell.get();
-                change(&mut row);
+                change(&mut row, None);
                 cell.set(row);
                 true
             })
@@ -114,10 +115,11 @@ pub struct Text {
     pub text: String,
 }
 
-/// The rows of a resize, counted in lines from the one with the cursor.
+/// The rows of a resize, counted in lines from the one with the cursor, and the
+/// cells between the start of the line and a mark.
 pub(super) struct Reflow {
     bottom: u64,
-    counts: Vec<i64>,
+    counts: Vec<(i64, usize)>,
 }
 
 /// The text and the marks of a terminal, whichever engine draws it.
@@ -157,8 +159,79 @@ impl View<'_> {
         (self.top() + y as u64, x)
     }
 
+    /// Where printed text ends. After the last column that is behind it.
+    fn pen(&self) -> At {
+        let (row, column) = self.cursor();
+        (row, column + usize::from(self.grid.wrap_pending()))
+    }
+
     fn wraps(&self, row: u64) -> bool {
         self.grid.wraps(self.line(row))
+    }
+
+    /// Visit the rows of one line that go on in the next row, with the number of
+    /// cells in each. A wide character that did not fit leaves the last cell out.
+    fn wrapped(&self, row: u64, mut visit: impl FnMut(u64, usize) -> bool) {
+        let lines = self.line(row)..self.line(self.bottom() + 1);
+        self.grid.rows(lines, &mut |y, cells| {
+            let row = (self.top() as i64 + i64::from(y)) as u64;
+            let gap = matches!(cells.cells[..], [.., a, b] if a.width != 2 && b.width == 0);
+            cells.wraps && visit(row, cells.cells.len() - usize::from(gap))
+        });
+    }
+
+    /// The cells between the start of the line and this one.
+    fn cells_before(&self, (row, mut cells): At) -> usize {
+        self.wrapped(self.line_start(row), |above, count| {
+            let more = above < row;
+            cells += if more { count } else { 0 };
+            more
+        });
+        cells
+    }
+
+    /// The opposite, for a line that starts in this row.
+    fn cell(&self, start: u64, cells: usize) -> At {
+        let mut at = (start, cells);
+        self.wrapped(start, |row, count| {
+            let more = at.1 >= count;
+            if more {
+                at = (row + 1, at.1 - count)
+            }
+            more
+        });
+        (at.0, at.1.min(self.grid.size().0.into()))
+    }
+
+    /// The text from here to the end of the line. Zsh can show a second prompt
+    /// at the right edge, with a gap before it. That one does not count.
+    fn rest(&self, at: At) -> String {
+        let mut beside = false;
+        let line = self.line(at.0);
+        self.grid.rows(line..line + 1, &mut |_, row| {
+            let edge = row.cells.len().saturating_sub(4).max(at.1);
+            beside = !row.wraps
+                && row.cells.get(at.1).is_some_and(Glyph::is_blank)
+                && !row.cells[edge.min(row.cells.len())..]
+                    .iter()
+                    .all(Glyph::is_blank);
+            false
+        });
+        let mut text = String::new();
+        if !beside {
+            let range = Range {
+                from: at,
+                to: (self.bottom() + 1, 0),
+                wrapped: false,
+                ansi: false,
+                prompt: false,
+            };
+            self.lines(range, |line| {
+                text = line.text;
+                false
+            });
+        }
+        text
     }
 
     /// The last row with text.
@@ -242,10 +315,19 @@ impl View<'_> {
         self.grid.offset()
     }
 
-    /// Whether text stands at the prompt that nobody has entered yet.
+    /// Whether text stands at the prompt that nobody has entered yet. The cursor
+    /// can be back at its start.
     pub fn typed(&self) -> bool {
+        let marks = &self.facts.marks;
         self.facts.info.phase == Some('B')
-            && self.facts.marks.input.is_some_and(|at| at != self.cursor())
+            && marks
+                .input
+                .is_some_and(|at| at != self.pen() || self.rest(at) != marks.beside)
+    }
+
+    /// A number that changes with every mark of the shell.
+    pub fn told(&self) -> u64 {
+        self.facts.marks.told
     }
 
     pub fn commands(&self) -> impl DoubleEndedIterator<Item = &Marked> {
@@ -351,18 +433,23 @@ impl View<'_> {
 
     pub(super) fn mark_prompt(&mut self) {
         // A nested shell shows its prompt while the outer command still runs.
-        let at = self.cursor();
+        let at = self.pen();
+        self.facts.marks.told += 1;
         self.facts.marks.end(at, None);
         self.facts.marks.input = None;
     }
 
     pub(super) fn mark_input(&mut self) {
-        self.facts.marks.input = Some(self.cursor());
+        let at = self.pen();
+        self.facts.marks.told += 1;
+        self.facts.marks.beside = self.rest(at);
+        self.facts.marks.input = Some(at);
     }
 
     pub(super) fn mark_start(&mut self) {
-        let start = self.cursor();
+        let start = self.pen();
         let marks = &mut self.facts.marks;
+        marks.told += 1;
         marks.end(start, None);
         marks.begun += 1;
         if marks.commands.len() == COMMANDS {
@@ -378,7 +465,8 @@ impl View<'_> {
 
     /// Returns whether a command ended. An empty line also reports an end.
     pub(super) fn mark_end(&mut self, exit: Option<i32>) -> bool {
-        let at = self.cursor();
+        let at = self.pen();
+        self.facts.marks.told += 1;
         self.facts.marks.ended = (self.facts.marks.ended.0 + 1, exit);
         self.facts.marks.end(at, exit)
     }
@@ -417,10 +505,17 @@ impl View<'_> {
     /// cursor and the rows that somebody still needs.
     pub(super) fn before_reflow(&mut self) -> Reflow {
         let mut rows = Vec::new();
-        self.facts.marks.rows(|row| rows.push(*row));
+        self.facts
+            .marks
+            .rows(|row, column| rows.push((*row, column.copied())));
         let (first, bottom, cursor) = (self.first(), self.bottom(), self.cursor().0);
         let known = |row: &u64| *row >= first && !self.grid.alternate();
-        let lowest = rows.iter().copied().filter(known).min().unwrap_or(cursor);
+        let lowest = rows
+            .iter()
+            .map(|(row, _)| *row)
+            .filter(known)
+            .min()
+            .unwrap_or(cursor);
         // Starts of lines from the bottom up.
         let starts: Vec<u64> = (lowest..=cursor)
             .rev()
@@ -428,10 +523,13 @@ impl View<'_> {
             .collect();
         let counts = rows
             .iter()
-            .map(|row| match row {
-                row if !known(row) => i64::MIN,
-                row if *row > cursor => cursor as i64 - *row as i64,
-                row => starts.partition_point(|start| start > row) as i64,
+            .map(|(row, column)| match row {
+                row if !known(row) => (i64::MIN, 0),
+                row if *row > cursor => (cursor as i64 - *row as i64, 0),
+                row => (
+                    starts.partition_point(|start| start > row) as i64,
+                    column.map_or(0, |column| self.cells_before((*row, column))),
+                ),
             })
             .collect();
         Reflow { bottom, counts }
@@ -440,7 +538,8 @@ impl View<'_> {
     pub(super) fn after_reflow(&mut self, old: Reflow) {
         self.renumber(old.bottom);
         let (first, bottom, cursor) = (self.first(), self.bottom(), self.cursor().0);
-        let most = old.counts.iter().copied().max().unwrap_or(0);
+        let most = old.counts.iter().map(|(count, _)| *count).max();
+        let most = most.unwrap_or(0);
         let starts: Vec<u64> = if most < 0 {
             vec![]
         } else {
@@ -450,12 +549,27 @@ impl View<'_> {
                 .take(most as usize + 1)
                 .collect()
         };
-        let mut counts = old.counts.into_iter();
-        self.facts.marks.rows(|row| {
-            *row = match counts.next() {
-                None | Some(i64::MIN) => 0,
-                Some(below @ ..0) => (cursor + below.unsigned_abs()).min(bottom),
-                Some(count) => starts.get(count as usize).copied().unwrap_or(0),
+        let places: Vec<(u64, Option<usize>)> = old
+            .counts
+            .into_iter()
+            .map(|(count, cells)| match count {
+                i64::MIN => (0, None),
+                _ if count < 0 => ((cursor + count.unsigned_abs()).min(bottom), None),
+                _ => match starts.get(count as usize) {
+                    Some(start) if cells > 0 => {
+                        let (row, column) = self.cell(*start, cells);
+                        (row, Some(column))
+                    }
+                    start => (start.copied().unwrap_or(0), None),
+                },
+            })
+            .collect();
+        let mut places = places.into_iter();
+        self.facts.marks.rows(|row, column| {
+            let (now, cell) = places.next().unwrap_or_default();
+            *row = now;
+            if let (Some(column), Some(cell)) = (column, cell) {
+                *column = cell
             }
         });
         // The rows behind a full-screen program are unknown. Whoever waits has
@@ -706,6 +820,77 @@ mod tests {
             }
             // Nobody got this number, so everything counts as new.
             assert_eq!(vt.after(1), (vt.place().first - 1, true));
+        }
+    }
+
+    #[test]
+    fn marks_inside_a_line_keep_their_place_in_a_new_width() {
+        for &engine in ENGINES {
+            let vt = Shell::open(engine, 80, 6);
+            vt.advance(b"\x1b]133;A\x07$ \x1b]133;B\x07x\r\nab");
+            vt.advance("\x1b]133;C\x07123中456\x1b]133;D;0\x07\x1b]133;A\x07".as_bytes());
+            vt.advance(b"prompt> \x1b]133;B\x07");
+            let output = |cols: u16| {
+                let command = vt.command();
+                let range = Range {
+                    from: command.start,
+                    to: command.end.unwrap(),
+                    wrapped: false,
+                    ansi: false,
+                    prompt: false,
+                };
+                let mut text = String::new();
+                vt.read(|vt| {
+                    vt.lines(range, |line| {
+                        text += &line.text;
+                        true
+                    })
+                });
+                assert_eq!(text, "123中456", "{cols}");
+            };
+            // At 6 and 3 columns the wide character does not fit in its row.
+            for cols in [80, 6, 20, 10, 5, 3, 80] {
+                vt.resize(Size(cols, 6));
+                output(cols);
+            }
+            assert!(!vt.read(|vt| vt.typed()));
+            vt.advance(b"y");
+            assert!(vt.read(|vt| vt.typed()));
+        }
+    }
+
+    #[test]
+    fn output_that_fills_its_row_is_complete() {
+        for &engine in ENGINES {
+            let vt = Shell::open(engine, 10, 4);
+            vt.advance(b"\x1b]133;C\x070123456789\x1b]133;D;0\x07");
+            assert_eq!(vt.command().end, Some((1, 10)));
+            vt.resize(Size(20, 4));
+            assert_eq!(vt.command().end.unwrap().1, 10);
+        }
+    }
+
+    #[test]
+    fn a_draft_counts_with_the_cursor_at_its_start() {
+        for &engine in ENGINES {
+            let prompt = b"\x1b]133;A\x07\r$ \x1b]133;B\x07";
+            let typed = |before: &[u8], after: &[u8]| {
+                let vt = Shell::open(engine, 20, 4);
+                vt.advance(before);
+                vt.advance(prompt);
+                assert!(!vt.read(|vt| vt.typed()), "{before:?}");
+                vt.advance(after);
+                vt.read(|vt| vt.typed())
+            };
+            assert!(typed(b"", b"; echo draft\x1b[1;3H"));
+            assert!(typed(b"", b" x\x1b[1;3H"));
+            // It can go on in the next row.
+            assert!(typed(b"", b"                    y\x1b[1;3H"));
+            // The right prompt of Zsh is no draft, and neither is what a
+            // program left in the row.
+            assert!(!typed(b"", b"\x1b[1;14H12:30\x1b[1;3H"));
+            assert!(!typed(b"loading 100%\r", b""));
+            assert!(typed(b"loading 100%\r", b"ls\x1b[1;3H"));
         }
     }
 

@@ -16,6 +16,7 @@ os.environ["PATH"] = f"{BIN}:{os.environ['PATH']}"
 
 from crash import window
 from flow import CLI, ROOT, Connection, capture, click, title, wait, x
+from flow import screen as picture
 from sessions import close_window
 
 from tests.test_daemon import visible
@@ -113,6 +114,13 @@ def service():
                 yield child, api
         finally:
             child.terminate()
+
+
+def command(*args):
+    args = [CLI[0], *map(str, args), "--json"]
+    result = sp.run(args, check=False, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, (args, result.stderr)
+    return json.loads(result.stdout)
 
 
 def calls():
@@ -231,7 +239,12 @@ def restart(project, missing):
         with sp.Popen([silent]) as other:
             following()
             title(wid, "Resume Codex · project")
-            sleep(1.5)
+
+            def asked():
+                image = picture()
+                return image.getpixel((405, 555)) != image.getpixel((405, 800))
+
+            wait("Continue here", asked)
             x("key", "Return")
             capture("resume-unsure")
             reached([first])
@@ -277,6 +290,16 @@ def restart(project, missing):
         title(wid, "Resume Claude Code · project")
         wait("failed session removed", lambda: sessions() == [1, 2, 3, 4])
         capture("resume-failed")
+        # It says the same in another window and does not try again there.
+        [pane] = [p["pane"] for p in command("pane", "list")["panes"] if p["active"]]
+        moved = command("pane", "move", "--pane", pane, "--new-window", "--focus")
+        reached([first, second, third, fourth, lost])
+        command(
+            *("pane", "move", "--window", moved["window"], "--pane", moved["pane"]),
+            *("--to-window", x("getwindowpid", wid), "--new-tab", "--focus"),
+        )
+        reached([first, second, third, fourth, lost])
+        title(wid, "Resume Claude Code · project")
         close_window(wid)
         wait(
             "detached",
@@ -307,8 +330,32 @@ def restart(project, missing):
             title(again, "Session 1")
             stays([])
             assert sessions() == [1, 2, 3, 4]
+            # A note on a file system that hangs. Reading it never ends.
+            pid = next(s["pid"] for s in api.call("list")["sessions"] if s["id"] == 1)
+            # The launcher has replaced itself with the agent and keeps its
+            # settings beside the note.
+            args = Path(f"/proc/{pid}/cmdline").read_text().split("\0")
+            note = Path(args[args.index("--settings") + 1]).parent / "conversation.json"
+            assert json.loads(note.read_text())["id"] == FIRST
+            note.unlink()
+            # The program goes on with this window and must let go of the others.
+            command("window", "new")
+            wait("shell in the other window", lambda: len(sessions()) == 5)
+            os.mkfifo(note)
+            SAVED.unlink()
             close_window(again)
-            wait("detached again", lambda: len(agents()) == 7)
+            wait(
+                "closed without the note",
+                lambda: (
+                    [s["id"] for s in api.call("list")["sessions"] if s["controlled"]]
+                    == [5]
+                ),
+            )
+            # What was known before is saved.
+            layout = SAVED.read_text()
+            kept = [(a["agent"], a["id"]) for a in agents() if a]
+            assert sorted(kept) == sorted(entries), kept
+        SAVED.write_text(layout)
 
 
 def disabled():

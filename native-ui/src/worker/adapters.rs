@@ -128,6 +128,10 @@ impl EventLog {
                 return Ok(());
             }
             self.ended = name == "turn/completed";
+            // No request outlives its turn. Sessions follows the same rule.
+            if self.ended {
+                self.approvals.clear();
+            }
         }
         self.codex_event(name, r)
     }
@@ -158,14 +162,16 @@ impl EventLog {
         };
         match name {
             "observer/ready" => {
-                self.status = if r["status"] == "active" {
-                    "Working"
-                } else {
-                    "Observer connected"
+                if r["status"] == "active" {
+                    self.status = "Working";
+                } else if self.turn.is_none() {
+                    self.status = "Observer connected";
                 }
             }
             "thread/status/changed" if r["status"] == "active" => self.status = "Working",
             "turn/started" => self.status = "Working",
+            // Codex enters review before announcing the new turn.
+            "item/started" if r["item"] == "enteredReviewMode" => self.status = "Working",
             "item/agentMessage/delta" | "item/completed" if r["item"] == "agentMessage" => {
                 let done = name == "item/completed";
                 let id = id(r, "itemId")?.to_owned();
@@ -468,6 +474,7 @@ impl EventLog {
         if !self
             .entries
             .iter()
+            .rev()
             .any(|entry| matches!(entry,Entry::Message{id,..} if id==key))
         {
             // Claude writes before it calls tools, but the hook of a call can
@@ -504,7 +511,7 @@ impl EventLog {
         }) = self
             .entries
             .iter_mut()
-            .find(|entry| matches!(entry,Entry::Message{id,..} if id==key))
+            .rfind(|entry| matches!(entry,Entry::Message{id,..} if id==key))
         else {
             unreachable!()
         };
@@ -527,6 +534,8 @@ impl EventLog {
     }
 
     fn chunk(&mut self, key: &str, text: &str) {
+        // The agent chooses the ID. It must not look like one of ours, which
+        // mark plans, answers and notices.
         if let Some(Entry::Message {
             body,
             id,
@@ -534,7 +543,7 @@ impl EventLog {
             next: Some(_),
             ..
         }) = self.entries.last_mut()
-            && id == key
+            && id.strip_prefix("acp:") == Some(key)
         {
             *display = None;
             body.push_str(text);
@@ -543,7 +552,7 @@ impl EventLog {
                 self.complete_chunk();
             }
             self.entries.push(Entry::Message {
-                id: key.into(),
+                id: format!("acp:{key}"),
                 body: text.into(),
                 display: None,
                 next: Some(1),
@@ -628,6 +637,14 @@ impl EventLog {
                     }
                 };
             }
+            Wire::Error(message) => {
+                self.complete_chunk();
+                self.apply(Event::Idle)?;
+                self.status_line(&message);
+                self.status = "Failed";
+                // The banner goes away with the next message.
+                self.reset_turn().issue = Some(message);
+            }
             Wire::Failed(message) => {
                 self.complete_chunk();
                 self.apply(Event::Failed)?;
@@ -651,8 +668,8 @@ impl EventLog {
                 session,
                 readonly,
             } => {
+                self.conversation.view = view;
                 *live = Live {
-                    view,
                     readonly,
                     ..Live::default()
                 };
@@ -670,7 +687,7 @@ impl EventLog {
                 session,
                 text,
             } => {
-                live.view = view;
+                self.conversation.view = view;
                 live.ready = true;
                 live.running = true;
                 live.issue = None;

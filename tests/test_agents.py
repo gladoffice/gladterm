@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess as sp
 import sys
@@ -33,6 +34,30 @@ for line in sys.stdin:
 """
 
 
+# Sends each line of input to the service and stores the last reply in a file.
+CALLER = f"""#!{sys.executable}
+import os, socket, sys
+from pathlib import Path
+for line in sys.stdin:
+    client = socket.socket(socket.AF_UNIX)
+    client.connect(os.environ["GLADTERM_SOCKET"])
+    client.sendall(line.encode())
+    replies = client.makefile()
+    replies.readline()
+    Path("reply.new").write_text(replies.readline())
+    os.rename("reply.new", "reply")
+"""
+
+# Only a program with the name of the window can answer a question.
+WINDOW = """
+import json, socket, sys
+client = socket.socket(socket.AF_UNIX)
+client.connect(sys.argv[1])
+client.sendall(sys.argv[2].encode() + b"\\n")
+print(client.makefile().readline())
+"""
+
+
 class AgentStatusTests(unittest.TestCase):
     def setUp(self):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -44,7 +69,9 @@ class AgentStatusTests(unittest.TestCase):
         }
         engine = os.getenv("GLADTERM_ENGINE", "libghostty")
         daemon = sp.Popen(
-            [ROOT / "gladterm", "serve", "--engine", engine], cwd=self.home, env=self.env
+            [ROOT / "gladterm", "serve", "--engine", engine],
+            cwd=self.home,
+            env=self.env,
         )
         self.addCleanup(daemon.wait, timeout=15)
         self.addCleanup(daemon.terminate)
@@ -125,7 +152,7 @@ class AgentStatusTests(unittest.TestCase):
         self.assertEqual(
             (row["agent"], row["state"], row["notice"]), ("qwen", "unknown", None)
         )
-        self.assertTrue(row["program"].startswith("python"), row)
+        self.assertTrue(row["program"].lower().startswith("python"), row)
 
         self.show(sid, WORKING)
         self.assertIsNone(self.reaches(sid, "working")["notice"])
@@ -167,6 +194,16 @@ class AgentStatusTests(unittest.TestCase):
         reply = json.loads(self.cli("explain", sid, "--screen"))
         self.assertEqual(reply["state"], "unknown")
         self.assertNotIn("esc to stop", reply["screen"]["text"])
+
+    @unittest.skipUnless(sys.platform == "linux", "Only Linux hides the file")
+    def test_an_agent_that_hides_its_file_stays_known(self):
+        # Cursor does this, with PR_SET_DUMPABLE.
+        hide = "import ctypes; ctypes.CDLL(None).prctl(4, 0); print('hidden'); input()"
+        start = 'exec -a "$1" "$2" -c "$3"'
+        name = self.home / "cursor-agent"
+        sid = self.spawn("/bin/bash", "-c", start, "-", name, sys.executable, hide)
+        self.wait_until("the program", lambda: "hidden" in self.text(sid))
+        self.assertEqual(self.session(sid)["agent"], "cursor-agent")
 
     def test_an_agent_without_rules_has_a_name_and_no_guessed_status(self):
         junie = self.home / "junie"
@@ -284,6 +321,85 @@ class AgentStatusTests(unittest.TestCase):
         plain = self.spawn("/bin/cat")
         self.cli("wait", plain, "--until", "ready", code=4)
         self.cli("wait", plain, "--until", "done", code=1)
+
+    def command(self, agent, name, target, **args):
+        """Let the agent run a command of the catalog."""
+        reply = self.home / "reply"
+        reply.unlink(missing_ok=True)
+        call = {
+            "op": "command",
+            "command": name,
+            "args": args,
+            "target": {"session": target},
+        }
+        data = json.dumps(call).encode() + b"\n"
+        self.control.call("input", id=agent, data=list(data))
+        self.wait_until("a reply", reply.exists)
+        return json.loads(reply.read_text())
+
+    def spawn_caller(self):
+        self.qwen.write_text(CALLER)
+        agent = self.spawn(self.qwen, cwd=str(self.home))
+        self.wait_until("the agent", lambda: self.session(agent)["agent"] == "qwen")
+        return agent
+
+    def allow_once(self, reply):
+        window = self.home / "gladterm-ui"
+        if not window.exists():
+            shutil.copy(os.path.realpath(sys.executable), window)
+        answer = {"op": "answer", "question": reply["question"], "reply": "once"}
+        path = next(self.home.glob("gladterm-*/control"))
+        result = sp.run(
+            [window, "-c", WINDOW, path, json.dumps(answer)],
+            env={**self.env, "PYTHONHOME": sys.base_prefix},
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        self.assertIn('"ok"', result.stdout, result.stderr)
+
+    def test_an_answer_counts_only_for_the_program_that_the_user_saw(self):
+        agent = self.spawn_caller()
+        shell = self.spawn("/bin/bash", "--norc", "-i")
+        self.control.call("input", id=shell, data=list(b"cat\r"))
+        self.wait_until("cat", lambda: self.session(shell)["program"] == "cat")
+        send = ("terminal send", shell)
+        asked = self.command(agent, *send, text="first", shared=True)
+        self.allow_once(asked)
+        self.assertIn("ok", self.command(agent, *send, text="first", shared=True))
+        self.wait_until("the text", lambda: "first" in self.text(shell))
+
+        asked = self.command(agent, *send, text="second", shared=True)
+        self.control.call("input", id=shell, data=[13, 4])
+        self.wait_until("Bash", lambda: self.session(shell)["program"] == "bash")
+        self.allow_once(asked)
+        refused = self.command(agent, *send, text="second", shared=True)
+        self.assertIn("Another program", refused["error"])
+        self.assertNotIn("second", self.text(shell))
+
+    def test_refused_input_leaves_the_terminal_to_the_user(self):
+        settings = self.home / ".config/gladterm/settings.json"
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text('{"agent_input":"allow","agent_read":"deny"}')
+        agent = self.spawn_caller()
+        other = self.spawn("/bin/cat")
+        # Commands in this terminal have the limits of an agent once it types.
+        user = self.spawn("/bin/sh")
+
+        def reads(step):
+            program = ROOT / "gladterm"
+            line = f"{program} terminal read --session {other}; echo {step}=$?"
+            self.control.call("input", id=user, data=list(line.encode() + b"\r"))
+            ended = re.compile(rf"{step}=(\d)")
+            return self.wait_until("the end", lambda: ended.search(self.text(user)))[1]
+
+        send = ("terminal send", user)
+        refused = self.command(agent, *send, text="x", program="vim", shared=True)
+        self.assertIn("in the foreground, not vim", refused["error"])
+        self.assertEqual(reads("before"), "0")
+        self.assertIn("ok", self.command(agent, *send, text=" ", shared=True))
+        self.assertEqual(reads("after"), "5")
 
 
 if __name__ == "__main__":

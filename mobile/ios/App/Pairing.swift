@@ -136,7 +136,9 @@ struct AddHost: View {
     private func inspect() {
         let address = host.trimmingCharacters(in: .whitespacesAndNewlines)
         let account = user.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !address.isEmpty, !account.isEmpty, let number = UInt16(port), number > 0 else {
+        guard !address.isEmpty, !account.isEmpty,
+              (address + account).rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil,
+              let number = UInt16(port), number > 0 else {
             error = String(localized: "host.invalid")
             return
         }
@@ -149,7 +151,9 @@ struct AddHost: View {
                     try hostFingerprint(host: address, port: number)
                 }.value
                 let result = Host(host: address, port: number, user: account, fingerprint: fingerprint)
-                if let previous = savedHosts.first(where: { $0.id == result.id }),
+                if let previous = savedHosts.first(where: {
+                    $0.port == number && $0.user == account && $0.host.lowercased() == address.lowercased()
+                }),
                    previous.fingerprint != fingerprint {
                     error = String(localized: "fingerprint.changed")
                     return

@@ -71,12 +71,18 @@ impl Reports {
         self.serial += 1;
         self.notice = Some((self.serial, state));
     }
+    /// At the prompt of the shell only a result still counts. Copilot, for
+    /// example, leaves its last `idle` behind.
     pub fn prompt(&mut self, terminal: &mut Terminal) {
-        self.records.retain(|(_, r, _)| {
-            !matches!(r.state, State::Working | State::Approval | State::Blocked)
-        });
+        self.records
+            .retain(|(_, r, _)| matches!(r.state, State::Completed | State::Failed));
         self.refresh(terminal);
         terminal.progress = None;
+    }
+    /// What an earlier command reported must not speak for this one.
+    pub fn command(&mut self, terminal: &mut Terminal) {
+        self.records.clear();
+        self.refresh(terminal);
     }
     fn refresh(&mut self, t: &mut Terminal) {
         t.report = self

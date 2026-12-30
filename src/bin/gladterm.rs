@@ -80,13 +80,14 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   inline codex|opencode -- OPTION ...  Pass interactive options to the TUI
   inline NAME --acp [--resume ID] [-- ARG ...] Use an installed ACP agent in this shell
   attach ID [--watch] [OPTIONS]
-  plugin install FILE | plugin list | plugin remove NAME
+  plugin install FILE_OR_FOLDER | plugin list | plugin remove NAME
   plugin replay NAME EVENTS.jsonl       Preview an installed Chat adapter offline
+
+  commands [--markdown]             List all commands in the catalog
 
 Local desktop commands (omit --socket):
   cli [--window ID] COMMAND            See gladterm cli --help
   actions [--json|--markdown]           List actions and default shortcuts
-  commands [--markdown]                 List the commands of all groups
   lua [--window ID] FILE [ARG ...]     Run a trusted Lua script
   mcp [--window ID] [--layout]         Start a stdio MCP server, read-only by default
 
@@ -239,6 +240,10 @@ fn stop_idle(socket: &Path) -> Result<()> {
     let node = SocketFile::open(socket)
         .map_err(|e| format!("Check gladterm list before stopping the service ({e})."))?;
     call(socket, json!({"op":"stop_idle"}))?;
+    wait_for_end(socket, &node)
+}
+
+fn wait_for_end(socket: &Path, node: &SocketFile) -> Result<()> {
     // Wait for this socket to disappear, not for a replacement
     // service that may already be accepting connections.
     let deadline = Instant::now() + Duration::from_secs(4);
@@ -316,6 +321,12 @@ fn start_local(bin: &Path, socket: &Path) -> Result<fs::File> {
     let deadline = Instant::now() + Duration::from_secs(4);
     loop {
         if connect(socket).is_ok() {
+            #[cfg(target_os = "macos")]
+            if !gladterm_control::in_desktop_session() {
+                eprintln!(
+                    "This service starts outside the desktop of this Mac, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. To avoid this, open GladTerm on the Mac itself first."
+                );
+            }
             return Ok(dir);
         }
         if daemon.try_wait()?.is_some() || Instant::now() >= deadline {
@@ -478,11 +489,7 @@ fn acp_program(name: &str) -> Result<PathBuf> {
     if !plugin_paths::valid_name(name) || name.ends_with(".lua") {
         return Err("Use an ACP executable name without a path or .lua suffix.".into());
     }
-    let program = match name {
-        "claude" => "claude-agent-acp",
-        "codex" => "codex-acp",
-        other => other,
-    };
+    let program = gladterm_control::acp_program(name);
     if let Some(executable) = gladterm_control::AgentPath::detect().find(program) {
         return Ok(executable);
     }
@@ -551,7 +558,9 @@ fn inline(bin: &Path, args: &[String]) -> Result<()> {
         let Ok((dir, Some(tty))) = claim_inline(name, &cwd) else {
             return Err(exec(&mut original).into());
         };
-        helper.env("GLADTERM_EVENT_DIR", dir);
+        helper
+            .env("GLADTERM_EVENT_DIR", dir)
+            .env("GLADTERM_EVENT_READER", name);
         // The tab already shows this terminal, so the program alone needs it too.
         let tty = Path::new(&tty);
         return run_on(helper, tty).or_else(|_| run_on(original, tty));
@@ -589,7 +598,9 @@ fn inline(bin: &Path, args: &[String]) -> Result<()> {
         (cmd, format!("acp:{name}"))
     };
     let (dir, tty) = claim_inline(&reader, &cwd)?;
-    helper.env("GLADTERM_EVENT_DIR", dir);
+    helper
+        .env("GLADTERM_EVENT_DIR", dir)
+        .env("GLADTERM_EVENT_READER", reader);
     if native {
         // The parent stays in the original shell's foreground group. The TUI
         // gets a controlling terminal that no shell will ever read.
@@ -694,7 +705,7 @@ fn asks_version(args: &[String]) -> bool {
 
 fn run(args: &[String]) -> Result<()> {
     if asks_version(args) {
-        println!("GladTerm {}", env!("GLADTERM_VERSION"));
+        commands::say(concat!("GladTerm ", env!("GLADTERM_VERSION"), "\n"))?;
         return Ok(());
     }
     let executable = gladterm_control::executable()?;
@@ -727,17 +738,46 @@ fn run(args: &[String]) -> Result<()> {
             .collect::<Result<Vec<_>>>()?;
         return restart::from_desktop(bin, Path::new(socket), instance, &ids);
     }
-    if let [action, rest @ ..] = args
-        && action == "inline"
+    if let [flag, folder] = args
+        && flag == "--internal-end-sessions"
     {
-        return inline(bin, rest);
+        return restart::end(Path::new(folder));
     }
     let runtime = gladterm_control::runtime_dir()?;
     let default = runtime.join("control");
     let (socket, args, local) = match args {
-        [flag, path, rest @ ..] if flag == "--socket" => (absolute(path)?, rest, false),
+        [flag, path, rest @ ..] if flag == "--socket" => {
+            if path.is_empty() {
+                return Err(Failure::usage("Use --socket PATH with a nonempty path.").into());
+            }
+            (absolute(path)?, rest, false)
+        }
         _ => (default, args, true),
     };
+    if let [name, flag] = args
+        && matches!(flag.as_str(), "-h" | "--help")
+        && matches!(
+            name.as_str(),
+            "serve"
+                | "mobile"
+                | "stop"
+                | "list"
+                | "close"
+                | "explain"
+                | "wait"
+                | "inline"
+                | "commands"
+        )
+    {
+        commands::say(&format!("{HELP}\n"))?;
+        return Ok(());
+    }
+    if local
+        && let [action, rest @ ..] = args
+        && action == "inline"
+    {
+        return inline(bin, rest);
+    }
     // A file manager starts the program with nothing but files.
     let files;
     let args = if local && args == ["open"] && desktop_icon() {
@@ -779,10 +819,13 @@ fn run(args: &[String]) -> Result<()> {
     if commands::known(args) {
         return commands::run(&socket, args);
     }
-    // Naming the same socket is no way around the question.
-    if local || socket.canonicalize().ok() == runtime.join("control").canonicalize().ok() {
-        commands::permit_older(&socket, action, rest)?;
+    if matches!(
+        action.as_str(),
+        "open" | "attach" | "codex" | "claude" | "run"
+    ) {
+        return launch::run(bin, &socket, local, action, rest);
     }
+    commands::permit_older(&socket, local, action, rest)?;
     match (action.as_str(), rest) {
         ("commands", _) => commands::list(rest),
         ("complete", _) => commands::complete(rest),
@@ -806,6 +849,30 @@ fn run(args: &[String]) -> Result<()> {
             }
             let mut desktop = client(bin, "gpui")?;
             match rest {
+                [op, file] if op == "install" && Path::new(file).is_dir() => {
+                    // Hold the checked folder in the desktop until permission is decided.
+                    let mut child = desktop
+                        .args(["--plugins", "install-folder", file])
+                        .stdin(Stdio::piped())
+                        .stdout(Stdio::piped())
+                        .spawn()?;
+                    let mut output = BufReader::new(child.stdout.take().unwrap());
+                    let mut ready = String::new();
+                    output.read_line(&mut ready)?;
+                    if ready.trim_end() == "ready" {
+                        let permission = commands::permit_plugin(&socket, op, file);
+                        let mut input = child.stdin.take().unwrap();
+                        if permission.is_ok() {
+                            input.write_all(&[1])?;
+                        }
+                        drop(input);
+                        io::copy(&mut output, &mut io::stdout())?;
+                        let status = child.wait()?;
+                        permission?;
+                        std::process::exit(status.code().unwrap_or(1));
+                    }
+                    std::process::exit(child.wait()?.code().unwrap_or(1));
+                }
                 [op, file] if op == "install" => {
                     // The file can change while the question is open.
                     let text = commands::snapshot(file).map_err(|e| match e.kind() {
@@ -859,7 +926,7 @@ fn run(args: &[String]) -> Result<()> {
                 .as_array()
                 .ok_or("Missing session overview")?;
             if flag == "--json" {
-                println!("{response}");
+                commands::say(&format!("{response}\n"))?;
             } else {
                 for session in sessions {
                     let field = |key: &str| {
@@ -878,11 +945,11 @@ fn run(args: &[String]) -> Result<()> {
                     } else {
                         "detached"
                     };
-                    println!(
-                        "{:>4}  {program:<18} {:<13} {access:<11} {project}",
+                    commands::say(&format!(
+                        "{:>4}  {program:<18} {:<13} {access:<11} {project}\n",
                         session["id"],
                         field("state").unwrap_or_default()
-                    );
+                    ))?;
                 }
             }
             Ok(())
@@ -898,12 +965,12 @@ fn run(args: &[String]) -> Result<()> {
                 } else {
                     "detached"
                 };
-                println!(
-                    "{} pid {} {} {state}",
+                commands::say(&format!(
+                    "{} pid {} {} {state}\n",
                     session["id"],
                     session["pid"],
                     session["exit"].as_str().unwrap_or("running")
-                );
+                ))?;
             }
             Ok(())
         }
@@ -913,12 +980,11 @@ fn run(args: &[String]) -> Result<()> {
         }
         ("explain", _) => status::explain(&socket, rest),
         ("wait", _) => status::wait(&socket, rest),
-        ("open" | "attach" | "codex" | "claude" | "run", _) => {
-            launch::run(bin, &socket, local, action, rest)
-        }
         ("-h" | "--help", []) => {
-            println!("{HELP}\n\nCommands for people and agents, see gladterm GROUP --help:");
-            print!("{}", gladterm_control::commands::overview());
+            commands::say(&format!(
+                "{HELP}\n\nCommands for people and agents, see gladterm GROUP --help:\n{}",
+                gladterm_control::commands::overview()
+            ))?;
             Ok(())
         }
         _ => Err(unknown(args).into()),
@@ -962,9 +1028,12 @@ fn main() -> ExitCode {
     if !args.as_ref().is_ok_and(|args| asks_version(args))
         && let Err(e) = gladterm_control::refuse_elevated()
     {
-        eprintln!("{e}");
+        let _ = writeln!(io::stderr(), "{e}");
         if env::var_os("SSH_CONNECTION").is_some() {
-            eprintln!("Over SSH, sign in with an account without administrator rights.");
+            let _ = writeln!(
+                io::stderr(),
+                "Over SSH, sign in with an account without administrator rights."
+            );
         }
         return ExitCode::from(gladterm_control::ELEVATED_CODE);
     }
@@ -977,7 +1046,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("{e}");
+            let _ = writeln!(io::stderr(), "{e}");
             let code = e.downcast_ref::<Failure>().map(|e| e.code);
             // Only an agent is refused, and that message is for the agent.
             #[cfg(target_os = "linux")]

@@ -323,6 +323,9 @@ impl Grid for Ghostty {
         let info = self.info.get();
         (info.x.into(), info.y.into())
     }
+    fn wrap_pending(&self) -> bool {
+        self.info.get().wrap
+    }
     fn alternate(&self) -> bool {
         self.info.get().alternate
     }
@@ -469,6 +472,14 @@ impl Vt for Ghostty {
         self.change_size(size.0, size.1)
     }
 
+    fn raise(&mut self, rows: u16) {
+        let (x, y) = self.cursor();
+        let feeds = "\n".repeat(rows.into());
+        // A new size has removed the margins.
+        self.erase(&format!("\x1b[{};1H{feeds}", self.size().1));
+        self.move_to((x, y - i32::from(rows)));
+    }
+
     fn scroll(&mut self, delta: i32) {
         let offset = (self.offset() as i64 + i64::from(delta)).clamp(0, self.history() as i64);
         unsafe { gladtermvt_view(self.vt, offset as usize) }
@@ -491,10 +502,6 @@ impl Vt for Ghostty {
 
     fn inserts(&self) -> bool {
         unsafe { gladtermvt_mode(self.vt, 4, true) }
-    }
-
-    fn wrap_pending(&self) -> bool {
-        self.info.get().wrap
     }
 
     fn keyboard(&self) -> u8 {

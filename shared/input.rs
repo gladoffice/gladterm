@@ -232,6 +232,15 @@ impl Key<'_> {
     }
 }
 
+pub const PASTE_BLOCKED: &str =
+    "Paste blocked. Remove control characters or paste one line at a time.";
+
+/// Whether this is a bracketed paste with line breaks. Without the brackets, a
+/// shell would run its lines.
+pub fn pastes_lines(data: &[u8]) -> bool {
+    data.starts_with(b"\x1b[200~") && data.contains(&b'\n')
+}
+
 /// Text as a paste. Without bracketed paste a line break would run the line.
 pub fn paste(text: &str, bracketed: bool) -> Result<Vec<u8>, &'static str> {
     let mut text = Cow::from(text);
@@ -242,7 +251,7 @@ pub fn paste(text: &str, bracketed: bool) -> Result<Vec<u8>, &'static str> {
         .chars()
         .any(|c| c.is_control() && !(bracketed && matches!(c, '\n' | '\t')))
     {
-        return Err("Paste blocked. Remove control characters or paste one line at a time.");
+        return Err(PASTE_BLOCKED);
     }
     Ok(if bracketed {
         format!("\x1b[200~{text}\x1b[201~").into_bytes()

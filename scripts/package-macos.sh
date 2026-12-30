@@ -25,6 +25,8 @@ if [[ -e .git ]]; then
     GLADTERM_BUILD_COMMIT=$(git rev-parse --short=12 HEAD)
 fi
 export GLADTERM_BUILD_COMMIT="${GLADTERM_BUILD_COMMIT:?Set it to the source commit}"
+# The const-random crate puts random numbers into programs without a seed.
+export CONST_RANDOM_SEED=$GLADTERM_BUILD_COMMIT
 
 python3 scripts/build_ghostty.py "$target"
 export RUSTFLAGS="${RUSTFLAGS:---remap-path-prefix=$HOME=/builder --remap-path-prefix=$PWD=/source}"

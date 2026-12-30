@@ -116,7 +116,7 @@ impl Editor {
             .aria_expanded(self.languages.is_some())
             .w(px(310.))
             .min_w_0()
-            .h(px(32.))
+            .min_h(px(32.))
             .px_3()
             .rounded_md()
             .cursor_pointer()
@@ -135,11 +135,12 @@ impl Editor {
                 .id("languages")
                 .role(Role::ListBox)
                 .aria_label(tr("Language"))
+                .aria_size_of_set(menu.hits.len())
                 .max_h(px(204.))
                 .overflow_y_scroll()
                 .track_scroll(&menu.scroll);
             if menu.hits.is_empty() {
-                list = list.child(div().p_2().child(tr("No matches")));
+                list = list.child(div().p_2().child(crate::speech::news(tr("No matches"))));
             }
             for (i, &lang) in menu.hits.iter().enumerate() {
                 let name = display_name(lang);
@@ -149,8 +150,9 @@ impl Editor {
                         .role(Role::ListBoxOption)
                         .aria_label(name.clone())
                         .aria_selected(lang == selected)
+                        .aria_position_in_set(i)
                         .said_when(i == menu.at, name.clone())
-                        .h(px(34.))
+                        .min_h(px(34.))
                         .px_2()
                         .rounded_md()
                         .cursor_pointer()
@@ -210,7 +212,7 @@ impl Editor {
         div().min_w_0().flex().flex_col().gap_2().child(picker).child(
             div().flex().gap_2().text_size(crate::theme::ui_text(cx)).text_color(rgb(ui.warning))
                 .child(crate::icon!("info", 16.))
-                .child(div().flex_1().min_w_0().child(tr("Right-to-left (RTL) support is still limited. Some text and controls may appear out of order.")))
+                .child(div().flex_1().min_w_0().child(crate::speech::text(tr("Right-to-left (RTL) support is still limited. Some text and controls may appear out of order."))))
         )
     }
 }

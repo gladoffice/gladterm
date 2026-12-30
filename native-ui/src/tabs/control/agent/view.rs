@@ -94,16 +94,20 @@ impl Client {
             )
         );
         let editor = self.conversation.editor.clone();
-        // Enter must send the draft that the user has seen.
+        // The next Enter would send what the user has not seen, also from an
+        // empty message or right after a return to this window.
         ensure!(
-            !replaced || !editor.read(cx).focus.is_focused(w),
-            Failure::denied(WRITING)
+            !editor.read(cx).focus.is_focused(w),
+            Failure::denied(
+                "The keyboard is in the message of this Chat, so Enter could send a draft that nobody has read. Move the keyboard to another pane first."
+            )
         );
         ensure!(
             !replaced || editor.read(cx).can_undo_replacement(&text),
             Failure::denied("Undo cannot restore this draft. Copy and clear it in Chat first.")
         );
         editor.update(cx, |draft, cx| draft.transform(&text, cx));
+        self.conversation.refilled = true;
         w.notify_text_input_changed(&editor.read(cx).focus);
         if let Some(feed) = &mut self.feed {
             feed.draft = true;

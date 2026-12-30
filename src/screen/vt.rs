@@ -123,6 +123,8 @@ pub trait Grid {
     fn offset(&self) -> usize;
     /// Column and line.
     fn cursor(&self) -> (usize, i32);
+    /// The next character starts a new row.
+    fn wrap_pending(&self) -> bool;
     fn alternate(&self) -> bool;
     fn wraps(&self, line: i32) -> bool;
     /// Visit rows from top to bottom until `visit` says false.
@@ -162,6 +164,9 @@ pub trait Vt: Grid + Sized {
     /// at `line`, and where it is now if this screen still has it.
     fn write(&mut self, data: &[u8], line: i32) -> (Self::Mark, Option<i32>);
     fn resize(&mut self, size: Size) -> io::Result<()>;
+    /// Move rows from the top of the primary screen to the history, with empty
+    /// ones at the bottom. The cursor stays in its line.
+    fn raise(&mut self, rows: u16);
     fn scroll(&mut self, delta: i32);
     fn clear_history(&mut self) -> io::Result<()>;
     /// Give memory back that an idle terminal does not need.
@@ -169,8 +174,6 @@ pub trait Vt: Grid + Sized {
     /// Whether this private mode is set.
     fn mode(&self, number: u16) -> bool;
     fn inserts(&self) -> bool;
-    /// The next character starts a new row.
-    fn wrap_pending(&self) -> bool;
     /// Flags of the Kitty keyboard protocol.
     fn keyboard(&self) -> u8;
     /// Nothing until a program chooses one, and whether it blinks.

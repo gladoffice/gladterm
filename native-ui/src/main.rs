@@ -153,7 +153,7 @@ struct Client {
     ime: InputMethod,
     handoff: Option<Handoff>,
     ime_check: Option<Task<()>>,
-    // A key answered a paste review or pressed a button of a message. Its
+    // A key answered a paste review, chose from a menu or pressed a button. Its
     // repeats must not reach the draft or the program that got the keyboard.
     swallow_held: bool,
     // The connection dropped before a prompt or paste was confirmed.
@@ -162,6 +162,7 @@ struct Client {
     view: View,
     frame: Rc<Frame>,
     viewport: Option<(usize, usize)>,
+    plugin_strip_height: f32,
     size_hint: Option<Task<()>>,
     cursor_timer: Option<Task<()>>,
     /// Waits for the next frame of a picture in the grid.
@@ -249,7 +250,8 @@ impl Client {
     fn switch(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
         // A right click can arrive after the host sees a paste but before
         // its reply gets here. Keep a newly opened menu in charge of the keys.
-        if !matches!(self.mode, Mode::Sending { .. }) {
+        let replying = matches!(self.mode, Mode::Sending { .. });
+        if !replying {
             self.menu = None;
         }
         self.handoff = None;
@@ -257,7 +259,13 @@ impl Client {
         if (matches!(mode, Mode::Terminal | Mode::Disconnected) || self.view.watching())
             && let Some(chat) = &mut self.chat
         {
-            chat.leave_pty_chat();
+            let sent = chat.leave_pty_chat();
+            // Without the service nobody knows what became of it.
+            if let Some(text) = sent
+                && !matches!(mode, Mode::Disconnected)
+            {
+                self.conversation.clear_sent_draft(&text, cx);
+            }
         }
         if matches!(mode, Mode::Terminal) {
             self.unconfirmed = false;
@@ -270,7 +278,10 @@ impl Client {
         self.stop_form();
         self.conversation.reset(cx);
         self.grid.reset();
-        if self.can_focus_input(window, cx) {
+        // A dock can take the keyboard while a paste or folder change is pending.
+        if (!replying || self.focus.contains_focused(window, cx))
+            && self.can_focus_input(window, cx)
+        {
             window.focus(&self.focus, cx);
         }
         if self.ime.update_caret() && matches!(self.mode, Mode::Terminal) {
@@ -486,7 +497,9 @@ impl Client {
     fn update(&mut self, frame: Frame, window: &mut Window, cx: &mut Context<Self>) {
         self.program_activity();
         if self.active && frame.terminal.copies != self.frame.terminal.copies {
-            self.grid.copied_at = Some(std::time::Instant::now());
+            self.grid.copied = None;
+            // What the program copied before this tab was shown again is old.
+            self.grid.copied_at = (!frame.resumed).then(grid::notice);
             self.accept_copy(window, cx);
         }
         for image in grid::pictures::unused(&self.frame.pictures, &frame.pictures) {
@@ -678,6 +691,8 @@ impl Client {
         }
         if escape && let Some(next) = self.handoff.clone() {
             if !self.composing(cx) {
+                // Another tab can have the keyboard now, so its repeats end there.
+                let _ = self.tabs.update(cx, |tabs, _| tabs.swallow_held = true);
                 self.complete(next, window, cx);
             }
             cx.stop_propagation();
@@ -742,12 +757,16 @@ impl Client {
             }
             _ if matches!(self.mode, Mode::Disconnected) => {}
             _ if escape && self.ime.needs_resume_key() && matches!(self.mode, Mode::Paused) => {
+                self.swallow_held = true;
                 self.terminal(window, cx)
             }
             "f6" if matches!(self.mode, Mode::Chat(_)) => {
                 self.keyboard_switch(Handoff::Terminal, window, cx)
             }
-            "f6" if matches!(self.mode, Mode::Review { .. }) => self.show_grid(window, cx),
+            "f6" | "escape" if matches!(self.mode, Mode::Review { .. }) => {
+                self.swallow_held = true;
+                self.show_grid(window, cx)
+            }
             "f6" if self.offers_acp()
                 && matches!(self.mode, Mode::Terminal)
                 && !k.modifiers.shift =>
@@ -772,7 +791,6 @@ impl Client {
             }
             "f6" => self.keyboard_switch(Handoff::Chat, window, cx),
             "f5" if matches!(self.mode, Mode::Chat(_)) => self.enable(window, cx),
-            "escape" if matches!(self.mode, Mode::Review { .. }) => self.show_grid(window, cx),
             _ if self.in_chat() && self.message_key(e, window, cx) => {}
             _ if self.original_active() => {
                 if self.accepts_grid_input()
@@ -849,10 +867,10 @@ impl Client {
         if self.view.watching() || self.frame.exit.is_some() {
             return;
         }
-        let dims = self
-            .grid
-            .metrics
-            .dimensions(size(px(area.w), px(area.h + BAR)), cx);
+        let dims = self.grid.metrics.dimensions(
+            size(px(area.w), px(area.h + BAR - self.plugin_strip_height)),
+            cx,
+        );
         if matches!(self.mode, Mode::Review { .. })
             && (self.frame.cols > dims.0 || self.frame.rows > dims.1)
         {
@@ -923,6 +941,27 @@ impl Render for Client {
                 && [&self.focus, &draft.focus, self.conversation.focus()].contains(&focus)
         });
         draft.menu.set(menu_focus.as_ref() == Some(&draft.focus));
+        let area = self.area.unwrap();
+        let strip = if !self.view.watching()
+            && !matches!(self.mode, Mode::Chat(_))
+            && area.h >= 180. + f32::from(prefs.plugin_strip_height)
+        {
+            let id = cx.entity_id();
+            packages::strip(
+                area.w,
+                cx.weak_entity().into(),
+                |cx| !matches!(self.mode, Mode::Terminal) || self.waits(cx),
+                |cx| self.seen(id, cx),
+                cx,
+            )
+        } else {
+            None
+        };
+        let height = strip.as_ref().map_or(0., |(height, _)| *height);
+        if self.plugin_strip_height != height {
+            self.plugin_strip_height = height;
+            self.resize(window, cx);
+        }
         let root = if self.in_chat() {
             root.when_some(self.attachments(), |root, items| root.child(items))
                 .child(self.render_chat(menu_focus.as_ref(), cx))
@@ -930,6 +969,7 @@ impl Render for Client {
             root
         } else {
             root.child(self.grid(cx))
+                .children(strip.map(|(_, row)| row))
         };
         let prefs = cx.global::<theme::Preferences>();
         let footer_size = f32::from(prefs.bar_size);

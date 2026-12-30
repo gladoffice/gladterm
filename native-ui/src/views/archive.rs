@@ -236,3 +236,36 @@ mod tests {
         assert_eq!(shown("a\nb"), ("a�b".into(), false));
     }
 }
+
+#[test]
+#[ignore = "run by reader_mutations"]
+fn mutate_reader_archive_list() {
+    let tar = if cfg!(target_os = "macos") {
+        "-rw-r--r--  0 1 1 12 Jun  7 12:34 a b"
+    } else {
+        "-rw-r--r-- 1/1 12 2026-06-07 12:34 a b"
+    };
+    for (kind, seed) in [
+        (Kind::Tar, tar),
+        (Kind::Members, "Path = ../x\nSize = 12\nEncrypted = +"),
+    ] {
+        crate::platform::mutations::text(seed, |text| {
+            let member = if kind == Kind::Tar {
+                archive::tar_row(text)
+            } else {
+                seven_zip_row(text)
+            };
+            let sum = Sum::read(kind, text);
+            if text == seed {
+                assert_eq!(member.as_ref().unwrap().size, 12);
+                if kind != Kind::Tar || kind.needs_tar() {
+                    assert_eq!(sum.unwrap().bytes, Some(12));
+                }
+            }
+            if let Some(member) = member {
+                let name = shown(member.name).0;
+                assert!(name.len() <= WIDTH && !name.contains(['\n', '\r', '\u{202e}']));
+            }
+        });
+    }
+}

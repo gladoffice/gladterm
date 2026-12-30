@@ -25,6 +25,17 @@ LogLevel ERROR
 """
 
 
+def server_config(access):
+    # Newer servers run these programs. Older ones refuse the options.
+    for option, program in (
+        ("SshdAuthPath", "sshd-auth"),
+        ("SshdSessionPath", "sshd-session"),
+    ):
+        if (SSHD / "lib/openssh" / program).exists():
+            access += f"\n{option} /sshd/lib/openssh/{program}"
+    return CONFIG.format(access=access)
+
+
 @contextmanager
 def isolated_server(server_socket):
     """Forward one socket, or pass None for an SFTP-only disposable project."""
@@ -57,14 +68,7 @@ def isolated_server(server_socket):
             remote = Path(server_socket).absolute()
             mount = ["--ro-bind", remote, remote]
             access = "AllowStreamLocalForwarding local\nMaxSessions 0"
-        # Newer servers run these programs. Older ones refuse the options.
-        for option, program in (
-            ("SshdAuthPath", "sshd-auth"),
-            ("SshdSessionPath", "sshd-session"),
-        ):
-            if (SSHD / "lib/openssh" / program).exists():
-                access += f"\n{option} /sshd/lib/openssh/{program}"
-        (home / "config").write_text(CONFIG.format(access=access))
+        (home / "config").write_text(server_config(access))
         listener.bind(("127.0.0.1", 0))
         listener.listen(1)
         listener.settimeout(5)

@@ -37,13 +37,16 @@ class Storage(context: Context) {
         }
     }
 
-    fun save(hosts: List<Host>) {
+    // Reads the file first. A list that cannot be read is never overwritten.
+    fun update(edit: (List<Host>) -> List<Host>): List<Host> {
+        val hosts = edit(hosts())
         val entries = JSONArray()
         for (host in hosts) {
             entries.put(JSONObject().put("address", host.address).put("user", host.user)
                 .put("port", host.port.toInt()).put("fingerprint", host.fingerprint))
         }
         hostsFile.write(entries.toString().encodeToByteArray())
+        return hosts
     }
 
     fun identity(): Identity {
@@ -90,7 +93,8 @@ class Storage(context: Context) {
     // Reading first restores the backup that Android 9 and 10 keep after a crash.
     private fun AtomicFile.readOrNull() = try {
         readFully()
-    } catch (_: FileNotFoundException) {
+    } catch (e: FileNotFoundException) {
+        if (baseFile.exists()) throw e
         null
     }
 

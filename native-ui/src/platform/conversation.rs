@@ -324,7 +324,7 @@ fn shows(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<R
     }
     // Agents choose short names for ACP sessions. Another program can use the
     // same. A UUID is unique, for example that of Codex behind its adapter.
-    let unique = conversation.acp().is_none() || conversation.id.len() == 36;
+    let unique = conversation.unique();
     // Our launchers note what their agent shows.
     let helper = match conversation.agent.as_str() {
         "claude" => None,
@@ -356,7 +356,7 @@ fn shows(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<R
                 None => {}
             }
             let same = conversation.acp().is_none_or(|agent| {
-                launches(&command).is_some_and(|program| file_name(program) == agent.as_bytes())
+                launches(&command).is_some_and(|program| same_program(program, agent.as_bytes()))
             });
             return Ok(if unique || same {
                 Running::Elsewhere
@@ -805,6 +805,15 @@ fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
     let resumed = format!("codex resume {id}");
     let resumed = ("codex", resumed.as_str(), "/else", 0, &[][..]);
     assert_eq!(look(&[resumed], &acp, &[]), Running::Elsewhere);
+    // Another agent can use the same name, however long it is.
+    let named = Conversation {
+        id: "a-session-with-a-name-of-its-own-36c".into(),
+        ..acp.clone()
+    };
+    assert_eq!(named.id.len(), 36);
+    let resumed = format!("other --resume {}", named.id);
+    let resumed = ("other", resumed.as_str(), "/else", 0, &[][..]);
+    assert_eq!(look(&[resumed], &named, &[]), Running::No);
     let bare = conversation("program", &["pi"]);
     let plain = ("pi", "pi", "/work", 0, &[][..]);
     assert_eq!(look(&[plain], &bare, &[]), Running::No);

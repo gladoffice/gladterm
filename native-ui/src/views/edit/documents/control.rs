@@ -5,6 +5,7 @@ use super::super::{
     context::set_wrap,
     find_replace::{Action, Hit, Options, Refused, Search},
     language,
+    picture::peers_idle,
     segment::Target,
     shared::Version,
 };
@@ -141,6 +142,15 @@ impl Views {
     /// The document without a name holds text.
     pub(crate) fn has_untitled(&self, cx: &App) -> bool {
         self.dirty_edits(cx).any(|(path, _, _)| path.is_none())
+    }
+
+    /// Some commands work with the document that is shown, whichever it is.
+    pub(crate) fn check_shown(&self, focus: &FocusHandle) -> Result<()> {
+        ensure!(
+            self.is_current(focus),
+            failed("The Editor shows another document now. Try again.")
+        );
+        Ok(())
     }
 
     pub(crate) fn current_document(&self) -> FocusHandle {
@@ -861,6 +871,9 @@ impl Views {
             !edit.composing(cx),
             failed("Somebody is writing with an input method. Try again later.")
         );
+        if let Some(path) = self.document_path(focus) {
+            peers_idle(&path, cx).map_err(failed)?;
+        }
         if !edit.protected(cx) {
             return Ok(false);
         }
@@ -919,7 +932,11 @@ impl Views {
                 failed("This document is being saved. Try again later.")
             );
             ensure!(
-                discard || !edit.dirty(cx),
+                discard
+                    || !edit.dirty(cx)
+                        && self
+                            .document_path(focus)
+                            .is_none_or(|path| peers_idle(&path, cx).is_ok()),
                 failed("This document has unsaved edits. Add --discard to lose them.")
             );
             let document = edit.document.clone();

@@ -110,9 +110,15 @@ const next = guides[i + 1];
   type Entry = { title: string; label: string; text: string; href: string };
   let index: Promise<Entry[]> | undefined;
   const load = () => (index ??= fetch(input.dataset.src!).then((res) => res.json()));
-  browse.addEventListener('click', () =>
-    browse.setAttribute('aria-expanded', String(browse.getAttribute('aria-expanded') !== 'true')),
-  );
+  browse.addEventListener('click', () => {
+    const open = browse.getAttribute('aria-expanded') !== 'true';
+    // The results of a search take the place of the list.
+    if (open && input.value) {
+      input.value = '';
+      search();
+    }
+    browse.setAttribute('aria-expanded', String(open));
+  });
   const top = document.querySelector<HTMLElement>('#top');
   if (top) {
     const update = () => (top.hidden = scrollY <= 0);
@@ -125,6 +131,7 @@ const next = guides[i + 1];
     results.hidden = !q;
     chapters.hidden = !!q;
     if (!q) return;
+    browse.setAttribute('aria-expanded', 'false');
     let entries;
     try {
       entries = await load();

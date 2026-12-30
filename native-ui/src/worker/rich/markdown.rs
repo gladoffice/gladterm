@@ -421,3 +421,43 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
         }
     }
 }
+
+#[test]
+#[ignore = "run by reader_mutations"]
+fn mutate_reader_chat_tables_and_links() {
+    fn links(block: &Block) {
+        let edges = rules::boundaries(&block.text);
+        let mut end = 0;
+        for link in &block.links {
+            let (a, b) = link.bounds();
+            assert!(end <= a && a < b);
+            for i in [a, b] {
+                assert!(edges.binary_search_by_key(&i, |p| p.1).is_ok());
+            }
+            end = b;
+        }
+    }
+    let seed = "| 中 | Link |\n|---|---|\n| **字** | [web](https://example.com) |\n| src/main.rs:2:4 | `文.md` |";
+    crate::platform::mutations::text(seed, |text| {
+        let blocks: Vec<_> = text
+            .lines()
+            .map(|s| crate::worker::paragraph(s.into(), "markdown"))
+            .collect();
+        let mut lines: Vec<_> = blocks
+            .iter()
+            .map(|b| project(b).unwrap_or_default())
+            .collect();
+        tables(&blocks, &mut lines);
+        if text == seed {
+            assert!(matches!(lines[0].gutter, Some(Gutter::Table(..))));
+        }
+        for (block, line) in blocks.iter().zip(lines) {
+            links(block);
+            let shown = line.display.as_deref().unwrap_or(block);
+            links(shown);
+            for (range, _) in line.spans {
+                assert!(shown.text.get(range).is_some());
+            }
+        }
+    });
+}

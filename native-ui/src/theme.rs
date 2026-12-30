@@ -144,10 +144,11 @@ impl Theme {
         };
         let accent = self.accent;
         let on_accent = accent.ink(0xffffff);
-        let link = if accent.luma().abs_diff(base.luma()) >= 85 {
-            accent
-        } else {
-            accent.mix(text, 70)
+        let link = match accent.luma().abs_diff(base.luma()) >= 85 {
+            // A little darker, so that it is also legible on a selected row.
+            true if base.is_light() => accent.mix(text, 15),
+            true => accent,
+            false => accent.mix(text, 70),
         };
         UiColors {
             warning: if base.is_light() { 0x8c4a03 } else { 0xffd69a },
@@ -159,10 +160,10 @@ impl Theme {
             popup: self.toolbar.0,
             control: self.tab.0,
             border: base.mix(text, 14).0,
-            selected: base.mix(accent, 20).0,
+            selected: base.mix(accent, 18).0,
             hover: base.mix(accent, 13).0,
             text: text.0,
-            muted: base.mix(text, 75).0,
+            muted: base.mix(text, 80).0,
             accent: accent.0,
             on_accent,
             accent_hover: if accent.0 == crate::SKY {
@@ -1176,6 +1177,56 @@ mod tests {
         p.use_scheme_background = false;
         assert_eq!(p.code().background, Color(0x1e1e2e));
     }
+    /// WCAG 2.2 asks for 4.5 for text and 3 for marks such as the focus ring.
+    #[test]
+    fn text_of_every_bundled_theme_is_legible() {
+        let light = |color: u32| {
+            let channel = |shift: u32| {
+                let value = f64::from((color >> shift) & 255) / 255.;
+                match value <= 0.04045 {
+                    true => value / 12.92,
+                    false => ((value + 0.055) / 1.055).powf(2.4),
+                }
+            };
+            0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0) + 0.05
+        };
+        let ratio = |a: u32, b: u32| light(a).max(light(b)) / light(a).min(light(b));
+        let mut faint = vec![];
+        for (id, theme) in &*library::BUILTINS {
+            for colors in [theme.light.ui, theme.dark.ui].into_iter().flatten() {
+                let ui = colors.ui();
+                let popup = colors.ui_on(colors.toolbar);
+                let grounds = [ui.panel, ui.field, ui.control, ui.hover, ui.selected];
+                let mut pairs = vec![
+                    ("on accent", ui.on_accent, ui.accent),
+                    ("on accent", ui.on_accent, ui.accent_hover),
+                    ("danger", ui.error, ui.danger),
+                    ("danger", ui.error, ui.danger_hover),
+                    ("popup text", ui.text, ui.popup),
+                    ("popup muted", ui.muted, ui.popup),
+                    ("popup error", popup.error, ui.popup),
+                    ("popup link", popup.link, ui.popup),
+                ];
+                for ground in grounds {
+                    pairs.push(("text", ui.text, ground));
+                    pairs.push(("muted", ui.muted, ground));
+                    pairs.push(("link", ui.link, ground));
+                }
+                for ground in [ui.panel, ui.field] {
+                    pairs.push(("warning", ui.warning, ground));
+                    pairs.push(("error", ui.error, ground));
+                }
+                for (name, ink, ground) in pairs {
+                    let ratio = ratio(ink, ground);
+                    if ratio < 4.5 {
+                        faint.push(format!("{id}: {name} {ink:06x} on {ground:06x} {ratio:.2}"));
+                    }
+                }
+            }
+        }
+        assert!(faint.is_empty(), "{faint:#?}");
+    }
+
     #[test]
     fn tab_marks_stand_out_from_light_and_dark_tabs() {
         for appearance in [Appearance::Light, Appearance::Dark] {
@@ -1212,4 +1263,21 @@ mod tests {
             assert!(Color::try_from(bad.to_owned()).is_err());
         }
     }
+}
+
+#[test]
+#[ignore = "run by reader_mutations"]
+fn mutate_reader_settings() {
+    let seed = br#"{"font_size":16,"wheel_lines":3}"#;
+    crate::platform::mutations::bytes(seed, |data| {
+        let result = Preferences::parse(data, "settings.json");
+        if data == seed {
+            assert_eq!(result.as_ref().unwrap().0.font_size, 16);
+        }
+        if let Ok((settings, _)) = result {
+            settings.validate().unwrap();
+            let saved = settings.to_json().unwrap();
+            assert!(Preferences::parse(saved.as_bytes(), "settings.json").is_ok());
+        }
+    });
 }

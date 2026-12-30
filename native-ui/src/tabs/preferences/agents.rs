@@ -5,6 +5,7 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 use gladterm_control::AgentPath;
+use gpui::accesskit::Live;
 use gpui::{Image, SharedString, Task, img};
 use std::{collections::HashSet, sync::Arc};
 
@@ -372,6 +373,7 @@ impl Form {
             )
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(move |t, _, w, cx| t.open_agent(Some(id.clone()), w, cx)))
+            .aria_selected(self.highlighted.as_ref() == Some(&agent.id))
             // The list is one stop. The arrow keys choose in it.
             .when(current, |s| reach(s).track_focus(&self.list));
         div()
@@ -636,6 +638,7 @@ impl Form {
                 label(cx, ui, self.notice.clone())
                     .id("agent-status")
                     .role(Role::Status)
+                    .announced(Live::Polite)
                     .min_h(px(21.))
                     .truncate()
                     .tooltip(tip(self.notice.clone()))

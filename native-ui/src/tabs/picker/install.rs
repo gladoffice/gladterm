@@ -2,6 +2,7 @@
 use super::{Picker, SettingsWindow, page_button, plugins};
 use crate::i18n::{msg, tr};
 use crate::packages::{self, installer};
+use crate::speech::Spoken;
 use gpui::{
     Context, Div, FontWeight, ListHorizontalSizingBehavior, PathPromptOptions, Window, div,
     prelude::*, px, rgb, uniform_list,
@@ -142,6 +143,8 @@ impl Preview {
         };
         let row = |label: &'static str, text: String| {
             div()
+                .id(("row", label.len()))
+                .spoken(format!("{}: {text}", tr(label)))
                 .flex()
                 .gap_2()
                 .text_size(crate::theme::ui_text(cx))
@@ -173,7 +176,10 @@ impl Preview {
                         } else {
                             (0x122e30, 0xade2cd)
                         };
+                        let sign = if i < preview.removed { "-" } else { "+" };
                         div()
+                            .id(("change", i))
+                            .spoken(format!("{sign} {}", preview.lines[i]))
                             .px_2()
                             .h(crate::theme::terminal_text(cx) + px(6.))
                             .whitespace_nowrap()
@@ -211,7 +217,10 @@ impl Preview {
                     div()
                         .text_size(crate::theme::ui_text(cx))
                         .text_color(rgb(ui.link))
-                        .child(msg("{}   ·   {} bytes", &[&tr(kind), &size])),
+                        .child(crate::speech::text(msg(
+                            "{}   ·   {} bytes",
+                            &[&tr(kind), &size],
+                        ))),
                 ),
         )
         .child(
@@ -223,7 +232,7 @@ impl Preview {
             div()
                 .text_size(crate::theme::ui_text(cx))
                 .text_color(rgb(ui.warning))
-                .child(tr(permission)),
+                .child(crate::speech::text(tr(permission))),
         )
         .child(list)
         .child(
@@ -250,7 +259,7 @@ impl Preview {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .h(px(30.))
+                        .min_h(px(30.))
                         .child(crate::icon!("arrow-left", 16.))
                         .tooltip(super::super::toolbar::tip(tr("Back")))
                         .on_click(cx.listener(|tabs, _, _, cx| {

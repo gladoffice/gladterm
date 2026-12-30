@@ -4,6 +4,7 @@ mod agents;
 pub(super) use agents::{check_agent, save_agent};
 pub(super) mod catalog;
 use catalog::Widget;
+use gpui::accesskit::Live;
 mod colors;
 pub(crate) use colors::{Spectrum, Track};
 mod fonts;
@@ -1434,7 +1435,7 @@ fn label(cx: &App, ui: UiColors, text: impl Into<gpui::SharedString>) -> Div {
     div()
         .text_size(crate::theme::ui_text(cx))
         .text_color(rgb(ui.muted))
-        .child(text.into())
+        .child(crate::speech::text(text))
 }
 
 pub(super) fn help_text(cx: &App, ui: UiColors) -> Div {
@@ -2001,6 +2002,7 @@ impl Editor {
                 .id("color-list")
                 .role(Role::ListBox)
                 .aria_label(tr(label_text))
+                .aria_size_of_set(menu.len(self))
                 .occlude()
                 .w(crate::theme::ui_width(cx, 224.).max(px(208.)))
                 .max_h(px(236.))
@@ -2025,9 +2027,10 @@ impl Editor {
                         .tooltip(tip(name.clone()))
                         .aria_label(name.clone())
                         .aria_selected(current == Some(i))
+                        .aria_position_in_set(i)
                         .said_when(at == i, name)
                         .px_2()
-                        .h(px(32.))
+                        .min_h(px(32.))
                         .rounded_md()
                         .when(at == i, |d| d.bg(rgb(ui.selected)).text_color(rgb(ui.text)))
                         .when(current == Some(i), |d| d.child(crate::icon!("check", 16.)))
@@ -2073,7 +2076,7 @@ impl Editor {
             .gap_2()
             .child(label(cx, ui, tr(&Control::AgentPermissions.spec().title)))
             .when(saved.is_empty(), |list| {
-                list.child(div().text_color(rgb(ui.muted)).child(tr("None")))
+                list.child(div().text_color(rgb(ui.muted)).child(crate::speech::text(tr("None"))))
             })
             .children(saved.iter().enumerate().map(|(i, permission)| {
                 let text = format!(
@@ -2099,9 +2102,9 @@ impl Editor {
                         }
                     })
             }))
-            .child(help_text(cx, ui).whitespace_normal().child(tr(
+            .child(help_text(cx, ui).whitespace_normal().child(crate::speech::text(tr(
                 "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.",
-            )))
+            ))))
     }
 
     pub(super) fn scroll_top(&self) {
@@ -2193,10 +2196,10 @@ impl Editor {
                     .child(self.command(c, button(cx, ui, name), cx))
                     .when_some(updates.message(), |s, text| {
                         s.child(
-                            label(cx, ui, text.clone())
+                            label(cx, ui, text)
                                 .id("update-status")
                                 .role(Role::Status)
-                                .aria_label(text)
+                                .announced(Live::Polite)
                                 .min_w_0(),
                         )
                     })
@@ -2262,7 +2265,11 @@ impl Editor {
                 };
                 wrapping()
                     .when(titled, |s| {
-                        s.child(div().font_weight(FontWeight::SEMIBOLD).child(name))
+                        s.child(
+                            div()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(crate::speech::text(name)),
+                        )
                     })
                     .children(
                         self.choices(c, names, cx).into_iter().map(|s| {
@@ -2405,7 +2412,11 @@ impl Editor {
                     d.children(items.map(|id| {
                         let spec = id.spec();
                         help_text(cx, ui)
-                            .child(format!("{} · {}", tr(&spec.title), tr(&spec.description)))
+                            .child(crate::speech::text(format!(
+                                "{} · {}",
+                                tr(&spec.title),
+                                tr(&spec.description)
+                            )))
                             .mt_1()
                     }))
                 })
@@ -2444,10 +2455,10 @@ impl Editor {
             })
             .when_some(status, |r, status| {
                 r.child(
-                    label(cx, ui, status.clone())
+                    label(cx, ui, status)
                         .id("settings-status")
                         .role(Role::Status)
-                        .aria_label(status)
+                        .announced(Live::Polite)
                         .min_w_0()
                         .when(error.is_some(), |s| s.text_color(rgb(ui.error))),
                 )

@@ -217,13 +217,21 @@ impl Draft {
         cx.stop_propagation();
     }
 
-    pub(super) fn suggestion_panel(&self, rows: usize, cx: &Context<Self>) -> Option<Div> {
+    pub(super) fn suggestion_panel(
+        &self,
+        rows: usize,
+        cx: &Context<Self>,
+    ) -> Option<gpui::Stateful<Div>> {
         let menu = &self.suggestions;
         let count = menu.items.len();
         if count == 0 {
             return None;
         }
         let mut panel = div()
+            .id("suggestions")
+            .role(gpui::Role::ListBox)
+            .aria_label(crate::i18n::tr("Commands"))
+            .aria_size_of_set(count)
             .flex()
             .flex_col()
             .flex_none()
@@ -253,7 +261,6 @@ impl Draft {
                     .aria_selected(selected)
                     .said_when(selected, format!("{label} {detail}"))
                     .aria_position_in_set(i)
-                    .aria_size_of_set(count)
                     .flex()
                     .items_center()
                     .gap_3()

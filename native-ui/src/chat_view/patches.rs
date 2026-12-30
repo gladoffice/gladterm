@@ -148,11 +148,13 @@ impl ChatView {
             .bg(rgb(ui.panel))
             .text_color(rgb(ui.text));
         let body = match &open.result {
-            None => body.child(tr("Loading…")),
-            Some(Err(reason)) => body.child(tr(reason)),
+            None => body.child(crate::speech::text(tr("Loading…"))),
+            Some(Err(reason)) => body.child(crate::speech::news(tr(reason))),
             Some(Ok(patch)) => body
                 .children(patch.lines.iter().map(|line| patch_line(line)))
-                .when(patch.cut, |s| s.child(tr("Patch truncated."))),
+                .when(patch.cut, |s| {
+                    s.child(crate::speech::text(tr("Patch truncated.")))
+                }),
         };
         div().w_full().child(line).child(body).into_any_element()
     }

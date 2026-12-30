@@ -373,7 +373,7 @@ impl Views {
                     div()
                         .truncate()
                         .text_color(rgb(ui.warning))
-                        .child(error.clone()),
+                        .child(crate::speech::news(error.clone())),
                 );
         } else {
             let hint = if self.git_panel.loading.is_some() {
@@ -381,14 +381,15 @@ impl Views {
             } else {
                 tr("Select a commit for its diff")
             };
-            footer = footer
-                .child(div().flex_1().truncate().child(hint))
-                .child(format!(
-                    "{count}{}",
-                    if history.next.is_some() { "+" } else { "" }
-                ));
+            footer =
+                footer
+                    .child(div().flex_1().truncate().child(hint))
+                    .child(crate::speech::text(format!(
+                        "{count}{}",
+                        if history.next.is_some() { "+" } else { "" }
+                    )));
         }
-        pane.child(list)
+        pane.child(crate::speech::list(tr("History"), count, list))
             .children(crate::scrollbar::vertical(&page.scroll, cx))
             .child(footer)
     }
@@ -430,6 +431,7 @@ impl Views {
         let selected = self.git_panel.selected.is(|id| *id == commit);
         let item = div().id(("git-history", index));
         selectable(item, row.text.clone(), selected, ui)
+            .aria_position_in_set(index)
             .aria_description(row.metadata.clone())
             .flex()
             .cursor_pointer()
@@ -645,6 +647,7 @@ impl Views {
                     selected,
                     ui,
                 )
+                .aria_position_in_set(index)
                 .flex()
                 .items_center()
                 .gap_2()
@@ -698,10 +701,12 @@ impl Views {
             footer = footer.child(
                 div()
                     .text_color(rgb(ui.warning))
-                    .child(tr("Partial preview  ·  ")),
+                    .child(crate::speech::text(tr("Partial preview  ·  "))),
             );
         }
-        pane.child(content).child(footer)
+        let files = patch.files.len();
+        pane.child(crate::speech::list(tr("File changes"), files, content))
+            .child(footer)
     }
 }
 

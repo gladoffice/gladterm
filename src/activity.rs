@@ -364,6 +364,37 @@ mod tests {
         (Activity::new(file.reopen().unwrap()), file.into_file())
     }
 
+    /// The window can ask while a record is half written, or much later. Try
+    /// every place for the cut and damage every bit.
+    #[test]
+    fn a_journal_read_in_parts_or_later_gives_the_same_status() {
+        let whole = r#"{"event":"working"}
+{"event":"permission","data":"编辑"}
+{"event":"resolved","data":"编辑"}
+{"event":"permission","data":2}
+{"event":"finished","data":"end_turn"}
+{"event":"submitted"}
+{"event":"interrupt"}
+"#;
+        for at in 0..whole.len() {
+            for damage in [0, 1, 2, 4, 8, 16, 32, 64, 128] {
+                let mut data = whole.as_bytes().to_vec();
+                data[at] ^= damage;
+                let (live, mut file) = log();
+                for part in [&data[..at], &data[at..]] {
+                    file.write_all(part).unwrap();
+                    live.read();
+                }
+                let (live, later) = (live.read(), Activity::new(file).read());
+                assert_eq!(live.0, later.0, "byte {at}, bits {damage}");
+                // Only the place of the damage depends on the size of a read.
+                if live.0 != Unavailable {
+                    assert_eq!(live.1, later.1, "byte {at}, bits {damage}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn codex_listening_is_ready_before_the_first_turn() {
         let (tracker, mut file) = log();

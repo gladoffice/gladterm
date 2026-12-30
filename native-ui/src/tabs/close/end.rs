@@ -191,22 +191,22 @@ impl Tabs {
         };
         card.gap_3()
             .child(div().flex().items_center().gap_2().flex_none()
-                .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).text_size(crate::theme::ui_text(cx)).child(tr(heading)))
+                .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).text_size(crate::theme::ui_text(cx)).child(crate::speech::text(tr(heading))))
                 .child(stop(self.review_button(false, cx), cx).tab_index(1))
                 .child(Self::panel_close(cx)))
             .child(div().id("ending-tab").min_h_0().overflow_y_scroll().flex().flex_col().gap_2()
-                .child(div().flex_none().text_color(rgb(ui.link)).child(labels.join(", ")))
-                .child(div().flex_none().child(tr(if !allowed {
+                .child(div().flex_none().text_color(rgb(ui.link)).child(crate::speech::text(labels.join(", "))))
+                .child(div().flex_none().child(crate::speech::text(tr(if !allowed {
                     "Take control of every pane before ending this tab. Reconnect any offline panes first."
                 } else if single {
                     "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost."
                 } else {
                     "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost."
-                })))
+                }))))
                 .when(allowed && drafts, |s| s.child(div().flex_none().text_color(rgb(ui.warning))
-                    .child(tr("Closing this tab will discard its local drafts.")))))
+                    .child(crate::speech::text(tr("Closing this tab will discard its local drafts."))))))
             .child(div().flex().items_center().justify_end().flex_none().gap_3()
-                .when(allowed, |s| s.child(div().flex_1().min_w_0().truncate().text_size(crate::theme::ui_text(cx)).text_color(rgb(ui.muted)).child(tr("Y   Confirm     Esc   Cancel"))))
+                .when(allowed, |s| s.child(div().flex_1().min_w_0().truncate().text_size(crate::theme::ui_text(cx)).text_color(rgb(ui.muted)).child(crate::speech::text(tr("Y   Confirm     Esc   Cancel")))))
                 .child(first_stop(div().id("cancel-end-tab").role(gpui::Role::Button).aria_label(tr("Cancel")).cursor_pointer().rounded_md().py_1().px_3()
                     .bg(rgb(ui.control)).hover(|s| s.bg(rgb(ui.hover))).child(tr("Cancel")), &self.panel_first, cx)
                     .on_click(cx.listener(|tabs,_,w,cx| tabs.dismiss_panel(w,cx))))

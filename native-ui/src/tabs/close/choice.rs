@@ -440,18 +440,30 @@ impl Tabs {
                 )
             };
             let shortcut = self.keys.label(gladterm_control::Action::Sessions);
-            let name = name.map(|name| div().text_color(rgb(ui.link)).child(name));
+            let name = name.map(|name| {
+                div()
+                    .text_color(rgb(ui.link))
+                    .child(crate::speech::text(name))
+            });
             content = content
                 .children(name)
-                .child(div().mb_2().child(if shortcut.is_empty() {
-                    text
-                } else {
-                    format!("{text} ({shortcut})")
-                }));
+                .child(
+                    div()
+                        .mb_2()
+                        .child(crate::speech::text(if shortcut.is_empty() {
+                            text
+                        } else {
+                            format!("{text} ({shortcut})")
+                        })),
+                );
         }
-        content = content.child(div().text_color(rgb(ui.muted)).child(tr(
-            "Ending a session deletes its terminal history for everyone.",
-        )));
+        content = content.child(
+            div()
+                .text_color(rgb(ui.muted))
+                .child(crate::speech::text(tr(
+                    "Ending a session deletes its terminal history for everyone.",
+                ))),
+        );
         if let Some(group) = &choice.background {
             if !choice.live.is_empty() {
                 let labels = self
@@ -460,23 +472,22 @@ impl Tabs {
                     .collect::<Vec<_>>()
                     .join(", ");
                 content = content
-                    .child(
-                        div()
-                            .mt_2()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(format!("{} ({})", tr("Tabs"), choice.live.len())),
-                    )
-                    .child(div().child(labels));
+                    .child(div().mt_2().font_weight(FontWeight::SEMIBOLD).child(
+                        crate::speech::text(format!("{} ({})", tr("Tabs"), choice.live.len())),
+                    ))
+                    .child(div().child(crate::speech::text(labels)));
             }
             let labels = group.labels.join(", ");
-            content = content
-                .child(
-                    div()
-                        .mt_2()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(format!("{} ({})", tr("Sessions without tabs"), detached)),
-                )
-                .child(div().child(labels));
+            content =
+                content
+                    .child(div().mt_2().font_weight(FontWeight::SEMIBOLD).child(
+                        crate::speech::text(format!(
+                            "{} ({})",
+                            tr("Sessions without tabs"),
+                            detached
+                        )),
+                    ))
+                    .child(div().child(crate::speech::text(labels)));
         }
         let busy = choice
             .background
@@ -499,14 +510,19 @@ impl Tabs {
                         .mt_3()
                         .mb_1()
                         .text_color(rgb(ui.warning))
-                        .child(warning),
+                        .child(crate::speech::text(warning)),
                 )
-                .children(choice.risks.iter().map(|label| div().child(label.clone())))
+                .children(
+                    choice
+                        .risks
+                        .iter()
+                        .map(|label| div().child(crate::speech::text(label.clone()))),
+                )
                 .children(busy.iter().map(|(label, target)| {
                     let program = target
                         .as_ref()
                         .map_or(tr("Status unknown"), |t| t.program.as_str());
-                    div().child(format!("{label} · {program}"))
+                    div().child(crate::speech::text(format!("{label} · {program}")))
                 }));
         }
         let control = |action, label| {
@@ -532,6 +548,8 @@ impl Tabs {
                 } else {
                     gpui::rgba(0)
                 })
+                // The panel keeps the keyboard, and readers follow its choice.
+                .when(choice.focus == action, |s| s.aria_active_descendant())
                 .on_click(
                     cx.listener(move |tabs, _, w, cx| tabs.choose_close_action(action, w, cx)),
                 )
@@ -543,6 +561,7 @@ impl Tabs {
                     .role(Role::CheckBox)
                     .aria_label(tr(label))
                     .aria_toggled(checked.into())
+                    .when(choice.focus == action, |s| s.aria_active_descendant())
                     .flex()
                     .items_center()
                     .gap_2()
@@ -572,7 +591,7 @@ impl Tabs {
                     div()
                         .flex_1()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(tr(heading)),
+                        .child(crate::speech::text(tr(heading))),
                 )
                 .child(self.review_button(choice.focus == Action::Sessions, cx))
                 .child(Self::panel_close(cx)),

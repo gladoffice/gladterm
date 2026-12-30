@@ -260,7 +260,7 @@ impl Editor {
                     .id(("custom-note", l as usize))
                     .flex_wrap()
                     .mb_2()
-                    .child(help_text(cx, ui).child(format!("{name} · {text}")))
+                    .child(help_text(cx, ui).child(crate::speech::text(format!("{name} · {text}"))))
                     .child(
                         button(cx, ui, action)
                             .aria_label(format!("{action} · {name}"))
@@ -575,6 +575,7 @@ impl SettingsWindow {
                         let f = Family::complete(name, theme.modes, &p.options.paint);
                         d.included = Layer::ALL.map(|k| f.has(k));
                         d.import = Some(f);
+                        d.index = 0;
                         return Ok(false);
                     }
                 }
@@ -629,7 +630,10 @@ impl SettingsWindow {
         };
         let k = e.keystroke.key.as_str();
         let menu = d.action == Action::Menu;
-        let count = d.icons.len().max(d.themes.len());
+        let layers: Vec<_> = d.import.as_ref().map_or(vec![], |f| {
+            Layer::ALL.into_iter().filter(|l| f.has(*l)).collect()
+        });
+        let count = d.icons.len().max(d.themes.len()).max(layers.len());
         if d.input.read(cx).composing() {
             return true;
         }
@@ -646,6 +650,14 @@ impl SettingsWindow {
                 let back = k == "up" || e.keystroke.modifiers.shift;
                 self.editor.dialog.as_mut().unwrap().index = (i + if back { n - 1 } else { 1 }) % n;
                 cx.notify();
+            }
+            "space" if !layers.is_empty() => {
+                if !e.is_held
+                    && let Some(&layer) = layers.get(d.index)
+                {
+                    d.included[layer as usize] ^= true;
+                    cx.notify();
+                }
             }
             "up" | "down" if matches!(d.action, Action::Export | Action::All) => {
                 let n = formats(d.layer, d.action).len();
@@ -758,6 +770,7 @@ impl SettingsWindow {
                         .id(("import-theme", i))
                         .role(Role::Button)
                         .aria_label(name.clone())
+                        .aria_selected(i == d.index)
                         .said_when(i == d.index, name.clone())
                         .cursor_pointer()
                         .flex_none()
@@ -787,16 +800,22 @@ impl SettingsWindow {
                         s.child(label(cx, ui, tr("Save to keep the imported icons.")))
                     });
             } else if let Some(f) = &d.import {
-                card = card.child(f.name.clone());
-                for l in Layer::ALL {
-                    if !f.has(l) {
-                        continue;
-                    }
+                card = card.child(crate::speech::text(f.name.clone()));
+                let layers = Layer::ALL.into_iter().filter(|l| f.has(*l));
+                for (i, l) in layers.enumerate() {
+                    let name = tr(l.control().name());
                     let mut line = row()
                         .id(("import-layer", l as usize))
+                        .role(Role::CheckBox)
+                        .aria_label(name)
+                        .aria_toggled(d.included[l as usize].into())
+                        .said_when(i == d.index, name)
+                        .when(i == d.index, |s| crate::button::ring(s, cx))
+                        .px_2()
+                        .rounded_md()
                         .cursor_pointer()
                         .child(crate::icons::checkbox(d.included[l as usize], ui))
-                        .child(tr(l.control().name()))
+                        .child(name)
                         .child(div().flex_1());
                     let modes = [(true, f.light), (false, f.dark)].into_iter();
                     let modes = modes.filter(|(light, _)| d.only_light.is_none_or(|o| o == *light));
@@ -817,11 +836,11 @@ impl SettingsWindow {
                     })));
                 }
                 if let Some(light) = d.only_light {
-                    card = card.child(help_text(cx, ui).child(if light {
+                    card = card.child(help_text(cx, ui).child(crate::speech::text(if light {
                         tr("This theme has only light colors. Dark mode keeps its current colors.")
                     } else {
                         tr("This theme has only dark colors. Light mode keeps its current colors.")
-                    }));
+                    })));
                 }
                 card = card.child(label(cx, ui, tr("Save to keep the imported colors.")));
             } else if a == Action::Delete {
@@ -829,7 +848,7 @@ impl SettingsWindow {
                     Some(l) => own_name(p.options.id(l), p.base(l)),
                     None => p.icon_name().to_owned(),
                 };
-                card = card.child(msg("Delete {}?", &[&name]));
+                card = card.child(crate::speech::text(msg("Delete {}?", &[&name])));
             } else {
                 card = card
                     .child(label(
@@ -859,24 +878,25 @@ impl SettingsWindow {
             if matches!(a, Action::Export | Action::All) && formats.len() > 1 {
                 let chips = formats.iter().enumerate().map(|(i, format)| {
                     choice(cx, ui, format.name(), format.name(), i == d.format)
+                        .aria_toggled((i == d.format).into())
                         .on_click(cx.listener(move |s, _, _, cx| s.choose_format(i, cx)))
                 });
                 card = card.child(row().flex_wrap().children(chips));
                 if formats[d.format].single_mode() {
-                    card = card.child(help_text(cx, ui).child(tr(
+                    card = card.child(help_text(cx, ui).child(crate::speech::text(tr(
                         "This format holds one color mode. GladTerm exports the one shown in Settings.",
-                    )));
+                    ))));
                 }
             } else if a == Action::Import
                 && d.import.is_none()
                 && d.icons.is_empty()
                 && d.themes.is_empty()
             {
-                card = card.child(help_text(cx, ui).child(if d.layer.is_none() {
+                card = card.child(help_text(cx, ui).child(crate::speech::text(if d.layer.is_none() {
                     tr("Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.")
                 } else {
                     tr("Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.")
-                }));
+                })));
             }
             let name = match a {
                 Action::Import => tr("Import"),
@@ -891,7 +911,11 @@ impl SettingsWindow {
         }
         let card = card
             .when_some(d.error.clone(), |s, error| {
-                s.child(div().text_color(rgb(ui.error)).child(error))
+                s.child(
+                    div()
+                        .text_color(rgb(ui.error))
+                        .child(crate::speech::news(error)),
+                )
             })
             .child(cancel);
         Some(
@@ -900,6 +924,7 @@ impl SettingsWindow {
                     .id("theme-overlay")
                     .role(Role::Dialog)
                     .aria_label(caption)
+                    .modal()
                     .occlude()
                     .size_full()
                     .flex()

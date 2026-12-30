@@ -31,8 +31,8 @@ if [[ $# == 1 && $1 == --payload ]]; then
 fi
 # Files of the user can have these names too. The others belong to the programs.
 shared=(ffmpeg "${checkout_notices[@]##*/}" "${archive_notices[@]}")
-files=("${bins[@]}" gladterm-ui 7zz gladterm.desktop gladterm.svg "${notices[@]}" lucide-license
-       "${other_licenses[@]}" "${font_licenses[@]}" "${shell_files[@]}" "${gtk_files[@]}")
+own=("${bins[@]}" gladterm-ui 7zz gladterm.desktop gladterm.svg "${notices[@]}" lucide-license
+     "${other_licenses[@]}" "${font_licenses[@]}" "${shell_files[@]}" "${gtk_files[@]}")
 if [[ -f Cargo.toml ]]; then
     notices+=("${checkout_notices[@]}")
 else
@@ -76,10 +76,9 @@ if [[ -e $record || -L $record ]]; then
         || die "Move the existing $record out of the way first."
     recorded+=$'\n'$(< "$record")
 fi
-mapfile -t earlier < <(cut -c67- <<< "$recorded")
 # Whether this is still the file that an installer put there. Others stay.
 ours() {
-    [[ -f $dir/$1 && ! -L $dir/$1 && /$1/ != */../* ]] || return 1
+    [[ -f $dir/$1 && ! -L $dir/$1 ]] || return 1
     local sum
     sum=$(sha256sum < "$dir/$1")
     grep -Fxq -- "${sum%% *}  $1" <<< "$recorded"
@@ -94,11 +93,11 @@ fi
 
 if (( $# )); then
     rm -f -- "$cli" "$desktop" "$icon"
-    for file in "${earlier[@]}"; do
+    for file in "${own[@]}" "${shared[@]}"; do
         if ours "$file"; then rm -- "$dir/$file"; fi
     done
     if [[ ! -f $record ]]; then
-        for file in "${files[@]}"; do rm -f -- "$dir/$file"; done
+        for file in "${own[@]}"; do rm -f -- "$dir/$file"; done
     fi
     rm -f -- "$record"
     for path in "$dir/ui" "$dir/plugins" "$dir/gladterm-zsh" "$dir"; do
@@ -179,7 +178,7 @@ if [[ -d $dir ]]; then
     done
     # Such as FFmpeg of an earlier build, which GladTerm would prefer, or the
     # notices of an archive after an installation from a checkout.
-    for file in "${earlier[@]}"; do
+    for file in "${own[@]}" "${shared[@]}"; do
         if [[ " ${staged[*]} " != *" $file "* ]] && ours "$file"; then rm -- "$dir/$file"; fi
     done
     mv -Tf -- "$stage/installed.sha256" "$record"

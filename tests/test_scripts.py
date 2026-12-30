@@ -49,6 +49,14 @@ class Scripts(unittest.TestCase):
         )
         self.assertIn("Same rules", self.script(*run))
 
+    def test_winget_never_chooses_between_two_installers(self):
+        for build in ("", "-test-abc"):
+            name = f"gladterm-1.0.0-windows-x86_64{build}-setup.exe"
+            (self.temp / f"{name}.sha256").write_text(f"{'0' * 64}  {name}\n")
+        run = [ROOT / "scripts/winget.py", self.temp, self.temp / "out"]
+        done = subprocess.run(run, check=False, capture_output=True, text=True)
+        self.assertIn("one installer", done.stderr)
+
     def test_a_skipped_ffmpeg_leaves_no_earlier_one(self):
         # Neither a built FFmpeg nor the tools for it.
         root = self.temp / "checkout"

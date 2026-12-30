@@ -106,7 +106,10 @@ def exercise(home, old, new):
     transcript.write_text(message)
     index = layout.parent / "conversation-index"
 
-    def window(count, size, change):
+    def indexes():
+        return set(index.rglob("*.messages"))
+
+    def window(count, size, change, earlier=frozenset()):
         replay = json.loads(run(cli, "plugin", "replay", "length", events))
         assert replay["idle"] and "**7**" in replay["blocks"][1]["text"]
         with running() as desktop:
@@ -120,7 +123,7 @@ def exercise(home, old, new):
             assert [hit["conversation"] for hit in hits["matches"]] == ["sample"]
             assert transcript.read_text() == message
             wait_for(
-                desktop, "index the conversation", lambda: any(index.rglob("*.messages"))
+                desktop, "index the conversation", lambda: indexes() - earlier
             )
             if count == 1:
                 run(cli, "tab", "new", "--", "/bin/bash", "--norc", "-i")
@@ -187,7 +190,12 @@ def exercise(home, old, new):
         current = install(new)
         assert current != previous, "Supply packages from different builds"
         assert run(cli, "update", "service") == previous
-        window(2, 17, 18)
+        earlier = indexes()
+        # Builds of the same version share an index.
+        same = current.split()[0] == previous.split()[0]
+        window(2, 17, 18, set() if same else earlier)
+        both = indexes()
+        assert earlier <= both
         shells(original, 1)
 
         # Keep a future value through a real save in the older desktop.
@@ -203,6 +211,7 @@ def exercise(home, old, new):
         unknown.write_text(json.dumps(palette))
         install(old)
         window(2, 18, 19)
+        assert both <= indexes()
         assert json.loads(unknown.read_text()) == palette
         after = json.loads(settings.read_text())
         for key in ("future", "notification_request", "enabled_plugins"):

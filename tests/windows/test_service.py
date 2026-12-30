@@ -901,6 +901,7 @@ class Service(unittest.TestCase):
 
         self.check_what_an_agent_opened(close)
 
+    @unittest.skipUnless(rights.DISPOSABLE, "ends all programs with the name of the helper")
     def test_killing_the_helper_of_an_agent_spares_windows_and_the_service(self):
         def kill(sid, pids):
             subprocess.run(

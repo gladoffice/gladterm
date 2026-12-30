@@ -100,14 +100,18 @@ for image in "${images[@]}"; do
 done
 
 # Changed metadata must not get past the signature.
-sed -i 's/^Date:.*/Date: Thu, 01 Jan 2099 00:00:00 UTC/' "$work/www/apt/dists/stable/"{InRelease,Release}
+sed -i 's/^Label:.*/Label: Changed/' "$work/www/apt/dists/stable/"{InRelease,Release}
 sed -i 's|<revision>.*</revision>|<revision>4070908800</revision>|' "$work/www/rpm/repodata/repomd.xml"
 for image in "${images[@]}"; do
     case $image in
-        ubuntu*|debian*) refresh='rm -rf /var/lib/apt/lists/*; apt-get update -o APT::Update::Error-Mode=any' ;;
+        ubuntu*|debian*) refresh='rm -rf /var/lib/apt/lists/*; apt-get update -o APT::Update::Error-Mode=any \
+            -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/gladterm.sources -o Dir::Etc::sourceparts=-' ;;
         fedora*) refresh='dnf clean all; dnf makecache --repo gladterm --setopt=gladterm.skip_if_unavailable=0' ;;
         opensuse*) refresh='zypper clean --all; zypper -n refresh --force gladterm' ;;
     esac
-    if inside "$refresh"; then echo "$image accepted changed metadata." >&2; exit 1; fi
+    if output=$(inside "$refresh" 2>&1) || ! grep -i signature <<< "$output"; then
+        printf '%s\n' "$output" "$image did not refuse changed metadata for its signature." >&2
+        exit 1
+    fi
     echo "::notice::$image refused changed metadata."
 done

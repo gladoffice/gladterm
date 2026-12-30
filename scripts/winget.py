@@ -21,9 +21,10 @@ def write(installers, output):
         version, arch = re.match(
             r"gladterm-(.+)-windows-(x86_64|aarch64)", name
         ).groups()
-        if fields.setdefault("VERSION", version) != version:
-            raise SystemExit("Both installers need the same version.")
-        fields[f"{arch.upper()}_FILE"] = name
+        file = f"{arch.upper()}_FILE"
+        if fields.setdefault("VERSION", version) != version or file in fields:
+            raise SystemExit("Pass one installer of the same version for each CPU.")
+        fields[file] = name
         fields[f"{arch.upper()}_SHA256"] = digest.upper()
     fields["URL"] = (
         f"https://github.com/gladoffice/gladterm/releases/download/v{fields['VERSION']}"

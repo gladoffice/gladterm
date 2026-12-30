@@ -36,7 +36,7 @@ for kind in apt rpm; do echo "/$kind/pool/* $releases/:splat 302"; done > "$outp
 mkdir "$output"/{apt,rpm}
 for cpu in amd64 arm64; do
     mkdir -p "$work/$cpu/pool/v$version"
-    cp -- *-"$cpu.deb" "$work/$cpu/pool/v$version/"
+    cp -- "gladterm-$version-linux-$cpu.deb" "$work/$cpu/pool/v$version/"
 done
 cd "$work"
 suite=$output/apt/dists/stable
@@ -63,7 +63,7 @@ Signed-By: /etc/apt/keyrings/gladterm.gpg
 SOURCES
 
 mkdir rpm
-cp -- "$packages"/*.rpm rpm/
+cp -- "$packages/gladterm-$version-linux-"{x86_64,aarch64}.rpm rpm/
 createrepo_c --quiet --location-prefix "pool/v$version/" --outputdir "$output/rpm" rpm
 sign --armor --detach-sign "$output/rpm/repodata/repomd.xml"
 # zypper looks for the key beside the signature.

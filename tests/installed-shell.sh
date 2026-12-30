@@ -6,9 +6,11 @@ version=${1:?Pass the expected GladTerm version}
 exec env XDG_SESSION_TYPE=x11 LP_NUM_THREADS=2 GLADTERM_UPDATE_PORT=0 SHELL=/bin/bash LANG=C.UTF-8 \
     PIPEWIRE_REMOTE=none PULSE_SERVER=unix:/dev/null ALSA_CONFIG_PATH=/dev/null \
     xvfb-run -a -s '-screen 0 1280x960x24' bash -eu <<'SH'
-session=$(mktemp)
-gladterm open > "$session" &
-trap 'pkill -x gladterm-ui || true; gladterm close "$(head -n1 "$session")"; gladterm stop' EXIT
+work=$(mktemp -d)
+export XDG_RUNTIME_DIR=$work XDG_CONFIG_HOME=$work/config XDG_STATE_HOME=$work/state
+gladterm open > "$work/session" &
+window=$!
+trap 'kill "$window" || true; gladterm close "$(head -n1 "$work/session")"; gladterm stop; rm -r -- "$work"' EXIT
 wid=$(timeout 60 xdotool search --sync --onlyvisible --class gladterm | head -n1)
 xdotool windowfocus "$wid"
 xdotool type --delay 25 'echo $((113*7))'

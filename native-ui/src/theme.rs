@@ -10,7 +10,7 @@ use crate::sound;
 use anyhow::{Context, Result, anyhow, ensure};
 use gladterm_control::{
     commands::tab::TabColor,
-    permission::{Policy, Rule, Saved, broken_link},
+    permission::{Caller, Policy, Rule, Saved, broken_link},
 };
 use gpui::{App, SharedString};
 use serde::{Deserialize, Serialize};
@@ -316,6 +316,7 @@ pub struct Preferences {
     /// Read by the launcher of a new Bash or Zsh, not by the desktop.
     pub shell_marks: bool,
     pub wheel_lines: u8,
+    pub plugin_strip_height: u8,
     /// Popups only. The list collects them in any case.
     pub popup_notifications: bool,
     pub notification_request: bool,
@@ -432,6 +433,7 @@ impl Default for Preferences {
             program_copy: true,
             shell_marks: true,
             wheel_lines: 3,
+            plugin_strip_height: 48,
             popup_notifications: true,
             notification_request: false,
             notification_sound: sound::DEFAULT.into(),
@@ -595,6 +597,10 @@ impl Preferences {
             tr("Choose font_size from 10 to 32 and wheel_lines from 1 to 20.")
         );
         ensure!(
+            (24..=96).contains(&self.plugin_strip_height),
+            tr("Choose a plugin strip height from 24 to 96 px.")
+        );
+        ensure!(
             Self::BACKGROUND_OPACITY.contains(&self.background_opacity),
             tr("Choose background_opacity from 50 to 100.")
         );
@@ -610,6 +616,14 @@ impl Preferences {
             )
         );
         Ok(())
+    }
+
+    /// Drop the lasting permissions of a plugin. Returns whether it had any.
+    pub fn forget_plugin(&mut self, id: &str) -> bool {
+        let before = self.agent_permissions.len();
+        let own = |saved: &Saved| Caller::id_of(&saved.agent) == Some(id);
+        self.agent_permissions.retain(|saved| !own(saved));
+        self.agent_permissions.len() < before
     }
 
     /// The saved settings, or the defaults without a file.
@@ -883,6 +897,22 @@ mod tests {
         assert!(write(&path, settings.to_json()?.as_bytes(), true).is_err());
         assert_eq!(fs::read(&path)?, alpha);
         Ok(())
+    }
+
+    #[test]
+    fn a_plugin_loses_only_its_own_permissions() {
+        let saved = |agent: &str| Saved {
+            agent: agent.into(),
+            level: gladterm_control::permission::Level::Read,
+        };
+        let others = vec![saved("cat"), saved("plugin:cat2"), saved("claude")];
+        let mut settings = Preferences {
+            agent_permissions: [vec![saved("plugin:cat")], others.clone()].concat(),
+            ..Preferences::default()
+        };
+        assert!(settings.forget_plugin("cat"));
+        assert_eq!(settings.agent_permissions, others);
+        assert!(!settings.forget_plugin("cat"));
     }
 
     #[test]

@@ -83,6 +83,7 @@ pub(super) enum Control {
     Blur,
     Opacity,
     WheelLines,
+    PluginStripHeight,
     CursorShape,
     AlwaysBlink,
     MinimumContrast,
@@ -207,6 +208,7 @@ impl Control {
     fn level(self, p: &mut Preferences) -> Option<(&mut u8, RangeInclusive<u8>, u8)> {
         let value = match self {
             Self::Opacity => &mut p.background_opacity,
+            Self::PluginStripHeight => &mut p.plugin_strip_height,
             Self::WheelLines => &mut p.wheel_lines,
             Self::TerminalSize => &mut p.font_size,
             Self::InterfaceSize => &mut p.ui_size,
@@ -406,6 +408,15 @@ impl Editor {
         self.options = merge_saved(&self.options, opened, &disk, current)
             .ok_or_else(|| anyhow::Error::msg(source::changed("settings.json")))?;
         Ok(())
+    }
+
+    /// Follow an installation, which changed only this in the file.
+    pub(super) fn forget_plugin(&mut self, id: &str, cx: &mut App) {
+        self.options.forget_plugin(id);
+        if let Ok(opened) = &mut self.opened {
+            opened.forget_plugin(id);
+        }
+        cx.global_mut::<Preferences>().forget_plugin(id);
     }
 
     // A load error stays visible until Settings reopens.

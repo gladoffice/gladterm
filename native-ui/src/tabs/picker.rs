@@ -241,15 +241,28 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
     details = match package {
         Ok(package) => {
             let places: Vec<_> = package.places.iter().map(|place| place.name()).collect();
-            let shown = package.files.iter().take(12).map(String::as_str);
-            let mut files = shown.collect::<Vec<_>>().join(", ");
-            if package.files.len() > 12 {
-                files += &format!(", … ({})", package.files.len());
-            }
+            let files = package.files.join(", ");
             details
                 .child(format!("{}  {}", package.name, package.version))
                 .child(muted(format!("{id}  ·  {}", places.join(", "))))
+                .when(!package.events.is_empty(), |details| {
+                    let events: Vec<_> = package.events.iter().map(|e| e.name()).collect();
+                    details.child(muted(msg("Events: {}", &[&events.join(", ")])))
+                })
                 .child(muted(msg("Files: {}", &[&files])))
+                .children(package.themes.iter().map(|name| {
+                    let folder = package.folder.clone();
+                    let name = name.clone();
+                    let label = format!("{} · {name}", tr("Import theme"));
+                    let key = SharedString::from(format!("theme-{id}/{name}"));
+                    crate::button::button(key, label.clone())
+                        .text_color(rgb(ui.link))
+                        .child(label)
+                        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                        .on_click(cx.listener(move |settings, _, w, cx| {
+                            settings.plugin_theme(&folder, &name, w, cx);
+                        }))
+                }))
         }
         Err(_) => details.child(id.clone()),
     };

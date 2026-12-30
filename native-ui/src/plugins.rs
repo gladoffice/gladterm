@@ -208,6 +208,7 @@ impl Review {
 
 pub fn command(args: &[String]) -> Result<()> {
     match args {
+        [op, path] if op == "install-folder" => crate::packages::installer::install(path.clone()),
         [op, path] if op == "install" => install(path),
 
         [op, name, file] if op == "replay" => {
@@ -224,7 +225,18 @@ pub fn command(args: &[String]) -> Result<()> {
             for (kind, path) in installed()? {
                 println!("{}\t{path}", kind.label());
             }
+            for (_, package) in crate::packages::discover()? {
+                if let Ok(package) = package {
+                    println!("Plugin\t{}", package.folder.display());
+                }
+            }
             Ok(())
+        }
+        [op, name] if op == "remove" && crate::worker::valid_id(name) => {
+            if !directory()?.join(name).is_dir() {
+                return Err(not_installed(name).into());
+            }
+            crate::packages::installer::remove(name)
         }
         [op, name] if op == "remove" => {
             let path = installed()?
@@ -239,7 +251,7 @@ pub fn command(args: &[String]) -> Result<()> {
             Ok(())
         }
         _ => Err(Failure::usage(
-            "Usage: gladterm plugin install FILE | list | remove NAME | replay NAME EVENTS.jsonl",
+            "Usage: gladterm plugin install FILE_OR_FOLDER | list | remove NAME | replay NAME EVENTS.jsonl",
         )
         .into()),
     }

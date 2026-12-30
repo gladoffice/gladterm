@@ -979,13 +979,17 @@ impl Client {
                     }),
                 ))
         } else {
-            self.reach_messages(messages, cx)
+            let corner = (!self.waits(cx)).then(|| {
+                crate::packages::corner(cx.weak_entity().into(), || self.seen(cx.entity_id(), cx), cx)
+            });
+            self.reach_messages(messages.relative(), cx)
                 .child(self.conversation.scroller(
                     side,
                     self.speech.is_some(),
                     document_menu,
                     cx,
                 ))
+                .children(corner.flatten())
         });
         root = root.children(self.conversation.queued(pad + side, cx));
         let terminal_colors = cx.global::<Preferences>().terminal();
@@ -1297,12 +1301,11 @@ impl Client {
         Some(row.mx(margin).mb_1())
     }
 
-    fn waits(&self, cx: &gpui::App) -> bool {
-        let chat = self.chat.as_ref().unwrap();
+    pub(crate) fn waits(&self, cx: &gpui::App) -> bool {
         let tabs = self.tabs.upgrade();
-        chat.asks(&self.frame)
-            || self.form_visible()
-            || self.permission_request().is_some()
+        self.chat.as_ref().is_some_and(|chat| {
+            chat.asks(&self.frame) || chat.question.is_some() || chat.review.is_some()
+        }) || self.form_visible()
             || self.original_visible()
             || tabs.is_some_and(|tabs| tabs.read(cx).waits(self))
     }

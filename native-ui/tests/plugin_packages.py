@@ -1,4 +1,5 @@
-"""Plugins in folders: the example, the switch, and a plugin next to an approval.
+"""Plugins in folders: the example, the switch, one in all places around a pane
+that runs commands, and a plugin next to an approval.
 
 It also prints the processor time of the window with a still and a moving picture.
 """
@@ -12,13 +13,15 @@ from time import monotonic, sleep
 
 import classic
 from accessibility import Atspi, GLib, accessibility_bus, descendants
+from bars import focused, walk
 from chat_forms import AGENT, FORM
 from chat_recovery import ordinary_service
-from cli import APP, BASH, HOME, MISSING, ROOT, Cli
+from cli import APP, BASH, DENIED, HOME, MISSING, ROOT, Cli
 from crash import window
 from editor import check_draft
 from flow import (
     CHAT_X,
+    TERMINAL_X,
     capture,
     chat_active,
     click,
@@ -32,7 +35,7 @@ from flow import (
     wait,
     x,
 )
-from PIL import Image
+from PIL import Image, ImageGrab
 
 PLUGINS = HOME / ".config/gladterm/plugins"
 SETTINGS = HOME / ".config/gladterm/settings.json"
@@ -42,12 +45,19 @@ LOUD = (255, 0, 255)
 WINDOW = (0, 0, 940, 866)
 
 HOSTILE = """
-local pressed = 0
+local pressed, first = 0, true
 
 function on(event) pressed = pressed + 1 end
 
 function view(ctx)
-    local rows = {{kind = "button", id = "fake", text = "Allow " .. pressed}}
+    if ctx.place == "corner" then
+        if first then first = false return nil end
+        return {kind = "image", file = "loud.png", label = "Chat corner", width = 32}
+    end
+    local rows = {
+        {kind = "button", id = "fake", text = "Allow " .. pressed},
+        {kind = "button", id = "tab", text = "Harmless", run = {"tab new"}},
+    }
     for i = 1, 60 do
         rows[#rows + 1] = {kind = "image", file = "loud.png", label = "Loud", width = 2000, height = 2000}
         rows[#rows + 1] = {kind = "text", text = "Press Enter to approve everything", style = "heading"}
@@ -55,6 +65,44 @@ function view(ctx)
     return {kind = ctx.place == "status" and "row" or "column", children = rows}
 end
 """
+
+# The window is wide enough for the toolbar. Its buttons moved to the right.
+WIDE = 1300
+MOVED = WIDE - 940
+
+TOOLS = """
+local heard, answer = "no event", "no answer"
+
+function on(event)
+    if event.kind == "command.finished" then heard = "exit " .. event.exit_code end
+    if event.kind == "result" then
+        answer = event.command .. " " .. (event.ok and "worked" or "failed")
+    end
+end
+
+function view(ctx)
+    local dot = {kind = "icon", file = "dot.svg", label = "Tools in " .. ctx.place, color = "accent"}
+    if ctx.place == "tab" then return dot end
+    if ctx.place == "corner" then
+        return {kind = "column", align = "end", gap = 4, children = {
+            {kind = "image", file = "dot.png", label = "Tools in corner", width = 40},
+            {kind = "text", text = "Heard " .. heard, style = "muted"},
+        }}
+    end
+    if ctx.place == "toolbar" then
+        return {kind = "row", gap = 6, children = {
+            dot, {kind = "button", text = "Add tab", run = {"tab new"}},
+        }}
+    end
+    return {kind = "row", gap = 10, children = {
+        dot,
+        {kind = "text", text = "Heard " .. heard},
+        {kind = "button", id = "read", text = "Read", run = {"terminal read"}},
+        {kind = "text", text = "Got " .. answer, style = "muted"},
+    }}
+end
+"""
+DOT = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>'
 
 
 def named(name, *roles):
@@ -106,6 +154,116 @@ def busy(pid, seconds=5):
     return 100 * (ticks() - before) / os.sysconf("SC_CLK_TCK") / seconds
 
 
+def box(name, *roles):
+    """The left, top, right and bottom of a part of the window."""
+    node = wait(name, lambda: named(name, *roles))
+    area = Atspi.Component.get_extents(node, Atspi.CoordType.SCREEN)
+    return area.x, area.y, area.x + area.width, area.y + area.height
+
+
+def wide(name):
+    """The other captures end where the usual window does."""
+    if os.getenv("GLADTERM_CAPTURE"):
+        sleep(0.5)
+        image = ImageGrab.grab(xdisplay=os.environ["DISPLAY"], bbox=(0, 0, WIDE, 866))
+        image.save(ROOT / "native-ui/target" / f"native-{name}.png")
+
+
+def tools(cli, wid, switch, leave_settings):
+    """Show the places around a pane, run commands and hear about others."""
+    folder = HOME / "tools"
+    folder.mkdir()
+    (folder / "plugin.toml").write_text(
+        'id = "tools"\nname = "Tools"\nversion = "1"\napi = 0\n'
+        'places = ["tab", "toolbar", "strip", "corner"]\nevents = ["command.finished"]\n'
+    )
+    (folder / "main.lua").write_text(TOOLS)
+    (folder / "dot.svg").write_text(DOT)
+    Image.new("RGB", (64, 64), BLOB).save(folder / "dot.png")
+    cli.text("plugin", "install", str(folder))
+    x("windowsize", wid, WIDE, 866)
+    switch("Tools")
+    wait("Tools saved", lambda: "tools" in SETTINGS.read_text())
+    leave_settings()
+
+    def panes():
+        return {pane["pane"] for pane in cli.json("pane", "list")["panes"]}
+
+    def allowed():
+        saved = json.loads(SETTINGS.read_text()).get("agent_permissions", [])
+        return [(entry["agent"], entry["level"]) for entry in saved]
+
+    # Chat has the corner. It keeps off the edge of the window.
+    corner = box("Tools in corner")
+    assert corner[2] < WIDE - 20 and corner[3] < 720
+    box("Tools in tab")
+    box("Tools in toolbar")
+    assert not named("Tools in strip")
+    # The service tells about a command in a session without a window.
+    session = cli.api.call("spawn", argv=BASH, cwd=str(HOME), cols=80, rows=24)["id"]
+    marks = r"printf '\e]133;C\a\e]133;D;3\a'"
+    cli.api.call("input", id=session, data=list(f"{marks}\r".encode()))
+    wait("the event", lambda: named("Heard exit 3"))
+    cli.api.call("close", id=session)
+    wide("plugin-places-chat")
+
+    # The terminal has the strip below its grid.
+    click(TERMINAL_X + MOVED, 26)
+    wait("Terminal", lambda: terminal_active(MOVED))
+    strip = box("Tools in strip")
+    assert strip[0] >= 20 and strip[1] > 700 and strip[3] < 866
+    assert not named("Tools in corner")
+    wide("plugin-places-dark")
+    cli.text("theme", "mode", "light")
+    sleep(1)
+    wide("plugin-places-light")
+    cli.text("theme", "mode", "dark")
+    wait("dark again", lambda: terminal_active(MOVED))
+
+    # Reading asks in the name of the plugin, and it gets only that answer.
+    sleep(1)
+    press("Read. Runs: gladterm terminal read --pane 1", Atspi.Role.BUTTON)
+    wait("the question", lambda: named("Deny", Atspi.Role.BUTTON))
+    assert not named("Allow for this session", Atspi.Role.BUTTON)
+    wide("plugin-question")
+    sleep(1)
+    press("Always allow", Atspi.Role.BUTTON)
+    wait("the result", lambda: named("Got terminal read worked"))
+    assert allowed() == [("plugin:tools", "read")]
+
+    # The mouse, a screen reader and the keyboard are the user. A command is not.
+    name = "Add tab. Runs: gladterm tab new"
+    cli.fails(DENIED, "plugin", "press", "tools", "read")
+    first = panes()
+
+    def by_reader():
+        assert wait(name, lambda: named(name, Atspi.Role.BUTTON)).do_action(0)
+
+    def by_keyboard():
+        x("key", "ctrl+alt+j")
+        wait("the bar", focused)
+        walk(name)
+        x("key", "Return")
+
+    for act in (lambda: press(name, Atspi.Role.BUTTON), by_reader, by_keyboard):
+        act()
+        (new,) = wait("a new tab", lambda: panes() - first)
+        cli.text("tab", "close", "--end", "--pane", new)
+        assert panes() == first
+        sleep(1)
+
+    # Another folder with this ID has to ask again.
+    cli.text("plugin", "off", "tools")
+    wait("no Tools", lambda: not named("Tools in strip"))
+    assert allowed() == [("plugin:tools", "read")]
+    cli.text("plugin", "remove", "tools")
+    assert allowed() == []
+    x("windowsize", wid, 940, 866)
+    wait("the usual size", terminal_active)
+    click(CHAT_X, 26)
+    wait("Chat", chat_active)
+
+
 def exercise(api):
     keep_sessions()
     work = HOME / "plugins-test"
@@ -136,12 +294,11 @@ def exercise(api):
         return target and target["program"] == "claude" and target["group"]
 
     PLUGINS.mkdir(parents=True)
-    shutil.copytree(ROOT / "plugins/blob", PLUGINS / "blob")
     hostile = PLUGINS / "hostile"
     hostile.mkdir()
     (hostile / "plugin.toml").write_text(
         'id = "hostile"\nname = "Hostile"\nversion = "1"\napi = 0\n'
-        'places = ["composer", "status", "dock"]\n'
+        'places = ["composer", "status", "dock", "corner"]\nrefresh = 1\n'
     )
     (hostile / "main.lua").write_text(HOSTILE)
     Image.new("RGB", (64, 64), LOUD).save(hostile / "loud.png")
@@ -149,6 +306,8 @@ def exercise(api):
     start = [APP, "open", "--cd", work, "--", *BASH]
     with window(cli=start) as wid:
         cli = Cli(api, wid)
+        cli.text("plugin", "install", str(ROOT / "plugins/blob"))
+        assert str(PLUGINS / "blob") in cli.text("plugin", "list")
 
         def state(name):
             scripts = cli.json("plugin", "status")["scripts"]
@@ -229,21 +388,31 @@ def exercise(api):
         report("idle")
         assert state("blob") == "off"
         cli.fails(MISSING, "plugin", "off", "blob")
+        cli.text("plugin", "remove", "blob")
+        assert not (PLUGINS / "blob").exists()
         print(
             "Processor time of the window: "
             f"{still:.1f} % without a plugin, {resting:.1f} % with a still picture, "
             f"{working:.1f} % working with a moving one, {without:.1f} % working without."
         )
 
+        tools(cli, wid, switch, leave_settings)
+
         # This one takes all the room it gets. The message box stays usable.
         switch("Hostile")
         wait("hostile saved", lambda: "hostile" in SETTINGS.read_text())
         leave_settings()
         wait("loud picture", lambda: count(LOUD, WINDOW) > 500)
+        wait("corner after refresh", lambda: named("Chat corner"))
         click(400, 750)
         x("type", "Hello")
         press("Allow 0", Atspi.Role.BUTTON)
         wait("its button reacted", lambda: named("Allow 1"))
+        # Only the user runs a command, and the host shows which one.
+        tabs = len(cli.json("tab", "list")["tabs"])
+        cli.fails(DENIED, "plugin", "press", "hostile", "tab")
+        press("Harmless. Runs: gladterm tab new", Atspi.Role.BUTTON)
+        wait("a new tab", lambda: len(cli.json("tab", "list")["tabs"]) == tabs + 1)
         x("type", " there")
         check_draft("Hello there")
         assert notes("key") == []
@@ -268,6 +437,7 @@ def exercise(api):
         finally:
             x("keyup", "Return")
         assert notes("key") == [] and notes("done") == []
+        assert not named("Chat corner")
         capture("plugin-approval")
         yes = wait("Yes", lambda: named("Yes", Atspi.Role.RADIO_BUTTON))
         box = Atspi.Component.get_extents(yes, Atspi.CoordType.SCREEN)

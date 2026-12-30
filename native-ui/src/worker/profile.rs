@@ -53,7 +53,7 @@ impl Harness {
 
 /// The UI sees one profile. Only host code inspects a live PTY frame.
 /// A plugin can describe an exact prompt, never return a send decision.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Profile {
     pub title: String,
     pub program: String,

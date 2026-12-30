@@ -671,6 +671,27 @@ impl Profile {
         matches!(self.detector, Detector::Acp(_))
     }
 
+    /// The service of OpenCode takes a message for the conversation on screen.
+    /// Only the first one is typed into the home screen.
+    fn sends_directly(&self, state: &Conversation) -> bool {
+        self.is_opencode() && state.session.is_some()
+    }
+
+    /// How to send this through our helper, if that takes messages. It compares
+    /// the view or the turn itself, so nothing else that the agent reports in
+    /// the meantime, such as its usage, holds a message back.
+    fn helper_command(&self, state: &Conversation, text: &str) -> Option<acp::Command> {
+        let text = text.to_owned();
+        if self.sends_directly(state) {
+            let view = state.view;
+            return Some(acp::Command::Send { view, text });
+        }
+        self.is_acp().then_some(acp::Command::Prompt {
+            after: state.prompts,
+            text,
+        })
+    }
+
     /// The process that takes commands for this Chat. It is the terminal
     /// program itself, or for OpenCode the one that started it.
     pub(crate) fn helper(&self, target: &crate::Foreground) -> Option<u32> {
@@ -933,7 +954,7 @@ impl Chat {
             "Waiting for the app. Check its status with F6."
         } else if !page.composer {
             OPEN_COMPOSER
-        } else if self.sends_directly() {
+        } else if self.harness.sends_directly(&self.state) {
             return None;
         } else {
             return self.harness.prompt_blocker(frame);
@@ -971,27 +992,6 @@ impl Chat {
                 || shown.starts_with("[Pasted "))
     }
 
-    /// The service of OpenCode takes a message for the conversation on screen.
-    /// Only the first one is typed into the home screen.
-    pub fn sends_directly(&self) -> bool {
-        self.harness.is_opencode() && self.state.session.is_some()
-    }
-
-    /// How to send this through our helper, if that takes messages. It compares
-    /// the view or the turn itself, so nothing else that the agent reports in
-    /// the meantime, such as its usage, holds a message back.
-    fn helper_command(&self, text: &str) -> Option<acp::Command> {
-        let text = text.to_owned();
-        if self.sends_directly() {
-            let view = self.state.view;
-            return Some(acp::Command::Send { view, text });
-        }
-        self.harness.is_acp().then_some(acp::Command::Prompt {
-            after: self.state.prompts,
-            text,
-        })
-    }
-
     /// The task belongs to the window that sent the message, so its page must
     /// stay there until the reply arrives.
     pub fn awaiting_reply(&self) -> bool {
@@ -1004,7 +1004,7 @@ impl Chat {
         // A key that was not written yet is given up.
         self.pressing = None;
         // The first message to OpenCode was typed, also if it has a session by now.
-        let direct = self.pending.is_some() && self.sends_directly();
+        let direct = self.pending.is_some() && self.harness.sends_directly(&self.state);
         if !self.sending || self.harness.is_acp() || direct {
             return None;
         }
@@ -2005,7 +2005,7 @@ impl Client {
             return;
         };
         let chat = self.chat.as_ref().unwrap();
-        if let Some(command) = chat.helper_command(&text) {
+        if let Some(command) = chat.harness.helper_command(&chat.state, &text) {
             return self.acp_command(command, window, cx);
         }
         if chat.unsettled() && Instant::now() < until {
@@ -2269,20 +2269,18 @@ pub(crate) mod tests {
 
     #[test]
     fn our_helper_checks_a_message_itself() {
+        let command = |chat: &Chat| chat.harness.helper_command(&chat.state, "Hi");
         let mut chat = Chat::new("acp:kimi", None).unwrap();
         chat.state.prompts = 2;
         // A reported usage cannot refuse it, because no log is compared.
-        assert!(matches!(chat.helper_command("Hi"),
+        assert!(matches!(command(&chat),
             Some(acp::Command::Prompt { after: 2, text }) if text == "Hi"));
         let mut chat = Chat::new("opencode", None).unwrap();
-        assert!(chat.helper_command("Hi").is_none(), "home screen");
+        assert!(command(&chat).is_none(), "home screen");
         chat.state.session = Some(SessionKey::new("ses_a"));
-        assert!(matches!(
-            chat.helper_command("Hi"),
-            Some(acp::Command::Send { .. })
-        ));
+        assert!(matches!(command(&chat), Some(acp::Command::Send { .. })));
         let chat = Chat::new("claude", None).unwrap();
-        assert!(chat.helper_command("Hi").is_none());
+        assert!(command(&chat).is_none());
     }
 
     #[test]

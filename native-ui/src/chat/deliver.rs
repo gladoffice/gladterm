@@ -567,13 +567,8 @@ impl Recipient {
     }
 
     fn profile(&self, agent: &wire::Agent) -> Option<Profile> {
-        let loaded = self.log.as_ref().and_then(|log| log.profile.as_ref());
-        if let Some(p) = loaded {
-            return Some(Profile {
-                title: p.title.clone(),
-                program: p.program.clone(),
-                detector: p.detector.clone(),
-            });
+        if let Some(loaded) = self.log.as_ref().and_then(|log| log.profile.clone()) {
+            return Some(loaded);
         }
         match &self.events {
             Some((_, reader)) => Chat::new(reader, None).map(|chat| chat.harness),
@@ -650,10 +645,9 @@ impl Recipient {
         if let Some(reason) = busy(state, native == Some(Harness::Claude), waits) {
             return Err(Failure::denied(reason));
         }
-        let (mut index, mut notices) = (0, 0);
+        let shown = self.log.as_ref().map(|log| log.state).unwrap_or_default();
+        let (index, notices) = shown.turn();
         if let Some(log) = &self.log {
-            index = log.state.prompts;
-            notices = log.state.notices;
             if log.live.running && !log.state.permission {
                 return Err(Failure::denied(BUSY_AGENT));
             }
@@ -664,18 +658,7 @@ impl Recipient {
         let Some(target) = agent.target().cloned() else {
             return later("The agent is still starting.");
         };
-        let view = self.log.as_ref().map(|log| log.state.view);
-        let direct = match view.filter(|_| profile.is_opencode() && goal.session().is_some()) {
-            Some(view) => Some(acp::Command::Send {
-                view,
-                text: text.clone(),
-            }),
-            None => profile.is_acp().then(|| acp::Command::Prompt {
-                after: index,
-                text: text.clone(),
-            }),
-        };
-        if let Some(command) = direct {
+        if let Some(command) = profile.helper_command(&shown, &text) {
             let Some(helper) = profile.helper(&target) else {
                 return later("The agent is still starting.");
             };

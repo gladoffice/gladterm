@@ -301,7 +301,10 @@ mod tests {
     fn other_programs_get_only_files_of_this_computer() {
         let home = files::tempdir().unwrap();
         let path = |name: &str| home.path().join(name);
-        let item = |name: &str, is_dir| entry(path(name).to_str().unwrap(), is_dir);
+        let item = |name: &str, is_dir| Entry {
+            link: path(name).is_symlink(),
+            ..entry(path(name).to_str().unwrap(), is_dir)
+        };
         for folder in ["folder", "host"] {
             std::fs::create_dir(path(folder)).unwrap();
             std::fs::write(path(folder).join("inside"), "").unwrap();

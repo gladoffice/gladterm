@@ -2,7 +2,7 @@
 //! nearby line break from either direction. A single line can span many pages.
 use super::{Encoding, Source, files, msg, relative_file, tr};
 use crate::{
-    editor::near_column,
+    chat_view::near_column,
     platform::{
         files::{Inspect, Metadata, MetadataExt},
         process::load_canceled,

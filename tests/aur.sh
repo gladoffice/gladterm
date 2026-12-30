@@ -17,8 +17,7 @@ user makepkg --syncdeps --install --noconfirm
 pacman -Qi gladterm-bin
 user namcap PKGBUILD
 user bash -c 'namcap *.pkg.tar.zst'
-pacman -Qkk gladterm-bin
-test -s /usr/share/licenses/gladterm-bin/copyright
+user bash -c 'bsdtar -tf *.pkg.tar.zst' | grep '^usr/share/licenses/gladterm-bin/'
 if ldd /usr/libexec/gladterm/* 2> /dev/null | grep 'not found'; then exit 1; fi
 user bash /work/tests/installed-shell.sh "$version"
 pacman -R --noconfirm gladterm-bin

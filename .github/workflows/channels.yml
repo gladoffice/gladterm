@@ -111,7 +111,7 @@ jobs:
           mkdir package reference
           tar --zstd -xf ./*.pkg.tar.zst -C package usr
           dpkg-deb -x ./*.deb reference
-          test "$(readlink package/usr/share/licenses/gladterm-bin)" = ../doc/gladterm
+          test -s package/usr/share/licenses/gladterm-bin/copyright
           diff -r --exclude=licenses package/usr reference/usr
           package/usr/bin/gladterm --version | grep -F "GladTerm $VERSION ("
 
@@ -140,8 +140,17 @@ jobs:
           winget --version
           winget validate --manifest channels\winget --disable-interactivity
           winget settings --enable LocalManifestFiles
-          winget install --manifest channels\winget --silent --disable-interactivity `
-            --accept-package-agreements --accept-source-agreements
+          $options = 'install --manifest channels\winget --silent --disable-interactivity --accept-package-agreements --accept-source-agreements'
+          $install = Start-Process winget $options -NoNewWindow -PassThru
+          if (-not $install.WaitForExit(120000)) {
+            Get-Process | Where-Object MainWindowTitle | Format-Table Id, ProcessName, MainWindowTitle, Path
+            Get-CimInstance Win32_Process | Where-Object Name -Match 'winget|setup|gladterm|inno|consent' | Format-List ProcessId, Name, CommandLine
+            Stop-Process $install -Force
+            '--- again without the zone check'
+            $env:SEE_MASK_NOZONECHECKS = 1
+            $install = Start-Process winget $options -NoNewWindow -PassThru
+            if (-not $install.WaitForExit(180000)) { throw 'Still hanging' }
+          }
           $program = "$env:LOCALAPPDATA\Programs\GladTerm\gladterm.exe"
           $installed = "$(& $program --version)"
           $installed

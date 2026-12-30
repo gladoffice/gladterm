@@ -20,6 +20,7 @@ sha256sums_aarch64=('@linux-arm64.deb@')
 
 package() {
     tar -xf data.tar.xz -C "$pkgdir"
-    install -d "$pkgdir/usr/share/licenses"
-    ln -s ../doc/gladterm "$pkgdir/usr/share/licenses/$pkgname"
+    install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" \
+        "$pkgdir"/usr/share/doc/gladterm/{copyright,NOTICE.md,THIRD-PARTY-LICENSES.txt} \
+        "$pkgdir"/usr/share/doc/gladterm/licenses/*
 }

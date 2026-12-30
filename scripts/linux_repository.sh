@@ -33,13 +33,16 @@ gpg --armor --export "$key" > "$output/gladterm.asc"
 # The host sends requests for packages to the release. apt allows no other host in
 # its lists.
 echo "/apt/pool/* $releases/:splat 302" > "$output/_redirects"
-mkdir -p "$work/pool/v$version" "$output"/{apt,rpm}
-cp -- *.deb "$work/pool/v$version/"
+mkdir "$output"/{apt,rpm}
+for cpu in amd64 arm64; do
+    mkdir -p "$work/$cpu/pool/v$version"
+    cp -- *-"$cpu.deb" "$work/$cpu/pool/v$version/"
+done
 cd "$work"
 suite=$output/apt/dists/stable
 for cpu in amd64 arm64; do
     mkdir -p "$suite/main/binary-$cpu"
-    apt-ftparchive --arch "$cpu" packages pool > "$suite/main/binary-$cpu/Packages"
+    (cd "$cpu" && apt-ftparchive packages pool) > "$suite/main/binary-$cpu/Packages"
     gzip -9nk "$suite/main/binary-$cpu/Packages"
 done
 apt-ftparchive -o APT::FTPArchive::Release::Origin=GladTerm \

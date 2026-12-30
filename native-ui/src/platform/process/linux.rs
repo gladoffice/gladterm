@@ -69,11 +69,19 @@ pub fn has_environment(pid: u32, entry: &[u8]) -> bool {
         .is_ok_and(|env| env.split(|b| *b == 0).any(|found| found == entry))
 }
 
+/// A field after the name, which can contain anything. The kernel can cut the
+/// name inside a character.
+fn state(stat: &[u8], field: usize) -> Option<&str> {
+    let end = stat.iter().rposition(|&byte| byte == b')')?;
+    let fields = std::str::from_utf8(&stat[end + 1..]).ok()?;
+    fields.split_whitespace().nth(field)
+}
+
 /// Whether the process started at the time that Claude Code recorded for it.
 pub fn started_at(pid: u32, recorded: &str) -> bool {
     let start = || {
-        let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-        Some(stat.rsplit_once(')')?.1.split_whitespace().nth(19)? == recorded)
+        let stat = fs::read(format!("/proc/{pid}/stat")).ok()?;
+        Some(state(&stat, 19)? == recorded)
     };
     start().unwrap_or(false)
 }
@@ -179,8 +187,8 @@ impl Processes {
     }
 
     pub fn name(&self, pid: u32) -> io::Result<String> {
-        let name = fs::read_to_string(self.file(pid, "comm"))?;
-        Ok(name.trim_end().to_owned())
+        let name = fs::read(self.file(pid, "comm"))?;
+        Ok(String::from_utf8_lossy(&name).trim_end().to_owned())
     }
 
     /// Claude Code sets this name itself, also behind an interpreter.
@@ -202,11 +210,9 @@ impl Processes {
         fs::read_link(self.file(pid, "cwd"))
     }
 
-    /// The part of its state after the name, which can contain anything.
     fn state(&self, pid: u32, field: usize) -> io::Result<u64> {
-        fs::read_to_string(self.file(pid, "stat"))?
-            .rsplit_once(')')
-            .and_then(|(_, rest)| rest.split_whitespace().nth(field)?.parse().ok())
+        state(&fs::read(self.file(pid, "stat"))?, field)
+            .and_then(|field| field.parse().ok())
             .ok_or(io::ErrorKind::InvalidData.into())
     }
 

@@ -108,16 +108,23 @@ impl Chat {
         matches!(self.harness.detector, Detector::Native(Harness::Codex))
     }
 
+    /// The messages that the log does not have yet.
+    fn unlogged(&self) -> impl DoubleEndedIterator<Item = &Sent> {
+        self.sent
+            .iter()
+            .filter(|sent| sent.index >= self.state.prompts)
+    }
+
     /// The number that the list of Codex gives to each message that the log does
     /// not have yet. The user can add, edit and withdraw others in Terminal.
     /// None if the screen does not tell.
     fn waiting(&self, f: &Frame) -> Option<Vec<Option<usize>>> {
-        let prompts = self.state.prompts;
-        let mut waiting = self.sent.iter().filter(|s| s.index >= prompts).peekable();
+        let mut waiting = self.unlogged().peekable();
         // Every frame asks this, and there is mostly nothing to look for.
         if waiting.peek().is_none() {
             return Some(Vec::new());
         }
+        let prompts = self.state.prompts;
         let mut rows = codex_queue(f)?.rows;
         // Terminal can list the same text before the one that is on its way.
         let mut on_its_way = self.sending && self.pending.is_none();
@@ -213,10 +220,9 @@ impl Client {
             done = chat.sent.back().map(|sent| sent.text.clone());
         }
         // The one on its way is no longer in the prompt and not yet anywhere.
-        let prompts = chat.state.prompts;
         let sure = waiting.len() - usize::from(chat.sending && !waiting.is_empty());
-        let old = chat.sent.iter().filter(|s| s.index >= prompts);
-        if !old
+        if !chat
+            .unlogged()
             .zip(&waiting[..sure])
             .all(|(sent, new)| Some(sent.index) == *new)
         {
@@ -239,8 +245,9 @@ impl Client {
         } else {
             chat.leaving = None;
         }
-        let texts = chat.sent.iter().filter(|s| s.index >= prompts).zip(waiting);
-        let items = texts
+        let items = chat
+            .unlogged()
+            .zip(waiting)
             .filter(|(_, listed)| listed.is_some())
             .map(|(sent, _)| sent.text.clone())
             .collect();

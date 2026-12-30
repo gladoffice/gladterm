@@ -146,16 +146,10 @@ impl Outline {
     }
 }
 
-/// How often Files panes copied text, to recognize a newer copy in another one.
-#[derive(Default)]
-pub(super) struct Copies(pub usize);
-
-impl gpui::Global for Copies {}
-
 impl Views {
     pub(super) fn copy_tree(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
         self.notice = Some(tr("Copying file tree…").into());
-        let turn = cx.default_global::<Copies>().0;
+        let (_, copies) = crate::grid::notice();
         let cancel = CancelOnDrop::default();
         let flag = cancel.flag();
         let job = cx.background_spawn(async move {
@@ -170,7 +164,8 @@ impl Views {
             let result = job.await;
             let _ = this.update(cx, |v, cx| {
                 cx.notify();
-                if cx.global::<Copies>().0 != turn {
+                // Something else was copied anywhere in GladTerm. Keep that.
+                if crate::grid::notice().1[0] != copies[0] {
                     v.notice = None;
                     return;
                 }

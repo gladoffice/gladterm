@@ -1,10 +1,11 @@
 //! `gladterm file`, and finding the views of `editor` and `git`.
 use super::{Answer, Order, checksums};
 use crate::{
+    chat_view::Column,
     platform,
     tabs::{Tabs, docks::Item},
     views::{
-        Column, Follow, Kind, Open, OpenFile, Views,
+        Follow, Kind, Open, OpenFile, Views,
         control::{self, FileChange, Guard, LookChange, Place, Work, failed, settle},
         instances,
     },

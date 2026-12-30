@@ -20,7 +20,7 @@ use crate::{
     },
 };
 use anyhow::{Result, ensure};
-use gladterm_control::commands::{Failure, editor::DocumentInfo};
+use gladterm_control::commands::{Code, Failure, editor::DocumentInfo};
 use gpui::{App, Context, Entity, FocusHandle, Window};
 use std::{
     ops::Range,

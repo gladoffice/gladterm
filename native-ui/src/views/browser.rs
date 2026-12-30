@@ -464,7 +464,6 @@ impl Views {
         ) {
             // A tree that is still read must not replace the newer text.
             self.outline = None;
-            cx.default_global::<super::outline::Copies>().0 += 1;
         }
         match action {
             Action::Editor(id) => self.editor_target = id,

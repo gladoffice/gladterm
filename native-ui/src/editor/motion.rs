@@ -146,7 +146,6 @@ impl Text {
 
 #[cfg(test)]
 mod tests {
-    use super::super::multi::Batch;
     use super::*;
 
     fn stops(text: &str) -> (Vec<usize>, Vec<usize>) {

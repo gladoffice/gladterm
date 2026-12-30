@@ -21,8 +21,8 @@ use gladterm_control::{
     commands::{Code, Failure},
 };
 use gpui::{
-    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, Subscription, Task, Window,
-    WindowId, div, prelude::*, px, rgb,
+    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, Subscription, Task, WeakEntity,
+    Window, WindowId, div, prelude::*, px, rgb,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -217,7 +217,8 @@ impl Client {
     }
 
     fn check_agent(&self) -> Check {
-        if matches!(self.mode, Mode::Disconnected) {
+        // The end of a session was the last time to look.
+        if self.agent.ended || matches!(self.mode, Mode::Disconnected) {
             return Check::Keep;
         }
         if self.route.host().is_some() || self.view.watching() || self.frame.exit.is_some() {
@@ -240,9 +241,10 @@ impl Client {
     }
 }
 
-/// One pane to look at and where its service keeps the reports of programs.
+/// One pane to look at and where its service keeps the reports of programs. A
+/// file that hangs must not keep a closed pane and its control of the session.
 struct Pane {
-    page: Entity<Client>,
+    page: WeakEntity<Client>,
     check: Check,
     reported: Option<(String, u64)>,
 }
@@ -251,7 +253,7 @@ impl Pane {
     fn read(
         self,
         programs: Option<&wire::Programs>,
-    ) -> (Entity<Client>, Option<Option<Conversation>>) {
+    ) -> (WeakEntity<Client>, Option<Option<Conversation>>) {
         let mut found = self.check.read();
         if found == Some(None)
             && let Some((instance, id)) = self.reported
@@ -450,7 +452,7 @@ impl Resume {
     }
 }
 
-type Found = Vec<(Entity<Client>, Option<Option<Conversation>>)>;
+type Found = Vec<(WeakEntity<Client>, Option<Option<Conversation>>)>;
 
 async fn look(path: String, checks: Vec<Pane>) -> Found {
     let programs = reports(&path, &checks).await;
@@ -472,7 +474,7 @@ pub(super) async fn within<T>(limit: Duration, work: impl Future<Output = T>) ->
 fn learn(found: Found, closing: bool, cx: &mut App) {
     for (page, found) in found {
         if let Some(found) = found {
-            page.update(cx, |page, _| page.learn_agent(found, closing));
+            let _ = page.update(cx, |page, _| page.learn_agent(found, closing));
         }
     }
 }
@@ -706,20 +708,22 @@ impl Tabs {
         }
         pages
             .into_iter()
-            .map(|page| {
-                let client = page.read(cx);
-                let check = client.check_agent();
-                let here = client.route == self.primary
-                    && client.frame.terminal.resumable
-                    && client.frame.exit.is_none()
-                    && !client.view.watching();
-                Pane {
-                    page: page.clone(),
-                    check,
-                    reported: here.then(|| (client.view.instance.clone(), client.view.id)),
-                }
-            })
+            .map(|page| self.agent_check(page, cx))
             .collect()
+    }
+
+    fn agent_check(&self, page: &Entity<Client>, cx: &App) -> Pane {
+        let client = page.read(cx);
+        let check = client.check_agent();
+        let here = client.route == self.primary
+            && client.frame.terminal.resumable
+            && client.frame.exit.is_none()
+            && !client.view.watching();
+        Pane {
+            page: page.downgrade(),
+            check,
+            reported: here.then(|| (client.view.instance.clone(), client.view.id)),
+        }
     }
 
     // None leaves the saved layout alone, as without any agent.
@@ -739,7 +743,7 @@ impl Tabs {
             || checks.iter().any(|pane| {
                 matches!(pane.check, Check::Note(..) | Check::Process(..))
                     || pane.reported.is_some()
-                    || pane.page.read(cx).agent.known.is_some()
+                    || (pane.page.upgrade()).is_some_and(|page| page.read(cx).agent.known.is_some())
             });
         agents.then(|| (self.primary.path().to_owned(), checks))
     }
@@ -800,12 +804,10 @@ impl Tabs {
         if !self.can_resume(cx) {
             return Task::ready(vec![]);
         }
-        let closing = |page: &Entity<Client>| {
-            let mut pages = self.pages.iter();
-            pages.any(|(key, other)| keys.contains(key) && other == page)
-        };
-        let mut checks = self.agent_checks(cx);
-        checks.retain(|pane| closing(&pane.page));
+        let closing = self.pages.iter().filter(|(key, _)| keys.contains(key));
+        let checks = closing
+            .map(|(_, page)| self.agent_check(page, cx))
+            .collect();
         self.learn_in_time(checks, cx)
     }
 
@@ -815,10 +817,8 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Task<Vec<Entity<Client>>> {
         let route = &self.primary;
-        let local = checks
-            .iter()
-            .filter(|pane| pane.page.read(cx).route == *route);
-        let pages = local.map(|pane| pane.page.clone()).collect();
+        let pages = checks.iter().filter_map(|pane| pane.page.upgrade());
+        let pages = pages.filter(|page| page.read(cx).route == *route).collect();
         let found = cx.background_spawn(look(route.path().to_owned(), checks));
         cx.spawn(async move |_, cx| {
             if let Some(found) = within(CLOSING, found).await {
@@ -826,23 +826,6 @@ impl Tabs {
             }
             pages
         })
-    }
-
-    /// Tabs that just closed can come back with what their agents show now.
-    pub(super) fn learn_closed(&self, keys: &HashSet<u64>, cx: &mut Context<Self>) {
-        let agents = self.read_closing_agents(keys, cx);
-        cx.spawn(async move |_, cx| {
-            let agents = agents.await;
-            cx.update(|cx| {
-                // The list goes to another window if this one closes.
-                for window in cx.windows() {
-                    if let Some(window) = window.downcast::<Self>() {
-                        let _ = window.update(cx, |tabs, _, cx| tabs.closed.learn(&agents, cx));
-                    }
-                }
-            });
-        })
-        .detach();
     }
 
     /// Look for open conversations now, without blocking the window.

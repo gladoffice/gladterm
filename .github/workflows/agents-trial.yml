@@ -6,10 +6,6 @@ on:
     inputs:
       agents:
         description: Names from tests/agents/trial.py, or nothing for all
-  # A manual start needs this file on the default branch. Remove this afterwards.
-  push:
-    branches: [wave/tui-trial]
-    paths: [.github/workflows/agents-trial.yml, tests/agents/*.py]
 
 permissions:
   contents: read

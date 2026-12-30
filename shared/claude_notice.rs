@@ -8,6 +8,8 @@ pub const ID: &str = "notice-";
 pub const STATUS: &str = "notice-status-";
 /// Something else that happened, in one line.
 pub const EVENT: &str = "notice-status-event-";
+/// What a command such as `/context` printed.
+pub const OUTPUT: &str = "notice-output-";
 /// Older versions record no origin, so their text decides.
 /// Claude Code submits the first three as prompts.
 const INTERNAL: [&str; 6] = [
@@ -28,9 +30,88 @@ pub fn internal(text: &str) -> bool {
         .any(|tag| text.trim_start().starts_with(tag))
 }
 
+/// Whether this is the output of a command, possibly without any text.
+pub fn printed(text: &str) -> bool {
+    INTERNAL[3..]
+        .iter()
+        .any(|tag| text.trim_start().starts_with(tag))
+}
+
 /// Claude Code records Esc as a user message.
 pub fn interrupted(text: &str) -> bool {
     text.starts_with("[Request interrupted by user")
+}
+
+/// What a command that ran in Claude Code itself printed, as the program shows
+/// it. Newer versions record the command and its output as system rows.
+pub fn output(row: &Value) -> Option<String> {
+    let text = match row["type"].as_str()? {
+        "system" if row["subtype"] == "local_command" => row["content"].as_str()?,
+        "user" if row["isMeta"] != true => row["message"]["content"].as_str()?,
+        _ => return None,
+    };
+    let mut rest = text.trim();
+    let mut out = String::new();
+    while let Some((tag, inner)) = rest.strip_prefix('<').and_then(|s| s.split_once('>')) {
+        if !matches!(
+            tag,
+            "local-command-stdout" | "local-command-stderr" | "bash-stdout" | "bash-stderr"
+        ) {
+            return None;
+        }
+        let (part, next) = inner.split_once(&format!("</{tag}>"))?;
+        let part = without_escapes(part);
+        let part = part.trim_matches('\n').trim_end();
+        if !part.trim().is_empty() {
+            out.push_str(if out.is_empty() { "" } else { "\n" });
+            out.push_str(part);
+        }
+        rest = next.trim_start();
+    }
+    (rest.is_empty() && !out.is_empty() && row["isSidechain"] != true).then(|| shorten(&out))
+}
+
+/// Drop colors, links and other control sequences from the output of a program.
+fn without_escapes(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\x1b' => match chars.next() {
+                Some('[') => {
+                    chars.find(|c| ('@'..='~').contains(c));
+                }
+                // These end with BEL or ESC and a backslash.
+                Some(']' | 'P' | '_' | '^' | 'X') => {
+                    while let Some(c) = chars.next() {
+                        if c == '\x07' || c == '\x1b' && chars.next_if_eq(&'\\').is_some() {
+                            break;
+                        }
+                    }
+                }
+                _ => {}
+            },
+            '\n' | '\t' => out.push(c),
+            c if c.is_control() => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// One line that Claude Code itself adds, such as a warning about an unknown
+/// command or what happened while the user was away.
+pub fn remark(row: &Value) -> Option<String> {
+    let shown = row["type"] == "system"
+        && matches!(
+            row["subtype"].as_str(),
+            Some("informational" | "away_summary")
+        )
+        && row["isMeta"] != true
+        && row["isSidechain"] != true;
+    let text = without_escapes(row["content"].as_str().filter(|_| shown)?);
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!line.is_empty()).then_some(line)
 }
 
 /// Whether a user row was written by Claude Code instead of the user.

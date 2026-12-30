@@ -89,7 +89,15 @@ fn claude(
     conversation: &Conversation,
     registered: Option<String>,
 ) -> io::Result<Running> {
-    if registered.is_some() || !all.is_claude(pid)? {
+    if let Some(id) = registered {
+        // Claude::running only looks in the usual configuration folder.
+        return Ok(if id == conversation.id {
+            Running::Elsewhere
+        } else {
+            Running::No
+        });
+    }
+    if !all.is_claude(pid)? {
         return Ok(Running::No);
     }
     // It gets into the list in its first moments. An older version never does.
@@ -221,14 +229,14 @@ fn launched(all: &Processes, pid: u32, launcher: &str) -> io::Result<bool> {
 }
 
 #[cfg(unix)]
-fn path_from(bytes: &[u8]) -> PathBuf {
+pub(super) fn path_from(bytes: &[u8]) -> PathBuf {
     use std::os::unix::ffi::OsStrExt;
     OsStr::from_bytes(bytes).into()
 }
 
 /// The arguments and variables of a process are UTF-8 here.
 #[cfg(windows)]
-fn path_from(bytes: &[u8]) -> PathBuf {
+pub(super) fn path_from(bytes: &[u8]) -> PathBuf {
     String::from_utf8_lossy(bytes).into_owned().into()
 }
 

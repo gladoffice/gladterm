@@ -22,7 +22,7 @@ use std::{
 };
 
 /// Another version can recognize other messages.
-const MAGIC: &[u8] = concat!("GladTerm messages 2 ", env!("CARGO_PKG_VERSION"), "\n").as_bytes();
+const MAGIC: &[u8] = concat!("GladTerm messages 3 ", env!("CARGO_PKG_VERSION"), "\n").as_bytes();
 /// Older messages of a transcript with more text are read from it as before.
 const TEXT_LIMIT: usize = if cfg!(test) { 64 } else { 32 * 1024 } * 1024;
 /// All transcripts together. The most recent ones come first.

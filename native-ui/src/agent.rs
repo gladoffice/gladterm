@@ -1029,7 +1029,10 @@ impl EventLog {
                         .find(|kind| id.starts_with(kind))
                         .unwrap_or("message-");
                     let body = display.as_ref().unwrap_or(body);
-                    let title = if id.starts_with(notice::STATUS) {
+                    let output = id.starts_with(notice::OUTPUT);
+                    let kind = if output { notice::OUTPUT } else { kind };
+                    let title = if id.starts_with(notice::STATUS) || output && !body.contains('\n')
+                    {
                         Some(body.clone())
                     } else {
                         notice::title(body).filter(|_| kind == notice::ID)
@@ -1080,7 +1083,7 @@ impl EventLog {
                             )
                             .into());
                         }
-                        let style = if n < carried {
+                        let style = if n < carried || output {
                             "code"
                         } else if answers {
                             // The words of a dialog are not Markdown.
@@ -1099,6 +1102,8 @@ impl EventLog {
                                 "Plan"
                             } else if answers {
                                 "Your answers"
+                            } else if output {
+                                "Command output"
                             } else if !reply {
                                 "Summary"
                             } else if self.source == Some(Source::Acp) {
@@ -1267,6 +1272,30 @@ mod tests {
             let shown = screen.blocks[0].text.strip_suffix(" …").unwrap();
             assert_eq!(shown, unit.repeat(MAX_TEXT / unit.len()));
         }
+    }
+
+    #[test]
+    fn the_output_of_a_command_keeps_its_columns() {
+        let mut log = EventLog::default();
+        for (id, text) in [("1", "# a\n  * b"), ("2", "Kept model as `Opus`")] {
+            let id = format!("{}{id}", notice::OUTPUT);
+            log.apply(Event::Message {
+                id,
+                text: text.into(),
+            })
+            .unwrap();
+        }
+        let screen = log.render().unwrap();
+        let [grid, line] = &screen.sections[..] else {
+            panic!("{:?}", screen.sections)
+        };
+        assert_eq!((grid.title.as_str(), grid.count), ("Command output", 2));
+        assert!(screen.blocks[..2].iter().all(|block| block.style == "code"));
+        assert_eq!(screen.blocks[1].text, "  * b");
+        assert_eq!(
+            (line.title.as_str(), line.count),
+            ("Kept model as `Opus`", 1)
+        );
     }
 
     #[test]

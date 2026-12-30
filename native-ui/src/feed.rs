@@ -501,6 +501,7 @@ impl Client {
             .as_ref()
             .is_some_and(|chat| chat.harness.is_acp() || Harness::lookup(&source.plugin).is_some());
         let local_claude = source.plugin == "claude" && source.local_path().is_some();
+        let logged_claude = source.logged_claude();
         self.conversation.set_queue(Vec::new(), false);
         let direct = matches!(source.location, Location::Direct(_));
         let group = target.as_ref().map(|t| t.group);
@@ -589,7 +590,7 @@ impl Client {
                             revision.as_ref().and_then(Review::claude).map(|c| c.id().to_owned())
                         };
                         let open = conversation.map_or(!doc.readonly, |state| {
-                            state.reviewable(doc.readonly, local_claude)
+                            state.reviewable(doc.readonly, logged_claude)
                         });
                         *review = revision.filter(|_| open);
                         // Another conversation has a worker of its own.
@@ -729,6 +730,11 @@ impl Pages {
 }
 
 impl Source {
+    /// Claude tells of an answered request late in its log, here and over SSH.
+    pub fn logged_claude(&self) -> bool {
+        self.plugin == "claude" && !matches!(self.location, Location::Direct(_))
+    }
+
     pub fn local_path(&self) -> Option<&Path> {
         match &self.location {
             Location::Local(path) => Some(path),
@@ -1090,6 +1096,26 @@ mod tests {
     use crate::platform::files::symlink;
     use crate::wire::Run;
     use std::{fs, io::Write};
+
+    #[test]
+    fn an_answered_claude_takes_messages_here_and_over_ssh() {
+        use super::{Location, Source};
+        let source = |plugin: &str, location| Source {
+            plugin: plugin.into(),
+            location,
+            draft: false,
+        };
+        let remote = || Location::Remote {
+            socket: "s".into(),
+            instance: "i".into(),
+            id: 1,
+        };
+        assert!(source("claude", remote()).logged_claude());
+        assert!(source("claude", Location::Local("log".into())).logged_claude());
+        // Its log shows an answer at once.
+        assert!(!source("claude", Location::Direct(1)).logged_claude());
+        assert!(!source("codex", remote()).logged_claude());
+    }
 
     #[test]
     fn managed_commands_only_come_from_the_session_socket() {

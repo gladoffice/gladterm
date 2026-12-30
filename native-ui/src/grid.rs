@@ -6,6 +6,8 @@ mod decoration;
 mod hints;
 pub(crate) use hints::web_url;
 mod keyboard;
+#[cfg(test)]
+pub(crate) use keyboard::all_keys;
 mod layout;
 mod line;
 pub(crate) use line::line;
@@ -14,7 +16,7 @@ mod search;
 pub(crate) use search::Search;
 mod selection;
 use selection::Destination;
-pub(crate) use selection::note_copy;
+pub(crate) use selection::{note_copy, notice};
 pub(crate) mod pictures;
 use super::{
     BAR, Client, Mode,
@@ -183,9 +185,9 @@ pub struct Grid {
     wheel: mouse::Wheel,
     pub mark: String,
     cursor_off: bool,
-    pub(super) copied_at: Option<std::time::Instant>,
+    pub(super) copied_at: Option<selection::Notice>,
     /// The text of that copy, while the window has no keyboard.
-    pub(super) copied: Option<std::rc::Rc<selection::Pending>>,
+    pub(super) copied: Option<std::rc::Rc<crate::wire::Copied>>,
     /// The numbers of the last copies of the program. Its next one may follow
     /// before the reply to the one before.
     program_copies: [u64; 2],

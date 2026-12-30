@@ -9,9 +9,10 @@ import subprocess as sp
 from contextlib import contextmanager
 from time import sleep
 
+import classic
 from crash import shell, window
 from editor import clipboard, set_clipboard
-from flow import CLI, click, wait, x
+from flow import CLI, click, count, wait, x
 from hosts import local_service
 
 from pair import ACTION_ROW, open_hosts
@@ -48,9 +49,20 @@ def exercise(api):
     def text():
         return visible(api.call("poll", id=2, after=0, wait=0))
 
-    def draft():
+    def kept():
+        """The line that Settings keeps, by its buttons Copy and Discard."""
+
+        def row():
+            for top in range(250, 420):
+                if count(classic.CONTROL, (770, top, 920, top + 20)) > 1200:
+                    return top + 12
+
+        top = wait("line that was not sent", row)
         set_clipboard("-")
-        x("key", "ctrl+a", "ctrl+c", "End", "sleep", 0.3)
+        click(805, top)
+        wait("copied line", lambda: clipboard() != "-")
+        click(880, top)
+        wait("discarded line", lambda: not row())
         return clipboard()
 
     open_hosts(host, 1)
@@ -79,16 +91,17 @@ def exercise(api):
         x("type", " two")
         share.kill()
         wait("released", lambda: not controlled(api))
-        sleep(1)
-        assert draft() == "one two"
+        assert kept() == "one two"
 
-    # The next connection finds the draft. Another page of Settings ends it.
+    # Another page of Settings hides the terminal, so it ends the connection.
     with control(api):
-        click(*FIELD)
-        assert draft() == "one two"
         assert "one" not in text()
+        click(*FIELD)
+        x("type", "three")
         x("key", "ctrl+1")
         wait("another page releases control", lambda: not controlled(api))
+        click(100, 424)
+        assert kept() == "three"
     print("Drafts survive a stalled and a lost connection to a paired computer.")
 
 

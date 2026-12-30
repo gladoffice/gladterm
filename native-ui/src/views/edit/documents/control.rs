@@ -6,6 +6,7 @@ use super::super::{
     find_replace::{Action, Hit, Options, Refused, Search},
     language,
     segment::Target,
+    shared::Version,
 };
 use super::{Buffer, Edit, Load, Page, Parked, Views};
 use crate::{
@@ -52,7 +53,7 @@ pub(crate) enum Spot {
 pub(crate) struct Scan {
     code: Entity<Draft>,
     file: crop::Rope,
-    revision: u64,
+    version: Version,
     search: Search,
 }
 
@@ -492,6 +493,7 @@ impl Views {
             Failure::usage("TEXT must be on one line.")
         );
         let code = self.code_of(focus, cx)?;
+        let version = self.edit_of(focus).ok_or_else(unloaded)?.version(cx);
         let draft = code.read(cx);
         let file = draft.file().clone();
         let selection = draft.file_selection();
@@ -531,7 +533,7 @@ impl Views {
             selection,
         };
         Ok(Scan {
-            revision: draft.revision(),
+            version,
             file,
             search,
             code: code.clone(),
@@ -554,7 +556,8 @@ impl Views {
             .ok_or_else(|| failed("No matches."))?;
         let code = self.code_of(focus, cx)?;
         ensure!(
-            code == scan.code && code.read(cx).revision() == scan.revision,
+            code == scan.code
+                && (self.edit_of(focus)).is_some_and(|edit| edit.version(cx) == scan.version),
             failed("The document changed during the search. Try again.")
         );
         let extra = hit.extra.unwrap_or_default();

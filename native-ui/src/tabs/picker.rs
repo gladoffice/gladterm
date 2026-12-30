@@ -1,12 +1,13 @@
 //! Draft a new configuration without running the highlighted program.
 mod install;
 use super::{
+    Tabs,
     plugins::{self, Kind},
     settings_window::SettingsWindow,
 };
 use crate::{
     i18n::{msg, tr},
-    packages::{self, Found, State},
+    packages::{self, Found, Place, State},
     theme::{Preferences, UiColors},
 };
 use gpui::{
@@ -210,6 +211,22 @@ impl Picker {
     }
 }
 
+fn switch(key: String, label: String, on: bool, ui: UiColors) -> Stateful<Div> {
+    crate::button::reach(
+        div()
+            .id(SharedString::from(key))
+            .role(Role::Switch)
+            .aria_label(label)
+            .aria_toggled(on.into())
+            .flex_none()
+            .p_1()
+            .rounded_md()
+            .cursor_pointer()
+            .child(crate::icons::switch(on, ui)),
+    )
+    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+}
+
 fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div {
     let (id, package) = found;
     let on = cx.global::<Preferences>().enabled_plugins.contains(id);
@@ -225,22 +242,11 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
             .child(crate::speech::text(text))
     };
     let switched = id.clone();
-    let switch = crate::button::reach(
-        div()
-            .id(SharedString::from(format!("package-{id}")))
-            .role(Role::Switch)
-            .aria_label(name.clone())
-            .aria_toggled(on.into())
-            .flex_none()
-            .p_1()
-            .rounded_md()
-            .cursor_pointer()
-            .child(crate::icons::switch(on, ui)),
-    )
-    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-    .on_click(cx.listener(move |settings, _, _, cx| {
-        settings.switch_package(switched.clone(), !on, cx);
-    }));
+    let toggle = switch(format!("package-{id}"), name.clone(), on, ui).on_click(cx.listener(
+        move |settings, _, _, cx| {
+            settings.switch_package(switched.clone(), !on, cx);
+        },
+    ));
     let mut details = div().flex_1().min_w_0().flex().flex_col();
     details = match package {
         Ok(package) => {
@@ -251,7 +257,24 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
                     "{}  {}",
                     package.name, package.version
                 )))
-                .child(muted(format!("{id}  ·  {}", places.join(", "))))
+                .child(muted([&[id.as_str()], &*places].concat().join("  ·  ")))
+                .children(package.replaces.iter().map(|&part| {
+                    let parts = &cx.global::<Preferences>().plugin_parts;
+                    let on = parts.get(part.name()) == Some(id);
+                    let label = tr(part.part().unwrap_or_default());
+                    let plugin = id.clone();
+                    let key = format!("part-{id}-{}", part.name());
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(switch(key, format!("{name}: {label}"), on, ui).on_click(
+                            cx.listener(move |settings, _, _, cx| {
+                                settings.replace_part(part, plugin.clone(), !on, cx);
+                            }),
+                        ))
+                        .child(label)
+                }))
                 .when(!package.events.is_empty(), |details| {
                     let events: Vec<_> = package.events.iter().map(|e| e.name()).collect();
                     details.child(muted(msg("Events: {}", &[&events.join(", ")])))
@@ -285,7 +308,7 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
         .items_start()
         .gap_3()
         .px_3()
-        .child(switch)
+        .child(toggle)
         .child(details.id(SharedString::from(format!("plugin-{id}"))))
         .when(failed, |row| {
             let id = SharedString::from(format!("reload-{reloaded}"));
@@ -303,10 +326,25 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
 
 impl SettingsWindow {
     fn switch_package(&mut self, id: String, on: bool, cx: &mut Context<Self>) {
+        self.change_plugins(move |tabs, w, cx| tabs.switch_plugin(&id, on, w, cx), cx);
+    }
+
+    fn replace_part(&mut self, part: Place, id: String, on: bool, cx: &mut Context<Self>) {
+        self.change_plugins(
+            move |tabs, w, cx| tabs.replace_part(part, &id, on, w, cx),
+            cx,
+        );
+    }
+
+    fn change_plugins(
+        &mut self,
+        change: impl FnOnce(&mut Tabs, &mut Window, &mut Context<Tabs>) -> anyhow::Result<()> + 'static,
+        cx: &mut Context<Self>,
+    ) {
         let main = self.main;
         // Saving also updates this window, which must not be in use then.
         cx.spawn(async move |this, cx| {
-            let result = main.update(cx, |tabs, w, cx| tabs.switch_plugin(&id, on, w, cx));
+            let result = main.update(cx, change);
             let _ = this.update(cx, |settings, cx| {
                 if let Some(picker) = &mut settings.plugins {
                     picker.notice = result.flatten().err().map(|e| format!("{e:#}"));

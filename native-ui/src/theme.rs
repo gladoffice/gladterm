@@ -16,6 +16,7 @@ use gpui::{App, SharedString};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::{
+    collections::BTreeMap,
     fs,
     io::Write,
     path::{Path, PathBuf},
@@ -343,6 +344,8 @@ pub struct Preferences {
     pub agent_permissions: Vec<Saved>,
     /// Folders in `plugins/` that may run, in the order of their areas.
     pub enabled_plugins: Vec<String>,
+    /// The plugin that draws a part instead of GladTerm, by the name of the part.
+    pub plugin_parts: BTreeMap<String, String>,
     pub vertical_scrollbars: bool,
     pub background_opacity: u8,
     pub background_blur: bool,
@@ -455,6 +458,7 @@ impl Default for Preferences {
             agent_manage: policy.manage,
             agent_permissions: policy.saved,
             enabled_plugins: vec![],
+            plugin_parts: BTreeMap::new(),
             vertical_scrollbars: true,
             background_opacity: 100,
             background_blur: false,

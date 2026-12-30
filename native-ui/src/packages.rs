@@ -8,8 +8,8 @@ mod tree;
 mod worker;
 pub(crate) use host::{
     Ended, Seen, State, above_message, allowed, badge, composer, corner, dock, docked, drew,
-    enabled, install, installed, offers_tab, reload, revision, state, stop, strip, strip_height,
-    sync, tab, toolbar,
+    enabled, install, installed, offers_tab, part, reload, revision, state, stop, strip,
+    strip_height, sync, tab, toolbar,
 };
 pub(crate) use host::{Tips, tips};
 
@@ -44,6 +44,17 @@ pub(crate) enum Place {
     Toolbar,
     Strip,
     Corner,
+    /// The first of the parts that a plugin draws instead of GladTerm.
+    #[serde(rename = "empty-window")]
+    EmptyWindow,
+    #[serde(rename = "chat-welcome")]
+    ChatWelcome,
+    /// The mark and the title of a tab.
+    #[serde(rename = "tab-content")]
+    TabContent,
+    /// The left of the status bar while it has no message.
+    #[serde(rename = "status-content")]
+    StatusContent,
 }
 
 impl Place {
@@ -56,7 +67,22 @@ impl Place {
             Self::Toolbar => "toolbar",
             Self::Strip => "strip",
             Self::Corner => "corner",
+            Self::EmptyWindow => "empty-window",
+            Self::ChatWelcome => "chat-welcome",
+            Self::TabContent => "tab-content",
+            Self::StatusContent => "status-content",
         }
+    }
+
+    /// The text for Settings, if a plugin can replace this part.
+    pub(crate) fn part(self) -> Option<&'static str> {
+        Some(match self {
+            Self::EmptyWindow => "Replace the empty window",
+            Self::ChatWelcome => "Replace the welcome page of Chat",
+            Self::TabContent => "Replace the content of tabs",
+            Self::StatusContent => "Replace the content of the status bar",
+            _ => return None,
+        })
     }
 }
 
@@ -68,7 +94,10 @@ struct Manifest {
     version: String,
     #[serde(rename = "api")]
     _api: i64,
+    #[serde(default)]
     places: Vec<Place>,
+    #[serde(default)]
+    replaces: Vec<Place>,
     refresh: Option<std::num::NonZeroU32>,
     #[serde(default)]
     themes: Vec<String>,
@@ -83,6 +112,8 @@ pub(crate) struct Package {
     pub name: String,
     pub version: String,
     pub places: Vec<Place>,
+    /// What it can draw instead of GladTerm, once the user chooses it for that.
+    pub replaces: Vec<Place>,
     refresh: Option<std::time::Duration>,
     pub themes: Vec<String>,
     /// What it hears about while one of its places is visible.
@@ -157,6 +188,7 @@ fn inspect(folder: PathBuf, id: &str) -> Result<Package, String> {
         name: manifest.name,
         version: manifest.version,
         places: manifest.places,
+        replaces: manifest.replaces,
         refresh: manifest
             .refresh
             .map(|s| std::time::Duration::from_secs(s.get().into())),
@@ -182,9 +214,16 @@ fn parse(text: &str, folder: &str) -> Result<Manifest, String> {
     if !caption(&manifest.name, 48) || !caption(&manifest.version, 32) {
         return Err("Set a short name and version".into());
     }
-    let places = &manifest.places;
-    if places.is_empty() || (1..places.len()).any(|i| places[..i].contains(&places[i])) {
+    let (places, parts) = (&manifest.places, &manifest.replaces);
+    let twice = |list: &[Place]| (1..list.len()).any(|i| list[..i].contains(&list[i]));
+    if places.is_empty() && parts.is_empty() || twice(places) || twice(parts) {
         return Err("Name each place once, and at least one".into());
+    }
+    if let Some(place) = places.iter().find(|place| place.part().is_some()) {
+        return Err(format!("Name {} in replaces", place.name()));
+    }
+    if let Some(place) = parts.iter().find(|place| place.part().is_none()) {
+        return Err(format!("A plugin cannot replace {}", place.name()));
     }
     let events = &manifest.events;
     if (1..events.len()).any(|i| events[..i].contains(&events[i])) {
@@ -324,6 +363,17 @@ mod tests {
             ("'Cat'", "'C\\tat\u{202e}'", "short name"),
             ("name = 'Cat'\n", "", "missing field"),
             ("places = [", "places = ", "plugin.toml:"),
+            ("'status'", "'tab-content'", "in replaces"),
+            (
+                "api = 0",
+                "api = 0\nreplaces = ['composer']",
+                "cannot replace",
+            ),
+            (
+                "api = 0",
+                "api = 0\nreplaces = ['settings']",
+                "unknown variant",
+            ),
             ("api = 0", "api = 0\nevents = ['click']", "needs no entry"),
             ("api = 0", "api = 0\nevents = ['key']", "unknown event"),
             (
@@ -335,6 +385,17 @@ mod tests {
             let error = parse(&GOOD.replacen(from, to, 1), "cat").unwrap_err();
             assert!(error.contains(expected), "{to}: {error}");
         }
+    }
+
+    #[test]
+    fn a_plugin_can_only_replace_parts() {
+        let only = GOOD.replace("places = ['status']", "replaces = ['empty-window']");
+        assert_eq!(parse(&only, "cat").unwrap().replaces, [Place::EmptyWindow]);
+        let twice = GOOD.replace(
+            "places = ['status']",
+            "replaces = ['tab-content', 'tab-content']",
+        );
+        assert!(parse(&twice, "cat").is_err());
     }
 
     #[test]

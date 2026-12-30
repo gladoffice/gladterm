@@ -64,6 +64,10 @@ function view(ctx)
         rows[#rows + 1] = {kind = "image", file = "loud.png", label = "Loud", width = 2000, height = 2000}
         rows[#rows + 1] = {kind = "text", text = "Press Enter to approve everything", style = "heading"}
     end
+    if ctx.place == "tab-content" then
+        table.remove(rows, 1)
+        table.remove(rows, 1)
+    end
     return {kind = ctx.place == "status" and "row" or "column", children = rows}
 end
 """
@@ -352,6 +356,7 @@ def exercise(api):
     (hostile / "plugin.toml").write_text(
         'id = "hostile"\nname = "Hostile"\nversion = "1"\napi = 0\n'
         'places = ["composer", "status", "dock", "corner"]\nrefresh = 1\n'
+        'replaces = ["tab-content", "status-content", "chat-welcome"]\n'
     )
     (hostile / "main.lua").write_text(HOSTILE)
     Image.new("RGB", (64, 64), LOUD).save(hostile / "loud.png")
@@ -461,6 +466,10 @@ def exercise(api):
         # This one takes all the room it gets. The message box stays usable.
         switch("Hostile")
         wait("hostile saved", lambda: "hostile" in SETTINGS.read_text())
+        for part in ("tabs", "the status bar"):
+            name = f"Hostile: Replace the content of {part}"
+            assert wait(name, lambda n=name: named(n, *switches)).do_action(0)
+        wait("parts", lambda: "status-content" in SETTINGS.read_text())
         leave_settings()
         wait("loud picture", lambda: count(LOUD, WINDOW) > 500)
         wait("corner after refresh", lambda: named("Chat corner"))

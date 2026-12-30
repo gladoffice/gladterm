@@ -28,6 +28,7 @@ use gpui::{
     Stateful, Task, Window, WindowId, canvas, div, prelude::*, px, rgb,
 };
 use std::{
+    cell::Cell,
     collections::HashMap,
     num::NonZeroU32,
     rc::Rc,
@@ -42,6 +43,9 @@ const BEAT: Duration = Duration::from_millis(200);
 const COMPLETED: Duration = Duration::from_secs(5);
 /// Plugins next to each other in one place.
 const TOGETHER: usize = 3;
+/// A part that a plugin replaces is drawn by GladTerm again if there is no answer
+/// for this long.
+const PATIENCE: Duration = Duration::from_secs(5);
 pub(super) const COMPOSER_HEIGHT: f32 = 96.;
 
 /// It closes when the plugin stops or starts again.
@@ -261,6 +265,8 @@ struct Shown {
     refresh_at: Option<Instant>,
     used: bool,
     answered: bool,
+    /// Since when it waits for a view.
+    waits: Option<Instant>,
     /// The window that showed it in its last frame.
     window: Option<WindowId>,
     /// It asked for its view since the last frame ended.
@@ -282,6 +288,7 @@ impl Shown {
             refresh_at: None,
             used: false,
             answered: false,
+            waits: None,
             window: None,
             drawn: false,
             since: Instant::now(),
@@ -297,6 +304,16 @@ impl Shown {
             return false;
         }
         self.window.take_if(|shown| *shown == window).is_some()
+    }
+
+    /// The tree to draw, and until when without another answer. A plugin that
+    /// hangs must not keep a part of the window.
+    fn now(&self, part: bool, now: Instant) -> (Option<Arc<Node>>, Option<Instant>) {
+        let until = self.waits.filter(|_| part).map(|since| since + PATIENCE);
+        match until {
+            Some(at) if now >= at => (None, None),
+            until => (self.tree.clone(), until),
+        }
     }
 
     /// The tree for a press.
@@ -370,6 +387,7 @@ impl Shown {
             return false;
         }
         self.answered = true;
+        self.waits = None;
         if std::mem::take(&mut self.stale) {
             self.since = Instant::now();
         }
@@ -508,8 +526,9 @@ impl Run {
     /// that visible ones need not wait behind them.
     fn hide(&mut self, hidden: impl Fn(&mut Shown) -> bool) {
         for (slot, shown) in &mut self.slots {
-            if hidden(shown) {
-                shown.again |= self.worker.withdraw(*slot);
+            if hidden(shown) && self.worker.withdraw(*slot) {
+                shown.again = true;
+                shown.waits = None;
             }
         }
     }
@@ -810,13 +829,12 @@ impl Host {
         let refresh = shown.refresh(now, interval);
         if shown.ask(run.revision, &input) || refresh {
             run.worker.view(slot, input);
+            shown.waits.get_or_insert(now);
         }
-        let tree = shown.tree.clone();
-        if let Some(at) = shown.refresh_at {
+        let (tree, until) = shown.now(slot.0.part().is_some(), now);
+        let times = [shown.refresh_at, change.map(|after| now + after), until];
+        for at in times.into_iter().flatten() {
             self.wake(slot.1, at, cx);
-        }
-        if let Some(change) = change {
-            self.wake(slot.1, now + change, cx);
         }
         tree
     }
@@ -998,7 +1016,7 @@ fn row(
         .into_iter()
         .filter_map(|(id, name)| {
             let slot = (place, owner.entity_id());
-            let mut paint = || draw(&id, slot, &owner, &seen, (width, height), cx);
+            let mut paint = || draw(&id, slot, &owner, &seen, (width, height), &mut None, cx);
             let node = if place == Place::Toolbar {
                 paint()
             } else {
@@ -1093,7 +1111,8 @@ pub(crate) fn dock(
         }
         Some(State::Waiting | State::Running) => {
             let slot = (Place::Dock, owner.entity_id());
-            let node = draw(id, slot, &owner, &seen, (width - 24., height - 24.), cx);
+            let size = (width - 24., height - 24.);
+            let node = draw(id, slot, &owner, &seen, size, &mut None, cx);
             area(Place::Dock, id.to_owned())
                 .size_full()
                 .p_3()
@@ -1134,12 +1153,69 @@ fn area(place: Place, id: String) -> Stateful<Div> {
         })
 }
 
+/// The plugin that the user chose for this part, if it runs or can start.
+fn replacer(part: Place, cx: &App) -> Option<String> {
+    let id = cx.global::<Preferences>().plugin_parts.get(part.name())?;
+    let plugins = &host(cx)?.read(cx).plugins;
+    let plugin = plugins.iter().find(|plugin| plugin.id == *id)?;
+    let package = plugin.package.as_ref()?;
+    (plugin.stopped.is_none() && package.replaces.contains(&part)).then(|| id.clone())
+}
+
+/// A part of the window that a plugin can replace. It stays as GladTerm drew it
+/// until the plugin has something else for it, and again after any failure.
+pub(crate) fn part(
+    place: Place,
+    size: (f32, f32),
+    owner: AnyWeakEntity,
+    seen: impl FnOnce(&App) -> Seen,
+    original: impl IntoElement,
+    cx: &mut App,
+) -> AnyElement {
+    let mut original = Some(original.into_any_element());
+    if let Some(id) = replacer(place, cx) {
+        let (slot, seen) = ((place, owner.entity_id()), seen(cx));
+        let node = draw(&id, slot, &owner, &seen, size, &mut original, cx);
+        if let Some(node) = node {
+            let whole = place == Place::EmptyWindow;
+            return if place == Place::TabContent {
+                // The mouse works on the tab.
+                div().flex_1().child(node)
+            } else {
+                div().max_w_full().child(
+                    area(place, id)
+                        .when(whole, |s| s.size_full().p_6().flex().overflow_y_scroll())
+                        // In the middle, and from the top if it is too large.
+                        .child(if whole {
+                            div().m_auto().child(node)
+                        } else {
+                            div().child(node)
+                        }),
+                )
+            }
+            .min_w_0()
+            .overflow_hidden()
+            .map(|s| {
+                if whole {
+                    s.size_full()
+                } else {
+                    s.max_h(px(size.1))
+                }
+            })
+            .when(place == Place::StatusContent, |s| s.flex_1())
+            .into_any_element();
+        }
+    }
+    original.take().unwrap()
+}
+
 fn draw(
     id: &str,
     slot: Slot,
     owner: &AnyWeakEntity,
     seen: &Seen,
     size: (f32, f32),
+    original: &mut Option<AnyElement>,
     cx: &mut App,
 ) -> Option<AnyElement> {
     let host = host(cx)?;
@@ -1157,6 +1233,7 @@ fn draw(
         slot,
         run,
         ui: Theme::get(cx).ui(),
+        original: original.take().into(),
         cx,
     };
     Some(painter.node(&tree, &mut 0))
@@ -1208,6 +1285,7 @@ struct Painter<'a> {
     slot: Slot,
     run: &'a Run,
     ui: UiColors,
+    original: Cell<Option<AnyElement>>,
     cx: &'a App,
 }
 
@@ -1241,13 +1319,24 @@ impl Painter<'_> {
                     .children(nodes)
                     .into_any_element()
             }
+            Node::Original => self
+                .original
+                .take()
+                .unwrap_or_else(|| div().into_any_element()),
             Node::Text { text, style, color } => {
                 let color = color.or((*style == Style::Muted).then_some(Tone::Muted));
                 div()
                     .id(key)
                     .min_w_0()
                     .when(
-                        matches!(self.slot.0, Place::Status | Place::Tab | Place::Toolbar),
+                        matches!(
+                            self.slot.0,
+                            Place::Status
+                                | Place::Tab
+                                | Place::Toolbar
+                                | Place::TabContent
+                                | Place::StatusContent
+                        ),
                         |s| s.truncate(),
                     )
                     .when(*style == Style::Heading, |s| {
@@ -1510,6 +1599,21 @@ mod tests {
     }
 
     #[test]
+    fn a_plugin_that_hangs_gives_its_part_back() {
+        let mut place = shown();
+        place.accept(HERE, Some(Arc::new(Node::Original)));
+        let start = Instant::now();
+        assert!(place.now(true, start).0.is_some());
+        place.waits = Some(start);
+        assert_eq!(place.now(true, start).1, Some(start + PATIENCE));
+        assert!(place.now(true, start + PATIENCE).0.is_none());
+        // Beside other things its last picture may stay.
+        assert!(place.now(false, start + PATIENCE).0.is_some());
+        place.accept(HERE, Some(Arc::new(Node::Original)));
+        assert!(place.now(true, start + PATIENCE).0.is_some());
+    }
+
+    #[test]
     fn only_an_active_refresh_repeats() {
         let mut place = shown();
         let start = Instant::now();
@@ -1768,6 +1872,7 @@ mod tests {
             name: "Test".into(),
             version: "1".into(),
             places: vec![Place::Dock],
+            replaces: vec![],
             refresh: None,
             themes: vec![],
             events,

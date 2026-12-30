@@ -677,6 +677,14 @@
       "description": "Folders in plugins that may run. An agent cannot change it.",
       "default": []
     },
+    "plugin_parts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "The plugin that draws a part instead of GladTerm. An agent cannot change it.",
+      "default": {}
+    },
     "files": {
       "type": "object",
       "description": "How new Files panes show folders. The menus of Files change it."

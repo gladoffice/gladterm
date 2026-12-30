@@ -678,7 +678,7 @@ enum Change {
 
 /// What agents may do. They must not change it, whatever they may otherwise do.
 fn protected(name: &str) -> bool {
-    name.starts_with("agent_") || name == "enabled_plugins"
+    name.starts_with("agent_") || matches!(name, "enabled_plugins" | "plugin_parts")
 }
 
 fn check_protected(old: &Map<String, Value>, new: &Map<String, Value>) -> Result<(), Failure> {
@@ -796,7 +796,12 @@ mod tests {
         names.sort_unstable();
         let mut all: Vec<_> = saved.defaults.keys().map(String::as_str).collect();
         // Agents have their own group and Files its own buttons.
-        all.retain(|name| !matches!(*name, "agent_permissions" | "enabled_plugins" | "files"));
+        all.retain(|name| {
+            !matches!(
+                *name,
+                "agent_permissions" | "enabled_plugins" | "plugin_parts" | "files"
+            )
+        });
         all.sort_unstable();
         assert_eq!(names, all);
         for entry in entries() {
@@ -872,6 +877,15 @@ mod tests {
                 "items": {"type": "string"},
                 "description": "Folders in plugins that may run. An agent cannot change it.",
                 "default": [],
+            }),
+        );
+        properties.insert(
+            "plugin_parts".into(),
+            json!({
+                "type": "object",
+                "additionalProperties": {"type": "string"},
+                "description": "The plugin that draws a part instead of GladTerm. An agent cannot change it.",
+                "default": {},
             }),
         );
         properties.insert(

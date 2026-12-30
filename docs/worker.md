@@ -94,7 +94,7 @@ gladterm plugin install plugins/blob
 gladterm plugin list
 ```
 
-Open **Plugins** with **Ctrl+Shift+X** and turn on **Blob**. The [example](../plugins/blob/main.lua) sits above the message box of Chat and in the status bar of a pane, and moves while the agent works. Its panel is in the command palette under **blob**. A new folder is always off. Settings shows its name, version, ID, places, events and files before you turn it on.
+Open **Plugins** with **Ctrl+Shift+X** and turn on **Blob**. The [example](../plugins/blob/main.lua) sits above the message box of Chat and in the status bar of a pane, and moves while the agent works. Its panel is in the command palette under **blob**. A new folder is always off. Settings shows its name, version, ID, places, [parts it can replace](#replace-a-part-of-the-window), events and files before you turn it on.
 
 **Install and update.** The command installs a new folder. It reads the files before asking permission for an agent. To review a folder yourself or update an existing copy, copy its absolute path, open **Plugins** and choose **Paste path**. Review the removed and added lines and the sizes and checksums of binary or large assets. **Back** cancels. **Install** or **Update** writes only the reviewed bytes. If the installed files changed during review, start again.
 
@@ -114,7 +114,7 @@ api = 0
 places = ["composer", "status", "dock"]
 ```
 
-These five fields are required. `events` is optional, see [events](#events). An unknown field, place or event is an error. Use at most 256 files and 256 subfolders, up to four levels deep. The installer accepts up to 16 MiB total, 16 KiB for the manifest, 256 KiB for `main.lua` and 1 MiB per other file. Use regular files and portable names. Links, special files, backslashes and Windows device names are errors.
+These fields are required, except that a plugin with [`replaces`](#replace-a-part-of-the-window) can leave out `places`. `events` is optional, see [events](#events). An unknown field, place or event is an error. Use at most 256 files and 256 subfolders, up to four levels deep. The installer accepts up to 16 MiB total, 16 KiB for the manifest, 256 KiB for `main.lua` and 1 MiB per other file. Use regular files and portable names. Links, special files, backslashes and Windows device names are errors.
 
 Add a line such as `refresh = 5` to call `view` every five seconds for each visible place in the active window. Use a whole number of seconds of at least one. Without it, `view` runs only when something changes.
 
@@ -132,13 +132,34 @@ Add `themes = ["colors/night.json"]` to offer theme files of the folder. Choose 
 
 Up to three plugins share each place outside a dock, in the order of `enabled_plugins`. The strip takes rows from the terminal only after a plugin first returns a tree there. Later `nil` results and pending questions leave the reserved space blank so the terminal keeps its size. Turning off the last plugin using the strip returns the space to the grid.
 
+### Replace a part of the window
+
+A plugin can offer to draw some parts of the window instead of GladTerm:
+
+```toml
+replaces = ["empty-window", "chat-welcome", "tab-content", "status-content"]
+```
+
+| Part | What it is |
+| --- | --- |
+| `empty-window` | The page of a window without tabs, and the room beside a dock |
+| `chat-welcome` | The page of a Chat without messages. It disappears while the pane waits for an answer. |
+| `tab-content` | The mark and title of a visible terminal tab, but not of a narrow one. Only `image`, `icon`, `text` and `original`, optionally in rows or columns. Clicks, dragging, the tooltip, the activity dot and the close button stay those of the tab. |
+| `status-content` | The left of the status bar with the number of the terminal. GladTerm draws it while there is a message, in a narrow pane and for a remote terminal. |
+
+Nothing changes until you choose the plugin for a part in **Plugins**, below its switch. A part has one plugin at a time, so choosing another one takes its place. `plugin_parts` in `settings.json` holds the choice. An agent cannot change it.
+
+`view(ctx)` gets the name of the part as `ctx.place`. The part can hold `{kind = "original"}` once, which is what GladTerm would draw there. GladTerm draws the whole part itself while the plugin starts, when `view` returns `nil` or gives no answer for five seconds, and after an error or when you turn the plugin off.
+
+The terminal grid, the message box, approvals and other questions, checks before pasting and Settings cannot be replaced.
+
 ### `view(ctx)` and `on(event)`
 
 `view(ctx)` returns what to draw in one place, or `nil` for nothing. GladTerm calls it when a visible place needs a new picture, and never calls it to move an image.
 
 | Field | Value |
 | --- | --- |
-| `place` | One of the place names above |
+| `place` | One of the names of places and parts above |
 | `width`, `height` | The room in pixels |
 | `dark`, `language` | The look and language of the window |
 | `pane`, `session` | Numbers, or `nil` |
@@ -198,6 +219,7 @@ It has the form of `gladterm.command`: the name, the arguments by name, and a ta
 | `button` | `id` or `run`, `text` or `icon` with `label` |
 | `copy` | `text` |
 | `progress` | `value` from 0 to 1 |
+| `original` | None. Only in a [part that the plugin replaces](#replace-a-part-of-the-window) |
 
 `color` is `text`, `muted`, `accent`, `warning` or `error`. An image needs a `label` for screen readers. An animated image repeats while the status is `working` and otherwise plays once. It stands still if the system asks for less motion.
 
@@ -211,4 +233,4 @@ It has the form of `gladterm.command`: the name, the arguments by name, and a ta
 
 A plugin cannot send a message, type, answer an approval or run a program by itself. Only your press on a [button with a command](#buttons-that-run-a-command) can, with your permission. A press on it leaves the keyboard where it was, except that a press in another pane selects that pane, as anywhere in it. Install only plugins you trust all the same, because Lua runs in the process of the desktop.
 
-`native-ui/tests/run.sh native-ui/tests/plugin_packages.py` tests the switch, the example and a plugin that fills every place next to an approval.
+`native-ui/tests/run.sh native-ui/tests/plugin_packages.py` tests the switch, the example and a plugin that fills every place next to an approval. `plugin_parts.py` in the same folder replaces every part and gets it back after errors.

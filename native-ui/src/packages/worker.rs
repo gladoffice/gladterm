@@ -301,8 +301,20 @@ fn run(package: &Package, mailbox: &Mailbox, replies: &async_channel::Sender<Rep
                 let value = script.run(&script.entry, input)?;
                 let tree = tree::read(value, &script.lua, context.pane)?;
                 budget.spend(busy() - start, Instant::now())?;
-                if slot.0 == Place::Corner && tree.as_ref().is_some_and(|node| !node.passive()) {
-                    return Err(Error::runtime("Use only images and text in corner"));
+                // Clicks in these reach what is behind them.
+                if matches!(slot.0, Place::Corner | Place::TabContent)
+                    && tree.as_ref().is_some_and(|node| !node.passive())
+                {
+                    return Err(Error::runtime(format!(
+                        "Use only images and text in {}",
+                        slot.0.name()
+                    )));
+                }
+                let most = usize::from(slot.0.part().is_some());
+                if tree.as_ref().is_some_and(|node| node.originals() > most) {
+                    return Err(Error::runtime(
+                        "Use original once, and only in a part that the plugin replaces",
+                    ));
                 }
                 if on.is_none() && tree.as_ref().is_some_and(|tree| !tree.buttons().is_empty()) {
                     return Err(Error::runtime("Define on(event) for the buttons"));
@@ -456,6 +468,7 @@ mod tests {
                 name: "Test".into(),
                 version: "1".into(),
                 places: vec![Place::Status],
+                replaces: vec![],
                 refresh: None,
                 themes: vec![],
                 events: vec![],
@@ -829,6 +842,7 @@ mod tests {
             name: "Test".into(),
             version: "1".into(),
             places: vec![Place::Status],
+            replaces: vec![],
             refresh: None,
             themes: vec![],
             events: vec![crate::packages::events::Kind::ThemeChanged],

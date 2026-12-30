@@ -265,7 +265,10 @@ pub(crate) fn remove(id: &str) -> Result<()> {
     let _guard = lock(&dir)?;
     require_off(&settings, id)?;
     let package = open(&dir, id).map_err(anyhow::Error::msg)?;
-    forget(&settings, id)?;
+    Preferences::change(&settings, Preferences::default(), |p| {
+        p.forget_plugin(id);
+        p.plugin_parts.retain(|_, plugin| plugin != id);
+    })?;
     let backup = dir.join(format!(".{id}.previous"));
     if installed(&backup, id)?.is_some() {
         fs::remove_dir_all(backup)?;

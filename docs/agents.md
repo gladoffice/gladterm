@@ -117,8 +117,11 @@ The rules cover Amp, Antigravity, Claude Code, Cline, Codex, Cursor, Devin, Droi
 
 - The status is only for display and notifications. It never sends, approves or allows anything, and Chat ignores it.
 - **Ready** from the screen means that a prompt is visible. It does not prove that the work is finished.
-- Rules can miss a new version of an agent. Some agents, including OpenCode, Kilo, Pi, Qoder, Droid, Kimi, Cursor and GitHub Copilot, have no rule for an idle prompt. They return to **Unknown** after a turn and give no notification of the end.
-- Claude Code and Codex were tested with recorded prompts of versions 2.1.353 and 0.179.0. All other agents were tested only with screens written from the texts in the rules. None was tested live.
+- Rules can miss a new version of an agent. Some agents, including OpenCode, Pi, Qoder, Droid, Kimi, Cursor and GitHub Copilot, have no rule for an idle prompt. Where the program does not report its status itself, they return to **Unknown** after a turn and give no notification of the end.
+- Claude Code and Codex were tested with recorded prompts of versions 2.1.353 and 0.179.0.
+- On December 30, 2026 sixteen other agents were [started with their real programs](../.github/workflows/agents-trial.yml), each in a new home directory without an account: Amp 0.0.1798632045, Cline 3.0.77, GitHub Copilot 1.0.129, Cursor 2026.12.29, Devin 3000.18.13, Droid 1.42.0, Gemini CLI 0.74.1, Hermes 1.1.2, Kilo 7.11.3, Kimi 2.12.0, Kiro 3.14.0, Letta 0.34.130, Maki 0.8.3, Muse 1.5.5, Pi 1.12.0 and Qwen Code 0.35.0. GladTerm recognized all of them. Cline, Copilot, Gemini CLI, Hermes, Kilo, Kimi, Letta, Maki, Muse, Pi and Qwen Code also took a turn with a test model on the same computer.
+- Copilot, Hermes, Kimi, Maki, Muse, Pi and Qwen Code report their status themselves. Copilot says that it is ready even while it asks whether you trust the folder.
+- Amp, Cursor, Devin, Droid and Kiro ask you to sign in first. Their status stays **Unknown** on that screen, and nobody has tested it after signing in. Their rules, and those of Antigravity, Grok and Qoder, were tested only with screens written from the texts in the rules.
 
 **Agents with a name only.** Other agents of the New menu open in Chat over ACP. They get their name and logo in Sessions when you start their terminal program yourself. There are no screen rules for them, so their status stays **Unknown** unless the program reports it with OSC 7501. Started through ACP, they have their full status from events.
 

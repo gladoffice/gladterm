@@ -36,6 +36,32 @@ fn same_view(before: &Section, after: &Section) -> bool {
     before.kind == after.kind && before.title == after.title && before.count == after.count
 }
 
+/// Whether two rows show the same. Only the newest links keep their buttons, so
+/// an old row can lose them.
+pub(super) fn same_text(a: &Block, b: &Block) -> bool {
+    a.text == b.text && a.style == b.style
+}
+
+/// How a message looks after the user changed it, for a Chat that was hidden.
+pub(super) struct KeptView {
+    section: Section,
+    text: u64,
+    view: View,
+}
+
+fn hash(blocks: &[Block]) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    for block in blocks {
+        block.text.hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+fn is_work(section: &Section) -> bool {
+    section.id.starts_with(crate::worker::calls::ID)
+}
+
 /// A row of a message that updates and a reload can find again. A long message
 /// can lose its first rows, and a reply grows at its end.
 #[derive(Clone)]
@@ -47,14 +73,54 @@ pub(super) struct Place {
     text: String,
 }
 
-#[derive(Default, Clone, Copy)]
+#[derive(Default, Clone, Copy, PartialEq)]
 struct View {
     folded: bool,
     // Diff sections can omit unchanged rows. Markdown cards can show source.
     alternate: bool,
 }
 
+impl View {
+    fn first(section: &Section) -> Self {
+        Self {
+            // The program shows the output of a command in full too.
+            folded: section.id.starts_with(crate::worker::notice::ID)
+                && !(section.id.starts_with(crate::worker::notice::OUTPUT) && section.count > 1)
+                || is_work(section),
+            alternate: false,
+        }
+    }
+}
+
 impl Layout {
+    pub fn kept_views(&self, blocks: &[Block]) -> Vec<KeptView> {
+        let changed = self.sections.iter().zip(&self.views);
+        changed
+            .filter(|(section, view)| **view != View::first(section))
+            .map(|(section, view)| KeptView {
+                section: section.clone(),
+                text: hash(&blocks[section.start..section.start + section.count]),
+                view: *view,
+            })
+            .collect()
+    }
+
+    /// Like `project`, for a document that was loaded again.
+    pub fn restore_views(&mut self, blocks: &[Block], kept: &[KeptView]) {
+        for old in kept {
+            if let Some(i) = self.sections.iter().position(|s| s.id == old.section.id) {
+                let s = &self.sections[i];
+                if is_work(s)
+                    || same_view(&old.section, s)
+                        && old.text == hash(&blocks[s.start..s.start + s.count])
+                {
+                    self.views[i] = old.view;
+                }
+            }
+        }
+        self.build(blocks.len());
+    }
+
     pub fn project(
         &self,
         before: &[Block],
@@ -62,29 +128,20 @@ impl Layout {
         sections: Vec<Section>,
         lines: Vec<Line>,
     ) -> Self {
-        let notice = |s: &Section| s.id.starts_with(crate::worker::notice::ID);
-        let work = |s: &Section| s.id.starts_with(crate::worker::calls::ID);
-        let mut views: Vec<_> = sections
-            .iter()
-            .map(|s| View {
-                // The program shows the output of a command in full too.
-                folded: notice(s)
-                    && !(s.id.starts_with(crate::worker::notice::OUTPUT) && s.count > 1)
-                    || work(s),
-                ..View::default()
-            })
-            .collect();
+        let mut views: Vec<_> = sections.iter().map(View::first).collect();
         // A plugin can reuse an id after a redraw. Never silently hide new output.
         for (i, section) in self.sections.iter().enumerate() {
-            if (self.views[i].folded || self.views[i].alternate || notice(section) || work(section))
+            if self.views[i] != View::first(section)
                 && let Some(n) = sections.iter().position(|s| s.id == section.id)
             {
                 let next = &sections[n];
                 // A run of calls grows while it is open. Its title stays visible.
-                if work(section)
+                if is_work(section)
                     || same_view(section, next)
                         && before[section.start..section.start + section.count]
-                            == blocks[next.start..next.start + next.count]
+                            .iter()
+                            .zip(&blocks[next.start..next.start + next.count])
+                            .all(|(a, b)| same_text(a, b))
                 {
                     views[n] = self.views[i];
                 }
@@ -171,6 +228,33 @@ impl Layout {
         } else {
             self.rows.len()
         }
+    }
+
+    /// Whether nothing changed. Equal lines can still move up in a message that
+    /// loses its first ones.
+    pub fn shows(
+        &self,
+        before: &[Block],
+        blocks: &[Block],
+        sections: &[Section],
+        hidden: usize,
+    ) -> bool {
+        before == blocks && self.sections == sections && self.hidden == hidden
+    }
+
+    /// Whether a row stays when Chat goes back to one page. That one ends at
+    /// the size of its text too. A run of short calls counts for more than it
+    /// shows, but never for the other half.
+    pub fn on_last_page(&self, blocks: &[Block], row: usize) -> bool {
+        if row + crate::worker::MAX_BLOCKS < self.len(blocks.len()) {
+            return false;
+        }
+        let first = match self.row(row) {
+            Row::Header(section) => self.sections[section].start,
+            Row::Text { block, .. } => block,
+        };
+        let size: usize = blocks[first..].iter().map(|b| b.text.len() + 1).sum();
+        size <= crate::worker::MAX_TEXT / 2
     }
 
     /// The rows of a section with its header.
@@ -397,6 +481,36 @@ mod tests {
     }
 
     #[test]
+    fn a_page_ends_at_its_rows_or_the_size_of_its_text() {
+        let page = |rows: usize, size: usize| {
+            let block = Block {
+                text: "x".repeat(size),
+                style: "body".into(),
+                links: vec![],
+            };
+            (vec![block; rows], Layout::default())
+        };
+        let (short, layout) = page(300, 20);
+        assert!(layout.on_last_page(&short, 150) && !layout.on_last_page(&short, 50));
+        // Fewer rows than a page has, but more text.
+        let (long, layout) = page(150, 1000);
+        assert!(layout.on_last_page(&long, 140) && !layout.on_last_page(&long, 20));
+    }
+
+    #[test]
+    fn equal_lines_that_move_up_are_a_change() {
+        let blocks = ["same", "same"].map(|text| Block {
+            text: text.into(),
+            style: "body".into(),
+            links: vec![],
+        });
+        let mut layout = Layout::default();
+        assert!(layout.shows(&blocks, &blocks, &[], 0));
+        layout.hidden = 3;
+        assert!(!layout.shows(&blocks, &blocks, &[], 4));
+    }
+
+    #[test]
     fn a_growing_run_of_calls_stays_as_the_user_left_it() {
         let blocks = ["Read · a", "Read · b"].map(|text| Block {
             text: text.into(),
@@ -451,5 +565,50 @@ mod tests {
         let updated = moved.project(&next, &changed, vec![section(0)], empty());
         assert!(!updated.folded(0));
         assert!(matches!(updated.row(1), Row::Text { block: 0, .. }));
+        // Newer links took the buttons of this one.
+        let mut linked = old.clone();
+        linked[1].links = vec![gladterm_plugin::Link::Copy(0, 9)];
+        assert!(
+            layout
+                .project(&linked, &old, vec![section(1)], empty())
+                .folded(0)
+        );
+    }
+
+    #[test]
+    fn a_hidden_chat_gets_its_folds_and_sources_back() {
+        let block = |text: &str| Block {
+            text: text.into(),
+            style: "body".into(),
+            links: vec![],
+        };
+        let section = |id: &str, start| Section {
+            id: id.into(),
+            title: "Title".into(),
+            kind: SectionKind::Card,
+            start,
+            count: 1,
+        };
+        let ids = ["message-1", "message-2", "work-3", "message-4"];
+        let sections: Vec<_> = (0..).zip(ids).map(|(i, id)| section(id, i)).collect();
+        let empty = || ids.map(|_| Line::default()).into();
+        let load =
+            |blocks: &[Block]| Layout::default().project(&[], blocks, sections.clone(), empty());
+        let old = ["# A", "B", "Read", "C"].map(block);
+        let mut layout = load(&old);
+        layout.switch_view(0, old.len());
+        layout.toggle(1, old.len());
+        layout.toggle(2, old.len());
+        layout.toggle(3, old.len());
+        let kept = layout.kept_views(&old);
+        assert_eq!(kept.len(), 4);
+        // The last reply grew and the calls changed while Chat was hidden.
+        let new = ["# A", "B", "Read more", "C and more"].map(block);
+        let mut back = load(&new);
+        back.restore_views(&new, &kept);
+        assert!(back.alternate(0) && back.folded(1));
+        assert!(!back.folded(2) && !back.folded(3));
+        assert_eq!(back.len(new.len()), 7);
+        assert!(load(&new).kept_views(&new).is_empty());
     }
 }

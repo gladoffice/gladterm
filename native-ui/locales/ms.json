@@ -2026,5 +2026,6 @@
   "The running GladTerm service is older than this window and cannot check what a plugin may do. Restart it with gladterm restart service.": "Perkhidmatan GladTerm yang sedang berjalan lebih lama daripada tetingkap ini dan tidak dapat menyemak perkara yang boleh dilakukan oleh pemalam. Mulakan semula dengan gladterm restart service.",
   "The result is too long for a plugin.": "Hasilnya terlalu panjang untuk pemalam.",
   "Command rejected": "Perintah ditolak",
-  "Review and update plugins, turn them on or off, or open a Chat adapter.": "Semak dan kemas kini pemalam, hidupkan atau matikannya, atau buka penyesuai Sembang."
+  "Review and update plugins, turn them on or off, or open a Chat adapter.": "Semak dan kemas kini pemalam, hidupkan atau matikannya, atau buka penyesuai Sembang.",
+  "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "Perkhidmatan GladTerm telah dimulakan di luar desktop, contohnya melalui SSH. Program dalam terminalnya tidak dapat menggunakan rantai kunci log masuk, jadi Claude Code atau gh mungkin kelihatan telah log keluar. Apabila sesi anda boleh ditamatkan, mulakan semula perkhidmatan di Tetapan → Perihal & kemas kini."
 }

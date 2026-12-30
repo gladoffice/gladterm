@@ -2026,5 +2026,6 @@
   "The running GladTerm service is older than this window and cannot check what a plugin may do. Restart it with gladterm restart service.": "El servei del GladTerm en execució és més antic que aquesta finestra i no pot comprovar què pot fer un connector. Reinicia’l amb gladterm restart service.",
   "The result is too long for a plugin.": "El resultat és massa llarg per a un connector.",
   "Command rejected": "S’ha rebutjat l’ordre",
-  "Review and update plugins, turn them on or off, or open a Chat adapter.": "Revisa i actualitza connectors, activa’ls o desactiva’ls, o obre un adaptador de xat."
+  "Review and update plugins, turn them on or off, or open a Chat adapter.": "Revisa i actualitza connectors, activa’ls o desactiva’ls, o obre un adaptador de xat.",
+  "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "El servei del GladTerm s’ha iniciat fora de l’escriptori, per exemple per SSH. Els programes dels seus terminals no poden utilitzar el clauer d’inici de sessió, de manera que pot semblar que Claude Code o gh no tenen la sessió iniciada. Quan les teves sessions es puguin tancar, reinicia el servei a Configuració → Quant a i actualitzacions."
 }

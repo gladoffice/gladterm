@@ -2026,5 +2026,6 @@
   "The running GladTerm service is older than this window and cannot check what a plugin may do. Restart it with gladterm restart service.": "سرویس در حال اجرای GladTerm از این پنجره قدیمی‌تر است و نمی‌تواند بررسی کند افزونه مجاز به چه کاری است. آن را با gladterm restart service دوباره راه‌اندازی کنید.",
   "The result is too long for a plugin.": "نتیجه برای افزونه بیش از حد طولانی است.",
   "Command rejected": "فرمان رد شد",
-  "Review and update plugins, turn them on or off, or open a Chat adapter.": "افزونه‌ها را بازبینی و به‌روز کنید، آن‌ها را روشن یا خاموش کنید یا یک رابط گفتگو باز کنید."
+  "Review and update plugins, turn them on or off, or open a Chat adapter.": "افزونه‌ها را بازبینی و به‌روز کنید، آن‌ها را روشن یا خاموش کنید یا یک رابط گفتگو باز کنید.",
+  "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "سرویس GladTerm خارج از میزکار راه‌اندازی شده است، مثلاً از طریق SSH. برنامه‌های درون پایانه‌های آن نمی‌توانند از دسته‌کلید ورود استفاده کنند، بنابراین ممکن است Claude Code یا gh خارج‌شده از حساب به نظر برسند. وقتی نشست‌هایتان می‌توانند پایان یابند، سرویس را از تنظیمات → درباره و به‌روزرسانی‌ها دوباره راه‌اندازی کنید."
 }

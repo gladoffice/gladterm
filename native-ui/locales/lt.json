@@ -2026,5 +2026,6 @@
   "The running GladTerm service is older than this window and cannot check what a plugin may do. Restart it with gladterm restart service.": "Veikianti GladTerm tarnyba yra senesnė už šį langą ir negali patikrinti, ką papildiniui leidžiama daryti. Paleiskite ją iš naujo komanda gladterm restart service.",
   "The result is too long for a plugin.": "Rezultatas papildiniui per ilgas.",
   "Command rejected": "Komanda atmesta",
-  "Review and update plugins, turn them on or off, or open a Chat adapter.": "Peržiūrėkite ir atnaujinkite papildinius, juos įjunkite ar išjunkite arba atverkite pokalbio adapterį."
+  "Review and update plugins, turn them on or off, or open a Chat adapter.": "Peržiūrėkite ir atnaujinkite papildinius, juos įjunkite ar išjunkite arba atverkite pokalbio adapterį.",
+  "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "GladTerm tarnyba buvo paleista ne iš darbalaukio, pavyzdžiui, per SSH. Jos terminaluose veikiančios programos negali naudoti prisijungimo raktinės, todėl gali atrodyti, kad Claude Code ar gh yra atsijungę. Kai savo seansus galėsite užbaigti, paleiskite tarnybą iš naujo: Nuostatos → Apie ir naujiniai."
 }

@@ -2026,5 +2026,6 @@
   "The running GladTerm service is older than this window and cannot check what a plugin may do. Restart it with gladterm restart service.": "Serviciul GladTerm care rulează este mai vechi decât această fereastră și nu poate verifica ce are voie o extensie. Repornește-l cu gladterm restart service.",
   "The result is too long for a plugin.": "Rezultatul este prea lung pentru o extensie.",
   "Command rejected": "Comandă respinsă",
-  "Review and update plugins, turn them on or off, or open a Chat adapter.": "Verifică și actualizează extensiile, activează-le sau dezactivează-le, ori deschide un adaptor de chat."
+  "Review and update plugins, turn them on or off, or open a Chat adapter.": "Verifică și actualizează extensiile, activează-le sau dezactivează-le, ori deschide un adaptor de chat.",
+  "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "Serviciul GladTerm a fost pornit din afara desktopului, de exemplu prin SSH. Programele din terminalele lui nu pot folosi portcheiul de autentificare, așa că Claude Code sau gh pot părea deconectate. Când sesiunile tale se pot încheia, repornește serviciul din Setări → Despre și actualizări."
 }

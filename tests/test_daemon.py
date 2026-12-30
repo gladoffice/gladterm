@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 import re
+import resource
 import shutil
 import signal
 import socket
@@ -195,6 +196,48 @@ while data := os.read(0, 4096):
         self.assertEqual(engine(engine="unknown"), default)
         self.assertEqual(engine(), default)
 
+    @unittest.skipUnless(os.getenv("CI"), "takes every terminal of the computer")
+    def test_a_computer_without_free_terminals_says_what_to_do(self):
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        resource.setrlimit(resource.RLIMIT_NOFILE, (min(hard, 10000), hard))
+        self.addCleanup(resource.setrlimit, resource.RLIMIT_NOFILE, (soft, hard))
+        taken = []
+        try:
+            with self.assertRaises(OSError) as full:
+                while len(taken) < 9000:
+                    taken.append(os.open("/dev/ptmx", os.O_RDWR | os.O_NOCTTY))
+            argv = [sys.executable, "-c", ""]
+            refused = self.rpc("spawn", argv=argv, cols=80, rows=8)["error"]
+            print(len(taken), full.exception, "|", refused)
+        finally:
+            for device in taken:
+                os.close(device)
+        self.assertIn("No more terminals can open. Close some", refused)
+        self.spawn("print('free again')")
+        self.wait_for("free again")
+
+    @unittest.skipIf(LINUX, "a Linux desktop starts the service with the user's PATH")
+    def test_new_sessions_find_what_was_installed_after_the_start(self):
+        home = Path(self.path).parent
+        tools = home / ".cargo/bin"
+        tools.mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, home / ".cargo")
+        tool = tools / "fresh-tool"
+        tool.write_text("#!/bin/sh\necho fresh $FROM_PROFILE; read _\n")
+        tool.chmod(0o755)
+        profile = home / ".zprofile"
+        self.addCleanup(profile.unlink)
+        profile.write_text("export FROM_PROFILE=profile\n")
+        for argv, text in (
+            (["fresh-tool"], "fresh"),
+            (["/bin/zsh", "-l", "-c", "fresh-tool"], "fresh profile"),
+        ):
+            started = self.rpc("spawn", argv=argv, cols=80, rows=8)
+            self.assertIn("id", started, started)
+            self.sid = started["id"]
+            self.addCleanup(self.rpc, "close", id=self.sid)
+            self.wait_for(text)
+
     def test_exit_during_close_prompt_keeps_history_until_explicit_deletion(self):
         self.spawn("print('ready'); input(); print('final result')")
         self.wait_for("ready")
@@ -318,6 +361,52 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
             frame = self.wait_for("resumed")
             self.assertIn("DONE", visible(frame))
             self.assertNotIn("alt", frame["modes"])
+
+    def test_the_installer_ends_only_the_service_of_its_folder(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        release = Path(__file__).resolve().parents[1] / "target/release"
+        portable, installed = home / "portable", home / "installed"
+        # The name of this folder selects another profile.
+        daily = home / "gladterm-daily"
+        for folder in (portable, installed, daily):
+            folder.mkdir()
+            for name in ("gladterm", "gladtermd"):
+                shutil.copy(release / name, folder)
+        env = {"HOME": str(home), "XDG_RUNTIME_DIR": str(home), "PATH": PATH}
+
+        def run(program, *args):
+            return subprocess.run(
+                [program / "gladterm", *args],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+
+        def end(folder):
+            # Setup runs its own copy of the command.
+            return run(installed, "--internal-end-sessions", f"{folder}/.")
+
+        self.assertNotEqual(end(installed).returncode, 0)
+        opened = run(portable, "open", "--detach", "--", "/bin/cat")
+        self.assertEqual(opened.returncode, 0, opened.stderr)
+        self.addCleanup(end, portable)
+        listed = run(portable, "list").stdout
+        self.assertEqual(len(listed.splitlines()), 1)
+        refused = end(installed)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn(f"The service runs from {portable}", refused.stderr)
+        self.assertEqual(run(portable, "list").stdout, listed)
+        opened = run(daily, "open", "--detach", "--", "/bin/cat")
+        self.assertEqual(opened.returncode, 0, opened.stderr)
+        ended = end(daily)
+        self.assertEqual(ended.returncode, 0, ended.stderr)
+        self.assertNotEqual(run(daily, "list").returncode, 0)
+        self.assertEqual(run(portable, "list").stdout, listed)
+        ended = end(portable)
+        self.assertEqual(ended.returncode, 0, ended.stderr)
+        self.assertNotEqual(run(portable, "list").returncode, 0)
 
     def test_unfinished_output_of_an_inline_agent_asks_nothing_of_the_shell(self):
         root = Path(__file__).resolve().parents[1]

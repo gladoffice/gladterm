@@ -320,6 +320,12 @@ impl Bindings {
         self.index.get(&k.modifiers)?.get(&k.key).copied()
     }
 
+    /// The command of a key that was pressed.
+    pub(super) fn pressed(&self, e: &KeyDownEvent) -> Option<Cmd> {
+        self.lookup(&e.keystroke)
+            .filter(|_| !crate::platform::input::types_with_alt_gr(e))
+    }
+
     /// Read a key as a person types it. Returns the form that keys.json uses.
     pub(super) fn normal(&self, key: &str) -> Result<String> {
         // GPUI reads a capital letter as Shift. In the window it is only a label.

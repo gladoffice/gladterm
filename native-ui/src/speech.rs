@@ -549,6 +549,8 @@ pub struct Speech {
     answer: Option<&'static str>,
     /// The last Chat section that was read or was there before.
     section: Option<Option<String>>,
+    /// The conversation that it belongs to.
+    session: Option<crate::worker::SessionKey>,
     said: Option<(u64, String)>,
     count: u64,
 }
@@ -663,6 +665,10 @@ impl Client {
         });
         if self.in_chat() {
             let chat = self.chat.as_ref().unwrap();
+            if chat.state.left(speech.session) {
+                speech.section = None;
+            }
+            speech.session = chat.state.session;
             let last = speech.section.take();
             let first = last.is_none();
             let (end, reply) = self.conversation.unread_reply(

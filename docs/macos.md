@@ -27,7 +27,8 @@ Without Homebrew, use a disk image.
 
    ```bash
    gh attestation verify gladterm-*-macos-*.dmg --repo gladoffice/gladterm \
-     --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml
+     --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml \
+     --source-ref refs/tags/vVERSION
    ```
 
 3. Open the image and drag **GladTerm** to **Applications**. The service does not start from the image or from a download that was never moved.

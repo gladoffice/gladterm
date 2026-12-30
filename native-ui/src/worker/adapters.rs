@@ -744,6 +744,7 @@ impl EventLog {
             }
         }
         let live = self.live.as_ref().unwrap();
+        self.conversation.view = live.view;
         self.conversation.idle =
             self.approvals.is_empty() && live.ready && !live.running && live.issue.is_none();
         Ok(())

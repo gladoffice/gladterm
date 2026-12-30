@@ -1,6 +1,9 @@
 //! Explain or await the status of a session. Neither command sends input.
 use crate::{Result, read, session_id};
-use gladterm_control::commands::{Failure, agent::Until};
+use gladterm_control::commands::{
+    Failure,
+    agent::{Until, replaced},
+};
 use serde_json::{Value, json};
 use std::{
     io::{self, Write},
@@ -75,6 +78,7 @@ pub fn wait(socket: &Path, args: &[String]) -> Result<()> {
     let start = Instant::now();
     let mut known = start;
     let mut instance = Value::Null;
+    let mut agent = None;
     loop {
         let reply = read(socket, json!({"op":"overview", "id":wait.id}))?;
         if instance.is_null() {
@@ -82,14 +86,16 @@ pub fn wait(socket: &Path, args: &[String]) -> Result<()> {
         }
         let sessions = reply["sessions"].as_array();
         // An older service ignores the ID and lists every session.
-        let state = sessions
+        let session = sessions
             .filter(|_| reply["instance"] == instance)
-            .and_then(|list| list.iter().find(|session| session["id"] == wait.id))
-            .and_then(|session| session["state"].as_str());
-        let Some(state) = state else {
+            .and_then(|list| list.iter().find(|session| session["id"] == wait.id));
+        let Some((session, state)) = session.and_then(|s| Some((s, s["state"].as_str()?))) else {
             fail(CLOSED, "Session closed or unknown. Use gladterm list.")
         };
-        if wait.until.contains(&state) {
+        // The state of a shell or of another agent is not that of this one.
+        let now = session["agent"].as_str().map(str::to_owned);
+        let left = state != "exited" && replaced(&mut agent, now);
+        if !left && wait.until.contains(&state) {
             crate::commands::say(&format!("{state}\n"))?;
             return Ok(());
         }
@@ -97,9 +103,16 @@ pub fn wait(socket: &Path, args: &[String]) -> Result<()> {
             fail(CLOSED, "Session exited before it reached that status.")
         }
         let now = Instant::now();
-        if !matches!(state, "unknown" | "unavailable" | "running") {
+        if !left && !matches!(state, "unknown" | "unavailable" | "running") {
             known = now;
         } else if now - known >= UNKNOWN && !wait.until.contains(&"exited") {
+            if left {
+                let text = format!(
+                    "The agent in session {} ended or left the foreground before it reached that state.",
+                    wait.id
+                );
+                fail(CLOSED, &text)
+            }
             let text = format!(
                 "No status for this session ({state}). Check gladterm explain {}.",
                 wait.id

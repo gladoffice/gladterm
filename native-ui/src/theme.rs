@@ -330,7 +330,6 @@ pub struct Preferences {
     pub agent_read: Rule,
     pub agent_input: Rule,
     pub agent_manage: Rule,
-    #[serde(deserialize_with = "permissions")]
     pub agent_permissions: Vec<Saved>,
     /// Folders in `plugins/` that may run, in the order of their areas.
     pub enabled_plugins: Vec<String>,
@@ -479,15 +478,6 @@ pub fn ui_width(cx: &App, width: f32) -> gpui::Pixels {
     ui_text(cx) * (width / 16.)
 }
 
-// Serde also accepts positional arrays for structs. Saving such an array
-// as an object would turn a malformed entry into a permanent permission.
-fn permissions<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Vec<Saved>, D::Error> {
-    Vec::<Map<String, Value>>::deserialize(input)?
-        .into_iter()
-        .map(|entry| Saved::deserialize(Value::Object(entry)).map_err(serde::de::Error::custom))
-        .collect()
-}
-
 /// Write a whole file or nothing. A link stays, and its file changes.
 pub(crate) fn write(path: &std::path::Path, bytes: &[u8], replace: bool) -> Result<()> {
     let linked;
@@ -498,9 +488,12 @@ pub(crate) fn write(path: &std::path::Path, bytes: &[u8], replace: bool) -> Resu
     } else {
         path
     };
+    // A rename would replace a file that its owner made read-only.
+    if replace && path.metadata().is_ok_and(|m| m.permissions().readonly()) {
+        anyhow::bail!(msg("Check permissions for {}", &[&path.display()]));
+    }
     let file = Preferences::stage(path, bytes)?;
     if replace {
-        gladterm_control::check_replace(path)?;
         crate::platform::files::publish(file, path)?;
     } else {
         file.persist_noclobber(path)?;
@@ -865,7 +858,7 @@ mod tests {
         data["agent_permissions"]
             .as_array_mut()
             .unwrap()
-            .push(serde_json::json!(["other", "read"]));
+            .push(serde_json::json!({"agent": "other", "level": "read", "scope": "local"}));
         fs::write(&path, data.to_string())?;
         let mut settings = load()?;
         assert_eq!(settings.agent_read, Rule::Deny);

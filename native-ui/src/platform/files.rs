@@ -23,25 +23,25 @@ pub use system::{
 #[cfg(unix)]
 pub use unix::*;
 
-/// Keep the exact original before replacing unreadable profile data.
-/// Never overwrite a backup from a previous recovery.
+/// Keep the exact original before replacing unreadable profile data. Earlier
+/// backups stay. Only when all names are taken, the last one is used again.
 pub fn backup(path: &Path, bytes: &[u8]) -> io::Result<()> {
     use io::Write;
-    let copy = path.with_added_extension("backup");
+    if bytes.is_empty() {
+        return Ok(());
+    }
+    let name = |n| match n {
+        1 => path.with_added_extension("backup"),
+        _ => path.with_added_extension(format!("backup-{n}")),
+    };
+    let free = |copy: &PathBuf| match fs::read(copy) {
+        Ok(old) => old == bytes,
+        Err(e) => e.kind() == io::ErrorKind::NotFound,
+    };
+    let copy = (1..5).map(name).find(free).unwrap_or_else(|| name(5));
     let mut file = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
     file.write_all(bytes)?;
-    file.persist_noclobber(&copy).map_err(|e| {
-        let reason = if e.error.kind() == io::ErrorKind::AlreadyExists {
-            crate::i18n::msg(
-                "Move the existing backup {} to a safe place and try again.",
-                &[&copy.display()],
-            )
-        } else {
-            crate::i18n::msg("Check permissions for {}", &[&copy.display()])
-        };
-        io::Error::new(e.error.kind(), format!("{reason} · {}", e.error))
-    })?;
-    Ok(())
+    publish(file, &copy)
 }
 
 pub const RULE_FILE_LIMIT: u64 = 1024 * 1024;

@@ -202,6 +202,7 @@ impl Buffer {
         let mut after = vec![self.anchor, self.head];
         after.extend(self.extra.iter().flat_map(|r| [r.start, r.end]));
         let mut touched = 0;
+        let mut all = file.byte_len()..0;
         // Edit from right to left so the original offsets stay valid. Keep the
         // caret inside paired markers and preserve backward selections.
         let mut replace = |span: Range<usize>, text: &str, closing: bool| {
@@ -211,6 +212,7 @@ impl Buffer {
                 }
             }
             touched += span.len() + text.len();
+            all = all.start.min(span.start)..all.end.max(span.end);
             tree.replace(span, text);
         };
         match style {
@@ -306,7 +308,7 @@ impl Buffer {
             .collect();
         extra.dedup();
         extra.retain(|r| *r != primary);
-        self.commit_file(tree, (after[0], after[1]), touched);
+        self.commit_file(tree, all, (after[0], after[1]), touched);
         self.extra = extra;
         true
     }

@@ -329,6 +329,19 @@ class Archives(ProjectDesktop):
                 seven_zip("t", "-pa", "src.7z")
             click(370, 340)
 
+    def test_compress_the_folder_that_files_shows(self):
+        with self.project_window():
+            menu(COMPRESS)  # Nothing is selected.
+            keys("Return")
+            wait("dialog", dialog)
+            keys("Return")
+            made = Path("../hello.zip")
+            wait("archive beside the folder", made.exists)
+            closed()
+            with ZipFile(made) as archive:
+                self.assertIn("hello/src/main.rs", archive.namelist())
+            click(370, 340)
+
     def test_cancel_leaves_no_archive(self):
         Path("large.bin").write_bytes(os.urandom(64 << 20) * 5)
         with self.project_window():

@@ -477,7 +477,6 @@ impl Grid {
 /// can end far above the bottom of the screen, so follow its last row, and keep
 /// the selected row of a long list in view.
 fn crop_top(f: &Frame, rows: usize, dialog: bool) -> usize {
-    let cursor = f.cursor.map(|(_, y)| y.saturating_sub(1));
     let content = f
         .lines
         .iter()
@@ -486,8 +485,11 @@ fn crop_top(f: &Frame, rows: usize, dialog: bool) -> usize {
         Some(last) if dialog => last + 1,
         _ => f.rows,
     };
-    let picked = dialog.then(|| selected_row(f)).flatten();
-    let shown = picked.map(|row| row.saturating_sub(1)).or(cursor);
+    // The user can be typing at the cursor, and an input method follows it.
+    let shown = f.cursor.map(|(_, y)| y);
+    let shown = shown.or_else(|| dialog.then(|| selected_row(f)).flatten());
+    // With the row above, if there is room for both.
+    let shown = shown.map(|row| row.saturating_sub(usize::from(rows > 1)));
     end.saturating_sub(rows).min(shown.unwrap_or(usize::MAX))
 }
 
@@ -524,14 +526,29 @@ fn selected_row(f: &Frame) -> Option<usize> {
         if let Some((number, start, end)) = choice(&line, None) {
             let around = (row.saturating_sub(3)..=row + 3).filter(|&other| other != row);
             return around.map(text).any(|other| {
-                [number.wrapping_sub(1), number + 1]
+                [number.checked_sub(1), number.checked_add(1)]
                     .into_iter()
+                    .flatten()
                     .any(|next| {
                         choice(&other, Some(next)).is_some_and(|(_, a, b)| a == start || b == end)
                     })
             });
         }
-        line.starts_with(' ') && line.trim_start().starts_with(['❯', '›'])
+        // Without numbers another choice starts below the arrow or its text.
+        let start = line.len() - line.trim_start().len();
+        let Some(rest) = line[start..].strip_prefix(['❯', '›']) else {
+            return false;
+        };
+        let label = start + 1 + rest.len() - rest.trim_start().len();
+        start > 0
+            && [row.checked_sub(1), row.checked_add(1)]
+                .into_iter()
+                .flatten()
+                .any(|other| {
+                    let other = text(other);
+                    let indent = other.len() - other.trim_start().len();
+                    !other.trim().is_empty() && [start, label].contains(&indent)
+                })
     })
 }
 
@@ -1298,6 +1315,20 @@ pub(crate) mod tests {
             "  five",
         ]);
         assert_eq!(crop_top(&names, 3, true), 2);
+        // One row has no room for the choice above.
+        assert_eq!(crop_top(&names, 1, true), 3);
+        // The cursor of a draft wins over a choice.
+        let mut draft = list(3, "  ❯");
+        draft.cursor = Some((4, 9));
+        assert_eq!(crop_top(&draft, 4, true), 8);
+        assert_eq!(crop_top(&draft, 1, true), 9);
+        // A quoted old message is no list.
+        let quote = screen(&["old", "  ❯ said", "", "a", "b", "c", "d", "e"]);
+        assert_eq!(crop_top(&quote, 3, true), 5);
+        // The program can print any number.
+        let largest = format!("  > {}. choice", usize::MAX);
+        let numbers = screen(&["  > 0. choice", "a", &largest, "a", "b"]);
+        assert_eq!(crop_top(&numbers, 1, true), 4);
         // Only an old message starts like this.
         assert_eq!(crop_top(&list(0, "   "), 6, true), 9);
     }

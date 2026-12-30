@@ -161,12 +161,17 @@ impl Tabs {
     pub(crate) fn may_quit(cx: &mut App, session_ends: bool) -> bool {
         let windows = cx.windows();
         let mut windows = windows.iter().filter_map(|w| w.downcast::<Self>());
+        if session_ends {
+            Self::learn_at_logout(cx);
+        }
+        // All windows together.
+        let until = std::time::Instant::now() + super::workspace::LOGOUT;
         if windows.all(|main| {
             let ready = main.update(cx, |tabs, w, cx| {
                 session_ends
                     && !tabs.search_saving(cx)
                     && !tabs.has_unsaved(cx)
-                    && tabs.save_at_logout(w, cx)
+                    && tabs.save_at_logout(until, w, cx)
             });
             ready.unwrap_or(false)
         }) {

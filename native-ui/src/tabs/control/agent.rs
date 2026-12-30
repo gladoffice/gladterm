@@ -96,6 +96,19 @@ fn conversation(agent: &wire::Agent, socket: &str) -> Option<gladterm_control::C
     check.read().flatten()
 }
 
+/// The title in the history of the same agent. Another one can use the same ID.
+fn title_of(
+    titles: &[(gladterm_control::Conversation, Option<String>)],
+    shown: &gladterm_control::Conversation,
+) -> Option<String> {
+    // The history of OpenCode has the sessions of its terminal and of ACP.
+    let program = |c: &gladterm_control::Conversation| c.acp().unwrap_or(&c.agent).to_owned();
+    let (_, title) = titles.iter().find(|(saved, _)| {
+        saved.id == shown.id && (saved.unique() || program(saved) == program(shown))
+    })?;
+    title.clone()
+}
+
 /// Which messages of a conversation to print.
 #[derive(Default)]
 struct Choice {
@@ -494,11 +507,11 @@ impl Tabs {
                     .filter_map(|(.., conversation)| Some(conversation.as_ref()?.id.as_str()))
                     .filter(|id| !id.is_empty())
                     .collect();
-                let mut titles: HashMap<_, _> = saved::find(&ids, &RUNNING)
+                let titles: Vec<_> = saved::find(&ids, &RUNNING)
                     .into_iter()
                     .map(|saved| {
                         let title = saved.info(&RUNNING).title;
-                        (saved.conversation.id, title)
+                        (saved.conversation, title)
                     })
                     .collect();
                 let agents = found
@@ -514,6 +527,7 @@ impl Tabs {
                             .as_ref()
                             .map(|c| c.directory.display().to_string())
                             .or(agent.directory);
+                        let title = conversation.as_ref().and_then(|c| title_of(&titles, c));
                         let id = conversation.map(|c| c.id).filter(|id| !id.is_empty());
                         AgentInfo {
                             session,
@@ -523,7 +537,7 @@ impl Tabs {
                             source,
                             certain,
                             directory,
-                            title: id.as_ref().and_then(|id| titles.remove(id)).flatten(),
+                            title,
                             conversation: id,
                         }
                     })
@@ -879,5 +893,28 @@ mod tests {
         let huge = "x".repeat(TEXT * 2);
         let kept = read(Choice::new(None, None, None, None, None).unwrap(), &[&huge]);
         assert_eq!((numbers(&kept), kept.next), (vec![1], None));
+    }
+    #[test]
+    fn a_title_belongs_to_the_agent_that_saved_it() {
+        let shown = |agent: &str, id: &str| -> gladterm_control::Conversation {
+            let value = serde_json::json!({
+                "agent": agent, "id": id, "directory": "/work", "launcher": true,
+            });
+            serde_json::from_value(value).unwrap()
+        };
+        let uuid = "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01";
+        let titles = [
+            (shown("acp:opencode", "ses_1"), Some("One".to_owned())),
+            (shown("claude", uuid), Some("Two".to_owned())),
+        ];
+        let title = |agent, id| title_of(&titles, &shown(agent, id));
+        assert_eq!(title("acp:goose", "ses_1"), None);
+        // Several sessions can show it.
+        for agent in ["opencode", "acp:opencode", "opencode"] {
+            assert_eq!(title(agent, "ses_1").as_deref(), Some("One"));
+        }
+        for agent in ["claude", "acp:claude"] {
+            assert_eq!(title(agent, uuid).as_deref(), Some("Two"));
+        }
     }
 }

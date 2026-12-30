@@ -11,7 +11,7 @@ const HIDDEN: Duration = Duration::from_secs(1);
 
 /// Where one animation is. It rests while it is not drawn.
 #[derive(Debug, Default)]
-pub(super) struct Playback {
+pub(crate) struct Playback {
     index: usize,
     /// When this frame appeared, unless the picture rests.
     since: Option<Instant>,
@@ -30,14 +30,14 @@ fn delay(image: &RenderImage, index: usize) -> Duration {
 }
 
 /// Whether animations play in this window.
-pub(super) fn plays(w: &Window, cx: &App) -> bool {
+pub(crate) fn plays(w: &Window, cx: &App) -> bool {
     w.is_window_active() && !cx.reduce_motion()
 }
 
 impl Playback {
     /// The frame to draw now and the time until the next one. An animation
     /// without `rounds` never ends. Others stay on their last frame.
-    pub(super) fn frame(
+    pub(crate) fn frame(
         &mut self,
         image: &RenderImage,
         rounds: Option<NonZeroU32>,

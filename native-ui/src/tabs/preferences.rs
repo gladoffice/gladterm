@@ -368,7 +368,7 @@ fn merge_saved(
             }
         )+};
     }
-    remembered!(editor_wrap close_tab close_window agent_permissions files);
+    remembered!(editor_wrap close_tab close_window agent_permissions enabled_plugins files);
     // It can hold a newer rule for agents, so changes on both sides conflict.
     if options.kept == opened.kept {
         merged.kept = disk.kept.clone();
@@ -735,7 +735,11 @@ impl super::Tabs {
         if old.notification_sound != options.notification_sound {
             sound::keep(&options.notification_sound, None, cx);
         }
+        let plugins = old.enabled_plugins != options.enabled_plugins;
         cx.set_global(options);
+        if plugins {
+            crate::packages::sync(cx);
+        }
         if icons {
             Icons::install(cx);
         }

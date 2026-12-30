@@ -2,9 +2,10 @@
 //! Each invocation context owns its state. Hooks cannot interrupt C functions.
 use gladterm_control::file;
 #[cfg(windows)]
-use gladterm_control::thread_time as busy;
+pub(crate) use gladterm_control::thread_time as busy;
 use mlua::{
-    Error, Function, HookTriggers, Lua, Result, StdLib, Table, Value, VmState, chunk::ChunkMode,
+    Error, FromLuaMulti, Function, HookTriggers, Lua, Result, StdLib, Table, Value, VmState,
+    chunk::ChunkMode,
 };
 use std::{
     cell::Cell,
@@ -32,7 +33,7 @@ fn budget() -> (u32, Duration) {
 /// not the fault of the script.
 #[cfg(unix)]
 #[allow(unsafe_code)]
-fn busy() -> Duration {
+pub(crate) fn busy() -> Duration {
     // SAFETY: an all-zero timespec is valid, and the system only writes to it.
     let time = unsafe {
         let mut time = std::mem::zeroed();
@@ -57,6 +58,16 @@ impl Script {
         if !file.metadata()?.is_file() {
             return Err(Error::runtime("Choose a regular Lua script"));
         }
+        Self::read(file, path, entry, stopped)
+    }
+
+    /// Errors call the script by this name.
+    pub(crate) fn read(
+        file: File,
+        name: &str,
+        entry: &str,
+        stopped: Arc<AtomicBool>,
+    ) -> Result<(Self, Table)> {
         let mut source = String::new();
         file.take(262145).read_to_string(&mut source)?;
         if source.len() > 262144 {
@@ -105,12 +116,12 @@ impl Script {
         )?;
         lua.load(source)
             .set_mode(ChunkMode::Text)
-            .set_name(path)
+            .set_name(name)
             .set_environment(env.clone())
             .exec()?;
         let entry = env
             .raw_get::<Function>(entry)
-            .map_err(|_| Error::runtime(format!("Define function {entry} in {path}")))?;
+            .map_err(|_| Error::runtime(format!("Define function {entry} in {name}")))?;
         Ok((
             Self {
                 lua,
@@ -122,8 +133,13 @@ impl Script {
     }
 
     pub fn call(&self, input: Table) -> Result<Table> {
+        self.run(&self.entry, input)
+    }
+
+    /// Every call has its own budget.
+    pub(crate) fn run<T: FromLuaMulti>(&self, function: &Function, input: Table) -> Result<T> {
         self.budget.set(budget());
-        self.entry.call(input)
+        function.call(input)
     }
 }
 

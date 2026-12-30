@@ -13,10 +13,12 @@ use crate::{
     Handoff,
     i18n::{msg, tr},
     overview::{Overview, State, Summary},
+    packages::Seen,
     platform::notification,
     sound,
     theme::{Color, Preferences, UiColors},
     wire,
+    worker::calls::Kind,
 };
 use gladterm_control::{
     commands::{
@@ -1404,6 +1406,44 @@ impl Tabs {
         client.live_activity().or_else(seen)
     }
 
+    /// What plugins may know about a terminal: numbers and words from fixed
+    /// lists, but no names, commands, paths or text of a program.
+    fn about_terminal(&self, pane: u64, client: &super::Client) -> Seen {
+        let summary = self.summary(&client.view.instance, client.view.id);
+        let live = client.live_activity();
+        let agent = summary.and_then(|summary| summary.agent.clone());
+        let chat = client.chat.as_ref().filter(|_| client.in_chat());
+        Seen {
+            pane: Some(pane),
+            session: Some(client.view.id),
+            agent: agent.or_else(|| client.recognized.map(str::to_owned)),
+            activity: live.or(summary.map(|summary| summary.state)),
+            certain: live.is_some() || summary.is_some_and(|summary| summary.certain),
+            tool: chat.and_then(|chat| chat.state.tool).map(Kind::word),
+        }
+    }
+
+    /// The same for a pane that is being drawn, so nothing else can read it.
+    pub(crate) fn seen(&self, id: gpui::EntityId, client: &super::Client) -> Option<Seen> {
+        let (pane, _) = self.pages.iter().find(|(_, page)| page.entity_id() == id)?;
+        Some(self.about_terminal(*pane, client))
+    }
+
+    /// The same for a view beside the terminals. It follows the active one.
+    pub(super) fn seen_beside(&self, cx: &App) -> Seen {
+        self.active_page()
+            .map_or_else(Seen::default, |(pane, page)| {
+                self.about_terminal(*pane, page.read(cx))
+            })
+    }
+
+    /// Whether the user has to answer something in this window or terminal.
+    pub(crate) fn waits(&self, client: &super::Client) -> bool {
+        let summary = self.summary(&client.view.instance, client.view.id);
+        self.question_open()
+            || summary.is_some_and(|s| matches!(s.state, State::Approval | State::Blocked))
+    }
+
     /// Name the tabs of agents that the service recognizes in a shell.
     fn sync_agents(&self, cx: &mut Context<Self>) -> bool {
         let mut changed = false;
@@ -1678,6 +1718,7 @@ mod tests {
                 agent: Some("claude".into()),
                 state: State::Ready,
                 notice: Some((1, State::Completed)),
+                certain: true,
             }],
         };
         feed.accept(data.clone());
@@ -1711,6 +1752,7 @@ mod tests {
                 agent: Some("claude".into()),
                 state,
                 notice,
+                certain: true,
             }],
         }
     }

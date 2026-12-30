@@ -119,6 +119,8 @@ pub struct Conversation {
     pub pages: usize,
     /// Lines of the first message that have no place in the view.
     pub hidden: usize,
+    /// What the last open call does.
+    pub tool: Option<calls::Kind>,
 }
 
 /// Tells conversations of one program apart. A reload gives the same key.
@@ -638,6 +640,7 @@ impl EventLog {
         self.conversation.permission = !self.approvals.is_empty() || !self.requests.is_empty();
         self.conversation.asked = std::mem::take(&mut self.asked);
         self.conversation.pages = self.pages.clamp(1, super::MAX_PAGES);
+        self.conversation.tool = self.open_tool();
         self.screen()
     }
 
@@ -788,6 +791,19 @@ impl EventLog {
                 adapters::activity(self.source.or(self.expected), name, phase).0
             },
         )
+    }
+
+    /// Calls can run in parallel. The newest open one since the last text counts.
+    fn open_tool(&self) -> Option<calls::Kind> {
+        self.entries
+            .iter()
+            .rev()
+            .map_while(|entry| match entry {
+                Entry::Tool { id, name, .. } => Some((entry, id, name)),
+                _ => None,
+            })
+            .find(|(entry, ..)| self.call_state(entry).is_some_and(is_open))
+            .map(|(_, id, name)| calls::kind(name, self.details.get(id)))
     }
 
     fn work_line(&self, entry: &Entry) -> String {

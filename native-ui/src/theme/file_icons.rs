@@ -198,29 +198,32 @@ impl Set {
         find(self.section(4), icon)
     }
 
-    /// The SVG of an icon, unless it draws an image or takes too much memory
-    /// or time. The renderer would open any file that the theme names, also one
-    /// on another computer.
+    /// The SVG of an icon, unless it is not safe to draw.
     pub fn drawing(&self, icon: &str) -> Option<&str> {
-        let options = roxmltree::ParsingOptions {
-            allow_dtd: true,
-            ..Default::default()
-        };
-        self.svg(icon).filter(|svg| {
-            roxmltree::Document::parse_with_options(svg, options).is_ok_and(|document| {
-                let has = |name| document.descendants().any(|n| n.tag_name().name() == name);
-                !has("image")
-                    && !has("feImage")
-                    && crate::svg::ICON.holds(&document)
-                    && is_light(&document, has("text"))
-            })
-        })
+        self.svg(icon).filter(|svg| is_safe(svg))
     }
 
     pub fn renamed(&self, name: &str) -> Self {
         let rest = &self.text[HEADER.len() + self.name.len()..];
         Self::parse(format!("{HEADER}{name}{rest}").into()).unwrap()
     }
+}
+
+/// Refuse an SVG that draws an image or takes too much memory or time. The
+/// renderer would open any file that the icon names, also one on another
+/// computer.
+pub fn is_safe(svg: &str) -> bool {
+    let options = roxmltree::ParsingOptions {
+        allow_dtd: true,
+        ..Default::default()
+    };
+    roxmltree::Document::parse_with_options(svg, options).is_ok_and(|document| {
+        let has = |name| document.descendants().any(|n| n.tag_name().name() == name);
+        !has("image")
+            && !has("feImage")
+            && crate::svg::ICON.holds(&document)
+            && is_light(&document, has("text"))
+    })
 }
 
 /// GPUI draws an icon at twice its own size first and then at the size of the

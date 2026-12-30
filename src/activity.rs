@@ -296,6 +296,7 @@ pub fn job(id: u64, session: &Session, look: Option<bool>) -> Job {
             agent,
             state,
             notice: if exited { None } else { reported.notice },
+            certain: matches!(source, Source::Events(_) | Source::Summary("program")),
         },
         source,
     }

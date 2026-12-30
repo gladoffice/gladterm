@@ -4,12 +4,20 @@ use super::{
     plugins::{self, Kind},
     settings_window::SettingsWindow,
 };
-use crate::i18n::tr;
-use gpui::{Context, Div, FontWeight, ScrollHandle, Window, div, prelude::*, rgb};
+use crate::{
+    i18n::{msg, tr},
+    packages::{self, Found, State},
+    theme::{Preferences, UiColors},
+};
+use gpui::{
+    Context, Div, FontWeight, MouseButton, Role, ScrollHandle, SharedString, Stateful, Window, div,
+    prelude::*, rgb,
+};
 use std::path::Path;
 
 pub(super) struct Picker {
     pub(super) files: Vec<(Kind, String)>,
+    packages: Vec<Found>,
 
     cursor: usize,
     scroll: ScrollHandle,
@@ -56,7 +64,7 @@ impl Picker {
         self.cursor = i;
         self.scroll.scroll_to_item(i);
     }
-    fn new(files: anyhow::Result<Vec<(Kind, String)>>, local: bool) -> Self {
+    fn new(files: anyhow::Result<Vec<(Kind, String)>>, packages: Vec<Found>, local: bool) -> Self {
         let (files, notice) = match files {
             Ok(files) if local => (files, None),
             Ok(_) => (vec![], Some(tr("Requires a local launcher").to_owned())),
@@ -64,6 +72,7 @@ impl Picker {
         };
         Self {
             files,
+            packages,
             cursor: 0,
             notice,
             preview: None,
@@ -144,6 +153,9 @@ impl Picker {
                         )),
                 ),
         )
+        .when(!self.packages.is_empty(), |card| {
+            card.child(self.packages(ui, cx))
+        })
         .child(rows)
         .children(crate::scrollbar::vertical(&self.scroll, cx))
         .child(
@@ -173,7 +185,114 @@ impl Picker {
     }
 }
 
+impl Picker {
+    /// The plugins in folders, each with its switch.
+    fn packages(&self, ui: UiColors, cx: &Context<SettingsWindow>) -> Stateful<Div> {
+        let allowed = packages::allowed(cx);
+        let note = if allowed {
+            tr(
+                "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.",
+            )
+        } else {
+            tr("Plugins are off for this start of GladTerm.")
+        };
+        div()
+            .id("package-list")
+            .flex()
+            .flex_col()
+            .flex_none()
+            .gap_2()
+            .max_h(gpui::relative(0.6))
+            .overflow_y_scroll()
+            .text_size(crate::theme::ui_text(cx))
+            .child(div().text_color(rgb(ui.muted)).child(note))
+            .children(self.packages.iter().map(|found| package_row(found, ui, cx)))
+    }
+}
+
+fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div {
+    let (id, package) = found;
+    let on = cx.global::<Preferences>().enabled_plugins.contains(id);
+    let name = package.as_ref().map_or(id, |package| &package.name);
+    let error = match (packages::state(id, cx), package) {
+        (Some(State::Failed(error)), _) => Some(error),
+        (_, Err(error)) => Some(error.clone()),
+        _ => None,
+    };
+    let muted = |text: String| div().text_color(rgb(ui.muted)).child(text);
+    let switched = id.clone();
+    let switch = crate::button::reach(
+        div()
+            .id(SharedString::from(format!("package-{id}")))
+            .role(Role::Switch)
+            .aria_label(name.clone())
+            .aria_toggled(on.into())
+            .flex_none()
+            .p_1()
+            .rounded_md()
+            .cursor_pointer()
+            .child(crate::icons::switch(on, ui)),
+    )
+    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+    .on_click(cx.listener(move |settings, _, _, cx| {
+        settings.switch_package(switched.clone(), !on, cx);
+    }));
+    let mut details = div().flex_1().min_w_0().flex().flex_col();
+    details = match package {
+        Ok(package) => {
+            let places: Vec<_> = package.places.iter().map(|place| place.name()).collect();
+            let shown = package.files.iter().take(12).map(String::as_str);
+            let mut files = shown.collect::<Vec<_>>().join(", ");
+            if package.files.len() > 12 {
+                files += &format!(", … ({})", package.files.len());
+            }
+            details
+                .child(format!("{}  {}", package.name, package.version))
+                .child(muted(format!("{id}  ·  {}", places.join(", "))))
+                .child(muted(msg("Files: {}", &[&files])))
+        }
+        Err(_) => details.child(id.clone()),
+    };
+    let reloaded = id.clone();
+    let failed = error.is_some() && on;
+    details = details.children(error.map(|error| div().text_color(rgb(ui.error)).child(error)));
+    div()
+        .flex()
+        .items_start()
+        .gap_3()
+        .px_3()
+        .child(switch)
+        .child(details)
+        .when(failed, |row| {
+            let id = SharedString::from(format!("reload-{reloaded}"));
+            row.child(
+                crate::button::colors(crate::button::button(id, tr("Reload")), ui, false)
+                    .flex_none()
+                    .px_3()
+                    .rounded_md()
+                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                    .on_click(move |_, _, cx| packages::reload(&reloaded, cx))
+                    .child(tr("Reload")),
+            )
+        })
+}
+
 impl SettingsWindow {
+    fn switch_package(&mut self, id: String, on: bool, cx: &mut Context<Self>) {
+        let main = self.main;
+        // Saving also updates this window, which must not be in use then.
+        cx.spawn(async move |this, cx| {
+            let result = main.update(cx, |tabs, w, cx| tabs.switch_plugin(&id, on, w, cx));
+            let _ = this.update(cx, |settings, cx| {
+                if let Some(picker) = &mut settings.plugins {
+                    picker.notice = result.flatten().err().map(|e| format!("{e:#}"));
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(super) fn open_plugins_folder(&mut self, cx: &mut Context<Self>) {
         let result = crate::plugin_paths::directory().and_then(|path| {
             std::fs::create_dir_all(&path)?;
@@ -189,12 +308,14 @@ impl SettingsWindow {
     }
 
     pub(super) fn pick_plugins(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let files = cx.background_spawn(async { plugins::installed() });
+        let found = cx.background_spawn(async { (plugins::installed(), packages::discover()) });
         self.plugin_load = Some(cx.spawn_in(window, async move |this, cx| {
-            let files = files.await;
+            let (files, packages) = found.await;
+            // Both lists are in the same folder.
+            let packages = packages.unwrap_or_default();
             let _ = this.update_in(cx, |this, _, cx| {
                 // This starts while drawing, which must not read the tabs.
-                this.plugins = Some(Picker::new(files, this.local(cx)));
+                this.plugins = Some(Picker::new(files, packages, this.local(cx)));
                 cx.notify();
             });
         }));

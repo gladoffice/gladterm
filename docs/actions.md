@@ -138,4 +138,5 @@ The keys are those of Linux. [GladTerm on macOS](macos.md#keyboard) lists the ke
 | `launcher.pane` | ctrl-alt-shift-p | **New pane menu** Choose what to open and where. |
 | `permission.focus` | ctrl-alt-g | **Go to permission question** Answer an agent with the keyboard. Deny is selected first. |
 | `buttons.focus` | ctrl-alt-j | **Go to the buttons** Move the keyboard to the buttons at the top, and again to those of the pane. The arrow keys and Tab move, Enter presses and Esc returns. |
+| `plugins.off` |  | **Turn off all plugins** Stop every plugin in a folder. Settings keeps them installed. |
 | `updates.check` |  | **Check for updates** Ask GitHub for the latest release. |

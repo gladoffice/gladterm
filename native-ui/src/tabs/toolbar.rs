@@ -1144,6 +1144,20 @@ impl Tabs {
         self.show_menu(menu, w, cx);
     }
 
+    /// The menu of everything that a plugin draws.
+    pub(crate) fn plugin_menu(
+        &mut self,
+        id: String,
+        position: Point<Pixels>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut menu = Actions::new(position, vec![]);
+        let off = Handoff::Tab(Action::PluginOff(Some(id)));
+        menu.push(tr("Turn off this plugin"), "", Some(off));
+        self.show_menu(menu, w, cx);
+    }
+
     pub(super) fn show_menu(
         &mut self,
         mut actions: Actions<Handoff>,

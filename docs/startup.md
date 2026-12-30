@@ -50,7 +50,7 @@ The service runs the executable at the absolute path you supply. Its first argum
 
 The service checks these startup settings in order.
 
-1. `GLADTERM_NO_STARTUP=1` skips all global PTY startup customization.
+1. `GLADTERM_NO_STARTUP=1` skips all global PTY startup customization. For the desktop it also turns off [plugins in folders](worker.md#plugins-in-folders-experimental).
 2. `GLADTERM_STARTUP_EXEC` in the service environment selects a trusted executable by absolute path. The service skips `startup.lua` and reports an error if the executable is missing.
 3. With neither override, the service looks for the Lua file described above.
 

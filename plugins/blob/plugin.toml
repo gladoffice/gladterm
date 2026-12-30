@@ -1,0 +1,5 @@
+id = "blob"
+name = "Blob"
+version = "1.0"
+api = 0
+places = ["composer", "status", "dock"]

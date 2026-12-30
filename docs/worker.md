@@ -74,3 +74,84 @@ The first call to `view(event)` receives `kind = "open"`. Clicking a regular but
 - Each open view has its own Lua worker thread. Scripts can be up to 256 KiB and the Lua heap is limited to 8 MiB. Loading and each callback have separate budgets of about 2 million instructions or 100 ms of processor time, whichever comes first. If a limit is reached or another error occurs, the view shows the cause. Fix the issue and click **Reload**. The shell remains usable. Install only scripts you trust. Lua hooks cannot interrupt a running C function, and a crash in the virtual machine can affect the entire process.
 
 After building, run `native-ui/tests/run.sh native-ui/tests/dock_plugin.py` to test installation, switching command lists, copying, timeouts, reloading after a fix, and closing the view under Xvfb with an isolated HOME.
+
+## Plugins in folders (experimental)
+
+A plugin in a folder has its own images and can draw in several places. This interface is an experiment. It has the version `api = 0` and can change in any release without a transition.
+
+```sh
+plugins="${XDG_CONFIG_HOME:-$HOME/.config}/gladterm/plugins"
+mkdir -p "$plugins"
+cp -ri plugins/blob "$plugins/"
+```
+
+Open **Plugins** with **Ctrl+Shift+X** and turn on **Blob**. The [example](../plugins/blob/main.lua) sits above the message box of Chat and in the status bar of a pane, and moves while the agent works. Its panel is in the command palette under **blob**. A new folder is always off. Settings shows the places and files of a plugin before you turn it on.
+
+To turn a plugin off, use its switch, **Turn off this plugin** in the right-click menu of everything it draws, or `gladterm plugin off blob`. **Turn off all plugins** in the command palette stops all of them. `gladterm --no-plugins` and `GLADTERM_NO_STARTUP=1` start the desktop without any.
+
+### Files
+
+`plugins/ID/` contains `plugin.toml`, `main.lua` and the images. The ID is the name of the folder and has 1 to 32 ASCII letters, digits, hyphens or underscores.
+
+```toml
+id = "blob"
+name = "Blob"
+version = "1.0"
+api = 0
+places = ["composer", "status", "dock"]
+```
+
+All five fields are required, and an unknown field or place is an error. A folder holds at most 256 files on four levels. Links and names that another system cannot store are errors.
+
+| Place | Where |
+| --- | --- |
+| `composer` | Above the message box of Chat, up to 96 pixels high. It disappears while the pane waits for an approval or an answer. |
+| `status` | The status bar of a pane. A narrow pane leaves it out. |
+| `dock` | A panel that you open from the command palette or with `gladterm plugin open ID` |
+
+Up to three plugins share `composer` or `status`, in the order of `enabled_plugins`.
+
+### `view(ctx)` and `on(event)`
+
+`view(ctx)` returns what to draw in one place, or `nil` for nothing. GladTerm calls it when a visible place needs a new picture, and never calls it to move an image.
+
+| Field | Value |
+| --- | --- |
+| `place` | `composer`, `status` or `dock` |
+| `width`, `height` | The room in pixels |
+| `dark`, `language` | The look and language of the window |
+| `pane`, `session` | Numbers, or `nil` |
+| `agent` | Such as `claude`, or `nil` |
+| `status` | `ready`, `working`, `approval`, `blocked`, `completed` for five seconds after a turn, `failed`, `interrupted`, `running`, `exited`, `unavailable` or `unknown` |
+| `certain` | Whether the agent reported this status itself. Otherwise GladTerm read it from the screen. |
+| `tool` | The kind of the running tool, which is `command`, `read`, `edit`, `search`, `agent` or `other`, or `nil`. Only Chat knows it, and not for every agent. |
+
+A plugin never gets commands, paths, messages or the contents of a terminal.
+
+`on(event)` is optional. A press on a button calls it with `kind = "click"` and the `id` of the button. Every visible place is drawn again afterwards.
+
+### What a plugin can draw
+
+| `kind` | Fields |
+| --- | --- |
+| `row`, `column` | `children`, `gap`, `align` (`start`, `center`, `end`) |
+| `text` | `text`, `style` (`body`, `heading`, `muted`, `code`), `color` |
+| `image` | `file`, `label`, `width`, `height` |
+| `icon` | `file` (SVG), `label`, `size`, `color` |
+| `button` | `id`, `text` or `icon` with `label` |
+| `copy` | `text` |
+| `progress` | `value` from 0 to 1 |
+
+`color` is `text`, `muted`, `accent`, `warning` or `error`. An image needs a `label` for screen readers. An animated image repeats while the status is `working` and otherwise plays once. It stands still if the system asks for less motion.
+
+### Limits
+
+- A tree has at most 200 parts on 8 levels and 16 KiB of text.
+- `view` and `on` run at most ten times a second. Only the newest state counts. All images move on together, at most ten times a second. Nothing runs while no place is visible.
+- Each call has the limits of a [docked view](#add-a-custom-docked-view). A plugin can also use at most one second of processor time in ten seconds.
+- An image file has at most 1 MiB, and all decoded images of a plugin at most 16 MiB.
+- Any error stops the plugin. Settings and the panel show the reason and **Reload**. GladTerm never starts it again by itself.
+
+A plugin cannot send a message, type, answer an approval or run a program. A press on it leaves the keyboard where it was. Install only plugins you trust all the same, because Lua runs in the process of the desktop.
+
+`native-ui/tests/run.sh native-ui/tests/plugin_packages.py` tests the switch, the example and a plugin that fills every place next to an approval.

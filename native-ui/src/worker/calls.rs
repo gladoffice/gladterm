@@ -24,6 +24,20 @@ pub(crate) enum Kind {
     Other,
 }
 
+impl Kind {
+    /// The word for plugins.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Command => "command",
+            Self::Read => "read",
+            Self::Edit => "edit",
+            Self::Search => "search",
+            Self::Agent => "agent",
+            Self::Other => "other",
+        }
+    }
+}
+
 /// What the original program shows next to the name of a call.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Detail {
@@ -437,6 +451,20 @@ pub(crate) fn doing(name: &str, detail: Option<&Detail>) -> String {
         .unwrap_or_else(|| label(name))
 }
 
+/// What a call does, as the agent says or by the name of its tool.
+pub(crate) fn kind(name: &str, detail: Option<&Detail>) -> Kind {
+    detail.and_then(|detail| detail.kind).unwrap_or(match name {
+        "Bash" | "PowerShell" | "commandExecution" | "shell" | "run_command" => Kind::Command,
+        "Read" | "imageView" | "read" | "read_file" => Kind::Read,
+        "Edit" | "MultiEdit" | "NotebookEdit" | "Write" | "fileChange" | "edit" | "write"
+        | "patch" | "edit_file" | "write_file" => Kind::Edit,
+        "Glob" | "Grep" | "LS" | "ToolSearch" | "WebSearch" | "webSearch" | "glob" | "grep"
+        | "websearch" | "search_web" => Kind::Search,
+        "Agent" | "Task" | "subAgentActivity" | "subagent" | "invoke_subagent" => Kind::Agent,
+        _ => Kind::Other,
+    })
+}
+
 #[derive(Default)]
 pub(crate) struct Totals {
     counts: [usize; 6],
@@ -448,16 +476,7 @@ pub(crate) struct Totals {
 
 impl Totals {
     pub fn add(&mut self, name: &str, detail: Option<&Detail>, failed: bool) {
-        let kind = detail.and_then(|detail| detail.kind).unwrap_or(match name {
-            "Bash" | "PowerShell" | "commandExecution" | "shell" | "run_command" => Kind::Command,
-            "Read" | "imageView" | "read" | "read_file" => Kind::Read,
-            "Edit" | "MultiEdit" | "NotebookEdit" | "Write" | "fileChange" | "edit" | "write"
-            | "patch" | "edit_file" | "write_file" => Kind::Edit,
-            "Glob" | "Grep" | "LS" | "ToolSearch" | "WebSearch" | "webSearch" | "glob" | "grep"
-            | "websearch" | "search_web" => Kind::Search,
-            "Agent" | "Task" | "subAgentActivity" | "subagent" | "invoke_subagent" => Kind::Agent,
-            _ => Kind::Other,
-        });
+        let kind = kind(name, detail);
         self.counts[kind as usize] += detail.map_or(1, |detail| detail.files.max(1));
         self.calls += 1;
         self.failed += usize::from(failed);

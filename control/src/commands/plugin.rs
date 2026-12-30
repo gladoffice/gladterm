@@ -6,6 +6,7 @@ choices! {
     /// Kinds of Lua scripts, by the folder or file in which they are installed.
     pub enum ScriptKind {
         View "view",
+        Plugin "plugin",
         Adapter "adapter",
         Hook "hook",
         WindowEvents "window-events",
@@ -18,7 +19,7 @@ record! {
     pub struct ScriptInfo {
         /// Name for the other plugin commands
         pub name: String,
-        /// view, adapter, hook, window-events, window or startup
+        /// view, plugin, adapter, hook, window-events, window or startup
         pub kind: ScriptKind,
         /// open or running, failed, off, or installed (starts when needed)
         pub state: String,
@@ -130,6 +131,14 @@ commands! {
         /// adapters and work without a window.
         Status "status" Layout on Nothing -> ScriptList, covers ["plugins.open"] {}
 
+        /// Turn off a plugin in a folder, or all of them.
+        ///
+        /// It stops at once and stays installed. Settings turns it on again.
+        Off "off" Manage on Nothing -> Nothing, covers ["plugins.off", "menu.tab.PluginOff"] {
+            /// Name of the plugin from plugin status. Default: all.
+            name: Option<String> = "NAME",
+        }
+
         /// Open a view, or start a Chat adapter in a new tab.
         ///
         /// An adapter runs a program with your rights. Prints its pane.
@@ -152,12 +161,13 @@ commands! {
             button: String = "BUTTON",
         }
 
-        /// Read an open view or window-events again from its file.
+        /// Read an open view, a plugin or window-events again from its files.
         ///
-        /// It starts with a new state. An error in the file is the result.
+        /// It starts with a new state. An error in the file is the result. For a
+        /// plugin in a folder, plugin status shows the error.
         /// Chat hooks and adapters load when a Chat opens or reloads (F5).
         Reload "reload" Input on Nothing -> Nothing, covers [] {
-            /// Name of an open view, or window-events.
+            /// Name of an open view or a plugin that is on, or window-events.
             name: String = "NAME",
         }
 
@@ -202,6 +212,7 @@ mod tests {
         for (name, level) in [
             ("open", Level::Input),
             ("press", Level::Input),
+            ("off", Level::Manage),
             ("reload", Level::Input),
             // It reads the file first and then asks for "manage" itself.
             ("update", Level::Layout),

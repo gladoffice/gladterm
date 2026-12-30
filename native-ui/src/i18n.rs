@@ -37,6 +37,13 @@ macro_rules! languages {
                     $(Self::$id => $english,)+
                 }
             }
+            /// As in `lang` of a web page, such as `en` or `zh-CN`.
+            pub fn tag(self) -> &'static str {
+                match self {
+                    Self::En => "en",
+                    $(Self::$id => $tag,)+
+                }
+            }
             fn codes(self) -> &'static str {
                 match self {
                     Self::En => "en eng",
@@ -376,9 +383,11 @@ mod tests {
         // Same in every language.
         const ALLOWED: [&str; 2] = ["SSH · Chat", "settings.json"];
         // Errors for authors of Lua scripts and plugins, and replies to the CLI.
-        const DIAGNOSTICS: [&str; 8] = [
+        const DIAGNOSTICS: [&str; 10] = [
             "dock_plugin.rs",
             "lua.rs",
+            "packages.rs",
+            "packages/",
             "rules.rs",
             "tabs/control.rs",
             "tabs/control/",

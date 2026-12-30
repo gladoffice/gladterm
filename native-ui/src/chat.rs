@@ -776,6 +776,11 @@ impl Chat {
         self.state.permission && !answered
     }
 
+    /// A request or question is open, also before its form can be shown.
+    pub fn asks(&self, frame: &Frame) -> bool {
+        self.permission_blocks(frame) || self.form.is_some()
+    }
+
     /// Why no message can be sent now. The write checks the screen and the log
     /// once more.
     pub fn blocker(&self, frame: &Frame, page: Page) -> Option<Blocker> {
@@ -2078,6 +2083,8 @@ pub(crate) mod tests {
         dialog.lines[1] = vec![].into();
         assert!(!chat.permission_blocks(&prompt));
         assert!(chat.permission_blocks(&dialog));
+        // The plugins above the message box follow this.
+        assert!(!chat.asks(&prompt) && chat.asks(&dialog));
         // The log can announce a request before its dialog is painted.
         chat.asking = Some(Task::ready(()));
         assert!(chat.permission_blocks(&prompt));

@@ -331,6 +331,8 @@ pub struct Preferences {
     pub agent_input: Rule,
     pub agent_manage: Rule,
     pub agent_permissions: Vec<Saved>,
+    /// Folders in `plugins/` that may run, in the order of their areas.
+    pub enabled_plugins: Vec<String>,
     pub vertical_scrollbars: bool,
     pub background_opacity: u8,
     pub background_blur: bool,
@@ -441,6 +443,7 @@ impl Default for Preferences {
             agent_input: policy.input,
             agent_manage: policy.manage,
             agent_permissions: policy.saved,
+            enabled_plugins: vec![],
             vertical_scrollbars: true,
             background_opacity: 100,
             background_blur: false,

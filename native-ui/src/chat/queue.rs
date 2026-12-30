@@ -57,25 +57,41 @@ impl Scan {
     }
 }
 
-/// The first line of each message that Codex lists above its prompt, because it
-/// waits for the next tool call or for the end of the turn. A dialog or another
-/// view hides the list. Then nobody can tell.
-fn codex_queue(f: &Frame) -> Option<Vec<String>> {
+/// The messages that Codex lists above its prompt, in the order in which it
+/// will take them.
+#[derive(Debug, Default, PartialEq)]
+struct Listed {
+    /// The first row of each, and whether more rows follow.
+    rows: Vec<(String, bool)>,
+    /// So many join the running turn. A new message comes right after them.
+    steers: usize,
+}
+
+/// None if a dialog or another view hides the list. Then nobody can tell.
+fn codex_queue(f: &Frame) -> Option<Listed> {
     let end = super::codex_input_row(f)?;
-    let mut found = Vec::new();
+    let mut found = Listed::default();
     let mut group = Vec::new();
+    let mut more = false;
     for row in super::rows(f).take(end).collect::<Vec<_>>().iter().rev() {
         if let Some(text) = row.strip_prefix("↳ ") {
-            group.push(text.to_owned());
+            group.push((text.to_owned(), std::mem::take(&mut more)));
         } else if row.starts_with("• ") {
             if row.starts_with("• Messages to be submitted")
                 || row.starts_with("• Queued follow-up")
             {
-                found.append(&mut group);
+                if row.starts_with("• Messages to be submitted after") {
+                    found.steers = group.len();
+                }
+                found.rows.append(&mut group);
             }
             group.clear();
+            more = false;
+        } else {
+            more = !row.is_empty();
         }
     }
+    found.rows.reverse();
     Some(found)
 }
 
@@ -92,58 +108,70 @@ impl Chat {
         matches!(self.harness.detector, Detector::Native(Harness::Codex))
     }
 
-    /// The messages that the log of Codex does not have yet, and whether Codex
-    /// lists each as waiting. None if the screen does not tell.
-    fn waiting(&self, f: &Frame) -> Option<Vec<bool>> {
-        let mut waiting = self
-            .sent
-            .iter()
-            .filter(|s| s.index >= self.state.prompts)
-            .peekable();
+    /// The number that the list of Codex gives to each message that the log does
+    /// not have yet. The user can add, edit and withdraw others in Terminal.
+    /// None if the screen does not tell.
+    fn waiting(&self, f: &Frame) -> Option<Vec<Option<usize>>> {
+        let prompts = self.state.prompts;
+        let mut waiting = self.sent.iter().filter(|s| s.index >= prompts).peekable();
         // Every frame asks this, and there is mostly nothing to look for.
         if waiting.peek().is_none() {
             return Some(Vec::new());
         }
-        let mut listed = codex_queue(f)?;
-        let found = waiting
+        let mut rows = codex_queue(f)?.rows;
+        // Of two that look the same, the last one is newer.
+        let mut found: Vec<_> = waiting
+            .rev()
             .map(|sent| {
-                // A long line is wrapped.
-                let line = sent.text.trim().lines().next().unwrap_or_default();
-                let at = listed.iter().position(|row| line.starts_with(row.as_str()));
-                at.map(|at| listed.remove(at)).is_some()
+                let line = sent
+                    .text
+                    .trim()
+                    .lines()
+                    .next()
+                    .unwrap_or_default()
+                    .trim_end();
+                let at = rows.iter().rposition(|(row, more)| {
+                    !row.is_empty() && (line == row || *more && line.starts_with(row.as_str()))
+                })?;
+                rows[at].0.clear();
+                Some(prompts + at)
             })
             .collect();
+        found.reverse();
         Some(found)
     }
 
-    /// Forget what Codex does not list. It can be withdrawn in Terminal, and
-    /// another message then gets its number.
-    fn forget_withdrawn(&mut self, f: &Frame) {
+    /// Follow the list of Codex, once the log had time to tell the same.
+    fn settle(&mut self, f: &Frame) {
         let Some(waiting) = self.waiting(f) else {
             return;
         };
         let mut waiting = waiting.into_iter();
         let prompts = self.state.prompts;
-        self.sent
-            .retain(|s| s.index < prompts || waiting.next().unwrap());
-        for (n, sent) in self
-            .sent
-            .iter_mut()
-            .filter(|s| s.index >= prompts)
-            .enumerate()
-        {
-            sent.index = prompts + n;
-        }
+        self.sent.retain_mut(|sent| {
+            if sent.index < prompts {
+                return true;
+            }
+            let number = waiting.next().unwrap();
+            sent.index = number.unwrap_or(sent.index);
+            number.is_some()
+        });
     }
 
     /// The number that a message sent now will have in the log.
-    pub(super) fn next_index(&mut self, f: &Frame) -> usize {
+    pub(super) fn next_index(&self, f: &Frame) -> usize {
+        let prompts = self.state.prompts;
         if !self.codex() {
-            return self.state.prompts;
+            return prompts;
         }
-        self.forget_withdrawn(f);
-        let last = self.sent.back().map_or(0, |sent| sent.index + 1);
-        last.max(self.state.prompts)
+        let steers = codex_queue(f).map_or(0, |listed| listed.steers);
+        let last = self.sent.iter().map(|sent| sent.index + 1).max();
+        last.unwrap_or(0).max(prompts + steers)
+    }
+
+    /// The list and the log of Codex differ, so a new message has no sure number.
+    pub(super) fn unsettled(&self) -> bool {
+        self.leaving.is_some()
     }
 
     /// The first turn of Codex can end before its observer joins, so nothing
@@ -162,6 +190,10 @@ impl Chat {
 impl Client {
     /// Codex lists a message that waits. That confirms it long before the log.
     pub(crate) fn sync_codex_queue(&mut self, cx: &mut Context<Self>) {
+        // Nobody reads the log behind Terminal.
+        if !self.in_chat() {
+            return;
+        }
         let Some(chat) = &mut self.chat else { return };
         if !chat.codex() || chat.pending.is_some() {
             return;
@@ -170,21 +202,28 @@ impl Client {
             return;
         };
         let mut done = None;
-        if chat.sending && waiting.last() == Some(&true) {
+        if chat.sending && matches!(waiting.last(), Some(Some(_))) {
             chat.sending = false;
             done = chat.sent.back().map(|sent| sent.text.clone());
         }
         // The one on its way is no longer in the prompt and not yet anywhere.
-        let lost = waiting.len() - usize::from(chat.sending && !waiting.is_empty());
-        if waiting[..lost].contains(&false) {
+        let prompts = chat.state.prompts;
+        let sure = waiting.len() - usize::from(chat.sending && !waiting.is_empty());
+        let old = chat.sent.iter().filter(|s| s.index >= prompts);
+        if !old
+            .zip(&waiting[..sure])
+            .all(|(sent, new)| Some(sent.index) == *new)
+        {
             chat.leaving.get_or_insert_with(|| {
                 cx.spawn(async move |this, cx| {
                     async_io::Timer::after(Duration::from_secs(1)).await;
                     let _ = this.update(cx, |this, cx| {
+                        let reads = this.in_chat();
                         if let Some(chat) = &mut this.chat {
                             chat.leaving = None;
-                            if !chat.sending {
-                                chat.forget_withdrawn(&this.frame);
+                            // A message that waits for this has no number yet.
+                            if reads && (!chat.sending || chat.pending.is_some()) {
+                                chat.settle(&this.frame);
                                 this.sync_codex_queue(cx);
                             }
                         }
@@ -194,10 +233,9 @@ impl Client {
         } else {
             chat.leaving = None;
         }
-        let prompts = chat.state.prompts;
         let texts = chat.sent.iter().filter(|s| s.index >= prompts).zip(waiting);
         let items = texts
-            .filter(|(_, listed)| *listed)
+            .filter(|(_, listed)| listed.is_some())
             .map(|(sent, _)| sent.text.clone())
             .collect();
         if self.conversation.set_queue(items, false) {
@@ -250,27 +288,49 @@ mod tests {
     #[test]
     fn codex_lists_what_waits_and_each_gets_its_own_number() {
         let listed = screen(LISTED);
-        assert_eq!(codex_queue(&screen("• Working")), Some(Vec::new()));
+        assert_eq!(codex_queue(&screen("• Working")), Some(Listed::default()));
         let mut chat = chat();
-        for text in ["first line that is wrapped\nmore", "yes", "later", "yes"] {
+        for text in ["first line that is wrapped\nmore", "yes", "later", "no"] {
             let index = chat.next_index(&listed);
             chat.remember(index, text.into());
         }
-        let numbers: Vec<_> = chat.sent.iter().map(|sent| sent.index).collect();
-        assert_eq!(numbers, [1, 2, 3, 4]);
-        // The second "yes" is not there yet.
-        assert_eq!(chat.waiting(&listed), Some(vec![true, true, true, false]));
+        // Each comes after those that Terminal already lists for this turn.
+        let numbers = |chat: &Chat| chat.sent.iter().map(|sent| sent.index).collect::<Vec<_>>();
+        assert_eq!(numbers(&chat), [3, 4, 5, 6]);
+        // The last one is not there yet.
+        let places = vec![Some(1), Some(2), Some(3), None];
+        assert_eq!(chat.waiting(&listed), Some(places));
         // A dialog in place of the prompt says nothing about them.
         let mut hidden = listed.clone();
         hidden.cursor = None;
-        chat.forget_withdrawn(&hidden);
+        chat.settle(&hidden);
         assert_eq!(chat.sent.len(), 4);
-        // The log has the first one now, and somebody withdrew the last.
+        chat.settle(&listed);
+        assert_eq!(numbers(&chat), [1, 2, 3]);
+        assert_eq!(chat.next_index(&listed), 4);
+        chat.settle(&screen("• Working"));
+        assert!(chat.sent.is_empty());
+        assert_eq!(chat.next_index(&screen("• Working")), 1);
+    }
+
+    #[test]
+    fn a_message_of_terminal_never_stands_for_that_of_chat() {
+        let head = "• Messages to be submitted after next tool call\n";
+        let mut chat = chat();
+        let index = chat.next_index(&screen(&format!("{head}  ↳ yes\n")));
+        assert_eq!(index, 2);
+        chat.remember(index, "yes, but later".into());
+        assert_eq!(
+            chat.waiting(&screen(&format!("{head}  ↳ yes\n"))),
+            Some(vec![None])
+        );
+        let both = screen(&format!("{head}  ↳ yes\n  ↳ yes, but later\n"));
+        assert_eq!(chat.waiting(&both), Some(vec![Some(2)]));
+        // The log has the one of Terminal.
         chat.state.prompts = 2;
-        chat.forget_withdrawn(&listed);
-        assert_eq!(chat.sent.len(), 3);
-        assert_eq!(chat.next_index(&screen("• Working")), 2);
-        assert_eq!(chat.sent.len(), 1);
+        assert!(!chat.state.took("yes, but later", index, 0));
+        let one = screen(&format!("{head}  ↳ yes, but later\n"));
+        assert_eq!(chat.waiting(&one), Some(vec![Some(2)]));
     }
 
     #[test]

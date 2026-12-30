@@ -24,7 +24,7 @@ use tokio::{
     process::Command,
     sync::Notify,
     task,
-    time::{sleep_until, timeout, timeout_at},
+    time::{error::Elapsed, sleep_until, timeout, timeout_at},
 };
 
 /// The desktop gives up after four seconds. Answer a whole request before that.
@@ -45,11 +45,15 @@ pub async fn aside<T: Send + 'static>(
 ) -> io::Result<T> {
     match timeout_at(deadline.into(), task::spawn_blocking(work)).await {
         Ok(result) => Ok(result?),
-        Err(_) => Err(io::Error::new(
-            io::ErrorKind::TimedOut,
-            "The folder or program does not respond. Check its disk or network connection.",
-        )),
+        Err(e) => Err(no_answer(e)),
     }
+}
+
+pub fn no_answer(_: Elapsed) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::TimedOut,
+        "The folder or program does not respond. Check its disk or network connection.",
+    )
 }
 
 /// Touch what a new process enters and runs, so that starting it cannot wait

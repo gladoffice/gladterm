@@ -1097,7 +1097,8 @@ impl Server {
                 // take long to connect.
                 let deadline = Instant::now() + Duration::from_secs(60);
                 let (id, pid) = self
-                    .spawn(argv, cwd, workspace, (size, None), None, deadline)
+                    .spawn((argv, agent), cwd, workspace, (size, None), None, deadline)
+                let agent = self.questions.starter(&argv);
                     .await?;
                 if !name.is_empty() {
                     self.find_session(id)?.set_name(&name);

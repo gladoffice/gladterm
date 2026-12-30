@@ -242,8 +242,7 @@ impl Policy {
     /// Read the settings of this profile. A file that cannot be read may hold
     /// stricter rules than the defaults, so refuse then.
     pub fn load(config: &Path) -> Self {
-        let path = config.join("settings.json");
-        let bytes = match std::fs::read(&path) {
+        let bytes = match crate::settings(config) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound && !broken_link(config) => {
                 return Self::default();
             }

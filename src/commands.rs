@@ -33,7 +33,7 @@ use crate::{
     Server, activity, agents,
     local_socket::UnixStream,
     process,
-    session::{Receiver, Session, aside, soon},
+    session::{Receiver, Session, aside, no_answer, soon},
     startup,
 };
 use gladterm_control::{
@@ -43,7 +43,10 @@ use gladterm_control::{
 use serde::Serialize;
 use serde_json::Value;
 use std::{io, path::PathBuf, rc::Rc, time::Duration};
-use tokio::time::timeout;
+use tokio::{
+    sync::Semaphore,
+    time::{timeout, timeout_at},
+};
 
 /// What a handler knows besides its arguments.
 pub struct Order {
@@ -172,8 +175,15 @@ pub fn check_plugin(call: &Call, peer: &UnixStream) -> Result<(), Failure> {
 
 /// The permissions in the settings at this moment.
 async fn policy() -> io::Result<Policy> {
+    // A read from a dead disk keeps its thread after nobody waits any more, so
+    // the next request must not take another one.
+    static ONE: Semaphore = Semaphore::const_new(1);
+    let end = soon();
+    let turn = timeout_at(end.into(), ONE.acquire()).await;
+    let turn = turn.map_err(no_answer)?;
     let load = |dir: PathBuf| Policy::load(&dir);
-    aside(soon(), move || {
+    aside(end, move || {
+        let _until_read = turn;
         startup::config_dir().map(load).unwrap_or_default()
     })
     .await

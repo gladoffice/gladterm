@@ -345,10 +345,12 @@ impl Server {
         name.and_then(Engine::named).unwrap_or(self.engine)
     }
 
-    /// Start a session. Returns its number and process.
+    /// Start a session. Returns its number and process. Ask for the agent that
+    /// starts this program before anything waits, or another start of the same
+    /// program takes the note.
     async fn spawn(
         &self,
-        argv: Vec<String>,
+        (argv, agent): (Vec<String>, Option<String>),
         cwd: Option<PathBuf>,
         workspace: Option<String>,
         (size, engine): (Size, Option<Engine>),
@@ -360,8 +362,6 @@ impl Server {
                 "Use a workspace name of 1–128 bytes without control characters.",
             ));
         }
-        // Before anything waits, or another start of the same program takes this.
-        let agent = self.questions.starter(&argv);
         let folder = cwd.clone();
         let (argv, command, chosen) = aside(deadline, move || {
             let argv = match argv.is_empty() {
@@ -531,6 +531,7 @@ impl Server {
                     self.colors.set(colors);
                 }
                 let deadline = soon();
+                let agent = self.questions.starter(&argv);
                 // Only the owning host resolves the parent terminal's directory.
                 let (cwd, workspace) = match (cwd, cwd_from) {
                     (None, Some(id)) => {
@@ -546,7 +547,7 @@ impl Server {
                 let engine = self.engine(engine.as_deref());
                 let (id, pid) = self
                     .spawn(
-                        argv,
+                        (argv, agent),
                         cwd,
                         workspace,
                         (Size(cols, rows), Some(engine)),

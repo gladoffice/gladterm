@@ -252,6 +252,16 @@ impl Hosts {
             || matches!(&self.pairing, Some(Mode::Join(view)) if view.read(cx).unsent(cx))
     }
 
+    /// What the forms hold, to notice another edit.
+    pub(super) fn contents(&self, cx: &App) -> String {
+        let device = match &self.pairing {
+            Some(Mode::Join(view)) => view.read(cx).typed(cx),
+            _ => "",
+        };
+        let (target, socket) = (self.target.read(cx), self.socket.read(cx));
+        format!("{:?}", [target.text(), socket.text(), device])
+    }
+
     pub(super) fn composing(&self, cx: &App) -> bool {
         self.target.read(cx).composing() || self.socket.read(cx).composing()
     }

@@ -77,12 +77,22 @@ impl Editor {
 
     pub(in crate::tabs) fn edited(&self, cx: &App) -> bool {
         self.composing(cx)
-            || self.source.is_some()
+            || self.source.as_ref().is_some_and(|source| source.edited(cx))
             || self.looks_edited(cx)
             || self.opened.as_ref().is_ok_and(|opened| {
                 opened.kept != self.options.kept || !difference(opened, &self.options).is_empty()
             })
             || self.agents.as_ref().is_some_and(|form| form.edited(cx))
+    }
+
+    /// What the form holds, to notice another edit.
+    pub(in crate::tabs) fn contents(&self, cx: &App) -> String {
+        let agent = self.agents.iter().flat_map(|form| &form.fields);
+        let fields = self.font.iter().chain([&self.hex]).chain(agent);
+        let texts: Vec<_> = fields.map(|f| f.read(cx).text()).collect();
+        let source = self.source.as_ref().map(|s| s.field.read(cx).file());
+        let options = serde_json::to_string(&self.options).unwrap();
+        format!("{options}{texts:?}{:?}", source.map(ToString::to_string))
     }
 
     /// Whether an unsaved edit concerns the same settings.

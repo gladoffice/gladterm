@@ -86,6 +86,10 @@ struct Goal {
     /// The process in front of the terminal.
     group: Option<u32>,
     place: Option<Place>,
+    /// The end of the turn before the one that a key stops.
+    notice: Option<Option<(u64, State)>>,
+    /// The number of that turn in the log.
+    turn: Option<Option<(usize, usize)>>,
 }
 
 fn stays<T: PartialEq>(first: &mut Option<T>, now: T) -> Result<(), Failure> {
@@ -121,6 +125,20 @@ impl Goal {
         };
         self.place = Some(log.state.place());
         None
+    }
+
+    /// A key can miss its turn and must not stop the next one.
+    fn stays_in_turn(
+        &mut self,
+        agent: &wire::Agent,
+        group: u32,
+        log: Option<&Conversation>,
+    ) -> Result<(), Failure> {
+        stays(&mut self.launch, agent.launch())?;
+        stays(&mut self.group, group)?;
+        stays(&mut self.notice, agent.notice)?;
+        stays(&mut self.turn, log.map(Conversation::turn))?;
+        log.map_or(Ok(()), |now| self.stays_in(now))
     }
 
     fn session(&self) -> Option<SessionKey> {
@@ -366,6 +384,18 @@ pub(crate) const WRITING: &str = "The user is writing to this agent.";
 const ENDED: &str = "The message was sent, but the agent ended.";
 const CLOSED: &str = "The pane of this agent was closed.";
 
+/// Why a working agent takes no message. Claude queues it, but then nobody can
+/// tell which reply belongs to it.
+fn busy(state: State, claude: bool, waits: bool) -> Option<&'static str> {
+    match state {
+        State::Working if waits => Some(
+            "The agent is working, so the reply could belong to another message. Nothing was sent. Wait first with agent wait, or leave out --wait.",
+        ),
+        State::Working if !claude => Some(BUSY_AGENT),
+        _ => None,
+    }
+}
+
 /// Why the log allows no message now. The service saw no request before, so
 /// this one is new. Its dialog can open while the prompt still looks empty.
 pub(crate) fn log_blocker(state: &Conversation, claude: bool) -> Option<&'static str> {
@@ -552,11 +582,13 @@ impl Recipient {
     }
 
     /// Send a message once. Until `patience` ends, look again for an empty
-    /// prompt, but never after a byte could have been written.
+    /// prompt, but never after a byte could have been written. Whoever `waits`
+    /// for the reply needs a turn that starts with this message.
     pub async fn send(
         &mut self,
         text: &str,
         patience: Duration,
+        waits: bool,
         cx: &mut AsyncApp,
     ) -> Result<Delivered, Failure> {
         let _turn = Turn::take(&self.instance, self.id)?;
@@ -564,7 +596,10 @@ impl Recipient {
         let mut checked = false;
         let mut goal = Goal::default();
         loop {
-            match self.attempt(text, &mut checked, &mut goal, cx).await? {
+            match self
+                .attempt(text, waits, &mut checked, &mut goal, cx)
+                .await?
+            {
                 Attempt::Done(sent) => return Ok(Delivered { goal, ..sent }),
                 Attempt::Checked => until = Instant::now() + patience,
                 Attempt::Later(reason) if Instant::now() >= until => return Err(reason),
@@ -578,6 +613,7 @@ impl Recipient {
     async fn attempt(
         &mut self,
         text: &str,
+        waits: bool,
         checked: &mut bool,
         goal: &mut Goal,
         cx: &mut AsyncApp,
@@ -605,8 +641,14 @@ impl Recipient {
         let text = profile.message(text).map_err(Failure::usage)?;
         let command = profile.is_command(&text);
 
-        if agent.state == State::Working && native != Some(Harness::Claude) {
-            return Err(Failure::denied(BUSY_AGENT));
+        // A turn that starts after this look changes the log, which the write checks.
+        let state = if waits {
+            self.look().await?.state
+        } else {
+            agent.state
+        };
+        if let Some(reason) = busy(state, native == Some(Harness::Claude), waits) {
+            return Err(Failure::denied(reason));
         }
         let (mut index, mut notices) = (0, 0);
         if let Some(log) = &self.log {
@@ -649,34 +691,7 @@ impl Recipient {
             return later("Another program runs in front of the agent.");
         }
         stays(&mut goal.group, target.group)?;
-        match profile.prompt_blocker(&frame) {
-            None => {}
-            Some(Blocker::OriginalDraft(_)) => {
-                return Err(Failure::denied(
-                    "The terminal of the agent has an unsent draft. Nothing was typed.",
-                ));
-            }
-            Some(Blocker::Paused(_)) => {
-                return later(
-                    "The agent shows no empty prompt. It can have a draft or an open dialog. Nothing was typed. Read the terminal.",
-                );
-            }
-        }
-        if native == Some(Harness::Codex) && index == 0 {
-            // Codex can show a valid prompt while it still draws its welcome.
-            Timer::after(Duration::from_millis(180)).await;
-            let now = self.screen().await?;
-            if now.seq != frame.seq {
-                return later("The agent is still starting.");
-            }
-        }
-        if native == Some(Harness::Claude) {
-            let group = target.group;
-            let strays = cx.background_spawn(async move { Claude::strays(group) });
-            if strays.await {
-                return later(CONVERSATION_CHANGED);
-            }
-        }
+        // Know the conversation before anything asks for another attempt.
         let review = match (&self.log, native) {
             (Some(log), _) => log.revision.clone(),
             (None, Some(harness @ (Harness::Claude | Harness::Agy))) => {
@@ -711,6 +726,34 @@ impl Recipient {
             }
             (None, _) => Some(Review::Viewport(frame.seq)),
         };
+        match profile.prompt_blocker(&frame) {
+            None => {}
+            Some(Blocker::OriginalDraft(_)) => {
+                return Err(Failure::denied(
+                    "The terminal of the agent has an unsent draft. Nothing was typed.",
+                ));
+            }
+            Some(Blocker::Paused(_)) => {
+                return later(
+                    "The agent shows no empty prompt. It can have a draft or an open dialog. Nothing was typed. Read the terminal.",
+                );
+            }
+        }
+        if native == Some(Harness::Codex) && index == 0 {
+            // Codex can show a valid prompt while it still draws its welcome.
+            Timer::after(Duration::from_millis(180)).await;
+            let now = self.screen().await?;
+            if now.seq != frame.seq {
+                return later("The agent is still starting.");
+            }
+        }
+        if native == Some(Harness::Claude) {
+            let group = target.group;
+            let strays = cx.background_spawn(async move { Claude::strays(group) });
+            if strays.await {
+                return later(CONVERSATION_CHANGED);
+            }
+        }
         let Some(review) = review else {
             return later("The agent is not ready for a message yet.");
         };
@@ -887,7 +930,10 @@ impl Recipient {
     fn show_in_chat(&self, index: usize, text: String, cx: &mut AsyncApp) {
         if let Link::Page(page) = &self.link {
             let _ = page.update(cx, |page, _| {
-                if let Some(chat) = &mut page.chat {
+                // The pane can show another agent by now.
+                if page.follows(self.events.as_ref())
+                    && let Some(chat) = &mut page.chat
+                {
                     chat.remember(index, text);
                     chat.trim_sent();
                 }
@@ -1031,6 +1077,7 @@ impl Recipient {
     /// the original programs use.
     pub async fn interrupt(&mut self, cx: &mut AsyncApp) -> Result<wire::Agent, Failure> {
         let until = Instant::now() + PATIENCE;
+        let mut goal = Goal::default();
         let before = loop {
             let frame = self.screen().await?;
             let agent = self.check_agent(&frame).await?;
@@ -1047,6 +1094,8 @@ impl Recipient {
                     "The agent is not working. Nothing was sent.",
                 ));
             }
+            let log = self.log.as_ref().map(|log| &log.state);
+            goal.stays_in_turn(&agent, target.group, log)?;
             self.check_link(cx)?;
             let sent = match (&profile.detector, &self.log) {
                 (_, Some(log)) if profile.has_helper() => {
@@ -1311,6 +1360,40 @@ fn a_message_stays_with_the_program_and_the_conversation_it_was_for() {
     // The launcher ended and its shell or another program came back.
     other = agent("ready", 7, None);
     assert!(!goal.runs(&other));
+}
+
+#[cfg(test)]
+#[test]
+fn a_repeated_key_stops_only_the_turn_it_was_for() {
+    let turn = |notice| {
+        let mut agent = agent("working", 7, None);
+        agent.notice = notice;
+        agent
+    };
+    let log = |prompts| Conversation {
+        prompts,
+        ..Default::default()
+    };
+    let mut goal = Goal::default();
+    let first = turn(Some((5, State::Completed)));
+    for _ in 0..2 {
+        assert!(goal.stays_in_turn(&first, 7, Some(&log(1))).is_ok());
+    }
+    let next = turn(Some((9, State::Completed)));
+    for (agent, group, prompts) in [(&next, 7, 1), (&first, 8, 1), (&first, 7, 2)] {
+        let now = goal.stays_in_turn(agent, group, Some(&log(prompts)));
+        assert_eq!(code(now), Some(Code::Denied));
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn only_a_message_without_a_wait_joins_the_queue_of_claude() {
+    assert_eq!(busy(State::Working, true, false), None);
+    for (claude, waits) in [(true, true), (false, true), (false, false)] {
+        assert!(busy(State::Working, claude, waits).is_some());
+        assert_eq!(busy(State::Ready, claude, waits), None);
+    }
 }
 
 #[cfg(test)]

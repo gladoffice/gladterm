@@ -200,6 +200,11 @@ impl Conversation {
         meant.is_some() && meant != self.session
     }
 
+    /// Changes with every turn that starts.
+    pub fn turn(&self) -> (usize, usize) {
+        (self.prompts, self.notices)
+    }
+
     /// Whether a message can be checked against this point of the log. For a
     /// Claude with a log the prompt on screen decides whether it still waits for an
     /// answer. See Chat::permission_blocks.

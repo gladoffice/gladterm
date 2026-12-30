@@ -441,13 +441,17 @@ impl Face {
             Some(word) => word.graphemes(true).take(1).collect(),
             None => String::new(),
         };
+        // Some fonts have only one of the two or lack a letter.
+        let letters = self.systems.first().map_or("", |system| system.letters);
+        let letters = letters.chars().filter(|ch| self.characters.contains(ch));
         let symbols = || {
             let face = self.characters.get(&'😀').copied();
             let icon = self.shown().find(|ch| private(*ch));
             let others = face.into_iter().chain(icon).chain(self.shown().take(100));
             others.map(String::from)
         };
-        let line = (std::iter::once(text).chain(symbols()))
+        let line = (std::iter::once(text).chain(letters.map(String::from)))
+            .chain(symbols())
             .find_map(|text| self.line(&text, 100., INK))
             .context("nothing to draw")?;
         let mut page = Page::default();
@@ -725,6 +729,14 @@ mod tests {
         // A space alone has no shape.
         let blank = subset("Geist-Regular.ttf", " ");
         assert!(draw(&mut &*blank, &["sheet", "1", "en"], &mut Vec::new()).is_err());
+    }
+
+    #[test]
+    fn a_font_without_the_first_letter_has_a_thumbnail() {
+        let data = subset("Geist-Regular.ttf", "BCDEFGHIJKLMNOPQRSTUVWXYZ");
+        let face = Face::new(data, 0).unwrap();
+        assert_eq!(face.facts.systems, ["Latin"]);
+        assert!(face.thumbnail(64).is_ok());
     }
 
     #[test]

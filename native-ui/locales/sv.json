@@ -2026,5 +2026,6 @@
   "The running GladTerm service is older than this window and cannot check what a plugin may do. Restart it with gladterm restart service.": "GladTerm-tjänsten som körs är äldre än det här fönstret och kan inte kontrollera vad ett tillägg får göra. Starta om den med gladterm restart service.",
   "The result is too long for a plugin.": "Resultatet är för långt för ett tillägg.",
   "Command rejected": "Kommandot avvisades",
-  "Review and update plugins, turn them on or off, or open a Chat adapter.": "Granska och uppdatera tillägg, slå på eller av dem, eller öppna en chattadapter."
+  "Review and update plugins, turn them on or off, or open a Chat adapter.": "Granska och uppdatera tillägg, slå på eller av dem, eller öppna en chattadapter.",
+  "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "GladTerm-tjänsten startades utanför skrivbordet, till exempel via SSH. Program i dess terminaler kan inte använda inloggningsnyckelringen, så Claude Code eller gh kan verka utloggade. När dina sessioner kan avslutas startar du om tjänsten under Inställningar → Om och uppdateringar."
 }

@@ -2026,5 +2026,6 @@
   "The running GladTerm service is older than this window and cannot check what a plugin may do. Restart it with gladterm restart service.": "चल रही GladTerm सेवा इस विंडो से पुरानी है और यह जाँच नहीं सकती कि प्लगइन को क्या करने की अनुमति है। इसे gladterm restart service से रीस्टार्ट करें।",
   "The result is too long for a plugin.": "नतीजा प्लगइन के लिए बहुत लंबा है।",
   "Command rejected": "कमांड अस्वीकार किया गया",
-  "Review and update plugins, turn them on or off, or open a Chat adapter.": "प्लगइन की समीक्षा करें और उन्हें अपडेट करें, चालू या बंद करें, या कोई चैट अडैप्टर खोलें।"
+  "Review and update plugins, turn them on or off, or open a Chat adapter.": "प्लगइन की समीक्षा करें और उन्हें अपडेट करें, चालू या बंद करें, या कोई चैट अडैप्टर खोलें।",
+  "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "GladTerm सेवा डेस्कटॉप के बाहर से शुरू हुई थी, जैसे SSH से। इसके टर्मिनलों में चल रहे प्रोग्राम लॉगिन कीचेन इस्तेमाल नहीं कर सकते, इसलिए Claude Code या gh साइन आउट दिख सकते हैं। जब आपके सत्र समाप्त हो सकें, तो सेटिंग्स → परिचय और अपडेट में सेवा रीस्टार्ट करें।"
 }

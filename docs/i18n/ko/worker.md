@@ -74,3 +74,84 @@ end
 - 열려 있는 각 보기에는 자체 Lua 워커 스레드가 있습니다. 스크립트는 최대 256 KiB이며 Lua 힙은 8 MiB로 제한됩니다. 로드 및 개별 콜백의 예산은 따로 주어집니다. 약 200만 개의 명령이나 100 ms의 프로세서 시간 중 먼저 한도에 도달하는 쪽을 적용합니다. 한도에 도달하거나 다른 오류가 발생하면 보기에 그 원인이 표시됩니다. 문제를 고친 후 **다시 불러오기**를 클릭하세요. 셸은 계속 사용할 수 있습니다. 신뢰할 수 있는 스크립트만 설치하세요. Lua 훅은 실행 중인 C 함수를 중단시킬 수 없으며 가상 머신이 비정상 종료되면 프로세스 전체에 영향을 미칠 수 있습니다.
 
 빌드한 뒤 `native-ui/tests/run.sh native-ui/tests/dock_plugin.py`를 실행하면 Xvfb에서 격리된 HOME을 사용해 설치, 명령 목록 전환, 복사, 시간 초과, 수정 후 다시 로드, 보기 닫기 등을 검증할 수 있습니다.
+
+## 폴더 플러그인(실험적)
+
+폴더 플러그인은 자체 이미지를 가지며 여러 위치에 그릴 수 있습니다. 이 인터페이스는 실험적입니다. 버전은 `api = 0`이며 어느 릴리스에서든 전환 과정 없이 바뀔 수 있습니다.
+
+```sh
+plugins="${XDG_CONFIG_HOME:-$HOME/.config}/gladterm/plugins"
+mkdir -p "$plugins"
+cp -ri plugins/blob "$plugins/"
+```
+
+**Ctrl+Shift+X**로 **플러그인**을 열고 **Blob**을 켜세요. 이 [예제](../plugins/blob/main.lua)는 채팅의 메시지 상자 위와 창 영역의 상태 표시줄에 자리 잡고, 에이전트가 작업하는 동안 움직입니다. 패널은 명령 팔레트에서 **blob**으로 찾을 수 있습니다. 새 폴더는 항상 꺼져 있습니다. 플러그인을 켜기 전에 설정에서 그 플러그인의 표시 위치와 파일을 보여 줍니다.
+
+플러그인을 끄려면 해당 스위치, 플러그인이 그린 항목의 오른쪽 클릭 메뉴에 있는 **이 플러그인 끄기**, 또는 `gladterm plugin off blob`을 사용하세요. 명령 팔레트의 **모든 플러그인 끄기**는 전부 중지합니다. `gladterm --no-plugins`와 `GLADTERM_NO_STARTUP=1`은 플러그인 없이 데스크톱을 시작합니다.
+
+### 파일
+
+`plugins/ID/`에는 `plugin.toml`, `main.lua`와 이미지가 있습니다. ID는 폴더 이름이며 ASCII 영문자, 숫자, 하이픈 또는 밑줄 1~32개로 구성됩니다.
+
+```toml
+id = "blob"
+name = "Blob"
+version = "1.0"
+api = 0
+places = ["composer", "status", "dock"]
+```
+
+다섯 필드는 모두 필수이며, 알 수 없는 필드나 위치는 오류입니다. 폴더에는 네 단계까지 파일을 최대 256개 넣을 수 있습니다. 링크와 다른 시스템에 저장할 수 없는 이름은 오류입니다.
+
+| 위치 | 표시되는 곳 |
+| --- | --- |
+| `composer` | 채팅의 메시지 상자 위, 높이 최대 96픽셀. 창 영역이 승인이나 답변을 기다리는 동안에는 사라집니다. |
+| `status` | 창 영역의 상태 표시줄. 폭이 좁은 창 영역에서는 생략됩니다. |
+| `dock` | 명령 팔레트 또는 `gladterm plugin open ID`로 여는 패널 |
+
+`composer`와 `status`는 각각 최대 세 개의 플러그인이 `enabled_plugins` 순서대로 함께 씁니다.
+
+### `view(ctx)`와 `on(event)`
+
+`view(ctx)`는 한 위치에 그릴 내용을 반환하며, 아무것도 없으면 `nil`을 반환합니다. GladTerm은 보이는 위치에 새 화면이 필요할 때 호출하며, 이미지를 움직이기 위해 호출하지는 않습니다.
+
+| 필드 | 값 |
+| --- | --- |
+| `place` | `composer`, `status` 또는 `dock` |
+| `width`, `height` | 사용할 수 있는 공간(픽셀) |
+| `dark`, `language` | 창의 모양과 언어 |
+| `pane`, `session` | 숫자 또는 `nil` |
+| `agent` | `claude` 등 또는 `nil` |
+| `status` | `ready`, `working`, `approval`, `blocked`, 턴이 끝난 뒤 5초 동안의 `completed`, `failed`, `interrupted`, `running`, `exited`, `unavailable` 또는 `unknown` |
+| `certain` | 에이전트가 이 상태를 직접 보고했는지 여부. 아니면 GladTerm이 화면에서 읽은 것입니다. |
+| `tool` | 실행 중인 도구의 종류(`command`, `read`, `edit`, `search`, `agent` 또는 `other`) 또는 `nil`. 채팅만 알 수 있으며, 모든 에이전트에서 알 수 있는 것은 아닙니다. |
+
+플러그인은 명령, 경로, 메시지 또는 터미널 내용을 절대 받지 않습니다.
+
+`on(event)`는 선택 사항입니다. 버튼을 누르면 `kind = "click"`과 버튼의 `id`로 호출됩니다. 그 뒤 보이는 모든 위치를 다시 그립니다.
+
+### 플러그인이 그릴 수 있는 것
+
+| `kind` | 필드 |
+| --- | --- |
+| `row`, `column` | `children`, `gap`, `align`(`start`, `center`, `end`) |
+| `text` | `text`, `style`(`body`, `heading`, `muted`, `code`), `color` |
+| `image` | `file`, `label`, `width`, `height` |
+| `icon` | `file`(SVG), `label`, `size`, `color` |
+| `button` | `id`, `text` 또는 `label`이 있는 `icon` |
+| `copy` | `text` |
+| `progress` | 0부터 1까지의 `value` |
+
+`color`는 `text`, `muted`, `accent`, `warning` 또는 `error`입니다. 이미지에는 화면 읽기 프로그램을 위한 `label`이 필요합니다. 움직이는 이미지는 상태가 `working`인 동안 반복되고, 그 외에는 한 번만 재생됩니다. 시스템이 동작 줄이기를 요청하면 정지해 있습니다.
+
+### 제한
+
+- 트리는 부품 200개, 8단계, 텍스트 16 KiB까지입니다.
+- `view`와 `on`은 초당 최대 열 번 실행됩니다. 최신 상태만 반영됩니다. 모든 이미지는 초당 최대 열 번 함께 진행됩니다. 보이는 위치가 없으면 GladTerm은 새 내용을 요청하지 않습니다.
+- 각 호출에는 [도크 보기](#add-a-custom-docked-view)와 같은 제한이 적용됩니다. 또한 플러그인은 10초 동안 프로세서 시간을 최대 1초 사용할 수 있습니다.
+- 이미지 파일은 최대 1 MiB, 한 플러그인의 디코딩된 이미지는 모두 합쳐 최대 16 MiB입니다. SVG 파일은 최대 64 KiB, 전체 합계는 256 KiB입니다.
+- 어떤 오류든 플러그인을 중지합니다. 설정과 패널에 이유와 **다시 불러오기**가 표시됩니다. GladTerm이 스스로 다시 시작하는 일은 없습니다.
+
+플러그인은 메시지를 보내거나, 입력하거나, 승인에 답하거나, 프로그램을 실행할 수 없습니다. 플러그인을 눌러도 키보드 위치는 그대로입니다. 다만 다른 창 영역에서 누르면, 그 영역의 다른 곳을 누를 때처럼 해당 창 영역이 선택됩니다. 그래도 Lua는 데스크톱 프로세스에서 실행되므로 신뢰하는 플러그인만 설치하세요.
+
+`native-ui/tests/run.sh native-ui/tests/plugin_packages.py`는 스위치, 예제, 그리고 승인 옆에서 모든 위치를 채우는 플러그인을 테스트합니다.

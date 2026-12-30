@@ -172,6 +172,13 @@ GladTerm将图片保存在[截图文件夹](#save-a-screenshot)中。只有两�
 
 在本地Claude Code对话中，展开一组工具调用，点击**Edit**、**MultiEdit**或**Write**即可查看记录的更改，再次点击则隐藏。如果对话在预期的项目文件夹中找不到记录，只有当恰好一个文件与完整会话ID匹配时，才会使用其他Claude Code项目文件夹。
 
+在对话草稿开头输入`/`，继续输入即可按名称过滤。点击建议，或用方向键选择后按**Tab**或**回车**。文字会插入草稿供你检查。按**Esc**关闭列表。
+
+- Claude Code会显示常用命令、`.claude/skills/NAME/SKILL.md`中的技能和`.claude/commands`中的Markdown命令，这些内容取自你的主目录，以及从项目目录向上直到其仓库根目录的各级目录。例如，`commands/tools/check.md`显示为`/tools:check`。绝对路径形式的`CLAUDE_CONFIG_DIR`会替代`~/.claude`。
+- 对于Codex，输入`$`可列出项目和主目录中`.agents/skills`里的技能，以及`$CODEX_HOME/skills`（通常为`~/.codex/skills`）里的技能。
+
+打开列表时，对话在运行会话的计算机上查找，结果会重复使用十秒。它读取每个文件的开头部分，只使用文件头，并略去你无法自行调用的技能。插件提供的技能不在列表中。**在终端查看原生命令建议**显示程序自身的列表。
+
 点击消息框上方的**任务**，即可在工作尚未完成时查看Claude Code或Codex的完整待办清单。
 
 当你向上滚动或切换标签页时，**新消息**会标出首条新到达的消息，**最新消息**显示数量。在对话中，按**Alt+Shift+Page Up**或**Alt+Shift+Page Down**（macOS上用Option代替Alt）跳转到你的上一条或下一条消息。

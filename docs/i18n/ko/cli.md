@@ -319,7 +319,7 @@ gladterm host open lab --cwd /srv -- make
 gladterm update status
 ```
 
-- **플러그인.** `plugin status`는 보기, 어댑터, 훅 및 시작 스크립트를 보여 주며, 중지된 항목에는 오류도 표시합니다. 스크립트를 끄려면 해당 폴더에서 파일을 다른 곳으로 옮기세요. `plugin folder`를 참조하세요. `plugin update`는 `--yes`를 추가하기 전에는 변경될 내용만 표시합니다. `plugin install`, `list`, `remove`, `replay`에는 창이 필요 없습니다. 에이전트가 플러그인을 설치, 업데이트 또는 제거할 때는 매번 승인 여부를 묻습니다.
+- **플러그인.** `plugin status`는 보기, 폴더 플러그인, 어댑터, 훅 및 시작 스크립트를 보여 주며, 중지된 항목에는 오류도 표시합니다. `plugin off [NAME]`은 [폴더 플러그인](worker.md#plugins-in-folders-experimental) 하나 또는 전체를 끕니다. 다른 스크립트를 끄려면 해당 폴더에서 파일을 다른 곳으로 옮기세요. `plugin folder`를 참조하세요. `plugin update`는 `--yes`를 추가하기 전에는 변경될 내용만 표시합니다. `plugin install`, `list`, `remove`, `replay`에는 창이 필요 없습니다. 에이전트가 플러그인을 설치, 업데이트 또는 제거할 때는 매번 승인 여부를 묻습니다.
 - **SSH 호스트.** 포트, 키 및 신뢰는 OpenSSH에서 관리합니다. 먼저 `~/.ssh/config`에 키 기반 로그인 설정을 하세요. GladTerm은 [호스트에서 실행](guide/remote.md) 중이어야 합니다. 로그인 실패는 명령의 응답으로 전달되며 대화 상자는 열리지 않습니다. 호스트의 상태는 `connected`, 터미널이 재연결을 기다리는 동안의 `lost`, 또는 `closed`입니다. 연결은 창 하나에 속하며 그 창에서 해당 호스트의 터미널이나 세션 보기가 더는 남아 있지 않으면 연결이 끝납니다. 호스트의 프로그램은 계속 실행됩니다. `host folders`는 SSHFS 등에서 마운트한 원격 폴더를 나열합니다.
 - **페어링.** `host pairing`은 설정에서 휴대전화나 컴퓨터를 페어링했는지, 입력할 수 있는지 알려 줍니다. 코드나 주소는 표시하지 않습니다. 기기 페어링 및 연결 해제는 설정에서 하세요.
 - **업데이트.** `update status`는 열린 창, 설치된 프로그램 및 실행 중인 서비스를 비교합니다. 각 구성 요소는 재시작하기 전까지 자신의 버전을 유지합니다. 개발 빌드의 창은 자신의 커밋을 알지 못합니다. `update check`는 자동 확인 기능을 꺼도 GitHub에 확인합니다. GladTerm은 업데이트를 다운로드하거나 설치하지 않습니다.
@@ -516,7 +516,7 @@ gladterm.set_tab_title("Work")
 | `close ID` | 호스트 세션을 종료하고 제거합니다. 먼저 작업을 저장하고 서비스와 ID를 확인하세요. |
 | `mobile [--control]` | 휴대전화 클라이언트용 SSH 강제 명령입니다. 명시적으로 제어를 허용하지 않으면 읽기 전용입니다. |
 
-새 세션에는 `--cd DIR`, `--workspace NAME`, `--detach`를 지정할 수 있습니다. 로컬 세션은 기본적으로 호출자의 디렉터리에서 시작합니다. `--socket`을 사용한다면 `open --cd`에 호스트의 절대 디렉터리 경로를 지정하거나, 생략해서 호스트 기본값을 사용하세요. 작업 공간으로 시작 디렉터리가 서로 다른 세션을 한데 묶을 수 있습니다. `--detach`는 세션 ID를 출력하고 창을 열지 않은 채 반환합니다. 나중에 연결할 때 보기를 선택하세요.
+`gladterm --no-plugins`, `open --no-plugins`, `attach --no-plugins`는 [폴더 플러그인](worker.md#plugins-in-folders-experimental) 없이 창을 시작합니다. 새 세션에는 `--cd DIR`, `--workspace NAME`, `--detach`를 지정할 수 있습니다. 로컬 세션은 기본적으로 호출자의 디렉터리에서 시작합니다. `--socket`을 사용한다면 `open --cd`에 호스트의 절대 디렉터리 경로를 지정하거나, 생략해서 호스트 기본값을 사용하세요. 작업 공간으로 시작 디렉터리가 서로 다른 세션을 한데 묶을 수 있습니다. `--detach`는 세션 ID를 출력하고 창을 열지 않은 채 반환합니다. 나중에 연결할 때 보기를 선택하세요.
 
 ```sh
 id=$(gladterm open --workspace Build --cd "$PWD" --detach -- /bin/bash)

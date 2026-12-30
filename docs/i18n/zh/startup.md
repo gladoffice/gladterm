@@ -50,7 +50,7 @@ GLADTERM_STARTUP_EXEC="$PWD/target/release/examples/startup" ./gladterm serve
 
 服务按以下顺序检查启动设置。
 
-1. `GLADTERM_NO_STARTUP=1`跳过所有全局PTY启动自定义操作。
+1. `GLADTERM_NO_STARTUP=1`跳过所有全局PTY启动自定义操作。对于桌面端，它还会关闭[文件夹插件](worker.md#plugins-in-folders-experimental)。
 2. 服务环境中的`GLADTERM_STARTUP_EXEC`通过绝对路径选定可信的可执行文件。服务跳过`startup.lua`，如果可执行文件不存在则报告错误。
 3. 如果没有上述两项覆盖设置，服务就会查找前文所述的Lua文件。
 

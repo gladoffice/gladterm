@@ -350,7 +350,7 @@ Les deux touches nécessitent que l’invite d’origine soit à l’écran. Tan
 
 ### Commandes natives dans le chat
 
-Dans le chat de Claude Code, saisissez `/` pour afficher les commandes courantes directement au-dessus de la zone de saisie. Affinez la liste avec `/mo` puis cliquez sur **/model**, ou appuyez sur **Tab** ou **Entrée** pour compléter la commande localement. Utilisez **↑** et **↓** pour changer de sélection, et **Échap** pour fermer la liste. Choisir une suggestion laisse la commande dans le chat afin que vous puissiez la vérifier.
+Dans le chat de Claude Code, saisissez `/` pour afficher les commandes courantes, les commandes personnalisées et les compétences directement au-dessus de la zone de saisie. Consultez les [suggestions du chat](guide/terminal.md#chat) pour les dossiers et pour les compétences de Codex. Affinez la liste avec `/mo` puis cliquez sur **/model**, ou appuyez sur **Tab** ou **Entrée** pour compléter la commande localement. Utilisez **↑** et **↓** pour changer de sélection, et **Échap** pour fermer la liste. Choisir une suggestion laisse la commande dans le chat afin que vous puissiez la vérifier.
 
 Dans Claude Code et Codex, saisissez une ligne complète commençant par `/` ou `!`, puis appuyez sur **Entrée** ou cliquez sur **Envoyer**. Par exemple, `/model` ouvre le sélecteur de modèle de la CLI d’origine. Une commande comme `!pwd` peut s’exécuter immédiatement avec les permissions de votre shell. Vérifiez-la avant de l’envoyer. GladTerm affiche le terminal d’origine pour que vous puissiez choisir un modèle, annuler une boîte de dialogue ou examiner la sortie de la commande. Appuyez sur **F6** pour revenir au chat.
 

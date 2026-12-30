@@ -50,7 +50,7 @@ GLADTERM_STARTUP_EXEC="$PWD/target/release/examples/startup" ./gladterm serve
 
 서비스는 시작 설정을 다음 순서로 확인합니다.
 
-1. `GLADTERM_NO_STARTUP=1`은 모든 전역 PTY 시작 사용자 지정을 건너뜁니다.
+1. `GLADTERM_NO_STARTUP=1`은 모든 전역 PTY 시작 사용자 지정을 건너뜁니다. 데스크톱에서는 [폴더 플러그인](worker.md#plugins-in-folders-experimental)도 끕니다.
 2. 서비스 환경의 `GLADTERM_STARTUP_EXEC`는 절대 경로로 신뢰할 수 있는 실행 파일을 지정합니다. 서비스는 `startup.lua`를 건너뛰며 실행 파일이 없으면 오류를 보고합니다.
 3. 둘 다 지정하지 않으면 서비스는 위에서 설명한 Lua 파일을 찾습니다.
 

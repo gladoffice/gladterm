@@ -50,7 +50,7 @@ Le service lance l’exécutable indiqué par le chemin absolu que vous fourniss
 
 Le service vérifie ces paramètres de démarrage dans l’ordre suivant.
 
-1. `GLADTERM_NO_STARTUP=1` ignore toute personnalisation globale du démarrage des PTY.
+1. `GLADTERM_NO_STARTUP=1` ignore toute personnalisation globale du démarrage des PTY. Pour l’application de bureau, cette variable désactive aussi les [extensions en dossier](worker.md#plugins-in-folders-experimental).
 2. `GLADTERM_STARTUP_EXEC` dans l’environnement du service sélectionne un exécutable de confiance par son chemin absolu. Le service ignore `startup.lua` et signale une erreur si l’exécutable est absent.
 3. Sans aucune de ces deux substitutions, le service cherche le fichier Lua décrit plus haut.
 

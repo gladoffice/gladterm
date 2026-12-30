@@ -319,7 +319,7 @@ gladterm host open lab --cwd /srv -- make
 gladterm update status
 ```
 
-- **插件**。`plugin status`列出视图、适配器、钩子和启动脚本；若有某项因错误而停止，也会显示错误。要禁用脚本，请将文件移出脚本文件夹，路径见`plugin folder`。除非加上`--yes`，`plugin update`只会显示预计的更改。`plugin install`、`list`、`remove`和`replay`都不需要打开窗口。智能体每次安装、更新或移除插件时，都需要你确认。
+- **插件**。`plugin status`列出视图、文件夹插件、适配器、钩子和启动脚本；若有某项因错误而停止，也会显示错误。`plugin off [NAME]`关闭一个[文件夹插件](worker.md#plugins-in-folders-experimental)或全部文件夹插件。要禁用其他脚本，请将文件移出脚本文件夹，路径见`plugin folder`。除非加上`--yes`，`plugin update`只会显示预计的更改。`plugin install`、`list`、`remove`和`replay`都不需要打开窗口。智能体每次安装、更新或移除插件时，都需要你确认。
 - **SSH主机**。端口、密钥和信任关系都由OpenSSH管理。先在`~/.ssh/config`中设置密钥登录。[远程主机上必须运行GladTerm](guide/remote.md)。登录失败时，错误会作为命令结果返回，不会打开对话框。主机状态可以是`connected`、`lost`（终端正等待重新连接）或`closed`。连接属于一个窗口：最后一个相关终端或会话视图关闭时，连接便结束，但主机上的程序继续运行。`host folders`列出已挂载的远程文件夹，例如通过SSHFS挂载的文件夹。
 - **配对**。`host pairing`会说明手机或计算机是否已经在设置中配对并获准输入，不会显示配对码或地址。请在设置中配对或断开设备。
 - **更新**。`update status`比较当前窗口、已安装程序和正在运行的服务的版本，三者分别在自己重启后才会使用新版本。开发版窗口不知道对应的提交。即使关闭自动检查，`update check`仍会向GitHub查询更新。GladTerm不会下载或安装更新。
@@ -516,7 +516,7 @@ gladterm.set_tab_title("Work")
 | `close ID` | 结束并移除主机上的会话。请先保存工作并核对服务和ID。 |
 | `mobile [--control]` | 供手机客户端使用的SSH强制命令。除非明确启用控制，否则只能查看。 |
 
-新会话接受`--cd DIR`、`--workspace NAME`和`--detach`。本地会话默认在调用方的目录中启动。指定`--socket`时，`open --cd`必须使用主机上的绝对路径，也可以省略目录，使用主机的默认目录。工作区可以把从不同目录启动的会话归在一起。`--detach`输出会话ID后立即返回，不打开窗口；以后再连接会话时可选择视图。
+`gladterm --no-plugins`、`open --no-plugins`和`attach --no-plugins`启动不带[文件夹插件](worker.md#plugins-in-folders-experimental)的窗口。新会话接受`--cd DIR`、`--workspace NAME`和`--detach`。本地会话默认在调用方的目录中启动。指定`--socket`时，`open --cd`必须使用主机上的绝对路径，也可以省略目录，使用主机的默认目录。工作区可以把从不同目录启动的会话归在一起。`--detach`输出会话ID后立即返回，不打开窗口；以后再连接会话时可选择视图。
 
 ```sh
 id=$(gladterm open --workspace Build --cd "$PWD" --detach -- /bin/bash)

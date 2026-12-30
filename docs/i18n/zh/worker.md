@@ -74,3 +74,84 @@ end
 - 每个打开的视图有自己的Lua工作线程。脚本最大为256 KiB，Lua堆内存上限为8 MiB。加载及每次回调各自有独立预算，约为200万条指令或100 ms处理器时间，以先达到的限制为准。达到某项限制或发生其他错误时，视图会显示原因。修正问题后点击**重新加载**。Shell仍可正常使用。请只安装你信任的脚本。Lua钩子无法中断正在运行的C函数，虚拟机崩溃可能影响整个进程。
 
 构建完成后，运行`native-ui/tests/run.sh native-ui/tests/dock_plugin.py`，在使用独立HOME的Xvfb下测试安装、切换命令列表、复制、超时、修正问题后的重新加载及关闭视图。
+
+## 文件夹插件（实验性）
+
+文件夹插件带有自己的图片，可以在多个位置绘制内容。这套接口仍属实验性质，版本为`api = 0`，任何版本都可能更改它，且不提供过渡期。
+
+```sh
+plugins="${XDG_CONFIG_HOME:-$HOME/.config}/gladterm/plugins"
+mkdir -p "$plugins"
+cp -ri plugins/blob "$plugins/"
+```
+
+按**Ctrl+Shift+X**打开**插件**，开启**Blob**。这个[示例](../plugins/blob/main.lua)位于对话消息框上方和窗格的状态栏中，并在智能体工作时活动。它的面板可在命令面板中通过**blob**找到。新文件夹默认关闭。开启插件之前，设置会显示它的显示位置和文件。
+
+要关闭插件，可以使用它的开关、在它绘制的任意内容上右键菜单中的**关闭此插件**，或运行`gladterm plugin off blob`。命令面板中的**关闭所有插件**会停止全部插件。`gladterm --no-plugins`和`GLADTERM_NO_STARTUP=1`启动不带任何插件的桌面端。
+
+### 文件
+
+`plugins/ID/`包含`plugin.toml`、`main.lua`和图片。ID是文件夹名称，由1至32个ASCII字母、数字、连字符或下划线组成。
+
+```toml
+id = "blob"
+name = "Blob"
+version = "1.0"
+api = 0
+places = ["composer", "status", "dock"]
+```
+
+五个字段都是必填的，出现未知字段或位置即为错误。一个文件夹最多容纳256个文件，层级不超过四层。链接以及其他系统无法存储的名称都视为错误。
+
+| 位置 | 显示在哪里 |
+| --- | --- |
+| `composer` | 对话消息框上方，高度最多96像素。窗格等待批准或回答时，它会消失。 |
+| `status` | 窗格的状态栏。窄窗格不显示它。 |
+| `dock` | 从命令面板或用`gladterm plugin open ID`打开的面板 |
+
+`composer`和`status`各自最多由三个插件共用，按`enabled_plugins`中的顺序排列。
+
+### `view(ctx)`和`on(event)`
+
+`view(ctx)`返回要在某个位置绘制的内容，返回`nil`表示不绘制。当可见位置需要新画面时，GladTerm才会调用它，绝不会为了让图片动起来而调用。
+
+| 字段 | 值 |
+| --- | --- |
+| `place` | `composer`、`status`或`dock` |
+| `width`、`height` | 可用空间，以像素为单位 |
+| `dark`、`language` | 窗口的外观和语言 |
+| `pane`、`session` | 数字或`nil` |
+| `agent` | 例如`claude`，或`nil` |
+| `status` | `ready`、`working`、`approval`、`blocked`、轮次结束后持续五秒的`completed`、`failed`、`interrupted`、`running`、`exited`、`unavailable`或`unknown` |
+| `certain` | 该状态是否由智能体自己报告。否则是GladTerm从屏幕读出的。 |
+| `tool` | 正在运行的工具类别，为`command`、`read`、`edit`、`search`、`agent`或`other`，或`nil`。只有对话知道它，而且并非每个智能体都能提供。 |
+
+插件永远得不到命令、路径、消息或终端内容。
+
+`on(event)`是可选的。按下按钮时会调用它，参数为`kind = "click"`和按钮的`id`。之后所有可见位置都会重新绘制。
+
+### 插件可以绘制什么
+
+| `kind` | 字段 |
+| --- | --- |
+| `row`、`column` | `children`、`gap`、`align`（`start`、`center`、`end`） |
+| `text` | `text`、`style`（`body`、`heading`、`muted`、`code`）、`color` |
+| `image` | `file`、`label`、`width`、`height` |
+| `icon` | `file`（SVG）、`label`、`size`、`color` |
+| `button` | `id`、`text`，或带`label`的`icon` |
+| `copy` | `text` |
+| `progress` | `value`，从0到1 |
+
+`color`为`text`、`muted`、`accent`、`warning`或`error`。图片需要`label`供屏幕阅读器使用。状态为`working`时，动画图片循环播放，否则只播放一次。如果系统要求减少动态效果，它会保持静止。
+
+### 限制
+
+- 一棵树最多有200个部件、8层和16 KiB文字。
+- `view`和`on`每秒最多运行十次，只有最新状态有效。所有图片一起推进，每秒最多十次。没有可见位置时，GladTerm不会请求新内容。
+- 每次调用的限制与[停靠视图](#add-a-custom-docked-view)相同。此外，一个插件在十秒内最多使用一秒的处理器时间。
+- 单个图片文件最大1 MiB，一个插件解码后的全部图片最多16 MiB。单个SVG文件最大64 KiB，全部SVG合计最多256 KiB。
+- 任何错误都会使插件停止。设置和面板会显示原因和**重新加载**。GladTerm绝不会自行重新启动它。
+
+插件无法发送消息、键入、答复批准请求或运行程序。按下插件中的内容不会移动键盘焦点，只是按另一个窗格中的内容时会选中该窗格，与点击该窗格任意位置一样。即便如此，也请只安装你信任的插件，因为Lua在桌面端的进程中运行。
+
+`native-ui/tests/run.sh native-ui/tests/plugin_packages.py`测试开关、示例，以及一个在批准请求旁占满所有位置的插件。

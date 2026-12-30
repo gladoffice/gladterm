@@ -15,7 +15,7 @@ La configuración se guarda en `~/.config/gladterm/`. Si has definido una ruta a
 | Agentes, pestaña ACP | `acp.json` |
 | Complementos | `plugins/` |
 
-El botón de código abre el JSON de la página actual. En Atajos de teclado, Hosts y Agentes, **Ctrl+S** valida y guarda el archivo, y vuelve al formulario. **Esc** descarta los cambios del JSON. Guarda o cancela antes de cambiar de página. El botón de carpeta de Complementos abre la ubicación de los adaptadores instalados en el gestor de archivos.
+El botón de código abre el JSON de la página actual. En Atajos de teclado, Hosts y Agentes, **Ctrl+S** valida y guarda el archivo, y vuelve al formulario. **Esc** descarta los cambios del JSON. Guarda o cancela antes de cambiar de página. El botón de carpeta de Complementos abre la ubicación de los adaptadores instalados en el gestor de archivos. La página tiene además un interruptor para cada [complemento en una carpeta](../worker.md#plugins-in-folders-experimental). Uno nuevo está desactivado. `enabled_plugins` en `settings.json` enumera las carpetas activadas.
 
 La última disposición de la ventana se guarda por separado en `~/.local/state/gladterm/last-window.json` o en `XDG_STATE_HOME`. En Windows, búscala en `%LOCALAPPDATA%\gladterm\`. Consulta la [guía del espacio de trabajo](workspace.md) para saber qué se vuelve a abrir. Los [últimos datos introducidos en la ventana de búsqueda](terminal.md#what-search-remembers) se guardan en `search.json` en esa misma carpeta.
 
@@ -85,6 +85,7 @@ Si has elegido **Finalizar sesiones** por defecto, GladTerm pregunta una vez con
 | Ajuste | Clave JSON | Valores |
 | --- | --- | --- |
 | Notificaciones emergentes | `popup_notifications` | `true` (por defecto), `false` |
+| Mostrar las solicitudes de los agentes en el escritorio | `notification_request` | `false` (por defecto), `true` |
 | Sonido | `notification_sound` | `"marimba"` (por defecto), `"chime"`, `"drop"`, `"glass"`, `"pluck"`, `"off"` o la ruta absoluta de un archivo WAV, MP3, OGG, FLAC o AIFF |
 | Número en el icono de la aplicación | `notification_badge` | `true` (por defecto), `false`. Solo tiene efecto en Linux. |
 

@@ -15,7 +15,7 @@
 | 智能体，ACP标签页 | `acp.json` |
 | 插件 | `plugins/` |
 
-代码按钮可以打开当前页面对应的JSON。在键盘快捷键、主机和智能体页面，按**Ctrl+S**验证并保存文件，然后返回表单。按**Esc**放弃对JSON的编辑。切换页面前，请先保存或取消。插件页面的文件夹按钮会在文件管理器中打开已安装的适配器。
+代码按钮可以打开当前页面对应的JSON。在键盘快捷键、主机和智能体页面，按**Ctrl+S**验证并保存文件，然后返回表单。按**Esc**放弃对JSON的编辑。切换页面前，请先保存或取消。插件页面的文件夹按钮会在文件管理器中打开已安装的适配器。该页面还为每个[文件夹插件](../worker.md#plugins-in-folders-experimental)提供一个开关。新插件默认关闭。`settings.json`中的`enabled_plugins`列出已开启的文件夹。
 
 上次的窗口布局单独保存在`~/.local/state/gladterm/last-window.json`或`XDG_STATE_HOME`目录下。Windows上请查看`%LOCALAPPDATA%\gladterm\`。哪些内容会重新打开，见[工作区指南](workspace.md)。搜索窗口[上次输入的内容](terminal.md#what-search-remembers)保存在同一文件夹的`search.json`中。
 
@@ -85,6 +85,7 @@ GladTerm创建设置文件夹时会添加简短的`AGENTS.md`和`CLAUDE.md`，�
 | 设置 | JSON键 | 值 |
 | --- | --- | --- |
 | 弹出通知 | `popup_notifications` | `true`（默认）、`false` |
+| 在桌面上显示智能体的请求 | `notification_request` | `false`（默认）、`true` |
 | 声音 | `notification_sound` | `"marimba"`（默认）、`"chime"`、`"drop"`、`"glass"`、`"pluck"`、`"off"`，或WAV、MP3、OGG、FLAC、AIFF文件的绝对路径 |
 | 在应用图标上显示数量 | `notification_badge` | `true`（默认）、`false`。仅在Linux上有效。 |
 

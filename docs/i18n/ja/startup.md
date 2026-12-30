@@ -50,7 +50,7 @@ GLADTERM_STARTUP_EXEC="$PWD/target/release/examples/startup" ./gladterm serve
 
 サービスは次の順序で起動設定を確認します。
 
-1. `GLADTERM_NO_STARTUP=1`を指定すると、全体に共通のPTY起動設定はすべてスキップされます。
+1. `GLADTERM_NO_STARTUP=1`を指定すると、全体に共通のPTY起動設定はすべてスキップされます。デスクトップでは、[フォルダー型プラグイン](worker.md#plugins-in-folders-experimental)もオフになります。
 2. サービスの環境で`GLADTERM_STARTUP_EXEC`を指定すると、絶対パスで指定した信頼できる実行ファイルを使います。サービスは`startup.lua`を読み込まず、その実行ファイルがなければエラーを報告します。
 3. どちらの指定もなければ、上記のLuaファイルを探します。
 

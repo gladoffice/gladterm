@@ -172,6 +172,13 @@ Une conversation via ACP comporte un **Journal de connexion** dans le même menu
 
 Dans un chat Claude Code local, développez un groupe d’appels d’outils et cliquez sur **Edit**, **MultiEdit** ou **Write** pour voir les modifications enregistrées, puis cliquez à nouveau pour les masquer. Si le chat ne trouve pas la transcription dans le dossier de projet attendu, il n’utilise un autre dossier de projet Claude Code que lorsqu’un seul fichier correspond à l’identifiant de session complet.
 
+Saisissez `/` au début du brouillon du chat et continuez à taper pour filtrer par nom. Cliquez sur une suggestion, ou choisissez-la avec les touches fléchées puis **Tab** ou **Entrée**. Le texte est inséré afin que vous puissiez le vérifier. **Échap** ferme la liste.
+
+- Claude Code affiche les commandes courantes, les compétences de `.claude/skills/NAME/SKILL.md` et les commandes Markdown de `.claude/commands`, à la fois depuis votre dossier personnel et depuis les dossiers allant du projet à la racine de son dépôt. Par exemple, `commands/tools/check.md` apparaît sous la forme `/tools:check`. Un `CLAUDE_CONFIG_DIR` absolu remplace `~/.claude`.
+- Pour Codex, saisissez `$` afin de lister les compétences de `.agents/skills` dans le projet et votre dossier personnel, et celles de `$CODEX_HOME/skills` (normalement `~/.codex/skills`).
+
+Le chat effectue la recherche sur l’ordinateur où la session s’exécute lorsque vous ouvrez la liste, et réutilise le résultat pendant dix secondes. Il lit le début de chaque fichier, n’utilise que l’en-tête et écarte les compétences que vous ne pouvez pas appeler vous-même. Les compétences des extensions ne figurent pas dans la liste. **Suggestions du terminal** affiche la liste du programme lui-même.
+
 Cliquez sur **Tâches** au-dessus de la zone de message pour voir la liste complète de Claude Code ou Codex tant qu’il reste du travail.
 
 Lorsque vous faites défiler vers le haut ou changez d’onglet, **Nouveaux messages** marque la première arrivée et **Dernier message** affiche leur nombre. Dans le chat, appuyez sur **Alt+Shift+Page Up** ou **Alt+Shift+Page Down** (Option au lieu d’Alt sous macOS) pour aller à votre message précédent ou suivant.

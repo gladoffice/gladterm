@@ -6,6 +6,7 @@
 |---|---|---|
 | 为每个新PTY设置环境、命令或工作目录 | [全局启动](startup.md#global-startup)、`startup.lua`或可执行文件 | 服务主机，每个新PTY运行一次 |
 | 在终端旁放置检查清单或代码片段 | [停靠视图](#dock-views)、`views/NAME.lua` | 桌面端，视图打开期间 |
+| 绘制跟随智能体状态的小伙伴、徽标或面板 | [文件夹插件](../worker.md#plugins-in-folders-experimental)、`plugins/ID/`，实验性 | 桌面端，其任一显示位置可见期间 |
 | 通过独立的编辑器呈现结构化消息、工具及状态 | [托管对话或`NAME.chat.lua`](chat.md) | 本地启动器和桌面端 |
 | 检查外发消息或转换助手的Markdown | [对话钩子](chat.md#chat-hooks)、`chat-hooks/*.lua` | 桌面端，每个打开的对话 |
 | 直接连接使用协议的智能体 | [实时ACP](chat.md#live-acp) | 本地ACP主机及智能体进程 |

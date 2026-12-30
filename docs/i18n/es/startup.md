@@ -50,7 +50,7 @@ El servicio ejecuta el programa de la ruta absoluta que le indiques. Su primer a
 
 El servicio comprueba estos ajustes de inicio por orden.
 
-1. `GLADTERM_NO_STARTUP=1` omite toda personalización global del inicio de PTY.
+1. `GLADTERM_NO_STARTUP=1` omite toda personalización global del inicio de PTY. En el escritorio, también desactiva los [complementos en carpetas](worker.md#plugins-in-folders-experimental).
 2. `GLADTERM_STARTUP_EXEC` en el entorno del servicio selecciona un ejecutable de confianza mediante una ruta absoluta. El servicio omite `startup.lua` y notifica un error si falta el ejecutable.
 3. Si no se ha establecido ninguno de esos dos valores, el servicio busca el archivo Lua descrito anteriormente.
 

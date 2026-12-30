@@ -172,6 +172,13 @@ Una conversación por ACP tiene un **Registro de conexión** en el mismo menú y
 
 En un chat local de Claude Code, despliega un grupo de llamadas a herramientas y haz clic en **Edit**, **MultiEdit** o **Write** para ver los cambios registrados; vuelve a hacer clic para ocultarlos. Si el chat no encuentra la transcripción en la carpeta de proyecto esperada, usa otra carpeta de proyecto de Claude Code solo cuando exactamente un archivo coincide con el ID completo de la sesión.
 
+Escribe `/` al principio del borrador del chat y sigue escribiendo para filtrar por nombre. Haz clic en una sugerencia o elígela con las teclas de flecha y **Tab** o **Intro**. El texto se inserta para que lo revises. **Esc** cierra la lista.
+
+- Claude Code muestra los comandos habituales, las habilidades de `.claude/skills/NAME/SKILL.md` y los comandos Markdown de `.claude/commands`, tanto de tu carpeta personal como de las carpetas desde el proyecto hasta la raíz de su repositorio. Por ejemplo, `commands/tools/check.md` aparece como `/tools:check`. Un `CLAUDE_CONFIG_DIR` absoluto sustituye a `~/.claude`.
+- Para Codex, escribe `$` para ver las habilidades de `.agents/skills` en el proyecto y en tu carpeta personal, y las de `$CODEX_HOME/skills` (normalmente `~/.codex/skills`).
+
+El chat busca en el equipo donde se ejecuta la sesión cuando abres la lista, y reutiliza el resultado durante diez segundos. Lee el principio de cada archivo, usa solo la cabecera y omite las habilidades que no puedes invocar tú. Las habilidades de los complementos no están en la lista. **Sugerencias de la terminal** muestra la lista del propio programa.
+
 Haz clic en **Tareas** encima del cuadro de mensaje para ver la lista de verificación completa de Claude Code o Codex mientras quede trabajo pendiente.
 
 Cuando te desplazas hacia arriba o cambias de pestaña, **Mensajes nuevos** marca la primera llegada y **Más reciente** muestra el recuento. En el chat, pulsa **Alt+Shift+Page Up** o **Alt+Shift+Page Down** (Option en lugar de Alt en macOS) para ir a tu mensaje anterior o siguiente.

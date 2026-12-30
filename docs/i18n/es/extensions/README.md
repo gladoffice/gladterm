@@ -6,6 +6,7 @@ Empieza por los datos que ofrece tu programa. Un PTY normal proporciona a GladTe
 |---|---|---|
 | Establecer el entorno, el comando o el directorio de trabajo de cada PTY nuevo | [Inicio global](startup.md#global-startup), `startup.lua` o un ejecutable | Host del servicio, una vez por cada PTY nuevo |
 | Mantener una lista de comprobación o fragmentos de comandos junto a la terminal | [Vista de panel fijo](#dock-views), `views/NAME.lua` | Escritorio, mientras la vista esté abierta |
+| Dibujar un acompañante, una insignia o un panel que siga al agente | [Complemento en una carpeta](../worker.md#plugins-in-folders-experimental), `plugins/ID/`, experimental | Escritorio, mientras uno de sus lugares esté visible |
 | Mostrar los mensajes estructurados, las herramientas y la información de estado con un editor independiente | [Chat gestionado o `NAME.chat.lua`](chat.md) | Lanzador local y escritorio |
 | Revisar las instrucciones salientes o transformar el Markdown del asistente | [Hooks del chat](chat.md#chat-hooks), `chat-hooks/*.lua` | Escritorio, por cada chat abierto |
 | Conectar directamente un agente de protocolo | [ACP en directo](chat.md#live-acp) | Host ACP local y proceso del agente |

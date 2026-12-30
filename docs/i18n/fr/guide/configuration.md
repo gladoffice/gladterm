@@ -15,7 +15,7 @@ La configuration se trouve dans `~/.config/gladterm/`. Un chemin absolu dans `XD
 | Agents, onglet ACP | `acp.json` |
 | Extensions | `plugins/` |
 
-Le bouton de code ouvre le JSON de la page actuelle. Dans Raccourcis clavier, Hôtes et Agents, **Ctrl+S** valide et enregistre ce fichier, puis revient au formulaire. **Esc** abandonne les modifications du JSON. Enregistrez-les ou annulez-les avant de changer de page. Le bouton de dossier de la page Extensions ouvre les adaptateurs installés dans votre gestionnaire de fichiers.
+Le bouton de code ouvre le JSON de la page actuelle. Dans Raccourcis clavier, Hôtes et Agents, **Ctrl+S** valide et enregistre ce fichier, puis revient au formulaire. **Esc** abandonne les modifications du JSON. Enregistrez-les ou annulez-les avant de changer de page. Le bouton de dossier de la page Extensions ouvre les adaptateurs installés dans votre gestionnaire de fichiers. La page comporte aussi un interrupteur pour chaque [extension en dossier](../worker.md#plugins-in-folders-experimental). Une nouvelle extension est désactivée. `enabled_plugins` dans `settings.json` énumère les dossiers activés.
 
 La dernière disposition de fenêtre est conservée à part dans `~/.local/state/gladterm/last-window.json` ou sous `XDG_STATE_HOME`. Sous Windows, cherchez dans `%LOCALAPPDATA%\gladterm\`. Le [guide des espaces de travail](workspace.md) explique ce qui se rouvre. Les [dernières saisies de la fenêtre de recherche](terminal.md#what-search-remembers) se trouvent dans `search.json`, dans le même dossier.
 
@@ -85,6 +85,7 @@ Avec **Terminer les sessions** comme valeur par défaut, GladTerm demande une fo
 | Paramètre | Clé JSON | Valeurs |
 | --- | --- | --- |
 | Notifications contextuelles | `popup_notifications` | `true` (par défaut), `false` |
+| Afficher les demandes des agents sur le bureau | `notification_request` | `false` (par défaut), `true` |
 | Son | `notification_sound` | `"marimba"` (par défaut), `"chime"`, `"drop"`, `"glass"`, `"pluck"`, `"off"` ou le chemin absolu d’un fichier WAV, MP3, OGG, FLAC ou AIFF |
 | Nombre sur l’icône de l’application | `notification_badge` | `true` (par défaut), `false`. N’a d’effet que sous Linux. |
 

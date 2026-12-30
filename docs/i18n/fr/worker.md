@@ -74,3 +74,84 @@ Le premier appel à `view(event)` reçoit `kind = "open"`. Cliquer sur un bouton
 - Chaque vue ouverte a son propre thread de travail Lua. Les scripts peuvent atteindre 256 KiB et le tas Lua est limité à 8 MiB. Le chargement et chaque fonction de rappel disposent de budgets séparés d’environ 2 millions d’instructions ou 100 ms de temps processeur, selon la première limite atteinte. Si une limite est atteinte ou si une autre erreur survient, la vue en affiche la cause. Corrigez le problème et cliquez sur **Recharger**. Le shell reste utilisable. N’installez que des scripts de confiance. Les points d’entrée Lua ne peuvent pas interrompre une fonction C en cours d’exécution, et un plantage de la machine virtuelle peut affecter le processus entier.
 
 Après la compilation, exécutez `native-ui/tests/run.sh native-ui/tests/dock_plugin.py` pour tester l’installation, les changements de listes de commandes, la copie, les délais d’expiration, le rechargement après correction et la fermeture de la vue sous Xvfb avec un HOME isolé.
+
+## Extensions en dossier (expérimental)
+
+Une extension en dossier possède ses propres images et peut dessiner à plusieurs emplacements. Cette interface est expérimentale. Sa version est `api = 0` et elle peut changer dans n’importe quelle version de GladTerm, sans transition.
+
+```sh
+plugins="${XDG_CONFIG_HOME:-$HOME/.config}/gladterm/plugins"
+mkdir -p "$plugins"
+cp -ri plugins/blob "$plugins/"
+```
+
+Ouvrez **Extensions** avec **Ctrl+Shift+X** et activez **Blob**. L’[exemple](../plugins/blob/main.lua) se place au-dessus de la zone de message du chat et dans la barre d’état d’un volet, et s’anime pendant que l’agent travaille. Son panneau figure dans la palette de commandes sous **blob**. Un nouveau dossier est toujours désactivé. Les paramètres indiquent les emplacements et les fichiers d’une extension avant que vous ne l’activiez.
+
+Pour désactiver une extension, utilisez son interrupteur, **Désactiver cette extension** dans le menu contextuel de tout ce qu’elle dessine, ou `gladterm plugin off blob`. **Désactiver toutes les extensions** dans la palette de commandes les arrête toutes. `gladterm --no-plugins` et `GLADTERM_NO_STARTUP=1` démarrent l’application de bureau sans aucune extension.
+
+### Fichiers
+
+`plugins/ID/` contient `plugin.toml`, `main.lua` et les images. L’ID est le nom du dossier et compte de 1 à 32 lettres ASCII, chiffres, tirets ou traits de soulignement.
+
+```toml
+id = "blob"
+name = "Blob"
+version = "1.0"
+api = 0
+places = ["composer", "status", "dock"]
+```
+
+Les cinq champs sont obligatoires, et un champ ou un emplacement inconnu est une erreur. Un dossier contient au plus 256 fichiers sur quatre niveaux. Les liens et les noms qu’un autre système ne peut pas enregistrer sont des erreurs.
+
+| Emplacement | Où |
+| --- | --- |
+| `composer` | Au-dessus de la zone de message du chat, sur 96 pixels de haut au maximum. Il disparaît pendant que le volet attend une autorisation ou une réponse. |
+| `status` | La barre d’état d’un volet. Un volet étroit l’omet. |
+| `dock` | Un panneau que vous ouvrez depuis la palette de commandes ou avec `gladterm plugin open ID` |
+
+Jusqu’à trois extensions se partagent `composer` ou `status`, dans l’ordre de `enabled_plugins`.
+
+### `view(ctx)` et `on(event)`
+
+`view(ctx)` renvoie ce qu’il faut dessiner à un emplacement, ou `nil` pour ne rien afficher. GladTerm l’appelle lorsqu’un emplacement visible a besoin d’un nouvel affichage, et ne l’appelle jamais pour animer une image.
+
+| Champ | Valeur |
+| --- | --- |
+| `place` | `composer`, `status` ou `dock` |
+| `width`, `height` | La place disponible en pixels |
+| `dark`, `language` | L’apparence et la langue de la fenêtre |
+| `pane`, `session` | Des nombres, ou `nil` |
+| `agent` | Par exemple `claude`, ou `nil` |
+| `status` | `ready`, `working`, `approval`, `blocked`, `completed` pendant cinq secondes après un tour, `failed`, `interrupted`, `running`, `exited`, `unavailable` ou `unknown` |
+| `certain` | Indique si l’agent a signalé lui-même cet état. Sinon, GladTerm l’a lu à l’écran. |
+| `tool` | Le type de l’outil en cours, à savoir `command`, `read`, `edit`, `search`, `agent` ou `other`, ou `nil`. Seul le chat le connaît, et pas pour tous les agents. |
+
+Une extension ne reçoit jamais de commandes, de chemins, de messages ni le contenu d’un terminal.
+
+`on(event)` est facultatif. Un appui sur un bouton l’appelle avec `kind = "click"` et l’`id` du bouton. Tous les emplacements visibles sont ensuite redessinés.
+
+### Ce qu’une extension peut dessiner
+
+| `kind` | Champs |
+| --- | --- |
+| `row`, `column` | `children`, `gap`, `align` (`start`, `center`, `end`) |
+| `text` | `text`, `style` (`body`, `heading`, `muted`, `code`), `color` |
+| `image` | `file`, `label`, `width`, `height` |
+| `icon` | `file` (SVG), `label`, `size`, `color` |
+| `button` | `id`, `text` ou `icon` avec `label` |
+| `copy` | `text` |
+| `progress` | `value` de 0 à 1 |
+
+`color` vaut `text`, `muted`, `accent`, `warning` ou `error`. Une image a besoin d’un `label` pour les lecteurs d’écran. Une image animée se répète tant que l’état est `working` et n’est jouée qu’une fois sinon. Elle reste immobile si le système demande de réduire les animations.
+
+### Limites
+
+- Un arbre compte au plus 200 éléments sur 8 niveaux et 16 KiB de texte.
+- `view` et `on` s’exécutent au plus dix fois par seconde. Seul l’état le plus récent compte. Toutes les images avancent ensemble, au plus dix fois par seconde. GladTerm ne demande rien de nouveau tant qu’aucun emplacement n’est visible.
+- Chaque appel est soumis aux limites d’une [vue dans un panneau fixe](#add-a-custom-docked-view). Une extension ne peut en outre utiliser qu’une seconde de temps processeur au maximum par période de dix secondes.
+- Un fichier image fait au plus 1 MiB, et l’ensemble des images décodées d’une extension au plus 16 MiB. Un fichier SVG fait au plus 64 KiB, et l’ensemble des SVG 256 KiB.
+- Toute erreur arrête l’extension. Les paramètres et le panneau affichent la raison et **Recharger**. GladTerm ne la redémarre jamais de lui-même.
+
+Une extension ne peut ni envoyer de message, ni saisir du texte, ni répondre à une demande d’autorisation, ni lancer un programme. Un appui sur elle laisse le clavier là où il était, sauf qu’un appui dans un autre volet sélectionne ce volet, comme partout dans celui-ci. N’installez tout de même que des extensions de confiance, car Lua s’exécute dans le processus de l’application de bureau.
+
+`native-ui/tests/run.sh native-ui/tests/plugin_packages.py` teste l’interrupteur, l’exemple et une extension qui occupe tous les emplacements à côté d’une demande d’autorisation.

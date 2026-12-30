@@ -350,7 +350,7 @@ Ambas teclas requieren que el prompt original esté en pantalla. Mientras haya u
 
 ### Comandos nativos en el chat
 
-En el chat de Claude Code, escribe `/` para ver los comandos habituales justo encima de la entrada. Acota la lista con `/mo` y haz clic en **/model** o pulsa **Tab** o **Intro** para completarlo localmente. Usa **↑** y **↓** para cambiar la selección y **Esc** para cerrar la lista. Elegir una sugerencia deja el comando en el chat para que lo revises.
+En el chat de Claude Code, escribe `/` para ver los comandos habituales, los comandos personalizados y las habilidades justo encima de la entrada. Consulta las [sugerencias del chat](guide/terminal.md#chat) para conocer las carpetas y las habilidades de Codex. Acota la lista con `/mo` y haz clic en **/model** o pulsa **Tab** o **Intro** para completarlo localmente. Usa **↑** y **↓** para cambiar la selección y **Esc** para cerrar la lista. Elegir una sugerencia deja el comando en el chat para que lo revises.
 
 En Claude Code y Codex, escribe una línea completa que empiece por `/` o `!` y pulsa **Intro** o haz clic en **Enviar**. Por ejemplo, `/model` abre el selector de modelos de la CLI original. Un comando como `!pwd` puede ejecutarse inmediatamente con tus permisos de shell. Compruébalo antes de enviar. GladTerm muestra la terminal original para que puedas seleccionar un modelo, cancelar un diálogo o inspeccionar la salida de un comando. Pulsa **F6** para volver al chat.
 

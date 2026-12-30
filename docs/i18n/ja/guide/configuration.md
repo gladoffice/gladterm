@@ -15,7 +15,7 @@
 | エージェントのACPタブ | `acp.json` |
 | プラグイン | `plugins/` |
 
-コードボタンを押すと、現在のページのJSONが開きます。キーボードショートカット、ホスト、エージェントの各ページでは、**Ctrl+S**でファイルを検証して保存し、フォームに戻ります。**Esc**はJSONの編集を破棄します。別のページに移る前に、保存するかキャンセルしてください。「プラグイン」のフォルダーボタンを押すと、インストール済みアダプターのフォルダーがファイルマネージャーで開きます。
+コードボタンを押すと、現在のページのJSONが開きます。キーボードショートカット、ホスト、エージェントの各ページでは、**Ctrl+S**でファイルを検証して保存し、フォームに戻ります。**Esc**はJSONの編集を破棄します。別のページに移る前に、保存するかキャンセルしてください。「プラグイン」のフォルダーボタンを押すと、インストール済みアダプターのフォルダーがファイルマネージャーで開きます。このページには、[フォルダー型プラグイン](../worker.md#plugins-in-folders-experimental)ごとのスイッチもあります。新しいプラグインはオフです。`settings.json`の`enabled_plugins`には、オンになっているフォルダーが列挙されます。
 
 前回のウィンドウのレイアウトは、設定とは別に`~/.local/state/gladterm/last-window.json`または`XDG_STATE_HOME`の下に保存されます。Windowsでは`%LOCALAPPDATA%\gladterm\`を確認してください。何が開き直されるかは[ワークスペースのガイド](workspace.md)に説明があります。[検索ウィンドウで最後に入力した内容](terminal.md#what-search-remembers)は、同じフォルダーの`search.json`にあります。
 
@@ -85,6 +85,7 @@ GladTermは設定フォルダーを作成するとき、これらのコマンド
 | 設定 | JSONキー | 値 |
 | --- | --- | --- |
 | ポップアップ通知 | `popup_notifications` | `true`（既定）、`false` |
+| エージェントの要求をデスクトップに表示 | `notification_request` | `false`（既定）、`true` |
 | サウンド | `notification_sound` | `"marimba"`（既定）、`"chime"`、`"drop"`、`"glass"`、`"pluck"`、`"off"`、またはWAV、MP3、OGG、FLAC、AIFFファイルの絶対パス |
 | アプリアイコンに件数を表示 | `notification_badge` | `true`（既定）、`false`。Linuxでのみ有効です。 |
 

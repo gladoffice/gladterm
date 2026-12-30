@@ -38,6 +38,15 @@ pub(super) enum Doomed {
 }
 
 impl Doomed {
+    pub fn of(others: bool, right: bool, pane: u64) -> Result<Self, Failure> {
+        match (others, right) {
+            (false, false) => Ok(Self::Tab(pane)),
+            (true, false) => Ok(Self::Others(pane)),
+            (false, true) => Ok(Self::Right(pane)),
+            _ => Err(Failure::usage("Choose --others or --right.")),
+        }
+    }
+
     fn going(self, keys: &HashSet<u64>) -> Going {
         match self {
             Self::Window => Going::Window,
@@ -51,7 +60,8 @@ impl Doomed {
 enum Again {
     /// A copy of the tab with this pane.
     Copy(u64),
-    Closed,
+    /// This closed tab, also if another one closes later.
+    Closed(u64),
 }
 
 /// What the caller accepts to happen.
@@ -117,17 +127,6 @@ fn list(ids: &[u64]) -> String {
     match ids.as_slice() {
         [id] => format!("Session {id} is"),
         ids => format!("Sessions {} are", ids.join(", ")),
-    }
-}
-
-impl Doomed {
-    pub fn of(others: bool, right: bool, pane: u64) -> Result<Self, Failure> {
-        match (others, right) {
-            (false, false) => Ok(Self::Tab(pane)),
-            (true, false) => Ok(Self::Others(pane)),
-            (false, true) => Ok(Self::Right(pane)),
-            _ => Err(Failure::usage("Choose --others or --right.")),
-        }
     }
 }
 
@@ -330,7 +329,17 @@ impl Tabs {
                 let pane = order.pane()?;
                 self.again_command(Again::Copy(pane), order, w, cx)
             }
-            InWindow::Reopen {} => self.again_command(Again::Closed, order, w, cx),
+            InWindow::Reopen {} => {
+                // Skip the tabs of other hosts. Only a person reopens those.
+                let id = order.reopen.ok_or_else(|| {
+                    if self.closed.is_empty() {
+                        Failure::missing("This window has no closed tab to reopen.")
+                    } else {
+                        elsewhere()
+                    }
+                })?;
+                self.again_command(Again::Closed(id), order, w, cx)
+            }
         }
     }
 
@@ -347,37 +356,25 @@ impl Tabs {
             tabs.describe_tab(index, cx)
                 .ok_or_else(|| Failure::missing(crate::tabs::again::NO_COPY))
         };
-        let reopen = order.reopen;
         let check = move |tabs: &Self, cx: &App| -> Result<bool> {
             tabs.check_free(cx)?;
             let (local, agent) = match again {
                 Again::Copy(pane) => copy(tabs, pane, cx)?.traits(true),
-                Again::Closed if tabs.closed.is_empty() => {
-                    bail!(Failure::missing("This window has no closed tab to reopen."))
+                Again::Closed(id) => {
+                    let tab = tabs.closed.get(id).ok_or_else(|| {
+                        Failure::missing("This tab is open again or was forgotten. See tab list.")
+                    })?;
+                    tab.traits(false)
                 }
-                // Skip the tabs of other hosts. Only a person reopens those.
-                Again::Closed => match reopen {
-                    Some(id) => tabs
-                        .closed
-                        .get(id)
-                        .ok_or_else(|| {
-                            Failure::missing(
-                                "This tab is open again or was forgotten. See tab list.",
-                            )
-                        })?
-                        .traits(false),
-                    None => (false, false),
-                },
             };
-            ensure!(
-                local,
-                Failure::denied("This tab belongs to another host. Open it in the window.")
-            );
+            ensure!(local, elsewhere());
             Ok(agent)
         };
         check(self, cx)?;
-        let closed = reopen.filter(|_| matches!(again, Again::Closed));
-        let settled = closed.and_then(|id| Some(self.closed.get(id)?.settled()));
+        let settled = match again {
+            Again::Copy(_) => None,
+            Again::Closed(id) => self.closed.get(id).map(|tab| tab.settled()),
+        };
         let order = order.clone();
         let work = cx.spawn_in(w, async move |tabs, cx| {
             // Only now it is known whether the tab continues an agent.
@@ -395,14 +392,14 @@ impl Tabs {
                 allowed.await?;
             }
             let work = tabs.update_in(cx, |tabs, w, cx| -> Result<_> {
-                // Another tab can be the last one after the question.
+                // An agent can have started or been found there meanwhile.
                 ensure!(
                     !check(tabs, cx)? || agent,
                     "The tabs changed meanwhile. Check tab list and try again."
                 );
                 match again {
                     Again::Copy(pane) => tabs.duplicate_tab(copy(tabs, pane, cx)?, w, cx),
-                    Again::Closed => tabs.reopen_tab(reopen, w, cx),
+                    Again::Closed(id) => tabs.reopen_tab(Some(id), w, cx),
                 }
             })??;
             let key = work.await?;
@@ -1012,6 +1009,10 @@ impl Tabs {
 
 fn gone() -> Failure {
     Failure::missing("The tab was closed. See tab list.")
+}
+
+fn elsewhere() -> Failure {
+    Failure::denied("This tab belongs to another host. Open it in the window.")
 }
 
 fn cannot_move() -> Failure {

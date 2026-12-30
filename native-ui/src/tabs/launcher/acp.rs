@@ -24,11 +24,18 @@ impl Preset {
 
 /// The launcher entry with this name, as `Placement::Chat` wants it.
 pub fn reader(name: &str) -> anyhow::Result<String> {
-    if Kind::Acp.known(name) {
-        return Ok(format!("acp:{name}"));
+    pick(name).map(|(reader, _)| reader)
+}
+
+/// The same with what the entry runs now.
+pub fn pick(name: &str) -> anyhow::Result<(String, Agent)> {
+    if Kind::Acp.known(name)
+        && let Some(agent) = Kind::Acp.resolve(name)
+    {
+        return Ok((format!("acp:{name}"), agent));
     }
-    if Kind::Tui.known(name) {
-        return Ok(terminal::reader(name));
+    if let Some(agent) = Kind::Tui.resolve(name) {
+        return Ok((terminal::reader(name), agent));
     }
     let names: Vec<_> = installed()
         .tiles()

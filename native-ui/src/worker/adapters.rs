@@ -140,22 +140,18 @@ impl EventLog {
         let over = self.ended && self.approvals.is_empty();
         self.conversation.idle = match name {
             "turn/completed" | "error" => over,
-            // A short first turn can end before the observer joins its thread.
-            "observer/ready" => {
-                r["status"] == "idle"
-                    && self.approvals.is_empty()
-                    && (self.turn.is_none() || self.ended)
-            }
+            // The observer can join late. What the turn itself reported counts.
+            "observer/ready" if self.turn.is_some() => over,
+            "observer/ready" => r["status"] == "idle" && self.approvals.is_empty(),
             "thread/status/changed" => (over || self.conversation.idle) && r["status"] != "active",
             _ => false,
         };
         match name {
-            "observer/ready" => {
-                if r["status"] == "active" {
-                    self.status = "Working";
-                } else if self.turn.is_none() {
-                    self.status = "Observer connected";
-                }
+            "observer/ready" if self.turn.is_none() => {
+                self.status = match r["status"] == "active" {
+                    true => "Working",
+                    false => "Observer connected",
+                };
             }
             "thread/status/changed" if r["status"] == "active" => self.status = "Working",
             "turn/started" => self.status = "Working",
@@ -552,6 +548,18 @@ impl EventLog {
         live
     }
 
+    /// The agent refused the prompt or could not answer it. It takes another.
+    pub(super) fn refused(&mut self, reason: String) -> Result<(), String> {
+        self.source = Some(Source::Acp);
+        self.complete_chunk();
+        self.apply(Event::Idle)?;
+        self.status_line(&reason);
+        self.status = "Failed";
+        // The banner goes away with the next message.
+        self.reset_turn().issue = Some(reason);
+        Ok(())
+    }
+
     pub(super) fn live_event(&mut self, event: super::super::acp::Event) -> Result<(), String> {
         use super::super::acp::Event as Wire;
         self.source = Some(Source::Acp);
@@ -610,14 +618,6 @@ impl EventLog {
                         "Check response"
                     }
                 };
-            }
-            Wire::Error(message) => {
-                self.complete_chunk();
-                self.apply(Event::Idle)?;
-                self.status_line(&message);
-                self.status = "Failed";
-                // The banner goes away with the next message.
-                self.reset_turn().issue = Some(message);
             }
             Wire::Failed(message) => {
                 self.complete_chunk();

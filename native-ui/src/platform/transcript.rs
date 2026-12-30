@@ -137,8 +137,7 @@ impl QueueBookmark {
             buf.clear();
             if row["type"] == "user" {
                 // Calls go on while the message waits.
-                let results = row["message"]["content"].as_array();
-                if results.is_some_and(|all| all.iter().any(|b| b["type"] == "tool_result")) {
+                if claude_message(&row).is_none() {
                     continue;
                 }
                 return Some(QueueResult::Finished);
@@ -1763,6 +1762,9 @@ mod tests {
         let row = |content| serde_json::json!({"type":"user","message":{"content":content}});
         let result = row(serde_json::json!([{"type":"tool_result","tool_use_id":"a"}]));
         let typed = row(serde_json::json!("Other"));
+        let both = row(serde_json::json!([
+            {"type":"tool_result","tool_use_id":"a"}, {"type":"text","text":"Other"}
+        ]));
         // Claude Code takes a message between two calls. It was not withdrawn.
         let taken = event("remove", "Please explain");
         for (rows, expected) in [
@@ -1773,6 +1775,7 @@ mod tests {
                 QueueResult::Finished,
             ),
             (format!("{queue}{typed}\n{edit}"), QueueResult::Finished),
+            (format!("{queue}{both}\n{edit}"), QueueResult::Finished),
         ] {
             file.set_len(mark.offset).unwrap();
             file.seek(SeekFrom::Start(mark.offset)).unwrap();

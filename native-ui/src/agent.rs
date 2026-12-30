@@ -170,7 +170,7 @@ impl SessionKey {
 #[derive(Clone, Copy, Debug)]
 pub struct Place {
     pub session: Option<SessionKey>,
-    view: usize,
+    pub view: usize,
     /// The conversation of a plain Codex, whose screen does not name it.
     pub thread: Option<SessionKey>,
 }
@@ -316,9 +316,13 @@ impl EventLog {
                         .map_err(|e| msg("Invalid OpenCode event. {}", &[&e]))?,
                 )?;
             } else if self.live.is_some() {
-                self.live_event(
-                    serde_json::from_value(r).map_err(|e| msg("Invalid ACP event. {}", &[&e]))?,
-                )?;
+                let error = r["error"].as_str().map(str::to_owned);
+                let event =
+                    serde_json::from_value(r).map_err(|e| msg("Invalid ACP event. {}", &[&e]))?;
+                match (event, error) {
+                    (super::acp::Event::Finished(_), Some(error)) => self.refused(error)?,
+                    (event, _) => self.live_event(event)?,
+                }
             } else {
                 self.native_record(r)?;
             }
@@ -798,6 +802,7 @@ impl EventLog {
                 _ => None,
             },
             session: self.session.clone().unwrap_or_default(),
+            view: self.conversation.view,
             ..Held::default()
         }
     }
@@ -1472,7 +1477,8 @@ mod tests {
             live: Some(Live::default()),
             ..Default::default()
         };
-        let failed = json!({"event":"error","data":"Rate limit reached. Wait."});
+        let failed =
+            json!({"event":"finished","data":"failed","error":"Rate limit reached. Wait."});
         let doc = reader
             .update(vec![json!({"event":"submitted"}), failed])
             .unwrap();
@@ -1759,11 +1765,15 @@ mod tests {
         assert!(!reader.conversation.idle);
         assert_eq!(reader.conversation.activity(), working);
         reader
-            .update(vec![turn("turn/completed", "failed"), ready])
+            .update(vec![turn("turn/completed", "failed")])
             .unwrap();
-        assert!(reader.conversation.idle);
         let failed = crate::overview::State::Failed;
-        assert_eq!(reader.conversation.activity(), failed);
+        for status in ["idle", "active", "systemError"] {
+            let ready = json!({"event":"observer/ready","threadId":"t","status":status});
+            reader.update(vec![ready]).unwrap();
+            assert!(reader.conversation.idle, "{status}");
+            assert_eq!(reader.conversation.activity(), failed, "{status}");
+        }
     }
 
     fn batch(i: u64, text: &str, done: bool) -> Value {

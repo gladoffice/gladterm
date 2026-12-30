@@ -1000,6 +1000,8 @@ pub(crate) struct Log {
     pub revision: Option<Review>,
     pub channel: Option<crate::worker::ChatChannel>,
     pub profile: Option<crate::chat::Profile>,
+    pages: usize,
+    wants: async_channel::Sender<usize>,
     _task: gpui::Task<()>,
 }
 
@@ -1011,6 +1013,7 @@ impl Log {
         executor: &gpui::BackgroundExecutor,
     ) -> Result<Self> {
         let (sender, documents) = async_channel::bounded(1);
+        let (wants, wanted) = async_channel::bounded(1);
         let managed = Harness::lookup(&plugin).is_some() || acp_name(&plugin).is_some();
         let source = Source {
             location: Location::Local(path),
@@ -1020,7 +1023,7 @@ impl Log {
         let task = executor.spawn(async move {
             let pages = Pages {
                 count: 1,
-                wants: async_channel::bounded(1).1,
+                wants: wanted,
             };
             if let Err(e) = source.follow(None, managed, None, pages, &sender).await {
                 let _ = sender.send(Err(format!("{e:#}"))).await;
@@ -1033,6 +1036,8 @@ impl Log {
             revision: None,
             channel: None,
             profile: None,
+            pages: 1,
+            wants,
             _task: task,
         };
         log.next().await?;
@@ -1043,6 +1048,15 @@ impl Log {
     pub async fn next(&mut self) -> Result<()> {
         let document = self.documents.recv().await?;
         self.take(document)
+    }
+
+    /// Read what the file has now. A watcher can tell it later or, once the
+    /// writer ended, never.
+    pub async fn read_again(&mut self) -> Result<()> {
+        // Another number of pages always brings a document.
+        self.pages += 1;
+        self.wants.send(self.pages).await?;
+        self.next().await
     }
 
     /// Take the changes that are already here.
@@ -1187,6 +1201,37 @@ mod tests {
         server.join().unwrap();
         assert_eq!(items, vec![("/remote".into(), "Remote task".into())]);
         assert!(async_io::block_on(source.load("claude")).is_empty());
+    }
+
+    /// `Log::read_again` relies on it for a program that ended.
+    #[test]
+    fn another_number_of_pages_reads_a_file_that_nobody_touched() {
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        writeln!(file, r#"{{"event":"ready","session_id":"a"}}"#).unwrap();
+        let (sender, documents) = async_channel::bounded::<Result<super::Document, String>>(1);
+        let (wants, wanted) = async_channel::bounded(1);
+        let source = super::Source {
+            location: super::Location::Local(file.path().into()),
+            plugin: "claude".into(),
+            draft: false,
+        };
+        let pages = super::Pages {
+            count: 1,
+            wants: wanted,
+        };
+        let read = async {
+            documents.recv().await.unwrap().unwrap();
+            wants.send(2).await.unwrap();
+            let late = async {
+                async_io::Timer::after(super::Duration::from_secs(20)).await;
+                panic!("the file was not read again");
+            };
+            let next = futures_lite::future::or(documents.recv(), late);
+            next.await.unwrap().unwrap();
+            Ok(())
+        };
+        let follow = source.follow(None, true, None, pages, &sender);
+        async_io::block_on(futures_lite::future::or(read, follow)).unwrap();
     }
 
     #[test]

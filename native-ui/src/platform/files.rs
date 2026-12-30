@@ -545,7 +545,7 @@ mod tests {
             let error = exchange_by_moves(&a, &b, |from, to| {
                 count += 1;
                 if failing.contains(&count) {
-                    return Err(io::Error::other("busy"));
+                    return Err(io::ErrorKind::ResourceBusy.into());
                 }
                 fs::rename(from, to)
             })

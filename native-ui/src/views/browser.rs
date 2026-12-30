@@ -566,7 +566,12 @@ impl Views {
         let path = self.root.clone();
         if !matches!(
             action,
-            Action::Store(_) | Action::Rename | Action::Duplicate | Action::Move | Action::Trash
+            Action::Store(_)
+                | Action::Rename
+                | Action::Duplicate
+                | Action::Move
+                | Action::Compress
+                | Action::Trash
         ) {
             let root = Entry {
                 inode: 0,
@@ -577,7 +582,7 @@ impl Views {
             };
             return self.apply(action, Arc::from([root]), w, cx);
         }
-        // These check the identity of the folder before they change it.
+        // These check that it is still the same folder.
         let job = cx.background_spawn(async move {
             Entry::read(&path).map_err(|e| msg("Cannot list {}. {}", &[&path.display(), &e]))
         });

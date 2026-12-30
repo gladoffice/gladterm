@@ -14,8 +14,10 @@ from tests.test_acp import STATUS_AGENT
 
 
 @contextmanager
-def desktop(name):
+def desktop(name, start=None):
+    """Without `start` the window is temporary and shows the home folder."""
     home = Path.home()
+    start = ["open", "--cd", home] if start is None else start
     control = home / f"gladterm-{os.getuid()}/control"
     for program, args in [
         ("kimi", ["acp"]),
@@ -38,7 +40,7 @@ def desktop(name):
             wait("service", control.is_socket)
             with (
                 closing(Connection(str(control))) as api,
-                window(cli=[CLI[0], "open", "--cd", home]) as wid,
+                window(cli=[CLI[0], *start]) as wid,
             ):
                 try:
                     yield daemon, api, wid

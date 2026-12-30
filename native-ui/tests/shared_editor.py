@@ -20,7 +20,7 @@ from builtin_views import (
 from cli import Cli
 from crash import title, window
 from editor import check_draft, check_kept_draft, clipboard, keys
-from file_edit import paste
+from file_edit import paste, toolbar
 from file_previews import dominant
 from flow import child_window, click, count, drag, editor_at_right, screen, wait, x
 from hosts import local_service
@@ -258,6 +258,7 @@ class SharedEditor(ProjectDesktop):
         with self.project_window():
             open_row(58, 2)
             wait("right hex editor", hex_address)
+            saved = toolbar()
             keys("Right", "4", "1")
             self.open_left(
                 path, lambda: count(classic.ACCENT, (53, 136, 104, 161)) > 150
@@ -268,6 +269,8 @@ class SharedEditor(ProjectDesktop):
                 "left saved overwrite",
                 lambda: path.read_bytes() == b"\x00A" + original[2:],
             )
+            # The file changes before the save ends, and Ctrl+S does nothing until then.
+            wait("save ended", lambda: toolbar() == saved)
             click(602, 68)
             keys("ctrl+z", "ctrl+s")
             wait("right undid overwrite", lambda: path.read_bytes() == original)
@@ -363,6 +366,11 @@ class SharedEditor(ProjectDesktop):
             check_draft(updated)
             keys("ctrl+s")
             wait("saved the updated SVG", lambda: svg.read_text() == updated)
+            # Without Save and Discard, the buttons for text and picture move.
+            wait(
+                "buttons of the saved file",
+                lambda: count(classic.ACCENT, (826, 98, 850, 122)) > 200,
+            )
             click(862, 110)
             wait(
                 "shared preview",

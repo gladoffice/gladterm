@@ -61,7 +61,7 @@ LANモードとは異なり、この補助プログラムはIPv4ループバッ�
 2. Bで`ssh user@host`を実行してホストのフィンガープリントを確認します。入力を求められずにログインできる鍵認証を設定してください。独自のポート、秘密鍵ファイル、IPv6アドレス、踏み台ホストを使う場合は`~/.ssh/config`にエイリアスを定義します。AのSSHサーバーは[StreamLocal転送](https://man.openbsd.org/sshd_config.5#AllowStreamLocalForwarding)を許可している必要があります。
 3. BのGladTermで**Ctrl+Shift+H**を押すか、ロゴをクリックして設定の**ホスト**を選びます。空のウィンドウからでも操作できます。「セッション」にSSHの接続先がすでに表示されていれば、その隣にある**ホスト**をクリックする方法もあります。信頼できるSSHエイリアスか`user@host`を入力し、2番目の欄にAのソケットパスを入力してください。候補のパスにはBのユーザーIDが使われるため、正しいかよく確認してください。最後に**保存して接続**をクリックします。
 4. **セッション**には、選択したホストのセッションが表示されます。行を選んで**Enter**を押すと接続し、**W**を押すと読み取り専用で閲覧します。すでに誰かが操作している場合は、既定で読み取り専用として開きます。**新しいシェル**で、そのホスト上にセッションを作成できます。初回の接続時にGladTermがホストにソフトウェアをインストールしたり、サービスを再起動したりすることはありません。
-5. 同じウィンドウにローカルタブとSSHタブを開いておけます。リモートタブとウィンドウタイトルにはSSH接続先が表示されます。**Ctrl+Alt+P**で接続先を検索し、**Ctrl+Shift+T**で現在のホスト上にタブを開き、**Ctrl+Shift+O**でそのホストのセッション一覧をドックまたはタブに表示できます。その後、別のコンピューターのタブに切り替えても一覧は残り、そのコンピューター名に続いて「**を表示**」と書かれたボタンが現れます。ローカルの一覧に戻るには**ホスト**を開き、**このコンピューター**の隣の**セッション**をクリックします。GladTermを`--socket`付きで起動した場合、この行は元のソケットを指し、**起動時のソケット**と表示されます。
+5. 同じウィンドウにローカルタブとSSHタブを開いておけます。リモートタブとウィンドウタイトルにはSSH接続先が表示されます。**Ctrl+Alt+P**で**すべて**にチェックが入っている状態で接続先を検索し、**Ctrl+Shift+T**で現在のホスト上にタブを開き、**Ctrl+Shift+O**でそのホストのセッション一覧をドックまたはタブに表示できます。その後、別のコンピューターのタブに切り替えても一覧は残り、そのコンピューター名に続いて「**を表示**」と書かれたボタンが現れます。ローカルの一覧に戻るには**ホスト**を開き、**このコンピューター**の隣の**セッション**をクリックします。GladTermを`--socket`付きで起動した場合、この行は元のソケットを指し、**起動時のソケット**と表示されます。
 
 **再接続**：同じSSH接続先のタブは、ウィンドウ内で1本のトンネルを共有します。そのホストを表示している「セッション」ペインもトンネルを維持します。切断するには、そのホストのタブと「セッション」ペインを閉じてください。Aのセッションは動き続けます。切断後は**F5**を押すか、**再接続**をクリックします。GladTermは元のSSHプロセスが終了するまで待機します。ネットワーク障害の後は時間がかかることがあります。その後トンネルを作り直し、タブが元々接続していたサービスのインスタンスとセッションにだけ再接続を試みます。画面を確かめ、フッターの説明に従って入力を再開してください。GladTermがキー入力を再送することはありません。チャットの送信中や確認済みテキストの貼り付け中に切断された場合は、フッターに「**送達状況が不明です。続ける前に端末を確認してください。**」と表示されます。
 
@@ -149,7 +149,7 @@ AのGPUIでセッションを操作した状態で、Bで次のコマンドを�
 
 ## クライアント間で共有されるもの
 
-- **操作権**：入力の送信、セッションのサイズ変更、スクロール位置の変更を行える接続は同時に1つだけです。どちらのGUIも、キー入力を受け付ける前に`claim`を送信します。同じ接続で`claim`を繰り返しても追加の効果はありません。単独のスクリプトでも、最初に成功した`input`、`scroll`または`resize`で操作権を取得できます。`list`の`controlled`はセッションが使用中、`detached`は操作権を取得可能という意味です。切断後は、サービスがEOFを処理するのを待ってから操作権を取得してください。リモート接続が半開きのままだと、操作権がいつまでも解放されないことがあります。強制的に取得する方法はありません。
+- **操作権**：入力の送信、セッションのサイズ変更、スクロール位置の変更を行える接続は同時に1つだけです。どちらのGUIも、キー入力を受け付ける前に`claim`を送信します。同じ接続で`claim`を繰り返しても追加の効果はありません。単独のスクリプトでも、最初に成功した`input`、`scroll`または`resize`で操作権を取得できます。番号が以前の一覧のものである場合は、新しいサービスが同じ番号を再び使うため、先に`instance`を指定して`claim`してください。`list`の`controlled`はセッションが使用中、`detached`は操作権を取得可能という意味です。切断後は、サービスがEOFを処理するのを待ってから操作権を取得してください。リモート接続が半開きのままだと、操作権がいつまでも解放されないことがあります。強制的に取得する方法はありません。
 - **色**：`spawn`と`claim`には`colors`を指定できます。値は19個の数値で、ANSIの16色と文字色、背景色、カーソル色を表します。`colors`に`id`を指定すると新しい値を送れます。操作権がない場合、サービスはこれを無視します。この色は[プログラムからの問い合わせへの応答](theme.md#programs-follow-your-theme)にのみ使われます。
 - **接続**：ネイティブの各タブには、制御専用の接続と別の表示用接続があります。`watch`を使うと、制御用接続全体が読み取り専用になり、その接続が持っていたすべてのセッションの操作権を手放します。検索時は短時間だけ別の接続を開いてインスタンスの画面と履歴を読み取るため、閲覧者が検索しても共有中の表示位置は動きません。`claim`が失敗した場合、クライアントは読み取り専用のままです。各クライアントは独立してフレームを取得しますが、同じPTYの履歴を見ているときのスクロール位置は共通です。
 - **サービスの識別**：サービスは起動時にランダムなインスタンスIDを生成します。`list`、`spawn`、`claim`、`watch`の応答には`instance`が含まれます。セッションの作成時と操作権の取得時に、ネイティブクライアントはインスタンスがウィンドウに登録済みのものと一致することを確かめます。表示用接続の最初のフレームも一致する必要があります。サービスは古い`instance`を持つ`spawn`、`claim`、`poll`のリクエストを拒否します。このIDはサービスの再起動を検出するもので、認証には使えません。
@@ -157,11 +157,11 @@ AのGPUIでセッションを操作した状態で、Bで次のコマンドを�
 - **アプリケーション**：フレームに含まれるのは、画面に表示されているテキストです。アプリケーションはAの環境で動作します。既定では`open`はAのサービスの作業ディレクトリを使用します。A上の別のディレクトリを選ぶには`open --cd /absolute/path/on/host`を使ってください。Bの作業ディレクトリは影響しません。デスクトップはホストの選択画面を通して、管理対象のClaude CodeとCodexのレコードを読み取れます。Bのプラグインファイル、下書き、ローカルの添付ファイルはBに残ります。
 - **復旧**：プログラムの終了後も、`close`を実行するまでは最後の画面を参照できます。サービスがクラッシュした場合、ログアウト時にシステムがサービスを停止した場合、サービスを再起動した場合、同じアドレスのサービスが別のものに置き換わった場合は、復旧を保証できません。正式リリースまでに、プロトコルのバージョン、ネットワークのバックプレッシャー、遅延が異なる環境での利用者へのフィードバックをさらにテストする必要があります。`list`を実行し、対象のセッションの操作権を明示的に取得してください。記憶していたIDだけに基づいて自動的に再接続することは避けてください。
 
-## Test coverage
+## テストの範囲
 
-### Pairing
+### ペアリング
 
-Use a private test home with disposable sessions and a trusted LAN. Build the Linux desktop and [mobile Python bindings](../mobile/README.md) first. The desktop test needs a private IPv4 interface and `zbarimg` from Ubuntu's `zbar-tools` package. Only the test uses this QR decoder.
+使い捨てのセッションだけを含む専用のテスト用ホームと、信頼できるLANを使ってください。先にLinuxデスクトップと[モバイル向けPythonバインディング](../mobile/README.md)をビルドします。デスクトップのテストには、プライベートIPv4のインターフェースと、Ubuntuの`zbar-tools`パッケージの`zbarimg`が必要です。このQRデコーダーを使うのはテストだけです。
 
 ```bash
 native-ui/tests/run.sh native-ui/tests/pair.py
@@ -171,22 +171,22 @@ PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" unshare -Urn /usr/bin/python3 mo
 cargo test --locked --manifest-path pair/Cargo.toml
 ```
 
-The desktop test decodes the rendered QR in memory, compares it with **Copy invitation**, connects a second desktop and checks that opening another settings page on the host ends viewing. The mobile test uses loopback to check canceled and used invitations, read-only access, control, Unicode input, rejection of a stale Enter and disconnection. The transport tests include a local TLS proxy.
+デスクトップのテストは、描画されたQRコードをメモリ上で解読して**招待をコピー**の内容と比較し、2台目のデスクトップを接続して、ホストで別の設定ページを開くと閲覧が終了することを確認します。モバイルのテストはループバックを使い、取り消し済みと使用済みの招待、読み取り専用アクセス、操作、Unicode入力、古い**Enter**の拒否、切断を確認します。トランスポートのテストにはローカルのTLSプロキシが含まれます。
 
-### Check pairing on two devices
+### 2台のデバイスでペアリングを確認する
 
-Use matching builds and a test account with only disposable sessions. Keep the host terminal visible in a separate window while the sharing panel is open. Do not record the QR code or invitation.
+同じビルドと、使い捨てのセッションだけを持つテストアカウントを使ってください。共有パネルを開いている間は、ホストの端末を別のウィンドウで見える状態にしておきます。QRコードや招待は録画しないでください。
 
-1. **View over Wi-Fi.** Run `echo first` on the host. Create a **Read only** invitation and scan it in the phone app, or join privately on another Linux desktop. Open the session and look for `first`. Run `echo second` on the host. The viewer should show the new output without letting you take control.
-2. **Revoke access.** Choose **Stop sharing** on the host. The viewer should disconnect. Run `echo third` on the host and check that the viewer does not update. The original code should no longer connect.
-3. **Check control and recovery.** On a trusted device, use a fresh **Allow control** invitation after releasing the host terminal with **Ctrl+Shift+O → Release**. Choose **Take control** on the viewer. Send `echo 你好`, verify the typed line, then press **Enter**. Check that the output appears once on both devices. Disconnect the viewer. Reclaim the original terminal on the host and verify that the shell still accepts input.
-4. **Check a public tunnel separately.** With a [test tunnel](#use-your-own-cloudflare-tunnel) running, turn off Wi-Fi on the phone and repeat the read-only and revocation checks over cellular data. Stop sharing and disable the test route afterward.
+1. **Wi-Fi経由で閲覧する。** ホストで`echo first`を実行します。**読み取り専用**の招待を作成してスマートフォンアプリで読み取るか、別のLinuxデスクトップから非公開で参加します。セッションを開いて`first`を確認します。ホストで`echo second`を実行します。閲覧側には新しい出力が表示されますが、操作権は取得できないはずです。
+2. **アクセスを取り消す。** ホストで**共有を停止**を選びます。閲覧側は切断されるはずです。ホストで`echo third`を実行し、閲覧側が更新されないことを確認します。元のコードでは接続できなくなるはずです。
+3. **操作と復帰を確認する。** 信頼できるデバイスで、**Ctrl+Shift+O → 解放**でホストの端末を解放してから、新しい**操作を許可**の招待を使います。閲覧側で**操作権を取得**を選びます。`echo 你好`を送り、入力した行を確認してから**Enter**を押します。出力が両方のデバイスに1回だけ表示されることを確認します。閲覧側を切断します。ホストで元の端末の操作権を取り戻し、シェルがまだ入力を受け付けることを確認します。
+4. **公開トンネルは別に確認する。** [テストトンネル](#use-your-own-cloudflare-tunnel)を動かした状態でスマートフォンのWi-Fiをオフにし、モバイル回線で読み取り専用と取り消しの確認を繰り返します。終了後は共有を停止し、テスト用の経路を無効にします。
 
-Local simulations cannot verify camera scanning, Wi-Fi reachability or the public Cloudflare route.
+ローカルのシミュレーションでは、カメラでの読み取り、Wi-Fiの到達性、公開Cloudflare経路は検証できません。
 
 ### SSH
 
-The [end-to-end test](../native-ui/tests/remote.py) uses an [isolated OpenSSH fixture](../tests/ssh_tunnel.py) over loopback on a single Linux machine. It uses temporary keys, a pinned test host key, a single-connection `sshd`, and a separate display and `HOME`. Only the test daemon's socket is mounted into the server-side SSH process. The machine must support bubblewrap. The tests ran on Ubuntu 26.04 with OpenSSH 10.2 and the [native UI dependencies](../native-ui/README.md).
+[エンドツーエンドテスト](../native-ui/tests/remote.py)は、1台のLinuxマシン上で、ループバック経由の[隔離されたOpenSSHフィクスチャ](../tests/ssh_tunnel.py)を使います。一時的な鍵、固定したテスト用ホスト鍵、1接続だけの`sshd`、専用のディスプレイと`HOME`を使います。サーバー側のSSHプロセスにマウントされるのは、テスト用デーモンのソケットだけです。マシンはbubblewrapに対応している必要があります。テストはUbuntu 26.04で、OpenSSH 10.2と[ネイティブUIの依存関係](../native-ui/README.md)を使って実行しました。
 
 ```bash
 mkdir -p target/ssh-test
@@ -200,4 +200,4 @@ native-ui/tests/run.sh native-ui/tests/hosts.py --unknown-host
 native-ui/tests/run.sh native-ui/tests/workspace.py
 ```
 
-They cover hosts, reconnection to the same shell without replayed keystrokes, and handoff between two windows. The [agent handoff test](../native-ui/tests/remote_agents.py) stops before any choice is confirmed, so it covers no signed-in conversations. It does not cover mobile input either. The [structured Chat test](../native-ui/tests/remote_chat.py) runs the original CLI with a local model server. See the [desktop test commands](../native-ui/README.md) to run it with each CLI.
+対象はホストの管理、キー入力を再送せずに同じシェルへ再接続すること、2つのウィンドウ間の引き継ぎです。[エージェント引き継ぎテスト](../native-ui/tests/remote_agents.py)は、どの選択肢も確定する前に止まるため、サインイン済みの会話は対象外で、モバイルからの入力も対象外です。[構造化チャットのテスト](../native-ui/tests/remote_chat.py)は、ローカルのモデルサーバーを使って素のCLIを実行します。各CLIで実行する方法は[デスクトップのテストコマンド](../native-ui/README.md)を参照してください。

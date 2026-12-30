@@ -113,22 +113,27 @@ fn band(height: f32, strip: f32, used: bool) -> f32 {
     }
 }
 
-/// Whether plugins drew in the strips that `which` accepts. `None` if they have
-/// answered for none of them yet.
-fn strip_used(which: impl Fn(EntityId) -> bool, cx: &App) -> Option<bool> {
+/// Whether plugins drew in the strip of this pane. `None` if they have not
+/// answered for it yet.
+fn strip_used(owner: EntityId, cx: &App) -> Option<bool> {
     placed(Place::Strip, cx)
-        .flat_map(|(plugin, _)| plugin.run.iter().flat_map(|run| &run.slots))
-        .filter(|((place, id), shown)| *place == Place::Strip && which(*id) && shown.answered)
-        .map(|(_, shown)| shown.used)
+        .filter_map(|(plugin, _)| plugin.run.as_ref()?.slots.get(&(Place::Strip, owner)))
+        .filter(|shown| shown.answered)
+        .map(|shown| shown.used)
         .reduce(|a, b| a || b)
 }
 
 /// The height that the strip takes from a pane of this height. A pane that no
 /// plugin has answered for yet probably gets the same as the others.
 pub(crate) fn strip_height(owner: Option<EntityId>, height: f32, cx: &App) -> f32 {
-    let used = strip_used(|id| Some(id) == owner, cx).or_else(|| strip_used(|_| true, cx));
+    let used = owner.and_then(|owner| strip_used(owner, cx));
+    let used = used.unwrap_or_else(|| {
+        placed(Place::Strip, cx)
+            .flat_map(|(plugin, _)| plugin.run.iter().flat_map(|run| &run.slots))
+            .any(|((place, _), shown)| *place == Place::Strip && shown.used)
+    });
     let strip = cx.global::<Preferences>().plugin_strip_height;
-    band(height, strip.into(), used == Some(true))
+    band(height, strip.into(), used)
 }
 
 /// Reserve a single band once a participating plugin has used this pane.
@@ -150,7 +155,7 @@ pub(crate) fn strip(
     } else {
         row(Place::Strip, width - 2. * SIDE, height, owner, seen, cx)
     };
-    if content.is_none() && strip_used(|other| other == id, cx) != Some(true) {
+    if content.is_none() && strip_used(id, cx) != Some(true) {
         return None;
     }
     Some((

@@ -348,7 +348,8 @@ impl Tabs {
                         .await
                         .context(CANCELED)?
                         .map_err(anyhow::Error::msg)?;
-                    report(&tabs, (path, None), copy, cx).await
+                    let number = copy.then(crate::grid::begin_copy);
+                    report(&tabs, (path, None), number, cx).await
                 });
                 Answer::later(task, cx)
             }
@@ -412,11 +413,13 @@ impl Tabs {
             if let Some(written) = written {
                 written.await?;
             }
+            // Whatever is copied during the capture is newer.
+            let number = copy.then(crate::grid::begin_copy);
             let place = cx
                 .background_spawn(async move { place(file, replace, usual) })
                 .await?;
             let saved = make(tabs.clone(), place, cx).await?;
-            report(&tabs, saved, copy, cx).await
+            report(&tabs, saved, number, cx).await
         });
         Answer::later(task, cx)
     }
@@ -551,19 +554,18 @@ async fn write(
     Ok((path, Some(scale)))
 }
 
-/// Describe the saved file and copy it if the command says so.
+/// Describe the saved file and copy it if it has the number of a copy.
 async fn report(
     tabs: &WeakEntity<Tabs>,
     (path, scale): Saved,
-    copy: bool,
+    number: Option<u64>,
     cx: &mut AsyncWindowContext,
 ) -> Result<Picture> {
     let file = path.clone();
-    let number = copy.then(crate::grid::begin_copy);
     let (size, bytes) = cx
         .background_spawn(async move {
             let size = image::image_dimensions(&file)?;
-            let bytes = copy.then(|| std::fs::read(&file)).transpose()?;
+            let bytes = number.map(|_| std::fs::read(&file)).transpose()?;
             Ok::<_, anyhow::Error>((size, bytes))
         })
         .await?;

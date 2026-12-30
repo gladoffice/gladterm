@@ -32,6 +32,7 @@ from flow import (
     widen_sessions,
     x,
 )
+from hosts import local_service
 from launch_menu import hover_panes, hover_plus
 from selection import copied
 from sessions import close_window
@@ -89,8 +90,8 @@ class Panes(unittest.TestCase):
     def output(self, i):
         return visible(self.frame(i))
 
-    def two_windows(self, wid):
-        child = new_terminal_window(wid, "Session 2")
+    def two_windows(self, wid, child=None):
+        child = child or new_terminal_window(wid, "Session 2")
         x(
             "windowsize",
             wid,
@@ -303,9 +304,14 @@ class Panes(unittest.TestCase):
             rows = run("pane", "list", "--window", number)["panes"]
             return {row["session"]: row for row in rows}
 
-        with window(1) as wid:
+        # Commands reach only windows of the normal local service.
+        service = self.enterContext(local_service())
+        shell(service)
+        self.api = service
+        with window(1, [CLI[0]]) as wid:
             title(wid, "Session 1")
-            child = self.two_windows(wid)
+            run("window", "new", "--focus")
+            child = self.two_windows(wid, child_window(wid, "Session 2"))
             keys("ctrl+shift+t")  # Keep the window open when its first tab leaves.
             title(child, "Session 3")
             numbers = [row["window"] for row in run("window", "list")["windows"]]

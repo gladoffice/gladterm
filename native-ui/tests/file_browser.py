@@ -112,6 +112,8 @@ ROOT = [
     "properties",
 ]
 
+ADDRESS_AND_TERMINAL = (58, 130, 184, 154), (270, 60, 345, 120)
+
 
 def root_menu():
     click(232, 143)  # Folder actions
@@ -216,6 +218,15 @@ class FileBrowser(ProjectDesktop):
 
             wait(f"root {path}", copied)
 
+        def address_and_terminal():
+            image = screen()
+            return [image.crop(b).tobytes() for b in ADDRESS_AND_TERMINAL]
+
+        def moved(before):
+            """The dialog is gone and Files went on, which closes its menu."""
+            path, terminal = address_and_terminal()
+            return terminal == before[1] and path != before[0]
+
         with self.project_window():
             shows(root)
             choose_root(
@@ -238,17 +249,21 @@ class FileBrowser(ProjectDesktop):
             keys("ctrl+v")  # Nothing was cut or copied.
             x("sleep", 0.5)
             self.assertTrue(src_folder(), "no notice above the tree")
+            before = address_and_terminal()
             choose_root("rename")
             x("sleep", 0.3)
             paste("renamed")
             keys("Return")
             renamed = parent / "renamed"
             wait("renamed root", renamed.is_dir)
+            wait("Files at the renamed root", lambda: moved(before))
             shows(renamed)
+            before = address_and_terminal()
             choose_root("trash")
             x("sleep", 0.3)
             keys("Tab", "Return")
             wait("root in Trash", lambda: not renamed.exists())
+            wait("Files at the parent", lambda: moved(before))
             shows(parent)
             self.assertTrue(root.is_dir())
             address("/")

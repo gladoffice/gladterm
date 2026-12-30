@@ -94,70 +94,72 @@ rm "$file"
 
 재생으로 메시지, 도구 갱신 및 권한 상태를 검증하세요. 포그라운드 프로세스 검출, 화면 인식 및 입력은 실제 터미널에서 테스트하세요. [GUI 테스트](../native-ui/tests/harness.py)를 참조하세요.
 
-### Replay Claude Code and Codex
+### Claude Code와 Codex 재생
 
-The [desktop samples](../native-ui/tests/chat_samples/) come from stock Claude Code 2.1.353 and Codex 0.179.0 running under GladTerm on Linux. A loopback test server supplied a simulated request to write a file in a temporary project. The installed CLIs displayed the prompts and permission choices. GladTerm recorded the styled terminal rows and its own projected event stream. No signed-in sessions or production model responses are involved.
+[데스크톱 샘플](../native-ui/tests/chat_samples/)은 Linux의 GladTerm에서 실행한 원본 Claude Code 2.1.353과 Codex 0.179.0에서 가져왔습니다. 루프백 테스트 서버가 임시 프로젝트에 파일을 쓰라는 모의 요청을 보냈습니다. 설치된 CLI는 프롬프트와 권한 선택지를 표시했습니다. GladTerm은 스타일이 적용된 터미널 행과 자체적으로 투영한 이벤트 스트림을 기록했습니다. 로그인한 세션이나 운영 모델의 응답은 사용하지 않았습니다.
 
-Run the offline checks from the repository root with the [desktop build dependencies](../native-ui/README.md) installed. They work without either CLI.
+[데스크톱 빌드 의존성](../native-ui/README.md)을 설치한 뒤 저장소 루트에서 오프라인 검사를 실행하세요. 두 CLI가 없어도 동작합니다.
 
 ```bash
 (cd native-ui && cargo test --release --locked recorded_cli_)
 ```
 
-The tests distinguish an empty prompt from a real draft containing the exact Codex placeholder. Pressing **Home** can make them look identical. In this case Chat pauses sending and leaves the draft in the terminal. The tests also check that the permission request blocks input and that rejecting it leaves the same interrupted state after reopening Chat.
+테스트는 빈 프롬프트와 Codex 자리 표시자와 똑같은 내용의 실제 초안을 구별합니다. **Home**을 누르면 둘이 똑같아 보일 수 있습니다. 이 경우 채팅은 전송을 일시 중지하고 초안을 터미널에 남깁니다. 또한 권한 요청이 입력을 막는지, 거부한 뒤 채팅을 다시 열어도 같은 중단 상태가 유지되는지 확인합니다.
 
-To capture a new CLI version, first build GladTerm and its desktop client. Run each command separately in a checkout with the indicated CLI on your path.
+새 CLI 버전을 캡처하려면 먼저 GladTerm과 데스크톱 클라이언트를 빌드하세요. 해당 CLI가 `PATH`에 있는 체크아웃에서 각 명령을 따로 실행합니다.
 
 ```bash
 native-ui/tests/run.sh native-ui/tests/chat_capture.py claude "$(command -v claude)"
 native-ui/tests/run.sh native-ui/tests/chat_capture.py codex "$(command -v codex)"
 ```
 
-[The capture script](../native-ui/tests/chat_capture.py) uses a fresh home directory, control socket and X display. It checks that pressing **Enter** in Chat leaves the request pending. It then opens the full terminal, presses **Escape** and checks that no file was created. Each command writes or replaces the JSON sample for that version. Only three rows per state are retained. Row numbers are relative to that strip, uniform divider cells are combined, and event IDs are replaced with local identifiers. Review the saved data for identifying details before adding a sample to `CAPTURES` in [chat.rs](../native-ui/src/chat.rs).
+[캡처 스크립트](../native-ui/tests/chat_capture.py)는 새 홈 디렉터리, 제어 소켓, X 디스플레이를 사용합니다. 채팅에서 **Enter**를 눌러도 요청이 대기 상태로 남는지 확인합니다. 그런 다음 전체 터미널을 열고 **Escape**를 눌러 파일이 만들어지지 않았는지 확인합니다. 각 명령은 해당 버전의 JSON 샘플을 쓰거나 교체합니다. 상태마다 세 행만 보관합니다. 행 번호는 그 띠를 기준으로 하고, 균일한 구분 셀은 합치며, 이벤트 ID는 로컬 식별자로 바꿉니다. [chat.rs](../native-ui/src/chat.rs)의 `CAPTURES`에 샘플을 추가하기 전에 저장된 데이터에 식별 정보가 없는지 검토하세요.
 
-#### Recorded conversations
+#### 기록한 대화
 
-The [recordings](../native-ui/tests/chat_replay/) are written by hand after the formats of the versions below. Each step holds one hook of Claude Code or one app-server message of Codex, and says when a dialog opens or closes and when the program can take a prompt. The launchers turn the steps into journals, and the desktop compares what Chat shows with what the program showed. For Claude Code it also reads the transcript, as Chat does when `claude` was typed in a shell. A test fails if Chat or **Sessions** looks free while a dialog waits or the program works, or if Chat shows text marked as private.
+[기록](../native-ui/tests/chat_replay/)은 아래 버전의 형식에 따라 손으로 작성했습니다. 각 단계는 Claude Code의 훅 하나 또는 Codex의 app-server 메시지 하나를 담으며, 대화상자가 언제 열리고 닫히는지와 프로그램이 언제 프롬프트를 받을 수 있는지를 나타냅니다. 실행 프로그램이 단계를 저널로 바꾸고, 데스크톱은 채팅이 보여 주는 내용을 프로그램이 보여 준 내용과 비교합니다. Claude Code의 경우 셸에서 `claude`를 입력했을 때의 채팅처럼 대화 기록도 읽습니다. 대화상자가 기다리거나 프로그램이 작업 중인데 채팅이나 **세션**이 비어 있는 것처럼 보이거나, 채팅이 비공개로 표시된 텍스트를 보여 주면 테스트가 실패합니다.
 
 ```bash
 cargo test --release --locked replay
 (cd native-ui && cargo test --release --locked replay::)
 ```
 
-After a deliberate change to a launcher, set `GLADTERM_UPDATE_REPLAY=1` for the first command to write the journals again. Review the difference.
+네 가지 Claude Code 버전은 같은 훅을 보냈으므로 손으로 작성한 기록 한 벌을 함께 씁니다. 테스트를 통과해도 버전 간 차이에 대해서는 알 수 없습니다. 프로그램별로 비교한 이벤트, 메시지, 호출, 상태 변화의 수를 보려면 두 번째 명령에 `-- --show-output`을 추가하세요.
 
-#### Orders of arrival
+실행 프로그램을 의도적으로 바꾼 뒤에는 첫 번째 명령에 `GLADTERM_UPDATE_REPLAY=1`을 설정해 저널을 다시 쓰고 차이를 검토하세요.
 
-Events and screens reach Chat separately. The desktop tests replay each recording against the captured screens of every CLI version in `CAPTURES` and vary the order without any randomness:
+#### 도착 순서
 
-- After every event, Chat meets every screen: the empty prompt, a permission request, a command to approve, a question, a plan, a draft, a draft with the cursor at its start, earlier output, a half drawn prompt, an unknown screen and an ended program. This covers all delays between the two.
-- Each event is lost once and repeated once. Replies and results of Claude Code also arrive late, because it does not wait for those hooks.
-- Chat reopens after each event.
+이벤트와 화면은 채팅에 따로 도착합니다. 데스크톱 테스트는 `CAPTURES`의 모든 CLI 버전에서 캡처한 화면에 대해 각 기록을 재생하며, 무작위성 없이 순서를 바꿉니다.
 
-A test fails if Chat can send into anything but an empty prompt, can send between a request and its dialog, offers an answer that the program did not ask for, or would send a message into another conversation. It also fails if a turn, a reply or the outcome of a call is lost, repeated or out of order. In the recorded order, the status must match the program after every step: ready, working, waiting, interrupted or failed. The checks call the same functions as the window. A failure names the CLI versions and prints the shortest list of events that still shows the problem.
+- 모든 이벤트 뒤에 채팅은 모든 화면을 만납니다. 빈 프롬프트, 권한 요청, 승인할 명령, 질문, 계획, 초안, 커서가 맨 앞에 있는 초안, 이전 출력, 반쯤 그려진 프롬프트, 알 수 없는 화면, 종료된 프로그램입니다. 이로써 둘 사이의 모든 지연을 다룹니다.
+- 각 이벤트는 한 번 유실되고 한 번 반복됩니다. Claude Code의 응답과 결과는 Claude Code가 그 훅을 기다리지 않으므로 늦게 도착하기도 합니다.
+- 각 이벤트 뒤에 채팅을 다시 엽니다. 별도의 테스트는 저널을 한 바이트씩 쓰고 모든 레코드 끝의 앞뒤에서 자릅니다. 레코드의 일부는 절대 계산하지 않습니다.
 
-Chat stops and leaves the conversation in Terminal if an event is repeated that must not be, such as a part of a reply, or if the start of a turn or a conversation is lost. The tests accept that only for these events.
+채팅이 빈 프롬프트가 아닌 곳에 전송할 수 있거나, 요청과 그 대화상자 사이에 전송할 수 있거나, Claude Code가 빈 프롬프트를 다시 보여 주는데도 메시지를 붙잡거나, 프로그램이 묻지 않은 답변을 제시하거나, 다른 대화에 메시지를 보낼 수 있으면 테스트가 실패합니다. 턴, 응답 또는 호출 결과가 유실되거나 반복되거나 순서가 어긋나도 실패합니다. 기록한 순서에서는 모든 단계 뒤에 상태가 프로그램과 일치해야 합니다. 준비됨, 작업 중, 대기 중, 완료, 중단됨, 실패입니다. 검사는 창과 같은 함수를 호출합니다. 실패하면 CLI 버전을 알려 주고 문제가 여전히 나타나는 가장 짧은 이벤트 목록을 출력합니다.
 
-To cover a new kind of dialog, add its screen to `screens` in [replay.rs](../native-ui/src/worker/replay.rs) and name it in `dialog_of`. A step can say `answered` when the dialog closed before any event reports it.
+응답의 일부처럼 반복되어서는 안 되는 이벤트가 반복되거나 턴 또는 대화의 시작이 유실되면 채팅은 멈추고 대화를 터미널에 남깁니다. 테스트는 이런 이벤트에 한해서만 이를 허용합니다.
 
-To compare versions, stock CLIs ran the same script against a loopback test server in temporary home directories on Linux. No model was paid for. Claude Code sent the same 77 hooks with the same fields in all four versions.
+새 종류의 대화상자를 다루려면 그 화면을 [replay.rs](../native-ui/src/worker/replay.rs)의 `screens`에 추가하고 `dialog_of`에서 이름을 지정하세요. 어떤 이벤트가 알리기 전에 대화상자가 닫힌 경우 단계에 `answered`라고 쓸 수 있습니다.
 
-| Recorded behavior | Claude Code 2.1.354–2.1.357 | Codex 0.179.0 |
+버전을 비교하기 위해 원본 CLI가 Linux의 임시 홈 디렉터리에서 루프백 테스트 서버를 상대로 같은 스크립트를 실행했습니다. 모델 비용은 들지 않았습니다. Claude Code는 네 버전 모두에서 같은 필드를 가진 동일한 77개의 훅을 보냈습니다.
+
+| 기록한 동작 | Claude Code 2.1.354–2.1.357 | Codex 0.179.0 |
 | --- | --- | --- |
-| Replies, calls and failed calls in the order of the program | Yes, even when hooks finish out of order | Yes |
-| Messages typed during a turn | Yes | Yes |
-| **Esc** during a call or a reply | Yes | Yes. Chat can send again at once. A command that ends during the next turn keeps its place. |
-| Approval, rejection, questions | Yes, with the question and answer | Yes. A question blocks sending. Chat shows it only as a [form](agents.md#answer-questions-and-permission-requests-in-chat) while it is open. |
-| Plans | Full plan below the call | Checklist and proposed plan |
-| Failed requests | Error of the program | Error of the program. Retries stay **Working**. |
-| Compaction | Yes | Yes |
-| Subagents and background tasks | One line for each result. Stopping a subagent also ends its request. | Start of each agent |
-| Pictures and long output | Name of the call. Output stays in the program. | Same |
-| Resumed conversation | New messages. Earlier ones only if `claude` was typed in a shell. | New messages |
-| `/compact`, `/init` and `/review` | Yes. Local commands such as `/status` stay in the program. | Yes |
-| `!` shell commands | Only if `claude` was typed in a shell | Yes |
-| Journal rotation and partial records | Yes | Yes |
+| 응답, 호출, 실패한 호출이 프로그램의 순서대로 | 예, 훅이 순서 없이 끝나도 | 예 |
+| 턴 중에 입력한 메시지 | 예 | 예 |
+| 호출이나 응답 중의 **Esc** | 예 | 예. 채팅은 바로 다시 전송할 수 있습니다. 다음 턴 중에 끝나는 명령은 제자리를 유지합니다. |
+| 승인, 거부, 질문 | 예, 질문과 답변 포함 | 예. 질문은 전송을 막습니다. 채팅은 질문이 열려 있는 동안에만 [양식](agents.md#answer-questions-and-permission-requests-in-chat)으로 보여 줍니다. |
+| 계획 | 호출 아래에 전체 계획 | 체크리스트와 제안된 계획 |
+| 실패한 요청 | 프로그램의 오류 | 프로그램의 오류. 재시도는 **작업 중**으로 남습니다. |
+| 압축 | 예 | 예 |
+| 하위 에이전트와 백그라운드 작업 | 결과마다 한 줄. 하위 에이전트를 중지하면 그 요청도 끝납니다. | 각 에이전트의 시작 |
+| 그림과 긴 출력 | 호출의 이름. 출력은 프로그램에 남습니다. | 동일 |
+| 다시 시작한 대화 | 새 메시지. 이전 메시지는 셸에서 `claude`를 입력한 경우에만. | 새 메시지 |
+| `/compact`, `/init`, `/review` | 예. `/context` 같은 명령의 출력은 셸에서 `claude`를 입력한 경우에만 표시됩니다. | 예 |
+| `!` 셸 명령 | 셸에서 `claude`를 입력한 경우에만 | 예 |
+| 저널 교체와 불완전한 레코드 | 예 | 예 |
 
-Claude Code 2.1.353 has only the drafts and approval sample above. Claude Code runs no hook for a call that it refuses before asking, so a managed session leaves out that call. Codex reports `sleep` and calls between agents that Chat leaves out too.
+Claude Code 2.1.353에는 위의 초안과 승인 샘플만 있습니다. Claude Code는 묻기 전에 거부하는 호출에는 훅을 실행하지 않으므로 관리되는 세션에는 그 호출이 빠집니다. Codex는 `sleep`과 에이전트 간 호출을 알리며, 채팅은 이것들도 제외합니다.
 
-The orders of arrival leave out OpenCode, whose log has one writer, and Antigravity, which has no log. For OpenCode only the recorded order is checked. The recordings do not cover the keys that answer a dialog, a dialog that opens more than a second after its event, or a program that changes its conversation on screen before it reports the change. When `claude` was typed in a shell, only the transcript is replayed. Separate tests check prompts that wrap, or that a resized program has not drawn again. Sending waits in both cases.
+도착 순서 테스트는 로그를 쓰는 주체가 하나인 OpenCode와 로그가 없는 Antigravity를 제외합니다. OpenCode는 기록한 순서만 검사합니다. 기록은 대화상자에 답하는 키, 이벤트보다 1초 넘게 늦게 열리는 대화상자, 변화를 알리기 전에 화면에서 대화를 바꾸는 프로그램은 다루지 않습니다. 셸에서 `claude`를 입력한 경우에는 대화 기록만 재생합니다. 줄이 바뀌는 프롬프트나 크기가 바뀐 뒤 프로그램이 아직 다시 그리지 않은 프롬프트는 별도의 테스트로 확인합니다. 두 경우 모두 전송은 기다립니다.

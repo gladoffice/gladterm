@@ -174,6 +174,8 @@ pub trait Vt: Grid + Sized {
     /// Whether this private mode is set.
     fn mode(&self, number: u16) -> bool;
     fn inserts(&self) -> bool;
+    /// Drop all modes of the Kitty keyboard protocol, on both screens.
+    fn forget_keyboard(&mut self);
     /// Flags of the Kitty keyboard protocol.
     fn keyboard(&self) -> u8;
     /// Nothing until a program chooses one, and whether it blinks.

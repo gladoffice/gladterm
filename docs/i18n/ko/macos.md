@@ -27,7 +27,8 @@ Homebrew 없이 설치하려면 디스크 이미지를 사용하세요.
 
    ```bash
    gh attestation verify gladterm-*-macos-*.dmg --repo gladoffice/gladterm \
-     --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml
+     --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml \
+     --source-ref refs/tags/vVERSION
    ```
 
 3. 이미지를 열고 **GladTerm**을 **Applications**로 드래그하세요. 이미지를 연 상태에서 실행하거나 다운로드한 앱을 옮기지 않은 채로 실행하면 서비스가 시작되지 않습니다.
@@ -133,7 +134,7 @@ Command는 GladTerm에서 처리하고 Control은 터미널 내 프로그램에 
 
 절대 경로의 `XDG_RUNTIME_DIR`로 마지막 디렉터리를 대체할 수 있습니다. macOS는 소켓 경로를 103바이트로 제한하므로 짧게 유지하세요. 소켓 옆의 `.lock` 파일은 해당 소켓의 소유자가 아직 실행 중임을 나타냅니다.
 
-새 셸은 Terminal 앱과 마찬가지로 로그인 셸입니다. Zsh는 `~/.zprofile`도 읽습니다. Bash는 `/etc/profile`과 `~/.bash_profile`, `~/.bash_login`, `~/.profile` 중 처음으로 존재하는 파일을 읽지만 `~/.bashrc`는 읽지 않습니다. Finder에서처럼 로캘이 설정되지 않은 경우 서비스는 `LC_CTYPE=UTF-8`을 사용합니다. GladTerm은 `PATH`, 홈 디렉터리, `/opt/homebrew/bin` 및 `/usr/local/bin`에서 에이전트를 찾습니다.
+새 셸은 Terminal 앱과 같은 시작 파일을 읽습니다. Zsh와 Fish는 로그인 셸이며 Zsh는 `~/.zprofile`도 읽습니다. Bash는 로그인 셸이 아니므로 `shopt login_shell`이 꺼져 있고 `~/.bash_logout`은 실행되지 않습니다. 그래도 `/etc/profile`과 `~/.bash_profile`, `~/.bash_login`, `~/.profile` 중 처음으로 존재하는 파일을 읽지만 `~/.bashrc`는 읽지 않습니다. Finder에서처럼 로캘이 설정되지 않은 경우 서비스는 `LC_CTYPE=UTF-8`을 사용합니다. GladTerm은 `PATH`, 홈 디렉터리, `/opt/homebrew/bin` 및 `/usr/local/bin`에서 에이전트를 찾습니다.
 
 ## 업데이트 또는 제거
 
@@ -162,6 +163,7 @@ Homebrew를 사용한다면 대신 `brew uninstall --cask gladterm`을 실행하
 - 새 세션은 libghostty 엔진을 사용합니다. 아직 macOS에서 직접 사용해 본 사람이 없으며 해당 개발자들은 macOS 14 이상에서만 테스트합니다. **설정 → 터미널 → 터미널 엔진**에서 Alacritty도 선택할 수 있습니다.
 - 여기에는 스크롤 스크린샷 및 기본 선택 영역(primary selection)이 없습니다. 메뉴에도 표시하지 않습니다.
 - `gladterm screenshot`으로 터미널을 캡처하거나 직접 선택한 화면 영역을 캡처할 수 있습니다. 창, 탭 또는 보기의 캡처와 `gladterm screenshot color`에는 Linux가 필요합니다.
+- macOS는 데스크톱 밖에서 시작한 모든 것에 로그인 키체인을 내주지 않습니다. SSH를 통한 명령으로 서비스를 시작했다면, 나중에 Mac에서 여는 창을 포함해 모든 터미널의 프로그램이 로그아웃된 것처럼 보일 수 있습니다. 명령과 창에서 이를 알려 줍니다. 세션을 종료할 수 있게 되면 **설정 → 정보 및 업데이트**에서 **서비스 다시 시작**을 선택하세요.
 - 파일 창 영역은 GNOME의 SFTP 폴더를 열지 못합니다. 대신 SSH 파일 시스템을 마운트하세요.
 - macOS는 자체 프로그램의 환경 변수를 숨깁니다. `/bin/zsh`에서 폴더 변경은 대신 사용자가 검토할 `cd` 명령을 사용합니다.
 - PDF 미리보기에는 Linux에서처럼 Poppler가 필요합니다. Homebrew 등으로 설치할 수 있습니다. Office 문서에는 **Applications**의 LibreOffice도 필요합니다.

@@ -22,7 +22,7 @@ Get-FileHash .\gladterm-*-setup.exe
 Con la [CLI de GitHub](https://cli.github.com/) también puedes comprobar que el flujo de publicación de GladTerm creó el archivo. Indica el nombre de archivo exacto.
 
 ```powershell
-gh attestation verify gladterm-VERSION-windows-x86_64-setup.exe --repo gladoffice/gladterm --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml
+gh attestation verify gladterm-VERSION-windows-x86_64-setup.exe --repo gladoffice/gladterm --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml --source-ref refs/tags/vVERSION
 ```
 
 ## Abrir un instalador sin firmar
@@ -40,7 +40,7 @@ Para el ZIP, abre las **Propiedades** del archivo descargado, selecciona **Desbl
 
 El instalador está en inglés o chino y copia GladTerm a `%LOCALAPPDATA%\Programs\GladTerm` para tu cuenta. Añade **GladTerm** al menú Inicio y ofrece dos opciones.
 
-- **Add the gladterm command to PATH** está seleccionada. Abre otra terminal después.
+- **Add the gladterm command to PATH** está seleccionada. Abre otra terminal después. Las terminales nuevas de un GladTerm en ejecución también ven las variables modificadas, sin reiniciar su servicio.
 - **Add "Open in GladTerm" to the menu of folders** no está seleccionada. En Windows 11, la entrada se encuentra en **Mostrar más opciones**.
 
 La opción **Abrir con** del Explorador puede usar una instalación de GladTerm para cualquier archivo. No es la aplicación predeterminada de ningún tipo, salvo que [la elijas](guide/workspace.md#open-files-with-gladterm). El desinstalador elimina la entrada.
@@ -51,13 +51,13 @@ Para usar el ZIP, extrae su carpeta a un lugar en el que tengas permiso de escri
 
 Ejecuta el nuevo instalador sobre la versión anterior. Si el servicio de sesiones está en ejecución, el instalador pregunta qué hacer.
 
-- **Keep all sessions running** es la opción por defecto. El instalador aparta los programas en uso con el sufijo `.exe.old-1` y pone los nuevos en su lugar. Las sesiones en ejecución y las ventanas abiertas siguen en la versión anterior. Para cambiar, [reinicia la ventana y el servicio](guide/README.md#restart-after-an-update). La siguiente actualización elimina los archivos antiguos.
-- **End all sessions** también finaliza los programas de las sesiones. Si alguna sesión no termina, no cambia ningún archivo.
+- **Keep all sessions running** es la opción por defecto. El instalador aparta los programas en uso con el sufijo `.exe.old-1` y pone los nuevos en su lugar. Las sesiones en ejecución y las ventanas abiertas siguen en la versión anterior. Para cambiar, [reinicia la ventana y el servicio](guide/README.md#restart-after-an-update). La siguiente actualización elimina los archivos que apartó, y ningún otro. Los archivos que apartó la 1.0.0-alpha.1 se quedan, porque no guardaba ningún registro. Bórralos cuando no quede ninguna ventana ni sesión antigua en ejecución. Tu propio `gladterm-ffmpeg.exe` también se queda, y el registro de instalación lo indica.
+- **End all sessions** también finaliza los programas de las sesiones. Si alguna sesión no termina, no cambia ningún archivo. El instalador solo finaliza el servicio de la carpeta que actualiza. Si una copia portátil proporciona tus sesiones, estas continúan.
 - **Cancel** no cambia nada.
 
 El instalador pregunta antes de sustituir una versión más reciente. Una instalación silenciosa la reemplaza sin preguntar.
 
-Ejecuta el instalador fuera de GladTerm si quieres finalizar las sesiones. De lo contrario, se finalizaría el propio instalador.
+Ejecuta el instalador fuera de GladTerm si quieres finalizar las sesiones. De lo contrario, se finalizaría el propio instalador. Un agente que ejecuta el instalador no puede finalizarlas.
 
 En el caso del ZIP, finaliza tus sesiones, ejecuta `gladterm stop`, cierra las ventanas y sustituye la carpeta. Windows no reemplaza los programas en ejecución, de modo que no se puede actualizar esta copia solo con un reinicio.
 
@@ -98,7 +98,7 @@ El instalador procede de [Inno Setup](https://jrsoftware.org/ishelp/topic_setupc
 | `/VERYSILENT /SUPPRESSMSGBOXES` | No pregunta nada. Las sesiones siguen en ejecución |
 | `/SESSIONS=end` | Finaliza todas las sesiones. [Como administrador](#administrator-rights), no cambia nada mientras se ejecuta el servicio y sale con código 7 |
 | `/SESSIONS=cancel` | No cambia nada mientras se ejecuta el servicio y sale con código 7 |
-| `/MERGETASKS=folder` | Añade la entrada del menú de carpetas. `!folder` la quita, `!path` deja PATH intacto |
+| `/MERGETASKS=folder` | Añade la entrada del menú de carpetas. `!folder` la quita. `!path` quita la carpeta de PATH si la añadió el instalador. Una entrada tuya se queda, y también la de la 1.0.0-alpha.1, que no guardaba ninguna nota de ella |
 | `/DIR="D:\GladTerm"` | Instala en otra carpeta |
 | `/LOG="setup.log"` | Escribe un registro |
 

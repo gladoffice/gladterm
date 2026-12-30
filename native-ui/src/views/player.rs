@@ -630,6 +630,8 @@ impl Views {
                 cx.notify();
             },
         ));
+        // The toolbar has a button of this name too, and each needs its own ID.
+        let back = div().id("back-to-photo").child(back);
         let controls = self.controls(video.length, ui, cx).child(back);
         let size = photo.size().unwrap_or(video.shown());
         self.pictures(video, photo, size, controls, ui, cx)

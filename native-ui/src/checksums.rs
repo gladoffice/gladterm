@@ -9,7 +9,10 @@ pub use list::{Entry, List, ed2k_link, file_name, named_like_one, pasted, read, 
 
 use crate::{
     i18n::tr,
-    platform::{files, process::load_canceled},
+    platform::{
+        files::{self, Inspect, MetadataExt},
+        process::load_canceled,
+    },
 };
 use sha2::Digest;
 use std::{
@@ -349,7 +352,7 @@ const BLOCK: usize = 1024 * 1024;
 /// The values come in the same order.
 pub fn of_file(path: &Path, wanted: &[Algorithm], read: &AtomicU64) -> io::Result<Vec<String>> {
     let file = files::open_no_follow(path)?;
-    let info = file.metadata()?;
+    let info = file.info()?;
     // A device could go on forever.
     if !info.is_file() {
         return Err(io::Error::other(tr("Choose a regular file.")));
@@ -399,8 +402,11 @@ pub fn of_file(path: &Path, wanted: &[Algorithm], read: &AtomicU64) -> io::Resul
             Ok::<_, io::Error>(work.into_iter().map(|work| work.join().unwrap()).collect())
         })?
     };
-    let now = file.metadata()?;
-    if now.len() != info.len() || now.modified()? != info.modified()? {
+    // Another file can have this name now.
+    let now = files::link_info(path)?;
+    if (now.dev(), now.ino(), now.len()) != (info.dev(), info.ino(), info.len())
+        || now.modified()? != info.modified()?
+    {
         return Err(io::Error::other(tr(
             "The file changed while it was read. Calculate it again.",
         )));
@@ -475,6 +481,26 @@ mod tests {
             "fc21d9af828f92a8df64beac3357425d"
         );
         assert_eq!(value(&zeros), "114b21c63a74b6ca922291a11177dd5c");
+    }
+
+    #[test]
+    fn a_file_replaced_while_it_is_read_has_no_values() {
+        let dir = files::tempdir().unwrap();
+        let (path, new) = (dir.path().join("a"), dir.path().join("b"));
+        let old = vec![1; 32 * BLOCK];
+        std::fs::write(&path, &old).unwrap();
+        std::fs::write(&new, &old).unwrap();
+        let read = AtomicU64::new(0);
+        let values = thread::scope(|scope| {
+            scope.spawn(|| {
+                while read.load(Relaxed) == 0 {
+                    thread::yield_now();
+                }
+                std::fs::rename(&new, &path).unwrap();
+            });
+            of_file(&path, Algorithm::ALL, &read)
+        });
+        assert!(values.is_err());
     }
 
     #[test]

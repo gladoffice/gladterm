@@ -41,6 +41,16 @@ pub(in crate::tabs) struct Memory {
     pub sessions: Sessions,
 }
 
+impl Memory {
+    /// Drop the searches, as a reset does.
+    fn only_sessions(&mut self) {
+        *self = Self {
+            sessions: std::mem::take(&mut self.sessions),
+            ..Self::default()
+        };
+    }
+}
+
 /// The Sessions pane is not part of the search window, but its last grouping is
 /// the same kind of memory.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -182,6 +192,8 @@ struct Store {
     waiting: Option<Task<()>>,
     /// Until the file has been read. No change is written before that.
     reading: Option<Receiver<Memory>>,
+    /// The states before and after each change until then.
+    early: Vec<(Memory, Memory)>,
     /// Runs while a thread writes the file. Later changes wait for it together, so
     /// a slow folder keeps only one thread.
     writing: Option<Task<()>>,
@@ -200,6 +212,7 @@ impl Store {
                 number: 0,
                 waiting: None,
                 reading: Some(reading),
+                early: Vec::new(),
                 writing: None,
                 reset: None,
             });
@@ -258,15 +271,15 @@ impl Store {
     fn take(&mut self, mut memory: Memory) {
         self.reading = None;
         if self.reset.is_some() {
-            memory = Memory {
-                sessions: memory.sessions,
-                ..Memory::default()
-            };
+            memory.only_sessions();
         }
-        let chosen = std::mem::replace(&mut self.memory, memory);
-        if let Err(e) = merge(&mut self.memory, &Memory::default(), &chosen) {
-            eprintln!("Cannot remember this search. {e}");
+        // A cleared field counts too, although it looks like one never touched.
+        for (before, after) in std::mem::take(&mut self.early) {
+            if let Err(e) = merge(&mut memory, &before, &after) {
+                eprintln!("Cannot remember this search. {e}");
+            }
         }
+        self.memory = memory;
     }
 
     fn write(&mut self) -> impl FnOnce() -> bool + Send + use<> {
@@ -329,6 +342,9 @@ fn change(before: &Memory, after: &Memory, cx: &mut App) {
         eprintln!("Cannot remember this search. {e}");
         return;
     }
+    if store.reading.is_some() {
+        store.early.push((before.clone(), after.clone()));
+    }
     store.number += 1;
     if store.waiting.is_none() {
         let wait = cx.spawn(async move |cx| {
@@ -343,10 +359,11 @@ fn change(before: &Memory, after: &Memory, cx: &mut App) {
 /// Sessions stays.
 pub(in crate::tabs) fn reset(cx: &mut App) {
     let store = Store::get(cx);
-    store.memory = Memory {
-        sessions: std::mem::take(&mut store.memory.sessions),
-        ..Memory::default()
-    };
+    store.memory.only_sessions();
+    for (before, after) in &mut store.early {
+        before.only_sessions();
+        after.only_sessions();
+    }
     store.number += 1;
     store.reset = Some(store.number);
     store.waiting = Some(Task::ready(()));
@@ -409,6 +426,11 @@ impl SearchWindow {
         if !std::mem::take(&mut self.late) || self.section.busy(cx) || !self.section.searchable() {
             return;
         }
+        // The memory takes no long text, but the user pasted it.
+        let mut fields = self.section.fields().into_iter();
+        if fields.any(|field| field.read(cx).text().len() > TEXT) {
+            return;
+        }
         let memory = get(cx);
         let mut now = memory.clone();
         self.section.keep(&mut now, cx);
@@ -461,27 +483,28 @@ mod tests {
 
     #[test]
     fn choices_before_the_file_was_read_go_over_it() {
-        let mut memory = Memory::default();
-        memory.terminal.query = "typed".into();
-        memory.files.names = true;
+        let mut typed = Memory::default();
+        typed.terminal.query = "typed".into();
+        typed.files.query = "erased".into();
+        let mut erased = typed.clone();
+        erased.files.query.clear();
         let mut store = Store {
-            memory,
+            memory: erased.clone(),
             number: 2,
             waiting: None,
             reading: None,
+            early: vec![(Memory::default(), typed.clone()), (typed, erased)],
             writing: None,
             reset: None,
         };
         let mut saved = sample();
-        saved.files.names = false;
         saved.sessions.group = "project".into();
         store.take(saved.clone());
         let mut expected = saved.clone();
         expected.terminal.query = "typed".into();
-        expected.files.names = true;
+        expected.files.query.clear();
         assert_eq!(store.memory, expected);
         // After a reset only the grouping of Sessions comes from the file.
-        store.memory = Memory::default();
         store.reset = Some(3);
         store.take(saved.clone());
         expected = Memory::default();

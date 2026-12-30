@@ -197,6 +197,11 @@ fn note_agy(state: &mut Conversation, agy: &Agy) {
 }
 
 impl Client {
+    /// Whether Chat here reads this event log.
+    pub(crate) fn follows(&self, events: Option<&(PathBuf, String)>) -> bool {
+        (self.feed.as_ref().zip(events)).is_some_and(|(feed, events)| feed.reads(events))
+    }
+
     pub(super) fn direct_group(&self) -> Option<u32> {
         match self.feed.as_ref()?.location {
             Location::Direct(group) => Some(group),
@@ -768,6 +773,10 @@ impl Pages {
 }
 
 impl Source {
+    fn reads(&self, (path, reader): &(PathBuf, String)) -> bool {
+        self.local_path() == Some(path) && self.plugin == *reader
+    }
+
     /// Claude tells of an answered request late, in its log here and over SSH
     /// and in the status of a program that was started without our launcher.
     pub fn logged_claude(&self) -> bool {
@@ -1261,6 +1270,20 @@ mod tests {
         };
         let follow = source.follow(None, true, None, pages, &sender);
         async_io::block_on(futures_lite::future::or(read, follow)).unwrap();
+    }
+
+    #[test]
+    fn a_chat_shares_its_texts_only_with_its_own_log() {
+        let source = |path: &str| super::Source {
+            location: super::Location::Local(path.into()),
+            plugin: "claude".into(),
+            draft: false,
+        };
+        let events = ("/run/events-a/events.jsonl".into(), "claude".into());
+        assert!(source("/run/events-a/events.jsonl").reads(&events));
+        assert!(!source("/run/events-b/events.jsonl").reads(&events));
+        let other = (events.0, "codex".into());
+        assert!(!source("/run/events-a/events.jsonl").reads(&other));
     }
 
     #[test]

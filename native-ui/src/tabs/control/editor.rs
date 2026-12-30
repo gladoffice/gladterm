@@ -345,10 +345,11 @@ impl Tabs {
                         v.go_to(focus, line, column.unwrap_or(1), w, cx)
                     })?;
                     let ready = |v: &Views, _: &gpui::App| v.document_ready(&found.focus);
+                    let waited = !found.pane.read_with(cx, ready);
                     let ready = settle(&found.pane, ready, cx).await?;
                     let done = found
                         .pane
-                        .update(cx, |v, _| v.finish_jump(&found.focus, ready));
+                        .update(cx, |v, _| v.finish_jump(&found.focus, waited, ready));
                     done?;
                     document_answer(&tabs, &found, cx).await
                 });

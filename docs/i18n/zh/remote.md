@@ -61,7 +61,7 @@ cloudflared tunnel --url http://127.0.0.1:7676
 2. 在B上运行`ssh user@host`，验证主机指纹。设置SSH密钥登录，使连接时无需响应交互提示。如果使用自定义端口、身份文件、IPv6地址或跳板主机，请在`~/.ssh/config`中定义别名。A上的SSH服务器必须允许[StreamLocal转发](https://man.openbsd.org/sshd_config.5#AllowStreamLocalForwarding)。
 3. 在B上的GladTerm中按**Ctrl+Shift+H**，或点击徽标并在设置中选择**主机**。空窗口中同样可以操作。如果会话列表已显示某个SSH目标，也可以点击其旁边的**主机**。输入可信的SSH别名或`user@host`。在第二个输入框中输入A的套接字路径。请仔细核对建议的路径，因为它使用的是B的用户ID。点击**保存并连接**。
 4. **会话**列出选中主机上的会话。选择一行，按**回车**连接，或按**W**以只读模式旁观。如果已有其他控制者，则默认以只读方式打开该会话。**新建终端**在该主机上启动会话。首次连接时，GladTerm不会在主机上安装软件，也不会重启服务。
-5. 本地和SSH标签页可以共存于同一窗口。远程标签页和窗口标题显示SSH目标。用**Ctrl+Alt+P**按目标搜索，按**Ctrl+Shift+T**在当前主机上打开标签页，或按**Ctrl+Shift+O**在停靠栏或标签页中列出其会话。如果接着切换到另一台电脑的标签页，原列表保持不变，并提供带有该电脑名称的**显示**按钮。要返回本地列表，请打开**主机**，点击**本机**旁的**会话**。如果使用`--socket`启动GladTerm，则该行指向原套接字，名称为**启动时指定的套接字**。
+5. 本地和SSH标签页可以共存于同一窗口。远程标签页和窗口标题显示SSH目标。用**Ctrl+Alt+P**在**全部**处于选中状态时按目标搜索，按**Ctrl+Shift+T**在当前主机上打开标签页，或按**Ctrl+Shift+O**在停靠栏或标签页中列出其会话。如果接着切换到另一台电脑的标签页，原列表保持不变，并提供带有该电脑名称的**显示**按钮。要返回本地列表，请打开**主机**，点击**本机**旁的**会话**。如果使用`--socket`启动GladTerm，则该行指向原套接字，名称为**启动时指定的套接字**。
 
 **重新连接**。同一窗口中，具有相同SSH目标的标签页共享一条隧道。浏览该主机会话的窗格也会保持隧道打开。关闭该主机的标签页并关闭其会话窗格即可断开连接。A上的会话会继续运行。断开后请按**F5**或点击**重新连接**。GladTerm会等待旧的SSH进程退出，网络中断后这可能需要一些时间。之后它会重建隧道，并且仅尝试重新连接该标签页原先对应的服务实例及会话。检查屏幕并按底栏中的说明继续输入。GladTerm绝不会重放按键。如果发送对话消息或进行经确认的粘贴时连接中断，底栏会显示“**无法确认是否送达。请先查看终端再继续。**”。
 
@@ -149,7 +149,7 @@ sock=/tmp/client-dir/host
 
 ## 客户端共享哪些内容
 
-- **控制权**。同一时间只有一条连接可以发送输入、调整会话尺寸或改变其滚动位置。两个GUI都会在接受按键前发送`claim`。在同一连接上重复执行`claim`无其他效果。独立脚本也可以通过首次成功的`input`、`scroll`或`resize`获得控制权。在`list`中，`controlled`表示会话正在被控制，`detached`表示可以使用。断开后，请等待服务处理EOF，再获取控制权。半开状态的远程连接可能无限期保留控制权。无法强制接管。
+- **控制权**。同一时间只有一条连接可以发送输入、调整会话尺寸或改变其滚动位置。两个GUI都会在接受按键前发送`claim`。在同一连接上重复执行`claim`无其他效果。独立脚本也可以通过首次成功的`input`、`scroll`或`resize`获得控制权。如果编号来自较早的列表，请先带上`instance`执行`claim`，因为新的服务会重新使用相同的编号。在`list`中，`controlled`表示会话正在被控制，`detached`表示可以使用。断开后，请等待服务处理EOF，再获取控制权。半开状态的远程连接可能无限期保留控制权。无法强制接管。
 - **颜色**。`spawn`和`claim`接受`colors`，其中包含19个数值，分别对应16种ANSI颜色、文字、背景和光标。带有`id`的`colors`用于发送新值。如果没有控制权，服务就会忽略新值。服务只将这些颜色用于[回答程序查询](theme.md#programs-follow-your-theme)。
 - **连接**。每个原生标签页有独立的控制连接和单独的显示连接。`watch`将整条控制连接变为只读，并交出它所控制的所有会话的控制权。搜索会临时建立连接，读取该实例的当前屏幕和滚动历史，因此旁观者搜索时共享的视图位置保持不变。`claim`失败时，客户端保持只读。客户端分别获取画面，但共享同一PTY历史记录中的滚动位置。
 - **服务标识**。服务启动时生成随机实例ID。`list`、`spawn`、`claim`和`watch`的响应均包含`instance`。创建会话或获取控制权时，原生客户端将该实例与已经关联到窗口的实例进行核对。显示连接的第一帧也必须匹配。服务拒绝`instance`过期的`spawn`、`claim`和`poll`请求。此ID用于检测服务重启，不提供身份验证。
@@ -157,11 +157,11 @@ sock=/tmp/client-dir/host
 - **应用**。各帧携带可见文本。应用程序在A的环境中运行。`open`默认使用A上服务的工作目录。使用`open --cd /absolute/path/on/host`在A上选择其他目录。B的工作目录不起作用。桌面端可以通过主机选择器读取托管的Claude Code和Codex记录。B上的插件文件、草稿及本地附件保留在B上。
 - **恢复**。程序退出时，其最终屏幕会一直保留，直到执行`close`。如果服务崩溃、系统在注销时停止服务、服务重启，或在同一地址被其他服务取代，都无法保证恢复。在正式发布之前，仍需要测试协议版本、网络背压以及不同延迟下的用户反馈。请运行`list`并明确获取目标会话的控制权。不要使用已记住的ID自动重新连接。
 
-## Test coverage
+## 测试覆盖
 
-### Pairing
+### 配对
 
-Use a private test home with disposable sessions and a trusted LAN. Build the Linux desktop and [mobile Python bindings](../mobile/README.md) first. The desktop test needs a private IPv4 interface and `zbarimg` from Ubuntu's `zbar-tools` package. Only the test uses this QR decoder.
+使用专用的测试主目录（其中只有可丢弃的会话）和可信的局域网。请先构建Linux桌面端和[移动端Python绑定](../mobile/README.md)。桌面端测试需要一个私有IPv4网络接口以及Ubuntu的`zbar-tools`软件包提供的`zbarimg`。只有测试使用这个二维码解码器。
 
 ```bash
 native-ui/tests/run.sh native-ui/tests/pair.py
@@ -171,22 +171,22 @@ PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" unshare -Urn /usr/bin/python3 mo
 cargo test --locked --manifest-path pair/Cargo.toml
 ```
 
-The desktop test decodes the rendered QR in memory, compares it with **Copy invitation**, connects a second desktop and checks that opening another settings page on the host ends viewing. The mobile test uses loopback to check canceled and used invitations, read-only access, control, Unicode input, rejection of a stale Enter and disconnection. The transport tests include a local TLS proxy.
+桌面端测试在内存中解码渲染出的二维码，将其与**复制配对码**的内容比较，连接第二个桌面端，并检查在主机上打开另一个设置页面会结束查看。移动端测试使用回环地址检查已取消和已使用的邀请、只读访问、控制、Unicode输入、过期**回车**的拒绝以及断开连接。传输测试包含一个本地TLS代理。
 
-### Check pairing on two devices
+### 在两台设备上检查配对
 
-Use matching builds and a test account with only disposable sessions. Keep the host terminal visible in a separate window while the sharing panel is open. Do not record the QR code or invitation.
+使用匹配的构建版本和只有可丢弃会话的测试账户。打开共享面板时，让主机终端在另一个窗口中保持可见。不要录下二维码或邀请内容。
 
-1. **View over Wi-Fi.** Run `echo first` on the host. Create a **Read only** invitation and scan it in the phone app, or join privately on another Linux desktop. Open the session and look for `first`. Run `echo second` on the host. The viewer should show the new output without letting you take control.
-2. **Revoke access.** Choose **Stop sharing** on the host. The viewer should disconnect. Run `echo third` on the host and check that the viewer does not update. The original code should no longer connect.
-3. **Check control and recovery.** On a trusted device, use a fresh **Allow control** invitation after releasing the host terminal with **Ctrl+Shift+O → Release**. Choose **Take control** on the viewer. Send `echo 你好`, verify the typed line, then press **Enter**. Check that the output appears once on both devices. Disconnect the viewer. Reclaim the original terminal on the host and verify that the shell still accepts input.
-4. **Check a public tunnel separately.** With a [test tunnel](#use-your-own-cloudflare-tunnel) running, turn off Wi-Fi on the phone and repeat the read-only and revocation checks over cellular data. Stop sharing and disable the test route afterward.
+1. **通过Wi-Fi查看**。在主机上运行`echo first`。创建一个**只读**邀请，用手机应用扫描，或在另一台Linux桌面端上私下加入。打开会话并查找`first`。在主机上运行`echo second`。查看端应显示新的输出，但不允许你接管。
+2. **撤销访问**。在主机上选择**停止共享**。查看端应断开连接。在主机上运行`echo third`，检查查看端没有更新。原来的配对码应无法再连接。
+3. **检查控制和恢复**。在可信设备上，先用**Ctrl+Shift+O → 交出控制权**释放主机终端，然后使用新的**允许控制**邀请。在查看端选择**接管**。发送`echo 你好`，核对输入的行，然后按**回车**。检查输出在两台设备上各出现一次。断开查看端。在主机上收回原来的终端，并确认Shell仍接受输入。
+4. **单独检查公共隧道**。在[测试隧道](#use-your-own-cloudflare-tunnel)运行时，关闭手机的Wi-Fi，通过蜂窝数据重复只读和撤销检查。之后停止共享并禁用测试路由。
 
-Local simulations cannot verify camera scanning, Wi-Fi reachability or the public Cloudflare route.
+本地模拟无法验证摄像头扫码、Wi-Fi可达性或公共Cloudflare路由。
 
 ### SSH
 
-The [end-to-end test](../native-ui/tests/remote.py) uses an [isolated OpenSSH fixture](../tests/ssh_tunnel.py) over loopback on a single Linux machine. It uses temporary keys, a pinned test host key, a single-connection `sshd`, and a separate display and `HOME`. Only the test daemon's socket is mounted into the server-side SSH process. The machine must support bubblewrap. The tests ran on Ubuntu 26.04 with OpenSSH 10.2 and the [native UI dependencies](../native-ui/README.md).
+[端到端测试](../native-ui/tests/remote.py)在单台Linux机器上通过回环地址使用[隔离的OpenSSH测试环境](../tests/ssh_tunnel.py)。它使用临时密钥、固定的测试主机密钥、单连接`sshd`，以及独立的显示和`HOME`。只有测试守护进程的套接字被挂载到服务端SSH进程中。机器必须支持bubblewrap。这些测试在Ubuntu 26.04上使用OpenSSH 10.2和[原生UI依赖](../native-ui/README.md)运行过。
 
 ```bash
 mkdir -p target/ssh-test
@@ -200,4 +200,4 @@ native-ui/tests/run.sh native-ui/tests/hosts.py --unknown-host
 native-ui/tests/run.sh native-ui/tests/workspace.py
 ```
 
-They cover hosts, reconnection to the same shell without replayed keystrokes, and handoff between two windows. The [agent handoff test](../native-ui/tests/remote_agents.py) stops before any choice is confirmed, so it covers no signed-in conversations. It does not cover mobile input either. The [structured Chat test](../native-ui/tests/remote_chat.py) runs the original CLI with a local model server. See the [desktop test commands](../native-ui/README.md) to run it with each CLI.
+它们涵盖主机管理、不重放按键地重新连接到同一个Shell，以及两个窗口之间的交接。[智能体交接测试](../native-ui/tests/remote_agents.py)在确认任何选项之前就停止，因此不涵盖已登录的对话，也不涵盖移动端输入。[结构化对话测试](../native-ui/tests/remote_chat.py)用本地模型服务器运行原版CLI。用各个CLI运行它的方法见[桌面端测试命令](../native-ui/README.md)。

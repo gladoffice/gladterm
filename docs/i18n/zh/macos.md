@@ -27,7 +27,8 @@ brew install --cask gladoffice/tap/gladterm
 
    ```bash
    gh attestation verify gladterm-*-macos-*.dmg --repo gladoffice/gladterm \
-     --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml
+     --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml \
+     --source-ref refs/tags/vVERSION
    ```
 
 3. 打开映像，将**GladTerm**拖到**Applications**（应用程序）。服务无法直接从映像启动，也无法从下载后一直留在原处、未移入应用程序文件夹的副本启动。
@@ -133,7 +134,7 @@ Command用于GladTerm，Control用于终端内的程序。Option可以输入字�
 
 绝对路径形式的`XDG_RUNTIME_DIR`会替换最后一个目录。请保持路径简短，因为macOS将套接字路径限制为103字节。套接字旁边的`.lock`文件表示其所有者仍在运行。
 
-新Shell为登录Shell，与macOS的终端应用一样。Zsh还会读取`~/.zprofile`。Bash读取`/etc/profile`，以及`~/.bash_profile`、`~/.bash_login`和`~/.profile`中第一个存在的文件，而不读取`~/.bashrc`。如果未设置区域信息（例如从Finder启动时），服务使用`LC_CTYPE=UTF-8`。GladTerm在`PATH`、你的主目录、`/opt/homebrew/bin`及`/usr/local/bin`中查找智能体。
+新Shell读取与macOS的终端应用相同的启动文件。Zsh和Fish是登录Shell，Zsh还会读取`~/.zprofile`。Bash不是登录Shell，因此`shopt login_shell`为关闭状态，`~/.bash_logout`也不会运行。它仍然读取`/etc/profile`，以及`~/.bash_profile`、`~/.bash_login`和`~/.profile`中第一个存在的文件，而不读取`~/.bashrc`。如果未设置区域信息（例如从Finder启动时），服务使用`LC_CTYPE=UTF-8`。GladTerm在`PATH`、你的主目录、`/opt/homebrew/bin`及`/usr/local/bin`中查找智能体。
 
 ## 更新或卸载
 
@@ -162,6 +163,7 @@ rm -r ~/.config/gladterm ~/.local/state/gladterm
 - 新会话使用libghostty引擎。还没有人在macOS上使用过它，其开发者也只在macOS 14或更高版本上进行测试。**设置→终端→终端引擎**也提供Alacritty。
 - 此处不支持滚动选择和主选区，菜单不显示这两项功能。
 - `gladterm screenshot`可以截取终端画面，也可以根据你选择的区域截图。窗口、标签页或视图的截图及`gladterm screenshot color`需要Linux。
+- 在桌面之外启动的任何程序都无法访问macOS的登录钥匙串。如果服务是由SSH上的命令启动的，它所有终端中的程序可能看起来都处于未登录状态，即使是之后在Mac上打开的窗口也一样。命令和窗口会说明这一点。等会话可以结束时，在**设置→关于与更新**中选择**重启服务**。
 - 文件面板无法打开GNOME的SFTP文件夹。请改为挂载SSH文件系统。
 - macOS隐藏其自身程序的环境。在`/bin/zsh`中更改文件夹时会改为提供`cd`命令，等待你检查。
 - 与Linux一样，PDF文件的预览需要Poppler，例如通过Homebrew安装。Office文档还需要将LibreOffice安装到**Applications**（应用程序）。

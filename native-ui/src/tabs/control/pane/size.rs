@@ -15,6 +15,8 @@ use gpui::{App, EntityId, px, size};
 
 /// A pane that does not exist yet, to try a division.
 pub(in crate::tabs::control) const NEW: u64 = u64::MAX;
+/// The same for one that only watches.
+pub(super) const NEW_WATCH: u64 = u64::MAX - 2;
 
 type Divided = (Vec<(u64, Rect)>, Vec<Divider>);
 
@@ -108,7 +110,8 @@ impl Tabs {
             || Text {
                 metrics: Metrics::configured(cx, None),
                 view: None,
-                offers_strip: true,
+                // Tools have no terminal either.
+                offers_strip: pane == NEW,
             },
             |page| Text {
                 metrics: page.read(cx).grid.metrics,
@@ -183,6 +186,8 @@ impl Tabs {
             ),
             Size::Percent(_) | Size::MorePercent(_) => None,
         };
+        // Without room for the plugins the same lines can still fit.
+        let mut least = None;
         let length = match size {
             Size::Percent(n) => whole * n / 100.,
             Size::MorePercent(n) => area.length(axis) + whole * n / 100.,
@@ -194,7 +199,9 @@ impl Tabs {
                 } else {
                     let plugins = cx.global::<Preferences>().plugin_strip_height;
                     let plugins = text.plugins(height + f32::from(plugins), cx);
-                    height + plugins + if strip { STRIP } else { 0. }
+                    let height = height + if strip { STRIP } else { 0. };
+                    least = Some(height);
+                    height + plugins
                 }
             }
         };
@@ -206,6 +213,12 @@ impl Tabs {
             *tree = next;
             return Ok(());
         };
+        if cells(&next) != wanted
+            && let Some(least) = least
+        {
+            next = tree.clone();
+            reach.set(&mut next, least);
+        }
         if cells(&next) != wanted {
             let limit = |length| {
                 let mut tree = tree.clone();

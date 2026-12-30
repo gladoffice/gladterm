@@ -593,6 +593,7 @@ impl Views {
         let cancel = process::CancelOnDrop::default();
         let canceled = cancel.flag();
         let (root, file) = (self.documents.root.clone(), path.clone());
+        let focus = self.editor_focus.clone();
         let job = cx.background_spawn(async move {
             process::cancelable(canceled, || data::live_video(&root, &file))
         });
@@ -600,9 +601,10 @@ impl Views {
             let _cancel = cancel;
             let Some(video) = job.await else { return };
             let _ = this.update(cx, |views, cx| {
-                if views.file.as_ref() == Some(&path)
-                    && let Some(Load::Ready(page)) = &views.page
-                    && let Some(Image(photo)) = page.inspection()
+                // The photo can be in a tab behind by now.
+                if views.document_path(&focus).as_ref() == Some(&path)
+                    && let Some(Image(photo)) =
+                        views.page_of(&focus).and_then(|page| page.inspection())
                 {
                     photo.set_live(video);
                     cx.notify();

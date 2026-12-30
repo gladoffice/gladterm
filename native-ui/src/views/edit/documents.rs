@@ -323,6 +323,18 @@ impl Views {
         Some((parked.root.clone(), parked.path.clone()?))
     }
 
+    /// The loaded page of the document with this focus.
+    pub(in crate::views) fn page_of(&self, focus: &FocusHandle) -> Option<&Page> {
+        if self.editor_focus == *focus {
+            return match &self.page {
+                Some(Load::Ready(page)) => Some(page),
+                _ => None,
+            };
+        }
+        let parked = self.documents.others.iter().find(|p| p.focus == *focus)?;
+        parked.page.as_ref()
+    }
+
     pub(super) fn invalidate_parked(&mut self, focus: &FocusHandle) {
         if let Some(tab) = self.documents.others.iter_mut().find(|p| p.focus == *focus) {
             tab.page = None;
@@ -698,7 +710,16 @@ impl Views {
             if !path.starts_with(&tab.root) {
                 tab.root = path.parent().unwrap().to_owned();
             }
-            let name = filename(path);
+            // The video of a Live Photo has its name, so look for another one.
+            if tab.page.as_ref().is_some_and(|page| page.can_be_live())
+                && tab
+                    .edit()
+                    .is_none_or(|edit| !edit.is_picture() && !edit.protected(cx))
+            {
+                tab.page = None;
+                return true;
+            }
+            let name = filename(tab.path.as_ref().unwrap());
             if let Some(Edit {
                 buffer: Buffer::Code(draft),
                 ..

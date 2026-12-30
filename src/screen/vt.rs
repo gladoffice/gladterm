@@ -162,6 +162,9 @@ pub trait Vt: Grid + Sized {
     /// at `line`, and where it is now if this screen still has it.
     fn write(&mut self, data: &[u8], line: i32) -> (Self::Mark, Option<i32>);
     fn resize(&mut self, size: Size) -> io::Result<()>;
+    /// Move rows from the top of the primary screen to the history, with empty
+    /// ones at the bottom. The cursor stays in its line.
+    fn raise(&mut self, rows: u16);
     fn scroll(&mut self, delta: i32);
     fn clear_history(&mut self) -> io::Result<()>;
     /// Give memory back that an idle terminal does not need.

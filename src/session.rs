@@ -257,6 +257,9 @@ impl Session {
         launch: (&Path, &str),
     ) -> io::Result<Rc<Self>> {
         let (mut screen, replies) = engine.open(size.check()?)?;
+        if cfg!(windows) {
+            screen.follow_console();
+        }
         // The log belongs to this PTY, including while detached. Only the
         // producer knows the adapter protocol. Ordinary shells create no files.
         let events = feed

@@ -381,6 +381,18 @@ impl Vt for Alacritty {
         Ok(())
     }
 
+    fn raise(&mut self, rows: u16) {
+        let grid = self.vt.grid_mut();
+        // The new rows do not take the background of the next text.
+        let template = std::mem::take(&mut grid.cursor.template);
+        let all = Line(0)..Line(grid.screen_lines() as i32);
+        grid.scroll_up(&all, rows.into());
+        grid.cursor.template = template;
+        for cursor in [&mut grid.cursor, &mut grid.saved_cursor] {
+            cursor.point.line = Line((cursor.point.line.0 - i32::from(rows)).max(0));
+        }
+    }
+
     fn scroll(&mut self, delta: i32) {
         self.vt.scroll_display(if delta == i32::MIN {
             Scroll::Bottom

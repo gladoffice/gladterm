@@ -16,7 +16,10 @@ use serde_json::{Value, json};
 use std::{
     io,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering::Relaxed},
+    },
     time::{Duration, Instant},
 };
 
@@ -107,7 +110,8 @@ pub struct Frame<R = Row, I = Arc<crate::grid::pictures::Picture>> {
     pub lines: Vec<R>,
     pub wraps: Vec<usize>,
     pub exit: Option<String>,
-    /// The first screen after a pause, so what it reports can be old.
+    /// The first screen after a pause, or one asked for before it. What it reports
+    /// can be old.
     #[serde(skip)]
     pub resumed: bool,
 }
@@ -1172,13 +1176,7 @@ enum Command {
         target: Option<Foreground>,
         data: Vec<u8>,
         expected: Option<u64>,
-        /// Only while the program takes pastes in brackets, or line breaks in
-        /// the text would run it. Older services ignore this.
-        bracketed: bool,
     },
-    /// The user knows that a paste was refused. Input counts again.
-    #[serde(skip)]
-    Resume,
     ClearScrollback {
         id: u64,
     },
@@ -1240,6 +1238,8 @@ pub struct View {
     colors: Option<Colors>,
     commands: Sender<Outbound>,
     pacing: Sender<Duration>,
+    /// How often the screen was hidden.
+    hides: Arc<AtomicU64>,
     _io: gpui::Task<()>,
 }
 
@@ -1385,6 +1385,8 @@ impl Session {
         } = self;
         let (commands, queue) = async_channel::bounded(128);
         let (pacing, intervals) = async_channel::bounded(1);
+        let hides = Arc::new(AtomicU64::new(1));
+        let hidden = hides.clone();
         let (events, updates) = async_channel::bounded(1);
         let base = (frame.lines.clone(), frame.pictures.clone());
         let decoder = executor.clone();
@@ -1397,7 +1399,7 @@ impl Session {
                 let frame = async move { delta.apply(&lines, &pictures) };
                 Box::pin(decoder.spawn(frame)) as future::Boxed<_>
             };
-            let frames = poll(frames, id, 0, base, intervals, &events, decode);
+            let frames = poll(frames, id, 0, base, (intervals, &hidden), &events, decode);
             let result = serve_view(&socket, id, &mut control, &queue, &events, frames).await;
             if let Err(e) = result {
                 let _ = events.send(Err(e.to_string())).await;
@@ -1411,6 +1413,7 @@ impl Session {
             colors,
             commands,
             pacing,
+            hides,
             _io: task,
         };
         // The theme can have changed since the claim.
@@ -1538,22 +1541,15 @@ impl View {
         self.send(message, None)
     }
     pub fn input(&self, data: Vec<u8>, target: Option<Foreground>) -> Accepted {
-        let bracketed =
-            data.starts_with(b"\x1b[200~") && data.iter().any(|c| matches!(c, b'\n' | b'\t'));
         self.send(
             Command::Input {
                 id: self.id,
                 data,
                 expected: None,
                 target,
-                bracketed,
             },
             None,
         )
-    }
-    /// Call this after an error has stopped the typing of the user.
-    pub fn resume_input(&self) {
-        let _ = self.send(Command::Resume, None);
     }
     // A queued request can still be rejected by the daemon. While awaiting
     // this result the UI must not forward subsequent keys to the PTY.
@@ -1568,7 +1564,6 @@ impl View {
             data,
             expected: Some(expected),
             target,
-            bracketed: false,
         })
     }
     #[allow(clippy::too_many_arguments)]
@@ -1651,6 +1646,7 @@ impl View {
                 refresh.map_or(16_667, |d| d.as_micros().clamp(8_333, 33_333) as u64),
             )
         } else {
+            self.hides.fetch_add(1, Relaxed);
             Duration::ZERO
         };
         // Only the most recent visibility/refresh change matters.
@@ -1719,8 +1715,9 @@ async fn write_commands(
     let mut pending: Option<Outbound> = None;
     let mut check: Option<Check> = None;
     let mut batch = 0;
-    // A paste was refused. Keys that follow it were typed for what it left.
-    let mut refused = false;
+    // How many waiting commands are older than the refusal of a paste. Keys among
+    // them were typed for what the paste would have left.
+    let mut stale = 0_usize;
     loop {
         // With no outstanding request, a readable control stream means
         // disconnect or a protocol error. Watch it even while frames sleep.
@@ -1756,12 +1753,11 @@ async fn write_commands(
         if queue.is_closed() {
             break;
         }
-        if matches!(request, Command::Resume) {
-            refused = false;
-            continue;
-        }
-        if refused && done.is_none() && matches!(request, Command::Input { .. }) {
-            continue;
+        if stale > 0 {
+            stale -= 1;
+            if done.is_none() && matches!(request, Command::Input { .. }) {
+                continue;
+            }
         }
         // After a release another client can type. Nobody may try the prompt
         // again, even if this client takes control back.
@@ -1854,7 +1850,6 @@ async fn write_commands(
                     expected: Some(latest.seq),
                     target: Some(target),
                     data,
-                    bracketed: false,
                 },
             };
         }
@@ -1878,7 +1873,6 @@ async fn write_commands(
                 data,
                 expected: None,
                 target,
-                bracketed: false,
                 ..
             } = &mut request
             && !submits_line(data)
@@ -1891,7 +1885,6 @@ async fn write_commands(
                             data: more,
                             target: next_target,
                             expected: None,
-                            bracketed: false,
                             ..
                         },
                         None,
@@ -1919,16 +1912,11 @@ async fn write_commands(
         } else if let Err(e) = accepted {
             // A queued Return cannot follow a rejected prefix. Drop the
             // stream and any remaining input before another key can be sent.
-            if let Command::Input { bracketed, .. } = request {
-                if bracketed && e == crate::input::PASTE_BLOCKED {
-                    refused = true;
-                    if output.send(Err(e)).await.is_err() {
-                        break;
-                    }
-                    batch = 0;
-                    continue;
+            if let Command::Input { data, .. } = &request {
+                if !crate::input::pastes_lines(data) {
+                    return Err(io::Error::other(format!("Input rejected: {e}")));
                 }
-                return Err(io::Error::other(format!("Input rejected: {e}")));
+                stale = queue.len();
             }
             if output.send(Err(e)).await.is_err() {
                 break;
@@ -1952,7 +1940,7 @@ async fn poll(
     id: u64,
     mut seq: u64,
     mut base: (Vec<Row>, crate::grid::pictures::Pictures),
-    intervals: Receiver<Duration>,
+    (intervals, hides): (Receiver<Duration>, &AtomicU64),
     output: &Sender<Event>,
     decode: impl Fn(
         WireFrame,
@@ -1961,7 +1949,8 @@ async fn poll(
     ) -> future::Boxed<io::Result<Frame>>,
 ) -> io::Result<()> {
     let mut interval = Duration::ZERO;
-    let mut resumed = false;
+    // The value of `hides` for the last screen that was asked for.
+    let mut known = 0;
     loop {
         if let Ok(next) = intervals.try_recv() {
             interval = next;
@@ -1971,14 +1960,15 @@ async fn poll(
                 break;
             };
             interval = next;
-            resumed = true;
             continue;
         }
         let start = Instant::now();
         // Without a known screen, the service waits until it has a whole one.
         let limit = if seq == 0 { 30 } else { 4 };
-        // What changed during a pause comes at once and is marked.
-        let paused = std::mem::take(&mut resumed);
+        // What changed during a pause comes at once and is marked. A short one can
+        // begin and end while the service still waits for a change.
+        let begun = hides.load(Relaxed);
+        let paused = std::mem::replace(&mut known, begun) != begun;
         let wait = if paused { 0 } else { 1000 };
         let bytes = conn
             .ask(limit, &json!({"op":"poll","id":id,"after":seq,"delta":true,"row_refs":true,"palette":true,"graphics":true,"wait":wait}))
@@ -2002,7 +1992,7 @@ async fn poll(
                 ));
             }
         };
-        frame.resumed = paused;
+        frame.resumed = paused || hides.load(Relaxed) != begun;
         seq = frame.seq;
         base.0.clone_from(&frame.lines);
         base.1.clone_from(&frame.pictures);
@@ -2217,7 +2207,6 @@ mod tests {
                     data: vec![*byte],
                     target: None,
                     expected: None,
-                    bracketed: false,
                 };
                 tx.try_send((key, None)).unwrap();
             }
@@ -2239,37 +2228,35 @@ mod tests {
     }
 
     #[test]
-    fn keys_after_a_refused_paste_wait_until_the_user_knows() {
+    fn only_keys_that_waited_behind_a_refused_paste_are_dropped() {
         async_io::block_on(async {
             let (client, server) = local::pair().unwrap();
             let mut connection = Connection(BufReader::new(client));
             let mut peer = BufReader::new(server);
             let (tx, rx) = async_channel::bounded(8);
             let (events, updates) = async_channel::bounded::<Event>(1);
-            let input = |text: &str, bracketed| {
+            let input = |text: &str| {
                 let key = Command::Input {
                     id: 1,
                     data: text.into(),
                     target: None,
                     expected: None,
-                    bracketed,
                 };
                 tx.try_send((key, None)).unwrap();
             };
             let user = async {
-                input("\x1b[200~one\ntwo\x1b[201~", true);
-                input("\r", false);
+                input("\x1b[200~one\ntwo\x1b[201~");
+                input("\r");
                 let mut packet = String::new();
                 peer.read_line(&mut packet).await.unwrap();
                 let sent: Value = serde_json::from_str(&packet).unwrap();
-                assert_eq!(sent["bracketed"], true);
+                assert_eq!(sent["data"][0], 0x1b);
                 let refusal = format!("{}\n", json!({"error": crate::input::PASTE_BLOCKED}));
                 peer.get_mut().write_all(refusal.as_bytes()).await.unwrap();
                 let error = updates.recv().await.unwrap().unwrap_err();
                 assert_eq!(error, crate::input::PASTE_BLOCKED);
-                input("x\r", false);
-                tx.try_send((Command::Resume, None)).unwrap();
-                input("y", false);
+                // Later keys arrive without any answer to the message.
+                input("y");
                 packet.clear();
                 peer.read_line(&mut packet).await.unwrap();
                 let sent: Value = serde_json::from_str(&packet).unwrap();
@@ -2284,7 +2271,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_first_screen_after_a_pause_is_marked() {
+    fn screens_from_before_the_tab_was_shown_are_marked() {
         let screen = |seq: u64| {
             format!(
                 "{}\n",
@@ -2299,6 +2286,7 @@ mod tests {
             let (pacing, intervals) = async_channel::bounded(1);
             let (events, updates) = async_channel::bounded::<Event>(1);
             let base = (vec![Arc::default()], Vec::new());
+            let hides = AtomicU64::new(1);
             let frames = Connection(BufReader::new(client));
             let reader = async {
                 let end = poll(
@@ -2306,7 +2294,7 @@ mod tests {
                     1,
                     4,
                     base,
-                    intervals,
+                    (intervals, &hides),
                     &events,
                     |_, _, _| unreachable!(),
                 )
@@ -2315,28 +2303,30 @@ mod tests {
             };
             let window = async {
                 pacing.send(Duration::from_millis(1)).await.unwrap();
-                // Nothing changed at first, so the next screen is news.
-                for (reply, resumed) in [
-                    ("{\"seq\":4}\n".to_owned(), None),
-                    (screen(5), Some(false)),
-                    (screen(6), Some(true)),
-                ] {
+                // How often the tab was hidden before the reply, the reply and
+                // whether its screen can be old. `None` is no screen.
+                for (n, (hidden, reply, resumed)) in [
+                    (0, "{\"seq\":4}\n".to_owned(), None),
+                    (0, screen(5), Some(false)),
+                    // It was hidden and shown again while the service waited.
+                    (1, screen(6), Some(true)),
+                    (0, screen(7), Some(true)),
+                    (0, screen(8), Some(false)),
+                ]
+                .into_iter()
+                .enumerate()
+                {
                     let mut packet = String::new();
                     peer.read_line(&mut packet).await.unwrap();
                     let asked: Value = serde_json::from_str(&packet).unwrap();
-                    let first = resumed != Some(false);
-                    assert_eq!(asked["wait"], if first { 0 } else { 1000 });
-                    if resumed == Some(false) {
-                        pacing.force_send(Duration::ZERO).unwrap();
-                    }
+                    let first = matches!(n, 0 | 3);
+                    assert_eq!(asked["wait"], if first { 0 } else { 1000 }, "{n}");
+                    hides.fetch_add(hidden, Relaxed);
+                    pacing.force_send(Duration::from_millis(1)).unwrap();
                     peer.get_mut().write_all(reply.as_bytes()).await.unwrap();
                     if let Some(resumed) = resumed {
                         let frame = updates.recv().await.unwrap().unwrap();
-                        assert_eq!(frame.resumed, resumed);
-                        if !resumed {
-                            Timer::after(Duration::from_millis(50)).await;
-                            pacing.send(Duration::from_millis(1)).await.unwrap();
-                        }
+                        assert_eq!(frame.resumed, resumed, "{n}");
                     }
                 }
             };
@@ -2616,7 +2606,6 @@ mod tests {
                     data: b"x".to_vec(),
                     target: None,
                     expected: None,
-                    bracketed: false,
                 };
                 tx.try_send((key, None)).unwrap();
                 let mut packet = String::new();

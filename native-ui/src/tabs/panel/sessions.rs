@@ -656,7 +656,7 @@ impl Tabs {
             }
             return;
         }
-        if let Some(cmd @ (Cmd::NewTab | Cmd::Sessions)) = self.keys.lookup(&e.keystroke) {
+        if let Some(cmd @ (Cmd::NewTab | Cmd::Sessions)) = self.keys.pressed(e) {
             cx.stop_propagation();
             if e.is_held {
                 return;

@@ -499,7 +499,7 @@ impl Client {
         if self.active && frame.terminal.copies != self.frame.terminal.copies {
             self.grid.copied = None;
             // What the program copied before this tab was shown again is old.
-            self.grid.copied_at = (!frame.resumed).then(std::time::Instant::now);
+            self.grid.copied_at = (!frame.resumed).then(grid::notice);
             self.accept_copy(window, cx);
         }
         for image in grid::pictures::unused(&self.frame.pictures, &frame.pictures) {
@@ -757,12 +757,16 @@ impl Client {
             }
             _ if matches!(self.mode, Mode::Disconnected) => {}
             _ if escape && self.ime.needs_resume_key() && matches!(self.mode, Mode::Paused) => {
+                self.swallow_held = true;
                 self.terminal(window, cx)
             }
             "f6" if matches!(self.mode, Mode::Chat(_)) => {
                 self.keyboard_switch(Handoff::Terminal, window, cx)
             }
-            "f6" if matches!(self.mode, Mode::Review { .. }) => self.show_grid(window, cx),
+            "f6" | "escape" if matches!(self.mode, Mode::Review { .. }) => {
+                self.swallow_held = true;
+                self.show_grid(window, cx)
+            }
             "f6" if self.offers_acp()
                 && matches!(self.mode, Mode::Terminal)
                 && !k.modifiers.shift =>
@@ -787,7 +791,6 @@ impl Client {
             }
             "f6" => self.keyboard_switch(Handoff::Chat, window, cx),
             "f5" if matches!(self.mode, Mode::Chat(_)) => self.enable(window, cx),
-            "escape" if matches!(self.mode, Mode::Review { .. }) => self.show_grid(window, cx),
             _ if self.in_chat() && self.message_key(e, window, cx) => {}
             _ if self.original_active() => {
                 if self.accepts_grid_input()

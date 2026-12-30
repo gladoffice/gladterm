@@ -135,6 +135,10 @@ impl Tabs {
         cx: &mut Context<Self>,
         change: impl FnOnce(&mut Saved) -> Result<T>,
     ) -> Result<T> {
+        // Another program can have changed the file just before. An open Settings
+        // window must learn that apart from this change. If the file is unusable,
+        // reading it below says so.
+        let _ = self.reload_preferences(w, cx);
         let before = Preferences::saved_or(|| cx.global::<Preferences>().clone())?;
         let mut saved = Saved {
             options: before.clone(),

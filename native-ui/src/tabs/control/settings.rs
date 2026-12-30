@@ -590,49 +590,50 @@ impl Tabs {
                     .into());
                 }
                 agents_readable(kind)?;
-                agent_unlocked(kind, &id, cx)?;
                 if let Some(name) = &name
                     && (name.trim().is_empty() || name.contains(char::is_control))
                 {
                     return Err(Failure::usage("The name of an agent is one line of text.").into());
                 }
-                let key = id.clone();
-                let work: gpui::Task<Result<AgentEntry>> = cx.background_spawn(async move {
-                    let svg = match svg {
+                let program = command.first().cloned();
+                let work: gpui::Task<Result<_>> = cx.background_spawn(async move {
+                    // Without a command, the program can be missing here.
+                    if let Some(program) = program {
+                        agent_program(&program)?;
+                    }
+                    Ok(match svg {
                         Some(file) => Some(import(file)?.into()),
                         None => no_svg.then(Default::default),
-                    };
-                    // Without a command, the program can be missing here.
-                    if let Some(program) = command.first() {
-                        agent_program(program)?;
-                    }
-                    let saved = kind.update(&key, |current| {
-                        let mut agent = current.unwrap_or_else(|| Agent {
-                            name: key.clone(),
-                            id: key.clone(),
-                            ..Default::default()
-                        });
-                        if let Some((program, args)) = command.split_first() {
-                            agent.program.clone_from(program);
-                            agent.args = args.to_vec();
-                        } else if agent.program.is_empty() {
-                            return Err(Failure::usage(
-                                "A new agent needs its command, such as -- my-agent --acp.",
-                            )
-                            .into());
-                        }
-                        agent.name = name.unwrap_or(agent.name);
-                        agent.svg = svg.unwrap_or(agent.svg);
-                        agent.off = off || agent.off && !on;
-                        agent.validate(kind)?;
-                        Ok(Some(agent))
-                    })?;
-                    Ok(describe_agent(kind, &saved.unwrap()))
+                    })
                 });
                 let task = cx.spawn(async move |_, cx| {
-                    let agent = work.await?;
-                    cx.update(|cx| show_agent(kind, &id, cx));
-                    Ok(agent)
+                    let svg = work.await?;
+                    cx.update(|cx| {
+                        agent_unlocked(kind, &id, cx)?;
+                        let saved = kind.update(&id, |current| {
+                            let mut agent = current.unwrap_or_else(|| Agent {
+                                name: id.clone(),
+                                id: id.clone(),
+                                ..Default::default()
+                            });
+                            if let Some((program, args)) = command.split_first() {
+                                agent.program.clone_from(program);
+                                agent.args = args.to_vec();
+                            } else if agent.program.is_empty() {
+                                return Err(Failure::usage(
+                                    "A new agent needs its command, such as -- my-agent --acp.",
+                                )
+                                .into());
+                            }
+                            agent.name = name.unwrap_or(agent.name);
+                            agent.svg = svg.unwrap_or(agent.svg);
+                            agent.off = off || agent.off && !on;
+                            agent.validate(kind)?;
+                            Ok(Some(agent))
+                        })?;
+                        show_agent(kind, &id, cx);
+                        Ok(describe_agent(kind, &saved.unwrap()))
+                    })
                 });
                 Answer::later(task, cx)
             }

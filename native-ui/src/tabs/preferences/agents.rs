@@ -838,6 +838,10 @@ impl SettingsWindow {
     }
 
     fn save_agent_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        // The text of an input method is not final yet.
+        if self.editor.composing(cx) {
+            return;
+        }
         let Some(f) = self.current_agent() else {
             return;
         };
@@ -907,6 +911,9 @@ impl SettingsWindow {
     }
 
     fn check_agent_form(&mut self, cx: &mut Context<Self>) {
+        if self.editor.composing(cx) {
+            return;
+        }
         let helper = self.launchers.as_ref().map(|p| p.join("gladterm-acp"));
         let Some(f) = self.current_agent() else {
             return;

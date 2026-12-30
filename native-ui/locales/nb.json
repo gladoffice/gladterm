@@ -2028,5 +2028,11 @@
   "Command rejected": "Kommandoen ble avvist",
   "Review and update plugins, turn them on or off, or open a Chat adapter.": "Se over og oppdater tillegg, slå dem av eller på, eller åpne en chatadapter.",
   "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "GladTerm-tjenesten ble startet utenfor skrivebordet, for eksempel over SSH. Programmer i terminalene dens kan ikke bruke påloggingsnøkkelringen, så Claude Code eller gh kan se ut til å være logget ut. Når øktene dine kan avsluttes, starter du tjenesten på nytt i Innstillinger → Om og oppdateringer.",
-  "End your sessions and close GladTerm, then run this command in another terminal.": "Avslutt øktene dine og lukk GladTerm, og kjør deretter denne kommandoen i en annen terminal."
+  "End your sessions and close GladTerm, then run this command in another terminal.": "Avslutt øktene dine og lukk GladTerm, og kjør deretter denne kommandoen i en annen terminal.",
+  "Run its program": "Kjør programmet til tillegget",
+  "This plugin can do everything you can do. GladTerm cannot limit it.": "Dette tillegget kan gjøre alt du kan gjøre. GladTerm kan ikke begrense det.",
+  "Replace the empty window": "Erstatt det tomme vinduet",
+  "Replace the welcome page of Chat": "Erstatt velkomstsiden i Chat",
+  "Replace the content of tabs": "Erstatt innholdet i faner",
+  "Replace the content of the status bar": "Erstatt innholdet i bunnlinjen"
 }

@@ -94,11 +94,11 @@ gladterm plugin install plugins/blob
 gladterm plugin list
 ```
 
-Ouvrez **Extensions** avec **Ctrl+Shift+X** et activez **Blob**. L’[exemple](../plugins/blob/main.lua) se place au-dessus de la zone de message du chat et dans la barre d’état d’un volet, et s’anime pendant que l’agent travaille. Son panneau figure dans la palette de commandes sous **blob**. Un nouveau dossier est toujours désactivé. Les paramètres indiquent le nom, la version, l’ID, les emplacements, les événements et les fichiers d’une extension avant que vous ne l’activiez.
+Ouvrez **Extensions** avec **Ctrl+Shift+X** et activez **Blob**. L’[exemple](../plugins/blob/main.lua) se place au-dessus de la zone de message du chat et dans la barre d’état d’un volet, et s’anime pendant que l’agent travaille. Son panneau figure dans la palette de commandes sous **blob**. Un nouveau dossier est toujours désactivé. Les paramètres indiquent le nom, la version, l’ID, les emplacements, les [parties qu’elle peut remplacer](#replace-a-part-of-the-window), les événements et les fichiers d’une extension avant que vous ne l’activiez.
 
 **Installer et mettre à jour.** La commande installe un nouveau dossier. Elle lit les fichiers avant de demander l’autorisation pour un agent. Pour examiner vous-même un dossier ou mettre à jour une copie existante, copiez son chemin absolu, ouvrez **Extensions** et choisissez **Coller le chemin**. Examinez les lignes retirées et ajoutées ainsi que les tailles et les sommes de contrôle des ressources binaires ou volumineuses. **Retour** annule. **Installer** ou **Mettre à jour** n’écrit que les octets examinés. Si les fichiers installés ont changé pendant l’examen, recommencez.
 
-GladTerm vérifie une copie temporaire à côté de la destination et la met en place en la renommant. La dernière version reste dans `plugins/.ID.previous`. La mise à jour d’une extension activée la recharge dans cette application de bureau. Les autres applications de bureau en cours d’exécution peuvent utiliser `gladterm plugin reload ID`. Pour supprimer le dossier et sa sauvegarde, désactivez d’abord l’extension puis exécutez `gladterm plugin remove ID`. L’installation, la mise à jour, la suppression et l’activation d’une extension oublient toutes ses réponses [**Toujours autoriser**](#buttons-that-run-a-command), car les fichiers sous cet ID peuvent être différents.
+GladTerm vérifie une copie temporaire à côté de la destination et la met en place en la renommant. La dernière version reste dans `plugins/.ID.previous`. La mise à jour d’une extension activée la recharge dans cette application de bureau. Les autres applications de bureau en cours d’exécution peuvent utiliser `gladterm plugin reload ID`. Pour supprimer le dossier, sa sauvegarde et son [état enregistré](#saved-state), désactivez d’abord l’extension puis exécutez `gladterm plugin remove ID`. L’installation, la mise à jour, la suppression et l’activation d’une extension oublient toutes ses réponses [**Toujours autoriser**](#buttons-that-run-a-command) et l’autorisation d’exécuter son [programme](#a-program-of-the-plugin), car les fichiers sous cet ID peuvent être différents.
 
 Pour désactiver une extension, utilisez son interrupteur, **Désactiver cette extension** dans le menu contextuel de ses zones (sauf le coin du chat, transparent à la souris), ou `gladterm plugin off blob`. **Désactiver toutes les extensions** dans la palette de commandes les arrête toutes. `gladterm --no-plugins` et `GLADTERM_NO_STARTUP=1` démarrent l’application de bureau sans aucune extension.
 
@@ -114,7 +114,7 @@ api = 0
 places = ["composer", "status", "dock"]
 ```
 
-Ces cinq champs sont obligatoires. `events` est facultatif, voir les [événements](#events). Un champ, un emplacement ou un événement inconnu est une erreur. Utilisez au plus 256 fichiers et 256 sous-dossiers, jusqu’à quatre niveaux de profondeur. L’installateur accepte jusqu’à 16 Mio au total, 16 Kio pour le manifeste, 256 Kio pour `main.lua` et 1 Mio par autre fichier. Utilisez des fichiers ordinaires et des noms portables. Les liens, les fichiers spéciaux, les barres obliques inverses et les noms de périphériques Windows sont des erreurs.
+Ces champs sont obligatoires, sauf qu’une extension avec [`replaces`](#replace-a-part-of-the-window) peut omettre `places`. `events` et `program` sont facultatifs, voir les [événements](#events) et [un programme](#a-program-of-the-plugin). Un champ, un emplacement ou un événement inconnu est une erreur. Utilisez au plus 256 fichiers et 256 sous-dossiers, jusqu’à quatre niveaux de profondeur. L’installateur accepte jusqu’à 16 Mio au total, 16 Kio pour le manifeste, 256 Kio pour `main.lua` et 1 Mio par autre fichier. Utilisez des fichiers ordinaires et des noms portables. Les liens, les fichiers spéciaux, les barres obliques inverses et les noms de périphériques Windows sont des erreurs.
 
 Ajoutez une ligne telle que `refresh = 5` pour appeler `view` toutes les cinq secondes pour chaque emplacement visible de la fenêtre active. Indiquez un nombre entier de secondes, au moins un. Sans cette ligne, `view` ne s’exécute que lorsque quelque chose change.
 
@@ -132,13 +132,34 @@ Ajoutez `themes = ["colors/night.json"]` pour proposer des fichiers de thème du
 
 Jusqu’à trois extensions se partagent chaque emplacement hors d’un panneau fixe, dans l’ordre de `enabled_plugins`. La bande ne prend des lignes au terminal qu’après qu’une extension y a renvoyé un arbre pour la première fois. Les résultats `nil` ultérieurs et les questions en attente laissent l’espace réservé vide, pour que le terminal garde sa taille. Désactiver la dernière extension qui utilise la bande rend l’espace à la grille.
 
+### Remplacer une partie de la fenêtre
+
+Une extension peut proposer de dessiner certaines parties de la fenêtre à la place de GladTerm :
+
+```toml
+replaces = ["empty-window", "chat-welcome", "tab-content", "status-content"]
+```
+
+| Partie | Ce que c’est |
+| --- | --- |
+| `empty-window` | La page d’une fenêtre sans onglets, et l’espace à côté d’un panneau fixe |
+| `chat-welcome` | La page d’un chat sans messages. Elle disparaît tant que le volet attend une réponse. |
+| `tab-content` | La marque et le titre d’un onglet de terminal visible, mais pas d’un onglet étroit. Uniquement `image`, `icon`, `text` et `original`, éventuellement en lignes ou en colonnes. Les clics, le glisser-déposer, l’infobulle, le point d’activité et le bouton de fermeture restent ceux de l’onglet. |
+| `status-content` | La gauche de la barre d’état avec le numéro du terminal. GladTerm la dessine lorsqu’il y a un message, dans un volet étroit et pour un terminal distant. |
+
+Rien ne change tant que vous n’avez pas choisi l’extension pour une partie dans **Extensions**, sous son interrupteur. Une partie n’a qu’une extension à la fois : en choisir une autre la remplace. `plugin_parts` dans `settings.json` conserve ce choix. Un agent ne peut pas le modifier.
+
+`view(ctx)` reçoit le nom de la partie dans `ctx.place`. La partie peut contenir une fois `{kind = "original"}`, c’est-à-dire ce que GladTerm y aurait dessiné. GladTerm dessine lui-même toute la partie pendant que l’extension démarre, lorsque `view` renvoie `nil` ou ne répond pas pendant cinq secondes, et après une erreur ou lorsque vous désactivez l’extension.
+
+La grille du terminal, la zone de message, les demandes d’autorisation et autres questions, les vérifications avant collage et les paramètres ne peuvent pas être remplacés.
+
 ### `view(ctx)` et `on(event)`
 
 `view(ctx)` renvoie ce qu’il faut dessiner à un emplacement, ou `nil` pour ne rien afficher. GladTerm l’appelle lorsqu’un emplacement visible a besoin d’un nouvel affichage, et ne l’appelle jamais pour animer une image.
 
 | Champ | Valeur |
 | --- | --- |
-| `place` | L’un des noms d’emplacement ci-dessus |
+| `place` | L’un des noms d’emplacement et de partie ci-dessus |
 | `width`, `height` | La place disponible en pixels |
 | `dark`, `language` | L’apparence et la langue de la fenêtre |
 | `pane`, `session` | Des nombres, ou `nil` |
@@ -153,7 +174,7 @@ Une extension ne reçoit jamais de commandes, de chemins, de messages ni le cont
 
 ### Événements
 
-Nommez dans `plugin.toml` les autres événements que l’extension souhaite recevoir, par exemple `events = ["agent.status", "pane.focused"]`. `click` et `result` n’ont pas besoin d’entrée. `event.kind` contient le nom.
+Nommez dans `plugin.toml` les autres événements que l’extension souhaite recevoir, par exemple `events = ["agent.status", "pane.focused"]`. `click`, `result` et `program` n’ont pas besoin d’entrée. `event.kind` contient le nom.
 
 | Événement | Champs |
 | --- | --- |
@@ -162,11 +183,26 @@ Nommez dans `plugin.toml` les autres événements que l’extension souhaite rec
 | `command.finished` | `session` et `exit_code`, s’il est connu. Nécessite l’intégration au shell |
 | `pane.focused` | `pane` et `session`, qui vaut `nil` pour un outil ou un terminal distant |
 | `theme.changed` | `dark` |
+| `program` | `data`, un message du [programme](#a-program-of-the-plugin) |
 | `result` | `command`, `id` du bouton s’il en a un, `ok`, et `value` ou `error` |
 
 Une extension ne reçoit des événements que tant que l’un de ses emplacements est visible. Un emplacement vide compte aussi : `view` peut donc renvoyer `nil` jusqu’à ce que quelque chose se produise. GladTerm ne demande `agent.status` et `command.finished` au service que tant qu’une extension visible les souhaite, et pour `agent.status` le service vérifie toutes les sessions une fois par seconde. Parmi plusieurs événements d’un même type et d’une même session qui attendent une extension lente, seul le plus récent arrive.
 
-Les événements ne font qu’informer. Ils ne peuvent rien arrêter ni modifier, et ne contiennent ni commande, ni chemin, ni texte. La seule exception est la `value` d’une commande que l’extension a lancée elle-même.
+Les événements ne font qu’informer. Ils ne peuvent rien arrêter ni modifier, et ne contiennent ni commande, ni chemin, ni texte. Les seules exceptions sont la `value` d’une commande que l’extension a lancée elle-même et les `data` de son propre programme.
+
+### État enregistré
+
+Une extension peut conserver une petite valeur, comme un compteur ou un choix de l’utilisateur :
+
+```lua
+function on(event)
+    if event.id == "add" then saved.set({count = (saved.get() or {count = 0}).count + 1}) end
+end
+```
+
+`saved.set(value)` accepte du texte, un nombre, un booléen ou une table, jusqu’à 64 KiB en JSON et 16 niveaux, et `nil` la supprime. `saved.get()` renvoie la dernière valeur ou `nil`. Utilisez les deux à l’intérieur de `view` et de `on`. GladTerm écrit la valeur après l’appel, sauf si l’appel a échoué, dans un fichier que vous seul pouvez lire. Il s’agit de `~/.local/state/gladterm/plugins/ID.json` ou d’un fichier sous `XDG_STATE_HOME`, et de `%LOCALAPPDATA%\gladterm\plugins\ID.json` sous Windows. N’y conservez pas de mots de passe.
+
+La valeur survit aux mises à jour et à la désactivation de l’extension. `gladterm plugin remove ID` la supprime. Avec plusieurs applications de bureau, la dernière qui écrit l’emporte. Un fichier endommagé compte comme une absence de valeur.
 
 ### Boutons qui lancent une commande
 
@@ -187,6 +223,44 @@ Il prend la forme de `gladterm.command` : le nom, les arguments par nom, et une 
 - Si l’extension s’arrête, sa question ouverte disparaît et GladTerm n’attend plus sa commande. Ce que la commande a déjà fait reste. Un échec apparaît dans la fenêtre, et `result` en informe l’extension.
 - Au plus huit commandes d’une extension peuvent être en cours ou avoir un résultat qu’elle n’a pas encore lu.
 
+### Un programme de l’extension
+
+Une extension qui a besoin de fichiers, du réseau ou d’un autre langage peut apporter un programme. Contrairement à Lua, **il peut faire tout ce que vous pouvez faire, et GladTerm ne peut pas le limiter.**
+
+```toml
+program = ["python3", "helper.py"]
+```
+
+La liste contient le programme et ses arguments, sans shell, sur 512 octets au maximum. Un simple nom est cherché dans le `PATH` de l’application de bureau. Un nom avec une barre oblique, comme `./tool`, est un fichier de l’extension, qui doit avoir le droit d’exécution. L’installation ne conserve pas ce droit : nommez plutôt un interpréteur. Le programme démarre dans le dossier de l’extension.
+
+- Il ne démarre jamais de lui-même. Activez l’extension puis **Exécuter son programme** sous elle dans **Extensions**, qui affiche la commande entière. Un agent ne peut pas le faire, et une extension ne peut pas le faire pour elle-même.
+- Votre réponse vaut exactement pour ces fichiers. La mise à jour d’une extension dotée d’un programme désactive l’extension. Si un fichier change d’une autre façon, l’extension s’arrête à son prochain démarrage et le signale. Désactivez puis réactivez **Exécuter son programme** pour autoriser les nouveaux fichiers. Le programme doit donc écrire ses propres fichiers ailleurs.
+- Il démarre avec l’extension, lorsqu’un de ses emplacements est visible pour la première fois, et se termine avec elle. Chaque processus de l’application de bureau a le sien. Désactiver l’extension termine aussitôt le programme et ce qu’il a lancé, sans signal qu’il puisse traiter. Sous Linux et macOS, un processus qui quitte son groupe de processus peut subsister. Sur ces systèmes, la fermeture de l’application de bureau ne termine que le programme lui-même : ce qu’il a lancé doit donc se terminer tout seul.
+- `gladterm --no-plugins` et `GLADTERM_NO_STARTUP=1` ne démarrent aucun programme.
+
+Les deux côtés envoient une valeur JSON par ligne. Lua envoie avec `program.send(message)`, et chaque ligne du programme arrive dans `on(event)` avec `kind = "program"` et la valeur dans `data` :
+
+```lua
+function on(event)
+    if event.kind == "program" then branch = event.data.branch end
+end
+
+function view(ctx)
+    if program and not asked then asked = program.send({ask = "branch"}) end
+    return {kind = "text", text = branch or "…"}
+end
+```
+
+```python
+import json, sys
+for line in sys.stdin:
+    print(json.dumps({"branch": "main"}), flush=True)
+```
+
+`program` vaut `nil` tant que vous n’avez pas autorisé le programme. `program.send` n’attend jamais. Il renvoie `false` si le programme est terminé ou si 16 messages attendent déjà. Un message fait au plus 64 KiB sur 16 niveaux, et une table vide devient `{}`, comme dans l’état enregistré. Si 16 lignes du programme attendent, il doit attendre lui aussi. Les lignes arrivent aussi quand aucun emplacement n’est visible.
+
+Une ligne qui n’est pas du JSON ou qui est trop longue arrête l’extension. Il en va de même d’un programme qui se termine par une erreur. Les paramètres et `gladterm plugin status` affichent la raison avec la dernière ligne de sa sortie d’erreur. GladTerm ne le redémarre qu’avec **Recharger** ou `gladterm plugin reload ID`. Un programme qui se termine sans erreur n’est pas relancé, et l’extension continue.
+
 ### Ce qu’une extension peut dessiner
 
 | `kind` | Champs |
@@ -198,6 +272,7 @@ Il prend la forme de `gladterm.command` : le nom, les arguments par nom, et une 
 | `button` | `id` ou `run`, `text` ou `icon` avec `label` |
 | `copy` | `text` |
 | `progress` | `value` de 0 à 1 |
+| `original` | Aucun. Uniquement dans une [partie que l’extension remplace](#replace-a-part-of-the-window) |
 
 `color` vaut `text`, `muted`, `accent`, `warning` ou `error`. Une image a besoin d’un `label` pour les lecteurs d’écran. Une image animée se répète tant que l’état est `working` et n’est jouée qu’une fois sinon. Elle reste immobile si le système demande de réduire les animations.
 
@@ -209,6 +284,6 @@ Il prend la forme de `gladterm.command` : le nom, les arguments par nom, et une 
 - Un fichier image fait au plus 1 MiB, et l’ensemble des images décodées d’une extension au plus 16 MiB. Un fichier SVG fait au plus 64 KiB, et l’ensemble des SVG 256 KiB.
 - Toute erreur arrête l’extension. Les paramètres et le panneau affichent la raison et **Recharger**. GladTerm ne la redémarre jamais de lui-même.
 
-Une extension ne peut ni envoyer de message, ni saisir du texte, ni répondre à une demande d’autorisation, ni lancer un programme de sa propre initiative. Seule votre pression sur un [bouton avec une commande](#buttons-that-run-a-command) le peut, avec votre autorisation. Un appui sur elle laisse le clavier là où il était, sauf qu’un appui dans un autre volet sélectionne ce volet, comme partout dans celui-ci. N’installez tout de même que des extensions de confiance, car Lua s’exécute dans le processus de l’application de bureau.
+Une extension ne peut ni envoyer de message, ni saisir du texte, ni répondre à une demande d’autorisation, ni lancer un programme de sa propre initiative. Seule votre pression sur un [bouton avec une commande](#buttons-that-run-a-command) le peut, avec votre autorisation. La seule exception est [son propre programme](#a-program-of-the-plugin) une fois que vous l’avez autorisé, que GladTerm ne peut pas limiter. Un appui sur elle laisse le clavier là où il était, sauf qu’un appui dans un autre volet sélectionne ce volet, comme partout dans celui-ci. N’installez tout de même que des extensions de confiance, car Lua s’exécute dans le processus de l’application de bureau.
 
-`native-ui/tests/run.sh native-ui/tests/plugin_packages.py` teste l’interrupteur, l’exemple et une extension qui occupe tous les emplacements à côté d’une demande d’autorisation.
+`native-ui/tests/run.sh native-ui/tests/plugin_packages.py` teste l’interrupteur, l’exemple et une extension qui occupe tous les emplacements à côté d’une demande d’autorisation. `plugin_parts.py`, dans le même dossier, remplace chaque partie et vérifie qu’elle revient après des erreurs. `plugin_program.py` teste la réponse au sujet d’un programme, sa fin et les fichiers modifiés.

@@ -15,7 +15,7 @@
 | エージェントのACPタブ | `acp.json` |
 | プラグイン | `plugins/` |
 
-コードボタンを押すと、現在のページのJSONが開きます。キーボードショートカット、ホスト、エージェントの各ページでは、**Ctrl+S**でファイルを検証して保存し、フォームに戻ります。**Esc**はJSONの編集を破棄します。別のページに移る前に、保存するかキャンセルしてください。「プラグイン」のフォルダーボタンを押すと、インストール済みアダプターのフォルダーがファイルマネージャーで開きます。このページには、[フォルダー型プラグイン](../worker.md#plugins-in-folders-experimental)ごとのスイッチもあります。新しいプラグインはオフです。`settings.json`の`enabled_plugins`には、オンになっているフォルダーが列挙されます。
+コードボタンを押すと、現在のページのJSONが開きます。キーボードショートカット、ホスト、エージェントの各ページでは、**Ctrl+S**でファイルを検証して保存し、フォームに戻ります。**Esc**はJSONの編集を破棄します。別のページに移る前に、保存するかキャンセルしてください。「プラグイン」のフォルダーボタンを押すと、インストール済みアダプターのフォルダーがファイルマネージャーで開きます。このページには、[フォルダー型プラグイン](../worker.md#plugins-in-folders-experimental)ごとのスイッチもあります。新しいプラグインはオフです。`settings.json`の`enabled_plugins`には、オンになっているフォルダーが列挙されます。`plugin_parts`には[ウィンドウの一部](../worker.md#replace-a-part-of-the-window)に選んだプラグインが、`plugin_programs`には[プログラム](../worker.md#a-program-of-the-plugin)を許可したコピーが記録されます。
 
 前回のウィンドウのレイアウトは、設定とは別に`~/.local/state/gladterm/last-window.json`または`XDG_STATE_HOME`の下に保存されます。Windowsでは`%LOCALAPPDATA%\gladterm\`を確認してください。何が開き直されるかは[ワークスペースのガイド](workspace.md)に説明があります。[検索ウィンドウで最後に入力した内容](terminal.md#what-search-remembers)は、同じフォルダーの`search.json`にあります。
 

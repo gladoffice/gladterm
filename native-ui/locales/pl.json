@@ -2028,5 +2028,11 @@
   "Command rejected": "Polecenie odrzucone",
   "Review and update plugins, turn them on or off, or open a Chat adapter.": "Przeglądaj i aktualizuj wtyczki, włączaj je lub wyłączaj albo otwórz adapter czatu.",
   "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "Usługa GladTerm została uruchomiona poza pulpitem, na przykład przez SSH. Programy w jej terminalach nie mogą korzystać z pęku kluczy logowania, więc Claude Code lub gh mogą wyglądać na wylogowane. Gdy Twoje sesje będą mogły się zakończyć, uruchom usługę ponownie w Ustawienia → O programie i aktualizacje.",
-  "End your sessions and close GladTerm, then run this command in another terminal.": "Zakończ swoje sesje i zamknij GladTerm, a następnie uruchom to polecenie w innym terminalu."
+  "End your sessions and close GladTerm, then run this command in another terminal.": "Zakończ swoje sesje i zamknij GladTerm, a następnie uruchom to polecenie w innym terminalu.",
+  "Run its program": "Uruchamiaj jej program",
+  "This plugin can do everything you can do. GladTerm cannot limit it.": "Ta wtyczka może robić wszystko to, co Ty. GladTerm nie może jej ograniczyć.",
+  "Replace the empty window": "Zastąp puste okno",
+  "Replace the welcome page of Chat": "Zastąp stronę powitalną czatu",
+  "Replace the content of tabs": "Zastąp zawartość kart",
+  "Replace the content of the status bar": "Zastąp zawartość dolnego paska"
 }

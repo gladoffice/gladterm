@@ -15,7 +15,7 @@
 | 智能体，ACP标签页 | `acp.json` |
 | 插件 | `plugins/` |
 
-代码按钮可以打开当前页面对应的JSON。在键盘快捷键、主机和智能体页面，按**Ctrl+S**验证并保存文件，然后返回表单。按**Esc**放弃对JSON的编辑。切换页面前，请先保存或取消。插件页面的文件夹按钮会在文件管理器中打开已安装的适配器。该页面还为每个[文件夹插件](../worker.md#plugins-in-folders-experimental)提供一个开关。新插件默认关闭。`settings.json`中的`enabled_plugins`列出已开启的文件夹。
+代码按钮可以打开当前页面对应的JSON。在键盘快捷键、主机和智能体页面，按**Ctrl+S**验证并保存文件，然后返回表单。按**Esc**放弃对JSON的编辑。切换页面前，请先保存或取消。插件页面的文件夹按钮会在文件管理器中打开已安装的适配器。该页面还为每个[文件夹插件](../worker.md#plugins-in-folders-experimental)提供一个开关。新插件默认关闭。`settings.json`中的`enabled_plugins`列出已开启的文件夹。`plugin_parts`保存你为[窗口的某一部分](../worker.md#replace-a-part-of-the-window)选择的插件，`plugin_programs`保存你已允许其[程序](../worker.md#a-program-of-the-plugin)运行的副本。
 
 上次的窗口布局单独保存在`~/.local/state/gladterm/last-window.json`或`XDG_STATE_HOME`目录下。Windows上请查看`%LOCALAPPDATA%\gladterm\`。哪些内容会重新打开，见[工作区指南](workspace.md)。搜索窗口[上次输入的内容](terminal.md#what-search-remembers)保存在同一文件夹的`search.json`中。
 

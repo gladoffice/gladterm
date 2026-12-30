@@ -94,11 +94,11 @@ gladterm plugin install plugins/blob
 gladterm plugin list
 ```
 
-按**Ctrl+Shift+X**打开**插件**，开启**Blob**。这个[示例](../plugins/blob/main.lua)位于对话消息框上方和窗格的状态栏中，并在智能体工作时活动。它的面板可在命令面板中通过**blob**找到。新文件夹默认关闭。开启插件之前，设置会显示它的名称、版本、ID、显示位置、事件和文件。
+按**Ctrl+Shift+X**打开**插件**，开启**Blob**。这个[示例](../plugins/blob/main.lua)位于对话消息框上方和窗格的状态栏中，并在智能体工作时活动。它的面板可在命令面板中通过**blob**找到。新文件夹默认关闭。开启插件之前，设置会显示它的名称、版本、ID、显示位置、[可替换的部分](#replace-a-part-of-the-window)、事件和文件。
 
 **安装和更新**。该命令安装一个新文件夹。对于智能体，它会先读取文件，再请求许可。要自己审查某个文件夹或更新已有的副本，请复制它的绝对路径，打开**插件**并选择**粘贴路径**。检查删除和添加的行，以及二进制或大型资源的大小和校验和。**返回**会取消。**安装**或**更新**只写入审查过的字节。如果审查期间已安装的文件发生了变化，请重新开始。
 
-GladTerm在目标旁边检查一个临时副本，然后将它重命名到位。上一版本保留在`plugins/.ID.previous`中。更新已启用的插件会在此桌面端重新加载它。其他正在运行的桌面端可以使用`gladterm plugin reload ID`。要删除该文件夹及其备份，请先关闭它，再运行`gladterm plugin remove ID`。安装、更新、删除和开启插件都会忘记它的[**始终允许**](#buttons-that-run-a-command)答复，因为同一ID下的文件可能已经不同。
+GladTerm在目标旁边检查一个临时副本，然后将它重命名到位。上一版本保留在`plugins/.ID.previous`中。更新已启用的插件会在此桌面端重新加载它。其他正在运行的桌面端可以使用`gladterm plugin reload ID`。要删除该文件夹、其备份和[保存的状态](#saved-state)，请先关闭它，再运行`gladterm plugin remove ID`。安装、更新、删除和开启插件都会忘记它的[**始终允许**](#buttons-that-run-a-command)答复以及是否允许运行它的[程序](#a-program-of-the-plugin)，因为同一ID下的文件可能已经不同。
 
 要关闭插件，可以使用它的开关、在其区域（鼠标可穿透的对话角落除外）右键菜单中的**关闭此插件**，或运行`gladterm plugin off blob`。命令面板中的**关闭所有插件**会停止全部插件。`gladterm --no-plugins`和`GLADTERM_NO_STARTUP=1`启动不带任何插件的桌面端。
 
@@ -114,7 +114,7 @@ api = 0
 places = ["composer", "status", "dock"]
 ```
 
-这五个字段是必填的。`events`可选，见[事件](#events)。出现未知的字段、位置或事件即为错误。最多使用256个文件和256个子文件夹，层级不超过四层。安装程序最多接受总计16 MiB，清单16 KiB，`main.lua` 256 KiB，其他每个文件1 MiB。请使用普通文件和可移植的名称。链接、特殊文件、反斜杠和Windows设备名都视为错误。
+这些字段是必填的，但带有[`replaces`](#replace-a-part-of-the-window)的插件可以省略`places`。`events`和`program`可选，见[事件](#events)和[程序](#a-program-of-the-plugin)。出现未知的字段、位置或事件即为错误。最多使用256个文件和256个子文件夹，层级不超过四层。安装程序最多接受总计16 MiB，清单16 KiB，`main.lua` 256 KiB，其他每个文件1 MiB。请使用普通文件和可移植的名称。链接、特殊文件、反斜杠和Windows设备名都视为错误。
 
 添加`refresh = 5`这样的一行，可以对活动窗口中每个可见位置每五秒调用一次`view`。请使用至少为1的整数秒。不写时，`view`只在有变化时运行。
 
@@ -132,13 +132,34 @@ places = ["composer", "status", "dock"]
 
 停靠栏之外的每个位置最多由三个插件共用，按`enabled_plugins`中的顺序排列。只有在某个插件第一次在`strip`返回一棵树之后，插件条才会从终端占用行。之后的`nil`结果和等待中的询问会让预留的空间留白，使终端保持大小。关闭最后一个使用插件条的插件后，空间归还给网格。
 
+### 替换窗口的一部分
+
+插件可以提出代替GladTerm绘制窗口的某些部分：
+
+```toml
+replaces = ["empty-window", "chat-welcome", "tab-content", "status-content"]
+```
+
+| 部分 | 内容 |
+| --- | --- |
+| `empty-window` | 没有标签页的窗口页面，以及停靠面板旁的空间 |
+| `chat-welcome` | 没有消息的对话页面。窗格等待回答时，它会消失。 |
+| `tab-content` | 可见终端标签页的标记和标题，但不包括窄标签页。只能使用`image`、`icon`、`text`和`original`，可放在行或列中。点击、拖动、工具提示、活动圆点和关闭按钮仍由标签页处理。 |
+| `status-content` | 状态栏左侧带终端编号的部分。有消息时、窄窗格中以及远程终端上由GladTerm绘制。 |
+
+只有当你在**插件**中某个插件的开关下方为某一部分选择该插件后，才会有变化。一个部分同一时间只属于一个插件，选择另一个就会取代它。`settings.json`中的`plugin_parts`保存该选择。智能体无法更改它。
+
+`view(ctx)`通过`ctx.place`得到该部分的名称。该部分可以包含一次`{kind = "original"}`，即GladTerm原本会在那里绘制的内容。插件启动期间、`view`返回`nil`或五秒内没有回应时，以及出错后或你关闭插件时，GladTerm会自行绘制整个部分。
+
+终端网格、消息框、批准请求和其他询问、粘贴前的检查以及设置无法被替换。
+
 ### `view(ctx)`和`on(event)`
 
 `view(ctx)`返回要在某个位置绘制的内容，返回`nil`表示不绘制。当可见位置需要新画面时，GladTerm才会调用它，绝不会为了让图片动起来而调用。
 
 | 字段 | 值 |
 | --- | --- |
-| `place` | 上述位置名称之一 |
+| `place` | 上述位置和部分的名称之一 |
 | `width`、`height` | 可用空间，以像素为单位 |
 | `dark`、`language` | 窗口的外观和语言 |
 | `pane`、`session` | 数字或`nil` |
@@ -153,7 +174,7 @@ places = ["composer", "status", "dock"]
 
 ### 事件
 
-在`plugin.toml`中列出插件想要的其他事件，例如`events = ["agent.status", "pane.focused"]`。`click`和`result`无需列出。`event.kind`是事件名称。
+在`plugin.toml`中列出插件想要的其他事件，例如`events = ["agent.status", "pane.focused"]`。`click`、`result`和`program`无需列出。`event.kind`是事件名称。
 
 | 事件 | 字段 |
 | --- | --- |
@@ -162,11 +183,26 @@ places = ["composer", "status", "dock"]
 | `command.finished` | `session`和`exit_code`（如果已知）。需要Shell集成 |
 | `pane.focused` | `pane`和`session`，对于工具或远程终端，`session`为`nil` |
 | `theme.changed` | `dark` |
+| `program` | `data`，即[程序](#a-program-of-the-plugin)发来的一条消息 |
 | `result` | `command`、按钮的`id`（如果有）、`ok`，以及`value`或`error` |
 
 插件只在其某个位置可见时收到事件。空位置也算，因此`view`可以在发生事情之前返回`nil`。只有当可见插件需要时，GladTerm才向服务请求`agent.status`和`command.finished`，并且对于`agent.status`，服务每秒检查一次所有会话。对于等待较慢插件处理的同一种类、同一会话的多个事件，只有最新的一个会到达。
 
-事件只起通知作用。它们不能阻止或更改任何东西，也不包含命令、路径或文字。唯一的例外是插件自己运行的命令的`value`。
+事件只起通知作用。它们不能阻止或更改任何东西，也不包含命令、路径或文字。仅有的例外是插件自己运行的命令的`value`，以及它自己程序的`data`。
+
+### 保存的状态
+
+插件可以保存一个小的值，例如计数器或用户的选择：
+
+```lua
+function on(event)
+    if event.id == "add" then saved.set({count = (saved.get() or {count = 0}).count + 1}) end
+end
+```
+
+`saved.set(value)`接受文本、数字、布尔值或表，以JSON计最多64 KiB、16层，`nil`会删除它。`saved.get()`返回最后的值或`nil`。两者都在`view`和`on`内部使用。除非调用失败，GladTerm会在调用之后将值写入只有你能读取的文件。该文件是`~/.local/state/gladterm/plugins/ID.json`或位于`XDG_STATE_HOME`之下，在Windows上是`%LOCALAPPDATA%\gladterm\plugins\ID.json`。不要在其中保存密码。
+
+更新插件和关闭插件后，该值仍然保留。`gladterm plugin remove ID`会删除它。有多个桌面端时，以最后写入者为准。损坏的文件视为没有值。
 
 ### 运行命令的按钮
 
@@ -187,6 +223,44 @@ places = ["composer", "status", "dock"]
 - 如果插件停止，它尚未回答的询问会消失，GladTerm不再等待它的命令。命令已经做过的事保持不变。失败会显示在窗口中，`result`会告知插件。
 - 一个插件最多同时有八条正在运行或结果尚未读取的命令。
 
+### 插件的程序
+
+需要文件、网络或其他语言的插件可以自带一个程序。与Lua不同，**它可以做你能做的任何事，GladTerm无法限制它。**
+
+```toml
+program = ["python3", "helper.py"]
+```
+
+列表包含程序及其参数，不经过shell，最多512字节。纯名称从桌面端的`PATH`中查找。带斜杠的名称（例如`./tool`）是插件中的文件，需要有执行权限。安装不会保留该权限，因此请改为指定解释器。程序在插件的文件夹中启动。
+
+- 它绝不会自行启动。请开启插件，然后开启**插件**中该插件下方的**运行其程序**，那里会显示完整命令。智能体无法这样做，插件也无法替自己这样做。
+- 你的答复只针对这些确切的文件。更新带程序的插件会关闭该插件。如果某个文件以其他方式发生变化，插件会在下次启动时停止并说明。将**运行其程序**关闭再开启，即可允许新文件。因此程序应将自己的文件写到别处。
+- 当插件的某个位置首次可见时，它随插件启动，并随插件结束。每个桌面端进程有自己的一份。关闭插件会立即结束程序及其启动的进程，且不发送可供处理的信号。在Linux和macOS上，离开其进程组的进程可能继续存在。在这两个系统上关闭桌面端只会结束程序本身，因此它启动的进程需要自行结束。
+- `gladterm --no-plugins`和`GLADTERM_NO_STARTUP=1`不启动任何程序。
+
+双方每行发送一个JSON值。Lua用`program.send(message)`发送，程序输出的每一行以`on(event)`到达，其中`kind = "program"`，值在`data`中：
+
+```lua
+function on(event)
+    if event.kind == "program" then branch = event.data.branch end
+end
+
+function view(ctx)
+    if program and not asked then asked = program.send({ask = "branch"}) end
+    return {kind = "text", text = branch or "…"}
+end
+```
+
+```python
+import json, sys
+for line in sys.stdin:
+    print(json.dumps({"branch": "main"}), flush=True)
+```
+
+在你允许该程序之前，`program`为`nil`。`program.send`从不等待。如果程序已结束或已有16条消息在等待，它返回`false`。一条消息最多64 KiB、16层，空表会变成`{}`，与保存的状态相同。如果程序有16行在等待处理，程序也必须等待。即使没有可见位置，这些行也会送达。
+
+不是JSON或过长的行会使插件停止。程序以错误结束时同样如此。设置和`gladterm plugin status`会显示原因以及其错误输出的最后一行。只有通过**重新加载**或`gladterm plugin reload ID`，GladTerm才会再次启动它。无错误结束的程序不会再启动，插件继续运行。
+
 ### 插件可以绘制什么
 
 | `kind` | 字段 |
@@ -198,6 +272,7 @@ places = ["composer", "status", "dock"]
 | `button` | `id`或`run`、`text`，或带`label`的`icon` |
 | `copy` | `text` |
 | `progress` | `value`，从0到1 |
+| `original` | 无。仅用于[插件所替换的部分](#replace-a-part-of-the-window) |
 
 `color`为`text`、`muted`、`accent`、`warning`或`error`。图片需要`label`供屏幕阅读器使用。状态为`working`时，动画图片循环播放，否则只播放一次。如果系统要求减少动态效果，它会保持静止。
 
@@ -209,6 +284,6 @@ places = ["composer", "status", "dock"]
 - 单个图片文件最大1 MiB，一个插件解码后的全部图片最多16 MiB。单个SVG文件最大64 KiB，全部SVG合计最多256 KiB。
 - 任何错误都会使插件停止。设置和面板会显示原因和**重新加载**。GladTerm绝不会自行重新启动它。
 
-插件无法自行发送消息、键入、答复批准请求或运行程序。只有你按下[带命令的按钮](#buttons-that-run-a-command)，并经你许可，它才能这样做。按下插件中的内容不会移动键盘焦点，只是按另一个窗格中的内容时会选中该窗格，与点击该窗格任意位置一样。即便如此，也请只安装你信任的插件，因为Lua在桌面端的进程中运行。
+插件无法自行发送消息、键入、答复批准请求或运行程序。只有你按下[带命令的按钮](#buttons-that-run-a-command)，并经你许可，它才能这样做。唯一的例外是你允许后它的[自带程序](#a-program-of-the-plugin)，GladTerm无法限制它。按下插件中的内容不会移动键盘焦点，只是按另一个窗格中的内容时会选中该窗格，与点击该窗格任意位置一样。即便如此，也请只安装你信任的插件，因为Lua在桌面端的进程中运行。
 
-`native-ui/tests/run.sh native-ui/tests/plugin_packages.py`测试开关、示例，以及一个在批准请求旁占满所有位置的插件。
+`native-ui/tests/run.sh native-ui/tests/plugin_packages.py`测试开关、示例，以及一个在批准请求旁占满所有位置的插件。同一文件夹中的`plugin_parts.py`替换每个部分，并在出错后将其恢复。`plugin_program.py`测试关于程序的答复、程序的结束以及文件变化。

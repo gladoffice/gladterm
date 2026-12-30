@@ -2028,5 +2028,11 @@
   "Command rejected": "Príkaz odmietnutý",
   "Review and update plugins, turn them on or off, or open a Chat adapter.": "Skontrolujte a aktualizujte doplnky, zapnite ich alebo vypnite, prípadne otvorte adaptér chatu.",
   "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "Služba GladTerm bola spustená mimo pracovnej plochy, napríklad cez SSH. Programy v jej termináloch nemôžu používať prihlasovaciu kľúčenku, takže Claude Code alebo gh môžu vyzerať ako odhlásené. Keď budete môcť svoje relácie ukončiť, reštartujte službu v Nastavenia → O aplikácii a aktualizácie.",
-  "End your sessions and close GladTerm, then run this command in another terminal.": "Ukončite svoje relácie a zatvorte GladTerm, potom spustite tento príkaz v inom termináli."
+  "End your sessions and close GladTerm, then run this command in another terminal.": "Ukončite svoje relácie a zatvorte GladTerm, potom spustite tento príkaz v inom termináli.",
+  "Run its program": "Spúšťať jeho program",
+  "This plugin can do everything you can do. GladTerm cannot limit it.": "Tento doplnok môže robiť všetko, čo môžete robiť vy. GladTerm ho nedokáže obmedziť.",
+  "Replace the empty window": "Nahradiť prázdne okno",
+  "Replace the welcome page of Chat": "Nahradiť uvítaciu stránku chatu",
+  "Replace the content of tabs": "Nahradiť obsah kariet",
+  "Replace the content of the status bar": "Nahradiť obsah dolnej lišty"
 }

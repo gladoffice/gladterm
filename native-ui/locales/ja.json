@@ -2028,5 +2028,11 @@
   "Command rejected": "コマンドは拒否されました",
   "Review and update plugins, turn them on or off, or open a Chat adapter.": "プラグインの確認と更新、オンとオフの切り替え、チャットアダプターを開く操作ができます。",
   "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "GladTermサービスはデスクトップの外（SSH経由など）から起動されました。このサービスの端末で動くプログラムはログインキーチェーンを使えないため、Claude Codeやghがサインアウトしているように見えることがあります。セッションを終了してもよいときに、「設定」→「バージョン情報と更新」でサービスを再起動してください。",
-  "End your sessions and close GladTerm, then run this command in another terminal.": "セッションを終了してGladTermを閉じてから、別の端末で次のコマンドを実行してください。"
+  "End your sessions and close GladTerm, then run this command in another terminal.": "セッションを終了してGladTermを閉じてから、別の端末で次のコマンドを実行してください。",
+  "Run its program": "プログラムを実行する",
+  "This plugin can do everything you can do. GladTerm cannot limit it.": "このプラグインは、あなたにできることは何でもできます。GladTermはそれを制限できません。",
+  "Replace the empty window": "空のウィンドウを置き換える",
+  "Replace the welcome page of Chat": "チャットのようこそページを置き換える",
+  "Replace the content of tabs": "タブの内容を置き換える",
+  "Replace the content of the status bar": "下部バーの内容を置き換える"
 }

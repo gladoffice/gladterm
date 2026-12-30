@@ -1098,6 +1098,12 @@ impl Chat {
         }
     }
 
+    /// Whether this is all of a prompt that this tab sent.
+    pub(crate) fn knows(&self, id: &str, text: &str) -> bool {
+        let mut sent = self.sent.iter();
+        sent.any(|s| s.text == text && id == format!("user-{}", s.index))
+    }
+
     fn populate(&self, doc: &mut Screen) {
         for section in &doc.sections {
             if let Some(i) = section
@@ -1424,7 +1430,11 @@ impl Client {
             self.conversation.sent();
             cx.notify();
         }
-        let thread = self.codex_thread(cx);
+        // Without a hook the write itself looks for the thread.
+        let hooked = matches!(&self.mode, Mode::Chat(Projection::Events {
+            channel: Some(channel), ..
+        }) if channel.hooked);
+        let thread = hooked.then(|| self.codex_thread(cx)).flatten();
         if let Mode::Chat(Projection::Events {
             channel: Some(channel),
             checking,

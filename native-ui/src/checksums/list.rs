@@ -168,15 +168,22 @@ pub fn pasted(text: &str, name: &str) -> Option<(Vec<Algorithm>, String)> {
     if let Some(value) = grouped(text) {
         return Some(value);
     }
-    // A list needs a complete matching name. Do not guess missing line breaks.
-    if text.contains('\n')
-        || text
-            .split_whitespace()
-            .filter(|word| !Algorithm::matching(word).is_empty())
-            .count()
-            > 1
-    {
+    // Of several values, only a line with the whole name above can choose one.
+    let words: Vec<_> = text.split_whitespace().collect();
+    let mut values = words
+        .iter()
+        .filter(|word| !Algorithm::matching(word).is_empty());
+    let value = values.next();
+    if values.next().is_some() {
         return None;
+    }
+    // Websites put a title or the name on a line or in a cell of its own.
+    let text = &words.join(" ");
+    if let Some(value) = value
+        && !name.is_empty()
+        && text.replacen(value, "", 1).trim() == name
+    {
+        return found((*value).into());
     }
     // "SHA-256: 9f86...", but not the name of an unknown algorithm.
     if let Some((title, value)) = text.rsplit_once(':')
@@ -577,6 +584,15 @@ mod tests {
             assert_eq!(pasted(&text, "report old").unwrap().1, other);
             assert_eq!(pasted(&text, "missing"), None);
             assert_eq!(pasted(&text.replace('\n', " "), "report"), None);
+        }
+        // One value beside or below its name or title.
+        for text in [
+            format!("report\t{A}"),
+            format!("report\n{A}\n"),
+            format!("{A}\nreport"),
+            format!("SHA-256:\n{A}"),
+        ] {
+            assert_eq!(pasted(&text, "report").unwrap().1, A, "{text}");
         }
         let sfv = "old report 352441C2\r\nreport 11223344\r\n";
         assert_eq!(pasted(sfv, "report").unwrap().1, "11223344");

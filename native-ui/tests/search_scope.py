@@ -206,6 +206,7 @@ def exercise(api):
         x("windowfocus", "--sync", wid, "key", "ctrl+shift+f")
         title(wid, "Find")
         copied("buildscope 1")
+        wait("session 2 stays checked", lambda: matches() > 1.5 * single)
         # Ctrl+C takes selected text, until the user moves to a result.
         x("key", "ctrl+a", "ctrl+c")
         wait("copied query", lambda: clipboard() == "buildscope")

@@ -582,25 +582,25 @@ impl Client {
     }
 
     fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Mode::Review { seq, data, .. } = &mut self.mode else {
+        let Mode::Review {
+            seq, data, target, ..
+        } = &mut self.mode
+        else {
             return;
         };
-        let (seq, data) = (*seq, std::mem::take(data));
-        self.guarded_paste(data, seq, None, window, cx);
+        let (seq, data, target) = (*seq, std::mem::take(data), target.take());
+        self.guarded_paste(data, seq, target, None, window, cx);
     }
 
     fn guarded_paste(
         &mut self,
         data: Vec<u8>,
         seq: u64,
+        target: Option<Foreground>,
         completion: Option<async_channel::Sender<Result<(), String>>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let target = match &self.mode {
-            Mode::Review { target, .. } => target.clone(),
-            _ => None,
-        };
         let rx = match self.view.guarded(data, seq, target) {
             Ok(rx) => rx,
             Err(error) => {

@@ -361,7 +361,7 @@ impl Tabs {
                     return Err(Failure::usage("--timeout belongs to --wait.").into());
                 }
                 let limit = seconds(timeout)?;
-                self.message_agent(order.session()?, text, wait, limit, w, cx)
+                self.message_agent(order, text, wait, limit, w, cx)
             }
             InWindow::Draft { text, replace } => self.draft_command(&text, replace, order, w, cx),
             InWindow::View { view } => self.view_command(view, order, w, cx),
@@ -385,10 +385,12 @@ impl Tabs {
             }
             InWindow::Interrupt {} => {
                 let id = order.session()?;
+                let asked = order.receiver.clone();
                 let page = self.session_page(id, cx).map(|page| page.downgrade());
                 let (socket, instance) = self.service()?;
                 let work = cx.spawn(async move |_, cx| {
                     let mut agent = Recipient::open(page, socket, instance, id, cx).await?;
+                    agent.only(asked);
                     Ok(state_of(id, &agent.interrupt(cx).await?))
                 });
                 Answer::later(work, cx)
@@ -533,17 +535,20 @@ impl Tabs {
 
     fn message_agent(
         &self,
-        id: u64,
+        order: &Order,
         text: String,
         wait: bool,
         limit: Option<Duration>,
         w: &Window,
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
+        let id = order.session()?;
+        let asked = order.receiver.clone();
         let page = self.session_page(id, cx).map(|page| page.downgrade());
         let (socket, instance) = self.service()?;
         let work = cx.spawn_in(w, async move |_, cx| {
             let mut agent = Recipient::open(page, socket.clone(), instance, id, cx).await?;
+            agent.only(asked);
             let before = agent.look().await?;
             if wait && before.state == State::Working {
                 return Err(Failure::denied(

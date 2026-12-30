@@ -37,6 +37,7 @@ pub(super) use changes::Changes;
 pub(super) use pane::Queue;
 
 use super::{Mode, Placement, Tabs};
+use crate::wire::Foreground;
 use anyhow::{Result, bail, ensure};
 use async_io::Timer;
 use futures_lite::{
@@ -103,6 +104,8 @@ pub(super) struct Order {
     /// The process behind the command.
     pid: u32,
     call: Call,
+    /// What the user meant with "Allow once". Nothing else may get the input.
+    pub receiver: Option<Foreground>,
 }
 
 impl Order {
@@ -246,9 +249,9 @@ impl Tabs {
                         Err(e) => Err(e.to_string()),
                         // Finding a window needs the list, also to ask the user.
                         Ok(req @ Request::List) => {
-                            match this
-                                .update_in(cx, |tabs, w, cx| tabs.handle(window_id, req, w, cx))
-                            {
+                            match this.update_in(cx, |tabs, w, cx| {
+                                tabs.handle(window_id, req, None, w, cx)
+                            }) {
                                 Ok(Ok(reply)) => reply.await,
                                 Ok(Err(e)) | Err(e) => Err(e.to_string()),
                             }
@@ -361,6 +364,7 @@ impl Tabs {
         &mut self,
         window_id: u64,
         req: Request,
+        receiver: Option<Foreground>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Task<Reply>> {
@@ -546,7 +550,7 @@ impl Tabs {
                     .map_err(anyhow::Error::msg)?;
                 let (tx, rx) = async_channel::bounded(1);
                 client.update(cx, |p, cx| {
-                    p.guarded_paste(data, p.frame.seq, Some(tx), w, cx)
+                    p.guarded_paste(data, p.frame.seq, receiver, Some(tx), w, cx)
                 });
                 return Ok(cx.background_spawn(async move {
                     rx.recv()

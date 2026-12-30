@@ -68,6 +68,8 @@ pub(crate) struct Recipient {
     link: Link,
     service: Agents,
     log: Option<Log>,
+    /// What the user meant with "Allow once".
+    asked: Option<wire::Foreground>,
 }
 
 /// A message that arrived.
@@ -191,7 +193,13 @@ impl Recipient {
             id,
             link,
             log: None,
+            asked: None,
         })
+    }
+
+    /// Write only to this program, if the user allowed it once.
+    pub fn only(&mut self, asked: Option<wire::Foreground>) {
+        self.asked = asked;
     }
 
     fn view<T>(&self, cx: &AsyncApp, work: impl FnOnce(&View) -> T) -> Result<T, Failure> {
@@ -256,6 +264,12 @@ impl Recipient {
     /// The state of the agent, or why it takes no message at all.
     async fn check_agent(&mut self) -> Result<wire::Agent, Failure> {
         let agent = self.look().await?;
+        // Each write names the program of this look.
+        if self.asked.is_some() && self.asked.as_ref() != agent.target() {
+            return Err(Failure::denied(
+                "This terminal does not run the same as when the user was asked. Nothing was sent.",
+            ));
+        }
         match agent.state {
             State::Exited => Err(Failure::missing("The program in this session ended.")),
             State::Approval | State::Blocked => Err(Failure::denied(APPROVAL)),

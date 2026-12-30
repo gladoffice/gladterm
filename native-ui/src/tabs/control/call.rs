@@ -4,7 +4,12 @@ use super::{
     Answer, Order,
     ask::{Choice, readable},
 };
-use crate::{Client, platform::local::Stream, tabs::Tabs, wire};
+use crate::{
+    Client,
+    platform::local::Stream,
+    tabs::Tabs,
+    wire::{self, Foreground},
+};
 use async_io::Timer;
 use futures_lite::{
     future,
@@ -100,8 +105,10 @@ pub(super) async fn serve_older(
     let work = async {
         let result = match permit_older(&tabs, &client, pid, &request, cx).await {
             Err(failure) => Err(failure.message),
-            Ok(()) => {
-                let reply = tabs.update_in(cx, |tabs, w, cx| tabs.handle(window, request, w, cx));
+            Ok(receiver) => {
+                let reply = tabs.update_in(cx, |tabs, w, cx| {
+                    tabs.handle(window, request, receiver, w, cx)
+                });
                 match reply {
                     Ok(Ok(reply)) => super::timed(async { Ok(reply.await) }).await?,
                     Ok(Err(e)) | Err(e) => Err(e.to_string()),
@@ -134,7 +141,7 @@ async fn permit_older(
     pid: u32,
     request: &Request,
     cx: &mut AsyncWindowContext,
-) -> Result<(), Failure> {
+) -> Result<Option<Foreground>, Failure> {
     let (service, query) = tabs
         .update(cx, |tabs, cx| tabs.older_query(pid, request, cx))
         .map_err(failure)??;
@@ -150,15 +157,15 @@ async fn permit_older(
                     io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
                 ) =>
         {
-            return Ok(());
+            return Ok(None);
         }
         Err(e) => return Err(Failure::before(e)),
     };
     if verdict.caller.agent.is_none() {
-        return Ok(());
+        return Ok(None);
     }
     match verdict.decision {
-        Decision::Allow => Ok(()),
+        Decision::Allow => Ok(None),
         Decision::Deny(reason) => Err(Failure::denied(reason)),
         Decision::Ask => {
             super::timed(send(client, &json!({"accepted":null}))).await?;
@@ -175,10 +182,10 @@ async fn run(
     call: Call,
     cx: &mut AsyncWindowContext,
 ) -> Result<Value, Failure> {
-    let ready = tabs
+    let mut ready = tabs
         .update(cx, |tabs, cx| tabs.prepare(call, window, pid, cx))
         .map_err(failure)??;
-    permit(tabs, &ready.service, &ready.query, cx).await?;
+    ready.order.receiver = permit(tabs, &ready.service, &ready.query, cx).await?;
     let answer = tabs
         .update_in(cx, |tabs, w, cx| {
             tabs.dispatch(ready.request, &ready.order, w, cx)
@@ -199,13 +206,14 @@ async fn run(
 }
 
 /// The only way to a permission in a window. The service decides. If it says
-/// ask, the question appears in this window and this waits for the answer.
+/// ask, the question appears in this window and this waits for the answer. Then
+/// it returns what the user meant, for the check at the write.
 async fn permit(
     tabs: &WeakEntity<Tabs>,
     service: &str,
     query: &Query,
     cx: &mut AsyncWindowContext,
-) -> Result<(), Failure> {
+) -> Result<Option<Foreground>, Failure> {
     let verdict = match wire::authorize(service, query).await {
         Ok(verdict) => verdict,
         Err(e) if older_service(&e) => {
@@ -214,35 +222,29 @@ async fn permit(
                     "The running GladTerm service is older than this command and cannot check the permission. Restart it with gladterm restart service.",
                 ));
             }
-            return Ok(());
+            return Ok(None);
         }
         Err(e) => return Err(Failure::before(e)),
     };
     match (verdict.decision, verdict.question) {
-        (Decision::Allow, _) => return Ok(()),
+        (Decision::Allow, _) => return Ok(None),
         (Decision::Deny(reason), _) => return Err(Failure::denied(reason)),
         (Decision::Ask, None) => {
             return Err(Failure::denied("This needs the user's permission."));
         }
         (Decision::Ask, Some(number)) => {
-            let choice = ask(tabs, service, number, cx).await?;
-            if choice != Choice::Once {
-                wire::answer(service, number, permission::Reply::Session)
-                    .await
-                    .map_err(Failure::before)?;
-            }
+            answered(tabs, service, number, cx).await?;
         }
     }
-    // The agent in the terminal can need approval by now, so check again.
-    let again = Query {
-        approved: true,
-        ..query.clone()
-    };
-    let verdict = wire::authorize(service, &again)
+    // The agent in the terminal can need approval by now, or another program can
+    // run there, so check again.
+    let verdict = wire::authorize(service, query)
         .await
         .map_err(Failure::before)?;
     match verdict.decision {
-        Decision::Allow => Ok(()),
+        Decision::Allow => Ok(verdict
+            .receiver
+            .map(|(group, program)| Foreground { group, program })),
         Decision::Deny(reason) => Err(Failure::denied(reason)),
         Decision::Ask => Err(Failure::denied("This needs the user's permission.")),
     }
@@ -257,14 +259,23 @@ async fn forward(
     let service = tabs
         .update(cx, |tabs, _| tabs.command_service())
         .map_err(failure)??;
-    let reply = match ask(tabs, &service, number, cx).await? {
+    answered(tabs, &service, number, cx).await?;
+    Ok(Value::Null)
+}
+
+/// Ask the user and tell the service what they allowed.
+async fn answered(
+    tabs: &WeakEntity<Tabs>,
+    service: &str,
+    number: u64,
+    cx: &mut AsyncWindowContext,
+) -> Result<(), Failure> {
+    let reply = match ask(tabs, service, number, cx).await? {
         Choice::Once => permission::Reply::Once,
         _ => permission::Reply::Session,
     };
-    wire::answer(&service, number, reply)
-        .await
-        .map_err(Failure::before)?;
-    Ok(Value::Null)
+    let answer = wire::answer(service, number, reply).await;
+    answer.map_err(Failure::before)
 }
 
 /// Wait for the user. No answer means no.
@@ -360,7 +371,7 @@ impl Tabs {
         let query = order.query(level, object);
         let service = self.command_service()?;
         Ok(cx.spawn_in(w, async move |tabs, cx| {
-            permit(&tabs, &service, &query, cx).await
+            permit(&tabs, &service, &query, cx).await.map(|_| ())
         }))
     }
 
@@ -579,6 +590,7 @@ impl Tabs {
             focus: call.focus,
             pid,
             call,
+            receiver: None,
         };
         Ok(Prepared {
             request,

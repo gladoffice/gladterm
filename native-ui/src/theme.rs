@@ -483,6 +483,16 @@ pub fn ui_width(cx: &App, width: f32) -> gpui::Pixels {
 
 /// Write a whole file or nothing. A link stays, and its file changes.
 pub(crate) fn write(path: &std::path::Path, bytes: &[u8], replace: bool) -> Result<()> {
+    write_if(path, bytes, replace, || true)
+}
+
+/// The disk can be slow, so ask again right before the file appears.
+pub(crate) fn write_if(
+    path: &std::path::Path,
+    bytes: &[u8],
+    replace: bool,
+    wanted: impl FnOnce() -> bool,
+) -> Result<()> {
     let linked;
     let path = if path.is_symlink() {
         linked = crate::platform::files::canonicalize(path)
@@ -496,6 +506,7 @@ pub(crate) fn write(path: &std::path::Path, bytes: &[u8], replace: bool) -> Resu
         anyhow::bail!(msg("Check permissions for {}", &[&path.display()]));
     }
     let file = Preferences::stage(path, bytes)?;
+    anyhow::ensure!(wanted(), "Canceled.");
     if replace {
         crate::platform::files::publish(file, path)?;
     } else {
@@ -667,6 +678,17 @@ impl Preferences {
     /// defaults, because a change of the file applies to all windows.
     pub fn saved_or(in_use: impl FnOnce() -> Self) -> Result<Self> {
         Ok(Self::read()?.map_or_else(|| in_use().lasting(), |(settings, ..)| settings))
+    }
+
+    /// Change the saved settings and keep what other windows and programs saved.
+    /// Only the window thread writes the file, so two changes never overlap.
+    pub fn save_change(cx: &gpui::App, change: impl FnOnce(&mut Self)) -> Result<(), String> {
+        Self::saved_or(|| cx.global::<Self>().clone())
+            .and_then(|mut disk| {
+                change(&mut disk);
+                disk.save()
+            })
+            .map_err(|e| msg("Check write access to gladterm/settings.json. {}", &[&e]))
     }
 
     fn lasting(self) -> Self {
@@ -866,7 +888,10 @@ impl Preferences {
     }
 
     fn stage(path: &std::path::Path, bytes: &[u8]) -> Result<NamedTempFile> {
-        let dir = path.parent().unwrap();
+        // The root folder has no parent.
+        let dir = path
+            .parent()
+            .with_context(|| tr("Enter an absolute file path."))?;
         fs::create_dir_all(dir)?;
         let mut file = NamedTempFile::new_in(dir)?;
         file.write_all(bytes)?;

@@ -252,7 +252,8 @@ impl Tabs {
                     for (axis, size) in [(Axis::Across, cols), (Axis::Down, rows)] {
                         if let Some(size) = size {
                             let whole = tabs.geometry.center.length(axis);
-                            tabs.fit(&mut tree, pane, axis, size, whole, cx)?;
+                            let text = tabs.text(pane, cx);
+                            tabs.fit(&mut tree, pane, (axis, size), Some(whole), text, cx)?;
                         }
                     }
                     tabs.groups[index].tree = tree;
@@ -566,7 +567,8 @@ impl Tabs {
                 if let Some(size) = size {
                     let index = self.tab_with(pane).ok_or_else(closed)?;
                     let mut tree = self.groups[index].tree.clone();
-                    self.fit_new(&mut tree, pane, dest, placement.0, size, cx)?;
+                    let text = self.text(pane, cx);
+                    self.fit(&mut tree, pane, (placement.0, size), None, text, cx)?;
                     self.groups[index].tree = tree;
                 }
             }
@@ -635,14 +637,11 @@ impl Tabs {
     /// Moving these would open a dialog or is not possible.
     fn movable(&self, pane: u64, cx: &App) -> Result<()> {
         self.tab_with(pane).ok_or_else(closed)?;
-        if let Some(view) = self
-            .tools
-            .get(&pane)
-            .and_then(|item| self.docks.panes.get(item))
-        {
-            let view = view.view.read(cx);
+        if let Some(item) = self.tools.get(&pane) {
+            let view = self.docks.panes.get(item).map(|pane| pane.view.read(cx));
             ensure!(
-                !view.editor_saving() && !view.busy(),
+                !self.resume.starts(item)
+                    && view.is_none_or(|view| !view.editor_saving() && !view.busy()),
                 "Wait for the current operation in this pane to finish."
             );
         }
@@ -748,20 +747,24 @@ async fn move_to_window(
     target.update(cx, |tabs, w, cx| {
         tabs.free(w, cx)?;
         // Check the place first. The pane must not end up elsewhere.
-        match tabs.anchor(place)? {
+        let tried = match tabs.anchor(place)? {
             Anchor::Split(dest, side, size) => {
                 let (axis, first) = split(side);
                 ensure!(tabs.room_for_split(dest, axis, w), narrow());
                 let mut tree = tabs.groups[tabs.tab_with(dest).unwrap()].tree.clone();
-                let tool = owner.read(cx)?.tools.contains_key(&pane);
+                let from = owner.read(cx)?;
+                let tool = from.tools.contains_key(&pane);
+                // Its text keeps its size in the other window.
+                let text = from.text(pane, cx);
                 let new = if tool { NEW_TOOL } else { NEW };
                 tree.split(dest, new, axis, first);
                 if let Some(size) = size {
-                    tabs.fit_new(&mut tree, new, dest, axis, size, cx)?;
+                    tabs.fit(&mut tree, new, (axis, size), None, text, cx)?;
                 }
+                Some((dest, side, new, tree))
             }
-            Anchor::Stack(_) | Anchor::Tab => {}
-        }
+            Anchor::Stack(_) | Anchor::Tab => None,
+        };
         let source = owner.update(cx, |from, w, cx| from.before(w, cx))?;
         let before = tabs.before(w, cx);
         let key = tabs
@@ -774,10 +777,18 @@ async fn move_to_window(
             from.update_window_events(w, cx);
         })?;
         // Nothing can fail that was checked above. A new tab is the last resort.
-        let placed = if matches!(place, Place::NewTab) {
-            Ok(())
-        } else {
-            tabs.put_pane(key, place, focus, w, cx)
+        let placed = match tried {
+            Some((dest, side, new, mut tree)) => {
+                let place = Place::Beside(dest, side, None);
+                tabs.put_pane(key, place, focus, w, cx).map(|()| {
+                    // The division that was tried above, now with the real pane.
+                    tree.swap(new, key);
+                    let index = tabs.tab_with(key).unwrap();
+                    tabs.groups[index].tree = tree;
+                })
+            }
+            None if matches!(place, Place::NewTab) => Ok(()),
+            None => tabs.put_pane(key, place, focus, w, cx),
         };
         tabs.restore(before, key, focus, w, cx);
         placed?;

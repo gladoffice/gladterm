@@ -158,9 +158,6 @@ enum Request {
         target: Option<session::Foreground>,
         data: Vec<u8>,
         expected: Option<u64>,
-        /// Refuse it unless the program takes pastes in brackets.
-        #[serde(default)]
-        bracketed: bool,
     },
     Resize {
         id: u64,
@@ -673,9 +670,13 @@ impl Server {
                         row
                     })
                     .collect();
-                return Ok(json!({"instance":self.instance,"sessions":items})
-                    .to_string()
-                    .into_bytes());
+                #[cfg_attr(not(target_os = "macos"), expect(unused_mut))]
+                let mut reply = json!({"instance":self.instance,"sessions":items});
+                #[cfg(target_os = "macos")]
+                {
+                    reply["desktop"] = gladterm_control::in_desktop_session().into();
+                }
+                return Ok(reply.to_string().into_bytes());
             }
             Request::Rename { instance, id, name } => {
                 self.check_instance(Some(instance))?;
@@ -835,13 +836,9 @@ impl Server {
                 data,
                 expected,
                 target,
-                bracketed,
-            } => self.session(id)?.control(writer()?, |s| {
-                if bracketed {
-                    s.check_brackets()?;
-                }
-                s.input(data, expected, target)
-            })?,
+            } => self
+                .session(id)?
+                .control(writer()?, |s| s.input(data, expected, target))?,
             Request::Resize { id, cols, rows } => self
                 .session(id)?
                 .control(writer()?, |s| s.resize(Size(cols, rows)))?,
@@ -1051,6 +1048,8 @@ fn main() -> io::Result<()> {
             ));
         }
     };
+    #[cfg(windows)]
+    pty::start_service();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
@@ -1170,5 +1169,19 @@ mod tests {
                 .to_string()
                 .starts_with("unknown variant `newer`")
         );
+        // A receiver must not run a command without a part that it ignores.
+        let call = r#""command":"window list""#;
+        let query = format!(
+            r#"{{"op":"authorize","pid":1,"level":"layout","object":null,"call":{{{call}}}"#
+        );
+        for request in [format!(r#"{{"op":"command",{call}"#), query] {
+            let read = |end| serde_json::from_str::<Request>(&format!("{request}{end}")).is_ok();
+            assert!(read("}"), "{request}");
+            assert!(!read(r#","newer":1}"#), "{request}");
+        }
+        let window = |request| serde_json::from_str::<gladterm_control::Request>(request).is_ok();
+        assert!(window(r#"{"op":"list","newer":1}"#));
+        assert!(window(r#"{"op":"activate_pane","pane":1}"#));
+        assert!(!window(r#"{"op":"activate_pane","pane":1,"newer":1}"#));
     }
 }

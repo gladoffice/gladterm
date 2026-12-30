@@ -21,6 +21,22 @@ pub fn program_dirs() -> Vec<PathBuf> {
     vec!["/opt/homebrew/bin".into(), "/usr/local/bin".into()]
 }
 
+/// Whether this process belongs to the login session of the desktop. One that
+/// was started over SSH does not, and macOS refuses it the login keychain.
+pub fn in_desktop_session() -> bool {
+    const CALLER: u32 = u32::MAX;
+    const GRAPHIC_ACCESS: u32 = 0x10;
+    #[link(name = "Security", kind = "framework")]
+    unsafe extern "C" {
+        fn SessionGetInfo(session: u32, id: *mut u32, attributes: *mut u32) -> i32;
+    }
+    let (mut id, mut attributes) = (0, 0);
+    // SAFETY: the call writes one number to each place.
+    let status = unsafe { SessionGetInfo(CALLER, &mut id, &mut attributes) };
+    // Say nothing without an answer.
+    status != 0 || attributes & GRAPHIC_ACCESS != 0
+}
+
 /// This executable, with symbolic links resolved. The system reports the path
 /// used at launch, which can be a link outside the application bundle.
 pub fn executable() -> io::Result<PathBuf> {

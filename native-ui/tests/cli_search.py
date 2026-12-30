@@ -170,6 +170,11 @@ def indexes(cli):
     assert str(folder / "no") in missing, missing
     (index,) = cli.json("search", "index", folder)["indexes"]
     assert index["directory"] == str(folder) and not index["contents"]
+    # Only the names come from the index, and the text is read live.
+    find = ("search", "files", "need.e", "--regex", "--indexed", "--directory", folder)
+    assert cli.json(*find, "--names")["indexed"]
+    found = cli.json(*find)
+    assert len(found["matches"]) == 2 and not found["indexed"], found
     assert cli.json("search", "exclude", folder / "src")["excluded"]
     assert not cli.json("search", "exclude", folder / "src", "--undo")["excluded"]
     before = listing["refresh"]

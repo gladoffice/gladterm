@@ -1043,7 +1043,8 @@ impl Tabs {
         menu.push(
             tr("Duplicate tab"),
             shortcut(Cmd::DuplicateTab),
-            Some(Handoff::Tab(Action::DuplicateTab(index))),
+            self.can_duplicate(index)
+                .then_some(Handoff::Tab(Action::DuplicateTab(index))),
         );
         // Without a closed tab the row stays, so that people can find it.
         let reopen = self

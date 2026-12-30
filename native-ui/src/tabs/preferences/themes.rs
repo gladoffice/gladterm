@@ -1,6 +1,6 @@
 //! Theme editing shares the Settings draft. Only an explicit export writes outside it.
 use super::*;
-use crate::tabs::panel::QUIET;
+use crate::tabs::{panel::QUIET, restart::aside};
 use crate::theme::{
     exchange::{self, Format, Import},
     file_icons::DEFAULT,
@@ -8,7 +8,7 @@ use crate::theme::{
 };
 use anyhow::Result;
 use futures_lite::future;
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 impl Layer {
     pub(super) fn control(self) -> Control {
@@ -406,6 +406,8 @@ enum Transferring {
 
 pub(super) struct Dialog {
     transfer: Transferring,
+    /// An export publishes nothing once this is gone with the dialog.
+    wanted: Arc<()>,
     motion: crate::tabs::dialog::Motion,
     // Colors have three layers. File icons have none.
     layer: Option<Layer>,
@@ -547,6 +549,7 @@ impl SettingsWindow {
         }
         p.dialog = Some(Dialog {
             transfer: Transferring::No,
+            wanted: Arc::default(),
             motion: Default::default(),
             layer,
             action: a,
@@ -579,14 +582,19 @@ impl SettingsWindow {
         let input = d.input.clone();
         let path = std::path::PathBuf::from(input.read(cx).text().trim());
         let replace = d.confirmed.as_ref() == Some(&path);
-        let work = match (d.action, d.layer) {
+        d.wanted = Arc::new(());
+        let wanted = Arc::downgrade(&d.wanted);
+        let publish = move |path: &Path, bytes: Vec<u8>| {
+            crate::theme::write_if(path, &bytes, replace, || wanted.strong_count() > 0)
+                .map(|()| Transfer::Exported)
+        };
+        // A folder that hangs keeps this thread and none of the shared ones.
+        let work: Box<dyn FnOnce() -> Result<Transfer> + Send> = match (d.action, d.layer) {
             (Action::Import, Some(_)) => {
-                cx.background_spawn(
-                    async move { exchange::read_colors(&path).map(Transfer::Colors) },
-                )
+                Box::new(move || exchange::read_colors(&path).map(Transfer::Colors))
             }
             (Action::Import, None) => {
-                cx.background_spawn(async move { exchange::read_icons(&path).map(Transfer::Icons) })
+                Box::new(move || exchange::read_icons(&path).map(Transfer::Icons))
             }
             (action, Some(layer)) => {
                 let format = formats(d.layer, action)[d.format];
@@ -599,27 +607,24 @@ impl SettingsWindow {
                     .options
                     .export(name, (action == Action::Export).then_some(layer));
                 let light = p.options.is_light();
-                cx.background_spawn(async move {
-                    format
-                        .write(&family, light, &path, replace)
-                        .map(|()| Transfer::Exported)
-                })
+                Box::new(move || publish(&path, format.export(&family, light, &path)?))
             }
             (_, None) => {
-                let set = p.icon_library.get(&p.options.file_icons);
-                cx.background_spawn(async move {
-                    exchange::write_icons(&set?, &path, replace).map(|()| Transfer::Exported)
-                })
+                let set = p.icon_library.reader(&p.options.file_icons);
+                Box::new(move || publish(&path, exchange::export_icons(&set()?, &path)?))
             }
         };
         d.transfer = Transferring::Quietly;
         cx.spawn_in(w, async move |this, cx| {
-            let mut work = work;
+            let mut work = Box::pin(async {
+                let done = aside(work).await;
+                done.unwrap_or_else(|| Err(anyhow::anyhow!("The transfer ended early.")))
+            });
             let late = async {
                 async_io::Timer::after(QUIET).await;
                 None
             };
-            let result = match future::or(async { Some((&mut work).await) }, late).await {
+            let result = match future::or(async { Some(work.as_mut().await) }, late).await {
                 Some(result) => result,
                 None => {
                     let _ = this.update_in(cx, |s, w, cx| {

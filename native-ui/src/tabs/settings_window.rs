@@ -161,12 +161,17 @@ impl Tabs {
     pub(crate) fn may_quit(cx: &mut App, session_ends: bool) -> bool {
         let windows = cx.windows();
         let mut windows = windows.iter().filter_map(|w| w.downcast::<Self>());
+        if session_ends {
+            Self::learn_at_logout(cx);
+        }
+        // All windows together.
+        let until = std::time::Instant::now() + super::workspace::LOGOUT;
         if windows.all(|main| {
             let ready = main.update(cx, |tabs, w, cx| {
                 session_ends
                     && !tabs.search_saving(cx)
                     && !tabs.has_unsaved(cx)
-                    && tabs.save_at_logout(w, cx)
+                    && tabs.save_at_logout(until, w, cx)
             });
             ready.unwrap_or(false)
         }) {
@@ -305,6 +310,11 @@ impl SettingsWindow {
         })
     }
 
+    /// Whether a form has edits that a restart would lose.
+    pub(super) fn unsaved(&self, cx: &App) -> bool {
+        self.editor.edited(cx) || self.hosts.unsaved(cx)
+    }
+
     pub(super) fn local(&self, cx: &App) -> bool {
         self.launchers.is_some()
             && self.main.read(cx).is_ok_and(|tabs| {
@@ -352,7 +362,7 @@ impl SettingsWindow {
             return;
         }
         if page != Page::Hosts {
-            self.hosts.stop_sharing();
+            self.hosts.stop_pairing(cx);
         }
         self.page = page;
         if let Some(row) = CATALOG.pages.iter().position(|spec| spec.id == page) {
@@ -442,7 +452,7 @@ impl SettingsWindow {
                 .get(usize::from((n - b'0' + 9) % 10))
                 .map(|p| p.id)
         } else {
-            self.keys.lookup(k).and_then(Page::command)
+            self.keys.pressed(e).and_then(Page::command)
         };
         if let Some(page) = next {
             cx.stop_propagation();

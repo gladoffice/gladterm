@@ -320,6 +320,12 @@ impl Bindings {
         self.index.get(&k.modifiers)?.get(&k.key).copied()
     }
 
+    /// The command of a key that was pressed.
+    pub(super) fn pressed(&self, e: &KeyDownEvent) -> Option<Cmd> {
+        self.lookup(&e.keystroke)
+            .filter(|_| !crate::platform::input::types_with_alt_gr(e))
+    }
+
     /// Read a key as a person types it. Returns the form that keys.json uses.
     pub(super) fn normal(&self, key: &str) -> Result<String> {
         // GPUI reads a capital letter as Shift. In the window it is only a label.
@@ -547,7 +553,7 @@ const GUIDE: &[(&str, &str, &str)] = &[
     (
         "Chat mode",
         "F6",
-        "Return to the same live terminal with F6. Shift+F6 sends F6 directly.",
+        "Return to the same live terminal with F6. There, Shift+F6 sends F6 to the program.",
     ),
     (
         "Reload",
@@ -582,7 +588,7 @@ const GUIDE: &[(&str, &str, &str)] = &[
     (
         "Return to a running command",
         "Sessions",
-        "Close a pane to detach. Open its session again to continue.",
+        "Choose Detach pane in the command palette. Open its session again to continue.",
     ),
     (
         "Review an approval",

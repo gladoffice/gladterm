@@ -29,6 +29,7 @@ use gladterm_control::{
     permission::Level,
 };
 use gpui::{AppContext as _, Context, Window};
+use serde::Serialize;
 use std::{
     collections::HashMap,
     io::Read,
@@ -37,7 +38,7 @@ use std::{
 };
 
 const MOST: usize = 10_000;
-/// One reply stays below this even with long lines and much context.
+/// The matches of one reply stay below this as JSON, even with much context.
 const MOST_BYTES: usize = 8 * 1024 * 1024;
 /// A minified file or a wrapped line can be as long as it wants.
 const LINE_BYTES: usize = 2000;
@@ -105,6 +106,11 @@ fn around<'a>(
     ]
 }
 
+/// How much of a reply this takes. Quotes and control characters grow.
+fn size(value: &impl Serialize) -> usize {
+    serde_json::to_vec(value).map_or(0, |json| json.len() + 1)
+}
+
 /// Ends the list at the limit and says whether anything is missing.
 struct Budget {
     left: usize,
@@ -165,11 +171,7 @@ fn terminal_hits(
         let line = &lines[hit.line].1;
         let text = cut(line, hit.first.start).to_owned();
         let [before, after] = around(hit.line, ask.context, lines.len(), |i| &lines[i].1);
-        let context = before.iter().chain(&after).map(String::len).sum::<usize>();
-        if !budget.take(text.len() + context) {
-            return;
-        }
-        matches.push(TerminalHit {
+        let hit = TerminalHit {
             session: place.id.1,
             instance: place.id.0.clone(),
             host: place.host.clone(),
@@ -181,7 +183,11 @@ fn terminal_hits(
             text,
             before,
             after,
-        });
+        };
+        if !budget.take(size(&hit)) {
+            return;
+        }
+        matches.push(hit);
     }
 }
 
@@ -280,13 +286,13 @@ impl Lines {
         }
         path.clone_into(&mut self.path);
         let text = if let Some(rope) = open.get(path) {
-            Some(rope.to_string())
+            (rope.byte_len() as u64 <= FILE_BYTES).then(|| rope.to_string())
         } else {
             let mut text = String::new();
             files::open_no_follow(path)
-                .and_then(|file| file.take(FILE_BYTES).read_to_string(&mut text))
-                .ok()
-                .map(|_| text)
+                .and_then(|file| file.take(FILE_BYTES + 1).read_to_string(&mut text))
+                .is_ok_and(|bytes| bytes as u64 <= FILE_BYTES)
+                .then_some(text)
         };
         self.lines = text
             .unwrap_or_default()
@@ -296,7 +302,7 @@ impl Lines {
     }
 
     /// The file can have changed since the search, or have another encoding.
-    fn around(&self, hit: &project_search::Hit, count: usize) -> [Vec<String>; 2] {
+    fn around(&self, hit: &FileHit, count: usize) -> [Vec<String>; 2] {
         let Some(line) = hit.line.and_then(|line| line.checked_sub(1)) else {
             return [vec![], vec![]];
         };
@@ -322,37 +328,37 @@ fn search_files(
     let mut budget = Budget::new(limit);
     let mut hits = vec![];
     let summary = project_search::search(options, open.clone(), cancelled, |hit| {
-        let more = budget.take(hit.text.len() + hit.path.as_os_str().len());
+        let path = hit.path;
+        let hit = FileHit {
+            path: path.display().to_string(),
+            directory: hit.directory,
+            line: hit.line,
+            column: hit.line.map(|_| hit.character + 1),
+            text: hit.text,
+            before: vec![],
+            after: vec![],
+        };
+        let more = budget.take(size(&hit));
         if more {
-            hits.push(hit);
+            hits.push((path, hit));
         }
         more
     })
     .map_err(Failure::usage)?;
     let mut lines = Lines::default();
     let mut matches = Vec::with_capacity(hits.len());
-    for hit in hits {
-        let [before, after] = if context > 0 && hit.line.is_some() {
-            lines.load(&hit.path, &open);
-            lines.around(&hit, context)
-        } else {
-            [vec![], vec![]]
-        };
-        let bytes = before.iter().chain(&after).map(String::len).sum::<usize>();
-        if bytes > budget.bytes {
-            budget.truncated = true;
-            break;
+    for (path, mut hit) in hits {
+        if context > 0 && hit.line.is_some() {
+            lines.load(&path, &open);
+            [hit.before, hit.after] = lines.around(&hit, context);
+            let bytes = size(&hit.before) + size(&hit.after);
+            if bytes > budget.bytes {
+                budget.truncated = true;
+                break;
+            }
+            budget.bytes -= bytes;
         }
-        budget.bytes -= bytes;
-        matches.push(FileHit {
-            path: hit.path.display().to_string(),
-            directory: hit.directory,
-            line: hit.line,
-            column: hit.line.map(|_| hit.character + 1),
-            text: hit.text,
-            before,
-            after,
-        });
+        matches.push(hit);
     }
     Ok(FileHits {
         directory,
@@ -380,7 +386,6 @@ fn conversations(
     let mut budget = Budget::new(limit);
     let matches = hits
         .into_iter()
-        .take_while(|hit| budget.take(hit.excerpt.text.len()))
         .map(|hit| ConversationHit {
             agent: hit.saved_by().map_or("", |agent| agent.program()).into(),
             speaker: match hit.role {
@@ -394,6 +399,7 @@ fn conversations(
             directory: hit.cwd.map(|path| path.display().to_string()),
             text: hit.excerpt.text,
         })
+        .take_while(|hit| budget.take(size(hit)))
         .collect();
     Ok(ConversationHits {
         matches,
@@ -426,7 +432,7 @@ fn index_list(catalog: Catalog) -> IndexList {
 }
 
 /// Run a blocking search off the UI thread. It stops when the caller leaves.
-fn blocking<T: serde::Serialize + Send + 'static>(
+fn blocking<T: Serialize + Send + 'static>(
     work: impl FnOnce(&AtomicBool) -> Result<T> + Send + 'static,
     cx: &mut Context<Tabs>,
 ) -> Result<Answer> {
@@ -1126,15 +1132,56 @@ mod tests {
         );
         let mut lines = Lines::default();
         lines.load(&path, &HashMap::new());
-        let stale = project_search::Hit {
-            path,
+        let stale = FileHit {
+            path: String::new(),
             directory: false,
             line: Some(1),
-            column: 0,
-            character: 0,
+            column: Some(1),
             text: "gone".into(),
-            matched: 0..4,
+            before: vec![],
+            after: vec![],
         };
         assert_eq!(lines.around(&stale, 2), [Vec::<String>::new(), vec![]]);
+    }
+
+    #[test]
+    fn a_larger_file_gives_no_context() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.txt");
+        let count = |text: &str, open: bool| {
+            let mut lines = Lines::default();
+            let mut editors = HashMap::new();
+            if open {
+                editors.insert(path.clone(), Rope::from(text));
+            } else {
+                std::fs::write(&path, text).unwrap();
+            }
+            lines.load(&path, &editors);
+            lines.lines.len()
+        };
+        let mut text = "one\n".to_owned() + &"a".repeat(FILE_BYTES as usize - 4);
+        for open in [false, true] {
+            assert_eq!(count(&text, open), 2);
+        }
+        text.push('a');
+        for open in [false, true] {
+            assert_eq!(count(&text, open), 0);
+        }
+    }
+
+    #[test]
+    fn the_limit_counts_escaped_text_and_all_fields() {
+        let line = "\u{1}\"\\".repeat(LINE_BYTES / 3);
+        let text = transcript(&vec![&*line; 3000]);
+        let mut budget = Budget::new(MOST);
+        let mut matches = vec![];
+        let ask = ask("\"", MOST, 1);
+        terminal_hits(&place(), &text, &ask, &mut budget, &mut matches);
+        assert!(budget.truncated);
+        let bytes = serde_json::to_vec(&matches).unwrap().len();
+        assert!(
+            (MOST_BYTES * 9 / 10..=MOST_BYTES).contains(&bytes),
+            "{bytes}"
+        );
     }
 }

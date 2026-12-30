@@ -25,7 +25,7 @@ Regular `.lua` files in this directory run in filename order. Each script receiv
 
 | event.kind | event.text | When the hook runs |
 | --- | --- | --- |
-| `before_prompt_send` | Current draft | When you click Send or press Enter. If a hook changes the draft, Chat shows the revised text and runs the entire chain again when you confirm. Processing the same content again should leave it unchanged. |
+| `before_prompt_send` | Current draft | When you click Send or press Enter. If a hook changes the draft, Chat shows the revised text and runs the entire chain again when you confirm. Processing the same content again should leave it unchanged. `gladterm agent message` runs the same chain, also while no Chat is open, and sends nothing if a hook changes or blocks the text. |
 | `before_message_display` | Full assistant message text accumulated so far | Once per changed message in each event batch, before Markdown layout. Reloading also processes existing records. |
 
 `event.initial` indicates whether Chat is reading the initial records. `event.complete` indicates whether the adapter has marked the message complete. For draft submission, these values are `false` and `true` respectively. Return `{}` to keep the original text, `{text = "…"}` to replace it, or `{block = "reason"}` to stop processing. Hooks can return up to 64 KiB of text. Sending still requires a draft of at most 64 KiB and a suitable original screen state. If an input script fails, Chat keeps the draft. If output processing fails, press F6 to see the original screen. Scripts cannot change tools, approvals, or the conditions for sending.

@@ -132,9 +132,10 @@ impl Grid {
                 Row::Text(old, wrap) => {
                     let mut text = String::new();
                     append(&mut text, line, 0..new.cols);
-                    // A transcript can leave out the spaces at the end.
+                    // Only a row that wraps keeps the spaces at its end in a copy.
+                    let end = if wrap { '\n' } else { ' ' };
                     (
-                        text.trim_end_matches(' ') == old.trim_end_matches(' '),
+                        text.trim_end_matches(end) == old.trim_end_matches(end),
                         wrap,
                     )
                 }
@@ -277,15 +278,16 @@ impl Copies {
     }
 }
 
-/// The user copied to the clipboard by other means than `copy_selection`.
-pub(crate) fn note_copy() {
-    COPIES.start(false);
+/// GladTerm replaces the clipboard or the primary selection.
+pub(crate) fn note_copy(primary: bool) {
+    COPIES.start(primary);
 }
 
-/// The text of a program, with the last copies when it asked.
-pub(crate) struct Pending {
-    before: [u64; 2],
-    copy: Copied,
+/// When a program copied, and the last copies of GladTerm at that time.
+pub(crate) type Notice = (std::time::Instant, [u64; 2]);
+
+pub(crate) fn notice() -> Notice {
+    (std::time::Instant::now(), COPIES.last())
 }
 
 impl Client {
@@ -294,35 +296,35 @@ impl Client {
     /// request waits until the window is active again.
     pub(crate) fn accept_copy(&mut self, window: &Window, cx: &mut Context<Self>) {
         let recent = |at: std::time::Instant| at.elapsed() < std::time::Duration::from_secs(2);
-        if !self.active
-            || !window.is_window_active()
-            || self.view.watching()
-            || !self.grid.copied_at.take().is_some_and(recent)
-            || !cx.global::<Preferences>().program_copy
-        {
+        if !self.active || !window.is_window_active() || self.view.watching() {
             return;
         }
-        if let Some(pending) = self.grid.copied.take() {
-            let Copied { primary, text } = &pending.copy;
+        let Some((_, before)) = self.grid.copied_at.take().filter(|(at, _)| recent(*at)) else {
+            return;
+        };
+        if !cx.global::<Preferences>().program_copy {
+            return;
+        }
+        if let Some(copy) = self.grid.copied.take() {
+            let Copied { primary, text } = &*copy;
             let kind = usize::from(*primary);
-            if [pending.before[kind], self.grid.program_copies[kind]]
+            if [before[kind], self.grid.program_copies[kind]]
                 .iter()
                 .any(|number| COPIES.is_last(*primary, *number))
             {
-                self.grid.program_copies[kind] = COPIES.start(*primary);
                 let item = ClipboardItem::new_string(text.clone());
                 if *primary {
                     crate::platform::input::write_primary(item, cx);
                 } else {
                     cx.write_to_clipboard(item);
                 }
+                self.grid.program_copies[kind] = COPIES.last()[kind];
             }
             return;
         }
         let Ok(reply) = self.view.take_copy() else {
             return;
         };
-        let before = COPIES.last();
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(answer)) = reply.recv().await else {
                 return;
@@ -331,8 +333,8 @@ impl Client {
             let _ = this.update_in(cx, |page, window, cx| {
                 // The pane, the window or the setting can have changed.
                 if page.active {
-                    page.grid.copied = Some(Rc::new(Pending { before, copy }));
-                    page.grid.copied_at = Some(std::time::Instant::now());
+                    page.grid.copied = Some(Rc::new(copy));
+                    page.grid.copied_at = Some((std::time::Instant::now(), before));
                     page.accept_copy(window, cx);
                 }
             });
@@ -372,7 +374,6 @@ impl Client {
         };
         let primary = matches!(dest, Destination::Primary);
         if let Some(text) = self.grid.selected(&self.frame) {
-            COPIES.start(primary);
             return self.publish_selection(dest, text, cx);
         }
         let Some(saved) = &self.grid.saved else {
@@ -507,14 +508,40 @@ mod tests {
     }
 
     #[test]
-    fn a_slow_copy_never_replaces_a_later_one() {
-        let copies = Copies(Default::default());
-        let slow = copies.start(false);
-        let before = copies.last();
-        copies.start(true);
-        assert!(copies.is_last(false, slow) && copies.is_last(false, before[0]));
-        copies.start(false);
-        assert!(!copies.is_last(false, slow) && !copies.is_last(false, before[0]));
+    fn a_space_at_the_end_of_a_wrapped_row_counts() {
+        let mut live = frame();
+        live.history = 9;
+        live.wraps = vec![0, 1];
+        let past = Frame {
+            offset: 9,
+            ..live.clone()
+        };
+        let mut next = live.clone();
+        next.lines[1] = vec![Run(0, "home ".into(), 0, 0, 0, 5, [None; 2])].into();
+        live.lines[1] = vec![Run(0, "home".into(), 0, 0, 0, 4, [None; 2])].into();
+        for (next, kept) in [(&live, true), (&next, false)] {
+            let mut grid = Grid {
+                selection: Some((live.absolute((0, 0)), live.absolute((2, 3)))),
+                ..Grid::default()
+            };
+            let mut saved = Saved::default();
+            let row = live.top() + 1;
+            saved.rows.insert(row, Row::Text("home".into(), true));
+            grid.saved = Some(Rc::new(std::cell::RefCell::new(saved)));
+            grid.invalidate(&past, next);
+            assert_eq!(grid.selection.is_some(), kept);
+        }
+    }
+
+    /// The headless platform has no clipboard, so this changes none.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn every_copy_of_the_window_ends_the_wait_of_an_older_one() {
+        let (copy, primary) = (COPIES.start(false), COPIES.start(true));
+        let before = notice().1;
+        crate::platform::text::copy_in_a_test("newer");
+        assert!(!COPIES.is_last(false, copy) && !COPIES.is_last(false, before[0]));
+        assert!(COPIES.is_last(true, primary) && COPIES.is_last(true, before[1]));
     }
 
     #[test]

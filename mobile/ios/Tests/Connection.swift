@@ -3,6 +3,10 @@ import Foundation
 @main
 struct LinkTest {
   static func main() throws {
+    let pinned = Host(host: "lab", port: 22, user: "me", fingerprint: "SHA256:x")
+    let list = try Host.update(Data()) { $0 + [pinned] }
+    precondition(try! Host.list(list) == [pinned])
+    precondition((try? Host.update(Data("[{}]".utf8)) { $0 + [pinned] }) == nil)
     let identity = try generateIdentity()
     let control = CommandLine.arguments.last == "write"
     let line = Host.authorization(publicKey: identity.publicKey, control: control)

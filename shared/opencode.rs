@@ -61,6 +61,9 @@ pub enum Event {
     Issue(String),
 }
 
+/// The most lines counted for one call, so that the sum of many calls fits.
+pub const MOST: usize = u32::MAX as usize;
+
 /// A call with the line that the TUI shows for it.
 #[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]

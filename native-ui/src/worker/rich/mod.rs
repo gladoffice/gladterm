@@ -223,6 +223,8 @@ impl Painter {
                     };
                     self.messages.insert(section.id.clone(), entry);
                 }
+                // The programs show a prompt as the user wrote it.
+                SectionKind::Card if section.id.starts_with("user-") => {}
                 SectionKind::Card | SectionKind::Activity { .. } => {
                     self.prose(doc, start..end, &mut lines)
                 }

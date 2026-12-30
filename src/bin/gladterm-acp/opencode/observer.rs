@@ -947,14 +947,16 @@ impl Observer {
         log: &mut Log,
     ) -> Result<Reply> {
         let rejected = |text: &str| Ok(Reply::Rejected(text.into()));
+        // The user can have switched the TUI a moment ago.
+        if matches!(command, Command::Send { .. } | Command::Stop { .. })
+            && let Some(row) = self.route.latest().await
+        {
+            self.follow(row, false, log).await?;
+        }
         let (service, method, path, body) = match command {
             Command::Send { view, text } => {
                 if text.trim().is_empty() || text.len() > 65536 {
                     return rejected("Enter a non-empty message up to 64 KiB.");
-                }
-                // The user can have switched the TUI a moment ago.
-                if let Some(row) = self.route.latest().await {
-                    self.follow(row, false, log).await?;
                 }
                 let Some((shown, service)) = self.current(view) else {
                     return rejected(CHANGED);
@@ -1529,8 +1531,12 @@ mod tests {
             .write(true)
             .open(&observer.route.address);
         std::io::Write::write_all(&mut route.unwrap(), format!("{row}\n").as_bytes()).unwrap();
+        let (until, claim) = (Instant::now() + SETTLE, Claim::default());
+        let stop = observer.command(Command::Stop { view: 2 }, until, &claim, &mut unused);
+        assert!(matches!(stop.await, Ok(Reply::Rejected(text)) if text == SETTLED));
+        assert_eq!(names(&other), ["view", "ready"]);
         assert_eq!(send(&mut observer, 2).await, CHANGED);
-        assert_eq!(names(&path), ["view", "ready"]);
+        assert!(names(&path).is_empty());
     }
 
     /// A service that takes a request and never answers.

@@ -59,6 +59,14 @@ fn main() -> io::Result<()> {
             fs::write(&stop, "")?;
             exit(!wait(|| !stop.exists()) as i32);
         }
+        ("gladterm", ["--internal-end-sessions", folder]) => {
+            let own = program.parent().unwrap().canonicalize()?;
+            // Setup runs its own copy, so only the folder of the service matters.
+            println!("{} for {folder}", own.display());
+            fs::write(&sessions, "")?;
+            fs::write(&stop, "")?;
+            exit(!wait(|| !stop.exists()) as i32);
+        }
         ("gladterm", ["fail"]) => {
             eprintln!("A placeholder error.");
             exit(1);

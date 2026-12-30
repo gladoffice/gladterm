@@ -18,7 +18,7 @@ Use **F6** to switch between the original program and Chat in a managed Claude C
 
 ## A new feature is missing after an update
 
-Check the launcher first. `gladterm --version` prints the installed version. **Restart window** in **Settings → About & updates** loads an updated client. An already running service keeps its old code and PTYs. For example, the new desktop can [save a selected area](terminal.md#save-a-screenshot) while an old service still lacks scrollback export.
+Check the launcher first. `gladterm --version` prints the installed version, and `gladterm update service` prints the version of the running service. **Restart window** in **Settings → About & updates** loads an updated client. An already running service keeps its old code and PTYs. For example, the new desktop can [save a selected area](terminal.md#save-a-screenshot) while an old service still lacks scrollback export.
 
 Use the same profile to list sessions and check for work in detached shells. To replace the service, use [Restart service](README.md#restart-after-an-update), which asks before it ends anything. For SSH, check the service on the remote host. Never end a session merely to diagnose a version mismatch.
 
@@ -45,5 +45,6 @@ If the host cannot upgrade yet, a short prompt avoids the wrap. At an empty Bash
 - **Send paused.** Open **Adapter**, copy the local draft and use **F6** to inspect the prompt. Resolve any pending approval or existing input in the program itself. A foreground match alone cannot establish that the agent is ready.
 - **Unexpected shortcuts.** Check **Ctrl+Alt+K**. GladTerm skips entries in `keys.json` that it cannot use and names them when you open the palette. A file that is not valid JSON leaves every shortcut at its default. Correct the file, and open windows apply it at once.
 - **GladTerm opens with default settings and shows an error.** It could not read [settings.json](configuration.md#edit-settingsjson) and leaves the file alone. The message names the file and the place of the error. Correct it in another editor, and all windows apply it at once. To start over, use **Reset all** in Settings.
+- **A program left the terminal with wrong colors, characters or modes.** Run `gladterm terminal reset --session N`. The program keeps running, but the screen and the scrollback are deleted. Press **Ctrl+L** to redraw a prompt.
 - **Missing symbols or a blank desktop.** Check that the configured font family is installed and includes the required glyphs. Verify the display session, graphics driver and [build prerequisites](README.md#build-and-install). A headless host can use `gladterm open --detach` with a separate desktop.
 - **New controls appear but a feature is unavailable.** An old service can still be running after installation. Keep active work intact and [try the new version separately](README.md#isolate-a-development-build). [Switch services](README.md#update-or-uninstall) after finishing the old sessions.

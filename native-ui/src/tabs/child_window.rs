@@ -64,7 +64,7 @@ pub(super) fn leave(main: WindowHandle<Tabs>, w: &mut Window, cx: &mut App) {
     if cx.compositor_name() != "Wayland" {
         return w.remove_window();
     }
-    w.replace_root(cx, |_, _| Leaving);
+    blank(w, cx);
     w.spawn(cx, async move |cx| {
         // Some desktops refuse to move the keyboard.
         for _ in 0..20 {
@@ -76,6 +76,12 @@ pub(super) fn leave(main: WindowHandle<Tabs>, w: &mut Window, cx: &mut App) {
         let _ = cx.update(|w, _| w.remove_window());
     })
     .detach();
+}
+
+/// End the view of a window that has to exist a moment longer. Nothing typed
+/// into it from now on can get lost, as it takes no text.
+pub(super) fn blank(w: &mut Window, cx: &mut App) {
+    w.replace_root(cx, |_, _| Leaving);
 }
 
 struct Leaving;

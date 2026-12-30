@@ -2,24 +2,39 @@
 
 import json
 import os
+import signal
+import subprocess as sp
 from pathlib import Path
+from time import sleep
 
 import classic
-from cli import BASH, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main
+from cli import APP, BASH, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
+from cli_notification import SHOWN, desktop
 from crash import serve
 from flow import SOCKET, count, screen, terminal_active, title, wait, x
 
 HOSTS = HOME / ".config/gladterm/hosts.json"
 SETTINGS = HOME / ".config/gladterm/settings.json"
 
-# Takes the arguments of the real client and forwards the socket locally.
-SSH = """#!/usr/bin/python3 -I
-import os, socket, sys, threading
+SSH_PID, SLOW, LISTS = HOME / "ssh-pid", HOME / "slow", HOME / "lists"
+
+# Takes the arguments of the real client and forwards the socket locally. It
+# notes the questions for a list, and holds them up while the file `slow` exists.
+SSH = f"""#!/usr/bin/python3 -I
+import os, socket, sys, threading, time
 if sys.argv[-1] == "broken":
     sys.exit(255)
+open({str(SSH_PID)!r}, "w").write(str(os.getpid()))
+"""
+SSH += f"SLOW, LISTS = {str(SLOW)!r}, {str(LISTS)!r}"
+SSH += """
 local, remote = sys.argv[sys.argv.index("-L") + 1].split(":")
 def copy(source, target):
     while data := source.recv(65536):
+        if b'"op":"list"' in data:
+            open(LISTS, "ab").write(data)
+            while os.path.exists(SLOW):
+                time.sleep(0.05)
         target.sendall(data)
     target.shutdown(socket.SHUT_WR)
 listener = socket.socket(socket.AF_UNIX)
@@ -42,6 +57,148 @@ def exercise(cli):
     with serve() as (_, remote):
         sessions_tab(cli, remote)
         hosts(cli, remote)
+        connections(cli, remote)
+    with serve() as (_, remote):
+        replaced_service(cli, remote)
+
+
+def state(cli, name="lab"):
+    entries = cli.json("host", "list")["hosts"]
+    return next((h["state"] for h in entries if h["host"] == name), None)
+
+
+def lose_connection():
+    os.kill(int(SSH_PID.read_text()), signal.SIGKILL)
+
+
+def folder(remote, session):
+    sessions = remote.call("list", folders=True)["sessions"]
+    return next(s["current_directory"] for s in sessions if s["id"] == session)
+
+
+def connections(cli, remote):
+    """What a window does while a host is slow or gone."""
+    active = cli.active()
+    cli.text("host", "add", "lab", "--socket", SOCKET)
+    cli.text("host", "connect", "lab")
+    assert state(cli) == "connected"
+    # Sessions alone keeps the old socket too, in any window.
+    made = cli.json("window", "new", "--window", cli.window)
+    for window in (cli.window, made["window"]):
+        change = ("host", "set", "lab", "--socket", "/tmp/other", "--window", window)
+        assert "host disconnect lab" in cli.fails(FAILED, *change)
+    cli.text("window", "close", "--end", "--window", made["window"])
+    wait("one window", lambda: cli.result("host", "list").returncode == 0)
+
+    # Sessions without a terminal tells that the connection is gone.
+    lose_connection()
+    wait("lost", lambda: state(cli) == "lost")
+    cli.text("host", "connect", "lab")
+    wait("connected", lambda: state(cli) == "connected")
+
+    # Opening asks only for the numbers. A disconnect waits for it.
+    shell = remote.call("spawn", argv=BASH, cwd="/tmp", cols=80, rows=24)["id"]
+    sleep(1)  # Sessions reads its own list of the new shell.
+    LISTS.write_bytes(b"")
+    SLOW.touch()
+    attach = ("host", "open", "lab", "--attach", str(shell), "--focus")
+    with sp.Popen([APP, *attach], stdout=sp.PIPE) as opening:
+        wait("question for the list", LISTS.read_bytes)
+        assert b'"agents":false,"folders":false' in LISTS.read_bytes()
+        assert "still running" in cli.fails(FAILED, "host", "disconnect", "lab")
+        SLOW.unlink()
+        assert opening.wait(30) == 0
+    pane = cli.active()
+    assert pane != active
+
+    # A pane that controls the session does not only watch it.
+    assert f"Pane {pane} " in cli.fails(FAILED, *attach, "--watch")
+    assert cli.json(*attach)["pane"] == pane
+
+    # Sessions goes back to this computer while the host still answers. Its news
+    # reaches the desktop all the same.
+    noisy = remote.call("spawn", argv=BASH, cwd="/tmp", cols=80, rows=24)["id"]
+    cli.text("cli", "activate-pane", "--pane-id", active)
+    sleep(6)  # A hidden list looks every five seconds.
+    LISTS.write_bytes(b"")
+    SLOW.touch()
+    remote.call("input", id=noisy, data=list(b"exit 3\n"))
+    wait("question for names", lambda: b'"folders":true' in LISTS.read_bytes())
+    x("key", "ctrl+shift+o")
+    sleep(2)
+    with sp.Popen(["xev"], stdout=sp.DEVNULL) as other_app:
+        shown = x("search", "--sync", "--onlyvisible", "--name", "Event Tester")
+        x("windowfocus", "--sync", shown.splitlines()[0], "sleep", 0.5)
+        SLOW.unlink()
+        assert SHOWN.get(timeout=10)["title"].endswith(f" · {noisy}")
+        other_app.terminate()
+    x("windowfocus", "--sync", cli.wid)
+    cli.text("host", "connect", "lab")
+    cli.text("notification", "clear")
+    cli.text("cli", "activate-pane", "--pane-id", pane)
+
+    # Neither does a pane without a connection count as an open terminal.
+    lose_connection()
+    wait("lost", lambda: state(cli) == "lost")
+    assert "F5" in cli.fails(FAILED, *attach)
+    # The connection works again, but this pane shows only its old screen.
+    other = remote.call("spawn", argv=BASH, cwd="/tmp", cols=80, rows=24)["id"]
+    cli.text("host", "connect", "lab")
+    sleep(1)
+    remote.call("claim", id=shell)
+    remote.call("input", id=shell, data=list(b"exit 3\n"))
+    listed = ("notification", "list")
+    wait("unread news", lambda: cli.json(*listed)["notifications"])
+    sleep(3)
+    assert cli.json(*listed)["notifications"], "nobody saw it"
+    cli.text("notification", "clear")
+    remote.call("watch")
+    cli.text("host", "disconnect", "lab")
+
+    # A tab opens again in the last folder on the host.
+    cli.text("host", "open", "lab", "--attach", other, "--focus")
+    wait("remote tab selected", lambda: "lab" in x("getwindowname", cli.wid))
+    x("type", "cd /usr")
+    x("key", "Return")
+    wait("another folder", lambda: folder(remote, other) == "/usr")
+    cli.text("host", "connect", "lab")
+    x("type", "exit")
+    x("key", "Return")
+    before = {s["id"] for s in remote.call("list")["sessions"]}
+    sleep(1)
+    if cli.active() != active:
+        x("key", "ctrl+shift+w")
+    wait("closed tab", lambda: cli.active() == active)
+    x("key", "ctrl+alt+shift+t")
+    new = lambda: {s["id"] for s in remote.call("list")["sessions"]} - before
+    wait("shell on the host", new)
+    wait("last folder", lambda: folder(remote, *new()) == "/usr")
+    cli.text("host", "disconnect", "lab")
+
+    # The user agreed to the host as it was then.
+    rules(manage="ask")
+    agent = Agent(cli.api, "codex")
+    call = agent.start("host", "connect", "lab", "--window", cli.window)
+    sleep(2)
+    assert not Path(f"{call}.code").exists()
+    cli.text("host", "set", "lab", "--socket", "/tmp/other")
+    x("key", "ctrl+alt+g", "Right", "sleep", 1, "key", "Return")
+    code, _, error = agent.finish(call)
+    assert "host changed" in error, (code, error)
+    cli.text("host", "set", "lab", "--socket", SOCKET)
+
+    # The next service gives the same numbers to other sessions.
+    remote.call("spawn", argv=BASH, cwd="/tmp", cols=80, rows=24)
+    cli.text("host", "connect", "lab")
+
+
+def replaced_service(cli, remote):
+    shell = remote.call("spawn", argv=BASH, cwd=str(HOME), cols=80, rows=24)["id"]
+    attach = ("host", "open", "lab", "--attach", shell)
+    assert "replaced" in cli.fails(FAILED, *attach)
+    assert not remote.call("list")["sessions"][0]["controlled"]
+    cli.text("host", "connect", "lab")
+    assert cli.json(*attach)["session"] == shell
 
 
 def sessions_tab(cli, remote):
@@ -207,4 +364,5 @@ if __name__ == "__main__":
     (programs / "ssh").write_text(SSH)
     (programs / "ssh").chmod(0o700)
     os.environ["PATH"] = f"{programs}:{os.environ['PATH']}"
-    main(exercise)
+    with desktop():
+        main(exercise)

@@ -585,11 +585,11 @@ mod tests {
                 receiver: None,
             }
         };
-        let question = asked(Some("cat"));
+        let cat = asked(Some("cat"));
         // A window that asks for more gets one command as well.
-        let number = questions.open(question.clone());
+        let number = questions.open(cat.clone());
         questions.answer(number, Reply::Session).unwrap();
-        assert!(questions.granted(&question.question.caller).is_empty());
+        assert!(questions.granted(&cat.question.caller).is_empty());
         // Neither the command line nor another plugin can use it.
         assert!(questions.approved(&asked(None).question.call).is_empty());
         assert!(
@@ -597,6 +597,6 @@ mod tests {
                 .approved(&asked(Some("dog")).question.call)
                 .is_empty()
         );
-        assert_eq!(questions.approved(&question.question.call), [question]);
+        assert_eq!(questions.approved(&cat.question.call), [cat]);
     }
 }

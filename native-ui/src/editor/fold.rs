@@ -96,6 +96,27 @@ impl Candidates {
 }
 
 impl Buffer {
+    // Expose the line break at either edge of a fold before editing any caret.
+    pub(super) fn reveal_delete(&mut self, motion: super::Motion) -> bool {
+        let n = self.folds.len();
+        if n == 0 {
+            return false;
+        }
+        let ranges: Vec<_> = self
+            .sorted_selections()
+            .into_iter()
+            .filter(Range::is_empty)
+            .map(|r| self.deletion(r.start, motion))
+            .collect();
+        self.folds.retain(|fold| {
+            let i = ranges.partition_point(|r| r.end < fold.hidden.start);
+            !ranges
+                .get(i)
+                .is_some_and(|r| r.end == fold.hidden.start || fold.hidden.contains(&r.start))
+        });
+        self.folds.len() != n
+    }
+
     pub(super) fn fold_at(&self, header: usize) -> Result<usize, usize> {
         self.folds.binary_search_by_key(&header, |f| f.header)
     }
@@ -331,21 +352,7 @@ impl Draft {
         self.buffer.folds = folds;
     }
 
-    // Expose the line break before deleting it at either edge of a fold.
-    pub(super) fn reveal_delete(&mut self, range: &Range<usize>, cx: &mut Context<Self>) -> bool {
-        let n = self.buffer.folds.len();
-        self.buffer
-            .folds
-            .retain(|fold| range.end != fold.hidden.start && !fold.hidden.contains(&range.start));
-        if self.buffer.folds.len() == n {
-            return false;
-        }
-        self.reveal = true;
-        self.folds_changed(cx);
-        true
-    }
-
-    fn folds_changed(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn folds_changed(&mut self, cx: &mut Context<Self>) {
         self.buffer.history.typing = None;
         if let Some(viewport) = &mut self.viewport {
             viewport.refold(&self.buffer, false);
@@ -435,6 +442,21 @@ mod tests {
             text: Text::File(text.clone()),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn deleting_at_extra_carets_reveals_both_folds_before_editing() {
+        let text = Rope::from("first:\n  a\nsecond:\n  b\nlast");
+        let mut b = buffer(&text);
+        b.fold_all(false);
+        assert_eq!(b.folds.len(), 2);
+        b.set_selection(6..6);
+        b.toggle_cursor(text.byte_of_line(3) - 1);
+        b.toggle_cursor(text.byte_of_line(4));
+        assert!(b.reveal_delete(super::super::Motion::Right));
+        assert!(b.folds.is_empty());
+        assert_eq!(b.text.file(), &text);
+        assert!(!b.reveal_delete(super::super::Motion::Right));
     }
 
     #[test]

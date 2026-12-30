@@ -2,6 +2,7 @@
 
 import json
 import os
+from contextlib import ExitStack
 from pathlib import Path
 
 import classic
@@ -241,7 +242,14 @@ def transfer_themes():
     config.write_text('{"language":"en"}')
     exported = Path.home() / "Project.gladtheme.json"
     installed = config.parent / "themes" / exported.name
+
+    def in_file():
+        return count((30, 30, 46), (640, 420, 700, 440)) > 50
+
+    cores = os.sched_getaffinity(0)
+    os.sched_setaffinity(0, sorted(cores)[:2])
     with window(1) as wid:
+        os.sched_setaffinity(0, cores)
         title(wid, "Session 1")
         settings(wid)
         keys("alt+7", "Home", "Down", "Down", "Return")
@@ -257,25 +265,35 @@ def transfer_themes():
         keys("Escape")
         title(wid, "Session 1")
         assert json.loads(config.read_text()) == {"language": "en"}
-        # A slow extension must not trap the user in its import dialog.
-        package = Path.home() / "slow-theme"
-        package.mkdir()
-        (package / "package.json").write_text("{}")
-        labels = package / "package.nls.json"
-        os.mkfifo(labels)
-        settings(wid)
-        keys("alt+8", "Down", "Return", "ctrl+a")
-        paste(str(package))
-        keys("Return")
-        with hold_reader(labels):
+        # Slow extensions trap neither the user in the import dialog nor the
+        # threads that the next import needs. The window has two of them.
+        with ExitStack() as readers:
+            for name in "slow-one", "slow-two":
+                package = Path.home() / name
+                package.mkdir()
+                (package / "package.json").write_text("{}")
+                labels = package / "package.nls.json"
+                os.mkfifo(labels)
+                settings(wid)
+                keys("alt+8", "Down", "Return", "ctrl+a")
+                paste(str(package))
+                keys("Return")
+                readers.enter_context(hold_reader(labels))
+                keys("Escape", "Escape")
+                wait("cancel import", lambda: visible_windows(wid) == [wid], timeout=5)
+            title(wid, "Session 1")
+            settings(wid)
+            keys("alt+8", "Down", "Return", "ctrl+a")
+            paste(str(exported))
+            keys("Return")
+            wait("themes in the file", in_file)
             keys("Escape", "Escape")
-            wait("cancel import", lambda: visible_windows(wid) == [wid], timeout=5)
-        title(wid, "Session 1")
+            title(wid, "Session 1")
         settings(wid)
         keys("alt+8", "Down", "Return", "ctrl+a")
         paste(str(exported))
         keys("Return")
-        wait("themes in the file", lambda: count((30, 30, 46), (640, 420, 700, 440)) > 50)
+        wait("themes in the file", in_file)
         keys("Return")
         click(840, 193)
         wait(

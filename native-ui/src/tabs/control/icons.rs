@@ -138,7 +138,8 @@ impl Tabs {
                         let id = theme.map_or(Ok(active), |theme| find(&library, &theme))?;
                         let path = Path::new(&file.0);
                         export_target(path, replace)?;
-                        exchange::write_icons(&library.get(&id)?, path, replace)?;
+                        let bytes = exchange::export_icons(&library.get(&id)?, path)?;
+                        crate::theme::write(path, &bytes, replace)?;
                         Ok(Exported { file: file.0 })
                     },
                     cx,

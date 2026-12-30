@@ -139,6 +139,17 @@ def exercise(api):
         home_key()
         number, _ = reading()
         assert number >= top, (number, top)
+
+        # One page shows only the end of a long reply. Its Copy takes all of it.
+        text = "".join(f"Long line {n}\n" for n in range(500))
+        turn("long", text)
+        wait("the long reply", lambda: "Long line" in copied(400))
+        # The first key marks the message, the others go to its third button.
+        sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"none", check=True)
+        keys("Tab", "Tab", "Tab", "Return")
+        sleep(1)
+        keys("Return")
+        wait("the whole reply", lambda: clipboard() == text.rstrip("\n"))
     print(f"{REPLIES} replies of {LINES} lines, read to the first and back.")
 
 

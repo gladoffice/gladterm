@@ -357,7 +357,8 @@ fn export(options: &Preferences, library: &Library, order: Export) -> Result<Exp
         .mode
         .map_or(options.is_light(), |mode| mode == Mode::Light);
     export_target(path, order.replace)?;
-    format.write(&family, light, path, order.replace)?;
+    let bytes = format.export(&family, light, path)?;
+    crate::theme::write(path, &bytes, order.replace)?;
     Ok(Exported { file: order.file })
 }
 

@@ -13,8 +13,8 @@ use crate::{
 };
 use gladterm_plugin::{Block, Section, SectionKind};
 use gpui::{
-    App, Context, Div, FontWeight, MouseButton, Window, accesskit::Live, div, prelude::*, px, rgb,
-    size,
+    App, Context, Div, FontWeight, MouseButton, StyledText, Window, accesskit::Live, div,
+    prelude::*, px, rgb, size,
 };
 use pulldown_cmark::Alignment;
 
@@ -420,11 +420,11 @@ impl ChatView {
             .line_height(px(font + 8.))
             .border_b_1()
             .border_color(rgb(theme.ui().border));
-        let mut spans = vec![];
         let mut start = 0;
         let parts = super::fragments(b, &[]);
         for ((text, align), width) in b.text.split('\t').zip(alignment).zip(widths) {
             let end = start + text.len();
+            let mut spans = vec![];
             let mut cell = div()
                 .flex_1()
                 .flex_grow(f32::from(width))
@@ -486,16 +486,17 @@ impl ChatView {
                     };
                 }
             }
-            cells = cells.child(cell);
+            if spans.is_empty() {
+                let empty = StyledText::new("");
+                spans.push((start, empty.layout().clone()));
+                cell = cell.child(empty);
+            }
+            // Each cell takes its own clicks. Text of another one can be nearer.
+            let source = super::Source::Message(row, self.layout.clone());
+            cells = cells.child(self.selectable(source, cell, spans, cx));
             start = end + 1;
         }
-        self.selectable(
-            super::Source::Message(row, self.layout.clone()),
-            cells,
-            spans,
-            cx,
-        )
-        .id(("table-row", row))
+        cells.id(("table-row", row))
     }
     pub(super) fn message_line(
         &self,
@@ -715,10 +716,7 @@ impl Client {
         let native = self.can_stop();
         let running = running || native;
         let turn = s.prompts;
-        let stop = match &chat.live {
-            Some(live) if h.is_opencode() => Some(live.view),
-            _ => None,
-        };
+        let stop = (chat.live.is_some() && h.is_opencode()).then_some(s.view);
         let paused = blocked && s.idle && !h.draft_only();
         let alert = !watching && (chat.permission_blocks(&self.frame) || conflict || paused);
         let signal = Color(color);
@@ -1511,6 +1509,7 @@ impl Client {
                             |client, e: &gpui::MouseDownEvent, w, cx| {
                                 if e.button == MouseButton::Left {
                                     w.prevent_default();
+                                    client.conversation.refilled = false;
                                     if client.conversation.editor.read(cx).canceling_composition() {
                                         cx.stop_propagation();
                                     }
@@ -1526,7 +1525,16 @@ impl Client {
                                         theme.ui().accent_hover
                                     }))
                                 })
-                                .on_click(cx.listener(|client, _, window, cx| {
+                                .on_click(cx.listener(|client, e, window, cx| {
+                                    // The button was pressed for another text.
+                                    if matches!(e, gpui::ClickEvent::Mouse(_))
+                                        && client.conversation.refilled
+                                    {
+                                        return client.status(
+                                            "Draft or session changed. Check the message and send again.",
+                                            cx,
+                                        );
+                                    }
                                     client.send_message(window, cx)
                                 }))
                         })

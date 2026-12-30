@@ -458,13 +458,13 @@ The desktop reads these files on demand.
 | Agent | Files | Variable |
 |---|---|---|
 | Claude Code | `~/.claude/projects` | `CLAUDE_CONFIG_DIR` |
-| Codex | `~/.codex/sessions` and `~/.codex/archived_sessions` | `CODEX_HOME` |
+| Codex, also compressed as `.jsonl.zst` | `~/.codex/sessions` and `~/.codex/archived_sessions` | `CODEX_HOME` |
 | OpenCode 2 | `~/.local/share/opencode/opencode.db` | `XDG_DATA_HOME` |
 | Antigravity | `~/.gemini/antigravity-cli/brain`, with titles and folders from `conversation_summaries.db` | |
 
 GladTerm opens the two databases read-only for short moments and never creates files next to them. It reads no accounts or credentials from OpenCode's database. If another version changed the format or the database is busy, the search says so and still shows the results of the other agents.
 
-Searches start with recently modified files and read newer messages first within each file. A message that has no time counts as old as the next newer result in its session. The time filter skips files that have not changed since then. GladTerm skips unreadable records and single records over 8 MiB. It searches prompts and replies, excluding tool output, private reasoning and the separate sessions of subagents. A visible message may still contain sensitive information.
+Searches start with recently modified files and read newer messages first within each file. A message that has no time counts as old as the next newer result in its session. The time filter skips files that have not changed since then. GladTerm skips unreadable records, single records over 8 MiB and compressed files that hold more than 512 MiB. It searches prompts and replies, excluding tool output, private reasoning and the separate sessions of subagents. A visible message may still contain sensitive information.
 
 **Related conversations** looks for a file path in supported edit requests, including Claude Code's Edit and Write tools, Codex's apply_patch and the edit and write tools of OpenCode and Antigravity, then shows the preceding user prompt. A request can fail or be declined. Edits made through ordinary shell commands may be missing.
 

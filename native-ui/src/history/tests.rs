@@ -1,4 +1,7 @@
-use super::{index::Builder, *};
+use super::{
+    index::{Builder, Index},
+    *,
+};
 use serde_json::json;
 use std::io::Write;
 
@@ -1970,4 +1973,63 @@ fn finds_prompts_and_replies_of_antigravity() {
     assert_eq!(info.title.as_deref(), Some("A title"));
     assert_eq!(info.model.as_deref(), Some("model-test"));
     assert_eq!(info.updated, Some(time(3)));
+}
+
+/// A Zstandard file without any compression.
+fn pack(text: &[u8]) -> Vec<u8> {
+    let mut out = vec![0x28, 0xb5, 0x2f, 0xfd, 0xe0];
+    out.extend((text.len() as u64).to_le_bytes());
+    let blocks = text.chunks(100_000);
+    let last = blocks.len() - 1;
+    for (n, block) in blocks.enumerate() {
+        let header = (block.len() as u32) << 3 | u32::from(n == last);
+        out.extend(&header.to_le_bytes()[..3]);
+        out.extend(block);
+    }
+    out
+}
+
+#[test]
+fn compressed_codex_conversations_are_found_and_read() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let id = "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f07";
+    let said = |text: &str| {
+        json!({"timestamp":"2026-01-02T03:04:05Z","type":"response_item",
+            "payload":{"type":"message","role":"user",
+                "content":[{"type":"input_text","text":text}]}})
+    };
+    let mut rows = vec![json!({"type":"session_meta","payload":{"id":id,"cwd":"/work"}})];
+    rows.extend((0..3000).map(|n| said(&format!("Question {n} about a needle"))));
+    let name = format!(".codex/sessions/2026/01/02/rollout-2026-01-02T03-04-05-{id}.jsonl");
+    let plain = log(home, &name, &rows);
+    let packed = plain.with_extension("jsonl.zst");
+    fs::write(&packed, pack(&fs::read(&plain).unwrap())).unwrap();
+    // Both exist while Codex compresses a conversation.
+    assert_eq!(find(home, "Question 2999 ", None).len(), 1);
+    fs::remove_file(&plain).unwrap();
+    let hits = find(home, "Question 2999 ", None);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(read(&hits[0]).unwrap(), "Question 2999 about a needle");
+    assert_eq!(find(home, "needle", Some(Path::new("/work"))).len(), 3000);
+    assert!(find(home, "needle", Some(Path::new("/other"))).is_empty());
+    let held = Held {
+        session: id.into(),
+        native: Some(Agent::Codex),
+        ..Held::default()
+    };
+    let found = Transcript::find_in(held, homes(home));
+    let Transcript::Saved(source) = found else {
+        panic!("not found")
+    };
+    assert_eq!(source.session().unwrap(), id);
+    // The index answers without unpacking the file.
+    let index = Index::open(home.join("index")).unwrap();
+    let mut opened = source.open().unwrap();
+    assert!(index.load(&source, &mut opened).is_some());
+    assert!(matches!(&opened, Log::Packed(_, text) if text.get().is_none()));
+    // A damaged one is reported and hides nothing else.
+    fs::write(&packed, b"\x28\xb5\x2f\xfd").unwrap();
+    let (hits, skipped) = same_with_index(home, &target("needle", None));
+    assert_eq!((hits.len(), skipped), (0, 1));
 }

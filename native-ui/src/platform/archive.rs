@@ -158,6 +158,20 @@ pub fn list(file: &File, kind: Kind, max_bytes: usize) -> io::Result<Vec<u8>> {
     preview::run(file, TAR, &args, max_bytes)
 }
 
+/// The content of one compressed file, in a file without a name.
+pub fn unpack(file: &File, max_bytes: usize) -> io::Result<File> {
+    let program = seven_zip().ok_or(ErrorKind::NotFound)?;
+    let text = preview::run(
+        file,
+        program,
+        &["x", "-so", "-bd", preview::STDIN],
+        max_bytes,
+    )?;
+    let mut out = tempfile::tempfile()?;
+    out.write_all(&text)?;
+    Ok(out)
+}
+
 /// The programs of Windows end a line with two characters.
 fn unix_lines(text: &[u8]) -> Vec<u8> {
     let text = String::from_utf8_lossy(text);

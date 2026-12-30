@@ -804,7 +804,7 @@ pub fn program_in(dir: &Path, program: &Path) -> io::Result<PathBuf> {
             if dir.components().next() == Some(drive) {
                 dir.join(rest)
             } else {
-                Path::new(&drive).join(r"\").join(rest)
+                PathBuf::from_iter([drive, Component::RootDir]).join(rest)
             }
         }
         (_, rest) if rest.as_os_str().is_empty() => return Ok(program.to_owned()),

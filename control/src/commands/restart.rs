@@ -22,6 +22,21 @@ impl Restart {
     }
 }
 
+/// What a person saw in a session before agreeing to its end. `program` is empty
+/// for a waiting shell and an ended session, and `Some(None)` if it is unknown.
+/// Its process can change all the time, for example in a loop.
+pub fn seen(id: u64, program: Option<Option<&str>>) -> String {
+    match program {
+        None => format!("{id}-idle-shell"),
+        Some(None) => format!("{id}-status-unknown"),
+        // Without a hyphen, no name looks like the two above.
+        Some(Some(name)) => {
+            let name = name.replace(|c: char| !c.is_alphanumeric(), "_");
+            format!("{id}-{name}")
+        }
+    }
+}
+
 impl Reply for Restart {
     const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
 

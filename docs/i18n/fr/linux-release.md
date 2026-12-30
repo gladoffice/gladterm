@@ -209,7 +209,8 @@ Pour revenir en arrière, exécutez `./scripts/install.sh` depuis le répertoire
 **dev.8 et les versions antérieures n’ouvrent pas de fenêtre avec des paramètres enregistrés par une version plus récente.** Une modification dans les paramètres, une autre vue dans Fichiers ou **Mémoriser mon choix** suffit. Restaurez votre copie du répertoire des paramètres avant d’ouvrir l’ancienne version. Sans copie, déplacez le fichier ailleurs et l’ancienne version démarrera avec ses valeurs par défaut :
 
 ```bash
-mv ~/.config/gladterm/settings.json ~/.config/gladterm/settings-newer.json
+config=${XDG_CONFIG_HOME:-$HOME/.config}/gladterm
+mv "$config/settings.json" "$(mktemp -d "$config/settings-newer.XXXXXX")/"
 ```
 
 **Retour à dev.3 ?** Ses paquets deb et rpm rencontrent un [problème de permissions de répertoire](#install-a-system-package). Utilisez plutôt l’[archive tar.gz de dev.3](https://github.com/gladoffice/gladterm/releases/tag/v1.0.0-alpha.0.dev.3). Si vous avez besoin d’une nouvelle copie, vérifiez-la et extrayez-la dans un répertoire distinct avant de supprimer la version plus récente.

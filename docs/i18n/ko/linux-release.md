@@ -209,7 +209,8 @@ cargo build --release --locked
 **dev.8 및 그 이전 버전은 더 최신 버전에서 저장한 설정으로 창을 열지 못합니다.** 설정에서 값을 바꾸거나 파일의 다른 보기를 열거나 **선택 기억하기**를 선택한 것만으로도 해당됩니다. 이전 버전을 열기 전에 보관한 설정 디렉터리를 복원하세요. 복사본이 없다면 파일을 다른 곳으로 옮기면 이전 버전이 기본값으로 시작합니다.
 
 ```bash
-mv ~/.config/gladterm/settings.json ~/.config/gladterm/settings-newer.json
+config=${XDG_CONFIG_HOME:-$HOME/.config}/gladterm
+mv "$config/settings.json" "$(mktemp -d "$config/settings-newer.XXXXXX")/"
 ```
 
 **dev.3으로 돌아가나요?** 해당 deb 및 rpm 패키지에는 [디렉터리 권한 문제](#install-a-system-package)가 있습니다. 대신 [dev.3 tar.gz 압축 파일](https://github.com/gladoffice/gladterm/releases/tag/v1.0.0-alpha.0.dev.3)을 사용하세요. 새 복사본이 필요하다면 최신 버전을 제거하기 전에 별도 디렉터리에서 검증하고 압축을 푸세요.

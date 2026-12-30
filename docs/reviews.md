@@ -26,6 +26,24 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-30 · All areas before the beta
+
+| | |
+|---|---|
+| Code read | The changes after `8673d0f7` |
+| Models | Claude Opus 5.6 and Codex `gpt-6.3-astra` wrote the changes. A model that had not written a part reviewed it. Four Codex reviewers then read the merged whole, split into Chat, windows, files and service. |
+| Findings in the merged whole | 54: 10 in Chat, 13 in windows, 13 in files and 18 in the service. |
+| Outcome | Most were fixed. Rejected findings have a reason in the commits or below. |
+| Sending and Chat | A message, its retries and its reply belong to one program and conversation. Otherwise the result is unknown. The writer or F6 claims a message once. Codex messages can wait during a turn. Chat offers a plan only when all of it shows. |
+| Windows and sessions | Commands keep the pane, closed tab and host chosen before a permission question. Unsaved Settings stop a logout and the close of the last window. Slow file work of tabs no longer blocks the window. |
+| Files and Editor | Late results no longer replace newer choices. A checksum counts only for the version of the file it was read from. Only opening or naming a file records it in the file history. |
+| Service and commands | A signal goes to the program that was checked. A switch of engine keeps the output already read. A refused paste no longer stops typing, and keys typed before the refusal never reach the program. Settings, imports and checksum lists no longer overwrite what somebody else changed meanwhile. |
+| Search and screen readers | One ordered writer keeps remembered searches. A line with 400,000 matches draws in 17 ms instead of 580 ms. Finished replies of Codex and ACP agents are announced. |
+| Damaged input | Random output with resizes between any two bytes ran through both engines with 600 seeds. It found letters lost over pictures that cut wide characters. Damaged input for 14 desktop readers found two defects. All were fixed. |
+| Other systems | ConPTY repaints fully on builds 20348 and 26200, which overwrote rows from history. This is fixed for both engines. A service started over SSH on macOS cannot read the login keychain. GladTerm now says so. |
+| Rejected | Checking whole transcripts on every search and most speed changes were not worth their cost. |
+| Not tried | The exchange of plugin folders on Windows, and all assistive technology with a person. |
+
 ### 2026-12-30 · Two crashes of the window
 
 | | |

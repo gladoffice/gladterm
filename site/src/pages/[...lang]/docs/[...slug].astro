@@ -103,6 +103,8 @@ const next = guides[i + 1];
   </div>
 </Shell>
 <script>
+  import { searchable } from '../../../lib/search';
+
   const input = document.querySelector<HTMLInputElement>('.find input')!;
   const results = document.querySelector<HTMLElement>('#results')!;
   const chapters = document.querySelector<HTMLElement>('#chapters')!;
@@ -126,8 +128,9 @@ const next = guides[i + 1];
     top.addEventListener('click', () => scrollTo({ top: 0 }));
     update();
   }
+  // Returns the best match, unless the field has changed in the meantime.
   async function search() {
-    const q = input.value.toLowerCase().trim();
+    const q = searchable(input.value);
     results.hidden = !q;
     chapters.hidden = !!q;
     if (!q) return;
@@ -140,12 +143,12 @@ const next = guides[i + 1];
       results.textContent = results.dataset.failed!;
       return;
     }
-    if (q !== input.value.toLowerCase().trim()) return;
+    if (q !== searchable(input.value)) return;
     const matches = entries
-      .filter((item) => item.text.includes(q) || item.title.toLowerCase().includes(q))
+      .filter((item) => item.text.includes(q) || searchable(item.title).includes(q))
       .sort(
         (a, b) =>
-          Number(b.title.toLowerCase().includes(q)) - Number(a.title.toLowerCase().includes(q)),
+          Number(searchable(b.title).includes(q)) - Number(searchable(a.title).includes(q)),
       );
     results.replaceChildren();
     if (!matches.length) results.textContent = results.dataset.empty!;
@@ -156,14 +159,12 @@ const next = guides[i + 1];
         entry.title === entry.label ? entry.title : entry.title + ' · ' + entry.label;
       results.append(link);
     }
+    return results.querySelector('a');
   }
   input.addEventListener('input', search);
   input.addEventListener('keydown', async (e) => {
     if (e.isComposing) return;
-    if (e.key === 'Enter' && input.value.trim()) {
-      await search();
-      results.querySelector('a')?.click();
-    }
+    if (e.key === 'Enter') (await search())?.click();
   });
   document.addEventListener('keydown', (e) => {
     if (e.isComposing) return;

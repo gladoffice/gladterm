@@ -2,7 +2,7 @@
 //! that still run are attached. Everything else is a new process. Never keep or
 //! repeat a command that somebody typed.
 use super::{
-    Access, Client, Mode, Panel, Route, Settings, Start, Tabs,
+    Access, Mode, Panel, Route, Settings, Start, Tabs,
     docks::{Item, SavedPane},
     grid, launcher,
     layout::Group,
@@ -13,11 +13,14 @@ use super::{
 use crate::{feed::Location, i18n::tr, views::Kind};
 use anyhow::{Result, anyhow};
 use gladterm_control::Conversation;
-use gpui::{App, Context, Entity, Task, Window, prelude::*};
+use gpui::{App, Context, Task, Window, prelude::*};
 use std::{
     collections::{HashMap, HashSet},
     path::Path,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
 };
 
@@ -38,8 +41,8 @@ struct Terminal {
     /// The entry of the New menu that started it. Only this one may give its
     /// arguments to the conversation.
     launched: Option<crate::agents::Launch>,
-    conversation: Option<Conversation>,
-    /// Shared with the search for it, which can still go on.
+    /// Both are shared with the search for them, which can still go on.
+    conversation: Arc<Mutex<Option<Conversation>>>,
     folder: wire::LastFolder,
 }
 
@@ -57,6 +60,8 @@ pub(super) struct Closed {
     index: usize,
     group: Group,
     parts: Vec<(u64, Part)>,
+    /// Closes once it is known what the agents showed at the end.
+    looked: Option<async_channel::Receiver<()>>,
 }
 
 impl Closed {
@@ -67,7 +72,15 @@ impl Closed {
             index,
             group,
             parts,
+            looked: None,
         })
+    }
+
+    /// Wait for the last look at the agents. It has a time limit of its own.
+    async fn settled(&self) {
+        if let Some(looked) = &self.looked {
+            let _ = looked.recv().await;
+        }
     }
 
     /// Whether everything is on this computer, and whether agents start.
@@ -81,7 +94,7 @@ impl Closed {
                     agent |= if copy {
                         terminal.launcher.is_some()
                     } else {
-                        terminal.conversation.is_some()
+                        terminal.conversation.lock().unwrap().is_some()
                     };
                 }
                 Part::View(item, _) => agent |= matches!(item, Item::Agent(..)),
@@ -132,23 +145,6 @@ impl ClosedTabs {
     fn postpone(&mut self, tab: Closed) {
         if self.0.len() < LIMIT {
             self.0.insert(0, tab);
-        }
-    }
-
-    /// What the agents of these panes showed at the end.
-    pub fn learn(&mut self, pages: &[Entity<Client>], cx: &App) {
-        let parts = self.0.iter_mut().flat_map(|tab| &mut tab.parts);
-        for (_, part) in parts {
-            if let Part::Terminal(terminal) = part
-                && terminal.host.is_none()
-                && let Some(page) = pages.iter().map(|page| page.read(cx)).find(|page| {
-                    page.view.id == terminal.id
-                        && page.view.instance == terminal.instance
-                        && page.view.access == terminal.access
-                })
-            {
-                terminal.conversation = page.agent.last().cloned();
-            }
         }
     }
 
@@ -241,8 +237,9 @@ impl Terminal {
                 self.access
             });
         }
-        if let Some(conversation) = self.conversation.as_ref().filter(|_| resume) {
-            return Fate::Resume(conversation.clone());
+        let conversation = self.conversation.lock().unwrap().clone();
+        if let Some(conversation) = conversation.filter(|_| resume) {
+            return Fate::Resume(conversation);
         }
         Fate::Shell(self.folder.lock().unwrap().clone())
     }
@@ -305,7 +302,7 @@ impl Tabs {
                     chat: matches!(page.mode, Mode::Chat(_) | Mode::Sleeping),
                     launcher,
                     launched: page.launched.clone(),
-                    conversation,
+                    conversation: Arc::new(Mutex::new(conversation)),
                     folder: page.view.folder.clone(),
                 }),
             ));
@@ -316,9 +313,8 @@ impl Tabs {
     /// Call this before the panes with these keys close. It keeps the tabs that
     /// close as a whole.
     pub(super) fn remember_closed(&mut self, keys: &HashSet<u64>, cx: &mut Context<Self>) {
-        self.learn_closed(keys, cx);
         // The first of several tabs comes back first, so that all positions fit.
-        let closed: Vec<_> = (0..self.groups.len())
+        let mut closed: Vec<_> = (0..self.groups.len())
             .rev()
             .filter(|&index| {
                 let mut whole = true;
@@ -329,6 +325,9 @@ impl Tabs {
             })
             .filter_map(|index| self.describe_tab(index, cx))
             .collect();
+        if !closed.is_empty() {
+            self.learn_closed(keys, &mut closed, cx);
+        }
         // A kept session can go to another folder and end before its tab comes back.
         if self.launchers.is_some() {
             let parts = closed.iter().flat_map(|tab| &tab.parts);
@@ -354,6 +353,35 @@ impl Tabs {
             .detach();
         }
         self.closed.add(closed);
+    }
+
+    /// These tabs close before it is known what their agents show now.
+    fn learn_closed(&self, keys: &HashSet<u64>, closed: &mut [Closed], cx: &mut Context<Self>) {
+        let agents = self.read_closing_agents(keys, cx);
+        let (looking, looked) = async_channel::bounded(1);
+        let mut shown = Vec::new();
+        for tab in closed {
+            tab.looked = Some(looked.clone());
+            for (key, part) in &tab.parts {
+                if let Part::Terminal(terminal) = part
+                    && let Some(page) = self.terminal_in(*key)
+                {
+                    shown.push((page.clone(), terminal.conversation.clone()));
+                }
+            }
+        }
+        cx.spawn(async move |_, cx| {
+            let agents = agents.await;
+            cx.update(|cx| {
+                for (page, conversation) in shown {
+                    if agents.contains(&page) {
+                        *conversation.lock().unwrap() = page.read(cx).agent.last().cloned();
+                    }
+                }
+            });
+            drop(looking);
+        })
+        .detach();
     }
 
     /// A session came back in some other way, in any window.
@@ -525,6 +553,7 @@ impl Tabs {
             let mut ready = Vec::new();
             let mut started = Vec::new();
             let result = async {
+                tab.settled().await;
                 let mut lists: HashMap<String, Sessions> = HashMap::new();
                 let mut tries = 5;
                 for (key, job) in jobs {
@@ -573,7 +602,10 @@ impl Tabs {
                                     start.resume = Some((t.id, access));
                                     // The service does not know who started it.
                                     launched = t.launched;
-                                    (start, t.font, t.chat, t.conversation)
+                                    {
+                                        let conversation = t.conversation.lock().unwrap().clone();
+                                        (start, t.font, t.chat, conversation)
+                                    }
                                 }
                                 Fate::Shell(folder) => {
                                     // The host checks a remote folder itself.
@@ -756,7 +788,7 @@ mod tests {
             chat: false,
             launcher: None,
             launched: None,
-            conversation: None,
+            conversation: Arc::default(),
             folder: wire::LastFolder::default(),
         }
     }
@@ -779,6 +811,7 @@ mod tests {
             index: 0,
             group: Group::new(ids[0]),
             parts: ids.iter().map(part).collect(),
+            looked: None,
         }
     }
 
@@ -879,7 +912,7 @@ mod tests {
         }))
         .unwrap();
         let t = Terminal {
-            conversation: Some(conversation.clone()),
+            conversation: Arc::new(Mutex::new(Some(conversation.clone()))),
             ..terminal()
         };
         let gone = ("a".into(), vec![]);
@@ -888,5 +921,39 @@ mod tests {
         // While it runs, nothing may start a second one.
         let live = sessions("a", false, None);
         assert_eq!(t.fate(&live, true), Fate::Attach(Access::Control));
+    }
+
+    #[test]
+    fn a_tab_that_opens_again_waits_for_what_its_agent_showed_last() {
+        let conversation = |id: &str| -> Conversation {
+            let value = json!({"agent":"claude","id":id,"directory":"/","launcher":true});
+            serde_json::from_value(value).unwrap()
+        };
+        let mut closed = tab(&[7]);
+        let (looking, looked) = async_channel::bounded(1);
+        closed.looked = Some(looked);
+        // Closing another tab of the same session later has its own record.
+        let later = tab(&[7]);
+        let part = |tab: &Closed| match &tab.parts[0].1 {
+            Part::Terminal(terminal) => terminal.clone(),
+            Part::View(..) => unreachable!(),
+        };
+        let found = part(&closed).conversation;
+        *found.lock().unwrap() = Some(conversation("old"));
+        let look = async move {
+            futures_lite::future::yield_now().await;
+            *found.lock().unwrap() = Some(conversation("new"));
+            drop(looking);
+        };
+        let open = async {
+            closed.settled().await;
+            part(&closed).fate(&("a".into(), vec![]), true)
+        };
+        let (fate, ()) = async_io::block_on(futures_lite::future::zip(open, look));
+        assert_eq!(fate, Fate::Resume(conversation("new")));
+        assert_eq!(
+            part(&later).fate(&("a".into(), vec![]), true),
+            Fate::Shell(None)
+        );
     }
 }

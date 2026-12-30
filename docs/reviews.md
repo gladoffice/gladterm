@@ -42,6 +42,8 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Damaged input | Random output with resizes between any two bytes ran through both engines with 600 seeds. It found letters lost over pictures that cut wide characters. Damaged input for 14 desktop readers found two defects. All were fixed. |
 | Other systems | ConPTY repaints fully on builds 20348 and 26200, which overwrote rows from history. This is fixed for both engines. A service started over SSH on macOS cannot read the login keychain. GladTerm now says so. |
 | Package channels | WinGet, Scoop, AUR, Snap, apt and dnf install on GitHub's runners. The snap keeps sessions through an update. apt and dnf refuse changed metadata. |
+| Last look | Three Codex reviewers read only the last fixes and reported 41 more findings. Two are the same. 18 were fixed with small changes, among them a crash after the target of a split was closed, a paste checked before pending output, and cleanup that could remove files of others. Another branch had already solved two. |
+| Known and left | The other findings need a coincidence of milliseconds, a stalled disk or a service replaced at the same moment. Examples are Stop at the instant a queued turn starts, and an agent restarted while a permission question about its pane is open. They were left to keep the code simple. |
 | Rejected | Checking whole transcripts on every search and most speed changes were not worth their cost. |
 | Not tried | The exchange of plugin folders on Windows, and all assistive technology with a person. |
 

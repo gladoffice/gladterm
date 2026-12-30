@@ -147,7 +147,7 @@ A layout holds tabs, splits, docks, tab names, folders, open files and the IDs o
 gladterm terminal list
 gladterm terminal read --session 3 --command          # output of the last command
 gladterm terminal run "make test" --session 3 --timeout 600 --json
-gladterm terminal new --wait --close -- make test     # its own session, always knows the exit code
+gladterm terminal new --wait --close -- make test     # its own session, needs no marks for the exit code
 gladterm terminal key ctrl-c --session 3
 ```
 
@@ -159,8 +159,9 @@ gladterm terminal wait --text "ready in" --after "$position" --timeout 60 --sess
 ```
 
 - **Commands and exit codes.** `run` types at an empty shell prompt. The output of the last command and the exit code of `run` need a shell that marks its commands with OSC 133. New Bash and Zsh tabs [do this by themselves](startup.md#marks-of-prompts-and-commands). Without marks, `run` still waits for the end, but `exit_code` is null. A command that the shell itself runs without any output for about two seconds can then count as finished too early.
+- **One program.** `exit_code` of `new --wait` is null if a signal ended the program or its last output took too long.
 - **Positions.** Row numbers stay with their text while it scrolls. If the history has already dropped a part, `gap` is true. A new width changes the numbers, but positions from recent answers stay valid. The screen of a full-screen program always counts as new.
-- **Limits.** One answer has up to 1,000 lines or 256 KiB, and `find` 100 lines, unless you choose another number of lines. `earlier` and `more` say what is missing. One `send` takes up to 128 KiB. Several lines need a program with bracketed paste.
+- **Limits.** One answer has up to 1,000 lines or 256 KiB, and `find` 100 lines, unless you choose another number of lines. A single longer line comes whole. `read --wrapped` keeps its rows apart. `earlier` and `more` say what is missing. One `send` takes up to 128 KiB. Several lines need a program with bracketed paste.
 - **Refused.** If a client on another device controls the terminal, nothing is typed without `--shared`. `--program NAME` types only while that program is in the foreground. `run` refuses if unfinished text stands at a marked prompt or the shell has not started the command of another `run` yet. `close` needs `--force` while something runs.
 
 ## Agents
@@ -232,7 +233,7 @@ gladterm search edits src/main.rs
 gladterm search window "error" --focus
 ```
 
-This is the search of the search window, so a GladTerm window must be open. It ignores case unless you add `--case`, and the output says if there are more results. `search window --focus` without text or options shows the [last inputs](guide/terminal.md#what-search-remembers). Lines move up when a terminal drops old output, so `search go` with `--text` refuses if the line has changed.
+This is the search of the search window, so a GladTerm window must be open. It ignores case unless you add `--case`, and the output says if there are more results. `search window --focus` without text or options shows the [last inputs](guide/terminal.md#what-search-remembers). Lines move up when a terminal drops old output, so `search go` with `--text` refuses if the line no longer contains that text.
 
 A command returns at most 10,000 results and 8 MiB. Lines are cut after 2,000 bytes, and context is left out for files over 16 MiB. An agent can search its own terminal without a question.
 
@@ -571,7 +572,7 @@ The command asks the service twice a second and costs nothing while nobody waits
 | Command | Effect |
 |---|---|
 | `gladterm claude`, `gladterm codex` | Start the original program with Chat over private local events. |
-| `gladterm inline claude`, `gladterm inline codex` or `gladterm inline opencode` | Open [Chat in the current shell](agents.md#bash-and-zsh-shortcuts). The shell waits until the program exits. Pass interactive options after `--`, for example `gladterm inline codex -- --sandbox read-only`. |
+| `gladterm inline claude`, `gladterm inline codex` or `gladterm inline opencode` | Open [Chat in the current shell](agents.md#bash-and-zsh-shortcuts). The shell waits until the program exits. Codex and OpenCode take interactive options after `--`, for example `gladterm inline codex -- --sandbox read-only`. |
 | `gladterm inline NAME --acp [--resume ID] [-- ARG ...]` | Start a local ACP server in the current pane. Use **Exit ACP** to return to the shell. |
 | `gladterm run NAME [-- ARG ...]` | Run an installed `NAME.chat.lua`. |
 | `gladterm run NAME --native [-- ARG ...]` | Choose the built-in integration for `claude`, `codex` or [`opencode`](agents.md#opencode-in-chat). Other names use installed Lua adapters. The built-ins for Claude Code and Codex take no extra arguments. |

@@ -2127,6 +2127,7 @@ pub(crate) const CAPTURES: [(Harness, &str); 2] = [
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::wire::Run;
 
     #[test]
     fn our_helper_checks_a_message_itself() {
@@ -2145,7 +2146,6 @@ pub(crate) mod tests {
         let chat = Chat::new("claude", None).unwrap();
         assert!(chat.helper_command("Hi").is_none());
     }
-    use crate::wire::Run;
 
     #[test]
     fn idle_chat_and_completed_turn_share_a_ready_badge_but_permissions_win() {

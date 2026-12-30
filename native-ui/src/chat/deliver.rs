@@ -96,15 +96,20 @@ impl Delivered {
         if state.left(self.session) {
             return Err(unknown(LEFT));
         }
-        if self.session.is_some() && state.view != self.view {
-            // All prompts have other numbers now.
-            return Err(unknown("OpenCode loaded the conversation again"));
-        }
+        self.same_view(state)?;
         if state.prompts > self.prompts + 1 {
             // Claude Code can answer both at once.
             return Err(unknown(FOLLOWED));
         }
         Ok(state.prompts > self.prompts)
+    }
+
+    fn same_view(&self, state: &Conversation) -> Result<(), Failure> {
+        if self.session.is_some() && state.view != self.view {
+            // All prompts have other numbers now.
+            return Err(unknown("OpenCode loaded the conversation again"));
+        }
+        Ok(())
     }
 
     /// The last text of the agent between this message and the next one.
@@ -842,6 +847,7 @@ impl Recipient {
                 {
                     return Err(unknown(LEFT));
                 }
+                sent.same_view(&log.state)?;
                 sent.reply(held.messages)
             })
             .await;

@@ -28,8 +28,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// All pictures of all plugins move on together, at most ten times a second.
-const BEAT: Duration = Duration::from_millis(100);
+/// All pictures of all plugins move on together. Each time draws the whole window
+/// again, so this is at most five times a second.
+const BEAT: Duration = Duration::from_millis(200);
 /// How long a finished turn is `completed`.
 const COMPLETED: Duration = Duration::from_secs(5);
 /// Plugins next to each other in one place.
@@ -1078,7 +1079,7 @@ mod tests {
             }
             count
         };
-        assert_eq!(ticks("working"), 100);
+        assert_eq!(ticks("working"), 50);
         assert_eq!(ticks("ready"), 3);
     }
 
@@ -1109,16 +1110,16 @@ mod tests {
         let ms = Duration::from_millis;
         assert_eq!(beat.next(), None);
         for i in 1..=5 {
-            beat.add(EntityId::from(i), start + ms(20 * i));
+            beat.add(EntityId::from(i), start + ms(40 * i));
         }
-        beat.add(EntityId::from(6), start + ms(101));
+        beat.add(EntityId::from(6), start + ms(201));
         // An earlier wish of the same view counts.
         beat.add(EntityId::from(1), start + ms(900));
-        assert_eq!(beat.next(), Some(start + ms(100)));
-        assert!(beat.take(start + ms(99)).is_empty());
-        assert_eq!(beat.take(start + ms(100)).len(), 5);
         assert_eq!(beat.next(), Some(start + ms(200)));
-        assert_eq!(beat.take(start + ms(250)), [EntityId::from(6)]);
+        assert!(beat.take(start + ms(199)).is_empty());
+        assert_eq!(beat.take(start + ms(200)).len(), 5);
+        assert_eq!(beat.next(), Some(start + ms(400)));
+        assert_eq!(beat.take(start + ms(450)), [EntityId::from(6)]);
         assert_eq!(beat.next(), None);
     }
 }

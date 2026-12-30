@@ -147,7 +147,7 @@ Une extension ne reçoit jamais de commandes, de chemins, de messages ni le cont
 ### Limites
 
 - Un arbre compte au plus 200 éléments sur 8 niveaux et 16 KiB de texte.
-- `view` et `on` s’exécutent au plus dix fois par seconde. Seul l’état le plus récent compte. Toutes les images avancent ensemble, au plus dix fois par seconde. GladTerm ne demande rien de nouveau tant qu’aucun emplacement n’est visible.
+- `view` et `on` s’exécutent au plus dix fois par seconde. Seul l’état le plus récent compte. Toutes les images avancent ensemble, au plus cinq fois par seconde. GladTerm ne demande rien de nouveau tant qu’aucun emplacement n’est visible.
 - Chaque appel est soumis aux limites d’une [vue dans un panneau fixe](#add-a-custom-docked-view). Une extension ne peut en outre utiliser qu’une seconde de temps processeur au maximum par période de dix secondes.
 - Un fichier image fait au plus 1 MiB, et l’ensemble des images décodées d’une extension au plus 16 MiB. Un fichier SVG fait au plus 64 KiB, et l’ensemble des SVG 256 KiB.
 - Toute erreur arrête l’extension. Les paramètres et le panneau affichent la raison et **Recharger**. GladTerm ne la redémarre jamais de lui-même.

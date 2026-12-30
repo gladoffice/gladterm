@@ -147,7 +147,7 @@ Un complemento nunca recibe comandos, rutas, mensajes ni el contenido de una ter
 ### Límites
 
 - Un árbol tiene como máximo 200 elementos en 8 niveles y 16 KiB de texto.
-- `view` y `on` se ejecutan como máximo diez veces por segundo. Solo cuenta el estado más reciente. Todas las imágenes avanzan a la vez, como máximo diez veces por segundo. GladTerm no pide nada nuevo mientras no haya ningún lugar visible.
+- `view` y `on` se ejecutan como máximo diez veces por segundo. Solo cuenta el estado más reciente. Todas las imágenes avanzan a la vez, como máximo cinco veces por segundo. GladTerm no pide nada nuevo mientras no haya ningún lugar visible.
 - Cada llamada tiene los límites de una [vista de panel fijo](#add-a-custom-docked-view). Además, un complemento puede usar como máximo un segundo de tiempo de procesador cada diez segundos.
 - Un archivo de imagen ocupa como máximo 1 MiB, y todas las imágenes decodificadas de un complemento, como máximo 16 MiB. Un archivo SVG ocupa como máximo 64 KiB, y todos ellos 256 KiB.
 - Cualquier error detiene el complemento. Los ajustes y el panel muestran el motivo y **Recargar**. GladTerm nunca lo vuelve a iniciar por sí mismo.

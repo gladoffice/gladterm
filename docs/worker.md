@@ -147,7 +147,7 @@ A plugin never gets commands, paths, messages or the contents of a terminal.
 ### Limits
 
 - A tree has at most 200 parts on 8 levels and 16 KiB of text.
-- `view` and `on` run at most ten times a second. Only the newest state counts. All images move on together, at most ten times a second. GladTerm asks for nothing new while no place is visible.
+- `view` and `on` run at most ten times a second. Only the newest state counts. All images move on together, at most five times a second. GladTerm asks for nothing new while no place is visible.
 - Each call has the limits of a [docked view](#add-a-custom-docked-view). A plugin can also use at most one second of processor time in ten seconds.
 - An image file has at most 1 MiB, and all decoded images of a plugin at most 16 MiB. An SVG file has at most 64 KiB, and all of them 256 KiB.
 - Any error stops the plugin. Settings and the panel show the reason and **Reload**. GladTerm never starts it again by itself.

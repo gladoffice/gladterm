@@ -29,7 +29,7 @@
   "es/theme.md": "6866db5c26db1f313b1c2b3eeb66585a663b8061",
   "es/wezterm.md": "e732bff5aca0d3a0b00be41716a425f2b27cd26e",
   "es/windows.md": "b68fe75892671178eeb1391817aff10099463d49",
-  "es/worker.md": "df97b57fff59db0652f3fe08094795f35570ec76",
+  "es/worker.md": "2a306758db9022ecf1e282d509ed66f291fbbbb7",
   "fr/acp-agents.md": "c92d8aac2a626088ba9e51ba5275e17136d2e715",
   "fr/agents.md": "2a187ad165629a10166835928cee9e5846f206b4",
   "fr/alpha-notes.md": "63886691dca0466c50ac44c964a06c47142db083",
@@ -60,7 +60,7 @@
   "fr/theme.md": "6866db5c26db1f313b1c2b3eeb66585a663b8061",
   "fr/wezterm.md": "e732bff5aca0d3a0b00be41716a425f2b27cd26e",
   "fr/windows.md": "b68fe75892671178eeb1391817aff10099463d49",
-  "fr/worker.md": "df97b57fff59db0652f3fe08094795f35570ec76",
+  "fr/worker.md": "2a306758db9022ecf1e282d509ed66f291fbbbb7",
   "ja/acp-agents.md": "c92d8aac2a626088ba9e51ba5275e17136d2e715",
   "ja/agents.md": "2a187ad165629a10166835928cee9e5846f206b4",
   "ja/alpha-notes.md": "63886691dca0466c50ac44c964a06c47142db083",
@@ -91,7 +91,7 @@
   "ja/theme.md": "6866db5c26db1f313b1c2b3eeb66585a663b8061",
   "ja/wezterm.md": "e732bff5aca0d3a0b00be41716a425f2b27cd26e",
   "ja/windows.md": "b68fe75892671178eeb1391817aff10099463d49",
-  "ja/worker.md": "df97b57fff59db0652f3fe08094795f35570ec76",
+  "ja/worker.md": "2a306758db9022ecf1e282d509ed66f291fbbbb7",
   "ko/acp-agents.md": "c92d8aac2a626088ba9e51ba5275e17136d2e715",
   "ko/agents.md": "2a187ad165629a10166835928cee9e5846f206b4",
   "ko/alpha-notes.md": "63886691dca0466c50ac44c964a06c47142db083",
@@ -122,7 +122,7 @@
   "ko/theme.md": "6866db5c26db1f313b1c2b3eeb66585a663b8061",
   "ko/wezterm.md": "e732bff5aca0d3a0b00be41716a425f2b27cd26e",
   "ko/windows.md": "b68fe75892671178eeb1391817aff10099463d49",
-  "ko/worker.md": "df97b57fff59db0652f3fe08094795f35570ec76",
+  "ko/worker.md": "2a306758db9022ecf1e282d509ed66f291fbbbb7",
   "zh/acp-agents.md": "c92d8aac2a626088ba9e51ba5275e17136d2e715",
   "zh/agents.md": "2a187ad165629a10166835928cee9e5846f206b4",
   "zh/alpha-notes.md": "63886691dca0466c50ac44c964a06c47142db083",
@@ -153,5 +153,5 @@
   "zh/theme.md": "6866db5c26db1f313b1c2b3eeb66585a663b8061",
   "zh/wezterm.md": "e732bff5aca0d3a0b00be41716a425f2b27cd26e",
   "zh/windows.md": "b68fe75892671178eeb1391817aff10099463d49",
-  "zh/worker.md": "df97b57fff59db0652f3fe08094795f35570ec76"
+  "zh/worker.md": "2a306758db9022ecf1e282d509ed66f291fbbbb7"
 }

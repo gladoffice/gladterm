@@ -217,6 +217,15 @@ impl Selected {
         }
         Ok(self.client.get().unwrap())
     }
+
+    /// Remember the local service of the session numbers in a list of panes.
+    pub fn listed(&self, reply: &Value) {
+        let panes = reply["panes"].as_array().into_iter().flatten();
+        let mut local = panes.filter(|pane| pane["host"].is_null());
+        if let Some(instance) = local.find_map(|pane| pane["instance"].as_str()) {
+            self.service.replace(Some(instance.to_owned()));
+        }
+    }
 }
 
 /// Run one command. Lua uses the same path.
@@ -227,6 +236,8 @@ pub fn send(
     item: impl FnMut(Value) -> io::Result<()>,
 ) -> std::result::Result<Value, Failure> {
     let spec = call.spec()?;
+    // A script can choose several.
+    call.target.check(spec)?;
     // An older service or window starts the command before it reads this.
     commands::time_limit(call.args.get("timeout").and_then(Value::as_f64))?;
     match spec.place {
@@ -274,7 +285,13 @@ pub fn send(
         {
             crate::edit::run(socket, call)
         }
-        Place::Window => window.get()?.command(&call, item),
+        Place::Window => {
+            let reply = window.get()?.command(&call, item)?;
+            if spec.name() == "pane list" {
+                window.listed(&reply);
+            }
+            Ok(reply)
+        }
         Place::Service => {
             let ask = |question| ask(window, question);
             let known = window.service.borrow().clone();
@@ -769,6 +786,30 @@ mod tests {
         let nobody = Path::new("/nonexistent/control");
         let refused = send(nobody, &Selected::default(), call, |_| Ok(()));
         assert_eq!(refused.unwrap_err().code, commands::Code::Usage);
+    }
+
+    #[test]
+    fn a_list_of_panes_names_the_service_of_its_sessions() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("control");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let script = Selected::default();
+        script.listed(&json!({"panes":[
+            {"session":1, "instance":"far", "host":"server"}, {"session":1, "instance":"old"},
+        ]}));
+        let mut call = Call::new(commands::find("terminal close").unwrap());
+        call.target.session = Some(1);
+        let refused = thread::scope(|scope| {
+            let server = scope.spawn(|| serve(&listener, &[&["{\"instance\":\"new\"}\n"]]));
+            let refused = send(&socket, &script, call.clone(), |_| Ok(()));
+            assert_eq!(server.join().unwrap().len(), 1);
+            refused.unwrap_err()
+        });
+        assert_eq!(refused.code, commands::Code::Missing);
+        // A script can name a pane and a tab at once.
+        (call.target.session, call.target.pane, call.target.tab) = (None, Some(1), Some(2));
+        let refused = send(&socket, &script, call, |_| Ok(())).unwrap_err();
+        assert!(refused.message.starts_with("Choose one of"));
     }
 
     #[test]

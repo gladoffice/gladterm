@@ -393,7 +393,7 @@ impl Tabs {
         if let Some(from) = self.groups.iter().position(|g| g.tree.contains(drag.0)) {
             let to = slot - usize::from(slot > from);
             if from != to {
-                self.choose_action(Action::MoveTab(drag.0, self.groups[to].selected), w, cx);
+                self.choose_action(Action::MoveTab(from, to), w, cx);
             }
         }
     }
@@ -411,11 +411,6 @@ impl Tabs {
         let drop_bg = theme.toolbar.mix(theme.accent, 30);
         let id = group.selected;
         let header = self.view_header(id, cx);
-        let close = move |tabs: &mut Tabs, w: &mut Window, cx: &mut Context<Tabs>| {
-            if let Some(i) = tabs.tab_with(id) {
-                tabs.choose_action(Action::Close(tabs.close_target(i, Cmd::CloseTab)), w, cx);
-            }
-        };
         let selected = index == self.group;
         let select = self.group_action(index);
         let title = if selected {
@@ -553,21 +548,19 @@ impl Tabs {
                 MouseButton::Right,
                 cx.listener(move |this, e: &gpui::MouseDownEvent, w, cx| {
                     w.prevent_default();
-                    if let Some(i) = this.tab_with(id) {
-                        this.tab_menu(i, e.position, w, cx);
-                    }
+                    this.tab_menu(index, e.position, w, cx);
                 }),
             )
             .on_mouse_down(
                 MouseButton::Middle,
                 cx.listener(move |this, _, w, cx| {
                     w.prevent_default();
-                    close(this, w, cx);
+                    this.choose_action(Action::Close(Close::Tab(index)), w, cx);
                 }),
             )
             .on_click(cx.listener(move |this, e: &gpui::ClickEvent, w, cx| {
                 let action = if e.click_count() == 2 {
-                    Action::RenameTab(id)
+                    Action::RenameTab(index)
                 } else {
                     select.clone()
                 };
@@ -598,14 +591,7 @@ impl Tabs {
                     button_frame(cx, "Close tab", 22., false)
                         .child(crate::icon!("x", 14.))
                         .aria_description(title)
-                        .when(window.is_a11y_active(), |s| {
-                            target_tab(
-                                s,
-                                Action::Close(self.close_target(index, Cmd::CloseTab)),
-                                window,
-                                cx,
-                            )
-                        })
+                        .map(|s| target_tab(s, Action::Close(Close::Tab(index)), window, cx))
                         .tooltip(tip(tr("Close tab")))
                         .h(px(22.))
                         .text_color(rgb(surface.ink(0xb4c6de)))
@@ -615,7 +601,7 @@ impl Tabs {
                         })
                         .on_click(cx.listener(move |this, _, w, cx| {
                             cx.stop_propagation();
-                            close(this, w, cx);
+                            this.choose_action(Action::Close(Close::Tab(index)), w, cx);
                         })),
                 )
             })
@@ -1021,7 +1007,6 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         let mut menu = Actions::new(position, vec![]);
-        let selected = self.groups[index].selected;
         let shortcut = |cmd| {
             if index == self.group {
                 self.keys.label(cmd)
@@ -1032,14 +1017,14 @@ impl Tabs {
         menu.push(
             tr("Rename tab"),
             shortcut(Cmd::Rename),
-            Some(Handoff::Tab(Action::RenameTab(selected))),
+            Some(Handoff::Tab(Action::RenameTab(index))),
         );
         menu.submenu(tr("Tab color"), self.color_rows(index, position, cx));
         menu.push(
             tr("Duplicate tab"),
             shortcut(Cmd::DuplicateTab),
             self.can_duplicate(index)
-                .then_some(Handoff::Tab(Action::DuplicateTab(selected))),
+                .then_some(Handoff::Tab(Action::DuplicateTab(index))),
         );
         // Without a closed tab the row stays, so that people can find it.
         let reopen = self
@@ -1059,6 +1044,7 @@ impl Tabs {
             self.keys.label(Cmd::Search),
             Action::Run(Cmd::Search),
         );
+        let selected = self.groups[index].selected;
         if self
             .tools
             .get(&selected)
@@ -1070,36 +1056,24 @@ impl Tabs {
         }
         self.acp_rows(&mut menu, selected, cx);
         let close = |target| Some(Handoff::Tab(Action::Close(target)));
-        menu.push(
-            tr("Close tab"),
-            "",
-            close(self.close_target(index, Cmd::CloseTab)),
-        )
-        .divider = true;
+        menu.push(tr("Close tab"), "", close(Close::Tab(index)))
+            .divider = true;
         if self
             .pages
             .iter()
             .any(|(key, _)| self.groups[index].tree.contains(*key))
         {
-            menu.push(
-                tr("Close tab and session"),
-                "",
-                close(Close::EndTab(super::close::tab_keys([&self.groups[index]]))),
-            )
-            .danger = true;
+            menu.push(tr("Close tab and session"), "", close(Close::EndTab(index)))
+                .danger = true;
         }
         if self.groups.len() > 1 {
-            menu.push(
-                tr("Close other tabs"),
-                "",
-                close(self.close_target(index, Cmd::CloseOthers)),
-            );
+            menu.push(tr("Close other tabs"), "", close(Close::Others(index)));
         }
         if index + 1 < self.groups.len() {
             menu.push(
                 tr("Close tabs to the right"),
                 "",
-                close(self.close_target(index, Cmd::CloseRight)),
+                close(Close::Right(index)),
             );
         }
         self.show_menu(menu, w, cx);
@@ -1131,7 +1105,7 @@ impl Tabs {
         let popup = Theme::get(cx).toolbar;
         let mut rows = Actions::new(position, vec![]);
         for color in TabColor::ALL {
-            let action = Handoff::Tab(Action::ColorTab(self.groups[index].selected, color));
+            let action = Handoff::Tab(Action::ColorTab(index, color));
             let row = rows.push(tr(color_name(color)), "", Some(action));
             row.checked = self.groups[index].color == color;
             // A transparent dot keeps the labels in line.

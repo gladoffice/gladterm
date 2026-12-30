@@ -129,6 +129,16 @@ impl Choice {
             Scope::Pane => "GladTerm · Close pane",
         }
     }
+
+    fn remember(&self, policy: ClosePolicy, cx: &mut Context<Tabs>) -> anyhow::Result<()> {
+        if self.remember {
+            let mut disk = Preferences::saved_or(|| cx.global::<Preferences>().clone())?;
+            self.scope.set(&mut disk, policy);
+            disk.save()?;
+            self.scope.set(cx.global_mut::<Preferences>(), policy);
+        }
+        Ok(())
+    }
 }
 
 impl Tabs {
@@ -265,57 +275,15 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !choice.remember {
-            return self.finish_close(choice, policy, w, cx);
-        }
-        let scope = choice.scope;
-        let current = cx.global::<Preferences>().clone();
-        let save = cx.background_spawn(async move {
-            let mut disk = Preferences::saved_or(|| current)?;
-            scope.set(&mut disk, policy);
-            disk.save()
-        });
-        self.present(Panel::SavingClose, w, cx);
-        cx.spawn_in(w, async move |this, cx| {
-            let result = save.await;
-            let _ = this.update_in(cx, |tabs, w, cx| {
-                if let Err(e) = result {
-                    return tabs.present(
-                        Panel::ViewError(msg(
-                            "Check write access to gladterm/settings.json. {}",
-                            &[&e],
-                        )),
-                        w,
-                        cx,
-                    );
-                }
-                scope.set(cx.global_mut::<Preferences>(), policy);
-                tabs.finish_close(choice, policy, w, cx);
-            });
-        })
-        .detach();
-    }
-
-    fn finish_close(
-        &mut self,
-        choice: Choice,
-        policy: ClosePolicy,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        // A kept draft can be restored while the question or save is pending.
-        let draft = self
-            .closing_sessions(&choice.keys)
-            .find_map(|(key, page)| page.read(cx).conversation.has_draft(cx).then_some(*key));
-        if choice.scope != Scope::Window
-            && let Some(key) = draft
-        {
-            let target = if choice.scope == Scope::Pane {
-                super::Target::Pane(key)
-            } else {
-                super::Target::Tabs
-            };
-            return self.close_after_editor(target, choice.keys, w, cx);
+        if let Err(e) = choice.remember(policy, cx) {
+            return self.present(
+                Panel::ViewError(msg(
+                    "Check write access to gladterm/settings.json. {}",
+                    &[&e],
+                )),
+                w,
+                cx,
+            );
         }
         if policy == ClosePolicy::End {
             self.end_pages(

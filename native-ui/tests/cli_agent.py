@@ -10,7 +10,7 @@ from time import sleep
 
 from cli import DENIED, FAILED, HOME, MISSING, TIMEOUT, UNKNOWN, USAGE, main
 from editor import check_kept_draft
-from flow import Connection, title, wait, x
+from flow import Connection, wait, x
 from history_search import transcript
 
 from tests.test_daemon import visible
@@ -493,26 +493,6 @@ def resume(cli, project):
     assert cli.active() == front.pane
 
 
-def draft_during_close(cli, project):
-    cli.text("settings", "set", "close_tab=ask")
-    agent = start(cli, "start", "claude", "--cwd", project, "--focus")
-    wait("agent ready", (agent.dir / "received").exists)
-    cli.json(*agent.on("view", "chat", "--focus"))
-    x("key", "ctrl+shift+w")
-    title(cli.wid, "Close tab")
-    error = cli.fails(FAILED, *agent.on("draft", "Important text"))
-    assert "Finish the current operation" in error, error
-    x("key", "Return")
-    wait(
-        "kept the session",
-        lambda: any(
-            s["id"] == agent.session and not s["controlled"]
-            for s in cli.api.call("list")["sessions"]
-        ),
-    )
-    assert agent.received() == b""
-
-
 def exercise(cli):
     """Test each command, a wrong target, refusals and the focus."""
     project = HOME / "project"
@@ -527,7 +507,6 @@ def exercise(cli):
     resume(cli, project)
     copy(cli)
     reopen(cli, project)
-    draft_during_close(cli, project)
 
 
 if __name__ == "__main__":

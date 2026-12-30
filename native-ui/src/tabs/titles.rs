@@ -24,7 +24,8 @@ use std::{
 
 pub(super) struct Titles {
     pub(super) input: Entity<Draft>,
-    pub(super) rename: u64,
+    /// The position of the tab. It follows the tab when others close.
+    pub(super) rename: usize,
     _subscription: gpui::Subscription,
 }
 
@@ -218,14 +219,13 @@ impl Tabs {
         self.view_header(group.selected, cx).tab_title(group)
     }
 
-    pub(super) fn open_titles(&mut self, rename: u64, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(i) = self.tab_with(rename) else {
-            return;
-        };
+    pub(super) fn open_titles(&mut self, rename: usize, w: &mut Window, cx: &mut Context<Self>) {
         let input = cx.new(|cx| {
-            let placeholder = self.view_header(rename, cx).base_title();
+            let placeholder = self
+                .view_header(self.groups[rename].selected, cx)
+                .base_title();
             let mut field = Draft::field(tr("Tab"), placeholder, cx);
-            if let Some(name) = &self.groups[i].name {
+            if let Some(name) = &self.groups[rename].name {
                 field.set_text(name.clone(), cx);
                 field.edit(TextEdit::SelectAll, w, cx);
             }
@@ -249,9 +249,7 @@ impl Tabs {
         let Some(Panel::Titles(panel)) = &self.panel else {
             return;
         };
-        let Some(i) = self.tab_with(panel.rename) else {
-            return self.dismiss_panel(w, cx);
-        };
+        let i = panel.rename;
         if panel.input.read(cx).composing() || !panel.valid(cx) {
             return;
         }
@@ -295,11 +293,12 @@ impl Tabs {
             .font_weight(FontWeight::SEMIBOLD)
             .text_size(ui_text(cx));
         let hint = || div().text_size(ui_text(cx)).text_color(rgb(ui.muted));
+        let i = panel.rename;
         let valid = panel.valid(cx);
         card.child(
             header
                 .child(title.child(tr("Rename tab")))
-                .child(hint().child(self.view_header(panel.rename, cx).base_title()))
+                .child(hint().child(self.view_header(self.groups[i].selected, cx).base_title()))
                 .child(Self::panel_close(cx)),
         )
         .child(panel.input.clone())

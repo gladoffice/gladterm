@@ -136,7 +136,6 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
-        self.ready_for_command(cx)?;
         let (session, pane, page) = self.agent_pane(order)?;
         let replaced = page.update(cx, |page, cx| page.put_draft(text, replace, w, cx))?;
         Answer::now(Drafted {

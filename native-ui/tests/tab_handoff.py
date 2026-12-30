@@ -1,4 +1,4 @@
-"""Delay real session starts and settings reads on the private X11 desktop."""
+"""A copy of a tab opens while an action waits for the input method."""
 
 import fcntl
 import json
@@ -8,7 +8,7 @@ import subprocess as sp
 from contextlib import contextmanager
 
 from cli import APP, HOME, main
-from flow import title, wait, window_name, x
+from flow import title, wait, x
 
 
 @contextmanager
@@ -35,7 +35,10 @@ def exercise(cli):
             )
             started()
             gesture()
-            wait("pending input method switch", lambda: cli.json("window", "get")["blocked"])
+            wait(
+                "pending input method switch",
+                lambda: cli.json("window", "get")["blocked"],
+            )
         out, _ = process.communicate(timeout=10)
         assert process.returncode == 0
         return json.loads(out)
@@ -46,40 +49,19 @@ def exercise(cli):
     third = cli.json("tab", "new")["pane"]
     assert tabs() == [first, second, third]
 
-    # The pending middle click must follow the third tab past the new copy.
-    result = duplicate(lambda: x("mousemove", 415, 28, "click", 2))
-    copy, copy_session = result["pane"], result["session"]
-    assert tabs() == [first, copy, second, third]
+    # The pending middle click means the third tab by its position.
+    copy = duplicate(lambda: x("mousemove", 415, 28, "click", 2))["pane"]
+    assert tabs() == [first, second, third, copy]
     x("key", "Escape")
     title(cli.wid, "Close tab")
     x("key", "Return")
-    wait("only the third tab detached", lambda: tabs() == [first, copy, second])
+    wait("only the third tab closed", lambda: tabs() == [first, second, copy])
 
-    # The new tab must not take the keyboard from a pending input-method switch.
+    # A copy with --focus must not take the keyboard from a pending switch.
     new = duplicate(lambda: x("key", "ctrl+alt+2"), "--focus")
     assert not new["active"] and cli.active() == first
     x("key", "Escape")
-    wait("switch to the requested pane", lambda: cli.active() == copy)
-
-    # Keep running and remember. The window must redraw before storage responds.
-    x("key", "ctrl+shift+w", "Escape")
-    title(cli.wid, "Close tab")
-    x("key", "Tab", "Tab", "space", "Left", "Left")
-    settings = HOME / ".config/gladterm/settings.json"
-    with delay_read(settings) as reading:
-        x("key", "Return")
-        reading()
-        wait(
-            "window redraws while saving",
-            lambda: window_name(cli.wid) == "GladTerm · Closing",
-            timeout=3,
-        )
-        assert any(
-            s["id"] == copy_session and s["controlled"]
-            for s in cli.api.call("list")["sessions"]
-        )
-    wait("detach after save", lambda: copy not in tabs())
-    assert json.loads(settings.read_text())["close_tab"] == "keep"
+    wait("switch to the requested tab", lambda: cli.active() == second)
 
 
 if __name__ == "__main__":

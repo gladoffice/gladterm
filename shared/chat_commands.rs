@@ -94,22 +94,15 @@ pub fn valid(name: &str, detail: &str, codex: bool) -> bool {
 fn scalar(value: &str) -> &str {
     let value = value.trim();
     for q in ['"', '\''] {
-        if let Some(rest) = value.strip_prefix(q) {
-            let mut chars = rest.char_indices().peekable();
-            while let Some((i, c)) = chars.next() {
-                if q == '"' && c == '\\' {
-                    chars.next();
-                } else if c == q {
-                    if q == '\'' && chars.next_if(|&(_, c)| c == q).is_some() {
-                        continue;
-                    }
-                    let end = rest[i + 1..].trim_start();
-                    if end.is_empty() || end.starts_with('#') {
-                        return &rest[..i];
-                    }
-                    break;
-                }
-            }
+        if let Some(rest) = value.strip_prefix(q)
+            && let Some(text) = rest.match_indices(q).find_map(|(i, _)| {
+                // The closing quote ends the line or stands before a comment.
+                let (text, end) = (&rest[..i], rest[i + 1..].trim_start());
+                let closes = end.is_empty() || end.starts_with('#');
+                (closes && !(q == '"' && text.ends_with('\\'))).then_some(text)
+            })
+        {
+            return text;
         }
     }
     value.split(" #").next().unwrap().trim()

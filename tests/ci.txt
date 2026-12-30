@@ -50,6 +50,7 @@
 3 native-ui/tests/run.sh native-ui/tests/cli_window.py
 3 native-ui/tests/run.sh native-ui/tests/cli_tab.py
 6 native-ui/tests/run.sh native-ui/tests/tab_tools.py
+8 native-ui/tests/run.sh native-ui/tests/tab_handoff.py
 3 native-ui/tests/run.sh native-ui/tests/cli_pane.py
 3 native-ui/tests/run.sh native-ui/tests/cli_dock.py
 3 native-ui/tests/run.sh native-ui/tests/cli_layout.py

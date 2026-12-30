@@ -88,10 +88,10 @@ pub enum Action {
     Open,
     Access,
     NewWindow(Option<String>),
-    RenameTab(u64),
-    MoveTab(u64, u64),
-    ColorTab(u64, TabColor),
-    DuplicateTab(u64),
+    RenameTab(usize),
+    MoveTab(usize, usize),
+    ColorTab(usize, TabColor),
+    DuplicateTab(usize),
     Reconnect,
     Select(u64),
     Pin(u64, docks::Side),
@@ -100,12 +100,14 @@ pub enum Action {
     Close(Close),
 }
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub enum Close {
     Detach(u64),
     Pane(u64),
-    Tabs(std::collections::HashSet<u64>),
-    EndTab(std::collections::HashSet<u64>),
+    Tab(usize),
+    EndTab(usize),
+    Others(usize),
+    Right(usize),
 }
 
 impl EventEmitter<Action> for Client {}
@@ -748,23 +750,13 @@ impl Tabs {
             Action::ZoomPane => self.toggle_zoom(window, cx),
             Action::Capture(view) => self.capture_view(view, window, cx),
             Action::NewWindow(reader) => self.new_program_window(reader, window, cx),
-            Action::RenameTab(key) => self.open_titles(key, window, cx),
-            Action::MoveTab(from, to) => {
-                if let (Some(from), Some(to)) = (self.tab_with(from), self.tab_with(to)) {
-                    self.move_tab(from, to, window, cx);
-                }
+            Action::RenameTab(i) => self.open_titles(i, window, cx),
+            Action::MoveTab(from, to) => self.move_tab(from, to, window, cx),
+            Action::ColorTab(i, color) => {
+                self.groups[i].color = color;
+                cx.notify();
             }
-            Action::ColorTab(key, color) => {
-                if let Some(i) = self.tab_with(key) {
-                    self.groups[i].color = color;
-                    cx.notify();
-                }
-            }
-            Action::DuplicateTab(key) => {
-                if let Some(i) = self.tab_with(key) {
-                    self.show_duplicate(i, window, cx);
-                }
-            }
+            Action::DuplicateTab(i) => self.show_duplicate(i, window, cx),
             Action::Reconnect => self.reconnect(window, cx),
             Action::Access => self.change_access(window, cx),
             Action::Open => self.connect(None, Placement::Tab, window, cx),

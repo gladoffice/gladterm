@@ -231,6 +231,7 @@ impl Tabs {
         self.launchers.is_some() && route.host().is_none()
     }
 
+    /// Whether `describe_tab` finds anything that can open again.
     pub(super) fn can_duplicate(&self, index: usize) -> bool {
         let mut copyable = false;
         self.groups[index].tree.for_each_pane(&mut |key| {
@@ -369,11 +370,10 @@ impl Tabs {
     }
 
     pub(super) fn show_duplicate(&mut self, index: usize, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(tab) = self.describe_tab(index, cx) else {
-            return self.present(Panel::ViewError(tr(NO_COPY).into()), w, cx);
-        };
-        let work = self.duplicate_tab(tab, w, cx);
-        self.show_when_open(work, w, cx);
+        if let Some(tab) = self.describe_tab(index, cx) {
+            let work = self.duplicate_tab(tab, w, cx);
+            self.show_when_open(work, w, cx);
+        }
     }
 
     /// Open a copy beside a tab. The result is its selected pane.
@@ -682,10 +682,14 @@ impl Tabs {
             .expect("a tab has at least one pane");
         group.remap(&keys);
         let key = group.selected;
-        // A dialog, menu or drag that began meanwhile can refer to a position.
+        // A dialog, menu or drag that began meanwhile can refer to a position, and
+        // so can an action that waits for the input method.
         let free = matches!(self.panel, None | Some(Panel::Busy))
             && self.view_menu.is_none()
-            && self.drag.is_none();
+            && self.drag.is_none()
+            && !self
+                .active_page()
+                .is_some_and(|(_, page)| page.read(cx).handoff.is_some());
         self.add_tab_quietly(group, free.then_some(at + 1), false, w, cx);
         key
     }

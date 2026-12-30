@@ -355,7 +355,7 @@ def dialog(cli, first, second):
 
 
 class SlowEnd(socketserver.StreamRequestHandler):
-    """Hold a close or tab activation until the test changes the window."""
+    """The real service, but it ends a session only when the test says so."""
 
     def handle(self):
         with socket.socket(socket.AF_UNIX) as upstream:
@@ -369,11 +369,7 @@ class SlowEnd(socketserver.StreamRequestHandler):
             Thread(target=answer, daemon=True).start()
             with suppress(OSError):
                 for request in self.rfile:
-                    message = json.loads(request)
-                    if (
-                        message["op"] == "close"
-                        or message.get("call", {}).get("command") == "cli activate-tab"
-                    ):
+                    if json.loads(request)["op"] == "close":
                         self.server.asked.set()
                         # The window gives up after four seconds.
                         self.server.go.wait(3.5)
@@ -459,20 +455,6 @@ def waiting(cli, first):
             thread = Thread(target=relay.serve_forever)
             thread.start()
             try:
-                # Authorization must not turn a tab index into a different target.
-                made = cli.json("tab", "new", "--", *BASH)
-                command = [APP, "cli", "activate-tab", "--tab-index", str(made["tab"])]
-                with sp.Popen(command) as activating:
-                    try:
-                        assert relay.asked.wait(10)
-                        cli.text("tab", "move", "--pane", made["pane"], "--position", 1)
-                    finally:
-                        relay.go.set()
-                    assert activating.wait(timeout=10) == 0
-                assert cli.active() == made["pane"]
-                cli.text("tab", "focus", "--pane", first)
-                cli.text("tab", "close", "--end", "--pane", made["pane"])
-
                 # Another tab before this one, and a pane of the same tab.
                 made = cli.json("tab", "new", "--position", 1, "--", *BASH)
                 assert made["tab"] == 1

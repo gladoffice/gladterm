@@ -491,7 +491,7 @@ fn follow(own: &mut Variables, before: &Variables, now: Variables) {
         return;
     }
     own.retain(|name, (_, old)| {
-        now.contains_key(name) || value(before, name).as_ref() != Some(old)
+        now.contains_key(name) || value(before, name).as_ref() != Some(&*old)
     });
     for (name, (spelling, new)) in now {
         let old = value(own, &name);

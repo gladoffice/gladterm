@@ -24,7 +24,7 @@ fn launch() -> Result<(), Box<dyn std::error::Error>> {
     let vars = launch
         .get::<Option<mlua::Table>>("env")?
         .unwrap_or(lua.create_table()?);
-    let mut child = lua_command::build(launch.get("argv")?, vars)?;
+    let mut child = lua_command::build(launch.get("argv")?, vars, None)?;
     child
         .env_remove("GLADTERM_EVENT_DIR")
         .env_remove("GLADTERM_EVENT_READER");

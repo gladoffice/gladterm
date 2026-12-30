@@ -5,7 +5,7 @@ use crate::{
     process,
     screen::Size,
 };
-use gladterm_control::{batch, find_program};
+use gladterm_control::{batch, find_program, program_in};
 use std::{
     collections::BTreeMap,
     ffi::{OsStr, OsString, c_void},
@@ -504,10 +504,8 @@ pub fn spawn(cmd: Command, size: Size) -> io::Result<(Pty, Child)> {
 fn program_path(cmd: &std::process::Command) -> io::Result<PathBuf> {
     let program = Path::new(cmd.get_program());
     match cmd.get_current_dir() {
-        Some(dir) if program.components().count() > 1 => {
-            std::path::absolute(plain(dir).join(program))
-        }
-        _ => Ok(program.to_owned()),
+        Some(dir) => program_in(plain(dir), program),
+        None => Ok(program.to_owned()),
     }
 }
 
@@ -654,6 +652,12 @@ mod tests {
         // A plain name comes from PATH.
         assert_eq!(path("tool", project), Path::new("tool"));
         assert_eq!(path(r"D:\a\b.exe", project), Path::new(r"D:\a\b.exe"));
+        // Without a separator after the drive the path is still relative.
+        assert_eq!(
+            path("c:tool.exe", project),
+            Path::new(r"C:\work\project\tool.exe")
+        );
+        assert_eq!(path("D:tool.exe", project), Path::new(r"D:\tool.exe"));
     }
 
     #[test]

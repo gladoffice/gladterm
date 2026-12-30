@@ -24,8 +24,8 @@ pub use platform::{
 };
 #[cfg(windows)]
 pub use platform::{
-    batch, find_program, ignore_interrupts, keep_handles, program_command, refuse_elevated,
-    short_path, thread_time,
+    batch, find_program, ignore_interrupts, keep_handles, program_command, program_in,
+    refuse_elevated, short_path, thread_time,
 };
 
 /// Why GladTerm on Windows does not start. The desktop translates it.

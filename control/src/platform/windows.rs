@@ -15,7 +15,7 @@ use std::{
         io::{AsRawHandle, AsRawSocket, FromRawHandle, OwnedHandle, OwnedSocket, RawSocket},
         process::CommandExt,
     },
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     process::{Child, Command, Stdio},
     ptr::{null, null_mut},
     time::Duration,
@@ -713,6 +713,25 @@ pub fn find_program(program: &Path) -> Option<PathBuf> {
     env::split_paths(&env::var_os("PATH")?)
         .filter(|dir| dir.is_absolute())
         .find_map(|dir| program_file(dir.join(program)))
+}
+
+/// The path of a program that a command names from its folder. A plain name
+/// stays, because it comes from PATH.
+pub fn program_in(dir: &Path, program: &Path) -> io::Result<PathBuf> {
+    let mut parts = program.components();
+    let path = match (parts.next(), parts.as_path()) {
+        // C:tool.exe starts at the folder if that is on the same drive.
+        (Some(drive @ Component::Prefix(_)), rest) if !program.has_root() => {
+            if dir.components().next() == Some(drive) {
+                dir.join(rest)
+            } else {
+                Path::new(&drive).join(r"\").join(rest)
+            }
+        }
+        (_, rest) if rest.as_os_str().is_empty() => return Ok(program.to_owned()),
+        _ => dir.join(program),
+    };
+    std::path::absolute(path)
 }
 
 /// A launcher from npm starts through its script and not through cmd.exe.

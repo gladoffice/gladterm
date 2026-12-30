@@ -14,8 +14,10 @@ from tests.test_acp import STATUS_AGENT
 
 
 @contextmanager
-def desktop(name, start=("open", "--cd", Path.home())):
+def desktop(name, start=None):
+    """Without `start` the window is temporary and shows the home folder."""
     home = Path.home()
+    start = ["open", "--cd", home] if start is None else start
     control = home / f"gladterm-{os.getuid()}/control"
     for program, args in [
         ("kimi", ["acp"]),

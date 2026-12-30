@@ -23,7 +23,7 @@ use gpui::{
     App, AppContext, AsyncApp, AsyncWindowContext, Context, Global, Task, WeakEntity, Window,
 };
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -693,8 +693,9 @@ fn leave(cx: &mut App) {
 struct Found {
     ending: Ending,
     lines: Vec<String>,
-    /// Sessions in which a program may run.
-    busy: HashSet<u64>,
+    /// Sessions in which a program may run, and its name if known. Its process
+    /// can change all the time, for example in a loop.
+    busy: HashMap<u64, Option<String>>,
 }
 
 impl Found {
@@ -728,7 +729,10 @@ impl Found {
                 .sessions
                 .iter()
                 .all(|id| seen.ending.sessions.contains(id))
-            && self.busy.is_subset(&seen.busy)
+            && self
+                .busy
+                .iter()
+                .all(|(id, program)| seen.busy.get(id) == Some(program))
     }
 
     /// The explanation and the warning.
@@ -775,7 +779,7 @@ async fn find(socket: &str, open: &HashSet<u64>, count: usize) -> Result<Found> 
         tr("Close the other GladTerm windows first.")
     );
     let mut list = wire::SessionList::named(socket).await?;
-    let (mut lines, mut hidden, mut busy) = (Vec::new(), Vec::new(), HashSet::new());
+    let (mut lines, mut hidden, mut busy) = (Vec::new(), Vec::new(), HashMap::new());
     let sessions: Vec<_> = list.entries.iter().map(|entry| entry.id).collect();
     for (i, id) in sessions.iter().enumerate() {
         // The whole folder comes at the end.
@@ -786,13 +790,13 @@ async fn find(socket: &str, open: &HashSet<u64>, count: usize) -> Result<Found> 
         } else {
             let reply = list.check_idle(*id).await.ok();
             if !reply.as_ref().is_some_and(|reply| reply.idle_shell) {
-                busy.insert(*id);
                 let target = reply.and_then(|reply| reply.target);
-                let program = target.as_ref().map_or(tr("Status unknown"), |target| {
-                    crate::chat::Harness::lookup(&target.program)
-                        .map_or(target.program.as_str(), |harness| harness.title())
+                let program = target.map(|target| target.program);
+                let name = program.as_deref().map_or(tr("Status unknown"), |program| {
+                    crate::chat::Harness::lookup(program).map_or(program, |harness| harness.title())
                 });
-                line += &format!(" · {program}");
+                line += &format!(" · {name}");
+                busy.insert(*id, program);
             }
         }
         if let Some(folder) = list.entries[i].folder() {
@@ -828,20 +832,25 @@ mod tests {
 
     #[test]
     fn only_what_the_user_saw_can_end() {
-        let found = |instance: &str, sessions: &[u64], busy: &[u64]| Found {
+        let found = |instance: &str, sessions: &[u64], busy: &[(u64, &str)]| Found {
             ending: Ending {
                 instance: instance.into(),
                 sessions: sessions.to_vec(),
             },
             lines: vec![],
-            busy: busy.iter().copied().collect(),
+            busy: busy
+                .iter()
+                .map(|(id, program)| (*id, Some((*program).into())))
+                .collect(),
         };
-        let seen = found("a", &[1, 2], &[2]);
-        assert!(found("a", &[1, 2], &[2]).is_within(&seen));
+        let seen = found("a", &[1, 2], &[(2, "sleep")]);
+        assert!(found("a", &[1, 2], &[(2, "sleep")]).is_within(&seen));
         assert!(found("a", &[1], &[]).is_within(&seen));
-        // A new session, a program that started and another service.
-        assert!(!found("a", &[1, 2, 3], &[2]).is_within(&seen));
-        assert!(!found("a", &[1, 2], &[1, 2]).is_within(&seen));
-        assert!(!found("b", &[1, 2], &[2]).is_within(&seen));
+        // A new session, another service, a program that started and one that
+        // followed another.
+        assert!(!found("a", &[1, 2, 3], &[(2, "sleep")]).is_within(&seen));
+        assert!(!found("b", &[1, 2], &[(2, "sleep")]).is_within(&seen));
+        assert!(!found("a", &[1, 2], &[(1, "vim"), (2, "sleep")]).is_within(&seen));
+        assert!(!found("a", &[1, 2], &[(2, "vim")]).is_within(&seen));
     }
 }

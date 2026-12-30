@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 import re
+import resource
 import shutil
 import signal
 import socket
@@ -194,6 +195,48 @@ while data := os.read(0, 4096):
         self.assertIn(engine(engine="libghostty"), ("libghostty", "alacritty"))
         self.assertEqual(engine(engine="unknown"), default)
         self.assertEqual(engine(), default)
+
+    @unittest.skipUnless(os.getenv("CI"), "takes every terminal of the computer")
+    def test_a_computer_without_free_terminals_says_what_to_do(self):
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        resource.setrlimit(resource.RLIMIT_NOFILE, (min(hard, 10000), hard))
+        self.addCleanup(resource.setrlimit, resource.RLIMIT_NOFILE, (soft, hard))
+        taken = []
+        try:
+            with self.assertRaises(OSError) as full:
+                while len(taken) < 9000:
+                    taken.append(os.open("/dev/ptmx", os.O_RDWR | os.O_NOCTTY))
+            argv = [sys.executable, "-c", ""]
+            refused = self.rpc("spawn", argv=argv, cols=80, rows=8)["error"]
+            print(len(taken), full.exception, "|", refused)
+        finally:
+            for device in taken:
+                os.close(device)
+        self.assertIn("No more terminals can open. Close some", refused)
+        self.spawn("print('free again')")
+        self.wait_for("free again")
+
+    @unittest.skipIf(LINUX, "a Linux desktop starts the service with the user's PATH")
+    def test_new_sessions_find_what_was_installed_after_the_start(self):
+        home = Path(self.path).parent
+        tools = home / ".cargo/bin"
+        tools.mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, home / ".cargo")
+        tool = tools / "fresh-tool"
+        tool.write_text("#!/bin/sh\necho fresh $FROM_PROFILE; read _\n")
+        tool.chmod(0o755)
+        profile = home / ".zprofile"
+        self.addCleanup(profile.unlink)
+        profile.write_text("export FROM_PROFILE=profile\n")
+        for argv, text in (
+            (["fresh-tool"], "fresh"),
+            (["/bin/zsh", "-l", "-c", "fresh-tool"], "fresh profile"),
+        ):
+            started = self.rpc("spawn", argv=argv, cols=80, rows=8)
+            self.assertIn("id", started, started)
+            self.sid = started["id"]
+            self.addCleanup(self.rpc, "close", id=self.sid)
+            self.wait_for(text)
 
     def test_exit_during_close_prompt_keeps_history_until_explicit_deletion(self):
         self.spawn("print('ready'); input(); print('final result')")

@@ -42,6 +42,8 @@ class Install(unittest.TestCase):
             if "target/release/" in name:
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).touch()
+        ffmpeg = root / "native-ui/target/release/ffmpeg"
+        ffmpeg.write_text("--cc=target-cc --ar=target-ar")
         return root
 
     def run_script(self, root, *args):
@@ -73,8 +75,21 @@ class Install(unittest.TestCase):
                 (self.installed / "LICENSE").read_bytes(),
                 (ROOT / "LICENSE").read_bytes(),
             )
+        # NOTICE.md allows another build in its place.
+        (self.installed / "ffmpeg").write_text("mine")
+        self.install(self.checkout)
+        self.assertEqual((self.installed / "ffmpeg").read_text(), "mine")
         self.install(self.checkout, "--uninstall")
         self.assertFalse(self.installed.exists())
+
+    def test_a_notice_of_the_user_stays(self):
+        self.install(self.archive)
+        mine = self.installed / "LICENSE-APACHE"
+        mine.write_text("mine")
+        self.install(self.archive)
+        self.assertEqual(mine.read_text(), "mine")
+        self.assertNotEqual(self.run_script(self.archive, "--uninstall").returncode, 0)
+        self.assertEqual(list(self.installed.iterdir()), [mine])
 
     def test_a_checkout_and_an_archive_replace_each_other(self):
         def names(root):

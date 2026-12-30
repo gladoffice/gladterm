@@ -59,7 +59,7 @@ class Scripts(unittest.TestCase):
             ("x86_64-unknown-linux-gnu", "ffmpeg"),
             ("x86_64-pc-windows-msvc", "gladterm-ffmpeg.exe"),
         ):
-            (self.temp / name).write_text("earlier")
+            (self.temp / name).write_text("--cc=target-cc")
             script = root / "scripts/build_ffmpeg.py"
             output = self.script(
                 *(script, "--optional", "--target", target, self.temp),

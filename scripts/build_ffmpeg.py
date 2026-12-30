@@ -209,7 +209,8 @@ def main():
             if not args.optional:
                 raise SystemExit(message)
             # GladTerm would prefer the one of an earlier build.
-            result.unlink(missing_ok=True)
+            if result.is_file() and b"--cc=target-cc" in result.read_bytes():
+                result.unlink()
             print(f"{message} Until then, videos need the ffmpeg of the system.")
             return
         build(args.target, out, recipe, args.jobs)

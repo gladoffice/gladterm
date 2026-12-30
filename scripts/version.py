@@ -97,12 +97,10 @@ def update(version, build):
     guides = [guide]
     for file in sorted(ROOT.glob("docs/i18n/*/linux-release.md")):
         guides.append(file.relative_to(ROOT))
-        # The title and the first paragraph. A translator changes other words.
-        edit(
-            guides[-1],
-            r"\A(# .*?v)[0-9A-Za-z.-]+(.*\n\n.*?[*][*]v)[0-9A-Za-z.-]+",
-            rf"\g<1>{version}\g<2>{version}",
-        )
+        edit(guides[-1], r"\A((?:.*\n)*?.*?[*][*]v)[0-9A-Za-z.-]+", rf"\g<1>{version}")
+        # A new version drops the translated phase. The number already tells it.
+        if not re.match(rf"# .*?v{re.escape(version)}(?![0-9A-Za-z.-])", changes[file]):
+            edit(guides[-1], r"\A(# .*?v)[0-9].*", rf"\g<1>{version}")
     # Rewrite current install examples only. Rollback commands and historical notes
     # stay pinned. They follow this command in every language.
     rollback = "```bash\n./scripts/install.sh --uninstall\n```"

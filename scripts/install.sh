@@ -48,10 +48,16 @@ dir=$HOME/.local/lib/$profile
 cli=$HOME/.local/bin/$profile
 desktop=$data/applications/$profile.desktop
 icon=$data/icons/hicolor/scalable/apps/$profile.svg
-# Everything that a checkout or an archive installs. Either can replace the other.
-files=("${bins[@]}" "${desktop_bins[@]}" gladterm.desktop gladterm.svg LICENSE NOTICE.md
-       "${checkout_notices[@]##*/}" "${archive_notices[@]}" lucide-license
+files=("${bins[@]}" "${desktop_bins[@]}" gladterm.desktop gladterm.svg "${notices[@]##*/}" lucide-license
        "${other_licenses[@]}" "${font_licenses[@]}" "${shell_files[@]}" "${gtk_files[@]}")
+
+# A checkout and an archive can replace each other. Take the notices of the other
+# kind only if all of them are there. A single one belongs to the user.
+if [[ -f Cargo.toml ]]; then others=("${archive_notices[@]}"); else others=("${checkout_notices[@]##*/}"); fi
+for file in "${others[@]}"; do
+    if [[ ! -f $dir/$file ]]; then others=(); break; fi
+done
+files+=("${others[@]}")
 
 check_link() {
     if [[ -e $1 || -L $1 ]]; then
@@ -142,8 +148,8 @@ if [[ -d $dir ]]; then
     for file in "${files[@]}"; do
         if [[ -e $stage/$file ]]; then
             mv -Tf -- "$stage/$file" "$dir/$file"
-        else
-            # From the other kind of installation, or FFmpeg of an earlier build.
+        # GladTerm would prefer our FFmpeg of an earlier build. Keep another one.
+        elif [[ $file != ffmpeg ]] || grep -aqs -e '--cc=target-cc --ar=target-ar' "$dir/$file"; then
             rm -f -- "$dir/$file"
         fi
     done

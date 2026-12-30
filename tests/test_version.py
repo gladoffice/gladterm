@@ -106,6 +106,7 @@ class ReleaseVersion(unittest.TestCase):
                 text = (root / path).read_text()
                 current, rest = text.split(command)
                 self.assertEqual(rest, history[path])
+                self.assertTrue(current.split("\n")[0].endswith("v7.8.9-beta.2.dev.9"))
                 self.assertIn("**v7.8.9-beta.2.dev.9**", current)
                 self.assertIn("refs/tags/v7.8.9-beta.2.dev.9\n", current)
                 self.assertIn("gladterm-7.8.9beta.2.dev.9-1-x86_64.pkg", current)

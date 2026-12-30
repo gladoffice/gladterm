@@ -133,9 +133,10 @@ impl Choice {
 
     fn remember(&self, policy: ClosePolicy, cx: &mut Context<Tabs>) -> anyhow::Result<()> {
         if self.remember {
-            let mut disk = Preferences::saved_or(|| cx.global::<Preferences>().clone())?;
-            self.scope.set(&mut disk, policy);
-            disk.save()?;
+            let in_use = cx.global::<Preferences>().clone();
+            Preferences::change(&Preferences::path()?, in_use, |disk| {
+                self.scope.set(disk, policy);
+            })?;
             self.scope.set(cx.global_mut::<Preferences>(), policy);
         }
         Ok(())

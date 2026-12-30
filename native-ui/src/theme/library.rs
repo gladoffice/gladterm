@@ -1,5 +1,5 @@
 //! Paired themes. Only the settings window enumerates the user's library.
-use super::{Appearance, Color, Preferences, Theme, syntax::Palette};
+use super::{Appearance, Color, Preferences, Theme, Turn, syntax::Palette};
 use crate::i18n::{msg, tr};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -621,10 +621,10 @@ impl Library {
         self.users != self.original
     }
     /// Write the referenced files before changing settings, then retire unused files.
-    pub fn save(&mut self, settings: &Preferences) -> Result<()> {
+    pub fn save(&mut self, settings: &Preferences, turn: &Turn) -> Result<()> {
         let dir = directory()?;
         self.write(&dir)?;
-        settings.save().map_err(|e| {
+        settings.save(turn).map_err(|e| {
             anyhow::anyhow!(msg(
                 "Check write access to gladterm/settings.json. {}",
                 &[&e]

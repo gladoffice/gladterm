@@ -18,9 +18,10 @@ pub(super) fn store(
     options: &Preferences,
     library: &mut Library,
     icons: &mut IconLibrary,
+    turn: &Turn,
 ) -> Result<()> {
     icons.write()?;
-    library.save(options)?;
+    library.save(options, turn)?;
     icons.retire()
 }
 
@@ -139,6 +140,7 @@ impl Tabs {
         // window must learn that apart from this change. If the file is unusable,
         // reading it below says so.
         let _ = self.reload_preferences(w, cx);
+        let turn = Preferences::turn();
         let before = Preferences::saved_or(|| cx.global::<Preferences>().clone())?;
         let mut saved = Saved {
             options: before.clone(),
@@ -168,7 +170,8 @@ impl Tabs {
             )
             .into());
         }
-        store(&saved.options, &mut saved.library, &mut saved.icons)?;
+        store(&saved.options, &mut saved.library, &mut saved.icons, &turn)?;
+        drop(turn);
         self.apply_preferences(saved.options.clone(), w, cx);
         if let Some(open) = open {
             // It can only fail if the window closed. Then it needs no update.

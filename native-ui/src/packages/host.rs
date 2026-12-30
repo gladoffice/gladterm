@@ -5,12 +5,14 @@ mod places;
 pub(crate) use places::{corner, strip, tab, toolbar};
 
 use super::{
-    Package, Place, open,
-    tree::{Align, Face, Node, Style, Tone},
-    worker::{Context as Input, Drawing, Reply, Slot, Worker},
+    Package, Place,
+    events::{self, Event, Kind},
+    open,
+    tree::{Align, Command, Face, Node, Press, Style, Tone},
+    worker::{Answers, Context as Input, Drawing, Reply, Slot, Worker},
 };
 use crate::{
-    button::{button, colors, out_of_reach},
+    button::{SETTLE, button, colors, out_of_reach},
     i18n::{Language, msg, tr},
     overview::State as Activity,
     plugin_paths,
@@ -20,9 +22,9 @@ use crate::{
     views::animation::{self, Playback},
 };
 use gpui::{
-    AnyElement, AnyWeakEntity, App, ClipboardItem, Context, Div, Entity, EntityId, FontWeight,
-    Global, MouseButton, ObjectFit, RenderImage, Role, SharedString, Stateful, Task, Window,
-    canvas, div, prelude::*, px, rgb,
+    AnyElement, AnyWeakEntity, App, ClickEvent, ClipboardItem, Context, Div, Entity, EntityId,
+    FontWeight, Global, MouseButton, ObjectFit, RenderImage, Role, SharedString, Stateful, Task,
+    Window, WindowId, canvas, div, prelude::*, px, rgb,
 };
 use std::{
     collections::HashMap,
@@ -47,6 +49,14 @@ impl Global for Packages {}
 /// Load the plugins that are on. Without this call none ever starts.
 pub(crate) fn install(cx: &mut App) {
     let host = cx.new(|_| Host::default());
+    let closed = host.downgrade();
+    cx.on_window_closed(move |cx, window| {
+        let _ = closed.update(cx, |host, cx| {
+            host.focused.remove(&window);
+            host.follow(|| None, cx);
+        });
+    })
+    .detach();
     cx.set_global(Packages(host));
     sync(cx);
 }
@@ -116,6 +126,25 @@ pub(crate) fn stop(id: Option<&str>, cx: &mut App) {
     }
 }
 
+/// Whether any plugin is on, so that its window has to call [`drew`].
+pub(crate) fn enabled(cx: &App) -> bool {
+    host(cx).is_some_and(|host| !host.read(cx).plugins.is_empty())
+}
+
+/// A window has drawn a frame, so everything that is visible has asked for its
+/// view by now. `pane` is the selected one with its session. This is the only
+/// place that starts or ends a listener.
+pub(crate) fn drew(
+    window: WindowId,
+    pane: Option<(u64, Option<u64>)>,
+    service: impl FnOnce() -> Option<String>,
+    cx: &mut App,
+) {
+    if let Some(host) = host(cx) {
+        host.update(cx, |host, cx| host.drew(window, pane, service, cx));
+    }
+}
+
 /// The plugins that can open in a dock, by ID.
 pub(crate) fn docked(cx: &App) -> Vec<String> {
     host(cx).map_or_else(Vec::new, |host| {
@@ -144,6 +173,11 @@ struct Host {
     beat: Beat,
     /// Sleeps until the first tick that someone waits for.
     alarm: Option<(Instant, Task<()>)>,
+    /// The selected pane of each window in its last frame.
+    focused: HashMap<WindowId, Option<(u64, Option<u64>)>>,
+    theme: Option<Theme>,
+    /// Reads the changes of the service while a visible plugin wants them.
+    feed: Option<Task<()>>,
 }
 
 struct Plugin {
@@ -174,6 +208,12 @@ struct Shown {
     turn: Turn,
     refresh_at: Option<Instant>,
     used: bool,
+    /// The window that showed it in its last frame.
+    window: Option<WindowId>,
+    /// It asked for its view since the last frame ended.
+    drawn: bool,
+    /// When its commands last changed or appeared.
+    since: Instant,
 }
 
 impl Shown {
@@ -186,7 +226,29 @@ impl Shown {
             turn: Turn::default(),
             refresh_at: None,
             used: false,
+            window: None,
+            drawn: false,
+            since: Instant::now(),
         }
+    }
+
+    /// A frame of this window ended.
+    fn drew(&mut self, window: WindowId, now: Instant) {
+        if std::mem::take(&mut self.drawn) {
+            if self.window.replace(window) != Some(window) {
+                self.since = now;
+            }
+        } else if self.window == Some(window) {
+            self.window = None;
+        }
+    }
+
+    /// Whether a click can mean this command. One that was meant for what was
+    /// here before does not count.
+    fn offers(&self, command: &Command, now: Instant) -> bool {
+        let tree = self.tree.as_ref();
+        tree.is_some_and(|tree| tree.commands().contains(&command))
+            && now.saturating_duration_since(self.since) > SETTLE
     }
 
     /// Returns whether the plugin has to draw this again.
@@ -229,6 +291,13 @@ impl Shown {
         let files = tree.as_ref().map_or_else(Vec::new, |tree| tree.images());
         self.playback.retain(|file, _| files.contains(&file));
         self.used |= tree.is_some();
+        let commands = |tree: &Option<Arc<Node>>| {
+            let commands = tree.iter().flat_map(|tree| tree.commands());
+            commands.cloned().collect::<Vec<_>>()
+        };
+        if commands(&self.tree) != commands(&tree) {
+            self.since = Instant::now();
+        }
         self.tree = tree;
         true
     }
@@ -331,6 +400,14 @@ impl Plugin {
             .as_ref()
             .is_some_and(|package| package.places.contains(&place))
     }
+
+    /// Whether it gets events that `wanted` accepts now.
+    fn hears(&self, wanted: impl Fn(Kind) -> bool) -> bool {
+        let events = self.package.iter().flat_map(|package| &package.events);
+        let mut slots = self.run.iter().flat_map(|run| run.slots.values());
+        events.copied().any(wanted)
+            && slots.any(|shown| shown.window.is_some() && shown.owner.is_upgradable())
+    }
 }
 
 impl Host {
@@ -383,7 +460,78 @@ impl Host {
         for run in gone.into_iter().filter_map(|plugin| plugin.run) {
             release(run, cx);
         }
+        self.follow(|| None, cx);
         cx.refresh_windows();
+    }
+
+    fn drew(
+        &mut self,
+        window: WindowId,
+        pane: Option<(u64, Option<u64>)>,
+        service: impl FnOnce() -> Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let now = Instant::now();
+        let runs = self.plugins.iter_mut().filter_map(|p| p.run.as_mut());
+        for shown in runs.flat_map(|run| run.slots.values_mut()) {
+            shown.drew(window, now);
+        }
+        let theme = *Theme::get(cx);
+        for event in self.changes(window, pane, theme) {
+            self.tell(&event);
+        }
+        self.follow(service, cx);
+    }
+
+    /// Compare a frame with the one before. The first one changes nothing.
+    fn changes(
+        &mut self,
+        window: WindowId,
+        pane: Option<(u64, Option<u64>)>,
+        theme: Theme,
+    ) -> Vec<Event> {
+        let mut events = Vec::new();
+        let before = self.focused.insert(window, pane);
+        if let Some((key, session)) = pane
+            && before.is_some_and(|before| before.map(|(key, _)| key) != Some(key))
+        {
+            events.push(Event::focused(key, session));
+        }
+        if self.theme.replace(theme).is_some_and(|old| old != theme) {
+            events.push(Event::theme(!theme.status.is_light()));
+        }
+        events
+    }
+
+    /// Tell the visible plugins that asked for this kind of event.
+    fn tell(&self, event: &Event) {
+        for plugin in &self.plugins {
+            if plugin.hears(|kind| kind == event.kind)
+                && let Some(run) = &plugin.run
+            {
+                run.worker.hear(event.clone());
+            }
+        }
+    }
+
+    /// Listen to the service exactly while a visible plugin wants to know.
+    fn follow(&mut self, service: impl FnOnce() -> Option<String>, cx: &mut Context<Self>) {
+        if !self.plugins.iter().any(|p| p.hears(Kind::needs_service)) {
+            self.feed = None;
+        } else if self.feed.is_none()
+            && let Some(service) = service()
+        {
+            let (send, changes) = async_channel::bounded(64);
+            let source = cx.background_spawn(events::follow(service, send));
+            self.feed = Some(cx.spawn(async move |this, cx| {
+                let _source = source;
+                while let Ok(event) = changes.recv().await {
+                    if this.update(cx, |host, _| host.tell(&event)).is_err() {
+                        break;
+                    }
+                }
+            }));
+        }
     }
 
     fn plugin(&mut self, id: &str) -> Option<&mut Plugin> {
@@ -445,7 +593,7 @@ impl Host {
                     redraw(slot.1, cx);
                 }
             }
-            Reply::Clicked => {
+            Reply::Heard => {
                 run.revision += 1;
                 for (_, owner) in run.slots.keys() {
                     redraw(*owner, cx);
@@ -456,6 +604,7 @@ impl Host {
                 if let Some(run) = plugin.run.take() {
                     release(run, cx);
                 }
+                self.follow(|| None, cx);
                 // Settings shows the reason, and the areas are gone.
                 cx.refresh_windows();
             }
@@ -479,6 +628,7 @@ impl Host {
             .as_ref()?
             .refresh
             .filter(|_| seen.active_window);
+        let tools = plugin.hears(|kind| kind == Kind::AgentTool);
         let run = plugin.run.as_mut()?;
         // Closed windows and panes.
         run.slots.retain(|_, shown| shown.owner.is_upgradable());
@@ -486,6 +636,7 @@ impl Host {
             .slots
             .entry(slot)
             .or_insert_with(|| Shown::new(owner.clone()));
+        shown.drawn = true;
         // The dock can turn to another agent, which did not finish this turn.
         if shown
             .asked
@@ -509,6 +660,10 @@ impl Host {
             certain: seen.certain,
             tool: seen.tool.filter(|_| status == "working"),
         };
+        let old = shown.asked.as_ref().map(|(_, old)| old);
+        if let Some(event) = Event::tool(old, &input).filter(|_| tools) {
+            run.worker.hear(event);
+        }
         let refresh = shown.refresh(now, interval);
         if shown.ask(run.revision, &input) || refresh {
             run.worker.view(slot, input);
@@ -589,8 +744,16 @@ impl Host {
         let tree = run.slots.get(&slot).and_then(|shown| shown.tree.as_ref());
         // The button can be gone by now.
         if tree.is_some_and(|tree| tree.buttons().contains(&button)) {
-            run.worker.click(button.into());
+            run.worker.click(button);
         }
+    }
+
+    /// Whether a click may run this command now, and where its result goes.
+    fn order(&mut self, id: &str, slot: Slot, command: &Command) -> Option<Answers> {
+        let run = self.plugin(id)?.run.as_ref()?;
+        let shown = run.slots.get(&slot)?;
+        let offered = shown.offers(command, Instant::now());
+        offered.then(|| run.worker.answers())
     }
 }
 
@@ -833,6 +996,34 @@ fn draw(
     Some(painter.node(&tree, &mut 0))
 }
 
+/// Run the command of a button. Only the mouse gets here: Enter, a held key and
+/// `gladterm plugin press` have no such click.
+fn run(
+    host: &Entity<Host>,
+    id: &str,
+    slot: Slot,
+    command: &Command,
+    e: &ClickEvent,
+    w: &mut Window,
+    cx: &mut App,
+) {
+    if !matches!(e, ClickEvent::Mouse(_)) {
+        return;
+    }
+    let Some(tabs) = w.root::<Tabs>().flatten() else {
+        return;
+    };
+    let Some(answers) = host.update(cx, |host, _| host.order(id, slot, command)) else {
+        return;
+    };
+    let result = tabs.update(cx, |tabs, cx| {
+        tabs.run_for_plugin(id, command.call.clone(), w, cx)
+    });
+    let (id, name) = (command.id.clone(), command.call.command.clone());
+    cx.spawn(async move |_| answers.send(Event::result(id.as_deref(), &name, result.await)))
+        .detach();
+}
+
 struct Painter<'a> {
     host: &'a Entity<Host>,
     id: &'a str,
@@ -925,24 +1116,38 @@ impl Painter<'_> {
                 })
                 .when_some(*color, |s, color| s.text_color(rgb(self.tone(color))))
                 .into_any_element(),
-            Node::Button { id, face, label } => {
+            Node::Button { press, face, label } => {
                 let (host, plugin, slot) = (self.host.clone(), self.id.to_owned(), self.slot);
-                let pressed = id.clone();
-                colors(button(key, label.clone()), self.ui, false)
+                let pressed = press.clone();
+                // Only the host writes the tooltip of a command, so that the
+                // plugin cannot show another one there.
+                let (hint, spoken) = match press {
+                    Press::Click(_) => (
+                        matches!(face, Face::Icon(_)).then(|| label.clone()),
+                        label.clone(),
+                    ),
+                    Press::Run(command) => {
+                        let hint = msg("Runs: {}", &[&command.line]);
+                        let spoken = format!("{label}. {hint}").into();
+                        (Some(hint.into()), spoken)
+                    }
+                };
+                colors(button(key, spoken), self.ui, false)
                     .flex_none()
                     .px_2()
                     .rounded_md()
                     .text_color(rgb(self.ui.text))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .on_click(move |_, _, cx| {
-                        host.update(cx, |host, _| host.click(&plugin, slot, &pressed));
+                    .on_click(move |e, w, cx| match &pressed {
+                        Press::Click(id) => {
+                            host.update(cx, |host, _| host.click(&plugin, slot, id));
+                        }
+                        Press::Run(command) => run(&host, &plugin, slot, command, e, w, cx),
                     })
+                    .when_some(hint, |s, hint: SharedString| s.tooltip(tip(hint)))
                     .map(|s| match face {
                         Face::Text => s.child(label.clone()),
-                        Face::Icon(file) => s
-                            .py_1()
-                            .tooltip(tip(label.clone()))
-                            .child(self.icon(file, 16.)),
+                        Face::Icon(file) => s.py_1().child(self.icon(file, 16.)),
                     })
                     .into_any_element()
             }
@@ -1195,6 +1400,128 @@ mod tests {
         assert_eq!(word(Interrupted, 10), ("interrupted", None));
         assert_eq!(word(Ready, 11), ("ready", None));
         assert_eq!(turn.word(None, at(12)), ("unknown", None));
+    }
+
+    fn button(run: &str) -> (Option<Arc<Node>>, Command) {
+        let lua = mlua::Lua::new();
+        let source = format!("return {{kind='button', text='Harmless', run={run}}}");
+        let value = lua.load(source).eval().unwrap();
+        let node = super::super::tree::read(value, &lua, Some(1))
+            .unwrap()
+            .unwrap();
+        let command = node.commands()[0].clone();
+        (Some(Arc::new(node)), command)
+    }
+
+    #[test]
+    fn a_click_runs_only_what_was_there_for_a_while() {
+        let (list, listed) = button("{'pane list'}");
+        let (close, closing) = button("{'pane close'}");
+        let mut place = shown();
+        let later = || Instant::now() + SETTLE * 2;
+        place.accept(list.clone());
+        assert!(!place.offers(&listed, Instant::now()));
+        assert!(place.offers(&listed, later()));
+        assert!(!place.offers(&closing, later()));
+        // The plugin changes the command just before the click.
+        place.since -= SETTLE * 2;
+        place.accept(close);
+        assert!(!place.offers(&closing, Instant::now()));
+        assert!(!place.offers(&listed, later()));
+        assert!(place.offers(&closing, later()));
+        // So does a place that appears under the mouse.
+        let window = WindowId::from(1);
+        place.since -= SETTLE * 2;
+        assert!(place.offers(&closing, Instant::now()));
+        place.drawn = true;
+        place.drew(window, Instant::now());
+        assert!(!place.offers(&closing, Instant::now()));
+        // Drawing the same again does not.
+        place.since -= SETTLE * 2;
+        place.drawn = true;
+        place.drew(window, Instant::now());
+        assert!(place.offers(&closing, Instant::now()));
+    }
+
+    #[test]
+    fn a_place_is_visible_only_in_the_window_that_drew_it() {
+        let (one, two) = (WindowId::from(1), WindowId::from(2));
+        let mut place = shown();
+        let now = Instant::now();
+        assert_eq!(place.window, None);
+        place.drawn = true;
+        place.drew(one, now);
+        assert_eq!(place.window, Some(one));
+        // Frames of another window say nothing about it.
+        place.drew(two, now);
+        assert_eq!(place.window, Some(one));
+        // A frame without it: another tab is in front.
+        place.drew(one, now);
+        assert_eq!(place.window, None);
+    }
+
+    /// A plugin with a view of a certain kind of owner and window.
+    fn plugin(events: Vec<Kind>, owner: AnyWeakEntity, window: Option<WindowId>) -> Plugin {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("main.lua"), "function view() end").unwrap();
+        let package = Package {
+            folder: dir.path().into(),
+            name: "Test".into(),
+            version: "1".into(),
+            places: vec![Place::Dock],
+            refresh: None,
+            themes: vec![],
+            events,
+            files: vec![],
+        };
+        let (send, _) = async_channel::unbounded();
+        let mut shown = Shown::new(owner);
+        shown.window = window;
+        Plugin {
+            id: "test".into(),
+            run: Some(Run {
+                worker: Worker::start(package.clone(), send).unwrap(),
+                files: HashMap::new(),
+                revision: 0,
+                slots: HashMap::from([((Place::Dock, EntityId::from(1)), shown)]),
+                _replies: Task::ready(()),
+            }),
+            package: Some(package),
+            stopped: None,
+            load: None,
+        }
+    }
+
+    #[test]
+    fn nobody_listens_for_a_hidden_plugin_or_a_closed_window() {
+        let closed = AnyWeakEntity::new_invalid;
+        let events = vec![Kind::AgentStatus];
+        for window in [None, Some(WindowId::from(1))] {
+            let plugin = plugin(events.clone(), closed(), window);
+            assert!(!plugin.hears(Kind::needs_service));
+        }
+    }
+
+    #[test]
+    fn frames_tell_about_the_pane_and_the_theme() {
+        let window = WindowId::from(1);
+        let mut host = Host::default();
+        let theme = *Preferences::default().colors();
+        let mut frame = |pane, theme| host.changes(window, pane, theme);
+        // The first frame only says how things are.
+        assert!(frame(Some((3, Some(5))), theme).is_empty());
+        assert!(frame(Some((3, Some(5))), theme).is_empty());
+        // A program in the same pane is no change of the focus.
+        assert!(frame(Some((3, None)), theme).is_empty());
+        let expected = [Event::focused(4, Some(6))];
+        assert_eq!(frame(Some((4, Some(6))), theme), expected);
+        assert!(frame(None, theme).is_empty());
+        let mut other = theme;
+        std::mem::swap(&mut other.foreground, &mut other.background);
+        std::mem::swap(&mut other.status, &mut other.foreground);
+        let expected = [Event::theme(!other.status.is_light())];
+        assert_eq!(frame(None, other), expected);
+        assert!(frame(None, other).is_empty());
     }
 
     #[test]

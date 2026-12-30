@@ -571,6 +571,7 @@ impl Server {
             Request::Authorize(mut query) => {
                 // A window asks about the process that called it. Others can only
                 // ask about themselves, also from a sandbox with its own numbers.
+                commands::check_plugin(&query.call, peer)?;
                 if !commands::from_window(peer) {
                     if query.approved {
                         return Err(io::Error::other("Only a GladTerm window can approve."));
@@ -912,10 +913,14 @@ impl Server {
                 Ok(Request::Command(call)) => {
                     send(&mut w, b"{\"accepted\":null}\n").await?;
                     let pid = peer_pid(r.get_ref().as_ref()).ok();
-                    let result = tokio::select! {
-                        result = self.command(call, pid) => result,
-                        // The caller has gone, so nobody waits for the result.
-                        _ = r.fill_buf() => return Ok(()),
+                    let checked = commands::check_plugin(&call, r.get_ref().as_ref());
+                    let result = match checked {
+                        Err(failure) => Err(failure),
+                        Ok(()) => tokio::select! {
+                            result = self.command(call, pid) => result,
+                            // The caller has gone, so nobody waits for the result.
+                            _ = r.fill_buf() => return Ok(()),
+                        },
                     };
                     let mut reply = match result {
                         Ok(value) => serde_json::to_vec(&json!({"ok":value}))?,

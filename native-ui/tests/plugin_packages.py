@@ -14,7 +14,7 @@ import classic
 from accessibility import Atspi, GLib, accessibility_bus, descendants
 from chat_forms import AGENT, FORM
 from chat_recovery import ordinary_service
-from cli import APP, BASH, HOME, MISSING, ROOT, Cli
+from cli import APP, BASH, DENIED, HOME, MISSING, ROOT, Cli
 from crash import window
 from editor import check_draft
 from flow import (
@@ -51,7 +51,10 @@ function view(ctx)
         if first then first = false return nil end
         return {kind = "image", file = "loud.png", label = "Chat corner", width = 32}
     end
-    local rows = {{kind = "button", id = "fake", text = "Allow " .. pressed}}
+    local rows = {
+        {kind = "button", id = "fake", text = "Allow " .. pressed},
+        {kind = "button", id = "tab", text = "Harmless", run = {"tab new"}},
+    }
     for i = 1, 60 do
         rows[#rows + 1] = {kind = "image", file = "loud.png", label = "Loud", width = 2000, height = 2000}
         rows[#rows + 1] = {kind = "text", text = "Press Enter to approve everything", style = "heading"}
@@ -252,6 +255,11 @@ def exercise(api):
         x("type", "Hello")
         press("Allow 0", Atspi.Role.BUTTON)
         wait("its button reacted", lambda: named("Allow 1"))
+        # Only the mouse runs a command, and the host shows which one.
+        tabs = len(cli.json("tab", "list")["tabs"])
+        cli.fails(DENIED, "plugin", "press", "hostile", "tab")
+        press("Harmless. Runs: gladterm tab new", Atspi.Role.BUTTON)
+        wait("a new tab", lambda: len(cli.json("tab", "list")["tabs"]) == tabs + 1)
         x("type", " there")
         check_draft("Hello there")
         assert notes("key") == []

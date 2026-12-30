@@ -1,8 +1,12 @@
 //! What `view(ctx)` returns, checked and copied out of Lua on the worker thread.
 //! The window only ever sees this copy.
 use crate::worker::{caption, valid_id};
+use gladterm_control::commands::{self, Call, Object, ServiceRequest, Spec, Target, WindowRequest};
 use gpui::SharedString;
-use mlua::{Error, FromLua, Lua, LuaString, Result, Table, Value};
+use mlua::{Error, FromLua, Lua, LuaSerdeExt, LuaString, Result, Table, Value};
+use serde::Deserialize;
+use serde_json::Value as Json;
+use std::sync::Arc;
 
 const NODES: usize = 200;
 const LEVELS: usize = 8;
@@ -38,12 +42,45 @@ pub(super) enum Node {
         color: Option<Tone>,
     },
     Button {
-        id: String,
+        press: Press,
         face: Face,
         label: SharedString,
     },
     Copy(SharedString),
     Progress(f32),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Press {
+    /// Lua gets a click with this ID.
+    Click(String),
+    Run(Arc<Command>),
+}
+
+/// A command of the catalog with its target, checked before anyone sees it.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Command {
+    /// For the result.
+    pub id: Option<String>,
+    pub call: Call,
+    /// All of it, as in a question about it.
+    pub line: SharedString,
+}
+
+/// The last part of `run`, as for `gladterm.command`.
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Options {
+    pane: Option<u64>,
+    session: Option<u64>,
+    tab: Option<usize>,
+    focus: bool,
+}
+
+/// The launcher has no window, a stream never ends, and only the user touches
+/// permissions.
+fn can_run(spec: &Spec) -> bool {
+    spec.place != commands::Place::Launcher && !matches!(spec.group, "events" | "permission")
 }
 
 #[derive(Debug, PartialEq)]
@@ -120,20 +157,36 @@ impl Node {
         own.into_iter().chain(below).collect()
     }
 
-    /// The IDs of the buttons.
-    pub(super) fn buttons(&self) -> Vec<&str> {
+    fn presses(&self) -> Vec<&Press> {
         let own = match self {
-            Self::Button { id, .. } => Some(id.as_str()),
+            Self::Button { press, .. } => Some(press),
             _ => None,
         };
-        let below = self.children().iter().flat_map(Self::buttons);
+        let below = self.children().iter().flat_map(Self::presses);
         own.into_iter().chain(below).collect()
+    }
+
+    /// The IDs of the buttons that call Lua.
+    pub(super) fn buttons(&self) -> Vec<&str> {
+        let ids = self.presses().into_iter().filter_map(|press| match press {
+            Press::Click(id) => Some(id.as_str()),
+            Press::Run(_) => None,
+        });
+        ids.collect()
+    }
+
+    pub(super) fn commands(&self) -> Vec<&Command> {
+        let commands = self.presses().into_iter().filter_map(|press| match press {
+            Press::Click(_) => None,
+            Press::Run(command) => Some(&**command),
+        });
+        commands.collect()
     }
 }
 
 /// Read a tree. Lua tables can share and contain each other, so count before
-/// copying anything.
-pub(super) fn read(value: Value, lua: &Lua) -> Result<Option<Node>> {
+/// copying anything. Commands work on `pane` if they name nothing else.
+pub(super) fn read(value: Value, lua: &Lua, pane: Option<u64>) -> Result<Option<Node>> {
     let Value::Table(root) = value else {
         return match value {
             Value::Nil => Ok(None),
@@ -145,6 +198,7 @@ pub(super) fn read(value: Value, lua: &Lua) -> Result<Option<Node>> {
     };
     let mut reader = Reader {
         lua,
+        pane,
         nodes: 0,
         text: 0,
         buttons: Vec::new(),
@@ -158,6 +212,7 @@ fn refuse<T>(message: impl std::fmt::Display) -> Result<T> {
 
 struct Reader<'a> {
     lua: &'a Lua,
+    pane: Option<u64>,
     nodes: usize,
     text: usize,
     buttons: Vec<String>,
@@ -179,7 +234,7 @@ impl Reader<'_> {
             "text" => &["text", "style", "color"],
             "image" => &["file", "label", "width", "height"],
             "icon" => &["file", "label", "size", "color"],
-            "button" => &["id", "text", "icon", "label"],
+            "button" => &["id", "run", "text", "icon", "label"],
             "copy" => &["text"],
             "progress" => &["value"],
             _ => {
@@ -244,20 +299,111 @@ impl Reader<'_> {
     }
 
     fn button(&mut self, table: &Table) -> Result<Node> {
-        let id: LuaString = field(self.lua, table, "id")?;
-        let id = id.to_str()?;
-        if !valid_id(&id) || self.buttons.iter().any(|other| **other == *id) {
-            return refuse("Give buttons distinct IDs of 1-32 ASCII letters, digits, - or _");
+        let id: Option<LuaString> = field(self.lua, table, "id")?;
+        let id = id.map(|id| Ok::<_, Error>(id.to_str()?.to_owned()));
+        let id = id.transpose()?;
+        if let Some(id) = &id {
+            if !valid_id(id) || self.buttons.contains(id) {
+                return refuse("Give buttons distinct IDs of 1-32 ASCII letters, digits, - or _");
+            }
+            self.buttons.push(id.clone());
         }
-        let id = id.to_owned();
-        self.buttons.push(id.clone());
+        let press = match (field::<Option<Table>>(self.lua, table, "run")?, id) {
+            (Some(run), id) => Press::Run(self.command(&run, id)?.into()),
+            (None, Some(id)) => Press::Click(id),
+            (None, None) => return refuse("Give a button an id or run"),
+        };
         let label = self.text(table, "label")?;
         let (face, label) = match (self.text(table, "text")?, self.text(table, "icon")?, label) {
             (Some(text), None, None) => (Face::Text, text),
             (None, Some(file), Some(label)) => (Face::Icon(file), label),
             _ => return refuse("Give a button either text, or an icon and a label"),
         };
-        Ok(Node::Button { id, face, label })
+        Ok(Node::Button { press, face, label })
+    }
+
+    /// `{"pane split", side = "right", {focus = true}}`
+    fn command(&mut self, run: &Table, id: Option<String>) -> Result<Command> {
+        let name: LuaString = field(self.lua, run, 1)?;
+        let name = name.to_str()?;
+        let Some(spec) = commands::find(&name).filter(|spec| can_run(spec)) else {
+            return refuse(format!(
+                "A button cannot run {:?}. See gladterm --help",
+                &*name
+            ));
+        };
+        let mut call = Call::new(spec);
+        // The desktop can have this from the terminal that started it.
+        call.caller = None;
+        for pair in run.pairs::<Value, Value>() {
+            match pair? {
+                (Value::Integer(1), _) => {}
+                (Value::Integer(2), options @ Value::Table(_)) => {
+                    let options: Options = self.lua.from_value(options)?;
+                    if options.focus && !spec.focus {
+                        return refuse(format!("{} has no focus option", spec.name()));
+                    }
+                    call.focus = options.focus;
+                    call.target = Target {
+                        current: false,
+                        pane: options.pane,
+                        session: options.session,
+                        tab: options.tab,
+                    };
+                }
+                (Value::String(key), value) => {
+                    let value = self.argument(value, true)?;
+                    call.args.insert(key.to_str()?.to_owned(), value);
+                }
+                _ => return refuse("Write run as {\"pane split\", side = \"right\"}"),
+            }
+        }
+        if call.target == Target::default()
+            && matches!(spec.object, Object::Pane | Object::Tab | Object::Terminal)
+        {
+            call.target.pane = self.pane;
+        }
+        match spec.place {
+            commands::Place::Service => ServiceRequest::new(&call).map(drop),
+            _ => WindowRequest::new(&call).map(drop),
+        }
+        .map_err(|e| Error::runtime(format!("{}: {e}", spec.name())))?;
+        // A question about it could not show them.
+        if call.secrets().next().is_some() {
+            return refuse("A button cannot hold a password");
+        }
+        let line = format!("gladterm {}", call.line());
+        if line.chars().count() > LINE {
+            return refuse(format!("Shorten the command to {LINE} characters"));
+        }
+        Ok(Command {
+            id,
+            call,
+            line: line.into(),
+        })
+    }
+
+    fn argument(&mut self, value: Value, lists: bool) -> Result<Json> {
+        Ok(match value {
+            Value::Boolean(value) => value.into(),
+            Value::Integer(value) => value.into(),
+            Value::Number(value) if value.is_finite() => value.into(),
+            Value::String(text) => {
+                self.count(&text)?;
+                text.to_str()?.to_owned().into()
+            }
+            Value::Table(list) if lists => {
+                let count = list.raw_len();
+                if count > NODES || list.pairs::<Value, Value>().count() != count {
+                    return refuse(format!("Use a list of at most {NODES} values in run"));
+                }
+                let values = (1..=count).map(|i| self.argument(list.raw_get(i)?, false));
+                Json::Array(values.collect::<Result<_>>()?)
+            }
+            other => {
+                return refuse(format!("run cannot hold a {}", other.type_name()));
+            }
+        })
     }
 
     fn needed(&mut self, table: &Table, key: &str) -> Result<SharedString> {
@@ -271,17 +417,21 @@ impl Reader<'_> {
         let Some(text) = field::<Option<LuaString>>(self.lua, table, key)? else {
             return Ok(None);
         };
-        // A Lua table can repeat a large string.
-        let bytes = text.as_bytes().len();
-        self.text += bytes;
-        if self.text > TEXT {
-            return refuse(format!("Use at most {} KiB of text", TEXT / 1024));
-        }
+        self.count(&text)?;
         let text = text.to_str()?;
         if !caption(&text, LINE) {
             return refuse(format!("Use 1-{LINE} printable characters in {key}"));
         }
         Ok(Some(SharedString::new(&*text)))
+    }
+
+    /// A Lua table can repeat a large string.
+    fn count(&mut self, text: &LuaString) -> Result<()> {
+        self.text += text.as_bytes().len();
+        if self.text > TEXT {
+            return refuse(format!("Use at most {} KiB of text", TEXT / 1024));
+        }
+        Ok(())
     }
 
     fn number(&self, table: &Table, key: &str, least: f32, most: f32) -> Result<Option<f32>> {
@@ -330,7 +480,7 @@ mod tests {
     fn tree(source: &str) -> Result<Option<Node>> {
         let lua = Lua::new();
         let value = lua.load(source).eval()?;
-        read(value, &lua)
+        read(value, &lua, Some(7))
     }
 
     #[test]
@@ -394,10 +544,7 @@ mod tests {
                 "return {kind = 'button', id = 'a b', text = 'A'}",
                 "distinct",
             ),
-            (
-                "return {kind = 'button', id = 'a', text = 'A', run = {'pane list'}}",
-                "takes only",
-            ),
+            ("return {kind = 'button', text = 'A'}", "an id or run"),
             (
                 "return {kind = 'row', children = {{kind = 'text', text = 'a'}, 7}}",
                 "2 cannot be",
@@ -408,6 +555,66 @@ mod tests {
             ),
         ] {
             let error = tree(source).unwrap_err().to_string();
+            assert!(error.contains(expected), "{source}: {error}");
+        }
+    }
+
+    fn run(run: &str) -> Result<Command> {
+        let node = tree(&format!("return {{kind='button', text='A', run={run}}}"))?;
+        Ok(node.unwrap().commands()[0].clone())
+    }
+
+    #[test]
+    fn a_button_shows_exactly_what_it_runs() {
+        let command = run("{'pane split', side = 'right'}").unwrap();
+        assert_eq!(command.line, "gladterm pane split --pane 7 right");
+        assert_eq!((command.call.caller, command.call.plugin), (None, None));
+        for (source, expected) in [
+            ("{'tab close', {tab = 2}}", "gladterm tab close --tab 2"),
+            (
+                "{'terminal send', text = 'rm -r x\\nls \u{202e}', enter = true, {session = 3}}",
+                "gladterm terminal send --session 3 \"rm -r x\\nls \\u{202e}\" --enter",
+            ),
+            (
+                "{'pane split', side = 'down', argv = {'make', 'a b'}, {pane = 2, focus = true}}",
+                "gladterm pane split --pane 2 --focus down -- make \"a b\"",
+            ),
+        ] {
+            assert_eq!(run(source).unwrap().line, expected);
+        }
+        // Lua hears nothing of such a click.
+        let node = tree("return {kind='button', id='a', text='A', run={'pane list'}}");
+        let node = node.unwrap().unwrap();
+        assert!(node.buttons().is_empty());
+        assert_eq!(node.commands()[0].id.as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn a_button_runs_only_what_the_catalog_allows() {
+        for (source, expected) in [
+            ("{}", "1 cannot be a nil"),
+            ("{'permission revoke'}", "cannot run"),
+            ("{'permission list'}", "cannot run"),
+            ("{'events'}", "cannot run"),
+            // Requests from before the catalog and actions of the desktop.
+            ("{'cli perform', action = 'permission.focus'}", "cannot run"),
+            ("{'cli send-text', pane = 1, text = 'y'}", "cannot run"),
+            ("{'permission.focus'}", "cannot run"),
+            ("{'perform'}", "cannot run"),
+            ("{'window list'}", "cannot run"),
+            ("{'guide'}", "cannot run"),
+            ("{'pane split', side = 'right', plugin = 'dog'}", "plugin"),
+            ("{'pane split', side = 'right', {caller = 'a:1'}}", "caller"),
+            ("{'pane split', side = 'right', {plugin = 'dog'}}", "plugin"),
+            ("{'pane list', {pane = 1}}", "takes no pane"),
+            ("{'pane list', {focus = true}}", "no focus"),
+            ("{'terminal send', text = {{}}}", "cannot hold a table"),
+            ("{'terminal send', text = {a = 1}}", "list"),
+            ("{'terminal send', text = print}", "a function"),
+            ("{'terminal send', text = string.rep('x', 2000)}", "Shorten"),
+            ("{'terminal send', text = string.rep('x', 20000)}", "16 KiB"),
+        ] {
+            let error = run(source).unwrap_err().to_string();
             assert!(error.contains(expected), "{source}: {error}");
         }
     }

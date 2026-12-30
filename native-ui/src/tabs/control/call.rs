@@ -1,5 +1,7 @@
 //! Commands from the catalog: find the target, check the permission, run the
 //! handler of the group and send the result.
+mod plugin;
+
 use super::{
     Answer, Order,
     ask::{Choice, readable},
@@ -21,6 +23,8 @@ use gpui::{
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{io, time::Instant};
+
+const REFUSED: &str = "The user denied this. Do not try another way.";
 
 /// A command that is ready for the permission check.
 struct Prepared {
@@ -65,7 +69,10 @@ pub(super) async fn serve(
     let pid = gladterm_control::peer_pid(client.get_ref())?;
     let work = async {
         let result = match request {
-            Request::Command(call) => run(&tabs, &client, window, pid, call, cx).await,
+            Request::Command(call) if call.plugin.is_some() => Err(Failure::denied(
+                "Only a click in the window runs the command of a plugin.",
+            )),
+            Request::Command(call) => run(&tabs, Some(&client), window, pid, call, cx).await,
             Request::Ask { question } => forward(&tabs, question, cx).await,
             _ => unreachable!("see listen"),
         };
@@ -169,7 +176,7 @@ async fn permit_older(
 
 async fn run(
     tabs: &WeakEntity<Tabs>,
-    client: &Stream,
+    client: Option<&Stream>,
     window: u64,
     pid: u32,
     call: Call,
@@ -189,6 +196,7 @@ async fn run(
         Answer::Now(value) => Ok(value),
         Answer::Later(task) => task.await.map_err(failure),
         Answer::Stream(items) => {
+            let client = client.ok_or_else(|| Failure::usage("This command never ends."))?;
             while let Ok(item) = items.recv().await {
                 // A paused reader can continue later.
                 send(client, &json!({"item":item?})).await?;
@@ -207,6 +215,13 @@ async fn permit(
     cx: &mut AsyncWindowContext,
 ) -> Result<(), Failure> {
     let verdict = match wire::authorize(service, query).await {
+        // Whatever an older service says about the window is not about the plugin.
+        Ok(verdict) if !plugin::is_caller(&query.call, &verdict) => {
+            return Err(plugin::older());
+        }
+        Err(e) if query.call.plugin.is_some() && plugin::is_older(&e.to_string()) => {
+            return Err(plugin::older());
+        }
         Ok(verdict) => verdict,
         Err(e) if older_service(&e) => {
             if query.level > Level::Layout {
@@ -304,9 +319,7 @@ async fn ask(
     drop(answer);
     let _ = tabs.update_in(cx, |tabs, w, cx| tabs.drop_question(w, cx));
     match choice {
-        Some(Choice::Deny) => Err(Failure::denied(
-            "The user denied this. Do not try another way.",
-        )),
+        Some(Choice::Deny) => Err(Failure::denied(REFUSED)),
         Some(choice) => Ok(choice),
         None => Err(Failure::denied(
             "The user did not answer the question in the window.",
@@ -511,6 +524,7 @@ impl Tabs {
             target: Target::default(),
             focus: false,
             caller: None,
+            plugin: None,
         };
         let query = Query {
             pid,

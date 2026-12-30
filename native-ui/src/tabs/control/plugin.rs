@@ -220,6 +220,16 @@ impl Tabs {
             }
             InWindow::Open { name } => self.open_script(name, order, w, cx),
             InWindow::Show { name } => Answer::later(settled(self.view(&name)?, cx), cx),
+            // A press from here could run a command with the rights of the plugin.
+            InWindow::Press { name, .. }
+                if !self.docks.plugins.contains_key(&name)
+                    && cx.global::<Preferences>().enabled_plugins.contains(&name) =>
+            {
+                Err(Failure::denied(format!(
+                    "Only the user presses the buttons of {name}, in the window."
+                ))
+                .into())
+            }
             InWindow::Press { name, button } => {
                 let view = self.view(&name)?.clone();
                 view.update(cx, |view, cx| {

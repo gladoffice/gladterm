@@ -254,7 +254,9 @@ fn a_cleanup_keeps_what_others_chose_and_make_in_the_meantime() {
         fs::remove_file(sound).unwrap();
     }
     // Without the settings, any copy can be in use.
-    tidy(&latest, &folder, || Err(io::Error::other("busy").into()));
+    tidy(&latest, &folder, || {
+        Err(io::Error::from(io::ErrorKind::ResourceBusy).into())
+    });
     assert!(place(&a, &folder).exists());
 
     std::thread::scope(|scope| {

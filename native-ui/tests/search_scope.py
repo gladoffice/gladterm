@@ -288,21 +288,16 @@ def later_sessions(api):
         x("sleep", 0.5, "key", 71)  # Physical F5 on Xvfb.
         wait("the new session too", lambda: matches() > 2.5 * single)
 
-        # The second session ends during a click on it. The third one takes its
-        # place in the list and stays checked.
+        # The second tab moves to the end during a click on it. The third session
+        # takes its place in the list and stays checked.
         x("windowfocus", "--sync", wid, "key", "ctrl+Page_Up")
-        title(wid, "Find")
-        x("windowfocus", "--sync", wid)
-        end = Path.home() / "end"
-        send(f"until [ -e {end} ]; do sleep 0.1; done; exit")
         title(wid, "Find")
         x("key", "alt+Down")
         wait("all three", all_button)
         x("mousemove", 200, 355, "sleep", 0.2, "mousedown", 1)
-        end.touch()
-        wait("the session ended", lambda: len(api.call("list")["sessions"]) == 2)
+        x("windowfocus", "--sync", wid, "key", "ctrl+shift+Page_Down")
         x("sleep", 1, "mouseup", 1, "sleep", 1)
-        screen().save("native-ui/target/search-ended.png")
+        screen().save("native-ui/target/search-moved.png")
         assert all_button()
 
 

@@ -2,7 +2,7 @@
 use super::Helper;
 use crate::{
     chat_view::Draft,
-    i18n::tr,
+    i18n::{msg, tr},
     platform::process::{Pipe, pipe},
     theme::Theme,
 };
@@ -11,7 +11,7 @@ use futures_lite::{
     future,
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
 };
-use gpui::{Context, Entity, Render, Task, Window, div, prelude::*, px, rgb};
+use gpui::{App, ClipboardItem, Context, Entity, Render, Task, Window, div, prelude::*, px, rgb};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -71,7 +71,24 @@ async fn exchange(
     serde_json::from_slice(&bytes).map_err(io::Error::other)
 }
 
+/// Lines that the user typed for a session of the other computer before the
+/// session or the connection ended.
+#[derive(Default)]
+struct Unsent(Vec<(u64, String)>);
+
+impl Unsent {
+    fn keep(&mut self, session: u64, text: &str) {
+        let line = (session, text.to_owned());
+        if !text.is_empty() && !self.0.contains(&line) {
+            self.0.push(line);
+        }
+    }
+}
+
 pub struct Device {
+    unsent: Unsent,
+    /// The session on the screen, or the last one.
+    session: u64,
     connection: Option<(async_channel::Sender<Value>, Task<()>)>,
     content: Option<Content>,
     writable: bool,
@@ -83,6 +100,8 @@ pub struct Device {
 impl Device {
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
+            unsent: Unsent::default(),
+            session: 0,
             connection: None,
             content: None,
             writable: false,
@@ -102,6 +121,28 @@ impl Device {
 
     pub fn joined(&self) -> bool {
         self.content.is_some()
+    }
+
+    pub fn unsent(&self, cx: &App) -> bool {
+        let draft = self.draft.read(cx);
+        !self.unsent.0.is_empty() || !draft.text().is_empty() || draft.composing()
+    }
+
+    /// A line belongs to its session. Never leave it in the field for another one.
+    fn set_aside(&mut self, cx: &mut Context<Self>) {
+        self.unsent.keep(self.session, self.draft.read(cx).text());
+        self.draft
+            .update(cx, |draft, cx| draft.set_text(String::new(), cx));
+    }
+
+    fn disconnect(&mut self, cx: &mut Context<Self>) {
+        self.set_aside(cx);
+        let unsent = std::mem::take(&mut self.unsent);
+        *self = Self {
+            unsent,
+            ..Self::new(cx)
+        };
+        cx.notify();
     }
 
     fn connect(&mut self, cx: &mut Context<Self>) {
@@ -172,10 +213,9 @@ impl Device {
             let result: anyhow::Result<()> = run.await;
             if result.is_err() {
                 let _ = this.update(cx, |device, cx| {
-                    *device = Self::new(cx);
+                    device.disconnect(cx);
                     device.notice =
                         Some("Connection ended. Check the network and ask for a new invitation.");
-                    cx.notify();
                 });
             }
         });
@@ -203,8 +243,9 @@ impl Device {
                 if let Some(content) = result {
                     if let Content::Sessions { writable, .. } = &content {
                         self.writable = *writable;
-                        self.draft
-                            .update(cx, |draft, cx| draft.set_text(String::new(), cx));
+                        self.set_aside(cx);
+                    } else if let Some(id) = request["id"].as_u64() {
+                        self.session = id;
                     }
                     self.content = Some(content);
                 } else if automatic {
@@ -277,12 +318,37 @@ impl Render for Device {
                     .on_click(cx.listener(|this, _, _, cx| this.connect(cx))),
             );
         } else {
-            controls = controls.child(button("Disconnect", "device-disconnect".into()).on_click(
-                cx.listener(|this, _, _, cx| {
-                    *this = Self::new(cx);
-                    cx.notify();
-                }),
-            ));
+            controls = controls.child(
+                button("Disconnect", "device-disconnect".into())
+                    .on_click(cx.listener(|this, _, _, cx| this.disconnect(cx))),
+            );
+        }
+        for (i, (session, line)) in self.unsent.0.iter().enumerate() {
+            let text = line.clone();
+            let title = crate::tabs::session_title(*session);
+            body = body.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(msg("Not sent   ·   {}", &[&title]))
+                    .child(div().flex_1().min_w_0().truncate().child(line.clone()))
+                    .child(
+                        button("Copy", ("copy-unsent", i).into())
+                            .aria_description(title.clone())
+                            .on_click(move |_, _, cx| {
+                                cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+                            }),
+                    )
+                    .child(
+                        button("Discard", ("discard-unsent", i).into())
+                            .aria_description(title)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.unsent.0.remove(i);
+                                cx.notify();
+                            })),
+                    ),
+            );
         }
         match &self.content {
             None => (),
@@ -366,4 +432,14 @@ impl Render for Device {
             })
             .child(body)
     }
+}
+
+#[test]
+fn a_line_stays_with_its_session_until_the_user_discards_it() {
+    let mut unsent = Unsent::default();
+    unsent.keep(3, "make");
+    unsent.keep(3, "");
+    unsent.keep(4, "make");
+    unsent.keep(3, "make");
+    assert_eq!(unsent.0, [(3, "make".to_owned()), (4, "make".to_owned())]);
 }

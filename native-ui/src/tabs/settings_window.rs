@@ -305,6 +305,11 @@ impl SettingsWindow {
         })
     }
 
+    /// Whether a form has edits that a restart would lose.
+    pub(super) fn unsaved(&self, cx: &App) -> bool {
+        self.editor.edited(cx) || self.hosts.unsaved(cx)
+    }
+
     pub(super) fn local(&self, cx: &App) -> bool {
         self.launchers.is_some()
             && self.main.read(cx).is_ok_and(|tabs| {

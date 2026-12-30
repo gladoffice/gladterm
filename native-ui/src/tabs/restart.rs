@@ -366,7 +366,7 @@ impl Tabs {
         }
         let settings = SettingsWindow::find(cx);
         ensure!(
-            !settings.is_some_and(|s| s.read(cx).is_ok_and(|s| s.editor.edited(cx))),
+            !settings.is_some_and(|s| s.read(cx).is_ok_and(|s| s.unsaved(cx))),
             tr("Save or discard your edits first.")
         );
         Ok(())
@@ -677,7 +677,11 @@ impl SettingsWindow {
 }
 
 /// Close all windows after the replies are out. The process ends with them.
+/// Their views end now, so nobody types into them after the last check.
 fn leave(cx: &mut App) {
+    for window in cx.windows() {
+        let _ = window.update(cx, |_, w, cx| super::child_window::blank(w, cx));
+    }
     cx.spawn(async |cx| {
         async_io::Timer::after(Duration::from_millis(200)).await;
         cx.update(|cx| {

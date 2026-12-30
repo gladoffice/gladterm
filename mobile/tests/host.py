@@ -10,7 +10,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from tests.ssh_tunnel import CONFIG, SSHD
+from tests.ssh_tunnel import SSHD, server_config
 from ui.wire import Connection
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -71,7 +71,7 @@ def ssh_host(path, authorization):
         ).split()[1]
         (home / "client.pub").write_text(authorization + "\n")
         (home / "config").write_text(
-            CONFIG.format(access="AllowStreamLocalForwarding local\nMaxSessions 1")
+            server_config("AllowStreamLocalForwarding local\nMaxSessions 1")
         )
         (home / "passwd").write_text(
             f"gladterm:x:{os.getuid()}:{os.getgid()}::/home/gladterm:/bin/sh\n"

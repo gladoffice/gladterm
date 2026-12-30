@@ -330,8 +330,13 @@ def views(cli, project):
         x("key", "t", "w", "o", "Tab")
         check_kept_draft("two")
         x("key", "BackSpace")
-        # A draft that nobody has read never gets the keyboard.
+        # Not even an empty message takes a draft while Enter would send it.
         sent = agent.received()
+        x("sleep", 0.5)
+        assert "keyboard" in cli.fails(DENIED, *agent.on("draft", "unseen"))
+        x("key", "Return", "sleep", 1)
+        assert agent.received() == sent, "Enter sent a draft that nobody has seen"
+        # A draft that nobody has read never gets the keyboard.
         x("key", "ctrl+shift+e")
         sleep(0.5)
         cli.json(*agent.on("draft", "word " * 2000))

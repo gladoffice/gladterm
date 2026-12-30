@@ -1463,3 +1463,14 @@ fn a_source_with_parts_that_do_not_show_is_noticed() {
         assert!(conceals(source), "{source}");
     }
 }
+
+#[test]
+fn literal_less_than_in_an_html_paragraph_keeps_its_source_position() {
+    let source = "<p>1 < 2</p>";
+    let doc = parse(source, &|| true).unwrap();
+    let Kind::Paragraph(line, _) = &doc.rows[0].kind else {
+        panic!()
+    };
+    assert_eq!(line.text, "1 < 2");
+    assert!(source.is_char_boundary(doc.rows[0].source));
+}

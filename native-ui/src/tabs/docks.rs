@@ -467,6 +467,8 @@ pub(super) struct Snapshot {
     chosen: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     recent: Vec<PathBuf>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    recent_files: Vec<PathBuf>,
     #[serde(skip_serializing)]
     file: Option<PathBuf>,
 }
@@ -579,6 +581,7 @@ impl Snapshot {
     /// A layout that the user can pass on names no other projects.
     pub(super) fn forget_recent(&mut self) {
         self.recent.clear();
+        self.recent_files.clear();
     }
 
     /// The sizes come from a file that anybody can edit.
@@ -621,6 +624,7 @@ impl Docks {
             root: self.project.clone(),
             chosen: self.chosen.clone(),
             recent: crate::views::project::recent(cx),
+            recent_files: crate::views::recent_files::paths(cx),
             file: None,
             panes: self
                 .panes
@@ -686,6 +690,7 @@ impl Tabs {
 
     pub(super) fn restore_docks(&mut self, snapshot: Snapshot, cx: &mut Context<Self>) {
         crate::views::project::restore_recent(snapshot.recent, cx);
+        crate::views::recent_files::restore(snapshot.recent_files, cx);
         self.docks.chosen = snapshot.chosen;
         self.docks.project =
             crate::platform::files::canonicalize(&snapshot.root).unwrap_or(snapshot.root);

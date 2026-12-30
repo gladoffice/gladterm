@@ -236,6 +236,7 @@ impl RenderOnce for Flyout {
 /// covers the control, which stays in use.
 #[derive(IntoElement)]
 struct Beside {
+    max_height: Option<Pixels>,
     panel: Panel,
     control: Bounds<Pixels>,
 }
@@ -245,6 +246,7 @@ impl RenderOnce for Beside {
         let gap = px(4.);
         let below = w.viewport_size().height - self.control.bottom();
         let room = below.max(self.control.top()) - gap - MENU_MARGIN;
+        let room = self.max_height.map_or(room, |height| height.min(room));
         anchored()
             .attach(self.control, Anchor::BottomLeft)
             .anchor(Anchor::TopLeft)
@@ -420,6 +422,10 @@ impl<C: Clone + 'static> Actions<C> {
 
     pub(crate) fn is_empty(&self) -> bool {
         self.items.is_empty()
+    }
+
+    pub(crate) fn contains(&self, at: Point<Pixels>) -> bool {
+        self.scroll.bounds().contains(&at)
     }
 
     /// Whether the arrow keys are in the list.
@@ -608,6 +614,7 @@ impl<C: Clone + 'static> Actions<C> {
     pub(crate) fn render_beside<T: 'static>(
         &self,
         control: Bounds<Pixels>,
+        max_height: Option<Pixels>,
         cx: &Context<T>,
         apply: fn(&mut T, Option<C>, &mut Window, &mut Context<T>),
     ) -> impl IntoElement + use<T, C> {
@@ -619,6 +626,7 @@ impl<C: Clone + 'static> Actions<C> {
                 }
             }));
         deferred(Beside {
+            max_height,
             panel: Panel {
                 panel,
                 width: self.fitting_width(cx),
@@ -662,7 +670,7 @@ impl<C: Clone + 'static> Actions<C> {
         for (i, item) in self.items.iter().enumerate() {
             let name = item.full.as_ref().unwrap_or(&item.label).clone();
             let row = menu_row(
-                item.text(),
+                item.text(ui.muted),
                 item.keys().into(),
                 self.cursor == Some(i) || opened.is_some_and(|(row, _)| row == i),
                 item.command.is_some() || item.submenu.is_some(),
@@ -785,20 +793,21 @@ impl<C> Item<C> {
         }
     }
 
-    fn text(&self) -> AnyElement {
+    fn text(&self, muted: u32) -> AnyElement {
         let Some(path) = &self.path else {
             return self.label.clone().into_any_element();
         };
         div()
             .flex()
             .gap(PATH_GAP)
-            .child(div().flex_none().child(self.label.clone()))
+            .child(crate::tabs::path_end(self.label.clone()).flex_none().max_w_full())
             .child(
                 div()
                     .flex()
                     .flex_1()
                     .min_w_0()
                     .justify_end()
+                    .when(!self.label.is_empty(), |s| s.text_color(rgb(muted)))
                     .child(crate::tabs::path_end(path.clone())),
             )
             .into_any_element()

@@ -384,6 +384,9 @@ impl Views {
         if self.show_preview && !self.markdown_file() && self.current_protected(cx) {
             self.show_preview = false;
         }
+        if matches!(self.page, Some(Load::Ready(_))) {
+            crate::views::recent_files::remember(self.file(), cx);
+        }
         self.restore_file_address(cx);
         self.documents.scroll.scroll_to_item(self.documents.active);
         self.load_visible(cx);
@@ -694,6 +697,9 @@ impl Views {
                 return false;
             }
             relocate(path);
+            if tab.page.is_some() {
+                crate::views::recent_files::remember(Some(path), cx);
+            }
             relocate(&mut tab.root);
             if !path.starts_with(&tab.root) {
                 tab.root = path.parent().unwrap().to_owned();

@@ -34,11 +34,26 @@ fn start(area: Rect, axis: Axis) -> f32 {
     if axis == Axis::Across { area.x } else { area.y }
 }
 
-/// The size of the text in a pane and the height of the plugins below it.
+/// The size of the text in a pane and the plugins below it.
 #[derive(Clone, Copy)]
 pub(super) struct Text {
     metrics: Metrics,
-    plugins: f32,
+    plugins: Plugins,
+}
+
+/// The plugins that a pane shows now.
+#[derive(Clone, Copy, Default)]
+struct Plugins {
+    height: f32,
+    /// A smaller pane does not show them.
+    room: f32,
+}
+
+impl Plugins {
+    /// Their height in a pane that is this high without its header.
+    fn within(self, pane: f32) -> f32 {
+        if pane >= self.room { self.height } else { 0. }
+    }
 }
 
 /// Where the divider of a pane can stand, as lengths of this pane.
@@ -92,11 +107,14 @@ impl Tabs {
         self.terminal_in(pane).map_or_else(
             || Text {
                 metrics: Metrics::configured(cx, None),
-                plugins: 0.,
+                plugins: Plugins::default(),
             },
             |page| Text {
                 metrics: page.read(cx).grid.metrics,
-                plugins: page.read(cx).plugin_strip_height,
+                plugins: Plugins {
+                    height: page.read(cx).plugin_strip_height,
+                    room: crate::strip_room(cx.global()),
+                },
             },
         )
     }
@@ -116,7 +134,8 @@ impl Tabs {
 
     fn cells_with(&self, text: Text, tree: &Tile, pane: u64, cx: &App) -> Option<(usize, usize)> {
         let (_, area, strip) = self.shown(tree, pane)?;
-        let height = area.h - text.plugins - if strip { STRIP } else { 0. };
+        let height = area.h - if strip { STRIP } else { 0. };
+        let height = height - text.plugins.within(height);
         let area = size(px(area.w), px(height.max(0.) + BAR));
         Some(text.metrics.dimensions(area, cx))
     }
@@ -174,7 +193,8 @@ impl Tabs {
                 if axis == Axis::Across {
                     width
                 } else {
-                    height + text.plugins + if strip { STRIP } else { 0. }
+                    let plugins = text.plugins.within(height + text.plugins.height);
+                    height + plugins + if strip { STRIP } else { 0. }
                 }
             }
         };
@@ -257,6 +277,17 @@ mod tests {
                 assert!(error.contains(&format!("{low}% to {high}%")), "{error}");
             }
         }
+    }
+
+    #[test]
+    fn a_pane_that_gets_too_small_for_its_plugins_counts_without_them() {
+        let plugins = Plugins {
+            height: 48.,
+            room: 228.,
+        };
+        assert_eq!(plugins.within(228.), 48.);
+        assert_eq!(plugins.within(227.), 0.);
+        assert_eq!(Plugins::default().within(500.), 0.);
     }
 
     #[test]

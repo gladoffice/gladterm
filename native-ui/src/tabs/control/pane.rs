@@ -15,6 +15,7 @@ use crate::tabs::{
     docks::Item,
     layout::{Axis, NEW_TOOL, Tile},
     pane_drag::Source,
+    surface::without,
     windows::Open,
 };
 use anyhow::{Result, anyhow, ensure};
@@ -206,7 +207,7 @@ impl Tabs {
                     return change!(move |tabs, w, cx| {
                         tabs.tab_with(pane).ok_or_else(closed)?;
                         let before = tabs.before(w, cx);
-                        tabs.put_pane(pane, place, focus, w, cx)?;
+                        tabs.put_pane(pane, place, focus, cx)?;
                         tabs.restore(before, pane, focus, w, cx);
                         tabs.placed(pane, window, cx)
                     });
@@ -505,23 +506,6 @@ impl Tabs {
         before.return_keyboard(w, cx);
     }
 
-    /// Move a pane inside this window. Nothing changes if it returns an error.
-    fn put_pane(
-        &mut self,
-        pane: u64,
-        place: Place,
-        focus: bool,
-        w: &Window,
-        cx: &App,
-    ) -> Result<()> {
-        let saved = (self.groups.clone(), self.group, self.zoomed);
-        let result = self.try_put(pane, place, focus, w, cx);
-        if result.is_err() {
-            (self.groups, self.group, self.zoomed) = saved;
-        }
-        result
-    }
-
     /// The visible tab, if people type into this pane of it.
     fn typed_into(&self, pane: u64) -> Option<&Tile> {
         let group = self.groups.get(self.group)?;
@@ -539,16 +523,12 @@ impl Tabs {
         Ok(())
     }
 
-    fn try_put(
-        &mut self,
-        pane: u64,
-        place: Place,
-        focus: bool,
-        w: &Window,
-        cx: &App,
-    ) -> Result<()> {
+    /// Move a pane inside this window. Listeners hear of it at once, so check
+    /// everything that can fail first.
+    fn put_pane(&mut self, pane: u64, place: Place, focus: bool, cx: &App) -> Result<()> {
         let source = Source::View(pane);
         let anchor = self.anchor(place)?;
+        let index = self.tab_with(pane).ok_or_else(closed)?;
         if !focus && let Some(tree) = self.typed_into(pane) {
             // Alone in its tab, it stays selected wherever it goes.
             let stays = match anchor {
@@ -560,17 +540,19 @@ impl Tabs {
         match anchor {
             Anchor::Split(dest, side, size) => {
                 ensure!(dest != pane, Failure::usage("Choose another pane."));
-                let placement = split(side);
-                ensure!(self.room_for_split(dest, placement.0, w), narrow());
-                self.relocate(source, Some(dest), Some(placement), cx)
-                    .ok_or_else(closed)?;
+                let (axis, before) = split(side);
+                ensure!(self.room_after_move(pane, dest, axis), narrow());
+                let to = self.tab_with(dest).ok_or_else(closed)?;
+                let mut tree = without(&self.groups[to].tree, pane);
+                tree.split(dest, pane, axis, before);
                 if let Some(size) = size {
-                    let index = self.tab_with(pane).ok_or_else(closed)?;
-                    let mut tree = self.groups[index].tree.clone();
                     let text = self.text(pane, cx);
-                    self.fit(&mut tree, pane, (placement.0, size), None, text, cx)?;
-                    self.groups[index].tree = tree;
+                    self.fit(&mut tree, pane, (axis, size), None, text, cx)?;
                 }
+                self.relocate(source, Some(dest), Some((axis, before)), cx)
+                    .ok_or_else(closed)?;
+                let to = self.tab_with(pane).ok_or_else(closed)?;
+                self.groups[to].tree = tree;
             }
             Anchor::Stack(dest) => {
                 ensure!(dest != pane, Failure::usage("Choose another pane."));
@@ -578,7 +560,6 @@ impl Tabs {
                     .ok_or_else(closed)?;
             }
             Anchor::Tab => {
-                let index = self.tab_with(pane).ok_or_else(closed)?;
                 if self.single_tab(pane) {
                     return Ok(());
                 }
@@ -780,7 +761,7 @@ async fn move_to_window(
         let placed = match tried {
             Some((dest, side, new, mut tree)) => {
                 let place = Place::Beside(dest, side, None);
-                tabs.put_pane(key, place, focus, w, cx).map(|()| {
+                tabs.put_pane(key, place, focus, cx).map(|()| {
                     // The division that was tried above, now with the real pane.
                     tree.swap(new, key);
                     let index = tabs.tab_with(key).unwrap();
@@ -788,7 +769,7 @@ async fn move_to_window(
                 })
             }
             None if matches!(place, Place::NewTab) => Ok(()),
-            None => tabs.put_pane(key, place, focus, w, cx),
+            None => tabs.put_pane(key, place, focus, cx),
         };
         tabs.restore(before, key, focus, w, cx);
         placed?;

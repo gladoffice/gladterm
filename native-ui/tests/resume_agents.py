@@ -22,6 +22,7 @@ from sessions import close_window
 from tests.test_daemon import visible
 
 CALLS = HOME / "calls"
+HOLD = HOME / "hold"
 LISTED = HOME / ".claude/sessions"
 SAVED = HOME / ".local/state/gladterm/last-window.json"
 SETTINGS = HOME / ".config/gladterm/settings.json"
@@ -32,12 +33,14 @@ SESSION = "one two;$(touch wrong)"
 
 # Record the arguments, report the conversation as the real program does and wait.
 CLAUDE = f"""#!/usr/bin/python3
-import json, os, subprocess, sys
+import json, os, subprocess, sys, time
 args = sys.argv[1:]
 with open({str(CALLS)!r}, "a") as calls:
     print(json.dumps(["claude", os.getcwd(), args]), file=calls)
 resumed = args[args.index("--resume") + 1] if "--resume" in args else None
 if resumed == {LOST!r}:
+    while os.path.exists({str(HOLD)!r}):
+        time.sleep(0.1)
     sys.exit("No conversation found with session ID: " + resumed)
 if "--settings" in args:
     with open(args[args.index("--settings") + 1]) as file:
@@ -283,23 +286,24 @@ def restart(project, missing):
         title(wid, "Resume Claude Code · project")
         reached([first, second, third, fourth])
 
-        # The agent does not know the last one. The pane stays for later.
+        # The agent does not know the last one. The pane stays for later, also
+        # if it moved to another window before the agent failed.
+        HOLD.touch()
         following()
         lost = ["claude", str(project), ["--resume", LOST]]
         reached([first, second, third, fourth, lost])
-        title(wid, "Resume Claude Code · project")
-        wait("failed session removed", lambda: sessions() == [1, 2, 3, 4])
-        capture("resume-failed")
-        # It says the same in another window and does not try again there.
         [pane] = [p["pane"] for p in command("pane", "list")["panes"] if p["active"]]
         moved = command("pane", "move", "--pane", pane, "--new-window", "--focus")
-        reached([first, second, third, fourth, lost])
+        HOLD.unlink()
+        wait("failed session removed", lambda: sessions() == [1, 2, 3, 4])
+        # It says the same back in the first window and does not try again there.
         command(
             *("pane", "move", "--window", moved["window"], "--pane", moved["pane"]),
             *("--to-window", x("getwindowpid", wid), "--new-tab", "--focus"),
         )
         reached([first, second, third, fourth, lost])
         title(wid, "Resume Claude Code · project")
+        capture("resume-failed")
         close_window(wid)
         wait(
             "detached",

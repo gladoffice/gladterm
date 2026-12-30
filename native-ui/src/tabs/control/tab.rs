@@ -367,12 +367,22 @@ impl Tabs {
             );
             Ok(agent)
         };
-        let agent = check(self, cx)?;
-        let allowed = agent
-            .then(|| self.permit(order, Level::Input, None, w, cx))
-            .transpose()?;
+        check(self, cx)?;
+        let closed = reopen.filter(|_| matches!(again, Again::Closed));
+        let settled = closed.and_then(|id| Some(self.closed.get(id)?.settled()));
         let order = order.clone();
         let work = cx.spawn_in(w, async move |tabs, cx| {
+            // Only now it is known whether the tab continues an agent.
+            if let Some(settled) = settled {
+                settled.await;
+            }
+            let allowed = tabs.update_in(cx, |tabs, w, cx| {
+                let agent = check(tabs, cx)?;
+                agent
+                    .then(|| tabs.permit(&order, Level::Input, None, w, cx))
+                    .transpose()
+            })??;
+            let agent = allowed.is_some();
             if let Some(allowed) = allowed {
                 allowed.await?;
             }
@@ -770,12 +780,17 @@ impl Tabs {
                 list(&live)
             ));
         }
+        let settings = whole && self.unsaved(&Going::Window, cx).contains(&Work::Settings);
         let unsaved = self.needs_save(&editors, cx);
         let message = self.doomed_message(doomed, keys, cx);
         if !terms.discard {
             ensure!(
                 !unsaved,
                 "The Editor has unsaved changes. Save them first or add --discard to lose them."
+            );
+            ensure!(
+                !settings,
+                "Settings has unsaved edits. Save or cancel them there first or add --discard to lose them."
             );
             ensure!(
                 !message,
@@ -786,7 +801,7 @@ impl Tabs {
                 "{drafts} unsent message drafts would be lost. Add --discard to lose them."
             );
         }
-        Ok(terms.end || unsaved || message || drafts > 0)
+        Ok(terms.end || unsaved || settings || message || drafts > 0)
     }
 
     /// Close tabs or the whole window without any question in the window.
@@ -845,10 +860,17 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<(), Failure> {
         let mut editors = self.doomed_editors(doomed, keys).into_iter();
+        let mut pages = self.pages.iter().filter(|(key, _)| keys.contains(key));
         let changed = self.unsaved_since(agreed, &doomed.going(keys), cx)
+            || pages.any(|(_, page)| {
+                let page = page.read(cx);
+                page.handoff.is_some() || page.composing(cx) || page.sending()
+            })
             || editors.any(|editor| editor.read(cx).editor_saving())
             || matches!(doomed, Doomed::Window)
                 && (self.search_saving(cx)
+                    // The saved layout would not have a new pane.
+                    || !self.panes().is_subset(keys)
                     || self.docks.panes.values().any(|p| p.view.read(cx).busy()));
         if changed {
             return Err(Failure::new(

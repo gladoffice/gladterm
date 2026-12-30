@@ -24,7 +24,7 @@ use gladterm_control::{
 };
 use gpui::{
     App, AppContext, AsyncApp, AsyncWindowContext, Context, FocusHandle, Global, Task, WeakEntity,
-    Window, WindowHandle,
+    Window, WindowHandle, WindowId,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -123,9 +123,8 @@ async fn in_time<T>(work: impl Future<Output = Result<T>>) -> Result<T> {
 }
 
 fn check_settings(cx: &App) -> Result<()> {
-    let settings = SettingsWindow::find(cx);
     ensure!(
-        !settings.is_some_and(|s| s.read(cx).is_ok_and(|s| s.unsaved(cx))),
+        SettingsWindow::edited(cx).is_none(),
         tr("Save or discard your edits first.")
     );
     Ok(())
@@ -145,6 +144,15 @@ fn suspend(cx: &mut App) -> Vec<(WindowHandle<Tabs>, Option<FocusHandle>)> {
             });
             Some((window, focus.ok()?))
         })
+        .collect()
+}
+
+/// The panes in the tabs of all windows.
+fn open_panes(cx: &App) -> HashSet<(WindowId, u64)> {
+    let windows = cx.windows().into_iter();
+    windows
+        .filter_map(|w| Some((w.window_id(), w.downcast::<Tabs>()?.read(cx).ok()?.panes())))
+        .flat_map(|(id, panes)| panes.into_iter().map(move |pane| (id, pane)))
         .collect()
 }
 
@@ -214,9 +222,10 @@ impl Successor {
 
 impl Drop for Successor {
     fn drop(&mut self) {
-        if let Some(child) = &mut self.0 {
+        if let Some(mut child) = self.0.take() {
             let _ = child.kill();
-            let _ = child.wait();
+            // It can need a moment to end, and a window must not wait for that.
+            thread::spawn(move || child.wait());
         }
     }
 }
@@ -512,6 +521,8 @@ impl Tabs {
                             eprintln!("Cannot save the window layout. {e}");
                         }
                     }
+                    let app: &mut AsyncApp = cx;
+                    let panes = app.update(|cx| open_panes(cx));
                     let layouts = tabs
                         .update_in(cx, |tabs, w, cx| tabs.describe_layouts(true, true, w, cx))??;
                     save(&file, layouts.await?.0).await?;
@@ -521,13 +532,20 @@ impl Tabs {
                             tr("Another program runs now. Check the list again.")
                         );
                     }
-                    Ok(())
+                    Ok(panes)
                 })
                 .await;
                 let app: &mut AsyncApp = cx;
                 app.update(|cx| {
                     let result = saved
-                        .and_then(|()| check_settings(cx))
+                        .and_then(|panes| {
+                            // A command can open one that the layouts lack.
+                            ensure!(
+                                open_panes(cx).is_subset(&panes),
+                                tr("Finish the current operation in the main window first.")
+                            );
+                            check_settings(cx)
+                        })
                         .and_then(|()| next.take_over());
                     match &result {
                         Ok(()) => leave(cx),

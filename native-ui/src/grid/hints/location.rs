@@ -17,7 +17,9 @@ impl Location {
             || path.ends_with('/')
             || path.chars().any(|c| c.is_whitespace() || c.is_control())
             || cfg!(windows) && path.ends_with('\\')
-            || (!path.contains(['/', '.']) && !path.starts_with(char::is_uppercase))
+            || (!path.contains(['/', '.'])
+                && !(cfg!(windows) && path.contains('\\'))
+                && !path.starts_with(char::is_uppercase))
             || path.parse::<std::net::IpAddr>().is_ok()
         {
             return None;
@@ -84,6 +86,12 @@ mod tests {
         ] {
             assert!(Location::parse(word).is_none(), "{word}");
         }
+    }
+
+    #[test]
+    fn a_backslash_separates_folders_only_on_windows() {
+        let found = Location::parse(r"src\makefile:2");
+        assert_eq!(found.is_some(), cfg!(windows));
     }
 
     #[test]

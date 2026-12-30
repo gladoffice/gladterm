@@ -294,10 +294,7 @@ impl Client {
                         if empty && sending {
                             // The first message creates the conversation.
                             missing += 1;
-                            anyhow::ensure!(
-                                missing < 40,
-                                "Delivery unknown. Check the terminal before continuing."
-                            );
+                            anyhow::ensure!(missing < 40, crate::chat::UNCONFIRMED);
                         } else if !(empty
                             && cx.background_spawn(async move { Agy::starts(group) }).await)
                         {

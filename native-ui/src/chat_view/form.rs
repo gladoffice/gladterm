@@ -1524,7 +1524,7 @@ async fn deliver(
         reply
             .recv()
             .await
-            .map_err(|_| "Delivery unknown. Check the terminal before continuing.".to_owned())??;
+            .map_err(|_| crate::chat::UNCONFIRMED.to_owned())??;
         let start = Instant::now();
         loop {
             let (now, other) = this

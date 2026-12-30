@@ -1041,11 +1041,7 @@ impl Tabs {
                         if client.view.watching() {
                             client.terminal(w, cx);
                         } else if unconfirmed {
-                            client.pause(
-                                "Delivery unknown. Check the terminal before continuing.",
-                                w,
-                                cx,
-                            );
+                            client.pause(crate::chat::UNCONFIRMED, w, cx);
                         } else {
                             client.pause("Reconnected. No keystrokes replayed.", w, cx);
                         }

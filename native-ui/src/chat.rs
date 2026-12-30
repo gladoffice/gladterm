@@ -29,6 +29,9 @@ use crate::worker::{BUSY, Live, Place, SessionKey, acp, notice, profile::Detecto
 pub(crate) const PROMPT_CHANGED: &str =
     "Draft or session changed. Check the message and send again.";
 
+/// The program can have the text, so the user has to look.
+pub(crate) const UNCONFIRMED: &str = "Delivery unknown. Check the terminal before continuing.";
+
 pub(crate) const CONVERSATION_CHANGED: &str =
     "Conversation changed. Check the latest message before sending.";
 
@@ -1055,9 +1058,7 @@ impl Chat {
         self.pending = None;
         // A lost reply leaves the draft in the editor. A later submission
         // on the reconnected terminal may belong to a different prompt.
-        let result = reply.unwrap_or_else(|_| {
-            Err("Delivery unknown. Check the terminal before continuing.".into())
-        });
+        let result = reply.unwrap_or_else(|_| Err(UNCONFIRMED.into()));
         if let Err(reason) = result {
             self.sending = false;
             return Err(reason);
@@ -1314,9 +1315,19 @@ impl Client {
             if direct {
                 chat.sent.pop_back();
             }
-            self.conversation.clear_sent_draft(&text, cx);
-            self.status("Sent   ·   F6   Original terminal", cx);
+            self.message_sent(&text, cx);
         }
+    }
+
+    /// The program has this message, so it is no draft any more.
+    fn message_sent(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.conversation.clear_sent_draft(text, cx);
+        let notice = if self.is_acp_chat() {
+            "Sent   ·   F6   Connection log"
+        } else {
+            "Sent   ·   F6   Original terminal"
+        };
+        self.status(notice, cx);
     }
 
     pub(super) fn receive_queue(&mut self, items: Vec<String>, cx: &mut Context<Self>) {
@@ -1335,10 +1346,7 @@ impl Client {
         if chat.missed_first_turn() {
             chat.sending = false;
             chat.sent.pop_back();
-            return self.status(
-                "Delivery unknown. Check the terminal before continuing.",
-                cx,
-            );
+            return self.status(UNCONFIRMED, cx);
         }
         if chat.sending
             && chat.pending.is_none()
@@ -1346,17 +1354,12 @@ impl Client {
             && chat.state.took(&sent.text, sent.index, sent.notices)
         {
             chat.sending = false;
-            self.conversation.clear_sent_draft(&sent.text, cx);
+            let text = sent.text.clone();
             // The next prompt gets the number that a notice did not use.
             if chat.state.prompts <= sent.index {
                 chat.sent.pop_back();
             }
-            let notice = if chat.harness.is_acp() {
-                "Sent   ·   F6   Connection log"
-            } else {
-                "Sent   ·   F6   Original terminal"
-            };
-            self.status(notice, cx);
+            self.message_sent(&text, cx);
         }
     }
 
@@ -1371,10 +1374,7 @@ impl Client {
                     let chat = this.chat.as_mut().unwrap();
                     if chat.sending && chat.pending.is_none() {
                         chat.leave_pty_chat();
-                        this.status(
-                            "Delivery unknown. Check the terminal before continuing.",
-                            cx,
-                        );
+                        this.status(UNCONFIRMED, cx);
                     }
                 });
             })
@@ -1453,10 +1453,7 @@ impl Client {
             return self.status(e, cx);
         }
         if text != draft && !self.conversation.transformed(&draft, text.clone(), cx) {
-            return self.status(
-                "Draft or session changed. Check the message and send again.",
-                cx,
-            );
+            return self.status(PROMPT_CHANGED, cx);
         }
         // OpenCode runs no command from here.
         let native = matches!(harness.detector, Detector::Native(_)) && !harness.is_opencode();
@@ -1514,10 +1511,7 @@ impl Client {
                         || this.handoff.is_some()
                         || this.conversation.editable_text(cx) != Ok(&text)
                     {
-                        return this.status(
-                            "Draft or session changed. Check the message and send again.",
-                            cx,
-                        );
+                        return this.status(PROMPT_CHANGED, cx);
                     }
                     match result {
                         Err(_) => {
@@ -1682,10 +1676,7 @@ impl Client {
                         Some(reason) => this.status(reason, cx),
                         None => this.status(reason, cx),
                     },
-                    Err(_) => this.status(
-                        "Delivery unknown. Check the terminal before continuing.",
-                        cx,
-                    ),
+                    Err(_) => this.status(UNCONFIRMED, cx),
                 }
             });
         });
@@ -1805,8 +1796,7 @@ impl Client {
                 match result {
                     Ok(acp::Reply::Accepted) if queued.is_some() => {
                         // The service has it, now or for the end of the turn.
-                        this.conversation.clear_sent_draft(&queued.unwrap(), cx);
-                        this.status("Sent   ·   F6   Original terminal", cx);
+                        this.message_sent(&queued.unwrap(), cx);
                     }
                     Ok(acp::Reply::Accepted) => {
                         chat.trim_sent();
@@ -1822,9 +1812,7 @@ impl Client {
                             Ok(acp::Reply::Rejected(message) | acp::Reply::Busy(message)) => {
                                 message
                             }
-                            _ if chat.harness.is_opencode() => {
-                                "Delivery unknown. Check the terminal before continuing.".into()
-                            }
+                            _ if chat.harness.is_opencode() => UNCONFIRMED.into(),
                             _ => "ACP delivery unknown. Check F6 before trying again.".into(),
                         };
                         this.status(message, cx);
@@ -2152,11 +2140,7 @@ impl Client {
                     Ok(Err(reason)) => this.pause(&reason, w, cx),
                     Err(_) => {
                         this.unconfirmed = true;
-                        this.pause(
-                            "Delivery unknown. Check the terminal before continuing.",
-                            w,
-                            cx,
-                        );
+                        this.pause(UNCONFIRMED, w, cx);
                     }
                 });
             });
@@ -2181,10 +2165,7 @@ impl Client {
                     return match received {
                         Ok(Ok(_)) => this.conversation.clear_sent_draft(&text, cx),
                         Ok(Err(reason)) => this.status(reason, cx),
-                        Err(_) => this.status(
-                            "Delivery unknown. Check the terminal before continuing.",
-                            cx,
-                        ),
+                        Err(_) => this.status(UNCONFIRMED, cx),
                     };
                 }
                 if let Ok(Err(reason)) = &received
@@ -2202,8 +2183,7 @@ impl Client {
                     // write, never that the CLI has accepted a model turn.
                     chat.pending = None;
                     chat.sending = false;
-                    this.conversation.clear_sent_draft(&text, cx);
-                    this.status("Sent   ·   F6   Original terminal", cx);
+                    this.message_sent(&text, cx);
                     return;
                 }
                 match chat.record_pty_write(received, index, text) {

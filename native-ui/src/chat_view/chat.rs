@@ -1533,10 +1533,7 @@ impl Client {
                                     if matches!(e, gpui::ClickEvent::Mouse(_))
                                         && client.conversation.refilled
                                     {
-                                        return client.status(
-                                            "Draft or session changed. Check the message and send again.",
-                                            cx,
-                                        );
+                                        return client.status(crate::chat::PROMPT_CHANGED, cx);
                                     }
                                     client.send_message(window, cx)
                                 }))

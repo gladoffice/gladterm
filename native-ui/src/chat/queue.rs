@@ -248,8 +248,7 @@ impl Client {
             cx.notify();
         }
         if let Some(text) = done {
-            self.conversation.clear_sent_draft(&text, cx);
-            self.status("Sent   ·   F6   Original terminal", cx);
+            self.message_sent(&text, cx);
         }
     }
 }

@@ -33,7 +33,7 @@ GladTerm never installs an update by itself. An update replaces files. Open wind
 | Saved layouts | None | Not made for other programs |
 | Plugins in folders, `plugin.toml` | `api = 0`, [experimental](worker.md#plugins-in-folders-experimental) | Another version or an unknown field is an error. |
 | Chat hooks, Chat adapters, dock views, `startup.lua`, `window.lua` | None | See the [extension guide](extensions/README.md). |
-| [MCP](mcp.md) | The dated versions of the MCP standard | `initialize` answers an unknown version with the newest one that it supports. A request that names its own version is refused if GladTerm does not know it. |
+| [MCP](mcp.md) | The dated versions of the MCP standard | `initialize` answers an unknown version with 2025-11-25. A request that names its own version is refused unless that is 2026-07-28. |
 | Protocol between window, command line and service | None | Unknown requests are refused. The service ignores unknown fields, except in `command` and `authorize`, which it refuses. A window refuses them, except in `list`. |
 
 The socket protocol is internal. Use the command line, Lua or MCP instead of talking to the socket.

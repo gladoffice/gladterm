@@ -2,8 +2,11 @@
 //! that the user saw. Every way to close asks through `answered`, first and again
 //! right before the panes or the window go. What was typed since then, or lost
 //! its other owner, gets a question of its own.
-use super::{Panel, Tabs, docks::Item};
-use crate::views::{Stamp, Views};
+use super::{Panel, Tabs, docks::Item, settings_window::SettingsWindow};
+use crate::{
+    i18n::tr,
+    views::{Stamp, Views},
+};
 use gpui::{App, Context, Entity, EntityId, Window};
 use std::collections::HashSet;
 
@@ -17,6 +20,9 @@ pub(super) enum Work {
     Draft(EntityId, String),
     /// The draft of a detached session, which this window alone has.
     Kept(u64, String),
+    /// Edits in Settings, which closes with the last window. Only the user can
+    /// save or discard them there.
+    Settings,
 }
 
 /// What closes.
@@ -84,6 +90,9 @@ impl Tabs {
         if matches!(going, Going::Window) {
             let kept = self.kept_drafts.iter();
             work.extend(kept.map(|(id, draft)| Work::Kept(*id, draft.text().to_owned())));
+            let windows = cx.windows();
+            let last = (windows.iter().filter_map(|w| w.downcast::<Self>())).count() < 2;
+            work.extend((last && SettingsWindow::edited(cx).is_some()).then_some(Work::Settings));
         }
         work
     }
@@ -117,6 +126,12 @@ impl Tabs {
         next: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> bool {
         let work = self.unanswered(going, cx);
+        if work.contains(&Work::Settings) {
+            self.show(w, cx);
+            self.show_message(tr("Save or discard your edits first.").into(), cx);
+            SettingsWindow::show_edits(cx);
+            return false;
+        }
         if work.iter().any(|w| matches!(w, Work::Document(_))) {
             self.ask_save_views(self.going_editors(going), w, cx, next);
             return false;

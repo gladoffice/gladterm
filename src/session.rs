@@ -142,7 +142,7 @@ async fn sync_timer(deadline: Option<Instant>) {
 
 // A routing hint and an additional paste precondition. Process names are
 // neither proof of identity nor evidence that a program is accepting text.
-#[derive(serde::Deserialize, serde::Serialize, PartialEq)]
+#[derive(Debug, serde::Deserialize, serde::Serialize, PartialEq)]
 pub struct Foreground {
     pub group: u32,
     pub program: String,

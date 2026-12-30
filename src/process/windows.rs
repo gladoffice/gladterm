@@ -41,10 +41,14 @@ pub fn open_to_wait(pid: u32) -> io::Result<OwnedHandle> {
 }
 
 /// End a program and what it started, but not a program with its own windows.
-pub fn kill_tree(pid: u32) {
+/// Another one that got the number of `name` since then stays.
+pub fn kill_tree(pid: u32, name: &str) {
     // No other program can get the number of a process while its handle is open.
     let hold = |pid| open(pid, PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION);
     let Some(process) = hold(pid) else { return };
+    if executable(pid).and_then(|path| program(&path)).as_deref() != Some(name) {
+        return;
+    }
     let table = snapshot();
     let mut tree = vec![(pid, process)];
     let mut next = 0;
@@ -119,8 +123,11 @@ impl Parameters {
     const DIRECTORY: usize = 0x38;
     const ENVIRONMENT: usize = 0x80;
     const ENVIRONMENT_SIZE: usize = 0x3f0;
+    /// In the record around them.
+    const SUBSYSTEM: usize = 0x128;
 
-    fn open(pid: u32) -> Option<Self> {
+    /// The record that leads to them.
+    fn peb(pid: u32) -> Option<Self> {
         let process = open(pid, PROCESS_QUERY_INFORMATION | PROCESS_VM_READ)?;
         started(&process)?;
         let peb = basic(&process)?.PebBaseAddress as usize;
@@ -332,21 +339,18 @@ fn stem(name: &str) -> &str {
     name.strip_suffix(".exe").unwrap_or(name)
 }
 
-/// Whether a program has windows instead of a console, by the header of its file.
+/// The subsystem in the header of a program, which Windows keeps in its memory.
+/// Its file can be on a network drive that does not answer.
+fn subsystem(pid: u32) -> Option<u32> {
+    let peb = Parameters::peb(pid)?;
+    Some(peb.read(peb.address + Parameters::SUBSYSTEM, 1)?[0])
+}
+
+/// Whether a program has windows instead of a console. One with more rights,
+/// which does not let us look, cannot share the console of our shell either.
 fn has_windows(pid: u32) -> bool {
-    let subsystem = || {
-        use std::io::{Read, Seek, SeekFrom};
-        let mut file = std::fs::File::open(executable(pid)?).ok()?;
-        let mut header = [0; 64];
-        file.read_exact(&mut header).ok()?;
-        let place = u32::from_le_bytes(*header.last_chunk()?);
-        file.seek(SeekFrom::Start(u64::from(place) + 24 + 68))
-            .ok()?;
-        let mut subsystem = [0; 2];
-        file.read_exact(&mut subsystem).ok()?;
-        Some(u16::from_le_bytes(subsystem))
-    };
-    subsystem() == Some(2)
+    const CONSOLE: u32 = 3;
+    subsystem(pid) != Some(CONSOLE)
 }
 
 /// Console programs that a process started, the latest one last.
@@ -507,3 +511,4 @@ mod tests {
         assert_eq!(executable(pid), None);
     }
 }
+        assert_eq!(subsystem(pid), Some(3));

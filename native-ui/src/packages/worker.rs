@@ -763,6 +763,8 @@ mod tests {
             name: "Test".into(),
             version: "1".into(),
             places: vec![Place::Status],
+            refresh: None,
+            themes: vec![],
             events: vec![crate::packages::events::Kind::ThemeChanged],
             files: vec![],
         };

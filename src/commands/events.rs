@@ -243,6 +243,7 @@ mod tests {
             agent: agent.map(str::to_owned),
             state,
             notice,
+            certain: false,
         };
         BTreeMap::from([(4, summary)])
     }

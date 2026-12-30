@@ -1651,6 +1651,7 @@ mod tests {
                 agent: Some("claude".into()),
                 state: State::Ready,
                 notice: Some((1, State::Completed)),
+                certain: true,
             }],
         };
         feed.accept(data.clone());
@@ -1684,6 +1685,7 @@ mod tests {
                 agent: Some("claude".into()),
                 state,
                 notice,
+                certain: true,
             }],
         }
     }

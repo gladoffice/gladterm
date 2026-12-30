@@ -19,6 +19,10 @@ pub struct Summary {
     pub state: State,
     /// Offset of the last significant event, so two fast turns are distinct.
     pub notice: Option<(u64, State)>,
+    /// The program reported the state. Otherwise it is a guess from the screen
+    /// or unknown. An older service does not say.
+    #[serde(default)]
+    pub certain: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

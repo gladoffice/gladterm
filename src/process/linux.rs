@@ -47,9 +47,8 @@ pub fn identity(pid: u32) -> Option<Identity> {
     if fs::metadata(&path).ok()?.uid() != own {
         return None;
     }
-    let stat = fs::read_to_string(path).ok()?;
-    // The program name can contain spaces and parentheses.
-    let fields: Vec<_> = stat.rsplit_once(") ")?.1.split(' ').collect();
+    let stat = fs::read(path).ok()?;
+    let fields: Vec<_> = fields(&stat)?.split(' ').collect();
     if matches!(*fields.first()?, "Z" | "X") {
         return None;
     }
@@ -60,18 +59,42 @@ pub fn identity(pid: u32) -> Option<Identity> {
     })
 }
 
+/// What follows the program name. The name can contain spaces and parentheses,
+/// and the kernel can cut it inside a character.
+fn fields(stat: &[u8]) -> Option<&str> {
+    let end = stat.windows(2).rposition(|part| part == b") ")?;
+    std::str::from_utf8(&stat[end + 2..]).ok()
+}
+
 /// Whether the process sleeps and has no children.
 pub fn waits_alone(pid: u32) -> bool {
     let dir = format!("/proc/{pid}");
-    fs::read_to_string(format!("{dir}/stat")).is_ok_and(|s| {
-        s.rsplit_once(") ")
-            .is_some_and(|(_, fields)| fields.starts_with("S "))
-    }) && fs::read(format!("{dir}/task/{pid}/children")).is_ok_and(|b| b.is_empty())
+    fs::read(format!("{dir}/stat"))
+        .is_ok_and(|stat| fields(&stat).is_some_and(|fields| fields.starts_with("S ")))
+        && fs::read(format!("{dir}/task/{pid}/children")).is_ok_and(|b| b.is_empty())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_cut_inside_a_character_hides_no_process() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        // The kernel keeps 15 bytes of a name, here two of the last three.
+        let program = dir.path().join("a终端程序员");
+        std::os::unix::fs::symlink("/bin/sh", &program)?;
+        let mut child = std::process::Command::new(&program)
+            .args(["-c", "read line"])
+            .stdin(std::process::Stdio::piped())
+            .spawn()?;
+        let found = identity(child.id());
+        child.kill()?;
+        child.wait()?;
+        assert_eq!(found.unwrap().parent, std::process::id());
+        assert_eq!(fields(b"7 (a) b) S 1 2"), Some("S 1 2"));
+        Ok(())
+    }
 
     #[test]
     fn a_replaced_program_keeps_its_name() {

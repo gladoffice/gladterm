@@ -5,7 +5,6 @@ mod end;
 use super::{
     Client, Close, Drag, Mode, Panel, Route, Tabs,
     docks::Item,
-    layout::Group,
     panel::entry_name,
     session_title,
     toolbar::Content,
@@ -31,47 +30,6 @@ pub(super) struct KeptDraft {
     agent: String,
     // Held while the attached session has no Chat ready for the draft.
     waiting: Option<Subscription>,
-}
-
-#[derive(Clone, Copy)]
-enum Target {
-    Pane(u64),
-    Detach(u64),
-    EndTab,
-    Tabs,
-}
-
-// A save or discard prompt can outlive a neighboring tab. Only continue
-// when the original panes still make up whole tabs.
-fn closing_tabs(groups: &[Group], keys: &HashSet<u64>) -> Option<Vec<usize>> {
-    let mut tabs = Vec::new();
-    let mut found = 0;
-    for (i, group) in groups.iter().enumerate() {
-        if keys.contains(&group.selected) {
-            let mut whole = true;
-            group.tree.for_each_pane(&mut |key| {
-                whole &= keys.contains(&key);
-                found += 1;
-            });
-            if !whole {
-                return None;
-            }
-            tabs.push(i);
-        }
-    }
-    (found == keys.len() && found > 0).then_some(tabs)
-}
-
-#[test]
-fn closing_tabs_follow_their_panes_across_a_prompt() {
-    let mut groups = vec![Group::new(1), Group::new(2), Group::new(4)];
-    groups[1].tree.stack(2, 3);
-    let keys = HashSet::from([2, 3]);
-    groups.remove(0);
-    assert_eq!(closing_tabs(&groups, &keys), Some(vec![0]));
-    assert_eq!(closing_tabs(&groups, &HashSet::from([2])), None);
-    groups.remove(0);
-    assert_eq!(closing_tabs(&groups, &keys), None);
 }
 
 enum Heading {
@@ -325,19 +283,14 @@ impl Tabs {
     }
 
     pub(super) fn request_close(&mut self, target: Close, w: &mut Window, cx: &mut Context<Self>) {
-        let (target, tabs): (_, Vec<_>) = match target {
-            Close::Pane(key) => (Target::Pane(key), vec![]),
-            Close::Detach(key) => (Target::Detach(key), vec![]),
-            Close::Tab(i) => (Target::Tabs, vec![i]),
-            Close::EndTab(i) => (Target::EndTab, vec![i]),
-            Close::Others(i) => (
-                Target::Tabs,
-                (0..self.groups.len()).filter(|&j| j != i).collect(),
-            ),
-            Close::Right(i) => (Target::Tabs, (i + 1..self.groups.len()).collect()),
+        let tabs: Vec<_> = match target {
+            Close::Pane(_) | Close::Detach(_) => vec![],
+            Close::Tab(i) | Close::EndTab(i) => vec![i],
+            Close::Others(i) => (0..self.groups.len()).filter(|&j| j != i).collect(),
+            Close::Right(i) => (i + 1..self.groups.len()).collect(),
         };
         let mut keys = HashSet::new();
-        if let Target::Pane(key) | Target::Detach(key) = target {
+        if let Close::Pane(key) | Close::Detach(key) = target {
             keys.insert(key);
         }
         for i in tabs {
@@ -349,9 +302,11 @@ impl Tabs {
         self.close_panes(target, keys, w, cx);
     }
 
+    /// From here on only the panes count. A question can outlive a neighboring
+    /// tab, which changes the positions.
     fn close_panes(
         &mut self,
-        target: Target,
+        target: Close,
         keys: HashSet<u64>,
         w: &mut Window,
         cx: &mut Context<Self>,
@@ -366,36 +321,31 @@ impl Tabs {
 
     fn close_after_editor(
         &mut self,
-        target: Target,
-        keys: HashSet<u64>,
+        target: Close,
+        mut keys: HashSet<u64>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let tabs = match target {
-            Target::Pane(key) | Target::Detach(key) if self.tab_with(key).is_some() => vec![],
-            Target::Pane(_) | Target::Detach(_) => return self.show(w, cx),
-            Target::Tabs | Target::EndTab => {
-                let Some(tabs) = closing_tabs(&self.groups, &keys) else {
-                    return self.show(w, cx);
-                };
-                tabs
-            }
-        };
-        if matches!(target, Target::EndTab) {
+        keys.retain(|key| self.tab_with(*key).is_some());
+        let tabs = self.tabs_of(&keys).len();
+        if tabs == 0 {
+            return self.show(w, cx);
+        }
+        if matches!(target, Close::EndTab(_)) {
             self.learn_sessions(&keys, cx);
             return self.present(Panel::EndTab(keys), w, cx);
         }
         let drafts = self.unanswered_drafts(&Going::Panes(keys.clone()), cx);
-        if drafts.is_empty() && matches!(target, Target::Detach(_)) {
+        if drafts.is_empty() && matches!(target, Close::Detach(_)) {
             return self.detach_pages(&keys, w, cx);
         }
         if drafts.is_empty()
-            && (tabs.len() < 2
+            && (tabs < 2
                 || cx.global::<crate::theme::Preferences>().close_tab
                     != crate::theme::ClosePolicy::Keep)
         {
             let scope = match target {
-                Target::Pane(key)
+                Close::Pane(key)
                     if !self
                         .groups
                         .iter()
@@ -403,31 +353,49 @@ impl Tabs {
                 {
                     Scope::Pane
                 }
-                _ if tabs.len() > 1 => Scope::Tabs,
+                _ if tabs > 1 => Scope::Tabs,
                 _ => Scope::Tab,
             };
             self.close_with_policy(scope, keys, w, cx);
             return;
         }
-        let heading = match target {
-            Target::Pane(key) | Target::Detach(key) => {
+        let session = match target {
+            Close::Pane(key) | Close::Detach(key) => Some(key),
+            _ => None,
+        };
+        self.ask_detach(session, keys, drafts, w, cx);
+    }
+
+    fn tabs_of(&self, keys: &HashSet<u64>) -> HashSet<usize> {
+        keys.iter().filter_map(|key| self.tab_with(*key)).collect()
+    }
+
+    /// Ask before these panes close. `session` names a single one.
+    fn ask_detach(
+        &mut self,
+        session: Option<u64>,
+        keys: HashSet<u64>,
+        drafts: Vec<Work>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let tabs = self.tabs_of(&keys);
+        let heading = match (session, tabs.iter().next()) {
+            (Some(key), _) => {
                 self.learn_sessions(&keys, cx);
                 Heading::Session(key)
             }
-            _ if tabs.len() == 1 => {
-                Heading::Text(msg("Close “{}”?", &[&self.tab_title(tabs[0], cx)]))
+            (None, Some(&tab)) if tabs.len() == 1 => {
+                Heading::Text(msg("Close “{}”?", &[&self.tab_title(tab, cx)]))
             }
             _ => Heading::Text(msg("Close {} tabs?", &[&tabs.len()])),
         };
-        self.present(
-            Panel::Detach(Detach {
-                keys,
-                heading,
-                drafts,
-            }),
-            w,
-            cx,
-        );
+        let request = Detach {
+            keys,
+            heading,
+            drafts,
+        };
+        self.present(Panel::Detach(request), w, cx);
     }
 
     /// The last step of closing panes. Whether their sessions go on is settled.
@@ -440,16 +408,8 @@ impl Tabs {
         }
         let drafts = self.unanswered_drafts(&going, cx);
         if !drafts.is_empty() {
-            let heading = match keys.iter().next() {
-                Some(key) if keys.len() == 1 => Heading::Session(*key),
-                _ => Heading::Text(tr("Close tabs").to_owned()),
-            };
-            let request = Detach {
-                keys: keys.clone(),
-                heading,
-                drafts,
-            };
-            return self.present(Panel::Detach(request), w, cx);
+            let session = keys.iter().next().filter(|_| keys.len() == 1);
+            return self.ask_detach(session.copied(), keys.clone(), drafts, w, cx);
         }
         self.remember_closed(keys, cx);
         self.remove_pages(keys, w, cx);

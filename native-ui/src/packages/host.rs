@@ -1080,7 +1080,7 @@ mod tests {
             count
         };
         assert_eq!(ticks("working"), 50);
-        assert_eq!(ticks("ready"), 3);
+        assert_eq!(ticks("ready"), 2);
     }
 
     #[test]

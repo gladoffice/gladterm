@@ -8,7 +8,7 @@ from pathlib import Path
 
 import classic
 from builtin_views import ProjectDesktop, capture_view, file_row, open_row
-from editor import clipboard
+from editor import clipboard, set_clipboard
 from flow import click, count, drag, editor_at_right, wait, x
 from PIL import Image
 
@@ -59,6 +59,8 @@ class MarkdownPreview(ProjectDesktop):
         filler = "".join(f"Paragraph {n}.\n\n" for n in range(60))
         self.document = Path("src/a.md")
         self.document.write_text(SOURCE.format(filler=filler))
+        # Without an owner, reading it fails instead of waiting for a copy.
+        set_clipboard("-")
 
     def open_document(self):
         open_row(58, 1)
@@ -93,8 +95,12 @@ class MarkdownPreview(ProjectDesktop):
             wait("match in the source", lambda: clipboard() == "Last")
 
             click(PREVIEW, 110)
-            press("Home")
-            wait("preview", lambda: copied(620, 172, 3) == "Title")
+
+            def top():
+                press("Home")  # The source has the keyboard until the preview is there.
+                return copied(620, 172, 3) == "Title"
+
+            wait("preview", top)
             click(655, 269)  # notes
             wait(
                 "linked file as source",
@@ -157,7 +163,9 @@ class MarkdownPreview(ProjectDesktop):
             press("ctrl+l")  # A click brings the keyboard back from the address.
             click(609, 231)
             click(609, 262)
-            wait("both changed", lambda: source() == edited and boxes() == [True, False])
+            wait(
+                "both changed", lambda: source() == edited and boxes() == [True, False]
+            )
             capture_view("markdown-tasks")
             assert self.document.read_text() == text
             press("ctrl+z")
@@ -168,7 +176,9 @@ class MarkdownPreview(ProjectDesktop):
             click(609, 231)
             wait("another change", lambda: boxes() == [False, False])
             click(879, 104)  # Discard
-            wait("a question", lambda: count(classic.ACCENT, (490, 400, 720, 590)) > 700)
+            wait(
+                "a question", lambda: count(classic.ACCENT, (490, 400, 720, 590)) > 700
+            )
             press("Tab", "Return")
             wait("discarded", lambda: boxes() == [True, False])
             assert self.document.read_text() == edited

@@ -257,9 +257,11 @@ class BuiltinViews(ProjectDesktop):
             # The Paste label needs dark ink even when the status bar is dark.
             self.assertLess(screen().crop((374, 372, 435, 395)).getextrema()[0][0], 80)
             x("key", "Escape", "ctrl+shift+g")
+            dock, accent = (bytes.fromhex(theme[k][1:]) for k in ("status", "accent"))
+            selected = classic.mix(dock, accent, 18)
             wait(
                 "selected Git tab in the themed dock",
-                lambda: count((69, 57, 94), (0, 600, 100, 700)) > 900,
+                lambda: count(selected, (0, 600, 100, 700)) > 900,
             )
             click(380, 380)
 

@@ -333,7 +333,7 @@ impl Tabs {
                 page.update(cx, |p, cx| p.blur(cx));
             }
         }
-        let shown = self.panel_delay.is_none() && self.panel.as_ref().is_some_and(Panel::waits);
+        let shown = self.panel_delay.is_none() && self.waiting();
         self.panel_delay = if panel.waits() && !shown {
             // Most waits end at once. Showing them would only flicker.
             Some(cx.spawn_in(window, async move |this, cx| {
@@ -452,6 +452,11 @@ impl Tabs {
             self.present(Panel::DiscardWindow(count), window, cx);
         }
         false
+    }
+
+    /// Whether only the end of some work gives the window back.
+    pub(super) fn waiting(&self) -> bool {
+        self.panel.as_ref().is_some_and(Panel::waits)
     }
 
     pub(super) fn finish_pending(

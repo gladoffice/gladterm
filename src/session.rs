@@ -1072,7 +1072,7 @@ impl Session {
             Ok(Some(runs)) => !runs,
             #[cfg(windows)]
             _ => {
-                let prompted = self.state(|vt| vt.reported_directory());
+                let prompted = self.state(|vt| vt.reported_directory().is_some());
                 let began = target.is_some_and(|t| crate::process::began_with_command(t.group));
                 !self.typed.get() && (prompted || !began)
             }

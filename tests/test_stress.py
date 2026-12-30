@@ -239,6 +239,7 @@ input()
 
 
 class Journals(Service):
+    @unittest.skipUnless(LINUX, "macOS refuses so many connections at once")
     def test_a_stopped_writer_of_one_chat_holds_up_nobody_else(self):
         chat = self.call("spawn", argv=["/bin/cat"], events="claude", cols=80, rows=8)
         key = {name: chat[name] for name in ("instance", "id")}

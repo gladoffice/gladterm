@@ -1520,6 +1520,7 @@ mod tests {
             let order = Order {
                 pid: std::process::id(),
                 call: gladterm_control::commands::Call::new(spec),
+                caller: Default::default(),
                 approved: vec![],
                 target: Some(1),
             };

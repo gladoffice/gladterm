@@ -1,0 +1,60 @@
+name: gladterm
+title: GladTerm
+base: core24
+version: "@version@"
+summary: GPU-accelerated terminal with persistent sessions
+description: |
+  Arrange terminals, files and Git changes side by side and reconnect to
+  running shells after closing the desktop.
+
+  GladTerm uses the graphics driver and libraries of your system. It needs
+  glibc 2.39 or later, as in Ubuntu 24.04.
+license: Apache-2.0
+website: https://gladterm.com
+contact: packages@gladterm.com
+issues: https://github.com/gladoffice/gladterm/issues
+source-code: https://github.com/gladoffice/gladterm
+icon: usr/share/icons/hicolor/scalable/apps/gladterm.svg
+grade: stable
+# Shells need the programs and files of the computer.
+confinement: classic
+compression: lzo
+
+platforms:
+  amd64:
+  arm64:
+
+apps:
+  gladterm:
+    command: bin/gladterm
+    desktop: usr/share/applications/gladterm.desktop
+
+# The same programs as in the Debian package. They stay linked to the libraries
+# of the system, which has to match its graphics driver.
+lint:
+  ignore: [classic, library]
+
+parts:
+  gladterm:
+    plugin: nil
+    build-packages: [curl]
+    build-attributes: [no-patchelf]
+    override-pull: |
+      case $CRAFT_ARCH_BUILD_FOR in
+        amd64) digest=@linux-amd64.deb@ ;;
+        arm64) digest=@linux-arm64.deb@ ;;
+      esac
+      curl -fsSL --retry 3 -o gladterm.deb \
+        "https://github.com/gladoffice/gladterm/releases/download/v@version@/gladterm-@version@-linux-$CRAFT_ARCH_BUILD_FOR.deb"
+      echo "$digest  gladterm.deb" | sha256sum --check
+    override-build: |
+      dpkg-deb -x "$CRAFT_PART_SRC/gladterm.deb" "$CRAFT_PART_INSTALL"
+      mkdir "$CRAFT_PART_INSTALL/bin"
+      cat > "$CRAFT_PART_INSTALL/bin/gladterm" <<'SH'
+      #!/bin/sh
+      # Programs in the terminal must not take themselves for parts of this snap.
+      program=$SNAP/usr/libexec/gladterm/gladterm
+      for name in $(env | sed -n 's/^\(SNAP[A-Z_]*\)=.*/\1/p'); do unset "$name"; done
+      exec "$program" "$@"
+      SH
+      chmod 755 "$CRAFT_PART_INSTALL/bin/gladterm"

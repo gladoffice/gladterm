@@ -12,6 +12,7 @@ import os
 import re
 import urllib.error
 import urllib.request
+from functools import partial
 from pathlib import Path
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "packaging/homebrew/gladterm.rb.in"
@@ -30,6 +31,22 @@ def published(version):
     return {asset["name"]: asset["digest"].removeprefix("sha256:") for asset in assets}
 
 
+def fill(template, version, checksum):
+    """Replace @version@ and the end of each file name, such as @linux-amd64.deb@."""
+    text = template.read_text("utf-8").replace("@version@", version)
+    return re.sub(
+        r"@((?:macos|linux|windows)-[\w.-]+)@",
+        lambda match: checksum(f"gladterm-{version}-{match[1]}"),
+        text,
+    )
+
+
+def checked(known, name):
+    if not re.fullmatch("[0-9a-f]{64}", known.get(name, "")):
+        raise SystemExit(f"The release has no checksum of {name}.")
+    return known[name]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", help="such as 1.0.0-alpha.1")
@@ -37,18 +54,13 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r"\d+\.\d+\.\d+(-[\w.]+)?", args.version):
         parser.error("Pass a version without the v.")
-    known = {} if args.dist else published(args.version)
+    if args.dist:
 
-    def checksum(match):
-        name = f"gladterm-{args.version}-{match[1]}"
-        if args.dist:
+        def checksum(name):
             return hashlib.sha256((args.dist / name).read_bytes()).hexdigest()
-        if not re.fullmatch("[0-9a-f]{64}", known.get(name, "")):
-            raise SystemExit(f"The release has no checksum of {name}.")
-        return known[name]
-
-    text = TEMPLATE.read_text().replace("@version@", args.version)
-    print(re.sub(r"@((?:macos|linux)-[\w.]+)@", checksum, text), end="")
+    else:
+        checksum = partial(checked, published(args.version))
+    print(fill(TEMPLATE, args.version, checksum), end="")
 
 
 if __name__ == "__main__":

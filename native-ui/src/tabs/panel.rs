@@ -549,6 +549,7 @@ impl Tabs {
             .as_ref()
             .map_or_else(|| self.session_route(cx), |s| s.route.clone());
         self.sessions.error = None;
+        super::search_window::memory::prepare(cx);
         let target = route.clone();
         let folders = self.sessions_visible();
         // Ask once. A service that fails is asked again by the usual refresh.
@@ -676,6 +677,7 @@ impl Tabs {
     ) {
         // Leave the workspace interactive while a view reads its session list.
         self.sessions.load = None;
+        super::search_window::memory::prepare(cx);
         if !in_view {
             self.present(Panel::Busy, window, cx);
         }

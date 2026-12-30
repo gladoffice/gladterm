@@ -553,6 +553,26 @@ impl Tabs {
         }
     }
 
+    /// The last grouping has been read. A choice made meanwhile is in it.
+    pub(in crate::tabs) fn recall_grouping(&mut self, cx: &mut Context<Self>) {
+        let group = memory::grouping(cx);
+        if let Some(Sessions {
+            list,
+            picker,
+            parked,
+            ..
+        }) = &mut self.sessions.view
+        {
+            for picker in std::iter::once(picker).chain(parked.values_mut()) {
+                if picker.filters.grouping().is_empty() && !group.is_empty() {
+                    picker.filters.group_by(&group);
+                    picker.filter_rows(list);
+                    cx.notify();
+                }
+            }
+        }
+    }
+
     fn choose_filter(
         &mut self,
         field: Field,

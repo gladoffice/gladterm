@@ -796,9 +796,16 @@ impl Transcript {
 
     /// The logical line at a physical row, and the byte where the row starts.
     pub fn line_at(&self, row: usize) -> (usize, usize) {
-        // Each wrap starts one more row than there are lines above it.
-        let rows = self.wraps.iter().enumerate();
-        let above = rows.take_while(|(i, (line, _))| line + i < row).count();
+        // Wrap i starts the row `line + i + 1`.
+        let (mut above, mut end) = (0, self.wraps.len());
+        while above < end {
+            let i = (above + end) / 2;
+            if self.wraps[i].0 + i < row {
+                above = i + 1;
+            } else {
+                end = i;
+            }
+        }
         match above.checked_sub(1).map(|i| self.wraps[i]) {
             Some((line, byte)) if line + above == row => (line, byte),
             _ => (row - above, 0),
@@ -1175,6 +1182,10 @@ enum Command {
         found: LastFolder,
     },
     #[serde(skip)]
+    Directory {
+        id: u64,
+    },
+    #[serde(skip)]
     Prompt {
         id: u64,
         instance: String,
@@ -1259,6 +1270,9 @@ pub struct Answer {
     ok: Option<bool>,
     error: Option<String>,
     pub target: Option<Foreground>,
+    /// Only for `Command::Directory`.
+    #[serde(skip)]
+    pub working_directory: Option<PathBuf>,
     #[serde(default)]
     pub idle_shell: bool,
     pub exit: Option<String>,
@@ -1518,6 +1532,10 @@ impl View {
             id: self.id,
             check_idle: false,
         })
+    }
+    /// Where the foreground program of a local session is, before any later input.
+    pub fn working_directory(&self) -> Result<Waiting, String> {
+        self.request(Command::Directory { id: self.id })
     }
     pub fn check_idle(&self) -> Result<Waiting, String> {
         self.request(Command::Foreground {
@@ -1879,6 +1897,26 @@ async fn write_commands(
                 && session.state != crate::overview::State::Exited
             {
                 note_folder(session.pid, &found);
+            }
+            batch = 0;
+            continue;
+        }
+        if let Command::Directory { id } = request {
+            // A `cd` typed after the click waits in the queue. This only reads
+            // the name of the folder, as `note_folder` does.
+            let request = Command::Foreground {
+                id,
+                check_idle: false,
+            };
+            let mut answer: Answer = serde_json::from_slice(&control.call(&request).await?)?;
+            let job = answer
+                .target
+                .as_ref()
+                .filter(|job| !matches!(job.program.as_str(), "ssh" | "mosh-client" | "telnet"));
+            answer.working_directory =
+                job.and_then(|job| crate::platform::process::working_directory(job.group).ok());
+            if let Some(done) = done {
+                let _ = done.try_send(Ok(answer));
             }
             batch = 0;
             continue;
@@ -2328,6 +2366,52 @@ mod tests {
         assert!(input(&view, "\r") && input(&view, "\r") && input(&view, "a"));
         view.warned = Instant::now().checked_sub(NOTICED);
         assert!(!input(&view, "\r"));
+    }
+
+    #[test]
+    fn the_directory_is_read_before_later_input() {
+        async_io::block_on(async {
+            let (client, server) = local::pair().unwrap();
+            let mut connection = Connection(BufReader::new(client));
+            let mut peer = BufReader::new(server);
+            let (tx, rx) = async_channel::bounded(8);
+            let (events, _updates) = async_channel::bounded(1);
+            let (done, answer) = replies();
+            tx.try_send((Command::Directory { id: 1 }, Some(done)))
+                .unwrap();
+            let key = Command::Input {
+                id: 1,
+                errors: 0,
+                data: b"cd /\r".to_vec(),
+                target: None,
+                expected: None,
+            };
+            tx.try_send((key, None)).unwrap();
+            let service = async {
+                let mut packet = String::new();
+                peer.read_line(&mut packet).await.unwrap();
+                assert!(packet.contains("foreground"), "{packet}");
+                let program = json!({"group": std::process::id(), "program": "bash"});
+                let reply = format!("{}\n", json!({"ok": true, "target": program}));
+                peer.get_mut().write_all(reply.as_bytes()).await.unwrap();
+                packet.clear();
+                peer.read_line(&mut packet).await.unwrap();
+                assert!(packet.contains("input"), "{packet}");
+                // The shell has not seen the input yet.
+                let folder = answer
+                    .try_recv()
+                    .unwrap()
+                    .unwrap()
+                    .working_directory
+                    .unwrap();
+                assert_eq!(folder, std::env::current_dir().unwrap());
+            };
+            let writer = async {
+                let _ = write_commands("", &mut connection, &rx, &events).await;
+                panic!("the connection ended");
+            };
+            future::or(service, writer).await;
+        });
     }
 
     #[test]

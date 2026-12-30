@@ -51,6 +51,9 @@ use surface::{Drag, Geometry};
 pub(crate) use titles::{session_name, session_title};
 pub(crate) use toolbar::{menu_tip, path_end, tip};
 mod find;
+#[cfg(test)]
+pub(crate) use find::Hit;
+pub(crate) use find::Hits;
 mod panel;
 mod picker;
 mod remote;

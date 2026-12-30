@@ -49,8 +49,8 @@ enum Notice {
 // Keep byte ranges in the original logical line. A case fold can change the
 // byte length of a character. Only repeated matches need a separate allocation.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) struct Hit {
-    pub(super) line: usize,
+pub(crate) struct Hit {
+    pub(crate) line: usize,
     pub(super) first: Range<usize>,
     more: Vec<Range<u32>>,
 }
@@ -72,7 +72,29 @@ impl Hit {
             r.start as usize..r.end as usize
         }
     }
+
+    /// The matches that show a part of these bytes. A long line can have many.
+    pub(crate) fn within(&self, bytes: Range<usize>) -> impl Iterator<Item = Range<usize>> {
+        let first = Some(self.first.clone()).filter(|r| r.end > bytes.start);
+        let from = self.more.partition_point(|r| r.end as usize <= bytes.start);
+        let more = (from + 1..=self.more.len()).map(|n| self.span(n));
+        first
+            .into_iter()
+            .chain(more)
+            .take_while(move |r| r.start < bytes.end)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn of(line: usize, spans: &[Range<usize>]) -> Self {
+        let mut hit = Self::new(line, spans.first().cloned().unwrap_or(0..0));
+        let more = spans.iter().skip(1);
+        hit.more.extend(more.map(|r| r.start as u32..r.end as u32));
+        hit
+    }
 }
+
+/// What a search found in one session, the last line first.
+pub(crate) type Hits = Rc<[Rc<Hit>]>;
 
 fn compile_query(query: &str, options: Options) -> Result<regex::Regex, regex::Error> {
     let escaped;
@@ -102,7 +124,7 @@ pub(super) fn invalid_pattern(error: regex::Error) -> String {
 
 /// The results found in one snapshot fit a newer one. Without results a search
 /// of the old text can still be on its way, and its lines must not be mixed.
-fn hits_fit(hits: &[(usize, Hit)], index: usize, old: &Transcript, new: &Transcript) -> bool {
+fn hits_fit(hits: &[(usize, Rc<Hit>)], index: usize, old: &Transcript, new: &Transcript) -> bool {
     let mut own = hits.iter().filter(|(s, _)| *s == index).peekable();
     own.peek().is_some()
         && own.all(|(_, hit)| {
@@ -231,6 +253,8 @@ struct Loaded {
     dropped: usize,
     /// How many exactly, once a frame proves it.
     evicted: Option<usize>,
+    /// What the current search found, and the text that it read for that.
+    hits: Option<(Arc<Transcript>, Hits)>,
     snapshot: Arc<Snapshot>,
 }
 
@@ -244,6 +268,7 @@ impl Loaded {
             cols: None,
             dropped: 0,
             evicted: None,
+            hits: None,
             snapshot: Arc::new(snapshot),
         }
     }
@@ -294,6 +319,8 @@ enum Target {
 
 #[derive(Clone)]
 struct Match {
+    /// The pane that showed the session then.
+    key: u64,
     id: Id,
     line: usize,
     /// The first byte in the line.
@@ -309,20 +336,10 @@ impl Match {
         let delta = transcript.jump_delta(self.line, self.at) + transcript.offset - loaded.offset;
         Some((loaded.seq, delta))
     }
-
-    /// Whether the results of the current search still have it.
-    fn listed(&self, hits: &[(usize, Hit)], index: usize) -> bool {
-        hits.iter().any(|(s, hit)| {
-            *s == index
-                && hit.line == self.line
-                && (0..=hit.more.len()).any(|n| hit.span(n).start == self.at)
-        })
-    }
 }
 
 struct Jump {
     target: Match,
-    key: u64,
     path: String,
     seq: u64,
     delta: i32,
@@ -358,7 +375,7 @@ pub(super) struct Find {
     options: Options,
     search: Option<Search>,
     query: String,
-    hits: Vec<(usize, Hit)>,
+    hits: Vec<(usize, Rc<Hit>)>,
     selected: usize,
     occurrence: usize,
     navigated: bool,
@@ -684,7 +701,10 @@ impl Find {
             return Some(Target::Pane(pane.key));
         }
         let (loaded, hit) = self.selected_hit()?;
+        // Only a session that this window controls can scroll.
+        let source = self.source(&loaded.snapshot.id)?;
         Some(Target::Match(Match {
+            key: source.key.filter(|_| !source.watching)?,
             id: loaded.snapshot.id.clone(),
             line: hit.line,
             at: hit.span(self.occurrence).start,
@@ -705,10 +725,31 @@ impl Find {
         loaded.evicted.is_none().then_some(&loaded.snapshot.id)
     }
 
+    /// Every checked session with the index of its text, once that is read. There
+    /// can be hundreds of sessions, and each change marks all of them.
+    pub(super) fn texts(&self) -> HashMap<Id, Option<usize>> {
+        let checked = self.sources.iter().filter(|s| s.checked);
+        let mut texts: HashMap<_, _> = checked.map(|s| (s.id.clone(), None)).collect();
+        for (index, loaded) in self.snapshots.iter().enumerate() {
+            if let Some(text) = texts.get_mut(&loaded.snapshot.id) {
+                *text = Some(index);
+            }
+        }
+        texts
+    }
+
     /// What the grid of this terminal should mark.
-    pub(super) fn highlight(&self, page: &Client) -> Option<crate::grid::Search> {
+    pub(super) fn highlight(
+        &mut self,
+        page: &Client,
+        texts: &HashMap<Id, Option<usize>>,
+    ) -> Option<crate::grid::Search> {
         let id = (page.view.instance.clone(), page.view.id);
-        if self.query.is_empty() || !self.source(&id)?.checked {
+        let text = *texts.get(&id)?;
+        if let Some(index) = text {
+            self.snapshots[index].place(&page.frame);
+        }
+        if self.query.is_empty() {
             return None;
         }
         let selected = self
@@ -719,10 +760,12 @@ impl Find {
                 let (row, byte) = transcript.row(hit.line, hit.span(self.occurrence).start);
                 Some((loaded.evicted? + row, byte))
             });
-        let read = self.snapshots.iter().find(|s| s.snapshot.id == id);
-        let text = read.and_then(|loaded| {
+        let text = text.and_then(|index| {
+            let loaded = &self.snapshots[index];
+            let (transcript, hits) = loaded.hits.clone()?;
             Some(crate::grid::SearchText {
-                transcript: loaded.snapshot.transcript.clone(),
+                transcript,
+                hits,
                 evicted: loaded.evicted?,
                 cols: loaded.cols?,
             })
@@ -783,6 +826,8 @@ impl Find {
     fn filter(&mut self, cx: &mut Context<SearchWindow>) {
         // Dropping the previous GPUI task cancels delivery of stale hits.
         self.search = None;
+        // The reply to a jump of the last search shows nothing any more.
+        self.jumping = None;
         self.next_jump = None;
         self.query = self.input.read(cx).text().to_owned();
         self.selected = 0;
@@ -815,6 +860,7 @@ impl Find {
             .collect();
         for (loaded, rank) in self.snapshots.iter_mut().zip(ranks) {
             loaded.rank = rank;
+            loaded.hits = None;
         }
         let (input, pending) = async_channel::unbounded::<(usize, Arc<Snapshot>)>();
         let mut order = self.snapshots.iter().enumerate().collect::<Vec<_>>();
@@ -879,6 +925,9 @@ impl Find {
 
     fn add_hits(&mut self, index: usize, hits: Vec<Hit>) {
         self.searched += 1;
+        let hits: Hits = hits.into_iter().map(Rc::new).collect();
+        let loaded = &mut self.snapshots[index];
+        loaded.hits = Some((loaded.snapshot.transcript.clone(), hits.clone()));
         if hits.is_empty() {
             return;
         }
@@ -891,7 +940,7 @@ impl Find {
             self.selected += hits.len();
         }
         self.hits
-            .splice(at..at, hits.into_iter().map(|h| (index, h)));
+            .splice(at..at, hits.iter().map(|h| (index, h.clone())));
         if moved {
             self.scroll
                 .scroll_to_item(self.selected, ScrollStrategy::Center);
@@ -955,10 +1004,16 @@ impl Find {
         cx.notify();
     }
 
-    fn row(&self, index: usize, cx: &Context<SearchWindow>) -> gpui::Stateful<Div> {
+    /// The ID belongs to the result. Others can take its place during a click.
+    fn row(
+        &self,
+        index: usize,
+        id: impl Into<gpui::ElementId>,
+        cx: &Context<SearchWindow>,
+    ) -> gpui::Stateful<Div> {
         let ui = crate::theme::Theme::get(cx).ui();
         div()
-            .id(("match", index))
+            .id(id)
             .role(Role::ListBoxOption)
             .aria_selected(index == self.selected)
             .aria_position_in_set(index)
@@ -1033,7 +1088,9 @@ impl Find {
                     ));
                 }
                 let text = StyledText::new(shown.clone()).with_highlights(highlights);
-                self.row(index, cx)
+                let id = snap.id.clone();
+                let name = format!("match-{}-{}", id.0, id.1);
+                self.row(index, gpui::ElementId::named_usize(name, i), cx)
                     .aria_label(shown.clone())
                     // The first result would interrupt typing.
                     .said_when(self.navigated && index == self.selected, shown)
@@ -1059,7 +1116,12 @@ impl Find {
                     .child(div().flex_1().min_w_0().truncate().child(text))
                     .on_click(cx.listener(move |search, _, _, cx| {
                         if let Section::Find(f) = &mut search.section {
-                            f.selected = index;
+                            let Some(at) = f.hits.iter().position(|(s, hit)| {
+                                hit.line == i && f.snapshots[*s].snapshot.id == id
+                            }) else {
+                                return;
+                            };
+                            f.selected = f.titles.len() + at;
                             f.occurrence = 0;
                             f.navigated = true;
                             f.notice = Notice::Shortcuts;
@@ -1369,18 +1431,17 @@ impl SearchWindow {
                 let Some((seq, delta)) = target.delta(&f.snapshots) else {
                     return Ok(None);
                 };
-                let key = f.source(&target.id).and_then(|s| s.key);
-                let Some((key, page)) = tabs.pages.iter().find(|(k, _)| Some(*k) == key) else {
-                    return Ok(None); // Open the session here to scroll it.
+                let page = tabs.pages.iter().find(|(k, _)| *k == target.key);
+                let Some(page) = page.map(|(_, page)| page.read(cx)) else {
+                    return Ok(None);
                 };
-                let page = page.read(cx);
-                if page.view.watching() {
+                let view = &page.view;
+                if view.watching() || (&view.instance, view.id) != (&target.id.0, target.id.1) {
                     return Ok(None);
                 }
                 let reply = page.view.jump(delta, seq)?;
                 Ok(Some(Jump {
                     target,
-                    key: *key,
                     path: page.route.path().to_owned(),
                     seq,
                     delta,
@@ -1410,14 +1471,19 @@ impl SearchWindow {
         let id = &target.id;
         let index = f.snapshots.iter().position(|s| s.snapshot.id == *id)?;
         let old = &f.snapshots[index].snapshot.transcript;
-        if !hits_fit(&f.hits, index, old, &transcript) || !target.listed(&f.hits, index) {
+        if !hits_fit(&f.hits, index, old, &transcript) {
             return None;
         }
         let snapshot = Snapshot {
             id: id.clone(),
             transcript: Arc::new(transcript),
         };
-        f.snapshots[index] = Loaded::new(f.snapshots[index].rank, snapshot);
+        let old = &mut f.snapshots[index];
+        let hits = old.hits.take();
+        *old = Loaded {
+            hits,
+            ..Loaded::new(old.rank, snapshot)
+        };
         self.send_jump(Target::Match(target.clone()), cx)
     }
 
@@ -1444,7 +1510,7 @@ impl SearchWindow {
             loaded.moved = true;
         }
         f.notice = Notice::Shortcuts; // An earlier failure is over.
-        let key = jump.key;
+        let key = jump.target.key;
         let blocked = self.main.update(cx, |tabs, w, cx| {
             let reason = tabs.cannot_show(cx);
             if reason.is_none() {
@@ -1600,12 +1666,22 @@ mod tests {
             lines: lines.iter().map(|&line| (0, line.into())).collect(),
         };
         let old = text(&["one", "match"]);
-        let hits = [(0, Hit::new(1, 0..5))];
+        let hits = [(0, Rc::new(Hit::new(1, 0..5)))];
         assert!(hits_fit(&hits, 0, &old, &text(&["1", "match", "more"])));
         assert!(!hits_fit(&hits, 0, &old, &text(&["match"])));
         // The query changed, and the lines for the new one are not here yet.
         assert!(!hits_fit(&[], 0, &old, &text(&["match"])));
         assert!(!hits_fit(&hits, 1, &old, &old));
+    }
+
+    #[test]
+    fn a_part_of_a_line_takes_only_its_own_matches() {
+        let hit = Hit::of(0, &[0..2, 2..4, 6..9, 12..13]);
+        let within = |bytes| hit.within(bytes).collect::<Vec<_>>();
+        assert_eq!(within(1..3), [0..2, 2..4]);
+        assert_eq!(within(3..7), [2..4, 6..9]);
+        assert!(within(4..6).is_empty());
+        assert_eq!(within(8..99), [6..9, 12..13]);
     }
 
     #[test]
@@ -1627,6 +1703,7 @@ mod tests {
         // An earlier jump has scrolled the first one by three rows.
         snapshots[0].offset = 3;
         let chosen = |id, at| Match {
+            key: 7,
             id: ("test".into(), id),
             line: 0,
             at,
@@ -1634,18 +1711,6 @@ mod tests {
         assert_eq!(chosen(1, 2).delta(&snapshots), Some((20, 6)));
         assert_eq!(chosen(2, 6).delta(&snapshots), Some((30, 5)));
         assert_eq!(chosen(3, 0).delta(&snapshots), None);
-
-        let regex = regex::Regex::new("match").unwrap();
-        let found = |index: usize| {
-            let hits = super::pattern_hits(&snapshots[index].snapshot.transcript, &regex);
-            hits.into_iter().map(move |hit| (index, hit))
-        };
-        let hits: Vec<_> = found(0).chain(found(1)).collect();
-        assert!(chosen(1, 2).listed(&hits, 0));
-        assert!(chosen(2, 6).listed(&hits, 1));
-        // Another query has other matches, or none yet.
-        assert!(!chosen(1, 0).listed(&hits, 0));
-        assert!(!chosen(1, 2).listed(&[], 0));
     }
 
     #[test]

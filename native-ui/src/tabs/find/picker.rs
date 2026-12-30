@@ -5,7 +5,7 @@ use crate::{
     i18n::shortcut,
     theme::{Theme, ui_text},
 };
-use gpui::{ScrollHandle, anchored, deferred};
+use gpui::{ElementId, ScrollHandle, anchored, deferred};
 
 pub(super) struct Picker {
     /// None is All. The list below it can change while it is open.
@@ -64,6 +64,7 @@ impl Find {
     pub(in crate::tabs) fn search_current(&mut self, cx: &mut Context<SearchWindow>) {
         let before = self.checked();
         if check_current(&mut self.sources) {
+            self.every = self.all_checked();
             self.recheck(&before, cx);
         }
     }
@@ -227,12 +228,16 @@ impl Find {
             .max_h(px(330.))
             .overflow_y_scroll()
             .track_scroll(&picker.scroll);
-        for (i, source) in self.sources.iter().enumerate() {
+        for source in &self.sources {
             let id = source.id.clone();
             let marked = picker.cursor.as_ref() == Some(&id);
             rows = rows.child(
                 div()
-                    .id(("search-source", i))
+                    // Another session can take this place during a click.
+                    .id(ElementId::NamedInteger(
+                        format!("source-{}", id.0).into(),
+                        id.1,
+                    ))
                     .role(Role::CheckBox)
                     .aria_label(source.label.clone())
                     .aria_toggled(source.checked.into())

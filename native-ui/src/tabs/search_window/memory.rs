@@ -1,8 +1,13 @@
 //! What each section showed last. One private file holds it for all windows, and
-//! the last change wins. The search window reads it once, when it opens first.
+//! the last change wins. A thread reads it once, and nothing waits for that.
 use super::{Cmd, SearchWindow, Section};
-use crate::{chat_view::Draft, platform::files, tabs::project};
-use gpui::{App, AppContext as _, Entity, Global, Task};
+use crate::{
+    chat_view::Draft,
+    platform::files,
+    tabs::{Tabs, project},
+};
+use async_channel::Receiver;
+use gpui::{App, AppContext as _, Context, Entity, Global, Task, Window};
 use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::{
@@ -10,7 +15,6 @@ use std::{
     io::{self, Read, Write},
     path::{Path, PathBuf},
     sync::Mutex,
-    thread,
     time::Duration,
 };
 
@@ -19,8 +23,6 @@ const TEXT: usize = 4096;
 /// A larger file is not ours.
 const FILE: u64 = 1024 * 1024;
 const DELAY: Duration = Duration::from_secs(1);
-/// The search window opens without its memory after this time.
-const WAIT: Duration = Duration::from_millis(500);
 
 /// Every section is an object, and `merge` compares the fields of these. Anything
 /// that serializes can become another field.
@@ -118,21 +120,6 @@ fn read(path: &Path) -> Memory {
     }
 }
 
-/// A folder that does not answer keeps only the thread. The empty state is safe,
-/// because `update` writes nothing but changes.
-async fn read_soon(path: impl FnOnce() -> io::Result<PathBuf> + Send + 'static) -> Memory {
-    let (tx, rx) = async_channel::bounded(1);
-    thread::spawn(move || {
-        let memory = path().map_or_else(|_| Memory::default(), |path| read(&path));
-        let _ = tx.send_blocking(memory);
-    });
-    let late = async {
-        async_io::Timer::after(WAIT).await;
-        Memory::default()
-    };
-    futures_lite::future::or(async { rx.recv().await.unwrap_or_default() }, late).await
-}
-
 fn write(path: &Path, memory: &Memory) -> io::Result<()> {
     let dir = path.parent().unwrap();
     fs::create_dir_all(dir)?;
@@ -173,7 +160,7 @@ type Saved = Option<(u64, Memory)>;
 static SAVED: Mutex<Saved> = Mutex::new(None);
 
 /// Whichever thread gets here first, an older state never replaces a newer one.
-/// A reset replaces everything but the grouping of Sessions.
+/// With a reset, only the grouping of Sessions stays of what the file had.
 fn store(
     saved: &mut Saved,
     path: &Path,
@@ -187,16 +174,11 @@ fn store(
     }
     if reset {
         let _turn = lock(path)?;
-        let mut kept = read(path);
-        merge(&mut kept, before, memory)?;
-        let sessions = kept.sessions;
-        write(
-            path,
-            &Memory {
-                sessions,
-                ..Memory::default()
-            },
-        )?;
+        let mut memory = memory.clone();
+        if memory.sessions == before.sessions {
+            memory.sessions = read(path).sessions;
+        }
+        write(path, &memory)?;
     } else {
         update(path, before, memory)?;
     }
@@ -204,11 +186,14 @@ fn store(
     Ok(())
 }
 
-fn save(number: u64, memory: &Memory, reset: bool) {
+/// Whether the file now has this state or a newer one.
+fn save(number: u64, memory: &Memory, reset: bool) -> bool {
     let mut saved = SAVED.lock().unwrap();
-    if let Err(e) = location().and_then(|path| store(&mut saved, &path, number, memory, reset)) {
+    let result = location().and_then(|path| store(&mut saved, &path, number, memory, reset));
+    if let Err(e) = &result {
         eprintln!("Cannot save the last searches. {e}");
     }
+    result.is_ok()
 }
 
 struct Store {
@@ -217,6 +202,13 @@ struct Store {
     number: u64,
     /// Runs while a change waits to be written.
     waiting: Option<Task<()>>,
+    /// Until the file has been read. No change is written before that.
+    reading: Option<Receiver<Memory>>,
+    /// Runs while a thread writes the file. Later changes wait for it together, so
+    /// a slow folder keeps only one thread.
+    writing: Option<Task<()>>,
+    /// The change that must replace the file. Each write does until one succeeds.
+    reset: Option<u64>,
 }
 
 impl Global for Store {}
@@ -224,47 +216,97 @@ impl Global for Store {}
 impl Store {
     fn get(cx: &mut App) -> &mut Self {
         if !cx.has_global::<Self>() {
-            let memory = location().map_or_else(|_| Memory::default(), |path| read(&path));
-            Self::start(memory, cx);
+            let reading = Self::read(cx);
+            cx.set_global(Self {
+                memory: Memory::default(),
+                number: 0,
+                waiting: None,
+                reading: Some(reading),
+                writing: None,
+                reset: None,
+            });
+            // The write of a window that just closed can still be on its way.
+            cx.on_app_quit(|cx| {
+                let store = Self::get(cx);
+                let write = store.reading.is_none().then(|| store.write());
+                cx.background_spawn(async move {
+                    if let Some(write) = write {
+                        write();
+                    }
+                })
+            })
+            .detach();
         }
-        cx.global_mut()
+        let store = cx.global_mut::<Self>();
+        if let Some(Ok(memory)) = store.reading.as_ref().map(Receiver::try_recv) {
+            store.take(memory);
+        }
+        store
     }
 
-    fn start(memory: Memory, cx: &mut App) {
-        *SAVED.lock().unwrap() = Some((0, memory.clone()));
-        cx.set_global(Self {
-            memory,
-            number: 0,
-            waiting: None,
+    /// A folder that does not answer keeps only this thread.
+    fn read(cx: &mut App) -> Receiver<Memory> {
+        let (tx, rx) = async_channel::bounded(1);
+        std::thread::spawn(move || {
+            let memory = location().map_or_else(|_| Memory::default(), |path| read(&path));
+            *SAVED.lock().unwrap() = Some((0, memory.clone()));
+            let _ = tx.send_blocking(memory);
         });
-        // The write of a window that just closed can still be on its way.
-        cx.on_app_quit(|cx| {
-            let write = Self::get(cx).write();
-            cx.background_spawn(async move { write() })
+        let late = rx.clone();
+        cx.spawn(async move |cx| {
+            let memory = late.recv().await;
+            cx.update(|cx| {
+                let store = cx.global_mut::<Self>();
+                if store.reading.is_some()
+                    && let Ok(memory) = memory
+                {
+                    store.take(memory);
+                }
+                flush(cx);
+                for window in cx.windows() {
+                    if let Some(search) = window.downcast::<SearchWindow>() {
+                        let _ = search.update(cx, |search, w, cx| search.recall(w, cx));
+                    } else if let Some(tabs) = window.downcast::<Tabs>() {
+                        let _ = tabs.update(cx, |tabs, _, cx| tabs.recall_grouping(cx));
+                    }
+                }
+            });
         })
         .detach();
+        rx
     }
 
-    fn write(&mut self) -> impl FnOnce() + Send + use<> {
+    /// Put what the user chose meanwhile over what the file had.
+    fn take(&mut self, mut memory: Memory) {
+        self.reading = None;
+        if self.reset.is_some() {
+            memory = Memory {
+                sessions: memory.sessions,
+                ..Memory::default()
+            };
+        }
+        let chosen = std::mem::replace(&mut self.memory, memory);
+        if let Err(e) = merge(&mut self.memory, &Memory::default(), &chosen) {
+            eprintln!("Cannot remember this search. {e}");
+        }
+    }
+
+    fn write(&mut self) -> impl FnOnce() -> bool + Send + use<> {
         self.waiting = None;
         let (number, memory) = (self.number, self.memory.clone());
-        move || save(number, &memory, false)
+        let reset = self.reset.is_some();
+        move || save(number, &memory, reset)
     }
 }
 
-/// Read the file before the first window needs it.
-pub(super) fn load(cx: &mut App) -> Task<()> {
-    if cx.has_global::<Store>() {
-        return Task::ready(());
-    }
-    cx.spawn(async move |cx| {
-        let memory = read_soon(location).await;
-        cx.update(|cx| {
-            if !cx.has_global::<Store>() {
-                Store::start(memory, cx);
-            }
-        });
-    })
+/// Read the file now, because something will soon need it.
+pub(in crate::tabs) fn prepare(cx: &mut App) {
+    Store::get(cx);
+}
+
+/// Whether the file has not been read yet.
+pub(super) fn pending(cx: &mut App) -> bool {
+    Store::get(cx).reading.is_some()
 }
 
 pub(super) fn get(cx: &mut App) -> Memory {
@@ -285,10 +327,22 @@ pub(in crate::tabs) fn remember_grouping(group: &str, cx: &mut App) {
 /// Write a change that still waits.
 pub(super) fn flush(cx: &mut App) {
     let store = Store::get(cx);
-    if store.waiting.is_some() {
-        let write = store.write();
-        cx.background_spawn(async move { write() }).detach();
+    if store.waiting.is_none() || store.reading.is_some() || store.writing.is_some() {
+        return;
     }
+    let number = store.number;
+    let write = store.write();
+    let write = cx.background_spawn(async move { write() });
+    let writing = cx.spawn(async move |cx| {
+        let written = write.await;
+        cx.update(|cx| {
+            let store = Store::get(cx);
+            store.writing = None;
+            store.reset = store.reset.filter(|reset| !written || *reset > number);
+            flush(cx);
+        });
+    });
+    Store::get(cx).writing = Some(writing);
 }
 
 fn change(before: &Memory, after: &Memory, cx: &mut App) {
@@ -316,10 +370,9 @@ pub(in crate::tabs) fn reset(cx: &mut App) {
         ..Memory::default()
     };
     store.number += 1;
-    store.waiting = None;
-    let (number, memory) = (store.number, store.memory.clone());
-    cx.background_spawn(async move { save(number, &memory, true) })
-        .detach();
+    store.reset = Some(store.number);
+    store.waiting = Some(Task::ready(()));
+    flush(cx);
     for window in cx.windows() {
         if let Some(search) = window.downcast::<SearchWindow>() {
             let _ = search.update(cx, |search, w, cx| search.forget(w, cx));
@@ -352,14 +405,39 @@ impl SearchWindow {
         if now != self.shown {
             change(&self.shown, &now, cx);
             self.shown = now;
+            self.late = false;
         }
     }
 
     /// Start from what the window shows now. A caller chose it, not the user.
     pub(in crate::tabs) fn borrow(&mut self, cx: &App) {
+        self.late = false;
         self.section.keep(&mut self.shown, cx);
         if let Some(input) = self.section.searched() {
             self.given = input.read(cx).text().to_owned();
+        }
+    }
+
+    /// Without the memory, what a new section shows is no choice of the user.
+    pub(super) fn expect(&mut self, cx: &mut App) {
+        if pending(cx) {
+            self.borrow(cx);
+            self.late = true;
+        }
+    }
+
+    /// The memory is here. Show it unless something was chosen meanwhile.
+    fn recall(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if !std::mem::take(&mut self.late) || self.section.busy(cx) || !self.section.searchable() {
+            return;
+        }
+        let memory = get(cx);
+        let mut now = memory.clone();
+        self.section.keep(&mut now, cx);
+        if now != memory
+            && let Some(request) = self.request.clone()
+        {
+            self.show(request, w, cx);
         }
     }
 }
@@ -403,23 +481,34 @@ mod tests {
         }
     }
 
-    /// Nobody writes into the pipe, so opening it takes forever.
-    #[cfg(target_os = "linux")]
     #[test]
-    fn a_folder_that_does_not_answer_gives_an_empty_state() {
-        let dir = files::tempdir().unwrap();
-        let path = dir.path().join("search.json");
-        write(&path, &sample()).unwrap();
-        let saved = path.clone();
-        assert_eq!(async_io::block_on(read_soon(move || Ok(saved))), sample());
-        let pipe = dir.path().join("pipe");
-        let mode = rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR;
-        rustix::fs::mknodat(rustix::fs::CWD, &pipe, rustix::fs::FileType::Fifo, mode, 0).unwrap();
-        let slow = pipe.clone();
-        let memory = async_io::block_on(read_soon(move || Ok(slow)));
-        assert_eq!(memory, Memory::default());
-        // Let the thread go.
-        fs::OpenOptions::new().write(true).open(&pipe).unwrap();
+    fn choices_before_the_file_was_read_go_over_it() {
+        let mut memory = Memory::default();
+        memory.terminal.query = "typed".into();
+        memory.files.names = true;
+        let mut store = Store {
+            memory,
+            number: 2,
+            waiting: None,
+            reading: None,
+            writing: None,
+            reset: None,
+        };
+        let mut saved = sample();
+        saved.files.names = false;
+        saved.sessions.group = "project".into();
+        store.take(saved.clone());
+        let mut expected = saved.clone();
+        expected.terminal.query = "typed".into();
+        expected.files.names = true;
+        assert_eq!(store.memory, expected);
+        // After a reset only the grouping of Sessions comes from the file.
+        store.memory = Memory::default();
+        store.reset = Some(3);
+        store.take(saved.clone());
+        expected = Memory::default();
+        expected.sessions = saved.sessions;
+        assert_eq!(store.memory, expected);
     }
 
     #[test]
@@ -530,6 +619,18 @@ mod tests {
         let mut saved = Some((0, file));
         store(&mut saved, &path, 1, &grouped("directory"), true).unwrap();
         assert_eq!(read(&path), grouped("directory"));
+    }
+
+    #[test]
+    fn a_later_save_carries_a_reset_that_was_not_written() {
+        let dir = files::tempdir().unwrap();
+        let path = dir.path().join("search.json");
+        // Another process saved its searches after this one read the file.
+        write(&path, &sample()).unwrap();
+        let mut memory = Memory::default();
+        memory.help.query = "typed after the reset".into();
+        store(&mut None, &path, 2, &memory, true).unwrap();
+        assert_eq!(read(&path), memory);
     }
 
     #[test]

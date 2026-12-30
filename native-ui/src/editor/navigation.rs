@@ -4,8 +4,17 @@ use gpui::{Context, Window};
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 
+/// Counted from 0. Project search and links report bytes, a command counts
+/// characters.
+#[derive(Clone, Copy)]
+pub(crate) enum Column {
+    Bytes(usize),
+    Characters(usize),
+}
+
 /// The byte of a column that counts displayed characters, from 0. Columns more
-/// than `LONG` bytes into a line count UTF-16 units instead.
+/// than `LONG` bytes into a line count UTF-16 units instead. The caller gives
+/// the whole line or more than `LONG` bytes of it.
 pub(crate) fn near_column(line: &str, column: usize) -> Option<usize> {
     let ends = line.graphemes(true).scan(0, |end, cluster| {
         *end += cluster.len();
@@ -15,6 +24,7 @@ pub(crate) fn near_column(line: &str, column: usize) -> Option<usize> {
         .chain(ends)
         .nth(column)
         .filter(|at| *at <= LONG)
+        .or((line.len() <= LONG).then_some(line.len()))
 }
 
 impl Buffer {
@@ -225,8 +235,8 @@ impl Draft {
         self.buffer.text.file()
     }
 
-    /// Project search reports byte columns. Clamp stale locations to the line.
-    pub(crate) fn jump_to_location(&mut self, line: usize, column: usize, cx: &mut Context<Self>) {
+    /// Clamp stale locations to the line.
+    pub(crate) fn jump_to_location(&mut self, line: usize, column: Column, cx: &mut Context<Self>) {
         // The file can be shorter than when the location was recorded.
         let line = line.min(self.line_count());
         let Some(start) = self.buffer.line_start(line) else {
@@ -234,7 +244,15 @@ impl Draft {
         };
         let text = &self.buffer.text;
         let end = text.line_start(line).map_or(text.len(), |next| next - 1);
-        let at = text.floor_char_boundary(start.saturating_add(column).min(end));
+        let at = match column {
+            Column::Bytes(column) => {
+                text.floor_char_boundary(start.saturating_add(column).min(end))
+            }
+            Column::Characters(column) => self
+                .buffer
+                .offset_of(line, column.saturating_add(1))
+                .unwrap_or(end),
+        };
         self.buffer.history.typing = None;
         self.buffer.extra.clear();
         self.buffer.head = self.caret_boundary(at);
@@ -421,6 +439,12 @@ mod tests {
         assert_eq!(b.line_column(), (1, 5));
         b.head = line.len();
         assert_eq!(b.line_column(), (1, line.chars().count() + 1));
+        // A column after a short line is its end, also with wide characters.
+        b.text = super::super::Text::File(crop::Rope::from("🙂🙂🙂e\u{301}\nnext"));
+        for column in [5, 6, 7, 99] {
+            assert_eq!(b.offset_of(1, column), Some(15));
+        }
+        assert_eq!(b.offset_of(1, 4), Some(12));
         // Go To returns to the column that the status bar shows.
         let line = "a".repeat(LONG - 5) + "e\u{301}🙂🙂XY\nnext";
         b.text = super::super::Text::File(crop::Rope::from(line.as_str()));

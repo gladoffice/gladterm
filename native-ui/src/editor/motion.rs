@@ -269,22 +269,22 @@ mod tests {
         let end = text.len();
         // The last two cursors share a word.
         let mut b = file(text, &[7, 21, end - 1, end]);
-        b.batch(Batch::Delete(Motion::WordLeft), false);
+        assert!(b.delete(Motion::WordLeft));
         assert_eq!(b.text.file(), "one \n我们 \n");
         assert_eq!(b.extra.len(), 2);
         assert!(b.undo());
         assert_eq!(b.text.file(), text);
         let mut b = file(text, &[0, 8]);
-        b.batch(Batch::Delete(Motion::WordRight), false);
+        assert!(b.delete(Motion::WordRight));
         assert_eq!(b.text.file(), " two\n 终端\nabc");
         let mut b = file(text, &[4, 15]);
-        b.batch(Batch::Delete(Motion::LineStart), false);
+        assert!(b.delete(Motion::LineStart));
         assert_eq!(b.text.file(), "two\n终端\nabc");
         // The deleted text reaches around a selection.
         let mut b = file("a wonderful day", &[11]);
         b.toggle_cursor(5);
         b.set_selection(5..7);
-        b.batch(Batch::Delete(Motion::WordLeft), false);
+        assert!(b.delete(Motion::WordLeft));
         assert_eq!(b.text.file(), "a  day");
         assert!(b.extra.is_empty());
     }

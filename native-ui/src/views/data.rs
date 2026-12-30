@@ -9,6 +9,7 @@ use super::{
     inspection::{self, Inspection},
     media,
 };
+pub(crate) use crate::chat_view::Column;
 use crate::{
     i18n::{msg, tr},
     platform::{
@@ -21,7 +22,7 @@ use crate::{
 use crop::{Rope, RopeBuilder};
 pub use encoding::Encoding;
 pub(super) use paged::same_version;
-pub use paged::{Column, Page, Segment, load_segment, segment_location};
+pub use paged::{Page, Segment, load_segment, segment_location};
 use std::{
     fmt::Write,
     fs,

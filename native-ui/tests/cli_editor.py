@@ -141,6 +141,26 @@ def exercise(cli):
     assert empty.read_text() == ""
     cli.text("editor", "close", empty)
 
+    # A large file loads in parts. Its columns are characters too, and a line that
+    # it does not have moves nothing.
+    large = ROOT / "large.txt"
+    large.write_text("中A\n🙂🙂\n" + ("x" * 1023 + "\n") * (65 * 1024))
+    opened = cli.json("file", "open", large, "--line", 1, "--column", 2, "--focus")
+    assert opened["current"]
+    cli.text("pane", "focus", "--pane", before)
+    place = lambda: next(
+        (d["line"], d["column"])
+        for d in cli.json("editor", "list")["documents"]
+        if d["path"] == str(large)
+    )
+    assert place() == (1, 2), place()
+    document = cli.json("editor", "goto", 2, "--column", 9, "--file", large)
+    assert (document["line"], document["column"]) == (2, 3), document
+    cli.fails(FAILED, "editor", "goto", 99999, "--file", large)
+    assert place() == (2, 3), place()
+    cli.text("editor", "close", large)
+    large.unlink()
+
     # Folding. In Markdown a level keeps the headings above it.
     text = "# One\n## Two\ntext\n### Three\ntext\n# Last\n```\n# text\n```\n"
     c = ROOT / "c.md"

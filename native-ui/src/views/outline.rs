@@ -146,9 +146,16 @@ impl Outline {
     }
 }
 
+/// How often Files panes copied text, to recognize a newer copy in another one.
+#[derive(Default)]
+pub(super) struct Copies(pub usize);
+
+impl gpui::Global for Copies {}
+
 impl Views {
     pub(super) fn copy_tree(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
         self.notice = Some(tr("Copying file tree…").into());
+        let turn = cx.default_global::<Copies>().0;
         let cancel = CancelOnDrop::default();
         let flag = cancel.flag();
         let job = cx.background_spawn(async move {
@@ -162,6 +169,11 @@ impl Views {
             let _cancel = cancel;
             let result = job.await;
             let _ = this.update(cx, |v, cx| {
+                cx.notify();
+                if cx.global::<Copies>().0 != turn {
+                    v.notice = None;
+                    return;
+                }
                 v.notice = Some(match result {
                     Ok(outline) => {
                         cx.write_to_clipboard(ClipboardItem::new_string(outline.text));
@@ -174,7 +186,6 @@ impl Views {
                     }
                     Err(error) => error,
                 });
-                cx.notify();
             });
         }));
     }

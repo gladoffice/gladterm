@@ -20,7 +20,7 @@ pub use conversation::{Conversation, Note, REQUESTS, plain_program};
 #[cfg(windows)]
 pub use platform::{
     ELEVATED_CODE, add_folders, batch, find_program, ignore_interrupts, keep_handles,
-    program_command, refuse_elevated, short_path, thread_time,
+    program_command, refuse_elevated, short_path, thread_time, user_variables,
 };
 pub use platform::{
     Listening, SocketFile, UnixListener, UnixStream, config_home, exec, executable, file,

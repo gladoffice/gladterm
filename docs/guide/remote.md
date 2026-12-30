@@ -30,7 +30,7 @@ Local and remote tabs can share a window. Check the SSH destination in the tab t
 - In Watch, the controller sets the grid size and scroll position. You can copy text. Ask the controller to **Release**, then choose **Take control**. A change of controller can resize and redraw a TUI. A watch tab leaves other sessions and new shells independent.
 - Shells use host paths. Files, Editor, Git and unsent Chat drafts stay on the desktop. To work with remote files, [mount a project on the desktop](#open-a-mounted-remote-folder). For [structured Chat](../remote.md#pick-up-a-running-claude-code-or-codex-session), start a managed Claude Code or Codex session on the host and use the desktop host picker.
 - A window shares its SSH connection across tabs for that destination. Detaching the last tab releases the tunnel. After a drop, use **F5** or **Reconnect** in the disconnected pane. Inspect the screen before resuming. Queued input is never replayed.
-- `hosts.json` in the [desktop configuration directory](configuration.md) stores destinations and socket paths. OpenSSH handles keys and trust. **Forget** removes the profile and leaves active connections running. Detach that host's tabs before changing its socket.
+- `hosts.json` in the [desktop configuration directory](configuration.md) stores destinations and socket paths. OpenSSH handles keys and trust. **Forget** removes the profile and leaves active connections running. Disconnect that host in every window before changing its socket.
 
 ## Open a mounted remote folder
 

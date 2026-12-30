@@ -70,7 +70,7 @@
 3 native-ui/tests/run.sh native-ui/tests/cli_icons.py
 3 native-ui/tests/run.sh native-ui/tests/cli_shortcut.py
 3 native-ui/tests/run.sh native-ui/tests/cli_plugin.py
-3 native-ui/tests/run.sh native-ui/tests/cli_host.py
+25 native-ui/tests/run.sh native-ui/tests/cli_host.py
 3 native-ui/tests/run.sh native-ui/tests/cli_update.py
 77 native-ui/tests/run.sh native-ui/tests/cli_permission.py
 3 native-ui/tests/run.sh native-ui/tests/cli_skill.py
@@ -198,6 +198,7 @@
 2 native-ui/tests/run.sh native-ui/tests/remote_handoff.py
 6 native-ui/tests/run.sh native-ui/tests/remote_sshfs.py
 3 native-ui/tests/run.sh native-ui/tests/pair.py
+12 native-ui/tests/run.sh native-ui/tests/pair_draft.py
 8 native-ui/tests/run.sh native-ui/tests/install.py
 5 native-ui/tests/run.sh native-ui/tests/daily_install.py
 9 native-ui/tests/run.sh native-ui/tests/ime_wayland.py

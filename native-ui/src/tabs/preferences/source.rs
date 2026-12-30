@@ -207,7 +207,7 @@ impl SettingsWindow {
             editor.staged().0.to_json().unwrap()
         };
         if page == Page::Hosts {
-            self.hosts.stop_sharing();
+            self.hosts.stop_pairing(cx);
         }
         let focus = cx.focus_handle();
         let name = page.source_name(editor.kind);

@@ -76,6 +76,12 @@ impl ProgramNotices {
         Some(self.shown.swap_remove(i))
     }
 
+    /// A new service at this path counts from the start.
+    fn connected(&mut self, service: &Service) {
+        self.shown
+            .retain(|s| s.service.path != service.path || s.service == *service);
+    }
+
     pub(super) fn messages_of(&self, terminals: &[(Service, u64)]) -> Vec<u64> {
         let from = |s: &&Shown| terminals.contains(&(s.service.clone(), s.session));
         self.shown.iter().filter(from).map(|s| s.message).collect()
@@ -108,6 +114,10 @@ impl Tabs {
                         path: path.clone(),
                         instance: lines.instance.clone(),
                     };
+                    let known = this.update(cx, |tabs, _| tabs.program_notices.connected(&service));
+                    if known.is_err() {
+                        return;
+                    }
                     while let Ok(line) = lines.next().await {
                         let Ok(line) = serde_json::from_value(line) else {
                             continue;
@@ -123,12 +133,8 @@ impl Tabs {
                 Err(e) if e.kind() == std::io::ErrorKind::Unsupported => return,
                 Err(_) => {}
             }
-            // The next change of the layout or F5 connects again. The next
-            // service at this path counts from the start.
+            // The next change of the layout or F5 connects again.
             let _ = this.update(cx, |tabs, _| {
-                tabs.program_notices
-                    .shown
-                    .retain(|s| s.service.path != path);
                 if let Some(task) = tabs.program_notices.services.remove(&path) {
                     task.detach();
                 }
@@ -326,5 +332,10 @@ mod tests {
         assert_eq!(notices.shown.len(), 2);
         assert_eq!(notices.messages_of(&[(b, 1), (a, 2)]), [11]);
         assert!(notices.messages_of(&[(service("b", "new"), 1)]).is_empty());
+        // The same service after a lost connection still has them, a new one has not.
+        notices.connected(&b);
+        notices.connected(&service("a", "new"));
+        assert_eq!(notices.shown.len(), 1);
+        assert!(notices.take(&b, 1, 1).is_some());
     }
 }

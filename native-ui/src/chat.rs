@@ -1950,6 +1950,9 @@ impl Client {
         if let Some(command) = chat.helper_command(&text) {
             return self.acp_command(command, window, cx);
         }
+        if chat.unsettled() && Instant::now() < until {
+            return self.send_again(text, intent, place, until, window, cx);
+        }
         // The write itself samples a native prompt, and the service compares
         // the event log, which announces permission requests.
         if let Detector::Native(harness) = chat.harness.detector {
@@ -2154,6 +2157,7 @@ impl Client {
                         let early = std::mem::take(&mut chat.early);
                         this.confirm_queued(&early, cx);
                         this.finish_send(cx);
+                        this.sync_codex_queue(cx);
                     }
                     Err(reason) => this.status(reason, cx),
                 }

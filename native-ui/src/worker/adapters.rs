@@ -124,7 +124,11 @@ impl EventLog {
                 (self.status, self.conversation.idle) = state;
                 return Ok(());
             }
-            self.ended = name == "turn/completed";
+            // Until its turn starts, a review has no number that a message could
+            // come after.
+            if current {
+                self.ended = name == "turn/completed";
+            }
             // No request outlives its turn. Sessions follows the same rule.
             if self.ended {
                 self.approvals.clear();

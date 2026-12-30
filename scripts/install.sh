@@ -12,6 +12,11 @@ shell_files=(gladterm-chat.sh gladterm-bashrc gladterm-zsh/.zshenv)
 font_licenses=(CascadiaCode-OFL.txt Geist-OFL.txt IBMPlexSans-OFL.txt Inter-OFL.txt JetBrainsMono-OFL.txt JuliaMono-OFL.txt NotoColorEmoji-OFL.txt SourceHanSans-OFL.txt SymbolsNerdFont-LICENSE.txt)
 gtk_files=(ui/{app.py,grid.py,style.css,wire.py})
 notices=(LICENSE NOTICE.md)
+# Archives combine dependency, artwork and syntax notices into a single file.
+checkout_notices=(assets/harness/{DEVICON,FREEHAND,LOBE}-LICENSE assets/files/{CATPPUCCIN,MATERIAL,SETI,SYMBOLS}-LICENSE
+                  licenses/{OpenCode-MIT,libghostty-vt,Ghostty-MIT}.txt
+                  vendor/zed-xim/LICENSE-zed-xim vendor/gpui_platform_linux/LICENSE-APACHE)
+archive_notices=(THIRD-PARTY-LICENSES.txt)
 if [[ $# == 1 && $1 == --payload ]]; then
     printf 'target/release/%s\n' "${bins[@]}"
     printf '%s\n' "${notices[@]}" assets/lucide/LICENSE
@@ -24,11 +29,10 @@ if [[ $# == 1 && $1 == --payload ]]; then
         docs/rust-dependencies.md docs/alpha-notes.md docs/remote.md
     exit 0
 fi
-# Archives combine dependency, artwork and syntax notices into a single file.
 if [[ -f Cargo.toml ]]; then
-    notices+=(assets/harness/*-LICENSE assets/files/*-LICENSE licenses/OpenCode-MIT.txt licenses/libghostty-vt.txt licenses/Ghostty-MIT.txt vendor/zed-xim/LICENSE-zed-xim vendor/gpui_platform_linux/LICENSE-APACHE)
+    notices+=("${checkout_notices[@]}")
 else
-    notices+=(THIRD-PARTY-LICENSES.txt)
+    notices+=("${archive_notices[@]}")
 fi
 profile=gladterm
 title=GladTerm
@@ -44,7 +48,9 @@ dir=$HOME/.local/lib/$profile
 cli=$HOME/.local/bin/$profile
 desktop=$data/applications/$profile.desktop
 icon=$data/icons/hicolor/scalable/apps/$profile.svg
-files=("${bins[@]}" "${desktop_bins[@]}" gladterm.desktop gladterm.svg "${notices[@]##*/}" lucide-license
+# Everything that a checkout or an archive installs. Either can replace the other.
+files=("${bins[@]}" "${desktop_bins[@]}" gladterm.desktop gladterm.svg LICENSE NOTICE.md
+       "${checkout_notices[@]##*/}" "${archive_notices[@]}" lucide-license
        "${other_licenses[@]}" "${font_licenses[@]}" "${shell_files[@]}" "${gtk_files[@]}")
 
 check_link() {
@@ -126,18 +132,23 @@ Name[zh_CN]=新建终端窗口
 Exec="$exe" open --ui gpui
 DESKTOP
 
+# First, because an application folder without its links blocks another attempt.
+ln -sfnT -- "$dir/gladterm" "$cli"
+ln -sfnT -- "$dir/gladterm.svg" "$icon"
+ln -sfnT -- "$dir/gladterm.desktop" "$desktop"
 if [[ -d $dir ]]; then
     # Rename each file over its previous version, never truncate a live executable.
     mkdir -p -- "$dir/gladterm-zsh" "$dir/plugins"
     for file in "${files[@]}"; do
-        if [[ $file == ffmpeg && ! -e $stage/$file ]]; then continue; fi
-        mv -Tf -- "$stage/$file" "$dir/$file"
+        if [[ -e $stage/$file ]]; then
+            mv -Tf -- "$stage/$file" "$dir/$file"
+        else
+            # From the other kind of installation, or FFmpeg of an earlier build.
+            rm -f -- "$dir/$file"
+        fi
     done
 else
     mv -T -- "$stage" "$dir"
 fi
-ln -sfnT -- "$dir/gladterm" "$cli"
-ln -sfnT -- "$dir/gladterm.svg" "$icon"
-ln -sfnT -- "$dir/gladterm.desktop" "$desktop"
 index_types
 printf 'Installed %s and %s\nExisting sessions keep their service until you close them and run %s stop.\n' "$cli" "$desktop" "$profile"

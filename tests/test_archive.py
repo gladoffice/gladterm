@@ -1,5 +1,6 @@
 """Refuse unintended material before a Linux archive is shared."""
 
+import os
 import shutil
 import subprocess
 import sys
@@ -12,39 +13,92 @@ from pathlib import Path
 from scripts.check_archive import ROOT, check
 
 
-class SourceInstall(unittest.TestCase):
+class Install(unittest.TestCase):
+    """Install small stand-ins for the programs into a temporary home."""
+
+    def setUp(self):
+        temp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.home = temp / "home"
+        self.home.mkdir()
+        self.installed = self.home / ".local/lib/gladterm"
+        self.checkout = self.sources(temp / "checkout")
+        (self.checkout / "Cargo.toml").touch()
+        self.archive = self.sources(temp / "archive")
+        (self.archive / "THIRD-PARTY-LICENSES.txt").touch()
+
+    def sources(self, root):
+        (root / "scripts").mkdir(parents=True)
+        script = shutil.copy(ROOT / "scripts/install.sh", root / "scripts")
+        for name in (
+            *("LICENSE", "NOTICE.md"),
+            *("assets", "licenses", "packaging", "shell", "ui", "vendor"),
+        ):
+            (root / name).symlink_to(ROOT / name)
+        payload = subprocess.check_output([script, "--payload"], text=True)
+        for name in payload.splitlines():
+            if "target/release/" in name:
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).touch()
+        return root
+
+    def run_script(self, root, *args):
+        return subprocess.run(
+            [root / "scripts/install.sh", *args],
+            env={"HOME": str(self.home), "PATH": "/usr/bin:/bin"},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def install(self, root, *args):
+        result = self.run_script(root, *args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_install_and_update_from_a_checkout(self):
         # Two notices with one name stop the installer or hide the license.
-        with tempfile.TemporaryDirectory() as temp:
-            root, home = Path(temp) / "source", Path(temp) / "home"
-            home.mkdir()
-            (root / "scripts").mkdir(parents=True)
-            script = shutil.copy(ROOT / "scripts/install.sh", root / "scripts")
-            files = ("LICENSE", "NOTICE.md", "Cargo.toml")
-            folders = ("assets", "licenses", "packaging", "shell", "ui", "vendor")
-            for name in (*files, *folders):
-                (root / name).symlink_to(ROOT / name)
-            payload = subprocess.check_output([script, "--payload"], text=True)
-            for name in payload.splitlines():
-                if "target/release/" in name:
-                    (root / name).parent.mkdir(parents=True, exist_ok=True)
-                    (root / name).touch()
-            env = {"HOME": str(home), "PATH": "/usr/bin:/bin"}
-            installed = home / ".local/lib/gladterm"
-            ffmpeg = root / "native-ui/target/release/ffmpeg"
-            # The last two installations are from a checkout without FFmpeg.
-            for bundled in (True, False, False):
-                if not bundled:
-                    ffmpeg.unlink(missing_ok=True)
-                subprocess.run([script], env=env, check=True, stdout=subprocess.DEVNULL)
-                self.assertEqual(
-                    (installed / "LICENSE").read_bytes(),
-                    (ROOT / "LICENSE").read_bytes(),
-                )
-            subprocess.run(
-                [script, "--uninstall"], env=env, check=True, stdout=subprocess.DEVNULL
+        ffmpeg = self.checkout / "native-ui/target/release/ffmpeg"
+        self.install(self.checkout)
+        self.assertTrue((self.installed / "ffmpeg").exists())
+        for folder in ("assets/harness", "assets/files"):
+            for notice in (ROOT / folder).glob("*-LICENSE"):
+                self.assertTrue((self.installed / notice.name).exists(), notice)
+        ffmpeg.unlink()
+        for _ in range(2):
+            self.install(self.checkout)
+            self.assertFalse((self.installed / "ffmpeg").exists())
+            self.assertEqual(
+                (self.installed / "LICENSE").read_bytes(),
+                (ROOT / "LICENSE").read_bytes(),
             )
-            self.assertFalse(installed.exists())
+        self.install(self.checkout, "--uninstall")
+        self.assertFalse(self.installed.exists())
+
+    def test_a_checkout_and_an_archive_replace_each_other(self):
+        def names(root):
+            self.install(root)
+            return sorted(p for p in self.installed.rglob("*") if p.is_file())
+
+        archive = names(self.archive)
+        self.install(self.archive, "--uninstall")
+        checkout = names(self.checkout)
+        self.assertNotEqual(archive, checkout)
+        self.assertEqual(names(self.archive), archive)
+        self.assertEqual(names(self.checkout), checkout)
+        self.install(self.archive, "--uninstall")
+        self.assertFalse(self.installed.exists())
+
+    @unittest.skipIf(os.geteuid() == 0, "root may write everywhere")
+    def test_a_failed_first_installation_can_run_again(self):
+        commands = self.home / ".local/bin"
+        commands.mkdir(parents=True)
+        commands.chmod(0o500)
+        self.addCleanup(commands.chmod, 0o700)
+        self.assertNotEqual(self.run_script(self.archive).returncode, 0)
+        self.assertFalse(self.installed.exists())
+        commands.chmod(0o700)
+        self.install(self.archive)
+        self.assertTrue((commands / "gladterm").exists())
+        self.assertEqual(list(self.installed.parent.iterdir()), [self.installed])
 
 
 class PreviewArchive(unittest.TestCase):

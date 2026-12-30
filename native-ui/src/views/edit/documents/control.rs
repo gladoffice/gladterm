@@ -143,6 +143,15 @@ impl Views {
         self.dirty_edits(cx).any(|(path, _, _)| path.is_none())
     }
 
+    /// Some commands work with the document that is shown, whichever it is.
+    pub(crate) fn check_shown(&self, focus: &FocusHandle) -> Result<()> {
+        ensure!(
+            self.is_current(focus),
+            failed("The Editor shows another document now. Try again.")
+        );
+        Ok(())
+    }
+
     pub(crate) fn current_document(&self) -> FocusHandle {
         self.editor_focus.clone()
     }

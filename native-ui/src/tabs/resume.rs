@@ -90,7 +90,7 @@ fn program_name(conversation: &Conversation) -> &str {
     conversation
         .argv
         .first()
-        .map(|program| program.rsplit('/').next().unwrap_or(program))
+        .map(|program| conversation::program_name(program))
         .or(conversation.acp())
         .unwrap_or(&conversation.agent)
 }
@@ -1363,6 +1363,29 @@ mod tests {
             ),
             own(true)
         );
+    }
+
+    #[test]
+    fn a_report_names_its_agent_in_the_form_of_the_system() {
+        let folder = std::env::temp_dir();
+        let path = folder.join(gladterm_control::program_name("pi"));
+        for program in [
+            "pi".to_owned(),
+            gladterm_control::program_name("pi"),
+            path.into_os_string().into_string().unwrap(),
+        ] {
+            let mut report = wire::Program {
+                argv: vec![program, "--session".into(), "a".into()],
+                directory: Some(folder.clone()),
+                pid: None,
+            };
+            let found = conversation_of(&report).unwrap();
+            assert_eq!(program_name(&found), "pi");
+            // The program starts again exactly as it asked.
+            assert_eq!(found.argv, report.argv);
+            report.argv[0] = "vim".into();
+            assert_eq!(conversation_of(&report), None);
+        }
     }
 
     #[test]

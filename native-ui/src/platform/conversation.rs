@@ -232,6 +232,12 @@ fn path_from(bytes: &[u8]) -> PathBuf {
     String::from_utf8_lossy(bytes).into_owned().into()
 }
 
+/// The name of a program without its folder and, on Windows, without `.exe`.
+pub fn program_name(path: &str) -> &str {
+    // The cuts are at ASCII characters.
+    std::str::from_utf8(file_name(path.as_bytes())).unwrap_or(path)
+}
+
 fn file_name(path: &[u8]) -> &[u8] {
     let separator = |c: &u8| *c == b'/' || cfg!(windows) && *c == b'\\';
     let name = path.rsplit(separator).next().unwrap_or(path);

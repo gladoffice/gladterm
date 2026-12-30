@@ -29,8 +29,8 @@ use crate::{
     theme::UiColors,
 };
 use gpui::{
-    App, Context, Div, Entity, FocusHandle, KeyDownEvent, MouseButton, Subscription, Window, div,
-    prelude::*, px, rgb,
+    App, Context, Div, Entity, FocusHandle, KeyDownEvent, MouseButton, Stateful, Subscription,
+    Window, div, prelude::*, px, rgb,
 };
 use std::{path::Path, rc::Rc, sync::Arc};
 
@@ -144,7 +144,12 @@ impl Edit {
         }
     }
 
-    pub(super) fn toolbar(&self, bar: Div, ui: UiColors, cx: &Context<Views>) -> Div {
+    pub(super) fn toolbar(
+        &self,
+        bar: Stateful<Div>,
+        ui: UiColors,
+        cx: &Context<Views>,
+    ) -> Stateful<Div> {
         if self.document.saving.get() {
             return bar.child(tr("Saving…"));
         }
@@ -380,7 +385,9 @@ impl Views {
             if let Page::Editor(edit) = page
                 && protected
             {
-                return edit.toolbar(bar, ui, cx);
+                // A press ends with the document that it began with.
+                let edits = div().id(&self.editor_focus).flex().items_center();
+                return bar.child(edit.toolbar(edits.min_w_0().gap_1(), ui, cx));
             }
         }
         if self.file.is_none() {

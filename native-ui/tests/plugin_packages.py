@@ -136,7 +136,6 @@ def exercise(api):
         return target and target["program"] == "claude" and target["group"]
 
     PLUGINS.mkdir(parents=True)
-    shutil.copytree(ROOT / "plugins/blob", PLUGINS / "blob")
     hostile = PLUGINS / "hostile"
     hostile.mkdir()
     (hostile / "plugin.toml").write_text(
@@ -149,6 +148,8 @@ def exercise(api):
     start = [APP, "open", "--cd", work, "--", *BASH]
     with window(cli=start) as wid:
         cli = Cli(api, wid)
+        cli.text("plugin", "install", str(ROOT / "plugins/blob"))
+        assert str(PLUGINS / "blob") in cli.text("plugin", "list")
 
         def state(name):
             scripts = cli.json("plugin", "status")["scripts"]
@@ -229,6 +230,8 @@ def exercise(api):
         report("idle")
         assert state("blob") == "off"
         cli.fails(MISSING, "plugin", "off", "blob")
+        cli.text("plugin", "remove", "blob")
+        assert not (PLUGINS / "blob").exists()
         print(
             "Processor time of the window: "
             f"{still:.1f} % without a plugin, {resting:.1f} % with a still picture, "

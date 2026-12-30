@@ -80,12 +80,15 @@ After building, run `native-ui/tests/run.sh native-ui/tests/dock_plugin.py` to t
 A plugin in a folder has its own images and can draw in several places. This interface is an experiment. It has the version `api = 0` and can change in any release without a transition.
 
 ```sh
-plugins="${XDG_CONFIG_HOME:-$HOME/.config}/gladterm/plugins"
-mkdir -p "$plugins"
-cp -ri plugins/blob "$plugins/"
+gladterm plugin install plugins/blob
+gladterm plugin list
 ```
 
-Open **Plugins** with **Ctrl+Shift+X** and turn on **Blob**. The [example](../plugins/blob/main.lua) sits above the message box of Chat and in the status bar of a pane, and moves while the agent works. Its panel is in the command palette under **blob**. A new folder is always off. Settings shows the places and files of a plugin before you turn it on.
+Open **Plugins** with **Ctrl+Shift+X** and turn on **Blob**. The [example](../plugins/blob/main.lua) sits above the message box of Chat and in the status bar of a pane, and moves while the agent works. Its panel is in the command palette under **blob**. A new folder is always off. Settings shows its name, version, ID, places and files before you turn it on.
+
+**Install and update.** The command installs a new folder. It reads the files before asking permission for an agent. To review a folder yourself or update an existing copy, copy its absolute path, open **Plugins** and choose **Paste path**. Review the removed and added lines and the sizes and checksums of binary or large assets. **Back** cancels. **Install** or **Update** writes only the reviewed bytes. If the installed files changed during review, start again.
+
+GladTerm checks a temporary copy next to the destination and renames it into place. Updates require atomic directory exchange (Linux and macOS on supported file systems). The last version stays in `plugins/.ID.previous`. Updating an enabled plugin reloads it in this desktop. Other running desktops can use `gladterm plugin reload ID`. To remove the folder and its backup, turn it off first and run `gladterm plugin remove ID`.
 
 To turn a plugin off, use its switch, **Turn off this plugin** in the right-click menu of everything it draws, or `gladterm plugin off blob`. **Turn off all plugins** in the command palette stops all of them. `gladterm --no-plugins` and `GLADTERM_NO_STARTUP=1` start the desktop without any.
 
@@ -101,7 +104,9 @@ api = 0
 places = ["composer", "status", "dock"]
 ```
 
-All five fields are required, and an unknown field or place is an error. A folder holds at most 256 files on four levels. Links and names that another system cannot store are errors.
+All five fields are required, and an unknown field or place is an error. Use at most 256 files and 256 subfolders, up to four levels deep. The installer accepts up to 16 MiB total, 16 KiB for the manifest, 256 KiB for `main.lua` and 1 MiB per other file. Use regular files and portable names. Links, special files, backslashes and Windows device names are errors.
+
+Optionally add `themes = ["colors/night.json"]`. Each entry must name a different file in the folder using a relative path with forward slashes. Choose **Import theme** beside a file in **Plugins** to preview it in the regular theme importer. Use a self-contained theme file. Installing, updating or enabling a plugin never applies a theme.
 
 | Place | Where |
 | --- | --- |

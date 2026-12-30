@@ -383,6 +383,7 @@ mod tests {
                 name: "Test".into(),
                 version: "1".into(),
                 places: vec![Place::Status],
+                themes: vec![],
                 files: files.iter().map(|(name, _)| (*name).into()).collect(),
             };
             let (sender, replies) = async_channel::unbounded();

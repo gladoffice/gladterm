@@ -368,6 +368,54 @@ mod copy;
 #[cfg(unix)]
 pub use copy::copy_into;
 
+/// Replace a nonempty directory without a gap for readers.
+#[cfg(target_os = "linux")]
+pub fn exchange_dirs(a: &Path, b: &Path) -> io::Result<()> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+    Ok(renameat_with(CWD, a, CWD, b, RenameFlags::EXCHANGE)?)
+}
+
+#[cfg(target_os = "macos")]
+pub fn exchange_dirs(a: &Path, b: &Path) -> io::Result<()> {
+    use std::{ffi::CString, os::unix::ffi::OsStrExt};
+    let a = CString::new(a.as_os_str().as_bytes())?;
+    let b = CString::new(b.as_os_str().as_bytes())?;
+    // SAFETY: Both NUL-terminated paths live through the call.
+    if unsafe {
+        libc::renameatx_np(
+            libc::AT_FDCWD,
+            a.as_ptr(),
+            libc::AT_FDCWD,
+            b.as_ptr(),
+            libc::RENAME_SWAP,
+        )
+    } == 0
+    {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+/// Windows has no exchange. A reader can miss `b` for a moment, but a failure
+/// puts both back.
+#[cfg(windows)]
+pub fn exchange_dirs(a: &Path, b: &Path) -> io::Result<()> {
+    let holder = tempfile::tempdir_in(b.parent().unwrap_or(b))?;
+    let aside = holder.path().join("aside");
+    std::fs::rename(b, &aside)?;
+    if let Err(error) = std::fs::rename(a, b) {
+        std::fs::rename(&aside, b)?;
+        return Err(error);
+    }
+    if let Err(error) = std::fs::rename(&aside, a) {
+        std::fs::rename(b, a)?;
+        std::fs::rename(&aside, b)?;
+        return Err(error);
+    }
+    Ok(())
+}
+
 /// A temporary directory whose path has no links. On macOS /var is one.
 #[cfg(test)]
 pub fn tempdir() -> io::Result<tempfile::TempDir> {

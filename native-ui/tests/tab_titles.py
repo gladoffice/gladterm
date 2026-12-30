@@ -1,13 +1,13 @@
 """Rename, search and restore split tab groups in a real GPUI window."""
 
 import os
-import subprocess as sp
 from contextlib import contextmanager
 from time import sleep
 
 import classic
 from crash import serve, shell, window
 from daily import copied
+from editor import set_clipboard
 from flow import (
     click,
     count,
@@ -25,7 +25,7 @@ from tests.test_daemon import visible
 
 
 def paste(text):
-    sp.run(["xclip", "-selection", "clipboard", "-i"], input=text.encode(), check=True)
+    set_clipboard(text)
     x("key", "ctrl+v")
 
 

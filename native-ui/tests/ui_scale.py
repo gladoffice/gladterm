@@ -4,8 +4,9 @@ import json
 import os
 from pathlib import Path
 
+import classic
 from crash import serve, window
-from flow import CLI, ROOT, screen, settings_window, wait, x
+from flow import CLI, ROOT, at_rest, count, screen, settings_window, wait, x
 from harness import plugin, ready
 from PIL import ImageGrab
 
@@ -30,10 +31,16 @@ def sample(family, size):
                 xdisplay=os.environ["DISPLAY"], bbox=(0, 0, 1160, 866)
             )
 
-        x("sleep", 0.3)
+        # The new window appears before its first picture.
+        swatch = (570, 310, 750, 385)
+        wait("Settings painted", lambda: count(classic.ACCENT, swatch) > 800)
+        at_rest()
         settings = panel()
         settings.save(ROOT / f"native-ui/target/settings-ui-{size}-{family}.png")
-        x("key", "ctrl+2", "sleep", 0.2)
+        controls = (226, 176, 914, 208)
+        x("key", "ctrl+2")
+        before = settings.crop(controls)
+        wait("Fonts page", lambda: screen().crop(controls) != before)
         fonts = panel()
         fonts.save(ROOT / f"native-ui/target/fonts-ui-{size}-{family}.png")
         if size == 20:
@@ -44,7 +51,7 @@ def sample(family, size):
             "Settings navigation": settings.crop((9, 230, 161, 361)),
             "Chat commands": chat.crop((20, 730, 920, 836)),
             "Chat header": chat.crop((28, 54, 920, 100)),
-            "Fonts controls": fonts.crop((226, 176, 914, 208)),
+            "Fonts controls": fonts.crop(controls),
         }
 
 

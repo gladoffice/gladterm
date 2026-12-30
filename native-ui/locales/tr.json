@@ -1963,5 +1963,19 @@
   "Workflow approval · Answer in Terminal": "İş akışı onayı · Terminal’de yanıtlayın",
   "MCP input request · Answer in Terminal": "MCP girdi isteği · Terminal’de yanıtlayın",
   "Shell command approval · Answer in Terminal": "Kabuk komutu onayı · Terminal’de yanıtlayın",
-  "Cannot read Claude Code files. Retrying…": "Claude Code dosyaları okunamıyor. Yeniden deneniyor…"
+  "Cannot read Claude Code files. Retrying…": "Claude Code dosyaları okunamıyor. Yeniden deneniyor…",
+  "Show agent requests on the desktop": "Aracı isteklerini masaüstünde göster",
+  "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.": "Biliniyorsa komutu, dosya adını veya sorunun ilk satırını ekle. Bu metin kilit ekranında ve sistemin bildirim geçmişinde görünebilir.",
+  "Run: {}": "Çalıştır: {}",
+  "Edit: {}": "Düzenle: {}",
+  "Question: {}": "Soru: {}",
+  "Plugin: {}": "Eklenti: {}",
+  "Turn off this plugin": "Bu eklentiyi kapat",
+  "This plugin is off.": "Bu eklenti kapalı.",
+  "The plugin stopped.": "Eklenti durdu.",
+  "Files: {}": "Dosyalar: {}",
+  "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.": "Deneysel. Eklenti, belirttiği yerlere çizim yapar. Yalnızca güvendiğiniz eklentileri açın.",
+  "Plugins are off for this start of GladTerm.": "Eklentiler GladTerm’in bu açılışında kapalı.",
+  "Turn off all plugins": "Tüm eklentileri kapat",
+  "Stop every plugin in a folder. Settings keeps them installed.": "Klasörlerdeki tüm eklentileri durdurur. Ayarlar’da yüklü kalırlar."
 }

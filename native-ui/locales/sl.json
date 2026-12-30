@@ -1963,5 +1963,19 @@
   "Workflow approval · Answer in Terminal": "Odobritev poteka dela · Odgovorite v terminalu",
   "MCP input request · Answer in Terminal": "Zahteva MCP za vnos · Odgovorite v terminalu",
   "Shell command approval · Answer in Terminal": "Odobritev ukaza lupine · Odgovorite v terminalu",
-  "Cannot read Claude Code files. Retrying…": "Datotek Claude Code ni mogoče prebrati. Ponoven poskus…"
+  "Cannot read Claude Code files. Retrying…": "Datotek Claude Code ni mogoče prebrati. Ponoven poskus…",
+  "Show agent requests on the desktop": "Prikazuj zahteve agentov na namizju",
+  "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.": "Vključi ukaz, ime datoteke ali prvo vrstico vprašanja, kadar so znani. To besedilo se lahko pojavi na zaklenjenem zaslonu in v sistemski zgodovini obvestil.",
+  "Run: {}": "Zaženi: {}",
+  "Edit: {}": "Uredi: {}",
+  "Question: {}": "Vprašanje: {}",
+  "Plugin: {}": "Vtičnik: {}",
+  "Turn off this plugin": "Izklopi ta vtičnik",
+  "This plugin is off.": "Ta vtičnik je izklopljen.",
+  "The plugin stopped.": "Vtičnik se je ustavil.",
+  "Files: {}": "Datoteke: {}",
+  "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.": "Preizkusno. Vtičnik riše na mestih, ki jih navede. Vklopite le vtičnike, ki jim zaupate.",
+  "Plugins are off for this start of GladTerm.": "Vtičniki so za ta zagon programa GladTerm izklopljeni.",
+  "Turn off all plugins": "Izklopi vse vtičnike",
+  "Stop every plugin in a folder. Settings keeps them installed.": "Ustavi vse vtičnike v mapah. V Nastavitvah ostanejo nameščeni."
 }

@@ -1963,5 +1963,19 @@
   "Workflow approval · Answer in Terminal": "Munkafolyamat jóváhagyása · Válaszoljon a Terminálban",
   "MCP input request · Answer in Terminal": "MCP beviteli kérés · Válaszoljon a Terminálban",
   "Shell command approval · Answer in Terminal": "Shellparancs jóváhagyása · Válaszoljon a Terminálban",
-  "Cannot read Claude Code files. Retrying…": "A Claude Code fájljai nem olvashatók. Újrapróbálkozás…"
+  "Cannot read Claude Code files. Retrying…": "A Claude Code fájljai nem olvashatók. Újrapróbálkozás…",
+  "Show agent requests on the desktop": "Ügynökök kéréseinek megjelenítése az asztalon",
+  "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.": "A parancs, a fájlnév vagy egy kérdés első sora is megjelenik, ha ismert. Ez a szöveg megjelenhet a zárolási képernyőn és a rendszer értesítési előzményeiben.",
+  "Run: {}": "Futtatás: {}",
+  "Edit: {}": "Szerkesztés: {}",
+  "Question: {}": "Kérdés: {}",
+  "Plugin: {}": "Bővítmény: {}",
+  "Turn off this plugin": "A bővítmény kikapcsolása",
+  "This plugin is off.": "Ez a bővítmény ki van kapcsolva.",
+  "The plugin stopped.": "A bővítmény leállt.",
+  "Files: {}": "Fájlok: {}",
+  "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.": "Kísérleti. A bővítmény az általa megadott helyekre rajzol. Csak megbízható bővítményeket kapcsoljon be.",
+  "Plugins are off for this start of GladTerm.": "A GladTerm ezen indításakor a bővítmények ki vannak kapcsolva.",
+  "Turn off all plugins": "Minden bővítmény kikapcsolása",
+  "Stop every plugin in a folder. Settings keeps them installed.": "Leállítja a mappákban lévő összes bővítményt. A Beállításokban telepítve maradnak."
 }

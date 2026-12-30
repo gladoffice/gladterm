@@ -1963,5 +1963,19 @@
   "Workflow approval · Answer in Terminal": "Aprobarea fluxului de lucru · Răspunde în terminal",
   "MCP input request · Answer in Terminal": "Cerere de date de la MCP · Răspunde în terminal",
   "Shell command approval · Answer in Terminal": "Aprobarea comenzii de shell · Răspunde în terminal",
-  "Cannot read Claude Code files. Retrying…": "Fișierele Claude Code nu pot fi citite. Se reîncearcă…"
+  "Cannot read Claude Code files. Retrying…": "Fișierele Claude Code nu pot fi citite. Se reîncearcă…",
+  "Show agent requests on the desktop": "Afișează cererile agenților pe desktop",
+  "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.": "Include comanda, numele fișierului sau primul rând al unei întrebări, când sunt cunoscute. Acest text poate apărea pe ecranul de blocare și în istoricul de notificări al sistemului.",
+  "Run: {}": "Rulează: {}",
+  "Edit: {}": "Editează: {}",
+  "Question: {}": "Întrebare: {}",
+  "Plugin: {}": "Extensie: {}",
+  "Turn off this plugin": "Dezactivează această extensie",
+  "This plugin is off.": "Această extensie este dezactivată.",
+  "The plugin stopped.": "Extensia s-a oprit.",
+  "Files: {}": "Fișiere: {}",
+  "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.": "Experimental. O extensie desenează în locurile pe care le indică. Activează doar extensii în care ai încredere.",
+  "Plugins are off for this start of GladTerm.": "Extensiile sunt dezactivate pentru această pornire a GladTerm.",
+  "Turn off all plugins": "Dezactivează toate extensiile",
+  "Stop every plugin in a folder. Settings keeps them installed.": "Oprește toate extensiile din dosare. În Setări rămân instalate."
 }

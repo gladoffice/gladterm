@@ -1963,5 +1963,19 @@
   "Workflow approval · Answer in Terminal": "การอนุมัติเวิร์กโฟลว์ · ตอบในเทอร์มินัล",
   "MCP input request · Answer in Terminal": "คำขอข้อมูลจาก MCP · ตอบในเทอร์มินัล",
   "Shell command approval · Answer in Terminal": "การอนุมัติคำสั่งเชลล์ · ตอบในเทอร์มินัล",
-  "Cannot read Claude Code files. Retrying…": "อ่านไฟล์ของ Claude Code ไม่ได้ กำลังลองใหม่…"
+  "Cannot read Claude Code files. Retrying…": "อ่านไฟล์ของ Claude Code ไม่ได้ กำลังลองใหม่…",
+  "Show agent requests on the desktop": "แสดงคำขอของเอเจนต์บนเดสก์ท็อป",
+  "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.": "ใส่คำสั่ง ชื่อไฟล์ หรือบรรทัดแรกของคำถามเมื่อทราบ ข้อความนี้อาจปรากฏบนหน้าจอล็อกและในประวัติการแจ้งเตือนของระบบ",
+  "Run: {}": "เรียกใช้: {}",
+  "Edit: {}": "แก้ไข: {}",
+  "Question: {}": "คำถาม: {}",
+  "Plugin: {}": "ปลั๊กอิน: {}",
+  "Turn off this plugin": "ปิดปลั๊กอินนี้",
+  "This plugin is off.": "ปลั๊กอินนี้ปิดอยู่",
+  "The plugin stopped.": "ปลั๊กอินหยุดทำงานแล้ว",
+  "Files: {}": "ไฟล์: {}",
+  "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.": "ทดลอง ปลั๊กอินจะวาดในตำแหน่งที่ระบุไว้ เปิดเฉพาะปลั๊กอินที่คุณเชื่อถือ",
+  "Plugins are off for this start of GladTerm.": "ปลั๊กอินปิดอยู่สำหรับการเริ่ม GladTerm ครั้งนี้",
+  "Turn off all plugins": "ปิดปลั๊กอินทั้งหมด",
+  "Stop every plugin in a folder. Settings keeps them installed.": "หยุดปลั๊กอินทุกตัวที่อยู่ในโฟลเดอร์ โดยยังคงติดตั้งไว้ในการตั้งค่า"
 }

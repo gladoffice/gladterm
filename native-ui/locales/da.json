@@ -1963,5 +1963,19 @@
   "Workflow approval · Answer in Terminal": "Godkendelse af workflow · Svar i terminalen",
   "MCP input request · Answer in Terminal": "MCP-anmodning om input · Svar i terminalen",
   "Shell command approval · Answer in Terminal": "Godkendelse af shellkommando · Svar i terminalen",
-  "Cannot read Claude Code files. Retrying…": "Kan ikke læse Claude Code-filerne. Prøver igen…"
+  "Cannot read Claude Code files. Retrying…": "Kan ikke læse Claude Code-filerne. Prøver igen…",
+  "Show agent requests on the desktop": "Vis agenters anmodninger på skrivebordet",
+  "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.": "Medtag kommandoen, filnavnet eller første linje af et spørgsmål, når det kendes. Teksten kan blive vist på låseskærmen og i systemets meddelelseshistorik.",
+  "Run: {}": "Kør: {}",
+  "Edit: {}": "Rediger: {}",
+  "Question: {}": "Spørgsmål: {}",
+  "Plugin: {}": "Plugin: {}",
+  "Turn off this plugin": "Slå dette plugin fra",
+  "This plugin is off.": "Dette plugin er slået fra.",
+  "The plugin stopped.": "Pluginet stoppede.",
+  "Files: {}": "Filer: {}",
+  "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.": "Eksperimentel. Et plugin tegner på de steder, det angiver. Slå kun plugins til, som du har tillid til.",
+  "Plugins are off for this start of GladTerm.": "Plugins er slået fra for denne start af GladTerm.",
+  "Turn off all plugins": "Slå alle plugins fra",
+  "Stop every plugin in a folder. Settings keeps them installed.": "Stopper alle plugins i mapper. I Indstillinger forbliver de installeret."
 }

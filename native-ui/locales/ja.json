@@ -1963,5 +1963,19 @@
   "Workflow approval · Answer in Terminal": "ワークフローの承認 · 端末で回答してください",
   "MCP input request · Answer in Terminal": "MCPの入力要求 · 端末で回答してください",
   "Shell command approval · Answer in Terminal": "シェルコマンドの承認 · 端末で回答してください",
-  "Cannot read Claude Code files. Retrying…": "Claude Codeのファイルを読み取れません。再試行中…"
+  "Cannot read Claude Code files. Retrying…": "Claude Codeのファイルを読み取れません。再試行中…",
+  "Show agent requests on the desktop": "エージェントの要求をデスクトップに表示",
+  "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.": "分かる場合は、コマンド、ファイル名、または質問の最初の行を含めます。このテキストはロック画面やシステムの通知履歴に表示されることがあります。",
+  "Run: {}": "実行：{}",
+  "Edit: {}": "編集：{}",
+  "Question: {}": "質問：{}",
+  "Plugin: {}": "プラグイン：{}",
+  "Turn off this plugin": "このプラグインをオフにする",
+  "This plugin is off.": "このプラグインはオフです。",
+  "The plugin stopped.": "プラグインが停止しました。",
+  "Files: {}": "ファイル：{}",
+  "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.": "試験的な機能です。プラグインは指定した場所に描画します。信頼できるプラグインだけをオンにしてください。",
+  "Plugins are off for this start of GladTerm.": "今回の起動では、GladTermのプラグインはオフです。",
+  "Turn off all plugins": "すべてのプラグインをオフにする",
+  "Stop every plugin in a folder. Settings keeps them installed.": "フォルダー形式のプラグインをすべて停止します。インストールされた状態は設定に残ります。"
 }

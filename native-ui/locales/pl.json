@@ -1963,5 +1963,19 @@
   "Workflow approval · Answer in Terminal": "Zatwierdzenie przepływu pracy · Odpowiedz w terminalu",
   "MCP input request · Answer in Terminal": "Prośba MCP o dane · Odpowiedz w terminalu",
   "Shell command approval · Answer in Terminal": "Zatwierdzenie polecenia powłoki · Odpowiedz w terminalu",
-  "Cannot read Claude Code files. Retrying…": "Nie można odczytać plików Claude Code. Ponawianie próby…"
+  "Cannot read Claude Code files. Retrying…": "Nie można odczytać plików Claude Code. Ponawianie próby…",
+  "Show agent requests on the desktop": "Pokazuj prośby agentów na pulpicie",
+  "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.": "Dołączaj polecenie, nazwę pliku lub pierwszy wiersz pytania, jeśli są znane. Ten tekst może pojawić się na ekranie blokady i w historii powiadomień systemu.",
+  "Run: {}": "Uruchom: {}",
+  "Edit: {}": "Edytuj: {}",
+  "Question: {}": "Pytanie: {}",
+  "Plugin: {}": "Wtyczka: {}",
+  "Turn off this plugin": "Wyłącz tę wtyczkę",
+  "This plugin is off.": "Ta wtyczka jest wyłączona.",
+  "The plugin stopped.": "Wtyczka przestała działać.",
+  "Files: {}": "Pliki: {}",
+  "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.": "Funkcja eksperymentalna. Wtyczka rysuje w miejscach, które wskazuje. Włączaj tylko zaufane wtyczki.",
+  "Plugins are off for this start of GladTerm.": "Wtyczki są wyłączone w tym uruchomieniu GladTerm.",
+  "Turn off all plugins": "Wyłącz wszystkie wtyczki",
+  "Stop every plugin in a folder. Settings keeps them installed.": "Zatrzymuje wszystkie wtyczki w folderach. W Ustawieniach pozostają zainstalowane."
 }

@@ -1963,5 +1963,19 @@
   "Workflow approval · Answer in Terminal": "Darbplūsmas apstiprināšana · Atbildiet terminālī",
   "MCP input request · Answer in Terminal": "MCP ievades pieprasījums · Atbildiet terminālī",
   "Shell command approval · Answer in Terminal": "Čaulas komandas apstiprināšana · Atbildiet terminālī",
-  "Cannot read Claude Code files. Retrying…": "Nevar nolasīt Claude Code failus. Mēģina vēlreiz…"
+  "Cannot read Claude Code files. Retrying…": "Nevar nolasīt Claude Code failus. Mēģina vēlreiz…",
+  "Show agent requests on the desktop": "Rādīt aģentu pieprasījumus darbvirsmā",
+  "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.": "Iekļaut komandu, datnes nosaukumu vai jautājuma pirmo rindu, ja tie ir zināmi. Šis teksts var parādīties bloķēšanas ekrānā un sistēmas paziņojumu vēsturē.",
+  "Run: {}": "Palaist: {}",
+  "Edit: {}": "Rediģēt: {}",
+  "Question: {}": "Jautājums: {}",
+  "Plugin: {}": "Spraudnis: {}",
+  "Turn off this plugin": "Izslēgt šo spraudni",
+  "This plugin is off.": "Šis spraudnis ir izslēgts.",
+  "The plugin stopped.": "Spraudņa darbība apstājās.",
+  "Files: {}": "Datnes: {}",
+  "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.": "Eksperimentāls. Spraudnis zīmē vietās, ko tas norāda. Ieslēdziet tikai spraudņus, kuriem uzticaties.",
+  "Plugins are off for this start of GladTerm.": "Šajā GladTerm palaišanas reizē spraudņi ir izslēgti.",
+  "Turn off all plugins": "Izslēgt visus spraudņus",
+  "Stop every plugin in a folder. Settings keeps them installed.": "Aptur visus spraudņus, kas atrodas mapēs. Iestatījumos tie paliek instalēti."
 }

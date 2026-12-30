@@ -1963,5 +1963,19 @@
   "Workflow approval · Answer in Terminal": "Kelulusan aliran kerja · Jawab dalam Terminal",
   "MCP input request · Answer in Terminal": "Permintaan input MCP · Jawab dalam Terminal",
   "Shell command approval · Answer in Terminal": "Kelulusan perintah shell · Jawab dalam Terminal",
-  "Cannot read Claude Code files. Retrying…": "Tidak dapat membaca fail Claude Code. Mencuba semula…"
+  "Cannot read Claude Code files. Retrying…": "Tidak dapat membaca fail Claude Code. Mencuba semula…",
+  "Show agent requests on the desktop": "Tunjukkan permintaan ejen pada desktop",
+  "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.": "Sertakan arahan, nama fail atau baris pertama soalan apabila diketahui. Teks ini boleh muncul pada skrin kunci dan dalam sejarah pemberitahuan sistem.",
+  "Run: {}": "Jalankan: {}",
+  "Edit: {}": "Edit: {}",
+  "Question: {}": "Soalan: {}",
+  "Plugin: {}": "Pemalam: {}",
+  "Turn off this plugin": "Matikan pemalam ini",
+  "This plugin is off.": "Pemalam ini dimatikan.",
+  "The plugin stopped.": "Pemalam telah berhenti.",
+  "Files: {}": "Fail: {}",
+  "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.": "Percubaan. Pemalam melukis di tempat yang dinyatakannya. Hidupkan hanya pemalam yang anda percayai.",
+  "Plugins are off for this start of GladTerm.": "Pemalam dimatikan untuk permulaan GladTerm kali ini.",
+  "Turn off all plugins": "Matikan semua pemalam",
+  "Stop every plugin in a folder. Settings keeps them installed.": "Menghentikan setiap pemalam dalam folder. Ia kekal dipasang dalam Tetapan."
 }

@@ -1963,5 +1963,19 @@
   "Workflow approval · Answer in Terminal": "工作流审批 · 请在终端回答",
   "MCP input request · Answer in Terminal": "MCP输入请求 · 请在终端回答",
   "Shell command approval · Answer in Terminal": "Shell命令审批 · 请在终端回答",
-  "Cannot read Claude Code files. Retrying…": "无法读取Claude Code文件。正在重试…"
+  "Cannot read Claude Code files. Retrying…": "无法读取Claude Code文件。正在重试…",
+  "Show agent requests on the desktop": "在桌面上显示智能体的请求",
+  "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.": "如果可知，则包含命令、文件名或问题的第一行。这段文字可能出现在锁屏界面和系统的通知历史记录中。",
+  "Run: {}": "运行：{}",
+  "Edit: {}": "编辑：{}",
+  "Question: {}": "提问：{}",
+  "Plugin: {}": "插件：{}",
+  "Turn off this plugin": "关闭此插件",
+  "This plugin is off.": "此插件已关闭。",
+  "The plugin stopped.": "插件已停止运行。",
+  "Files: {}": "文件：{}",
+  "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.": "实验性功能。插件会在其声明的位置绘制内容。请只开启可信的插件。",
+  "Plugins are off for this start of GladTerm.": "本次启动的GladTerm已关闭插件。",
+  "Turn off all plugins": "关闭所有插件",
+  "Stop every plugin in a folder. Settings keeps them installed.": "停止所有以文件夹形式安装的插件。设置中仍会保留它们。"
 }

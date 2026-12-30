@@ -1963,5 +1963,19 @@
   "Workflow approval · Answer in Terminal": "ওয়ার্কফ্লো অনুমোদন · টার্মিনালে উত্তর দিন",
   "MCP input request · Answer in Terminal": "MCP ইনপুটের অনুরোধ · টার্মিনালে উত্তর দিন",
   "Shell command approval · Answer in Terminal": "শেল কমান্ড অনুমোদন · টার্মিনালে উত্তর দিন",
-  "Cannot read Claude Code files. Retrying…": "Claude Code ফাইল পড়া যাচ্ছে না। আবার চেষ্টা করা হচ্ছে…"
+  "Cannot read Claude Code files. Retrying…": "Claude Code ফাইল পড়া যাচ্ছে না। আবার চেষ্টা করা হচ্ছে…",
+  "Show agent requests on the desktop": "ডেস্কটপে এজেন্টের অনুরোধ দেখান",
+  "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.": "জানা থাকলে কমান্ড, ফাইলের নাম বা প্রশ্নের প্রথম লাইন যুক্ত করুন। এই লেখা লক স্ক্রিনে ও সিস্টেমের বিজ্ঞপ্তির ইতিহাসে দেখা যেতে পারে।",
+  "Run: {}": "চালান: {}",
+  "Edit: {}": "সম্পাদনা: {}",
+  "Question: {}": "প্রশ্ন: {}",
+  "Plugin: {}": "প্লাগইন: {}",
+  "Turn off this plugin": "এই প্লাগইন বন্ধ করুন",
+  "This plugin is off.": "এই প্লাগইন বন্ধ আছে।",
+  "The plugin stopped.": "প্লাগইনটি থেমে গেছে।",
+  "Files: {}": "ফাইল: {}",
+  "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.": "পরীক্ষামূলক। প্লাগইন নিজের উল্লেখ করা জায়গাগুলোতে আঁকে। শুধু বিশ্বস্ত প্লাগইন চালু করুন।",
+  "Plugins are off for this start of GladTerm.": "GladTerm-এর এবারের চালুতে প্লাগইন বন্ধ আছে।",
+  "Turn off all plugins": "সব প্লাগইন বন্ধ করুন",
+  "Stop every plugin in a folder. Settings keeps them installed.": "ফোল্ডারে থাকা সব প্লাগইন থামায়। সেটিংসে সেগুলো ইনস্টল করা থাকে।"
 }

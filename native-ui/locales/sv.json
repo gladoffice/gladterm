@@ -1963,5 +1963,19 @@
   "Workflow approval · Answer in Terminal": "Godkännande av arbetsflöde · Svara i terminalen",
   "MCP input request · Answer in Terminal": "MCP-begäran om inmatning · Svara i terminalen",
   "Shell command approval · Answer in Terminal": "Godkännande av skalkommando · Svara i terminalen",
-  "Cannot read Claude Code files. Retrying…": "Det går inte att läsa Claude Code-filerna. Försöker igen…"
+  "Cannot read Claude Code files. Retrying…": "Det går inte att läsa Claude Code-filerna. Försöker igen…",
+  "Show agent requests on the desktop": "Visa agenters förfrågningar på skrivbordet",
+  "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.": "Ta med kommandot, filnamnet eller första raden i en fråga när det är känt. Texten kan visas på låsskärmen och i systemets aviseringshistorik.",
+  "Run: {}": "Kör: {}",
+  "Edit: {}": "Redigera: {}",
+  "Question: {}": "Fråga: {}",
+  "Plugin: {}": "Tillägg: {}",
+  "Turn off this plugin": "Stäng av det här tillägget",
+  "This plugin is off.": "Det här tillägget är avstängt.",
+  "The plugin stopped.": "Tillägget stoppades.",
+  "Files: {}": "Filer: {}",
+  "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.": "Experimentellt. Ett tillägg ritar på de platser det anger. Aktivera bara tillägg som du litar på.",
+  "Plugins are off for this start of GladTerm.": "Tillägg är avstängda för den här starten av GladTerm.",
+  "Turn off all plugins": "Stäng av alla tillägg",
+  "Stop every plugin in a folder. Settings keeps them installed.": "Stoppar alla tillägg i mappar. I Inställningar förblir de installerade."
 }

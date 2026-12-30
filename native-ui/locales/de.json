@@ -1963,5 +1963,19 @@
   "Workflow approval · Answer in Terminal": "Workflow-Freigabe · Im Terminal antworten",
   "MCP input request · Answer in Terminal": "MCP-Eingabeanfrage · Im Terminal antworten",
   "Shell command approval · Answer in Terminal": "Freigabe eines Shell-Befehls · Im Terminal antworten",
-  "Cannot read Claude Code files. Retrying…": "Die Claude-Code-Dateien können nicht gelesen werden. Neuer Versuch…"
+  "Cannot read Claude Code files. Retrying…": "Die Claude-Code-Dateien können nicht gelesen werden. Neuer Versuch…",
+  "Show agent requests on the desktop": "Anfragen von Agenten auf dem Desktop anzeigen",
+  "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.": "Zeigt, falls bekannt, den Befehl, den Dateinamen oder die erste Zeile einer Frage. Dieser Text kann auf dem Sperrbildschirm und im Benachrichtigungsverlauf des Systems erscheinen.",
+  "Run: {}": "Ausführen: {}",
+  "Edit: {}": "Bearbeiten: {}",
+  "Question: {}": "Frage: {}",
+  "Plugin: {}": "Plugin: {}",
+  "Turn off this plugin": "Dieses Plugin ausschalten",
+  "This plugin is off.": "Dieses Plugin ist ausgeschaltet.",
+  "The plugin stopped.": "Das Plugin wurde beendet.",
+  "Files: {}": "Dateien: {}",
+  "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.": "Experimentell. Ein Plugin zeichnet an den Stellen, die es angibt. Schalte nur Plugins ein, denen du vertraust.",
+  "Plugins are off for this start of GladTerm.": "Plugins sind für diesen Start von GladTerm ausgeschaltet.",
+  "Turn off all plugins": "Alle Plugins ausschalten",
+  "Stop every plugin in a folder. Settings keeps them installed.": "Beendet alle Plugins in Ordnern. In den Einstellungen bleiben sie installiert."
 }

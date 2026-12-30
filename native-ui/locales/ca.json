@@ -1963,5 +1963,19 @@
   "Workflow approval · Answer in Terminal": "Aprovació del flux de treball · Respon al terminal",
   "MCP input request · Answer in Terminal": "Sol·licitud d’entrada d’MCP · Respon al terminal",
   "Shell command approval · Answer in Terminal": "Aprovació d’ordre de l’intèrpret · Respon al terminal",
-  "Cannot read Claude Code files. Retrying…": "No es poden llegir els fitxers de Claude Code. S’està tornant a provar…"
+  "Cannot read Claude Code files. Retrying…": "No es poden llegir els fitxers de Claude Code. S’està tornant a provar…",
+  "Show agent requests on the desktop": "Mostra les peticions dels agents a l’escriptori",
+  "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.": "Inclou l’ordre, el nom del fitxer o la primera línia d’una pregunta, quan es coneguin. Aquest text pot aparèixer a la pantalla de blocatge i a l’historial de notificacions del sistema.",
+  "Run: {}": "Executa: {}",
+  "Edit: {}": "Edita: {}",
+  "Question: {}": "Pregunta: {}",
+  "Plugin: {}": "Connector: {}",
+  "Turn off this plugin": "Desactiva aquest connector",
+  "This plugin is off.": "Aquest connector està desactivat.",
+  "The plugin stopped.": "El connector s’ha aturat.",
+  "Files: {}": "Fitxers: {}",
+  "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.": "Experimental. Un connector dibuixa als llocs que indica. Activa només connectors de confiança.",
+  "Plugins are off for this start of GladTerm.": "Els connectors estan desactivats en aquesta arrencada del GladTerm.",
+  "Turn off all plugins": "Desactiva tots els connectors",
+  "Stop every plugin in a folder. Settings keeps them installed.": "Atura tots els connectors instal·lats en carpetes. A Configuració continuen instal·lats."
 }

@@ -1963,5 +1963,19 @@
   "Workflow approval · Answer in Terminal": "Затвердження робочого процесу · Дайте відповідь у терміналі",
   "MCP input request · Answer in Terminal": "Запит MCP на введення · Дайте відповідь у терміналі",
   "Shell command approval · Answer in Terminal": "Затвердження команди оболонки · Дайте відповідь у терміналі",
-  "Cannot read Claude Code files. Retrying…": "Не вдається прочитати файли Claude Code. Повторна спроба…"
+  "Cannot read Claude Code files. Retrying…": "Не вдається прочитати файли Claude Code. Повторна спроба…",
+  "Show agent requests on the desktop": "Показувати запити агентів на стільниці",
+  "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.": "Додавати команду, назву файлу або перший рядок запитання, якщо вони відомі. Цей текст може з’явитися на екрані блокування та в системній історії сповіщень.",
+  "Run: {}": "Виконати: {}",
+  "Edit: {}": "Змінити: {}",
+  "Question: {}": "Запитання: {}",
+  "Plugin: {}": "Додаток: {}",
+  "Turn off this plugin": "Вимкнути цей додаток",
+  "This plugin is off.": "Цей додаток вимкнено.",
+  "The plugin stopped.": "Додаток зупинився.",
+  "Files: {}": "Файли: {}",
+  "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.": "Експериментальна функція. Додаток малює в тих місцях, які вказує. Вмикайте лише додатки, яким довіряєте.",
+  "Plugins are off for this start of GladTerm.": "Додатки вимкнено для цього запуску GladTerm.",
+  "Turn off all plugins": "Вимкнути всі додатки",
+  "Stop every plugin in a folder. Settings keeps them installed.": "Зупиняє всі додатки в теках. У налаштуваннях вони залишаються встановленими."
 }

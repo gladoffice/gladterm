@@ -1963,5 +1963,19 @@
   "Workflow approval · Answer in Terminal": "Darbo eigos tvirtinimas · Atsakykite terminale",
   "MCP input request · Answer in Terminal": "MCP įvesties užklausa · Atsakykite terminale",
   "Shell command approval · Answer in Terminal": "Komandų interpretatoriaus komandos tvirtinimas · Atsakykite terminale",
-  "Cannot read Claude Code files. Retrying…": "Nepavyksta perskaityti Claude Code failų. Bandoma dar kartą…"
+  "Cannot read Claude Code files. Retrying…": "Nepavyksta perskaityti Claude Code failų. Bandoma dar kartą…",
+  "Show agent requests on the desktop": "Rodyti agentų užklausas darbalaukyje",
+  "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.": "Įtraukti komandą, failo pavadinimą arba pirmą klausimo eilutę, kai jie žinomi. Šis tekstas gali būti rodomas užrakinimo ekrane ir sistemos pranešimų istorijoje.",
+  "Run: {}": "Vykdyti: {}",
+  "Edit: {}": "Redaguoti: {}",
+  "Question: {}": "Klausimas: {}",
+  "Plugin: {}": "Papildinys: {}",
+  "Turn off this plugin": "Išjungti šį papildinį",
+  "This plugin is off.": "Šis papildinys išjungtas.",
+  "The plugin stopped.": "Papildinys sustojo.",
+  "Files: {}": "Failai: {}",
+  "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.": "Eksperimentinė funkcija. Papildinys piešia vietose, kurias nurodo. Įjunkite tik papildinius, kuriais pasitikite.",
+  "Plugins are off for this start of GladTerm.": "Šį kartą paleidus „GladTerm“, papildiniai išjungti.",
+  "Turn off all plugins": "Išjungti visus papildinius",
+  "Stop every plugin in a folder. Settings keeps them installed.": "Sustabdo visus aplankuose esančius papildinius. Nuostatose jie lieka įdiegti."
 }

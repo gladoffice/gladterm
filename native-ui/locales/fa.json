@@ -1963,5 +1963,19 @@
   "Workflow approval · Answer in Terminal": "تأیید گردش کار · در پایانه پاسخ دهید",
   "MCP input request · Answer in Terminal": "درخواست ورودی MCP · در پایانه پاسخ دهید",
   "Shell command approval · Answer in Terminal": "تأیید فرمان پوسته · در پایانه پاسخ دهید",
-  "Cannot read Claude Code files. Retrying…": "پرونده‌های Claude Code خوانده نمی‌شوند. در حال تلاش دوباره…"
+  "Cannot read Claude Code files. Retrying…": "پرونده‌های Claude Code خوانده نمی‌شوند. در حال تلاش دوباره…",
+  "Show agent requests on the desktop": "نمایش درخواست‌های عامل‌ها روی میز کار",
+  "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.": "در صورت معلوم بودن، فرمان، نام پرونده یا خط اول سؤال هم آورده می‌شود. این متن ممکن است روی صفحهٔ قفل و در تاریخچهٔ اعلان‌های سیستم دیده شود.",
+  "Run: {}": "اجرا: {}",
+  "Edit: {}": "ویرایش: {}",
+  "Question: {}": "سؤال: {}",
+  "Plugin: {}": "افزونه: {}",
+  "Turn off this plugin": "خاموش کردن این افزونه",
+  "This plugin is off.": "این افزونه خاموش است.",
+  "The plugin stopped.": "افزونه متوقف شد.",
+  "Files: {}": "پرونده‌ها: {}",
+  "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.": "آزمایشی. افزونه در جاهایی که نام می‌برد رسم می‌کند. فقط افزونه‌هایی را روشن کنید که به آن‌ها اعتماد دارید.",
+  "Plugins are off for this start of GladTerm.": "افزونه‌ها در این اجرای GladTerm خاموش هستند.",
+  "Turn off all plugins": "خاموش کردن همهٔ افزونه‌ها",
+  "Stop every plugin in a folder. Settings keeps them installed.": "همهٔ افزونه‌های داخل پوشه را متوقف می‌کند. در تنظیمات نصب‌شده باقی می‌مانند."
 }

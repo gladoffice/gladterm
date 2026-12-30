@@ -1963,5 +1963,19 @@
   "Workflow approval · Answer in Terminal": "Odobrenje tijeka rada · Odgovorite u terminalu",
   "MCP input request · Answer in Terminal": "MCP zahtjev za unos · Odgovorite u terminalu",
   "Shell command approval · Answer in Terminal": "Odobrenje naredbe ljuske · Odgovorite u terminalu",
-  "Cannot read Claude Code files. Retrying…": "Nije moguće pročitati datoteke Claude Codea. Ponovni pokušaj…"
+  "Cannot read Claude Code files. Retrying…": "Nije moguće pročitati datoteke Claude Codea. Ponovni pokušaj…",
+  "Show agent requests on the desktop": "Prikazuj zahtjeve agenata na radnoj površini",
+  "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.": "Uključi naredbu, naziv datoteke ili prvi redak pitanja kada su poznati. Taj se tekst može pojaviti na zaključanom zaslonu i u povijesti obavijesti sustava.",
+  "Run: {}": "Pokreni: {}",
+  "Edit: {}": "Uredi: {}",
+  "Question: {}": "Pitanje: {}",
+  "Plugin: {}": "Dodatak: {}",
+  "Turn off this plugin": "Isključi ovaj dodatak",
+  "This plugin is off.": "Ovaj je dodatak isključen.",
+  "The plugin stopped.": "Dodatak je prestao raditi.",
+  "Files: {}": "Datoteke: {}",
+  "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.": "Eksperimentalno. Dodatak crta na mjestima koja navede. Uključujte samo dodatke kojima vjerujete.",
+  "Plugins are off for this start of GladTerm.": "Dodaci su isključeni za ovo pokretanje GladTerma.",
+  "Turn off all plugins": "Isključi sve dodatke",
+  "Stop every plugin in a folder. Settings keeps them installed.": "Zaustavlja sve dodatke u mapama. U Postavkama ostaju instalirani."
 }

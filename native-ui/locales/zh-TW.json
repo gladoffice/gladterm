@@ -1963,5 +1963,19 @@
   "Workflow approval · Answer in Terminal": "工作流審批 · 請在終端回答",
   "MCP input request · Answer in Terminal": "MCP輸入請求 · 請在終端回答",
   "Shell command approval · Answer in Terminal": "Shell命令審批 · 請在終端回答",
-  "Cannot read Claude Code files. Retrying…": "無法讀取Claude Code檔案。正在重試…"
+  "Cannot read Claude Code files. Retrying…": "無法讀取Claude Code檔案。正在重試…",
+  "Show agent requests on the desktop": "在桌面上顯示智慧體的請求",
+  "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.": "如果可知，則包含命令、檔名或問題的第一行。這段文字可能出現在鎖屏介面和系統的通知歷史記錄中。",
+  "Run: {}": "執行：{}",
+  "Edit: {}": "編輯：{}",
+  "Question: {}": "提問：{}",
+  "Plugin: {}": "外掛：{}",
+  "Turn off this plugin": "關閉此外掛",
+  "This plugin is off.": "此外掛已關閉。",
+  "The plugin stopped.": "外掛已停止執行。",
+  "Files: {}": "檔案：{}",
+  "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.": "實驗性功能。外掛會在其宣告的位置繪製內容。請只開啟可信的外掛。",
+  "Plugins are off for this start of GladTerm.": "本次啟動的GladTerm已關閉外掛。",
+  "Turn off all plugins": "關閉所有外掛",
+  "Stop every plugin in a folder. Settings keeps them installed.": "停止所有以資料夾形式安裝的外掛。設定中仍會保留它們。"
 }

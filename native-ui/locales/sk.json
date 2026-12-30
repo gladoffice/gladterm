@@ -1963,5 +1963,19 @@
   "Workflow approval · Answer in Terminal": "Schválenie pracovného postupu · Odpovedzte v termináli",
   "MCP input request · Answer in Terminal": "Žiadosť MCP o vstup · Odpovedzte v termináli",
   "Shell command approval · Answer in Terminal": "Schválenie príkazu shellu · Odpovedzte v termináli",
-  "Cannot read Claude Code files. Retrying…": "Súbory Claude Code sa nedajú prečítať. Opakuje sa pokus…"
+  "Cannot read Claude Code files. Retrying…": "Súbory Claude Code sa nedajú prečítať. Opakuje sa pokus…",
+  "Show agent requests on the desktop": "Zobrazovať požiadavky agentov na pracovnej ploche",
+  "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.": "Zahrnúť príkaz, názov súboru alebo prvý riadok otázky, ak sú známe. Tento text sa môže objaviť na zamknutej obrazovke a v histórii upozornení systému.",
+  "Run: {}": "Spustiť: {}",
+  "Edit: {}": "Upraviť: {}",
+  "Question: {}": "Otázka: {}",
+  "Plugin: {}": "Doplnok: {}",
+  "Turn off this plugin": "Vypnúť tento doplnok",
+  "This plugin is off.": "Tento doplnok je vypnutý.",
+  "The plugin stopped.": "Doplnok sa zastavil.",
+  "Files: {}": "Súbory: {}",
+  "Experimental. A plugin draws in the places it names. Only turn on plugins you trust.": "Experimentálne. Doplnok kreslí na miestach, ktoré uvedie. Zapínajte iba doplnky, ktorým dôverujete.",
+  "Plugins are off for this start of GladTerm.": "Pri tomto spustení GladTermu sú doplnky vypnuté.",
+  "Turn off all plugins": "Vypnúť všetky doplnky",
+  "Stop every plugin in a folder. Settings keeps them installed.": "Zastaví všetky doplnky v priečinkoch. V Nastaveniach zostanú nainštalované."
 }

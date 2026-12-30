@@ -57,11 +57,11 @@
 
 [移动客户端](../mobile/README.md)使用手机的语言偏好。[Android应用](../mobile/android/app/src/main/res/)使用Android资源，[iOS应用](../mobile/ios/README.md)使用本地化字符串显示界面和本地网络权限提示。两者都会翻译已知的连接错误和主机消息。手机和桌面端可以使用不同的语言。
 
-## Updating translations
+## 更新翻译
 
-1. On the desktop, keep the English source text next to the control. Use `tr("Settings")` for static text and `msg("Font size {} px", &[&size])` for a message with values. Preserve the count and order of substitutions. Update each desktop source catalog, including [French](../native-ui/locales/fr.json) and [Simplified Chinese](../native-ui/locales/zh-CN.json) using the same English keys. Use the platform resource systems for mobile.
-2. Run the generator below. It generates Traditional Chinese resources from the Simplified Chinese sources **only**. Change the Simplified Chinese source to clarify ambiguous terms. Keep generated files under version control. Never edit them by hand.
-3. Review the rendered result. Check long French text, terminal and editor focus, compact windows and untranslated application data. Add a language by registering its locale and its catalog in [i18n.rs](../native-ui/src/i18n.rs) and adding the platform resources.
+1. 在桌面端，让英文源文本留在控件旁边。静态文字使用`tr("Settings")`，带数值的消息使用`msg("Font size {} px", &[&size])`。保持替换项的数量和顺序。使用相同的英文键更新每个桌面端源目录，包括[法语](../native-ui/locales/fr.json)和[简体中文](../native-ui/locales/zh-CN.json)。移动端使用平台的资源系统。
+2. 运行下面的生成器。它**只**从简体中文源文本生成繁体中文资源。要澄清有歧义的术语，请修改简体中文源文本。生成的文件要纳入版本控制，切勿手动编辑。
+3. 检查渲染结果。查看较长的法语文字、终端和编辑器的焦点、紧凑窗口以及未翻译的应用数据。添加语言时，在[i18n.rs](../native-ui/src/i18n.rs)中注册其区域设置和目录，并添加平台资源。
 
 ```bash
 python3 -m pip install OpenCC==1.4.1
@@ -69,9 +69,9 @@ python3 scripts/localize.py
 python3 scripts/localize.py --check
 ```
 
-The [generator](../scripts/localize.py) runs upstream [OpenCC](https://github.com/BYVoid/OpenCC) with the [s2twp profile](https://github.com/BYVoid/OpenCC/blob/master/data/config/s2twp.json). It checks the conversion of the font term before writing files. This profile includes Taiwan regional vocabulary. Conversion can still depend on word segmentation and context. There is no AI translation stage. The applications load the resulting resources directly, so OpenCC and its dictionaries add no runtime dependencies. The build scripts refresh the relevant files when the source has a newer timestamp. Use `--check` to check the contents independently of timestamps, or `--platform desktop`, `android` or `ios` to update just one platform.
+该[生成器](../scripts/localize.py)使用上游[OpenCC](https://github.com/BYVoid/OpenCC)及[s2twp配置](https://github.com/BYVoid/OpenCC/blob/master/data/config/s2twp.json)。写入文件前会检查“字体”一词的转换结果。该配置包含台湾地区用词。转换结果仍可能取决于分词和上下文。没有AI翻译环节。应用直接加载生成的资源，因此OpenCC及其词典不增加运行时依赖。当源文件的时间戳更新时，构建脚本会刷新相关文件。使用`--check`可以不依赖时间戳检查内容，使用`--platform desktop`、`android`或`ios`只更新一个平台。
 
-The desktop [language test](../native-ui/tests/language.py) changes the live language, searches for a translated action, creates a tab, submits a real Bash command and checks persistence on reopen. Run it from a built Linux checkout.
+桌面端[语言测试](../native-ui/tests/language.py)会实时切换语言、搜索翻译后的操作、新建标签页、提交一条真实的Bash命令，并检查重新打开后设置仍然保留。请在构建好的Linux源码目录中运行它。
 
 ```bash
 native-ui/tests/run.sh native-ui/tests/language.py

@@ -55,6 +55,9 @@ GladTerm describe su ventana a Orca en Linux, VoiceOver en macOS y NVDA o Narrad
 - Al elegir una respuesta mediante el teclado a una solicitud de un agente dirigida a GladTerm, antes de pegar o en un [formulario del chat](../agents.md#answer-questions-and-permission-requests-in-chat), se lee la respuesta seleccionada. Una opción que concede permiso para más de esta única solicitud también anuncia «Advertencia».
 - En una conversación de IA guardada, las teclas de dirección leen los mensajes uno tras otro.
 - En Archivos, Git, las listas de búsqueda y configuración y los menús, las teclas de dirección leen la fila que seleccionan, incluso cuando un campo de texto situado encima mantiene el foco del teclado.
+- Las listas, los menús y el árbol de Archivos dicen la posición de una fila y cuántas filas hay.
+- El editor hexadecimal ofrece cada fila de bytes, y las teclas de dirección leen el byte seleccionado. La vista previa de un archivo Markdown ofrece sus títulos y su texto. Los enlaces de ese texto requieren el ratón.
+- Las preguntas, los errores y los avisos se leen una vez cuando aparecen. Un cuadro de diálogo ofrece todo su texto. La pregunta de un agente dirigida a GladTerm indica el atajo que lleva el teclado hasta ella.
 - Las pestañas y paneles que no puedes ver no ofrecen contenido.
 
 GladTerm no puede detectar un prompt de contraseña en Windows, dentro de SSH, tmux o un programa que lee teclas individuales, como `sudo` cuando muestra asteriscos. GladTerm no expone caracteres que el programa no muestra, pero el texto que rodea el prompt sigue siendo legible. Un lector de pantalla que pronuncia las teclas por su cuenta, como NVDA o VoiceOver, puede seguir pronunciando lo que escribas allí. Desactiva primero su lectura de teclas. Un servicio de sesiones anterior a una actualización no informa de la entrada oculta hasta que [lo reinicies](../linux-release.md#switch-the-daemon).

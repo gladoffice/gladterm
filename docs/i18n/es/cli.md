@@ -15,21 +15,26 @@ gladterm terminal read --session 3 --lines 50
 - **Destino.** Sin un destino, el comando actúa sobre la terminal desde la que lo llamas, o sobre el panel activo si lo ejecutas fuera de GladTerm. Si la ventana no muestra la terminal desde la que lo ejecutas, debes especificar el destino de los comandos de `pane` y `tab`, así como de `notification mute` y `unmute`. Elige otro con `--pane N`, `--session N` o `--tab N`.
 - **Números.** Una **sesión** es un programa con su terminal. Vive en el servicio incluso sin ventana, y su número no se reutiliza hasta que el servicio se reinicia. Un **panel** muestra una sesión o herramienta. Conserva su número mientras permanece en su ventana. El número de una **pestaña** es su posición a partir del 1 y cambia al mover pestañas. Para un script, guarda el número del panel o de la sesión.
 - **Foco.** Los comandos no cambian el foco del teclado ni la pestaña visible. Añade `--focus` para pasar al resultado. Los comandos que tienen esa finalidad, como `tab focus`, no necesitan la opción.
-- **Salida.** La salida que se muestra a las personas es texto. `--json` imprime un valor JSON, o uno por línea si es un flujo. Con `--json`, los errores se escriben como `{"error":TEXT,"code":NAME}` en la salida de error estándar.
+- **Salida.** La salida que se muestra a las personas es texto. En los comandos del [catálogo](commands.md), `--json` imprime un valor JSON en la salida estándar, o uno por línea si es un flujo. Un comando sin resultado imprime `null`. Con `--json`, los errores se escriben como `{"error":TEXT,"code":NAME}` en la salida de error estándar.
 
-| Código de salida | Significado |
-|---|---|
-| 0 | Completado |
-| 1 | Falló |
-| 2 | Se agotó el tiempo de espera |
-| 3 | El destino no existe o se ha cerrado |
-| 4 | El resultado es desconocido. Puede que el comando se haya ejecutado; compruébalo antes de repetirlo. |
-| 5 | No está permitido o la terminal espera la intervención de una persona |
-| 6 | Argumentos incorrectos |
+## Códigos de salida
 
-Si una ventana o el servicio no responde, el código depende de si se había enviado el comando. Antes de enviarlo, no ha ocurrido nada y el código es 1. Después, es 4. `agent start --message` es una excepción: el agente puede estar en ejecución aunque no se haya enviado su mensaje, y así lo indica el texto. `gladterm wait`, `cli`, `lua` y `actions` son anteriores. `wait` tiene [sus propios códigos](#wait-for-a-status); los demás usan 1 para todos los errores, excepto el 4 si se pierde una respuesta a `cli`.
+| Código de salida | Código de error JSON | Significado |
+|---|---|---|
+| 0 |  | Completado |
+| 1 | `failed` | Falló |
+| 2 | `timeout` | Se agotó el tiempo de espera |
+| 3 | `missing` | El destino no existe o se ha cerrado |
+| 4 | `unknown` | El resultado es desconocido. Puede que el comando se haya ejecutado; compruébalo antes de repetirlo. |
+| 5 | `denied` | No está permitido o la terminal espera la intervención de una persona |
+| 6 | `usage` | Argumentos incorrectos |
+| 77 |  | Solo en Windows: GladTerm [no se ejecuta como administrador](windows.md#administrator-rights). |
 
-Pon entre comillas los argumentos que contengan espacios o texto que el shell interpretaría. Los argumentos deben estar en UTF-8. No incluyas secretos en los argumentos, porque otros programas y el historial del shell pueden mostrarlos. Los comandos que cambian pestañas o vistas no esperan tu intervención: si hay un cuadro de diálogo, un arrastre o una entrada sin terminar que los impide, fallan y lo indican.
+Si una ventana o el servicio no responde, el código depende de si se había enviado el comando. Antes de enviarlo, no ha ocurrido nada y el código es 1. Después, es 4. `agent start --message` es una excepción: el agente puede estar en ejecución aunque no se haya enviado su mensaje, y así lo indica el texto. `gladterm wait`, `cli`, `lua` y `actions` son anteriores. `wait` tiene [sus propios códigos](#wait-for-a-status); los demás usan 1 para todos los errores, excepto el 4 si se pierde una respuesta a `cli`. Consulta la [compatibilidad](compatibility.md) para saber qué puede cambiar entre versiones.
+
+Pon entre comillas los argumentos que contengan espacios o texto que el shell interpretaría. Para un argumento posicional que empiece por un guion, pon primero las opciones y después `--`, como en `gladterm window rename --window 2 -- "--计划 甲"`. Para el valor de una opción puedes usar `--title=--json`. En los comandos que inician programas, todo lo que va después de `--` pertenece al programa. Pon antes las opciones de GladTerm como `--json`. Un comando admite un solo destino. Dos números distintos para la misma opción son un error.
+
+Los argumentos deben estar en UTF-8. No incluyas secretos en los argumentos, porque otros programas y el historial del shell pueden mostrarlos. Los comandos que cambian pestañas o vistas no esperan tu intervención: si hay un cuadro de diálogo, un arrastre o una entrada sin terminar que los impide, fallan y lo indican.
 
 Tras una actualización, una ventana o un servicio que ya estaban en ejecución no conocen los comandos nuevos. [Reinícialos](guide/README.md#restart-after-an-update). `gladterm restart service` funciona también con un servicio anterior a este comando.
 
@@ -46,7 +51,7 @@ Tus propios comandos no necesitan permiso. Si GladTerm reconoce un agente como C
 
 `--help` indica el nivel de cada comando. Algunas opciones requieren un nivel mayor, como `--end` o un programa después de `--`. Un agente siempre puede leer su propia terminal.
 
-**Preguntar** muestra una pregunta en la ventana con el agente, la terminal y el comando. Si el comando es largo, puedes desplazarte para leerlo. GladTerm rechaza sin preguntar los comandos de más de 20 000 caracteres porque nadie podría revisarlos. Elige **Permitir una vez**, **Permitir en esta sesión**, **Permitir siempre** o **Denegar**. **Permitir en esta sesión** y **Permitir siempre** abarcan todos los comandos de ese nivel procedentes de ese agente. Para el nivel Gestión, la pregunta solo ofrece **Permitir una vez** y **Denegar**. Si la ventana es demasiado pequeña para el comando, solo funciona **Denegar**. **Permitir en esta sesión** y **Permitir siempre** también requieren espacio para la nota sobre lo que abarcan. La pregunta no toma el foco del teclado, por lo que escribir no puede responderla. Para responder sin ratón, pulsa **Ctrl+Alt+G**. La pregunta recibe entonces el foco del teclado, con **Denegar** seleccionado. Elige con **←**, **→** o **Tab** y pulsa **Intro**. Partiendo de **Denegar**, cualquiera de las tres teclas de navegación selecciona primero **Permitir una vez**. **Re Pág** y **Av Pág** permiten desplazarse por un comando largo. **Esc**, **Ctrl+Alt+G** o cualquier otra tecla te devuelve a donde estabas sin responder. Una tecla que mantengas pulsada nunca responde, y durante un breve instante tras el cambio **Intro** solo puede denegar. Si pasa un minuto sin respuesta, el comando falla. Si no hay una ventana abierta, falla de inmediato. En ambos casos devuelve el código de salida 5. Las preguntas aparecen una a una y una ventana rechaza las siguientes mientras tenga 16 pendientes.
+**Preguntar** muestra una pregunta en la ventana con el agente, la terminal y el comando. Si el comando es largo, puedes desplazarte para leerlo. GladTerm rechaza sin preguntar los comandos de más de 20 000 caracteres porque nadie podría revisarlos. Elige **Permitir una vez**, **Permitir en esta sesión**, **Permitir siempre** o **Denegar**. **Permitir en esta sesión** y **Permitir siempre** abarcan todos los comandos de ese nivel procedentes de ese agente. Para el nivel Gestión, la pregunta solo ofrece **Permitir una vez** y **Denegar**. Si la ventana es demasiado pequeña para el comando, solo funciona **Denegar**. **Permitir en esta sesión** y **Permitir siempre** también requieren espacio para la nota sobre lo que abarcan. **Permitir una vez** para una terminal solo vale mientras se ejecute en ella el mismo programa que en el momento de la pregunta. Si GladTerm no puede saberlo, lo rechaza. Solo un comando que un shell sin [marcas](startup.md#marks-of-prompts-and-commands) ejecute por sí mismo puede pasar inadvertido. Para un [botón de un complemento](worker.md#buttons-that-run-a-command), la pregunta nombra el complemento. En ese caso falta **Permitir en esta sesión**, y la entrada en una terminal abierta solo ofrece **Permitir una vez** y **Denegar**. La pregunta no toma el foco del teclado, por lo que escribir no puede responderla. Para responder sin ratón, pulsa **Ctrl+Alt+G**. La pregunta recibe entonces el foco del teclado, con **Denegar** seleccionado. Elige con **←**, **→** o **Tab** y pulsa **Intro**. Partiendo de **Denegar**, cualquiera de las tres teclas de navegación selecciona primero **Permitir una vez**. **Re Pág** y **Av Pág** permiten desplazarse por un comando largo. **Esc**, **Ctrl+Alt+G** o cualquier otra tecla te devuelve a donde estabas sin responder. Una tecla que mantengas pulsada nunca responde, y durante un breve instante tras el cambio **Intro** solo puede denegar. Si pasa un minuto sin respuesta, el comando falla. Si no hay una ventana abierta, falla de inmediato. En ambos casos devuelve el código de salida 5. Las preguntas aparecen una a una y una ventana rechaza las siguientes mientras tenga 16 pendientes.
 
 Cambia las reglas o retira un **Permitir siempre** en [Ajustes → Permisos de la CLI](guide/configuration.md#cli-permissions). Para las respuestas válidas durante una sesión, utiliza la línea de comandos:
 
@@ -104,7 +109,7 @@ gladterm pane close --pane 3 --end
 
 - `--size` de `split` es un número de columnas o líneas, o un porcentaje del panel que se divide. `--whole-tab` coloca el panel nuevo en un borde de la pestaña, junto a todos los demás paneles. Los docks solo admiten herramientas, así que esta es la forma de tener una terminal a lo ancho en la parte inferior. En `resize`, un porcentaje se refiere a toda la pestaña. Si el panel quedaría demasiado pequeño, se rechaza la operación antes de iniciar el programa.
 - `pane move`, `pane swap`, `dock move` y `tab move` a otra ventana no quitan el panel que tiene el foco del teclado si, al hacerlo, el texto que escribas podría llegar a otro panel. Con `--focus`, el foco del teclado sigue al panel desplazado.
-- `pane close` respeta el ajuste de cierre. Si es «preguntar», elige `--keep` o `--end`. `--end` no detiene un programa en ejecución sin `--force`. Los archivos modificados requieren `--save` o `--discard`. Los borradores de mensajes requieren `--discard`, o `--keep --save` para conservarlos para más adelante. Un mensaje de commit de Git requiere `--discard`.
+- `pane close` respeta el ajuste de cierre. Si es «preguntar», elige `--keep` o `--end`. `--end` no detiene un programa en ejecución ni un trabajo en segundo plano sin `--force`. Los archivos modificados requieren `--save` o `--discard`. Los borradores de mensajes requieren `--discard`, o `--keep --save` para conservarlos para más adelante. Un mensaje de commit de Git requiere `--discard`.
 
 ## Paneles fijos
 
@@ -142,21 +147,22 @@ Una disposición contiene las pestañas, las divisiones, los paneles fijos, los 
 gladterm terminal list
 gladterm terminal read --session 3 --command          # output of the last command
 gladterm terminal run "make test" --session 3 --timeout 600 --json
-gladterm terminal new --wait --close -- make test     # its own session, always knows the exit code
+gladterm terminal new --wait --close -- make test     # its own session, needs no marks for the exit code
 gladterm terminal key ctrl-c --session 3
 ```
 
-Para escribir algo y esperar la reacción, pasa al siguiente comando la `position` de la respuesta. Así no se pierde nada de lo ocurrido entre los dos comandos.
+Para escribir algo y esperar la reacción, pasa al siguiente comando la `position` de la respuesta. Así no se pierde nada de lo ocurrido entre los dos comandos. La línea del cursor no cuenta, porque el texto escrito aparece allí. Después de `wait --text` y `--regex`, la posición queda detrás de la línea que coincidió, así que la misma coincidencia no vuelve a contar. Para un programa que continúa en una línea así, pasa la posición menos 1.
 
 ```sh
 position=$(gladterm terminal send "npm run dev" --enter --session 3 --json | jq .position)
 gladterm terminal wait --text "ready in" --after "$position" --timeout 60 --session 3
 ```
 
-- **Comandos y códigos de salida.** `run` escribe cuando el prompt del shell está vacío. La salida del último comando y el código de salida de `run` necesitan un shell que marque sus comandos con OSC 133. Las pestañas nuevas de Bash y Zsh [lo hacen automáticamente](startup.md#marks-of-prompts-and-commands). Sin marcas, `run` sigue esperando hasta el final, pero `exit_code` es null. En ese caso, un comando que el propio shell ejecute sin producir salida durante aproximadamente dos segundos puede darse por terminado antes de tiempo.
-- **Posiciones.** Los números de fila acompañan a su texto mientras se desplaza. Si el historial ya ha descartado una parte, `gap` es true. Un cambio de anchura cambia los números, pero las posiciones de las respuestas recientes siguen siendo válidas. La pantalla de un programa a pantalla completa siempre cuenta como nueva.
-- **Límites.** Una respuesta contiene hasta 1000 líneas o 256 KiB, y `find`, 100 líneas, salvo que elijas otra cantidad. `earlier` y `more` indican qué falta. Cada `send` admite hasta 128 KiB. Para varias líneas hace falta un programa compatible con el pegado entre delimitadores.
-- **Operaciones rechazadas.** Si un cliente en otro dispositivo controla la terminal, no se escribe nada sin `--shared`. `--program NAME` escribe solo mientras ese programa está en primer plano. `run` rechaza la operación si hay texto sin terminar en un prompt marcado. `close` requiere `--force` mientras haya algo en ejecución.
+- **Comandos y códigos de salida.** `run` escribe cuando el prompt del shell está vacío. La salida del último comando y el código de salida de `run` necesitan un shell que marque sus comandos con OSC 133. Las pestañas nuevas de Bash y Zsh [lo hacen automáticamente](startup.md#marks-of-prompts-and-commands). Sin marcas, `run` sigue esperando hasta el final, pero `exit_code` es null. En ese caso, un comando que el propio shell ejecute sin producir salida durante aproximadamente dos segundos puede darse por terminado antes de tiempo, y lo que viene después es su entrada. Lo mismo ocurre con un comando que lee una entrada en un shell sin edición de línea, como Dash.
+- **Un solo programa.** `exit_code` de `new --wait` es null si una señal terminó el programa o si su última salida tardó demasiado.
+- **Posiciones.** Los números de fila acompañan a su texto mientras se desplaza. Si el historial ya ha descartado una parte, `gap` es true. Un cambio de anchura cambia los números, pero las posiciones de las respuestas recientes siguen siendo válidas. En ese caso, `read --wrapped` repite la línea donde terminó la última respuesta. La pantalla de un programa a pantalla completa siempre cuenta como nueva.
+- **Límites.** Una respuesta contiene hasta 1000 líneas o 256 KiB, y `find`, 100 líneas, salvo que elijas otra cantidad. Una sola línea más larga llega completa. `read --wrapped` mantiene separadas sus filas. `earlier` y `more` indican qué falta. Cada `send` admite hasta 128 KiB. Para varias líneas hace falta un programa compatible con el pegado entre delimitadores.
+- **Operaciones rechazadas.** Si un cliente en otro dispositivo controla la terminal, no se escribe nada sin `--shared`. `--program NAME` escribe solo mientras ese programa está en primer plano. `run` rechaza la operación si hay texto sin terminar en un prompt marcado o si el shell todavía trabaja en el comando de otro `run`. `close` requiere `--force` mientras haya algo en ejecución.
 
 ## Agentes
 
@@ -173,7 +179,7 @@ gladterm agent draft "Also update the docs" --session 4
 
 - **Los mensajes se envían como en Chat.** No se escribe nada si el agente espera aprobación, tiene un borrador sin enviar o muestra un cuadro de diálogo. Claude Code acepta mensajes mientras trabaja; los demás agentes los rechazan. Con `--wait`, el agente no debe estar trabajando. Ningún comando responde a una solicitud de permiso.
 - **Chat o el programa original.** `agent view` cambia lo que muestra el panel, igual que F6. Nunca escribe nada en el programa y los borradores se conservan. Si el panel tiene el foco del teclado, añade `--focus`. Si antes tiene que terminar el método de entrada, `pending` es true y el panel indica qué pulsar.
-- **Los borradores son para el usuario.** `agent draft` rellena el cuadro de entrada del chat y no envía nada. Se niega a sustituir un borrador sin `--replace` o mientras el cursor esté en él. Antes de enviar, usa Deshacer en el chat para recuperar el borrador anterior. Si la modificación supera el límite de deshacer de 1 MiB, GladTerm rechaza la sustitución.
+- **Los borradores son para el usuario.** `agent draft` rellena el cuadro de entrada del chat y no envía nada. Se niega a sustituir un borrador sin `--replace`. Mientras el cuadro de entrada tiene el teclado, rechaza cualquier borrador, también con el cuadro vacío, porque el siguiente Intro podría enviar un texto que no has leído. Antes de enviar, usa Deshacer en el chat para recuperar el borrador anterior. Si la modificación supera el límite de deshacer de 1 MiB, GladTerm rechaza la sustitución.
 - **Código de salida 4** significa que el mensaje puede haber llegado. Lee la terminal y no vuelvas a enviarlo. Aunque `--wait` agote el tiempo de espera, el mensaje ya se ha enviado. Si falla el primer mensaje de `agent start`, el agente sigue en ejecución y el error indica su sesión.
 - **Un estado no es un resultado.** `certain` en el JSON es true solo si el agente notificó el estado por sí mismo. Un estado leído de la pantalla lleva un signo de interrogación en `agent list`; que muestre `ready` no demuestra que haya terminado un turno. Consulta [cómo determina GladTerm el estado](agents.md#status-of-agents-without-events) y los [códigos de salida al esperar](#wait-for-a-status).
 
@@ -212,7 +218,7 @@ gladterm git history src/main.rs
 - **Cambios en los archivos.** `file rename`, `move`, `copy`, `duplicate` y `trash` nunca sobrescriben un archivo. Los documentos abiertos siguen los cambios de nombre o ubicación. Se rechaza mover a otra carpeta o a la papelera un archivo con ediciones sin guardar. Una copia contiene solo lo que está guardado. Después de mover un elemento, una vista visible de Archivos ofrece **Deshacer**. Para carpetas estándar como `Documents` o `.config` y carpetas que las contienen, hace falta `--standard-folders`.
 - **Archivos comprimidos.** `file extract` y `file compress` hacen lo mismo que [el menú de Archivos](guide/workspace.md#extract-and-compress-archives). Esperan hasta el final, imprimen lo que han creado y nunca sobrescriben un archivo. Terminar el comando cancela la tarea. Si la contraseña falta o es incorrecta, se produce un error y no se abre ningún diálogo. `--password-stdin` lee la contraseña de la primera línea de un archivo o tubería, porque otros programas pueden ver la línea de comandos. `--level fast` o `--level smallest` cambia la intensidad de la compresión de `file compress`. Un agente necesita el mismo permiso que para `file copy`.
 - **Propiedades.** `file properties PATH` imprime lo que muestra [**Propiedades** en Archivos](guide/workspace.md#find-duplicate-and-inspect-entries). `--total` suma el tamaño del contenido de una carpeta y `--checksum` calcula la suma de comprobación SHA-256 de un archivo.
-- **Sumas de comprobación.** `file checksum PATH...` imprime una lista de sumas de comprobación SHA-256 de los archivos y de todo el contenido de las carpetas. `--algorithm md5` elige otro algoritmo, y puedes repetir la opción. `--save SHA256SUMS` escribe la lista en un archivo, con nombres que parten de la carpeta de ese archivo. Es preferible a una redirección: una lista impresa tiene nombres que parten de la carpeta que contiene todas las rutas, o del interior de la carpeta si indicas solo una, que puede no ser la carpeta en la que estás. Para sustituir una lista existente hace falta `--replace`, y un agente necesita el permiso Entrada para guardar. `file verify-checksums SHA256SUMS` compara los archivos con una lista e imprime cada problema con su motivo. Añade rutas para encontrar también los archivos que no están en la lista, y `--all` para ver los archivos que coinciden. Si un archivo es distinto, falta, no se puede leer o está fuera de la carpeta de la lista, el comando imprime igualmente su resultado y termina con el código de salida 1. Lo mismo ocurre con `file checksum` cuando no puede leer un archivo. MD5, SHA-1 y las demás sumas de comprobación antiguas o cortas detectan daños, pero cualquiera puede crear un archivo distinto con el mismo valor. Úsalas solo para comparar con un valor publicado.
+- **Sumas de comprobación.** `file checksum PATH...` imprime una lista de sumas de comprobación SHA-256 de los archivos y de todo el contenido de las carpetas. `--algorithm md5` elige otro algoritmo, y puedes repetir la opción. Las rutas impresas son relativas a la carpeta común de las entradas, o a la propia carpeta si indicas solo una. Con `--save SHA256SUMS`, las rutas son relativas a la carpeta de la lista si esta contiene todos los archivos. En caso contrario, GladTerm usa la misma base que para una lista impresa y te indica adónde mover la lista para verificarla. Para sustituir un archivo existente hace falta `--replace`. Un enlace simbólico no puede ser el destino. Un agente necesita el permiso Entrada para guardar. `file verify-checksums SHA256SUMS` compara los archivos con una lista e imprime cada problema con su motivo. Añade rutas para encontrar también los archivos que no están en la lista, y `--all` para ver los archivos que coinciden. Si un archivo es distinto, falta, no se puede leer o está fuera de la carpeta de la lista, el comando imprime igualmente su resultado y termina con el código de salida 1. Lo mismo ocurre con `file checksum` cuando no puede leer un archivo. MD5, SHA-1 y las demás sumas de comprobación antiguas o cortas detectan daños, pero cualquiera puede crear un archivo distinto con el mismo valor. Úsalas solo para comparar con un valor publicado.
 - **Editor.** Estos comandos actúan sobre documentos abiertos y nunca imprimen su texto. Los comandos que cambian el texto necesitan la ruta o `--untitled`. `editor insert` inserta texto en la posición del cursor, en la línea indicada con `--line` o al final con `--end`. Las ediciones se mantienen en el Editor hasta `editor save`, que falla si otro programa ha cambiado el archivo. `editor close` se niega a cerrar un documento con cambios sin guardar y `editor revert` requiere `--discard` para descartarlas. Sin `--focus`, un comando no mueve el cursor de un Editor que tiene el foco del teclado. Puede ser necesario cargar primero un documento que esté en una pestaña en segundo plano, por ejemplo, con `editor show PATH --focus`. `editor play` y `editor pause` controlan un [archivo de audio](guide/workspace.md#play-a-sound-file) o [vídeo](guide/workspace.md#play-a-video) abierto, y `editor show` indica la posición y duración.
 - **Git.** Estos comandos solo muestran información. Nunca preparan cambios, crean commits ni hacen push. La respuesta enumera los archivos modificados. Para obtener el texto de un diff, usa Git directamente. Si un comando cambia el repositorio mostrado, la vista se queda en ese repositorio hasta `git follow auto`.
 
@@ -227,7 +233,7 @@ gladterm search edits src/main.rs
 gladterm search window "error" --focus
 ```
 
-Es la misma búsqueda que ofrece la ventana de búsqueda, por lo que debe haber una ventana de GladTerm abierta. No distingue mayúsculas y minúsculas salvo que añadas `--case`; la salida indica si hay más resultados. `search window --focus` sin texto ni otras opciones muestra [las últimas entradas de búsqueda](guide/terminal.md#what-search-remembers). Las líneas suben cuando una terminal descarta salida antigua, por lo que `search go` con `--text` rechaza la operación si la línea ha cambiado.
+Es la misma búsqueda que ofrece la ventana de búsqueda, por lo que debe haber una ventana de GladTerm abierta. No distingue mayúsculas y minúsculas salvo que añadas `--case`; la salida indica si hay más resultados. `search window --focus` sin texto ni otras opciones muestra [las últimas entradas de búsqueda](guide/terminal.md#what-search-remembers). Las líneas suben cuando una terminal descarta salida antigua, por lo que `search go` con `--text` rechaza la operación si la línea ya no contiene ese texto.
 
 Un comando devuelve como máximo 10 000 resultados y 8 MiB. Las líneas se truncan tras 2000 bytes y los archivos de más de 16 MiB no incluyen contexto. Un agente puede buscar en su propia terminal sin que se le pida permiso.
 
@@ -319,7 +325,7 @@ gladterm host open lab --cwd /srv -- make
 gladterm update status
 ```
 
-- **Complementos.** `plugin status` muestra las vistas, complementos en carpetas, adaptadores, hooks y scripts de inicio junto con el error de los que se hayan detenido. `plugin off [NAME]` desactiva un [complemento en una carpeta](worker.md#plugins-in-folders-experimental) o todos. Para desactivar otro script, mueve su archivo fuera de la carpeta; consulta `plugin folder`. `plugin update` muestra lo que cambiaría hasta que añadas `--yes`. `plugin install`, `list`, `remove` y `replay` no necesitan ventana. Cada vez que un agente instala, actualiza o elimina un complemento, se pide permiso.
+- **Complementos.** `plugin status` muestra las vistas, complementos en carpetas, adaptadores, hooks y scripts de inicio junto con el error de los que se hayan detenido. `plugin off [NAME]` desactiva un [complemento en una carpeta](worker.md#plugins-in-folders-experimental) o todos. Para desactivar otro script, mueve su archivo fuera de la carpeta; consulta `plugin folder`. `plugin press` sirve para los botones de una vista. Los botones de un complemento en una carpeta solo los pulsas tú, en la ventana. `plugin update` muestra lo que cambiaría en un adaptador de Chat hasta que añadas `--yes`. Para actualizar una carpeta, abre **Complementos** y elige **Pegar ruta**. `plugin install`, `list`, `remove` y `replay` no necesitan ventana. `plugin remove` también olvida lo que hayas permitido siempre a un complemento en una carpeta. Cada vez que un agente instala, actualiza o elimina un complemento, se pide permiso.
 - **Hosts SSH.** OpenSSH se encarga de los puertos, las claves y la confianza. Configura primero el inicio de sesión mediante clave en `~/.ssh/config`. GladTerm debe [ejecutarse en el host](guide/remote.md). Si falla el inicio de sesión, el comando devuelve el error y no abre ningún diálogo. Un host está `connected`, `lost` mientras sus terminales esperan una reconexión, o `closed`. La conexión pertenece a una ventana y termina cuando se cierra la última terminal o vista de Sesiones de ese host que queda en la ventana. Los programas del host siguen ejecutándose. `host folders` enumera las carpetas remotas montadas, por ejemplo, mediante SSHFS.
 - **Vinculación.** `host pairing` indica si hay un teléfono u ordenador vinculado en los ajustes y si puede enviar entrada de teclado. No muestra códigos ni direcciones. Vincula y desconecta los dispositivos en los ajustes.
 - **Actualizaciones.** `update status` compara la ventana abierta, el programa instalado y el servicio en ejecución. Cada uno conserva su versión hasta que se reinicia. Una ventana de una compilación de desarrollo desconoce su commit. `update check` consulta GitHub incluso si las comprobaciones automáticas están desactivadas. GladTerm nunca descarga ni instala una actualización.
@@ -327,7 +333,7 @@ gladterm update status
 
 ## Autocompletado del shell
 
-Usa **Tab** para completar los comandos de GladTerm en Bash o Zsh. Funciona en cualquier terminal. Desde una copia compilada del repositorio, ejecuta la siguiente línea en el shell actual si el lanzador aún no está en tu `PATH`.
+Usa **Tab** para completar los comandos de GladTerm en Bash, Zsh o Fish. Funciona en cualquier terminal. Desde una copia compilada del repositorio, añade el lanzador a tu `PATH`. En Bash o Zsh, ejecuta esto desde la raíz del repositorio.
 
 ```sh
 export PATH="$PWD/target/release:$PATH"
@@ -347,7 +353,14 @@ autoload -Uz compinit
 compinit
 ```
 
-Para sesiones futuras, usa la ruta absoluta de la copia del repositorio en lugar de `$PWD` en la configuración de tu shell. En `~/.bashrc`, añade la línea `source`. En `~/.zshrc`, coloca la línea `fpath` antes de `compinit` o de la inicialización de tu framework. El instalador no modifica estos archivos.
+**Fish** carga [la función de autocompletado](../shell/gladterm.fish) desde la raíz del repositorio.
+
+```fish
+fish_add_path --path "$PWD/target/release"
+source "$PWD/shell/gladterm.fish"
+```
+
+Para sesiones futuras, usa la ruta absoluta de la copia del repositorio en lugar de `$PWD` en la configuración de tu shell. En `~/.bashrc`, añade la línea `source`. En `~/.zshrc`, coloca la línea `fpath` antes de `compinit` o de la inicialización de tu framework. Para Fish, pon `gladterm.fish` en `~/.config/fish/completions/`. El instalador no modifica estos archivos.
 
 Escribe `gladterm cli split-pane --ri` y pulsa **Tab** para completar `--right`. Prueba `gladterm cli perform pane.ba` para `pane.balance`. Los nombres de las acciones proceden de `gladterm actions` en tu `PATH`, incluso cuando la línea de comandos empieza por `./gladterm`. `gladterm pane` y los demás grupos completan sus comandos, opciones y valores admitidos de la misma manera. El catálogo incluye acciones exclusivas de la aplicación de escritorio. Las [reglas de los comandos de ventana](#window-commands) siguen siendo válidas. El autocompletado no enumera tus ventanas ni sesiones, no se conecta a un host remoto ni ejecuta el comando que estás editando.
 
@@ -482,7 +495,7 @@ Las opciones son `pane`, `session`, `tab`, `current` y `focus`. Se aplican los [
 
 Ambas funciones de lanzamiento admiten una llamada sin argumentos o una tabla con `cwd` (directorio absoluto) y `argv` (array de cadenas que empieza por el ejecutable), ambos opcionales. Solo `split_pane` admite `direction`, que puede ser `"left"`, `"right"`, `"up"` o `"down"` (predeterminado). Las tablas de ventana y panel usan los campos JSON descritos arriba. Los arrays de Lua empiezan en 1. El valor null de JSON pasa a ser `nil`.
 
-Las llamadas se ejecutan en orden. Otros usuarios y el teclado local pueden cambiar el foco entre llamadas. Usa los ID de panel devueltos al seleccionar un panel. Los errores generan excepciones de Lua y detienen el script salvo que las captures con `pcall`. Los cambios anteriores se mantienen. Los scripts tienen los permisos de acceso a archivos y procesos de tu cuenta. Revisa el código y los módulos importados antes de ejecutarlos.
+Los números de sesión pertenecen al servicio en ejecución. Después de reiniciarlo, los comandos `terminal` con números antiguos fallan hasta que el script enumere las terminales o abra una nueva. Las llamadas se ejecutan en orden. Otros usuarios y el teclado local pueden cambiar el foco entre llamadas. Usa los ID de panel devueltos al seleccionar un panel. Los errores generan excepciones de Lua y detienen el script salvo que las captures con `pcall`. Los cambios anteriores se mantienen. Los scripts tienen los permisos de acceso a archivos y procesos de tu cuenta. Revisa el código y los módulos importados antes de ejecutarlos.
 
 ### Al iniciar
 
@@ -559,7 +572,7 @@ El comando consulta el servicio dos veces por segundo y no consume recursos mien
 | Comando | Efecto |
 |---|---|
 | `gladterm claude`, `gladterm codex` | Inicia el programa original con Chat mediante eventos locales privados. |
-| `gladterm inline claude`, `gladterm inline codex` o `gladterm inline opencode` | Abre [Chat en el shell actual](agents.md#bash-and-zsh-shortcuts). El shell espera a que termine el programa. Pasa las opciones interactivas después de `--`, por ejemplo, `gladterm inline codex -- --sandbox read-only`. |
+| `gladterm inline claude`, `gladterm inline codex` o `gladterm inline opencode` | Abre [Chat en el shell actual](agents.md#bash-and-zsh-shortcuts). El shell espera a que termine el programa. Codex y OpenCode admiten opciones interactivas después de `--`, por ejemplo, `gladterm inline codex -- --sandbox read-only`. |
 | `gladterm inline NAME --acp [--resume ID] [-- ARG ...]` | Inicia un servidor ACP local en el panel actual. Usa **Salir de ACP** para volver al shell. |
 | `gladterm run NAME [-- ARG ...]` | Ejecuta un `NAME.chat.lua` instalado. |
 | `gladterm run NAME --native [-- ARG ...]` | Elige la integración incorporada para `claude`, `codex` o [`opencode`](agents.md#opencode-in-chat). Los demás nombres usan adaptadores Lua instalados. Las integraciones incorporadas de Claude Code y Codex no admiten argumentos adicionales. |
@@ -568,7 +581,8 @@ El comando consulta el servicio dos veces por segundo y no consume recursos mien
 | `gladterm run NAME --acp --resume ID [--cd DIR] [--detach] [-- ARG ...]` | [Continúa una conversación ACP guardada](agents.md#continuing-a-saved-acp-conversation) por ID de sesión del agente. |
 | `gladterm plugin list` | Muestra los complementos instalados. |
 | `gladterm plugin install [--native] FILE` | Instala un archivo de confianza tal como está al iniciar el comando. Usa `--native` para un ejecutable nativo. Revisa las copias existentes antes de actualizar. |
-| `gladterm plugin remove FILE` | Elimina el archivo instalado, incluida su extensión, por ejemplo, `length.chat.lua`. |
+| `gladterm plugin install FOLDER` | Instala un [complemento en una carpeta](worker.md#plugins-in-folders-experimental). Queda desactivado. |
+| `gladterm plugin remove NAME` | Elimina el archivo instalado, incluida su extensión, por ejemplo, `length.chat.lua`, o el ID de un complemento en una carpeta que esté desactivado. |
 | `gladterm plugin replay NAME EVENTS.jsonl` | Previsualiza sin conexión un adaptador de Chat instalado con registros locales. |
 
 Los lanzamientos de agentes admiten las opciones de sesión nueva descritas arriba. Usa `gladterm open -- claude` o `gladterm open -- codex` para iniciar directamente un proceso. Consulta la [integración de agentes](agents.md) para el tratamiento de eventos y la [guía de extensiones](extensions/README.md) para adaptadores, scripts y desarrollo de complementos.

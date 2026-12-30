@@ -94,70 +94,72 @@ rm "$file"
 
 用回放检查消息、工具更新和权限状态。在真实终端中测试前台进程识别、屏幕识别及输入。参见[GUI测试](../native-ui/tests/harness.py)。
 
-### Replay Claude Code and Codex
+### 回放Claude Code和Codex
 
-The [desktop samples](../native-ui/tests/chat_samples/) come from stock Claude Code 2.1.353 and Codex 0.179.0 running under GladTerm on Linux. A loopback test server supplied a simulated request to write a file in a temporary project. The installed CLIs displayed the prompts and permission choices. GladTerm recorded the styled terminal rows and its own projected event stream. No signed-in sessions or production model responses are involved.
+[桌面端样本](../native-ui/tests/chat_samples/)来自在Linux上GladTerm中运行的原版Claude Code 2.1.353和Codex 0.179.0。一个回环测试服务器提供了模拟请求，要求在临时项目中写入文件。已安装的CLI显示了提示和权限选项。GladTerm记录了带样式的终端行以及它自己投射出的事件流。过程中不涉及任何已登录的会话或生产环境的模型回复。
 
-Run the offline checks from the repository root with the [desktop build dependencies](../native-ui/README.md) installed. They work without either CLI.
+安装[桌面端构建依赖](../native-ui/README.md)后，在仓库根目录运行离线检查。没有这两个CLI也能运行。
 
 ```bash
 (cd native-ui && cargo test --release --locked recorded_cli_)
 ```
 
-The tests distinguish an empty prompt from a real draft containing the exact Codex placeholder. Pressing **Home** can make them look identical. In this case Chat pauses sending and leaves the draft in the terminal. The tests also check that the permission request blocks input and that rejecting it leaves the same interrupted state after reopening Chat.
+测试会区分空提示符和内容恰好等于Codex占位文字的真实草稿。按**Home**后两者可能看起来完全相同，这时对话会暂停发送，并把草稿留在终端中。测试还会检查权限请求是否阻止输入，以及拒绝该请求后重新打开对话时是否保持同样的中断状态。
 
-To capture a new CLI version, first build GladTerm and its desktop client. Run each command separately in a checkout with the indicated CLI on your path.
+要采集新版本的CLI，请先构建GladTerm及其桌面客户端。在`PATH`中有对应CLI的源码目录里分别运行各条命令。
 
 ```bash
 native-ui/tests/run.sh native-ui/tests/chat_capture.py claude "$(command -v claude)"
 native-ui/tests/run.sh native-ui/tests/chat_capture.py codex "$(command -v codex)"
 ```
 
-[The capture script](../native-ui/tests/chat_capture.py) uses a fresh home directory, control socket and X display. It checks that pressing **Enter** in Chat leaves the request pending. It then opens the full terminal, presses **Escape** and checks that no file was created. Each command writes or replaces the JSON sample for that version. Only three rows per state are retained. Row numbers are relative to that strip, uniform divider cells are combined, and event IDs are replaced with local identifiers. Review the saved data for identifying details before adding a sample to `CAPTURES` in [chat.rs](../native-ui/src/chat.rs).
+[采集脚本](../native-ui/tests/chat_capture.py)使用全新的主目录、控制套接字和X显示。它会检查在对话中按**回车**后请求是否仍处于待处理状态，然后打开完整终端，按**Escape**，并检查没有创建任何文件。每条命令会写入或替换该版本的JSON样本。每种状态只保留三行。行号相对于这一条带，内容统一的分隔单元格会合并，事件ID会替换为本地标识符。在把样本加入[chat.rs](../native-ui/src/chat.rs)中的`CAPTURES`之前，请检查保存的数据中是否有可识别身份的细节。
 
-#### Recorded conversations
+#### 录制的对话
 
-The [recordings](../native-ui/tests/chat_replay/) are written by hand after the formats of the versions below. Each step holds one hook of Claude Code or one app-server message of Codex, and says when a dialog opens or closes and when the program can take a prompt. The launchers turn the steps into journals, and the desktop compares what Chat shows with what the program showed. For Claude Code it also reads the transcript, as Chat does when `claude` was typed in a shell. A test fails if Chat or **Sessions** looks free while a dialog waits or the program works, or if Chat shows text marked as private.
+这些[录制内容](../native-ui/tests/chat_replay/)是按照下列版本的格式手工编写的。每一步包含一个Claude Code钩子或一条Codex app-server消息，并说明对话框何时打开和关闭，以及程序何时可以接收提示。启动器把这些步骤转成日志，桌面端再把对话显示的内容与程序显示的内容进行比较。对于Claude Code，它还会读取记录文件，就像在Shell中输入`claude`时对话所做的那样。如果在对话框等待或程序工作时对话或**会话**看起来处于空闲，或者对话显示了标记为私密的文字，测试就会失败。
 
 ```bash
 cargo test --release --locked replay
 (cd native-ui && cargo test --release --locked replay::)
 ```
 
-After a deliberate change to a launcher, set `GLADTERM_UPDATE_REPLAY=1` for the first command to write the journals again. Review the difference.
+四个Claude Code版本发送了相同的钩子，因此它们共用一组手工编写的录制内容。通过测试并不能说明它们之间的差异。要列出每个程序比较过的事件、消息、调用和状态变化的数量，请在第二条命令后加上`-- --show-output`。
 
-#### Orders of arrival
+在有意修改启动器之后，为第一条命令设置`GLADTERM_UPDATE_REPLAY=1`以重新写入日志，并检查差异。
 
-Events and screens reach Chat separately. The desktop tests replay each recording against the captured screens of every CLI version in `CAPTURES` and vary the order without any randomness:
+#### 到达顺序
 
-- After every event, Chat meets every screen: the empty prompt, a permission request, a command to approve, a question, a plan, a draft, a draft with the cursor at its start, earlier output, a half drawn prompt, an unknown screen and an ended program. This covers all delays between the two.
-- Each event is lost once and repeated once. Replies and results of Claude Code also arrive late, because it does not wait for those hooks.
-- Chat reopens after each event.
+事件和屏幕是分别到达对话的。桌面端测试会把每段录制内容与`CAPTURES`中每个CLI版本采集的屏幕一起回放，并在不使用任何随机性的情况下变换顺序：
 
-A test fails if Chat can send into anything but an empty prompt, can send between a request and its dialog, offers an answer that the program did not ask for, or would send a message into another conversation. It also fails if a turn, a reply or the outcome of a call is lost, repeated or out of order. In the recorded order, the status must match the program after every step: ready, working, waiting, interrupted or failed. The checks call the same functions as the window. A failure names the CLI versions and prints the shortest list of events that still shows the problem.
+- 在每个事件之后，对话都会遇到每一种屏幕：空提示符、权限请求、待批准的命令、问题、计划、草稿、光标位于开头的草稿、先前的输出、绘制了一半的提示符、未知屏幕和已结束的程序。这覆盖了两者之间的所有延迟情况。
+- 每个事件丢失一次、重复一次。Claude Code的回复和结果还会延迟到达，因为它不等待这些钩子。
+- 每个事件之后都重新打开对话。另有一项测试逐字节写入日志，并在每条记录结尾之前和之后截断。记录的一部分从不计入。
 
-Chat stops and leaves the conversation in Terminal if an event is repeated that must not be, such as a part of a reply, or if the start of a turn or a conversation is lost. The tests accept that only for these events.
+如果对话能在空提示符之外的任何情况下发送、能在请求与其对话框之间发送、在Claude Code再次显示空提示符后仍扣住消息、提供了程序没有要求的答复，或会把消息发到另一个对话中，测试就会失败。如果某一轮、某条回复或某次调用的结果丢失、重复或顺序错乱，测试同样失败。在录制的顺序下，每一步之后状态都必须与程序一致：就绪、处理中、等待中、完成、已中断或失败。这些检查调用的函数与窗口所用的相同。失败信息会指出CLI版本，并打印仍能复现问题的最短事件列表。
 
-To cover a new kind of dialog, add its screen to `screens` in [replay.rs](../native-ui/src/worker/replay.rs) and name it in `dialog_of`. A step can say `answered` when the dialog closed before any event reports it.
+如果不该重复的事件（例如回复的一部分）被重复，或者某一轮或某个对话的开头丢失，对话会停止，并让对话留在终端中。测试只对这些事件接受这种结果。
 
-To compare versions, stock CLIs ran the same script against a loopback test server in temporary home directories on Linux. No model was paid for. Claude Code sent the same 77 hooks with the same fields in all four versions.
+要覆盖一种新的对话框，请把它的屏幕加入[replay.rs](../native-ui/src/worker/replay.rs)中的`screens`，并在`dialog_of`中为它命名。如果对话框在任何事件报告之前就已关闭，步骤中可以写`answered`。
 
-| Recorded behavior | Claude Code 2.1.354–2.1.357 | Codex 0.179.0 |
+为比较不同版本，原版CLI在Linux的临时主目录中对一个回环测试服务器运行了同一脚本。没有为任何模型付费。Claude Code在全部四个版本中发送了相同的77个钩子，字段也相同。
+
+| 录制的行为 | Claude Code 2.1.354–2.1.357 | Codex 0.179.0 |
 | --- | --- | --- |
-| Replies, calls and failed calls in the order of the program | Yes, even when hooks finish out of order | Yes |
-| Messages typed during a turn | Yes | Yes |
-| **Esc** during a call or a reply | Yes | Yes. Chat can send again at once. A command that ends during the next turn keeps its place. |
-| Approval, rejection, questions | Yes, with the question and answer | Yes. A question blocks sending. Chat shows it only as a [form](agents.md#answer-questions-and-permission-requests-in-chat) while it is open. |
-| Plans | Full plan below the call | Checklist and proposed plan |
-| Failed requests | Error of the program | Error of the program. Retries stay **Working**. |
-| Compaction | Yes | Yes |
-| Subagents and background tasks | One line for each result. Stopping a subagent also ends its request. | Start of each agent |
-| Pictures and long output | Name of the call. Output stays in the program. | Same |
-| Resumed conversation | New messages. Earlier ones only if `claude` was typed in a shell. | New messages |
-| `/compact`, `/init` and `/review` | Yes. Local commands such as `/status` stay in the program. | Yes |
-| `!` shell commands | Only if `claude` was typed in a shell | Yes |
-| Journal rotation and partial records | Yes | Yes |
+| 回复、调用和失败的调用按程序中的顺序排列 | 是，即使钩子乱序完成 | 是 |
+| 在一轮进行中输入的消息 | 是 | 是 |
+| 在调用或回复期间按**Esc** | 是 | 是。对话可以立即再次发送。在下一轮期间结束的命令保持其位置。 |
+| 批准、拒绝、提问 | 是，包含问题和答案 | 是。提问会阻止发送。仅在提问未结束时，对话以[表单](agents.md#answer-questions-and-permission-requests-in-chat)形式显示。 |
+| 计划 | 调用下方显示完整计划 | 清单和建议的计划 |
+| 失败的请求 | 程序的错误信息 | 程序的错误信息。重试期间保持**处理中**。 |
+| 压缩上下文 | 是 | 是 |
+| 子智能体和后台任务 | 每个结果占一行。停止子智能体也会结束其请求。 | 每个智能体的启动 |
+| 图片和长输出 | 调用的名称。输出留在程序中。 | 相同 |
+| 恢复的对话 | 新消息。仅当在Shell中输入`claude`时才有更早的消息。 | 新消息 |
+| `/compact`、`/init`和`/review` | 是。`/context`等命令仅在Shell中输入`claude`时才显示其输出。 | 是 |
+| `!`开头的Shell命令 | 仅当在Shell中输入`claude`时 | 是 |
+| 日志轮换和不完整的记录 | 是 | 是 |
 
-Claude Code 2.1.353 has only the drafts and approval sample above. Claude Code runs no hook for a call that it refuses before asking, so a managed session leaves out that call. Codex reports `sleep` and calls between agents that Chat leaves out too.
+Claude Code 2.1.353只有上面的草稿和批准样本。Claude Code对在询问之前就拒绝的调用不运行任何钩子，因此托管会话中不包含该调用。Codex会报告`sleep`和智能体之间的调用，对话也不包含它们。
 
-The orders of arrival leave out OpenCode, whose log has one writer, and Antigravity, which has no log. For OpenCode only the recorded order is checked. The recordings do not cover the keys that answer a dialog, a dialog that opens more than a second after its event, or a program that changes its conversation on screen before it reports the change. When `claude` was typed in a shell, only the transcript is replayed. Separate tests check prompts that wrap, or that a resized program has not drawn again. Sending waits in both cases.
+到达顺序测试不包括OpenCode（其日志只有一个写入方）和没有日志的Antigravity。对于OpenCode只检查录制的顺序。这些录制内容不涵盖用来答复对话框的按键、在事件之后一秒以上才打开的对话框，也不涵盖先在屏幕上切换对话、之后才报告该变化的程序。当在Shell中输入`claude`时，只回放记录文件。另有单独的测试检查换行的提示符，以及尺寸改变后程序尚未重绘的提示符。这两种情况下发送都会等待。

@@ -27,7 +27,7 @@ Si le fichier contient une erreur, les fenêtres conservent les valeurs utilisé
 
 Les fichiers peuvent être des liens. Sous Linux, une modification du fichier cible s’applique elle aussi immédiatement. Sous macOS et Windows, elle s’applique au prochain changement dans le dossier des paramètres.
 
-Une fenêtre de paramètres ouverte prend en compte la modification et conserve vos autres modifications non enregistrées. Si vous avez modifié le même paramètre dans cette fenêtre, votre modification reste en place, un message signale le changement du fichier et **Enregistrer** ne l’écrase pas. Copiez ce dont vous avez besoin et rouvrez les paramètres.
+Une fenêtre de paramètres ouverte prend en compte la modification et conserve vos autres modifications non enregistrées. Si vous avez modifié le même paramètre dans cette fenêtre, votre modification reste en place, un message signale le changement du fichier et **Enregistrer** ne l’écrase pas. Copiez ce dont vous avez besoin et rouvrez les paramètres. Sur la page Agents, enregistrez ou abandonnez vos modifications d’agents avant d’enregistrer une autre page. Si l’agent a changé sur le disque, copiez vos modifications et rouvrez le formulaire avant d’enregistrer.
 
 ## Laisser un agent modifier GladTerm
 
@@ -78,7 +78,7 @@ Avec **Toujours demander**, la boîte de dialogue de fermeture répertorie les s
 
 Le service vérifie si le shell interactif est inactif et recherche les processus enfants, y compris les tâches d’arrière-plan. La liste montre le programme de premier plan, qui peut être le shell dans le cas d’une tâche d’arrière-plan. **État inconnu** signifie que le service n’a pas pu identifier le programme.
 
-Avec **Terminer les sessions** comme valeur par défaut, GladTerm demande une fois confirmation, avec **Annuler** sélectionné, si une des sessions concernées est peut-être encore occupée. Les shells dont l’inactivité a été confirmée se ferment sans question. Désactiver **Confirmer avant de terminer automatiquement les sessions** supprime cette protection pour les fermetures automatiques.
+Avec **Terminer les sessions** comme valeur par défaut, GladTerm demande une fois confirmation, avec **Annuler** sélectionné, si une des sessions concernées est peut-être encore occupée. Les shells dont l’inactivité a été confirmée se ferment sans question. Sans [marques de ses commandes](../startup.md#marks-of-prompts-and-commands), un shell sous Linux ou macOS compte aussi comme inactif pendant qu’il attend lui-même une saisie, par exemple avec `read`. Désactiver **Confirmer avant de terminer automatiquement les sessions** supprime cette protection pour les fermetures automatiques.
 
 ## Notifications
 

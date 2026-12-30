@@ -57,11 +57,11 @@ Dans la palette de commandes, faites vos recherches dans la langue sélectionné
 
 Les [clients mobiles](../mobile/README.md) utilisent les préférences linguistiques du téléphone. L’[application Android](../mobile/android/app/src/main/res/) utilise les ressources d’Android. L’[application iOS](../mobile/ios/README.md) utilise des chaînes traduites pour l’interface et la demande d’autorisation d’accès au réseau local. Toutes deux traduisent les erreurs de connexion et les messages de l’hôte connus. Le téléphone et l’application de bureau peuvent utiliser des langues différentes.
 
-## Updating translations
+## Mettre à jour les traductions
 
-1. On the desktop, keep the English source text next to the control. Use `tr("Settings")` for static text and `msg("Font size {} px", &[&size])` for a message with values. Preserve the count and order of substitutions. Update each desktop source catalog, including [French](../native-ui/locales/fr.json) and [Simplified Chinese](../native-ui/locales/zh-CN.json) using the same English keys. Use the platform resource systems for mobile.
-2. Run the generator below. It generates Traditional Chinese resources from the Simplified Chinese sources **only**. Change the Simplified Chinese source to clarify ambiguous terms. Keep generated files under version control. Never edit them by hand.
-3. Review the rendered result. Check long French text, terminal and editor focus, compact windows and untranslated application data. Add a language by registering its locale and its catalog in [i18n.rs](../native-ui/src/i18n.rs) and adding the platform resources.
+1. Sur l’application de bureau, gardez le texte source anglais à côté du contrôle. Utilisez `tr("Settings")` pour un texte fixe et `msg("Font size {} px", &[&size])` pour un message contenant des valeurs. Conservez le nombre et l’ordre des substitutions. Mettez à jour chaque catalogue source de l’application de bureau, dont le [français](../native-ui/locales/fr.json) et le [chinois simplifié](../native-ui/locales/zh-CN.json), avec les mêmes clés anglaises. Sur mobile, utilisez les systèmes de ressources de la plateforme.
+2. Exécutez le générateur ci-dessous. Il génère les ressources en chinois traditionnel **uniquement** à partir des sources en chinois simplifié. Modifiez la source en chinois simplifié pour lever l’ambiguïté d’un terme. Gardez les fichiers générés sous gestion de versions. Ne les modifiez jamais à la main.
+3. Relisez le résultat affiché. Vérifiez les longs textes français, le focus du terminal et de l’éditeur, les fenêtres compactes et les données non traduites de l’application. Pour ajouter une langue, enregistrez sa locale et son catalogue dans [i18n.rs](../native-ui/src/i18n.rs) et ajoutez les ressources des plateformes.
 
 ```bash
 python3 -m pip install OpenCC==1.4.1
@@ -69,9 +69,9 @@ python3 scripts/localize.py
 python3 scripts/localize.py --check
 ```
 
-The [generator](../scripts/localize.py) runs upstream [OpenCC](https://github.com/BYVoid/OpenCC) with the [s2twp profile](https://github.com/BYVoid/OpenCC/blob/master/data/config/s2twp.json). It checks the conversion of the font term before writing files. This profile includes Taiwan regional vocabulary. Conversion can still depend on word segmentation and context. There is no AI translation stage. The applications load the resulting resources directly, so OpenCC and its dictionaries add no runtime dependencies. The build scripts refresh the relevant files when the source has a newer timestamp. Use `--check` to check the contents independently of timestamps, or `--platform desktop`, `android` or `ios` to update just one platform.
+Le [générateur](../scripts/localize.py) exécute [OpenCC](https://github.com/BYVoid/OpenCC) dans sa version d’origine avec le [profil s2twp](https://github.com/BYVoid/OpenCC/blob/master/data/config/s2twp.json). Il vérifie la conversion du terme désignant la police avant d’écrire les fichiers. Ce profil inclut le vocabulaire régional de Taïwan. La conversion peut tout de même dépendre de la segmentation des mots et du contexte. Il n’y a aucune étape de traduction par IA. Les applications chargent directement les ressources obtenues : OpenCC et ses dictionnaires n’ajoutent donc aucune dépendance à l’exécution. Les scripts de compilation actualisent les fichiers concernés quand la source a un horodatage plus récent. Utilisez `--check` pour vérifier le contenu indépendamment des horodatages, ou `--platform desktop`, `android` ou `ios` pour ne mettre à jour qu’une plateforme.
 
-The desktop [language test](../native-ui/tests/language.py) changes the live language, searches for a translated action, creates a tab, submits a real Bash command and checks persistence on reopen. Run it from a built Linux checkout.
+Le [test des langues](../native-ui/tests/language.py) de l’application de bureau change la langue à chaud, recherche une action traduite, crée un onglet, envoie une vraie commande Bash et vérifie que le réglage persiste à la réouverture. Exécutez-le depuis une copie compilée du dépôt sous Linux.
 
 ```bash
 native-ui/tests/run.sh native-ui/tests/language.py

@@ -211,14 +211,10 @@ impl Views {
                     }
                 }),
             )
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|_, e: &gpui::MouseDownEvent, w, cx| {
-                    w.prevent_default();
-                    let source = cx.weak_entity();
-                    cx.set_global(super::drop::Press(e.position, source));
-                }),
-            )
+            .on_mouse_down(MouseButton::Left, |e, w, cx| {
+                w.prevent_default();
+                cx.set_global(super::drop::Press(e.position));
+            })
             .on_click(cx.listener(move |views, event, _, cx| views.click_entry(&item, event, cx)))
     }
 
@@ -346,11 +342,11 @@ impl Views {
         let entry = self.tree[index].1.clone();
         let size = self.look.icon_size;
         let side = px(size.into());
-        let stat = self.known(&entry).row();
-        let preview = match stat.filter(|_| !entry.is_dir && !entry.link) {
-            Some(stat) => {
+        let modified = self.known(&entry).row().map(|stat| stat.modified);
+        let preview = match modified.filter(|_| !entry.is_dir && !entry.link) {
+            Some(modified) => {
                 let pixels = (f32::from(size) * scale) as u32;
-                Thumbnails::get(&entry.path, stat, pixels, cx)
+                Thumbnails::get(&entry.path, modified, pixels, cx)
             }
             None => State::None,
         };

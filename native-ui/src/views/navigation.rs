@@ -406,19 +406,6 @@ impl Views {
         cx: &mut Context<Self>,
     ) {
         let entries = super::multi::roots(&selection);
-        self.with_warning(entries, w, cx, move |v, entries, warning, w, cx| {
-            v.ask_prepared(entries, operation, warning, w, cx);
-        });
-    }
-
-    fn ask_prepared(
-        &mut self,
-        entries: Vec<super::Entry>,
-        operation: Operation,
-        warning: Option<String>,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
         if !self.can_change(&entries, matches!(operation, Operation::Rename), cx) {
             return;
         }
@@ -481,7 +468,7 @@ impl Views {
                 tr("Move to Trash"),
                 Prompt::Confirm {
                     action: tr("Move to Trash"),
-                    warning: warning.clone(),
+                    warning: super::transfer::standard_warning(&entries),
                 },
             ),
         };
@@ -514,8 +501,10 @@ impl Views {
                     anyhow::ensure!(!v.updating(), tr("Updating files…"));
                     // The name or the folder was typed. Only a standard folder
                     // needs another question.
-                    if !matches!(change, Change::Trash) && warning.is_some() {
-                        v.review_prepared(entries.clone(), change, true, warning.clone(), w, cx);
+                    if !matches!(change, Change::Trash)
+                        && super::transfer::standard_warning(&entries).is_some()
+                    {
+                        v.review_change(entries.clone(), change, true, w, cx);
                         return Ok(Outcome::Done);
                     }
                     v.confirm_change(entries.clone(), change, dialog, cx)

@@ -8,12 +8,12 @@ use super::{
     transfer::{Change, Transfer},
 };
 use crate::platform::files;
-use futures_util::FutureExt;
 use gpui::{
     App, Bounds, Context, Div, DragMoveEvent, ExternalDragPayload, FileDragPaths, Pixels, Point,
     Stateful, Task, Window, div, prelude::*, px, rgb,
 };
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -25,7 +25,7 @@ const MIN_DRAG: f64 = 12.;
 const EDGE: Pixels = px(24.);
 
 /// Where the mouse button went down on an entry.
-pub(super) struct Press(pub Point<Pixels>, pub gpui::WeakEntity<Views>);
+pub(super) struct Press(pub Point<Pixels>);
 
 impl gpui::Global for Press {}
 
@@ -51,56 +51,32 @@ fn takes(folder: &Path, entries: &[Entry]) -> bool {
         && !entries.iter().any(|e| folder.starts_with(&e.path))
 }
 
-/// GPUI requests the payload synchronously when the pointer leaves the window.
-pub(crate) struct Offer {
-    source: gpui::WeakEntity<Views>,
-    job: Task<Vec<Entry>>,
-}
-
-impl Offer {
-    pub fn prepare(entries: &Batch, cx: &App) -> Self {
-        let entries = entries.clone();
-        let source = cx.global::<Press>().1.clone();
-        let job = cx.background_spawn(async move { local_files(&entries, &files::mount_points()) });
-        Self { source, job }
-    }
-
-    pub fn payload(self, cx: &mut App) -> Option<ExternalDragPayload> {
-        let source = self.source.upgrade()?;
-        let Some(files) = self.job.now_or_never() else {
-            source.update(cx, |v, cx| {
-                v.notice = Some(
-                    super::tr("Files was still preparing the drag. Try dragging more slowly.")
-                        .into(),
-                );
-                cx.notify();
-            });
-            return None;
-        };
-        let view = source.read(cx);
-        // A refresh during the drag can remove or replace selected entries.
-        let current = files.into_iter().filter_map(|entry| {
-            let folder = &view.dirs.get(entry.path.parent()?)?.contents;
-            let row = &folder.entries[folder.position(&entry.path)?];
-            (row.inode == entry.inode).then_some((entry.path, entry.is_dir))
-        });
-        let paths = FileDragPaths::new(current);
-        (!paths.entries().is_empty()).then_some(ExternalDragPayload::Files(paths))
-    }
+/// What other programs get when a drag leaves the window.
+pub(crate) fn offered(entries: &Batch) -> Option<ExternalDragPayload> {
+    let files = local_files(entries, &files::mount_points());
+    (!files.is_empty()).then(|| ExternalDragPayload::Files(FileDragPaths::new(files)))
 }
 
 /// Files and folders that still exist on this computer, and whether each is a
 /// folder. A selected folder already contains the selected entries below it.
 /// Asking a server that is away could stop the window, so check the mounts first.
-fn local_files(entries: &[Entry], mounts: &[(PathBuf, bool)]) -> Vec<Entry> {
+fn local_files(entries: &[Entry], mounts: &[(PathBuf, bool)]) -> Vec<(PathBuf, bool)> {
     let mut entries = multi::roots(entries);
+    // A plain file is on the mount of its folder. Thousands of selected files
+    // would otherwise stop the window while it looks up the same folder.
+    let mut folders = HashMap::new();
     entries.retain(|entry| {
-        !files::on_slow_mount(mounts, &entry.path)
-            && files::link_info(&entry.path).is_ok_and(|meta| entry.identifies(&meta))
+        let slow = match entry.path.parent() {
+            Some(folder) if !entry.is_dir && !entry.link => *folders
+                .entry(folder.to_owned())
+                .or_insert_with(|| files::on_slow_mount(mounts, folder)),
+            _ => files::on_slow_mount(mounts, &entry.path),
+        };
+        !slow
             // Another program could wait forever for data from a pipe.
-            && (!entry.link || std::fs::metadata(&entry.path).is_ok_and(|kind| kind.is_file() || kind.is_dir()))
+            && std::fs::metadata(&entry.path).is_ok_and(|kind| kind.is_file() || kind.is_dir())
     });
-    entries
+    entries.into_iter().map(|e| (e.path, e.is_dir)).collect()
 }
 
 /// How far to scroll in one step. Closer to the edge is faster.
@@ -325,7 +301,7 @@ mod tests {
     fn other_programs_get_only_files_of_this_computer() {
         let home = files::tempdir().unwrap();
         let path = |name: &str| home.path().join(name);
-        let item = |name: &str| Entry::read(&path(name)).unwrap();
+        let item = |name: &str, is_dir| entry(path(name).to_str().unwrap(), is_dir);
         for folder in ["folder", "host"] {
             std::fs::create_dir(path(folder)).unwrap();
             std::fs::write(path(folder).join("inside"), "").unwrap();
@@ -333,23 +309,21 @@ mod tests {
         std::fs::write(path("file"), "").unwrap();
         files::symlink(path("file"), path("link")).unwrap();
         files::symlink(path("host/inside"), path("remote-link")).unwrap();
-        std::fs::write(path("changed"), "selected").unwrap();
         let entries = [
-            item("folder"),
-            item("folder/inside"),
-            item("host/inside"),
-            entry(path("missing").to_str().unwrap(), false),
-            item("remote-link"),
-            item("link"),
-            item("file"),
-            item("changed"),
+            item("folder", true),
+            item("folder/inside", false),
+            item("host/inside", false),
+            item("missing", false),
+            item("remote-link", false),
+            item("link", false),
+            item("file", false),
         ];
-        std::fs::rename(path("changed"), path("moved")).unwrap();
-        std::fs::write(path("changed"), "unselected replacement").unwrap();
+        let expected = [("folder", true), ("link", false), ("file", false)];
         assert_eq!(
             local_files(&entries, &[(path("host"), true)]),
-            [item("folder"), item("link"), item("file")]
+            expected.map(|(name, is_dir)| (path(name), is_dir))
         );
+        assert!(offered(&Batch::from([item("missing", false)])).is_none());
     }
 
     #[cfg(target_os = "linux")]

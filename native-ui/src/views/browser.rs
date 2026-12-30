@@ -461,7 +461,8 @@ impl Views {
             action,
             Action::CopyPath | Action::CopyRelative | Action::CopyName | Action::CopyTree
         ) {
-            self.cancel_tree_copies(cx);
+            // A tree that is still read must not replace the newer text.
+            self.outline = None;
         }
         match action {
             Action::Editor(id) => self.editor_target = id,
@@ -605,7 +606,7 @@ impl Views {
     pub(super) fn open_link(&mut self, link: PathBuf, how: Open, cx: &mut Context<Self>) {
         self.selection = Some(link.clone());
         self.multi.clear();
-        let selected = self.file_choice();
+        let selected = Some(link.clone());
         let job = cx.background_spawn(async move {
             let target = crate::platform::files::canonicalize(&link)
                 .map_err(|e| msg("Cannot list {}. {}", &[&link.display(), &e]))?;
@@ -617,7 +618,8 @@ impl Views {
             let result = job.await;
             let _ = this.update(cx, |v, cx| {
                 v.cancel_navigation();
-                if !v.still_selected(&selected) {
+                // Another entry was chosen while the target was slow.
+                if v.selection != selected || v.multi.active() {
                     return;
                 }
                 match result {

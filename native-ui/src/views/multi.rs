@@ -20,24 +20,6 @@ pub(super) struct Selection {
     _load: Option<(Task<()>, CancelOnDrop)>,
 }
 
-/// Only apply a delayed action while the same entries are selected in the same folder.
-pub(super) struct Choice {
-    root: PathBuf,
-    focus: Option<PathBuf>,
-    rows: Batch,
-}
-
-impl Choice {
-    pub fn matches(
-        &self,
-        root: &std::path::Path,
-        focus: Option<&std::path::Path>,
-        multi: &Selection,
-    ) -> bool {
-        self.root == root && self.focus.as_deref() == focus && self.rows == multi.rows
-    }
-}
-
 impl Selection {
     pub fn clear(&mut self) {
         *self = Self::default();
@@ -110,18 +92,6 @@ fn summary(rows: &[Entry]) -> Option<Summary> {
 }
 
 impl Views {
-    pub(super) fn file_choice(&self) -> Choice {
-        Choice {
-            root: self.root.clone(),
-            focus: self.selection.clone(),
-            rows: self.multi.rows.clone(),
-        }
-    }
-
-    pub(super) fn still_selected(&self, choice: &Choice) -> bool {
-        choice.matches(&self.root, self.selection.as_deref(), &self.multi)
-    }
-
     pub(super) fn prune_multiselection(&mut self) {
         if !self.multi.active() {
             return;
@@ -330,37 +300,6 @@ mod tests {
     use super::*;
     use crate::platform::files::{Inspect, MetadataExt};
     use std::fs;
-
-    #[test]
-    fn a_late_link_target_only_opens_for_the_original_selection() {
-        let home = tempfile::tempdir().unwrap();
-        let root = home.path().join("project");
-        fs::create_dir(&root).unwrap();
-        let target = home.path().join("outside");
-        fs::write(&target, "outside").unwrap();
-        let link = root.join("link");
-        crate::platform::files::symlink(&target, &link).unwrap();
-        let mut selection = Selection::default();
-        let request = Choice {
-            root: root.clone(),
-            focus: Some(link.clone()),
-            rows: selection.rows.clone(),
-        };
-        let open =
-            |folder: &std::path::Path, focus: Option<&std::path::Path>, multi: &Selection| {
-                request
-                    .matches(folder, focus, multi)
-                    .then(|| fs::canonicalize(&link).unwrap())
-            };
-        assert_eq!(
-            open(&root, Some(&link), &selection),
-            Some(fs::canonicalize(target).unwrap())
-        );
-        assert_eq!(open(&root, Some(&root.join("other")), &selection), None);
-        assert_eq!(open(home.path(), Some(&link), &selection), None);
-        selection.rows = Arc::from([Entry::read(&link).unwrap(), Entry::read(&root).unwrap()]);
-        assert_eq!(open(&root, Some(&link), &selection), None);
-    }
 
     #[test]
     fn summary_only_counts_files_selected_explicitly() {

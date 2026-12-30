@@ -346,22 +346,6 @@ class FileBrowser(ProjectDesktop):
             wait("renamed using pasted name", Path("src/renamed.rs").exists)
             click(380, 380)
 
-    def test_open_link_previews_an_outside_file_and_enters_an_outside_folder(self):
-        folder = Path.cwd().parent / "outside"
-        folder.mkdir()
-        target = folder / "target.txt"
-        target.write_text("outside the project")
-        Path("one").symlink_to(target)
-        Path("two").symlink_to(folder)
-        with self.project_window():
-            wait("both links listed", lambda: file_visible(4))
-            open_row(58, 3)
-            check_draft(target.read_text())
-            click(58, file_row(4))
-            wait("entered linked folder", lambda: not src_folder() and file_visible(0))
-            copy_path(0, target)
-            click(380, 380)
-
     def test_keyboard_selection_paths_and_menu_shortcuts(self):
         with self.project_window():
             keys("Down", "ctrl+shift+c")

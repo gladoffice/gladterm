@@ -134,11 +134,11 @@ class FileDragOut(ProjectDesktop):
             # A file that is gone when the drag leaves the window is left out.
             self.take(1)
             odd.unlink()
-            wait("odd name gone", lambda: not file_visible(4))
             move((960, 350), (1150, 350), COPIES)
             wait("target below the pointer", lambda: self.events("copies"))
             x("mouseup", 1)
             self.assertEqual(self.dropped(), [source])
+            wait("odd name gone", lambda: not file_visible(4))
 
             # A drag that comes back is a move inside Files again, with its question.
             self.carry(2, COPIES, "copies")

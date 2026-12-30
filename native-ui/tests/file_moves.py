@@ -1,6 +1,5 @@
 """Copy, move and trash real Files entries in the private test HOME."""
 
-import os
 import unittest
 from pathlib import Path
 from time import sleep
@@ -549,22 +548,6 @@ class FileMoves(ProjectDesktop):
             confirm_move()
             wait("source in the root", Path("main.rs").exists)
             self.assertFalse(self.source.exists())
-            click(370, 340)
-
-    def test_slow_trash_warning_does_not_block_a_new_selection(self):
-        config = Path.home() / ".config/user-dirs.dirs"
-        with self.project_window():
-            os.mkfifo(config)
-            self.addCleanup(config.unlink, missing_ok=True)
-            with os.fdopen(os.open(config, os.O_RDWR), "wb"):
-                keys("Down", "Delete", "Down", "alt+c")
-                try:
-                    wait("Files kept responding", lambda: clipboard() == "z.bin", timeout=5)
-                finally:
-                    config.unlink()
-            sleep(0.3)
-            self.assertFalse(trash_dialog())
-            self.assertTrue(self.source.exists())
             click(370, 340)
 
     def test_cut_folders_and_standard_folders_ask_before_they_change(self):

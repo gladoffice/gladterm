@@ -832,6 +832,28 @@ class FileEdit(ProjectDesktop):
             self.assertFalse(self.source.exists())
             click(380, 380)
 
+    def test_a_file_renamed_over_a_dirty_one_keeps_both_tabs(self):
+        with self.project_window():
+            self.edit_code()
+            paste("fn kept() {}")
+            open_row(58, 2)
+            wait("preview beside unsaved source", tabbed_hex)
+            path = str(self.source.resolve())
+            Path("src/z.bin").replace(self.source)
+            renamed = self.source.read_bytes()
+
+            def preview_follows_file():
+                keys("ctrl+l", "ctrl+c")
+                return clipboard() == path
+
+            wait("preview follows the renamed file", preview_follows_file)
+            click(625, 149)
+            check_draft("fn kept() {}")
+            keys("ctrl+s")
+            wait("save conflict", error_message)
+            self.assertEqual(self.source.read_bytes(), renamed)
+            click(380, 380)
+
     def test_file_addresses_keep_dirty_tabs_when_changing_folders(self):
         with self.project_window():
             self.edit_code()

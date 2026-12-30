@@ -16,7 +16,7 @@ use crate::{
 pub(crate) use control::{Matches, Query, Spot};
 use gpui::{App, Context, Div, FocusHandle, MouseButton, ScrollHandle, div, prelude::*, px, rgb};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -68,6 +68,31 @@ impl Edit {
         self.encoding_open = false;
         self.navigation = Default::default();
     }
+}
+
+/// Tabs behind the current one whose file gave its place to another open file.
+/// Those with edits stay.
+fn replaced<'a>(
+    current: Option<&'a Path>,
+    tabs: impl Iterator<Item = (Option<&'a Path>, bool)> + Clone,
+) -> Vec<usize> {
+    let edited = tabs.clone().filter(|(_, edited)| *edited);
+    let mut paths: HashSet<_> = edited.filter_map(|(path, _)| path).chain(current).collect();
+    tabs.enumerate()
+        .filter(|(_, (path, edited))| !edited && path.is_some_and(|path| !paths.insert(path)))
+        .map(|(i, _)| i)
+        .collect()
+}
+
+#[test]
+fn a_file_that_replaces_another_closes_its_tab_only_without_edits() {
+    let [a, b, c] = ["/a", "/b", "/c"].map(|path| Some(Path::new(path)));
+    let find = |current, tabs: &[_]| replaced(current, tabs.iter().copied());
+    assert_eq!(find(b, &[(b, false), (c, false)]), [0]);
+    assert!(find(b, &[(b, true), (c, false)]).is_empty());
+    assert_eq!(find(a, &[(b, false), (c, false), (b, false)]), [2]);
+    assert_eq!(find(a, &[(b, false), (b, true)]), [0]);
+    assert!(find(None, &[(None, true), (a, false)]).is_empty());
 }
 
 impl Views {
@@ -521,7 +546,7 @@ impl Views {
                 w.focus(&self.editor_focus, cx);
             }
         } else {
-            self.request_document_close(self.file.clone().as_deref(), w, cx);
+            self.request_document_close(&self.editor_focus.clone(), w, cx);
         }
     }
 
@@ -536,7 +561,7 @@ impl Views {
 
     fn request_document_close(
         &mut self,
-        path: Option<&Path>,
+        focus: &FocusHandle,
         w: &mut gpui::Window,
         cx: &mut Context<Self>,
     ) {
@@ -547,11 +572,11 @@ impl Views {
             .documents
             .others
             .iter()
-            .position(|p| p.path.as_deref() == path && !p.protected(cx))
+            .position(|p| p.focus == *focus && !p.protected(cx))
         {
             self.close_parked(i, cx);
         } else {
-            self.select_document(path, cx);
+            self.select_buffer(focus, cx);
             if self.current_protected(cx) && self.last_document_view() {
                 cx.emit(CloseDocument);
                 return;
@@ -714,6 +739,17 @@ impl Views {
             } else {
                 self.documents.active = 0;
             }
+        }
+        if to.is_some() {
+            let docs = &mut self.documents;
+            let tabs = docs.others.iter();
+            let tabs = tabs.map(|tab| (tab.path.as_deref(), tab.protected(cx)));
+            for i in replaced(self.file.as_deref(), tabs).into_iter().rev() {
+                docs.others.remove(i);
+                docs.active -= usize::from(i < docs.active);
+            }
+        }
+        if active {
             self.switched(cx);
             self.refresh_git_changes(cx);
         } else {
@@ -731,13 +767,14 @@ impl Views {
             return None;
         }
         let (before, after) = docs.others.split_at(docs.active);
-        let parked = |p: &Parked| (p.path.clone(), p.protected(cx));
+        let parked = |p: &Parked| (p.path.clone(), p.protected(cx), p.focus.clone());
         let tabs = before
             .iter()
             .map(parked)
             .chain(std::iter::once((
                 self.file.clone(),
                 self.current_protected(cx),
+                self.editor_focus.clone(),
             )))
             .chain(after.iter().map(parked));
         let light = crate::theme::Color(ui.panel).is_light();
@@ -752,11 +789,11 @@ impl Views {
                 .border_b_1()
                 .border_color(rgb(ui.border))
                 .bg(rgb(ui.panel))
-                .children(tabs.enumerate().map(|(i, (path, dirty))| {
+                .children(tabs.enumerate().map(|(i, (path, dirty, focus))| {
                     let active = i == docs.active;
                     let label = document_name(path.as_deref());
-                    let close = path.clone();
-                    let middle = path.clone();
+                    let close = focus.clone();
+                    let middle = focus.clone();
                     let preview = !dirty && path.is_some() && docs.preview == path;
                     crate::button::reach(div().id(("document", i)))
                         .role(gpui::Role::Tab)
@@ -809,7 +846,7 @@ impl Views {
                                 .child(crate::icon!("x", 13.))
                                 .on_click(cx.listener(move |v, _, w, cx| {
                                     cx.stop_propagation();
-                                    v.request_document_close(close.as_deref(), w, cx);
+                                    v.request_document_close(&close, w, cx);
                                 })),
                         )
                         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
@@ -817,12 +854,12 @@ impl Views {
                             MouseButton::Middle,
                             cx.listener(move |v, _, w, cx| {
                                 cx.stop_propagation();
-                                v.request_document_close(middle.as_deref(), w, cx);
+                                v.request_document_close(&middle, w, cx);
                             }),
                         )
                         .on_click(cx.listener(move |v, e: &gpui::ClickEvent, w, cx| {
                             if !v.editor_composing(cx) {
-                                v.select_document(path.as_deref(), cx);
+                                v.select_buffer(&focus, cx);
                                 if e.click_count() == 2 {
                                     v.keep_document(cx);
                                 }

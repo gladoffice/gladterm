@@ -652,6 +652,13 @@
     "Cargoはsrc/main.rsのmain()を実行します。この関数は3つの都市を作成し、座標を出力します。src/city.rsを開いて、Cityが各地点をどう保存するか確認してください。",
     "Cargo는 src/main.rs의 main()을 실행합니다. 이 함수는 세 도시를 만들고 좌표를 출력합니다. src/city.rs를 열어 City가 각 위치를 어떻게 저장하는지 확인해 보세요."
   ],
+  "Cargo runs main() in src/main.rs. It creates four cities and prints their coordinates. Open src/city.rs to see how City stores each location.": [
+    "Cargo exécute main() dans src/main.rs. Cette fonction crée quatre villes et affiche leurs coordonnées. Ouvrez src/city.rs pour voir comment City stocke chaque lieu.",
+    "Cargo ejecuta main() en src/main.rs. Esta función crea cuatro ciudades e imprime sus coordenadas. Abre src/city.rs para ver cómo City guarda cada ubicación.",
+    "Cargo运行src/main.rs中的main()。该函数创建四个城市并输出其坐标。请打开src/city.rs，查看City如何存储每个地点。",
+    "Cargoはsrc/main.rsのmain()を実行します。この関数は4つの都市を作成し、座標を出力します。src/city.rsを開いて、Cityが各地点をどう保存するか確認してください。",
+    "Cargo는 src/main.rs의 main()을 실행합니다. 이 함수는 네 도시를 만들고 좌표를 출력합니다. src/city.rs를 열어 City가 각 위치를 어떻게 저장하는지 확인해 보세요."
+  ],
   "This demo works offline. Try “Explain this file” or “How does this project start?”": [
     "Cette démo fonctionne hors ligne. Essayez « Expliquez ce fichier » ou « Comment ce projet démarre-t-il ? »",
     "Esta demo funciona sin conexión. Prueba «Explica este archivo» o «¿Cómo se inicia este proyecto?»",
@@ -765,6 +772,13 @@
     "main函数遍历巴黎、东京和奥斯陆，并输出每座城市的纬度和经度。",
     "main関数はパリ、東京、オスロを順に処理し、各都市の緯度と経度を出力します。",
     "main 함수는 파리, 도쿄, 오슬로를 순회하며 각 도시의 위도와 경도를 출력합니다."
+  ],
+  "The main function loops over Paris, Tokyo, Oslo and Lima and prints each city’s latitude and longitude.": [
+    "La fonction main parcourt Paris, Tokyo, Oslo et Lima et affiche la latitude et la longitude de chaque ville.",
+    "La función main recorre París, Tokio, Oslo y Lima e imprime la latitud y la longitud de cada ciudad.",
+    "main函数遍历巴黎、东京、奥斯陆和利马，并输出每座城市的纬度和经度。",
+    "main関数はパリ、東京、オスロ、リマを順に処理し、各都市の緯度と経度を出力します。",
+    "main 함수는 파리, 도쿄, 오슬로, 리마를 순회하며 각 도시의 위도와 경도를 출력합니다."
   ],
   "City stores a name and a pair of coordinates. City::new builds each entry used in main.rs.": [
     "City stocke un nom et une paire de coordonnées. City::new crée chaque entrée utilisée dans main.rs.",

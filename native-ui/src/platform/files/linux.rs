@@ -68,18 +68,32 @@ pub fn rename_new(from: &CStr, to: &CStr) -> io::Result<()> {
 pub fn directory_info(path: &Path) -> io::Result<DirectoryInfo> {
     let flags = StatxFlags::MNT_ID | StatxFlags::TYPE | StatxFlags::INO | StatxFlags::CTIME;
     let info = statx(CWD, path, AtFlags::SYMLINK_NOFOLLOW, flags)?;
-    if info.stx_mask & flags.bits() != flags.bits() {
+    let needed = flags.difference(StatxFlags::MNT_ID).bits();
+    if info.stx_mask & needed != needed {
         return Err(io::ErrorKind::Unsupported.into());
     }
     if u32::from(info.stx_mode) & libc::S_IFMT != libc::S_IFDIR {
         return Err(io::ErrorKind::NotADirectory.into());
     }
+    let mount = if info.stx_mask & StatxFlags::MNT_ID.bits() != 0 {
+        info.stx_mnt_id
+    } else {
+        mount_id(&pin_entry(path)?)?
+    };
     Ok(DirectoryInfo {
-        mount: info.stx_mnt_id,
+        mount,
         device: (info.stx_dev_major, info.stx_dev_minor),
         inode: info.stx_ino,
         changed: (info.stx_ctime.tv_sec, info.stx_ctime.tv_nsec),
     })
+}
+
+/// The mount of an open entry, for kernels before 5.8.
+fn mount_id(entry: &File) -> io::Result<u64> {
+    let info = fs::read_to_string(format!("/proc/self/fdinfo/{}", entry.as_raw_fd()))?;
+    info.lines()
+        .find_map(|line| line.strip_prefix("mnt_id:")?.trim().parse().ok())
+        .ok_or_else(|| io::ErrorKind::Unsupported.into())
 }
 
 // GIO resolves the desktop handler. Never interpret a selected path as shell text.
@@ -199,6 +213,15 @@ fn read_attribute(read: impl FnOnce(&mut [u8]) -> isize) -> io::Result<Vec<u8>> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_kernels_name_the_same_mount() -> io::Result<()> {
+        for path in ["/", "/proc"] {
+            let expected = directory_info(Path::new(path))?.mount;
+            assert_eq!(mount_id(&pin_entry(Path::new(path))?)?, expected, "{path}");
+        }
+        Ok(())
+    }
 
     #[test]
     fn the_mount_table_names_network_and_program_mounts() {

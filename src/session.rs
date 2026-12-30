@@ -1483,6 +1483,9 @@ termios.tcsetattr(0, termios.TCSANOW, old)
             let error = paste("one\ntwo").unwrap_err();
             assert_eq!(error.to_string(), crate::input::PASTE_BLOCKED);
             assert!(paste("one\ttwo").is_err());
+            // A window of alpha.1 adds the paste to a key that waits.
+            let batch = b"x\x1b[200~a\tb\x1b[201~".to_vec();
+            assert!(s.input(batch, None, None).is_err());
             paste("one").unwrap();
             // The service has no chance to read before the next paste.
             s.input(b"\n".to_vec(), None, None).unwrap();

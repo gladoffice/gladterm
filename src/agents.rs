@@ -577,12 +577,32 @@ impl Session {
 
 impl Check {
     pub fn run(&self) -> (State, Notice) {
+        // This can wait for a file, so nobody may need the verdict meanwhile.
+        let rules = self.look.is_some().then(|| Loaded::get(self.agent));
         let mut verdict = self.verdict.lock().unwrap();
+        verdict.rules = rules.or(verdict.rules.take());
+        self.judge(&mut verdict)
+    }
+
+    /// Use the rules from the last `run`, or the bundled ones before the first.
+    pub fn run_loaded(&self) -> (State, Notice) {
+        let mut verdict = self.verdict.lock().unwrap();
+        verdict.rules.get_or_insert_with(|| {
+            Arc::new(Loaded {
+                rules: Loaded::bundled(self.agent),
+                stamp: None,
+                warning: None,
+            })
+        });
+        self.judge(&mut verdict)
+    }
+
+    fn judge(&self, verdict: &mut Verdict) -> (State, Notice) {
         verdict.report(self.reported);
-        if let Some(look) = &self.look {
-            let rules = Loaded::get(self.agent);
+        if let Some(look) = &self.look
+            && let Some(rules) = verdict.rules.clone()
+        {
             verdict.apply(look.seq, rules.rules.find(look));
-            verdict.rules = Some(rules);
         }
         verdict.status()
     }

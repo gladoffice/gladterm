@@ -89,12 +89,14 @@ impl Questions {
             })
     }
 
-    /// The latest open question like this one, for a window of an earlier version.
-    /// It says that the user has answered, but not to which question.
-    pub fn latest(&self, question: &Question) -> Option<Asked> {
-        let open = self.open.borrow();
-        let mut open = open.iter().rev().map(|(.., asked)| asked);
-        open.find(|asked| asked.question == *question).cloned()
+    /// Take the open questions like this one, for a window of an earlier version.
+    /// It says that the user has agreed, but not to which question. So the answer
+    /// counts only if all of them fit what runs now.
+    pub fn agreed(&self, question: &Question, now: Option<&Receiver>) -> Option<bool> {
+        let mut open = self.open.borrow_mut();
+        open.extract_if(.., |(.., asked)| asked.question == *question)
+            .map(|(.., asked)| now.is_none_or(|now| asked.fits(now)))
+            .reduce(|all, fits| all && fits)
     }
 
     pub fn answer(&self, number: u64, reply: Reply) -> io::Result<()> {

@@ -420,16 +420,16 @@ impl Server {
             };
             let session = question.session.map(|id| self.session(id)).transpose()?;
             let now = session.map(|session| session.receiver());
-            let mut asked: Vec<_> = approved.iter().collect();
-            let latest = query
+            let answered = approved.iter().filter(|asked| asked.question == question);
+            let answered = answered
+                .map(|asked| now.as_ref().is_none_or(|now| asked.fits(now)))
+                .reduce(|any, fits| any || fits);
+            let agreed = query
                 .approved
-                .then(|| self.questions.latest(&question))
+                .then(|| self.questions.agreed(&question, now.as_ref()))
                 .flatten();
-            asked.extend(&latest);
-            asked.retain(|asked| asked.question == question);
-            if !asked.is_empty() {
-                let fits = |asked: &&Asked| now.as_ref().is_none_or(|now| asked.fits(now));
-                decision = if asked.iter().any(fits) {
+            if let Some(fits) = agreed.or(answered) {
+                decision = if fits {
                     Decision::Allow
                 } else {
                     Decision::Deny(CHANGED.into())

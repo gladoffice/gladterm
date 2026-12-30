@@ -346,6 +346,14 @@ impl Job {
         matches!(self.finish().state, State::Approval | State::Blocked)
     }
 
+    /// The same without a look at files of rules, which could block all terminals.
+    pub fn waits_now(self) -> bool {
+        if let Source::Screen(check) = &self.source {
+            return matches!(check.run_loaded().0, State::Approval | State::Blocked);
+        }
+        self.waits()
+    }
+
     /// Say why the session has its state, with the screen text only on request.
     pub fn explain(self, screen: bool) -> Value {
         let mut reply = match &self.source {

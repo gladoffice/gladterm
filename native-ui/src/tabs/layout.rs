@@ -7,6 +7,8 @@ use std::collections::{HashMap, HashSet};
 
 pub const GAP: f32 = 6.;
 pub const STRIP: f32 = 34.;
+/// A tool that does not exist yet, to try a division. It has a header.
+pub const NEW_TOOL: u64 = u64::MAX - 1;
 /// No side of a divider gets a smaller share.
 pub const LEAST: f32 = 0.05;
 

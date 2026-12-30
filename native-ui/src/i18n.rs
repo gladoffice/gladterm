@@ -377,7 +377,7 @@ mod tests {
     }
 
     // A scan, not a parser. It sees literals passed straight to these calls and
-    // misses text that first goes through a variable.
+    // misses text that first goes through a variable, except constants of the file.
     #[test]
     fn interface_text_is_in_the_catalogs() {
         // Same in every language.
@@ -399,6 +399,7 @@ mod tests {
             r"\b(?:tr|msg)\(|\.(?:status|pause)\(|\bPanel::(?:View)?Error\(|\bBlocker::Paused\(",
         )
         .unwrap();
+        let constant = Regex::new(r"\btr\(([A-Z][A-Z0-9_]+)\)").unwrap();
         let error = Regex::new(r#"\bErr\(\s*(?:(?:std::)?io::Error::other\(\s*)?""#).unwrap();
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut folders = vec![root.clone()];
@@ -428,6 +429,13 @@ mod tests {
                 for found in call.find_iter(code) {
                     if !commented(found.start()) {
                         texts.extend(literals(&code[found.end()..]));
+                    }
+                }
+                for found in constant.captures_iter(code) {
+                    let value = format!("const {}: &str =", &found[1]);
+                    if let Some(at) = code.find(&value) {
+                        let value = &code[at + value.len()..];
+                        texts.extend(literals(&value[..value.find(";\n").unwrap()]));
                     }
                 }
                 if !DIAGNOSTICS.iter().any(|path| name.starts_with(path)) {

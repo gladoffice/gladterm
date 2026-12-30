@@ -219,7 +219,7 @@ pub fn send(
     socket: &Path,
     window: &Selected,
     mut call: Call,
-    mut item: impl FnMut(Value) -> io::Result<()>,
+    item: impl FnMut(Value) -> io::Result<()>,
 ) -> std::result::Result<Value, Failure> {
     let spec = call.spec()?;
     match spec.place {
@@ -270,39 +270,71 @@ pub fn send(
         Place::Window => window.get()?.command(&call, item),
         Place::Service => {
             let instance = if spec.object == Object::Terminal {
-                resolve(&mut call, window)?
+                Some(resolve(&mut call, window)?)
             } else {
                 None
             };
-            loop {
-                let stream = crate::connect(socket).map_err(|e| {
-                    Failure::new(
-                        commands::Code::Failed,
-                        format!("Cannot reach the GladTerm service ({e}). Start GladTerm first."),
-                    )
-                })?;
-                if let Some(instance) = &instance {
-                    same_service(&stream, instance)?;
-                }
-                match exchange(stream, &call, &mut item) {
-                    // The service refused before any change. Once the user
-                    // allows it, the same command may run.
-                    Err(failure) if let Some(question) = failure.question => {
-                        ask(window, question)?;
-                    }
-                    result => return result,
-                }
-            }
+            deliver(
+                socket,
+                &call,
+                instance,
+                |question| ask(window, question),
+                item,
+            )
         }
     }
 }
 
+/// Send a command to the service, and again once the user allowed it. A target
+/// `Some(None)` belongs to the service that answers first.
+fn deliver(
+    socket: &Path,
+    call: &Call,
+    target: Option<Option<String>>,
+    mut ask: impl FnMut(u64) -> std::result::Result<(), Failure>,
+    mut item: impl FnMut(Value) -> io::Result<()>,
+) -> std::result::Result<Value, Failure> {
+    let terminal = target.is_some();
+    let mut instance = target.flatten();
+    loop {
+        let stream = crate::connect(socket).map_err(|e| {
+            Failure::new(
+                commands::Code::Failed,
+                format!("Cannot reach the GladTerm service ({e}). Start GladTerm first."),
+            )
+        })?;
+        if terminal {
+            same_service(&stream, &mut instance)?;
+        }
+        match exchange(stream, call, &mut item) {
+            // The service refused before any change. Once the user allows it, the
+            // same command may run.
+            Err(failure) if let Some(question) = failure.question => ask(question)?,
+            result => return result,
+        }
+    }
+}
+
+/// Send a request of the launcher to the service whose permission it has.
+pub fn send_to(socket: &Path, mut instance: Option<String>, request: &Value) -> Result<Value> {
+    let stream = crate::connect(socket).map_err(|e| crate::no_connection(socket, &e))?;
+    if instance.is_some() {
+        same_service(&stream, &mut instance)?;
+    }
+    let response = crate::converse(stream, request)?;
+    match Failure::reply(&response) {
+        Some(e) => Err(Failure::from(e).into()),
+        None => Ok(response),
+    }
+}
+
 /// The commands of the launcher from before the catalog. A person needs no
-/// permission. An agent needs the same as for the commands of the catalog.
-pub fn permit_older(socket: &Path, action: &str, args: &[String]) -> Result<()> {
+/// permission. An agent needs the same as for the commands of the catalog. Returns
+/// the service that has the session of the command.
+pub fn permit_older(socket: &Path, action: &str, args: &[String]) -> Result<Option<String>> {
     let first = args.first().map(String::as_str);
     if first.is_some_and(|word| matches!(word, "-h" | "--help")) {
-        return Ok(());
+        return Ok(None);
     }
     let (level, session) = match (action, first) {
         ("close", Some(id)) => (Level::Manage, id.parse::<u64>().ok()),
@@ -312,16 +344,20 @@ pub fn permit_older(socket: &Path, action: &str, args: &[String]) -> Result<()> 
         ("open" | "run" | "codex" | "claude", _) => (Level::Input, None),
         // `permit_plugin` checks the plugin commands.
         ("stop" | "mobile" | "share", _) => (Level::Manage, None),
-        _ => return Ok(()),
+        _ => return Ok(None),
     };
     // The service finds the caller by its processes, not by the environment.
     // The command itself would fail in the same way without the service.
-    let object = match session {
-        Some(id) => crate::overview(socket)?["instance"]
+    let instance = match session {
+        Some(_) => crate::overview(socket)?["instance"]
             .as_str()
-            .map(|instance| format!("{instance}:{id}")),
+            .map(str::to_owned),
         None => None,
     };
+    let object = instance
+        .as_ref()
+        .zip(session)
+        .map(|(instance, id)| format!("{instance}:{id}"));
     let query = Query {
         pid: std::process::id(),
         call: Call {
@@ -337,7 +373,8 @@ pub fn permit_older(socket: &Path, action: &str, args: &[String]) -> Result<()> 
         object,
         approved: false,
     };
-    permit(socket, &query)
+    permit(socket, &query)?;
+    Ok(instance)
 }
 
 /// Check a command that runs without a window.
@@ -571,14 +608,20 @@ fn resolve(call: &mut Call, window: &Selected) -> std::result::Result<Option<Str
 
 /// Every service counts its sessions from 1, and the next one can listen at the
 /// same path. A connection stays with one service, so ask on that of the command.
-fn same_service(stream: &UnixStream, instance: &str) -> std::result::Result<(), Failure> {
+fn same_service(
+    stream: &UnixStream,
+    instance: &mut Option<String>,
+) -> std::result::Result<(), Failure> {
     let request = json!({"op":"programs"});
-    let service = crate::converse(stream.try_clone()?, &request).map_err(crate::unanswered)?;
-    if service["instance"] != instance {
+    let mut service = crate::converse(stream.try_clone()?, &request).map_err(crate::unanswered)?;
+    let now: Option<String> =
+        serde_json::from_value(service["instance"].take()).unwrap_or_default();
+    if now.is_none() || instance.is_some() && *instance != now {
         return Err(Failure::missing(
             "This terminal belongs to another GladTerm service. Choose that one with --socket.",
         ));
     }
+    *instance = now;
     Ok(())
 }
 
@@ -599,18 +642,59 @@ mod tests {
         }
     }
 
+    /// Answer the requests of each connection to this socket. Returns them.
+    fn serve(listener: &UnixListener, answers: &[&[&str]]) -> Vec<String> {
+        let mut seen = Vec::new();
+        for answers in answers {
+            let (stream, _) = listener.accept().unwrap();
+            let mut answers = answers.iter();
+            for line in io::BufReader::new(&stream)
+                .lines()
+                .map_while(io::Result::ok)
+            {
+                seen.push(line);
+                let Some(answer) = answers.next() else { break };
+                (&stream).write_all(answer.as_bytes()).unwrap();
+            }
+        }
+        seen
+    }
+
     #[test]
-    fn a_new_service_gets_no_command_for_a_pane_of_the_old_one() {
-        let (client, server) = UnixStream::pair().unwrap();
+    fn a_new_service_gets_no_command_for_a_terminal_of_the_old_one() {
+        const OLD: &str = "{\"instance\":\"old\"}\n";
+        const NEW: &str = "{\"instance\":\"new\"}\n";
+        const ASK: &str = "{\"error\":\"ask\",\"code\":\"denied\",\"question\":5}\n";
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("control");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let mut call = Call::new(commands::find("terminal close").unwrap());
+        call.target.session = Some(3);
+        let ask = |question| {
+            assert_eq!(question, 5);
+            Ok(())
+        };
         thread::scope(|scope| {
-            scope.spawn(move || {
-                let mut line = String::new();
-                io::BufReader::new(&server).read_line(&mut line).unwrap();
-                assert!(line.contains("programs"), "{line}");
-                (&server).write_all(b"{\"instance\":\"new\"}\n").unwrap();
-            });
-            let refused = same_service(&client, "old").unwrap_err();
-            assert_eq!(refused.code, commands::Code::Missing);
+            // The service changes while the user answers. Only the first one gets
+            // the command, both for --session N and for a pane.
+            for target in [None, Some("old".to_owned())] {
+                let server = scope.spawn(|| serve(&listener, &[&[OLD, ASK], &[NEW]]));
+                let refused = deliver(&socket, &call, Some(target), ask, |_| Ok(()));
+                assert_eq!(refused.unwrap_err().code, commands::Code::Missing);
+                let seen = server.join().unwrap();
+                assert_eq!(seen.len(), 3, "{seen:?}");
+                assert!(seen[1].contains("terminal close") && seen[2].contains("programs"));
+            }
+            // It had changed before the command.
+            let server = scope.spawn(|| serve(&listener, &[&[NEW]]));
+            let old = Some(Some("old".to_owned()));
+            deliver(&socket, &call, old, ask, |_| Ok(())).unwrap_err();
+            assert_eq!(server.join().unwrap().len(), 1);
+            // `gladterm close ID` asks for the permission on another connection.
+            let server = scope.spawn(|| serve(&listener, &[&[NEW]]));
+            let close = json!({"op":"close", "id":3});
+            send_to(&socket, Some("old".to_owned()), &close).unwrap_err();
+            assert_eq!(server.join().unwrap().len(), 1);
         });
     }
 

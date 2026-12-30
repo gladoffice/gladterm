@@ -20,14 +20,15 @@ const TIMEOUT: i32 = 2;
 const CLOSED: i32 = 3;
 const UNDETERMINED: i32 = 4;
 
-pub fn explain(socket: &Path, args: &[String]) -> Result<()> {
+pub fn explain(socket: &Path, instance: Option<String>, args: &[String]) -> Result<()> {
     let (id, screen) = match args {
         [id] => (id, false),
         [id, flag] if flag == "--screen" => (id, true),
         _ => return Err(Failure::usage("Usage: gladterm explain ID [--screen]").into()),
     };
     let request = json!({"op":"explain", "id":session_id(id)?, "screen":screen});
-    println!("{:#}", read(socket, request)?);
+    let reply = crate::commands::send_to(socket, instance, &request).map_err(crate::unanswered)?;
+    println!("{reply:#}");
     Ok(())
 }
 

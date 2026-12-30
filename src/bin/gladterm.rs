@@ -106,12 +106,7 @@ fn connect(path: &Path) -> io::Result<UnixStream> {
 }
 
 fn call(socket: &Path, request: Value) -> Result<Value> {
-    let stream = connect(socket).map_err(|e| no_connection(socket, &e))?;
-    let response = converse(stream, &request)?;
-    if let Some(e) = Failure::reply(&response) {
-        return Err(Failure::from(e).into());
-    }
-    Ok(response)
+    commands::send_to(socket, None, &request)
 }
 
 /// Like `call`, for requests that change nothing.
@@ -780,9 +775,12 @@ fn run(args: &[String]) -> Result<()> {
         return commands::run(&socket, args);
     }
     // Naming the same socket is no way around the question.
-    if local || socket.canonicalize().ok() == runtime.join("control").canonicalize().ok() {
-        commands::permit_older(&socket, action, rest)?;
-    }
+    let instance =
+        if local || socket.canonicalize().ok() == runtime.join("control").canonicalize().ok() {
+            commands::permit_older(&socket, action, rest)?
+        } else {
+            None
+        };
     match (action.as_str(), rest) {
         ("commands", _) => commands::list(rest),
         ("complete", _) => commands::complete(rest),
@@ -908,10 +906,11 @@ fn run(args: &[String]) -> Result<()> {
             Ok(())
         }
         ("close", [id]) => {
-            call(&socket, json!({"op":"close","id":session_id(id)?}))?;
+            let request = json!({"op":"close","id":session_id(id)?});
+            commands::send_to(&socket, instance, &request)?;
             Ok(())
         }
-        ("explain", _) => status::explain(&socket, rest),
+        ("explain", _) => status::explain(&socket, instance, rest),
         ("wait", _) => status::wait(&socket, rest),
         ("open" | "attach" | "codex" | "claude" | "run", _) => {
             launch::run(bin, &socket, local, action, rest)

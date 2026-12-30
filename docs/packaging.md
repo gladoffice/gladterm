@@ -192,7 +192,8 @@ The [workflow](../.github/workflows/windows-package.yml) runs only on demand and
 The installer relies on this behavior.
 
 - `gladterm --internal-end-sessions FOLDER` ends the service that runs from this folder with all its sessions. It fails and changes nothing if a service of another folder answers.
-- A program that setup moves aside gets a name such as `gladtermd.exe.old-1`. Add new programs to `Programs` in [gladterm.iss](../packaging/windows/gladterm.iss), or later updates leave those files behind.
+- Setup notes in its uninstall key which programs it moved aside and whether it added PATH. It deletes only those files. Add new programs to `ProgramNames` in [gladterm.iss](../packaging/windows/gladterm.iss), so that it notices when they run.
+- The uninstall log is new with every update. A file that a later version no longer installs needs its own cleanup in the script.
 - `gladtermd.exe` is the service. Its helpers start from the folder where it started, even after its file was renamed.
 - Every `gladterm` command except `--version` ends with code 77 if GladTerm [refuses to run](windows.md#administrator-rights). The installer then does not offer to open it or try to end sessions, and `gladterm-start` lets the desktop show the message.
 - User data is only in the two [folders of the Windows guide](windows.md#where-files-are). An uninstallation with `/DELETEDATA` removes both.

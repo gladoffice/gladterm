@@ -9,7 +9,9 @@ import ctypes
 import hashlib
 import json
 import os
+import re
 import shutil
+import stat
 import subprocess
 import tempfile
 import time
@@ -90,7 +92,8 @@ def user_path():
 
 
 def services(folder=APP):
-    return [path for path in folder.glob("gladtermd.exe*") if in_use(path)]
+    names = re.compile(r"gladtermd\.exe(\.old-\d+)?")
+    return [p for p in folder.iterdir() if names.fullmatch(p.name) and in_use(p)]
 
 
 def start(folder=APP, env=None):
@@ -285,14 +288,17 @@ def test_update(package):
     names = (
         "ffmpeg.exe.old-personal",
         "gladterm-custom.exe.old-1",
-        "gladterm.exe.old-01",
+        "gladterm.exe.old-7",
         "gladterm.exe.old-backup",
+        "gladtermd.exe.old-backup",
         "mine.old-1",
     )
     mine = [APP / name for name in names]
     for file in mine:
         file.write_text("mine")
-    package.install()
+        # Setup must not take it for a program that runs.
+        file.chmod(stat.S_IREAD)
+    package.install("/SESSIONS=cancel")
     assert sorted(APP.glob("*.old-*")) == mine
 
     start()
@@ -300,6 +306,7 @@ def test_update(package):
     assert not services()
     assert sorted(APP.glob("*.old-*")) == mine
     for file in mine:
+        file.chmod(stat.S_IWRITE)
         file.unlink()
     package.install("/SESSIONS=unknown", codes=(1,))
 
@@ -359,6 +366,11 @@ def test_previous(package, previous):
     settings.write_text(text)
     with zipfile.ZipFile(package.archive) as archive:
         programs = {name: archive.read(f"{package.name}/{name}") for name in FILES}
+    with zipfile.ZipFile(previous.archive) as archive:
+        # 1.0.0-alpha.1 deletes by wildcards and does not note its PATH entry.
+        first = f"{previous.name}/ffmpeg.exe" in archive.namelist()
+    ffmpeg = APP / "ffmpeg.exe"
+    mine = [ffmpeg, APP / "gladterm.exe.old-7", APP / "gladtermd.exe.old-backup"]
 
     def running():
         # The rest of a line tells whether a window shows the session.
@@ -377,10 +389,12 @@ def test_previous(package, previous):
         listed = running()
         if sessions == "end":
             close_desktop()
+            for file in mine:
+                file.write_text("mine")
         package.install(f"/SESSIONS={sessions}")
         assert is_new()
         # Its earlier name could hide the FFmpeg of the user on PATH.
-        assert not (APP / "ffmpeg.exe").exists()
+        assert ffmpeg.exists() == (sessions == "end")
         assert settings.read_text() == text, settings.read_text()
         if sessions == "keep":
             # The new programs work with the service of the earlier build.
@@ -398,8 +412,16 @@ def test_previous(package, previous):
         end()
     keep_logs()
     assert package.uninstall("/DELETEDATA") == 0
-    wait("the uninstaller", lambda: not APP.exists() and not settings.exists())
-    assert user_path() == TOOLS, user_path()
+    wait("the uninstaller", lambda: not settings.exists())
+    wait("the programs to go", lambda: not (APP / "unins000.exe").exists())
+    assert sorted(APP.iterdir()) == mine, sorted(APP.iterdir())
+    for file in mine:
+        assert file.read_text() == "mine"
+        file.unlink()
+    APP.rmdir()
+    # Nobody knows whether the entry was there before 1.0.0-alpha.1.
+    assert user_path() == (rf"{TOOLS};{APP}" if first else TOOLS), user_path()
+    set_path(TOOLS)
 
 
 def test_administrator(package):
@@ -668,6 +690,8 @@ if __name__ == "__main__":
             test(package)
         for folder in args.previous:
             previous = Package(folder.resolve())
+            if "-placeholder" in previous.name or "-without-desktop" in previous.name:
+                continue
             print("test_previous", previous.name, flush=True)
             test_previous(package, previous)
     except BaseException:

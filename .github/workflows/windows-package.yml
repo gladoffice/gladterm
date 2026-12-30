@@ -86,8 +86,7 @@ jobs:
           cat target/dist/*.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          # A later run updates the packages of earlier ones, but never stand-ins.
-          name: gladterm-windows-${{ matrix.arch }}${{ inputs.placeholder && '-placeholder' }}
+          name: gladterm-windows-${{ matrix.arch }}
           path: target/dist/*
           if-no-files-found: error
           compression-level: 0
@@ -135,7 +134,7 @@ jobs:
       - uses: ./.github/actions/windows-rights
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: gladterm-windows-aarch64${{ inputs.placeholder && '-placeholder' }}
+          name: gladterm-windows-aarch64
           path: dist
       - name: Install, update and remove GladTerm
         run: python tests/windows_package.py dist pictures
@@ -159,11 +158,11 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: gladterm-windows-x86_64${{ inputs.placeholder && '-placeholder' }}
+          name: gladterm-windows-x86_64
           path: dist
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: gladterm-windows-aarch64${{ inputs.placeholder && '-placeholder' }}
+          name: gladterm-windows-aarch64
           path: dist
       - name: Fill in and validate the WinGet manifests
         run: |

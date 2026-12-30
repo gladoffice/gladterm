@@ -736,8 +736,8 @@ impl Tabs {
         let (command, noted, seen) = (scroll.clone(), note.clone(), seen.clone());
         let card = popup(cx)
             .on_children_prepainted(move |children, w, _| {
-                // The command is the second child, below the details.
-                let visible = command.bounds().intersect(&children[1]).size.height;
+                // First comes what a reader says, then the details and the command.
+                let visible = command.bounds().intersect(&children[2]).size.height;
                 let hidden = command.max_offset().y + command.bounds().size.height - visible;
                 let now = Seen {
                     text: visible >= least - px(2.) || hidden < px(2.),

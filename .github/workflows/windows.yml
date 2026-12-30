@@ -39,6 +39,19 @@ defaults:
     shell: bash
 
 jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: python -X utf8 tests/windows/probe_conpty.py
+
   service:
     strategy:
       fail-fast: false
@@ -225,3 +238,4 @@ jobs:
           python scripts/fetch_7zip.py
           python scripts/build_ffmpeg.py
           cargo test --locked --manifest-path native-ui/Cargo.toml --bin gladterm-ui --no-fail-fast
+          cargo test --locked --manifest-path native-ui/plugin-api/Cargo.toml

@@ -203,6 +203,9 @@ impl Snapshot {
     }
 }
 
+/// A pane and its session, by service and number.
+pub(super) type OpenPane = (u64, Option<(String, u64)>);
+
 impl Workspace {
     // Every window opens and loads on its own. Keep new tools in one of them
     // from taking an ID that another is still about to restore.
@@ -528,10 +531,15 @@ impl Tabs {
         Ok(Some(Draft::new(saved)))
     }
 
-    /// The panes of all tabs.
-    pub(super) fn panes(&self) -> HashSet<u64> {
-        let terminals = self.pages.iter().map(|(key, _)| *key);
-        terminals.chain(self.tools.keys().copied()).collect()
+    /// The panes of all tabs with their sessions. A saved agent that wakes has a
+    /// session that an older layout does not name.
+    pub(super) fn panes(&self, cx: &App) -> HashSet<OpenPane> {
+        let terminals = self.pages.iter().map(|(key, page)| {
+            let view = &page.read(cx).view;
+            (*key, Some((view.instance.clone(), view.id)))
+        });
+        let tools = self.tools.keys().map(|key| (*key, None));
+        terminals.chain(tools).collect()
     }
 
     /// Returns true if the window can close at once. Otherwise it closes after
@@ -552,7 +560,7 @@ impl Tabs {
         if self.temporary || self.primary_instance.is_none() {
             return !self.stop_transfer(window, cx);
         }
-        let panes = self.panes();
+        let panes = self.panes(cx);
         let save = self.save_closing(window, cx);
         self.present(Panel::Closing, window, cx);
         cx.spawn_in(window, async move |this, cx| {
@@ -563,7 +571,7 @@ impl Tabs {
                 } else if tabs.search_saving(cx) {
                     tabs.show(w, cx);
                 // Commands and other windows can change something meanwhile.
-                } else if !tabs.panes().is_subset(&panes) {
+                } else if !tabs.panes(cx).is_subset(&panes) {
                     if tabs.save_before_close(w, cx) {
                         w.remove_window();
                     }

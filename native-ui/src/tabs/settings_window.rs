@@ -322,6 +322,12 @@ impl SettingsWindow {
         Self::find(cx).filter(|s| s.read(cx).is_ok_and(|s| s.unsaved(cx)))
     }
 
+    /// Those edits as they are now.
+    pub(super) fn edits(cx: &App) -> Option<String> {
+        let settings = Self::edited(cx)?.read(cx).ok()?;
+        Some(settings.editor.contents(cx) + &settings.hosts.contents(cx))
+    }
+
     /// Bring them to the front. Returns whether there are any.
     pub(super) fn show_edits(cx: &mut App) -> bool {
         let edited = Self::edited(cx);

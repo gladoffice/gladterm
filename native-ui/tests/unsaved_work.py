@@ -140,6 +140,13 @@ def last_window(cli):
     here = ("--window", cli.window)
     cli.json("file", "open", file, "--keep", *here)
     cli.json("editor", "show", file, "--focus", *here)
+    # A changed source of Settings keeps the window, an unchanged one does not.
+    cli.text("settings", "open", "hosts", *here)
+    settings_window(cli.wid, "GladTerm · Hosts")
+    x("mousemove", 804, 131, "click", 1, "sleep", 0.5)
+    x("type", "x")
+    assert "Settings" in cli.fails(FAILED, "window", "close", "--keep", *here)
+    x("key", "ctrl+z", "sleep", 0.2)
     cli.text("window", "close", "--keep", *here)
     late = cli.result("editor", "insert", "late", "--file", file, *here)
     assert late.returncode, late.stdout

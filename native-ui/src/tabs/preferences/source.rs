@@ -7,10 +7,16 @@ pub(in crate::tabs) struct Source {
     pub(super) field: Entity<Draft>,
     // Independent files have no shared form draft to keep edits on navigation.
     original: Option<String>,
+    /// The revision of the field before any edit. Undo returns to it.
+    opened: u64,
     read_failed: bool,
 }
 
 impl Source {
+    pub(super) fn edited(&self, cx: &App) -> bool {
+        self.field.read(cx).revision() != self.opened
+    }
+
     /// Whether this is the draft of the form and not a file of its own.
     pub(super) fn is_draft(&self) -> bool {
         self.original.is_none()
@@ -216,10 +222,13 @@ impl SettingsWindow {
         }
         let focus = cx.focus_handle();
         let name = page.source_name(editor.kind);
+        let original = independent.then(|| text.clone());
+        let field = cx.new(|cx| Draft::code(text.into(), name.into(), focus.clone(), cx));
         editor.source = Some(Source {
             read_failed: error.is_some(),
-            original: independent.then(|| text.clone()),
-            field: cx.new(|cx| Draft::code(text.into(), name.into(), focus.clone(), cx)),
+            original,
+            opened: field.read(cx).revision(),
+            field,
         });
         editor.error = error;
         w.focus(&focus, cx);

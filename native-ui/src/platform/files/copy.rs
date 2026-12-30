@@ -35,11 +35,29 @@ pub fn copy_into(
     }
     super::rename_new(&probe, &inside.join("probed"))?;
     let staged = inside.join("item");
-    let mut changed = None;
     let slow = super::slow(&location(&directory, destination));
-    copy_entry(source, &staged, canceled, slow, &mut changed)?;
+    let mut notes = Notes::default();
+    copy_entry(source, &staged, canceled, slow, &mut notes)?;
     super::rename_new(&staged, destination)?;
-    Ok(changed)
+    // Moving or removing the staged folders needs their write permission.
+    for (folder, mode) in notes.protected {
+        // Some filesystems cannot store it. The contents matter more.
+        let _ = folder
+            .strip_prefix(&staged)
+            .map_err(io::Error::other)
+            .and_then(|inside| super::open_no_follow(&destination.join(inside)))
+            .and_then(|folder| folder.set_permissions(fs::Permissions::from_mode(mode)));
+    }
+    Ok(notes.changed)
+}
+
+#[derive(Default)]
+struct Notes {
+    /// The name of a file that another program wrote during the copy.
+    changed: Option<OsString>,
+    /// Staged folders whose owner may not write or read, with their own mode.
+    /// Inner folders come first.
+    protected: Vec<(PathBuf, u32)>,
 }
 
 fn check(canceled: &AtomicBool) -> io::Result<()> {
@@ -49,7 +67,15 @@ fn check(canceled: &AtomicBool) -> io::Result<()> {
     Ok(())
 }
 
-fn copy_contents(input: &mut File, output: &mut File, canceled: &AtomicBool) -> io::Result<()> {
+/// Copy what the file had at the start. A log can grow faster than its copy.
+/// Files of the system report no length, so read those to the end.
+fn copy_contents(
+    input: &File,
+    length: u64,
+    output: &mut File,
+    canceled: &AtomicBool,
+) -> io::Result<()> {
+    let mut input = input.take(if length == 0 { u64::MAX } else { length });
     while io::copy(&mut input.by_ref().take(CHUNK), output)? > 0 {
         check(canceled)?;
     }
@@ -83,7 +109,7 @@ fn copy_entry(
     destination: &Path,
     canceled: &AtomicBool,
     slow: bool,
-    changed: &mut Option<OsString>,
+    notes: &mut Notes,
 ) -> io::Result<()> {
     check(canceled)?;
     // Read through the pinned entry even if the source name is replaced.
@@ -91,17 +117,25 @@ fn copy_entry(
     let metadata = entry.metadata()?;
     let mode = metadata.permissions().mode() & 0o777;
     if metadata.is_file() {
-        let mut input = super::reopen(&entry)?;
+        let input = super::reopen(&entry)?;
         let before = input.metadata()?;
+        // macOS stores no extended attributes in a read-only file.
+        let protected = cfg!(target_os = "macos") && mode & 0o200 == 0;
         let mut output = File::options()
             .write(true)
             .create_new(true)
-            .mode(mode)
+            .mode(if protected { mode | 0o200 } else { mode })
             .open(destination)?;
-        copy_contents(&mut input, &mut output, canceled)?;
+        copy_contents(&input, before.len(), &mut output, canceled)?;
+        #[cfg(target_os = "macos")]
+        system::copy_extended_attributes(&input, &output);
         confirm(&output, slow)?;
         if written_since(&input, &before)? {
-            *changed = source.file_name().map(Into::into);
+            notes.changed = source.file_name().map(Into::into);
+        }
+        if protected {
+            let mode = mode & output.metadata()?.permissions().mode();
+            output.set_permissions(fs::Permissions::from_mode(mode))?;
         }
         keep_modified(&output, &before);
     } else if metadata.is_dir() {
@@ -112,9 +146,16 @@ fn copy_entry(
         for child in fs::read_dir(system::pinned_path(&entry)?)? {
             let child = child?;
             let target = destination.join(child.file_name());
-            copy_entry(&child.path(), &target, canceled, slow, changed)?;
+            copy_entry(&child.path(), &target, canceled, slow, notes)?;
         }
-        keep_modified(&File::open(destination)?, &metadata);
+        let copy = File::open(destination)?;
+        #[cfg(target_os = "macos")]
+        system::copy_extended_attributes(&entry, &copy);
+        keep_modified(&copy, &metadata);
+        if mode & 0o700 != 0o700 {
+            let mode = mode & copy.metadata()?.permissions().mode();
+            notes.protected.push((destination.to_owned(), mode));
+        }
     } else if metadata.is_symlink() {
         symlink(fs::read_link(source)?, destination)?;
     } else {
@@ -127,6 +168,7 @@ fn copy_entry(
 mod tests {
     use super::*;
     use std::{
+        io::Write as _,
         os::unix::net::UnixListener,
         time::{Duration, SystemTime},
     };
@@ -192,10 +234,81 @@ mod tests {
         assert_eq!(root.path().read_dir()?.count(), 1);
 
         let mut output = tempfile::tempfile()?;
-        assert!(copy_contents(&mut File::open(&source)?, &mut output, &canceled).is_err());
+        let input = File::open(&source)?;
+        assert!(copy_contents(&input, 3 * CHUNK, &mut output, &canceled).is_err());
         assert_eq!(output.metadata()?.len(), CHUNK);
-        copy_contents(&mut File::open(&source)?, &mut output, &RUN)?;
+        copy_contents(&File::open(&source)?, 3 * CHUNK, &mut output, &RUN)?;
         assert_eq!(output.metadata()?.len(), 4 * CHUNK);
+        Ok(())
+    }
+
+    #[test]
+    fn a_growing_file_is_copied_up_to_its_first_length() -> io::Result<()> {
+        let mut source = tempfile::NamedTempFile::new()?;
+        source.write_all(b"one two")?;
+        let mut output = tempfile::tempfile()?;
+        // Two more lines came after the length was read.
+        copy_contents(&source.reopen()?, 3, &mut output, &RUN)?;
+        assert_eq!(output.metadata()?.len(), 3);
+        // Files in /proc have a length of 0.
+        copy_contents(&source.reopen()?, 0, &mut output, &RUN)?;
+        assert_eq!(output.metadata()?.len(), 10);
+        Ok(())
+    }
+
+    #[test]
+    fn read_only_folders_stay_read_only() -> io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let (source, target) = (root.path().join("source"), root.path().join("target"));
+        let mode = |path: &Path, mode| fs::set_permissions(path, fs::Permissions::from_mode(mode));
+        fs::create_dir_all(source.join("inner"))?;
+        fs::write(source.join("inner/notes"), b"text")?;
+        mode(&source.join("inner"), 0o500)?;
+        mode(&source, 0o555)?;
+        let copied = copy_into(&source, &target, &RUN);
+        // A failed copy must still be able to clean up.
+        let taken = copy_into(&source, &target, &RUN);
+        let found = [&target, &target.join("inner")].map(|path| {
+            let info = path
+                .metadata()
+                .map(|info| info.permissions().mode() & 0o777);
+            info.unwrap_or_default()
+        });
+        for path in [&source, &target] {
+            let _ = mode(path, 0o755);
+            let _ = mode(&path.join("inner"), 0o755);
+        }
+        copied?;
+        assert_eq!(taken.unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(found, [0o555, 0o500]);
+        assert_eq!(fs::read(target.join("inner/notes"))?, b"text");
+        assert_eq!(root.path().read_dir()?.count(), 2);
+        Ok(())
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn copies_keep_tags_and_resource_forks() -> io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let (source, target) = (root.path().join("source"), root.path().join("target"));
+        fs::create_dir(&source)?;
+        let file = source.join("notes");
+        fs::write(&file, b"text")?;
+        for path in [&file, &source] {
+            let set = std::process::Command::new("/usr/bin/xattr")
+                .args(["-w", "user.review", "kept"])
+                .arg(path)
+                .status()?;
+            assert!(set.success());
+        }
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o444))?;
+        copy_into(&source, &target, &RUN)?;
+        for path in ["notes", ""] {
+            let kept = super::super::attribute(&target.join(path), c"user.review");
+            assert_eq!(kept.as_deref(), Some(&b"kept"[..]), "{path}");
+        }
+        let mode = target.join("notes").metadata()?.permissions().mode();
+        assert_eq!(mode & 0o777, 0o444);
         Ok(())
     }
 

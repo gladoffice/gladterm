@@ -685,7 +685,9 @@ impl Client {
             }
             speech.session = chat.state.session;
             speech.view = chat.state.view;
-            let loading = chat.live.as_ref().is_some_and(|live| !live.ready);
+            // Only OpenCode has numbered views and says when one is loaded.
+            let loading =
+                chat.state.view != 0 && chat.live.as_ref().is_some_and(|live| !live.ready);
             let last = speech.section.take();
             let first = last.is_none();
             let (end, reply) = self.conversation.unread_reply(

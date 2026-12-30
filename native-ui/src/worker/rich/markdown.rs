@@ -8,9 +8,9 @@ use std::ops::Range;
 
 // Remap an inline range only if its complete source text survives inside
 // one literal and the new endpoints are still grapheme boundaries.
-fn remap(block: &Block, text: &str, pieces: &[(Range<usize>, usize)]) -> Option<Vec<Link>> {
+fn remap(block: &Block, text: &str, pieces: &[(Range<usize>, usize)]) -> Vec<Option<Link>> {
     if block.links.is_empty() {
-        return Some(vec![]);
+        return vec![];
     }
     let source = rules::boundaries(&block.text);
     let output = rules::boundaries(text);
@@ -252,7 +252,8 @@ pub(super) fn project(block: &Block) -> Option<Line> {
     if text.is_empty() || (text == source && spans.is_empty()) {
         return None;
     }
-    let links = remap(block, &text, &pieces)?;
+    let links = remap(block, &text, &pieces);
+    let links = links.into_iter().collect::<Option<_>>()?;
     Some(Line {
         display: Some(Box::new(Block {
             style: style.into(),
@@ -350,7 +351,15 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
                 // A cell has no other way to start a new line. All other HTML
                 // stays visible as it was written.
                 Event::InlineHtml(s) if line_break(&s) => text.push('\n'),
-                Event::InlineHtml(s) => text.push_str(&s.replace('\t', " ")),
+                Event::InlineHtml(s) => {
+                    let line = starts[starts.partition_point(|i| *i <= range.start) - 1];
+                    keep(
+                        &mut pieces,
+                        range.start - line..range.end - line,
+                        text.len(),
+                    );
+                    text.push_str(&s.replace('\t', " "));
+                }
                 Event::Start(Tag::Link {
                     link_type: LinkType::Inline,
                     dest_url,
@@ -428,10 +437,10 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
                 {
                     row.gutter = Some(Gutter::Table(alignment, widths));
                     if !original.links.is_empty() {
-                        // Only the source says where some addresses end.
-                        shown.links = remap(original, &shown.text, &pieces)
-                            .unwrap_or_else(|| crate::worker::chat_links(&shown.text));
-                        shown.links.truncate(original.links.len());
+                        // Only the source says where some addresses end. One that
+                        // changed gets no button instead of a wrong one.
+                        let links = remap(original, &shown.text, &pieces);
+                        shown.links = links.into_iter().flatten().collect();
                     }
                 }
                 *line = row;

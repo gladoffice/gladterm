@@ -2337,7 +2337,7 @@ mod tests {
             let mut control = Connection(BufReader::new(client));
             let (commands, queue) = async_channel::bounded(8);
             let (events, _updates) = async_channel::bounded(1);
-            let (done, reply) = async_channel::bounded::<Response>(1);
+            let (done, reply) = replies();
             let end = Command::End(End::Idle { caller: None });
             commands.try_send((end, Some(done))).unwrap();
             let frames = future::pending();

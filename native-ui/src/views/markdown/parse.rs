@@ -31,6 +31,8 @@ pub(super) struct Document {
     pub(super) anchors: HashMap<String, usize>,
     /// Whether each `<details>` starts open.
     pub(super) details: Vec<bool>,
+    /// A title or table was too long to show all of it.
+    pub(super) cut: bool,
 }
 
 pub(super) struct Row {
@@ -448,6 +450,13 @@ pub(super) fn conceals(source: &str) -> bool {
             }
             _ => false,
         })
+}
+
+/// The source itself as one block of code.
+pub(super) fn literal(source: &str) -> String {
+    let runs = source.split(|c| c != '`').map(str::len);
+    let fence = "`".repeat(runs.max().unwrap_or(0).max(2) + 1);
+    format!("{fence}markdown\n{source}\n{fence}\n")
 }
 
 /// Returns nothing once the document is no longer wanted.
@@ -938,6 +947,7 @@ impl Builder<'_> {
             self.inline.push(&text[..end], style);
             if self.table.is_some() || self.leaf != Leaf::Paragraph {
                 // Titles and cells cannot continue elsewhere.
+                self.document.cut = true;
                 if !self.inline.text.ends_with('…') {
                     self.inline.push("…", Style::default());
                 }
@@ -1171,6 +1181,7 @@ impl Builder<'_> {
         self.leaf = Leaf::Paragraph;
         let column = self.cells.len();
         if column == COLUMNS {
+            self.document.cut = true;
             return;
         }
         if let (Some(align), Some(table)) = (align, &mut self.table) {
@@ -1470,6 +1481,26 @@ fn a_source_with_parts_that_do_not_show_is_noticed() {
         "> a | b\n> - | -\n> 1 | 2 | hidden\n> 3 | 4\n",
     ] {
         assert!(conceals(source), "{source}");
+    }
+}
+
+#[test]
+fn a_document_says_when_it_shows_only_a_part() {
+    let long = "计划 ".repeat(6000);
+    for (source, cut) in [
+        (format!("# {long}\n"), true),
+        (format!("|a|b|\n|-|-|\n|{long}|end|\n"), true),
+        (
+            format!("|{}\n|{}\n", "a|".repeat(300), "-|".repeat(300)),
+            true,
+        ),
+        // Text and code continue in another row.
+        (format!("{long}\n\n- {long}\n\n```\n{long}\n```\n"), false),
+        ("# Plan\n\n|a|b|\n|-|-|\n|1|2|\n".to_owned(), false),
+    ] {
+        let document = parse(&source, &|| true).unwrap();
+        assert_eq!(document.cut, cut, "{}", &source[..12]);
+        assert!(!parse(&literal(&source), &|| true).unwrap().cut);
     }
 }
 

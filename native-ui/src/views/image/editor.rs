@@ -261,6 +261,11 @@ impl ImageEditor {
         (typing.into_iter().chain(search)).any(|field| field.read(cx).canceling_composition())
     }
 
+    /// Whether a stroke or an object is being dragged.
+    pub(in crate::views) fn held(&self) -> bool {
+        self.live.is_some()
+    }
+
     /// What to write. The file gets every edit made until now.
     pub(in crate::views) fn snapshot(&self) -> Snapshot {
         let (image, changes) = self.remaining();
@@ -782,7 +787,10 @@ impl ImageEditor {
             Tool::Text => {
                 let objects = &self.history.now().objects;
                 let text = self.hit(at, 0.).filter(|i| objects[*i].is_text());
-                self.type_text(text, e.position, cx);
+                // The file has nothing outside of the picture.
+                if text.is_some() || self.whole().contains(&at) {
+                    self.type_text(text, e.position, cx);
+                }
             }
             Tool::Brush | Tool::Rectangle | Tool::Ellipse => {
                 self.selection = None;

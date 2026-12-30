@@ -89,7 +89,11 @@ pub(super) fn instructions(install: Install, version: &str) -> (String, Option<S
     };
     match install {
         Install::Script => run("curl -fsSL https://gladterm.com/install.sh | sh"),
-        Install::Nix => run("nix profile upgrade gladterm"),
+        Install::Nix => (
+            tr("If GladTerm is in your Nix profile, run this command in a terminal. If you start it with nix run, add --refresh once.")
+                .into(),
+            Some("nix profile upgrade gladterm".into()),
+        ),
         Install::Deb => {
             let arch = match arch {
                 "x86_64" => "amd64",
@@ -137,7 +141,7 @@ pub(super) fn instructions(install: Install, version: &str) -> (String, Option<S
             None,
         ),
         Install::WindowsZip => (
-            tr("End your sessions, then replace the GladTerm folder with the one in the new ZIP archive from the release page.")
+            tr("End your sessions, run gladterm stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.")
                 .into(),
             None,
         ),

@@ -2,6 +2,7 @@
 
 import os
 import re
+import socket
 import subprocess as sp
 import time
 import xml.etree.ElementTree as ET
@@ -18,7 +19,7 @@ SDK = Path(os.environ.get("ANDROID_HOME", Path.home() / "Android/Sdk"))
 SERIAL = os.environ.get("ANDROID_SERIAL", "emulator-5582")
 APP = "dev.gladterm.mobile"
 ART = ROOT / "target/mobile-ui"
-ART.mkdir(exist_ok=True)
+ART.mkdir(parents=True, exist_ok=True)
 
 
 def adb(*args, binary=False):
@@ -61,9 +62,13 @@ def find(text):
         time.sleep(0.25)
 
 
-def tap(node):
+def center(node):
     x, y, x1, y1 = map(int, re.findall(r"\d+", node["bounds"]))
-    device().click((x + x1) // 2, (y + y1) // 2)
+    return (x + x1) // 2, (y + y1) // 2
+
+
+def tap(node):
+    device().click(*center(node))
 
 
 def click(text):
@@ -131,6 +136,68 @@ def landscape():
     find("echo gladterm42")
 
 
+def cancel_inspection():
+    """Back must leave the fingerprint form while a host is still silent."""
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        listener.settimeout(8)
+        with loopback(listener.getsockname()[1]) as port:
+            click("Add host")
+            find("Host address")
+            fill(0, "127.0.0.1")
+            fill(1, "gladterm")
+            fill(2, port)
+            click("Check fingerprint")
+            with listener.accept()[0]:
+                click("Back")
+                wait(
+                    lambda: any(n["text"] == "Device public key" for n in screen()),
+                    timeout=5,
+                )
+
+
+def changed_prompt(path, client):
+    """Hold each action across a poll. Only a fresh tap may reach the raw PTY."""
+    program = r"""
+import os, sys, time, tty
+tty.setraw(0)
+for label in ("Enter", "Send"):
+    print("Before " + label, end="\r\n", flush=True)
+    while not os.path.exists(os.path.join(sys.argv[1], label)):
+        time.sleep(0.05)
+    print("After " + label, end="\r\n", flush=True)
+    print(label + " received " + os.read(0, 1).hex(), end="\r\n", flush=True)
+"""
+    session = client.call(
+        "spawn",
+        argv=["python3", "-I", "-c", program, str(path.parent)],
+        cols=44,
+        rows=12,
+    )
+    click("Refresh")
+    click(f"PTY {session['id']}")
+    click("Take control")
+    find("In control")
+    for button in ("Enter", "Send"):
+        find(f"Before {button}")
+        if button == "Send":
+            fill(0, "你好")
+        x, y = center(next(n for n in screen() if n["text"] == button))
+        device().touch.down(x, y)
+        try:
+            (path.parent / button).touch()
+            find(f"After {button}")
+        finally:
+            device().touch.up(x, y)
+        if button == "Send":
+            find("你好")
+        click("Esc")
+        find(f"{button} received 1b")
+    click("Back")
+    find("Control allowed")
+
+
 def pair_once():
     with (
         daemon() as (path, client),
@@ -184,6 +251,7 @@ def exercise():
     find("Connect to your first host")
     capture("welcome")
     pair_once()
+    cancel_inspection()
     click("Device public key")
     assert "--control" not in find("restrict,command=")["text"]
     replace_key()
@@ -225,6 +293,7 @@ def exercise():
         click("Back")
         find("Control allowed")
         wait(lambda: not secure())
+        changed_prompt(path, client)
         click("PTY 1")
         find("Read only")
         assert not controlled()
@@ -261,6 +330,8 @@ def exercise():
         wait(lambda: not controlled())
         click("Take control")
         wait(controlled)
+        find("In control")
+        fill(0, "unsent")
         children[-1].terminate()
         wait(lambda: not controlled())
         click("Reconnect")
@@ -270,6 +341,8 @@ def exercise():
         click("Take control")
         wait(controlled)
         find("In control")
+        assert "unsent" not in text()
+        assert not any("unsent" in n["text"] for n in screen())
         adb("shell", "input", "keyevent", "HOME")
         # A cold launcher can delay onStop. Stay below the 30s bridge timeout.
         wait(lambda: not controlled(), timeout=24)

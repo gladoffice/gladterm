@@ -5,6 +5,8 @@ struct HostView: View {
     @Environment(\.scenePhase) private var phase
     @StateObject private var session = Session()
     @State private var field: UITextField?
+    @State private var composing = false
+    @ScaledMetric private var controlsHeight: CGFloat = 172
     let destination: Destination
     let close: () -> Void
 
@@ -14,7 +16,7 @@ struct HostView: View {
                 Button {
                     if session.terminal != nil { session.sessions() } else { close() }
                 } label: {
-                    Image("chevron-left").frame(width: 40, height: 44)
+                    Image("chevron-left").frame(width: 44, height: 44)
                 }.accessibilityLabel(session.terminal == nil ? Text("hosts.back") : Text("session.leave"))
                     .disabled(session.busy && session.terminal != nil)
                 VStack(alignment: .leading, spacing: 3) {
@@ -36,12 +38,16 @@ struct HostView: View {
                 }
             }
             if let notice = session.notice {
-                Text(notice).font(.footnote).foregroundColor(.orange)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                ScrollView {
+                    Text(notice).font(.footnote).foregroundColor(.orange)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }.frame(maxHeight: 80)
             }
             if let (id, frame) = session.terminal {
-                monitor(frame)
-                    .task(id: id) { await session.monitor(id) }
+                GeometryReader { area in
+                    monitor(frame, height: area.size.height)
+                }
+                .task(id: id) { await session.monitor(id) }
             } else if let catalog = session.catalog {
                 sessions(catalog).disabled(session.busy)
             } else {
@@ -121,7 +127,7 @@ struct HostView: View {
         }
     }
 
-    private func monitor(_ frame: Snapshot) -> some View {
+    private func monitor(_ frame: Snapshot, height: CGFloat) -> some View {
         VStack(spacing: 10) {
             HStack {
                 Label(LocalizedStringKey(frame.controlled ? "session.inControl" : "access.readOnly"),
@@ -151,16 +157,17 @@ struct HostView: View {
                     }
                 }
             } else if frame.controlled, frame.exit == nil {
-                input(frame.revision)
+                // Keep one editor through rotation and keyboard resizing.
+                ScrollView { input(frame.revision) }
+                    .frame(maxHeight: min(controlsHeight, height * 0.50))
             }
         }
     }
 
     private func input(_ revision: UInt64) -> some View {
-        let invalid = session.draft.utf8.count > 4095
-            || session.draft.rangeOfCharacter(from: .controlCharacters) != nil
+        let state = draftState(text: session.draft, composing: composing)
         return VStack(spacing: 6) {
-            if invalid {
+            if state == .invalid {
                 Text("input.invalid")
                     .font(.footnote).foregroundColor(.orange)
             }
@@ -175,12 +182,23 @@ struct HostView: View {
                         field = $0.object as? UITextField
                         sendAsTyped(field)
                     }
+                    .onReceive(NotificationCenter.default.publisher(
+                        for: UITextField.textDidChangeNotification)) { _ in
+                        composing = field?.markedTextRange != nil
+                    }
+                    .onReceive(NotificationCenter.default.publisher(
+                        for: UITextField.textDidEndEditingNotification)) { _ in
+                        clearEditor()
+                    }
+                    .onDisappear { clearEditor() }
+                // Replacing only the buttons cancels a held touch on a new prompt.
                 Button("input.send") {
                     // Ignore the tap while an input method still composes the text.
                     if field?.markedTextRange == nil { session.sendDraft(revision: revision) }
                 }
                     .buttonStyle(.borderedProminent).foregroundColor(.canvas)
-                    .disabled(session.busy || invalid || session.draft.isEmpty)
+                    .disabled(session.busy || state != .ready)
+                    .id(revision)
             }
             HStack {
                 arrow(.left, "arrow-left", "input.left", revision)
@@ -188,16 +206,25 @@ struct HostView: View {
                 arrow(.down, "arrow-down", "input.down", revision)
                 arrow(.right, "arrow-right", "input.right", revision)
                 Button("input.tab") { session.press(.tab, revision: revision) }
-            }.buttonStyle(.bordered).disabled(session.busy)
+            }.buttonStyle(.bordered).disabled(session.busy).id(revision)
             HStack {
                 Button("input.escape") { session.press(.escape, revision: revision) }
                 Button("input.interrupt") { session.press(.interrupt, revision: revision) }
                 Spacer()
-                Button { session.press(.enter, revision: revision) } label: {
+                Button {
+                    if field?.markedTextRange == nil && session.draft.isEmpty {
+                        session.press(.enter, revision: revision)
+                    }
+                } label: {
                     Label("input.enter", image: "corner-down-left")
-                }.disabled(!session.draft.isEmpty)
-            }.buttonStyle(.bordered).disabled(session.busy)
+                }.disabled(state != .empty)
+            }.buttonStyle(.bordered).disabled(session.busy).id(revision)
         }
+    }
+
+    private func clearEditor() {
+        field = nil
+        composing = false
     }
 
     // A command needs its straight quotes and double hyphens.

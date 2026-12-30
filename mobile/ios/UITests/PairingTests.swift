@@ -14,6 +14,26 @@ final class PairingTests: XCTestCase {
         XCTAssertFalse(app.buttons["pairConnect"].isEnabled)
     }
 
+    func testBackgroundClearsUnsubmittedInvitationAfterRotation() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)"]
+        app.launch()
+        app.buttons["joinShare"].tap()
+        let field = app.secureTextFields["invitation"]
+        field.tap()
+        field.typeText("unfinished")
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let connect = app.buttons["pairConnect"]
+        XCTAssertTrue(connect.isEnabled)
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5)
+                      || app.state == .runningBackgroundSuspended)
+        app.activate()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertFalse(connect.isEnabled)
+    }
+
     func testRestrictedAuthorizationAndDeviceKeySurviveRelaunch() {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)"]

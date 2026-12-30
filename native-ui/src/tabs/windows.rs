@@ -371,9 +371,10 @@ impl Tabs {
         }) {
             return None;
         }
-        if tools
-            .filter_map(|item| self.docks.panes.get(item))
-            .any(|pane| pane.view.read(cx).editor_saving() || pane.view.read(cx).busy())
+        if tools.clone().any(|item| self.resume.starts(item))
+            || tools
+                .filter_map(|item| self.docks.panes.get(item))
+                .any(|pane| pane.view.read(cx).editor_saving() || pane.view.read(cx).busy())
         {
             self.present(
                 Panel::ViewError(
@@ -404,7 +405,7 @@ impl Tabs {
         }
         for &id in &keys {
             if let Some(item) = self.tools.remove(&id) {
-                self.resume.forget(Some(&item));
+                self.resume.hand_over(&item, &mut dest.resume);
                 moved.push((id, item));
             }
         }

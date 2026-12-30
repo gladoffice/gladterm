@@ -607,14 +607,11 @@ impl Tabs {
     /// Moving these would open a dialog or is not possible.
     fn movable(&self, pane: u64, cx: &App) -> Result<()> {
         self.tab_with(pane).ok_or_else(closed)?;
-        if let Some(view) = self
-            .tools
-            .get(&pane)
-            .and_then(|item| self.docks.panes.get(item))
-        {
-            let view = view.view.read(cx);
+        if let Some(item) = self.tools.get(&pane) {
+            let view = self.docks.panes.get(item).map(|pane| pane.view.read(cx));
             ensure!(
-                !view.editor_saving() && !view.busy(),
+                !self.resume.starts(item)
+                    && view.is_none_or(|view| !view.editor_saving() && !view.busy()),
                 "Wait for the current operation in this pane to finish."
             );
         }
@@ -730,6 +727,7 @@ async fn move_to_window(
                 if let Some(size) = size {
                     tabs.fit(&mut tree, new, (axis, size), None, metrics, cx)?;
                 }
+                Some((dest, side, new, tree))
             }
             Anchor::Stack(_) | Anchor::Tab => None,
         };

@@ -124,7 +124,7 @@ impl Review {
         match self {
             Self::Transcript(session) => match &**session {
                 Session::Agy(agy) => agy.shown_by(group, crate::chat::agy_phase(frame)),
-                Session::Claude(_) => true,
+                Session::Claude(claude) => claude.shown_by(group),
             },
             Self::Log(_) | Self::Viewport(_) => true,
         }
@@ -258,11 +258,8 @@ impl Client {
                     missing = 0;
                     let review = match (snapshot, previous) {
                         (Some(t), Some(Review::Transcript(old))) if !old.same_session(&t) => {
-                            anyhow::ensure!(
-                                harness == Harness::Agy,
-                                crate::chat::CONVERSATION_CHANGED
-                            );
-                            // Its lock names the new one, so follow it from the start.
+                            // After /clear or /resume the program itself names the new
+                            // one, so follow it from the start.
                             (worker, replies) = Worker::start(&source.plugin)?;
                             reader = Reader::default();
                             last = None;
@@ -332,8 +329,11 @@ impl Client {
                                 _ => false,
                             };
                             update.reply.readonly |= state.permission;
-                            if let Session::Agy(agy) = &**t {
-                                note_agy(state, agy);
+                            match &**t {
+                                Session::Agy(agy) => note_agy(state, agy),
+                                Session::Claude(claude) => {
+                                    state.session = Some(SessionKey::new(claude.id()));
+                                }
                             }
                         }
                         if harness == Harness::Claude

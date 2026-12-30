@@ -411,7 +411,7 @@
   "Claude: Done.",
   "Note: Summary",
   "You: /compact",
-  "Note: Message"
+  "Note: Compacted (ctrl+o to see full summary)"
  ]},
 {"name": "a resumed conversation",
  "steps": [
@@ -488,7 +488,7 @@
   "You: /review src/main.rs 慢",
   "Claude: Reviewed.",
   "You: ! echo hi",
-  "Note: Message"
+  "Note: hi"
  ]},
 {"name": "a journal from before calls had numbers",
  "steps": [

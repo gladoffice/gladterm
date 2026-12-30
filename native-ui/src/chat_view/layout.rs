@@ -67,7 +67,10 @@ impl Layout {
         let mut views: Vec<_> = sections
             .iter()
             .map(|s| View {
-                folded: notice(s) || work(s),
+                // The program shows the output of a command in full too.
+                folded: notice(s)
+                    && !(s.id.starts_with(crate::worker::notice::OUTPUT) && s.count > 1)
+                    || work(s),
                 ..View::default()
             })
             .collect();
@@ -335,6 +338,31 @@ mod tests {
         let changed = layout.project(&old, &blocks, vec![section], lines.into());
         assert!(!changed.alternate(0));
         assert_eq!(changed.visible(&blocks, 2).unwrap().text, " context");
+    }
+
+    #[test]
+    fn only_the_output_of_a_command_starts_open() {
+        let blocks = ["a", "b"].map(|text| Block {
+            text: text.into(),
+            style: "code".into(),
+            links: vec![],
+        });
+        for (id, count, folded) in [
+            ("notice-output-3", 2, false),
+            ("notice-output-3", 1, true),
+            ("notice-3", 2, true),
+        ] {
+            let section = Section {
+                id: id.into(),
+                title: "Command output".into(),
+                kind: SectionKind::Card,
+                start: 0,
+                count,
+            };
+            let lines = (0..count).map(|_| Line::default()).collect();
+            let layout = Layout::default().project(&[], &blocks[..count], vec![section], lines);
+            assert_eq!(layout.folded(0), folded, "{id} {count}");
+        }
     }
 
     #[test]

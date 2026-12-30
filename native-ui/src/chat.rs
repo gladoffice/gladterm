@@ -64,6 +64,17 @@ impl Blocker {
     }
 }
 
+impl crate::worker::profile::Profile {
+    /// A list or a dialog of a known program takes the place of its prompt.
+    pub(crate) fn hides_prompt(&self, frame: &Frame) -> bool {
+        match self.detector {
+            Detector::Native(Harness::OpenCode) => false,
+            Detector::Native(harness) => !harness.shows_prompt(frame),
+            _ => false,
+        }
+    }
+}
+
 impl Harness {
     /// The original program shows an empty prompt that takes typed text now.
     /// A dialog or a draft replaces it, whatever the event log says.
@@ -91,6 +102,9 @@ impl Harness {
             Self::OpenCode if opencode_prompt(frame) => return None,
             Self::OpenCode => return Some(Blocker::Paused("F6: check the prompt in Terminal.")),
             Self::Agy => return agy_blocker(frame),
+            Self::Codex if let Some(reason) = codex_waits(frame) => {
+                return Some(Blocker::Paused(reason));
+            }
             _ => {}
         }
         Some(match original_draft(frame, self) {
@@ -189,6 +203,45 @@ fn agy_input(f: &Frame) -> Option<(usize, usize)> {
     None
 }
 
+/// The text of each row, without its place.
+fn rows(f: &Frame) -> impl DoubleEndedIterator<Item = String> {
+    f.lines.iter().map(|line| {
+        let text: String = line.iter().map(|run| run.1.as_str()).collect();
+        text.trim().to_owned()
+    })
+}
+
+/// Why Codex takes no message, if a view of its own says so. This only names
+/// the reason. Without the cursor nothing is sent anyway.
+fn codex_waits(f: &Frame) -> Option<&'static str> {
+    if f.cursor.is_some() || f.offset != 0 || f.exit.is_some() {
+        return None;
+    }
+    let shows = |text: &str| rows(f).any(|row| row.contains(text));
+    if shows("Resume paused goal?") && shows("Leave paused") {
+        Some("Codex asks whether to resume the paused goal. Answer in Terminal.")
+    } else if shows("This conversation is open in another app") && shows("r retry") {
+        Some("This conversation is open in another app. Close it there, then press R in Terminal.")
+    } else {
+        None
+    }
+}
+
+/// Antigravity shows these instead of its prompt. The name stands above a rule.
+fn agy_waits(f: &Frame) -> Option<&'static str> {
+    let rule = |row: &String| !row.is_empty() && row.chars().all(|c| c == '─');
+    let all: Vec<_> = rows(f).collect();
+    let title = all
+        .windows(2)
+        .rev()
+        .find(|pair| rule(&pair[1]) && !pair[0].is_empty());
+    match title?[0].as_str() {
+        "Quota limit reached" => Some("Antigravity has reached its quota. Continue in Terminal."),
+        "Out of AI credits" => Some("Antigravity is out of AI credits. Continue in Terminal."),
+        _ => None,
+    }
+}
+
 // Antigravity paints a hint in the color of its rules, and typed text in the
 // normal one. Only an idle, empty prompt has the line for shortcuts below it.
 fn agy_blocker(f: &Frame) -> Option<Blocker> {
@@ -198,7 +251,9 @@ fn agy_blocker(f: &Frame) -> Option<Blocker> {
         None
     };
     let Some((row, end)) = input else {
-        return Some(Blocker::Paused(CHECK_PROMPT));
+        let live = f.exit.is_none() && f.offset == 0;
+        let reason = live.then(|| agy_waits(f)).flatten();
+        return Some(Blocker::Paused(reason.unwrap_or(CHECK_PROMPT)));
     };
     let line = &f.lines[row];
     let muted = f.lines[end][0].2;
@@ -798,13 +853,19 @@ impl Chat {
         } else if self.harness.has_helper() && self.state.permission {
             "Review the tool request above."
         } else if self.permission_blocks(frame) {
-            REVIEW
+            if self.state.dialog == Some(Dialog::Other) {
+                "Close the open dialog in Terminal first."
+            } else {
+                REVIEW
+            }
         } else if self.harness.draft_only() {
             return self.harness.prompt_blocker(frame);
         } else if self.starting.is_some() {
             "Wait for Codex to finish starting, then press Send."
         } else if page.checking {
             "Checking the draft…"
+        } else if self.sending && self.left_in_prompt(frame) {
+            "The text is still in the original input. Check it in Terminal."
         } else if self.sending {
             "Waiting for submission. Check F6 before retrying."
         } else if self.live.as_ref().is_some_and(|live| live.readonly) {
@@ -831,6 +892,36 @@ impl Chat {
             return self.harness.prompt_blocker(frame);
         };
         Some(Blocker::Paused(reason))
+    }
+
+    /// The message was written, but the original prompt still shows it. Another
+    /// Enter could submit something else by now, so this is only a hint.
+    fn left_in_prompt(&self, frame: &Frame) -> bool {
+        let Detector::Native(harness) = self.harness.detector else {
+            return false;
+        };
+        let (None, Some(sent)) = (&self.pending, self.sent.back()) else {
+            return false;
+        };
+        // Empty, also with a suggestion.
+        if harness.accepts_prompt(frame) {
+            return false;
+        }
+        let Some(row) = prompt_row(frame, harness).and_then(|row| rows(frame).nth(row)) else {
+            return false;
+        };
+        let shown = row.trim_start_matches(['❯', '›', '>']).trim();
+        let first = sent
+            .text
+            .trim_start()
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .trim_end();
+        !shown.is_empty()
+            && (shown == first
+                || shown.chars().count() >= 8 && first.starts_with(shown)
+                || shown.starts_with("[Pasted "))
     }
 
     /// The service of OpenCode takes a message for the conversation on screen.
@@ -1950,6 +2041,96 @@ pub(crate) mod tests {
             visible,
             ["first", "新的追问：src/main.rs:2", tr("Sent from terminal")]
         );
+    }
+
+    #[test]
+    fn a_message_left_in_the_original_input_is_named() {
+        let page = || Page {
+            watching: false,
+            form: false,
+            checking: false,
+            foreground: true,
+            reviewed: true,
+            composer: true,
+        };
+        let mut chat = Chat::new("claude", None).unwrap();
+        chat.sending = true;
+        chat.record_pty_write(Ok(Ok(Default::default())), 0, "Fix it\nnow".into())
+            .unwrap();
+        let mut frame = idle();
+        let said = |chat: &Chat, frame: &Frame| chat.blocker(frame, page()).unwrap().message();
+        let waits = "Waiting for submission. Check F6 before retrying.";
+        assert_eq!(said(&chat, &frame), waits);
+        let mut show = |text: &str| {
+            let mut row = frame.lines[1].to_vec();
+            row.truncate(2);
+            row.push(Run(
+                2,
+                text.into(),
+                0xffeeee,
+                0x111111,
+                0,
+                text.len(),
+                [None; 2],
+            ));
+            frame.lines[1] = row.into();
+            frame.cursor = Some((2 + text.len(), 1));
+            said(&chat, &frame)
+        };
+        let left = "The text is still in the original input. Check it in Terminal.";
+        assert_eq!(show("Fix it"), left);
+        assert_eq!(show("[Pasted text #1 +2 lines]"), left);
+        assert_eq!(show("Other"), waits);
+        // Another dialog than a request has no answer in Chat.
+        chat.sending = false;
+        chat.state.permission = true;
+        chat.state.dialog = Some(Dialog::Approval);
+        assert_eq!(said(&chat, &dialog()), REVIEW);
+        chat.state.dialog = Some(Dialog::Other);
+        assert_eq!(
+            said(&chat, &dialog()),
+            "Close the open dialog in Terminal first."
+        );
+    }
+
+    fn dialog() -> Frame {
+        Frame {
+            cursor: None,
+            ..form::tests::frame(60, "  Select model\n\n  ❯ 1. Default\n    2. Other\n")
+        }
+    }
+
+    #[test]
+    fn views_of_codex_and_antigravity_name_why_nothing_can_be_sent() {
+        let said = |harness: Harness, text: &str, cursor| {
+            let frame = Frame {
+                cursor,
+                modes: vec!["alt".into(), "bracketed".into()],
+                ..form::tests::frame(100, text)
+            };
+            assert!(!harness.accepts_prompt(&frame));
+            harness.prompt_blocker(&frame).unwrap().message()
+        };
+        let open = "old text\n\n  🔒  This conversation is open in another app … r to retry\n\
+            \x20     Close it there and press R to continue here.\n\n\
+            \x20  r retry   f fork   ←/esc command center   ^c/q exit   ^t transcript\n";
+        let paused = "old text     Resume paused goal?\n\n   Goal: Tidy up\n\
+            old      › 1. Resume goal   Mark it active and continue when idle\n\
+            \x20          2. Leave paused  Keep it paused\n\n› Ask Codex to do anything\n";
+        let codex = |text, cursor| said(Harness::Codex, text, cursor);
+        assert!(codex(open, None).starts_with("This conversation is open in another app."));
+        assert!(codex(paused, None).starts_with("Codex asks whether to resume"));
+        // A conversation can quote both.
+        assert_eq!(codex(open, Some((0, 0))), CHECK_PROMPT);
+        assert_eq!(codex(&open.replace("r retry", ""), None), CHECK_PROMPT);
+        let quota = "Quota limit reached\n[RULE]\n\n  Resets later.\n";
+        let agy = |text: &str| said(Harness::Agy, text, None);
+        assert_eq!(
+            agy(quota),
+            "Antigravity has reached its quota. Continue in Terminal."
+        );
+        assert_eq!(agy(&quota.replace("[RULE]", "")), CHECK_PROMPT);
+        assert_eq!(agy(&format!("{quota}\nOther\n[RULE]\n")), CHECK_PROMPT);
     }
 
     #[test]

@@ -203,8 +203,23 @@ pub fn needed() -> impl Iterator<Item = (&'static str, std::ffi::OsString)> {
 
 pub const NULL_DEVICE: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
 
-async fn read(pipe: impl AsyncRead + Unpin, out: &mut Vec<u8>, limit: usize) -> io::Result<()> {
-    if pipe.take(limit as u64 + 1).read_to_end(out).await? > limit {
+async fn read(
+    pipe: impl AsyncRead + Unpin,
+    out: &mut dyn io::Write,
+    limit: usize,
+) -> io::Result<()> {
+    let mut pipe = pipe.take(limit as u64 + 1);
+    let mut buffer = vec![0; 64 * 1024];
+    let mut total = 0;
+    loop {
+        let n = pipe.read(&mut buffer).await?;
+        if n == 0 {
+            break;
+        }
+        out.write_all(&buffer[..n])?;
+        total += n;
+    }
+    if total > limit {
         return Err(io::ErrorKind::FileTooLarge.into());
     }
     Ok(())
@@ -289,7 +304,7 @@ pub fn output(
 pub(super) fn output_within(
     child: &mut Child,
     before: Option<u32>,
-    out: &mut Vec<u8>,
+    out: &mut dyn io::Write,
     err: &mut Vec<u8>,
     (limit, errors): (usize, u64),
     memory: u64,

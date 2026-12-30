@@ -22,7 +22,17 @@ pub struct Held {
     /// How Chat recognizes the agent. It also decides on the logo.
     pub detector: Option<Detector>,
     pub session: String,
+    /// Where a plain program keeps it, if it names another folder than usual.
+    pub home: Option<PathBuf>,
     pub messages: Vec<Message>,
+}
+
+/// The saved conversation that a plain program shows.
+#[derive(Clone, Debug)]
+pub struct Shown {
+    pub agent: Agent,
+    pub id: String,
+    pub home: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug)]
@@ -57,10 +67,11 @@ impl Hit {
 impl Held {
     /// Name the saved conversation that these messages belong to. A plain
     /// program tells it, and the helper of an ACP agent notes its only one.
-    pub fn identify(&mut self, saved: Option<(Agent, String)>, events: Option<PathBuf>) {
-        if let Some((agent, id)) = saved {
-            self.native = Some(agent);
-            self.session = id;
+    pub fn identify(&mut self, saved: Option<Shown>, events: Option<PathBuf>) {
+        if let Some(shown) = saved {
+            self.native = Some(shown.agent);
+            self.session = shown.id;
+            self.home = shown.home;
         } else if self.native.is_some()
             && self.session.is_empty()
             && let Some(id) = events
@@ -77,7 +88,10 @@ impl Transcript {
         Self::find_in(held, Homes::new())
     }
 
-    pub(super) fn find_in(held: Held, homes: Homes) -> Self {
+    pub(super) fn find_in(held: Held, mut homes: Homes) -> Self {
+        if held.native == Some(Agent::Claude) && held.home.is_some() {
+            homes.claude.clone_from(&held.home);
+        }
         let id = held.session.as_str();
         let agent = held.native.filter(|_| !id.is_empty());
         let saved = agent.and_then(|agent| {

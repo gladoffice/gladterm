@@ -16,6 +16,12 @@ pub(super) enum Log {
 /// Larger ones are skipped and counted.
 const UNPACKED_LIMIT: usize = 512 * 1024 * 1024;
 
+#[cfg(test)]
+thread_local! {
+    /// How often this thread unpacked a file.
+    pub static UNPACKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// What a search uses for one conversation after another.
 pub(super) struct Scratch {
     buffer: Vec<u8>,
@@ -62,6 +68,8 @@ impl Log {
             Self::Lines(file) => Ok(file),
             Self::Packed(file, text) => {
                 if text.get().is_none() {
+                    #[cfg(test)]
+                    UNPACKED.set(UNPACKED.get() + 1);
                     let _ = text.set(crate::platform::archive::unpack(file, UNPACKED_LIMIT)?);
                 }
                 text.get().ok_or_else(|| io::ErrorKind::NotFound.into())
@@ -109,6 +117,7 @@ impl Log {
     pub fn unfinished(&mut self, end: u64) -> io::Result<bool> {
         match self {
             Self::Session(session) => session.unfinished(end),
+            Self::Packed(..) => Ok(false),
             _ => {
                 let mut last = [0];
                 let mut file = self.lines()?;

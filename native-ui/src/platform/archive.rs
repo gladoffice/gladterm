@@ -161,14 +161,9 @@ pub fn list(file: &File, kind: Kind, max_bytes: usize) -> io::Result<Vec<u8>> {
 /// The content of one compressed file, in a file without a name.
 pub fn unpack(file: &File, max_bytes: usize) -> io::Result<File> {
     let program = seven_zip().ok_or(ErrorKind::NotFound)?;
-    let text = preview::run(
-        file,
-        program,
-        &["x", "-so", "-bd", preview::STDIN],
-        max_bytes,
-    )?;
     let mut out = tempfile::tempfile()?;
-    out.write_all(&text)?;
+    let args = ["x", "-so", "-bd", preview::STDIN];
+    preview::write(file, program, &args, max_bytes, &mut out)?;
     Ok(out)
 }
 

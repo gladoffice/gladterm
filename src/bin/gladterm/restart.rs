@@ -75,6 +75,29 @@ pub fn service(bin: &Path, socket: &Path, instance: &str, confirmed: &[u64]) -> 
     start_local(bin, socket).map(drop)
 }
 
+/// End the service of the programs in this folder with all its sessions, for the
+/// installer. Another copy, such as a portable one, can own the socket instead.
+pub fn end(folder: &Path) -> Result<()> {
+    let runtime = gladterm_control::runtime_dir()?;
+    let socket = runtime.join("control");
+    let _lock = lock_runtime(&runtime)?;
+    let pid = gladterm_control::peer_pid(&gladterm_control::stream(&socket)?)?;
+    let program = process::executable(pid).ok_or("Cannot find the program of the service.")?;
+    let own = program.parent().ok_or("The service has no folder.")?;
+    if own.canonicalize()? != folder.canonicalize()? {
+        return Err(format!(
+            "The service runs from {}. Nothing was ended.",
+            own.display()
+        )
+        .into());
+    }
+    for id in ids(&sessions(&socket)?.1) {
+        // It can end by itself. `stop_idle` refuses if one is left.
+        let _ = call(&socket, json!({"op":"close", "id": id}));
+    }
+    stop_idle(&socket)
+}
+
 fn describe(socket: &Path, session: &Value) -> String {
     let text = |key: &str| {
         let value = session[key].as_str()?;

@@ -171,6 +171,12 @@ def program(target):
     return "ffmpeg.exe" if "windows" in target else "ffmpeg"
 
 
+def installed(target):
+    """The installer for Windows offers this folder for PATH, and as a command
+    of the user this FFmpeg could not open any file."""
+    return "gladterm-ffmpeg.exe" if "windows" in target else "ffmpeg"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", choices=TARGETS, default=host())
@@ -191,6 +197,7 @@ def main():
     if args.target not in TARGETS:
         parser.error(f"There is no build for {args.target}.")
     out = WORK / args.target
+    result = args.folder / installed(args.target)
     # Written last. A cache of this folder needs no download. Windows can check
     # out this script with other line ends.
     stamp = out / "built-by.sha256"
@@ -201,16 +208,17 @@ def main():
             message = f"Install {', '.join(tools)} to build FFmpeg."
             if not args.optional:
                 raise SystemExit(message)
+            # GladTerm would prefer the one of an earlier build.
+            result.unlink(missing_ok=True)
             print(f"{message} Until then, videos need the ffmpeg of the system.")
             return
         build(args.target, out, recipe, args.jobs)
         stamp.write_text(recipe)
     args.folder.mkdir(parents=True, exist_ok=True)
-    name = program(args.target)
     # Never write into a program that is running.
-    part = args.folder / f"{name}.part"
-    shutil.copy(out / name, part)
-    part.replace(args.folder / name)
+    part = result.with_name(f"{result.name}.part")
+    shutil.copy(out / program(args.target), part)
+    part.replace(result)
 
 
 if __name__ == "__main__":

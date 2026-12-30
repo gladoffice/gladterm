@@ -86,7 +86,8 @@ jobs:
           cat target/dist/*.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gladterm-windows-${{ matrix.arch }}
+          # A later run updates the packages of earlier ones, but never stand-ins.
+          name: gladterm-windows-${{ matrix.arch }}${{ inputs.placeholder && '-placeholder' }}
           path: target/dist/*
           if-no-files-found: error
           compression-level: 0
@@ -109,6 +110,8 @@ jobs:
             for run in $runs; do
               gh run download "$run" --name gladterm-windows-x86_64 --dir "previous/$run"
             done
+            # People update from the published version.
+            gh release download --repo "$GITHUB_REPOSITORY" --pattern '*-windows-x86_64*' --dir previous/release
           fi
           python tests/windows_package.py target/dist pictures --previous previous/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -132,7 +135,7 @@ jobs:
       - uses: ./.github/actions/windows-rights
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: gladterm-windows-aarch64
+          name: gladterm-windows-aarch64${{ inputs.placeholder && '-placeholder' }}
           path: dist
       - name: Install, update and remove GladTerm
         run: python tests/windows_package.py dist pictures
@@ -156,11 +159,11 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: gladterm-windows-x86_64
+          name: gladterm-windows-x86_64${{ inputs.placeholder && '-placeholder' }}
           path: dist
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: gladterm-windows-aarch64
+          name: gladterm-windows-aarch64${{ inputs.placeholder && '-placeholder' }}
           path: dist
       - name: Fill in and validate the WinGet manifests
         run: |

@@ -195,7 +195,7 @@ class Desktop(unittest.TestCase):
         cls.bin = cls.home / "Glad Term 终端"
         cls.bin.mkdir()
         for folder in PROGRAMS:
-            for pattern in ("glad*.exe", "7z.exe", "7z.dll", "ffmpeg.exe"):
+            for pattern in ("glad*.exe", "7z.exe", "7z.dll"):
                 for file in folder.glob(pattern):
                     shutil.copy(file, cls.bin)
         cls.program = cls.bin / "gladterm.exe"
@@ -510,7 +510,7 @@ class Desktop(unittest.TestCase):
         self.picture("archive")
 
     def test_the_ffmpeg_beside_the_programs_reads_videos(self):
-        self.assertTrue((self.bin / "ffmpeg.exe").is_file())
+        self.assertTrue((self.bin / "gladterm-ffmpeg.exe").is_file())
         video = self.work / "视频.mkv"
         shutil.copy(ROOT / "native-ui/tests/data/colors.mkv", video)
         self.cli("file", "open", video)

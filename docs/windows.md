@@ -51,8 +51,8 @@ To use the ZIP, extract its folder to a place you can write to and open `gladter
 
 Run the new installer over the old version. If the session service is running, the installer asks what to do.
 
-- **Keep all sessions running** is the default. The installer moves the programs in use aside as `.exe.old-1` and puts the new ones in their place. Running sessions and open windows stay on the old version. To switch, [restart the window and the service](guide/README.md#restart-after-an-update). The next update removes the old files.
-- **End all sessions** also ends the programs in them. If a session does not end, no files change.
+- **Keep all sessions running** is the default. The installer moves the programs in use aside as `.exe.old-1` and puts the new ones in their place. Running sessions and open windows stay on the old version. To switch, [restart the window and the service](guide/README.md#restart-after-an-update). The next update removes the old files. It leaves other names alone, such as `gladterm.exe.old-backup`.
+- **End all sessions** also ends the programs in them. If a session does not end, no files change. The installer ends only the service of the folder that it updates. If a portable copy provides your sessions, they go on.
 - **Cancel** changes nothing.
 
 The installer asks before it replaces a newer version. A silent installation replaces it without a question.
@@ -98,7 +98,7 @@ The installer comes from [Inno Setup](https://jrsoftware.org/ishelp/topic_setupc
 | `/VERYSILENT /SUPPRESSMSGBOXES` | Ask nothing. Sessions keep running |
 | `/SESSIONS=end` | End all sessions. [As administrator](#administrator-rights), change nothing while the service runs and exit with code 7 |
 | `/SESSIONS=cancel` | Change nothing while the service runs and exit with code 7 |
-| `/MERGETASKS=folder` | Add the folder menu entry. `!folder` removes it, `!path` leaves PATH alone |
+| `/MERGETASKS=folder` | Add the folder menu entry. `!folder` removes it. `!path` removes the folder from PATH if the installer added it. An entry of your own stays |
 | `/DIR="D:\GladTerm"` | Install to another folder |
 | `/LOG="setup.log"` | Write a log |
 

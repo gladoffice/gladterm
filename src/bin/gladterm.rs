@@ -728,6 +728,11 @@ fn run(args: &[String]) -> Result<()> {
             .collect::<Result<Vec<_>>>()?;
         return restart::from_desktop(bin, Path::new(socket), instance, &ids);
     }
+    if let [flag, folder] = args
+        && flag == "--internal-end-sessions"
+    {
+        return restart::end(Path::new(folder));
+    }
     let runtime = gladterm_control::runtime_dir()?;
     let default = runtime.join("control");
     let (socket, args, local) = match args {

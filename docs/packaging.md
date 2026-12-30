@@ -160,7 +160,7 @@ copy native-ui\target\release\gladterm-ui.exe target\release\
 python scripts\fetch_7zip.py target\release
 ```
 
-Videos, HEIC photos and some sounds need an `ffmpeg.exe`, either on `PATH` or the small one of GladTerm. Its build needs a Unix shell and make. Run `python3 scripts/build_ffmpeg.py --target x86_64-pc-windows-msvc` in WSL, on Linux or on macOS, with [make and nasm](../native-ui/README.md#build-and-run) installed. Use `aarch64-pc-windows-msvc` for ARM64. Copy the folder `target/ffmpeg/x86_64-pc-windows-msvc` to the same place in the checkout on Windows, and then run `python scripts\build_ffmpeg.py target\release` there.
+Videos, HEIC photos and some sounds need `ffmpeg.exe` on `PATH` or the small one of GladTerm, `gladterm-ffmpeg.exe`. Its build needs a Unix shell and make. Run `python3 scripts/build_ffmpeg.py --target x86_64-pc-windows-msvc` in WSL, on Linux or on macOS, with [make and nasm](../native-ui/README.md#build-and-run) installed. Use `aarch64-pc-windows-msvc` for ARM64. Copy the folder `target/ffmpeg/x86_64-pc-windows-msvc` to the same place in the checkout on Windows, and then run `python scripts\build_ffmpeg.py target\release` there.
 
 The test copies the programs to a temporary folder and keeps all its data there. To try a build beside an installation, set absolute folders of your own for `XDG_RUNTIME_DIR` and `XDG_CONFIG_HOME`.
 
@@ -180,7 +180,7 @@ The packages appear in `target\dist`. `tests\windows_package.py` installs, updat
 - [gladterm-start](../packaging/windows/programs/src/start.rs) opens GladTerm without a console window and shows errors in a dialog. Start menu, folder menu and installer use it.
 - [gladterm.iss](../packaging/windows/gladterm.iss) is the installer. Its Start menu entry has the application ID `gladterm`. The desktop sets the same ID for notifications and taskbar pins.
 - [fetch_7zip.py](../scripts/fetch_7zip.py) takes `7z.exe` and `7z.dll` out of the official installer of 7-Zip and checks its SHA-256.
-- [build_ffmpeg.py](../scripts/build_ffmpeg.py) builds `ffmpeg.exe`. In the workflow, [a job on Linux](../.github/workflows/ffmpeg-windows.yml) does this for both CPUs.
+- [build_ffmpeg.py](../scripts/build_ffmpeg.py) builds `gladterm-ffmpeg.exe`. In the workflow, [a job on Linux](../.github/workflows/ffmpeg-windows.yml) does this for both CPUs.
 - The programs contain the C runtime. The script refuses a program that needs the Visual C++ runtime, has the wrong CPU or names a local folder.
 
 #### How a package is made
@@ -191,7 +191,8 @@ The [workflow](../.github/workflows/windows-package.yml) runs only on demand and
 
 The installer relies on this behavior.
 
-- `gladterm list` prints one session per line and starts with its number. `gladterm close ID` ends it. `gladterm stop` ends an idle service.
+- `gladterm --internal-end-sessions FOLDER` ends the service that runs from this folder with all its sessions. It fails and changes nothing if a service of another folder answers.
+- A program that setup moves aside gets a name such as `gladtermd.exe.old-1`. Add new programs to `Programs` in [gladterm.iss](../packaging/windows/gladterm.iss), or later updates leave those files behind.
 - `gladtermd.exe` is the service. Its helpers start from the folder where it started, even after its file was renamed.
 - Every `gladterm` command except `--version` ends with code 77 if GladTerm [refuses to run](windows.md#administrator-rights). The installer then does not offer to open it or try to end sessions, and `gladterm-start` lets the desktop show the message.
 - User data is only in the two [folders of the Windows guide](windows.md#where-files-are). An uninstallation with `/DELETEDATA` removes both.

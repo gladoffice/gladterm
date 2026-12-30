@@ -319,6 +319,44 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
             self.assertIn("DONE", visible(frame))
             self.assertNotIn("alt", frame["modes"])
 
+    def test_the_installer_ends_only_the_service_of_its_folder(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        release = Path(__file__).resolve().parents[1] / "target/release"
+        portable, installed = home / "portable", home / "installed"
+        for folder in (portable, installed):
+            folder.mkdir()
+            for name in ("gladterm", "gladtermd"):
+                shutil.copy(release / name, folder)
+        env = {"HOME": str(home), "XDG_RUNTIME_DIR": str(home), "PATH": PATH}
+
+        def run(program, *args):
+            return subprocess.run(
+                [program / "gladterm", *args],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+
+        def end(folder):
+            # Setup runs its own copy of the command.
+            return run(installed, "--internal-end-sessions", f"{folder}/.")
+
+        self.assertNotEqual(end(installed).returncode, 0)
+        opened = run(portable, "open", "--detach", "--", "/bin/cat")
+        self.assertEqual(opened.returncode, 0, opened.stderr)
+        self.addCleanup(end, portable)
+        listed = run(portable, "list").stdout
+        self.assertEqual(len(listed.splitlines()), 1)
+        refused = end(installed)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn(f"The service runs from {portable}", refused.stderr)
+        self.assertEqual(run(portable, "list").stdout, listed)
+        ended = end(portable)
+        self.assertEqual(ended.returncode, 0, ended.stderr)
+        self.assertNotEqual(run(portable, "list").returncode, 0)
+
     def test_shutdown_does_not_wait_for_an_inline_agent_ignoring_hangup(self):
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)

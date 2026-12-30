@@ -761,6 +761,12 @@ fn work<T>(
             found.pane.read(cx).document_path(&found.focus) == found.path,
             failed("The file of this document was moved. See editor list and try again.")
         );
+        // Some changes go to the document that is shown, whichever it is.
+        ensure!(
+            !matches!(how, Use::Shown | Use::ShownCursor)
+                || found.pane.read(cx).current_document() == found.focus,
+            failed("The Editor shows another document now. Try again.")
+        );
         tabs.check_use(found, how, focus, w, cx)?;
         found
             .pane

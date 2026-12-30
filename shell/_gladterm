@@ -3,13 +3,13 @@
 local state line
 local -A opt_args
 local -a launcher view launch modes
-launcher=(serve mobile list open attach close explain wait run claude codex)
+launcher=(serve mobile list open attach close explain wait run claude codex commands)
 launch=('--workspace:workspace name:' '--detach')
 modes=('(--acp)--native')
 if [[ $words[2] == --socket ]]; then
   launch+=('--cd:absolute host directory:')
 else
-  launcher+=(stop cli actions lua mcp plugin)
+  launcher+=(stop cli actions lua mcp plugin inline)
   launch+=('--cd:directory:_directories')
   modes+=('(--native)--acp')
 fi
@@ -25,13 +25,15 @@ launcher+=("${(@f)$(command gladterm complete '' 2>/dev/null)}")
 launcher=(${(u)launcher:#})
 
 _arguments -A '-*' \
-  '(- 1 *)--help' '--socket:service socket:_files' \
+  '(- 1 *)--help' '(- 1 *)--version' '(- 1 *)--no-plugins' '--socket:service socket:_files' \
   '1:command:($launcher)' '*::argument:->command' && return
 [[ $state == command ]] || return 1
 (( ${launcher[(Ie)$words[1]]} )) || return 1
 
-view=('--ui:desktop:(gpui gtk)')
+view=('--ui:desktop:(gpui gtk)' --no-plugins)
 case $words[1] in
+  commands) _arguments '(-)'{--markdown,--help} ;;
+  inline) _arguments -S '--acp' '--resume:session ID:' '--help' '1:agent:(claude codex opencode)' ;;
   serve) _arguments '--engine:engine:(libghostty alacritty)' ;;
   mobile) _arguments '--control' ;;
   list) _arguments '(-)'{--details,--json} ;;
@@ -48,6 +50,9 @@ case $words[1] in
     if (( CURRENT == 2 )); then
       compadd -- claude codex opencode --help
     else
+      if (( ${words[(Ie)--acp]} )); then
+        modes+=('(--resume)--list-sessions' '(--list-sessions)--resume:session ID:')
+      fi
       _arguments -S $launch $modes '--help' '1:agent name:'
     fi
     ;;

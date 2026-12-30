@@ -375,9 +375,12 @@ impl Selection {
         let (before, after) = (rows(self), rows(&next));
         (before.len() == after.len()
             && after.end <= new.1.len(new.0.len())
-            && before
-                .zip(after)
-                .all(|(a, b)| old.1.visible(old.0, a) == new.1.visible(new.0, b)))
+            && before.zip(after).all(|(a, b)| {
+                match (old.1.visible(old.0, a), new.1.visible(new.0, b)) {
+                    (Some(a), Some(b)) => layout::same_text(a, b),
+                    (a, b) => a.is_none() && b.is_none(),
+                }
+            }))
         .then_some(next)
     }
 
@@ -491,6 +494,7 @@ struct Kept {
     /// The first row on screen and how far it is scrolled. None at the end.
     top: Option<(Place, Pixels)>,
     selection: Option<KeptSelection>,
+    views: Vec<layout::KeptView>,
 }
 
 struct KeptSelection {
@@ -584,10 +588,6 @@ fn continues(old: &[Section], new: &[Section]) -> bool {
         && old.iter().zip(new).all(|(old, new)| old.id == new.id)
 }
 
-impl ChatView {
-    pub fn new(cx: &mut App) -> Self {
-        Self {
-            unread: Unread::default(),
 /// The finished sections after `last`. Without `idle` the final one still
 /// grows. A long reply can push `last` off the page. Then only the newest
 /// finished one is new for certain.
@@ -600,6 +600,10 @@ fn unread_sections(sections: &[Section], last: Option<&str>, idle: bool) -> Rang
     start.min(end)..end
 }
 
+impl ChatView {
+    pub fn new(cx: &mut App) -> Self {
+        Self {
+            unread: Unread::default(),
             patches: patches::Patches::default(),
             blocks: vec![],
             layout: Rc::default(),
@@ -638,7 +642,7 @@ fn unread_sections(sections: &[Section], last: Option<&str>, idle: bool) -> Rang
         edit_source: Option<String>,
         edits: std::collections::HashMap<usize, String>,
     ) {
-        if blocks == self.blocks && sections == self.layout.sections {
+        if self.layout.shows(&self.blocks, &blocks, &sections, hidden) {
             return self.edit_calls(edit_source, edits);
         }
         if !continues(&self.layout.sections, &sections) {
@@ -772,8 +776,7 @@ fn unread_sections(sections: &[Section], last: Option<&str>, idle: bool) -> Rang
     /// Whether earlier rows hold a selection, or a click that Shift extends.
     fn selection_above(&self) -> bool {
         self.selection.as_ref().is_some_and(|s| {
-            let last = self.layout.len(self.blocks.len());
-            s.anchor != s.head || s.anchor.0 + crate::worker::MAX_BLOCKS < last
+            s.anchor != s.head || !self.layout.on_last_page(&self.blocks, s.anchor.0)
         })
     }
 
@@ -852,12 +855,17 @@ fn unread_sections(sections: &[Section], last: Option<&str>, idle: bool) -> Rang
             unread: self.unread.count,
             top: self.top(),
             selection,
+            views: self.layout.kept_views(&self.blocks),
         });
     }
 
     /// Return to the remembered place in a new document, or go to its end.
     pub(crate) fn return_to_place(&mut self) {
         let kept = self.kept.take();
+        if let Some(kept) = kept.as_ref().filter(|kept| !kept.views.is_empty()) {
+            Rc::make_mut(&mut self.layout).restore_views(&self.blocks, &kept.views);
+            self.reflow(self.layout.len(self.blocks.len()));
+        }
         let find = |place: &Place| self.layout.find(&self.blocks, place);
         let top = kept.as_ref().and_then(|kept| {
             if let Some((place, offset)) = &kept.top
@@ -1646,14 +1654,6 @@ mod tests {
     }
 
     #[test]
-    fn a_document_continues_only_while_its_messages_keep_their_places() {
-        let old = sections(&["user-0", "message-1"]);
-        assert!(continues(&old, &old));
-        assert!(continues(&old, &sections(&["user-0", "message-1", "x"])));
-        for new in [&["user-0"][..], &["user-0", "x", "message-1"], &["x"], &[]] {
-            assert!(!continues(&old, &sections(new)), "{new:?}");
-        }
-    #[test]
     fn a_long_reply_is_read_when_it_ends_even_alone_on_its_page() {
         let read = |ids: &[&str], last, idle| {
             let sections = sections(ids);
@@ -1673,6 +1673,14 @@ mod tests {
         assert!(read(&[], Some("c"), false).is_empty());
     }
 
+    #[test]
+    fn a_document_continues_only_while_its_messages_keep_their_places() {
+        let old = sections(&["user-0", "message-1"]);
+        assert!(continues(&old, &old));
+        assert!(continues(&old, &sections(&["user-0", "message-1", "x"])));
+        for new in [&["user-0"][..], &["user-0", "x", "message-1"], &["x"], &[]] {
+            assert!(!continues(&old, &sections(new)), "{new:?}");
+        }
         assert!(!continues(&[], &old));
     }
 
@@ -1771,6 +1779,15 @@ mod tests {
         assert!(kept((1, 2), (0, 1), &["Hello", "Hi", "there", "more"]));
         assert!(!kept((0, 1), (2, 1), &["Hello", "Hi", "there"]));
         assert!(!kept((0, 1), (2, 1), &["Hello", "Hi"]));
+        // Newer links take the buttons of older ones. The text is the same.
+        let mut linked = old.clone();
+        linked[0].links = vec![gladterm_plugin::Link::Copy(0, 5)];
+        let selection = Selection {
+            anchor: (0, 0),
+            head: (1, 1),
+        };
+        let after = selection.after((&linked, &layout), (&old, &layout));
+        assert!(after.is_some());
     }
 
     #[test]

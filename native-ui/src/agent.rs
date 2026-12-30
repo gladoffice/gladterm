@@ -48,7 +48,7 @@ impl From<Harness> for Source {
 }
 
 // Bytes of transcript text on screen, below the document limit in validate().
-const MAX_TEXT: usize = 65000;
+pub(crate) const MAX_TEXT: usize = 65000;
 // A folded run of calls takes one line, so many more of them can stay.
 pub(crate) const MAX_ENTRIES: usize = 1000;
 /// The task list of an agent.

@@ -299,8 +299,9 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<u64> {
         // The pane can close or shrink while the program starts.
-        if let Err(e) = self.divide_for(new, NEW, w, cx) {
-            if started {
+        let (index, mut tree) = match self.divide_for(new, NEW, w, cx) {
+            Ok(divided) => divided,
+            Err(e) if started => {
                 let (view, _, updates) = session.start(cx.background_executor());
                 let end = view.end(wire::End::Running);
                 cx.spawn(async move |_, _| {
@@ -310,14 +311,15 @@ impl Tabs {
                 .detach();
                 return Err(anyhow!("{e} The new program was stopped."));
             }
-            return Err(e);
-        }
+            Err(e) => return Err(e),
+        };
         if !started {
             self.check_attach(session.id, cx)?;
         }
         let before = self.before(w, cx);
         let key = self.insert_quietly(route, session, w, cx);
-        let (index, tree) = self.divide_for(new, key, w, cx)?;
+        // The division that was tried above, now with the real pane.
+        tree.swap(NEW, key);
         self.groups[index].tree = tree;
         // A dialog can have opened since. Leave the keyboard there.
         let focus = new.focus && self.free(w, cx).is_ok();

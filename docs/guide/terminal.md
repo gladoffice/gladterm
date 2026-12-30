@@ -177,7 +177,7 @@ Type `/` at the start of the Chat draft and keep typing to filter by name. Click
 - Claude Code shows common commands, skills from `.claude/skills/NAME/SKILL.md` and Markdown commands from `.claude/commands`, both from your home folder and from the project up to the root of its repository. For example, `commands/tools/check.md` appears as `/tools:check`. An absolute `CLAUDE_CONFIG_DIR` replaces `~/.claude`.
 - For Codex, type `$` to list skills from `.agents/skills` in the project and your home folder, and from `$CODEX_HOME/skills` (normally `~/.codex/skills`).
 
-Chat looks on the computer where the session runs when you open the list, and reuses the result for ten seconds. It reads only the header of each file and leaves out skills that you cannot call yourself. Skills of plugins are not in the list. **Terminal suggestions** shows the list of the program itself.
+Chat looks on the computer where the session runs when you open the list, and reuses the result for ten seconds. It reads the start of each file, uses only the header and leaves out skills that you cannot call yourself. Skills of plugins are not in the list. **Terminal suggestions** shows the list of the program itself.
 
 Click **Tasks** above the message box to see the full Claude Code or Codex checklist while work remains.
 

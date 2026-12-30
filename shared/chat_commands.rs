@@ -94,8 +94,11 @@ pub fn valid(name: &str, detail: &str, codex: bool) -> bool {
 fn scalar(value: &str) -> &str {
     let value = value.trim();
     for q in ['"', '\''] {
-        if let Some(s) = value.strip_prefix(q).and_then(|s| s.strip_suffix(q)) {
-            return s;
+        if let Some(rest) = value.strip_prefix(q)
+            && let Some((text, end)) = rest.rsplit_once(q)
+            && (end.is_empty() || end.trim_start().starts_with('#'))
+        {
+            return text;
         }
     }
     value.split(" #").next().unwrap().trim()
@@ -273,7 +276,7 @@ mod tests {
         write(
             &project,
             "skills/private/SKILL.md",
-            "---\nuser-invocable: false # hidden\n---",
+            "---\nuser-invocable: \"false\" # hidden\n---",
         );
         let mut scan = Scan::default();
         for root in [&home, &project] {

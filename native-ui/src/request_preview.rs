@@ -20,7 +20,8 @@ pub fn describe(chat: &Chat) -> Option<String> {
     if let Some(form) = chat.form.as_ref().and_then(|view| view.shown()) {
         return of_form(form, chat.lookup.records.as_ref());
     }
-    if !chat.state.permission {
+    // Chat shows the oldest request, but the news can be about another one.
+    if !chat.state.permission || chat.live.as_ref().is_none_or(|live| live.waiting != 1) {
         return None;
     }
     if let Some(q) = &chat.question {
@@ -58,8 +59,11 @@ fn of_form(form: &Form, records: Option<&Records>) -> Option<String> {
 
 fn of_review(review: &Review) -> Option<String> {
     let field = |name| {
-        let found = review.fields.iter().find(|(k, _)| k == name);
-        found.map(|(_, v)| v.as_str())
+        let mut found = review.fields.iter().filter(|(k, _)| k == name);
+        found
+            .next()
+            .filter(|_| found.next().is_none())
+            .map(|(_, v)| v.as_str())
     };
     if let Some(command) = field("Command") {
         return run(command);
@@ -94,7 +98,7 @@ fn preview(label: &str, text: &str, first_line: bool) -> Option<String> {
         Regex::new(
             r#"(?ix)
         token | key | pass(?:word|wd|phrase)? | pwd | secret | auth(?:orization)? | bearer |
-        credential | cookie | (?:^|\s)-p | sk- | ghp_ | github_pat_ | xox | AKIA | AIza |
+        credential | cookie | (?:^|\s)-[pu] | (?:^|\s)(?:-[aw]|--user)[\s=] | sk- | ghp_ | github_pat_ | xox | AKIA | AIza |
         -----\s*BEGIN | ://[^/@\s]+:[^@]*@ | [^\s/:@]+:[^\s/]*@ |
         [a-z0-9+=]{24,}
         "#,
@@ -257,12 +261,21 @@ mod tests {
         chat.review = Some(review(&[("Command", "echo ok")]));
         assert_eq!(describe(&chat), None);
         chat.state.permission = true;
+        chat.live = Some(crate::worker::Live {
+            waiting: 1,
+            ..Default::default()
+        });
         assert_eq!(describe(&chat).as_deref(), Some("Run: echo ok"));
+        chat.live.as_mut().unwrap().waiting = 2;
+        assert_eq!(describe(&chat), None);
+        chat.live.as_mut().unwrap().waiting = 1;
         chat.review = Some(review(&[("File", "/a/b.rs"), ("Full request", "{}")]));
         assert_eq!(describe(&chat), None);
         let full = ("Full request", r#"{"kind":"edit"}"#);
         chat.review = Some(review(&[("File", "/a/b.rs"), full]));
         assert_eq!(describe(&chat).as_deref(), Some("Edit: b.rs"));
+        chat.review = Some(review(&[("File", "/a/b.rs"), ("File", "/a/c.rs"), full]));
+        assert_eq!(describe(&chat), None);
     }
 
     #[test]
@@ -291,6 +304,11 @@ mod tests {
             "to\u{202e}ken=hidden",
             "curl --password=hidden",
             "AWS_ACCESS_KEY_ID=hidden",
+            "curl -u alice:hidden https://example.org",
+            "curl --user alice:hidden x",
+            "redis-cli -a hidden ping",
+            "ldapsearch -w hidden",
+            "smbclient -Uuser%hidden //a/b",
         ] {
             let shown = run(command).unwrap();
             assert!(

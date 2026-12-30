@@ -71,7 +71,9 @@ impl Suggestions {
         }
         self.open = true;
         let complete = self.custom.iter().any(|(name, _)| name == text)
-            || !codex && CLAUDE_OTHERS.split(' ').any(|name| name == text);
+            || !codex
+                && (CLAUDE_COMMANDS.iter().any(|(name, _)| *name == text)
+                    || CLAUDE_OTHERS.split(' ').any(|name| name == text));
         if !complete {
             let matches = |name: &str| name.len() > text.len() && name.starts_with(text);
             if !codex {
@@ -375,11 +377,17 @@ mod tests {
             ..Default::default()
         };
         menu.install(
-            ["/review-all", "/check", "/check-all"]
+            ["/review-all", "/model-reset", "/check", "/check-all"]
                 .map(|n| (n.into(), String::new()))
                 .into(),
         );
-        for (text, count) in [("/revie", 1), ("/review", 0), ("/chec", 2), ("/check", 0)] {
+        for (text, count) in [
+            ("/revie", 1),
+            ("/review", 0),
+            ("/model", 0),
+            ("/chec", 2),
+            ("/check", 0),
+        ] {
             menu.refresh(&buffer(text));
             assert_eq!(menu.items.len(), count, "{text}");
         }

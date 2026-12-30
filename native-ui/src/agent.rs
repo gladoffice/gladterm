@@ -164,6 +164,8 @@ pub struct Live {
     pub running: bool,
     pub cancelling: bool,
     pub review: Option<u64>,
+    /// Requests that wait, together with that one.
+    pub waiting: usize,
     pub issue: Option<String>,
     /// Which view of the OpenCode TUI this is. Commands name it.
     pub view: usize,
@@ -617,6 +619,7 @@ impl EventLog {
             }
         }
         if let Some(live) = &mut self.live {
+            live.waiting = self.approvals.len();
             live.review = self.approvals.iter().filter_map(|s| s.parse().ok()).min();
         }
         // A transcript can describe calls that never reach this view.

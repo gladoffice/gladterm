@@ -26,6 +26,15 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-30 · Own commands in Chat and request text in notifications
+
+| | |
+|---|---|
+| Code read | The changes after `959e9a64` |
+| Models | Codex `gpt-6.3-astra` at medium effort wrote the first version. Claude Opus 5.6 read it, rewrote the search for skills and the source of the request text, and Codex reviewed the result. |
+| Findings | 1 P1, 3 P2 and 2 P3 in the last review. The mask missed passwords after `-u` and `-a`. Enter could replace a complete built-in command with a longer custom one. With several open requests the text could belong to an older one, and a request for several files named only the first. A quoted `user-invocable` with a comment was ignored. |
+| Outcome | All were fixed with tests. The fixes were not read by a second reviewer. Tried with Claude Code 2.1.358 in a window before these last fixes. Codex skills and remote hosts have only unit tests. |
+
 ### 2026-12-28 · Waiting screens, read errors and keys in Chat
 
 | | |

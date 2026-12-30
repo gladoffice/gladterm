@@ -165,9 +165,8 @@ impl Tabs {
                     let place = self.new_tool_tab(tool, name, position, order, w, cx);
                     return Answer::now(place);
                 }
-                let mut origin = self.command_origin(order, cx)?;
                 if let Some(id) = attach {
-                    self.prepare_attach(&mut origin, order.instance.clone(), id, cx)?;
+                    self.check_attach(id, cx)?;
                 }
                 let access = if watch {
                     Access::Watch
@@ -176,7 +175,7 @@ impl Tabs {
                 };
                 let input = agent.is_some();
                 let quiet = Quiet {
-                    origin: Some(origin),
+                    origin: Some(self.command_origin(order, cx)?),
                     agent,
                     argv,
                     cwd: folder(directory)?,
@@ -198,8 +197,8 @@ impl Tabs {
                             let (route, session) = start.await?;
                             tabs.update_in(cx, |tabs, w, cx| {
                                 // Another command can have attached it meanwhile.
-                                if attach.is_some() {
-                                    tabs.check_attach(&session.instance, session.id, cx)?;
+                                if let Some(id) = attach {
+                                    tabs.check_attach(id, cx)?;
                                 }
                                 let key = tabs.insert_quietly(route, session, w, cx);
                                 let mut group = Group::new(key);
@@ -330,7 +329,7 @@ impl Tabs {
             tabs.describe_tab(index, cx)
                 .ok_or_else(|| Failure::missing("This tab has no panes to duplicate."))
         };
-        let reopen = order.reopen.clone();
+        let reopen = order.reopen;
         let check = move |tabs: &Self, cx: &App| -> Result<bool> {
             tabs.check_free(cx)?;
             let (local, agent) = match again {
@@ -339,14 +338,18 @@ impl Tabs {
                     bail!(Failure::missing("This window has no closed tab to reopen."))
                 }
                 // Skip the tabs of other hosts. Only a person reopens those.
-                Again::Closed => {
-                    let local = tabs.closed.local();
-                    ensure!(
-                        local.map(|tab| tab.key()) == reopen,
-                        "The last closed tab changed. Check the tabs and try again."
-                    );
-                    local.map_or((false, false), |tab| tab.traits(false))
-                }
+                Again::Closed => match reopen {
+                    Some(id) => tabs
+                        .closed
+                        .get(id)
+                        .ok_or_else(|| {
+                            Failure::missing(
+                                "This tab is open again or was forgotten. See tab list.",
+                            )
+                        })?
+                        .traits(false),
+                    None => (false, false),
+                },
             };
             ensure!(
                 local,
@@ -373,7 +376,7 @@ impl Tabs {
                     Again::Copy(pane) => {
                         tabs.duplicate_tab(copy(tabs, pane, cx)?, order.focus, w, cx)
                     }
-                    Again::Closed => tabs.reopen_tab(true, order.focus, w, cx),
+                    Again::Closed => tabs.reopen_tab(reopen, order.focus, w, cx),
                 }
             })??;
             let key = work.await?;
@@ -477,27 +480,10 @@ impl Tabs {
         Ok(origin)
     }
 
-    pub(super) fn prepare_attach(
-        &self,
-        origin: &mut LaunchOrigin,
-        instance: Option<String>,
-        id: u64,
-        cx: &App,
-    ) -> Result<()> {
-        let instance = instance.ok_or_else(|| {
-            Failure::missing("This window has no local terminal yet. Open one first.")
-        })?;
-        if let Some(source) = &origin.instance {
-            self.check_instance(source)?;
-        }
-        self.check_attach(&instance, id, cx)?;
-        origin.instance = Some(instance);
-        Ok(())
-    }
-
-    pub(super) fn check_attach(&self, instance: &str, id: u64, cx: &App) -> Result<()> {
-        self.check_instance(instance)?;
-        if let Some(pane) = self.pane_showing(instance, id, cx) {
+    /// A window shows a session once. Check it again after connecting, because
+    /// another command can have attached it meanwhile.
+    pub(super) fn check_attach(&self, id: u64, cx: &App) -> Result<()> {
+        if let Some(pane) = self.pane_with(id, cx) {
             bail!("Session {id} is already in pane {pane}. Use pane move.");
         }
         Ok(())

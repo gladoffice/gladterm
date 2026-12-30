@@ -548,7 +548,7 @@ fn resolve(socket: &Path, call: &mut Call, window: &Selected) -> std::result::Re
             (_, Some(tab)) => pane.tab == tab,
             _ => pane.active,
         });
-    let pane = commands::only_terminal(panes)?;
+    let pane = commands::Target::only_terminal(panes)?;
     // Every service counts its sessions from 1.
     let service = crate::read(socket, json!({"op":"programs"})).map_err(crate::failure)?;
     if service["instance"] != pane.instance.as_str() {

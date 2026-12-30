@@ -106,26 +106,25 @@ impl Layout {
         let mut found = Vec::new();
         // A tab has no number of its own. It is the one with most of its panes.
         let mut origin = vec![None; self.tabs.len()];
-        let mut survived = vec![false; old.tabs.len()];
         let mut pairs = Vec::new();
         for (i, tab) in old.tabs.iter().enumerate() {
             for (j, new) in self.tabs.iter().enumerate() {
                 let common = new.common(tab);
                 if common > 0 {
-                    pairs.push((common, new.has(tab.selected), i, j));
+                    let selected = (new.has(tab.selected), new.selected == tab.selected);
+                    pairs.push((common, selected, i, j));
                 }
             }
         }
         // In a merge, let the strongest match claim the surviving tab first.
         pairs.sort_by_key(|&(common, selected, ..)| std::cmp::Reverse((common, selected)));
         for (_, _, i, j) in pairs {
-            if !survived[i] && origin[j].is_none() {
+            if origin[j].is_none() && !origin.contains(&Some(i)) {
                 origin[j] = Some(i);
-                survived[i] = true;
             }
         }
         for (i, tab) in old.tabs.iter().enumerate() {
-            if !survived[i] {
+            if !origin.contains(&Some(i)) {
                 found.push(("tab.closed", json!({"tab":i + 1, "title":tab.title})));
             }
         }
@@ -672,7 +671,7 @@ mod tests {
     }
 
     #[test]
-    fn target_merge_reports_the_single_pane_as_moved() {
+    fn a_merge_closes_the_tab_that_gave_its_pane_away() {
         let old = layout(vec![tab("a", &[1]), tab("b", &[2, 3])], 1);
         let new = layout(vec![tab("b", &[2, 3, 1])], 0);
         let changes = new.changes(&old);
@@ -683,6 +682,10 @@ mod tests {
         assert_eq!(changes[0].1, json!({"tab":1, "title":"a"}));
         assert_eq!(changes[1].1["pane"], 1);
         assert_eq!(changes[1].1["tab"], 1);
+        // Two tabs of one pane. The selected pane tells which one stayed.
+        let old = layout(vec![tab("a", &[1]), tab("b", &[2])], 1);
+        let new = layout(vec![tab("b", &[2, 1])], 0);
+        assert_eq!(new.changes(&old)[0].1, json!({"tab":1, "title":"a"}));
     }
 
     #[test]

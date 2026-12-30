@@ -135,7 +135,6 @@ impl Tabs {
             .transpose()?;
         let launchers = self.launchers.clone();
         let quiet = Quiet {
-            origin: Some(self.origin_beside(new.beside, cx)?),
             agent: program.agent.clone(),
             cwd: program.directory.clone(),
             argv: program.with_variables(|| {
@@ -182,8 +181,10 @@ impl Tabs {
         } else {
             Access::Control
         };
-        let mut origin = self.origin_beside(new.beside, cx)?;
-        let instance = order.instance.clone();
+        let quiet = Quiet {
+            attach: Some((session, access)),
+            ..Default::default()
+        };
         Answer::later(
             cx.spawn_in(w, async move |this, cx| {
                 turn.wait().await;
@@ -191,12 +192,7 @@ impl Tabs {
                     when_free(&this, cx, |_, _, _| Ok(())).await?;
                 }
                 this.update_in(cx, |tabs, w, cx| {
-                    tabs.prepare_attach(&mut origin, instance, session, cx)?;
-                    let quiet = Quiet {
-                        origin: Some(origin),
-                        attach: Some((session, access)),
-                        ..Default::default()
-                    };
+                    tabs.check_attach(session, cx)?;
                     tabs.open_beside(new, quiet, turn, window, w, cx)
                 })??
                 .await
@@ -272,6 +268,7 @@ impl Tabs {
         let (_, tree) = self.divide_for(new, NEW, w, cx)?;
         let started = quiet.attach.is_none();
         let quiet = Quiet {
+            origin: Some(self.origin_beside(new.beside, cx)?),
             dims: self.cells(&tree, NEW, cx),
             ..quiet
         };
@@ -312,7 +309,7 @@ impl Tabs {
             return Err(e);
         }
         if !started {
-            self.check_attach(&session.instance, session.id, cx)?;
+            self.check_attach(session.id, cx)?;
         }
         let before = self.before(w, cx);
         let key = self.insert_quietly(route, session, w, cx);

@@ -1372,20 +1372,21 @@ impl Tabs {
 
     /// Whether the user muted this local session.
     pub(super) fn is_muted(&self, session: u64, cx: &App) -> bool {
-        // The sender need not have a pane in the receiving window.
-        self.local_instance().is_some_and(|instance| {
-            cx.try_global::<Muted>()
-                .is_some_and(|muted| muted.0.contains(&(instance.to_owned(), session)))
-        })
+        // Another window can show it. A window of another host knows the local
+        // service only from its panes.
+        let sender = match self.local_instance() {
+            Some(instance) => Some((instance.to_owned(), session)),
+            None => self
+                .pane_with(session, cx)
+                .and_then(|pane| self.local_terminal(pane, cx)),
+        };
+        let muted = cx.try_global::<Muted>();
+        sender.is_some_and(|terminal| muted.is_some_and(|m| m.0.contains(&terminal)))
     }
 
-    pub(super) fn muted(&self, cx: &App) -> Vec<u64> {
-        let instance = self.local_instance();
+    pub(super) fn muted(cx: &App) -> Vec<u64> {
         let muted = cx.try_global::<Muted>().into_iter().flat_map(|m| &m.0);
-        let mut muted: Vec<_> = muted
-            .filter(|(i, _)| Some(i.as_str()) == instance)
-            .map(|(_, id)| *id)
-            .collect();
+        let mut muted: Vec<_> = muted.map(|(_, id)| *id).collect();
         muted.sort_unstable();
         muted
     }

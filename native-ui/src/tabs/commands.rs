@@ -396,7 +396,7 @@ impl Tabs {
             TabColor => self.color_menu(w, cx),
             DuplicateTab => self.show_duplicate(i, w, cx),
             ReopenTab => {
-                let work = self.reopen_tab(false, false, w, cx);
+                let work = self.reopen_tab(None, false, w, cx);
                 self.show_when_open(work, w, cx);
             }
             Next => self.select_view(self.groups[(i + 1) % n].selected, w, cx),

@@ -94,10 +94,8 @@ pub(super) struct Order {
     /// The terminal, INSTANCE:SESSION. Commands `on Terminal` also reach
     /// sessions that have no pane in this window.
     terminal: Option<String>,
-    /// Service that issued local session numbers at the time of the request.
-    instance: Option<String>,
-    /// Original window and pane keys of the closed tab to reopen.
-    reopen: Option<(Option<u64>, Vec<u64>)>,
+    /// The closed tab that `tab reopen` brings back.
+    reopen: Option<u64>,
     /// The pane of the calling terminal, if this window has it.
     #[allow(dead_code)]
     pub caller: Option<u64>,
@@ -386,7 +384,10 @@ impl Tabs {
         };
         let active = self.active_page();
         if let Request::GetText { pane } = req {
-            let i = find(pane.expect("get-text was resolved before authorization"))?;
+            let Some(key) = pane.or_else(|| active.map(|(key, _)| *key)) else {
+                bail!("Select a local terminal or specify its pane ID.");
+            };
+            let i = find(key)?;
             return Ok(Task::ready(Ok(Value::String(
                 self.pages[i].1.read(cx).frame.logical_lines().join("\n"),
             ))));

@@ -542,7 +542,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn target_saved_host_must_still_have_the_displayed_socket() {
+    fn a_saved_host_must_still_have_the_displayed_socket() {
         let file = tempfile::NamedTempFile::new().unwrap();
         let read = || parse(fs::File::open(file.path()).unwrap()).unwrap();
         fs::write(file.path(), r#"[{"target":"lab","socket":"/one"}]"#).unwrap();

@@ -298,6 +298,13 @@ def older_commands(cli, agent, pane):
     answer("Allow once")
     code, out, err = agent.finish(base)
     assert code == 0 and "echo typed" in out and cli.active() == other, err
+    base = agent.start("cli", "--window", cli.window, "set-tab-title", "Wrong")
+    wait("title permission", asked)
+    cli.text("pane", "focus", "--pane", pane)
+    answer("Allow once")
+    code, _, err = agent.finish(base)
+    assert code == 1 and "changed" in err, err
+    assert "Wrong" not in cli.text("tab", "list")
     cli.text("pane", "focus", "--pane", pane)
     cli.text("tab", "close", "--keep", "--pane", other)
     before = len(cli.json("pane", "list")["panes"])
@@ -326,6 +333,10 @@ def older_commands(cli, agent, pane):
 
 def pending_tabs(cli, agent, pane):
     """Tab positions and the last closed tab change during a question."""
+
+    def tools():
+        return [tab["tool"] for tab in cli.json("tab", "list")["tabs"]]
+
     first = cli.json("tab", "new", "--tool", "files", "--position", 1)
     last = cli.json("tab", "new", "--tool", "sessions")
     base = agent.start("pane", "move", "--pane", last["pane"], "--to-tab", 2)
@@ -344,12 +355,12 @@ def pending_tabs(cli, agent, pane):
     cli.text("tab", "close", "--pane", newer["pane"])
     answer("Allow once")
     code, _, err = agent.finish(base)
-    assert code and "changed" in err, err
+    assert code == 0, err
     assert cli.active() == pane
-    for tool in ("git", "files"):
-        reopened = cli.json("tab", "reopen")
-        tab = cli.json("tab", "list")["tabs"][reopened["tab"] - 1]
-        assert tab["tool"] == tool
+    # The tab of the question came back, and the newer one is still closed.
+    assert "files" in tools() and "git" not in tools()
+    cli.text("tab", "reopen")
+    assert "git" in tools()
     cli.text("tab", "close", "--others", "--keep", "--pane", pane)
 
 

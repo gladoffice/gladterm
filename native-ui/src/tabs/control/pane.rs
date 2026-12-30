@@ -51,6 +51,7 @@ impl Before {
 }
 
 impl Tabs {
+    /// Let `--to-tab` mean a pane. The tab can get another position.
     pub(super) fn pin_destination(
         &self,
         request: &mut InWindow,
@@ -73,13 +74,17 @@ impl Tabs {
                     .ok_or_else(|| missing_window(*id))?,
                 _ => self,
             };
-            let group = tab
-                .checked_sub(1)
-                .and_then(|i| dest.groups.get(i))
-                .ok_or_else(|| Failure::missing(format!("No tab {tab}. See tab list.")))?;
-            *beside = Some(group.selected);
+            *beside = Some(dest.selected_in(tab)?);
         }
         Ok(())
+    }
+
+    /// The selected pane of a tab, from 1.
+    fn selected_in(&self, tab: usize) -> Result<u64, Failure> {
+        tab.checked_sub(1)
+            .and_then(|index| self.groups.get(index))
+            .map(|group| group.selected)
+            .ok_or_else(|| Failure::missing(format!("No tab {tab}. See tab list.")))
     }
 
     pub(super) fn pane_command(
@@ -598,7 +603,7 @@ impl Tabs {
         Ok(match place {
             Place::Beside(pane, side, size) => Anchor::Split(exists(pane)?, side, size),
             Place::Stack(pane) => Anchor::Stack(exists(pane)?),
-            Place::Tab(..) => unreachable!("pin_destination resolved --to-tab"),
+            Place::Tab(tab, side, size) => Anchor::Split(self.selected_in(tab)?, side, size),
             Place::NewTab | Place::NewWindow => Anchor::Tab,
         })
     }

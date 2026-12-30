@@ -3,10 +3,11 @@
 import json
 import os
 from pathlib import Path
+from time import sleep
 
 import classic
 from crash import serve, shell, window
-from editor import clipboard
+from editor import clipboard, set_clipboard
 from flow import click, count, return_to_main, screen, settings_window, wait, x
 from tab_titles import paste
 from workspace import title
@@ -72,27 +73,33 @@ def exercise(api):
         click(804, 131)
 
         def copy_source():
-            x("key", "ctrl+a", "ctrl+c")
+            # A copy that arrives late would replace the text of the next paste.
+            set_clipboard("not copied")
+
+            def copied():
+                # The page may not have the keyboard yet.
+                x("key", "ctrl+a", "ctrl+c")
+                for _ in range(30):
+                    if clipboard() != "not copied":
+                        return True
+                    sleep(0.1)
+
+            wait("copied source", copied)
             return clipboard()
+
+        def problem():
+            colors = screen().crop((210, 596, 916, 710)).getcolors(100000)
+            red = sum(n for n, (r, g, b) in colors if r - g > 70 and r - b > 40)
+            return red if red > 30 else 0
 
         wait("form changes in JSON", lambda: '"appearance": "light"' in copy_source())
         for invalid in ['{"font_size":99}', '{"wheel_lines":}']:
+            before = problem()
             x("key", "ctrl+a")
             paste(invalid)
             x("key", "ctrl+s")
-            wait(
-                "actionable JSON error",
-                lambda: (
-                    sum(
-                        n
-                        for n, (r, g, b) in screen()
-                        .crop((210, 596, 916, 710))
-                        .getcolors(100000)
-                        if r - g > 70 and r - b > 40
-                    )
-                    > 30
-                ),
-            )
+            # The message of the previous attempt stays until the new one.
+            wait("actionable JSON error", lambda old=before: problem() not in (0, old))
             assert config.read_bytes() == original
             assert copy_source().strip() == invalid
         x("key", "ctrl+a")
@@ -121,13 +128,16 @@ def exercise(api):
             lambda: count(classic.CONTROL, (229, 270, 340, 310)) > 850,
         )
         x("key", "Return", "Right")
+
+        def checked():
+            return count(classic.ACCENT, (225, 251, 245, 274)) > 120
+
         for role in ("Editor", "Global UI"):
             filter_by(f"{role} ligatures")
-            wait(
-                f"{role} ligatures checkbox",
-                lambda: count(classic.ACCENT, (225, 251, 245, 274)) > 120,
-            )
+            wait(f"{role} ligatures checkbox", checked)
             x("key", "Return", "space")
+            # The next search shows its checkbox in the same place.
+            wait(f"{role} ligatures off", lambda: not checked())
         filter_by("全局界面 字号")
         wait(
             "matching localized stepper",

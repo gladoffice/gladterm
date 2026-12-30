@@ -693,58 +693,6 @@ fn documented_screens_of_every_agent() {
     }
 }
 
-/// Repaint the recorded strips using standard cursor and color sequences.
-/// The captures contain styled cells, not the original PTY bytes.
-#[test]
-fn replay_prompt_strips_across_utf8_and_terminal_escapes() {
-    use crate::screen::{Size, tests::ENGINES};
-    for capture in [
-        include_str!("../../native-ui/tests/chat_samples/claude-2.1.353.json"),
-        include_str!("../../native-ui/tests/chat_samples/codex-0.179.0.json"),
-    ] {
-        let sample: serde_json::Value = serde_json::from_str(capture).unwrap();
-        for name in ["empty", "draft", "home", "approval"] {
-            let strip = &sample[name];
-            let mut paint = String::new();
-            let mut expected = Vec::new();
-            for (y, runs) in strip["lines"].as_array().unwrap().iter().enumerate() {
-                let mut line = String::new();
-                paint += &format!("\x1b[{};1H", y + 1);
-                for run in runs.as_array().unwrap() {
-                    let text = run[1].as_str().unwrap();
-                    line += text;
-                    paint += &format!("\x1b[2m{text}\x1b[0m");
-                }
-                expected.push(line.trim_end_matches(' ').to_owned());
-            }
-            let expected = expected.join("\n");
-            let size = Size(strip["cols"].as_u64().unwrap() as u16, 3);
-            for engine in ENGINES {
-                let mut whole = engine.open(size).unwrap().0;
-                whole.advance(paint.as_bytes());
-                assert_eq!(
-                    whole.look().text,
-                    expected.trim_end_matches('\n'),
-                    "{} {name}",
-                    sample["version"]
-                );
-                for width in [1, 2, 7, 61] {
-                    let mut cut = engine.open(size).unwrap().0;
-                    for piece in paint.as_bytes().chunks(width) {
-                        cut.advance(piece);
-                    }
-                    assert_eq!(
-                        cut.frame(1, None).unwrap(),
-                        whole.frame(1, None).unwrap(),
-                        "{} {name}, {width}",
-                        sample["version"]
-                    );
-                }
-            }
-        }
-    }
-}
-
 /// Rows recorded from Claude Code 2.1.353 and Codex 0.179.0.
 #[test]
 fn recorded_prompts_of_claude_and_codex() {

@@ -20,8 +20,6 @@ use std::{fs::File, io::Write, time::Instant};
 mod journal;
 #[path = "../../../shared/replay_state.rs"]
 mod replay_state;
-#[path = "replay_versions.rs"]
-mod versions;
 
 const RECORDINGS: [(Source, &str, &str); 3] = [
     (
@@ -252,6 +250,96 @@ fn chat_shows_the_transcript_of_a_claude_that_runs_in_a_shell() {
         }
     }
     finish(problems);
+}
+
+/// What the CLI did, without inferring it from the journal.
+fn status(state: Conversation) -> State {
+    match (state.activity(), state.status) {
+        (State::Ready, "Completed" | "Stopped") => State::Completed,
+        (other, _) => other,
+    }
+}
+
+/// Chat reads a journal that grows byte by byte, and one that ends anywhere.
+#[test]
+fn every_record_of_a_growing_or_cut_journal_counts_once() {
+    let mut table = std::collections::BTreeMap::new();
+    for case in cases().into_iter().filter(|c| c.source != Source::OpenCode) {
+        let mut file = tempfile::tempfile().unwrap();
+        let mut live = case.reader();
+        let (mut run, mut screens) = (Vec::new(), Vec::new());
+        let (mut end, mut last, mut changes) = (0, None, 0);
+        for step in &case.steps {
+            for row in &step.records {
+                run.push(row.clone());
+                let label = format!("{}, event {}", case.name, run.len());
+                let line = format!("{row}\n");
+                for byte in line.as_bytes() {
+                    // A part of a record is nothing yet.
+                    assert_eq!(Batch::read(&file, end).unwrap().text, "", "{label}");
+                    file.write_all(&[*byte]).unwrap();
+                }
+                let batch = Batch::read(&file, end).unwrap();
+                assert_eq!(batch.text, line, "{label}");
+                end += line.len() as u64;
+                let screen = live.update(decode(&batch.text)).unwrap();
+                assert_eq!(kept(&live), said(case.source, &run), "{label}");
+                assert_eq!(status(live.conversation), step.status, "{label}");
+                changes += usize::from(last.replace(step.status) != Some(step.status));
+                screens.push((step.status, screen, end));
+            }
+        }
+        for (n, (state, screen, end)) in screens.iter().enumerate().rev() {
+            let label = format!("{}, reopened after event {}", case.name, n + 1);
+            // The next record lacks only its line break.
+            if n + 1 < run.len() {
+                file.set_len(screens[n + 1].2 - 1).unwrap();
+            }
+            let batch = Batch::read(&file, 0).unwrap();
+            assert_eq!(batch.text.len() as u64, *end, "{label}");
+            let mut reader = case.reader();
+            let again = reader.update(decode(&batch.text)).unwrap();
+            assert_eq!(again.blocks, screen.blocks, "{label}");
+            assert_eq!(again.sections, screen.sections, "{label}");
+            assert_eq!(again.readonly, screen.readonly, "{label}");
+            assert_eq!(status(reader.conversation), *state, "{label}");
+        }
+        // A summary can be correct although two calls exchanged their details.
+        live.describe(case.details());
+        let screen = live.render().unwrap();
+        let work = screen
+            .sections
+            .iter()
+            .filter(|s| s.id.starts_with(calls::ID));
+        let lines = work
+            .filter(|s| s.count > 1)
+            .flat_map(|s| &screen.blocks[s.start..s.start + s.count])
+            .map(|block| block.text.as_str());
+        assert_eq!(lines.collect::<Vec<_>>(), case.tools, "{}", case.name);
+
+        let chat = shown(&live, &screen);
+        let count = |role: &str| chat.iter().filter(|line| line.starts_with(role)).count();
+        let ends = said(case.source, &run).calls;
+        let open = ends.iter().filter(|call| call.ends_with("open")).count();
+        let row = table.entry(case.versions).or_insert([0; 7]);
+        let replies = count("Claude: ") + count("Codex: ");
+        let new = [
+            1,
+            run.len(),
+            count(YOU),
+            replies,
+            ends.len(),
+            ends.len() - open,
+            changes,
+        ];
+        for (sum, n) in row.iter_mut().zip(new) {
+            *sum += n;
+        }
+    }
+    println!("cases, events, prompts, replies, calls, results, changes of status");
+    for (versions, row) in table {
+        println!("{versions}: {row:?}");
+    }
 }
 
 #[test]
@@ -569,9 +657,9 @@ const FORMS: [&str; 3] = [QUESTION, PLAN_REVIEW, COMMAND];
 
 fn codex_plan() -> codex::Pending {
     codex::Pending {
-        id: "pl".into(),
+        id: 8.into(),
         method: "plan".into(),
-        params: json!({"text":"# Plan 计划\n1. Edit"}),
+        params: json!({"text":"# Paint"}),
         changes: Value::Null,
     }
 }
@@ -679,26 +767,10 @@ impl Window {
         }
     }
 
-    // A previous lookup may still be cached when another dialog arrives.
-    fn request(&mut self, row: &Value) {
-        if let Some(Records::Codex(requests)) = &mut self.chat.lookup.records {
-            let at = match dialog_of(row) {
-                COMMAND => 0,
-                QUESTION => 1,
-                _ => return,
-            };
-            requests[at].id = row["requestId"].clone();
-        }
-    }
-
     fn receive(&mut self, reader: &EventLog, readonly: bool) {
         let state = reader.conversation;
         let claude = reader.expected == Some(Source::Claude);
         self.chat.live = reader.live.clone();
-        self.chat.form_requests = reader.form_requests();
-        if state.asked {
-            self.chat.saw_dialog = false;
-        }
         self.chat.asking = state.asked.then(|| gpui::Task::ready(()));
         self.chat.state = state;
         self.reviewed = state.reviewable(readonly, claude);
@@ -877,6 +949,8 @@ fn conversation(run: &[Value]) -> Option<&str> {
 
 struct End {
     state: (State, bool, bool, usize),
+    /// Whether the empty prompt takes a message, at the latest in a second.
+    free: bool,
     shown: Vec<String>,
 }
 
@@ -894,6 +968,7 @@ fn arrive(
     let mut window = Window::new(case.source);
     let mut seen: Vec<(Conversation, Option<&str>)> = Vec::new();
     let mut offers = [None, None];
+    let mut free = false;
     for n in at_once.clamp(1, run.len())..=run.len() {
         let first = if seen.is_empty() { 0 } else { n - 1 };
         let Ok(screen) = reader.update(run[first..n].to_vec()) else {
@@ -923,9 +998,16 @@ fn arrive(
             let text = format!("{name}, event {n}");
             return Err(("Chat offers what nobody asked,", text));
         }
-        // The dialog of a new request may not be on screen yet.
-        if asks(&run[n - 1]) && window.sends(&screens[0].1) {
+        // The dialog of a new request may not be on screen yet. One second later
+        // the empty prompt of Claude is proof enough, whatever the log misses.
+        let asks = asks(&run[n - 1]);
+        let sends = window.sends(&screens[0].1);
+        if asks && sends {
             return Err(("Chat can send before a dialog opens", format!("event {n}")));
+        }
+        free = sends || case.source == Source::Claude && state.asked;
+        if case.source == Source::Claude && reader.began.is_some() && !free {
+            return Err(("Chat keeps a message back", format!("after event {n}")));
         }
         // Someone pressed Send in an earlier conversation.
         let now = conversation(&run[..n]);
@@ -953,6 +1035,7 @@ fn arrive(
             state.idle,
             state.prompts,
         ),
+        free,
         shown: shown(&reader, &screen),
     }))
 }
@@ -995,7 +1078,6 @@ fn chat_follows_the_status_and_the_dialogs_of_the_program() {
                     let screen = reader.update(vec![row.clone()]).unwrap();
                     window.receive(&reader, screen.readonly);
                     if asks(row) {
-                        window.request(row);
                         dialog = Some(dialog_of(row));
                     }
                 }
@@ -1019,7 +1101,6 @@ fn chat_follows_the_status_and_the_dialogs_of_the_program() {
                     window.sends(frame),
                     window.chat.dialog(frame).is_some(),
                 );
-                window.chat.saw_dialog |= found.2;
                 let mut wrong = found != (status, sends, offers);
                 // A command that sends to an agent never overtakes a request.
                 let claude = case.source == Source::Claude;
@@ -1082,13 +1163,21 @@ fn no_order_of_arrival_allows_more_or_loses_a_turn() {
             let Some(whole) = check("as recorded".into(), run.clone(), 0, false) else {
                 continue;
             };
-            let mut same = Vec::new();
+            let (mut same, mut stuck) = (Vec::new(), Vec::new());
             for n in 0..run.len() {
                 let mut other = run.clone();
                 other.remove(n);
                 // Later events can make no sense without the start.
                 let starts = ["ready", "turn/started"].contains(&run[n]["event"].as_str().unwrap());
-                check(format!("event {} lost", n + 1), other, 0, starts);
+                let name = format!("event {} lost", n + 1);
+                // Without the end of its turn Codex can still be at work.
+                if let Some(end) = check(name.clone(), other, 0, starts)
+                    && whole.free
+                    && !end.free
+                    && run[n]["event"] != "turn/completed"
+                {
+                    stuck.push(format!("{}, {name}: Chat keeps waiting", case.name));
+                }
                 let mut other = run.clone();
                 other.insert(n, run[n].clone());
                 check(format!("event {} twice", n + 1), other, 0, true);
@@ -1113,6 +1202,7 @@ fn no_order_of_arrival_allows_more_or_loses_a_turn() {
                     }
                 }
             }
+            problems.append(&mut stuck);
             for (name, end, all) in same {
                 if end.state != whole.state || all && end.shown != whole.shown {
                     problems.push(format!(

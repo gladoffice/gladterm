@@ -1,6 +1,6 @@
 {
 "about": "Hand-written after the hooks and transcripts of Claude Code 2.1.354 to 2.1.357. PRIVATE marks text that must never be shown. waits: a dialog is open. answered: it closed, but no event says so yet. idle: the program takes a prompt.",
-"versions": "2.1.354, 2.1.355, 2.1.356, 2.1.357",
+"versions": "2.1.354 to 2.1.357",
 "cases": [
 {"name": "text and calls whose hooks finish out of order",
  "steps": [

@@ -8,6 +8,9 @@ import sys
 from pathlib import Path
 from time import sleep
 
+from flow import chat_active, keep_sessions, terminal_active, wait, x
+from managed_shell import APP, HOME, local_agent, send, window
+
 MARKER = "Ask Codex to do anything"
 
 
@@ -93,9 +96,6 @@ def journal(log):
 
 
 def capture(name, binary):
-    from flow import chat_active, keep_sessions, terminal_active, wait, x
-    from managed_shell import APP, HOME, local_agent, send, window
-
     version = re.search(
         r"\d+\.\d+\.\d+", sp.check_output([binary, "--version"], text=True)
     )[0]

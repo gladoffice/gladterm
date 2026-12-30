@@ -670,10 +670,6 @@ pub(crate) struct Chat {
     /// The dialog of the program on screen as a form.
     pub form: Option<Box<chat_view::FormView>>,
     pub lookup: chat_view::Lookup,
-    pub form_requests: Vec<String>,
-    /// A managed Claude dialog must appear before a returning prompt can
-    /// signal its dismissal. Reloading a journal alone cannot show that.
-    pub saw_dialog: bool,
     /// A form was just answered. The log does not say so yet.
     pub answered: Option<Task<()>>,
     pub retrying: bool,
@@ -738,8 +734,6 @@ impl Chat {
             original: Default::default(),
             form: None,
             lookup: Default::default(),
-            form_requests: Vec::new(),
-            saw_dialog: false,
             answered: None,
             retrying: false,
             sending: false,
@@ -773,9 +767,7 @@ impl Chat {
     pub fn permission_blocks(&self, frame: &Frame) -> bool {
         let answered = match self.harness.detector {
             Detector::Native(Harness::Claude) => {
-                (self.form_requests.is_empty() || self.saw_dialog)
-                    && self.asking.is_none()
-                    && Harness::Claude.accepts_prompt(frame)
+                self.asking.is_none() && Harness::Claude.accepts_prompt(frame)
             }
             // Its report comes with the screen.
             Detector::Native(Harness::Agy) => !matches!(agy_phase(frame), Phase::Asks(_)),
@@ -1071,7 +1063,6 @@ impl Client {
             }
         }
         if state.asked {
-            chat.saw_dialog = false;
             chat.asking = Some(cx.spawn(async move |this, cx| {
                 async_io::Timer::after(Duration::from_secs(1)).await;
                 let _ = this.update(cx, |this, cx| {

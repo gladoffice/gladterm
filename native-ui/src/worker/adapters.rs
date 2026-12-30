@@ -101,7 +101,6 @@ impl EventLog {
                 self.conversation.prompts += 1;
                 self.status = "Thinking";
                 self.turn = Some(id.into());
-                self.codex_plan = None;
                 self.ended = false;
                 self.numbered = false;
             }
@@ -129,6 +128,10 @@ impl EventLog {
                 return Ok(());
             }
             self.ended = name == "turn/completed";
+            // No request outlives its turn. Sessions follows the same rule.
+            if self.ended {
+                self.approvals.clear();
+            }
         }
         self.codex_event(name, r)
     }
@@ -169,9 +172,6 @@ impl EventLog {
             "turn/started" => self.status = "Working",
             // Codex enters review before announcing the new turn.
             "item/started" if r["item"] == "enteredReviewMode" => self.status = "Working",
-            "item/started" if r["item"] == "plan" => {
-                self.codex_plan = Some(r["itemId"].to_string());
-            }
             "item/agentMessage/delta" | "item/completed" if r["item"] == "agentMessage" => {
                 let done = name == "item/completed";
                 let id = id(r, "itemId")?.to_owned();
@@ -267,9 +267,6 @@ impl EventLog {
                 self.status = "Working";
             }
             "turn/completed" => {
-                if r["status"] != "completed" {
-                    self.codex_plan = None;
-                }
                 match r["status"].as_str() {
                     Some("interrupted") => self.status_line(tr("Interrupted")),
                     Some("failed") => self.status_line(tr("Failed")),

@@ -1508,12 +1508,13 @@ impl Tabs {
                     != Some(seq)
                 && let Some(board) = &self.board
             {
-                let (path, id) = (board.path.clone(), view.id);
+                let (path, instance, id) = (board.path.clone(), view.instance.clone(), view.id);
                 let page = page.downgrade();
                 cx.spawn(async move |_, cx| {
                     let advice = cx
                         .background_spawn(async move {
-                            let agent = wire::Agents::open(&path).await.ok()?.get(id).await.ok()?;
+                            let agents = wire::Agents::open(&path, &instance).await;
+                            let agent = agents.ok()?.get(id).await.ok()?;
                             agent.rule?.advice()
                         })
                         .await;

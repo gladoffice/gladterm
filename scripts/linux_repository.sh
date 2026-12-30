@@ -30,9 +30,9 @@ gpg --export "$key" > "$output/gladterm.gpg"
 gpg --armor --export "$key" > "$output/gladterm.asc"
 [[ -s $output/gladterm.gpg ]] || { echo "GnuPG has no key $key." >&2; exit 1; }
 
-# The host sends requests for packages to the release. apt allows no other host in
-# its lists.
-echo "/apt/pool/* $releases/:splat 302" > "$output/_redirects"
+# The host sends requests for packages to the release. apt and zypper look for
+# packages only below the address of the repository.
+for kind in apt rpm; do echo "/$kind/pool/* $releases/:splat 302"; done > "$output/_redirects"
 mkdir "$output"/{apt,rpm}
 for cpu in amd64 arm64; do
     mkdir -p "$work/$cpu/pool/v$version"
@@ -64,7 +64,7 @@ SOURCES
 
 mkdir rpm
 cp -- "$packages"/*.rpm rpm/
-createrepo_c --quiet --baseurl "$releases/v$version/" --outputdir "$output/rpm" rpm
+createrepo_c --quiet --location-prefix "pool/v$version/" --outputdir "$output/rpm" rpm
 sign --armor --detach-sign "$output/rpm/repodata/repomd.xml"
 # zypper looks for the key beside the signature.
 cp "$output/gladterm.asc" "$output/rpm/repodata/repomd.xml.key"

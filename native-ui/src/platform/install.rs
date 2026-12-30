@@ -77,7 +77,7 @@ impl Install {
         } else if exists(&dir.join("unins000.exe")) {
             // Inno Setup puts its uninstaller beside the programs.
             Self::WindowsSetup
-        } else if exists(&dir.join("install.json")) {
+        } else if exists(&dir.join("scoop-install.json")) {
             // Scoop describes there what it installed.
             Self::Scoop
         } else if exists(&dir.join("gladterm-start.exe")) {
@@ -156,7 +156,7 @@ mod tests {
             ),
             (
                 "/apps/gladterm/current",
-                "/apps/gladterm/current/install.json",
+                "/apps/gladterm/current/scoop-install.json",
                 Install::Scoop,
             ),
             ("/snap/gladterm/12/usr/libexec/gladterm", "", Install::Snap),

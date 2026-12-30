@@ -45,14 +45,15 @@ class Handler(SimpleHTTPRequestHandler):
         super().__init__(*args, directory=folder)
 
     def do_GET(self):
-        source, target, code = (folder / "_redirects").read_text().split()
-        source = source.removesuffix("*")
-        if self.path.startswith(source):
-            self.send_response(int(code))
-            self.send_header("Location", target.replace(":splat", self.path.removeprefix(source)))
-            self.end_headers()
-        else:
-            super().do_GET()
+        for rule in (folder / "_redirects").read_text().splitlines():
+            source, target, code = rule.split()
+            source = source.removesuffix("*")
+            if self.path.startswith(source):
+                self.send_response(int(code))
+                self.send_header("Location", target.replace(":splat", self.path.removeprefix(source)))
+                self.end_headers()
+                return
+        super().do_GET()
 
 ThreadingHTTPServer(("127.0.0.1", 8080), Handler).serve_forever()
 PY

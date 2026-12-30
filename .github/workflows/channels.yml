@@ -133,6 +133,7 @@ jobs:
       - *channels
       - uses: ./.github/actions/windows-rights
       - name: Validate, install and remove the WinGet package
+        timeout-minutes: 10
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           Install-PSResource Microsoft.WinGet.Client -TrustRepository
@@ -140,17 +141,11 @@ jobs:
           winget --version
           winget validate --manifest channels\winget --disable-interactivity
           winget settings --enable LocalManifestFiles
-          $options = 'install --manifest channels\winget --silent --disable-interactivity --accept-package-agreements --accept-source-agreements'
-          $install = Start-Process winget $options -NoNewWindow -PassThru
-          if (-not $install.WaitForExit(120000)) {
-            Get-Process | Where-Object MainWindowTitle | Format-Table Id, ProcessName, MainWindowTitle, Path
-            Get-CimInstance Win32_Process | Where-Object Name -Match 'winget|setup|gladterm|inno|consent' | Format-List ProcessId, Name, CommandLine
-            Stop-Process $install -Force
-            '--- again without the zone check'
-            $env:SEE_MASK_NOZONECHECKS = 1
-            $install = Start-Process winget $options -NoNewWindow -PassThru
-            if (-not $install.WaitForExit(180000)) { throw 'Still hanging' }
-          }
+          # Windows asks before it opens an unsigned download. WinGet avoids this
+          # question only for manifests of its public source.
+          $env:SEE_MASK_NOZONECHECKS = 1
+          winget install --manifest channels\winget --silent --disable-interactivity `
+            --accept-package-agreements --accept-source-agreements
           $program = "$env:LOCALAPPDATA\Programs\GladTerm\gladterm.exe"
           $installed = "$(& $program --version)"
           $installed

@@ -19,7 +19,7 @@ function Commit($message) {
     git -C bucket add .
     git -C bucket -c user.name=Test -c user.email=test@example.com commit -qm $message
 }
-function Installed { (Get-Content "$scoop\apps\gladterm\current\manifest.json" | ConvertFrom-Json).version }
+function Installed { (Get-Content "$scoop\apps\gladterm\current\scoop-manifest.json" | ConvertFrom-Json).version }
 
 git init -q -b master bucket
 $null = New-Item -ItemType Directory bucket\bucket
@@ -30,7 +30,7 @@ scoop bucket add gladterm-test "file:///$("$work\bucket".Replace('\', '/'))"
 scoop install gladterm-test/gladterm
 Check 'version' ("$(gladterm --version)".StartsWith("GladTerm $Version ("))
 Check 'shortcut' (Test-Path $shortcut)
-Check 'install.json for the update notice' (Test-Path "$scoop\apps\gladterm\current\install.json")
+Check 'scoop-install.json for the update notice' (Test-Path "$scoop\apps\gladterm\current\scoop-install.json")
 $session = gladterm open --detach -- cmd.exe /k
 Check 'session' ("$(gladterm list)".StartsWith("$session "))
 

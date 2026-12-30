@@ -150,7 +150,9 @@ impl Reader {
             "observer/listening" if self.state == Unknown => self.state = Ready,
             "ready" => self.state = Ready,
             "turn/started" | "working" => self.state = Working,
-            "item/started" if e["item"] == "enteredReviewMode" => self.state = Working,
+            "item/started" | "item/completed" if e["item"] == "enteredReviewMode" => {
+                self.state = Working
+            }
             // The TUI shows another conversation, or nobody can tell which.
             "view" | "issue" => self.finish(Unknown),
             "submitted" => {
@@ -483,6 +485,21 @@ mod tests {
         )
         .unwrap();
         assert_eq!(tracker.read().0, Failed);
+    }
+
+    #[test]
+    fn a_review_whose_start_was_missed_still_works() {
+        let (tracker, mut file) = log();
+        for (event, state) in [
+            (r#"{"event":"turn/completed","status":"completed"}"#, Ready),
+            (
+                r#"{"event":"item/completed","item":"enteredReviewMode"}"#,
+                Working,
+            ),
+        ] {
+            writeln!(file, "{event}").unwrap();
+            assert_eq!(tracker.read().0, state);
+        }
     }
 
     #[test]

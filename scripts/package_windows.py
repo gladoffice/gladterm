@@ -169,6 +169,8 @@ def main():
         os.environ["GLADTERM_BUILD_COMMIT"] = commit
     elif "GLADTERM_BUILD_COMMIT" not in os.environ:
         raise SystemExit("Set GLADTERM_BUILD_COMMIT to the source commit.")
+    # The const-random crate puts random numbers into programs without a seed.
+    os.environ["CONST_RANDOM_SEED"] = os.environ["GLADTERM_BUILD_COMMIT"]
 
     package = tomllib.loads((ROOT / "Cargo.toml").read_text("utf-8"))["package"]
     version = package["version"]

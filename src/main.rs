@@ -202,6 +202,9 @@ enum Request {
     },
     CloseRunning {
         id: u64,
+        /// Only if nothing but a waiting shell would end.
+        #[serde(default)]
+        idle: bool,
     },
     /// Every change of the sessions as JSON lines until the client leaves.
     Changes,
@@ -850,7 +853,7 @@ impl Server {
             } => self
                 .session(id)?
                 .control(writer()?, |s| s.scroll(delta, expected))?,
-            Request::Close { id, .. } | Request::CloseRunning { id } => {
+            Request::Close { id, .. } | Request::CloseRunning { id, .. } => {
                 let client = writer()?;
                 let session = self.session(id)?;
                 let require_control = !matches!(
@@ -871,6 +874,14 @@ impl Server {
                     *base = None;
                 }
                 self.end(id)?;
+                // Nobody was asked, and the check of the desktop can be old.
+                if matches!(req, Request::CloseRunning { idle: true, .. })
+                    && !session.idle_shell(session.foreground().as_ref())
+                {
+                    return Err(io::Error::other(
+                        "A program started in this terminal. Close it again to review.",
+                    ));
+                }
             }
         }
         Ok(b"{\"ok\":true}".to_vec())

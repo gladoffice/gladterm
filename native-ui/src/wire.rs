@@ -451,9 +451,11 @@ impl Connection {
     }
 
     async fn close_session(&mut self, id: u64, mode: End) -> io::Result<()> {
-        if matches!(mode, End::Running) {
+        if !matches!(mode, End::Explicit) {
+            // An older service ignores `idle`.
+            let idle = matches!(mode, End::Idle);
             match self
-                .command(&json!({"op":"close_running","id":id,"require_control":true}))
+                .command(&json!({"op":"close_running","id":id,"require_control":true,"idle":idle}))
                 .await
             {
                 Err(e) if e.to_string().starts_with("unknown variant `close_running`") => {}
@@ -1015,6 +1017,8 @@ impl Foreground {
 pub(crate) enum End {
     Explicit,
     Running,
+    /// Like `Running`, but only a shell that still waits. Nobody was asked.
+    Idle,
 }
 
 #[derive(Serialize)]
@@ -1896,6 +1900,30 @@ mod tests {
         assert_eq!(open(), Ok(()));
         service.join().unwrap();
         assert!(open().is_err_and(|kind| kind != io::ErrorKind::Unsupported));
+    }
+
+    #[test]
+    fn only_a_close_that_nobody_confirmed_wants_an_idle_shell() {
+        async_io::block_on(async {
+            for (mode, op, idle) in [
+                (End::Idle, "close_running", json!(true)),
+                (End::Running, "close_running", json!(false)),
+                (End::Explicit, "close", Value::Null),
+            ] {
+                let (client, server) = local::pair().unwrap();
+                let mut connection = Connection(BufReader::new(client));
+                let mut peer = BufReader::new(server);
+                let service = async {
+                    let mut packet = String::new();
+                    peer.read_line(&mut packet).await.unwrap();
+                    peer.get_mut().write_all(b"{\"ok\":true}\n").await.unwrap();
+                    serde_json::from_str::<Value>(&packet).unwrap()
+                };
+                let (closed, sent) = future::zip(connection.close_session(1, mode), service).await;
+                closed.unwrap();
+                assert_eq!((&sent["op"], &sent["idle"]), (&json!(op), &idle));
+            }
+        });
     }
 
     #[test]

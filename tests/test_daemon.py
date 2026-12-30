@@ -379,6 +379,27 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
         self.assertEqual(command.returncode, 0, text)
         self.wait_idle(True)
 
+    def test_an_automatic_close_spares_a_program_that_just_started(self):
+        def sessions():
+            return [s["id"] for s in self.rpc("list")["sessions"]]
+
+        self.spawn_marked_bash()
+        owner = Connection(self.path)
+        self.addCleanup(owner.close)
+        owner.call("claim", id=self.sid)
+        owner.call("input", id=self.sid, data=list(b"sleep 60\r"))
+        self.wait_idle(False)
+        with self.assertRaisesRegex(ValueError, "A program started"):
+            owner.call("close_running", id=self.sid, idle=True)
+        self.assertIn(self.sid, sessions())
+        # A desktop from before this field, or after a question.
+        owner.call("close_running", id=self.sid)
+        self.assertNotIn(self.sid, sessions())
+        self.spawn_marked_bash()
+        owner.call("claim", id=self.sid)
+        owner.call("close_running", id=self.sid, idle=True)
+        self.assertNotIn(self.sid, sessions())
+
     def test_a_look_at_a_terminal_keeps_its_title(self):
         self.spawn("print('\\033]2;Build\\007ready', flush=True); input()")
         self.wait_for("ready")

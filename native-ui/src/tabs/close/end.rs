@@ -93,16 +93,13 @@ impl Tabs {
     pub(super) fn end_pages(
         &mut self,
         keys: HashSet<u64>,
-        targets: Option<&HashSet<u64>>,
+        targets: Option<(&HashSet<u64>, wire::End)>,
         window: bool,
         background: Option<Background>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (targets, mode) = match targets {
-            Some(live) => (live, wire::End::Running),
-            None => (&keys, wire::End::Explicit),
-        };
+        let (targets, mode) = targets.unwrap_or((&keys, wire::End::Explicit));
         let requests = self.end_panes(targets, mode, cx);
         let detached = background.map(|group| {
             let path = self.primary.path().to_owned();

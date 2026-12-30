@@ -83,7 +83,7 @@ pub use system::{STDIN, working_directory};
 /// `trim_heap` cannot free them. Call this before other threads start.
 pub fn limit_heap() {
     // SAFETY: Both options accept any size.
-    #[cfg(target_env = "gnu")]
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
     unsafe {
         libc::mallopt(libc::M_MMAP_THRESHOLD, 1 << 20);
         libc::mallopt(libc::M_TRIM_THRESHOLD, 2 << 20);
@@ -174,7 +174,7 @@ impl Drop for Group {
 /// Return freed memory between used blocks to the system.
 pub fn trim_heap() {
     // SAFETY: glibc owns the heap and accepts any padding.
-    #[cfg(target_env = "gnu")]
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
     unsafe {
         libc::malloc_trim(0);
     }

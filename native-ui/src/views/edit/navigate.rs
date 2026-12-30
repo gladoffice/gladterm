@@ -628,7 +628,7 @@ impl Edit {
             Ok(Some(hit)) => {
                 p.empty_at = hit.selection.is_empty().then_some(hit.selection.start);
                 p.replaced = action == Action::Replace;
-                if let Some((tree, _)) = &hit.change {
+                if let Some((tree, _, _)) = &hit.change {
                     if p.in_selection {
                         p.selected.end =
                             tree.byte_len() - (code.read(cx).file().byte_len() - p.selected.end);

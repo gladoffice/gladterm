@@ -239,14 +239,14 @@ impl Draft {
     pub(crate) fn apply_search(
         &mut self,
         selection: Range<usize>,
-        change: Option<(crop::Rope, usize)>,
+        change: Option<(crop::Rope, Range<usize>, usize)>,
         extra: Vec<Range<usize>>,
         w: &Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some((tree, touched)) = change {
+        if let Some((tree, span, touched)) = change {
             self.buffer
-                .commit_file(tree, (selection.start, selection.end), touched);
+                .commit_file(tree, span, (selection.start, selection.end), touched);
             self.changed(cx);
             w.notify_text_selection_changed(&self.focus);
         } else {

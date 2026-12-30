@@ -752,7 +752,10 @@ impl Views {
     fn refresh_worktrees(affected: &HashSet<&Path>, cx: &mut App) {
         for git in git_views(cx) {
             let view = git.read(cx);
-            if view.visible && affected.iter().any(|path| path.starts_with(&view.root)) {
+            // A hidden list of changes loads them when it is shown again.
+            if (view.visible || view.git_panel.source_open())
+                && affected.iter().any(|path| path.starts_with(&view.root))
+            {
                 git.update(cx, |v, cx| {
                     if v.git_panel.source_open() {
                         v.files_changed(cx);

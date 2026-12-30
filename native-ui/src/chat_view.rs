@@ -588,6 +588,18 @@ impl ChatView {
     pub fn new(cx: &mut App) -> Self {
         Self {
             unread: Unread::default(),
+/// The finished sections after `last`. Without `idle` the final one still
+/// grows. A long reply can push `last` off the page. Then only the newest
+/// finished one is new for certain.
+fn unread_sections(sections: &[Section], last: Option<&str>, idle: bool) -> Range<usize> {
+    let end = sections.len() - usize::from(!idle && !sections.is_empty());
+    let start = last.map_or(0, |last| {
+        let known = sections.iter().position(|s| s.id == last);
+        known.map_or(end.saturating_sub(1), |at| at + 1)
+    });
+    start.min(end)..end
+}
+
             patches: patches::Patches::default(),
             blocks: vec![],
             layout: Rc::default(),
@@ -1252,7 +1264,7 @@ impl ChatView {
     }
 
     /// Replies that are finished and follow the section `last`, and the
-    /// section to start after next time. Without `idle` the final one still grows.
+    /// section to start after next time.
     pub(crate) fn unread_reply(
         &self,
         last: Option<&str>,
@@ -1260,15 +1272,11 @@ impl ChatView {
         speaker: &str,
     ) -> (Option<String>, Option<String>) {
         let sections = &self.layout.sections;
-        let end = sections.len() - usize::from(!idle && !sections.is_empty());
-        let Some(newest) = sections[..end].last() else {
+        let new = unread_sections(sections, last, idle);
+        let Some(newest) = sections[new.clone()].last() else {
             return (last.map(str::to_owned), None);
         };
-        let start = last.map_or(0, |last| {
-            let known = sections[..end].iter().position(|s| s.id == last);
-            known.map_or(end, |at| at + 1)
-        });
-        let texts = sections[start..end]
+        let texts = sections[new]
             .iter()
             .filter(|s| {
                 !s.id.starts_with("user-")
@@ -1645,6 +1653,26 @@ mod tests {
         for new in [&["user-0"][..], &["user-0", "x", "message-1"], &["x"], &[]] {
             assert!(!continues(&old, &sections(new)), "{new:?}");
         }
+    #[test]
+    fn a_long_reply_is_read_when_it_ends_even_alone_on_its_page() {
+        let read = |ids: &[&str], last, idle| {
+            let sections = sections(ids);
+            let new = unread_sections(&sections, last, idle);
+            sections[new]
+                .iter()
+                .map(|s| s.id.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(read(&["a", "b", "c"], Some("a"), false), ["b"]);
+        assert_eq!(read(&["a", "b", "c"], Some("a"), true), ["b", "c"]);
+        // It grows, fills the page and ends. Then nothing is read again.
+        assert!(read(&["c"], Some("b"), false).is_empty());
+        assert_eq!(read(&["c"], Some("b"), true), ["c"]);
+        assert!(read(&["c"], Some("c"), true).is_empty());
+        assert!(read(&["b", "c"], Some("c"), false).is_empty());
+        assert!(read(&[], Some("c"), false).is_empty());
+    }
+
         assert!(!continues(&[], &old));
     }
 

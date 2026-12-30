@@ -205,6 +205,11 @@ fn observe_preedit(text: &str, cx: &mut App) {
     }
 }
 
+/// The least height of a terminal that shows plugins below it.
+fn strip_room(prefs: &theme::Preferences) -> f32 {
+    180. + f32::from(prefs.plugin_strip_height)
+}
+
 impl Client {
     /// What plugins may know about this pane.
     fn seen(&self, id: gpui::EntityId, cx: &App) -> packages::Seen {
@@ -944,7 +949,7 @@ impl Render for Client {
         let area = self.area.unwrap();
         let strip = if !self.view.watching()
             && !matches!(self.mode, Mode::Chat(_))
-            && area.h >= 180. + f32::from(prefs.plugin_strip_height)
+            && area.h >= strip_room(prefs)
         {
             let id = cx.entity_id();
             packages::strip(

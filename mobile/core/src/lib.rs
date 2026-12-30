@@ -119,27 +119,10 @@ pub struct Snapshot {
     pub exit: Option<String>,
 }
 
-// A viewport change never commits an IME candidate. Only the native editor
-// knows whether its current text is marked, even when that text is empty.
-#[derive(Debug, PartialEq, uniffi::Enum)]
-pub enum DraftState {
-    Empty,
-    Composing,
-    Invalid,
-    Ready,
-}
-
+/// The host applies the same rule. An empty draft is valid but cannot be sent.
 #[uniffi::export]
-pub fn draft_state(text: String, composing: bool) -> DraftState {
-    if composing {
-        DraftState::Composing
-    } else if text.is_empty() {
-        DraftState::Empty
-    } else if text.len() > 4095 || text.chars().any(char::is_control) {
-        DraftState::Invalid
-    } else {
-        DraftState::Ready
-    }
+pub fn valid_draft(text: String) -> bool {
+    text.len() <= 4095 && !text.chars().any(char::is_control)
 }
 
 #[uniffi::export]
@@ -638,30 +621,13 @@ mod tests {
     }
 
     #[test]
-    fn a_resized_screen_does_not_commit_marked_text_or_send_enter() {
-        let (phone, sent) = fixture(b"\
-            {\"result\":{\"text\":\"long line\",\"revision\":1,\"offset\":0,\"controlled\":true}}\n\
-            {\"result\":{\"text\":\"long\\nline\",\"revision\":2,\"offset\":0,\"controlled\":true}}\n\
-            {\"result\":null}\n");
-        phone.claim().unwrap();
-        assert_eq!(draft_state("ni".into(), true), DraftState::Composing);
-        let frame = phone.poll().unwrap().unwrap();
-        assert_eq!(frame.text, "long\nline");
-        assert_eq!(draft_state("你".into(), true), DraftState::Composing);
-        assert_eq!(draft_state(String::new(), true), DraftState::Composing);
-        assert_eq!(draft_state("你".into(), false), DraftState::Ready);
-        phone.send("你".into(), frame.revision).unwrap();
-        assert_eq!(
-            requests(&sent),
-            [
-                json!({"op":"claim"}),
-                json!({"op":"poll"}),
-                json!({"op":"send","revision":2,"text":"你"}),
-            ]
-        );
-        assert_eq!(draft_state(String::new(), false), DraftState::Empty);
-        assert_eq!(draft_state("你".repeat(1366), false), DraftState::Invalid);
-        assert_eq!(draft_state("你\r".into(), false), DraftState::Invalid);
+    fn a_draft_is_one_line_that_the_host_accepts() {
+        for text in ["", "你好 🙂", &"你".repeat(1365)] {
+            assert!(valid_draft(text.into()));
+        }
+        for text in ["你\r", "a\tb", "\u{9b}A", &"你".repeat(1366)] {
+            assert!(!valid_draft(text.into()));
+        }
     }
 
     #[test]

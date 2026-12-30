@@ -5,7 +5,6 @@ struct HostView: View {
     @Environment(\.scenePhase) private var phase
     @StateObject private var session = Session()
     @State private var field: UITextField?
-    @State private var composing = false
     @ScaledMetric private var controlsHeight: CGFloat = 172
     let destination: Destination
     let close: () -> Void
@@ -165,9 +164,9 @@ struct HostView: View {
     }
 
     private func input(_ revision: UInt64) -> some View {
-        let state = draftState(text: session.draft, composing: composing)
+        let valid = validDraft(text: session.draft)
         return VStack(spacing: 6) {
-            if state == .invalid {
+            if !valid {
                 Text("input.invalid")
                     .font(.footnote).foregroundColor(.orange)
             }
@@ -182,22 +181,13 @@ struct HostView: View {
                         field = $0.object as? UITextField
                         sendAsTyped(field)
                     }
-                    .onReceive(NotificationCenter.default.publisher(
-                        for: UITextField.textDidChangeNotification)) { _ in
-                        composing = field?.markedTextRange != nil
-                    }
-                    .onReceive(NotificationCenter.default.publisher(
-                        for: UITextField.textDidEndEditingNotification)) { _ in
-                        clearEditor()
-                    }
-                    .onDisappear { clearEditor() }
                 // Replacing only the buttons cancels a held touch on a new prompt.
                 Button("input.send") {
                     // Ignore the tap while an input method still composes the text.
                     if field?.markedTextRange == nil { session.sendDraft(revision: revision) }
                 }
                     .buttonStyle(.borderedProminent).foregroundColor(.canvas)
-                    .disabled(session.busy || state != .ready)
+                    .disabled(session.busy || !valid || session.draft.isEmpty)
                     .id(revision)
             }
             HStack {
@@ -217,14 +207,9 @@ struct HostView: View {
                     }
                 } label: {
                     Label("input.enter", image: "corner-down-left")
-                }.disabled(state != .empty)
+                }.disabled(!session.draft.isEmpty)
             }.buttonStyle(.bordered).disabled(session.busy).id(revision)
         }
-    }
-
-    private func clearEditor() {
-        field = nil
-        composing = false
     }
 
     // A command needs its straight quotes and double hyphens.

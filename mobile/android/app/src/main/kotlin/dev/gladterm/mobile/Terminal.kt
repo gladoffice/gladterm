@@ -24,10 +24,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.nio.charset.CharacterCodingException
-import uniffi.gladterm_mobile.DraftState
 import uniffi.gladterm_mobile.Snapshot
 import uniffi.gladterm_mobile.TerminalKey
-import uniffi.gladterm_mobile.draftState
+import uniffi.gladterm_mobile.validDraft
 
 @Composable
 fun ColumnScope.Terminal(page: Page.Terminal, model: Controller) {
@@ -53,10 +52,10 @@ fun ColumnScope.Terminal(page: Page.Terminal, model: Controller) {
         } else {
             val maxControlsHeight = maxHeight * 0.78f
             Column {
+                Status(page)
                 Screen(frame, Modifier.weight(1f).fillMaxWidth())
                 Column(Modifier.heightIn(max = maxControlsHeight).verticalScroll(rememberScrollState())) {
                     footer(page)
-                    Status(page)
                 }
             }
         }
@@ -112,12 +111,14 @@ private fun Footer(page: Page.Terminal, model: Controller, draft: MutableState<T
 @Composable
 private fun Controls(page: Page.Terminal, model: Controller, draft: MutableState<TextFieldValue>) {
     var input by draft
-    val state = remember(input.text, input.composition) {
+    // Do not wait for the end of a composition. Keyboards also mark an ordinary
+    // word while it is typed, and Send types exactly the text that is visible.
+    val valid = remember(input.text) {
         try {
-            draftState(input.text, input.composition != null)
+            validDraft(input.text)
         } catch (_: CharacterCodingException) {
             // UniFFI rejects an incomplete UTF-16 pair during editing.
-            DraftState.INVALID
+            false
         }
     }
     val focus = LocalFocusManager.current
@@ -126,7 +127,7 @@ private fun Controls(page: Page.Terminal, model: Controller, draft: MutableState
         OutlinedTextField(
             value = input,
             onValueChange = { input = it },
-            isError = state == DraftState.INVALID,
+            isError = !valid,
             modifier = Modifier.weight(1f),
             readOnly = model.busy,
             singleLine = true,
@@ -138,19 +139,18 @@ private fun Controls(page: Page.Terminal, model: Controller, draft: MutableState
         // A new frame disposes the pressed button and cancels its gesture.
         // Never replace the editor itself when the terminal redraws.
         key(page.screen.revision, input.text) {
-            Button(onClick = {
-                if (input.composition == null) model.send(page, input.text) { input = TextFieldValue() }
-            }, enabled = state == DraftState.READY && !model.busy, shape = RoundedCornerShape(14.dp),
+            Button(onClick = { model.send(page, input.text) { input = TextFieldValue() } },
+                enabled = input.text.isNotEmpty() && valid && !model.busy, shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.heightIn(min = 52.dp)) { Text(stringResource(R.string.send)) }
         }
     }
     key(page.screen.revision) {
-        Keys(page, model, state == DraftState.EMPTY)
+        Keys(page, model, input.text.isEmpty())
     }
-    val hint = when (state) {
-        DraftState.INVALID -> R.string.invalid_input
-        DraftState.EMPTY -> R.string.send_hint
-        else -> R.string.draft_hint
+    val hint = when {
+        !valid -> R.string.invalid_input
+        input.text.isNotEmpty() -> R.string.draft_hint
+        else -> R.string.send_hint
     }
     Hint(stringResource(hint), Modifier.padding(bottom = 8.dp))
 }

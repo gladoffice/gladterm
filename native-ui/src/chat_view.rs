@@ -27,7 +27,9 @@ use crate::{
         rich::{Gutter, Ink, Line, Marker},
     },
 };
-pub(crate) use editor::{Draft, Folding, Found, PictureRefused, Snapshot, Stage, TextEdit};
+pub(crate) use editor::{
+    Draft, Folding, Found, PictureRefused, Snapshot, Stage, TextEdit, near_column,
+};
 use gpui::{
     App, Bounds, Context, Div, Entity, FocusHandle, FontWeight, HighlightStyle, ListAlignment,
     ListOffset, ListState, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point,

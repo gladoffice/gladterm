@@ -49,6 +49,20 @@ fn listing_a_mount_point_records_the_inode_used_by_transfers() {
 }
 
 #[test]
+fn saving_a_hex_edit_keeps_the_audio_player() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sound.wav");
+    let mut bytes = include_bytes!("../../../../assets/sounds/drop.wav").to_vec();
+    fs::write(&path, &bytes).unwrap();
+    let doc = load_view(dir.path(), Some(&path), View::Code).unwrap();
+    assert!(matches!(doc.inspection, Some(Inspection::Sound(_))));
+    *bytes.last_mut().unwrap() ^= 1;
+    let (saved, inspection) = save_hex(dir.path(), &path, &doc.source.unwrap(), &bytes).unwrap();
+    assert_eq!(saved.bytes, fs::read(&path).unwrap());
+    assert!(matches!(inspection.as_deref(), Some(Inspection::Sound(_))));
+}
+
+#[test]
 fn large_previews_keep_utf8_boundaries_and_limit_rows() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("large");

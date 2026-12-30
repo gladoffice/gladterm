@@ -201,7 +201,10 @@ impl Views {
             }) = self.editor_mut()
         {
             if document.original.borrow().page.is_some() {
-                self.request_segment(super::segment::Target::Location(line, col), cx);
+                self.request_segment(
+                    super::segment::Target::Location(line, data::Column::Bytes(col)),
+                    cx,
+                );
                 return;
             }
             code.update(cx, |draft, cx| draft.jump_to_location(line, col, cx));

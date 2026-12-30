@@ -457,6 +457,13 @@ impl Views {
         let Some(item) = entries.first().cloned() else {
             return self.apply_to_root(action, w, cx);
         };
+        if matches!(
+            action,
+            Action::CopyPath | Action::CopyRelative | Action::CopyName | Action::CopyTree
+        ) {
+            // A tree that is still read must not replace the newer text.
+            self.outline = None;
+        }
         match action {
             Action::Editor(id) => self.editor_target = id,
             Action::Paste | Action::Create(_) => {
@@ -600,10 +607,11 @@ impl Views {
         .detach();
     }
 
-    /// Follow a link where it leads. Opening its target must not change the root.
+    /// A file link keeps the current root. A folder link navigates to its target.
     pub(super) fn open_link(&mut self, link: PathBuf, how: Open, cx: &mut Context<Self>) {
         self.selection = Some(link.clone());
         self.multi.clear();
+        let selected = Some(link.clone());
         let job = cx.background_spawn(async move {
             let target = crate::platform::files::canonicalize(&link)
                 .map_err(|e| msg("Cannot list {}. {}", &[&link.display(), &e]))?;
@@ -615,6 +623,10 @@ impl Views {
             let result = job.await;
             let _ = this.update(cx, |v, cx| {
                 v.cancel_navigation();
+                // Another entry was chosen while the target was slow.
+                if v.selection != selected || v.multi.active() {
+                    return;
+                }
                 match result {
                     Ok((path, true)) => v.navigate(path, cx),
                     Ok((path, false)) => {

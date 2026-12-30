@@ -201,6 +201,10 @@ class Archives(ProjectDesktop):
             """The row of the algorithm whose value was pasted."""
             return count((58, 73, 81), (70, 230, 850, 740)) > 5000
 
+        def different():
+            """The verdict in the color of errors. An unknown value has another one."""
+            return count((255, 178, 181), (70, 100, 850, 740)) > 20 and not marked()
+
         with self.project_window():
             select("one.txt")
             menu(2, "shift+76")
@@ -211,9 +215,10 @@ class Archives(ProjectDesktop):
             value = "900150983cd24fb0d6963f7d28e17f72"
             x("type", "--delay", 10, value)
             wait("the same", marked)
+            self.assertFalse(different())
             capture("checksums-same")
             keys("BackSpace", "3")
-            wait("different", lambda: not marked())
+            wait("different", different)
             # Only the complete filename selects the value, even after a paste.
             other = value[:-1] + "3"
             set_clipboard(f"{other}  one.txt old\n{value}  one.txt\n")
@@ -221,7 +226,7 @@ class Archives(ProjectDesktop):
             wait("same for one.txt", marked)
             set_clipboard(f"{value}  one.txt old\n{other}  one.txt\n")
             keys("ctrl+a", "ctrl+v")
-            wait("different for one.txt", lambda: not marked())
+            wait("different for one.txt", different)
             sha1 = (270, 434, 612, 452)
             wait("SHA-1", lambda: text_at(sha1))
             click(87, 443)

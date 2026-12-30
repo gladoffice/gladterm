@@ -28,6 +28,10 @@ pub use platform::{
     spawn_service, without_console,
 };
 
+/// A window that starts its successor keeps plugins in folders off with this
+/// variable. An installed older version ignores it, but refuses an unknown option.
+pub const NO_PLUGINS: &str = "GLADTERM_RESTART_NO_PLUGINS";
+
 /// Why GladTerm on Windows does not start. The desktop translates it.
 pub const ELEVATED: &str = "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.";
 

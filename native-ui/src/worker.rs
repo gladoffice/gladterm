@@ -89,13 +89,8 @@ fn paragraph(text: String, style: &str) -> Block {
     }
 }
 
-pub(crate) fn valid_id(id: &str) -> bool {
-    !id.is_empty()
-        && id.len() <= 32
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
-}
+/// Parts of a page and views have IDs of the same form as plugins.
+pub(crate) use gladterm_control::permission::is_plugin_id as valid_id;
 
 pub(crate) fn caption(text: &str, max: usize) -> bool {
     !text.trim().is_empty()

@@ -34,6 +34,9 @@ record! {
     pub struct ScriptList {
         /// One entry per script: name, kind, state, error, file
         pub scripts: Vec<ScriptInfo>,
+        /// The same for each plugin in a folder
+        #[serde(default)]
+        pub folders: Vec<ScriptInfo>,
     }
 }
 
@@ -52,7 +55,7 @@ impl Reply for ScriptList {
         };
         table(
             ["KIND", "STATE", "NAME", "ERROR"],
-            self.scripts.iter().map(row),
+            self.scripts.iter().chain(&self.folders).map(row),
         )
     }
 }

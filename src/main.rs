@@ -53,6 +53,10 @@ use tokio::{
     time::timeout,
 };
 
+fn yes() -> bool {
+    true
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Request {
@@ -213,7 +217,11 @@ enum Request {
         caller: Option<u32>,
     },
     /// Every change of the sessions as JSON lines until the client leaves.
-    Changes,
+    Changes {
+        /// Also look at every session once a second for the status of its agent.
+        #[serde(default = "yes")]
+        statuses: bool,
+    },
     /// OSC 99 notifications as JSON lines until the window leaves.
     Notices,
     /// Whether the process behind a window command has the permission.
@@ -617,7 +625,9 @@ impl Server {
                 }
                 self.questions.answer(question, reply)?;
             }
-            Request::Command(_) | Request::Changes | Request::Notices => unreachable!("see serve"),
+            Request::Command(_) | Request::Changes { .. } | Request::Notices => {
+                unreachable!("see serve")
+            }
             Request::Programs => {
                 let sessions = self.sessions.borrow();
                 let programs: std::collections::BTreeMap<_, _> = sessions
@@ -937,7 +947,9 @@ impl Server {
                 return Ok(());
             }
             let request = match serde_json::from_slice(&line) {
-                Ok(Request::Changes) => return self.follow_changes(r, w).await,
+                Ok(Request::Changes { statuses }) => {
+                    return self.follow_changes(r, w, statuses).await;
+                }
                 Ok(Request::Notices) => {
                     let pid = peer_pid(r.get_ref().as_ref()).ok();
                     return self.follow_notices(r, w, pid).await;

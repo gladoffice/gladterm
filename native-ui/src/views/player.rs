@@ -49,6 +49,7 @@ pub(crate) async fn started(
     cx: &mut AsyncWindowContext,
 ) -> Result<()> {
     let late = Instant::now() + Duration::from_secs(10);
+    let clock = view.read_with(cx, |views, _| views.viewport.player.clock.clone());
     loop {
         let waiting = view.read_with(cx, |views, _| {
             let player = &views.viewport.player;
@@ -62,6 +63,11 @@ pub(crate) async fn started(
             return Ok(());
         }
         if Instant::now() > late {
+            // It must not start after this answer.
+            view.update(cx, |views, cx| {
+                views.viewport.player.give_up(&clock);
+                cx.notify();
+            });
             let text = "It did not start in time. Check the file and the sound system.";
             return Err(Failure::new(Code::Timeout, text).into());
         }
@@ -108,11 +114,26 @@ impl Player {
         self.move_to(position);
     }
 
+    /// The end of the sound does not take the slider from the user.
+    fn end(&mut self) {
+        let held = self.held;
+        self.pause();
+        self.held = held;
+    }
+
+    /// Stop what plays with this clock, and nothing newer.
+    fn give_up(&mut self, clock: &Arc<Clock>) {
+        if self.playing.is_some() && Arc::ptr_eq(&self.clock, clock) {
+            self.pause();
+        }
+    }
+
     /// Whether a Live Photo shows its video. At the start it is a photo again.
     pub(super) fn moving(&self) -> bool {
         self.playing.is_some()
             || self.picture.is_some()
             || self.error.is_some()
+            || self.held.is_some()
             || !self.position().is_zero()
     }
 
@@ -351,7 +372,7 @@ impl Views {
             let result = sound.await;
             let _ = this.update(cx, |views, cx| {
                 let player = &mut views.viewport.player;
-                player.pause();
+                player.end();
                 match result {
                     Ok(()) => {
                         player.move_to(Duration::ZERO);
@@ -410,12 +431,16 @@ impl Views {
         }));
     }
 
+    fn sound_step(&self) -> Duration {
+        if self.is_live() { LIVE_STEP } else { STEP }
+    }
+
     fn step_sound(&mut self, back: bool, cx: &mut Context<Self>) {
         if self.track().and_then(Track::length).is_none() {
             return;
         }
         let at = self.viewport.player.position();
-        let step = if self.is_live() { LIVE_STEP } else { STEP };
+        let step = self.sound_step();
         let to = if back {
             at.saturating_sub(step)
         } else {
@@ -716,7 +741,7 @@ impl Views {
                 None => crate::button::disabled(slider).opacity(0.35),
                 Some(length) => slider
                     .aria_max_numeric_value(length.as_secs_f64())
-                    .aria_numeric_value_step(STEP.as_secs_f64())
+                    .aria_numeric_value_step(self.sound_step().as_secs_f64())
                     .on_a11y_action(Action::Decrement, step(true))
                     .on_a11y_action(Action::Increment, step(false))
                     .on_a11y_action(Action::SetValue, move |data, w, cx| {
@@ -797,4 +822,41 @@ fn follow_pointer(views: &WeakEntity<Views>, w: &mut Window) {
             let _ = views.update(cx, |views, cx| views.release_sound(cx));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn playing() -> Player {
+        Player {
+            playing: Some(Task::ready(())),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_late_answer_stops_only_the_playback_it_waited_for() {
+        let mut player = playing();
+        let clock = player.clock.clone();
+        player.give_up(&clock);
+        assert!(player.playing.is_none());
+        player.move_to(Duration::from_secs(2));
+        player.playing = Some(Task::ready(()));
+        player.give_up(&clock);
+        assert!(player.playing.is_some());
+    }
+
+    #[test]
+    fn the_end_leaves_the_slider_in_the_hand() {
+        let mut player = playing();
+        player.held = Some(Duration::from_secs(3));
+        player.end();
+        player.move_to(Duration::ZERO);
+        assert_eq!(player.held, Some(Duration::from_secs(3)));
+        // The slider of a Live Photo stays until it is let go.
+        assert!(player.playing.is_none() && player.moving());
+        player.pause();
+        assert!(!player.moving());
+    }
 }

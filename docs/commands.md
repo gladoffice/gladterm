@@ -3379,7 +3379,7 @@ Options
 
 JSON fields: view, matches, limited, line, column
 
-Permission: layout
+Permission: read
 ```
 
 | JSON field | Meaning |

@@ -1,10 +1,10 @@
 //! The program of a plugin. It can do whatever the user can, so nothing here
 //! limits it. It runs only after the user allowed these very files, and it ends
 //! with the Lua state that owns it.
-use super::{Package, installer};
+use super::{Package, installer, json};
 use crate::platform::process::{Group, kill_with_parent};
-use mlua::{Error, Result, Table, Value as Lua};
-use serde_json::{Map, Number, Value};
+use mlua::{Result, Value as Lua};
+use serde_json::Value;
 use std::{
     io::{BufRead, BufReader, Read, Write},
     path::Path,
@@ -14,12 +14,8 @@ use std::{
     time::Duration,
 };
 
-/// Bytes of one message as a line of JSON.
-const LINE: usize = 64 * 1024;
 /// Messages that wait in one direction.
 pub(super) const LINES: usize = 16;
-/// Tables within tables of a message.
-const LEVELS: usize = 16;
 
 pub(super) enum Message {
     Line(Value),
@@ -96,11 +92,7 @@ impl Program {
 
     /// Returns whether the message is on its way. It never waits.
     pub fn send(&self, message: &Lua) -> Result<bool> {
-        let mut room = LINE;
-        let mut line = json(message, LEVELS, &mut room)?.to_string();
-        if line.len() >= LINE {
-            return Err(too_long());
-        }
+        let mut line = json::text(message)?;
         line.push('\n');
         Ok(self.lines.try_send(line.into_bytes()).is_ok())
     }
@@ -136,10 +128,12 @@ fn write(mut input: impl Write, lines: &Receiver<Vec<u8>>) {
 
 fn next(output: &mut impl BufRead) -> Message {
     let mut line = Vec::new();
-    let read = output.take(LINE as u64 + 1).read_until(b'\n', &mut line);
+    let read = output
+        .take(json::MOST as u64 + 1)
+        .read_until(b'\n', &mut line);
     match read {
         Ok(0) | Err(_) => Message::End(None),
-        Ok(n) if n > LINE => Message::End(Some("A line can have 64 KiB")),
+        Ok(n) if n > json::MOST => Message::End(Some("A line can have 64 KiB")),
         Ok(_) => serde_json::from_slice(&line).map_or(
             Message::End(Some("Each line of its output has to be JSON")),
             Message::Line,
@@ -163,89 +157,9 @@ fn last_words(errors: impl Read) -> String {
     text.replace(char::is_control, " ")
 }
 
-fn too_long() -> Error {
-    Error::runtime("A message to the program can have 64 KiB")
-}
-
-/// A message as JSON. Tables can contain each other, so this counts what it
-/// makes instead of what is there.
-fn json(value: &Lua, levels: usize, room: &mut usize) -> Result<Value> {
-    let size = match value {
-        Lua::String(text) => text.as_bytes().len() + 1,
-        _ => 1,
-    };
-    *room = room.checked_sub(size).ok_or_else(too_long)?;
-    Ok(match value {
-        Lua::Nil => Value::Null,
-        Lua::Boolean(value) => (*value).into(),
-        Lua::Integer(value) => (*value).into(),
-        Lua::Number(value) => Number::from_f64(*value)
-            .ok_or_else(|| Error::runtime("JSON has no such number"))?
-            .into(),
-        Lua::String(text) => (*text.to_str()?).into(),
-        Lua::Table(table) => {
-            let levels = levels
-                .checked_sub(1)
-                .ok_or_else(|| Error::runtime("A message can have 16 levels"))?;
-            if table.raw_len() > 0 {
-                list(table, levels, room)?
-            } else {
-                let mut fields = Map::new();
-                for pair in table.pairs::<mlua::LuaString, Lua>() {
-                    let (key, value) = pair?;
-                    *room = room
-                        .checked_sub(key.as_bytes().len())
-                        .ok_or_else(too_long)?;
-                    fields.insert(key.to_str()?.to_owned(), json(&value, levels, room)?);
-                }
-                fields.into()
-            }
-        }
-        _ => {
-            return Err(Error::runtime(
-                "A message holds text, numbers, booleans and tables",
-            ));
-        }
-    })
-}
-
-fn list(table: &Table, levels: usize, room: &mut usize) -> Result<Value> {
-    let values = table.sequence_values::<Lua>();
-    values
-        .map(|value| json(&value?, levels, room))
-        .collect::<Result<Vec<_>>>()
-        .map(Value::from)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn message(source: &str) -> Result<Value> {
-        let lua = mlua::Lua::new();
-        json(&lua.load(source).eval()?, LEVELS, &mut LINE.clone())
-    }
-
-    #[test]
-    fn tables_become_json_within_limits() {
-        let value = message("return {a = {1, 'two', false}, b = {}, c = 0.5}").unwrap();
-        assert_eq!(
-            value,
-            serde_json::json!({"a":[1, "two", false], "b":{}, "c":0.5})
-        );
-        for bad in [
-            "return print",
-            "return 0/0",
-            "return {[true] = 1}",
-            "return '\\xff'",
-            "return string.rep('a', 70000)",
-            "local t = {} t.t = t return t",
-            // Small in Lua and 2^15 times as large as JSON.
-            "local t = {1} for i = 1, 15 do t = {t, t} end return t",
-        ] {
-            assert!(message(bad).is_err(), "{bad}");
-        }
-    }
 
     #[test]
     fn lines_are_short_and_json() {
@@ -253,7 +167,10 @@ mod tests {
         assert!(matches!(read("{\"a\":1}\n"), Message::Line(value) if value["a"] == 1));
         assert!(matches!(read(""), Message::End(None)));
         assert!(matches!(read("no\n"), Message::End(Some(_))));
-        assert!(matches!(read(&"1".repeat(LINE + 1)), Message::End(Some(_))));
+        assert!(matches!(
+            read(&"1".repeat(json::MOST + 1)),
+            Message::End(Some(_))
+        ));
         assert_eq!(last_words(&b"first\nlast \x1b[0m\n\n"[..]), "last  [0m");
     }
 }

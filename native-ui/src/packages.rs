@@ -4,7 +4,9 @@
 mod events;
 mod host;
 pub(crate) mod installer;
+mod json;
 mod program;
+mod saved;
 mod tree;
 mod worker;
 pub(crate) use host::{

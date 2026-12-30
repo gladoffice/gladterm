@@ -98,7 +98,7 @@ Open **Plugins** with **Ctrl+Shift+X** and turn on **Blob**. The [example](../pl
 
 **Install and update.** The command installs a new folder. It reads the files before asking permission for an agent. To review a folder yourself or update an existing copy, copy its absolute path, open **Plugins** and choose **Paste path**. Review the removed and added lines and the sizes and checksums of binary or large assets. **Back** cancels. **Install** or **Update** writes only the reviewed bytes. If the installed files changed during review, start again.
 
-GladTerm checks a temporary copy next to the destination and renames it into place. The last version stays in `plugins/.ID.previous`. Updating an enabled plugin reloads it in this desktop. Other running desktops can use `gladterm plugin reload ID`. To remove the folder and its backup, turn it off first and run `gladterm plugin remove ID`. Installing, updating, removing and turning on a plugin all forget its [**Always allow**](#buttons-that-run-a-command) answers and whether its [program](#a-program-of-the-plugin) may run, because the files under this ID can be different ones.
+GladTerm checks a temporary copy next to the destination and renames it into place. The last version stays in `plugins/.ID.previous`. Updating an enabled plugin reloads it in this desktop. Other running desktops can use `gladterm plugin reload ID`. To remove the folder, its backup and its [saved state](#saved-state), turn it off first and run `gladterm plugin remove ID`. Installing, updating, removing and turning on a plugin all forget its [**Always allow**](#buttons-that-run-a-command) answers and whether its [program](#a-program-of-the-plugin) may run, because the files under this ID can be different ones.
 
 To turn a plugin off, use its switch, **Turn off this plugin** in the right-click menu of its areas (except the mouse-transparent Chat corner), or `gladterm plugin off blob`. **Turn off all plugins** in the command palette stops all of them. `gladterm --no-plugins` and `GLADTERM_NO_STARTUP=1` start the desktop without any.
 
@@ -190,6 +190,20 @@ A plugin gets events only while one of its places is visible. An empty place cou
 
 Events only inform. They cannot stop or change anything, and they hold no command, path or text. The only exceptions are the `value` of a command that the plugin ran itself and the `data` of its own program.
 
+### Saved state
+
+A plugin can keep one small value, such as a counter or what the user chose:
+
+```lua
+function on(event)
+    if event.id == "add" then saved.set({count = (saved.get() or {count = 0}).count + 1}) end
+end
+```
+
+`saved.set(value)` takes text, a number, a boolean or a table, up to 64 KiB as JSON and 16 levels, and `nil` deletes it. `saved.get()` returns the last value or `nil`. Use both inside of `view` and `on`. GladTerm writes the value after the call, unless the call failed, into a file that only you can read. It is `~/.local/state/gladterm/plugins/ID.json` or below `XDG_STATE_HOME`, and `%LOCALAPPDATA%\gladterm\plugins\ID.json` on Windows. Do not keep passwords there.
+
+The value survives updates and turning the plugin off. `gladterm plugin remove ID` deletes it. With several desktops the last one to write wins. A damaged file counts as no value.
+
 ### Buttons that run a command
 
 A button with `run` instead of `on(event)` runs a [command of GladTerm](commands.md):
@@ -243,7 +257,7 @@ for line in sys.stdin:
     print(json.dumps({"branch": "main"}), flush=True)
 ```
 
-`program` is `nil` until you allow the program. `program.send` never waits. It returns `false` if the program has ended or 16 messages already wait. A message has at most 64 KiB and 16 levels, and an empty table becomes `{}`. If 16 lines of the program wait, it has to wait too. Lines arrive while no place is visible as well.
+`program` is `nil` until you allow the program. `program.send` never waits. It returns `false` if the program has ended or 16 messages already wait. A message has at most 64 KiB and 16 levels, and an empty table becomes `{}`, as in the saved state. If 16 lines of the program wait, it has to wait too. Lines arrive while no place is visible as well.
 
 A line that is no JSON or is too long stops the plugin. So does a program that ends with an error. Settings and `gladterm plugin status` show the reason with the last line of its error output. GladTerm starts it again only with **Reload** or `gladterm plugin reload ID`. A program that ends without an error stays away, and the plugin goes on.
 

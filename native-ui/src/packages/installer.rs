@@ -1,5 +1,5 @@
 //! Keep the bytes across both the launcher's permission question and Settings review.
-use super::{MANIFEST, Package, inspect, open, open_file, portable, read, valid_id};
+use super::{MANIFEST, Package, inspect, open, open_file, portable, read, saved, valid_id};
 use crate::{i18n::tr, platform::files, plugin_paths, theme::Preferences};
 use anyhow::{Context, Result, anyhow, ensure};
 use gladterm_control::permission::Saved;
@@ -198,6 +198,10 @@ impl Review {
     }
 
     pub fn save(&self) -> Result<()> {
+        if self.previous.is_none() {
+            // A folder with this ID can have gone without its state.
+            saved::forget(&saved::path(&self.id)?)?;
+        }
         self.publish(&Preferences::path()?)
     }
 
@@ -297,6 +301,7 @@ pub(crate) fn remove(id: &str) -> Result<()> {
         fs::remove_dir_all(backup)?;
     }
     fs::remove_dir_all(package.folder)?;
+    saved::forget(&saved::path(id)?)?;
     println!("Removed {id}.");
     Ok(())
 }

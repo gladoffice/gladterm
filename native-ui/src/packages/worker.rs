@@ -6,6 +6,7 @@ use super::{
     open_file,
     program::{LINES, Message, Program},
     read,
+    saved::{self, Saved},
     tree::{self, Node},
 };
 use crate::{
@@ -333,6 +334,9 @@ fn run(
     if on.is_none() && !package.program.is_empty() {
         return Err(Error::runtime("Define on(event) for the program"));
     }
+    let id = package.folder.file_name().and_then(|name| name.to_str());
+    let saved = Saved::open(saved::path(id.unwrap_or_default())?);
+    env.raw_set("saved", saved.table(&script.lua)?)?;
     // The last owner of this is Lua, so the program ends with it.
     let program = Rc::new(RefCell::new(None));
     if let Some(allowed) = allowed.filter(|_| !package.program.is_empty()) {
@@ -422,6 +426,7 @@ fn run(
                 }
             }
         };
+        saved.write()?;
         if replies.send_blocking(reply).is_err() {
             break;
         }

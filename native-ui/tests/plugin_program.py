@@ -1,5 +1,5 @@
 """The program of a plugin runs only after the user allowed its very files, and it
-ends with the plugin and the window."""
+ends with the plugin and the window. What the plugin saved outlives both."""
 
 import json
 import os
@@ -24,15 +24,24 @@ from plugin_parts import SWITCHES
 
 RIGHTS = "This plugin can do everything you can do. GladTerm cannot limit it."
 STARTS = HOME / "starts"
+STATE = HOME / ".local/state/gladterm/plugins/helper.json"
 LUA = """
 local said = "nothing"
 local asked = false
+local count
 function on(event)
     if event.kind == "program" then said = event.data.said end
 end
 function view(ctx)
     if program and not asked then asked = program.send({say = "hello"}) end
-    return {kind = "text", text = "Helper said " .. said}
+    if not count then
+        count = (saved.get() or {starts = 0}).starts + 1
+        saved.set({starts = count})
+    end
+    return {kind = "row", gap = 6, children = {
+        {kind = "text", text = "Helper said " .. said},
+        {kind = "text", text = "Start " .. count},
+    }}
 end
 """
 HELPER = f"""
@@ -90,7 +99,7 @@ def exercise(api):
         wait("terminal", terminal_active)
         switch("Helper", "enabled_plugins")
         wait("the plugin alone", lambda: named("Helper said nothing"))
-        assert not starts()
+        assert named("Start 1") and not starts()
 
         # An agent that may change settings cannot allow it.
         agent = Agent(api)
@@ -143,6 +152,13 @@ def exercise(api):
     with window(cli=[APP, "open", "--no-plugins", "--", *BASH]) as wid:
         wait("terminal without plugins", terminal_active)
         assert "helper" in saved("plugin_programs") and len(starts()) == 4
+        # Every start counted, and the count goes with the plugin.
+        assert json.loads(STATE.read_text())["starts"] >= 6
+        assert STATE.stat().st_mode & 0o77 == 0
+        cli = Cli(api, wid)
+        cli.text("cli", "perform", "plugins.off")
+        cli.text("plugin", "remove", "helper")
+        assert not STATE.exists() and not folder.exists()
 
 
 if __name__ == "__main__":

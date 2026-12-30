@@ -17,6 +17,8 @@ pub use client::{
     agent_command, app_id, bind_window, exchange, lost_reply, note_active, runtime_dir, stream,
 };
 pub use conversation::{Conversation, Note, REQUESTS, plain_program};
+#[cfg(target_os = "macos")]
+pub use platform::in_desktop_session;
 #[cfg(windows)]
 pub use platform::{
     ELEVATED_CODE, add_folders, batch, find_program, ignore_interrupts, keep_handles,

@@ -387,6 +387,7 @@ impl Tabs {
                 Err(e) => eprintln!("Window automation unavailable. {e}"),
             }
         }
+        tabs.check_keychain(cx);
         tabs.load_window_events("window-opened", window, cx);
         let mut fullscreen = crate::platform::window::FullscreenRestore::default();
         cx.observe_window_bounds(window, move |tabs: &mut Self, w, cx| {

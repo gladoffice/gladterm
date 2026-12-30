@@ -10,6 +10,7 @@ use std::{
     io::{self, Read, Write},
     path::{Path, PathBuf},
     sync::Mutex,
+    thread,
     time::Duration,
 };
 
@@ -18,6 +19,8 @@ const TEXT: usize = 4096;
 /// A larger file is not ours.
 const FILE: u64 = 1024 * 1024;
 const DELAY: Duration = Duration::from_secs(1);
+/// The search window opens without its memory after this time.
+const WAIT: Duration = Duration::from_millis(500);
 
 /// Every section is an object, and `merge` compares the fields of these. Anything
 /// that serializes can become another field.
@@ -115,6 +118,21 @@ fn read(path: &Path) -> Memory {
     }
 }
 
+/// A folder that does not answer keeps only the thread. The empty state is safe,
+/// because `update` writes nothing but changes.
+async fn read_soon(path: impl FnOnce() -> io::Result<PathBuf> + Send + 'static) -> Memory {
+    let (tx, rx) = async_channel::bounded(1);
+    thread::spawn(move || {
+        let memory = path().map_or_else(|_| Memory::default(), |path| read(&path));
+        let _ = tx.send_blocking(memory);
+    });
+    let late = async {
+        async_io::Timer::after(WAIT).await;
+        Memory::default()
+    };
+    futures_lite::future::or(async { rx.recv().await.unwrap_or_default() }, late).await
+}
+
 fn write(path: &Path, memory: &Memory) -> io::Result<()> {
     let dir = path.parent().unwrap();
     fs::create_dir_all(dir)?;
@@ -175,20 +193,24 @@ impl Store {
     fn get(cx: &mut App) -> &mut Self {
         if !cx.has_global::<Self>() {
             let memory = location().map_or_else(|_| Memory::default(), |path| read(&path));
-            *SAVED.lock().unwrap() = Some((0, memory.clone()));
-            cx.set_global(Self {
-                memory,
-                number: 0,
-                waiting: None,
-            });
-            // The write of a window that just closed can still be on its way.
-            cx.on_app_quit(|cx| {
-                let write = Self::get(cx).write();
-                cx.background_spawn(async move { write() })
-            })
-            .detach();
+            Self::start(memory, cx);
         }
         cx.global_mut()
+    }
+
+    fn start(memory: Memory, cx: &mut App) {
+        *SAVED.lock().unwrap() = Some((0, memory.clone()));
+        cx.set_global(Self {
+            memory,
+            number: 0,
+            waiting: None,
+        });
+        // The write of a window that just closed can still be on its way.
+        cx.on_app_quit(|cx| {
+            let write = Self::get(cx).write();
+            cx.background_spawn(async move { write() })
+        })
+        .detach();
     }
 
     fn write(&mut self) -> impl FnOnce() + Send + use<> {
@@ -196,6 +218,21 @@ impl Store {
         let (number, memory) = (self.number, self.memory.clone());
         move || save(number, &memory)
     }
+}
+
+/// Read the file before the first window needs it.
+pub(super) fn load(cx: &mut App) -> Task<()> {
+    if cx.has_global::<Store>() {
+        return Task::ready(());
+    }
+    cx.spawn(async move |cx| {
+        let memory = read_soon(location).await;
+        cx.update(|cx| {
+            if !cx.has_global::<Store>() {
+                Store::start(memory, cx);
+            }
+        });
+    })
 }
 
 pub(super) fn get(cx: &mut App) -> Memory {
@@ -327,6 +364,25 @@ mod tests {
             let mode = fs::metadata(&path).unwrap().permissions().mode();
             assert_eq!(mode & 0o777, 0o600);
         }
+    }
+
+    /// Nobody writes into the pipe, so opening it takes forever.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_folder_that_does_not_answer_gives_an_empty_state() {
+        let dir = files::tempdir().unwrap();
+        let path = dir.path().join("search.json");
+        write(&path, &sample()).unwrap();
+        let saved = path.clone();
+        assert_eq!(async_io::block_on(read_soon(move || Ok(saved))), sample());
+        let pipe = dir.path().join("pipe");
+        let mode = rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR;
+        rustix::fs::mknodat(rustix::fs::CWD, &pipe, rustix::fs::FileType::Fifo, mode, 0).unwrap();
+        let slow = pipe.clone();
+        let memory = async_io::block_on(read_soon(move || Ok(slow)));
+        assert_eq!(memory, Memory::default());
+        // Let the thread go.
+        fs::OpenOptions::new().write(true).open(&pipe).unwrap();
     }
 
     #[test]

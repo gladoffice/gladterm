@@ -1,5 +1,5 @@
 //! App-local typefaces. Regional families in the collection share their outlines.
-use crate::{i18n::Language, platform::fonts::EMOJI, theme::Preferences};
+use crate::{i18n::Language, platform::fonts::emoji as emoji_family, theme::Preferences};
 use gpui::{
     Font, FontFallbacks, FontFeatures, FontStyle, FontWeight, HighlightStyle, SharedString,
     StyledText, TextSystem,
@@ -275,7 +275,7 @@ pub(crate) fn icons(font: &Font) -> Font {
 
 /// Prefer the color font for text that a program wrote as emoji.
 pub(crate) fn emoji(mut font: Font) -> Font {
-    let family = std::mem::replace(&mut font.family, EMOJI.as_str().into());
+    let family = std::mem::replace(&mut font.family, emoji_family().into());
     let mut chain = vec![family.to_string()];
     chain.extend(font.fallbacks.iter().flat_map(|f| f.0.iter().cloned()));
     font.fallbacks = Some(FontFallbacks::from_fonts(chain));
@@ -372,7 +372,7 @@ impl Preferences {
         for name in extra
             .iter()
             .map(SharedString::as_str)
-            .chain([regional, EMOJI.as_str(), ICONS])
+            .chain([regional, emoji_family(), ICONS])
         {
             if !name.is_empty() && name != face.family.as_str() && !chain.iter().any(|s| s == name)
             {
@@ -411,7 +411,7 @@ mod tests {
             .add_fonts(BUNDLED.iter().copied().map(Cow::Borrowed).collect())
             .unwrap();
         let mut text = gpui::font(MONO[0]);
-        text.fallbacks = Some(FontFallbacks::from_fonts(vec![EMOJI.clone()]));
+        text.fallbacks = Some(FontFallbacks::from_fonts(vec![emoji_family().to_owned()]));
         let system_emoji = gpui::font("Segoe UI Emoji");
         for (font, yellow) in [
             (emoji(gpui::font(MONO[0])), true),
@@ -470,20 +470,20 @@ mod tests {
                 "Source Han Sans SC",
                 "DejaVu Sans",
                 Cjk::Jp.family(),
-                EMOJI.as_str(),
+                emoji_family(),
                 ICONS
             ]
         );
         assert_eq!(
             *names(Face::Status),
-            ["DejaVu Serif", Cjk::Jp.family(), EMOJI.as_str(), ICONS]
+            ["DejaVu Serif", Cjk::Jp.family(), emoji_family(), ICONS]
         );
         assert_eq!(
             *names(Face::Chat),
-            [Cjk::Jp.family(), EMOJI.as_str(), ICONS]
+            [Cjk::Jp.family(), emoji_family(), ICONS]
         );
         let status = |ch| symbols(Face::Status.font(&prefs), ch).fallbacks.unwrap().0;
-        let regional = [Cjk::Jp.family(), EMOJI.as_str(), ICONS];
+        let regional = [Cjk::Jp.family(), emoji_family(), ICONS];
         for (ch, families) in [
             ('\u{276f}', ["JuliaMono", ICONS]),
             ('\u{f07b}', [ICONS, "JuliaMono"]),

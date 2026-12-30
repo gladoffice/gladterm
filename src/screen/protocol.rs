@@ -1179,6 +1179,34 @@ mod tests {
     }
 
     #[test]
+    fn another_program_never_gets_the_keyboard_modes_of_the_last_one() {
+        for &engine in ENGINES {
+            for alternate in [false, true] {
+                let (mut screen, _) = engine.open(Size(20, 4)).unwrap();
+                let push = "\x1b[=1u\x1b[>5u".repeat(99);
+                screen.advance(format!("shell{push}\x1b[?1049hagent{push}").as_bytes());
+                if !alternate {
+                    screen.advance(b"\x1b[?1049l")
+                }
+                let mut before = screen.frame(1, None).unwrap();
+                assert_eq!(before.terminal.keyboard, 5);
+                screen.forget_keyboard();
+                before.terminal.keyboard = 0;
+                assert_eq!(screen.frame(1, None).unwrap(), before, "{engine:?}");
+                // Neither screen brings them back, and there is room for new ones.
+                for step in ["\x1b[?1049h", "\x1b[?1049l", "\x1b[>1u\x1b[<u"] {
+                    screen.advance(step.as_bytes());
+                    let frame = screen.frame(1, None).unwrap();
+                    assert_eq!(frame.terminal.keyboard, 0, "{engine:?}: {step:?}");
+                }
+                assert_eq!(screen.look().text, "shell");
+                screen.advance(b"\x1b[>1u");
+                assert_eq!(screen.frame(1, None).unwrap().terminal.keyboard, 1);
+            }
+        }
+    }
+
+    #[test]
     fn repeats_stay_on_the_screen_and_never_pile_up_marks() {
         for &engine in ENGINES {
             let (mut screen, _) = engine.open(Size(20, 4)).unwrap();

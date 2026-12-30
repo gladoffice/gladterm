@@ -196,6 +196,8 @@ pub trait Screen {
     fn look(&self) -> Look;
     /// Hide the title so far from these rules. It stays the title.
     fn forget_title(&mut self);
+    /// Another program reads the keys now. Drop what the last one asked for.
+    fn forget_keyboard(&mut self);
     fn compact_if_idle(&mut self, seq: u64) -> bool;
     fn sync_deadline(&self) -> Option<Instant>;
     /// End a synchronized update that is still open. Takes one turn like `feed`.
@@ -540,6 +542,11 @@ impl<V: Vt> Screen for Emulator<V> {
         self.old_title = true;
         self.titles.iter_mut().for_each(|(_, old)| *old = true);
         self.progress.clear();
+    }
+
+    fn forget_keyboard(&mut self) {
+        self.keyboards = Default::default();
+        self.vt.forget_keyboard()
     }
 
     fn sync_deadline(&self) -> Option<Instant> {

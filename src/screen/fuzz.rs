@@ -320,6 +320,8 @@ fn text_beside_a_cut_wide_character_keeps_every_letter() {
         (format!("A中\x1b[1;2H\x1b[P{one}"), "A"),
         ("中\r\x1b[1K\rAB".into(), "AB"),
         ("中\r\x1b[1J\rAB".into(), "AB"),
+        ("中\r\x1b[01K\rAB".into(), "AB"),
+        ("中\r\x1b[10K".into(), "中"),
         ("中\r\x1b[X\rAB".into(), "AB"),
         ("中文\x1b[2G\x1b[2P\x1b[HA".into(), "A"),
         ("abcdef\x1b[5G\x1b[4P".into(), "abcd"),

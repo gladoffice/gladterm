@@ -446,8 +446,10 @@ pub fn lock_file(dir: &Path) -> io::Result<File> {
         .open(dir.join(".lock"))
 }
 
-pub fn lock_to_save(file: &File) -> Result<(), fs::TryLockError> {
-    file.try_lock()
+/// Lock a file while it is saved. The lock lasts as long as the result.
+pub fn lock_to_save(file: &File) -> Result<File, fs::TryLockError> {
+    file.try_lock()?;
+    file.try_clone().map_err(fs::TryLockError::Error)
 }
 
 pub fn user_name(_: u32) -> Option<String> {

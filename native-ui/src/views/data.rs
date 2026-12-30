@@ -858,7 +858,7 @@ fn persist(
 
         // Compare again after staging. An uncooperative writer may still race rename.
         // The lock keeps two GladTerm windows from saving at the same time.
-        files::lock_to_save(&current).map_err(|error| match error {
+        let _lock = files::lock_to_save(&current).map_err(|error| match error {
             fs::TryLockError::WouldBlock => changed(),
             fs::TryLockError::Error(error) => error,
         })?;

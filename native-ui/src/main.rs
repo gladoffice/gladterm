@@ -431,8 +431,22 @@ impl Client {
             Ok(rx) => rx,
             Err(e) => return self.pause(&e, window, cx),
         };
+        let acp = self.is_acp_chat();
         let task = cx.spawn_in(window, async move |this, cx| {
-            let result = rx.recv().await;
+            let mut result = rx.recv().await;
+            // `gladterm inline` names the agent shortly before it becomes its helper.
+            for _ in 0..20 {
+                let early = matches!(&result, Ok(Ok(reply))
+                    if reply.target.as_ref().is_some_and(|t| !t.acp_helper()));
+                if !acp || !early {
+                    break;
+                }
+                async_io::Timer::after(std::time::Duration::from_millis(50)).await;
+                let Ok(Ok(rx)) = this.read_with(cx, |this, _| this.view.foreground()) else {
+                    break;
+                };
+                result = rx.recv().await;
+            }
             let _ = this.update_in(cx, |this, window, cx| match result {
                 Ok(Ok(reply)) => this.follow_events(reply.target, window, cx),
                 Ok(Err(e)) => this.pause(&e, window, cx),

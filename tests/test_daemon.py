@@ -342,6 +342,50 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
                 self.assertIn("LASTcontinued", screen)
                 self.assertIn("result:0", screen)
 
+    def run_inline(self, agent, before, after):
+        """A shell that starts this script as an agent, and what it runs around it."""
+        root = Path(__file__).resolve().parents[1]
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        program = Path(home.name) / "claude"
+        program.write_text(f"#!/bin/bash\n{agent}\n")
+        program.chmod(0o700)
+        shell = (
+            f"export PATH={home.name}:/usr/bin:/bin; {before}; "
+            f'"{root}/gladterm" inline claude; {after}'
+        )
+        argv = ["/bin/bash", "-c", shell]
+        self.sid = self.rpc("spawn", argv=argv, cols=80, rows=8)["id"]
+        self.addCleanup(self.rpc, "close", id=self.sid)
+
+    def test_a_question_of_the_shell_is_not_answered_to_an_agent(self):
+        # An update without an end closes by itself after 150 ms, so open one
+        # again and again until the agent has started.
+        self.run_inline(
+            "touch \"$0.on\"; stty -icanon; read -r -t 2 line; echo result:${#line}:",
+            "{ while [ ! -e \"${PATH%%:*}/claude.on\" ]; do "
+            "printf '\\033[?2026h\\033[c'; sleep 0.03; done & }",
+            "wait",
+        )
+        self.assertIn("result:0:", visible(self.wait_for("result:", exited=True)))
+
+    def test_reports_that_an_agent_left_on_are_not_typed_into_the_shell(self):
+        self.run_inline(
+            "printf '\\033[?1000;1004;1006;2004h\\033[>4;2m\\033[>1u'",
+            ":",
+            "stty -icanon; echo ready; read -r -t 3 line; echo result:${#line}:",
+        )
+        frame = self.wait_for("ready")
+        owner = Connection(self.path)
+        self.addCleanup(owner.close)
+        owner.call("claim", id=self.sid)
+        owner.call("focus", id=self.sid, active=False)
+        for mode in ("mouse_click", "focus", "sgr_mouse", "bracketed"):
+            self.assertNotIn(mode, frame["modes"])
+        self.assertFalse(frame["terminal"].get("keyboard"), frame["terminal"])
+        self.assertFalse(frame["terminal"].get("modify_keys"), frame["terminal"])
+        self.assertIn("result:0:", visible(self.wait_for("result:", exited=True)))
+
     def spawn_marked_bash(self):
         shell = ["/usr/bin/env", "HISTFILE=/dev/null"]
         shell += ["PS1=\x1b]133;A\x07ready> \x1b]133;B\x07"]

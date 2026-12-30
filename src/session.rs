@@ -409,6 +409,9 @@ impl Session {
         reader: String,
         cwd: String,
     ) -> io::Result<(PathBuf, Option<String>)> {
+        // The shell can have asked something in an update that is still open. The
+        // agent must not get that reply. Nothing after this may wait.
+        self.finish_output(None).await;
         if self.events.borrow().is_some() {
             return Err(io::Error::other(
                 "Exit the active Chat before starting another.",
@@ -438,27 +441,8 @@ impl Session {
             if let Some(s) = session.upgrade() {
                 if let Some(pty) = s.inline_master() {
                     // The launcher has reaped the agent. Its last screen update
-                    // can still be readable when the launcher exits. One
-                    // read returns about 4 KiB. A surviving descendant can keep
-                    // writing, so stop at a limit.
-                    let mut left: usize = 256 * 1024;
-                    loop {
-                        if s.behind() {
-                            // Replies still go to the terminal of the agent.
-                            task::yield_now().await;
-                            s.catch_up();
-                        } else if left > 0
-                            && let Ok(n @ 1..) = s.read_output::<16384>(pty.get_ref())
-                        {
-                            left = left.saturating_sub(n)
-                        } else if s.updating() {
-                            // The agent never ended this update. What it asks
-                            // in there must not reach the shell either.
-                            s.end_update();
-                        } else {
-                            break;
-                        }
-                    }
+                    // can still be readable when the launcher exits.
+                    s.finish_output(Some(&pty)).await;
                     // The agent has gone, so nobody waits for its replies.
                     s.inline_pty.take();
                     s.switch_input();
@@ -471,10 +455,38 @@ impl Session {
         Ok((path, tty))
     }
 
+    /// Parse what was read, also in an update without an end, while replies still
+    /// go to the program that wrote it. Read the rest of an agent that ended.
+    async fn finish_output(&self, agent: Option<&Pty>) {
+        // One read returns about 4 KiB. A surviving descendant can keep writing,
+        // so stop at a limit.
+        let mut left: usize = 256 * 1024;
+        loop {
+            if self.behind() {
+                task::yield_now().await;
+                self.catch_up();
+            } else if left > 0
+                && let Some(pty) = agent
+                && let Ok(n @ 1..) = self.read_output::<16384>(pty.get_ref())
+            {
+                left = left.saturating_sub(n)
+            } else if self.updating() {
+                self.end_update();
+            } else {
+                break;
+            }
+        }
+    }
+
     fn switch_input(&self) {
         // A sequence without an end must not take in what the next program
-        // writes. Every state of the parser ends with CAN.
-        self.draw(|screen| screen.feed(b"\x18"));
+        // writes. Every state of the parser ends with CAN. Reports of the mouse,
+        // focus, colors and special keys that one program asked for would be
+        // typed into the next one. A shell sets its own again at its prompt.
+        self.draw(|screen| {
+            screen.feed(b"\x18\x1b[?1;1000;1002;1003;1004;1005;1006;1016;2004;2031l");
+            screen.feed(b"\x1b[>4m\x1b[=0u")
+        });
         // Pending input, including a partial paste, belongs to the old PTY.
         self.replies.queue.borrow_mut().clear();
         self.wake.notify_one();

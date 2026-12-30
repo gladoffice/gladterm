@@ -603,7 +603,7 @@ impl Tabs {
         Ok(match place {
             Place::Beside(pane, side, size) => Anchor::Split(exists(pane)?, side, size),
             Place::Stack(pane) => Anchor::Stack(exists(pane)?),
-            Place::Tab(tab, side, size) => Anchor::Split(self.selected_in(tab)?, side, size),
+            Place::Tab(..) => unreachable!("see pin_destination"),
             Place::NewTab | Place::NewWindow => Anchor::Tab,
         })
     }

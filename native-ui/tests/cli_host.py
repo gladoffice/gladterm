@@ -188,7 +188,6 @@ def connections(cli, remote):
     cli.text("host", "set", "lab", "--socket", SOCKET)
 
     # The next service gives the same numbers to other sessions.
-    remote.call("spawn", argv=BASH, cwd="/tmp", cols=80, rows=24)
     cli.text("host", "connect", "lab")
 
 

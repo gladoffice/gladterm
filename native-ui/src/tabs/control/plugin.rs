@@ -76,7 +76,7 @@ struct Running {
 
 impl Running {
     /// Read the folders. Discovery never runs a script.
-    fn scripts(self) -> Result<Vec<ScriptInfo>> {
+    fn list(self) -> Result<ScriptList> {
         let info = |kind, name: &str, file: &Path, state: &str, error| ScriptInfo {
             name: name.into(),
             kind,
@@ -93,6 +93,8 @@ impl Running {
             };
             scripts.push(info(ScriptKind::View, &name, &path, state, error));
         }
+        // GladTerm alpha.1 refuses the whole list for a kind that it does not know.
+        let mut folders = Vec::new();
         for (id, package) in packages::discover()? {
             use packages::State;
             let (state, error) = match self.packages.get(&id) {
@@ -102,7 +104,7 @@ impl Running {
                 Some(State::Failed(error)) => ("failed", Some(error.clone())),
             };
             let file = folder(ScriptKind::Plugin)?.join(&id).join("main.lua");
-            scripts.push(info(ScriptKind::Plugin, &id, &file, state, error));
+            folders.push(info(ScriptKind::Plugin, &id, &file, state, error));
         }
         for (_, path) in plugins::installed()? {
             let state = if self.adapters.contains(&path) {
@@ -150,7 +152,7 @@ impl Running {
             };
             scripts.push(info(kind, name, &path, state, error));
         }
-        Ok(scripts)
+        Ok(ScriptList { scripts, folders })
     }
 }
 
@@ -213,14 +215,7 @@ impl Tabs {
         match request {
             InWindow::Status {} => {
                 let running = self.running_scripts(cx);
-                Answer::background(
-                    async move {
-                        Ok(ScriptList {
-                            scripts: running.scripts()?,
-                        })
-                    },
-                    cx,
-                )
+                Answer::background(async move { running.list() }, cx)
             }
             InWindow::Open { name } => self.open_script(name, order, w, cx),
             InWindow::Show { name } => Answer::later(settled(self.view(&name)?, cx), cx),
@@ -390,6 +385,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
         let focus = order.focus;
+        let origin = order.launch.clone();
         let docked = packages::docked(cx).contains(&name);
         let found = {
             let name = name.clone();
@@ -433,7 +429,6 @@ impl Tabs {
                 }
             };
             let start = tabs.update_in(cx, |tabs, w, cx| {
-                let origin = tabs.launch_origin(cx);
                 anyhow::ensure!(
                     tabs.launchers.is_some() && origin.route.host().is_none(),
                     "An adapter needs a local terminal. Select a local tab first."

@@ -308,16 +308,22 @@ def exercise(cli):
     settings = HOME / ".config/gladterm/settings.json"
     text = settings.read_text()
     view = str(cli.json("file", "open", settings, "--focus")["view"])
+    # Text without a name that the agent could save there.
+    blank = cli.json("dock", "new", "editor", "--to", "right")["name"]
+    blank = blank.rsplit(":", 1)[-1]
+    cli.json("editor", "insert", "{}", "--untitled", "--view", blank)
+    other = settings.with_name("other.json")
     for args in (
         ("replace", "allow", "deny", "--file", settings),
         ("insert", "x", "--file", settings),
         ("undo", settings, "--view", view),
         ("save", settings, "--view", view),
         ("revert", settings, "--discard"),
-        ("save-as", settings.with_name("other.json")),
+        ("save-as", other, "--view", blank),
     ):
         code, _, err = agent.run("editor", *args)
         assert code == DENIED, (args, code, err)
+    assert not other.exists()
     for args in (
         ("rename", settings, "old.json"),
         ("move", settings.parent, "--to", ROOT, "--standard-folders"),

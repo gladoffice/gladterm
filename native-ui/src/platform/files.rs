@@ -10,7 +10,7 @@ pub mod watch;
 use std::{
     env, fs, io,
     path::{Component, Path, PathBuf, Prefix},
-    time::{Duration, SystemTime},
+    time::SystemTime,
 };
 #[cfg(windows)]
 pub use system::*;
@@ -200,29 +200,12 @@ impl NewPicture {
     }
 }
 
-const PARTIAL: (&str, &str) = (".GladTerm-", ".part");
-
-/// A quit or a crash can interrupt an export and leave its hidden file behind.
-/// Remove those before the next one. Every write renews the time of a live one.
+/// The hidden file of a picture that is not finished. A crash can leave it
+/// behind. Nothing tells later whose it is, so never clean up by its name.
 pub fn partial_picture(dir: &Path) -> io::Result<tempfile::NamedTempFile> {
-    let stale = |entry: &fs::DirEntry| {
-        let name = entry.file_name();
-        let ours = name
-            .to_str()
-            .is_some_and(|n| n.starts_with(PARTIAL.0) && n.ends_with(PARTIAL.1));
-        ours && entry.metadata().is_ok_and(|info| {
-            info.is_file()
-                && info
-                    .modified()
-                    .is_ok_and(|t| t.elapsed().is_ok_and(|age| age > Duration::from_secs(600)))
-        })
-    };
-    for entry in fs::read_dir(dir)?.flatten().filter(stale) {
-        let _ = fs::remove_file(entry.path());
-    }
     tempfile::Builder::new()
-        .prefix(PARTIAL.0)
-        .suffix(PARTIAL.1)
+        .prefix(".GladTerm-")
+        .suffix(".part")
         .tempfile_in(dir)
 }
 
@@ -247,6 +230,27 @@ pub fn state_dir() -> io::Result<PathBuf> {
         .or_else(state_home)
         .ok_or_else(|| io::Error::other("Set XDG_STATE_HOME to an absolute path."))?;
     Ok(root.join(gladterm_control::app_id()?))
+}
+
+/// Write a small file of the state folder. Only the user can read a temporary
+/// file, and it keeps its permissions.
+pub fn write_state(path: &Path, state: &impl serde::Serialize) -> io::Result<()> {
+    let dir = path.parent().unwrap();
+    fs::create_dir_all(dir)?;
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    io::Write::write_all(&mut file, &serde_json::to_vec(state)?)?;
+    publish(file, path)
+}
+
+/// One process at a time reads and replaces such a file. A folder without locks,
+/// as on some network drives, still remembers it.
+pub fn lock_state(path: &Path) -> io::Result<fs::File> {
+    fs::create_dir_all(path.parent().unwrap())?;
+    let mut options = fs::File::options();
+    let file = options.create(true).truncate(false).write(true);
+    let file = file.open(path.with_extension("lock"))?;
+    let _ = file.lock();
+    Ok(file)
 }
 
 /// Folders that programs look for by path. Moving one breaks these programs.
@@ -384,6 +388,18 @@ pub struct DirectoryInfo {
     pub changed: (i64, u32),
 }
 
+/// A file whose copy may differ, and the message that says why.
+pub type Flaw = (std::ffi::OsString, &'static str);
+const CHANGED: &str =
+    "{} changed during the copy. Check the copy, or copy again when no program is writing to it.";
+#[cfg(target_os = "macos")]
+const LOST_TAGS: &str =
+    "The copy of {} lacks tags or other extended attributes. The destination did not accept them.";
+
+fn flaw(source: &Path, message: &'static str) -> Option<Flaw> {
+    Some((source.file_name()?.into(), message))
+}
+
 #[cfg(unix)]
 mod copy;
 #[cfg(unix)]
@@ -422,19 +438,35 @@ pub fn exchange_dirs(a: &Path, b: &Path) -> io::Result<()> {
 /// puts both back.
 #[cfg(windows)]
 pub fn exchange_dirs(a: &Path, b: &Path) -> io::Result<()> {
+    exchange_by_moves(a, b, |from, to| std::fs::rename(from, to))
+}
+
+/// If it cannot put `b` back either, `b` stays in the temporary folder that the
+/// error names.
+#[cfg(any(windows, test))]
+fn exchange_by_moves(
+    a: &Path,
+    b: &Path,
+    mut rename: impl FnMut(&Path, &Path) -> io::Result<()>,
+) -> io::Result<()> {
     let holder = tempfile::tempdir_in(b.parent().unwrap_or(b))?;
     let aside = holder.path().join("aside");
-    std::fs::rename(b, &aside)?;
-    if let Err(error) = std::fs::rename(a, b) {
-        std::fs::rename(&aside, b)?;
-        return Err(error);
+    rename(b, &aside)?;
+    let (error, undone) = match rename(a, b) {
+        Err(error) => (error, rename(&aside, b)),
+        Ok(()) => match rename(&aside, a) {
+            Ok(()) => return Ok(()),
+            Err(error) => (error, rename(b, a).and_then(|()| rename(&aside, b))),
+        },
+    };
+    match undone {
+        Ok(()) => Err(error),
+        Err(undo) => {
+            let _ = holder.keep();
+            let text = format!("{error}: {undo} ({})", aside.display());
+            Err(io::Error::new(error.kind(), text))
+        }
     }
-    if let Err(error) = std::fs::rename(&aside, a) {
-        std::fs::rename(b, a)?;
-        std::fs::rename(&aside, b)?;
-        return Err(error);
-    }
-    Ok(())
 }
 
 /// A temporary directory whose path has no links. On macOS /var is one.
@@ -476,7 +508,8 @@ pub fn test_rule_walk(run: impl FnOnce(&Path) + Send + 'static) {
         run(&root);
         send.send(()).unwrap();
     });
-    recv.recv_timeout(Duration::from_secs(10)).unwrap();
+    recv.recv_timeout(std::time::Duration::from_secs(10))
+        .unwrap();
 }
 
 /// The top of all folders, or of the drive with the system on Windows.
@@ -511,6 +544,42 @@ pub fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<(
 mod tests {
     use super::*;
     use std::fs::File;
+
+    #[test]
+    fn a_failed_exchange_never_deletes_a_folder() {
+        // Which moves fail, and whether both folders are back.
+        for (failing, back) in [
+            (&[1][..], true),
+            (&[2], true),
+            (&[3], true),
+            (&[2, 3], false),
+            (&[3, 4], false),
+            (&[3, 5], false),
+        ] {
+            let dir = tempdir().unwrap();
+            let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+            for folder in [&a, &b] {
+                fs::create_dir(folder).unwrap();
+                fs::write(folder.join(folder.file_name().unwrap()), "").unwrap();
+            }
+            let mut count = 0;
+            let error = exchange_by_moves(&a, &b, |from, to| {
+                count += 1;
+                if failing.contains(&count) {
+                    return Err(io::ErrorKind::ResourceBusy.into());
+                }
+                fs::rename(from, to)
+            })
+            .unwrap_err();
+            let in_place = a.join("a").exists() && b.join("b").exists();
+            assert_eq!(in_place, back, "{failing:?}");
+            if !back {
+                let text = error.to_string();
+                let kept = text.split_once('(').unwrap().1.trim_end_matches(')');
+                assert!(Path::new(kept).join("b").exists(), "{failing:?}: {text}");
+            }
+        }
+    }
 
     #[test]
     fn rule_walk_checks_worktree_pointers_and_shared_excludes() {
@@ -650,23 +719,12 @@ mod tests {
     }
 
     #[test]
-    fn a_new_export_removes_only_abandoned_ones() -> io::Result<()> {
+    fn a_new_export_removes_no_other_file() -> io::Result<()> {
         let root = tempfile::tempdir()?;
-        let old = SystemTime::now() - Duration::from_secs(3600);
-        let make = |name: &str, time| -> io::Result<PathBuf> {
-            let path = root.path().join(name);
-            File::create(&path)?.set_modified(time)?;
-            Ok(path)
-        };
-        let abandoned = make(".GladTerm-a1.part", old)?;
-        let kept = [
-            make(".GladTerm-a2.part", SystemTime::now())?,
-            make("GladTerm-1.png", old)?,
-            make(".notes.part", old)?,
-        ];
-        let current = partial_picture(root.path())?;
-        assert!(!abandoned.exists());
-        assert!(current.path().exists() && kept.iter().all(|path| path.exists()));
+        let old = root.path().join(".GladTerm-backup.part");
+        File::create(&old)?.set_modified(SystemTime::UNIX_EPOCH)?;
+        partial_picture(root.path())?;
+        assert!(old.exists());
         Ok(())
     }
 

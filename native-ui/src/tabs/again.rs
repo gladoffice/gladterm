@@ -30,8 +30,10 @@ pub(super) const NO_COPY: &str = "This tab has no panes to duplicate.";
 /// A terminal as it was in its tab.
 #[derive(Clone)]
 struct Terminal {
-    /// None for the service of this window. A route would keep SSH connected.
+    /// None for the local service. A route would keep SSH connected.
     host: Option<Host>,
+    /// The local service. The window can belong to another host.
+    local: Option<Route>,
     instance: String,
     id: u64,
     access: Access,
@@ -78,9 +80,12 @@ impl Closed {
     }
 
     /// Wait for the last look at the agents. It has a time limit of its own.
-    async fn settled(&self) {
-        if let Some(looked) = &self.looked {
-            let _ = looked.recv().await;
+    pub fn settled(&self) -> impl Future<Output = ()> + use<> {
+        let looked = self.looked.clone();
+        async move {
+            if let Some(looked) = looked {
+                let _ = looked.recv().await;
+            }
         }
     }
 
@@ -221,6 +226,11 @@ fn home() -> Option<String> {
 }
 
 impl Terminal {
+    /// Where a local terminal opens, also in the window of another host.
+    fn local_route(&self, primary: &Route) -> Route {
+        self.local.clone().unwrap_or_else(|| primary.clone())
+    }
+
     /// Its session, if that still runs.
     fn live<'a>(&self, (instance, entries): &'a Sessions) -> Option<&'a wire::Entry> {
         // A replacement service gives the same numbers to other sessions.
@@ -305,6 +315,7 @@ impl Tabs {
                 key,
                 Part::Terminal(Terminal {
                     host: page.route.host().cloned(),
+                    local: Some(page.route.clone()).filter(|route| route.host().is_none()),
                     instance: page.view.instance.clone(),
                     id: page.view.id,
                     access: page.view.access,
@@ -351,11 +362,9 @@ impl Tabs {
                     _ => None,
                 })
                 .collect();
-            let route = self.primary.clone();
+            let route = kept.first().map(|t| t.local_route(&self.primary));
             cx.background_spawn(async move {
-                if kept.is_empty() {
-                    return;
-                }
+                let Some(route) = route else { return };
                 if let Ok(list) = sessions(route).await {
                     for terminal in kept {
                         if let Some(entry) = terminal.live(&list) {
@@ -421,7 +430,7 @@ impl Tabs {
     /// Reuse a connection of this window or of the panes before this one.
     fn route_again(&self, terminal: &Terminal, routes: &mut Vec<Route>, cx: &App) -> Result<Route> {
         let Some(host) = &terminal.host else {
-            return Ok(self.primary.clone());
+            return Ok(terminal.local_route(&self.primary));
         };
         if let Some(route) = routes.iter().find(|route| route.host() == Some(host)) {
             return Ok(route.clone());
@@ -458,6 +467,7 @@ impl Tabs {
                     parent,
                     resume: None,
                     reader,
+                    entry: None,
                     argv: vec![],
                     cwd,
                     dims: None,
@@ -598,6 +608,7 @@ impl Tabs {
                                 parent: None,
                                 resume: None,
                                 reader: None,
+                                entry: None,
                                 argv: vec![],
                                 cwd: None,
                                 dims: None,
@@ -795,6 +806,7 @@ mod tests {
     fn terminal() -> Terminal {
         Terminal {
             host: None,
+            local: None,
             instance: "a".into(),
             id: 7,
             access: Access::Control,
@@ -878,6 +890,22 @@ mod tests {
         closed.add(vec![tab(&[9])]);
         assert_eq!(closed.get(4).unwrap().parts[0].0, 4);
         assert_eq!(closed.local(), Some(9));
+    }
+
+    #[test]
+    fn a_local_terminal_stays_local_in_the_window_of_a_host() {
+        let host = Host {
+            target: "workstation".into(),
+            socket: "/control".into(),
+        };
+        let primary = Route::new(host).unwrap();
+        let terminal = Terminal {
+            local: Some(Route::Primary("/local".into())),
+            ..terminal()
+        };
+        let route = terminal.local_route(&primary);
+        assert!(route.host().is_none());
+        assert_eq!(route.path(), "/local");
     }
 
     #[test]

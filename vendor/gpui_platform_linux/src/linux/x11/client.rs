@@ -1127,12 +1127,8 @@ impl X11Client {
                             state.xdnd_state.other_window,
                         );
                     } else {
-                        if let Some(atom) = [arg2, arg3, arg4]
-                            .into_iter()
-                            .find(|atom| xdnd_is_atom_supported(*atom, &state.atoms))
-                        {
-                            state.xdnd_state.drag_type = atom;
-                        }
+                        state.xdnd_state.drag_type =
+                            xdnd_preferred_atom(&[arg2, arg3, arg4], &state.atoms);
                     }
                 } else if event.type_ == state.atoms.XdndLeave {
                     let position = state.xdnd_state.position;
@@ -1201,10 +1197,17 @@ impl X11Client {
             Event::SelectionNotify(event) => {
                 let window = self.get_window(event.requestor)?;
                 let mut state = self.0.borrow_mut();
+                // GladTerm: a refused conversion names no property. Reading ours then, or
+                // leaving it behind, could turn up the files of an earlier drag.
+                if event.selection != state.atoms.XdndSelection
+                    || event.property != state.atoms.XDND_DATA
+                {
+                    return Some(());
+                }
                 let reply = get_reply(
                     || "Failed to get XDND_DATA",
                     state.xcb_connection.get_property(
-                        false,
+                        true,
                         event.requestor,
                         state.atoms.XDND_DATA,
                         AtomEnum::ANY,
@@ -1217,6 +1220,10 @@ impl X11Client {
                 let Some(reply) = reply else {
                     return Some(());
                 };
+                // GladTerm: each motion before the first answer asked again.
+                if state.xdnd_state.retrieved {
+                    return Some(());
+                }
                 if let Ok(file_list) = str::from_utf8(&reply.value) {
                     let paths: SmallVec<[_; 2]> = file_list
                         .lines()
@@ -2091,15 +2098,13 @@ impl X11Client {
 
     pub(crate) fn write_to_clipboard(&self, item: gpui::ClipboardItem) {
         let mut state = self.0.borrow_mut();
-        state
+        let kind = clipboard::ClipboardKind::Clipboard;
+        let written = state
             .clipboard
-            .set_text(
-                std::borrow::Cow::Owned(item.text().unwrap_or_default()),
-                clipboard::ClipboardKind::Clipboard,
-                clipboard::WaitConfig::None,
-            )
+            .set_item(&item, kind)
             .context("X11: Failed to write to clipboard (clipboard)")
             .log_with_level(log::Level::Debug);
+        crate::linux::CLIPBOARD_WRITTEN.set(written.is_some() && state.clipboard.is_owner(kind));
         state.clipboard_item.replace(item);
     }
 
@@ -2776,18 +2781,20 @@ fn xdnd_get_supported_atom(
     .log_with_level(Level::Warn)
         && let Some(atoms) = reply.value32()
     {
-        let atoms: Vec<_> = atoms.collect();
-        // GladTerm: a file manager can list plain names before the file URIs.
-        if atoms.contains(&supported_atoms.TextUriList) {
-            return supported_atoms.TextUriList;
-        }
-        for atom in atoms {
-            if xdnd_is_atom_supported(atom, supported_atoms) {
-                return atom;
-            }
-        }
+        return xdnd_preferred_atom(&atoms.collect::<Vec<_>>(), supported_atoms);
     }
     0
+}
+
+/// GladTerm: a file manager can list plain names before the file URIs.
+fn xdnd_preferred_atom(offered: &[u32], atoms: &XcbAtoms) -> u32 {
+    if offered.contains(&atoms.TextUriList) {
+        return atoms.TextUriList;
+    }
+    let mut offered = offered.iter().copied();
+    offered
+        .find(|atom| xdnd_is_atom_supported(*atom, atoms))
+        .unwrap_or(0)
 }
 
 fn xdnd_send_finished(

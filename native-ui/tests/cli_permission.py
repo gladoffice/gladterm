@@ -1,6 +1,7 @@
 """The question whether an agent may run a command, and its answers."""
 
 import json
+import os
 from pathlib import Path
 from time import sleep
 
@@ -8,7 +9,15 @@ import classic
 from accessibility import Atspi, GLib, accessibility_bus, descendants
 from cli import APP, DENIED, FAILED, HOME, USAGE, Agent, main, rules
 from flow import ROOT, capture, click, screen, wait, x
+from history_search import transcript
 
+SAVED = "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01"
+# Runs until the test tells it to fail.
+CLAUDE = """#!/bin/bash
+echo ready
+while [ ! -e "$HOME/fail" ]; do sleep 0.1; done
+exit 1
+"""
 ANSWERS = ["Deny", "Always allow", "Allow for this session", "Allow once"]
 
 
@@ -309,15 +318,67 @@ def older_commands(cli, agent, pane):
     answer("Allow once")
     code, out, err = agent.finish(base)
     assert code == 0 and "echo typed" in out and cli.active() == other, err
-    base = agent.start("cli", "--window", cli.window, "set-tab-title", "Wrong")
-    wait("title permission", asked)
+
+    def during(change, *args):
+        """Allow a request after the window has changed."""
+        base = agent.start("cli", "--window", cli.window, *args)
+        wait("permission", asked)
+        change()
+        answer("Allow once")
+        return agent.finish(base)
+
+    def names():
+        return {tab["pane"]: tab["title"] for tab in cli.json("tab", "list")["tabs"]}
+
+    # The request names the tab that was visible, also if another one is now.
+    def back():
+        cli.text("pane", "focus", "--pane", pane)
+
+    code, _, err = during(back, "set-tab-title", "Meant")
+    assert code == 0, err
+    assert names()[other] == "Meant" != names()[pane] and cli.active() == pane
+
+    # A position means the tab that was there.
+    first = cli.json("tab", "new", "--tool", "files", "--position", 1)["pane"]
+    index = [tab["pane"] for tab in cli.json("tab", "list")["tabs"]].index(other)
+
+    def shift():
+        cli.text("tab", "close", "--pane", first)
+
+    code, _, err = during(shift, "activate-tab", "--tab-index", index + 1)
+    assert code == 0 and cli.active() == other, err
+
+    # What works on the whole window does not depend on the selection.
+    code, _, err = during(back, "perform", "view.files")
+    assert code == 0, err
+    code, _, err = older("Allow once", "perform", "view.files")
+    assert code == 0, err
+    # A split does.
+    cli.text("pane", "focus", "--pane", other)
+    code, _, err = during(back, "split-pane", "--right")
+    assert code == 1 and "selected meanwhile" in err, err
+
+    # The closed tab of the question comes back, not a newer one.
+    newer = cli.json("tab", "new", "--tool", "git")["pane"]
+
+    def close_newer():
+        cli.text("tab", "close", "--pane", newer)
+
+    def tools():
+        return [tab["tool"] for tab in cli.json("tab", "list")["tabs"]]
+
+    code, _, err = during(close_newer, "perform", "tab.reopen")
+    assert code == 0, err
+    wait("reopened tab", lambda: "files" in tools())
+    assert "git" not in tools()
+
+    # A tool has no text, so nothing is asked, and no other terminal is read.
+    tool = next(t for t in cli.json("tab", "list")["tabs"] if t["tool"] == "files")
+    cli.text("pane", "focus", "--pane", tool["pane"])
+    code, _, err = older(None, "get-text")
+    assert code == 1 and "local terminal" in err, err
     cli.text("pane", "focus", "--pane", pane)
-    answer("Allow once")
-    code, _, err = agent.finish(base)
-    assert code == 1 and "changed" in err, err
-    assert "Wrong" not in cli.text("tab", "list")
-    cli.text("pane", "focus", "--pane", pane)
-    cli.text("tab", "close", "--keep", "--pane", other)
+    cli.text("tab", "close", "--others", "--keep", "--pane", pane)
     before = len(cli.json("pane", "list")["panes"])
     code, _, err = older("Deny", "spawn", "--", "/bin/true")
     assert code == 1 and "denied" in err, err
@@ -372,6 +433,102 @@ def pending_tabs(cli, agent, pane):
     assert "files" in tools() and "git" not in tools()
     cli.text("tab", "reopen")
     assert "git" in tools()
+    cli.text("tab", "close", "--others", "--keep", "--pane", pane)
+
+    # A tab that opens during the question was not meant.
+    old = cli.json("tab", "new", "--tool", "files")["pane"]
+    base = agent.start("tab", "close", "--others", "--keep", "--pane", pane)
+    wait("close permission", asked)
+    new = cli.json("tab", "new", "--tool", "git")["pane"]
+    answer("Allow once")
+    code, _, err = agent.finish(base)
+    assert code == 0, err
+    left = [tab["pane"] for tab in cli.json("tab", "list")["tabs"]]
+    assert left == [pane, new] and old not in left
+
+    # A tab that got another pane is no longer the same.
+    base = agent.start("tab", "close", "--keep", "--pane", new)
+    wait("close permission", asked)
+    cli.text("pane", "split", "right", "--pane", new)
+    answer("Allow once")
+    code, _, err = agent.finish(base)
+    assert code != 0 and "changed meanwhile" in err, err
+    cli.text("tab", "close", "--others", "--keep", "--pane", pane)
+
+    # A terminal beside a tool starts where the last terminal was at that time.
+    folders = [HOME / name for name in ("meant", "later")]
+    for folder in folders:
+        folder.mkdir()
+    meant, later = (cli.json("tab", "new", "--directory", f)["pane"] for f in folders)
+    tool = cli.json("tab", "new", "--tool", "files")["pane"]
+    cli.text("pane", "focus", "--pane", meant)
+    base = agent.start(
+        *("pane", "split", "right", "--pane", tool, "--env", "A=1", "--json")
+    )
+    wait("split permission", asked)
+    cli.text("pane", "focus", "--pane", later)
+    # Settings for the program need the permission to type too. That question
+    # can follow at once.
+    done = Path(f"{base}.code")
+    while not done.exists():
+        if node := button("Allow once"):
+            sleep(1)
+            node.do_action(0)
+        sleep(0.2)
+    code, out, err = agent.finish(base)
+    assert code == 0, err
+    number = json.loads(out)["session"]
+    entry = next(s for s in cli.api.call("list")["sessions"] if s["id"] == number)
+    assert Path(f"/proc/{entry['pid']}/cwd").resolve() == folders[0], entry
+    cli.text("pane", "focus", "--pane", pane)
+    cli.text("tab", "close", "--others", "--keep", "--pane", pane)
+
+
+def replaced_agent(cli, agent, pane):
+    """A saved agent that starts again keeps its pane, but not its session.
+
+    The service refuses the old session once it has ended. Until then the window
+    has to see that its pane shows another one.
+    """
+    project = HOME / "saved"
+    project.mkdir()
+    transcript(
+        HOME / f".claude/projects/demo/{SAVED}.jsonl",
+        {
+            "type": "user",
+            "cwd": str(project),
+            "sessionId": SAVED,
+            "timestamp": "2026-01-03T11:01:00Z",
+            "message": {"role": "user", "content": [{"type": "text", "text": "Hi"}]},
+        },
+    )
+    shown = cli.json("agent", "resume", SAVED, "--focus")["pane"]
+
+    def session():
+        panes = cli.json("pane", "list")["panes"]
+        return next(p for p in panes if p["pane"] == shown)["session"]
+
+    for command in (
+        ("cli", "--window", cli.window, "get-text"),
+        ("terminal", "copy", "--pane", shown),
+    ):
+        before = session()
+        base = agent.start(*command)
+        wait("permission", asked)
+        # The pane offers the conversation again only if this is soon enough.
+        (HOME / "fail").touch()
+        wait("saved agent", lambda: session() is None)
+        (HOME / "fail").rename(HOME / "failed")
+        x("windowfocus", "--sync", cli.wid, "key", "Return")
+        wait("next terminal", lambda old=before: session() not in (None, old))
+        answer("Allow once")
+        code, out, err = agent.finish(base)
+        assert code != 0 and not out, (out, err)
+        assert any(
+            reason in err
+            for reason in ("No session", "terminal changed", "another terminal")
+        ), err
+    cli.text("pane", "focus", "--pane", pane)
     cli.text("tab", "close", "--others", "--keep", "--pane", pane)
 
 
@@ -480,6 +637,7 @@ def exercise(cli):
     x("type", "echo typed")
     older_commands(cli, claude, active)
     pending_tabs(cli, claude, active)
+    replaced_agent(cli, claude, active)
 
     # A rule in Settings wins over all answers.
     rules(layout="deny")
@@ -514,6 +672,11 @@ def exercise(cli):
 
 
 if __name__ == "__main__":
+    program = HOME / ".local/bin/claude"
+    program.parent.mkdir(parents=True, exist_ok=True)
+    program.write_text(CLAUDE)
+    program.chmod(0o755)
+    os.environ["PATH"] = f"{program.parent}:{os.environ['PATH']}"
     bus = accessibility_bus()
     Atspi.init()
     try:

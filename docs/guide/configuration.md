@@ -78,7 +78,7 @@ With **Ask every time**, the close prompt lists sessions that may still have run
 
 The service checks for an idle interactive shell and looks for child processes, including background jobs. The list shows the foreground program, which may be the shell for a background job. **Status unknown** means the service could not identify the program.
 
-With **End sessions** as the default, GladTerm asks once with **Cancel** selected if any affected session might still be busy. Confirmed idle shells close without a prompt. Turning off **Confirm before automatically ending sessions** skips this protection for automatic closes.
+With **End sessions** as the default, GladTerm asks once with **Cancel** selected if any affected session might still be busy. Confirmed idle shells close without a prompt. Without [marks of its commands](../startup.md#marks-of-prompts-and-commands), a shell on Linux or macOS also counts as idle while it waits for input itself, for example in `read`. Turning off **Confirm before automatically ending sessions** skips this protection for automatic closes.
 
 ## Notifications
 

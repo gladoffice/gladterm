@@ -98,10 +98,8 @@ impl Set {
     /// and that every name has its artwork.
     pub fn read(path: &Path) -> Result<Self> {
         let invalid = || msg("Choose a valid icon theme: {}", &[&path.display()]);
-        let size = fs::metadata(path)
-            .with_context(|| path.display().to_string())?
-            .len();
-        ensure!(size <= LIMIT, invalid());
+        let info = fs::metadata(path).with_context(|| path.display().to_string())?;
+        ensure!(info.is_file() && info.len() <= LIMIT, invalid());
         let text = fs::read_to_string(path).with_context(invalid)?;
         let set = Self::parse(text.into()).with_context(invalid)?;
         check_name(&set.name)?;
@@ -340,9 +338,17 @@ impl Library {
 
     pub fn rename(&mut self, id: &str, name: &str) -> Result<String> {
         check_name(name)?;
+        // Before the read, so a change in between keeps the file.
+        let seen = self.seen(id);
         let new = self.add(self.get(id)?.renamed(name))?;
         self.remove(id);
+        self.removed.extend(seen);
         Ok(new)
+    }
+
+    fn seen(&self, id: &str) -> Option<(String, blake3::Hash)> {
+        let name = self.original.iter().find(|name| user_id(name) == id)?;
+        Some((name.clone(), file_hash(name)?))
     }
 
     /// Whether `write` or `retire` has something to do.
@@ -351,11 +357,7 @@ impl Library {
     }
 
     pub fn remove(&mut self, id: &str) {
-        if let Some(name) = self.original.iter().find(|name| user_id(name) == id)
-            && let Some(hash) = file_hash(name)
-        {
-            self.removed.insert(name.clone(), hash);
-        }
+        self.removed.extend(self.seen(id));
         self.names.retain(|name| user_id(name) != id);
         self.added.retain(|set| user_id(&set.name) != id);
     }
@@ -392,8 +394,15 @@ impl Library {
     }
 }
 
+/// None for what no icon theme can be. Reading a pipe would never end.
 fn file_hash(name: &str) -> Option<blake3::Hash> {
-    Some(blake3::hash(&fs::read(user_path(name).ok()?).ok()?))
+    hash_of(&user_path(name).ok()?)
+}
+
+fn hash_of(path: &Path) -> Option<blake3::Hash> {
+    let info = fs::metadata(path).ok()?;
+    (info.is_file() && info.len() <= LIMIT).then_some(())?;
+    Some(blake3::hash(&fs::read(path).ok()?))
 }
 
 /// Find the rest of the line that starts with `key` and a tab.
@@ -430,6 +439,17 @@ pub fn language_files(id: &str) -> impl Iterator<Item = &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_pipe_is_refused_without_waiting_for_a_writer() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("pipe.gladicons");
+        let made = std::process::Command::new("mkfifo").arg(&path).status();
+        assert!(made.unwrap().success());
+        assert!(Set::read(&path).is_err());
+        assert_eq!(hash_of(&path), None);
+    }
 
     #[test]
     fn bundled_themes_match_names_compound_extensions_and_expansion() {

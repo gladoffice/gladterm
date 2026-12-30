@@ -351,7 +351,7 @@ impl Change {
                 "Cannot move {} to the Recycle Bin. {}",
                 &[&path.display(), &e],
             ),
-            _ if matches!(self, Self::Trash) => msg(
+            _ if cfg!(target_os = "linux") && matches!(self, Self::Trash) => msg(
                 "Cannot move {} to Trash. Check GIO and folder permissions. {}",
                 &[&display_path(path), &e],
             ),
@@ -404,12 +404,7 @@ impl Change {
             }
         })
         .map_err(error)?;
-        let warning = written.map(|name| {
-            msg(
-                "{} changed during the copy. Check the copy, or copy again when no program is writing to it.",
-                &[&display_path(Path::new(&name))],
-            )
-        });
+        let warning = written.map(|(name, flaw)| msg(flaw, &[&display_path(Path::new(&name))]));
         Ok((dest, warning))
     }
 }

@@ -339,7 +339,7 @@ fn shows(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<R
     }
     // Agents choose short names for ACP sessions. Another program can use the
     // same. A UUID is unique, for example that of Codex behind its adapter.
-    let unique = conversation.acp().is_none() || conversation.id.len() == 36;
+    let unique = conversation.unique();
     // Our launchers note what their agent shows.
     let helper = match conversation.agent.as_str() {
         "claude" => None,
@@ -359,7 +359,9 @@ fn shows(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<R
             .ok_or(io::ErrorKind::NotFound)?;
         // Two ACP agents can choose the same ID. The helper says which one it
         // reads. One that an older version started leaves only its command.
-        let plain = |agent: &str| agent.strip_prefix("acp:").unwrap_or(agent).to_owned();
+        let plain = |agent: &str| {
+            gladterm_control::acp_program(agent.strip_prefix("acp:").unwrap_or(agent)).to_owned()
+        };
         let reader =
             variable(b"GLADTERM_EVENT_READER=").and_then(|agent| str::from_utf8(agent).ok());
         if note.id.as_ref() == Some(&conversation.id) {
@@ -371,7 +373,11 @@ fn shows(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<R
                 None => {}
             }
             let same = conversation.acp().is_none_or(|agent| {
-                launches(&command).is_some_and(|program| file_name(program) == agent.as_bytes())
+                launches(&command)
+                    .and_then(|program| str::from_utf8(file_name(program)).ok())
+                    .is_some_and(|program| {
+                        same_program(plain(program).as_bytes(), plain(agent).as_bytes())
+                    })
             });
             return Ok(if unique || same {
                 Running::Elsewhere
@@ -582,7 +588,7 @@ fn an_incomplete_search_never_says_that_a_conversation_is_free() {
 #[test]
 fn a_short_id_is_certain_only_for_the_same_agent() {
     let events = tempfile::tempdir().unwrap();
-    let look = |id: &str, command: &str| {
+    let look_for = |agent: &str, id: &str, command: &str, reader: &str| {
         let note = Note {
             id: Some(id.into()),
             directory: "/tmp".into(),
@@ -594,9 +600,10 @@ fn a_short_id_is_certain_only_for_the_same_agent() {
         fs::write(dir.join("comm"), "gladterm-acp\n").unwrap();
         fs::write(dir.join("cmdline"), command.replace(' ', "\0") + "\0").unwrap();
         let path = events.path().display();
-        fs::write(dir.join("environ"), format!("GLADTERM_EVENT_DIR={path}\0")).unwrap();
-        let goose = Conversation {
-            agent: "acp:goose".into(),
+        let environ = format!("GLADTERM_EVENT_DIR={path}\0{reader}");
+        fs::write(dir.join("environ"), environ).unwrap();
+        let conversation = Conversation {
+            agent: agent.into(),
             entry: String::new(),
             unasked: false,
             id: id.into(),
@@ -604,8 +611,28 @@ fn a_short_id_is_certain_only_for_the_same_agent() {
             directory: "/tmp".into(),
             launcher: true,
         };
-        scan(&Processes::in_folder(proc.path()), &goose, &[], &|_| None)
+        scan(
+            &Processes::in_folder(proc.path()),
+            &conversation,
+            &[],
+            &|_| None,
+        )
     };
+    let look = |id: &str, command: &str| look_for("acp:goose", id, command, "");
+    // The command line and the launcher name the same program differently.
+    let command = "gladterm-acp /tmp /opt/codex-acp";
+    for (agent, reader) in [
+        ("acp:codex", "acp:codex-acp"),
+        ("acp:codex-acp", "acp:codex"),
+        ("acp:codex", ""),
+    ] {
+        let reader = match reader {
+            "" => String::new(),
+            reader => format!("GLADTERM_EVENT_READER={reader}\0"),
+        };
+        let found = look_for(agent, "1", command, &reader);
+        assert_eq!(found, Running::Elsewhere, "{agent} {reader}");
+    }
     for start in ["gladterm-acp /tmp", "gladterm-acp --resume 1 /tmp"] {
         let goose = format!("{start} /opt/goose acp");
         assert_eq!(look("1", &goose), Running::Elsewhere);
@@ -820,6 +847,15 @@ fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
     let resumed = format!("codex resume {id}");
     let resumed = ("codex", resumed.as_str(), "/else", 0, &[][..]);
     assert_eq!(look(&[resumed], &acp, &[]), Running::Elsewhere);
+    // Another agent can use the same name, however long it is.
+    let named = Conversation {
+        id: "a-session-with-a-name-of-its-own-36c".into(),
+        ..acp.clone()
+    };
+    assert_eq!(named.id.len(), 36);
+    let resumed = format!("other --resume {}", named.id);
+    let resumed = ("other", resumed.as_str(), "/else", 0, &[][..]);
+    assert_eq!(look(&[resumed], &named, &[]), Running::No);
     let bare = conversation("program", &["pi"]);
     let plain = ("pi", "pi", "/work", 0, &[][..]);
     assert_eq!(look(&[plain], &bare, &[]), Running::No);

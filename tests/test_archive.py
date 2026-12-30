@@ -1,5 +1,6 @@
 """Refuse unintended material before a Linux archive is shared."""
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -96,6 +97,27 @@ class Install(unittest.TestCase):
                 self.assertEqual(list(self.installed.iterdir()), [mine])
                 mine.unlink()
                 self.installed.rmdir()
+
+    def test_a_foreign_record_deletes_nothing(self):
+        self.install(self.archive)
+        record = self.installed / "installed.sha256"
+        header = record.read_text().splitlines()[0]
+        inside, outside = self.installed / "notes", self.installed.parent / "notes"
+        lines = ""
+        for file, name in ((inside, "notes"), (outside, "../notes")):
+            file.write_text("mine")
+            lines += f"{hashlib.sha256(b'mine').hexdigest()}  {name}\n"
+        record.write_text(lines)
+        before = sorted(self.home.rglob("*"))
+        for args in ((), ("--uninstall",)):
+            result = self.run_script(self.archive, *args)
+            self.assertIn(f"Move the existing {record}", result.stderr)
+            self.assertEqual(sorted(self.home.rglob("*")), before)
+            self.assertEqual(record.read_text(), lines)
+        # Even our own record reaches only into its folder.
+        record.write_text(f"{header}\n{lines}")
+        self.run_script(self.archive, "--uninstall")
+        self.assertTrue(outside.exists())
 
     def test_an_installation_without_a_record(self):
         self.install(self.archive)

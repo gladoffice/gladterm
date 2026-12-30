@@ -563,6 +563,8 @@ pub struct Speech {
     section: Option<Option<String>>,
     /// The conversation that it belongs to.
     session: Option<crate::worker::SessionKey>,
+    /// The view of OpenCode that it belongs to.
+    view: usize,
     said: Option<(u64, String)>,
     count: u64,
 }
@@ -677,10 +679,13 @@ impl Client {
         });
         if self.in_chat() {
             let chat = self.chat.as_ref().unwrap();
-            if chat.state.left(speech.session) {
+            // OpenCode can show the same conversation again, with new numbers.
+            if chat.state.left(speech.session) || chat.state.view != speech.view {
                 speech.section = None;
             }
             speech.session = chat.state.session;
+            speech.view = chat.state.view;
+            let loading = chat.live.as_ref().is_some_and(|live| !live.ready);
             let last = speech.section.take();
             let first = last.is_none();
             let (end, reply) = self.conversation.unread_reply(
@@ -688,7 +693,8 @@ impl Client {
                 chat.state.idle,
                 &chat.harness.title,
             );
-            speech.section = Some(end);
+            // Messages that still load are not new either.
+            speech.section = (!loading).then_some(end);
             if let Some(reply) = reply.filter(|_| !first && heard) {
                 speech.say(excerpt(&reply));
             }

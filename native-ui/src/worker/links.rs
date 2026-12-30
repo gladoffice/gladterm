@@ -188,10 +188,11 @@ fn paths(text: &str, base: usize, ranges: &mut Vec<Range<usize>>) {
             } else if first == '(' && text[..at].ends_with("](") {
                 // The address of a Markdown link is one path, also with names
                 // that would end it in prose.
-                let n = url_end(&text[at..], true, false);
-                if text[at + n..].starts_with(')') && chat_path(&text[at..at + n]).is_some() {
-                    ranges.push(base + at..base + at + n);
-                    at += n;
+                if let Some(path) = destination(&text[at..])
+                    && chat_path(&text[at..][path.clone()]).is_some()
+                {
+                    ranges.push(base + at + path.start..base + at + path.end);
+                    at += path.end;
                 }
             }
             continue;
@@ -211,6 +212,32 @@ fn paths(text: &str, base: usize, ranges: &mut Vec<Range<usize>>) {
     }
 }
 
+/// The address at the start of the brackets of a Markdown link.
+fn destination(tail: &str) -> Option<Range<usize>> {
+    if let Some(inner) = tail.strip_prefix('<') {
+        let n = inner.find(['<', '>'])?;
+        return inner[n..].starts_with('>').then_some(1..1 + n);
+    }
+    let n = url_end(tail, true, false);
+    let title = tail[n..].trim_start();
+    let titled = title.len() < tail.len() - n && title.starts_with(['"', '\'']);
+    (titled || title.starts_with(')')).then_some(0..n)
+}
+
+#[test]
+fn broken_links_do_not_look_at_the_same_text_again_and_again() {
+    for part in ["](", "](<", "](a"] {
+        let text = part.repeat(20_000) + ".rs";
+        let start = std::time::Instant::now();
+        assert!(detect(&text).len() <= MAX_LINKS);
+        assert!(start.elapsed().as_secs() < 5, "{part}");
+    }
+}
+
+/// Markdown allows no more brackets inside of each other. This also bounds how
+/// often broken links can make the program look at the same text.
+const MAX_DEPTH: usize = 32;
+
 // URL destinations in Markdown keep every literal character, including a
 // final question mark. Plain URLs omit sentence punctuation and unmatched ')'.
 // They end at Chinese text, unless `code` marks where they end.
@@ -220,7 +247,7 @@ fn url_end(tail: &str, markdown: bool, code: bool) -> usize {
         .find(|c: char| match c {
             '(' => {
                 depth += 1;
-                false
+                depth > MAX_DEPTH
             }
             ')' if depth > 0 => {
                 depth -= 1;

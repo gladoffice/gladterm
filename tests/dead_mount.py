@@ -53,38 +53,50 @@ class DeadMount:
                 data = os.read(self.device, 1 << 20)
             except OSError:
                 return  # Unmounted.
-            _, op, unique, node = struct.unpack_from("IIQQ", data)
-            if op == INIT:
-                reply = struct.pack(
-                    "4I2H2I2H8I", 7, 31, 0, 0, 0, 0, 65536, 1, 0, 0, *[0] * 8
-                )
-                self._reply(unique, reply)
-            elif op in (FORGET, INTERRUPT, BATCH_FORGET):
-                pass
-            elif op == STATFS:
-                self._reply(unique, bytes(80))
-            elif op == GETATTR and node == 1:
-                self._reply(unique, struct.pack("QII", 0, 0, 0) + _folder(1))
-            elif (
-                op == LOOKUP
-                and data[40:] != b"project\0"
-                and not (self.dead and node == 2)
-            ):
-                self._reply(unique, error=ENOENT)
-            elif self.dead:
-                self.unanswered.append(unique)
-                self.waiting.set()
-            elif op == LOOKUP:
-                self._reply(unique, struct.pack("4Q2I", 2, 0, 0, 0, 0, 0) + _folder(2))
-            elif op == GETATTR:
-                self._reply(unique, struct.pack("QII", 0, 0, 0) + _folder(node))
-            else:
-                self._reply(unique, error=ENOSYS)
+            self._answer(data)
+
+    def _answer(self, data):
+        _, op, unique, node = struct.unpack_from("IIQQ", data)
+        if op == INIT:
+            reply = struct.pack(
+                "4I2H2I2H8I", 7, 31, 0, 0, 0, 0, 65536, 1, 0, 0, *[0] * 8
+            )
+            self._reply(unique, reply)
+        elif op in (FORGET, INTERRUPT, BATCH_FORGET):
+            pass
+        elif op == STATFS:
+            self._reply(unique, bytes(80))
+        elif op == GETATTR and node == 1:
+            self._reply(unique, struct.pack("QII", 0, 0, 0) + _folder(1))
+        elif (
+            op == LOOKUP
+            and data[40:] != b"project\0"
+            and not (self.dead and node == 2)
+        ):
+            self._reply(unique, error=ENOENT)
+        elif self.dead:
+            self.unanswered.append(data)
+            self.waiting.set()
+        elif op == LOOKUP:
+            self._reply(unique, struct.pack("4Q2I", 2, 0, 0, 0, 0, 0) + _folder(2))
+        elif op == GETATTR:
+            self._reply(unique, struct.pack("QII", 0, 0, 0) + _folder(node))
+        else:
+            self._reply(unique, error=ENOSYS)
+
+    def revive(self):
+        """Answer again, also what has waited."""
+        self.dead = False
+        waiting, self.unanswered = self.unanswered, []
+        for data in waiting:
+            with contextlib.suppress(OSError):  # The caller was killed.
+                self._answer(data)
 
     def close(self):
         # The mount stays until every request has an answer.
         self.dead = False
-        for unique in self.unanswered:
+        for data in self.unanswered:
+            (unique,) = struct.unpack_from("Q", data, 8)
             with contextlib.suppress(OSError):  # The caller was killed.
                 self._reply(unique, error=EIO)
         subprocess.run(["fusermount3", "-u", "-z", "--", self.path], check=False)

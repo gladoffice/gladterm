@@ -144,6 +144,8 @@ struct Tool {
 
     field: Entity<Draft>,
     _typing: Subscription,
+    /// What the field says about the file. A long list is read only once.
+    pasted: Option<(Vec<Algorithm>, String)>,
     /// What the window shows for one file.
     known: BTreeMap<Algorithm, String>,
     /// The last values, which count again if the file is still the same.
@@ -215,6 +217,7 @@ impl Tool {
             let text = field.read(cx).text();
             if text != last {
                 text.clone_into(&mut last);
+                tool.pasted = tool.pasted(cx);
                 tool.compare(cx);
             }
         });
@@ -234,6 +237,7 @@ impl Tool {
             copied: None,
             field,
             _typing: typing,
+            pasted: None,
             known: BTreeMap::new(),
             cache: None,
             algorithms: Vec::new(),
@@ -266,7 +270,7 @@ impl Tool {
             Mode::One => {
                 self.cache = None;
                 let mut wanted = self.chosen.clone();
-                wanted.extend(self.candidates(cx));
+                wanted.extend(self.candidates());
                 self.calculate(wanted, cx);
             }
             Mode::Many => self.calculate(self.chosen.clone(), cx),
@@ -294,9 +298,9 @@ impl Tool {
         }
     }
 
-    fn candidates(&self, cx: &App) -> Vec<Algorithm> {
-        self.pasted(cx)
-            .map_or_else(Vec::new, |(algorithms, _)| algorithms)
+    fn candidates(&self) -> Vec<Algorithm> {
+        let pasted = self.pasted.as_ref();
+        pasted.map_or_else(Vec::new, |(algorithms, _)| algorithms.clone())
     }
 
     fn pasted(&self, cx: &App) -> Option<(Vec<Algorithm>, String)> {
@@ -311,7 +315,7 @@ impl Tool {
 
     /// The pasted text can need values that were not chosen.
     fn compare(&mut self, cx: &mut Context<Self>) {
-        let mut wanted = self.candidates(cx);
+        let mut wanted = self.candidates();
         let waits = |one| self.work.is_some() && self.algorithms.contains(one);
         if !wanted.iter().all(waits) {
             // The file can be another one since the last comparison.
@@ -326,12 +330,12 @@ impl Tool {
         if text.trim().is_empty() {
             return None;
         }
-        let Some((algorithms, value)) = self.pasted(cx) else {
+        let Some((algorithms, value)) = &self.pasted else {
             return Some(Match::Unknown);
         };
         let same = algorithms.iter().find(|one| {
             let known = self.known.get(one);
-            known.is_some_and(|known| known.eq_ignore_ascii_case(&value))
+            known.is_some_and(|known| known.eq_ignore_ascii_case(value))
         });
         Some(match same {
             Some(one) => Match::Same(*one),

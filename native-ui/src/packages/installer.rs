@@ -1,7 +1,9 @@
 //! Keep the bytes across both the launcher's permission question and Settings review.
-use super::{MANIFEST, inspect, open, portable, read, valid_id};
+use super::{MANIFEST, Package, inspect, open, open_file, portable, read, valid_id};
 use crate::{i18n::tr, platform::files, plugin_paths, theme::Preferences};
 use anyhow::{Context, Result, anyhow, ensure};
+use gladterm_control::permission::Saved;
+use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     fs,
@@ -10,6 +12,59 @@ use std::{
 };
 
 type Contents = BTreeMap<String, Vec<u8>>;
+
+/// The files of one copy of a plugin. Another copy can have the same ID.
+pub(crate) type Revision = [u8; 32];
+
+pub(super) fn revision(package: &Package) -> Result<Revision> {
+    let mut hash = Sha256::new();
+    let mut bytes = Vec::new();
+    for name in &package.files {
+        bytes.clear();
+        // Nothing reads more than the first MiB of a file.
+        let file = open_file(&package.folder, name)?;
+        file.take((1 << 20) + 1).read_to_end(&mut bytes)?;
+        for part in [name.as_bytes(), &bytes] {
+            hash.update((part.len() as u64).to_le_bytes());
+            hash.update(part);
+        }
+    }
+    Ok(hash.finalize().into())
+}
+
+/// The copy that is installed now.
+pub(crate) fn current(id: &str) -> Result<Revision> {
+    revision(&open(&plugin_paths::directory()?, id).map_err(anyhow::Error::msg)?)
+}
+
+/// Save "Always allow" for the copy of a plugin that asked. Another one can have
+/// taken its place while the question was open, also from another window.
+pub(crate) fn remember(
+    id: &str,
+    asked: Option<Revision>,
+    saved: &Saved,
+    in_use: Preferences,
+) -> Result<Preferences> {
+    let place = (plugin_paths::directory()?, Preferences::path()?);
+    remember_in((&place.0, &place.1), id, asked, saved, in_use)
+}
+
+fn remember_in(
+    (dir, settings): (&Path, &Path),
+    id: &str,
+    asked: Option<Revision>,
+    saved: &Saved,
+    in_use: Preferences,
+) -> Result<Preferences> {
+    // No installation can come between the comparison and the change.
+    let _guard = lock(dir)?;
+    let now = open(dir, id).ok().and_then(|p| revision(&p).ok());
+    ensure!(
+        asked.is_some() && asked == now,
+        tr("The plugin changed after it asked.")
+    );
+    Preferences::change(settings, in_use, |p| p.allow(saved))
+}
 
 pub(crate) struct Review {
     pub source: String,
@@ -56,24 +111,23 @@ fn lock(dir: &Path) -> Result<fs::File> {
     Ok(guard)
 }
 
-fn require_off(id: &str) -> Result<()> {
+fn require_off(settings: &Path, id: &str) -> Result<()> {
+    let saved = Preferences::read_from(settings)?;
     ensure!(
-        !Preferences::load()?
-            .enabled_plugins
-            .iter()
-            .any(|name| name == id),
+        !saved.is_some_and(|(saved, ..)| saved.enabled_plugins.iter().any(|name| name == id)),
         tr("Turn off this plugin in Settings first.")
     );
     Ok(())
 }
 
 /// "Always allow" was for the files that were here, not for others with this ID.
-fn forget(id: &str) -> Result<()> {
-    let mut settings = Preferences::load()?;
-    if settings.forget_plugin(id) {
-        settings.save()?;
-    }
-    Ok(())
+/// Without a settings file there are no answers.
+fn forget(settings: &Path, id: &str) -> Result<Vec<Saved>> {
+    let gone = std::cell::RefCell::default();
+    Preferences::change(settings, Preferences::default(), |p| {
+        gone.replace(p.forget_plugin(id));
+    })?;
+    Ok(gone.into_inner())
 }
 
 impl Review {
@@ -121,16 +175,15 @@ impl Review {
     }
 
     pub fn save(&self) -> Result<()> {
-        if self.previous.is_none() {
-            require_off(&self.id)?;
-        }
-        forget(&self.id)?;
-        self.publish()
+        self.publish(&Preferences::path()?)
     }
 
-    fn publish(&self) -> Result<()> {
+    fn publish(&self, settings: &Path) -> Result<()> {
         let dir = self.dest.parent().unwrap();
         let _guard = lock(dir)?;
+        if self.previous.is_none() {
+            require_off(settings, &self.id)?;
+        }
         let stage = tempfile::tempdir_in(dir)?;
         for (name, bytes) in &self.next {
             let path = stage.path().join(name);
@@ -144,6 +197,20 @@ impl Review {
             changed
         );
         ensure!(installed(&self.dest, &self.id)? == self.previous, changed);
+        // Before the new files are there, so that they never have the answers.
+        let answers = forget(settings, &self.id)?;
+        let result = self.replace(stage, dir);
+        if result.is_err() && !answers.is_empty() {
+            // The old files are still there. Losing their answers is harmless.
+            let _ = Preferences::change(settings, Preferences::default(), |p| {
+                answers.iter().for_each(|saved| p.allow(saved));
+            });
+        }
+        result
+    }
+
+    /// Move the checked files into place and keep the last version.
+    fn replace(&self, stage: tempfile::TempDir, dir: &Path) -> Result<()> {
         if self.previous.is_none() {
             files::rename_new(stage.path(), &self.dest)?;
             return Ok(());
@@ -187,11 +254,11 @@ pub(crate) fn install(path: String) -> Result<()> {
 }
 
 pub(crate) fn remove(id: &str) -> Result<()> {
-    let dir = plugin_paths::directory()?;
-    require_off(id)?;
+    let (dir, settings) = (plugin_paths::directory()?, Preferences::path()?);
     let _guard = lock(&dir)?;
+    require_off(&settings, id)?;
     let package = open(&dir, id).map_err(anyhow::Error::msg)?;
-    forget(id)?;
+    forget(&settings, id)?;
     let backup = dir.join(format!(".{id}.previous"));
     if installed(&backup, id)?.is_some() {
         fs::remove_dir_all(backup)?;
@@ -223,6 +290,7 @@ mod tests {
     fn install_keeps_the_reviewed_files_and_offers_the_selected_theme() {
         let (root, folder) = example();
         let dir = root.path().join("plugins");
+        let settings = root.path().join("settings.json");
         let manifest = folder.join("plugin.toml");
         let original = fs::read_to_string(&manifest).unwrap();
         for path in ["../outside", "/a", "C:/a", "a\\b", "missing"] {
@@ -244,7 +312,7 @@ mod tests {
         let review = Review::open(folder.display().to_string(), &dir).unwrap();
         fs::write(file, "changed").unwrap();
         fs::write(folder.join("main.lua"), "changed").unwrap();
-        review.publish().unwrap();
+        review.publish(&settings).unwrap();
         let package = open(&dir, "cat").unwrap();
         assert_eq!(package.themes, ["colors/test.json"]);
         assert_eq!(
@@ -255,22 +323,23 @@ mod tests {
             fs::read_to_string(package.folder.join("main.lua")).unwrap(),
             "error('do not run')"
         );
-        assert!(review.publish().is_err());
+        assert!(review.publish(&settings).is_err());
     }
 
     #[test]
     fn updates_reject_stale_reviews_and_keep_just_the_last_version() {
         let (root, folder) = example();
         let dir = root.path().join("plugins");
+        let settings = root.path().join("settings.json");
         let review = || Review::open(folder.display().to_string(), &dir).unwrap();
-        review().publish().unwrap();
+        review().publish(&settings).unwrap();
         fs::write(folder.join("main.lua"), "return 2").unwrap();
         let second = review();
         fs::write(folder.join("main.lua"), "return 3").unwrap();
         let stale = review();
-        second.publish().unwrap();
-        assert!(stale.publish().is_err());
-        review().publish().unwrap();
+        second.publish(&settings).unwrap();
+        assert!(stale.publish(&settings).is_err());
+        review().publish(&settings).unwrap();
         assert_eq!(
             fs::read_to_string(dir.join("cat/main.lua")).unwrap(),
             "return 3"
@@ -279,8 +348,92 @@ mod tests {
             fs::read_to_string(dir.join(".cat.previous/main.lua")).unwrap(),
             "return 2"
         );
-        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+        let names = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name());
+        // Windows keeps the file for the lock.
+        let mut names: Vec<_> = names.filter(|name| name != ".lock").collect();
+        names.sort_unstable();
+        assert_eq!(names, [".cat.previous", "cat"]);
         assert_eq!(crate::packages::list(&dir).unwrap().len(), 1);
+    }
+
+    fn answer(agent: &str) -> Saved {
+        serde_json::from_value(serde_json::json!({"agent": agent, "level": "read"})).unwrap()
+    }
+
+    fn answers(settings: &Path) -> Vec<Saved> {
+        let saved = Preferences::read_from(settings).unwrap();
+        saved.map_or_else(Vec::new, |(saved, ..)| saved.agent_permissions)
+    }
+
+    #[test]
+    fn only_an_update_that_happens_forgets_the_answers() {
+        let (root, folder) = example();
+        let dir = root.path().join("plugins");
+        let settings = root.path().join("settings.json");
+        let review = || Review::open(folder.display().to_string(), &dir).unwrap();
+        review().publish(&settings).unwrap();
+        assert!(!settings.exists());
+        let both = [answer("plugin:cat"), answer("claude")];
+        let allow = || {
+            let add = |p: &mut Preferences| both.iter().for_each(|saved| p.allow(saved));
+            Preferences::change(&settings, Preferences::default(), add).unwrap();
+        };
+        allow();
+        fs::write(folder.join("main.lua"), "return 2").unwrap();
+        let stale = review();
+        fs::write(folder.join("main.lua"), "return 3").unwrap();
+        // Somebody else installs at this moment.
+        let guard = lock(&dir).unwrap();
+        assert!(review().publish(&settings).is_err());
+        drop(guard);
+        assert_eq!(answers(&settings), both);
+        review().publish(&settings).unwrap();
+        assert_eq!(answers(&settings), both[1..]);
+        allow();
+        assert!(stale.publish(&settings).is_err());
+        assert_eq!(answers(&settings), [&both[1..], &both[..1]].concat());
+        // The new files cannot get into place.
+        fs::write(folder.join("main.lua"), "return 4").unwrap();
+        let backup = dir.join(".cat.previous");
+        fs::rename(&backup, dir.join("away")).unwrap();
+        fs::write(&backup, "").unwrap();
+        assert!(review().publish(&settings).is_err());
+        assert_eq!(answers(&settings).len(), 2);
+        assert_eq!(
+            fs::read_to_string(dir.join("cat/main.lua")).unwrap(),
+            "return 3"
+        );
+    }
+
+    #[test]
+    fn an_answer_for_the_last_version_is_not_saved() {
+        let (root, folder) = example();
+        let dir = root.path().join("plugins");
+        let settings = root.path().join("settings.json");
+        let review = || Review::open(folder.display().to_string(), &dir).unwrap();
+        let installed = || revision(&open(&dir, "cat").unwrap()).unwrap();
+        let remember = |asked| {
+            let saved = answer("plugin:cat");
+            remember_in(
+                (&dir, &settings),
+                "cat",
+                asked,
+                &saved,
+                Preferences::default(),
+            )
+        };
+        review().publish(&settings).unwrap();
+        let first = installed();
+        fs::write(folder.join("main.lua"), "return 2").unwrap();
+        review().publish(&settings).unwrap();
+        // The question of the first version is still open in some window.
+        assert_ne!(first, installed());
+        for asked in [Some(first), None] {
+            assert!(remember(asked).is_err());
+            assert!(answers(&settings).is_empty());
+        }
+        remember(Some(installed())).unwrap();
+        assert_eq!(answers(&settings), [answer("plugin:cat")]);
     }
 
     #[test]

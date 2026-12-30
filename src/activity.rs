@@ -164,13 +164,17 @@ impl Reader {
             "observer/listening" if self.state == Unknown => self.state = Ready,
             "ready" => self.state = Ready,
             "turn/started" | "working" => self.state = Working,
-            "item/started" if e["item"] == "enteredReviewMode" => self.state = Working,
+            "item/started" | "item/completed" if e["item"] == "enteredReviewMode" => {
+                self.state = Working
+            }
             // The TUI shows another conversation, or nobody can tell which.
             "view" | "issue" => self.finish(Unknown),
             "submitted" => {
                 self.pending.clear();
                 self.state = Working;
             }
+            // The observer can join after the first turn ended.
+            "observer/ready" if self.notice.is_some_and(|(_, kind)| kind != Approval) => {}
             "observer/ready" | "thread/status/changed" => match e["status"].as_str() {
                 Some("active") => self.state = Working,
                 Some("idle") if self.state == Unknown => self.state = Ready,
@@ -420,6 +424,21 @@ mod tests {
     }
 
     #[test]
+    fn a_late_codex_observer_does_not_change_how_a_turn_ended() {
+        for status in ["idle", "active", "systemError"] {
+            let (tracker, mut file) = log();
+            writeln!(file, r#"{{"event":"observer/listening"}}"#).unwrap();
+            writeln!(file, r#"{{"event":"turn/completed","status":"failed"}}"#).unwrap();
+            let ended = tracker.read();
+            assert_eq!(ended.0, Failed);
+            writeln!(file, r#"{{"event":"observer/ready","status":"{status}"}}"#).unwrap();
+            assert_eq!(tracker.read(), ended, "{status}");
+            writeln!(file, r#"{{"event":"turn/started"}}"#).unwrap();
+            assert_eq!(tracker.read().0, Working);
+        }
+    }
+
+    #[test]
     fn codex_listening_is_ready_before_the_first_turn() {
         let (tracker, mut file) = log();
         writeln!(file, r#"{{"event":"observer/listening"}}"#).unwrap();
@@ -535,6 +554,21 @@ mod tests {
         )
         .unwrap();
         assert_eq!(tracker.read().0, Failed);
+    }
+
+    #[test]
+    fn a_review_whose_start_was_missed_still_works() {
+        let (tracker, mut file) = log();
+        for (event, state) in [
+            (r#"{"event":"turn/completed","status":"completed"}"#, Ready),
+            (
+                r#"{"event":"item/completed","item":"enteredReviewMode"}"#,
+                Working,
+            ),
+        ] {
+            writeln!(file, "{event}").unwrap();
+            assert_eq!(tracker.read().0, state);
+        }
     }
 
     #[test]
@@ -786,7 +820,7 @@ mod tests {
                 Some(Failed),
             ),
             (
-                event(r#"{"event":"error","data":"No credit"}"#),
+                event(r#"{"event":"finished","data":"failed","error":"No credit"}"#),
                 Some(Failed),
             ),
             (event(r#"{"event":"finished","data":"other"}"#), None),

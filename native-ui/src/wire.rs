@@ -11,7 +11,7 @@ use gladterm_control::{
     commands::{Call, Code, Failure},
     permission::{Query, Question, Reply, Verdict},
 };
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
     io,
@@ -332,7 +332,7 @@ fn unconfirmed(e: io::Error) -> io::Error {
     io::Error::new(e.kind(), Failure::new(Code::Unknown, e.to_string()))
 }
 
-fn decode_reply<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> io::Result<T> {
+fn decode_reply<T: DeserializeOwned>(bytes: &[u8]) -> io::Result<T> {
     serde_json::from_slice(bytes).map_err(|e| {
         serde_json::from_slice::<Value>(bytes)
             .ok()
@@ -446,28 +446,32 @@ impl Connection {
         }
     }
 
+    /// Without a whole answer the next one on this connection could belong to
+    /// this request, so only what the service itself refuses is an ordinary error.
+    async fn confirmed<T: DeserializeOwned>(&mut self, request: &impl Serialize) -> io::Result<T> {
+        let bytes = self.call(request).await.map_err(unconfirmed)?;
+        let garbled = |e: serde_json::Error| unconfirmed(e.into());
+        let reply: Value = serde_json::from_slice(&bytes).map_err(garbled)?;
+        if let Some(error) = reply["error"].as_str() {
+            return Err(io::Error::other(error));
+        }
+        serde_json::from_value(reply).map_err(garbled)
+    }
+
     async fn command(&mut self, request: &impl Serialize) -> io::Result<()> {
-        let response: Value =
-            serde_json::from_slice(&self.call(request).await.map_err(unconfirmed)?)?;
+        let response: Value = self.confirmed(request).await?;
         if response["ok"] != true {
-            return Err(io::Error::other(
-                response["error"]
-                    .as_str()
-                    .unwrap_or("Command rejected")
-                    .to_owned(),
-            ));
+            return Err(io::Error::other("Command rejected"));
         }
         Ok(())
     }
 
     async fn check_idle(&mut self, id: u64) -> io::Result<Answer> {
-        let data = self
-            .call(&Command::Foreground {
-                id,
-                check_idle: true,
-            })
-            .await?;
-        let reply: Answer = decode_reply(&data)?;
+        let request = Command::Foreground {
+            id,
+            check_idle: true,
+        };
+        let reply: Answer = self.confirmed(&request).await?;
         if reply.ok != Some(true) {
             return Err(io::Error::other("Session closed"));
         }
@@ -495,7 +499,7 @@ impl Connection {
             }
             // A service still hosting pre-upgrade shells only understands close.
             // Keep the original claim and check for finished history on that stream.
-            let list: ListReply = decode_reply(&self.call(&json!({"op":"list"})).await?)?;
+            let list: ListReply = self.confirmed(&json!({"op":"list"})).await?;
             let Some(entry) = list.sessions.iter().find(|s| s.id == id) else {
                 return Ok(());
             };
@@ -920,21 +924,27 @@ pub struct Changes {
 
 impl Changes {
     pub async fn open(path: &str) -> io::Result<Self> {
-        Self::follow(path, "changes").await
+        Self::follow(path, json!({"op":"changes"})).await
+    }
+
+    /// Without the status of agents, for which the service looks at every session
+    /// once a second. An older service sends that too.
+    pub async fn without_statuses(path: &str) -> io::Result<Self> {
+        Self::follow(path, json!({"op":"changes", "statuses":false})).await
     }
 
     /// The OSC 99 notifications of all sessions.
     pub async fn notices(path: &str) -> io::Result<Self> {
-        Self::follow(path, "notices").await
+        Self::follow(path, json!({"op":"notices"})).await
     }
 
-    async fn follow(path: &str, op: &str) -> io::Result<Self> {
+    async fn follow(path: &str, request: Value) -> io::Result<Self> {
         #[derive(Deserialize)]
         struct Hello {
             instance: String,
         }
         let mut service = Connection::open(path).await?;
-        let hello = service.call(&json!({"op":op})).await?;
+        let hello = service.call(&request).await?;
         // A service without this feature answers. Tell that from a broken line.
         let Hello { instance } =
             decode_reply(&hello).map_err(|e| io::Error::new(io::ErrorKind::Unsupported, e))?;
@@ -1039,6 +1049,11 @@ struct Place {
 impl Agent {
     pub fn target(&self) -> Option<&Foreground> {
         self.place.target.as_ref()
+    }
+
+    /// Which start of our launcher this is, without a look at its files.
+    pub fn launch(&self) -> Option<(String, String)> {
+        self.place.events.clone().zip(self.place.reader.clone())
     }
 
     /// The event log of our launcher and its reader.
@@ -2317,6 +2332,35 @@ mod tests {
         assert_eq!(ops, [close[0], close[1], "focus", close[0], close[1]]);
         assert_eq!(polled.get(), 1);
         assert!(commands.is_closed());
+    }
+
+    /// The answer can still come, and the next command must not take it.
+    #[test]
+    fn an_unanswered_look_ends_the_connection() {
+        for answers in [&[json!("half")][..], &[]] {
+            let (client, server) = local::pair().unwrap();
+            let mut control = Connection(BufReader::new(client));
+            let (commands, queue) = async_channel::bounded(8);
+            let (events, _updates) = async_channel::bounded(1);
+            let (done, reply) = replies();
+            let end = Command::End(End::Idle { caller: None });
+            commands.try_send((end, Some(done))).unwrap();
+            let frames = future::pending();
+            let view = serve_view("", 1, &mut control, &queue, &events, frames);
+            let late = Timer::after(Duration::from_secs(20));
+            let view = future::or(async { Some(view.await) }, async {
+                late.await;
+                None
+            });
+            let service = async {
+                let mut server = server;
+                answer(&mut server, answers).await;
+                server
+            };
+            let (left, _server) = async_io::block_on(future::zip(view, service));
+            assert!(left.is_some() && commands.is_closed());
+            assert!(async_io::block_on(reply.recv()).is_err());
+        }
     }
 
     #[test]

@@ -767,6 +767,8 @@ pub(crate) struct Chat {
     pub exiting: bool,
     // Absolute prompt numbers survive journal rotation. User text stays in this tab.
     sent: VecDeque<Sent>,
+    /// Codex does not show a message that it queued before. Its log can be late.
+    leaving: Option<Task<()>>,
     pending: Option<Task<()>>,
     /// The write that `pending` waits for.
     write: Option<crate::wire::Claim>,
@@ -775,7 +777,7 @@ pub(crate) struct Chat {
     left: bool,
     /// Ends the wait for a report of the last message.
     overdue: Option<Task<()>>,
-    /// What the program queued while the last write was not confirmed yet.
+    /// What the program queued before the result of the write was known.
     early: Vec<String>,
     /// A key on its way to the original program, and whether it stops the turn.
     pressing: Option<(bool, Task<()>)>,
@@ -836,11 +838,12 @@ impl Chat {
             asking: None,
             exiting: false,
             sent: VecDeque::new(),
+            leaving: None,
             pending: None,
             write: None,
             left: false,
             overdue: None,
-            early: Vec::new(),
+            early: vec![],
             pressing: None,
             escaped: None,
         })
@@ -924,7 +927,7 @@ impl Chat {
             || (!self.state.idle
                 && !matches!(
                     self.harness.detector,
-                    Detector::Native(Harness::Claude | Harness::OpenCode)
+                    Detector::Native(Harness::Claude | Harness::Codex | Harness::OpenCode)
                 ))
         {
             "Waiting for the app. Check its status with F6."
@@ -1025,6 +1028,22 @@ impl Chat {
         self.sending = false;
     }
 
+    /// The text of the last message once the program has it in its queue. That
+    /// can be reported before the result of the write, and only once.
+    fn confirmed(&mut self, queued: &[String]) -> Option<String> {
+        if !self.sending {
+            return None;
+        }
+        if self.pending.is_some() {
+            self.early.extend_from_slice(queued);
+            return None;
+        }
+        let sent = self.sent.back()?;
+        let found = queued.iter().any(|q| notice::same(q, &sent.text));
+        self.sending = !found;
+        found.then(|| sent.text.clone())
+    }
+
     fn record_pty_write(
         &mut self,
         reply: Result<Result<crate::wire::Answer, String>, async_channel::RecvError>,
@@ -1053,31 +1072,6 @@ impl Chat {
         }
     }
 
-    /// The message that waits for a report, if it is in this queue. A direct
-    /// session reserves no prompt number for it, because the user can still edit
-    /// the queued text.
-    fn take_queued(&mut self, queued: &[String], direct: bool) -> Option<String> {
-        if !self.sending {
-            return None;
-        }
-        self.early.extend_from_slice(queued);
-        if self.pending.is_some() {
-            // The program can be faster than the answer to the write.
-            return None;
-        }
-        let early = std::mem::take(&mut self.early);
-        let sent = self.sent.back()?;
-        if !early.iter().any(|item| notice::same(item, &sent.text)) {
-            return None;
-        }
-        let text = sent.text.clone();
-        if direct {
-            self.sent.pop_back();
-        }
-        self.sending = false;
-        Some(text)
-    }
-
     fn send_as(&mut self, index: usize, text: String) {
         // A replay can rewind the submission count. Never let a cached
         // earlier turn win a lookup for a re-used position.
@@ -1094,6 +1088,7 @@ impl Chat {
             text,
             bookmark: None,
             withdrawn: false,
+            opens: false,
             notices: self.state.notices,
         };
         let at = self.sent.partition_point(|s| s.index < index);
@@ -1266,6 +1261,7 @@ impl Client {
             }
         }
         if state.asked {
+            chat.forget_records();
             chat.asking = Some(cx.spawn(async move |this, cx| {
                 async_io::Timer::after(Duration::from_secs(1)).await;
                 let _ = this.update(cx, |this, cx| {
@@ -1273,6 +1269,13 @@ impl Client {
                     cx.notify();
                 });
             }));
+        }
+        // Codex puts what waited back into its own prompt, or sends it as one.
+        if matches!(chat.harness.detector, Detector::Native(Harness::Codex))
+            && matches!(state.status, "Interrupted" | "Failed")
+            && !chat.sending
+        {
+            chat.sent.retain(|s| s.index < state.prompts);
         }
         chat.state = state;
         if chat.harness.is_opencode() {
@@ -1288,25 +1291,28 @@ impl Client {
             self.status(CONVERSATION_CHANGED, cx);
         }
         self.finish_send(cx);
+        self.sync_codex_queue(cx);
     }
 
     // Direct Claude writes the user record only when it processes the queue.
-    // An exact live enqueue already confirms delivery.
+    // An exact live enqueue already confirms delivery, but does not reserve
+    // a prompt number because the user can still edit the queued text. A managed
+    // session also logs the submission, which places it in the transcript.
     pub(super) fn confirm_queued(&mut self, queued: &[String], cx: &mut Context<Self>) {
         let direct = self.direct_group().is_some();
-        if let Some(text) = self
-            .chat
-            .as_mut()
-            .and_then(|chat| chat.take_queued(queued, direct))
+        if let Some(chat) = &mut self.chat
+            && let Some(text) = chat.confirmed(queued)
         {
+            if direct {
+                chat.sent.pop_back();
+            }
             self.conversation.clear_sent_draft(&text, cx);
             self.status("Sent   ·   F6   Original terminal", cx);
         }
     }
 
     pub(super) fn receive_queue(&mut self, items: Vec<String>, cx: &mut Context<Self>) {
-        // An exact entry in Claude's own queue confirms delivery. A managed
-        // session also logs the submission, which places it in the transcript.
+        // An exact entry in Claude's own queue confirms delivery.
         let managed = self.direct_group().is_none();
         if managed {
             self.confirm_queued(&items, cx);
@@ -1318,6 +1324,14 @@ impl Client {
 
     fn finish_send(&mut self, cx: &mut Context<Self>) {
         let chat = self.chat.as_mut().unwrap();
+        if chat.missed_first_turn() {
+            chat.sending = false;
+            chat.sent.pop_back();
+            return self.status(
+                "Delivery unknown. Check the terminal before continuing.",
+                cx,
+            );
+        }
         if chat.sending
             && chat.pending.is_none()
             && let Some(sent) = chat.sent.back()
@@ -2132,7 +2146,7 @@ impl Client {
             return;
         }
         let chat = self.chat.as_mut().unwrap();
-        let index = chat.state.prompts;
+        let index = chat.next_index(&self.frame);
         let notices = chat.state.notices;
         chat.sending = true;
         chat.write = Some(rx.claim.clone());
@@ -2179,8 +2193,10 @@ impl Client {
                         let sent = chat.sent.back_mut().unwrap();
                         sent.bookmark = bookmark;
                         sent.notices = notices;
+                        sent.opens = place.session.is_none();
+                        let early = std::mem::take(&mut chat.early);
+                        this.confirm_queued(&early, cx);
                         this.finish_send(cx);
-                        this.confirm_queued(&[], cx);
                         this.await_report(cx);
                     }
                     Err(reason) => this.status(reason, cx),
@@ -2303,24 +2319,18 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_queued_message_counts_before_the_answer_to_its_write() {
-        for direct in [true, false] {
-            let mut chat = Chat::new("claude", None).unwrap();
-            chat.sending = true;
-            chat.pending = Some(Task::ready(()));
-            assert_eq!(chat.take_queued(&["Next".into()], direct), None);
-            chat.record_pty_write(Ok(Ok(Default::default())), 1, "Next".into())
-                .unwrap();
-            assert_eq!(chat.take_queued(&[], direct).as_deref(), Some("Next"));
-            assert!(!chat.sending);
-            assert_eq!(chat.sent.is_empty(), direct);
-            // Another text says nothing about this one.
-            chat.sending = true;
-            chat.record_pty_write(Ok(Ok(Default::default())), 1, "Later".into())
-                .unwrap();
-            assert_eq!(chat.take_queued(&["Next".into()], direct), None);
-            assert!(chat.sending);
-        }
+    fn a_queue_entry_before_the_result_of_the_write_still_confirms() {
+        let mut chat = Chat::new("claude", None).unwrap();
+        (chat.sending, chat.pending) = (true, Some(Task::ready(())));
+        assert_eq!(chat.confirmed(&["Go on".into()]), None);
+        chat.record_pty_write(Ok(Ok(Default::default())), 0, "Go on".into())
+            .unwrap();
+        assert!(chat.sending);
+        let early = std::mem::take(&mut chat.early);
+        assert_eq!(chat.confirmed(&["Other".into()]), None);
+        assert_eq!(chat.confirmed(&early).as_deref(), Some("Go on"));
+        assert!(!chat.sending);
+        assert_eq!(chat.confirmed(&early), None);
     }
 
     #[test]
@@ -3047,6 +3057,17 @@ pub(crate) mod tests {
         assert!(Harness::Agy.shows_prompt(&self::agy(">", AGY_IDLE)));
     }
 
+    /// Antigravity with its empty prompt and this report.
+    pub(crate) fn agy_reports(state: crate::overview::State, label: &str) -> Frame {
+        let mut frame = agy(">", AGY_IDLE);
+        frame.terminal.report = Some(crate::terminal::Report {
+            state,
+            progress: None,
+            label: label.into(),
+        });
+        frame
+    }
+
     #[test]
     fn a_request_of_antigravity_is_a_dialog_only_without_its_prompt() {
         use crate::overview::State;
@@ -3088,12 +3109,7 @@ pub(crate) mod tests {
         }
         // Neither a message nor a key may go to it then.
         for (label, free) in [("Approve plan", true), ("Approve subagent action", false)] {
-            let mut frame = prompt();
-            frame.terminal.report = Some(crate::terminal::Report {
-                state: State::Approval,
-                progress: None,
-                label: label.into(),
-            });
+            let frame = agy_reports(State::Approval, label);
             assert_eq!(Harness::Agy.accepts_prompt(&frame), free, "{label}");
             assert_eq!(Harness::Agy.shows_prompt(&frame), free, "{label}");
         }

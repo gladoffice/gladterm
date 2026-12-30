@@ -24,6 +24,8 @@ pub struct Held {
     pub session: String,
     /// Where a plain program keeps it, if it names another folder than usual.
     pub home: Option<PathBuf>,
+    /// The view of OpenCode that has these messages.
+    pub view: usize,
     pub messages: Vec<Message>,
 }
 

@@ -140,16 +140,26 @@ def exercise(api):
         number, _ = reading()
         assert number >= top, (number, top)
 
-        # One page shows only the end of a long reply. Its Copy takes all of it.
-        text = "".join(f"Long line {n}\n" for n in range(500))
+        # All pages together show only the end of a long reply. Its buttons take
+        # all of it.
+        text = "".join(f"Long line {n}\n" for n in range(2100))
         turn("long", text)
         wait("the long reply", lambda: "Long line" in copied(400))
         # The first key marks the message, the others go to its third button.
         sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"none", check=True)
-        keys("Tab", "Tab", "Tab", "Return")
-        sleep(1)
+        keys("Tab", "Tab", "Tab")
+        # More pages load when the top of the message comes into view.
+        sleep(3)
         keys("Return")
-        wait("the whole reply", lambda: clipboard() == text.rstrip("\n"))
+        lines = text.splitlines()
+        wait("the whole reply", lambda: clipboard() == "\n".join(lines))
+        keys("Tab", "Return")
+        sleep(1)
+        # The quote is in the draft, which has the focus now.
+        keys("ctrl+a")
+        keys("ctrl+c")
+        quote = "".join(f"> {line}\n" for line in lines)
+        wait("the whole quote", lambda: clipboard() == quote)
     print(f"{REPLIES} replies of {LINES} lines, read to the first and back.")
 
 

@@ -449,13 +449,23 @@ mod tests {
                 let text = if event == "item/completed" { 700 } else { 0 };
                 log.send(
                     &json!({"event":event,"threadId":"t","turnId":turn.to_string(),
-                    "requestId":turn,"item":"agentMessage","itemId":"a",
+                    "requestId":turn,"item":"agentMessage","itemId":format!("a{turn}"),
                     "text":"x".repeat(text * 1024)}),
                 )
                 .unwrap();
             }
         }
-        assert!(file.path().metadata().unwrap().len() < 4 * 1024 * 1024);
+        let data = std::fs::read_to_string(file.path()).unwrap();
+        assert!(data.len() < 4 * 1024 * 1024);
+        let rows: Vec<Value> = (data.lines())
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let count = |event: &str| rows.iter().filter(|row| row["event"] == event).count();
+        let turns = count("turn/started");
+        assert_eq!(rows[0]["prompts"].as_u64().unwrap() as usize + turns, 11);
+        // Whatever is left of a request, its turn ends after it.
+        assert_eq!(count("item/permissions/requestApproval"), turns);
+        assert_eq!(rows.last().unwrap()["event"], "turn/completed");
     }
 
     #[test]

@@ -22,7 +22,7 @@ use gpui::{App, AppContext, AsyncApp, Context, Subscription, Task, WeakEntity, W
 use serde_json::{Value, json};
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, HashMap, VecDeque},
     rc::Rc,
     time::Duration,
 };
@@ -54,6 +54,8 @@ struct Pane {
     key: u64,
     /// The local terminal in it.
     session: Option<u64>,
+    /// The service that counts the session. A pane can outlive it.
+    instance: Option<String>,
     /// terminal, files, editor, git, sessions, plugin or agent.
     kind: &'static str,
     size: Option<(usize, usize)>,
@@ -66,16 +68,6 @@ struct Tab {
     selected: u64,
     /// How the panes share the tab.
     tree: String,
-}
-
-impl Tab {
-    fn has(&self, key: u64) -> bool {
-        self.panes.iter().any(|pane| pane.key == key)
-    }
-
-    fn common(&self, other: &Self) -> usize {
-        self.panes.iter().filter(|pane| other.has(pane.key)).count()
-    }
 }
 
 /// What the events of one window compare.
@@ -97,41 +89,58 @@ impl Layout {
         })
     }
 
+    /// The tab of every pane.
+    fn places(&self) -> HashMap<u64, usize> {
+        let tabs = self.tabs.iter().enumerate();
+        tabs.flat_map(|(i, tab)| tab.panes.iter().map(move |pane| (pane.key, i)))
+            .collect()
+    }
+
     fn selected(&self) -> Option<u64> {
         self.tabs.get(self.current).map(|tab| tab.selected)
     }
 
     /// The events that lead from `old` to this layout.
-    fn changes(&self, old: &Self) -> Vec<(&'static str, Value)> {
+    /// `gave` are panes that left a tab of their own for another one.
+    fn changes(&self, old: &Self, gave: &[u64]) -> Vec<(&'static str, Value)> {
         let mut found = Vec::new();
+        // Many updates of a window change nothing here.
+        if self == old {
+            return found;
+        }
+        let (before, now) = (old.places(), self.places());
         // A tab has no number of its own. It is the one with most of its panes.
         let mut origin = vec![None; self.tabs.len()];
+        let mut survived = vec![false; old.tabs.len()];
         let mut pairs = Vec::new();
         for (i, tab) in old.tabs.iter().enumerate() {
-            for (j, new) in self.tabs.iter().enumerate() {
-                let common = new.common(tab);
-                if common > 0 {
-                    let selected = (new.has(tab.selected), new.selected == tab.selected);
-                    pairs.push((common, selected, i, j));
-                }
+            if matches!(&tab.panes[..], [pane] if gave.contains(&pane.key)) {
+                continue;
             }
+            let mut common = BTreeMap::new();
+            for j in tab.panes.iter().filter_map(|pane| now.get(&pane.key)) {
+                *common.entry(*j).or_insert(0) += 1;
+            }
+            let selected = now.get(&tab.selected);
+            pairs.extend((common.into_iter()).map(|(j, n)| (n, selected == Some(&j), i, j)));
         }
         // In a merge, let the strongest match claim the surviving tab first.
         pairs.sort_by_key(|&(common, selected, ..)| std::cmp::Reverse((common, selected)));
         for (_, _, i, j) in pairs {
-            if origin[j].is_none() && !origin.contains(&Some(i)) {
+            if origin[j].is_none() && !survived[i] {
                 origin[j] = Some(i);
+                survived[i] = true;
             }
         }
         for (i, tab) in old.tabs.iter().enumerate() {
-            if !origin.contains(&Some(i)) {
+            if !survived[i] {
                 found.push(("tab.closed", json!({"tab":i + 1, "title":tab.title})));
             }
         }
         let place = |tab: usize, pane: &Pane| json!({"tab":tab + 1, "pane":pane.key, "session":pane.session, "kind":pane.kind});
         for (i, tab) in old.tabs.iter().enumerate() {
             for pane in &tab.panes {
-                if self.pane(pane.key).is_none() {
+                if !now.contains_key(&pane.key) {
                     found.push(("pane.closed", place(i, pane)));
                 }
             }
@@ -154,9 +163,9 @@ impl Layout {
                 found.push(("tab.opened", data()));
             }
             for pane in &tab.panes {
-                match old.pane(pane.key) {
+                match before.get(&pane.key) {
                     None => found.push(("pane.opened", place(j, pane))),
-                    Some((i, _)) if origin[j] != Some(i) => {
+                    Some(i) if origin[j] != Some(*i) => {
                         found.push(("pane.moved", place(j, pane)));
                     }
                     _ => {}
@@ -210,6 +219,8 @@ struct Queue {
     dropped: u64,
     /// The last layout of each window, to find the pane of a session.
     layouts: BTreeMap<u64, Layout>,
+    /// The instance that sends the events of sessions.
+    instance: String,
     wake: Sender<()>,
 }
 
@@ -261,7 +272,10 @@ impl Queue {
         if let Some(session) = event["session"].as_u64() {
             let found = self.layouts.iter().find_map(|(window, layout)| {
                 layout.tabs.iter().enumerate().find_map(|(i, tab)| {
-                    let shows = |pane: &&Pane| pane.session == Some(session);
+                    let shows = |pane: &&Pane| {
+                        pane.session == Some(session)
+                            && pane.instance.as_ref() == Some(&self.instance)
+                    };
                     let pane = tab.panes.iter().find(shows)?;
                     Some((*window, i + 1, pane.key))
                 })
@@ -341,6 +355,7 @@ impl Tabs {
                     waiting: VecDeque::new(),
                     dropped: 0,
                     layouts: BTreeMap::new(),
+                    instance: service.instance.clone(),
                     wake,
                 }));
                 let watches = Rc::new(RefCell::new(BTreeMap::new()));
@@ -369,11 +384,11 @@ impl Tabs {
         let pane = |key: u64| {
             let Some(item) = self.tools.get(&key) else {
                 let page = self.terminal_in(key).map(|client| client.read(cx));
+                let local = page.filter(|page| page.route.host().is_none());
                 return Pane {
                     key,
-                    session: page
-                        .filter(|page| page.route.host().is_none())
-                        .map(|page| page.view.id),
+                    session: local.map(|page| page.view.id),
+                    instance: local.map(|page| page.view.instance.clone()),
                     kind: "terminal",
                     size: page.map(|page| (page.frame.cols, page.frame.rows)),
                 };
@@ -381,6 +396,7 @@ impl Tabs {
             Pane {
                 key,
                 session: None,
+                instance: None,
                 kind: item.kind(),
                 size: None,
             }
@@ -474,13 +490,18 @@ fn follow(
                     let layout = tabs.event_layout(w, cx);
                     let mut queue = queue.borrow_mut();
                     let old = queue.layouts.insert(window, layout.clone());
-                    for (name, data) in layout.changes(&old.unwrap_or_default()) {
+                    // The comparison can run before the reports of its changes.
+                    let mut said: Vec<Change> = report.into_iter().collect();
+                    said.extend(std::iter::from_fn(|| reports.try_recv().ok()));
+                    let gave = said.iter().filter(|change| change.name == "tab.closed");
+                    let gave: Vec<_> = gave.filter_map(|c| c.data["pane"].as_u64()).collect();
+                    for (name, data) in layout.changes(&old.unwrap_or_default(), &gave) {
                         queue.window(window, name, data);
                     }
-                    if let Some(Change { name, data }) = report
-                        && !COMPARED.contains(&name)
-                    {
-                        queue.window(window, name, data);
+                    for Change { name, data } in said {
+                        if !COMPARED.contains(&name) {
+                            queue.window(window, name, data);
+                        }
                     }
                 });
                 if compared.is_err() {
@@ -636,6 +657,7 @@ mod tests {
         let pane = |key: &u64| Pane {
             key: *key,
             session: Some(key + 100),
+            instance: Some("a".into()),
             kind: "terminal",
             size: Some((80, 24)),
         };
@@ -656,7 +678,10 @@ mod tests {
     }
 
     fn names(new: &Layout, old: &Layout) -> Vec<&'static str> {
-        new.changes(old).into_iter().map(|(name, _)| name).collect()
+        new.changes(old, &[])
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect()
     }
 
     #[test]
@@ -674,7 +699,7 @@ mod tests {
     fn a_merge_closes_the_tab_that_gave_its_pane_away() {
         let old = layout(vec![tab("a", &[1]), tab("b", &[2, 3])], 1);
         let new = layout(vec![tab("b", &[2, 3, 1])], 0);
-        let changes = new.changes(&old);
+        let changes = new.changes(&old, &[]);
         assert_eq!(
             names(&new, &old),
             ["tab.closed", "pane.moved", "layout.changed"]
@@ -682,17 +707,21 @@ mod tests {
         assert_eq!(changes[0].1, json!({"tab":1, "title":"a"}));
         assert_eq!(changes[1].1["pane"], 1);
         assert_eq!(changes[1].1["tab"], 1);
-        // Two tabs of one pane. The selected pane tells which one stayed.
+        // Two tabs of one pane look the same. The report of the move decides,
+        // also if the pane that moved is selected now.
         let old = layout(vec![tab("a", &[1]), tab("b", &[2])], 1);
-        let new = layout(vec![tab("b", &[2, 1])], 0);
-        assert_eq!(new.changes(&old)[0].1, json!({"tab":1, "title":"a"}));
+        for panes in [[2, 1], [1, 2]] {
+            let new = layout(vec![tab("b", &panes)], 0);
+            assert_eq!(new.changes(&old, &[1])[0].1, json!({"tab":1, "title":"a"}));
+            assert_eq!(new.changes(&old, &[2])[0].1, json!({"tab":2, "title":"b"}));
+        }
     }
 
     #[test]
     fn a_pane_that_becomes_a_tab_moves_and_stays_open() {
         let old = layout(vec![tab("a", &[1, 2])], 0);
         let new = layout(vec![tab("a", &[1]), tab("b", &[2])], 1);
-        let changes = new.changes(&old);
+        let changes = new.changes(&old, &[]);
         let expected = [
             "tab.opened",
             "pane.moved",
@@ -716,17 +745,38 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_slow_reader_gets_the_number_of_missing_events_in_its_place() {
-        let (wake, _woken) = async_channel::bounded(1);
+    fn queue(names: Vec<String>) -> Queue {
         let place = [("pane", None), ("session", None), ("tab", None)];
-        let mut queue = Queue {
-            filter: Filter::new(vec!["tab".into()], place, false).unwrap(),
+        Queue {
+            filter: Filter::new(names, place, false).unwrap(),
             waiting: VecDeque::new(),
             dropped: 0,
             layouts: BTreeMap::new(),
-            wake,
-        };
+            instance: "a".into(),
+            wake: async_channel::bounded(1).0,
+        }
+    }
+
+    #[test]
+    fn an_event_never_names_the_pane_of_another_service() {
+        let mut queue = queue(vec![]);
+        let mut old = tab("old", &[1]);
+        old.panes[0].instance = Some("before".into());
+        let mut new = tab("new", &[2]);
+        new.panes[0].session = Some(101);
+        let ended = || json!({"name":"command.finished", "session":101});
+        queue.layouts.insert(1, layout(vec![old.clone()], 0));
+        queue.service(ended());
+        assert_eq!(queue.next().unwrap()["pane"], Value::Null);
+        queue.layouts.insert(1, layout(vec![old, new], 0));
+        queue.service(ended());
+        let event = queue.next().unwrap();
+        assert_eq!((&event["pane"], &event["tab"]), (&json!(2), &json!(2)));
+    }
+
+    #[test]
+    fn a_slow_reader_gets_the_number_of_missing_events_in_its_place() {
+        let mut queue = queue(vec!["tab".into()]);
         for _ in 0..BACKLOG + 4 {
             queue.window(1, "tab.title", json!({}));
             queue.window(1, "pane.opened", json!({}));

@@ -325,8 +325,9 @@ def sounds(cli, send, first, pane):
     cli.text("settings", "set", f"notification_sound={own}")
     decoded = str(44 + 2 * 17640)  # 0.4 seconds, 16 bits, one channel.
     # Saving makes the copy that notifications play, so the file may go.
-    copies = SETTINGS.parent / "sounds"
-    wait("the copy", lambda: len(list(copies.glob("*.wav"))) == 1, timeout=20)
+    state = HOME / ".local/state/gladterm"
+    copies = lambda: list(state.glob("notification-sounds-*/*.wav"))
+    wait("the copy", lambda: len(copies()) == 1, timeout=20)
     own.unlink()
     Agent(cli).ask()
     wait("the own sound", lambda: played() == [size("chime"), decoded], timeout=20)
@@ -341,7 +342,7 @@ def sounds(cli, send, first, pane):
     x("sleep", 6)
     assert played() == heard
     cli.text("settings", "reset", "notification_sound", "popup_notifications")
-    wait("no copy", lambda: not list(copies.glob("*.wav")))
+    wait("no copy", lambda: not copies())
     PLAYED.unlink()
 
 

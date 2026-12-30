@@ -4,6 +4,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess as sp
 import sys
 import tempfile
@@ -257,6 +258,35 @@ class AgentStatusTests(unittest.TestCase):
         self.show(sid, "\\033]133;C\\007" + READY)
         self.reaches(sid, "ready")
 
+    def test_a_follower_can_leave_out_the_status_of_agents(self):
+        def follow(**fields):
+            client = socket.socket(socket.AF_UNIX)
+            self.addCleanup(client.close)
+            client.connect(str(self.home / f"gladterm-{os.getuid()}/control"))
+            client.settimeout(15)
+            lines = client.makefile()
+            self.addCleanup(lines.close)
+            client.sendall(json.dumps({"op": "changes", **fields}).encode() + b"\n")
+            self.assertIn("instance", json.loads(lines.readline()))
+            return lines
+
+        def until_finished(lines):
+            kinds = []
+            while "command.finished" not in kinds:
+                kinds.append(json.loads(lines.readline())["name"])
+            return kinds
+
+        sid = self.spawn_qwen()
+        every, few = follow(), follow(statuses=False)
+        self.show(sid, WORKING)
+        while json.loads(every.readline())["name"] != "agent.status":
+            pass
+        # The other one would hear of it within a second as well.
+        time.sleep(1.1)
+        self.show(sid, "\\033]133;C\\007\\033]133;D;3\\007" + READY)
+        until_finished(every)
+        self.assertNotIn("agent.status", until_finished(few))
+
     def test_user_rules_replace_add_and_reload(self):
         sid = self.spawn_qwen()
         self.show(sid, READY)
@@ -317,6 +347,24 @@ class AgentStatusTests(unittest.TestCase):
         self.assertEqual(closing.communicate(timeout=15)[0], "")
         self.assertEqual(closing.returncode, 3)
         self.cli("wait", sid, "--until", "ready", code=3)
+
+        # The prompt of a shell is not that of the agent that ran in it.
+        line = f"{self.qwen}; printf '\\033]133;A\\007$ \\033]133;B\\007'; exec cat"
+        sid = self.spawn("/bin/sh", "-c", line)
+        self.wait_until("the fake agent", lambda s=sid: "drawing" in self.text(s))
+        self.show(sid, WORKING)
+        self.reaches(sid, "working")
+        for state in ("ready", "failed"):
+            waits = self.start_cli("wait", sid, "--until", state)
+            time.sleep(0.7)
+            self.assertIsNone(waits.poll())
+            if state == "ready":
+                late = waits
+        self.show(sid, "exit")
+        self.reaches(sid, "ready")
+        for process in (late, waits):
+            output, error = process.communicate(timeout=20)
+            self.assertEqual((process.returncode, output), (3, ""), error)
 
         plain = self.spawn("/bin/cat")
         self.cli("wait", plain, "--until", "ready", code=4)

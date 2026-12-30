@@ -29,6 +29,7 @@ use std::{
     io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
+    thread,
     time::{Duration, Instant},
 };
 
@@ -109,7 +110,14 @@ pub(crate) struct Memory {
     // this can happen just before the connection drops, so look twice.
     missed: bool,
     ended: bool,
-    resumed: Option<Instant>,
+    resumed: Option<Resumed>,
+}
+
+/// A program that just continued a conversation. If it stops at once, its window
+/// offers the conversation again.
+struct Resumed {
+    at: Instant,
+    saved: Arc<Sleeping>,
     _watch: Option<Subscription>,
 }
 
@@ -135,7 +143,8 @@ impl Memory {
 
     fn learn(&mut self, found: Option<Conversation>, closing: bool) {
         // An agent that is still starting has not reported its conversation yet.
-        let starting = self.resumed.is_some_and(|at| at.elapsed() < SETTLED);
+        let resumed = self.resumed.as_ref();
+        let starting = resumed.is_some_and(|new| new.at.elapsed() < SETTLED);
         if self.ended || starting && found.is_none() {
             return;
         }
@@ -487,6 +496,44 @@ async fn look(path: String, checks: Vec<Pane>) -> Found {
         .collect()
 }
 
+/// The same before something closes. A file that hangs holds back only its pane,
+/// which keeps what was known.
+async fn look_in_time(path: String, checks: Vec<Pane>) -> Found {
+    let until = Instant::now() + CLOSING;
+    let programs = reports(&path, &checks).await;
+    let (files, others): (Vec<_>, Vec<_>) = checks
+        .into_iter()
+        .partition(|pane| matches!(pane.check, Check::Note(..) | Check::Process(..)));
+    let others = others.into_iter();
+    let mut found: Found = others.map(|pane| pane.read(programs.as_ref())).collect();
+    found.extend(each_in_time(until, files, move |pane| pane.read(programs.as_ref())).await);
+    found
+}
+
+/// Do work that can block, each piece on a thread of its own. The result lacks
+/// what is late.
+async fn each_in_time<T: Send + 'static, R: Send + 'static>(
+    until: Instant,
+    items: Vec<T>,
+    work: impl Fn(T) -> R + Send + Sync + 'static,
+) -> Vec<R> {
+    let work = Arc::new(work);
+    let (send, done) = async_channel::unbounded();
+    for item in items {
+        let (send, work) = (send.clone(), work.clone());
+        thread::spawn(move || {
+            let _ = send.try_send(work(item));
+        });
+    }
+    drop(send);
+    let mut results = Vec::new();
+    let left = || until.saturating_duration_since(Instant::now());
+    while let Some(Ok(result)) = within(left(), done.recv()).await {
+        results.push(result);
+    }
+    results
+}
+
 /// None if it takes too long.
 pub(super) async fn within<T>(limit: Duration, work: impl Future<Output = T>) -> Option<T> {
     let late = async {
@@ -809,14 +856,9 @@ impl Tabs {
                 }
             });
         }
-        let found = cx.background_spawn(async move {
-            let mut found = Vec::new();
-            for (path, checks) in looks {
-                found.extend(look(path, checks).await);
-            }
-            found
-        });
-        if let Some(found) = async_io::block_on(within(CLOSING, found)) {
+        let looks = looks.into_iter();
+        let looks = looks.map(|(path, checks)| cx.background_spawn(look_in_time(path, checks)));
+        for found in async_io::block_on(futures_util::future::join_all(looks)) {
             learn(found, true, cx);
         }
     }
@@ -846,11 +888,10 @@ impl Tabs {
         let route = &self.primary;
         let pages = checks.iter().filter_map(|pane| pane.page.upgrade());
         let pages = pages.filter(|page| page.read(cx).route == *route).collect();
-        let found = cx.background_spawn(look(route.path().to_owned(), checks));
+        let found = cx.background_spawn(look_in_time(route.path().to_owned(), checks));
         cx.spawn(async move |_, cx| {
-            if let Some(found) = within(CLOSING, found).await {
-                cx.update(|cx| learn(found, true, cx));
-            }
+            let found = found.await;
+            cx.update(|cx| learn(found, true, cx));
             pages
         })
     }
@@ -860,12 +901,11 @@ impl Tabs {
         if !self.can_resume(cx) {
             return Task::ready(());
         }
-        let found = look(self.primary.path().to_owned(), self.agent_checks(cx));
+        let found = look_in_time(self.primary.path().to_owned(), self.agent_checks(cx));
         let found = cx.background_spawn(found);
         cx.spawn(async move |this, cx| {
-            if let Some(found) = within(CLOSING, found).await {
-                let _ = this.update(cx, |_, cx| learn(found, false, cx));
-            }
+            let found = found.await;
+            let _ = this.update(cx, |_, cx| learn(found, false, cx));
         })
     }
 
@@ -1004,37 +1044,37 @@ impl Tabs {
             .await
         });
         cx.spawn_in(w, async move |this, cx| {
-            let result = job.await;
+            let (mut session, refusal) = match job.await {
+                Ok(session) => (Some(session), None),
+                Err(refusal) => (None, Some(refusal)),
+            };
             let _ = this.update_in(cx, |tabs, w, cx| {
-                let _claim = claim;
+                tabs.resume.states.remove(&id);
                 let key = tabs.tools.iter().find_map(|(&key, item)| {
                     matches!(item, Item::Agent(other, _) if *other == id).then_some(key)
                 });
-                match (result, key) {
-                    (Ok(session), Some(key)) => tabs.wake(key, id, saved, session, w, cx),
-                    (Ok(session), None) => {
-                        // The pane was closed while its program started.
-                        let (instance, session_id) = (session.instance.clone(), session.id);
-                        drop(session);
-                        cx.background_spawn(async move {
-                            let end = wire::End::Explicit;
-                            let _ = wire::Session::end_detached(&path, &instance, session_id, end)
-                                .await;
-                        })
-                        .detach();
-                        tabs.resume.states.remove(&id);
-                    }
-                    (Err(refusal), Some(_)) => {
+                if let Some(key) = key {
+                    if let Some(session) = session.take() {
+                        tabs.wake(key, saved, session, w, cx);
+                    } else if let Some(refusal) = refusal {
                         tabs.resume.states.insert(id, refusal.into());
-                    }
-                    (Err(_), None) => {
-                        tabs.resume.states.remove(&id);
                     }
                 }
                 // An empty window waited for this program.
                 tabs.close_vacant(w, cx);
                 cx.notify();
             });
+            // Its pane or the whole window closed while the program started.
+            if let Some(session) = session {
+                let (instance, id) = (session.instance.clone(), session.id);
+                drop(session);
+                cx.background_spawn(async move {
+                    let end = wire::End::Explicit;
+                    let _ = wire::Session::end_detached(&path, &instance, id, end).await;
+                })
+                .await;
+            }
+            drop(claim);
         })
         .detach();
     }
@@ -1044,14 +1084,12 @@ impl Tabs {
     fn wake(
         &mut self,
         key: u64,
-        id: u64,
         saved: Arc<Sleeping>,
         session: wire::Session,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.tools.remove(&key);
-        self.resume.states.remove(&id);
         let focus = w
             .focused(cx)
             .filter(|focus| self.panel.is_some() || *focus != self.panel_focus);
@@ -1085,16 +1123,10 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         let page = self.pages.last().unwrap().1.clone();
-        let watched = saved.clone();
-        let watch = cx.observe_in(&page, w, move |tabs, page, w, cx| {
-            tabs.check_resumed(key, &watched, &page, w, cx);
-        });
         page.update(cx, |page, _| {
             page.launched = Launch::of(&saved.conversation);
             page.agent = Memory {
                 known: Some(saved.conversation.clone()),
-                resumed: Some(Instant::now()),
-                _watch: Some(watch),
                 ..Default::default()
             };
             if !saved.chat
@@ -1102,24 +1134,54 @@ impl Tabs {
             {
                 chat.open_when_ready = false;
             }
+            page.agent.resumed = Some(Resumed {
+                at: Instant::now(),
+                saved,
+                _watch: None,
+            });
         });
-        self.check_resumed(key, &saved, &page, w, cx);
+        self.follow_resumed(key, &page, w, cx);
+    }
+
+    /// Look after a program that just continued, here instead of in the window
+    /// from which its pane came.
+    pub(super) fn follow_resumed(
+        &self,
+        key: u64,
+        page: &Entity<Client>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if page.read(cx).agent.resumed.is_none() {
+            return;
+        }
+        let watch = cx.observe_in(page, w, move |tabs, page, w, cx| {
+            tabs.check_resumed(key, &page, w, cx);
+        });
+        page.update(cx, |page, _| {
+            if let Some(resumed) = &mut page.agent.resumed {
+                resumed._watch = Some(watch);
+            }
+        });
+        // It can have stopped before anybody watched it.
+        let page = page.clone();
+        cx.defer_in(w, move |tabs, w, cx| tabs.check_resumed(key, &page, w, cx));
     }
 
     fn check_resumed(
         &mut self,
         key: u64,
-        saved: &Sleeping,
         page: &Entity<Client>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let client = page.read(cx);
-        let Some(started) = client.agent.resumed else {
+        let Some(resumed) = &client.agent.resumed else {
             return;
         };
+        let saved = resumed.saved.clone();
         let exit = client.frame.exit.as_deref();
-        let Some(failed) = could_not_continue(exit, started.elapsed()) else {
+        let Some(failed) = could_not_continue(exit, resumed.at.elapsed()) else {
             return;
         };
         // Replacing the pane would drop a message the user has begun.
@@ -1150,7 +1212,7 @@ impl Tabs {
         self.last_terminal = self.last_terminal.filter(|last| *last != key);
         let selected = self.groups.get(self.group).map(|g| g.selected);
         self.current = self.pages.iter().position(|p| Some(p.0) == selected);
-        let item = Item::agent(saved.clone());
+        let item = Item::agent((*saved).clone());
         if let Item::Agent(id, _) = &item {
             self.resume
                 .states
@@ -1707,16 +1769,37 @@ mod tests {
         assert_eq!(memory.conversation(), None);
         // Closing the window at once must not lose what was just continued.
         memory.known = Some(one.clone());
-        memory.resumed = Some(Instant::now());
+        let resumed = |at| Resumed {
+            at,
+            saved: Sleeping::new(one.clone(), false, 14).into(),
+            _watch: None,
+        };
+        memory.resumed = Some(resumed(Instant::now()));
         memory.learn(None, true);
         assert_eq!(memory.conversation(), Some(&one));
-        memory.resumed = Instant::now().checked_sub(SETTLED);
+        memory.resumed = Instant::now().checked_sub(SETTLED).map(resumed);
         memory.learn(None, true);
         assert_eq!(memory.conversation(), None);
         memory.learn(Some(one.clone()), false);
         memory.forget();
         memory.learn(Some(one), false);
         assert_eq!(memory.conversation(), None);
+    }
+
+    #[test]
+    fn a_file_that_hangs_holds_back_only_its_own_pane() {
+        let (stuck, never) = async_channel::bounded::<()>(1);
+        let read = move |pane| {
+            if pane == 1 {
+                let _ = never.recv_blocking();
+            }
+            pane
+        };
+        let until = Instant::now() + Duration::from_millis(500);
+        let mut found = async_io::block_on(each_in_time(until, vec![1, 2, 3], read));
+        found.sort_unstable();
+        assert_eq!(found, [2, 3]);
+        drop(stuck);
     }
 
     #[test]

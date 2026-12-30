@@ -164,21 +164,27 @@ pub fn trash(source: &Path) -> io::Result<()> {
         .map_err(|error| io::Error::other(error.localizedDescription().to_string()))
 }
 
+fn copy_metadata(original: &File, copy: &File, what: libc::copyfile_flags_t) -> bool {
+    let (from, to) = (original.as_raw_fd(), copy.as_raw_fd());
+    // SAFETY: both descriptors stay open and a null state is allowed.
+    unsafe { libc::fcopyfile(from, to, std::ptr::null_mut(), what) == 0 }
+}
+
+/// Copy Finder tags, resource forks and other extended attributes. This copies
+/// the others when the system or the drive refuses one. False means that some
+/// are missing.
+pub fn copy_extended_attributes(original: &File, copy: &File) -> io::Result<bool> {
+    copy_metadata(original, copy, libc::COPYFILE_XATTR);
+    Ok(extended_attributes(original)? == extended_attributes(copy)?)
+}
+
 /// Copy ACLs and extended attributes such as Finder tags to the replacement.
 /// False means that some of them would be lost.
 pub fn keep_extended_attributes(original: &File, replacement: &File) -> io::Result<bool> {
-    let copy = |what| {
-        let (from, to) = (original.as_raw_fd(), replacement.as_raw_fd());
-        // SAFETY: both descriptors stay open and a null state is allowed.
-        unsafe { libc::fcopyfile(from, to, std::ptr::null_mut(), what) == 0 }
-    };
-    // This copies the others when the system refuses one. The comparison finds
-    // what is missing.
-    copy(libc::COPYFILE_XATTR);
-    if !copy(libc::COPYFILE_ACL) {
+    if !copy_metadata(original, replacement, libc::COPYFILE_ACL) {
         return Err(io::Error::last_os_error());
     }
-    Ok(extended_attributes(original)? == extended_attributes(replacement)?)
+    copy_extended_attributes(original, replacement)
 }
 
 fn extended_attributes(file: &File) -> io::Result<BTreeMap<CString, Vec<u8>>> {

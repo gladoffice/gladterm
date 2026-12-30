@@ -99,7 +99,7 @@ impl Tabs {
                     return self.view_window(Open::Tool(item.clone()), item, order, w, cx);
                 }
                 self.quietly(order.focus, w, cx, |tabs, w, cx| {
-                    tabs.reach(&item, &goal, order.caller, w, cx)
+                    tabs.reach(&item, &goal, order.caller.or(order.selected), w, cx)
                 })?;
                 Answer::now(self.view_info(order.window, &item, cx))
             }
@@ -168,7 +168,7 @@ impl Tabs {
                     return self.view_window(open, item, order, w, cx);
                 }
                 self.quietly(order.focus, w, cx, |tabs, w, cx| {
-                    tabs.reach(&item, &goal, order.caller, w, cx)
+                    tabs.reach(&item, &goal, order.caller.or(order.selected), w, cx)
                 })?;
                 Answer::now(self.view_info(order.window, &item, cx))
             }

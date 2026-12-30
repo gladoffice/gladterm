@@ -4,7 +4,7 @@ import subprocess as sp
 from time import sleep
 
 from cli import FAILED, HOME, MISSING, USAGE, Agent, main
-from editor import clipboard, keys
+from editor import clipboard, keys, set_clipboard
 from flow import wait, x
 from PIL import Image
 
@@ -142,6 +142,7 @@ def several_views(cli):
     cli.json("dock", "show", other["name"])
     assert not view(number)["visible"]
     picture = ROOT / "picture.png"
+    cli.json("file", "open", picture, "--keep")
     cli.json("editor", "picture", picture)
     cli.json("editor", "save-as", ROOT / "copy.png", "--file", picture)
     cli.json("dock", "show", second["name"])
@@ -180,7 +181,7 @@ def keyboard(cli):
         assert git(*cached) == ""
 
     def copied(expected):
-        sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"-", check=True)
+        set_clipboard("-")
         keys("Return")
         wait(f"copied {expected}", lambda: clipboard() == expected)
 

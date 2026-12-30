@@ -10,7 +10,7 @@ use crate::{
     agents::Kind,
     chat::{
         Harness,
-        deliver::{LEFT, MESSAGE_SENT, Recipient, saved_reply, unknown},
+        deliver::{Delivered, MESSAGE_SENT, Recipient, SavedReply, limited, unknown},
     },
     feed::Log,
     grid,
@@ -29,6 +29,7 @@ use crate::{
     wire,
 };
 use anyhow::Result;
+use async_io::Timer;
 use gladterm_control::{
     Direction,
     commands::{
@@ -40,7 +41,7 @@ use gladterm_control::{
         settings::hide_secrets,
     },
 };
-use gpui::{App, AppContext, Context, Entity, Window};
+use gpui::{App, AppContext, AsyncApp, Context, Entity, Window};
 use std::{
     collections::{HashMap, VecDeque},
     path::PathBuf,
@@ -334,11 +335,10 @@ impl Tabs {
             }
             return Ok(if detached { Spot::Detached } else { Spot::Tab });
         };
-        let selected = || self.groups.get(self.group).map(|group| group.selected);
         let new = New {
             beside: beside
                 .or(order.caller)
-                .or_else(selected)
+                .or(order.selected)
                 .ok_or_else(|| Failure::missing("There is no pane to split. Leave out --split."))?,
             side,
             size: None,
@@ -398,7 +398,7 @@ impl Tabs {
                 }
                 let spot = self.spot(order, split, beside, detached, w, cx)?;
                 let patience = seconds(timeout)?.unwrap_or(Duration::from_secs_f64(START));
-                let quiet = self.new_agent(name, model, cwd.map(|dir| dir.0), order, cx)?;
+                let quiet = Self::new_agent(name, model, cwd.map(|dir| dir.0), order)?;
                 self.start_agent(quiet, message, patience, spot, order.focus, w, cx)
             }
             InWindow::Message {
@@ -619,17 +619,15 @@ impl Tabs {
             let sent = agent
                 .send(&text, Duration::from_secs_f64(PATIENCE), cx)
                 .await?;
+            let until = limit.map(|limit| Instant::now() + limit);
             let mut reply = None;
             if wait {
-                let until = limit.map(|limit| Instant::now() + limit);
-                reply = agent.finish(&sent, until, cx).await?;
+                reply = agent.finish(&sent, until).await?;
             }
             let now = agent.look_after(MESSAGE_SENT).await?;
             if wait && reply.is_none() && !sent.confirmed {
-                let now = now.clone();
-                reply = cx
-                    .background_spawn(async move { late_reply(&now, &socket, mark, &text) })
-                    .await?;
+                let late = late_reply(now.clone(), socket, mark, &sent, cx);
+                reply = limited(until, late).await?;
             }
             let AgentState {
                 state,
@@ -710,13 +708,14 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
         let (socket, instance) = self.service()?;
-        // The message is for the program that this name stands for now.
         let name = quiet.agent.clone().unwrap_or_default();
-        let program = move || {
-            Kind::ALL.map(|kind| kind.resolve(&name).map(|agent| (agent.program, agent.args)))
-        };
-        let meant = program();
         let show = cx.spawn_in(w, async move |tabs, cx| {
+            // The message is for the program that this name stands for now.
+            let entry = cx.background_spawn(async move { acp::pick(&name) }).await?;
+            let quiet = Quiet {
+                entry: Some(entry),
+                ..quiet
+            };
             if let Some(dir) = quiet.cwd.clone() {
                 // A network folder can take long to answer.
                 let path = PathBuf::from(&dir);
@@ -730,12 +729,12 @@ impl Tabs {
             tabs.update_in(cx, |tabs, w, cx| {
                 let pane = tabs.show_agent(spot, focus, session, w, cx)?;
                 let page = pane.and_then(|pane| Some(tabs.terminal_in(pane)?.downgrade()));
-                anyhow::Ok((id, pane, page, program() == meant))
+                anyhow::Ok((id, pane, page))
             })?
         });
         let show = Self::settle(show, cx);
         let work = cx.spawn(async move |_, cx| {
-            let (id, pane, page, same) = show.await?;
+            let (id, pane, page) = show.await?;
             let mut started = Started {
                 session: id,
                 pane,
@@ -743,11 +742,6 @@ impl Tabs {
             };
             if let Some(text) = message {
                 let deliver = async {
-                    if !same {
-                        return Err(Failure::denied(
-                            "The entry of this agent in Settings changed meanwhile.",
-                        ));
-                    }
                     let mut agent = Recipient::open(page, socket, instance, id, cx).await?;
                     agent.send(&text, patience, cx).await
                 };
@@ -797,12 +791,10 @@ impl Tabs {
     /// What starts an agent in the folder of the caller, else of the active
     /// local terminal.
     fn new_agent(
-        &self,
         name: String,
         model: Option<String>,
         cwd: Option<String>,
         order: &Order,
-        cx: &App,
     ) -> Result<Quiet> {
         if let Some(model) = &model {
             // An ACP agent of this name would start instead of the program.
@@ -817,10 +809,7 @@ impl Tabs {
                 return Err(Failure::usage("Use the name of a model.").into());
             }
         }
-        let origin = order
-            .caller
-            .and_then(|pane| self.origin_of(pane, cx))
-            .unwrap_or_else(|| self.launch_origin(cx));
+        let origin = order.launch.clone();
         if origin.route.host().is_some() {
             return Err(Failure::denied(
                 "The active terminal belongs to another host. Use gladterm there.",
@@ -885,53 +874,58 @@ struct Mark {
     end: u64,
 }
 
-fn saved_messages(agent: &wire::Agent, socket: &str) -> Option<(String, Option<Reader>)> {
+fn saved_messages(agent: &wire::Agent, socket: &str) -> Option<(String, Option<Transcript>)> {
     let conversation = conversation(agent, socket)?;
     let saved = transcript(agent, &conversation);
-    Some((conversation.id, saved.map(Reader::whole)))
+    Some((conversation.id, saved))
 }
 
 impl Mark {
     fn set(agent: &wire::Agent, socket: &str) -> Option<Self> {
-        let (conversation, reader) = saved_messages(agent, socket)?;
-        let end = reader.map_or(Some(0), |reader| reader.end().ok())?;
+        let (conversation, saved) = saved_messages(agent, socket)?;
+        let end = saved.map_or(Some(0), |saved| Reader::whole(saved).end().ok())?;
         Some(Self { conversation, end })
     }
 }
 
 /// The reply in the file of the conversation, if no event log has it. Without a
 /// mark the message started the conversation.
-fn late_reply(
-    agent: &wire::Agent,
-    socket: &str,
+async fn late_reply(
+    agent: wire::Agent,
+    socket: String,
     mark: Option<Mark>,
-    text: &str,
+    sent: &Delivered,
+    cx: &AsyncApp,
 ) -> Result<Option<String>, Failure> {
-    let Some((conversation, Some(reader))) = saved_messages(agent, socket) else {
-        return Ok(None);
+    let find = async move { saved_messages(&agent, &socket) };
+    let Some((conversation, Some(transcript))) = cx.background_spawn(find).await else {
+        return Err(unknown("GladTerm cannot read the replies of this agent"));
     };
-    if mark
-        .as_ref()
-        .is_some_and(|m| m.conversation != conversation)
-    {
-        return Err(unknown(LEFT));
-    }
-    let start = mark.map_or(0, |mark| mark.end);
+    let before = mark.as_ref().map(|mark| mark.conversation.as_str());
+    sent.went_to(&conversation, before)?;
+    let mut at = mark.map_or(0, |mark| mark.end);
+    let mut saved = SavedReply::default();
+    let mut last = None;
     let until = Instant::now() + SAVING;
     loop {
-        let mut entries = Vec::new();
-        let mut next = Some(start);
-        while let Some(at) = next {
-            let page = reader.newer(at, &RUNNING);
-            let page = page.map_err(|e| unknown(&e.to_string()))?;
-            entries.extend(page.entries);
-            next = page.next;
+        let from = transcript.clone();
+        let read = async move { Reader::whole(from).newer(at, &RUNNING) };
+        let page = cx.background_spawn(read).await;
+        let page = page.map_err(|e| unknown(&e.to_string()))?;
+        let mut now = saved.clone();
+        for entry in &page.entries {
+            now.take(sent, entry)?;
         }
-        let reply = saved_reply(text, &entries);
-        if matches!(reply, Ok(Some(_))) || Instant::now() >= until {
-            return reply;
+        if let Some(next) = page.next {
+            (at, saved) = (next, now);
+            continue;
         }
-        std::thread::sleep(Duration::from_millis(200));
+        // The program can still write the last part. Only this page is read again.
+        if now.text.is_some() && now.text == last || Instant::now() >= until {
+            return now.end();
+        }
+        last = now.text;
+        Timer::after(Duration::from_millis(200)).await;
     }
 }
 

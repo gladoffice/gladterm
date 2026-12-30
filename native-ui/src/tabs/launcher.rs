@@ -98,9 +98,11 @@ fn find(program: &str, title: &str) -> io::Result<String> {
 }
 
 /// The command that starts an entry, and the event reader of one with Chat.
-/// `start` has arguments for this start only.
+/// `start` has arguments for this start only. `picked` is what the entry was
+/// when the caller chose it.
 pub(super) fn command(
     plugin: &str,
+    picked: Option<Agent>,
     start: Vec<String>,
     launchers: Option<&Path>,
 ) -> io::Result<(Vec<String>, Option<String>, Option<Launch>)> {
@@ -108,7 +110,8 @@ pub(super) fn command(
         launchers.ok_or_else(|| io::Error::other("Open a local tab to launch Chat."))?;
     if let Some(id) = terminal::entry(plugin) {
         // An old tab can name an agent that the user removed since.
-        let agent = agents::Kind::Tui.resolve(id).unwrap_or_else(|| Agent {
+        let found = picked.or_else(|| agents::Kind::Tui.resolve(id));
+        let agent = found.unwrap_or_else(|| Agent {
             name: id.into(),
             program: id.into(),
             ..Default::default()
@@ -124,7 +127,8 @@ pub(super) fn command(
         let (argv, events) = terminal_command(helper, chat, program, args);
         return Ok((argv, events, Some(launch)));
     }
-    let acp = crate::worker::profile::acp_name(plugin).and_then(|id| agents::Kind::Acp.resolve(id));
+    let acp = crate::worker::profile::acp_name(plugin)
+        .and_then(|id| picked.or_else(|| agents::Kind::Acp.resolve(id)));
     let name = if acp.is_some() {
         "gladterm-acp"
     } else {

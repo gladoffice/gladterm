@@ -199,10 +199,11 @@ def main():
         parser.error(f"There is no build for {args.target}.")
     out = WORK / args.target
     result = args.folder / installed(args.target)
-    # The earlier build is still there. Anything else is not from this script.
-    ours = not result.exists() or (
-        (out / program(args.target)).is_file()
-        and filecmp.cmp(out / program(args.target), result, shallow=False)
+    # The earlier build is still there, also one for another CPU. Anything else is
+    # not from this script.
+    ours = not result.exists() or any(
+        filecmp.cmp(built, result, shallow=False)
+        for built in WORK.glob(f"*/{program(args.target)}")
     )
     if not ours:
         message = f"Move {result} away to use the FFmpeg of GladTerm. This script did not put it there."

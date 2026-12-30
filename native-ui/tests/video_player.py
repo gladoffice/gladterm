@@ -328,7 +328,8 @@ class VideoPlayer(audio_player.Player):
             try:
                 documents = cli.json("editor", "list")["documents"]
                 self.assertEqual(
-                    [d["path"] for d in documents if d["current"]], [str(photo)]
+                    [d["path"] for d in documents if d["current"]],
+                    [str(photo.resolve())],
                 )
                 cli.json("editor", "show", self.source.with_name("a.mkv"))
             finally:
@@ -386,7 +387,7 @@ class VideoPlayer(audio_player.Player):
             photo = rename(photo, "edited.JPG")
             keys("ctrl+z")
             wait("the old byte again", lambda: not unsaved())
-            cli.json("editor", "set", photo, "--preview", "on", "--focus")
+            cli.json("editor", "set", photo, "--preview", "on")
             silent(photo)
 
         self.with_commands(exercise)

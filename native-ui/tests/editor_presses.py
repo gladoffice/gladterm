@@ -77,18 +77,26 @@ def pictures(cli):
     """No command drops a stroke that is still held."""
     file, other = WORK / "a.png", WORK / "c.txt"
     Image.new("RGB", (240, 160), BASE).save(file)
-    first = str(cli.json("file", "open", file, "--keep")["view"])
-    wait("picture", lambda: bounds(PANES))
 
     def leave():
         """Commands do not show another document under the keyboard."""
         cli.text("pane", "focus", "--pane", cli.active())
 
+    leave()
+    first = str(cli.json("file", "open", file, "--keep")["view"])
+    wait("picture", lambda: bounds(PANES))
+
     def edit():
         leave()
         document = cli.json("editor", "picture", file, "--view", first)
         assert document["shows"] == "picture", document
-        wait("tools", lambda: count(RED, PANES) > 40)
+
+        def tools():
+            """The red of the colors. A stroke in the picture is red too."""
+            box = bounds(PANES)
+            return box and count(RED, (*PANES[:3], box[1])) > 40
+
+        wait("tools", tools)
         x0, y0, x1, _ = wait("picture below the tools", lambda: bounds(PANES))
         scale = (x1 - x0) / 240
         return lambda left, top: (round(x0 + left * scale), round(y0 + top * scale))

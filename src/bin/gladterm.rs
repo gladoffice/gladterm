@@ -729,7 +729,14 @@ fn run(args: &[String]) -> Result<()> {
     {
         let mut window = client(bin, "gpui")?;
         local_window(&mut window, bin, false);
-        return Err(replace(window.arg(socket).args(rest)).into());
+        window.arg(socket).args(rest);
+        if env::var_os(gladterm_control::NO_PLUGINS).is_some() {
+            // The programs in the window must not have the variable.
+            window
+                .arg("--no-plugins")
+                .env_remove(gladterm_control::NO_PLUGINS);
+        }
+        return Err(replace(&mut window).into());
     }
     if let [flag, socket, instance, seen @ ..] = args
         && flag == "--internal-restart-service"

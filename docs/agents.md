@@ -371,6 +371,10 @@ Claude Code can accept a follow-up while a reply is in progress. Press **Enter**
 
 In a local session, Chat lists prompts that Claude has not read yet as **Queued**, including those typed in the original terminal. The short progress updates that Claude shows while it works become part of [the line for its tool calls](#follow-what-the-agent-is-doing). Chat reads both from the session transcript. Private reasoning is never shown.
 
+Codex also takes a message while it works. It adds the message to the running turn after the next tool call, or keeps it for the next turn if the running one cannot take it, for example during a review. Until Codex reports the message, Chat lists it as **Queued** if the original screen does. If you withdraw it in Terminal, Chat removes it too. After you stop a turn, Codex can put waiting messages back into its own prompt.
+
+If the first turn of a new Codex session ends before GladTerm can follow it, Chat keeps your draft and asks you to check the terminal.
+
 If you withdraw a queued follow-up in the original Claude Code prompt and edit it, Chat can mark the withdrawn text **Not sent**. The replacement is a separate submission. If the queue state is uncertain, check the original with **F6** before sending again.
 
 A new permission request pauses terminal input. Answer it in the [form](#answer-questions-and-permission-requests-in-chat) or click the original prompt to handle it there. If GladTerm cannot identify the foreground program or an input method is composing text, it pauses on the full terminal instead. Claude Code omits the call ID from a permission request, so GladTerm waits for [PostToolBatch](https://code.claude.com/docs/en/hooks#posttoolbatch) from the requesting agent. Finishing another call to the same tool cannot clear the badge. Without a batch event, the badge can remain until the turn or subagent ends. Clearing the badge alone never enables sending.

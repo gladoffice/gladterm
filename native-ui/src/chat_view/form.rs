@@ -104,6 +104,8 @@ struct Plan {
     path: PathBuf,
     text: String,
     view: Entity<MarkdownPreview>,
+    /// Nobody can approve a plan before all of it is there to read.
+    complete: bool,
     _events: [Subscription; 2],
 }
 
@@ -119,6 +121,7 @@ pub(crate) struct FormView {
     text: Entity<Draft>,
     _typing: Subscription,
     focus: FocusHandle,
+    tabs: ScrollHandle,
     choices: ScrollHandle,
     details: ScrollHandle,
     plan: Option<Plan>,
@@ -202,6 +205,7 @@ impl FormView {
             text,
             _typing: typing,
             focus: cx.focus_handle(),
+            tabs: ScrollHandle::new(),
             choices: ScrollHandle::new(),
             details: ScrollHandle::new(),
             plan: None,
@@ -245,6 +249,7 @@ impl FormView {
         self.choices = ScrollHandle::new();
         self.details = ScrollHandle::new();
         self.page += 1;
+        self.tabs.scroll_to_item(self.form.tab);
         self.fill(cx);
     }
 
@@ -340,7 +345,10 @@ impl FormView {
     }
 
     fn ready(&self) -> bool {
-        self.present && !self.failed && (self.form.kind != Kind::Plan || self.plan.is_some())
+        self.present
+            && !self.failed
+            && (self.form.kind != Kind::Plan
+                || self.plan.as_ref().is_some_and(|plan| plan.complete))
     }
 }
 
@@ -662,14 +670,24 @@ impl Client {
             // The plan of an agent is only for reading.
             MarkdownEvent::Task(..) => {}
         });
-        let resized = cx.observe(&preview, |_, _, cx| cx.notify());
+        let changed = cx.observe(&preview, |client, preview, cx| {
+            let complete = preview.read(cx).complete();
+            if let Some(view) = client.form()
+                && let Some(plan) = &mut view.plan
+                && plan.view == preview
+                && std::mem::replace(&mut plan.complete, complete) != complete
+            {
+                view.since = Instant::now();
+            }
+            cx.notify();
+        });
         let view = self.form().unwrap();
-        view.since = Instant::now();
         view.plan = Some(Plan {
             path,
             text,
             view: preview,
-            _events: [events, resized],
+            complete: false,
+            _events: [events, changed],
         });
         cx.notify();
     }
@@ -1085,6 +1103,10 @@ impl Client {
             .aria_label(tr("Questions"))
             .flex()
             .flex_wrap()
+            // Three rows. OpenCode can ask hundreds of questions at once.
+            .max_h(px(83.))
+            .overflow_y_scroll()
+            .track_scroll(&view.tabs)
             .gap_1()
             .children(view.form.tabs.iter().enumerate().map(|(i, tab)| {
                 let current = i == view.form.tab;

@@ -542,11 +542,9 @@ impl Client {
             .as_ref()
             .is_some_and(|chat| chat.harness.is_acp() || Harness::lookup(&source.plugin).is_some());
         let local_claude = source.plugin == "claude" && source.local_path().is_some();
+        let logged_claude = source.logged_claude();
         self.conversation.set_queue(Vec::new(), false);
-        let direct = matches!(source.location, Location::Direct(_));
         let group = target.as_ref().map(|t| t.group);
-        // Also one that was started without GladTerm's launcher.
-        let claude_here = local_claude || direct && source.plugin == "claude";
         let queue = group.filter(|_| local_claude).map(|group| {
             cx.spawn_in(window, async move |this, cx| {
                 let mut queue = Queue::default();
@@ -630,7 +628,7 @@ impl Client {
                             revision.as_ref().and_then(Review::claude).map(|c| c.id().to_owned())
                         };
                         let open = conversation.map_or(!doc.readonly, |state| {
-                            state.reviewable(doc.readonly, claude_here)
+                            state.reviewable(doc.readonly, logged_claude)
                         });
                         *review = revision.filter(|_| open);
                         // Another conversation has a worker of its own.
@@ -770,6 +768,12 @@ impl Pages {
 }
 
 impl Source {
+    /// Claude tells of an answered request late, in its log here and over SSH
+    /// and in the status of a program that was started without our launcher.
+    pub fn logged_claude(&self) -> bool {
+        self.plugin == "claude"
+    }
+
     pub fn local_path(&self) -> Option<&Path> {
         match &self.location {
             Location::Local(path) => Some(path),
@@ -1025,6 +1029,8 @@ pub(crate) struct Log {
     pub revision: Option<Review>,
     pub channel: Option<crate::worker::ChatChannel>,
     pub profile: Option<crate::chat::Profile>,
+    pages: usize,
+    wants: async_channel::Sender<usize>,
     _task: gpui::Task<()>,
 }
 
@@ -1036,6 +1042,7 @@ impl Log {
         executor: &gpui::BackgroundExecutor,
     ) -> Result<Self> {
         let (sender, documents) = async_channel::bounded(1);
+        let (wants, wanted) = async_channel::bounded(1);
         let managed = Harness::lookup(&plugin).is_some() || acp_name(&plugin).is_some();
         let source = Source {
             location: Location::Local(path),
@@ -1045,7 +1052,7 @@ impl Log {
         let task = executor.spawn(async move {
             let pages = Pages {
                 count: 1,
-                wants: async_channel::bounded(1).1,
+                wants: wanted,
             };
             if let Err(e) = source.follow(None, managed, None, pages, &sender).await {
                 let _ = sender.send(Err(format!("{e:#}"))).await;
@@ -1058,6 +1065,8 @@ impl Log {
             revision: None,
             channel: None,
             profile: None,
+            pages: 1,
+            wants,
             _task: task,
         };
         log.next().await?;
@@ -1068,6 +1077,15 @@ impl Log {
     pub async fn next(&mut self) -> Result<()> {
         let document = self.documents.recv().await?;
         self.take(document)
+    }
+
+    /// Read what the file has now. A watcher can tell it later or, once the
+    /// writer ended, never.
+    pub async fn read_again(&mut self) -> Result<()> {
+        // Another number of pages always brings a document.
+        self.pages += 1;
+        self.wants.send(self.pages).await?;
+        self.next().await
     }
 
     /// Take the changes that are already here.
@@ -1169,6 +1187,25 @@ mod tests {
     }
 
     #[test]
+    fn an_answered_claude_takes_messages_here_and_over_ssh() {
+        use super::{Location, Source};
+        let source = |plugin: &str, location| Source {
+            plugin: plugin.into(),
+            location,
+            draft: false,
+        };
+        let remote = || Location::Remote {
+            socket: "s".into(),
+            instance: "i".into(),
+            id: 1,
+        };
+        assert!(source("claude", remote()).logged_claude());
+        assert!(source("claude", Location::Local("log".into())).logged_claude());
+        assert!(source("claude", Location::Direct(1)).logged_claude());
+        assert!(!source("codex", remote()).logged_claude());
+    }
+
+    #[test]
     fn managed_commands_only_come_from_the_session_socket() {
         use std::io::{BufRead, BufReader};
         let tmp = tempfile::tempdir().unwrap();
@@ -1193,6 +1230,37 @@ mod tests {
         server.join().unwrap();
         assert_eq!(items, vec![("/remote".into(), "Remote task".into())]);
         assert!(async_io::block_on(source.load("claude")).is_empty());
+    }
+
+    /// `Log::read_again` relies on it for a program that ended.
+    #[test]
+    fn another_number_of_pages_reads_a_file_that_nobody_touched() {
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        writeln!(file, r#"{{"event":"ready","session_id":"a"}}"#).unwrap();
+        let (sender, documents) = async_channel::bounded::<Result<super::Document, String>>(1);
+        let (wants, wanted) = async_channel::bounded(1);
+        let source = super::Source {
+            location: super::Location::Local(file.path().into()),
+            plugin: "claude".into(),
+            draft: false,
+        };
+        let pages = super::Pages {
+            count: 1,
+            wants: wanted,
+        };
+        let read = async {
+            documents.recv().await.unwrap().unwrap();
+            wants.send(2).await.unwrap();
+            let late = async {
+                async_io::Timer::after(super::Duration::from_secs(20)).await;
+                panic!("the file was not read again");
+            };
+            let next = futures_lite::future::or(documents.recv(), late);
+            next.await.unwrap().unwrap();
+            Ok(())
+        };
+        let follow = source.follow(None, true, None, pages, &sender);
+        async_io::block_on(futures_lite::future::or(read, follow)).unwrap();
     }
 
     #[test]

@@ -40,6 +40,18 @@ pub fn rasterizer() -> Arc<dyn PlatformTextSystem> {
     gpui_platform::current_platform(true).text_system()
 }
 
+/// Copy something and tell whether the clipboard took it. On Windows another
+/// program can have it open. macOS reports nothing.
+pub fn copied(item: ClipboardItem, cx: &App) -> bool {
+    cx.write_to_clipboard(item);
+    #[cfg(target_os = "linux")]
+    return gpui_platform_linux::clipboard_written();
+    #[cfg(windows)]
+    return gpui_platform_windows::clipboard_written();
+    #[cfg(target_os = "macos")]
+    true
+}
+
 struct Desktop(Rc<dyn Platform>);
 
 #[cfg(all(test, target_os = "linux"))]

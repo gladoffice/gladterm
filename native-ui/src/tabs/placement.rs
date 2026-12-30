@@ -29,8 +29,9 @@ impl Tabs {
     }
 
     /// Add a tab for a command. Only `focus` selects it and raises the window,
-    /// unless a person has a dialog open there by now. The first tab of a window
-    /// is always selected, but does not take the keyboard from another view.
+    /// unless a person types there by now or has a dialog or menu open. The first
+    /// tab of a window is always selected, but does not take the keyboard from
+    /// another view.
     pub(super) fn add_tab_quietly(
         &mut self,
         group: Group,
@@ -48,7 +49,11 @@ impl Tabs {
             self.group += 1;
         }
         self.report_tab("tab.opened", at, cx);
-        let focus = focus && self.panel.is_none() && self.dialog.is_none();
+        let focus = focus
+            && self.dialog.is_none()
+            && self.view_menu.is_none()
+            && self.input_menu.is_none()
+            && self.can_move_view(cx);
         if focus || first {
             let before = w
                 .focused(cx)
@@ -94,8 +99,12 @@ impl Tabs {
             return;
         }
         if let Some(key) = dest {
+            let room = |axis| match source {
+                Source::View(pane) => self.room_after_move(pane, key, axis),
+                Source::Pinned(_) => self.room_for_split(key, axis, w),
+            };
             if let Some((axis, _)) = target
-                && !self.room_for_split(key, axis, w)
+                && !room(axis)
             {
                 return self.present(
                     Panel::ViewError(

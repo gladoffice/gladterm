@@ -755,15 +755,38 @@ impl Tabs {
         self.learn_in_time(self.agent_checks(cx), cx)
     }
 
+    /// The same before a logout, which gives no window time to go on. Each one is
+    /// saved together with the others, so one look at each service is enough.
     #[cfg(target_os = "macos")]
-    pub(super) fn learn_at_logout(&mut self, cx: &mut Context<Self>) {
-        self.resume.saved = None;
-        if self.can_resume(cx) {
-            let found = look(self.primary.path().to_owned(), self.agent_checks(cx));
-            let found = cx.background_spawn(found);
-            if let Some(found) = async_io::block_on(within(CLOSING, found)) {
-                learn(found, true, cx);
+    pub(super) fn learn_at_logout(cx: &mut App) {
+        let mut looks = HashMap::new();
+        for window in cx.windows().iter().filter_map(|w| w.downcast::<Self>()) {
+            let _ = window.update(cx, |tabs, _, cx| {
+                tabs.resume.saved = None;
+                let saves = !tabs.temporary && tabs.primary_instance.is_some();
+                if saves && tabs.can_resume(cx) {
+                    looks
+                        .entry(tabs.primary.path().to_owned())
+                        .or_insert_with(|| {
+                            let mut checks = tabs.agent_checks(cx);
+                            checks.retain(|pane| {
+                                let page = pane.page.upgrade();
+                                page.is_some_and(|page| page.read(cx).route == tabs.primary)
+                            });
+                            checks
+                        });
+                }
+            });
+        }
+        let found = cx.background_spawn(async move {
+            let mut found = Vec::new();
+            for (path, checks) in looks {
+                found.extend(look(path, checks).await);
             }
+            found
+        });
+        if let Some(found) = async_io::block_on(within(CLOSING, found)) {
+            learn(found, true, cx);
         }
     }
 

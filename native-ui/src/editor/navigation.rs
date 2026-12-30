@@ -329,7 +329,7 @@ impl Buffer {
             _ => return false,
         };
         tree.replace(inside..inside + 1, state);
-        self.commit_file(tree, (self.anchor, self.head), 1);
+        self.commit_file(tree, inside..inside + 1, (self.anchor, self.head), 1);
         true
     }
 }

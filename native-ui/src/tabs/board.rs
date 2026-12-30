@@ -1079,9 +1079,10 @@ impl Tabs {
             return;
         }
         if new.len() > SINGLE {
+            let new: Vec<_> = new.iter().map(|alert| alert.id).collect();
             // The entry that an older popup shows is gone.
             self.messages.popups.retain(|(i, id)| {
-                let old = *i == instance && new.iter().any(|alert| alert.id == *id);
+                let old = *i == instance && new.contains(id);
                 if old {
                     notification::withdraw(&session_tag(i, *id), cx);
                 }
@@ -1092,6 +1093,7 @@ impl Tabs {
             let title = msg("{} new notifications", &[&new.len()]);
             return show_in_system(GROUP.into(), title, String::new(), cx);
         }
+        let mut shown = Vec::new();
         for alert in new {
             let id = alert.id;
             let about = &alert.about;
@@ -1108,7 +1110,9 @@ impl Tabs {
                 text = format!("{text} · {}", shown_path(path, about.local));
             }
             show_in_system(session_tag(instance, id), title, text, cx);
-            let popup = (instance.to_owned(), id);
+            shown.push((instance.to_owned(), id));
+        }
+        for popup in shown {
             if !self.messages.popups.contains(&popup) {
                 self.messages.popups.push(popup);
             }
@@ -1257,7 +1261,7 @@ impl Tabs {
             let mut pages = self.pages.iter().map(|(_, page)| page.read(cx));
             let page = pages.find(|page| page.view.instance == about.instance);
             let path = page.map_or(self.primary.path(), |page| page.route.path());
-            Self::ask_about(path.into(), vec![number], false, cx);
+            Self::ask_about(path.into(), about.instance.clone(), vec![number], false, cx);
         }
         self.messages.list.push_front(message);
         if self.messages.list.len() > KEPT

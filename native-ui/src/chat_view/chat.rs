@@ -1508,6 +1508,7 @@ impl Client {
                             |client, e: &gpui::MouseDownEvent, w, cx| {
                                 if e.button == MouseButton::Left {
                                     w.prevent_default();
+                                    client.conversation.refilled = false;
                                     if client.conversation.editor.read(cx).canceling_composition() {
                                         cx.stop_propagation();
                                     }
@@ -1523,7 +1524,16 @@ impl Client {
                                         theme.ui().accent_hover
                                     }))
                                 })
-                                .on_click(cx.listener(|client, _, window, cx| {
+                                .on_click(cx.listener(|client, e, window, cx| {
+                                    // The button was pressed for another text.
+                                    if matches!(e, gpui::ClickEvent::Mouse(_))
+                                        && client.conversation.refilled
+                                    {
+                                        return client.status(
+                                            "Draft or session changed. Check the message and send again.",
+                                            cx,
+                                        );
+                                    }
                                     client.send_message(window, cx)
                                 }))
                         })

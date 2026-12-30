@@ -1194,13 +1194,22 @@ impl Session {
         }
     }
 
-    /// Whether the program takes pastes in brackets. Output that the service
-    /// already holds can change that, so it goes to the screen first, also from
-    /// an open update. A long backlog counts as no.
-    fn brackets_pastes(&self) -> bool {
-        for _ in 0..8 {
+    /// Whether the program takes pastes in brackets. What it has already written
+    /// can change that, so it goes to the screen first, also from an open update.
+    /// A long backlog counts as no.
+    fn brackets_pastes(&self, pty: &Pty) -> bool {
+        // A program that never stops writing must still get its paste.
+        let mut reads = 4;
+        for _ in 0..12 {
             if self.behind() {
                 self.catch_up()
+            } else if reads > 0 {
+                reads -= 1;
+                match self.read_output::<16384>(pty.get_ref()) {
+                    Ok(1..) => self.drawn(),
+                    // Nothing waits. The pump handles the end of the output.
+                    _ => reads = 0,
+                }
             } else if self.updating() {
                 self.end_update()
             } else {
@@ -1235,7 +1244,7 @@ impl Session {
             ));
         }
         // A window can still show the program that asked for the brackets.
-        if crate::input::needs_brackets(&data) && !self.brackets_pastes() {
+        if crate::input::needs_brackets(&data) && !self.brackets_pastes(&pty) {
             return Err(io::Error::other(crate::input::PASTE_BLOCKED));
         }
         // The kernel would silently cut a longer line.
@@ -1433,15 +1442,16 @@ termios.tcsetattr(0, termios.TCSANOW, old)
 
     #[tokio::test]
     async fn a_paste_in_brackets_needs_a_program_that_asks_for_them() {
-        let script = r"stty -echo; printf '\033[?2004hon'; read x; printf '\033[?2004loff'; read x";
+        let script = r"stty -echo; printf '\033[?2004hon'; read x; printf '\033[?2004loff'; \
+            read x; printf '\033[?2004h\033[?2026h\033[?2004l'; read x";
         let argv = ["/bin/sh", "-c", script].map(str::to_owned);
-        let test = async {
+        let test = async |engine| {
             let s = Session::start(
                 Size(80, 24),
                 (&argv, crate::startup::command(&argv).unwrap()),
                 None,
                 None,
-                Engine::default(),
+                engine,
                 None,
                 (Path::new("/nonexistent"), "test"),
             )
@@ -1457,6 +1467,11 @@ termios.tcsetattr(0, termios.TCSANOW, old)
             assert_eq!(error.to_string(), crate::input::PASTE_BLOCKED);
             assert!(paste("one\ttwo").is_err());
             paste("one").unwrap();
+            // The service has no chance to read before the next paste.
+            s.input(b"\n".to_vec(), None, None).unwrap();
+            std::thread::sleep(Duration::from_millis(500));
+            s.draw(|screen| screen.feed(b"\x1b[?2004h"));
+            assert!(paste("one\ntwo").is_err());
             // Output that waits counts too, however it names the mode.
             let hold = |output: &[u8]| s.draw(|screen| screen.feed(output));
             hold(b"\x1b[?2004h\x1b[?2026hbusy");
@@ -1471,7 +1486,9 @@ termios.tcsetattr(0, termios.TCSANOW, old)
             assert!(paste("one\ntwo").is_err() && s.behind());
             s.close();
         };
-        task::LocalSet::new().run_until(test).await
+        for &engine in crate::screen::tests::ENGINES {
+            task::LocalSet::new().run_until(test(engine)).await
+        }
     }
 
     #[tokio::test]

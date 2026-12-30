@@ -792,6 +792,7 @@ pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result
 /// appears with the whole text or not at all, if the file system can do that.
 fn create(root: &Path, path: &Path, relative: &Path, source: &Source) -> Result<Metadata, String> {
     files::with_project_file(root, relative, |target| {
+        #[cfg_attr(windows, allow(unused_mut))]
         let mut new = tempfile::Builder::new();
         #[cfg(unix)]
         new.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o666));

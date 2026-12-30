@@ -5,8 +5,8 @@ mod host;
 mod tree;
 mod worker;
 pub(crate) use host::{
-    Seen, State, above_message, allowed, badge, composer, dock, docked, install, reload, state,
-    stop, sync,
+    Seen, State, above_message, allowed, badge, composer, corner, dock, docked, install, reload,
+    state, stop, strip, sync, tab, toolbar,
 };
 
 use crate::{
@@ -36,6 +36,10 @@ pub(crate) enum Place {
     Composer,
     /// In the status bar of a pane.
     Status,
+    Tab,
+    Toolbar,
+    Strip,
+    Corner,
 }
 
 impl Place {
@@ -44,6 +48,10 @@ impl Place {
             Self::Dock => "dock",
             Self::Composer => "composer",
             Self::Status => "status",
+            Self::Tab => "tab",
+            Self::Toolbar => "toolbar",
+            Self::Strip => "strip",
+            Self::Corner => "corner",
         }
     }
 }
@@ -57,6 +65,7 @@ struct Manifest {
     #[serde(rename = "api")]
     _api: i64,
     places: Vec<Place>,
+    refresh: Option<std::num::NonZeroU32>,
 }
 
 /// A checked folder. This runs nothing.
@@ -66,6 +75,7 @@ pub(crate) struct Package {
     pub name: String,
     pub version: String,
     pub places: Vec<Place>,
+    refresh: Option<std::time::Duration>,
     /// Relative paths with slashes, sorted. A tree can name only these.
     pub files: Vec<String>,
 }
@@ -125,6 +135,9 @@ fn open(directory: &Path, id: &str) -> Result<Package, String> {
         name: manifest.name,
         version: manifest.version,
         places: manifest.places,
+        refresh: manifest
+            .refresh
+            .map(|s| std::time::Duration::from_secs(s.get().into())),
         files,
     })
 }
@@ -240,7 +253,7 @@ mod tests {
             ("api = 0", "api = 1", "knows api = 0"),
             ("api = 0\n", "", "Set api"),
             ("api = 0", "api = 0\nprogram = 'sh'", "unknown field"),
-            ("'status'", "'tab'", "unknown variant"),
+            ("'status'", "'tabs'", "unknown variant"),
             ("'status'", "'status', 'status'", "once"),
             ("'status'", "", "at least one"),
             ("'cat'", "'dog'", "name of the folder"),
@@ -250,6 +263,20 @@ mod tests {
         ] {
             let error = parse(&GOOD.replacen(from, to, 1), "cat").unwrap_err();
             assert!(error.contains(expected), "{to}: {error}");
+        }
+    }
+
+    #[test]
+    fn new_places_and_whole_seconds() {
+        let all = GOOD.replace("'status'", "'tab', 'toolbar', 'strip', 'corner'");
+        let manifest = parse(&format!("{all}refresh = 1"), "cat").unwrap();
+        assert_eq!(manifest.refresh.unwrap().get(), 1);
+        assert_eq!(
+            manifest.places.iter().map(|p| p.name()).collect::<Vec<_>>(),
+            ["tab", "toolbar", "strip", "corner"]
+        );
+        for value in ["0", "-1", "0.5", "4294967296", "'1'"] {
+            assert!(parse(&format!("{all}refresh = {value}"), "cat").is_err());
         }
     }
 

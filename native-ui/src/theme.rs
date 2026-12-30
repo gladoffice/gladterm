@@ -316,6 +316,7 @@ pub struct Preferences {
     /// Read by the launcher of a new Bash or Zsh, not by the desktop.
     pub shell_marks: bool,
     pub wheel_lines: u8,
+    pub plugin_strip_height: u8,
     /// Popups only. The list collects them in any case.
     pub popup_notifications: bool,
     pub notification_request: bool,
@@ -432,6 +433,7 @@ impl Default for Preferences {
             program_copy: true,
             shell_marks: true,
             wheel_lines: 3,
+            plugin_strip_height: 48,
             popup_notifications: true,
             notification_request: false,
             notification_sound: sound::DEFAULT.into(),
@@ -589,6 +591,10 @@ impl Preferences {
         ensure!(
             (10..=32).contains(&self.font_size) && (1..=20).contains(&self.wheel_lines),
             tr("Choose font_size from 10 to 32 and wheel_lines from 1 to 20.")
+        );
+        ensure!(
+            (24..=96).contains(&self.plugin_strip_height),
+            tr("Choose a plugin strip height from 24 to 96 px.")
         );
         ensure!(
             Self::BACKGROUND_OPACITY.contains(&self.background_opacity),

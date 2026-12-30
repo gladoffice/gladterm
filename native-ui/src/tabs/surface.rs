@@ -437,6 +437,13 @@ impl Tabs {
         if e.position.y < px(self.content_area(*id, *rect).y) {
             return;
         }
+        if let Some(page) = self.terminal_in(*id) {
+            let height = page.read(cx).plugin_strip_height;
+            let bottom = rect.y + rect.h - cx.global::<crate::theme::Preferences>().bar_height();
+            if e.position.y >= px(bottom - height) && e.position.y < px(bottom) {
+                return;
+            }
+        }
         let current = *id == self.groups[self.group].selected;
         let Some((_, source)) = self.active_page() else {
             if !current {

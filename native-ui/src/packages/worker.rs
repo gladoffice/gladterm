@@ -232,6 +232,9 @@ fn run(package: &Package, mailbox: &Mailbox, replies: &async_channel::Sender<Rep
                 let value = script.run(&script.entry, input)?;
                 let tree = tree::read(value, &script.lua)?;
                 budget.spend(busy() - start, Instant::now())?;
+                if slot.0 == Place::Corner && tree.as_ref().is_some_and(|node| !node.passive()) {
+                    return Err(Error::runtime("Use only images and text in corner"));
+                }
                 if on.is_none() && tree.as_ref().is_some_and(|tree| !tree.buttons().is_empty()) {
                     return Err(Error::runtime("Define on(event) for the buttons"));
                 }
@@ -383,6 +386,7 @@ mod tests {
                 name: "Test".into(),
                 version: "1".into(),
                 places: vec![Place::Status],
+                refresh: None,
                 files: files.iter().map(|(name, _)| (*name).into()).collect(),
             };
             let (sender, replies) = async_channel::unbounded();
@@ -529,6 +533,18 @@ mod tests {
         while plugin.replies.try_recv().is_ok() {}
         thread::sleep(PAUSE * 3);
         assert!(plugin.replies.is_empty());
+    }
+
+    #[test]
+    fn corner_rejects_controls_inside_groups() {
+        let plugin = Plugin::start(
+            "function view(c) return {kind='row', children={{kind='copy', text=c.place}}} end",
+            &[],
+        );
+        plugin
+            .worker
+            .view((Place::Corner, here().1), context("ready"));
+        assert!(matches!(plugin.reply(), Reply::Failed(e) if e.contains("only images and text")));
     }
 
     #[test]

@@ -1,6 +1,9 @@
 //! Which plugins run, what they last drew and when their pictures move on.
 //! Only drawing asks a plugin for anything or sets a timer, so what nobody sees
 //! costs nothing.
+mod places;
+pub(crate) use places::{corner, strip, tab, toolbar};
+
 use super::{
     Package, Place, open,
     tree::{Align, Face, Node, Style, Tone},
@@ -125,6 +128,7 @@ pub(crate) fn docked(cx: &App) -> Vec<String> {
 /// What the window knows about the terminal of a place.
 #[derive(Default)]
 pub(crate) struct Seen {
+    pub active_window: bool,
     pub pane: Option<u64>,
     pub session: Option<u64>,
     pub agent: Option<String>,
@@ -168,6 +172,8 @@ struct Shown {
     tree: Option<Arc<Node>>,
     playback: HashMap<SharedString, Playback>,
     turn: Turn,
+    refresh_at: Option<Instant>,
+    used: bool,
 }
 
 impl Shown {
@@ -178,6 +184,8 @@ impl Shown {
             tree: None,
             playback: HashMap::new(),
             turn: Turn::default(),
+            refresh_at: None,
+            used: false,
         }
     }
 
@@ -195,6 +203,24 @@ impl Shown {
         true
     }
 
+    /// Only a visible place in an active window renews its deadline.
+    fn refresh(&mut self, now: Instant, interval: Option<Duration>) -> bool {
+        let Some(period) = interval else {
+            self.refresh_at = None;
+            return false;
+        };
+        let at = self.refresh_at.get_or_insert_with(|| now + period);
+        if *at > now {
+            return false;
+        }
+        // Keep the cadence across beat rounding, but skip missed calls.
+        *at += period;
+        if *at <= now {
+            *at = now + period;
+        }
+        true
+    }
+
     /// Returns whether anything changed on screen.
     fn accept(&mut self, tree: Option<Arc<Node>>) -> bool {
         if self.tree == tree {
@@ -202,6 +228,7 @@ impl Shown {
         }
         let files = tree.as_ref().map_or_else(Vec::new, |tree| tree.images());
         self.playback.retain(|file, _| files.contains(&file));
+        self.used |= tree.is_some();
         self.tree = tree;
         true
     }
@@ -280,8 +307,8 @@ impl Default for Beat {
 impl Beat {
     fn add(&mut self, owner: EntityId, at: Instant) {
         let ticks = (at.saturating_duration_since(self.start)).as_nanos();
-        let ticks = ticks.div_ceil(BEAT.as_nanos()) as u32;
-        let tick = self.start + BEAT * ticks;
+        let ticks = ticks.div_ceil(BEAT.as_nanos());
+        let tick = self.start + Duration::from_millis((ticks * BEAT.as_millis()) as u64);
         let due = self.due.entry(owner).or_insert(tick);
         *due = tick.min(*due);
     }
@@ -446,7 +473,13 @@ impl Host {
         cx: &mut Context<Self>,
     ) -> Option<Arc<Node>> {
         self.start(id, cx);
-        let run = self.plugin(id)?.run.as_mut()?;
+        let plugin = self.plugin(id)?;
+        let interval = plugin
+            .package
+            .as_ref()?
+            .refresh
+            .filter(|_| seen.active_window);
+        let run = plugin.run.as_mut()?;
         // Closed windows and panes.
         run.slots.retain(|_, shown| shown.owner.is_upgradable());
         let shown = run
@@ -476,10 +509,14 @@ impl Host {
             certain: seen.certain,
             tool: seen.tool.filter(|_| status == "working"),
         };
-        if shown.ask(run.revision, &input) {
+        let refresh = shown.refresh(now, interval);
+        if shown.ask(run.revision, &input) || refresh {
             run.worker.view(slot, input);
         }
         let tree = shown.tree.clone();
+        if let Some(at) = shown.refresh_at {
+            self.wake(slot.1, at, cx);
+        }
         if let Some(change) = change {
             self.wake(slot.1, now + change, cx);
         }
@@ -635,24 +672,47 @@ fn row(
         return None;
     }
     let seen = seen(cx);
-    let width = width / plugins.len() as f32;
+    let gap = if place == Place::Tab { 0. } else { 8. };
+    let width = ((width + gap) / plugins.len() as f32 - gap).max(0.);
+    let width = if place == Place::Tab {
+        width.min(24.)
+    } else {
+        width
+    };
     let areas: Vec<_> = plugins
         .into_iter()
         .filter_map(|(id, name)| {
             let slot = (place, owner.entity_id());
-            // No key reaches these buttons. Enter belongs to the terminal or draft.
-            let node = out_of_reach(|| draw(&id, slot, &owner, &seen, (width, height), cx))?;
+            let mut paint = || draw(&id, slot, &owner, &seen, (width, height), cx);
+            let node = if place == Place::Toolbar {
+                paint()
+            } else {
+                out_of_reach(paint)
+            }?;
+            if place == Place::Corner {
+                // No tooltip, menu or mouse handlers over the message list.
+                return Some(
+                    div()
+                        .id(SharedString::from(format!("plugin-corner-{id}")))
+                        .max_w(px(width))
+                        .max_h(px(height))
+                        .overflow_hidden()
+                        .child(node)
+                        .into_any_element(),
+                );
+            }
             let hint = msg("Plugin: {}", &[&name]);
             Some(
                 area(place, id)
                     .max_w(px(width))
                     .max_h(px(height))
                     .tooltip(tip(hint))
-                    .child(node),
+                    .child(node)
+                    .into_any_element(),
             )
         })
         .collect();
-    (!areas.is_empty()).then(|| div().flex().flex_none().gap_2().children(areas))
+    (!areas.is_empty()).then(|| div().flex().flex_none().gap(px(gap)).children(areas))
 }
 
 /// A plugin in a dock or in a pane of its own.
@@ -727,7 +787,13 @@ fn area(place: Place, id: String) -> Stateful<Div> {
         .min_w_0()
         .overflow_hidden()
         // A click leaves the keyboard where it is.
-        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+        .on_mouse_down(MouseButton::Left, |_, w, cx| {
+            w.prevent_default();
+            cx.stop_propagation();
+        })
+        .when(place == Place::Tab, |s| {
+            s.on_click(|_, _, cx| cx.stop_propagation())
+        })
         .on_mouse_down(MouseButton::Right, move |e, w, cx| {
             w.prevent_default();
             cx.stop_propagation();
@@ -811,7 +877,10 @@ impl Painter<'_> {
                 div()
                     .id(key)
                     .min_w_0()
-                    .when(self.slot.0 == Place::Status, |s| s.truncate())
+                    .when(
+                        matches!(self.slot.0, Place::Status | Place::Tab | Place::Toolbar),
+                        |s| s.truncate(),
+                    )
                     .when(*style == Style::Heading, |s| {
                         s.font_weight(FontWeight::SEMIBOLD)
                     })
@@ -1009,13 +1078,7 @@ mod tests {
     }
 
     fn shown() -> Shown {
-        Shown {
-            owner: AnyWeakEntity::new_invalid(),
-            asked: None,
-            tree: None,
-            playback: HashMap::new(),
-            turn: Turn::default(),
-        }
+        Shown::new(AnyWeakEntity::new_invalid())
     }
 
     fn picture(file: &str) -> Option<Arc<Node>> {
@@ -1041,6 +1104,32 @@ mod tests {
         assert!(place.accept(picture("a.gif")));
         assert!(!place.accept(picture("a.gif")));
         assert!(place.accept(None));
+    }
+
+    #[test]
+    fn a_strip_keeps_its_rows_after_the_first_picture() {
+        let mut place = shown();
+        place.accept(None);
+        assert!(!place.used);
+        place.accept(picture("a.gif"));
+        place.accept(None);
+        assert!(place.used && place.tree.is_none());
+    }
+
+    #[test]
+    fn only_an_active_refresh_repeats() {
+        let mut place = shown();
+        let start = Instant::now();
+        let elapsed = |s| start + Duration::from_secs(s);
+        let period = Some(Duration::from_secs(2));
+        assert!(!place.refresh(start, period));
+        assert!(!place.refresh(elapsed(1), period));
+        assert!(place.refresh(elapsed(2) + BEAT, period));
+        assert_eq!(place.refresh_at, Some(elapsed(4)));
+        assert!(!place.refresh(elapsed(4), None));
+        assert_eq!(place.refresh_at, None);
+        assert!(!place.refresh(elapsed(9), period));
+        assert!(place.refresh(elapsed(11), period));
     }
 
     #[test]

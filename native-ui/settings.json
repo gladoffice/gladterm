@@ -37,6 +37,9 @@
         { "heading": "Wheel lines", "top": 4 },
         { "items": ["wheel_lines"], "top": 8 },
         { "divider": true, "top": 10 },
+        { "heading": "Plugin strip height", "top": 4 },
+        { "items": ["plugin_strip_height"], "top": 8 },
+        { "divider": true, "top": 10 },
         { "heading": "Cursor shape", "top": 4 },
         { "items": ["cursor_shape", "always_blink"], "wrap": true, "top": 8 },
         { "divider": true, "top": 10 },
@@ -262,6 +265,10 @@
     "always_blink": {
       "title": "Always blink", "description": "Blink while the terminal has focus. Programs can still hide the cursor.",
       "type": "checkbox", "value": "always_blink", "keywords": "cursor blink caret 光标 闪烁"
+    },
+    "plugin_strip_height": {
+      "title": "Plugin strip height", "description": "Height in pixels below the grid when a plugin uses the strip.",
+      "type": "stepper", "value": "plugin_strip_height", "range": [24, 96], "step": 4, "keywords": "plugin strip height"
     },
     "wheel_lines": {
       "title": "Wheel lines", "description": "Lines to scroll per wheel step.",

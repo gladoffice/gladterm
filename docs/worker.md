@@ -87,7 +87,7 @@ cp -ri plugins/blob "$plugins/"
 
 Open **Plugins** with **Ctrl+Shift+X** and turn on **Blob**. The [example](../plugins/blob/main.lua) sits above the message box of Chat and in the status bar of a pane, and moves while the agent works. Its panel is in the command palette under **blob**. A new folder is always off. Settings shows the places and files of a plugin before you turn it on.
 
-To turn a plugin off, use its switch, **Turn off this plugin** in the right-click menu of everything it draws, or `gladterm plugin off blob`. **Turn off all plugins** in the command palette stops all of them. `gladterm --no-plugins` and `GLADTERM_NO_STARTUP=1` start the desktop without any.
+To turn a plugin off, use its switch, **Turn off this plugin** in the right-click menu of its areas (except the mouse-transparent Chat corner), or `gladterm plugin off blob`. **Turn off all plugins** in the command palette stops all of them. `gladterm --no-plugins` and `GLADTERM_NO_STARTUP=1` start the desktop without any.
 
 ### Files
 
@@ -101,15 +101,21 @@ api = 0
 places = ["composer", "status", "dock"]
 ```
 
-All five fields are required, and an unknown field or place is an error. A folder holds at most 256 files on four levels. Links and names that another system cannot store are errors.
+All five fields are required. Add an optional line such as `refresh = 5` to call `view` every five seconds for each visible place in the active window. Use a whole number of seconds of at least one. Returning `nil` leaves the place eligible for refresh. Omit `refresh` for updates only when something changes.
+
+An unknown field or place is an error. A folder holds at most 256 files on four levels. Links and names that another system cannot store are errors.
 
 | Place | Where |
 | --- | --- |
 | `composer` | Above the message box of Chat, up to 96 pixels high. It disappears while the pane waits for an approval or an answer. |
 | `status` | The status bar of a pane. A narrow pane leaves it out. |
 | `dock` | A panel that you open from the command palette or with `gladterm plugin open ID` |
+| `tab` | Beside the activity dot on a visible terminal tab. Each plugin gets at most 24 pixels of width. Narrow tabs omit it. |
+| `toolbar` | Beside the window status when the window is at least 1,050 pixels wide and there is space after the tab controls. Buttons join the keyboard order of the bar. |
+| `strip` | Below the grid of a terminal you control. Choose **Settings → Terminal → Plugin strip height** (24–96 pixels, default 48). Short panes omit it. |
+| `corner` | Bottom right of the Chat message list. Only `image` and `text`, optionally in rows or columns. Clicks and scrolling reach the messages. It disappears while an answer is pending. |
 
-Up to three plugins share `composer` or `status`, in the order of `enabled_plugins`.
+Up to three plugins share each place outside a dock, in the order of `enabled_plugins`. The strip takes rows from the terminal only after a plugin first returns a tree there. Later `nil` results and pending questions leave the reserved space blank so the terminal keeps its size. Turning off the last plugin using the strip returns the space to the grid.
 
 ### `view(ctx)` and `on(event)`
 
@@ -117,7 +123,7 @@ Up to three plugins share `composer` or `status`, in the order of `enabled_plugi
 
 | Field | Value |
 | --- | --- |
-| `place` | `composer`, `status` or `dock` |
+| `place` | One of the place names above |
 | `width`, `height` | The room in pixels |
 | `dark`, `language` | The look and language of the window |
 | `pane`, `session` | Numbers, or `nil` |

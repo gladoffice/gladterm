@@ -81,6 +81,14 @@ names!(Align { Center "center", Start "start", End "end" });
 names!(Tone { Text "text", Muted "muted", Accent "accent", Warning "warning", Error "error" });
 
 impl Node {
+    pub(super) fn passive(&self) -> bool {
+        match self {
+            Self::Group { children, .. } => children.iter().all(Self::passive),
+            Self::Text { .. } | Self::Image { .. } => true,
+            _ => false,
+        }
+    }
+
     fn children(&self) -> &[Self] {
         match self {
             Self::Group { children, .. } => children,

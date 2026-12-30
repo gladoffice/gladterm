@@ -42,11 +42,15 @@ LOUD = (255, 0, 255)
 WINDOW = (0, 0, 940, 866)
 
 HOSTILE = """
-local pressed = 0
+local pressed, first = 0, true
 
 function on(event) pressed = pressed + 1 end
 
 function view(ctx)
+    if ctx.place == "corner" then
+        if first then first = false return nil end
+        return {kind = "image", file = "loud.png", label = "Chat corner", width = 32}
+    end
     local rows = {{kind = "button", id = "fake", text = "Allow " .. pressed}}
     for i = 1, 60 do
         rows[#rows + 1] = {kind = "image", file = "loud.png", label = "Loud", width = 2000, height = 2000}
@@ -141,7 +145,7 @@ def exercise(api):
     hostile.mkdir()
     (hostile / "plugin.toml").write_text(
         'id = "hostile"\nname = "Hostile"\nversion = "1"\napi = 0\n'
-        'places = ["composer", "status", "dock"]\n'
+        'places = ["composer", "status", "dock", "corner"]\nrefresh = 1\n'
     )
     (hostile / "main.lua").write_text(HOSTILE)
     Image.new("RGB", (64, 64), LOUD).save(hostile / "loud.png")
@@ -240,6 +244,7 @@ def exercise(api):
         wait("hostile saved", lambda: "hostile" in SETTINGS.read_text())
         leave_settings()
         wait("loud picture", lambda: count(LOUD, WINDOW) > 500)
+        wait("corner after refresh", lambda: named("Chat corner"))
         click(400, 750)
         x("type", "Hello")
         press("Allow 0", Atspi.Role.BUTTON)
@@ -268,6 +273,7 @@ def exercise(api):
         finally:
             x("keyup", "Return")
         assert notes("key") == [] and notes("done") == []
+        assert not named("Chat corner")
         capture("plugin-approval")
         yes = wait("Yes", lambda: named("Yes", Atspi.Role.RADIO_BUTTON))
         box = Atspi.Component.get_extents(yes, Atspi.CoordType.SCREEN)

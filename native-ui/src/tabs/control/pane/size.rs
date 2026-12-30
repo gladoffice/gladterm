@@ -50,10 +50,15 @@ impl Tabs {
         Some((key, area, self.strip_in(tree, &panes, key)))
     }
 
+    fn plugin_height(&self, pane: u64, cx: &App) -> f32 {
+        self.terminal_in(pane)
+            .map_or(0., |page| page.read(cx).plugin_strip_height)
+    }
+
     /// Columns and lines of a pane in a division.
     pub(super) fn cells(&self, tree: &Tile, pane: u64, cx: &App) -> Option<(usize, usize)> {
         let (_, area, strip) = self.shown(tree, pane)?;
-        let height = area.h - if strip { STRIP } else { 0. };
+        let height = area.h - self.plugin_height(pane, cx) - if strip { STRIP } else { 0. };
         let area = size(px(area.w), px(height.max(0.) + BAR));
         Some(self.metrics(pane, cx).dimensions(area, cx))
     }
@@ -106,7 +111,7 @@ impl Tabs {
                 if axis == Axis::Across {
                     width
                 } else {
-                    height + if strip { STRIP } else { 0. }
+                    height + self.plugin_height(pane, cx) + if strip { STRIP } else { 0. }
                 }
             }
         };

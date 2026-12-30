@@ -83,6 +83,7 @@ pub(super) enum Control {
     Blur,
     Opacity,
     WheelLines,
+    PluginStripHeight,
     CursorShape,
     AlwaysBlink,
     MinimumContrast,
@@ -207,6 +208,7 @@ impl Control {
     fn level(self, p: &mut Preferences) -> Option<(&mut u8, RangeInclusive<u8>, u8)> {
         let value = match self {
             Self::Opacity => &mut p.background_opacity,
+            Self::PluginStripHeight => &mut p.plugin_strip_height,
             Self::WheelLines => &mut p.wheel_lines,
             Self::TerminalSize => &mut p.font_size,
             Self::InterfaceSize => &mut p.ui_size,

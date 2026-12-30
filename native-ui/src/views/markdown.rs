@@ -86,7 +86,7 @@ struct Press {
 
 pub(crate) enum Event {
     Open(PathBuf, Option<usize>),
-    External(PathBuf),
+    Folder(PathBuf),
     Failed(String),
 }
 
@@ -375,18 +375,7 @@ impl Preview {
             .strip_prefix('L')
             .and_then(|l| l.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok());
         let file = path.clone();
-        let job = cx.background_spawn(async move {
-            let path = std::fs::canonicalize(&file).map_err(|e| e.to_string())?;
-            let readme = path.join("README.md");
-            Ok::<_, String>(if !path.is_dir() {
-                // Keep the name that the document uses for a linked file.
-                Event::Open(file, line)
-            } else if readme.is_file() {
-                Event::Open(file.join("README.md"), None)
-            } else {
-                Event::External(path)
-            })
-        });
+        let job = cx.background_spawn(async move { local(file, line) });
         cx.spawn(async move |this, cx| {
             let event = job.await.unwrap_or_else(|e| {
                 Event::Failed(msg("Cannot open {}. {}", &[&path.display(), &e]))
@@ -832,7 +821,7 @@ impl Views {
                     self.open_location(root, path.clone(), *line, 0, cx);
                 }
             }
-            Event::External(path) => self.open_external(path.clone(), cx),
+            Event::Folder(path) => cx.emit(super::ShowInFiles(path.clone())),
             Event::Failed(error) => self.nav.file_error = Some(error.clone()),
         }
         cx.notify();
@@ -905,6 +894,19 @@ fn selected_text(document: &Document, visible: &[usize], selection: &Range<Posit
     result
 }
 
+/// What a link to a file or folder opens. Everything stays inside GladTerm.
+fn local(file: PathBuf, line: Option<usize>) -> std::io::Result<Event> {
+    let path = std::fs::canonicalize(&file)?;
+    Ok(if !path.is_dir() {
+        // Keep the name that the document uses for a linked file.
+        Event::Open(file, line)
+    } else if path.join("README.md").is_file() {
+        Event::Open(file.join("README.md"), None)
+    } else {
+        Event::Folder(file)
+    })
+}
+
 /// Percent-encoded addresses may contain any UTF-8 name.
 fn decode(address: &str) -> String {
     let mut bytes = Vec::with_capacity(address.len());
@@ -920,4 +922,28 @@ fn decode(address: &str) -> String {
         at += if value.is_some() { 3 } else { 1 };
     }
     String::from_utf8(bytes).unwrap_or_else(|_| address.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_link_opens_files_and_folders_inside_gladterm() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = |name: &str| {
+            let path = dir.path().join(name);
+            std::fs::create_dir(&path).unwrap();
+            path
+        };
+        let (docs, tool) = (folder("docs"), folder("Tool.app"));
+        let readme = docs.join("README.md");
+        std::fs::write(&readme, "# Docs").unwrap();
+        let opened = |path: &Path| local(path.to_owned(), Some(3)).unwrap();
+        assert!(matches!(opened(&readme), Event::Open(path, Some(3)) if path == readme));
+        assert!(matches!(opened(&docs), Event::Open(path, None) if path == readme));
+        // On macOS a program is a folder.
+        assert!(matches!(opened(&tool), Event::Folder(path) if path == tool));
+        assert!(local(dir.path().join("missing"), None).is_err());
+    }
 }

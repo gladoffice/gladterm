@@ -168,6 +168,18 @@ print("ANSWER", s.makefile().readline())
             self.until("an answer", lambda: "ANSWER" in self.screen(agent))
             self.assertIn("does not respond", self.screen(agent).replace("\n", ""))
 
+    def test_new_session_with_a_dead_profile(self):
+        config = self.home / ".config"
+        config.mkdir(exist_ok=True)
+        with dead_mount(self.home / "share") as share:
+            (config / "gladterm").symlink_to(self.home / "share/project")
+            share.dead = True
+            answer = self.later("spawn", argv=["/bin/cat"], cols=80, rows=8)
+            self.assertTrue(share.waiting.wait(3))
+            self.check_other()
+            self.assertIn("does not respond", str(answer(4)))
+            self.check_other()
+
     def test_a_script_that_links_into_a_dead_folder(self):
         script = self.home / "mcode"  # An agent known only by its package.
         script.write_text("echo started\nread wait\n")
@@ -210,6 +222,29 @@ print("ANSWER", s.makefile().readline())
             self.until("the next service", lambda: Path(self.path).is_socket())
             self.assertEqual(self.call("list")["sessions"], [])
         self.server.wait(3)
+
+
+class Settings(Service):
+    def test_slow_settings_disturb_no_other_session(self):
+        other = self.spawn("/bin/cat")
+        settings = self.home / ".config/gladterm/settings.json"
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        # Whoever reads this waits until somebody has written it.
+        os.mkfifo(settings)
+        call = {"command": "terminal list", "args": {}}
+        answer = self.later("authorize", pid=0, level="read", call=call)
+
+        def reader():
+            with contextlib.suppress(OSError):
+                return os.fdopen(os.open(settings, os.O_WRONLY | os.O_NONBLOCK), "w")
+
+        with self.until("a look at the settings", reader) as file:
+            typist = self.connect()
+            typist.socket.settimeout(1.5)
+            typist.call("input", id=other, data=list(b"key\r"))
+            self.until("key", lambda: "key" in self.screen(other), 1.5)
+            file.write("{}")
+        self.assertEqual(answer(4).get("decision"), "allow", answer(0))
 
 
 class NewSessions(Service):

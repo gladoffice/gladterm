@@ -6,7 +6,7 @@ use crate::{
     input::{self, Event, Key, Modes},
     process,
     screen::{At, Range, Size, Text, View},
-    session::{Foreground, Session, soon},
+    session::{Foreground, Session, aside, soon},
     valid_label,
 };
 use gladterm_control::{
@@ -1053,8 +1053,10 @@ impl Server {
                 // take long to connect.
                 let deadline = Instant::now() + Duration::from_secs(60);
                 // Commands name no engine, so read the settings here.
-                let config = crate::startup::config_dir();
-                let chosen = config.and_then(|dir| gladterm_control::terminal_engine(&dir));
+                let chosen = aside(deadline, || {
+                    gladterm_control::terminal_engine(&crate::startup::config_dir()?)
+                })
+                .await?;
                 let engine = self.engine(chosen.as_deref());
                 let (id, pid) = self
                     .spawn(argv, cwd, workspace, (size, engine), None, deadline)

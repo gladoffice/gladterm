@@ -358,9 +358,13 @@ impl Server {
             argv = startup::default_shell();
         }
         let agent = self.questions.starter(&argv);
-        let program = startup::command(&argv)?.as_std().get_program().to_owned();
         let folder = cwd.clone();
-        aside(deadline, move || touch(&program, folder.as_deref())).await??;
+        let (argv, command) = aside(deadline, move || {
+            let command = startup::command(&argv)?;
+            touch(command.as_std().get_program(), folder.as_deref())?;
+            io::Result::Ok((argv, command))
+        })
+        .await??;
         // Nothing may wait from here on. The program can ask about its session
         // at once, and a service that stops takes no new one.
         if self.stopping.get() {
@@ -369,7 +373,7 @@ impl Server {
         let id = self.next.get() + 1;
         let s = Session::start(
             size,
-            argv,
+            (&argv, command),
             cwd,
             workspace,
             engine,
@@ -870,10 +874,6 @@ impl Server {
                 if matches!(req, Request::CloseRunning { .. }) && session.exit.borrow().is_some() {
                     return Ok(b"{\"ok\":true}".to_vec());
                 }
-                if base.as_ref().is_some_and(|(sid, _, _)| *sid == id) {
-                    *base = None;
-                }
-                self.end(id)?;
                 // Nobody was asked, and the check of the desktop can be old.
                 if matches!(req, Request::CloseRunning { idle: true, .. })
                     && !session.idle_shell(session.foreground().as_ref())
@@ -882,6 +882,10 @@ impl Server {
                         "A program started in this terminal. Close it again to review.",
                     ));
                 }
+                if base.as_ref().is_some_and(|(sid, _, _)| *sid == id) {
+                    *base = None;
+                }
+                self.end(id)?;
             }
         }
         Ok(b"{\"ok\":true}".to_vec())

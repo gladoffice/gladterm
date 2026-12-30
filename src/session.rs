@@ -21,6 +21,7 @@ use std::{
 };
 use tokio::{
     io::Interest,
+    process::Command,
     sync::Notify,
     task,
     time::{sleep_until, timeout, timeout_at},
@@ -82,13 +83,12 @@ pub fn touch(program: &OsStr, cwd: Option<&Path>) -> io::Result<()> {
 
 fn open(
     size: Size,
-    argv: &[String],
+    mut cmd: Command,
     cwd: Option<&Path>,
     events: Option<&Events>,
     launch: (&Path, &str),
     token: Option<&str>,
 ) -> io::Result<(Pty, Child)> {
-    let mut cmd = crate::startup::command(argv)?;
     if let Some(dir) = cwd {
         if !dir.is_absolute() {
             return Err(io::Error::other("Use an absolute start directory."));
@@ -242,7 +242,7 @@ pub struct Session {
 impl Session {
     pub fn start(
         size: Size,
-        argv: Vec<String>,
+        (argv, command): (&[String], Command),
         cwd: Option<PathBuf>,
         workspace: Option<String>,
         engine: Engine,
@@ -255,13 +255,13 @@ impl Session {
         let events = feed
             .map(|(directory, reader)| Events::new(directory, reader, None))
             .transpose()?;
-        let token = match crate::agents::may_report(&argv) {
+        let token = match crate::agents::may_report(argv) {
             true => crate::resume::token()?,
             false => None,
         };
         let (pty, mut child) = open(
             size,
-            &argv,
+            command,
             cwd.as_deref(),
             events.as_ref(),
             launch,
@@ -1198,12 +1198,12 @@ termios.tcsetattr(0, termios.TCSANOW, old)
 '"#;
         let shell = ["/usr/bin/env", "HISTFILE=/dev/null", "PS1=$ ", "/bin/bash"];
         let argv = [&shell[..], &["--norc", "--noprofile", "-i"]].concat();
-        let argv = argv.into_iter().map(str::to_owned).collect();
+        let argv: Vec<_> = argv.into_iter().map(str::to_owned).collect();
         let launch = (Path::new("/nonexistent"), "test");
         let test = async {
             let s = Session::start(
                 Size(80, 24),
-                argv,
+                (&argv, crate::startup::command(&argv).unwrap()),
                 None,
                 None,
                 Engine::default(),

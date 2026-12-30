@@ -170,6 +170,13 @@ impl Preview {
         preview
     }
 
+    /// Whether the document is there and shows all of its source.
+    pub(crate) fn complete(&self) -> bool {
+        self.parsing.is_none()
+            && !self.failed
+            && self.document.as_ref().is_some_and(|d| self.literal || !d.cut)
+    }
+
     /// The state of a task, unless the document is about to change. A click
     /// could then mean another task.
     fn task(&mut self, row: usize, place: parse::Place) -> Option<&mut bool> {

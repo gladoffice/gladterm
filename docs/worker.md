@@ -114,7 +114,7 @@ api = 0
 places = ["composer", "status", "dock"]
 ```
 
-These fields are required, except that a plugin with [`replaces`](#replace-a-part-of-the-window) can leave out `places`. `events` and `program` are optional, see [events](#events) and [a program](#a-program-of-the-plugin). An unknown field, place or event is an error. Use at most 256 files and 256 subfolders, up to four levels deep. The installer accepts up to 16 MiB total, 16 KiB for the manifest, 256 KiB for `main.lua` and 1 MiB per other file. Use regular files and portable names. Links, special files, backslashes and Windows device names are errors.
+These fields are required, except that a plugin with [`replaces`](#replace-a-part-of-the-window) can leave out `places`. `events` and `program` are optional, see [events](#events) and [a program](#a-program-of-the-plugin). An unknown field, place or event is an error. Use at most 256 files and 256 subfolders, up to four levels deep. A plugin can have up to 16 MiB in total, 16 KiB for the manifest, 256 KiB for `main.lua` and 1 MiB per other file. Use regular files and portable names. Links, special files, backslashes and Windows device names are errors.
 
 Add a line such as `refresh = 5` to call `view` every five seconds for each visible place in the active window. Use a whole number of seconds of at least one. Without it, `view` runs only when something changes.
 

@@ -8,7 +8,6 @@ use super::{
     Package, Place,
     events::{self, Event, Kind},
     installer::{self, Review, Revision},
-    open,
     tree::{Align, Command, Face, Node, Press, Style, Tone},
     worker::{Answers, Context as Input, Drawing, Reply, Slot, Worker},
 };
@@ -29,7 +28,7 @@ use gpui::{
 };
 use std::{
     cell::Cell,
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     num::NonZeroU32,
     rc::Rc,
     sync::Arc,
@@ -79,6 +78,20 @@ pub(crate) fn sync(cx: &mut App) {
     }
 }
 
+/// What the user says about the program of a plugin. A refusal ends it at once.
+pub(crate) fn permit(id: &str, allow: bool, cx: &mut App) {
+    if let Some(host) = host(cx) {
+        host.update(cx, |host, _| {
+            if allow {
+                host.denied.remove(id);
+            } else {
+                host.denied.insert(id.into());
+            }
+        });
+        sync(cx);
+    }
+}
+
 /// Read a plugin again. Nothing else restarts one that stopped.
 pub(crate) fn reload(id: &str, cx: &mut App) {
     if let Some(host) = host(cx) {
@@ -91,7 +104,7 @@ pub(crate) fn reload(id: &str, cx: &mut App) {
 
 /// The folder of this plugin has other files now. A new one is off.
 pub(crate) fn installed(copy: &Review, cx: &mut App) {
-    let off = copy.turns_off();
+    let off = copy.turns_off;
     cx.global_mut::<Preferences>().replace_plugin(&copy.id, off);
     if copy.previous.is_some() {
         reload(&copy.id, cx);
@@ -223,6 +236,8 @@ struct Host {
     /// The selected pane of each window in its last frame.
     focused: HashMap<WindowId, Option<u64>>,
     tips: HashMap<WindowId, Tips>,
+    /// Plugins whose program may not run, also if the settings could not be saved.
+    denied: HashSet<String>,
     theme: Option<Theme>,
     /// Reads the changes of the service while a visible plugin wants them, with
     /// or without the status of agents.
@@ -564,6 +579,8 @@ impl Host {
     /// Stop what is off and load what is new.
     fn keep(&mut self, on: &[String], programs: &BTreeMap<String, String>, cx: &mut Context<Self>) {
         // The other answer about its program starts a plugin again.
+        let mut programs = programs.clone();
+        programs.retain(|id, _| !self.denied.contains(id));
         let same = |plugin: &Plugin| plugin.allowed.as_ref() == programs.get(&plugin.id);
         self.stop(|plugin| !on.contains(&plugin.id) || !same(plugin), cx);
         for id in on {
@@ -573,9 +590,7 @@ impl Host {
             let name = id.clone();
             let read = cx.background_spawn(async move {
                 let directory = plugin_paths::directory().map_err(|e| e.to_string())?;
-                let package = open(&directory, &name)?;
-                let revision = installer::revision(&package).map_err(|e| e.to_string())?;
-                Ok((package, revision))
+                installer::inspected(&directory, &name).map_err(|e| e.to_string())
             });
             let name = id.clone();
             let load = cx.spawn(async move |this, cx| {
@@ -1883,6 +1898,7 @@ mod tests {
             places: vec![Place::Dock],
             replaces: vec![],
             program: vec![],
+            shown: None,
             refresh: None,
             themes: vec![],
             events,

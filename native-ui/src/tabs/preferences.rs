@@ -417,6 +417,13 @@ impl Editor {
     }
 
     /// Follow an installation, which changed only this in the file.
+    pub(super) fn adopt_plugins(&mut self, saved: &Preferences) {
+        saved.copy_plugins_to(&mut self.options);
+        if let Ok(opened) = &mut self.opened {
+            saved.copy_plugins_to(opened);
+        }
+    }
+
     pub(super) fn replace_plugin(&mut self, id: &str, off: bool) {
         self.options.replace_plugin(id, off);
         if let Ok(opened) = &mut self.opened {

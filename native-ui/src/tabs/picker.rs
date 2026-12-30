@@ -1,13 +1,15 @@
 //! Draft a new configuration without running the highlighted program.
 mod install;
 use super::{
-    Tabs,
     plugins::{self, Kind},
     settings_window::SettingsWindow,
 };
 use crate::{
     i18n::{msg, tr},
-    packages::{self, Found, Place, State},
+    packages::{
+        self, Found, Place, State,
+        installer::{self, Revision},
+    },
     theme::{Preferences, UiColors},
 };
 use gpui::{
@@ -278,8 +280,9 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
                 .when(!package.program.is_empty(), |details| {
                     let on = cx.global::<Preferences>().plugin_programs.contains_key(id);
                     let label = tr("Run its program");
-                    let (plugin, command) = (id.clone(), package.program.clone());
-                    let toggle = switch(format!("program-{id}"), format!("{name}: {label}"), on, ui);
+                    let (plugin, shown) = (id.clone(), package.shown);
+                    let toggle =
+                        switch(format!("program-{id}"), format!("{name}: {label}"), on, ui);
                     details
                         .child(
                             div()
@@ -287,7 +290,7 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
                                 .items_center()
                                 .gap_2()
                                 .child(toggle.on_click(cx.listener(move |settings, _, _, cx| {
-                                    settings.allow_program(plugin.clone(), command.clone(), !on, cx);
+                                    settings.allow_program(plugin.clone(), shown, !on, cx);
                                 })))
                                 .child(label),
                         )
@@ -347,12 +350,30 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
 
 impl SettingsWindow {
     fn switch_package(&mut self, id: String, on: bool, cx: &mut Context<Self>) {
-        self.change_plugins(move |tabs, w, cx| tabs.switch_plugin(&id, on, w, cx), cx);
+        let main = self.main;
+        // Saving also updates this window, which must not be in use then.
+        cx.spawn(async move |this, cx| {
+            let result = main.update(cx, |tabs, w, cx| tabs.switch_plugin(&id, on, w, cx));
+            let _ = this.update(cx, |settings, cx| {
+                if let Some(picker) = &mut settings.plugins {
+                    picker.notice = result.flatten().err().map(|e| format!("{e:#}"));
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn replace_part(&mut self, part: Place, id: String, on: bool, cx: &mut Context<Self>) {
+        let change = move |p: &mut Preferences| {
+            if on {
+                p.plugin_parts.insert(part.name().into(), id);
+            } else {
+                p.plugin_parts.remove(part.name());
+            }
+        };
         self.change_plugins(
-            move |tabs, w, cx| tabs.replace_part(part, &id, on, w, cx),
+            |in_use| Preferences::change(&Preferences::path()?, in_use, change),
             cx,
         );
     }
@@ -360,37 +381,52 @@ impl SettingsWindow {
     fn allow_program(
         &mut self,
         id: String,
-        command: Vec<String>,
+        shown: Option<Revision>,
         on: bool,
         cx: &mut Context<Self>,
     ) {
-        let name = id.clone();
-        let copy = cx.background_spawn(async move {
-            on.then(|| packages::installer::allow_program(&name, &command))
-                .transpose()
-        });
-        cx.spawn(async move |this, cx| {
-            let copy = copy.await;
-            let _ = this.update(cx, |settings, cx| {
-                settings
-                    .change_plugins(move |tabs, w, cx| tabs.allow_program(&id, copy?, w, cx), cx);
-            });
-        })
-        .detach();
+        packages::permit(&id, on, cx);
+        let change = move |in_use| match on {
+            true => installer::allow_program(&id, shown, in_use),
+            false => Preferences::change(&Preferences::path()?, in_use, |p| {
+                p.plugin_programs.remove(&id);
+            }),
+        };
+        self.change_plugins(change, cx);
     }
 
+    /// Save without waiting for the disk, and look again after a failure.
     fn change_plugins(
         &mut self,
-        change: impl FnOnce(&mut Tabs, &mut Window, &mut Context<Tabs>) -> anyhow::Result<()> + 'static,
+        change: impl FnOnce(Preferences) -> anyhow::Result<Preferences> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
-        let main = self.main;
-        // Saving also updates this window, which must not be in use then.
+        let in_use = cx.global::<Preferences>().clone();
+        let work = cx.background_spawn(async move {
+            change(in_use).map_err(|e| (e, packages::discover().unwrap_or_default()))
+        });
         cx.spawn(async move |this, cx| {
-            let result = main.update(cx, change);
+            let result = work.await;
+            if let Ok(saved) = &result {
+                cx.update(|cx| {
+                    saved.copy_plugins_to(cx.global_mut::<Preferences>());
+                    packages::sync(cx);
+                    cx.refresh_windows();
+                });
+            }
             let _ = this.update(cx, |settings, cx| {
+                let failure = match result {
+                    Ok(saved) => {
+                        settings.editor.adopt_plugins(&saved);
+                        None
+                    }
+                    Err(failure) => Some(failure),
+                };
                 if let Some(picker) = &mut settings.plugins {
-                    picker.notice = result.flatten().err().map(|e| format!("{e:#}"));
+                    picker.notice = failure.as_ref().map(|(e, _)| format!("{e:#}"));
+                    if let Some((_, packages)) = failure {
+                        picker.packages = packages;
+                    }
                 }
                 cx.notify();
             });

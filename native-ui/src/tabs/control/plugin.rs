@@ -2,7 +2,7 @@
 use super::{Answer, Order};
 use crate::{
     dock_plugin::{self, PluginView, Row},
-    packages::{self, Place},
+    packages,
     platform::files,
     plugin_paths,
     plugins::{self, Review},
@@ -364,44 +364,6 @@ impl Tabs {
                 all.push(name.into());
                 // Someone can have put another folder there meanwhile.
                 saved.options.forget_plugin(name);
-            }
-            Ok(())
-        })
-    }
-
-    /// Allow this copy of a plugin to start its program, or none.
-    pub(in crate::tabs) fn allow_program(
-        &mut self,
-        name: &str,
-        copy: Option<String>,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Result<()> {
-        self.change_saved(w, cx, |saved| {
-            let programs = &mut saved.options.plugin_programs;
-            match copy {
-                Some(copy) => programs.insert(name.into(), copy),
-                None => programs.remove(name),
-            };
-            Ok(())
-        })
-    }
-
-    /// Let this plugin draw a part, or GladTerm again.
-    pub(in crate::tabs) fn replace_part(
-        &mut self,
-        part: Place,
-        name: &str,
-        on: bool,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Result<()> {
-        self.change_saved(w, cx, |saved| {
-            let parts = &mut saved.options.plugin_parts;
-            if on {
-                parts.insert(part.name().into(), name.into());
-            } else if parts.get(part.name()).is_some_and(|other| other == name) {
-                parts.remove(part.name());
             }
             Ok(())
         })

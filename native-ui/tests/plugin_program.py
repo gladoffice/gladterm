@@ -8,7 +8,7 @@ from pathlib import Path
 
 from accessibility import accessibility_bus
 from chat_recovery import ordinary_service
-from cli import APP, BASH, HOME, Agent, Cli
+from cli import APP, BASH, HOME, MISSING, Agent, Cli
 from crash import window
 from flow import (
     capture,
@@ -45,11 +45,14 @@ function view(ctx)
 end
 """
 HELPER = f"""
-import json, os, pathlib, sys
+import json, os, pathlib, sys, time
 with open({str(STARTS)!r}, "a") as file:
     print(os.getpid(), file=file)
 for line in sys.stdin:
     print(json.dumps({{"said": json.loads(line)["say"] + " back"}}), flush=True)
+# Only a signal ends it.
+while True:
+    time.sleep(1)
 """
 
 
@@ -107,7 +110,7 @@ def exercise(api):
         grant = HOME / "grant.json"
         grant.write_text(json.dumps({"plugin_programs": {"helper": "0" * 64}}))
         code, _, error = agent.run("settings", "import", grant)
-        assert code and "plugin_programs" in error, (code, error)
+        assert code == MISSING and "No setting" in error, (code, error)
         assert not saved("plugin_programs")
 
         switch("Helper: Run its program", "plugin_programs")
@@ -144,14 +147,28 @@ def exercise(api):
         assert len(starts()) == 3 and not saved("plugin_programs")
         switch("Helper: Run its program", "plugin_programs")
         wait("an answer", lambda: named("Helper said hello back"))
+        # Saying no ends it at once, even if that cannot be saved.
+        fourth = starts()[-1]
+        SETTINGS.parent.chmod(0o500)
+        x("key", "ctrl+shift+x")
+        label = "Helper: Run its program"
+        assert wait(label, lambda: named(label, *SWITCHES)).do_action(0)
+        wait("ended", lambda: not runs(fourth))
+        wait("the plugin alone", lambda: named("Helper said nothing"))
+        SETTINGS.parent.chmod(0o700)
+        assert saved("plugin_programs") and len(starts()) == 4
+        assert wait(label, lambda: named(label, *SWITCHES)).do_action(0)
+        wait("saved", lambda: not saved("plugin_programs"))
+        assert wait(label, lambda: named(label, *SWITCHES)).do_action(0)
+        wait("an answer", lambda: named("Helper said hello back"))
         # A window that dies takes it along.
         os.kill(cli.window, signal.SIGKILL)
-        fourth = starts()[-1]
-        wait("ended with the window", lambda: not runs(fourth))
+        fifth = starts()[-1]
+        wait("ended with the window", lambda: not runs(fifth))
 
     with window(cli=[APP, "open", "--no-plugins", "--", *BASH]) as wid:
         wait("terminal without plugins", terminal_active)
-        assert "helper" in saved("plugin_programs") and len(starts()) == 4
+        assert "helper" in saved("plugin_programs") and len(starts()) == 5
         # Every start counted, and the count goes with the plugin.
         assert json.loads(STATE.read_text())["starts"] >= 6
         assert STATE.stat().st_mode & 0o77 == 0

@@ -645,6 +645,12 @@ impl Preferences {
         Ok(())
     }
 
+    /// The small choices about plugins that Settings saves one by one.
+    pub fn copy_plugins_to(&self, other: &mut Self) {
+        other.plugin_parts.clone_from(&self.plugin_parts);
+        other.plugin_programs.clone_from(&self.plugin_programs);
+    }
+
     /// The files of a plugin are others now. Also turn it `off` if it has to ask.
     pub fn replace_plugin(&mut self, id: &str, off: bool) -> Vec<Saved> {
         self.enabled_plugins.retain(|other| !off || other != id);

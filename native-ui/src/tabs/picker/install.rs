@@ -351,6 +351,12 @@ impl SettingsWindow {
         };
         let plan = current.preview.take().unwrap().plan;
         cx.notify();
+        // Windows cannot replace the folder that a program of it works in.
+        if let Plan::Folder(folder) = &plan
+            && folder.previous.is_some()
+        {
+            packages::stop(Some(&folder.id), cx);
+        }
         let work = cx.background_spawn(async move {
             let result = match &plan {
                 Plan::Adapter(p) => p.save(),
@@ -362,15 +368,18 @@ impl SettingsWindow {
         cx.spawn(async move |tabs, cx| {
             let (plan, result, files, packages) = work.await;
             // Settings can be closed by now. The plugin has new files anyway.
-            if let (Ok(()), Plan::Folder(folder)) = (&result, &plan) {
-                cx.update(|cx| packages::installed(folder, cx));
+            if let Plan::Folder(folder) = &plan {
+                cx.update(|cx| match &result {
+                    Ok(()) => packages::installed(folder, cx),
+                    Err(_) => packages::sync(cx),
+                });
             }
             let _ = tabs.update(cx, |tabs, cx| {
                 let mut picker = Picker::new(files, packages, tabs.local(cx));
                 if let Err(e) = result {
                     picker.notice = Some(format!("{e:#}"));
                 } else if let Plan::Folder(folder) = plan {
-                    tabs.editor.replace_plugin(&folder.id, folder.turns_off());
+                    tabs.editor.replace_plugin(&folder.id, folder.turns_off);
                 } else if let Plan::Adapter(plan) = plan {
                     let file = plan.dest.to_string_lossy();
                     let name = plan.dest.file_name().unwrap().to_string_lossy();

@@ -1,5 +1,5 @@
 //! Keep the bytes across both the launcher's permission question and Settings review.
-use super::{MANIFEST, Package, inspect, open, open_file, portable, read, saved, valid_id};
+use super::{MANIFEST, Package, inspect, open, portable, read, saved, valid_id};
 use crate::{i18n::tr, platform::files, plugin_paths, theme::Preferences};
 use anyhow::{Context, Result, anyhow, ensure};
 use gladterm_control::permission::Saved;
@@ -16,19 +16,27 @@ type Contents = BTreeMap<String, Vec<u8>>;
 /// The files of one copy of a plugin. Another copy can have the same ID.
 pub(crate) type Revision = [u8; 32];
 
+/// The plugin in this folder and which copy it is. Everything about this copy
+/// comes from here, so that nobody checks one and uses another.
+pub(super) fn inspected(dir: &Path, id: &str) -> Result<(Package, Revision)> {
+    let package = open(dir, id).map_err(anyhow::Error::msg)?;
+    let revision = revision(&package)?;
+    Ok((package, revision))
+}
+
+/// Fails for more than an installer accepts, so that no byte is left out.
 pub(super) fn revision(package: &Package) -> Result<Revision> {
     let mut hash = Sha256::new();
-    let mut bytes = Vec::new();
-    for name in &package.files {
-        bytes.clear();
-        // Nothing reads more than the first MiB of a file.
-        let file = open_file(&package.folder, name)?;
-        file.take((1 << 20) + 1).read_to_end(&mut bytes)?;
-        for part in [name.as_bytes(), &bytes] {
-            hash.update((part.len() as u64).to_le_bytes());
-            hash.update(part);
-        }
+    let mut add = |part: &[u8]| {
+        hash.update((part.len() as u64).to_le_bytes());
+        hash.update(part);
+    };
+    for (name, bytes) in &contents(package)? {
+        add(name.as_bytes());
+        add(bytes);
     }
+    // The manifest can have changed after it was read for this.
+    package.program.iter().for_each(|part| add(part.as_bytes()));
     Ok(hash.finalize().into())
 }
 
@@ -36,20 +44,32 @@ pub(super) fn digest(revision: &Revision) -> String {
     revision.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// What to remember when the user allows the program of a plugin after reading
-/// how it is started.
-pub(crate) fn allow_program(id: &str, shown: &[String]) -> Result<String> {
-    let package = open(&plugin_paths::directory()?, id).map_err(anyhow::Error::msg)?;
+/// Allow the program of the copy that Settings showed, and of no other one.
+pub(crate) fn allow_program(
+    id: &str,
+    shown: Option<Revision>,
+    in_use: Preferences,
+) -> Result<Preferences> {
+    let dir = plugin_paths::directory()?;
+    let _guard = lock(&dir)?;
+    check_shown(&dir, id, shown)?;
+    Preferences::change(&Preferences::path()?, in_use, |p| {
+        let copy = shown.as_ref().map(digest).unwrap_or_default();
+        p.plugin_programs.insert(id.into(), copy);
+    })
+}
+
+fn check_shown(dir: &Path, id: &str, shown: Option<Revision>) -> Result<()> {
     ensure!(
-        !shown.is_empty() && package.program == shown,
+        shown.is_some() && shown == Some(inspected(dir, id)?.1),
         tr("The installed file changed. Choose it again to review the latest changes.")
     );
-    Ok(digest(&revision(&package)?))
+    Ok(())
 }
 
 /// The copy that is installed now.
 pub(crate) fn current(id: &str) -> Result<Revision> {
-    revision(&open(&plugin_paths::directory()?, id).map_err(anyhow::Error::msg)?)
+    Ok(inspected(&plugin_paths::directory()?, id)?.1)
 }
 
 /// Save "Always allow" for the copy of a plugin that asked. Another one can have
@@ -73,7 +93,7 @@ fn remember_in(
 ) -> Result<Preferences> {
     // No installation can come between the comparison and the change.
     let _guard = lock(dir)?;
-    let now = open(dir, id).ok().and_then(|p| revision(&p).ok());
+    let now = inspected(dir, id).ok().map(|(_, now)| now);
     ensure!(
         asked.is_some() && asked == now,
         tr("The plugin changed after it asked.")
@@ -87,22 +107,24 @@ pub(crate) struct Review {
     pub id: String,
     pub previous: Option<Contents>,
     pub next: Contents,
+    /// The user has to turn the plugin on again after this, because the new copy
+    /// has a program and the user allowed another one at most.
+    pub turns_off: bool,
 }
 
-fn contents(folder: PathBuf, id: &str) -> Result<Contents> {
-    let package = inspect(folder, id).map_err(anyhow::Error::msg)?;
+fn contents(package: &Package) -> Result<Contents> {
     let mut total = 0;
     let mut data = BTreeMap::new();
-    for name in package.files {
+    for name in &package.files {
         let limit = match name.as_str() {
             "plugin.toml" => MANIFEST,
             "main.lua" => 256 << 10,
             _ => 1 << 20,
         };
-        let bytes = read(&package.folder, &name, limit).map_err(anyhow::Error::msg)?;
+        let bytes = read(&package.folder, name, limit).map_err(anyhow::Error::msg)?;
         total += bytes.len();
         ensure!(total <= 16 << 20, tr("Reduce this plugin to 16 MiB."));
-        data.insert(name, bytes);
+        data.insert(name.clone(), bytes);
     }
     Ok(data)
 }
@@ -112,7 +134,8 @@ fn installed(dest: &Path, id: &str) -> Result<Option<Contents>> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         result => {
             result?;
-            contents(dest.into(), id).map(Some)
+            let package = inspect(dest.into(), id).map_err(anyhow::Error::msg)?;
+            contents(&package).map(Some)
         }
     }
 }
@@ -137,12 +160,14 @@ fn require_off(settings: &Path, id: &str) -> Result<()> {
 
 /// "Always allow" was for the files that were here, not for others with this ID.
 /// Without a settings file there are no answers.
-fn forget(settings: &Path, id: &str, off: bool) -> Result<Vec<Saved>> {
-    let mut gone = vec![];
+/// Returns the settings from before.
+fn forget(settings: &Path, id: &str, off: bool) -> Result<Preferences> {
+    let mut before = Preferences::default();
     Preferences::change(settings, Preferences::default(), |p| {
-        gone = p.replace_plugin(id, off);
+        before = p.clone();
+        p.replace_plugin(id, off);
     })?;
-    Ok(gone)
+    Ok(before)
 }
 
 impl Review {
@@ -162,7 +187,8 @@ impl Review {
         portable(&id).map_err(anyhow::Error::msg)?;
         let dest = dir.join(&id);
         // Strip a trailing slash before checking for a link at the root.
-        let next = contents(folder.with_file_name(&id), &id)?;
+        let package = inspect(folder.with_file_name(&id), &id).map_err(anyhow::Error::msg)?;
+        let next = contents(&package)?;
         // Compile only. Top-level Lua must not run during review.
         let lua = std::str::from_utf8(&next["main.lua"]).context(tr("Choose a UTF-8 plugin."))?;
         mlua::Lua::new()
@@ -184,28 +210,17 @@ impl Review {
             source: path,
             dest,
             id,
+            turns_off: previous.is_some() && !package.program.is_empty(),
             previous,
             next,
         })
     }
 
-    /// Whether the user has to turn the plugin on again after this. The new
-    /// copy has a program, and the user allowed another one at most.
-    pub fn turns_off(&self) -> bool {
-        let manifest = std::str::from_utf8(&self.next["plugin.toml"]).unwrap_or_default();
-        self.previous.is_some()
-            && super::parse(manifest, &self.id).is_ok_and(|next| !next.program.is_empty())
-    }
-
     pub fn save(&self) -> Result<()> {
-        if self.previous.is_none() {
-            // A folder with this ID can have gone without its state.
-            saved::forget(&saved::path(&self.id)?)?;
-        }
-        self.publish(&Preferences::path()?)
+        self.publish(&Preferences::path()?, &saved::path(&self.id)?)
     }
 
-    fn publish(&self, settings: &Path) -> Result<()> {
+    fn publish(&self, settings: &Path, state: &Path) -> Result<()> {
         let dir = self.dest.parent().unwrap();
         let _guard = lock(dir)?;
         if self.previous.is_none() {
@@ -220,25 +235,38 @@ impl Review {
         let changed =
             tr("The installed file changed. Choose it again to review the latest changes.");
         ensure!(
-            contents(stage.path().into(), &self.id)? == self.next,
+            installed(stage.path(), &self.id)?.as_ref() == Some(&self.next),
             changed
         );
         ensure!(installed(&self.dest, &self.id)? == self.previous, changed);
         // Before the new files are there, so that they never have the answers.
-        let answers = forget(settings, &self.id, self.turns_off())?;
+        let before = forget(settings, &self.id, self.turns_off)?;
         let result = self.replace(stage, dir);
         if result.is_err() {
-            self.put_back(settings, &answers);
+            self.put_back(settings, &before);
+        } else if self.previous.is_none() {
+            // A folder with this ID can have gone without its state.
+            saved::forget(state)?;
         }
         result
     }
 
-    /// Only the old files get their answers back. The new ones can still be in
+    /// Only the old files get back what they had. The new ones can still be in
     /// their place after a failure. Losing the answers is harmless.
-    fn put_back(&self, settings: &Path, answers: &[Saved]) {
+    fn put_back(&self, settings: &Path, before: &Preferences) {
         if installed(&self.dest, &self.id).is_ok_and(|now| now == self.previous) {
             let _ = Preferences::change(settings, Preferences::default(), |p| {
-                answers.iter().for_each(|saved| p.allow(saved));
+                before
+                    .clone()
+                    .forget_plugin(&self.id)
+                    .iter()
+                    .for_each(|saved| p.allow(saved));
+                if let Some(copy) = before.plugin_programs.get(&self.id) {
+                    p.plugin_programs.insert(self.id.clone(), copy.clone());
+                }
+                if self.turns_off && before.enabled_plugins.contains(&self.id) {
+                    p.enabled_plugins.push(self.id.clone());
+                }
             });
         }
     }
@@ -324,6 +352,12 @@ mod tests {
         (root, folder)
     }
 
+    impl Review {
+        fn put(&self, settings: &Path) -> Result<()> {
+            self.publish(settings, &settings.with_file_name("state"))
+        }
+    }
+
     #[test]
     fn install_keeps_the_reviewed_files_and_offers_the_selected_theme() {
         let (root, folder) = example();
@@ -350,7 +384,7 @@ mod tests {
         let review = Review::open(folder.display().to_string(), &dir).unwrap();
         fs::write(file, "changed").unwrap();
         fs::write(folder.join("main.lua"), "changed").unwrap();
-        review.publish(&settings).unwrap();
+        review.put(&settings).unwrap();
         let package = open(&dir, "cat").unwrap();
         assert_eq!(package.themes, ["colors/test.json"]);
         assert_eq!(
@@ -361,7 +395,7 @@ mod tests {
             fs::read_to_string(package.folder.join("main.lua")).unwrap(),
             "error('do not run')"
         );
-        assert!(review.publish(&settings).is_err());
+        assert!(review.put(&settings).is_err());
     }
 
     #[test]
@@ -370,14 +404,14 @@ mod tests {
         let dir = root.path().join("plugins");
         let settings = root.path().join("settings.json");
         let review = || Review::open(folder.display().to_string(), &dir).unwrap();
-        review().publish(&settings).unwrap();
+        review().put(&settings).unwrap();
         fs::write(folder.join("main.lua"), "return 2").unwrap();
         let second = review();
         fs::write(folder.join("main.lua"), "return 3").unwrap();
         let stale = review();
-        second.publish(&settings).unwrap();
-        assert!(stale.publish(&settings).is_err());
-        review().publish(&settings).unwrap();
+        second.put(&settings).unwrap();
+        assert!(stale.put(&settings).is_err());
+        review().put(&settings).unwrap();
         assert_eq!(
             fs::read_to_string(dir.join("cat/main.lua")).unwrap(),
             "return 3"
@@ -409,7 +443,7 @@ mod tests {
         let dir = root.path().join("plugins");
         let settings = root.path().join("settings.json");
         let review = || Review::open(folder.display().to_string(), &dir).unwrap();
-        review().publish(&settings).unwrap();
+        review().put(&settings).unwrap();
         assert!(!settings.exists());
         let both = [answer("plugin:cat"), answer("claude")];
         let allow = || {
@@ -422,20 +456,20 @@ mod tests {
         fs::write(folder.join("main.lua"), "return 3").unwrap();
         // Somebody else installs at this moment.
         let guard = lock(&dir).unwrap();
-        assert!(review().publish(&settings).is_err());
+        assert!(review().put(&settings).is_err());
         drop(guard);
         assert_eq!(answers(&settings), both);
-        review().publish(&settings).unwrap();
+        review().put(&settings).unwrap();
         assert_eq!(answers(&settings), both[1..]);
         allow();
-        assert!(stale.publish(&settings).is_err());
+        assert!(stale.put(&settings).is_err());
         assert_eq!(answers(&settings), [&both[1..], &both[..1]].concat());
         // The new files cannot get into place.
         fs::write(folder.join("main.lua"), "return 4").unwrap();
         let backup = dir.join(".cat.previous");
         fs::rename(&backup, dir.join("away")).unwrap();
         fs::write(&backup, "").unwrap();
-        assert!(review().publish(&settings).is_err());
+        assert!(review().put(&settings).is_err());
         assert_eq!(answers(&settings).len(), 2);
         assert_eq!(
             fs::read_to_string(dir.join("cat/main.lua")).unwrap(),
@@ -460,7 +494,7 @@ mod tests {
         let update = |program: &str, version: u8| {
             fs::write(&manifest, format!("{original}{program}# {version}\n")).unwrap();
             let review = Review::open(folder.display().to_string(), &dir).unwrap();
-            review.publish(&settings).unwrap();
+            review.put(&settings).unwrap();
             let read = || Preferences::read_from(&settings).unwrap();
             let after = read().map(|(saved, ..)| {
                 let on = saved.enabled_plugins.contains(&"cat".into());
@@ -489,7 +523,7 @@ mod tests {
         let dir = root.path().join("plugins");
         let settings = root.path().join("settings.json");
         let review = || Review::open(folder.display().to_string(), &dir).unwrap();
-        let installed = || revision(&open(&dir, "cat").unwrap()).unwrap();
+        let installed = || inspected(&dir, "cat").unwrap().1;
         let remember = |asked| {
             let saved = answer("plugin:cat");
             remember_in(
@@ -500,10 +534,10 @@ mod tests {
                 Preferences::default(),
             )
         };
-        review().publish(&settings).unwrap();
+        review().put(&settings).unwrap();
         let first = installed();
         fs::write(folder.join("main.lua"), "return 2").unwrap();
-        review().publish(&settings).unwrap();
+        review().put(&settings).unwrap();
         // The question of the first version is still open in some window.
         assert_ne!(first, installed());
         for asked in [Some(first), None] {
@@ -547,5 +581,40 @@ mod tests {
                 Review::open(folder.display().to_string(), &root.path().join("plugins")).is_err()
             );
         }
+    }
+
+    #[test]
+    fn a_copy_is_all_of_its_files_and_only_the_shown_one_counts() {
+        let (root, folder) = example();
+        let copy = || inspected(root.path(), "cat").map(|(_, copy)| copy);
+        let shown = copy().unwrap();
+        assert!(check_shown(root.path(), "cat", Some(shown)).is_ok());
+        assert!(check_shown(root.path(), "cat", None).is_err());
+        fs::write(folder.join("new.py"), "").unwrap();
+        assert_ne!(copy().unwrap(), shown);
+        assert!(check_shown(root.path(), "cat", Some(shown)).is_err());
+        // Nothing after the first MiB can differ unnoticed.
+        fs::write(folder.join("new.py"), vec![0; (1 << 20) + 1]).unwrap();
+        assert!(copy().is_err());
+    }
+
+    #[test]
+    fn only_an_installation_that_happens_drops_an_old_state() {
+        let (root, folder) = example();
+        let dir = root.path().join("plugins");
+        let settings = root.path().join("settings.json");
+        let state = root.path().join("state");
+        let review = || Review::open(folder.display().to_string(), &dir).unwrap();
+        fs::write(&state, "old").unwrap();
+        let late = review();
+        review().put(&settings).unwrap();
+        assert!(!state.exists());
+        fs::write(&state, "1").unwrap();
+        assert!(late.put(&settings).is_err());
+        assert_eq!(fs::read_to_string(&state).unwrap(), "1");
+        // An update keeps it.
+        fs::write(folder.join("main.lua"), "return 2").unwrap();
+        review().put(&settings).unwrap();
+        assert!(state.exists());
     }
 }

@@ -105,6 +105,8 @@ struct Queue {
     news: VecDeque<Event>,
     /// What its own program wrote.
     messages: VecDeque<Message>,
+    /// The last of these was one of `messages`.
+    talked: bool,
     /// The last job was one of `news` or `messages`. A view goes next, so that a flood of
     /// them cannot stop the drawing.
     heard: bool,
@@ -146,14 +148,15 @@ impl Mailbox {
                 return Some(Job::Event(event));
             }
             let turn = queue.views.is_empty() || !queue.heard;
-            if turn && let Some(event) = queue.news.pop_front() {
-                queue.heard = true;
-                return Some(Job::Event(event));
-            }
-            if turn && !queue.messages.is_empty() {
-                queue.heard = true;
+            // Neither of them can hold up the other.
+            if turn && !queue.messages.is_empty() && (queue.news.is_empty() || !queue.talked) {
+                (queue.heard, queue.talked) = (true, true);
                 self.room.notify_one();
                 return Some(Job::Messages(std::mem::take(&mut queue.messages)));
+            }
+            if turn && let Some(event) = queue.news.pop_front() {
+                (queue.heard, queue.talked) = (true, false);
+                return Some(Job::Event(event));
             }
             queue.heard = false;
             let (slot, context) = queue.views.remove(0);
@@ -340,8 +343,9 @@ fn run(
     // The last owner of this is Lua, so the program ends with it.
     let program = Rc::new(RefCell::new(None));
     if let Some(allowed) = allowed.filter(|_| !package.program.is_empty()) {
-        let mailbox = mailbox.clone();
-        let started = Program::start(package, allowed, move |message| mailbox.deliver(message));
+        let inbox = mailbox.clone();
+        let deliver = move |message| inbox.deliver(message);
+        let started = Program::start(package, allowed, &mailbox.stopped, deliver);
         program.replace(Some(started.map_err(Error::runtime)?));
         let running = program.clone();
         let send = script.lua.create_function(move |_, message: mlua::Value| {
@@ -568,6 +572,7 @@ mod tests {
                 places: vec![Place::Status],
                 replaces: vec![],
                 program: vec![],
+                shown: None,
                 refresh: None,
                 themes: vec![],
                 events: vec![],
@@ -943,6 +948,7 @@ mod tests {
             places: vec![Place::Status],
             replaces: vec![],
             program: vec![],
+            shown: None,
             refresh: None,
             themes: vec![],
             events: vec![crate::packages::events::Kind::ThemeChanged],
@@ -1016,33 +1022,21 @@ mod tests {
         assert_eq!(files, 4);
     }
 
-    #[cfg(unix)]
-    fn its_package(folder: &std::path::Path) -> Package {
-        Package {
-            folder: folder.into(),
-            name: "Test".into(),
-            version: "1".into(),
-            places: vec![Place::Status],
-            replaces: vec![],
-            program: ["sh", "run.sh"].map(String::from).into(),
-            refresh: None,
-            themes: vec![],
-            events: vec![],
-            files: vec!["main.lua".into(), "run.sh".into()],
-        }
-    }
-
     /// A plugin whose program is this shell script.
     #[cfg(unix)]
     fn with_program(script: &str, lua: &str, allow: bool) -> Plugin {
         let mut plugin = Plugin::start("function view() end", &[]);
-        let folder = plugin._dir.path();
+        let folder = plugin.folder();
+        fs::create_dir(&folder).unwrap();
+        let manifest = "id = 'test'\nname = 'Test'\nversion = '1'\napi = 0
+            places = ['status']\nprogram = ['sh', 'run.sh']";
+        fs::write(folder.join("plugin.toml"), manifest).unwrap();
         fs::write(folder.join("main.lua"), lua).unwrap();
         fs::write(folder.join("run.sh"), script).unwrap();
-        let package = its_package(folder);
-        let copy = installer::digest(&installer::revision(&package).unwrap());
+        let (package, copy) = installer::inspected(plugin._dir.path(), "test").unwrap();
+        let allowed = allow.then(|| installer::digest(&copy));
         let (sender, replies) = async_channel::unbounded();
-        plugin.worker = Worker::start(package, allow.then_some(copy), sender).unwrap();
+        plugin.worker = Worker::start(package, allowed, sender).unwrap();
         plugin.replies = replies;
         plugin
     }
@@ -1058,6 +1052,10 @@ mod tests {
 
     #[cfg(unix)]
     impl Plugin {
+        fn folder(&self) -> std::path::PathBuf {
+            self._dir.path().join("test")
+        }
+
         /// What it draws now.
         fn drawn(&self) -> std::result::Result<String, String> {
             self.worker.view(here(), context("ready"));
@@ -1103,20 +1101,20 @@ mod tests {
         let plugin = with_program(script, ECHO, false);
         assert_eq!(plugin.drawn().unwrap(), "0 none nil");
         thread::sleep(Duration::from_millis(200));
-        assert!(!plugin._dir.path().join("started").exists());
+        assert!(!plugin.folder().join("started").exists());
 
         let plugin = with_program(script, ECHO, true);
         assert_eq!(plugin.drawn().unwrap(), "0 none true");
         plugin.until(|text| text.as_ref().is_ok_and(|text| text.ends_with("hello true")));
 
-        let folder = plugin._dir.path();
-        fs::write(folder.join("run.sh"), "touch other").unwrap();
-        let package = its_package(folder);
+        let folder = plugin.folder();
+        let (package, copy) = installer::inspected(plugin._dir.path(), "test").unwrap();
+        // Python would import this, and the plugin was read before it came.
+        fs::write(folder.join("json.py"), "").unwrap();
         let (sender, replies) = async_channel::unbounded();
-        let _worker = Worker::start(package, Some("0".repeat(64)), sender).unwrap();
+        let _worker = Worker::start(package, Some(installer::digest(&copy)), sender).unwrap();
         let failed = replies.recv_blocking().unwrap();
         assert!(matches!(failed, Reply::Failed(e) if e.contains("files changed")));
-        assert!(!folder.join("other").exists());
     }
 
     #[cfg(unix)]
@@ -1126,8 +1124,8 @@ mod tests {
         let script = "trap '' TERM HUP INT; sleep 60 & echo $! > child
             echo $$ > parent; while :; do sleep 1; done";
         let plugin = with_program(script, ECHO, true);
-        plugin.until(|_| plugin._dir.path().join("parent").exists());
-        let pid = |name| fs::read_to_string(plugin._dir.path().join(name)).unwrap();
+        plugin.until(|_| plugin.folder().join("parent").exists());
+        let pid = |name| fs::read_to_string(plugin.folder().join(name)).unwrap();
         let pids = [pid("parent"), pid("child")].map(|pid| pid.trim().to_owned());
         assert!(pids.iter().all(|pid| runs(pid)));
         drop(plugin.worker);
@@ -1142,8 +1140,18 @@ mod tests {
         plugin.until(|text| text.as_ref().is_ok_and(|text| text.ends_with("false")));
         thread::sleep(Duration::from_millis(300));
         assert!(plugin.drawn().is_ok());
-        let starts = fs::read_to_string(plugin._dir.path().join("starts")).unwrap();
+        let starts = fs::read_to_string(plugin.folder().join("starts")).unwrap();
         assert_eq!(starts, "x\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_plugin_that_stopped_starts_no_program() {
+        let plugin = with_program("touch started", ECHO, false);
+        let (package, copy) = installer::inspected(plugin._dir.path(), "test").unwrap();
+        let copy = installer::digest(&copy);
+        let started = Program::start(&package, &copy, &AtomicBool::new(true), |_| true);
+        assert!(started.is_err_and(|e| e.contains("stopped")));
     }
 
     #[cfg(unix)]
@@ -1151,6 +1159,8 @@ mod tests {
     fn a_hostile_program_only_stops_its_plugin() {
         for (script, error) in [
             ("echo 'it broke' >&2; exit 3", "exit status: 3. it broke"),
+            // Its child keeps the output open.
+            ("sleep 60 & exit 5", "exit status: 5"),
             ("echo no", "has to be JSON"),
             ("yes | tr -d '\\n'", "64 KiB"),
             ("exec >&-; sleep 60", "closed its output"),

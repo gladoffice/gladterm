@@ -11,8 +11,8 @@ mod tree;
 mod worker;
 pub(crate) use host::{
     Ended, Seen, State, above_message, allowed, badge, composer, corner, dock, docked, drew,
-    enabled, install, installed, offers_tab, part, reload, revision, state, stop, strip,
-    strip_height, sync, tab, toolbar,
+    enabled, install, installed, offers_tab, part, permit, reload, replacer, revision, state, stop,
+    strip, strip_height, sync, tab, toolbar,
 };
 pub(crate) use host::{Tips, tips};
 
@@ -121,6 +121,8 @@ pub(crate) struct Package {
     pub replaces: Vec<Place>,
     /// A command that runs with all rights of the user, if the user allows it.
     pub program: Vec<String>,
+    /// Which copy Settings shows, if it has a program.
+    pub shown: Option<installer::Revision>,
     refresh: Option<std::time::Duration>,
     pub themes: Vec<String>,
     /// What it hears about while one of its places is visible.
@@ -159,7 +161,12 @@ fn list(directory: &Path) -> io::Result<Vec<Found>> {
         if name.starts_with('.') || entry.file_type()?.is_file() {
             continue;
         }
-        let package = open(directory, &name);
+        let mut package = open(directory, &name);
+        if let Ok(package) = &mut package
+            && !package.program.is_empty()
+        {
+            package.shown = installer::revision(package).ok();
+        }
         found.push((name, package));
     }
     found.sort_by(|a, b| a.0.cmp(&b.0));
@@ -206,6 +213,7 @@ fn inspect(folder: PathBuf, id: &str) -> Result<Package, String> {
         places: manifest.places,
         replaces: manifest.replaces,
         program: manifest.program,
+        shown: None,
         refresh: manifest
             .refresh
             .map(|s| std::time::Duration::from_secs(s.get().into())),

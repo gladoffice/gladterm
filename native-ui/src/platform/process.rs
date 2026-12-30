@@ -107,9 +107,11 @@ pub(super) fn in_background(cmd: &mut process::Command) {
 /// A helper with all processes that it starts. Dropping it ends them.
 pub(crate) struct Group {
     child: Child,
+    /// Its number can belong to others by now.
+    over: bool,
     memory: Option<u64>,
     #[cfg(windows)]
-    _job: system::Job,
+    job: Option<system::Job>,
 }
 
 impl Group {
@@ -117,7 +119,11 @@ impl Group {
     pub fn spawn(cmd: &mut process::Command, memory: Option<u64>) -> io::Result<Self> {
         use std::os::unix::process::CommandExt as _;
         let child = cmd.process_group(0).spawn()?;
-        Ok(Self { child, memory })
+        Ok(Self {
+            child,
+            over: false,
+            memory,
+        })
     }
 
     #[cfg(windows)]
@@ -125,10 +131,13 @@ impl Group {
         let job = system::Job::new(memory).ok_or(io::ErrorKind::Unsupported)?;
         let group = Self {
             child: cmd.spawn()?,
+            over: false,
             memory,
-            _job: job,
+            job: Some(job),
         };
-        group._job.add(&group.child)?;
+        if let Some(job) = &group.job {
+            job.add(&group.child)?;
+        }
         Ok(group)
     }
 
@@ -144,7 +153,7 @@ impl Group {
 
     /// Until it ends, `stopped` says so or the time is over.
     pub fn wait(
-        mut self,
+        &mut self,
         patience: Duration,
         stopped: impl Fn() -> bool,
     ) -> io::Result<process::ExitStatus> {
@@ -168,8 +177,23 @@ impl Group {
     }
 }
 
-impl Drop for Group {
-    fn drop(&mut self) {
+impl Group {
+    /// Whether the helper itself has ended. This ends the others then.
+    pub fn ended(&mut self) -> bool {
+        let ended = !matches!(self.child.try_wait(), Ok(None));
+        if ended {
+            self.end();
+        }
+        ended
+    }
+
+    fn end(&mut self) {
+        if std::mem::replace(&mut self.over, true) {
+            return;
+        }
+        // Closing the job ends everything in it.
+        #[cfg(windows)]
+        drop(self.job.take());
         // The group keeps its number while any of its processes runs.
         #[cfg(unix)]
         let _ = rustix::process::kill_process_group(
@@ -177,6 +201,12 @@ impl Drop for Group {
             rustix::process::Signal::KILL,
         );
         let _ = self.child.kill();
+    }
+}
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        self.end();
         let _ = self.child.wait();
     }
 }

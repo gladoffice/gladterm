@@ -9,7 +9,11 @@ use std::{
     io::{BufRead, BufReader, Read, Write},
     path::Path,
     process::{Command, Stdio},
-    sync::mpsc::{self, Receiver, SyncSender},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Receiver, SyncSender},
+    },
     thread,
     time::Duration,
 };
@@ -24,7 +28,7 @@ pub(super) enum Message {
 }
 
 pub(super) struct Program {
-    group: Group,
+    group: Arc<Mutex<Group>>,
     lines: SyncSender<Vec<u8>>,
     /// Its last words on the error output, once that is closed.
     words: Receiver<String>,
@@ -36,9 +40,19 @@ impl Program {
     pub fn start(
         package: &Package,
         allowed: &str,
+        stopped: &AtomicBool,
         mut deliver: impl FnMut(Message) -> bool + Send + 'static,
     ) -> std::result::Result<Self, String> {
-        let now = installer::revision(package).map_err(|e| e.to_string())?;
+        // A file can have come or changed since the plugin was read.
+        let folder = &package.folder;
+        let (dir, id) = (
+            folder.parent(),
+            folder.file_name().and_then(|id| id.to_str()),
+        );
+        let (Some(dir), Some(id)) = (dir, id) else {
+            unreachable!("a folder in plugins");
+        };
+        let (package, now) = installer::inspected(dir, id).map_err(|e| e.to_string())?;
         if installer::digest(&now) != allowed {
             return Err(
                 "The files changed after you allowed the program. Turn it off and on again.".into(),
@@ -61,6 +75,10 @@ impl Program {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         kill_with_parent(&mut command);
+        // The user can have turned it off while the files were read.
+        if stopped.load(Ordering::Relaxed) {
+            return Err("The plugin stopped".into());
+        }
         let mut group = Group::spawn(&mut command, None).map_err(failed)?;
         let (input, output, errors) = group.pipes();
         let (lines, waiting) = mpsc::sync_channel(LINES);
@@ -83,6 +101,18 @@ impl Program {
         start(Box::new(move || {
             let _ = say.send(last_words(errors));
         }))?;
+        let group = Arc::new(Mutex::new(group));
+        let watched = Arc::downgrade(&group);
+        // Something that it started can hold its output open. End that too.
+        start(Box::new(move || {
+            while let Some(group) = watched.upgrade() {
+                if group.lock().unwrap().ended() {
+                    return;
+                }
+                drop(group);
+                thread::sleep(Duration::from_millis(500));
+            }
+        }))?;
         Ok(Self {
             group,
             lines,
@@ -103,7 +133,12 @@ impl Program {
             return Err(format!("Stopped the program of the plugin: {reason}"));
         }
         // This also ends what the program started.
-        let text = match self.group.wait(Duration::from_secs(1), || false) {
+        let text = match self
+            .group
+            .lock()
+            .unwrap()
+            .wait(Duration::from_secs(1), || false)
+        {
             Ok(status) if status.success() => return Ok(()),
             Ok(status) => format!("The program of the plugin ended: {status}"),
             Err(_) => "The program of the plugin closed its output".into(),

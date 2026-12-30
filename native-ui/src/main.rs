@@ -153,7 +153,7 @@ struct Client {
     ime: InputMethod,
     handoff: Option<Handoff>,
     ime_check: Option<Task<()>>,
-    // A key answered a paste review or pressed a button of a message. Its
+    // A key answered a paste review, chose from a menu or pressed a button. Its
     // repeats must not reach the draft or the program that got the keyboard.
     swallow_held: bool,
     // The connection dropped before a prompt or paste was confirmed.
@@ -678,6 +678,8 @@ impl Client {
         }
         if escape && let Some(next) = self.handoff.clone() {
             if !self.composing(cx) {
+                // Another tab can have the keyboard now, so its repeats end there.
+                let _ = self.tabs.update(cx, |tabs, _| tabs.swallow_held = true);
                 self.complete(next, window, cx);
             }
             cx.stop_propagation();

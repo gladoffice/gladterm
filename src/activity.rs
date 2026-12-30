@@ -15,6 +15,9 @@ use std::{
 #[path = "../shared/approvals.rs"]
 mod approvals;
 use approvals::Approvals;
+#[path = "../shared/claude_session.rs"]
+mod claude_session;
+use claude_session::{Row, Sessions};
 
 type Status = (State, Option<(u64, State)>);
 
@@ -30,6 +33,7 @@ struct Reader {
     notice: Option<(u64, State)>,
     pending: HashSet<String>,
     requests: Approvals,
+    sessions: Sessions,
 }
 
 impl Activity {
@@ -42,6 +46,7 @@ impl Activity {
                 notice: None,
                 pending: HashSet::new(),
                 requests: Approvals::default(),
+                sessions: Sessions::default(),
             }),
             latest: Mutex::new((State::Unknown, None)),
         }
@@ -144,6 +149,15 @@ impl Reader {
     fn apply(&mut self, e: &Value) {
         use State::*;
         let kind = e["event"].as_str().unwrap_or_default();
+        if kind == "checkpoint" {
+            let left = e["left"].as_array().into_iter().flatten();
+            let left = left.filter_map(|id| id.as_str().map(str::to_owned));
+            self.sessions = Sessions::with_left(left.collect());
+        }
+        // A subagent of the conversation before can go on and ask for approval.
+        if self.sessions.follow(e) == Some(Row::Late) && !e["agent"].is_string() {
+            return;
+        }
         self.requests.apply(e);
         match kind {
             "observer/error" | "observer/changed" => self.finish(Unavailable),
@@ -449,6 +463,44 @@ mod tests {
         )
         .unwrap();
         assert_eq!(tracker.read().0, Working);
+    }
+
+    #[test]
+    fn late_hooks_of_the_conversation_before_change_nothing() {
+        let (tracker, mut file) = log();
+        let mut write = |row: &str, session: &str| {
+            writeln!(file, r#"{{{row},"session_id":"{session}"}}"#).unwrap();
+            tracker.read()
+        };
+        let ask = r#""event":"tool","phase":"PermissionRequest""#;
+        write(r#""event":"ready""#, "one");
+        write(r#""event":"submitted""#, "one");
+        write(r#""event":"ready","source":"clear""#, "two");
+        assert_eq!(write(r#""event":"submitted""#, "two").0, Working);
+        for late in [r#""event":"hook","name":"Stop""#, r#""event":"interrupt""#] {
+            assert_eq!(write(late, "one"), (Working, None));
+        }
+        assert_eq!(write(ask, "two").0, Approval);
+        assert_eq!(write(r#""event":"interrupt""#, "one").0, Approval);
+        assert_eq!(write(r#""event":"interrupt""#, "two").0, Interrupted);
+        // The user can go back. A subagent of the other one can still ask.
+        write(r#""event":"ready","source":"resume""#, "one");
+        assert_eq!(write(r#""event":"submitted""#, "one").0, Working);
+        assert_eq!(write(&format!(r#"{ask},"agent":"a""#), "two").0, Approval);
+    }
+
+    #[test]
+    fn a_checkpoint_names_the_conversations_before_it() {
+        let (tracker, mut file) = log();
+        writeln!(
+            file,
+            r#"{{"base":"{:020}","event":"checkpoint","prompts":1,"left":["one"]}}"#,
+            0
+        )
+        .unwrap();
+        writeln!(file, r#"{{"event":"submitted","session_id":"two"}}"#).unwrap();
+        writeln!(file, r#"{{"event":"interrupt","session_id":"one"}}"#).unwrap();
+        assert_eq!(tracker.read(), (Working, None));
     }
 
     #[test]

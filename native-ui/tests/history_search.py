@@ -221,10 +221,10 @@ def exercise():
             # The index has all transcripts and is private. It finds a message
             # that the CLI adds later.
             index = home / ".local/state/gladterm/conversation-index"
-            wait("index all", lambda: len(list(index.glob("*.messages"))) == 4)
+            wait("index all", lambda: len(list(index.rglob("*.messages"))) == 4)
             assert index.stat().st_mode & 0o777 == 0o700
             assert all(
-                f.stat().st_mode & 0o777 == 0o600 for f in index.glob("*.messages")
+                f.stat().st_mode & 0o777 == 0o600 for f in index.rglob("*.messages")
             )
             with claude.open("a") as file:
                 row = {"type": "user", "message": {"content": "再检查一次"}}

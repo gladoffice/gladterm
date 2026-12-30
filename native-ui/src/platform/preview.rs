@@ -90,12 +90,13 @@ pub fn report(
     Ok(report)
 }
 
-fn write(
+/// Pass on what a program prints about the file.
+pub(super) fn write(
     file: &File,
     program: impl AsRef<OsStr>,
     args: &[&str],
     max_bytes: usize,
-    out: &mut Vec<u8>,
+    out: &mut dyn io::Write,
 ) -> io::Result<()> {
     let cmd = on_file(file, program, args)?;
     succeeded(output(cmd, None, (max_bytes, 4096), out, &mut Vec::new())?)
@@ -155,7 +156,7 @@ fn output(
     mut cmd: Command,
     before: Option<u32>,
     limits: (usize, u64),
-    out: &mut Vec<u8>,
+    out: &mut dyn io::Write,
     messages: &mut Vec<u8>,
 ) -> io::Result<ExitStatus> {
     cmd.current_dir("/").stderr(Stdio::piped());

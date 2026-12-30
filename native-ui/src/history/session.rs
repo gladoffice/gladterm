@@ -11,6 +11,8 @@ pub struct Reader {
     transcript: Transcript,
     needle: Option<Regex>,
     time: fn(&str) -> String,
+    /// The text of a compressed conversation, between two reads.
+    text: Mutex<Option<fs::File>>,
 }
 
 pub struct Entry {
@@ -95,10 +97,11 @@ impl Reader {
             transcript: hit.transcript.clone(),
             needle,
             time: local_time,
+            text: Default::default(),
         };
         let page = match &hit.transcript {
             Transcript::Saved(source) => {
-                read_message(source, hit)?;
+                reader.with_log(source, |log| read_message(log, source.agent, hit))?;
                 Page {
                     before: Some(hit.at),
                     ..reader.newer(hit.at, cancelled)?
@@ -118,7 +121,29 @@ impl Reader {
             transcript,
             needle: None,
             time: str::to_owned,
+            text: Default::default(),
         }
+    }
+
+    /// Read from the file. What was unpacked once serves the next page too.
+    fn with_log<T>(
+        &self,
+        source: &Source,
+        read: impl FnOnce(&mut Log) -> io::Result<T>,
+    ) -> io::Result<T> {
+        let mut log = source.open()?;
+        if let Log::Packed(_, text) = &log
+            && let Some(file) = self.text.lock().unwrap().take()
+        {
+            let _ = text.set(file);
+        }
+        let result = read(&mut log);
+        if let Log::Packed(_, text) = log
+            && let Some(file) = text.into_inner()
+        {
+            *self.text.lock().unwrap() = Some(file);
+        }
+        result
     }
 
     /// Chat keeps few enough messages to show them all.
@@ -168,12 +193,14 @@ impl Reader {
             Transcript::Held(held) => return Ok(self.held(held)),
         };
         let mut page = Page::default();
-        source.open()?.newer(at, cancelled, |next, bytes| {
-            if let Some(entry) = bytes.and_then(|bytes| self.entry(source.agent, bytes)) {
-                page.push(entry);
-            }
-            page.next = page.full().then_some(next);
-            page.next.is_none()
+        self.with_log(source, |log| {
+            log.newer(at, cancelled, |next, bytes| {
+                if let Some(entry) = bytes.and_then(|bytes| self.entry(source.agent, bytes)) {
+                    page.push(entry);
+                }
+                page.next = page.full().then_some(next);
+                page.next.is_none()
+            })
         })?;
         Ok(page)
     }
@@ -184,17 +211,18 @@ impl Reader {
             Transcript::Saved(source) => source,
             Transcript::Held(held) => return Ok(self.held(held)),
         };
-        let mut log = source.open()?;
-        let all = 0..end.map_or_else(|| log.end(), Ok)?;
         let mut page = Page::default();
-        log.recent(all, &mut Scratch::default(), cancelled, |offset, bytes| {
-            if let Some(entry) = bytes.and_then(|bytes| self.entry(source.agent, bytes)) {
-                page.push(entry);
-            }
-            if page.full() {
-                page.next = Some(offset);
-            }
-            page.next.is_none()
+        self.with_log(source, |log| {
+            let all = 0..end.map_or_else(|| log.end(), Ok)?;
+            log.recent(all, &mut Scratch::default(), cancelled, |offset, bytes| {
+                if let Some(entry) = bytes.and_then(|bytes| self.entry(source.agent, bytes)) {
+                    page.push(entry);
+                }
+                if page.full() {
+                    page.next = Some(offset);
+                }
+                page.next.is_none()
+            })
         })?;
         page.entries.reverse();
         Ok(page)
@@ -214,7 +242,10 @@ impl Reader {
                 });
             }
         };
-        let mut log = source.open()?;
+        self.with_log(source, |log| self.describe(source, log, cancelled))
+    }
+
+    fn describe(&self, source: &Source, log: &mut Log, cancelled: &AtomicBool) -> io::Result<Info> {
         let known = source.known.as_ref();
         let mut info = Info {
             title: known.and_then(|known| known.title.clone()),

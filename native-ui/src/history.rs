@@ -17,7 +17,7 @@ use std::{
     ops::Range,
     path::{Path, PathBuf},
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     time::SystemTime,
@@ -42,7 +42,7 @@ pub use index::stop_indexing;
 pub use locate::locate;
 use log::{Log, Scratch};
 pub use session::{Entry, Info, Page, Reader, local_time};
-pub use transcript::{Held, Message, Transcript};
+pub use transcript::{Held, Message, Shown, Transcript};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -241,7 +241,7 @@ impl Source {
 
     /// Codex can compress the transcripts of older conversations.
     fn packed(&self) -> bool {
-        self.agent == Agent::Codex && self.file.extension().is_some_and(|ext| ext == "zst")
+        compressed(self.agent, &self.file)
     }
 
     fn file(&self) -> io::Result<fs::File> {
@@ -253,6 +253,10 @@ impl Source {
             Ok(file)
         })
     }
+}
+
+fn compressed(agent: Agent, file: &Path) -> bool {
+    agent == Agent::Codex && file.extension().is_some_and(|ext| ext == "zst")
 }
 
 fn configured(name: &str, fallback: &str) -> Option<PathBuf> {
@@ -565,13 +569,13 @@ fn collect(
                 dirs.push((file, depth + 1));
                 continue;
             }
+            let lines = |file: &Path| file.extension().is_some_and(|ext| ext == "jsonl");
             // While Codex compresses a transcript, both files can exist.
-            let plain = file.with_extension("");
-            let packed = agent == Agent::Codex
-                && file.extension().is_some_and(|ext| ext == "zst")
-                && plain.extension().is_some_and(|ext| ext == "jsonl")
-                && !root.join(&plain).exists();
-            if kind.is_file() && (packed || file.extension().is_some_and(|ext| ext == "jsonl")) {
+            let packed = || {
+                let plain = file.with_extension("");
+                lines(&plain) && !root.join(plain).exists()
+            };
+            if kind.is_file() && (lines(&file) || compressed(agent, &file) && packed()) {
                 // On Windows the entry of the folder can have an old time while
                 // another program keeps the file open.
                 let modified = fs::symlink_metadata(entry.path())
@@ -823,11 +827,11 @@ fn fingerprint(bytes: &[u8]) -> u64 {
 
 // A new turn may have been appended. Only require the selected record itself
 // to still match, including its role and all text outside the preview.
-fn read_message(source: &Source, hit: &Hit) -> io::Result<String> {
-    let bytes = source.open()?.record(hit.at, Some(hit.length))?;
+fn read_message(log: &mut Log, agent: Agent, hit: &Hit) -> io::Result<String> {
+    let bytes = log.record(hit.at, Some(hit.length))?;
     if fingerprint(&bytes) == hit.fingerprint
         && let Ok(row) = serde_json::from_slice(&bytes)
-        && let Some((_, text)) = message(source.agent, &row)
+        && let Some((_, text)) = message(agent, &row)
     {
         return Ok(text);
     }

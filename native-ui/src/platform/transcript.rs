@@ -10,7 +10,7 @@ use super::{
 };
 use crate::chat::form::claude::Call;
 use crate::i18n::tr;
-use crate::worker::{calls, notice, profile::Harness, summary};
+use crate::worker::{SessionKey, calls, notice, profile::Harness, summary};
 #[cfg(test)]
 pub(crate) use agy::tests as agy_rows;
 pub(crate) use agy::{Agy, Phase, pending as agy_pending};
@@ -169,6 +169,7 @@ pub(crate) struct Queue {
     log: PathBuf,
     offset: u64,
     items: Vec<String>,
+    home: Option<PathBuf>,
     /// The program shows a conversation that Chat does not know.
     pub parked: bool,
 }
@@ -176,17 +177,20 @@ pub(crate) struct Queue {
 impl Queue {
     /// Return the list only when it changed.
     pub fn poll(&mut self, group: u32) -> Option<Vec<String>> {
-        self.update(Claude::advertised(group))
+        let found = Claude::advertised_near(self.home.as_deref(), group);
+        self.update(found.as_ref().map(Option::as_ref).map_err(drop))
     }
 
-    fn update(&mut self, found: Result<Option<(Claude, String)>>) -> Option<Vec<String>> {
+    /// Read what the same look as that of Chat found.
+    pub fn update(&mut self, found: Result<Option<&Claude>, ()>) -> Option<Vec<String>> {
         let before = self.visible();
         match found {
-            Ok(Some((claude, _))) => {
+            Ok(Some(claude)) => {
                 let (idle, parked) = (claude.idle(), claude.parked);
                 if self.log != claude.log {
                     *self = Self {
-                        log: claude.log,
+                        log: claude.log.clone(),
+                        home: claude.home().map(Into::into),
                         ..Default::default()
                     };
                 }
@@ -349,8 +353,18 @@ impl Session {
     /// The conversation of exactly this process. An error says nothing about it,
     /// because the program was just writing.
     pub fn locate(harness: Harness, group: u32, phase: Phase) -> Result<Option<Self>> {
+        Self::locate_again(harness, group, phase, None)
+    }
+
+    /// Look first where the last look found the program.
+    pub fn locate_again(
+        harness: Harness,
+        group: u32,
+        phase: Phase,
+        home: Option<&Path>,
+    ) -> Result<Option<Self>> {
         Ok(match harness {
-            Harness::Claude => Claude::advertised(group)?.map(|(claude, _)| Self::Claude(claude)),
+            Harness::Claude => Claude::advertised_near(home, group)?.map(Self::Claude),
             Harness::Agy => Agy::locate(group, phase).map(Self::Agy),
             Harness::Codex | Harness::OpenCode => None,
         })
@@ -385,9 +399,20 @@ impl Session {
         }
     }
 
+    /// The transcript tells neither its own name nor whether there is one yet.
+    pub fn key(&self) -> SessionKey {
+        match self {
+            Self::Claude(claude) => SessionKey::new(claude.id()),
+            Self::Agy(agy) => agy.id().map_or(SessionKey::FIRST, SessionKey::new),
+        }
+    }
+
     /// Whether Claude opened a dialog after this earlier look. The screen says
-    /// so for Antigravity.
-    pub fn asks_since(&self, old: &Self) -> bool {
+    /// so for Antigravity. A dialog of another conversation is new as well.
+    pub fn asks_since(&self, old: Option<&Self>) -> bool {
+        let Some(old) = old else {
+            return self.dialog().is_some();
+        };
         // One dialog can follow another between two looks. Claude writes its
         // status again for each.
         matches!((self, old), (Self::Claude(now), Self::Claude(old))
@@ -702,18 +727,26 @@ impl Claude {
     /// Whether a message typed now can reach a conversation that Chat does not
     /// show.
     pub fn strays(group: u32) -> bool {
-        // The window thread asks this. Looking for the log, as `advertised` does,
-        // could read every project folder.
-        claude_home().is_some_and(|home| {
-            Self::advert(&home, group).map_or(true, |found| {
-                found.is_some_and(|(info, ..)| info.parked_job_id.is_some())
-            })
-        })
+        // Every write asks this. Looking for the log, as `advertised` does, could
+        // read every project folder.
+        let look = |home: PathBuf| match Self::advert(&home, group) {
+            Ok(None) => None,
+            Ok(Some((info, ..))) => Some(info.parked_job_id.is_some()),
+            Err(_) => Some(true),
+        };
+        let usual = claude_home().and_then(look);
+        usual
+            .or_else(|| own_home(group).and_then(look))
+            .unwrap_or(false)
     }
 
-    /// Whether the process shows this conversation right now.
+    /// Whether the process shows this conversation right now. This reads only
+    /// its session file.
     pub fn shown_by(&self, group: u32) -> bool {
-        matches!(Self::advertised(group), Ok(Some((now, _))) if now.id() == self.id() && !now.parked)
+        self.home().is_some_and(|home| {
+            matches!(Self::advert(home, group), Ok(Some((now, ..)))
+                if now.session_id == self.id() && now.parked_job_id.is_none())
+        })
     }
 
     /// The conversation of this process and the directory it belongs to.
@@ -753,6 +786,20 @@ impl Claude {
             Some(home) => Self::advertised_in(&home, group),
             None => Ok(None),
         }
+    }
+
+    /// Look first where an earlier look found the program. Its variables are
+    /// only read without that.
+    fn advertised_near(home: Option<&Path>, group: u32) -> Result<Option<Self>> {
+        let known = match home {
+            Some(home) => Self::advertised_in(home, group)?,
+            None => None,
+        };
+        let found = match known {
+            Some(found) => Some(found),
+            None => Self::advertised(group)?,
+        };
+        Ok(found.map(|(claude, _)| claude))
     }
 
     /// The configuration folder of this Claude Code.
@@ -1299,15 +1346,15 @@ mod tests {
         let failed = || Err(anyhow::anyhow!("half a file"));
 
         let mut queue = Queue::default();
-        assert_eq!(queue.update(found()).unwrap(), ["next"]);
-        assert_eq!(queue.update(failed()), None);
+        assert_eq!(queue.update(Ok(Some(&claude))).unwrap(), ["next"]);
+        assert_eq!(queue.update(Err(())), None);
         assert_eq!(queue.visible(), ["next"]);
         assert!(queue.update(Ok(None)).unwrap().is_empty());
 
         let mut parked = claude.clone();
         parked.parked = true;
         let mut queue = Queue::default();
-        queue.update(Ok(Some((parked, String::new()))));
+        queue.update(Ok(Some(&parked)));
         assert!(queue.parked);
 
         let mut pending = Pending::default();
@@ -1516,6 +1563,13 @@ mod tests {
         }
         let bash = user("<bash-stdout>hi</bash-stdout><bash-stderr>oh</bash-stderr>");
         assert!(matches!(message(&bash, 1), Some(Event::Message { text, .. }) if text == "hi\noh"));
+        // The user can send such tags as a message. Its row ends the wait for it.
+        let mut typed = user("<bash-stdout>hello</bash-stdout>");
+        typed["origin"] = serde_json::json!({"kind":"human"});
+        assert!(
+            matches!(message(&typed, 1), Some(Event::Submitted { text: Some(text) })
+            if text == "<bash-stdout>hello</bash-stdout>")
+        );
         for empty in [
             user("<local-command-stdout></local-command-stdout>"),
             user("<bash-stdout></bash-stdout><bash-stderr></bash-stderr>"),
@@ -1544,6 +1598,13 @@ mod tests {
         let usual = tempfile::tempdir().unwrap();
         let own = tempfile::tempdir().unwrap();
         HOME.set(Some(usual.path().into()));
+        struct Ended(std::process::Child);
+        impl Drop for Ended {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
         let start = |own: Option<&Path>| {
             let mut command = std::process::Command::new("sleep");
             command.arg("60").env_remove("CLAUDE_CONFIG_DIR");
@@ -1551,7 +1612,7 @@ mod tests {
             if let Some(own) = own {
                 command.env("CLAUDE_CONFIG_DIR", own);
             }
-            command.spawn().unwrap()
+            Ended(command.spawn().unwrap())
         };
         let list = |home: &Path, pid: u32, id: &str| {
             let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
@@ -1569,10 +1630,12 @@ mod tests {
             std::fs::write(home.join(format!("projects/-work/{id}.jsonl")), "{}\n").unwrap();
             std::fs::write(home.join(format!("sessions/{pid}.json")), info.to_string()).unwrap();
         };
-        let mut child = start(Some(own.path()));
-        let pid = child.id();
+        let child = start(Some(own.path()));
+        let pid = child.0.id();
         // Its variables appear at the end of exec.
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
         while own_home(pid).as_deref() != Some(own.path()) {
+            assert!(std::time::Instant::now() < until, "no variables");
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         list(own.path(), pid, "a1");
@@ -1584,16 +1647,21 @@ mod tests {
         // The user enters /clear or /resume.
         list(own.path(), pid, "b2");
         assert!(!first.shown_by(pid));
+        // A background conversation belongs to no log that Chat knows.
+        assert!(!Claude::strays(pid));
+        let file = own.path().join(format!("sessions/{pid}.json"));
+        let known = std::fs::read_to_string(&file).unwrap();
+        let mut parked: serde_json::Value = serde_json::from_str(&known).unwrap();
+        parked["parkedJobId"] = "0a1b2c3d".into();
+        std::fs::write(&file, parked.to_string()).unwrap();
+        assert!(Claude::strays(pid));
+        std::fs::write(&file, known).unwrap();
         let second = Claude::locate(pid).unwrap();
         assert!(second.id() == "b2" && second.shown_by(pid));
-        child.kill().unwrap();
-        child.wait().unwrap();
-        let mut child = start(None);
-        list(usual.path(), child.id(), "c3");
-        let found = Claude::conversation(child.id()).unwrap();
+        let child = start(None);
+        list(usual.path(), child.0.id(), "c3");
+        let found = Claude::conversation(child.0.id()).unwrap();
         assert_eq!(found, Some(("c3".into(), "/work".into())));
-        child.kill().unwrap();
-        child.wait().unwrap();
         HOME.set(None);
     }
 
@@ -1826,9 +1894,10 @@ mod tests {
             };
             assert_eq!(claude.dialog(), dialog, "{status} {waiting_for}");
             let now = Session::Claude(claude);
-            assert!(!now.asks_since(&now));
+            assert!(!now.asks_since(Some(&now)));
+            assert_eq!(now.asks_since(None), dialog.is_some());
             if let Some(old) = &before {
-                assert_eq!(now.asks_since(old), dialog.is_some());
+                assert_eq!(now.asks_since(Some(old)), dialog.is_some());
             }
             before = Some(now);
         }

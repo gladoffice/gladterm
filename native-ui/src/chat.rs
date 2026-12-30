@@ -20,6 +20,8 @@ use std::{
 pub(crate) const REVIEW: &str = "F6: review the permission request.";
 /// How long one press of Send keeps looking for a quiet moment.
 const PATIENCE: Duration = Duration::from_secs(3);
+/// How long the program can take to report a message that was written.
+const REPORT: Duration = Duration::from_secs(15);
 
 pub(crate) use crate::worker::profile::{Harness, Profile};
 use crate::worker::{BUSY, Live, Place, SessionKey, acp, notice, profile::Detector};
@@ -206,6 +208,18 @@ fn agy_input(f: &Frame) -> Option<(usize, usize)> {
     None
 }
 
+/// The text of a row with every character in its column.
+pub(crate) fn run_text(runs: &[crate::wire::Run]) -> String {
+    let mut text = String::new();
+    let mut col = 0;
+    for run in runs {
+        text.extend(std::iter::repeat_n(' ', run.0.saturating_sub(col)));
+        text.push_str(&run.1);
+        col = run.0 + run.5;
+    }
+    text
+}
+
 /// The text of each row, without its place.
 fn rows(f: &Frame) -> impl DoubleEndedIterator<Item = String> {
     f.lines.iter().map(|line| {
@@ -220,10 +234,22 @@ fn codex_waits(f: &Frame) -> Option<&'static str> {
     if f.cursor.is_some() || f.offset != 0 || f.exit.is_some() {
         return None;
     }
-    let shows = |text: &str| rows(f).any(|row| row.contains(text));
-    if shows("Resume paused goal?") && shows("Leave paused") {
+    // Chat asks this whenever it paints, so look at the screen once.
+    let mut shown = [false; 4];
+    for row in rows(f) {
+        for (shown, text) in shown.iter_mut().zip([
+            "Resume paused goal?",
+            "Leave paused",
+            "This conversation is open in another app",
+            "r retry",
+        ]) {
+            *shown |= row.contains(text);
+        }
+    }
+    let [goal, leave, open, retry] = shown;
+    if goal && leave {
         Some("Codex asks whether to resume the paused goal. Answer in Terminal.")
-    } else if shows("This conversation is open in another app") && shows("r retry") {
+    } else if open && retry {
         Some("This conversation is open in another app. Close it there, then press R in Terminal.")
     } else {
         None
@@ -232,13 +258,12 @@ fn codex_waits(f: &Frame) -> Option<&'static str> {
 
 /// Antigravity shows these instead of its prompt. The name stands above a rule.
 fn agy_waits(f: &Frame) -> Option<&'static str> {
-    let rule = |row: &String| !row.is_empty() && row.chars().all(|c| c == '─');
-    let all: Vec<_> = rows(f).collect();
-    let title = all
-        .windows(2)
-        .rev()
-        .find(|pair| rule(&pair[1]) && !pair[0].is_empty());
-    match title?[0].as_str() {
+    let mut rule = false;
+    let title = rows(f).rev().find(|row| {
+        let below = std::mem::replace(&mut rule, !row.is_empty() && row.chars().all(|c| c == '─'));
+        below && !row.is_empty()
+    });
+    match title?.as_str() {
         "Quota limit reached" => Some("Antigravity has reached its quota. Continue in Terminal."),
         "Out of AI credits" => Some("Antigravity is out of AI credits. Continue in Terminal."),
         _ => None,
@@ -321,13 +346,7 @@ pub(super) fn viewport(f: &Frame, h: Harness) -> String {
     let end = prompt_row(f, h).map_or(f.lines.len(), |i| i.saturating_sub(1));
     let mut text = String::new();
     for row in &f.lines[..end] {
-        let mut col = 0;
-        for r in row.iter() {
-            text.extend(std::iter::repeat_n(' ', r.0.saturating_sub(col)));
-            text.push_str(&r.1);
-            col = r.0 + r.5;
-        }
-        text.truncate(text.trim_end_matches(' ').len());
+        text.push_str(run_text(row).trim_end_matches(' '));
         text.push('\n');
     }
     text.trim().to_owned()
@@ -756,6 +775,8 @@ pub(crate) struct Chat {
     /// Chat gave up a message that was being written. Its result only tells
     /// whether the text is still a draft.
     left: bool,
+    /// Ends the wait for a report of the last message.
+    overdue: Option<Task<()>>,
     /// What the program queued before the result of the write was known.
     early: Vec<String>,
     /// A key on its way to the original program, and whether it stops the turn.
@@ -821,6 +842,7 @@ impl Chat {
             pending: None,
             write: None,
             left: false,
+            overdue: None,
             early: vec![],
             pressing: None,
             escaped: None,
@@ -1334,6 +1356,27 @@ impl Client {
             };
             self.status(notice, cx);
         }
+    }
+
+    /// A program can take a message without a report, such as when a hook refuses
+    /// it. The draft stays, and only the user decides whether to send it again.
+    fn await_report(&mut self, cx: &mut Context<Self>) {
+        let chat = self.chat.as_mut().unwrap();
+        chat.overdue = chat.sending.then(|| {
+            cx.spawn(async move |this, cx| {
+                async_io::Timer::after(REPORT).await;
+                let _ = this.update(cx, |this, cx| {
+                    let chat = this.chat.as_mut().unwrap();
+                    if chat.sending && chat.pending.is_none() {
+                        chat.leave_pty_chat();
+                        this.status(
+                            "Delivery unknown. Check the terminal before continuing.",
+                            cx,
+                        );
+                    }
+                });
+            })
+        });
     }
 
     pub(crate) fn enter_submits(&self, window: &Window, cx: &App) -> bool {
@@ -2171,6 +2214,7 @@ impl Client {
                         this.confirm_queued(&early, cx);
                         this.finish_send(cx);
                         this.sync_codex_queue(cx);
+                        this.await_report(cx);
                     }
                     Err(reason) => this.status(reason, cx),
                 }

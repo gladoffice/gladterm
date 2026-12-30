@@ -120,7 +120,7 @@ def exercise(home, old, new):
             assert [hit["conversation"] for hit in hits["matches"]] == ["sample"]
             assert transcript.read_text() == message
             wait_for(
-                desktop, "index the conversation", lambda: any(index.glob("*.messages"))
+                desktop, "index the conversation", lambda: any(index.rglob("*.messages"))
             )
             if count == 1:
                 run(cli, "tab", "new", "--", "/bin/bash", "--norc", "-i")

@@ -346,7 +346,7 @@ def background_command(api):
     if not program.exists():
         shutil.copy("/usr/bin/python3", program)
     script = work / "agent.py"
-    script.write_text(PTY)
+    script.write_text(FIXTURE)
     claude = home / ".claude"
     project = claude / "projects" / re.sub("[^A-Za-z0-9]", "-", str(work))
     project.mkdir(parents=True)
@@ -376,8 +376,13 @@ def background_command(api):
         new.write_text(json.dumps(row | more))
         new.replace(claude / "sessions" / f"{pid}.json")
 
-    def record(**row):
-        with (project / "f00.jsonl").open("a") as log:
+    def dialog(shown):
+        asking = work / "asking"
+        asking.touch() if shown else asking.unlink(missing_ok=True)
+        os.kill(pid, signal.SIGWINCH)
+
+    def record(name="f00", **row):
+        with (project / f"{name}.jsonl").open("a") as log:
             log.write(json.dumps(row) + "\n")
 
     with window(cli=[APP, "open", "--cd", work, "--", *BASH]):
@@ -412,12 +417,18 @@ def background_command(api):
         x("type", DRAFT)
         wait("ready during the turn", ready)
         # A dialog of Claude keeps the message back.
+        dialog(True)
         report("waiting")
         wait("not ready during a dialog", lambda: chat_active() and not ready())
+        dialog(False)
         report("a later status")
         wait("ready with an unknown status", ready)
+        dialog(True)
         report("waiting")
         wait("not ready during another dialog", lambda: chat_active() and not ready())
+        # The empty prompt is back before the status changes, or without that.
+        dialog(False)
+        wait("ready with an old status", ready)
         # Claude Code reports "shell" instead of "idle" while a command runs.
         report("shell")
         wait("ready with a background command", ready)
@@ -451,6 +462,51 @@ def background_command(api):
         x("key", "Return")
         x("type", " one")
         check_draft("next one")
+        x("key", "End", "BackSpace")
+        assert received.read_bytes() == sent
+        # /clear and /resume open another conversation. Chat follows, keeps the
+        # draft and sends it there.
+        said = {"type": "user", "message": {"content": "Another one"}}
+        record("f01", **said)
+        report("idle", sessionId="f01")
+        sleep(1)
+        wait("ready in the other conversation", ready)
+        check_draft("next on")
+        x("key", "End", "Return")
+        sent += b"\x1b[200~next on\x1b[201~\r"
+        wait("message to the other conversation", lambda: received.read_bytes() == sent)
+        record("f01", type="user", message={"content": "next on"})
+        wait("ready after it", ready)
+        # Keys for a dialog of one conversation never answer one of another.
+        dialog(True)
+        report("waiting", sessionId="f01")
+        wait("original prompt of the dialog", prompt_y)
+        # Its panel reaches the final height a moment later.
+        sleep(1)
+        y = prompt_y()
+        click(90, y)
+        wait("focus the original prompt", lambda: (prompt_y() or 0) > y + 50)
+        report("waiting")
+        wait("another dialog needs a click", lambda: (prompt_y() or 900) < y + 30)
+        x("type", "1")
+        sleep(0.4)
+        assert received.read_bytes() == sent
+        dialog(False)
+        report("idle")
+        wait("ready after the dialog", ready)
+        # A hook can refuse a message without any record of it. The draft stays
+        # and only the user sends it again.
+        click(400, 750)
+        x("key", "ctrl+a", "BackSpace")
+        x("type", "refused")
+        x("key", "Return")
+        sent += b"\x1b[200~refused\x1b[201~\r"
+        wait("message without a record", lambda: received.read_bytes() == sent)
+        sleep(1)
+        assert not ready()
+        sleep(15)
+        wait("ready without a report", ready)
+        check_draft("refused")
         x("key", "BackSpace")
         assert received.read_bytes() == sent
         # After /resume the program can show a background session.

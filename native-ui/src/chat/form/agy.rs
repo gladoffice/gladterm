@@ -258,14 +258,22 @@ fn run(above: &[Line], labels: &[String], hints: &str, command: &str) -> Option<
     };
     // Each of these must be complete, as it says what is allowed from now on.
     let complete = |label: &String| {
-        label.starts_with(ALWAYS)
-            && (label.ends_with('\'') || label.ends_with("' (Persist to settings.json)"))
+        let ends = ["'", "' (Persist to settings.json)"];
+        // `go test ./...` is a usual command.
+        label.starts_with(ALWAYS) && quoted(label, &ends).is_some_and(|scope| !scope.contains('…'))
     };
     let known = holds(&text, command)
         && yes == "Yes, run command"
         && no == "No, cancel"
         && always.iter().all(complete);
     known.then(|| permission("Command", ASKS, labels))?
+}
+
+/// What a choice allows, between its first quote and one of these ends.
+fn quoted<'a>(label: &'a str, ends: &[&str]) -> Option<&'a str> {
+    let (_, rest) = label.split_once('\'')?;
+    let scope = ends.iter().find_map(|end| rest.strip_suffix(end))?;
+    (!scope.trim().is_empty()).then_some(scope)
 }
 
 fn create(
@@ -289,8 +297,11 @@ fn create(
         };
         rest == "non-workspace access"
             || rest.starts_with("access to '")
-                && (rest.ends_with("' in this conversation")
-                    || rest.ends_with("' (Persist to settings.json)"))
+                && quoted(
+                    rest,
+                    &["' in this conversation", "' (Persist to settings.json)"],
+                )
+                .is_some_and(|path| !path.contains('…') && !path.contains("..."))
     };
     let lines: Vec<_> = content.lines().collect();
     // A cut or wrapped line would hide a part of the file.
@@ -592,6 +603,9 @@ Question 2/2: Which colors?
         }
         for unknown in [
             "Yes, and always allow access to '/wor…",
+            "Yes, and always allow access to '/work/…/private' (Persist to settings.json)",
+            "Yes, and always allow access to '/work/.../a' in this conversation",
+            "Yes, and always allow access to '' in this conversation",
             "Yes, and always allow everything",
             "Yes, and never ask again",
         ] {

@@ -206,7 +206,7 @@ pub struct ChatChannel {
     pub hooked: bool,
     /// The saved conversation that a plain program shows. Another one gets a
     /// worker of its own, so this always belongs to the messages held here.
-    pub saved: Option<Box<(crate::history::Agent, String)>>,
+    pub saved: Option<Box<crate::history::Shown>>,
 }
 
 impl ChatChannel {
@@ -418,11 +418,7 @@ impl Worker {
         reply.recv().await?.map_err(anyhow::Error::msg)
     }
 
-    pub fn chat_channel(
-        &self,
-        hooked: bool,
-        saved: Option<(crate::history::Agent, String)>,
-    ) -> ChatChannel {
+    pub fn chat_channel(&self, hooked: bool, saved: Option<crate::history::Shown>) -> ChatChannel {
         ChatChannel {
             send: self.send.clone(),
             hooked,

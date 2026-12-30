@@ -524,6 +524,24 @@ fn lists_every_line_of_a_conversation_newest_first() {
         ..Held::default()
     };
     let saved = Transcript::find_in(session, homes(home.path()));
+    // A program with a folder of its own names it. The usual one can hold a
+    // conversation with the same ID.
+    let own = tempfile::tempdir().unwrap();
+    let row = json!({"type":"user","message":{"content":"Own"}});
+    log(own.path(), "projects/demo/session.jsonl", &[row]);
+    let own = Transcript::find_in(
+        Held {
+            native: Some(Agent::Claude),
+            session: "session".into(),
+            home: Some(own.path().into()),
+            ..Held::default()
+        },
+        homes(home.path()),
+    );
+    let page = Reader::whole(own)
+        .older(None, &AtomicBool::new(false))
+        .unwrap();
+    assert_eq!(&*page.entries[0].text, "Own");
     assert!(matches!(saved, Transcript::Saved(_)));
     for transcript in [held, saved] {
         let lines = |query: &Query| -> Vec<_> {
@@ -984,7 +1002,7 @@ fn finds_a_message_again_by_its_position() {
 
 /// The files of the index, with their contents.
 fn index_files(home: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-    let entries = fs::read_dir(home.join("index")).unwrap();
+    let entries = fs::read_dir(home.join("index").join(index::VERSION)).unwrap();
     let mut files: Vec<_> = entries
         .map(|entry| entry.unwrap().path())
         .map(|path| (path.clone(), fs::read(path).unwrap()))
@@ -1302,6 +1320,58 @@ fn a_transcript_without_room_gets_its_whole_index_later() {
     build(&home.join("index"), &[source()]);
     let index = &index_files(home)[0].1;
     assert!(index.windows(5).any(|part| part == b"early"));
+}
+
+#[test]
+fn the_indexes_of_two_versions_live_side_by_side() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let row = json!({"type":"user","message":{"content":"early ".repeat(1000)}});
+    log(home, ".claude/projects/demo/s.jsonl", &[row]);
+    let source = sources(
+        &homes(home),
+        &AtomicBool::new(false),
+        &mut Report::default(),
+    )
+    .remove(0);
+    let root = home.join("index");
+    build(&root, std::slice::from_ref(&source));
+    let own = index_files(home);
+    let name = own[0].0.file_name().unwrap();
+    // 1.0.0-alpha.1 and another version, each with an index of the same file.
+    let other = root.join("4-later");
+    fs::create_dir(&other).unwrap();
+    let theirs = [root.join(name), other.join(name)];
+    for path in &theirs {
+        fs::write(path, vec![0; 20_000]).unwrap();
+    }
+    build(&root, std::slice::from_ref(&source));
+    let index = Index::open(root.clone()).unwrap();
+    index.clean(std::slice::from_ref(&source), None);
+    assert!(theirs.iter().all(|path| path.exists()));
+    assert_eq!(index_files(home), own);
+    // They count, and make room first.
+    fs::remove_file(&own[0].0).unwrap();
+    let mut builder = Builder::open(root.clone()).unwrap();
+    builder.limit = 30_000;
+    builder.update(&source).unwrap();
+    assert_eq!(index_files(home), own);
+    assert_eq!(theirs.iter().filter(|path| path.exists()).count(), 1);
+    // A deleted transcript leaves no copy in any of them.
+    for path in &theirs {
+        fs::write(path, "copy").unwrap();
+    }
+    index.clean(&[], None);
+    assert!(theirs.iter().all(|path| !path.exists()));
+    // The folder of a version that nobody uses goes away.
+    fs::write(&theirs[1], "copy").unwrap();
+    let old = SystemTime::now() - std::time::Duration::from_secs(8 * 24 * 3600);
+    #[cfg(unix)]
+    {
+        fs::File::open(&other).unwrap().set_modified(old).unwrap();
+        Builder::open(root).unwrap();
+        assert!(!other.exists());
+    }
 }
 
 #[test]
@@ -1687,7 +1757,15 @@ fn finds_prompts_and_replies_of_opencode() {
     assert_eq!(other.session, "");
     // What the messages were read from counts, not what runs there now.
     let mut shown = held("ses_two");
-    shown.identify(Some((Agent::Claude, "0a1b".into())), None);
+    shown.identify(
+        Some(Shown {
+            agent: Agent::Claude,
+            id: "0a1b".into(),
+            home: Some("/own".into()),
+        }),
+        None,
+    );
+    assert_eq!(shown.home.as_deref(), Some(Path::new("/own")));
     assert_eq!(shown.native, Some(Agent::Claude));
     assert_eq!(shown.session, "0a1b");
 }
@@ -2052,6 +2130,35 @@ fn compressed_codex_conversations_are_found_and_read() {
     let mut opened = source.open().unwrap();
     assert!(index.load(&source, &mut opened).is_some());
     assert!(matches!(&opened, Log::Packed(_, text) if text.get().is_none()));
+    // A record without a newline is found with and without the index. This one
+    // cannot grow.
+    let whole = fs::read(&packed).unwrap();
+    let text = rows
+        .iter()
+        .map(|row| format!("{row}\n"))
+        .collect::<String>();
+    fs::write(&packed, pack(text.trim_end().as_bytes())).unwrap();
+    let (hits, _) = same_with_index(home, &target("Question 2999 ", None));
+    assert_eq!(hits.len(), 1);
+    fs::write(&packed, whole).unwrap();
+    // One reader unpacks the file once, however many pages it reads.
+    let running = AtomicBool::new(false);
+    let reader = Reader::whole(Transcript::Saved(source.clone()));
+    log::UNPACKED.set(0);
+    let (mut pages, mut at) = (0, Some(0));
+    while let Some(offset) = at {
+        at = reader.newer(offset, &running).unwrap().next;
+        pages += 1;
+    }
+    assert_eq!((pages, log::UNPACKED.get()), (76, 1));
+    let reader = Reader::whole(Transcript::Saved(source.clone()));
+    let last = reader.older(None, &running).unwrap();
+    let whole = fs::read(&packed).unwrap();
+    fs::write(&packed, b"\x28\xb5\x2f\xfd").unwrap();
+    let before = reader.older(last.next, &running).unwrap();
+    assert!(!before.entries.is_empty());
+    assert!(reader.newer(0, &running).unwrap().next.is_some());
+    fs::write(&packed, whole).unwrap();
     // A damaged one is reported and hides nothing else.
     fs::write(&packed, b"\x28\xb5\x2f\xfd").unwrap();
     let (hits, skipped) = same_with_index(home, &target("needle", None));
@@ -2105,7 +2212,7 @@ fn mutate_reader_transcripts_and_index() {
     let sources = sources(&homes(home), &never, &mut Report::default());
     let folder = home.join("index");
     build(&folder, &sources);
-    let path = fs::read_dir(&folder)
+    let path = fs::read_dir(folder.join(index::VERSION))
         .unwrap()
         .next()
         .unwrap()

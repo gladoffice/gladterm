@@ -21,8 +21,13 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-/// Another version can recognize other messages.
+/// Another version can recognize other messages. The number is also in VERSION.
 const MAGIC: &[u8] = concat!("GladTerm messages 3 ", env!("CARGO_PKG_VERSION"), "\n").as_bytes();
+/// Windows of two versions can be open at once. Each has a folder of its own,
+/// or both would delete what the other one just wrote.
+pub(super) const VERSION: &str = concat!("3-", env!("CARGO_PKG_VERSION"));
+/// How long the folder of another version stays after its last change.
+const UNUSED: Duration = Duration::from_secs(7 * 24 * 3600);
 /// Older messages of a transcript with more text are read from it as before.
 const TEXT_LIMIT: usize = if cfg!(test) { 64 } else { 32 * 1024 } * 1024;
 /// All transcripts together. The most recent ones come first.
@@ -243,15 +248,42 @@ pub(super) fn folder() -> Option<PathBuf> {
 }
 
 pub(super) struct Index {
+    /// 1.0.0-alpha.1 keeps its files directly in it.
+    root: PathBuf,
     dir: PathBuf,
 }
 
 impl Index {
     /// None if there is no private place for it. A search then reads the
     /// transcripts as if there were no index.
-    pub fn open(dir: PathBuf) -> Option<Self> {
-        files::create_private_dir(&dir).ok()?;
-        files::private_dir(&dir).then_some(Self { dir })
+    pub fn open(root: PathBuf) -> Option<Self> {
+        let dir = root.join(VERSION);
+        for dir in [&root, &dir] {
+            files::create_private_dir(dir).ok()?;
+            if !files::private_dir(dir) {
+                return None;
+            }
+        }
+        Some(Self { root, dir })
+    }
+
+    /// The files of other versions, and when their folder last changed.
+    fn others(&self) -> Vec<(fs::DirEntry, Option<SystemTime>)> {
+        let mut files = vec![];
+        let mut dirs = vec![self.root.clone()];
+        while let Some(dir) = dirs.pop() {
+            let changed = dir.metadata().and_then(|info| info.modified()).ok();
+            for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+                match entry.file_type() {
+                    Ok(kind) if kind.is_file() => files.push((entry, changed)),
+                    Ok(kind) if kind.is_dir() && dir == self.root && entry.path() != self.dir => {
+                        dirs.push(entry.path());
+                    }
+                    _ => {}
+                }
+            }
+        }
+        files
     }
 
     /// Given all transcripts and the database whose sessions are among them,
@@ -275,6 +307,13 @@ impl Index {
                 !names.contains(&entry.file_name()) && indexed_path(&entry.path()).is_none_or(gone)
             };
             if old {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+        // Nobody else may ever remove these. Another version builds again what
+        // it misses.
+        for (entry, _) in self.others() {
+            if !building(&entry) && !names.contains(&entry.file_name()) {
                 let _ = fs::remove_file(entry.path());
             }
         }
@@ -364,6 +403,20 @@ impl Builder {
                     modified: info.modified().unwrap_or(SystemTime::UNIX_EPOCH),
                     size: info.len(),
                     path,
+                });
+            }
+        }
+        for (entry, changed) in index.others() {
+            let unused = changed.is_some_and(|time| time + UNUSED < SystemTime::now());
+            if unused && fs::remove_file(entry.path()).is_ok() {
+                // This keeps the folder if it still holds another one.
+                let _ = entry.path().parent().map(fs::remove_dir);
+            } else if let Ok(info) = entry.metadata() {
+                // They count, and they are the first to make room.
+                saved.push(Saved {
+                    modified: SystemTime::UNIX_EPOCH,
+                    size: info.len(),
+                    path: entry.path(),
                 });
             }
         }

@@ -6,6 +6,7 @@ import shutil
 import signal
 import subprocess as sp
 from pathlib import Path
+from time import sleep
 
 import classic
 from automation import APP, BASH
@@ -123,6 +124,8 @@ def finish(answer):
 
 def submit(message):
     note(sent=message)
+    if os.path.exists("stuck"):
+        return
     if not lock:
         if os.path.exists("slow"):
             report("working")
@@ -270,8 +273,17 @@ def exercise(api):
         click(CHAT_X, 26)
         wait("Chat", chat_active)
         at_rest()
-        (work / "slow").touch()
+        # The program takes the message, but opens no conversation. The wait
+        # ends, and the draft is still there to send again.
+        (work / "stuck").touch()
         send("hello")
+        sleep(16)
+        at_rest()
+        assert chat_active() and notes("sent") == ["hello"]
+        (work / "stuck").unlink()
+        (work / "slow").touch()
+        x("key", "Return")
+        wait("the draft again", lambda: notes("sent") == ["hello"] * 2)
         first = home / "agy-data/brain" / FIRST
         first = first / ".system_generated/logs/transcript_full.jsonl"
         wait("conversation", lambda: first.exists() and "Answer" in first.read_text())
@@ -281,7 +293,7 @@ def exercise(api):
         (work / "slow").unlink()
         # The draft is gone, so the next message has only its own text.
         send("again")
-        assert notes("sent") == ["hello", "again"]
+        assert notes("sent") == ["hello", "hello", "again"]
         read = [APP, "agent", "read", "--session", "1"]
         wait("answer", lambda: "Answer to again" in first.read_text())
         done = sp.run(read, check=False, capture_output=True, text=True, timeout=60)

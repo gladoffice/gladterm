@@ -1,7 +1,7 @@
 //! Find a live process that already shows a conversation. Two programs must
 //! never write to the same one.
 use super::{
-    files,
+    files::{self, Inspect as _},
     process::{Processes, arguments},
     transcript::Claude,
 };
@@ -266,34 +266,49 @@ fn file_name(path: &[u8]) -> &[u8] {
     }
 }
 
-/// The conversation of a plain Codex. One that runs without the shared server
-/// keeps the transcripts it opened, so after `/new` the latest one counts.
-/// Otherwise only `codex resume ID` tells it.
-pub fn codex_thread(pid: u32) -> Option<String> {
+/// The conversation of a plain Codex, or None if that is uncertain. One that
+/// runs without the shared server keeps the transcripts it opened, so after
+/// `/new` the latest one counts. Otherwise only `codex resume ID` tells it.
+pub fn codex_thread(pid: u32) -> Option<Option<String>> {
     let files = Processes::new().files(pid).unwrap_or_default();
-    codex_latest(&files).or_else(|| codex_argument(pid))
+    let latest = codex_latest(&files)?;
+    Some(latest.or_else(|| codex_argument(pid)))
 }
 
-/// The conversation of the user that changed last among these files.
-fn codex_latest(files: &[PathBuf]) -> Option<String> {
-    let mut rollouts: Vec<_> = files
-        .iter()
-        .filter(|path| path.extension() == Some(OsStr::new("jsonl")))
-        .filter_map(|path| Some((path.metadata().ok()?.modified().ok()?, path)))
-        .collect();
-    rollouts.sort_unstable();
-    let own = |path: &&PathBuf| {
+/// The conversation of the user that changed last among these files. None says
+/// that they do not tell it for certain.
+fn codex_latest(files: &[PathBuf]) -> Option<Option<String>> {
+    let mut rollouts = Vec::new();
+    for path in files {
+        if path.extension() == Some(OsStr::new("jsonl"))
+            && let Some(id) = codex_file(path)
+        {
+            // Another process can replace the file by a pipe.
+            let file = files::open_no_follow(path).ok()?;
+            let info = file.info().ok().filter(|info| info.is_file())?;
+            rollouts.push((info.modified().ok()?, id, file));
+        }
+    }
+    rollouts.sort_unstable_by_key(|(time, ..)| std::cmp::Reverse(*time));
+    let mut latest = None;
+    for (time, id, file) in rollouts {
+        if latest.is_some_and(|(newest, _)| newest != time) {
+            break;
+        }
         let mut line = Vec::new();
-        let read = fs::File::open(path)
-            .and_then(|file| BufReader::new(file.take(HEADER)).read_until(b'\n', &mut line));
-        let row: serde_json::Value = serde_json::from_slice(&line).unwrap_or_default();
+        BufReader::new(file.take(HEADER))
+            .read_until(b'\n', &mut line)
+            .ok()?;
+        let row: serde_json::Value = serde_json::from_slice(&line).ok()?;
+        if row["type"] != "session_meta" || row["payload"]["id"] != id {
+            return None;
+        }
         // Subagents have transcripts too.
-        read.is_ok()
-            && row["type"] == "session_meta"
-            && row["payload"]["source"]["subagent"].is_null()
-    };
-    let latest = rollouts.into_iter().rev().map(|(_, path)| path).find(own)?;
-    codex_file(latest).map(str::to_owned)
+        if row["payload"]["source"]["subagent"].is_null() && latest.replace((time, id)).is_some() {
+            return None;
+        }
+    }
+    Some(latest.map(|(_, id)| id.to_owned()))
 }
 
 /// More than the first record of Codex, which has its instructions.
@@ -948,11 +963,37 @@ fn a_plain_codex_shows_what_it_wrote_last() {
     let lock = folder
         .path()
         .join(format!("thread-writer-locks/{}.lock", id(4)));
+    let known = |n: u64| Some(Some(id(n)));
     assert_eq!(
-        codex_latest(&[new.clone(), lock.clone(), resumed.clone(), helper]),
-        Some(id(2))
+        codex_latest(&[new.clone(), lock.clone(), resumed.clone(), helper.clone()]),
+        known(2)
     );
-    assert_eq!(codex_latest(&[resumed]), Some(id(1)));
+    assert_eq!(codex_latest(std::slice::from_ref(&resumed)), known(1));
     // The shared server keeps the files, or nothing was written yet.
-    assert_eq!(codex_latest(&[lock]), None);
+    assert_eq!(codex_latest(&[lock, helper]), Some(None));
+    // Another file of the program says nothing.
+    let other = folder.path().join("notes.jsonl");
+    fs::write(&other, "x").unwrap();
+    assert_eq!(codex_latest(&[other, resumed.clone()]), known(1));
+    // Two that changed at the same time, or one that nobody can read.
+    let both = [new.clone(), resumed.clone()];
+    let time = resumed.metadata().unwrap().modified().unwrap();
+    let file = fs::File::options().write(true).open(&new).unwrap();
+    file.set_modified(time).unwrap();
+    assert_eq!(codex_latest(&both), None);
+    for text in [
+        "",
+        "{",
+        r#"{"type":"session_meta","payload":{"id":"other"}}"#,
+    ] {
+        fs::write(&new, text).unwrap();
+        assert_eq!(codex_latest(&both), None, "{text}");
+    }
+    #[cfg(unix)]
+    {
+        fs::remove_file(&new).unwrap();
+        let made = std::process::Command::new("mkfifo").arg(&new).status();
+        assert!(made.unwrap().success());
+        assert_eq!(codex_latest(&both), None);
+    }
 }

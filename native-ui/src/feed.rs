@@ -4,6 +4,7 @@ use crate::platform::transcript::{Agy, Calls, Claude, Phase, Queue, Reader, Sess
 use crate::{
     Client, Foreground, Frame, Mode, Projection,
     chat::Harness,
+    history::{Agent, Shown},
     worker::{Conversation, Request, SessionKey, Update, Worker, acp, profile::acp_name},
 };
 use anyhow::{Context as _, Result};
@@ -26,7 +27,7 @@ pub(super) enum Review {
 /// The conversation of a plain Codex, if its files tell it. It has none before
 /// the first message. This reads files.
 pub(super) fn codex_key(group: u32) -> Option<SessionKey> {
-    crate::platform::conversation::codex_thread(group).map(|id| SessionKey::new(&id))
+    crate::platform::conversation::codex_thread(group)?.map(|id| SessionKey::new(&id))
 }
 
 #[derive(Clone)]
@@ -117,14 +118,21 @@ fn retry_read(since: &mut Option<Instant>, now: Instant) -> bool {
 }
 
 impl Review {
-    fn saved(&self) -> Option<(crate::history::Agent, String)> {
-        use crate::history::Agent;
+    fn saved(&self) -> Option<Shown> {
         let Self::Transcript(session) = self else {
             return None;
         };
         Some(match &**session {
-            Session::Claude(claude) => (Agent::Claude, claude.id().to_owned()),
-            Session::Agy(agy) => (Agent::Antigravity, agy.id()?.to_owned()),
+            Session::Claude(claude) => Shown {
+                agent: Agent::Claude,
+                id: claude.id().to_owned(),
+                home: claude.home().map(Into::into),
+            },
+            Session::Agy(agy) => Shown {
+                agent: Agent::Antigravity,
+                id: agy.id()?.to_owned(),
+                home: None,
+            },
         })
     }
 
@@ -179,9 +187,8 @@ pub(super) fn exact_prompt(prompt: &str, frame: &Frame) -> bool {
     rest.trim_end_matches(' ').is_empty()
 }
 
-/// The transcript tells neither its own name nor whether the program runs.
+/// The transcript does not tell whether the program runs.
 fn note_agy(state: &mut Conversation, agy: &Agy) {
-    state.session = Some(agy.id().map_or(SessionKey::FIRST, SessionKey::new));
     match agy.phase() {
         Phase::Failed => state.status = "Failed",
         Phase::Unknown => state.status = "",
@@ -220,6 +227,7 @@ impl Client {
                 let mut missing = 0;
                 let mut retry: Option<Instant> = None;
                 let mut reading = None;
+                let mut queue = Queue::default();
                 loop {
                     if let Some(since) = retry {
                         this.update(cx, |page, cx| {
@@ -239,10 +247,30 @@ impl Client {
                     } else {
                         Phase::Unknown
                     };
-                    let found = cx
-                        .background_spawn(async move { Session::locate(harness, group, phase) })
-                        .await;
                     let previous = reading.as_ref().or(last.as_ref());
+                    let home = previous
+                        .and_then(Review::claude)
+                        .and_then(|claude| claude.home().map(PathBuf::from));
+                    // One look serves the messages and the queue.
+                    let (found, waiting);
+                    (found, queue, waiting) = cx
+                        .background_spawn(async move {
+                            let found =
+                                Session::locate_again(harness, group, phase, home.as_deref());
+                            let waiting = match &found {
+                                Ok(Some(Session::Claude(claude))) => queue.update(Ok(Some(claude))),
+                                Ok(_) => queue.update(Ok(None)),
+                                Err(_) => None,
+                            };
+                            (found, queue, waiting)
+                        })
+                        .await;
+                    if queue.parked {
+                        anyhow::bail!(crate::chat::CONVERSATION_CHANGED);
+                    }
+                    if let Some(items) = waiting {
+                        this.update(cx, |page, cx| page.receive_queue(items, cx))?;
+                    }
                     let unavailable = match &found {
                         Err(_) => true,
                         Ok(None) => retry.is_some() || previous.and_then(Review::claude).is_some(),
@@ -350,16 +378,14 @@ impl Client {
                             state.permission |= state.dialog.is_some();
                             // As with a log, keys for the last dialog must not
                             // reach a new one.
-                            state.asked |= match &last {
-                                Some(Review::Transcript(old)) => t.asks_since(old),
-                                _ => false,
-                            };
+                            state.asked |= t.asks_since(match &last {
+                                Some(Review::Transcript(old)) => Some(old),
+                                _ => None,
+                            });
                             update.reply.readonly |= state.permission;
-                            match &**t {
-                                Session::Agy(agy) => note_agy(state, agy),
-                                Session::Claude(claude) => {
-                                    state.session = Some(SessionKey::new(claude.id()));
-                                }
+                            state.session = Some(t.key());
+                            if let Session::Agy(agy) = &**t {
+                                note_agy(state, agy);
                             }
                         }
                         if harness == Harness::Claude
@@ -377,9 +403,14 @@ impl Client {
                                 })
                             })?;
                         }
-                        let channel = last
-                            .is_none()
-                            .then(|| worker.chat_channel(update.hooked, review.saved()));
+                        // The screen of a program can come before its transcript.
+                        let first = match &last {
+                            None => true,
+                            Some(Review::Viewport(_)) => matches!(review, Review::Transcript(_)),
+                            Some(_) => false,
+                        };
+                        let channel =
+                            first.then(|| worker.chat_channel(update.hooked, review.saved()));
                         last = Some(review);
                         if sender
                             .send(Ok((update, last.clone(), channel, None)))
@@ -518,38 +549,35 @@ impl Client {
         let local_claude = source.plugin == "claude" && source.local_path().is_some();
         let logged_claude = source.logged_claude();
         self.conversation.set_queue(Vec::new(), false);
-        let direct = matches!(source.location, Location::Direct(_));
         let group = target.as_ref().map(|t| t.group);
-        let queue = group
-            .filter(|_| local_claude || direct && source.plugin == "claude")
-            .map(|group| {
-                cx.spawn_in(window, async move |this, cx| {
-                    let mut queue = Queue::default();
-                    loop {
-                        let change;
-                        (queue, change) = cx
-                            .background_spawn(async move {
-                                let change = queue.poll(group);
-                                (queue, change)
-                            })
-                            .await;
-                        if queue.parked {
-                            let _ = this.update_in(cx, |page, window, cx| {
-                                page.pause(crate::chat::CONVERSATION_CHANGED, window, cx);
-                            });
-                            break;
-                        }
-                        if let Some(items) = change
-                            && this
-                                .update(cx, |page, cx| page.receive_queue(items, cx))
-                                .is_err()
-                        {
-                            break;
-                        }
-                        async_io::Timer::after(std::time::Duration::from_millis(300)).await;
+        let queue = group.filter(|_| local_claude).map(|group| {
+            cx.spawn_in(window, async move |this, cx| {
+                let mut queue = Queue::default();
+                loop {
+                    let change;
+                    (queue, change) = cx
+                        .background_spawn(async move {
+                            let change = queue.poll(group);
+                            (queue, change)
+                        })
+                        .await;
+                    if queue.parked {
+                        let _ = this.update_in(cx, |page, window, cx| {
+                            page.pause(crate::chat::CONVERSATION_CHANGED, window, cx);
+                        });
+                        break;
                     }
-                })
-            });
+                    if let Some(items) = change
+                        && this
+                            .update(cx, |page, cx| page.receive_queue(items, cx))
+                            .is_err()
+                    {
+                        break;
+                    }
+                    async_io::Timer::after(std::time::Duration::from_millis(300)).await;
+                }
+            })
+        });
         let work = if let Location::Direct(group) = source.location {
             if target
                 .as_ref()
@@ -749,9 +777,10 @@ impl Source {
         self.local_path() == Some(path) && self.plugin == *reader
     }
 
-    /// Claude tells of an answered request late in its log, here and over SSH.
+    /// Claude tells of an answered request late, in its log here and over SSH
+    /// and in the status of a program that was started without our launcher.
     pub fn logged_claude(&self) -> bool {
-        self.plugin == "claude" && !matches!(self.location, Location::Direct(_))
+        self.plugin == "claude"
     }
 
     pub fn local_path(&self) -> Option<&Path> {
@@ -1149,7 +1178,8 @@ mod tests {
             if let Some(id) = id {
                 let name = format!("rollout-2026-12-23T10-00-00-{id}.jsonl");
                 let path = folder.path().join(name);
-                fs::write(&path, "{\"type\":\"session_meta\",\"payload\":{}}\n").unwrap();
+                let head = serde_json::json!({"type": "session_meta", "payload": {"id": id}});
+                fs::write(&path, format!("{head}\n")).unwrap();
                 command.stdin(fs::File::open(path).unwrap());
             }
             Codex(command.spawn().unwrap())
@@ -1180,8 +1210,7 @@ mod tests {
         };
         assert!(source("claude", remote()).logged_claude());
         assert!(source("claude", Location::Local("log".into())).logged_claude());
-        // Its log shows an answer at once.
-        assert!(!source("claude", Location::Direct(1)).logged_claude());
+        assert!(source("claude", Location::Direct(1)).logged_claude());
         assert!(!source("codex", remote()).logged_claude());
     }
 

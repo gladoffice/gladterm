@@ -188,7 +188,7 @@ impl Check {
                         .ok()?
                         .map(|(id, directory)| (id, directory.into()))
                 } else if agent == "codex" {
-                    conversation::codex_thread(pid).zip(process::working_directory(pid).ok())
+                    conversation::codex_thread(pid)?.zip(process::working_directory(pid).ok())
                 } else {
                     None
                 };
@@ -377,7 +377,12 @@ impl Resume {
                 let Some((path, checks)) = checks else {
                     continue;
                 };
-                let found = cx.background_spawn(look(path, checks)).await;
+                // Every window saves, but one look finds the agents of all.
+                let found = if first_look(&path, Instant::now()) {
+                    cx.background_spawn(look(path, checks)).await
+                } else {
+                    vec![]
+                };
                 let snapshot = this.update_in(cx, |tabs, w, cx| -> std::io::Result<_> {
                     learn(found, false, cx);
                     if !tabs.settled() {
@@ -463,6 +468,22 @@ impl Resume {
             self.states.remove(id);
         }
     }
+}
+
+/// Whether no window looked at the agents of this service for a while.
+fn first_look(service: &str, now: Instant) -> bool {
+    static LAST: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap();
+    // The timers of the windows are not in step.
+    let recent = SAVE * 9 / 10;
+    if let Some((path, time)) = &*last
+        && path == service
+        && now.saturating_duration_since(*time) < recent
+    {
+        return false;
+    }
+    *last = Some((service.to_owned(), now));
+    true
 }
 
 type Found = Vec<(WeakEntity<Client>, Option<Option<Conversation>>)>;
@@ -1407,6 +1428,22 @@ mod tests {
                 std::fs::set_permissions(&file, mode).unwrap();
             }
         }
+    }
+
+    #[test]
+    fn one_window_looks_at_the_agents_for_all() {
+        let start = Instant::now();
+        let looks = |windows: u32| {
+            // Their timers run a second apart, for five rounds.
+            let ticks = (0..5).flat_map(|n| (0..windows).map(move |w| (n, w)));
+            ticks
+                .filter(|&(n, w)| {
+                    let time = start + SAVE * n + Duration::from_secs(w.into());
+                    first_look(&format!("{windows} windows"), time)
+                })
+                .count()
+        };
+        assert_eq!((looks(1), looks(4)), (5, 5));
     }
 
     #[test]

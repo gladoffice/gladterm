@@ -257,7 +257,7 @@ for line in sys.stdin:
     print(json.dumps({"branch": "main"}), flush=True)
 ```
 
-`program` is `nil` until you allow the program. `program.send` never waits. It returns `false` if the program has ended or 16 messages already wait. A message has at most 64 KiB and 16 levels, and an empty table becomes `{}`, as in the saved state. If 16 lines of the program wait, it has to wait too. Lines arrive while no place is visible as well.
+`program` is `nil` until you allow the program. `program.send` never waits. It returns `false` if the program has ended or 16 messages already wait. A message has at most 64 KiB and 16 levels, and an empty table becomes `{}`, as in the saved state. A table is either a list without gaps or has text as keys. If 16 lines of the program wait, it has to wait too. Lines arrive while no place is visible as well.
 
 A line that is no JSON or is too long stops the plugin. So does a program that ends with an error. Settings and `gladterm plugin status` show the reason with the last line of its error output. GladTerm starts it again only with **Reload** or `gladterm plugin reload ID`. A program that ends without an error stays away, and the plugin goes on.
 

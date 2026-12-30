@@ -46,8 +46,10 @@ fn convert(value: &Lua, levels: usize, room: &mut usize) -> Result<Value> {
                 list(table, levels, room)?
             } else {
                 let mut fields = Map::new();
-                for pair in table.pairs::<mlua::LuaString, Lua>() {
-                    let (key, value) = pair?;
+                for pair in table.pairs::<Lua, Lua>() {
+                    let (Lua::String(key), value) = pair? else {
+                        return Err(mixed());
+                    };
                     *room = room
                         .checked_sub(key.as_bytes().len())
                         .ok_or_else(too_long)?;
@@ -62,7 +64,18 @@ fn convert(value: &Lua, levels: usize, room: &mut usize) -> Result<Value> {
     })
 }
 
+fn mixed() -> Error {
+    Error::runtime("Use a table either as a list without gaps or with text as keys")
+}
+
 fn list(table: &Table, levels: usize, room: &mut usize) -> Result<Value> {
+    let length = table.raw_len();
+    if length > *room {
+        return Err(too_long());
+    }
+    if table.pairs::<Lua, Lua>().take(length + 1).count() != length {
+        return Err(mixed());
+    }
     let values = table.sequence_values::<Lua>();
     values
         .map(|value| convert(&value?, levels, room))
@@ -90,6 +103,9 @@ mod tests {
             "return print",
             "return 0/0",
             "return {[true] = 1}",
+            "return {10, 20, selected = 2}",
+            "return {1, nil, 3}",
+            "return {[2] = 1}",
             "return '\\xff'",
             "return string.rep('a', 70000)",
             "local t = {} t.t = t return t",

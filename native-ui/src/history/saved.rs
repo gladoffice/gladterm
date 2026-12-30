@@ -102,6 +102,18 @@ pub fn list<'a>(
     (list, problem)
 }
 
+/// The messages in this transcript of Antigravity.
+pub fn antigravity(log: &Path) -> Option<Transcript> {
+    let root = log.ancestors().nth(4)?;
+    Some(Transcript::Saved(Source {
+        agent: Agent::Antigravity,
+        root: root.into(),
+        file: log.strip_prefix(root).ok()?.into(),
+        modified: SystemTime::UNIX_EPOCH,
+        known: None,
+    }))
+}
+
 /// Find conversations by their exact IDs with one look at the folders.
 pub fn find(ids: &[&str], cancelled: &AtomicBool) -> Vec<Saved> {
     if ids.is_empty() {

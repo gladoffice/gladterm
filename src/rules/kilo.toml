@@ -1,0 +1,10 @@
+# GladTerm additions. The footer below the message box is also there while a turn
+# is running. The upstream rules for running turns and questions come first.
+id = "kilo"
+
+[[rules]]
+id = "composer_idle"
+state = "idle"
+priority = 50
+region = "bottom_non_empty_lines(8)"
+contains = ["╹▀▀▀", "ctrl+p commands"]

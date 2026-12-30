@@ -435,7 +435,13 @@ impl Kind {
     }
 
     pub fn resolve(self, id: &str) -> Option<Agent> {
-        self.get(id).or_else(|| self.preset(id))
+        self.get(id).or_else(|| {
+            self.preset(match self {
+                // `gladterm run codex --acp` records the name of the agent.
+                Self::Acp => gladterm_control::acp_program(id),
+                Self::Tui => id,
+            })
+        })
     }
 
     pub fn known(self, id: &str) -> bool {

@@ -252,8 +252,8 @@ impl Tabs {
                     for (axis, size) in [(Axis::Across, cols), (Axis::Down, rows)] {
                         if let Some(size) = size {
                             let whole = tabs.geometry.center.length(axis);
-                            let metrics = tabs.metrics(pane, cx);
-                            tabs.fit(&mut tree, pane, (axis, size), Some(whole), metrics, cx)?;
+                            let text = tabs.text(pane, cx);
+                            tabs.fit(&mut tree, pane, (axis, size), Some(whole), text, cx)?;
                         }
                     }
                     tabs.groups[index].tree = tree;
@@ -567,8 +567,8 @@ impl Tabs {
                 if let Some(size) = size {
                     let index = self.tab_with(pane).ok_or_else(closed)?;
                     let mut tree = self.groups[index].tree.clone();
-                    let metrics = self.metrics(pane, cx);
-                    self.fit(&mut tree, pane, (placement.0, size), None, metrics, cx)?;
+                    let text = self.text(pane, cx);
+                    self.fit(&mut tree, pane, (placement.0, size), None, text, cx)?;
                     self.groups[index].tree = tree;
                 }
             }
@@ -755,11 +755,11 @@ async fn move_to_window(
                 let from = owner.read(cx)?;
                 let tool = from.tools.contains_key(&pane);
                 // Its text keeps its size in the other window.
-                let metrics = from.metrics(pane, cx);
+                let text = from.text(pane, cx);
                 let new = if tool { NEW_TOOL } else { NEW };
                 tree.split(dest, new, axis, first);
                 if let Some(size) = size {
-                    tabs.fit(&mut tree, new, (axis, size), None, metrics, cx)?;
+                    tabs.fit(&mut tree, new, (axis, size), None, text, cx)?;
                 }
                 Some((dest, side, new, tree))
             }

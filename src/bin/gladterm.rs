@@ -321,6 +321,12 @@ fn start_local(bin: &Path, socket: &Path) -> Result<fs::File> {
     let deadline = Instant::now() + Duration::from_secs(4);
     loop {
         if connect(socket).is_ok() {
+            #[cfg(target_os = "macos")]
+            if !gladterm_control::in_desktop_session() {
+                eprintln!(
+                    "This service starts outside the desktop of this Mac, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. To avoid this, open GladTerm on the Mac itself first."
+                );
+            }
             return Ok(dir);
         }
         if daemon.try_wait()?.is_some() || Instant::now() >= deadline {
@@ -483,11 +489,7 @@ fn acp_program(name: &str) -> Result<PathBuf> {
     if !plugin_paths::valid_name(name) || name.ends_with(".lua") {
         return Err("Use an ACP executable name without a path or .lua suffix.".into());
     }
-    let program = match name {
-        "claude" => "claude-agent-acp",
-        "codex" => "codex-acp",
-        other => other,
-    };
+    let program = gladterm_control::acp_program(name);
     if let Some(executable) = gladterm_control::AgentPath::detect().find(program) {
         return Ok(executable);
     }

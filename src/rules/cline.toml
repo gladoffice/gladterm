@@ -8,3 +8,10 @@ state = "unknown"
 priority = -10
 region = "whole_recent"
 regex = ['(?s).+']
+
+[[rules]]
+id = "folder_trust"
+state = "blocked"
+priority = 300
+region = "bottom_non_empty_lines(8)"
+contains = ["do you trust the files in this folder?", "yes, i trust this folder", "enter: confirm"]

@@ -8,6 +8,7 @@ use super::{
     control::{ask::confirm_restart, update::outdated},
     dialog::{Dialog, Outcome, Prompt},
     docks::Item,
+    resume::within,
     settings_window::SettingsWindow,
     wire,
     workspace::portable::{Layouts, Wish},
@@ -20,7 +21,8 @@ use anyhow::{Context as _, Result, bail, ensure};
 use futures_lite::future;
 use gladterm_control::{is_fixed_installation, program_name, spawn_service, without_console};
 use gpui::{
-    App, AppContext, AsyncApp, AsyncWindowContext, Context, Global, Task, WeakEntity, Window,
+    App, AppContext, AsyncApp, AsyncWindowContext, Context, FocusHandle, Global, Task, WeakEntity,
+    Window, WindowHandle,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -28,6 +30,7 @@ use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
+    sync::atomic::{AtomicUsize, Ordering},
     thread,
     time::{Duration, Instant},
 };
@@ -35,8 +38,11 @@ use std::{
 const READY: &[u8] = b"ready\n";
 const GO: &[u8] = b"go\n";
 /// For installations where every version has its own folder.
+const NO_KEYCHAIN: &str = "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.";
 const FIXED: &str = "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.";
 const START: Duration = Duration::from_secs(20);
+/// Windows that take no input for a restart get it back after this time.
+const HANDOVER: Duration = Duration::from_secs(10);
 
 /// The service that the user agreed to end, with every session of it.
 struct Ending {
@@ -89,10 +95,13 @@ impl State {
 fn layout_file() -> Result<PathBuf> {
     let dir = files::state_dir()?;
     let id = std::process::id();
-    let mut names = (0..).map(|n| match n {
-        0 => dir.join(format!("restart-{id}.json")),
-        _ => dir.join(format!("restart-{id}-{n}.json")),
-    });
+    // A write that took too long can still end, so no other restart uses its name.
+    static USED: AtomicUsize = AtomicUsize::new(0);
+    let mut names =
+        std::iter::repeat_with(|| USED.fetch_add(1, Ordering::Relaxed)).map(|n| match n {
+            0 => dir.join(format!("restart-{id}.json")),
+            _ => dir.join(format!("restart-{id}-{n}.json")),
+        });
     Ok(names.find(|path| path.symlink_metadata().is_err()).unwrap())
 }
 
@@ -103,12 +112,59 @@ async fn save(path: &Path, layouts: Layouts) -> Result<()> {
 }
 
 /// Run something that blocks for long outside of the shared threads.
-async fn aside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+pub(super) async fn aside<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
     let (send, result) = async_channel::bounded(1);
     thread::spawn(move || {
         let _ = send.send_blocking(work());
     });
     result.recv().await.ok()
+}
+
+async fn in_time<T>(work: impl Future<Output = Result<T>>) -> Result<T> {
+    let result = within(HANDOVER, work).await;
+    result.context("The service or the disk did not answer.")?
+}
+
+fn check_settings(cx: &App) -> Result<()> {
+    let settings = SettingsWindow::find(cx);
+    ensure!(
+        !settings.is_some_and(|s| s.read(cx).is_ok_and(|s| s.unsaved(cx))),
+        tr("Save or discard your edits first.")
+    );
+    Ok(())
+}
+
+/// Take no input in any window, so that the next process shows what is here.
+/// Returns what had the keyboard.
+fn suspend(cx: &mut App) -> Vec<(WindowHandle<Tabs>, Option<FocusHandle>)> {
+    let windows = cx.windows();
+    let windows = windows.iter().filter_map(|w| w.downcast::<Tabs>());
+    windows
+        .filter_map(|window| {
+            let focus = window.update(cx, |tabs, w, cx| {
+                let focus = w.focused(cx);
+                tabs.present(Panel::Busy, w, cx);
+                focus
+            });
+            Some((window, focus.ok()?))
+        })
+        .collect()
+}
+
+/// Go on after a failure. A window that the user wanted to close closes now.
+fn go_on(windows: Vec<(WindowHandle<Tabs>, Option<FocusHandle>)>, cx: &mut App) {
+    for (window, focus) in windows {
+        let _ = window.update(cx, |tabs, w, cx| {
+            if tabs.waiting() {
+                tabs.finish_pending(None, w, cx);
+                if let Some(focus) = focus.filter(|_| tabs.panel.is_none()) {
+                    w.focus(&focus, cx);
+                }
+            }
+        });
+    }
 }
 
 /// The caller can stop waiting at any time, for example with Ctrl+C. The work
@@ -306,6 +362,10 @@ impl Tabs {
                     let _ = fs::remove_file(file);
                 }
                 Err(e) => {
+                    // Without this the window waits forever and cannot close.
+                    if tabs.waiting() {
+                        tabs.finish_pending(None, w, cx);
+                    }
                     let text = msg(
                         "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}",
                         &[&format_args!("{e:#}"), &file.display()],
@@ -366,12 +426,7 @@ impl Tabs {
                 tr("Close the plugin views first. A restart does not bring them back.")
             );
         }
-        let settings = SettingsWindow::find(cx);
-        ensure!(
-            !settings.is_some_and(|s| s.read(cx).is_ok_and(|s| s.unsaved(cx))),
-            tr("Save or discard your edits first.")
-        );
-        Ok(())
+        check_settings(cx)
     }
 
     /// Continue with all windows of this process in the installed program.
@@ -420,9 +475,13 @@ impl Tabs {
             .arg("--project")
             .arg(&self.docks.project);
         cx.spawn_in(w, async move |tabs, cx| {
-            let (layouts, _) = layouts?.await?;
-            let file = layout_file()?;
-            save(&file, layouts).await?;
+            let layouts = layouts?;
+            let file = in_time(async {
+                let file = aside(layout_file).await.context("No result")??;
+                save(&file, layouts.await?.0).await?;
+                Ok(file)
+            })
+            .await?;
             command.arg("--restart").arg(&file);
             if temporary {
                 command.arg("--temporary");
@@ -446,34 +505,45 @@ impl Tabs {
                             &[&format_args!("{e:#}")]
                         ))
                     })?;
+                // The user could go on working while it started, but not from here on.
+                tabs.update_in(cx, |tabs, _, cx| tabs.check_restart(confirming, cx))??;
                 // Not inside of an update of one window: each one saves the others.
                 let app: &mut AsyncApp = cx;
-                for write in app.update(save_windows) {
-                    if let Err(e) = write.await {
-                        eprintln!("Cannot save the window layout. {e}");
+                let windows = app.update(suspend);
+                let saved = in_time(async {
+                    let app: &mut AsyncApp = cx;
+                    for write in app.update(save_windows) {
+                        if let Err(e) = write.await {
+                            eprintln!("Cannot save the window layout. {e}");
+                        }
                     }
-                }
-                // The user could go on working while it started.
-                let layouts =
-                    tabs.update_in(cx, |tabs, w, cx| tabs.describe_layouts(true, true, w, cx))??;
-                save(&file, layouts.await?.0).await?;
-                if let Some(found) = &confirmed {
-                    ensure!(
-                        Found::load(&tabs, 1, cx).await?.is_within(found),
-                        tr("Another program runs now. Check the list again.")
-                    );
-                }
-                tabs.update_in(cx, |tabs, _, cx| tabs.check_restart(confirming, cx))??;
+                    let layouts = tabs
+                        .update_in(cx, |tabs, w, cx| tabs.describe_layouts(true, true, w, cx))??;
+                    save(&file, layouts.await?.0).await?;
+                    if let Some(found) = &confirmed {
+                        ensure!(
+                            Found::load(&tabs, 1, cx).await?.is_within(found),
+                            tr("Another program runs now. Check the list again.")
+                        );
+                    }
+                    Ok(())
+                })
+                .await;
                 let app: &mut AsyncApp = cx;
                 app.update(|cx| {
-                    next.take_over()?;
-                    leave(cx);
-                    Ok(())
+                    let result = saved
+                        .and_then(|()| check_settings(cx))
+                        .and_then(|()| next.take_over());
+                    match &result {
+                        Ok(()) => leave(cx),
+                        Err(_) => go_on(windows, cx),
+                    }
+                    result
                 })
             }
             .await;
             if result.is_err() {
-                let _ = fs::remove_file(&file);
+                thread::spawn(move || fs::remove_file(file));
             }
             result
         })
@@ -621,6 +691,29 @@ async fn ask(
     }
 }
 
+/// Whether macOS refuses the login keychain to the programs of this service.
+async fn lacks_keychain(socket: &str) -> bool {
+    let list = crate::wire::SessionList::brief(socket).await;
+    list.is_ok_and(|list| !list.desktop)
+}
+
+impl Tabs {
+    /// Tell why programs seem signed out before the user looks for the reason.
+    pub(super) fn check_keychain(&self, cx: &mut Context<Self>) {
+        if !cfg!(target_os = "macos") || self.primary.host().is_some() || cx.windows().len() > 1 {
+            return;
+        }
+        let socket = self.primary.path().to_owned();
+        let check = cx.background_spawn(async move { lacks_keychain(&socket).await });
+        cx.spawn(async move |tabs, cx| {
+            if check.await {
+                let _ = tabs.update(cx, |tabs, cx| tabs.show_message(tr(NO_KEYCHAIN).into(), cx));
+            }
+        })
+        .detach();
+    }
+}
+
 /// Another start can still use the normal file if the next program fails.
 fn save_windows(cx: &mut App) -> Vec<Task<std::io::Result<()>>> {
     let windows = cx.windows();
@@ -646,6 +739,11 @@ impl SettingsWindow {
         let check = cx.background_spawn(async move {
             let fixed = is_fixed_installation(&bin);
             match outdated(bin, Path::new(&socket)) {
+                _ if cfg!(target_os = "macos")
+                    && future::block_on(lacks_keychain(&socket)) =>
+                {
+                    Some(NO_KEYCHAIN)
+                }
                 Ok(true) => Some("The running service is not the installed version. Restart it to use the update."),
                 _ if fixed => Some(FIXED),
                 _ => None,

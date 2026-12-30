@@ -259,7 +259,13 @@ impl Client {
         if (matches!(mode, Mode::Terminal | Mode::Disconnected) || self.view.watching())
             && let Some(chat) = &mut self.chat
         {
-            chat.leave_pty_chat();
+            let sent = chat.leave_pty_chat();
+            // Without the service nobody knows what became of it.
+            if let Some(text) = sent
+                && !matches!(mode, Mode::Disconnected)
+            {
+                self.conversation.clear_sent_draft(&text, cx);
+            }
         }
         if matches!(mode, Mode::Terminal) {
             self.unconfirmed = false;

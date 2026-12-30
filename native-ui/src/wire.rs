@@ -566,12 +566,6 @@ fn abandoned(done: &Option<Sender<Response>>) -> bool {
     done.as_ref().is_some_and(Sender::is_closed)
 }
 
-/// Whether a prompt must not be written. The checks read files, which can take
-/// long, and the user can leave Chat until they end.
-fn withdrawn(refused: impl FnOnce() -> bool, done: &Option<Sender<Response>>) -> bool {
-    refused() || abandoned(done)
-}
-
 /// Nothing was written. Chat may try again for a moment and repeats every check.
 fn refuse(done: Option<Sender<Response>>) {
     if let Some(done) = done {
@@ -773,11 +767,21 @@ impl Transcript {
 #[derive(Deserialize)]
 struct ListReply {
     instance: String,
+    /// Only a service on macOS says no, see `SessionList::desktop`.
+    #[serde(default = "yes")]
+    desktop: bool,
     sessions: Vec<Entry>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 pub struct SessionList {
     pub instance: String,
+    /// Whether the service belongs to the login session of the desktop. macOS
+    /// refuses others the login keychain.
+    pub desktop: bool,
     pub entries: Vec<Entry>,
     control: Connection,
 }
@@ -1037,6 +1041,7 @@ impl SessionList {
             entries,
             control,
             instance: reply.instance,
+            desktop: reply.desktop,
         })
     }
 }
@@ -1487,6 +1492,25 @@ impl View {
     pub fn watching(&self) -> bool {
         self.access == Access::Watch
     }
+    /// Whether the connection ended. Another client can have control by now.
+    pub fn closed(&self) -> bool {
+        self.commands.is_closed()
+    }
+    #[cfg(test)]
+    pub fn unconnected(access: Access) -> (Self, impl Sized) {
+        let (commands, writer) = async_channel::bounded(1);
+        let view = Self {
+            access,
+            id: 1,
+            instance: "a".into(),
+            folder: Default::default(),
+            colors: None,
+            commands,
+            pacing: async_channel::bounded(1).0,
+            _io: gpui::Task::ready(()),
+        };
+        (view, writer)
+    }
     pub fn focus(&self, active: bool) -> Accepted {
         self.send(
             Command::Focus {
@@ -1808,15 +1832,11 @@ async fn write_commands(
                 harness.accepts_prompt(&latest)
             };
             // From here to the write nothing waits.
-            let refused = || {
-                inline != latest.inline
-                    || !ready
-                    || !review.holds(target.group, &latest)
-                    || local
-                        && harness == crate::chat::Harness::Claude
-                        && Claude::strays(target.group)
-            };
-            if withdrawn(refused, &done) {
+            if inline != latest.inline
+                || !ready
+                || !review.holds(target.group, &latest)
+                || local && harness == crate::chat::Harness::Claude && Claude::strays(target.group)
+            {
                 refuse(done);
                 continue;
             }
@@ -1837,6 +1857,19 @@ async fn write_commands(
                     bracketed: false,
                 },
             };
+        }
+        // Chat sees by this second sender that the write cannot be withdrawn.
+        let _writing = done.clone();
+        // A guarded write waits for a reply. Without one, for example after the user
+        // left Chat, nobody wants it any more. The checks above can take long.
+        if let Command::Input {
+            expected: Some(_), ..
+        }
+        | Command::ChatInput { .. } = &request
+            && abandoned(&done)
+        {
+            batch = 0;
+            continue;
         }
         // Only combine keys waiting at the previous input reply. A slow wake
         // must never fold a whole line into the first key. Return stays separate.
@@ -2452,15 +2485,50 @@ mod tests {
     }
 
     #[test]
-    fn leaving_chat_during_the_last_checks_withdraws_the_prompt() {
-        let (done, waiting) = async_channel::bounded::<Response>(1);
-        let done = Some(done);
-        assert!(!withdrawn(|| false, &done));
-        let slow = || {
-            waiting.close();
-            false
+    fn a_queued_message_is_not_written_after_the_user_left_chat() {
+        let target = || Foreground {
+            group: 1,
+            program: "agent".into(),
         };
-        assert!(withdrawn(slow, &done));
+        let adapter = Command::Input {
+            id: 1,
+            data: b"message\r".to_vec(),
+            expected: Some(7),
+            target: Some(target()),
+            bracketed: false,
+        };
+        let logged = Command::ChatInput {
+            id: 1,
+            instance: "a".into(),
+            data: b"message\r".to_vec(),
+            expected: 7,
+            target: target(),
+            revision: crate::event_log::Revision::new(&std::fs::metadata(".").unwrap()),
+        };
+        async_io::block_on(async {
+            for message in [adapter, logged] {
+                let (client, server) = local::pair().unwrap();
+                let mut connection = Connection(BufReader::new(client));
+                let mut peer = BufReader::new(server);
+                let (tx, rx) = async_channel::bounded(2);
+                let (events, _updates) = async_channel::bounded(1);
+                let (done, waiting) = async_channel::bounded(1);
+                tx.try_send((message, Some(done))).unwrap();
+                drop(waiting);
+                let after = Command::ClearScrollback { id: 1 };
+                tx.try_send((after, None)).unwrap();
+                let user = async {
+                    let mut packet = String::new();
+                    peer.read_line(&mut packet).await.unwrap();
+                    assert!(packet.contains("clear_scrollback"), "{packet}");
+                };
+                let writer = async {
+                    let _ = write_commands("", &mut connection, &rx, &events).await;
+                    panic!("ended early");
+                };
+                future::or(writer, user).await;
+            }
+        });
     }
 
     #[cfg(target_os = "linux")]

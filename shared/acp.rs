@@ -144,6 +144,9 @@ pub enum Event {
     Permission(u64),
     Resolved(u64),
     Cancelling,
+    /// The agent refused the prompt or could not answer it. It takes another.
+    Error(String),
     Finished(String),
+    /// The connection to the agent ended.
     Failed(String),
 }

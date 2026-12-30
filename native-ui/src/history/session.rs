@@ -153,6 +153,14 @@ impl Reader {
         Some(self.show(role, text, &timestamp(agent, &row)))
     }
 
+    /// Where the next record will be.
+    pub fn end(&self) -> io::Result<u64> {
+        match &self.transcript {
+            Transcript::Saved(source) => source.open()?.end(),
+            Transcript::Held(held) => Ok(held.messages.len() as u64),
+        }
+    }
+
     /// Messages from the record at this offset on.
     pub fn newer(&self, at: u64, cancelled: &AtomicBool) -> io::Result<Page> {
         let source = match &self.transcript {

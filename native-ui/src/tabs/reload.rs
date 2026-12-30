@@ -1,11 +1,10 @@
 //! Apply settings files that an editor, agent or script changed to every
 //! window. hosts.json needs no reload because its readers open it when used.
-use super::{Tabs, palette::Bindings, preferences::Reload, settings_window::SettingsWindow};
+use super::{Tabs, settings_window::SettingsWindow};
 use crate::{
-    agents::{Agent, Kind},
+    agents::Kind,
     platform::files::{Inspect, MetadataExt, watch},
     plugin_paths::config_dir,
-    theme::Preferences,
 };
 use futures_lite::future;
 use gpui::{App, prelude::*};
@@ -72,12 +71,6 @@ fn stamps() -> HashMap<PathBuf, Stamp> {
         .collect()
 }
 
-struct Loaded {
-    preferences: anyhow::Result<Option<Reload>>,
-    keys: anyhow::Result<Option<Bindings>>,
-    agents: [anyhow::Result<Option<Vec<Agent>>>; 2],
-}
-
 /// `shown` is an error from the start, to clear it once the file is correct.
 pub(crate) fn watch_settings(mut shown: Option<String>, cx: &mut App) {
     cx.spawn(async move |cx| {
@@ -111,28 +104,8 @@ pub(crate) fn watch_settings(mut shown: Option<String>, cx: &mut App) {
             }
             let now = cx.background_spawn(async { stamps() }).await;
             if now != known {
-                let (current, open, os) = cx.update(|cx| {
-                    (
-                        cx.global::<Preferences>().clone(),
-                        SettingsWindow::find(cx).is_some(),
-                        cx.platform_info().os,
-                    )
-                });
-                let (loaded, current, after) = cx
-                    .background_spawn(async move {
-                        let loaded = Loaded {
-                            preferences: Reload::read(&current, open),
-                            keys: Bindings::reread(os),
-                            agents: Kind::ALL.map(Kind::reread),
-                        };
-                        (loaded, current, stamps())
-                    })
-                    .await;
-                // A save during the read has its own change notification.
-                if now == after && cx.update(|cx| *cx.global::<Preferences>() == current) {
-                    known = now;
-                    cx.update(|cx| apply(loaded, &mut shown, cx));
-                }
+                known = now;
+                cx.update(|cx| apply(&mut shown, cx));
             }
         }
         // The files still apply to the next start.
@@ -145,7 +118,7 @@ pub(crate) fn watch_settings(mut shown: Option<String>, cx: &mut App) {
 
 /// Own saves already match the values in use, so nothing happens for them.
 /// `shown` is the last problem, to report each one only once.
-fn apply(loaded: Loaded, shown: &mut Option<String>, cx: &mut App) {
+fn apply(shown: &mut Option<String>, cx: &mut App) {
     let windows: Vec<_> = cx.windows();
     let mut windows: Vec<_> = windows
         .iter()
@@ -157,18 +130,13 @@ fn apply(loaded: Loaded, shown: &mut Option<String>, cx: &mut App) {
         return;
     };
     let _ = window.update(cx, |tabs, w, cx| {
-        let agents = Kind::ALL
-            .into_iter()
-            .zip(loaded.agents)
-            .map(|(kind, agents)| agents.map(|a| kind.reload(a)));
         let problems: Vec<_> = [
-            loaded
-                .preferences
-                .and_then(|p| tabs.reload_preferences(p, w, cx)),
-            loaded.keys.and_then(|keys| tabs.reload_keys(keys, w, cx)),
+            tabs.reload_preferences(w, cx),
+            tabs.reload_keys(w, cx),
+            Kind::Tui.reload(),
+            Kind::Acp.reload(),
         ]
         .into_iter()
-        .chain(agents)
         .filter_map(|result| Some(format!("{:#}", result.err()?)))
         .collect();
         let problem = (!problems.is_empty()).then(|| problems.join("\n"));

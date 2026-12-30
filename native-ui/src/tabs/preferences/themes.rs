@@ -1,11 +1,13 @@
 //! Theme editing shares the Settings draft. Only an explicit export writes outside it.
 use super::*;
+use crate::tabs::panel::QUIET;
 use crate::theme::{
     exchange::{self, Format, Import},
     file_icons::DEFAULT,
     library::{Family, is_own},
 };
 use anyhow::Result;
+use futures_lite::future;
 use std::path::Path;
 
 impl Layer {
@@ -394,8 +396,16 @@ enum Transfer {
     Exported,
 }
 
+/// Reading or writing the chosen file, which can be on a slow disk.
+#[derive(Clone, Copy, PartialEq)]
+enum Transferring {
+    No,
+    Quietly,
+    Shown,
+}
+
 pub(super) struct Dialog {
-    busy: bool,
+    transfer: Transferring,
     motion: crate::tabs::dialog::Motion,
     // Colors have three layers. File icons have none.
     layer: Option<Layer>,
@@ -495,7 +505,7 @@ impl SettingsWindow {
             input.update(cx, |v, cx| v.edit(TextEdit::SelectAll, w, cx));
         }
         p.dialog = Some(Dialog {
-            busy: false,
+            transfer: Transferring::No,
             motion: Default::default(),
             layer,
             action: a,
@@ -555,23 +565,41 @@ impl SettingsWindow {
                 })
             }
             (_, None) => {
-                let read = p.icon_library.reader(&p.options.file_icons);
+                let set = p.icon_library.get(&p.options.file_icons);
                 cx.background_spawn(async move {
-                    exchange::write_icons(&read()?, &path, replace).map(|()| Transfer::Exported)
+                    exchange::write_icons(&set?, &path, replace).map(|()| Transfer::Exported)
                 })
             }
         };
-        d.busy = true;
-        d.error = None;
-        w.focus(&self.focus, cx);
-        cx.notify();
+        d.transfer = Transferring::Quietly;
         cx.spawn_in(w, async move |this, cx| {
-            let result = work.await;
+            let mut work = work;
+            let late = async {
+                async_io::Timer::after(QUIET).await;
+                None
+            };
+            let result = match future::or(async { Some((&mut work).await) }, late).await {
+                Some(result) => result,
+                None => {
+                    let _ = this.update_in(cx, |s, w, cx| {
+                        if let Some(d) = &mut s.editor.dialog
+                            && d.input == input
+                        {
+                            d.transfer = Transferring::Shown;
+                            d.error = None;
+                            w.focus(&s.focus, cx);
+                            cx.notify();
+                        }
+                    });
+                    work.await
+                }
+            };
             let _ = this.update_in(cx, |s, w, cx| {
                 let Some(d) = s.editor.dialog.as_mut().filter(|d| d.input == input) else {
                     return;
                 };
-                d.busy = false;
+                d.transfer = Transferring::No;
+                d.error = None;
                 match result {
                     Ok(Transfer::Exported) => return s.close_themes(w, cx),
                     Ok(Transfer::Colors(themes)) => {
@@ -579,9 +607,11 @@ impl SettingsWindow {
                         if d.themes.len() == 1 {
                             return s.confirm_theme(w, cx);
                         }
+                        w.focus(&s.focus, cx);
                     }
                     Ok(Transfer::Icons(sets)) => {
                         d.icons = sets.into_iter().map(|set| Icons::new("", set)).collect();
+                        w.focus(&s.focus, cx);
                     }
                     Err(e) => {
                         d.error = Some(format!("{e:#}"));
@@ -597,7 +627,7 @@ impl SettingsWindow {
     fn confirm_theme(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let p = &mut self.editor;
         let d = p.dialog.as_ref().unwrap();
-        if d.busy || d.input.read(cx).composing() {
+        if d.transfer != Transferring::No || d.input.read(cx).composing() {
             return;
         }
         if d.action.path() && d.import.is_none() && d.themes.is_empty() && d.icons.is_empty() {
@@ -674,7 +704,7 @@ impl SettingsWindow {
         let k = e.keystroke.key.as_str();
         let menu = d.action == Action::Menu;
         let count = d.icons.len().max(d.themes.len());
-        if d.busy && (k != "escape" || d.action != Action::Import) || d.input.read(cx).composing() {
+        if d.transfer != Transferring::No && k != "escape" || d.input.read(cx).composing() {
             return true;
         }
         match k {
@@ -732,7 +762,7 @@ impl SettingsWindow {
             let value: Result<Option<std::path::PathBuf>> = receiver.await;
             let _ = this.update(cx, |s, cx| {
                 if let Some(d) = &mut s.editor.dialog
-                    && !d.busy
+                    && d.transfer == Transferring::No
                     && d.input == input
                 {
                     match value {
@@ -776,13 +806,12 @@ impl SettingsWindow {
         let mut cancel = row().justify_end().child(
             button(cx, ui, tr("Cancel")).on_click(cx.listener(|s, _, w, cx| s.close_themes(w, cx))),
         );
-        if d.busy {
-            if a == Action::Import {
-                card = card.child(tr("Loading…"));
+        if d.transfer == Transferring::Shown {
+            card = card.child(if a == Action::Import {
+                tr("Loading…")
             } else {
-                card = card.child(tr("Saving…"));
-                cancel = row();
-            }
+                tr("Saving…")
+            });
         } else if a == Action::Menu {
             let layer = d.layer;
             for (i, act) in self.actions(d.layer).into_iter().enumerate() {

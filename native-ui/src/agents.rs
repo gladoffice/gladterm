@@ -399,19 +399,12 @@ impl Kind {
     }
 
     /// Read the file again. The agents in use stay if it is missing or unusable.
-    pub fn reread(self) -> Result<Option<Vec<Agent>>> {
-        // The first user of the catalogs also loads both files.
-        LazyLock::force(&SAVED);
-        self.path()?
-            .try_exists()?
-            .then(|| self.load().map_err(named(self)))
-            .transpose()
-    }
-
-    pub fn reload(self, agents: Option<Vec<Agent>>) {
-        if let Some(new) = agents {
+    pub fn reload(self) -> Result<()> {
+        if self.path()?.try_exists()? {
+            let new = self.load().map_err(named(self))?;
             *self.cell().write().unwrap() = Ok(new);
         }
+        Ok(())
     }
 
     fn saved(self) -> Vec<Agent> {

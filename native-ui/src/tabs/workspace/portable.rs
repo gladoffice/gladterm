@@ -335,13 +335,11 @@ impl Tabs {
             self.primary.host().is_none(),
             "This window belongs to another host. Save its layout there."
         );
-        let agents = self.find_agents(None, false, cx);
+        let agents = self.find_agents(cx);
         let path = self.primary.path().to_owned();
         let list = cx.background_spawn(async move { wire::SessionList::load(&path).await });
         Ok(cx.spawn_in(w, async move |tabs, cx| {
-            if let Some(agents) = agents {
-                agents.await;
-            }
+            agents.await;
             let list = list.await?;
             tabs.update_in(cx, |tabs, w, cx| {
                 let (first, mut omitted) = tabs.portable(&list, own, w, cx);
@@ -510,12 +508,6 @@ impl Tabs {
                         dry_run: true,
                         windows: windows.collect(),
                     });
-                }
-                if wish.replace
-                    && let Some(agents) =
-                        tabs.update(cx, |tabs, cx| tabs.find_agents(None, true, cx))?
-                {
-                    agents.await;
                 }
                 let service = path.clone();
                 let ready = cx.background_spawn(async move {

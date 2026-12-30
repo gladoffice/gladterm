@@ -288,7 +288,7 @@ impl Tabs {
         if policy == ClosePolicy::End {
             self.end_pages(
                 choice.keys,
-                Some(choice.live),
+                Some(&choice.live),
                 choice.scope == Scope::Window,
                 choice.background.filter(|_| choice.include_background),
                 w,

@@ -33,6 +33,8 @@ impl Tabs {
         mode: wire::End,
         cx: &mut Context<Self>,
     ) -> impl Future<Output = Ended> + use<> {
+        // The agents take what is known about them along.
+        self.read_closing_agents(keys, cx);
         // Keep the original channels. Never reacquire a session by its numeric ID.
         let requests: Vec<_> = self
             .closing_sessions(keys)
@@ -91,13 +93,17 @@ impl Tabs {
     pub(super) fn end_pages(
         &mut self,
         keys: HashSet<u64>,
-        targets: Option<HashSet<u64>>,
+        targets: Option<&HashSet<u64>>,
         window: bool,
         background: Option<Background>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let agents = self.find_agents(Some(&keys), true, cx);
+        let (targets, mode) = match targets {
+            Some(live) => (live, wire::End::Running),
+            None => (&keys, wire::End::Explicit),
+        };
+        let requests = self.end_panes(targets, mode, cx);
         let detached = background.map(|group| {
             let path = self.primary.path().to_owned();
             cx.background_spawn(async move {
@@ -113,14 +119,6 @@ impl Tabs {
         });
         self.present(Panel::Busy, w, cx);
         cx.spawn_in(w, async move |this, cx| {
-            if let Some(agents) = agents {
-                agents.await;
-            }
-            let (targets, mode) = match &targets {
-                Some(live) => (live, wire::End::Running),
-                None => (&keys, wire::End::Explicit),
-            };
-            let Ok(requests) = this.update(cx, |tabs, cx| tabs.end_panes(targets, mode, cx)) else { return };
             let (ended, failed) = requests.await;
             let mut failed: Vec<_> = failed.into_iter().map(|e| e.message).collect();
             let detached = match detached {
@@ -153,7 +151,7 @@ impl Tabs {
                         w.remove_window();
                     }
                 } else {
-                    tabs.finish_detach(&keys, w, cx);
+                    tabs.detach_pages(&keys, w, cx);
                 }
             });
         })

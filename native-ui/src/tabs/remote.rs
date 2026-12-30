@@ -14,72 +14,17 @@ use gpui::{
     App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, Window, div, prelude::*, px,
     rgb,
 };
-use std::{
-    fs, io,
-    path::PathBuf,
-    process::{ChildStdin, ChildStdout, Command, Stdio},
-};
+use std::{fs, io, path::PathBuf, process::Child};
 pub(super) use tunnel::Host;
 pub(crate) use tunnel::Route;
 
-/// Keep the receiver until Stop or Disconnect. Even cancellation during
-/// startup leaves the worker responsible for ending and reaping the child.
-fn helper(
-    mut cmd: Command,
-    executor: &gpui::BackgroundExecutor,
-) -> async_channel::Receiver<io::Result<(ChildStdin, ChildStdout)>> {
-    let (pipes, connection) = async_channel::bounded(1);
-    executor
-        .spawn(async move {
-            let child = cmd
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .spawn();
-            match child {
-                Ok(mut child) => {
-                    let io = (child.stdin.take().unwrap(), child.stdout.take().unwrap());
-                    if pipes.try_send(Ok(io)).is_ok() {
-                        pipes.closed().await;
-                    }
-                    let _ = child.kill();
-                    let _ = child.wait();
-                }
-                Err(error) => {
-                    let _ = pipes.try_send(Err(error));
-                }
-            }
-        })
-        .detach();
-    connection
-}
+struct Helper(Child);
 
-#[cfg(all(test, target_os = "linux"))]
-#[test]
-fn quiet_window_disconnect_reaps_the_workers_helper() {
-    use std::{io::BufRead, time::Duration};
-    let executor = gpui_platform::background_executor();
-    let mut cmd = Command::new("/bin/sh");
-    cmd.args(["-c", "echo $$; read -r line"]);
-    let connection = helper(cmd, &executor);
-    let (_input, output) = connection.recv_blocking().unwrap().unwrap();
-    let pid = io::BufReader::new(output).lines().next().unwrap().unwrap();
-    let child = PathBuf::from(format!("/proc/{pid}"));
-    assert!(child.exists());
-    assert!(
-        !fs::read_to_string("/proc/thread-self/children")
-            .unwrap()
-            .split_whitespace()
-            .any(|id| id == pid)
-    );
-    drop(connection);
-    for _ in 0..200 {
-        if !child.exists() {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(10));
+impl Drop for Helper {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
     }
-    panic!("Helper still present after disconnect");
 }
 
 fn location() -> io::Result<PathBuf> {

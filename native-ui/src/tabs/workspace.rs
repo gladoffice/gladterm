@@ -111,27 +111,16 @@ impl Snapshot {
         Self { number, data }
     }
 
-    fn publish(
-        self,
-        executor: &gpui::BackgroundExecutor,
-        location: impl FnOnce() -> io::Result<PathBuf> + Send + 'static,
-    ) -> Task<io::Result<()>> {
-        executor.spawn(async move { self.write(location()?).map(drop) })
-    }
-
     /// Windows can wait for a file that another program has open. Whichever
     /// thread gets here first, an older layout never replaces a newer one.
     /// Returns whether this one was written.
     pub fn store(&self) -> io::Result<bool> {
-        self.write(location()?)
-    }
-
-    fn write(&self, path: PathBuf) -> io::Result<bool> {
         static STORED: Mutex<u64> = Mutex::new(0);
         let mut stored = STORED.lock().unwrap();
         if *stored > self.number {
             return Ok(false);
         }
+        let path = location()?;
         if let Some(data) = &self.data {
             let dir = path.parent().unwrap();
             fs::create_dir_all(dir)?;
@@ -324,21 +313,6 @@ impl Tabs {
     }
 
     pub(super) fn reset_layout(
-        &self,
-        sidebar: bool,
-        w: &Window,
-        cx: &mut Context<Self>,
-    ) -> Task<anyhow::Result<()>> {
-        let agents = self.find_agents(None, true, cx);
-        cx.spawn_in(w, async move |tabs, cx| {
-            if let Some(agents) = agents {
-                agents.await;
-            }
-            tabs.update_in(cx, |tabs, w, cx| tabs.finish_reset_layout(sidebar, w, cx))?
-        })
-    }
-
-    fn finish_reset_layout(
         &mut self,
         sidebar: bool,
         w: &mut Window,
@@ -409,21 +383,16 @@ impl Tabs {
         self.remove_pages(&remove, w, cx);
     }
 
-    pub(super) fn save_workspace(&self, w: &Window, cx: &mut App) -> Task<io::Result<()>> {
-        match self.snapshot(w, cx) {
-            Ok(Some(snapshot)) => snapshot.publish(cx.background_executor(), location),
-            Ok(None) => Task::ready(Ok(())),
-            Err(e) => Task::ready(Err(e)),
+    pub(super) fn save_workspace(&mut self, w: &Window, cx: &mut App) -> io::Result<()> {
+        match self.snapshot(w, cx)? {
+            Some(snapshot) => self.resume.write(snapshot),
+            None => Ok(()),
         }
-    }
-
-    pub(super) fn saving_instance(&self) -> Option<&str> {
-        self.primary_instance.as_deref().filter(|_| !self.temporary)
     }
 
     /// None leaves the file alone.
     pub(super) fn snapshot(&self, w: &Window, cx: &mut App) -> io::Result<Option<Snapshot>> {
-        let Some(instance) = self.saving_instance() else {
+        let Some(instance) = self.primary_instance.clone().filter(|_| !self.temporary) else {
             return Ok(None);
         };
         let preferences = cx.global::<Preferences>();
@@ -442,12 +411,12 @@ impl Tabs {
                                 || tabs
                                     .primary_instance
                                     .as_deref()
-                                    .is_some_and(|id| id != instance)
+                                    .is_some_and(|id| *id != *instance)
                             {
                                 return None;
                             }
                             let bounds = geometry.then(|| WindowPlacement::capture(window, cx));
-                            let layout = tabs.layout(instance, bounds, cx);
+                            let layout = tabs.layout(&instance, bounds, cx);
                             (!layout.groups.is_empty() || layout.docks.has_tools())
                                 .then_some(layout)
                         })
@@ -456,7 +425,7 @@ impl Tabs {
                 }
             }
             Some(SavedWindow::Layout {
-                layout: Box::new(self.layout(instance, window, cx)),
+                layout: Box::new(self.layout(&instance, window, cx)),
                 windows,
             })
         } else {
@@ -476,34 +445,12 @@ impl Tabs {
             self.show(window, cx);
             return false;
         }
-        if self.saving_instance().is_none() {
-            return !self.stop_transfer(window, cx);
+        self.read_agents_now(cx);
+        if let Err(e) = self.save_workspace(window, cx) {
+            self.present(Panel::SaveFailed(e.to_string()), window, cx);
+            return false;
         }
-        let write = match self.find_agents(None, true, cx) {
-            None => self.save_workspace(window, cx),
-            Some(agents) => cx.spawn_in(window, async move |this, cx| {
-                agents.await;
-                let write = this
-                    .update_in(cx, |tabs, w, cx| tabs.save_workspace(w, cx))
-                    .map_err(|e| io::Error::other(e.to_string()))?;
-                write.await
-            }),
-        };
-        self.present(Panel::Closing, window, cx);
-        cx.spawn_in(window, async move |this, cx| {
-            let result = write.await;
-            let _ = this.update_in(cx, |tabs, w, cx| {
-                if let Err(e) = result {
-                    tabs.present(Panel::SaveFailed(e.to_string()), w, cx);
-                } else if tabs.search_saving(cx) {
-                    tabs.show(w, cx);
-                } else if !tabs.stop_transfer(w, cx) {
-                    w.remove_window();
-                }
-            });
-        })
-        .detach();
-        false
+        !self.stop_transfer(window, cx)
     }
 
     fn reopen_window(&self, layout: Workspace, cx: &mut Context<Self>) {
@@ -694,24 +641,6 @@ impl Tabs {
 mod tests {
     use super::*;
     use crate::views::Kind;
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn quiet_window_close_waits_for_publication_off_the_caller_thread() {
-        let dir = crate::platform::files::tempdir().unwrap();
-        let path = dir.path().join("last-window.json");
-        let target = path.clone();
-        let executor = gpui_platform::background_executor();
-        let caller = std::thread::current().id();
-        let layout = br#"{"instance":"demo"}"#.to_vec();
-        let snapshot = Snapshot::new(Some(layout.clone()));
-        let write = snapshot.publish(&executor, move || {
-            assert_ne!(std::thread::current().id(), caller);
-            Ok(target)
-        });
-        async_io::block_on(write).unwrap();
-        assert_eq!(fs::read(path).unwrap(), layout);
-    }
 
     #[test]
     fn published_layout_and_numbered_panes_keep_their_own_ids() {

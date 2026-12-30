@@ -648,7 +648,11 @@ impl Tabs {
         let (socket, instance) = self.service()?;
         let show = cx.spawn_in(w, async move |tabs, cx| {
             if let Some(dir) = quiet.cwd.clone() {
-                check_folder(dir, cx.background_executor()).await?;
+                // A network folder can take long to answer.
+                let path = PathBuf::from(&dir);
+                if !cx.background_spawn(async move { path.is_dir() }).await {
+                    return Err(Failure::missing(format!("There is no folder {dir}.")).into());
+                }
             }
             let start = tabs.update_in(cx, |tabs, w, cx| tabs.start_quietly(quiet, w, cx))?;
             let (_, session) = start.await?;
@@ -766,23 +770,6 @@ impl Tabs {
     }
 }
 
-fn check_folder(
-    dir: impl AsRef<std::path::Path> + Send + 'static,
-    executor: &gpui::BackgroundExecutor,
-) -> gpui::Task<Result<(), Failure>> {
-    executor.spawn(async move {
-        let path = dir.as_ref();
-        if path.is_dir() {
-            Ok(())
-        } else {
-            Err(Failure::missing(format!(
-                "There is no folder {}.",
-                path.display()
-            )))
-        }
-    })
-}
-
 fn delivery(confirmed: bool) -> &'static str {
     if confirmed { "confirmed" } else { "written" }
 }
@@ -827,25 +814,6 @@ fn last_reply(agent: &wire::Agent, socket: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn quiet_window_agent_checks_the_launch_folder_on_a_worker() {
-        struct Folder(PathBuf, std::thread::ThreadId);
-        impl AsRef<std::path::Path> for Folder {
-            fn as_ref(&self) -> &std::path::Path {
-                assert_ne!(self.1, std::thread::current().id());
-                &self.0
-            }
-        }
-        let dir = crate::platform::files::tempdir().unwrap();
-        let caller = std::thread::current().id();
-        let executor = gpui_platform::background_executor();
-        let check = |path| async_io::block_on(check_folder(Folder(path, caller), &executor));
-        check(dir.path().to_owned()).unwrap();
-        let error = check(dir.path().join("missing")).unwrap_err();
-        assert!(error.message.contains("missing"));
-    }
 
     fn entry(role: Role, text: &str) -> Entry {
         Entry {

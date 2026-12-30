@@ -278,11 +278,8 @@ impl Tabs {
                     )
                 );
                 let sidebar = cx.global::<crate::theme::Preferences>().default_sidebar;
-                let reset = self.reset_layout(sidebar, w, cx);
-                Answer::later(
-                    cx.spawn(async move |_, _| reset.await.map(|()| Nothing)),
-                    cx,
-                )
+                self.reset_layout(sidebar, w, cx)?;
+                Answer::now(Nothing)
             }
         }
     }

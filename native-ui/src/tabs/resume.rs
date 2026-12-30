@@ -455,11 +455,17 @@ async fn look(path: String, checks: Vec<Pane>) -> Found {
 async fn look_in_time(path: String, checks: Vec<Pane>) -> Found {
     let until = Instant::now() + CLOSING;
     let programs = reports(&path, &checks).await;
-    each_in_time(until, checks, move |pane| pane.read(programs.as_ref())).await
+    let (files, others): (Vec<_>, Vec<_>) = checks
+        .into_iter()
+        .partition(|pane| matches!(pane.check, Check::Note(..) | Check::Process(..)));
+    let others = others.into_iter();
+    let mut found: Found = others.map(|pane| pane.read(programs.as_ref())).collect();
+    found.extend(each_in_time(until, files, move |pane| pane.read(programs.as_ref())).await);
+    found
 }
 
 /// Do work that can block, each piece on a thread of its own. The result lacks
-/// what is late.
+/// what is late or got no thread.
 async fn each_in_time<T: Send + 'static, R: Send + 'static>(
     until: Instant,
     items: Vec<T>,
@@ -469,7 +475,7 @@ async fn each_in_time<T: Send + 'static, R: Send + 'static>(
     let (send, done) = async_channel::unbounded();
     for item in items {
         let (send, work) = (send.clone(), work.clone());
-        thread::spawn(move || {
+        let _ = thread::Builder::new().spawn(move || {
             let _ = send.try_send(work(item));
         });
     }

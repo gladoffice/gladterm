@@ -523,7 +523,7 @@ impl Session {
     }
 
     /// Whether output that the service already holds will change the screen.
-    fn updating(&self) -> bool {
+    pub fn updating(&self) -> bool {
         self.behind() || self.screen.borrow().sync_deadline().is_some()
     }
 
@@ -1023,7 +1023,15 @@ impl Session {
             Ok(Some(runs)) => !runs,
             _ => cfg!(unix) || !self.typed.get(),
         };
-        self.only_shell(target) && !self.behind() && waits()
+        self.only_shell(target) && !self.updating() && waits()
+    }
+
+    /// Whether an end without a question loses nothing. The program that asks
+    /// for the end can itself run here.
+    pub fn ends_unasked(&self, caller: Option<u32>) -> bool {
+        let target = self.foreground();
+        let own = caller.is_some() && target.as_ref().map(|target| target.group) == caller;
+        own || self.idle_shell(target.as_ref())
     }
 
     /// Whether an interactive shell has no other programs.
@@ -1259,6 +1267,31 @@ termios.tcsetattr(0, termios.TCSANOW, old)
             s.close();
         };
         task::LocalSet::new().run_until(test).await
+    }
+
+    #[tokio::test]
+    async fn a_shell_with_an_open_update_is_not_idle() {
+        let argv = ["/bin/bash", "--norc", "--noprofile", "-i"].map(str::to_owned);
+        let test = async {
+            let command = crate::startup::command(&argv).unwrap();
+            let launch = (Path::new("/nonexistent"), "test");
+            let engine = Engine::default();
+            let program = (&argv[..], command);
+            let s = Session::start(Size(80, 24), program, None, None, engine, None, launch);
+            let s = s.unwrap();
+            let idle = || s.idle_shell(s.foreground().as_ref());
+            while !idle() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            // The mark of a command that runs is still inside.
+            s.draw(|screen| screen.feed(b"\x1b[?2026h\x1b]133;C\x07"));
+            assert!(!idle());
+            s.end_update();
+            assert!(!idle());
+            s.close();
+        };
+        let test = timeout(Duration::from_secs(20), test);
+        task::LocalSet::new().run_until(test).await.unwrap();
     }
 
     #[test]

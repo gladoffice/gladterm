@@ -344,7 +344,7 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
 
     def spawn_marked_bash(self):
         shell = ["/usr/bin/env", "HISTFILE=/dev/null"]
-        shell += ["PS1=\x1b]133;A\x07ready> \x1b]133;B\x07", "PS0=\x1b]133;C\x07"]
+        shell += ["PS1=\x1b]133;A\x07ready> \x1b]133;B\x07"]
         shell += ["/bin/bash", "--norc", "--noprofile", "-i"]
         self.sid = self.rpc("spawn", argv=shell, cols=80, rows=8)["id"]
         self.addCleanup(self.rpc, "close", id=self.sid)
@@ -362,7 +362,8 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
 
     def test_a_shell_that_reads_input_itself_is_not_idle(self):
         self.spawn_marked_bash()
-        self.type_bytes(b"read -r -p 'name? ' value\r")
+        # Bash 3.2 of macOS has no PS0 for this mark.
+        self.type_bytes(b"printf '\\033]133;C\\007'; read -r -p 'name? ' value\r")
         self.wait_for("\nname?")
         self.type_bytes(b"unfinished")
         # Bash sleeps here without a child, just as at its prompt.
@@ -400,6 +401,16 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
         self.spawn_marked_bash()
         owner.call("claim", id=self.sid)
         owner.call("close_running", id=self.sid, idle=True)
+        self.assertNotIn(self.sid, sessions())
+        # The program that asks for the end may run here, but no other one.
+        self.spawn_marked_bash()
+        owner.call("claim", id=self.sid)
+        owner.call("input", id=self.sid, data=list(b"sleep 60\r"))
+        self.wait_idle(False)
+        group = owner.call("foreground", id=self.sid)["target"]["group"]
+        with self.assertRaisesRegex(ValueError, "A program started"):
+            owner.call("close_running", id=self.sid, idle=True, caller=group + 1)
+        owner.call("close_running", id=self.sid, idle=True, caller=group)
         self.assertNotIn(self.sid, sessions())
 
     def test_a_look_at_a_terminal_keeps_its_title(self):

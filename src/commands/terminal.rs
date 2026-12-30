@@ -480,7 +480,7 @@ impl Session {
     /// Whether the shell seems to wait for a command. Without marks a command of
     /// a shell on Windows looks the same, so never end a terminal because of this.
     fn at_prompt(&self, foreground: Option<&Foreground>) -> bool {
-        let busy = self.behind()
+        let busy = self.updating()
             || self
                 .text(|vt| vt.runs_command())
                 .is_ok_and(|runs| runs == Some(true));
@@ -1236,15 +1236,15 @@ impl Server {
                 program,
                 shared,
             } => {
-                // The checks and the signal must not use an older list.
-                #[cfg(windows)]
-                process::look_again();
                 let session = self.free(order.session()?, shared)?;
                 let guard = Guard {
                     program: program.as_deref(),
                     shared,
                     prompt: false,
                 };
+                // The checks and the signal must not use an older list.
+                #[cfg(windows)]
+                process::look_again();
                 session.admit(guard)?;
                 let target = session.signal_target(signal)?;
                 session.signal(signal, target.group)?;
@@ -1391,6 +1391,12 @@ fn check_name(name: &str) -> Result<(), Failure> {
             "Use a name of 1–128 bytes without control characters.",
         ))
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
     /// The list of processes is from before the program in the foreground.
     #[cfg(windows)]
     #[tokio::test]
@@ -1427,12 +1433,6 @@ fn check_name(name: &str) -> Result<(), Failure> {
         let test = tokio::time::timeout(Duration::from_secs(30), test);
         tokio::task::LocalSet::new().run_until(test).await.unwrap();
     }
-
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
 
     fn bytes(names: &[&str], modes: Modes) -> String {
         let names: Vec<_> = names.iter().map(|name| (*name).to_owned()).collect();

@@ -205,6 +205,9 @@ enum Request {
         /// Only if nothing but a waiting shell would end.
         #[serde(default)]
         idle: bool,
+        /// With `idle`, this program may run too: it asks for the end itself.
+        #[serde(default)]
+        caller: Option<u32>,
     },
     /// Every change of the sessions as JSON lines until the client leaves.
     Changes,
@@ -369,10 +372,10 @@ impl Server {
             io::Result::Ok((argv, command, chosen))
         })
         .await??;
+        let engine = engine.unwrap_or_else(|| self.engine(chosen.as_deref()));
         // Nothing may wait from here on. The program can ask about its session
         // at once, and a service that stops takes no new one.
         if self.stopping.get() {
-        let engine = engine.unwrap_or_else(|| self.engine(chosen.as_deref()));
             return Err(io::Error::other("GladTerm is stopping. Try opening again."));
         }
         let id = self.next.get() + 1;
@@ -880,8 +883,10 @@ impl Server {
                     return Ok(b"{\"ok\":true}".to_vec());
                 }
                 // Nobody was asked, and the check of the desktop can be old.
-                if matches!(req, Request::CloseRunning { idle: true, .. })
-                    && !session.idle_shell(session.foreground().as_ref())
+                if let Request::CloseRunning {
+                    idle: true, caller, ..
+                } = req
+                    && !session.ends_unasked(caller)
                 {
                     return Err(io::Error::other(
                         "A program started in this terminal. Close it again to review.",

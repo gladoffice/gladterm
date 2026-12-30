@@ -261,7 +261,10 @@ impl Tabs {
                 } else if choice.automatic && (!confirm || choice.risks.is_empty()) {
                     // The slowest check decides when this runs, so a program can
                     // have started in a session that was idle.
-                    let mode = if confirm { End::Idle } else { End::Running };
+                    let mode = match confirm {
+                        true => End::Idle { caller: None },
+                        false => End::Running,
+                    };
                     tabs.commit_close(choice, ClosePolicy::End, mode, w, cx);
                 } else {
                     tabs.present(Panel::ChooseClose(choice), w, cx);

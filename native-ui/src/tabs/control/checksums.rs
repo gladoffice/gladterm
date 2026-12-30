@@ -3,7 +3,6 @@
 use super::theme::export_target;
 use crate::{
     checksums::{self, Algorithm, Entry, folder_of, gather, of_file, read_list},
-    platform::files,
     views::control::{existing_folder, listed, unavailable},
 };
 use gladterm_control::commands::{
@@ -62,16 +61,17 @@ pub(super) fn calculate(
     let paths = chosen(paths)?;
     let mut folder = folder_of(&paths).ok_or_else(|| Failure::usage("Choose files or folders."))?;
     // Refuse before the long work.
-    let save = match save {
+    let (save, old) = match save {
         Some((path, replace)) => {
             let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
                 return Err(Failure::usage("--save needs the name of a file."));
             };
             let path = existing_folder(parent)?.join(name);
+            let old = checksums::previous_list(&path)?;
             export_target(&path, replace)?;
-            Some((path, replace))
+            (Some((path, replace)), old)
         }
-        None => None,
+        None => (None, None),
     };
     if let Some(parent) = save.as_ref().and_then(|(path, _)| path.parent())
         && paths.iter().all(|path| path.starts_with(parent))
@@ -80,9 +80,7 @@ pub(super) fn calculate(
     }
     let mut items = gather(folder, &paths)?;
     // The list cannot name itself, whatever its spelling.
-    if let Some((path, _)) = &save
-        && let Ok(old) = files::canonicalize(path)
-    {
+    if let Some(old) = old {
         items.retain(|item| item.path != old);
     }
     if items.is_empty() {
@@ -178,6 +176,7 @@ pub(super) fn verify(path: &Path, paths: &[PathBuf], all: bool) -> Result<Verifi
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::platform::files;
     use std::fs;
 
     #[test]
@@ -191,6 +190,49 @@ mod tests {
         let error = algorithms(&["sha7".into()]).unwrap_err();
         assert_eq!(error.code, Code::Usage);
         assert!(error.message.contains("SHA3-256, "), "{error}");
+    }
+
+    #[test]
+    fn a_saved_sfv_verifies_files_with_unusual_names() {
+        let dir = files::tempdir().unwrap();
+        let root = dir.path();
+        for name in [";report deadbeef", "report\u{fffd}"] {
+            fs::write(root.join(name), "abc").unwrap();
+        }
+        let list = root.join("checksums.sfv");
+        let saved = calculate(
+            &[root.to_owned()],
+            &[Algorithm::Crc32],
+            Some((list.clone(), false)),
+        )
+        .unwrap();
+        assert!(
+            saved.files.iter().all(|file| file.error.is_none()),
+            "{saved:?}"
+        );
+        let found = verify(&list, &[], true).unwrap();
+        assert!(found.ok && found.counts["same"] == 2, "{found:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_the_only_input_is_never_an_output_list() {
+        let dir = files::tempdir().unwrap();
+        let input = dir.path().join("notes");
+        fs::write(&input, "keep").unwrap();
+        let list = dir.path().join("SHA256SUMS");
+        files::symlink(&input, &list).unwrap();
+        for replace in [false, true] {
+            let error = calculate(
+                std::slice::from_ref(&input),
+                &[Algorithm::Sha256],
+                Some((list.clone(), replace)),
+            )
+            .unwrap_err();
+            assert_eq!(error.code, Code::Failed);
+            assert!(error.message.contains("symbolic link"), "{error}");
+        }
+        assert_eq!(fs::read_to_string(input).unwrap(), "keep");
     }
 
     #[test]

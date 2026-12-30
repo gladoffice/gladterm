@@ -169,6 +169,7 @@ impl Tool {
         let field = cx.new(|cx| {
             let label = tr("Paste a checksum or an ed2k:// link to compare");
             let mut field = Draft::field(label, label, cx);
+            field.keep_breaks = true;
             field.focus = field.focus.tab_stop(true);
             field
         });
@@ -259,7 +260,13 @@ impl Tool {
     }
 
     fn pasted(&self, cx: &App) -> Option<(Vec<Algorithm>, String)> {
-        pasted(self.field.read(cx).text(), &name_of(self.paths.first()?))
+        let name = self
+            .paths
+            .first()?
+            .file_name()?
+            .to_str()
+            .unwrap_or_default();
+        pasted(self.field.read(cx).text(), name)
     }
 
     /// The pasted text can need values that were not chosen.

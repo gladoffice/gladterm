@@ -25,9 +25,8 @@ pub struct Item {
     pub error: Option<String>,
 }
 
-/// The name of a file in a list that lies in this folder.
-pub fn name_in(folder: &Path, path: &Path) -> String {
-    let name = path.strip_prefix(folder).unwrap_or(path);
+/// The relative path as it appears in a list.
+fn list_name(name: &Path) -> String {
     let name = name.to_string_lossy();
     if cfg!(windows) {
         name.replace('\\', "/")
@@ -63,6 +62,7 @@ pub fn gather(folder: &Path, paths: &[PathBuf]) -> io::Result<Vec<Item>> {
             return Err(io::ErrorKind::Interrupted.into());
         }
         let mut size = 0;
+        let name = path.strip_prefix(folder).unwrap_or(&path);
         let looked = path.symlink_metadata().and_then(|info| {
             if info.is_dir() {
                 let entries = path.read_dir()?.map(|entry| Ok((entry?.path(), false)));
@@ -74,7 +74,7 @@ pub fn gather(folder: &Path, paths: &[PathBuf]) -> io::Result<Vec<Item>> {
             size = info.len();
             match info.is_file() {
                 // A list could not name it.
-                true if !single && name_in(folder, &path).contains('\u{fffd}') => {
+                true if !single && name.to_str().is_none() => {
                     Err(io::Error::other(tr("Use a UTF-8 path.")))
                 }
                 false if chosen => Err(io::Error::other(tr("Choose a regular file."))),
@@ -88,7 +88,7 @@ pub fn gather(folder: &Path, paths: &[PathBuf]) -> io::Result<Vec<Item>> {
         };
         if seen.insert(path.clone()) {
             found.push(Item {
-                name: name_in(folder, &path),
+                name: list_name(name),
                 size,
                 path,
                 error,
@@ -96,6 +96,19 @@ pub fn gather(folder: &Path, paths: &[PathBuf]) -> io::Result<Vec<Item>> {
         }
     }
     Ok(found)
+}
+
+/// The old list's canonical name is only for leaving it out of the new list.
+pub fn previous_list(path: &Path) -> io::Result<Option<PathBuf>> {
+    match path.symlink_metadata() {
+        Ok(info) if info.is_symlink() => Err(io::Error::other(tr(
+            "Cannot save a checksum list to a symbolic link. Choose another name.",
+        ))),
+        Ok(info) if info.is_file() => files::canonicalize(path).map(Some),
+        Ok(_) => Err(io::Error::other(tr("Choose a regular file."))),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 /// Write a list of these files, whose names start from `folder`. If the place of the
@@ -107,23 +120,23 @@ pub fn save(
     algorithms: &[Algorithm],
     replace: bool,
 ) -> io::Result<bool> {
-    let real = |path: &Path| files::canonicalize(path);
     let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
-    let to = real(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
-    // An older list can have another spelling, or a link leads to it.
-    let path = real(path).unwrap_or_else(|_| to.join(name));
-    let to = path.parent().unwrap();
-    let start = real(folder)?;
+    let to = &files::canonicalize(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
+    let path = to.join(name);
+    let old = previous_list(&path)?;
+    let start = files::canonicalize(folder)?;
     let entries = entries.into_iter().map(|(file, entry)| {
         let inside = file.strip_prefix(folder).map(|name| start.join(name));
         (inside.unwrap_or(file), entry)
     });
     // It is about to change, so it cannot name itself.
-    let entries: Vec<_> = entries.filter(|(file, _)| *file != path).collect();
+    let entries: Vec<_> = entries
+        .filter(|(file, _)| Some(file) != old.as_ref())
+        .collect();
     let fits = entries.iter().all(|(file, _)| file.starts_with(to));
     let base = if fits { to } else { &start };
     let entries = entries.into_iter().map(|(file, entry)| Entry {
-        name: name_in(base, &file),
+        name: list_name(file.strip_prefix(base).unwrap_or(&file)),
         ..entry
     });
     let text = write(algorithms, &entries.collect::<Vec<_>>(), Some(&path));
@@ -259,6 +272,28 @@ pub fn verify(
 mod tests {
     use super::*;
     use std::fs;
+
+    #[cfg(unix)]
+    #[test]
+    fn saving_a_list_refuses_links_and_leaves_the_target_alone() {
+        let dir = files::tempdir().unwrap();
+        let root = dir.path();
+        let document = root.join("notes");
+        fs::write(&document, "keep").unwrap();
+        for (name, target) in [
+            ("SHA256SUMS", "notes"),
+            ("dangling", "missing"),
+            ("root", "/"),
+        ] {
+            let list = root.join(name);
+            files::symlink(target, &list).unwrap();
+            let error = save(&list, root, vec![], &[Algorithm::Sha256], true).unwrap_err();
+            assert!(error.to_string().contains("symbolic link"), "{error}");
+            assert_eq!(fs::read_link(list).unwrap(), Path::new(target));
+        }
+        assert_eq!(fs::read_to_string(document).unwrap(), "keep");
+        assert!(!root.join("missing").exists());
+    }
 
     #[test]
     fn a_list_finds_what_is_different_missing_and_new() {

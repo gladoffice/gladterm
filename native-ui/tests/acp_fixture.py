@@ -14,7 +14,7 @@ from tests.test_acp import STATUS_AGENT
 
 
 @contextmanager
-def desktop(name):
+def desktop(name, start=("open", "--cd", Path.home())):
     home = Path.home()
     control = home / f"gladterm-{os.getuid()}/control"
     for program, args in [
@@ -38,7 +38,7 @@ def desktop(name):
             wait("service", control.is_socket)
             with (
                 closing(Connection(str(control))) as api,
-                window(cli=[CLI[0], "open", "--cd", home]) as wid,
+                window(cli=[CLI[0], *start]) as wid,
             ):
                 try:
                     yield daemon, api, wid

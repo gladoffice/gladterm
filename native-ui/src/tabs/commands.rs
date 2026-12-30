@@ -176,7 +176,9 @@ impl Tabs {
             return false;
         }
         let closes = tool.is_some() && matches!(cmd, Cmd::ClosePane | Cmd::Detach);
+        // A tab with only a plugin has no field that could need the key itself.
         if !closes
+            && cmd != Cmd::DuplicateTab
             && self.command_unavailable(cmd, cx).is_some()
             && (tool.is_none() || shared(cmd, k))
         {

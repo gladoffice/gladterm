@@ -699,12 +699,12 @@ impl<V: Vt> Emulator<V> {
                     self.titles.pop_front();
                 }
                 let title = self.replies.title.borrow().clone();
-                self.titles.push_back(title)
+                self.titles.push_back((title, self.old_title))
             }
             Some("23") => {
-                if let Some(title) = self.titles.pop_back() {
+                if let Some((title, old)) = self.titles.pop_back() {
                     self.replies.title.replace(title);
-                    self.old_title = false;
+                    self.old_title = old;
                 }
             }
             _ => return false,

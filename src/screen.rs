@@ -289,7 +289,8 @@ struct Emulator<V: Vt> {
     facts: Facts,
     copy: Option<Copied>,
     replies: Replies,
-    titles: VecDeque<String>,
+    /// Saved titles with their `old_title`.
+    titles: VecDeque<(String, bool)>,
     /// Whether the title is from before the program that runs now.
     old_title: bool,
     programs: Programs,
@@ -999,6 +1000,12 @@ pub(crate) mod tests {
             assert_eq!(*replies.title.borrow(), "Build");
             screen.advance(b"\x1b]2;Agent\x07");
             assert_eq!(screen.look().title, "Agent");
+            // The agent puts back what the shell had, for the user only.
+            screen.advance(b"\x1b]2;Build\x07");
+            screen.forget_title();
+            screen.advance(b"\x1b[22;2t\x1b]2;Agent\x07\x1b[23;2t");
+            assert_eq!(screen.look().title, "");
+            assert_eq!(*replies.title.borrow(), "Build");
         }
     }
 

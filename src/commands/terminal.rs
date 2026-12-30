@@ -762,7 +762,10 @@ impl Server {
         };
         let data = typed.encode(modes, mode("bracketed"))?;
         let before = session.before();
-        session.input(data, None, None)?;
+        // A paste first reads what the program has already written. If that changes
+        // the screen, these checks no longer hold.
+        let checked = crate::input::needs_brackets(&data).then(|| session.revision());
+        session.input(data, checked, None)?;
         if guard.prompt {
             session.ran.set(Some(match before.marked {
                 true => Ran::Counts(before.counts.0, before.counts.1),

@@ -1215,6 +1215,8 @@ impl Session {
     /// can change that, so it goes to the screen first, also from an open update.
     /// A long backlog counts as no.
     fn brackets_pastes(&self, pty: &Pty) -> bool {
+        // The output can ask for replies, which the pump sends.
+        self.wake.notify_one();
         // A program that never stops writing must still get its paste.
         let mut reads = 4;
         for _ in 0..12 {
@@ -1248,6 +1250,9 @@ impl Session {
                 "Terminal input closed. Wait for the process to finish.",
             ));
         }
+        // A window can still show the program that asked for the brackets. The
+        // checks below need the screen after this.
+        let blocked = crate::input::needs_brackets(&data) && !self.brackets_pastes(&pty);
         if expected.is_some_and(|seq| {
             seq != self.seq.get() || self.updating() || !self.replies.queue.borrow().is_empty()
         }) {
@@ -1260,8 +1265,7 @@ impl Session {
                 "Foreground application changed. Reopen Chat and check the prompt.",
             ));
         }
-        // A window can still show the program that asked for the brackets.
-        if crate::input::needs_brackets(&data) && !self.brackets_pastes(&pty) {
+        if blocked {
             return Err(io::Error::other(crate::input::PASTE_BLOCKED));
         }
         // The kernel would silently cut a longer line.
@@ -1460,8 +1464,10 @@ termios.tcsetattr(0, termios.TCSANOW, old)
     #[tokio::test]
     async fn a_paste_in_brackets_needs_a_program_that_asks_for_them() {
         let script = r"stty -echo; printf '\033[?2004hon'; read x; printf '\033[?2004loff'; \
-            read x; printf '\033[?2004h\033[?2026h\033[?2004l'; read x";
-        let argv = ["/bin/sh", "-c", script].map(str::to_owned);
+            read x; printf '\033[?2004h\033[?2026h\033[?2004l'; \
+            read x; read x; read x; printf '\033[?2004hnew'; read x; printf '\033[?2004l\033[6n'; \
+            read -d R x && printf replied; read x";
+        let argv = ["/bin/bash", "-c", script].map(str::to_owned);
         let test = async |engine| {
             let s = Session::start(
                 Size(80, 24),
@@ -1504,6 +1510,21 @@ termios.tcsetattr(0, termios.TCSANOW, old)
             paste("one\ntwo").unwrap();
             hold(&b"\x1b#8".repeat(20));
             assert!(paste("one\ntwo").is_err() && s.behind());
+            // Nor before a paste into the prompt that the user has seen.
+            s.whole(5).await.unwrap();
+            let unread = || {
+                s.input(b"\n".to_vec(), None, None).unwrap();
+                std::thread::sleep(Duration::from_millis(500));
+            };
+            unread();
+            let data = b"\x1b[200~one\ntwo\x1b[201~".to_vec();
+            let error = s.input(data, Some(s.revision()), None).unwrap_err();
+            assert!(error.to_string().starts_with("screen changed"), "{error}");
+            // A program that waits for a reply gets it, although nothing follows.
+            wait(&s, |text| text.contains("new")).await;
+            unread();
+            assert!(paste("one\ntwo").is_err());
+            wait(&s, |text| text.contains("replied")).await;
             s.close();
         };
         for &engine in crate::screen::tests::ENGINES {

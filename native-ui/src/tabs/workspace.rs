@@ -542,6 +542,9 @@ impl Tabs {
             self.show(window, cx);
             return false;
         }
+        if !self.window_answered(window, cx) {
+            return false;
+        }
         if self.temporary || self.primary_instance.is_none() {
             return !self.stop_transfer(window, cx);
         }
@@ -554,7 +557,8 @@ impl Tabs {
                     tabs.present(Panel::SaveFailed(e.to_string()), w, cx);
                 } else if tabs.search_saving(cx) {
                     tabs.show(w, cx);
-                } else if !tabs.stop_transfer(w, cx) {
+                // Commands and other windows can change something meanwhile.
+                } else if tabs.window_answered(w, cx) && !tabs.stop_transfer(w, cx) {
                     w.remove_window();
                 }
             });

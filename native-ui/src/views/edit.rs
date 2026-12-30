@@ -10,6 +10,7 @@ mod navigate;
 mod picture;
 mod segment;
 mod shared;
+pub(crate) use shared::Stamp;
 
 use super::{
     Kind, Load, Page, Views,
@@ -430,7 +431,7 @@ impl Views {
         Some(kind)
     }
 
-    pub(crate) fn current_saving(&self) -> bool {
+    pub(super) fn current_saving(&self) -> bool {
         matches!(self.page.as_ref(), Some(Load::Ready(Page::Editor(edit))) if edit.document.saving.get())
     }
 

@@ -35,14 +35,6 @@ def desktop(name, start=None):
         PATH=f"{home}:/usr/bin:/bin",
         SHELL="/bin/bash",
     )
-
-    def start(api):
-        if action == "open":
-            return [CLI[0], "open", "--cd", home]
-        argv = ["/bin/bash", "--noprofile", "--norc"]
-        shell = api.call("spawn", argv=argv, cwd=str(home), cols=80, rows=24)
-        return [CLI[0], "attach", str(shell["id"])]
-
     with sp.Popen([CLI[0], "serve"], cwd=home, env=env) as daemon:
         try:
             wait("service", control.is_socket)

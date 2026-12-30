@@ -12,7 +12,7 @@ BLUE = {(0x25, 0x63, 0xEB), (0x60, 0xA5, 0xFA)}
 
 def plugin_tab(cli):
     views = HOME / ".config/gladterm/views"
-    views.mkdir(parents=True, exist_ok=True)
+    views.mkdir(exist_ok=True)
     (views / "demo.lua").write_text(
         'function view(event) return {{kind="heading", text="Demo"}} end'
     )
@@ -29,6 +29,9 @@ def plugin_tab(cli):
     title(cli.wid, "Find")
     x("key", "Escape")
     return_to_main(cli.wid)
+    x("key", "ctrl+alt+d")
+    title(cli.wid, "View")
+    x("key", "Escape")
     cli.text("tab", "close", "--tab", 2)
 
 
@@ -76,9 +79,7 @@ def exercise(cli):
     work.mkdir()
     other.mkdir()
     tab = cli.json("tab", "new", "--directory", work, "--title", "Build")
-    right = cli.json(
-        "pane", "split", "right", "--pane", tab["pane"], "--directory", other
-    )
+    right = cli.json("pane", "split", "right", "--pane", tab["pane"], "--directory", other)
     at = ("--pane", tab["pane"])
     cli.text("tab", "color", "green", *at)
     cli.text("terminal", "wait", "--text", "$ ", *at, "--timeout", 10)
@@ -122,7 +123,9 @@ def exercise(cli):
 
     # The color goes to another window with the tab.
     window = cli.json("window", "new")["window"]
-    moved = cli.json(*("tab", "move", "--pane", copy["pane"], "--to-window", window))
+    moved = cli.json(
+        *("tab", "move", "--pane", copy["pane"], "--to-window", window)
+    )
     away = cli.json("tab", "list", "--window", window)["tabs"]
     assert away[moved["tab"] - 1]["color"] == "green"
     cli.fails(MISSING, "tab", "reopen")
@@ -154,4 +157,7 @@ def exercise(cli):
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise SystemExit("Use native-ui/tests/run.sh")
+    config = HOME / ".config/gladterm"
+    config.mkdir(parents=True, exist_ok=True)
+    (config / "keys.json").write_text('{"tab.duplicate":"ctrl-alt-d"}')
     main(exercise, keep=False)

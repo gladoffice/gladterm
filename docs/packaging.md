@@ -204,17 +204,6 @@ The job `windows` in [preview.yml](../.github/workflows/preview.yml) builds and 
 
 Signing, publishing and the text on the release page follow the packages of that job. To leave out ARM64, give the job `arch: x86_64` and correct the [release notes](alpha-notes.md), the READMEs, the website and the [Windows guide](windows.md).
 
-#### WinGet
-
-[packaging/winget](../packaging/winget) has the manifest templates. `scripts/winget.py` fills in the version, checksums and links for a folder with the installers or their `.sha256` files. It leaves out ARM64 if there is no such installer. A manual run of the package workflow for both CPUs validates the result. So does a release.
-
-```powershell
-python scripts\winget.py target\dist manifests
-winget validate --manifest manifests
-```
-
-Nothing is submitted. After a release with Windows installers, a maintainer can propose these files in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) under `manifests/g/GladOffice/GladTerm/VERSION/`. WinGet compares the checksum, so publish the release first and never replace its files. Afterwards the update notice can offer `winget upgrade GladOffice.GladTerm`.
-
 #### Code signing
 
 A signature names the publisher and lets SmartScreen carry its trust from one version to the next. It does not remove the first warnings. Since 2024 that is also true for EV certificates. The table follows [Microsoft's comparison](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options) and the [terms of SignPath Foundation](https://signpath.org/terms.html), read in December 2026.
@@ -228,3 +217,124 @@ A signature names the publisher and lets SmartScreen carry its trust from one ve
 | Microsoft Store | Free as MSIX | A developer account and another package format. An EXE installer in the Store still needs an own certificate |
 
 To add a signature, sign the programs in `stage` before the ZIP and installer are made. Then pass Inno Setup a `SignTool`, so that it also signs the installer and the uninstaller. Use a timestamp, or the signature ends with the certificate.
+
+## Package channels
+
+These channels offer the packages of a published release. [channels.py](../scripts/channels.py) fills in the version and checksums of WinGet, the AUR, Scoop, Snap and Homebrew at once. Without a version it takes the one in `packaging/linux.json`.
+
+```bash
+scripts/channels.py target/channels
+```
+
+After each release, the workflow [Package channels](../.github/workflows/channels.yml) makes the same files, builds and installs them, and keeps them for 30 days as `gladterm-channels` and two `gladterm-snap` artifacts. To repeat this, run it by hand on `main`. Nothing is submitted. The steps below need an account of the maintainer. Every channel compares checksums, so publish the release first and never replace its files. The rules were read in December 2026.
+
+### WinGet
+
+1. Fork [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) and copy `winget/` from the artifact to `manifests/g/GladOffice/GladTerm/VERSION/`.
+2. Open a pull request with these three files only, titled `New package: GladOffice.GladTerm version VERSION`, or `Update: GladOffice.GladTerm to VERSION` later.
+3. Sign Microsoft's contributor agreement when the bot asks, and answer the reviewers. Their scans can object to an unsigned installer.
+
+To try the manifests on a computer, run `winget settings --enable LocalManifestFiles` as administrator and `winget install --manifest FOLDER` as yourself. For a local manifest, Windows asks before it opens the unsigned installer. [winget.py](../scripts/winget.py) also fills in the manifests for local installers. The [first-time checklist](https://github.com/microsoft/winget-pkgs/blob/master/doc/FirstContribution.md) names the manifest version that the repository wants. Afterward the update notice can offer `winget upgrade GladOffice.GladTerm`.
+
+### Scoop
+
+An own bucket is a public repository `gladoffice/scoop-bucket` with the manifest at `bucket/gladterm.json`. Users then run:
+
+```powershell
+scoop bucket add gladoffice https://github.com/gladoffice/scoop-bucket
+scoop install gladoffice/gladterm
+```
+
+For a new version, replace the file. `checkver` and `autoupdate` in the manifest let Scoop's own tools do the same. The official buckets have other conditions. [Extras](https://github.com/ScoopInstaller/Extras) wants a stable version and at least 100 stars or 50 forks, and [Versions](https://github.com/ScoopInstaller/Versions) takes alphas and betas. Both want an approved issue before a pull request.
+
+Scoop does not update while a program of GladTerm runs. Users have to end their sessions first.
+
+### AUR
+
+`gladterm-bin` installs the files of the Debian package on x86_64 and aarch64. Follow the [submission guidelines](https://wiki.archlinux.org/title/AUR_submission_guidelines).
+
+1. Create an account on [aur.archlinux.org](https://aur.archlinux.org) and add the public part of a new SSH key under **My Account**.
+2. Clone the empty package and copy `PKGBUILD`, `.SRCINFO` and `LICENSE` from `aur/`. The last file is the license of the build script.
+3. Set the name and email address for this repository, because they become public. Then commit and push to `master`.
+
+   ```bash
+   git -c init.defaultBranch=master clone ssh://aur@aur.archlinux.org/gladterm-bin.git
+   cd gladterm-bin
+   git config user.name 'Tom Chen & GladTerm contributors'
+   git config user.email packages@gladterm.com
+   git add PKGBUILD .SRCINFO LICENSE
+   git commit -m 'Add GladTerm 1.0.0-alpha.1'
+   git push origin HEAD:master
+   ```
+
+For a new version, repeat the last three commands with the new files. If only the build script changes, raise `pkgrel` in [PKGBUILD.in](../packaging/aur/PKGBUILD.in).
+
+### Snap
+
+The snap needs classic confinement, because shells use the programs and files of the computer. Its programs keep using the system's libraries, which have to match the graphics driver, and therefore need glibc 2.39 like the other packages.
+
+1. Create an account on [snapcraft.io](https://snapcraft.io), then run `snapcraft login` and `snapcraft register gladterm`.
+2. Upload both snaps with `snapcraft upload FILE.snap`. The store holds them until classic confinement is granted.
+3. Ask for it in the forum category [store-requests](https://forum.snapcraft.io/c/store-requests/19). Terminal emulators are a [supported category](https://snapcraft.io/docs/reference/administration/reviewing-classic-confinement-snaps/), but the store also checks the publisher and can refuse young projects.
+4. Release alphas and betas with `snapcraft upload --release=beta FILE.snap`, and stable versions with `--release=stable`.
+
+To pack one yourself, run `snapcraft pack` in `snap/`.
+
+Running sessions count as a running application. snapd then puts off its automatic updates for up to two weeks, and an update by hand needs an option. The update notice of GladTerm shows this command.
+
+```bash
+sudo snap refresh --ignore-running gladterm
+```
+
+Sessions continue in the old version, even after snapd removes its files. The setting `refresh-mode: ignore-running` would make the option unnecessary, but the [Ghostty snap](https://github.com/ghostty-org/ghostty/blob/main/snap/snapcraft.yaml) notes that the store rejects it. Ask in the same forum thread.
+
+### apt and dnf repositories
+
+[linux_repository.sh](../scripts/linux_repository.sh) makes one folder with the metadata for both. It is small, and the packages stay on GitHub. The signed metadata has the SHA-256 of each package. The RPM packages have no signature of their own, so that they remain the attested files of the release. The folder needs a host with redirects such as Cloudflare Pages, because apt and zypper look for packages only below the address of the repository.
+
+Set it up once.
+
+1. On a trusted computer, make a key that only certifies and give it a key for signing. Choose a long password.
+
+   ```bash
+   gpg --quick-generate-key 'Tom Chen & GladTerm contributors <packages@gladterm.com>' ed25519 cert never
+   gpg --quick-add-key FINGERPRINT ed25519 sign never
+   gpg --armor --export-secret-keys FINGERPRINT > gladterm-private.asc
+   gpg --armor --export-secret-subkeys FINGERPRINT > gladterm-signing.asc
+   ```
+
+2. Keep `gladterm-private.asc` and the revocation certificate in `~/.gnupg/openpgp-revocs.d/` offline, in two places. Then delete the private keys from this computer with `gpg --delete-secret-keys FINGERPRINT` and import `gladterm-signing.asc` alone. Never put either file into a repository.
+3. Create a Cloudflare Pages project `gladterm-packages` with the domain `packages.gladterm.com`.
+4. Publish the fingerprint in the Linux guide.
+
+After each release, take only attested packages.
+
+```bash
+version=1.0.0-alpha.1
+gh release download "v$version" --repo gladoffice/gladterm --dir packages \
+    --pattern '*-linux-*.deb' --pattern '*-linux-*.rpm'
+for file in packages/*; do
+    gh attestation verify "$file" --repo gladoffice/gladterm \
+        --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml \
+        --source-ref "refs/tags/v$version"
+done
+scripts/linux_repository.sh packages repository FINGERPRINT
+npx wrangler pages deploy repository --project-name gladterm-packages --branch main
+```
+
+The script needs `apt-utils`, `createrepo-c` and `gnupg`, for example on Ubuntu. The repository offers one version, and older ones stay on the release page. Users add it with these commands.
+
+```bash
+# Debian and Ubuntu
+sudo curl -fsS --create-dirs -o /etc/apt/keyrings/gladterm.gpg https://packages.gladterm.com/gladterm.gpg
+sudo curl -fsS -o /etc/apt/sources.list.d/gladterm.sources https://packages.gladterm.com/gladterm.sources
+sudo apt update && sudo apt install gladterm
+# Fedora
+sudo curl -fsS -o /etc/yum.repos.d/gladterm.repo https://packages.gladterm.com/gladterm.repo
+sudo dnf install gladterm
+# openSUSE
+sudo curl -fsS -o /etc/zypp/repos.d/gladterm.repo https://packages.gladterm.com/gladterm.repo
+sudo zypper install gladterm
+```
+
+The key does not expire, because an expired one stops updates for everybody. If the signing key leaks, revoke it with the offline key, add another and sign again. apt users then have to fetch `gladterm.gpg` again, so announce it. Sign by hand at first. To do it in GitHub Actions later, put the signing key alone into an environment that only version tags can use and that asks for approval.

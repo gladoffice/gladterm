@@ -1,0 +1,26 @@
+# Maintainer: Tom Chen & GladTerm contributors <packages at gladterm dot com>
+pkgname=gladterm-bin
+_version=@version@
+# pacman does not allow a hyphen in a version.
+pkgver=${_version/-/}
+pkgrel=1
+pkgdesc='GPU-accelerated terminal with persistent sessions'
+arch=('x86_64' 'aarch64')
+url='https://gladterm.com'
+license=(@licenses@)
+depends=(@depends@)
+provides=("gladterm=$pkgver")
+conflicts=('gladterm')
+options=('!strip' '!debug')
+_release=https://github.com/gladoffice/gladterm/releases/download/v$_version
+source_x86_64=("$_release/gladterm-$_version-linux-amd64.deb")
+source_aarch64=("$_release/gladterm-$_version-linux-arm64.deb")
+sha256sums_x86_64=('@linux-amd64.deb@')
+sha256sums_aarch64=('@linux-arm64.deb@')
+
+package() {
+    tar -xf data.tar.xz -C "$pkgdir"
+    install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" \
+        "$pkgdir"/usr/share/doc/gladterm/{copyright,NOTICE.md,THIRD-PARTY-LICENSES.txt} \
+        "$pkgdir"/usr/share/doc/gladterm/licenses/*
+}

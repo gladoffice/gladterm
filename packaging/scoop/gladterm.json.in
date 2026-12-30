@@ -1,0 +1,45 @@
+{
+    "version": "@version@",
+    "description": "Terminal with persistent sessions, files, an editor and agent chats",
+    "homepage": "https://gladterm.com",
+    "license": "Apache-2.0",
+    "notes": "End your sessions, then run 'gladterm stop' before an update. Scoop does not replace programs that run.",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/gladoffice/gladterm/releases/download/v@version@/gladterm-@version@-windows-x86_64.zip",
+            "hash": "@windows-x86_64.zip@",
+            "extract_dir": "gladterm-@version@-windows-x86_64"
+        },
+        "arm64": {
+            "url": "https://github.com/gladoffice/gladterm/releases/download/v@version@/gladterm-@version@-windows-aarch64.zip",
+            "hash": "@windows-aarch64.zip@",
+            "extract_dir": "gladterm-@version@-windows-aarch64"
+        }
+    },
+    "bin": "gladterm.exe",
+    "shortcuts": [
+        [
+            "gladterm-start.exe",
+            "GladTerm"
+        ]
+    ],
+    "checkver": {
+        "github": "https://api.github.com/repos/gladoffice/gladterm/releases/latest",
+        "regex": "^v([\\w.-]+)$"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/gladoffice/gladterm/releases/download/v$version/gladterm-$version-windows-x86_64.zip",
+                "extract_dir": "gladterm-$version-windows-x86_64"
+            },
+            "arm64": {
+                "url": "https://github.com/gladoffice/gladterm/releases/download/v$version/gladterm-$version-windows-aarch64.zip",
+                "extract_dir": "gladterm-$version-windows-aarch64"
+            }
+        },
+        "hash": {
+            "url": "$url.sha256"
+        }
+    }
+}

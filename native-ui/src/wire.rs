@@ -1566,7 +1566,7 @@ impl View {
             colors: None,
             commands,
             pacing: async_channel::bounded(1).0,
-            hides: Default::default(),
+            hides: Arc::default(),
             _io: gpui::Task::ready(()),
         };
         (view, writer)
@@ -2552,7 +2552,6 @@ mod tests {
             data: b"message\r".to_vec(),
             expected: Some(7),
             target: Some(target()),
-            bracketed: false,
         };
         let logged = Command::ChatInput {
             id: 1,

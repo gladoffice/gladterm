@@ -407,7 +407,8 @@ mod tests {
         let path = dir.path().join("terminal.json");
         let family =
             crate::theme::Preferences::default().export("Mine".into(), Some(Layer::Terminal));
-        Format::Zed.write(&family, false, &path, false).unwrap();
+        let bytes = Format::Zed.export(&family, false, &path).unwrap();
+        std::fs::write(&path, bytes).unwrap();
         let themes = read_colors(&path).unwrap();
         assert_eq!(themes.len(), 1);
         for (parts, original) in themes[0].modes.iter().zip([family.dark, family.light]) {

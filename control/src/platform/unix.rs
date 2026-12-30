@@ -6,7 +6,9 @@ use rustix::{
 };
 use socket2::{Domain, SockAddr, Socket, Type};
 use std::{
-    env, fs,
+    env,
+    ffi::OsString,
+    fs,
     io::{self, ErrorKind, Read},
     os::unix::{
         fs::{DirBuilderExt, FileTypeExt, MetadataExt},
@@ -22,6 +24,11 @@ pub const NODE: &str = "node";
 
 pub fn home() -> Option<PathBuf> {
     env::var_os("HOME").map(PathBuf::from)
+}
+
+/// The folders in which this process looks for programs.
+pub fn search_path() -> OsString {
+    env::var_os("PATH").unwrap_or_default()
 }
 
 /// Parent of the user's settings when XDG_CONFIG_HOME is unset.

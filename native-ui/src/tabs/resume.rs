@@ -350,6 +350,8 @@ enum State {
 pub(super) struct Resume {
     states: HashMap<u64, State>,
     saved: Option<Vec<u8>>,
+    /// Counts the saves of closing windows and restarts, which are newer.
+    closings: usize,
     timer: Option<Task<()>>,
     window: Option<WindowId>,
 }
@@ -373,25 +375,19 @@ impl Resume {
                         return Ok(None);
                     }
                     let snapshot = tabs.snapshot(w, cx)?;
+                    let closings = tabs.resume.closings;
                     let saved = &mut tabs.resume.saved;
                     Ok(snapshot
                         .filter(|new| saved.is_none() || *saved != new.data)
                         // Until the write ends, nobody knows what the file holds.
-                        .map(|new| (new, saved.take())))
+                        .map(|new| (new, saved.take(), closings)))
                 });
                 let result = match snapshot {
-                    Ok(Ok(Some((new, old)))) => {
+                    Ok(Ok(Some((new, old, closings)))) => {
                         let write = cx.background_spawn(async move { (new.store(), new.data) });
                         let (result, data) = write.await;
                         let _ = this.update(cx, |tabs, _| {
-                            // A save in the meantime knows better.
-                            if tabs.resume.saved.is_none() {
-                                tabs.resume.saved = match result {
-                                    Ok(true) => data,
-                                    Ok(false) => None,
-                                    Err(_) => old,
-                                };
-                            }
+                            tabs.resume.stored(closings, &result, data, old);
                         });
                         result.map(drop)
                     }
@@ -403,6 +399,23 @@ impl Resume {
                 }
             }
         }));
+    }
+
+    /// Note what the file holds after a save, unless a newer one is on its way.
+    fn stored(
+        &mut self,
+        closings: usize,
+        result: &io::Result<bool>,
+        data: Option<Vec<u8>>,
+        old: Option<Vec<u8>>,
+    ) {
+        if self.closings == closings && self.saved.is_none() {
+            self.saved = match result {
+                Ok(true) => data,
+                Ok(false) => None,
+                Err(_) => old,
+            };
+        }
     }
 
     /// This window ends the program if its pane is gone by the time it runs.
@@ -744,6 +757,7 @@ impl Tabs {
     pub(super) fn read_all_agents(&mut self, cx: &mut Context<Self>) -> Task<Vec<Entity<Client>>> {
         // Another process can have replaced the file in the meantime.
         self.resume.saved = None;
+        self.resume.closings += 1;
         if !self.can_resume(cx) {
             return Task::ready(vec![]);
         }
@@ -758,6 +772,7 @@ impl Tabs {
         for window in cx.windows().iter().filter_map(|w| w.downcast::<Self>()) {
             let _ = window.update(cx, |tabs, _, cx| {
                 tabs.resume.saved = None;
+                tabs.resume.closings += 1;
                 let saves = !tabs.temporary && tabs.primary_instance.is_some();
                 if saves && tabs.can_resume(cx) {
                     looks
@@ -827,8 +842,9 @@ impl Tabs {
         let found = look(self.primary.path().to_owned(), self.agent_checks(cx));
         let found = cx.background_spawn(found);
         cx.spawn(async move |this, cx| {
-            let found = found.await;
-            let _ = this.update(cx, |_, cx| learn(found, false, cx));
+            if let Some(found) = within(CLOSING, found).await {
+                let _ = this.update(cx, |_, cx| learn(found, false, cx));
+            }
         })
     }
 
@@ -1181,15 +1197,21 @@ impl Tabs {
         if self.panel.is_some() {
             return;
         }
-        let cwd = directory
-            .to_str()
-            .filter(|_| directory.is_dir())
-            .map(str::to_owned);
-        let launch = control::Launch {
-            cwd,
-            ..Default::default()
-        };
-        self.connect_with(None, Placement::Tab, Some(launch), w, cx);
+        let directory = directory.to_owned();
+        let there = cx.background_spawn(async move { directory.is_dir().then_some(directory) });
+        cx.spawn_in(w, async move |tabs, cx| {
+            let folder = within(CLOSING, there).await.flatten();
+            let _ = tabs.update_in(cx, |tabs, w, cx| {
+                if tabs.panel.is_none() {
+                    let launch = control::Launch {
+                        cwd: folder.and_then(|path| path.into_os_string().into_string().ok()),
+                        ..Default::default()
+                    };
+                    tabs.connect_with(None, Placement::Tab, Some(launch), w, cx);
+                }
+            });
+        })
+        .detach();
     }
 
     pub(super) fn render_sleeping(
@@ -1536,6 +1558,19 @@ mod tests {
             there.states.get(&id(&item)),
             Some(State::Failed(..))
         ));
+    }
+
+    #[test]
+    fn an_older_save_does_not_say_what_a_closing_window_wrote() {
+        let mut resume = Resume::default();
+        let layout = || Some(b"a".to_vec());
+        resume.stored(0, &Ok(true), layout(), None);
+        assert_eq!(resume.saved, layout());
+        // A restart saves another layout while this one is on its way.
+        resume.saved = None;
+        resume.closings += 1;
+        resume.stored(0, &Ok(true), layout(), None);
+        assert_eq!(resume.saved, None);
     }
 
     #[test]

@@ -4,11 +4,12 @@ import os
 import signal
 from contextlib import suppress
 from pathlib import Path
-from subprocess import CalledProcessError
+from subprocess import PIPE, CalledProcessError, Popen
 from time import sleep
 
 from cli import BASH, DENIED, FAILED, USAGE, Agent, main, rules
-from flow import ROOT, Connection, settings_window, wait, x
+from flow import CLI, ROOT, Connection, settings_window, wait, x
+from sessions import close_window
 
 CONTROL = Path.home() / f"gladterm-{os.getuid()}/control"
 RESTARTED = {"state": "restarted"}
@@ -82,13 +83,48 @@ def refuse(cli):
         assert "did not start" in cli.fails(FAILED, "restart", "window", *here)
     finally:
         hidden.rename(program)
+    # This one says that it is ready and ends. By then no window takes input.
+    program.rename(hidden)
+    program.write_text("#!/bin/sh\necho ready\n")
+    program.chmod(0o755)
+    try:
+        cli.fails(FAILED, "restart", "window", *here)
+    finally:
+        hidden.replace(program)
     assert running(cli.window) and shown(cli) == [1]
+    x("windowfocus", "--sync", cli.wid)
+    x("type", "echo back-$((60 + 1))")
+    x("key", "Return")
+    wait("input again", lambda: "back-61" in output(cli, 1))
+
+
+def lost_layout(cli):
+    """The next process cannot read the layout. Its window still closes."""
+    layout = Path.home() / "lost.json"
+    cli.text("layout", "save", "--file", layout, "--window", cli.window)
+    start = ("--internal-restart", CONTROL, "--project", Path.home())
+    with Popen([CLI[0], *start, "--restart", layout], stdin=PIPE, stdout=PIPE) as other:
+        assert other.stdout.readline() == b"ready\n"
+        layout.unlink()
+        other.stdin.write(b"go\n")
+        other.stdin.close()
+
+        def own():
+            with suppress(CalledProcessError):
+                return x("search", "--onlyvisible", "--pid", other.pid).splitlines()
+
+        wid = wait("window without a layout", own)[0]
+        wait("restart failed", lambda: x("getwindowname", wid) == "GladTerm")
+        close_window(wid)
+        wait("closed", lambda: other.poll() is not None)
+    x("windowfocus", "--sync", cli.wid)
 
 
 def exercise(cli):
     type_line(cli, "echo kept-$((40 + 2))", "kept-42")
     cli.text("dock", "show", "files")
     refuse(cli)
+    lost_layout(cli)
     here = ("--window", cli.window)
     rules(manage="deny")
     agent = Agent(cli.api)

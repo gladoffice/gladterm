@@ -7,11 +7,13 @@ import os
 import signal
 import subprocess as sp
 from contextlib import contextmanager
+from itertools import groupby
 from time import sleep
 
+import classic
 from crash import shell, window
 from editor import clipboard, set_clipboard
-from flow import CLI, click, wait, x
+from flow import CLI, click, screen, wait, x
 from hosts import local_service
 
 from pair import ACTION_ROW, open_hosts
@@ -44,6 +46,22 @@ def controlled(api):
     return api.call("list")["sessions"][1]["controlled"]
 
 
+def unsent():
+    """The buttons Copy and Discard of the first line that was not sent."""
+    image = screen()
+    for y in range(ACTION_ROW + 20, 600):
+        # Above its label a button is one bar of a single color.
+        row = [image.getpixel((left, y)) == classic.CONTROL for left in range(960)]
+        bars, start = [], 0
+        for same, run in groupby(row):
+            width = len(list(run))
+            if same and width > 25:
+                bars.append((start + width // 2, y + 10, width))
+            start += width
+        if len(bars) == 2 and all(width < 120 for *_, width in bars):
+            return [bar[:2] for bar in bars]
+
+
 def exercise(api):
     def text():
         return visible(api.call("poll", id=2, after=0, wait=0))
@@ -70,7 +88,7 @@ def exercise(api):
         wait("the rest", lambda: "$ abcd" in text())
         sleep(1)
 
-        # Without an answer the text stays, and what follows it too.
+        # Without an answer the text stays, and what follows it stays apart.
         click(*FIELD)
         x("type", "one")
         share.send_signal(signal.SIGSTOP)
@@ -79,14 +97,22 @@ def exercise(api):
         x("type", " two")
         share.kill()
         wait("released", lambda: not controlled(api))
-        sleep(1)
-        assert draft() == "one two"
+        lines = []
+        for _ in range(2):
+            copy, discard = wait("a line that was not sent", unsent)
+            set_clipboard("-")
+            click(*copy)
+            lines.append(wait("copied line", lambda: clipboard().strip("-")))
+            click(*discard)
+            sleep(0.5)
+        assert lines == ["one", " two"], lines
+        assert not unsent()
 
-    # The next connection finds the draft. Another page of Settings ends it.
+    # The next connection never finds them in its field, as it can be another
+    # computer. Another page of Settings ends it.
     with control(api):
         click(*FIELD)
-        assert draft() == "one two"
-        assert "one" not in text()
+        assert draft() == "-"
         x("key", "ctrl+1")
         wait("another page releases control", lambda: not controlled(api))
     print("Drafts survive a stalled and a lost connection to a paired computer.")

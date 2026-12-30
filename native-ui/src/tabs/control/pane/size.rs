@@ -34,6 +34,13 @@ fn start(area: Rect, axis: Axis) -> f32 {
     if axis == Axis::Across { area.x } else { area.y }
 }
 
+/// The size of the text in a pane and the height of the plugins below it.
+#[derive(Clone, Copy)]
+pub(super) struct Text {
+    metrics: Metrics,
+    plugins: f32,
+}
+
 /// Where the divider of a pane can stand, as lengths of this pane.
 struct Reach {
     divider: u64,
@@ -80,10 +87,17 @@ impl Reach {
 }
 
 impl Tabs {
-    pub(super) fn metrics(&self, pane: u64, cx: &App) -> Metrics {
+    /// What decides how many cells fit into a pane.
+    pub(super) fn text(&self, pane: u64, cx: &App) -> Text {
         self.terminal_in(pane).map_or_else(
-            || Metrics::configured(cx, None),
-            |client| client.read(cx).grid.metrics,
+            || Text {
+                metrics: Metrics::configured(cx, None),
+                plugins: 0.,
+            },
+            |page| Text {
+                metrics: page.read(cx).grid.metrics,
+                plugins: page.read(cx).plugin_strip_height,
+            },
         )
     }
 
@@ -95,27 +109,16 @@ impl Tabs {
         Some((key, area, self.strip_in(tree, &panes, key)))
     }
 
-    fn plugin_height(&self, pane: u64, cx: &App) -> f32 {
-        self.terminal_in(pane)
-            .map_or(0., |page| page.read(cx).plugin_strip_height)
-    }
-
     /// Columns and lines of a pane in a division.
     pub(super) fn cells(&self, tree: &Tile, pane: u64, cx: &App) -> Option<(usize, usize)> {
-        self.cells_with(self.metrics(pane, cx), tree, pane, cx)
+        self.cells_with(self.text(pane, cx), tree, pane, cx)
     }
 
-    fn cells_with(
-        &self,
-        metrics: Metrics,
-        tree: &Tile,
-        pane: u64,
-        cx: &App,
-    ) -> Option<(usize, usize)> {
+    fn cells_with(&self, text: Text, tree: &Tile, pane: u64, cx: &App) -> Option<(usize, usize)> {
         let (_, area, strip) = self.shown(tree, pane)?;
-        let height = area.h - self.plugin_height(pane, cx) - if strip { STRIP } else { 0. };
+        let height = area.h - text.plugins - if strip { STRIP } else { 0. };
         let area = size(px(area.w), px(height.max(0.) + BAR));
-        Some(metrics.dimensions(area, cx))
+        Some(text.metrics.dimensions(area, cx))
     }
 
     /// Give a pane a size along one axis by moving its nearest divider. Percent
@@ -126,7 +129,7 @@ impl Tabs {
         pane: u64,
         (axis, size): (Axis, Size),
         whole: Option<f32>,
-        metrics: Metrics,
+        text: Text,
         cx: &App,
     ) -> Result<()> {
         let (shown, area, strip) = self.shown(tree, pane).ok_or_else(super::closed)?;
@@ -149,7 +152,7 @@ impl Tabs {
         };
         let whole = whole.unwrap_or(bar.parent.length(axis));
         let cells = |tree: &Tile| {
-            let cells = self.cells_with(metrics, tree, pane, cx);
+            let cells = self.cells_with(text, tree, pane, cx);
             cells.map_or(0, along)
         };
         let wanted = match size {
@@ -167,11 +170,11 @@ impl Tabs {
             Size::MorePercent(n) => area.length(axis) + whole * n / 100.,
             _ => {
                 let n = wanted.unwrap() as f32;
-                let (width, height) = metrics.room(n, n, cx);
+                let (width, height) = text.metrics.room(n, n, cx);
                 if axis == Axis::Across {
                     width
                 } else {
-                    height + self.plugin_height(pane, cx) + if strip { STRIP } else { 0. }
+                    height + text.plugins + if strip { STRIP } else { 0. }
                 }
             }
         };

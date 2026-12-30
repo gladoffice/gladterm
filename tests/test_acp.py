@@ -306,7 +306,9 @@ time.sleep(60)
         agent = self.home / ".local/bin/agy"
         agent.parent.mkdir(parents=True)
         agent.write_text(
-            f"#!{sys.executable}\n" + WIRE + r"""
+            f"#!{sys.executable}\n"
+            + WIRE
+            + r"""
 import os, sys
 assert sys.argv[1:] == ["acp", "--process-per-session"]
 assert os.path.basename(os.getcwd()) == "test project"
@@ -331,35 +333,64 @@ send(id=second["id"], result={"sessions":[
         )
         agent.chmod(0o700)
         (self.home / "test project").mkdir()
-        rows = self.cli("run", "agy", "--acp", "--list-sessions", "--cd", "test project")
+        rows = self.cli(
+            "run", "agy", "--acp", "--list-sessions", "--cd", "test project"
+        )
         self.assertEqual(
             rows.splitlines(),
-            ["SESSION ID\tUPDATED\tTITLE", "one\t\tFirst line", "two\t2026-01-02T03:04:05Z\tSecond"],
+            [
+                "SESSION ID\tUPDATED\tTITLE",
+                "one\t\tFirst line",
+                "two\t2026-01-02T03:04:05Z\tSecond",
+            ],
         )
 
         def search(text):
-            return self.cli("run", "agy", "--acp", "--list-sessions", text, "--cd", "test project")
+            return self.cli(
+                "run", "agy", "--acp", "--list-sessions", text, "--cd", "test project"
+            )
 
-        self.assertEqual(search("ecoND").splitlines(), [rows.splitlines()[0], rows.splitlines()[2]])
+        self.assertEqual(
+            search("ecoND").splitlines(), [rows.splitlines()[0], rows.splitlines()[2]]
+        )
         self.assertEqual(search("ONE").splitlines(), rows.splitlines()[:2])
         self.assertIn("No matching ACP sessions", search("private"))
         self.assertFalse(self.service.exists())
 
     def test_list_without_capability_fails_without_sending_a_request(self):
-        source = RPC + """
+        source = (
+            RPC
+            + """
 import sys, pathlib
 pathlib.Path("after").write_text(sys.stdin.read())
 """
+        )
         proc = sp.run(
-            [ROOT / "gladterm", "run", "python3", "--acp", "--list-sessions", "--", "-c", source],
-            check=False, env=self.env, cwd=self.home, text=True, timeout=15, capture_output=True,
+            [
+                ROOT / "gladterm",
+                "run",
+                "python3",
+                "--acp",
+                "--list-sessions",
+                "--",
+                "-c",
+                source,
+            ],
+            check=False,
+            env=self.env,
+            cwd=self.home,
+            text=True,
+            timeout=15,
+            capture_output=True,
         )
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("cannot list", proc.stderr)
         self.assertEqual((self.home / "after").read_text(), "")
 
     def test_load_replays_only_replies_until_the_first_explicit_prompt(self):
-        source = WIRE + """
+        source = (
+            WIRE
+            + """
 import os
 caps = {"loadSession":True,"sessionCapabilities":{"resume":{}}}
 send(id=read()["id"], result={"protocolVersion":1,"agentCapabilities":caps})
@@ -385,19 +416,29 @@ assert prompt["params"]["prompt"][0]["text"] == "next message"
 send(id=prompt["id"],result={"stopReason":"end_turn"})
 read()
 """
-        self.launch("python3", "--acp", "--resume", "chosen", "--detach", "--", "-c", source)
+        )
+        self.launch(
+            "python3", "--acp", "--resume", "chosen", "--detach", "--", "-c", source
+        )
         self.wait("ready")
         self.assertEqual(
-            [row["event"] for row in map(json.loads, self.log.read_text().splitlines())],
+            [
+                row["event"]
+                for row in map(json.loads, self.log.read_text().splitlines())
+            ],
             ["text", "ready"],
         )
         self.assertEqual(self.wait("text")["text"], "earlier answer")
         self.assertNotIn("private:", self.log.read_text())
-        self.assertEqual(self.command("prompt", after=0, text="next message"), "Accepted")
+        self.assertEqual(
+            self.command("prompt", after=0, text="next message"), "Accepted"
+        )
         self.wait("finished", "end_turn")
 
     def test_resume_only_agent_receives_the_chosen_id(self):
-        source = WIRE + """
+        source = (
+            WIRE
+            + """
 send(id=read()["id"],result={"protocolVersion":1,"agentCapabilities":{"sessionCapabilities":{"resume":{}}}})
 resume = read()
 assert resume["method"] == "session/resume" and resume["params"]["sessionId"] == "existing"
@@ -407,18 +448,32 @@ assert prompt["params"]["sessionId"] == "existing"
 send(id=prompt["id"],result={"stopReason":"end_turn"})
 read()
 """
-        self.launch("python3", "--acp", "--resume", "existing", "--detach", "--", "-c", source)
+        )
+        self.launch(
+            "python3", "--acp", "--resume", "existing", "--detach", "--", "-c", source
+        )
         self.wait("ready")
         self.assertEqual(self.command("prompt", after=0, text="continue"), "Accepted")
         self.wait("finished", "end_turn")
 
     def test_resume_does_not_create_new_session_if_unsupported(self):
-        self.launch("python3", "--acp", "--resume", "existing", "--detach", "--", "-c", RPC + "read()")
+        self.launch(
+            "python3",
+            "--acp",
+            "--resume",
+            "existing",
+            "--detach",
+            "--",
+            "-c",
+            RPC + "read()",
+        )
         self.assertIn("cannot continue", self.wait("failed"))
         self.assertNotIn('"ready"', self.log.read_text())
 
     def test_mismatched_load_discards_replay(self):
-        source = WIRE + """
+        source = (
+            WIRE
+            + """
 send(id=read()["id"],result={"protocolVersion":1,"agentCapabilities":{"loadSession":True}})
 load = read()
 send(method="session/update",params={"sessionId":"old","update":{"sessionUpdate":"agent_message_chunk",
@@ -426,7 +481,10 @@ send(method="session/update",params={"sessionId":"old","update":{"sessionUpdate"
 send(id=load["id"],result={"sessionId":"wrong"})
 read()
 """
-        self.launch("python3", "--acp", "--resume", "old", "--detach", "--", "-c", source)
+        )
+        self.launch(
+            "python3", "--acp", "--resume", "old", "--detach", "--", "-c", source
+        )
         self.assertIn("different session", self.wait("failed"))
         self.assertNotIn("private:", self.log.read_text())
         self.assertNotIn('"ready"', self.log.read_text())
@@ -444,10 +502,20 @@ read()
         )
         agent.chmod(0o700)
         helper = ROOT / "target/release/gladterm-acp"
-        p = sp.run([helper, "--check", agent, "one argument", "$HOME"], check=False, timeout=15, capture_output=True)
+        p = sp.run(
+            [helper, "--check", agent, "one argument", "$HOME"],
+            check=False,
+            timeout=15,
+            capture_output=True,
+        )
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(agent.with_suffix(".after").read_text(), "")
-        bad = sp.run([helper, "--check", "/usr/bin/false"], check=False, timeout=15, capture_output=True)
+        bad = sp.run(
+            [helper, "--check", "/usr/bin/false"],
+            check=False,
+            timeout=15,
+            capture_output=True,
+        )
         self.assertNotEqual(bad.returncode, 0)
         self.assertIn(b"ACP disconnected", bad.stderr)
 
@@ -563,6 +631,22 @@ print(json.dumps({"jsonrpc":"2.0","id":json.loads(input())["id"],"result":{"prot
         )
         self.assertIn("ACP v1", self.wait("failed"))
 
+    def test_failed_prompt_says_so_and_allows_the_next_one(self):
+        self.start_agent(
+            RPC
+            + """
+send(id=read()["id"], result={"sessionId":"active"})
+send(id=read()["id"], error={"code":-32000,"message":"No credit"})
+send(id=read()["id"], result={"stopReason":"end_turn"})
+read()
+"""
+        )
+        self.wait("ready")
+        self.assertEqual(self.command("prompt", after=0, text="start"), "Accepted")
+        self.assertIn("No credit", self.wait("error"))
+        self.assertEqual(self.command("prompt", after=1, text="next"), "Accepted")
+        self.wait("finished", "end_turn")
+
     def test_background_children_can_finish_between_or_during_later_turns(self):
         self.start_agent(LIFECYCLE_AGENT)
         self.wait("ready")
@@ -622,7 +706,9 @@ read()
         rows = [json.loads(line) for line in log.splitlines()]
         messages = [row["data"]["text"] for row in rows if row["event"] == "text"]
         self.assertEqual(messages, ["parent"])
-        lines = [row["data"]["line"] for row in rows if "line" in (row.get("data") or {})]
+        lines = [
+            row["data"]["line"] for row in rows if "line" in (row.get("data") or {})
+        ]
         self.assertEqual(lines, ["make test"])
         self.assertEqual(self.log.stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.directory.stat().st_mode & 0o777, 0o700)

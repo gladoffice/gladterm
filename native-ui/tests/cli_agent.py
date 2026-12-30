@@ -6,6 +6,7 @@ import shutil
 import signal
 from contextlib import closing
 from pathlib import Path
+from threading import Timer
 from time import sleep
 
 from claude_chat import SEND_COLORS
@@ -537,6 +538,13 @@ def refuse(cli):
     assert "approval" in cli.fails(DENIED, *agent.on("message", "yes"))
     assert "approval" in cli.fails(DENIED, *agent.on("interrupt"))
     assert agent.received() == before, "an approval was answered"
+
+    # Nothing reports the end of a turn whose program was killed.
+    agent = start(cli, "start", "claude", "--detached", "--message", "quiet")
+    cli.text(*agent.on("wait", "--timeout", 20))
+    Timer(3, os.kill, (int(agent.dir.name), signal.SIGKILL)).start()
+    ended = cli.fails(MISSING, *agent.on("message", "long", "--wait", "--timeout", 20))
+    assert "the agent ended" in ended, ended
 
 
 def watch(cli):

@@ -14,9 +14,12 @@ mod platform;
 mod unix;
 pub use client::{
     AgentPath, Client, Direction, MAX_REQUEST, PaneInfo, Request, WindowGuard, WindowInfo,
-    agent_command, app_id, bind_window, exchange, lost_reply, note_active, runtime_dir, stream,
+    acp_program, agent_command, app_id, bind_window, exchange, lost_reply, note_active,
+    runtime_dir, stream,
 };
 pub use conversation::{Conversation, Note, REQUESTS, plain_program};
+#[cfg(target_os = "macos")]
+pub use platform::in_desktop_session;
 pub use platform::{
     Listening, SocketFile, UnixListener, UnixStream, config_home, exec, executable, file,
     hand_over, is_private, peer_pid, private_dir, privileged, program_name, random, shells,
@@ -24,8 +27,8 @@ pub use platform::{
 };
 #[cfg(windows)]
 pub use platform::{
-    batch, find_program, ignore_interrupts, keep_handles, program_command, refuse_elevated,
-    short_path, thread_time,
+    add_folders, batch, find_program, ignore_interrupts, keep_handles, program_command,
+    refuse_elevated, short_path, thread_time, user_variables,
 };
 
 /// Why GladTerm on Windows does not start. The desktop translates it.

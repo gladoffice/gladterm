@@ -736,6 +736,7 @@ impl Render for Tabs {
             .map(|root| Self::take_files(root, cx))
             .children(super::toolbar::window_edges(window, cx))
             .child(crate::platform::window::hover_end())
+            .children(self.after_plugins(cx))
             .when_some(self.notice.as_ref(), |root, notice| {
                 root.child(self.render_notice(notice, cx))
             })

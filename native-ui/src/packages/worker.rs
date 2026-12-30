@@ -1,7 +1,9 @@
 //! One Lua state on one thread for each plugin that has been visible. It sleeps
 //! between calls and keeps only the newest context of each place.
 use super::{
-    Package, Place, open_file, read,
+    Package, Place,
+    events::Event,
+    open_file, read,
     tree::{self, Node},
 };
 use crate::{
@@ -16,7 +18,7 @@ use std::{
     hash::{DefaultHasher, Hash, Hasher},
     num::NonZeroU32,
     sync::{
-        Arc, Condvar, Mutex,
+        Arc, Condvar, Mutex, Weak,
         atomic::{AtomicBool, Ordering},
     },
     thread,
@@ -30,6 +32,8 @@ const BUDGET: Duration = Duration::from_secs(1);
 const WINDOW: Duration = Duration::from_secs(10);
 /// Clicks that wait for a slow plugin.
 const CLICKS: usize = 8;
+/// Other events that wait for it.
+const NEWS: usize = 32;
 const MAX_FILE: u64 = 1024 * 1024;
 const MAX_ICON: u64 = 64 * 1024;
 const MAX_ICONS: u64 = 256 * 1024;
@@ -73,20 +77,25 @@ pub(super) enum Reply {
         files: Vec<(SharedString, Drawing)>,
     },
     /// `on` ran, so every view can differ now.
-    Clicked,
+    Heard,
     /// The thread has ended.
     Failed(String),
 }
 
 enum Job {
     View(Slot, Context),
-    Click(String),
+    Event(Event),
 }
 
 #[derive(Default)]
 struct Queue {
     views: Vec<(Slot, Context)>,
-    clicks: VecDeque<String>,
+    /// What the user did, and the results of that.
+    clicks: VecDeque<Event>,
+    news: VecDeque<Event>,
+    /// The last job was one of `news`. A view goes next, so that a flood of
+    /// them cannot stop the drawing.
+    heard: bool,
 }
 
 #[derive(Default)]
@@ -105,7 +114,7 @@ impl Mailbox {
             if self.stopped.load(Ordering::Relaxed) {
                 return None;
             }
-            if queue.views.is_empty() && queue.clicks.is_empty() {
+            if queue.views.is_empty() && queue.clicks.is_empty() && queue.news.is_empty() {
                 queue = self.changed.wait(queue).unwrap();
                 continue;
             }
@@ -115,13 +124,17 @@ impl Mailbox {
                 continue;
             }
             *last = Some(Instant::now());
-            return Some(match queue.clicks.pop_front() {
-                Some(button) => Job::Click(button),
-                None => {
-                    let (slot, context) = queue.views.remove(0);
-                    Job::View(slot, context)
-                }
-            });
+            if let Some(event) = queue.clicks.pop_front() {
+                return Some(Job::Event(event));
+            }
+            let turn = queue.views.is_empty() || !queue.heard;
+            if turn && let Some(event) = queue.news.pop_front() {
+                queue.heard = true;
+                return Some(Job::Event(event));
+            }
+            queue.heard = false;
+            let (slot, context) = queue.views.remove(0);
+            return Some(Job::View(slot, context));
         }
     }
 }
@@ -157,12 +170,41 @@ impl Worker {
         self.0.changed.notify_one();
     }
 
-    pub fn click(&self, button: String) {
+    pub fn click(&self, button: &str) {
         let mut queue = self.0.queue.lock().unwrap();
         if queue.clicks.len() < CLICKS {
-            queue.clicks.push_back(button);
+            queue.clicks.push_back(Event::click(button));
         }
         self.0.changed.notify_one();
+    }
+
+    /// Something happened. Only the newest of a kind counts for each session.
+    pub fn hear(&self, event: Event) {
+        let mut queue = self.0.queue.lock().unwrap();
+        queue.news.retain(|old| !event.replaces(old));
+        if queue.news.len() == NEWS {
+            queue.news.pop_front();
+        }
+        queue.news.push_back(event);
+        self.0.changed.notify_one();
+    }
+
+    pub fn answers(&self) -> Answers {
+        Answers(Arc::downgrade(&self.0))
+    }
+}
+
+/// Where the result of a command goes. A plugin that stopped or was read again
+/// meanwhile does not get it.
+pub(super) struct Answers(Weak<Mailbox>);
+
+impl Answers {
+    /// Each one belongs to a click of the user, so their number has no limit.
+    pub fn send(&self, result: Event) {
+        if let Some(mailbox) = self.0.upgrade() {
+            mailbox.queue.lock().unwrap().clicks.push_back(result);
+            mailbox.changed.notify_one();
+        }
     }
 }
 
@@ -206,6 +248,9 @@ fn run(package: &Package, mailbox: &Mailbox, replies: &async_channel::Sender<Rep
     let on: Option<Function> = env
         .raw_get("on")
         .map_err(|_| Error::runtime("Define on as a function"))?;
+    if on.is_none() && !package.events.is_empty() {
+        return Err(Error::runtime("Define on(event) for the events"));
+    }
     budget.spend(busy() - start, Instant::now())?;
     let mut files = Files {
         package,
@@ -217,20 +262,17 @@ fn run(package: &Package, mailbox: &Mailbox, replies: &async_channel::Sender<Rep
     while let Some(job) = mailbox.next(&mut last) {
         let start = busy();
         let reply = match job {
-            Job::Click(id) => {
-                let event = script.lua.create_table()?;
-                event.raw_set("kind", "click")?;
-                event.raw_set("id", id)?;
+            Job::Event(event) => {
                 if let Some(on) = &on {
-                    script.run::<()>(on, event)?;
+                    script.run::<()>(on, event.table(&script.lua)?)?;
                 }
                 budget.spend(busy() - start, Instant::now())?;
-                Reply::Clicked
+                Reply::Heard
             }
             Job::View(slot, context) => {
                 let input = table(&script, slot.0, &context)?;
                 let value = script.run(&script.entry, input)?;
-                let tree = tree::read(value, &script.lua)?;
+                let tree = tree::read(value, &script.lua, context.pane)?;
                 budget.spend(busy() - start, Instant::now())?;
                 if on.is_none() && tree.as_ref().is_some_and(|tree| !tree.buttons().is_empty()) {
                     return Err(Error::runtime("Define on(event) for the buttons"));
@@ -383,6 +425,7 @@ mod tests {
                 name: "Test".into(),
                 version: "1".into(),
                 places: vec![Place::Status],
+                events: vec![],
                 files: files.iter().map(|(name, _)| (*name).into()).collect(),
             };
             let (sender, replies) = async_channel::unbounded();
@@ -539,13 +582,177 @@ mod tests {
             function view() return {kind='button', id='more', text='Pressed ' .. n} end",
             &[],
         );
-        plugin.worker.click("more".into());
+        plugin.worker.click("more");
         plugin.worker.view(here(), context("ready"));
-        assert!(matches!(plugin.reply(), Reply::Clicked));
+        assert!(matches!(plugin.reply(), Reply::Heard));
         let Reply::View { tree, .. } = plugin.reply() else {
             panic!("No view");
         };
         assert!(format!("{tree:?}").contains("Pressed 1"));
+    }
+
+    /// What `on` gets, as text.
+    const LISTENER: &str = "
+        local last = 'nothing'
+        function on(event)
+            local names = {}
+            for name in pairs(event) do names[#names + 1] = name end
+            table.sort(names)
+            last = ''
+            for _, name in ipairs(names) do
+                local value = event[name]
+                if type(value) == 'table' then value = 'text=' .. value.text end
+                last = last .. name .. '=' .. tostring(value) .. ' '
+            end
+        end
+        function view() return {kind='text', text=last} end";
+
+    impl Plugin {
+        /// The text of the next view.
+        fn text(&self) -> String {
+            self.worker.view(here(), context("ready"));
+            loop {
+                match self.reply() {
+                    Reply::View { tree, .. } => match tree.as_deref() {
+                        Some(Node::Text { text, .. }) => return text.trim_end().to_owned(),
+                        other => panic!("{other:?}"),
+                    },
+                    Reply::Heard => {}
+                    Reply::Failed(error) => panic!("{error}"),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn results_and_changes_reach_lua() {
+        let plugin = Plugin::start(LISTENER, &[]);
+        let answers = plugin.worker.answers();
+        let output = serde_json::json!({"text":"done", "first":null});
+        answers.send(Event::result(Some("read"), "terminal read", Ok(output)));
+        assert_eq!(
+            plugin.text(),
+            "command=terminal read id=read kind=result ok=true value=text=done"
+        );
+        let refused = gladterm_control::commands::Failure::denied("The user denied this.");
+        answers.send(Event::result(None, "tab close", Err(refused)));
+        assert_eq!(
+            plugin.text(),
+            "command=tab close error=The user denied this. kind=result ok=false"
+        );
+        plugin.worker.hear(Event::focused(4, Some(6)));
+        assert_eq!(plugin.text(), "kind=pane.focused pane=4 session=6");
+        plugin.worker.hear(Event::theme(true));
+        assert_eq!(plugin.text(), "dark=true kind=theme.changed");
+        // A plugin that was read again gets no result of the old one.
+        drop(plugin.worker);
+        answers.send(Event::click("late"));
+    }
+
+    #[test]
+    fn a_tool_of_the_agent_reaches_lua() {
+        use crate::worker::calls::kind;
+        let plugin = Plugin::start(LISTENER, &[]);
+        let mut old = context("working");
+        (old.session, old.agent) = (Some(5), Some("claude".into()));
+        assert_eq!(Event::tool(None, &old), None);
+        let mut new = old.clone();
+        new.tool = Some(kind("Bash", None).word());
+        plugin.worker.hear(Event::tool(Some(&old), &new).unwrap());
+        assert_eq!(
+            plugin.text(),
+            "agent=claude kind=agent.tool pane=1 session=5 tool=command"
+        );
+        assert_eq!(Event::tool(Some(&new), &new), None);
+        plugin.worker.hear(Event::tool(Some(&new), &old).unwrap());
+        assert_eq!(
+            plugin.text(),
+            "agent=claude kind=agent.tool pane=1 session=5"
+        );
+        // The dock turned to another agent, whose tool did not end.
+        let mut other = old.clone();
+        other.session = Some(6);
+        assert_eq!(Event::tool(Some(&new), &other), None);
+    }
+
+    /// The lines are those of `src/commands/events.rs`.
+    #[cfg(unix)]
+    #[test]
+    fn changes_of_the_service_reach_lua() {
+        use std::io::{BufRead, BufReader, Write};
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("control");
+        let listener = gladterm_control::UnixListener::bind(&path).unwrap();
+        let service = thread::spawn(move || {
+            let (mut client, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            BufReader::new(&client).read_line(&mut line).unwrap();
+            assert_eq!(line.trim_end(), r#"{"op":"changes"}"#);
+            for line in [
+                r#"{"instance":"a"}"#,
+                r#"{"agent":"codex","name":"agent.status","notice":null,"previous":"working","session":4,"status":"ready","time":1.5}"#,
+                r#"{"directory":"/secret","name":"session.directory","session":4,"time":1.5}"#,
+                r#"{"exit_code":3,"name":"command.finished","session":4,"time":1.5}"#,
+            ] {
+                writeln!(client, "{line}").unwrap();
+            }
+        });
+        let (send, events) = async_channel::bounded(8);
+        let (first, second) = async_io::block_on(futures_lite::future::or(
+            async {
+                super::super::events::follow(path.to_str().unwrap().into(), send).await;
+                unreachable!()
+            },
+            async { (events.recv().await.unwrap(), events.recv().await.unwrap()) },
+        ));
+        service.join().unwrap();
+        let plugin = Plugin::start(LISTENER, &[]);
+        plugin.worker.hear(first);
+        assert_eq!(
+            plugin.text(),
+            "agent=codex kind=agent.status previous=working session=4 status=ready"
+        );
+        plugin.worker.hear(second);
+        assert_eq!(plugin.text(), "exit_code=3 kind=command.finished session=4");
+    }
+
+    #[test]
+    fn a_flood_of_events_leaves_room_for_views_and_clicks() {
+        let mailbox = Arc::<Mailbox>::default();
+        let worker = Worker(mailbox.clone());
+        for session in 0..100 {
+            worker.hear(Event::focused(1, Some(session)));
+            worker.hear(Event::focused(2, Some(session)));
+        }
+        worker.view(here(), context("ready"));
+        worker.click("a");
+        let next = || mailbox.next(&mut None).unwrap();
+        assert!(matches!(next(), Job::Event(e) if e == Event::click("a")));
+        // Of each session only the newest, and of those the last ones.
+        assert!(matches!(next(), Job::Event(e) if e == Event::focused(2, Some(68))));
+        assert!(matches!(next(), Job::View(..)));
+        for session in 69..100 {
+            assert!(matches!(next(), Job::Event(e) if e == Event::focused(2, Some(session))));
+        }
+        assert!(mailbox.queue.lock().unwrap().news.is_empty());
+    }
+
+    #[test]
+    fn subscribed_events_need_a_function() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("main.lua"), "function view() end").unwrap();
+        let package = Package {
+            folder: dir.path().into(),
+            name: "Test".into(),
+            version: "1".into(),
+            places: vec![Place::Status],
+            events: vec![crate::packages::events::Kind::ThemeChanged],
+            files: vec![],
+        };
+        let (sender, replies) = async_channel::unbounded();
+        let _worker = Worker::start(package, sender).unwrap();
+        let reply = replies.recv_blocking().unwrap();
+        assert!(matches!(reply, Reply::Failed(e) if e.contains("for the events")));
     }
 
     #[test]
@@ -603,7 +810,7 @@ mod tests {
                         files += new.len();
                     }
                     Reply::Failed(error) => panic!("{error}"),
-                    Reply::Clicked => unreachable!(),
+                    Reply::Heard => unreachable!(),
                 }
             }
         }

@@ -249,6 +249,10 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
             details
                 .child(format!("{}  {}", package.name, package.version))
                 .child(muted(format!("{id}  ·  {}", places.join(", "))))
+                .when(!package.events.is_empty(), |details| {
+                    let events: Vec<_> = package.events.iter().map(|e| e.name()).collect();
+                    details.child(muted(msg("Events: {}", &[&events.join(", ")])))
+                })
                 .child(muted(msg("Files: {}", &[&files])))
         }
         Err(_) => details.child(id.clone()),

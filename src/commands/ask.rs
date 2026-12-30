@@ -73,7 +73,8 @@ impl Questions {
     pub fn answer(&self, number: u64, reply: Reply) -> io::Result<()> {
         let question = self.get(number)?;
         self.open.borrow_mut().retain(|(id, ..)| *id != number);
-        if reply == Reply::Session && question.level.can_last() {
+        // A plugin has no session, so its lasting answers are only in the settings.
+        if reply == Reply::Session && question.can_last() && question.caller.session.is_some() {
             let grant = (question.caller, question.level);
             let mut lasting = self.lasting.borrow_mut();
             if !lasting.contains(&grant) {

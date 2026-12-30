@@ -101,7 +101,7 @@ api = 0
 places = ["composer", "status", "dock"]
 ```
 
-All five fields are required, and an unknown field or place is an error. A folder holds at most 256 files on four levels. Links and names that another system cannot store are errors.
+These five fields are required. `events` is optional, see [events](#events). An unknown field, place or event is an error. A folder holds at most 256 files on four levels. Links and names that another system cannot store are errors.
 
 | Place | Where |
 | --- | --- |
@@ -130,6 +130,41 @@ A plugin never gets commands, paths, messages or the contents of a terminal.
 
 `on(event)` is optional. A press on a button calls it with `kind = "click"` and the `id` of the button. Every visible place is drawn again afterwards.
 
+### Events
+
+Name the other events that the plugin wants in `plugin.toml`, such as `events = ["agent.status", "pane.focused"]`. `click` and `result` need no entry. `event.kind` is the name.
+
+| Event | Fields |
+| --- | --- |
+| `agent.status` | `session`, `agent`, `status`, `previous`. For every local session, with the words of `gladterm events` |
+| `agent.tool` | `session`, `pane`, `agent` and `tool`, which is `nil` once the tool ended. Only for the agent of a place where the plugin is visible, and once for each such place |
+| `command.finished` | `session` and `exit_code`, if known. Needs the shell integration |
+| `pane.focused` | `pane` and `session`, which is `nil` for a tool or a remote terminal |
+| `theme.changed` | `dark` |
+| `result` | `command`, `id` of the button if it has one, `ok`, and `value` or `error` |
+
+A plugin gets events only while one of its places is visible. GladTerm asks the service for `agent.status` and `command.finished` only while a visible plugin wants them, because the service then checks all sessions once a second. Of several events of one kind and session that wait for a slow plugin, only the newest arrives.
+
+Events only inform. They cannot stop or change anything, and they hold no command, path or text. The only exception is the `value` of a command that the plugin ran itself.
+
+### Buttons that run a command
+
+A button with `run` instead of `on(event)` runs a [command of GladTerm](commands.md):
+
+```lua
+{kind = "button", text = "Split", run = {"pane split", side = "right"}}
+{kind = "button", text = "Read", id = "read", run = {"terminal read", {pane = 3}}}
+```
+
+It has the form of `gladterm.command`: the name, the arguments by name, and a table with `pane`, `session`, `tab` or `focus`. Without a target it works on the pane of the place. The tooltip always shows the whole command.
+
+- Only a click with the mouse runs it. Lua, an event, a key and `gladterm plugin press` cannot. A click within 0.4 seconds after the command appeared or changed does not count.
+- The plugin is the caller, as `plugin:ID`, and not you. The [permissions of agents](cli.md#permissions-of-agents) apply to it: layout is allowed, and reading, input and managing ask. It cannot write into GladTerm's settings folder.
+- Input to an existing terminal asks every time, even if input is allowed in Settings. The question shows the whole text and the terminal. It is refused while an agent there waits for an approval.
+- **Always allow** belongs to the ID. Another plugin with the same ID gets it too. Remove it in Settings.
+- Buttons cannot run `events`, `permission`, commands of the launcher such as `guide`, commands with a password, or anything outside of the catalog. A command has at most 1024 characters.
+- The command goes on if the plugin stops meanwhile. A failure appears in the window, and `result` tells the plugin.
+
 ### What a plugin can draw
 
 | `kind` | Fields |
@@ -138,7 +173,7 @@ A plugin never gets commands, paths, messages or the contents of a terminal.
 | `text` | `text`, `style` (`body`, `heading`, `muted`, `code`), `color` |
 | `image` | `file`, `label`, `width`, `height` |
 | `icon` | `file` (SVG), `label`, `size`, `color` |
-| `button` | `id`, `text` or `icon` with `label` |
+| `button` | `id` or `run`, `text` or `icon` with `label` |
 | `copy` | `text` |
 | `progress` | `value` from 0 to 1 |
 
@@ -152,6 +187,6 @@ A plugin never gets commands, paths, messages or the contents of a terminal.
 - An image file has at most 1 MiB, and all decoded images of a plugin at most 16 MiB. An SVG file has at most 64 KiB, and all of them 256 KiB.
 - Any error stops the plugin. Settings and the panel show the reason and **Reload**. GladTerm never starts it again by itself.
 
-A plugin cannot send a message, type, answer an approval or run a program. A press on it leaves the keyboard where it was, except that a press in another pane selects that pane, as anywhere in it. Install only plugins you trust all the same, because Lua runs in the process of the desktop.
+A plugin cannot send a message, type, answer an approval or run a program by itself. Only your click on a [button with a command](#buttons-that-run-a-command) can, with your permission. A press on it leaves the keyboard where it was, except that a press in another pane selects that pane, as anywhere in it. Install only plugins you trust all the same, because Lua runs in the process of the desktop.
 
 `native-ui/tests/run.sh native-ui/tests/plugin_packages.py` tests the switch, the example and a plugin that fills every place next to an approval.

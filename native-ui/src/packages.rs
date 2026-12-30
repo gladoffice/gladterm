@@ -1,12 +1,13 @@
 //! Plugins in folders: `plugins/ID/` with `plugin.toml`, `main.lua` and images.
 //! Lua returns a tree of a few node kinds, which a thread checks and the window
 //! draws. Nothing starts until a plugin is on and one of its places is visible.
+mod events;
 mod host;
 mod tree;
 mod worker;
 pub(crate) use host::{
-    Seen, State, above_message, allowed, badge, composer, dock, docked, install, reload, state,
-    stop, sync,
+    Seen, State, above_message, allowed, badge, composer, dock, docked, drew, enabled, install,
+    reload, state, stop, sync,
 };
 
 use crate::{
@@ -57,6 +58,8 @@ struct Manifest {
     #[serde(rename = "api")]
     _api: i64,
     places: Vec<Place>,
+    #[serde(default)]
+    events: Vec<events::Kind>,
 }
 
 /// A checked folder. This runs nothing.
@@ -66,6 +69,8 @@ pub(crate) struct Package {
     pub name: String,
     pub version: String,
     pub places: Vec<Place>,
+    /// What it hears about while one of its places is visible.
+    pub events: Vec<events::Kind>,
     /// Relative paths with slashes, sorted. A tree can name only these.
     pub files: Vec<String>,
 }
@@ -125,6 +130,7 @@ fn open(directory: &Path, id: &str) -> Result<Package, String> {
         name: manifest.name,
         version: manifest.version,
         places: manifest.places,
+        events: manifest.events,
         files,
     })
 }
@@ -148,6 +154,10 @@ fn parse(text: &str, folder: &str) -> Result<Manifest, String> {
     let places = &manifest.places;
     if places.is_empty() || (1..places.len()).any(|i| places[..i].contains(&places[i])) {
         return Err("Name each place once, and at least one".into());
+    }
+    let events = &manifest.events;
+    if (1..events.len()).any(|i| events[..i].contains(&events[i])) {
+        return Err("Name each event once".into());
     }
     Ok(manifest)
 }
@@ -235,7 +245,9 @@ mod tests {
 
     #[test]
     fn a_manifest_accepts_only_what_it_knows() {
-        assert_eq!(parse(GOOD, "cat").unwrap().places, [Place::Status]);
+        let good = parse(GOOD, "cat").unwrap();
+        assert_eq!(good.places, [Place::Status]);
+        assert!(good.events.is_empty());
         for (from, to, expected) in [
             ("api = 0", "api = 1", "knows api = 0"),
             ("api = 0\n", "", "Set api"),
@@ -247,6 +259,13 @@ mod tests {
             ("'Cat'", "'C\\tat\u{202e}'", "short name"),
             ("name = 'Cat'\n", "", "missing field"),
             ("places = [", "places = ", "plugin.toml:"),
+            ("api = 0", "api = 0\nevents = ['click']", "needs no entry"),
+            ("api = 0", "api = 0\nevents = ['key']", "unknown event"),
+            (
+                "api = 0",
+                "api = 0\nevents = ['pane.focused', 'pane.focused']",
+                "event once",
+            ),
         ] {
             let error = parse(&GOOD.replacen(from, to, 1), "cat").unwrap_err();
             assert!(error.contains(expected), "{to}: {error}");

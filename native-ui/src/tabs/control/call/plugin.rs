@@ -1,0 +1,202 @@
+//! The command of a button that a plugin drew. It takes the same way as a
+//! command from outside, but the service sees `plugin:ID` instead of the user.
+use super::{REFUSED, forward, older_service, run};
+use crate::{i18n::msg, packages, tabs::Tabs, wire};
+use gladterm_control::{
+    commands::{Call, Failure, Object, Place, Target},
+    permission::{Caller, Verdict},
+};
+use gpui::{AsyncWindowContext, Context, Task, WeakEntity, Window, canvas, prelude::*};
+use serde_json::Value;
+use std::io;
+
+/// Whether the service judged the one who asked. The window itself counts as
+/// the user, so nothing else may be taken for a permission of a plugin.
+pub(super) fn is_caller(call: &Call, verdict: &Verdict) -> bool {
+    let Some(id) = &call.plugin else { return true };
+    Caller::plugin(id).is_some_and(|plugin| plugin == verdict.caller)
+}
+
+/// It refuses the field, or does not know the request at all.
+pub(super) fn is_older(e: &str) -> bool {
+    e.contains("unknown field `plugin`")
+        || older_service(&io::Error::other(e))
+        || e.starts_with("unknown variant `command`")
+}
+
+pub(super) fn older() -> Failure {
+    Failure::denied(
+        "The running GladTerm service is older than this window and cannot check what a plugin may do. Restart it with gladterm restart service.",
+    )
+}
+
+impl Tabs {
+    /// Run the command of a button. Only call this for a click of the user.
+    pub(crate) fn run_for_plugin(
+        &mut self,
+        id: &str,
+        mut call: Call,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<Value, Failure>> {
+        call.plugin = Some(id.to_owned());
+        let id = id.to_owned();
+        cx.spawn_in(w, async move |tabs, cx| {
+            let result = answer(&tabs, call, cx).await;
+            let _ = tabs.update_in(cx, |tabs, w, cx| {
+                tabs.drop_question(w, cx);
+                // The user knows what they refused.
+                if let Err(failure) = &result
+                    && failure.message != REFUSED
+                {
+                    let text = msg(
+                        "The command of the plugin {} failed. {}",
+                        &[&id, &failure.message],
+                    );
+                    tabs.show_message(text, cx);
+                }
+            });
+            result
+        })
+    }
+
+    /// Tells the plugins what a frame shows, once all views have drawn.
+    pub(in crate::tabs) fn after_plugins(
+        &self,
+        cx: &Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        if !packages::enabled(cx) {
+            return None;
+        }
+        let pane = self.groups.get(self.group).map(|group| {
+            let page = self.terminal_in(group.selected).map(|page| page.read(cx));
+            let local = page.filter(|page| page.route.host().is_none());
+            (group.selected, local.map(|page| page.view.id))
+        });
+        let service = self.command_service().ok();
+        let drew = canvas(
+            move |_, w, cx| packages::drew(w.window_handle().window_id(), pane, || service, cx),
+            |_, _, _, _| {},
+        );
+        Some(drew.absolute().size_0())
+    }
+
+    /// The service knows sessions and no panes.
+    fn for_service(&self, call: &mut Call, cx: &Context<Self>) -> Result<String, Failure> {
+        let spec = call.spec()?;
+        if spec.object == Object::Terminal && call.target.session.is_none() {
+            let none = || Failure::missing("This pane has no terminal. See pane list.");
+            let pane = self.target(spec, call.target, None, cx)?.ok_or_else(none)?;
+            let token = self.terminal_token(pane, cx)?.ok_or_else(none)?;
+            let session = token.split_once(':').and_then(|(instance, session)| {
+                // Every service counts its sessions from 1.
+                (self.local_instance() == Some(instance)).then(|| session.parse().ok())?
+            });
+            let session = session.ok_or_else(|| {
+                Failure::missing("This terminal belongs to another GladTerm service.")
+            })?;
+            call.target = Target {
+                session: Some(session),
+                ..Target::default()
+            };
+        }
+        Ok(self.command_service()?)
+    }
+}
+
+async fn answer(
+    tabs: &WeakEntity<Tabs>,
+    mut call: Call,
+    cx: &mut AsyncWindowContext,
+) -> Result<Value, Failure> {
+    let closed = |_| Failure::missing("The window closed.");
+    if call.spec()?.place != Place::Service {
+        let window = tabs.update(cx, |tabs, _| tabs.window_number());
+        let window = window
+            .map_err(closed)?
+            .ok_or_else(|| Failure::missing("This window takes no commands. Open a new one."))?;
+        return run(tabs, None, window, std::process::id(), call, cx).await;
+    }
+    let service = tabs.update(cx, |tabs, cx| tabs.for_service(&mut call, cx));
+    let service = service.map_err(closed)??;
+    loop {
+        match wire::command(&service, &call).await {
+            // It refused before any change. Once the user allows it, the same
+            // command may run.
+            Err(failure) if let Some(question) = failure.question => {
+                forward(tabs, question, cx).await?;
+            }
+            Err(failure) if is_older(&failure.message) => return Err(older()),
+            result => return result,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gladterm_control::{commands::find, permission::Decision};
+
+    fn call() -> Call {
+        let mut call = Call::new(find("pane list").unwrap());
+        call.plugin = Some("cat".into());
+        call
+    }
+
+    #[test]
+    fn only_a_verdict_about_the_plugin_counts() {
+        let verdict = |caller| Verdict {
+            caller,
+            decision: Decision::Allow,
+            question: None,
+        };
+        assert!(is_caller(&call(), &verdict(Caller::plugin("cat").unwrap())));
+        // The user, an agent and another plugin.
+        assert!(!is_caller(&call(), &verdict(Caller::default())));
+        let claude = Caller {
+            session: Some(1),
+            agent: Some("claude".into()),
+        };
+        assert!(!is_caller(&call(), &verdict(claude)));
+        assert!(!is_caller(
+            &call(),
+            &verdict(Caller::plugin("dog").unwrap())
+        ));
+        let mut wrong = call();
+        wrong.plugin = Some("cat dog".into());
+        assert!(!is_caller(&wrong, &verdict(Caller::default())));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_older_service_runs_nothing_for_a_plugin() {
+        use std::io::{BufRead, BufReader, Write};
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("control");
+        let listener = gladterm_control::UnixListener::bind(&path).unwrap();
+        let service = std::thread::spawn(move || {
+            let (mut client, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            BufReader::new(&client).read_line(&mut line).unwrap();
+            client
+                .write_all(b"{\"error\":\"unknown field `plugin`, expected one of `command`\"}\n")
+                .unwrap();
+            line
+        });
+        let failed = async_io::block_on(wire::command(path.to_str().unwrap(), &call()));
+        let failed = failed.unwrap_err();
+        assert!(is_older(&failed.message), "{failed}");
+        let sent: Value = serde_json::from_str(&service.join().unwrap()).unwrap();
+        assert_eq!(
+            (&sent["op"], &sent["plugin"]),
+            (&"command".into(), &"cat".into())
+        );
+        for older in [
+            "unknown variant `authorize`, x",
+            "unknown variant `command`, x",
+        ] {
+            assert!(is_older(older));
+        }
+        assert!(!is_older("No session 3."));
+    }
+}

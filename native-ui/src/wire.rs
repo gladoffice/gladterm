@@ -8,7 +8,7 @@ use futures_lite::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
 };
 use gladterm_control::{
-    commands::{Code, Failure},
+    commands::{Call, Code, Failure},
     permission::{Query, Question, Reply, Verdict},
 };
 use serde::{Deserialize, Serialize};
@@ -767,6 +767,30 @@ pub async fn authorize(path: &str, query: &Query) -> io::Result<Verdict> {
     let mut control = Connection::open(path).await?;
     let op = "authorize";
     decode_reply(&control.call(&Message { op, query }).await?)
+}
+
+/// Run a command that the service answers, however long it takes. Dropping this
+/// cancels a wait.
+pub async fn command(path: &str, call: &Call) -> Result<Value, Failure> {
+    #[derive(Serialize)]
+    struct Message<'a> {
+        op: &'static str,
+        #[serde(flatten)]
+        call: &'a Call,
+    }
+    let mut control = Connection::open(path).await.map_err(Failure::before)?;
+    let op = "command";
+    let accepted = control.call(&Message { op, call }).await;
+    let accepted: Value =
+        serde_json::from_slice(&accepted.map_err(Failure::lost)?).map_err(Failure::lost)?;
+    if let Some(e) = Failure::reply(&accepted) {
+        return Err(e.into());
+    }
+    let mut reply = Changes(control).next().await.map_err(Failure::lost)?;
+    match Failure::deserialize(&reply) {
+        Ok(failure) => Err(failure),
+        Err(_) => Ok(reply["ok"].take()),
+    }
 }
 
 /// The changes of all sessions, for `gladterm events`.

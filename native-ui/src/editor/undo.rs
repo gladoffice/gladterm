@@ -132,6 +132,23 @@ impl Draft {
     }
 }
 
+/// Where a range is after an edit beside it. None if the edit changed it.
+fn moved(old: &crop::Rope, new: &crop::Rope, range: Range<usize>) -> Option<Range<usize>> {
+    let same = |(a, b): &(u8, u8)| a == b;
+    let before = old.bytes().zip(new.bytes()).take_while(same).count();
+    if range.end <= before {
+        return Some(range);
+    }
+    let rest = old.byte_len().min(new.byte_len()) - before;
+    let ends = old.bytes().rev().zip(new.bytes().rev());
+    let after = ends.take(rest).take_while(same).count();
+    let tail = old.byte_len() - range.start;
+    (tail <= after).then(|| {
+        let start = new.byte_len() - tail;
+        start..start + range.len()
+    })
+}
+
 impl Buffer {
     pub(super) fn follow_file(&mut self, other: &Self) {
         let mut tree = other.text.file().clone();
@@ -139,12 +156,17 @@ impl Buffer {
             tree.replace(mark.range.clone(), &mark.replaced);
         }
         let preedit = self.mark.as_ref().map(|mark| {
+            let start = mark.range.start;
             (
                 self.text.slice(mark.range.clone()).into_owned(),
-                mark.range.start,
+                start..start + mark.replaced.len(),
             )
         });
         self.cancel_composition();
+        let preedit = preedit.map(|(text, old)| {
+            let new = moved(self.text.file(), &tree, old.clone());
+            (text, old, new)
+        });
         self.extra.clear();
         self.swap_file(tree);
         self.history.clone_from(&other.history);
@@ -162,11 +184,21 @@ impl Buffer {
             }
             at
         };
-        self.anchor = valid(self.anchor);
-        self.head = valid(self.head);
-        if let Some((text, start)) = preedit {
-            let at = valid(start);
-            self.preedit(Some(at..at), &text, None);
+        let shift = match &preedit {
+            Some((_, old, Some(new))) => new.start.wrapping_sub(old.start),
+            _ => 0,
+        };
+        self.anchor = valid(self.anchor.wrapping_add(shift));
+        self.head = valid(self.head.wrapping_add(shift));
+        match preedit {
+            Some((text, old, new)) if old.is_empty() => {
+                let at = valid(new.unwrap_or(old).start);
+                self.preedit(Some(at..at), &text, None);
+            }
+            Some((text, _, Some(new))) => self.preedit(Some(new), &text, None),
+            // The text to replace changed, so replace nothing.
+            Some(_) => self.anchor = self.head,
+            None => {}
         }
     }
 
@@ -312,6 +344,39 @@ mod tests {
         assert_eq!(left.head, "first\n文".len());
         assert!(left.redo());
         assert_eq!(left.text.file(), "first\n文");
+    }
+
+    #[test]
+    fn an_edit_in_another_view_keeps_what_a_composition_replaces() {
+        let file = |text: &str| Buffer {
+            text: super::super::Text::File(crop::Rope::from(text)),
+            ..Default::default()
+        };
+        for (edit, committed, canceled) in [
+            ("one two three four", "one 二 three four", 4..7),
+            ("zero one two three", "zero one 二 three", 9..12),
+        ] {
+            let mut left = file("one two three");
+            left.set_selection(4..7);
+            left.preedit(None, "er", None);
+            let mut right = file("one two three");
+            right.replace_all(edit);
+            left.follow_file(&right);
+            left.input(None, "二");
+            assert_eq!(left.text.file(), committed);
+            assert!(left.undo());
+            assert_eq!(left.text.file(), edit);
+            assert_eq!(left.selection(), canceled);
+        }
+        // The other view changed the selected word itself.
+        let mut left = file("one two three");
+        left.set_selection(4..7);
+        left.preedit(None, "er", None);
+        let mut right = file("one two three");
+        right.replace_all("one 2 three");
+        left.follow_file(&right);
+        assert!(left.mark.is_none() && left.selection().is_empty());
+        assert_eq!(left.text.file(), "one 2 three");
     }
 
     #[test]

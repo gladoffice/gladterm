@@ -202,7 +202,7 @@ impl Recipient {
             }
         };
         Ok(Self {
-            service: Agents::open(&socket).await.map_err(unsent)?,
+            service: Agents::open(&socket, &instance).await.map_err(unsent)?,
             socket,
             instance,
             id,
@@ -515,6 +515,7 @@ impl Recipient {
                     "The screen of the agent keeps changing, so nothing was sent. Try again later.",
                 );
             }
+            Ok(Err(reason)) if reason == RELEASED => return Err(Failure::denied(WATCHING)),
             Ok(Err(reason)) if reason.starts_with("Foreground application changed") => {
                 return later("Another program runs in front of the agent.");
             }

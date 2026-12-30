@@ -85,6 +85,24 @@ fn persist(list: Vec<Host>) -> io::Result<Vec<Host>> {
     Ok(list)
 }
 
+/// Whether the form has a host that is not in the saved list.
+fn new_host(target: &str, socket: &str, suggested: &str, saved: &[Host]) -> bool {
+    let blank = target.is_empty() && socket == suggested;
+    let known = |host: &Host| host.target == target && host.socket == socket;
+    !blank && !saved.iter().any(known)
+}
+
+#[test]
+fn only_a_host_that_is_not_saved_can_get_lost() {
+    let saved = [Host {
+        target: "lab".into(),
+        socket: "/run/a".into(),
+    }];
+    let new = |target, socket| new_host(target, socket, "/run/default", &saved);
+    assert!(!new("", "/run/default") && !new("lab", "/run/a"));
+    assert!(new("", "/run/b") && new("lab", "/run/b") && new("work", "/run/default"));
+}
+
 fn launcher() -> io::Result<std::process::Command> {
     let bin = std::env::var_os("GLADTERM_LAUNCHERS")
         .ok_or_else(|| io::Error::other("Open a local GladTerm window."))?;
@@ -171,7 +189,10 @@ impl Hosts {
         error: io::Error,
         cx: &mut Context<SettingsWindow>,
     ) {
-        self.edit(host, cx);
+        // Another window can have opened this form to enter a different host.
+        if !self.unsaved(cx) {
+            self.edit(host, cx);
+        }
         self.error = Some(msg(
             "{} · {} Check the host socket and StreamLocal forwarding.",
             &[&host.target, &error],
@@ -186,15 +207,23 @@ impl Hosts {
         self.scroll.scroll_to_item(i + 1);
     }
     pub(super) fn focus(&self, w: &mut Window, cx: &mut Context<SettingsWindow>) {
-        if self.pairing.is_none() {
+        let socket = &self.socket.read(cx).focus;
+        // The user can be typing there when a failed connection leads here.
+        if self.pairing.is_none() && !(socket.is_focused(w) && self.edited(cx)) {
             w.focus(&self.target.read(cx).focus.clone(), cx);
         }
     }
 
     // Nothing on another page would show that a device is connected.
-    pub(super) fn stop_sharing(&mut self) {
-        if matches!(self.pairing, Some(Mode::Share(_))) {
-            self.pairing = None;
+    pub(super) fn stop_pairing(&mut self, cx: &mut App) {
+        match &self.pairing {
+            Some(Mode::Share(_)) => self.pairing = None,
+            Some(Mode::Join(view)) => view.update(cx, |device, cx| {
+                if device.connected() {
+                    device.end(None, cx);
+                }
+            }),
+            None => {}
         }
     }
 
@@ -202,19 +231,25 @@ impl Hosts {
         if self.composing(cx) {
             return false;
         }
-        let target = self.target.read(cx).text();
-        let socket = self.socket.read(cx).text();
-        if (target.is_empty() && socket == crate::platform::local::suggested_remote_socket())
-            || self
-                .profiles
-                .iter()
-                .any(|h| h.target == target && h.socket == socket)
-        {
+        if !self.edited(cx) {
             return true;
         }
         self.error = Some(tr("Close Hosts to discard your unsaved edits.").into());
         cx.notify();
         false
+    }
+
+    fn edited(&self, cx: &App) -> bool {
+        let suggested = crate::platform::local::suggested_remote_socket();
+        let (target, socket) = (self.target.read(cx), self.socket.read(cx));
+        new_host(target.text(), socket.text(), &suggested, &self.profiles)
+    }
+
+    /// Whether closing the window would lose something the user entered.
+    pub(super) fn unsaved(&self, cx: &App) -> bool {
+        self.composing(cx)
+            || self.edited(cx)
+            || matches!(&self.pairing, Some(Mode::Join(view)) if view.read(cx).unsent(cx))
     }
 
     pub(super) fn composing(&self, cx: &App) -> bool {
@@ -388,6 +423,14 @@ impl Hosts {
 }
 
 impl Tabs {
+    /// Whether a terminal or Sessions here still uses another socket of this host.
+    pub(super) fn keeps_socket(&self, host: &Host, cx: &App) -> bool {
+        let pages = self.pages.iter().map(|(_, page)| &page.read(cx).route);
+        let browsed = self.sessions.view.as_ref().map(|view| &view.route);
+        let mut hosts = pages.chain(browsed).filter_map(Route::host);
+        hosts.any(|open| open.target == host.target && open != host)
+    }
+
     /// The route that open terminals of this host use.
     pub(super) fn open_route(&self, host: &Host, cx: &App) -> io::Result<Option<Route>> {
         let route = self
@@ -520,6 +563,15 @@ impl SettingsWindow {
             let main = self.main.read(cx).map_err(io::Error::other)?;
             let existing = main.open_route(&host, cx)?;
             if selected.is_none() {
+                // Sessions of the own window goes on to the new socket.
+                if main
+                    .other_windows(cx)
+                    .any(|tabs| tabs.keeps_socket(&host, cx))
+                {
+                    return Err(io::Error::other(tr(
+                        "Another window still uses the old socket of this host. Disconnect the host there first.",
+                    )));
+                }
                 update_profile(&host, false)?;
             }
             existing.map_or_else(|| Route::new(host), Ok)

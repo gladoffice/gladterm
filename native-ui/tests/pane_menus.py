@@ -52,6 +52,22 @@ class PaneMenus(ProjectDesktop):
             wait("copied src", lambda: clipboard() == "src/\n├── main.rs\n└── z.bin")
             click(370, 340)
 
+    def test_copy_path_supersedes_a_pending_tree_copy(self):
+        large = Path("tree")
+        large.mkdir()
+        for i in range(3000):
+            (large / str(i)).mkdir()
+        with self.project_window():
+            root_menu()
+            wait("folder actions", lambda: shown((240, 151)))
+            # Submit both commands together while Files walks the closed folder.
+            x("key", "--delay", 5, *(["Down"] * 6), "Return", "Down", "ctrl+shift+c")
+            path = str(self.source.resolve())
+            wait("copied the newer path", lambda: clipboard() == path)
+            sleep(1)
+            self.assertEqual(clipboard(), path)
+            click(370, 340)
+
     def test_a_menu_stays_free_of_the_tooltip_of_its_button(self):
         with self.project_window():
             popup = (240, 151)

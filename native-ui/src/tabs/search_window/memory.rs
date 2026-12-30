@@ -171,7 +171,7 @@ type Saved = Option<(u64, Memory)>;
 static SAVED: Mutex<Saved> = Mutex::new(None);
 
 /// Whichever thread gets here first, an older state never replaces a newer one.
-/// A reset replaces the whole file.
+/// A reset replaces everything but the grouping of Sessions.
 fn store(
     saved: &mut Saved,
     path: &Path,
@@ -185,7 +185,16 @@ fn store(
     }
     if reset {
         let _turn = lock(path)?;
-        write(path, memory)?;
+        let mut kept = read(path);
+        merge(&mut kept, before, memory)?;
+        let sessions = kept.sessions;
+        write(
+            path,
+            &Memory {
+                sessions,
+                ..Memory::default()
+            },
+        )?;
     } else {
         update(path, before, memory)?;
     }
@@ -296,14 +305,18 @@ fn change(before: &Memory, after: &Memory, cx: &mut App) {
     }
 }
 
-/// Forget everything, also in the search windows that are open.
+/// Forget all searches, also in the windows that are open. The grouping of
+/// Sessions stays.
 pub(in crate::tabs) fn reset(cx: &mut App) {
     let store = Store::get(cx);
-    store.memory = Memory::default();
+    store.memory = Memory {
+        sessions: std::mem::take(&mut store.memory.sessions),
+        ..Memory::default()
+    };
     store.number += 1;
     store.waiting = None;
-    let number = store.number;
-    cx.background_spawn(async move { save(number, &Memory::default(), true) })
+    let (number, memory) = (store.number, store.memory.clone());
+    cx.background_spawn(async move { save(number, &memory, true) })
         .detach();
     for window in cx.windows() {
         if let Some(search) = window.downcast::<SearchWindow>() {
@@ -491,6 +504,30 @@ mod tests {
         assert_eq!(read(&path), after);
         store(&mut saved, &path, 6, &Memory::default(), true).unwrap();
         assert_eq!(read(&path), Memory::default());
+    }
+
+    #[test]
+    fn a_reset_keeps_the_grouping_of_sessions() {
+        let dir = files::tempdir().unwrap();
+        let path = dir.path().join("search.json");
+        let grouped = |group: &str| Memory {
+            sessions: Sessions {
+                group: group.into(),
+            },
+            ..Memory::default()
+        };
+        let mut file = sample();
+        file.sessions.group = "project".into();
+        // Another process grouped them after this one read the file.
+        write(&path, &file).unwrap();
+        let mut saved = Some((0, sample()));
+        store(&mut saved, &path, 1, &Memory::default(), true).unwrap();
+        assert_eq!(read(&path), grouped("project"));
+        // This process grouped them, and the change was not written yet.
+        write(&path, &file).unwrap();
+        let mut saved = Some((0, file));
+        store(&mut saved, &path, 1, &grouped("directory"), true).unwrap();
+        assert_eq!(read(&path), grouped("directory"));
     }
 
     #[test]

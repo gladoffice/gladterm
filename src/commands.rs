@@ -589,21 +589,29 @@ mod tests {
         let questions = Questions::default();
         let asked = |plugin| {
             let call = query("terminal send", Level::Input, plugin).call;
-            Question {
+            let question = Question {
                 caller: Caller::plugin(plugin.unwrap_or("cat")).unwrap(),
                 call,
                 level: Level::Input,
                 session: Some(2),
+            };
+            ask::Asked {
+                question,
+                receiver: None,
             }
         };
-        let question = asked(Some("cat"));
+        let cat = asked(Some("cat"));
         // A window that asks for more gets one command as well.
-        let number = questions.open(question.clone());
+        let number = questions.open(cat.clone());
         questions.answer(number, Reply::Session).unwrap();
-        assert!(questions.granted(&question.caller).is_empty());
+        assert!(questions.granted(&cat.question.caller).is_empty());
         // Neither the command line nor another plugin can use it.
-        assert!(questions.approved(&asked(None).call).is_empty());
-        assert!(questions.approved(&asked(Some("dog")).call).is_empty());
-        assert_eq!(questions.approved(&question.call), [question]);
+        assert!(questions.approved(&asked(None).question.call).is_empty());
+        assert!(
+            questions
+                .approved(&asked(Some("dog")).question.call)
+                .is_empty()
+        );
+        assert_eq!(questions.approved(&cat.question.call), [cat]);
     }
 }

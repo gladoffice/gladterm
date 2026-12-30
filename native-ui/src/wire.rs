@@ -981,8 +981,18 @@ impl Agent {
 pub struct Agents(Connection);
 
 impl Agents {
-    pub async fn open(path: &str) -> io::Result<Self> {
-        Connection::open(path).await.map(Self)
+    /// A new service counts its sessions from 1 again. This connection stays with
+    /// the one that has the session numbers of the caller.
+    pub async fn open(path: &str, instance: &str) -> io::Result<Self> {
+        let mut service = Connection::open(path).await?;
+        // It only reads. Older services answer this too.
+        let reply: Answer = decode_reply(&service.call(&json!({"op":"watch"})).await?)?;
+        if reply.instance.as_deref() != Some(instance) {
+            return Err(io::Error::other(
+                "Session service changed. Open a new session list.",
+            ));
+        }
+        Ok(Self(service))
     }
 
     pub async fn get(&mut self, id: u64) -> io::Result<Agent> {
@@ -1729,14 +1739,19 @@ async fn write_commands(
         if refused && done.is_none() && matches!(request, Command::Input { .. }) {
             continue;
         }
-        // A prompt was meant for the program as it was before these. After a
-        // release another client can type, even if this one takes control again.
+        // After a release another client can type. Nobody may try the prompt
+        // again, even if this client takes control back.
+        if matches!(request, Command::Watch { .. })
+            && let Some(Check {
+                done: Some(done), ..
+            }) = check.take()
+        {
+            let _ = done.try_send(Err(crate::chat::RELEASED.into()));
+        }
+        // A prompt was meant for the program as it was before these.
         if matches!(
             request,
-            Command::End(_)
-                | Command::Watch { .. }
-                | Command::Input { .. }
-                | Command::ChatInput { .. }
+            Command::End(_) | Command::Input { .. } | Command::ChatInput { .. }
         ) && let Some(check) = check.take()
         {
             refuse(check.done);
@@ -2330,8 +2345,35 @@ mod tests {
             peer.read_line(&mut packet).await.unwrap();
             assert!(packet.contains("watch"), "{packet}");
             let refused = waiting.try_recv().unwrap().err();
-            assert_eq!(refused.as_deref(), Some(crate::chat::PROMPT_CHANGED));
+            assert_eq!(refused.as_deref(), Some(crate::chat::RELEASED));
+            assert_eq!(
+                crate::chat::refused_before_writing(crate::chat::RELEASED),
+                None
+            );
         });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_new_service_is_not_asked_about_an_agent_of_the_old_one() {
+        use std::io::{BufRead, BufReader, Write};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("control");
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let service = std::thread::spawn(move || {
+            [(); 2].map(|()| {
+                let (stream, _) = listener.accept().unwrap();
+                let mut lines = BufReader::new(&stream).lines();
+                assert!(lines.next().unwrap().unwrap().contains("watch"));
+                let reply = b"{\"ok\":true,\"instance\":\"new\"}\n";
+                (&stream).write_all(reply).unwrap();
+                lines.count()
+            })
+        });
+        let open = |instance| async_io::block_on(Agents::open(path.to_str().unwrap(), instance));
+        assert!(open("new").is_ok());
+        assert!(open("old").is_err());
+        assert_eq!(service.join().unwrap(), [0, 0]);
     }
 
     /// The reply with a screen of Claude Code that takes a message.

@@ -654,6 +654,8 @@ class Service(unittest.TestCase):
         self.assertEqual(arguments, "['acp']")
         until(lambda: self.get(sid)["agent"] == "opencode", "agent in the terminal")
         self.assertTrue(alive(int(pid)))
+        # Chat sends its messages to the program in front.
+        self.assertEqual(self.get(sid)["program"], "gladterm-acp")
         # Commands leave a Chat alone. A person at the terminal can end it.
         person = Client(self)
         person.call("watch", id=sid)

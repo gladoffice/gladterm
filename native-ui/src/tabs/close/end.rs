@@ -3,6 +3,7 @@ use super::{HashSet, Panel, Tabs, background::Background, session_label, tr, wir
 use crate::{
     Mode,
     button::{first_stop, stop},
+    tabs::unsaved::Going,
     theme::Theme,
 };
 use gladterm_control::commands::{Code, Failure};
@@ -26,36 +27,27 @@ pub(in crate::tabs) fn all_ended(failed: &[Failure]) -> Result<(), Failure> {
 }
 
 impl Tabs {
-    /// Ask the sessions in these panes to end. Without the task they stay.
+    /// Ask the sessions in these panes to end now, so that nothing comes between
+    /// the last check of the caller and this. Await `read_closing_agents` before
+    /// that check. The agents take what is known about them along.
     pub(in crate::tabs) fn end_panes(
         &self,
         keys: &HashSet<u64>,
         mode: wire::End,
         cx: &mut Context<Self>,
     ) -> Task<Ended> {
-        // The agents take what is known about them along.
-        let agents = self.read_closing_agents(keys, cx);
         // Keep the original channels. Never reacquire a session by its numeric ID.
-        let panes: Vec<_> = self
+        let requests: Vec<_> = self
             .closing_sessions(keys)
             .map(|(key, page)| {
-                let here = self.on_this_computer(&page.read(cx).route);
-                (*key, page.clone(), here)
+                let page = page.read(cx);
+                if self.on_this_computer(&page.route) {
+                    page.view.note_folder();
+                }
+                (*key, session_label(page), page.view.end(mode))
             })
             .collect();
-        cx.spawn(async move |_, cx| {
-            agents.await;
-            let requests: Vec<_> = cx.update(|cx| {
-                let requests = panes.iter().map(|(key, page, here)| {
-                    let page = page.read(cx);
-                    if *here {
-                        page.view.note_folder();
-                    }
-                    (*key, session_label(page), page.view.end(mode))
-                });
-                requests.collect()
-            });
-            drop(panes);
+        cx.background_spawn(async move {
             let mut ended = HashSet::new();
             let mut failed = Vec::new();
             for (key, label, request) in requests {
@@ -96,7 +88,10 @@ impl Tabs {
         if !self.end_tab_allowed(keys, cx) {
             return;
         }
-        self.end_pages(keys.clone(), None, false, None, w, cx);
+        let keys = keys.clone();
+        // The question names the drafts.
+        self.agree_to_drafts(&keys, cx);
+        self.end_pages(keys, None, false, None, w, cx);
     }
 
     pub(super) fn end_pages(
@@ -109,22 +104,36 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         let (targets, mode) = targets.unwrap_or((&keys, wire::End::Explicit));
-        let requests = self.end_panes(targets, mode, cx);
-        let detached = background.map(|group| {
-            let path = self.primary.path().to_owned();
-            cx.background_spawn(async move {
-                let mut results = Vec::new();
-                for id in group.ids {
-                    let result =
-                        wire::Session::end_detached(&path, &group.instance, id, wire::End::Running)
-                            .await;
-                    results.push((id, result));
-                }
-                (group.instance, results)
-            })
-        });
+        let targets = targets.clone();
+        let agents = self.read_closing_agents(&targets, cx);
+        let going = Going::Panes(targets.clone());
+        let agreed = self.unsaved(&going, cx);
+        let path = self.primary.path().to_owned();
         self.present(Panel::Busy, w, cx);
         cx.spawn_in(w, async move |this, cx| {
+            agents.await;
+            let requests = this.update_in(cx, |tabs, w, cx| {
+                // Text that came in the meantime is on screen again. Nothing ended.
+                if tabs.unsaved_since(&agreed, &going, cx) {
+                    tabs.finish_pending(None, w, cx);
+                    return None;
+                }
+                Some(tabs.end_panes(&targets, mode, cx))
+            });
+            let Ok(Some(requests)) = requests else {
+                return;
+            };
+            let detached = background.map(|group| {
+                cx.background_spawn(async move {
+                    let (instance, end) = (group.instance, wire::End::Running);
+                    let mut results = Vec::new();
+                    for id in group.ids {
+                        let result = wire::Session::end_detached(&path, &instance, id, end).await;
+                        results.push((id, result));
+                    }
+                    (instance, results)
+                })
+            });
             let (ended, failed) = requests.await;
             let mut failed: Vec<_> = failed.into_iter().map(|e| e.message).collect();
             let detached = match detached {
@@ -144,6 +153,8 @@ impl Tabs {
                 // The search window must finish its replacement and show the result.
                 let blocked = window && tabs.search_saving(cx);
                 if blocked || !failed.is_empty() {
+                    let writing = tabs.panes_with_new_work(&ended, &tabs.agreed, cx);
+                    let ended = &ended - &writing;
                     if !ended.is_empty() {
                         tabs.remember_closed(&ended, cx);
                         tabs.remove_pages(&ended, w, cx);

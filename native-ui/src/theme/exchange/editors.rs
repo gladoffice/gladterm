@@ -278,7 +278,9 @@ pub fn zed(file: &Value) -> Vec<Half> {
         let light = theme["appearance"] == "light";
         let base = if light { WHITE } else { BLACK };
         let over = |key: &str, under| color(style[key].as_str()?, under);
-        let background = over("editor.background", base).or(over("background", base))?;
+        let editor = over("editor.background", base).or(over("background", base));
+        let terminal_background = over("terminal.background", editor.unwrap_or(base));
+        let background = editor.or(terminal_background)?;
         let get = |key: &str| over(key, background);
         let text = get("text").unwrap_or(if light { BLACK } else { WHITE });
         let foreground = get("editor.foreground").unwrap_or(text);
@@ -292,7 +294,7 @@ pub fn zed(file: &Value) -> Vec<Half> {
             current_line: get("editor.active_line.background"),
         };
         let terminal = Slots(|slot, under| match slot {
-            Slot::Background => over("terminal.background", background).or(Some(background)),
+            Slot::Background => terminal_background.or(editor),
             Slot::Foreground => get("terminal.foreground").or(Some(foreground)),
             Slot::Cursor => player("cursor"),
             Slot::Selection => player("selection"),
@@ -316,10 +318,13 @@ pub fn zed(file: &Value) -> Vec<Half> {
         );
         let ink = |role: &str| color(style["syntax"][role]["color"].as_str()?, background);
         let parts = Parts {
-            ui: Some(ui),
+            ui: editor.map(|_| ui),
             terminal,
-            editor: Some(code(background, foreground, frame, ink)),
+            editor: editor.map(|bg| code(bg, foreground, frame, ink)),
         };
+        if parts == Parts::default() {
+            return None;
+        }
         Some(Half::new(theme["name"].as_str().unwrap_or("Theme"), parts))
     };
     let themes = file["themes"].as_array();

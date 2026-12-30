@@ -1,4 +1,4 @@
-exit codes: failed=1 timeout=2 missing=3 unknown=4 denied=5 usage=6
+exit codes: failed=1 timeout=2 missing=3 unknown=4 denied=5 usage=6 elevated=77
 command window get: --json --window .blocked .focused .fullscreen .height .maximized .name .pane .project .tab .tabs .title .width .window
 command window new: -- --agent --directory --focus --json --title --tool --tool=editor --tool=files --tool=git --tool=sessions --window .active .pane .session .tab .window
 command window close: --discard --end --json --keep --window
@@ -103,7 +103,7 @@ command file move: --json --standard-folders --to --window .changes .warning
 command file copy: --json --to --window .changes .warning
 command file duplicate: --json --window .changes .warning
 command file extract: --here --json --password-stdin --to --window .left_out .paths
-command file compress: --format --hide-names --json --level --level=fast --level=normal --level=smallest --name --password-stdin --window .left_out .paths
+command file compress: --format --format=7z --format=tar.gz --format=tar.xz --format=tar.zst --format=zip --hide-names --json --level --level=fast --level=normal --level=smallest --name --password-stdin --window .left_out .paths
 command file trash: --json --standard-folders --window .changes .warning
 command editor list: --json --window .documents .window .wrap
 command editor show: --focus --json --untitled --view --window .column .current .dock .encoding .error .folds .language .length .line .lines .page .page_start .pages .path .position .saving .selected .shows .size .sound .tab .temporary .unsaved .view .visible

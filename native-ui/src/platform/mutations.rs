@@ -2,7 +2,7 @@
 //! or stack overflow fails one test. GLADTERM_MUTATIONS adds seeded bit flips
 //! and cuts large samples at each byte.
 use super::process;
-use serde_json::{Value, json};
+use serde_json::{Deserializer, Value, json};
 use std::{env, process::Command, time::Duration};
 
 fn extra() -> usize {
@@ -14,6 +14,7 @@ fn reader_mutations() {
     let mut command = Command::new(env::current_exe().unwrap());
     command.args(["--ignored", "--test-threads=1", "mutate_reader_"]);
     let memory = 1024 * 1024 * 1024;
+    process::kill_with_parent(&mut command);
     process::limit_memory(&mut command, memory);
     // They take a few seconds. A busy computer needs more.
     let time = Duration::from_secs(if extra() == 0 { 120 } else { 3600 });
@@ -49,14 +50,16 @@ pub(crate) fn bytes(seed: &[u8], mut read: impl FnMut(&[u8])) {
         let at = seed.len() / 2;
         read(&[&seed[..at], &value, &seed[at..]].concat());
     }
-    if let Ok(seed) = serde_json::from_slice(seed) {
-        values(&seed, |value| read(value.to_string().as_bytes()));
+    let rows = Deserializer::from_slice(seed).into_iter();
+    if let Ok(rows) = rows.collect::<Result<Vec<Value>, _>>() {
+        values(rows, read);
     }
 }
 
-/// Replace each value in JSON by one that no reader expects there.
-fn values(seed: &Value, mut read: impl FnMut(&Value)) {
-    let mut paths = vec![String::new()];
+/// Replace each value in rows of JSON by one that no reader expects there.
+fn values(rows: Vec<Value>, mut read: impl FnMut(&[u8])) {
+    let mut paths: Vec<_> = (0..rows.len()).map(|i| format!("/{i}")).collect();
+    let seed = Value::Array(rows);
     let mut next = 0;
     while let Some(path) = paths.get(next).cloned() {
         next += 1;
@@ -74,7 +77,9 @@ fn values(seed: &Value, mut read: impl FnMut(&Value)) {
         ] {
             let mut value = seed.clone();
             *value.pointer_mut(&path).unwrap() = odd;
-            read(&value);
+            let rows = value.as_array().unwrap().iter();
+            let text: String = rows.map(|row| format!("{row}\n")).collect();
+            read(text.as_bytes());
         }
     }
 }

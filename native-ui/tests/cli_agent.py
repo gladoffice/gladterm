@@ -8,10 +8,11 @@ from contextlib import closing
 from pathlib import Path
 from time import sleep
 
+from claude_chat import SEND_COLORS
 from cli import APP, DENIED, FAILED, HOME, MISSING, TIMEOUT, UNKNOWN, USAGE, main
 from crash import window
 from editor import check_kept_draft
-from flow import Connection, wait, x
+from flow import Connection, click, screen, wait, x
 from history_search import transcript
 from workspace import title
 
@@ -297,6 +298,15 @@ def talk(cli, project):
     assert cli.active() == active, "the focus moved"
 
 
+def send_button():
+    image = screen()
+    for y in range(image.height - 1, 400, -1):
+        row = [n for n in range(image.width) if image.getpixel((n, y)) in SEND_COLORS]
+        if len(row) > 40:
+            return row[len(row) // 2], y - 10
+    return None
+
+
 def views(cli, project):
     """Chat and the original program change places. A draft waits for the user."""
     active = cli.active()
@@ -384,6 +394,18 @@ def views(cli, project):
         x("key", "Return")
         sleep(1)
         assert agent.received() == sent, "Enter sent the new draft"
+        # Send was pressed for the text before.
+        left, top = wait("Send button", send_button)
+        click(left, 250)
+        x("mousemove", left, top, "mousedown", 1, "sleep", 0.3)
+        cli.json(*agent.on("draft", "other", "--replace"))
+        sleep(0.5)
+        x("mouseup", 1)
+        sleep(1)
+        assert agent.received() == sent, "Send sent a draft that nobody has seen"
+        click(left, top)
+        wait("sent", lambda a=agent, s=sent: a.received() == s + paste("other"))
+        cli.text(*agent.on("wait", "--timeout", 20))
         cli.text("pane", "close", "--end", "--force", "--discard", "--pane", agent.pane)
     cli.text("pane", "focus", "--pane", active)
 

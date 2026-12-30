@@ -140,13 +140,14 @@ class Archives(ProjectDesktop):
                 wait("contents", made.exists)
                 self.assertEqual(made.read_text(), "hidden")
                 closed()
-            # Escape gives up.
+            # Escape gives up. The folder of the first attempt can go a bit later.
+            before = tree()
             extract("aes.zip")
             wait("password dialog", dialog)
-            before = tree()
+            at_rest()
             keys("Escape")
             closed()
-            self.assertEqual(tree(), before)
+            wait("nothing left", lambda: tree() == before)
             click(370, 340)
 
     def test_nothing_leaves_the_folder(self):

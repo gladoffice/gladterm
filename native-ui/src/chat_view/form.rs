@@ -53,6 +53,7 @@ const APPROVE: &str = "Ctrl+Enter";
 const PLAN_CHANGED: &str = "The plan changed. Review it again.";
 
 /// The files in which a program says what it waits for.
+#[derive(Clone)]
 enum Source {
     Claude(u32),
     Codex(PathBuf),
@@ -1425,36 +1426,50 @@ async fn deliver(
     cx: &mut AsyncWindowContext,
 ) -> Result<(), String> {
     const GONE: &str = "Chat was closed.";
-    if let Some((path, text)) = plan {
-        let (group, name) = (target.group, form.file.clone());
-        let now = cx.background_spawn(async move { transcript::plan(group, &name) });
-        // A narrower window can have cut the name since.
-        if now.await.ok_or(CHANGED)? != (path, text) {
-            return Err(PLAN_CHANGED.into());
-        }
-    }
-    if form.request.is_some() {
-        // The same words on screen can belong to a later request by now.
-        let source = source.ok_or(CHANGED)?;
-        let records = cx
-            .background_spawn(async move { source.read(&mut Default::default()) })
-            .await;
-        this.update(cx, |this, _| {
-            if let Some(chat) = &mut this.chat {
-                chat.lookup.records = Some(records);
-            }
-        })
-        .map_err(|_| GONE.to_owned())?;
-    }
+    let mut claude = transcript::Pending::default();
+    // The screen shows this text with line breaks of its own.
+    let mut typed: Option<String> = None;
     // Another dialog can be on screen between two looks at it.
     let other = |this: &mut Client| this.form().is_none_or(|view| view.dialog != dialog);
     // Every option, letter group and tab takes one step.
     for _ in 0..64 {
-        quiet(this, cx).await?;
+        let seq = quiet(this, cx).await?;
+        // The dialog does not show the whole plan or request. Each of them can
+        // change between two keys, so look right before every one.
+        if let Some(plan) = &plan {
+            let (group, name) = (target.group, form.file.clone());
+            let now = cx.background_spawn(async move { transcript::plan(group, &name) });
+            // A narrower window can have cut the name since.
+            if now.await.ok_or(CHANGED)? != *plan {
+                return Err(PLAN_CHANGED.into());
+            }
+        }
+        let mut records = None;
+        if form.request.is_some() {
+            let source = source.clone().ok_or(CHANGED)?;
+            let read = cx.background_spawn(async move { (source.read(&mut claude), claude) });
+            let (now, seen) = read.await;
+            (records, claude) = (Some(now), seen);
+        }
+        let still = this.update(cx, |this, _| {
+            if let Some(chat) = &mut this.chat
+                && records.is_some()
+            {
+                chat.lookup.records = records;
+            }
+            this.frame.seq == seq
+        });
+        // The dialog was drawn again while the files were read.
+        if !still.map_err(|_| GONE.to_owned())? {
+            continue;
+        }
         let sent = this.update(cx, |this, _| {
             let now = this.read_form();
             let now = now.filter(|now| answer::same_state(&form, now));
-            let now = now.ok_or(CHANGED)?;
+            let mut now = now.ok_or(CHANGED)?;
+            if let (Some(text), Some(own)) = (&typed, now.options.last_mut()) {
+                own.label.clone_from(text);
+            }
             if other(this) || this.native_target() != Some(&target) || this.original_active() {
                 return Err(CHANGED.to_owned());
             }
@@ -1484,6 +1499,11 @@ async fn deliver(
                     Some(now) => form = now,
                     None => return Err(CHANGED.into()),
                 }
+                if let answer::Then::Page(wanted) = then
+                    && wanted.typed
+                {
+                    typed = wanted.options.last().map(|own| own.label.clone());
+                }
                 break;
             }
             if other {
@@ -1499,7 +1519,8 @@ async fn deliver(
     Err(CHANGED.into())
 }
 
-async fn quiet(this: &WeakEntity<Client>, cx: &mut AsyncWindowContext) -> Result<(), String> {
+/// The number of the frame that stood still.
+async fn quiet(this: &WeakEntity<Client>, cx: &mut AsyncWindowContext) -> Result<u64, String> {
     let start = Instant::now();
     let mut last = (None, Instant::now());
     while start.elapsed() < LIMIT {
@@ -1509,7 +1530,7 @@ async fn quiet(this: &WeakEntity<Client>, cx: &mut AsyncWindowContext) -> Result
         if last.0 != Some(seq) {
             last = (Some(seq), Instant::now());
         } else if last.1.elapsed() >= QUIET {
-            return Ok(());
+            return Ok(seq);
         }
         async_io::Timer::after(POLL).await;
     }

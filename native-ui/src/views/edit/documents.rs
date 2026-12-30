@@ -486,7 +486,7 @@ impl Views {
         &mut self,
         root: PathBuf,
         path: PathBuf,
-        location: Option<(usize, usize)>,
+        location: Option<(usize, data::Column)>,
         cx: &mut Context<Self>,
     ) {
         self.cancel_navigation();

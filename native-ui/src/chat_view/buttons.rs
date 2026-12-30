@@ -4,7 +4,7 @@
 use super::{Block, ChatView, Client, Fragment, Layout, Place, Rc, Row, Section, fragments};
 use crate::i18n::tr;
 use crate::theme::Theme;
-use crate::worker::rich::Gutter;
+use crate::worker::{Wanted, rich::Gutter};
 use crate::{Mode, Projection};
 use gladterm_plugin::SectionKind;
 use gpui::{
@@ -50,13 +50,6 @@ pub(super) fn is_tool(section: &Section) -> bool {
 /// Whether a link opens something. Others can only be copied.
 pub(super) fn opens(text: &str) -> bool {
     crate::grid::web_url(text).is_some() || crate::worker::chat_path(text).is_some()
-}
-
-/// Whether this is the message that the user sees, and not one that took its
-/// place. The view can leave out its start and join its lines.
-fn holds(whole: &str, shown: &str) -> bool {
-    let letters = |text: &str| text.split_whitespace().collect::<String>();
-    letters(whole).contains(letters(shown).trim_end_matches('…'))
 }
 
 /// The links of a row as they are drawn. A table splits one at a line break.
@@ -637,17 +630,27 @@ impl Client {
                 let s = &source.sections[i];
                 let text = join(&reader.blocks[s.start..s.start + s.count]);
                 let copy = control == Control::Copy;
-                // The view can cut the first message and joins the lines of a
-                // prompt.
-                let first = i == 0 && self.chat.as_ref().is_some_and(|c| c.state.cut);
-                let cut = first && !is_tool(s) && !is_work(s);
-                if !cut && !s.id.starts_with("user-") {
+                let state = self.chat.as_ref().map(|chat| chat.state);
+                let partial = state.and_then(|s| s.partial).filter(|_| i == 0);
+                let Some(place) = state.map(|state| state.place()) else {
                     return self.take_message(text, copy, w, cx);
-                }
-                let reply = match &self.mode {
-                    Mode::Chat(Projection::Events { channel, .. }) => {
-                        channel.as_ref().and_then(|c| c.whole(s.id.clone()).ok())
+                };
+                let wanted = if let Some(serial) = partial {
+                    Wanted::Message(serial)
+                } else if s.id.starts_with("user-") {
+                    // The view can put its lines on one.
+                    Wanted::Prompt {
+                        id: s.id.clone(),
+                        shown: text.clone(),
                     }
+                } else {
+                    return self.take_message(text, copy, w, cx);
+                };
+                let reply = match &self.mode {
+                    Mode::Chat(Projection::Events {
+                        channel: Some(channel),
+                        ..
+                    }) => channel.whole(wanted).ok(),
                     _ => None,
                 };
                 cx.spawn_in(w, async move |this, cx| {
@@ -655,11 +658,18 @@ impl Client {
                         Some(reply) => reply.recv().await.ok().flatten(),
                         None => None,
                     };
-                    let whole = whole.filter(|whole| holds(whole, &text));
-                    let _ = this.update_in(cx, |this, w, cx| match whole {
-                        Some(whole) => this.take_message(whole, copy, w, cx),
-                        None if cut => this.status(crate::worker::BUSY, cx),
-                        None => this.take_message(text, copy, w, cx),
+                    let _ = this.update_in(cx, |this, w, cx| {
+                        // The user can be somewhere else by now.
+                        let chat = this.chat.as_ref().filter(|_| this.in_chat());
+                        if chat.is_none_or(|chat| chat.state.moved(place)) {
+                            return;
+                        }
+                        match whole {
+                            Some(whole) => this.take_message(whole, copy, w, cx),
+                            None if partial.is_some() => this.status(crate::worker::BUSY, cx),
+                            // This tab alone knows a prompt that it sent.
+                            None => this.take_message(text, copy, w, cx),
+                        }
                     });
                 })
                 .detach();
@@ -700,15 +710,6 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_whole_message_must_hold_what_the_user_sees() {
-        let whole = "one\n\ntwo  three\nfour";
-        for shown in ["two  three\nfour", "one  two  three four", "one two …"] {
-            assert!(holds(whole, shown), "{shown}");
-        }
-        assert!(!holds("another reply", "two  three\nfour"));
-    }
 
     #[test]
     fn chat_reading_jumps_over_replies_and_folded_notices_without_wrapping() {

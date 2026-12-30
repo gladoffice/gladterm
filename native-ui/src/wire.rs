@@ -387,6 +387,19 @@ impl<'a> RemoteLog<'a> {
 }
 
 impl Connection {
+    /// One more line after the first reply.
+    async fn line(&mut self) -> io::Result<Value> {
+        let mut line = Vec::new();
+        self.0
+            .take(MAX_REPLY as u64)
+            .read_until(b'\n', &mut line)
+            .await?;
+        if !line.ends_with(b"\n") {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        Ok(serde_json::from_slice(&line)?)
+    }
+
     async fn open(path: &str) -> io::Result<Self> {
         let socket = timed(local::connect(path)).await?;
         Ok(Self(BufReader::new(socket)))
@@ -810,7 +823,7 @@ pub async fn command(path: &str, call: &Call) -> Result<Value, Failure> {
     if let Some(e) = Failure::reply(&accepted) {
         return Err(e.into());
     }
-    let mut reply = Changes(control).next().await.map_err(Failure::lost)?;
+    let mut reply = control.line().await.map_err(Failure::lost)?;
     match Failure::deserialize(&reply) {
         Ok(failure) => Err(failure),
         Err(_) => Ok(reply["ok"].take()),
@@ -849,16 +862,7 @@ impl Changes {
 
     /// The next change. The end of the service is an error.
     pub async fn next(&mut self) -> io::Result<Value> {
-        let mut line = Vec::new();
-        let service = &mut self.service.0;
-        service
-            .take(MAX_REPLY as u64)
-            .read_until(b'\n', &mut line)
-            .await?;
-        if !line.ends_with(b"\n") {
-            return Err(io::ErrorKind::UnexpectedEof.into());
-        }
-        Ok(serde_json::from_slice(&line)?)
+        self.service.line().await
     }
 }
 

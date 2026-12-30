@@ -795,7 +795,10 @@ mod tests {
         let read = || SavedWindow::read_from(&file);
         let mut current = serde_json::to_value(read()?.unwrap())?;
         current["tabs"][0]["future"] = true.into();
-        let save = Snapshot::new(Some(serde_json::to_vec(&current)?));
+        let save = Snapshot {
+            number: 1,
+            data: Some(serde_json::to_vec(&current)?),
+        };
         save.write_to(&file)?;
         let Some(SavedWindow::Layout { mut layout, .. }) = read()? else {
             panic!()

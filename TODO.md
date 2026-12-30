@@ -58,7 +58,8 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 ## Before beta
 
-- [ ] Package GladTerm as a Snap with classic confinement for x64 and ARM64. Test host shells, files, SSH, agent discovery, upgrades and detached PTYs. The Snap Store reviews classic confinement by hand and needs the account of a maintainer. Flatpak and Flathub are not planned.
+- [x] Prepare [every package channel](docs/packaging.md#package-channels): WinGet, Scoop, AUR, Snap, apt and dnf. All of them install, update and remove 1.0.0-alpha.1 on GitHub's runners. Flatpak and Flathub are not planned.
+- [ ] Submit GladTerm to WinGet, Scoop, AUR and the Snap Store and set up packages.gladterm.com. The Snap Store reviews classic confinement by hand and needs the account of a maintainer.
 - [ ] Have an independent third party review session control, remote and mobile consent, automation, clipboard access, plugins, logs and permissions. Review the findings and verify fixes with the reviewer.
 - [ ] Extend [Claude Code and Codex replay](docs/chat-adapters.md#replay-claude-code-and-codex) beyond drafts, approval and rejection. Track missing or duplicate turns, text and tool accuracy, and status transitions by CLI version. Fail on any false permission to send or approve.
 - [x] Start the 16 terminal agents that nobody had tried with their real program. All 16 started on GitHub's runners, and 11 took a turn with a test model.

@@ -41,6 +41,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Search and screen readers | One ordered writer keeps remembered searches. A line with 400,000 matches draws in 17 ms instead of 580 ms. Finished replies of Codex and ACP agents are announced. |
 | Damaged input | Random output with resizes between any two bytes ran through both engines with 600 seeds. It found letters lost over pictures that cut wide characters. Damaged input for 14 desktop readers found two defects. All were fixed. |
 | Other systems | ConPTY repaints fully on builds 20348 and 26200, which overwrote rows from history. This is fixed for both engines. A service started over SSH on macOS cannot read the login keychain. GladTerm now says so. |
+| Package channels | WinGet, Scoop, AUR, Snap, apt and dnf install on GitHub's runners. The snap keeps sessions through an update. apt and dnf refuse changed metadata. |
 | Rejected | Checking whole transcripts on every search and most speed changes were not worth their cost. |
 | Not tried | The exchange of plugin folders on Windows, and all assistive technology with a person. |
 

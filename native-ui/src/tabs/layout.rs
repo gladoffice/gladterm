@@ -329,6 +329,15 @@ impl Tile {
         }
     }
 
+    /// Whether some panes stand side by side, or one above the other.
+    pub fn splits(&self, along: Axis) -> bool {
+        match self {
+            Self::Split { axis, panes, .. } => {
+                *axis == along || panes.iter().any(|pane| pane.splits(along))
+            }
+            _ => false,
+        }
+    }
     pub fn retain(self, ids: &mut HashSet<u64>) -> Option<Self> {
         self.prune(&mut |id| ids.remove(&id))
     }

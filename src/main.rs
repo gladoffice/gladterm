@@ -1002,6 +1002,8 @@ fn main() -> io::Result<()> {
             ));
         }
     };
+    #[cfg(windows)]
+    pty::start_service();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;

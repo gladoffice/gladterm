@@ -98,6 +98,13 @@ fn open(
         #[cfg(unix)]
         cmd.env("PWD", dir);
     }
+    // Finder starts the service with the folders of the system alone, and tools
+    // can be new since then. Windows has its own way in pty/windows.rs.
+    if cfg!(target_os = "macos")
+        && let Ok(path) = gladterm_control::AgentPath::detect().joined()
+    {
+        cmd.env("PATH", path);
+    }
     if let Some(events) = events {
         cmd.env("GLADTERM_EVENT_DIR", events.dir.path());
     }

@@ -27,11 +27,7 @@ impl AgentPath {
     pub fn detect() -> Self {
         let home = platform::home();
         let nvm = env::var_os("NVM_DIR").map(PathBuf::from);
-        Self::new(
-            &env::var_os("PATH").unwrap_or_default(),
-            home.as_deref(),
-            nvm,
-        )
+        Self::new(&platform::search_path(), home.as_deref(), nvm)
     }
 
     fn new(path: &OsStr, home: Option<&Path>, nvm: Option<PathBuf>) -> Self {

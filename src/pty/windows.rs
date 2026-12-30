@@ -5,7 +5,7 @@ use crate::{
     process,
     screen::Size,
 };
-use gladterm_control::{batch, find_program};
+use gladterm_control::{add_folders, batch, find_program, user_variables};
 use std::{
     collections::BTreeMap,
     ffi::{OsStr, OsString, c_void},
@@ -19,7 +19,7 @@ use std::{
     path::{Path, PathBuf},
     ptr::{null, null_mut},
     rc::Rc,
-    sync::Mutex,
+    sync::{LazyLock, Mutex},
     time::Duration,
 };
 use tokio::{
@@ -30,7 +30,7 @@ use tokio::{
 };
 use windows_sys::{
     Win32::{
-        Foundation::{HANDLE, INVALID_HANDLE_VALUE},
+        Foundation::{E_OUTOFMEMORY, HANDLE, INVALID_HANDLE_VALUE},
         Storage::FileSystem::{
             FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_INBOUND, PIPE_ACCESS_OUTBOUND,
         },
@@ -53,6 +53,9 @@ use windows_sys::{
 /// How long the last output can take after the program has ended. The console
 /// host first ends the other programs and draws once more.
 pub const DRAIN: Duration = Duration::from_secs(3);
+
+/// ERROR_NO_SYSTEM_RESOURCES as the consoles report it.
+const NO_RESOURCES: i32 = 0x800705AA_u32 as i32;
 
 fn check(result: BOOL) -> io::Result<()> {
     if result == 0 {
@@ -458,13 +461,59 @@ fn command_line(program: &Path, args: &[OsString]) -> io::Result<(PathBuf, OsStr
     Ok((program, line))
 }
 
-/// The variables of this service with the changes of a command, ordered as
-/// Windows wants them. It ignores the case of their names.
-fn environment(cmd: &std::process::Command) -> io::Result<Vec<u16>> {
-    let key = |name: &OsStr| name.to_string_lossy().to_uppercase();
-    let mut variables: BTreeMap<_, _> = std::env::vars_os()
+/// Names in capitals, since Windows ignores their case, with the variables.
+type Variables = BTreeMap<String, (OsString, OsString)>;
+
+fn key(name: &OsStr) -> String {
+    name.to_string_lossy().to_uppercase()
+}
+
+fn by_name(all: impl IntoIterator<Item = (OsString, OsString)>) -> Variables {
+    all.into_iter()
         .map(|(name, value)| (key(&name), (name, value)))
-        .collect();
+        .collect()
+}
+
+/// What Windows gave to new programs when this service started.
+static AT_START: LazyLock<Variables> =
+    LazyLock::new(|| by_name(user_variables().unwrap_or_default()));
+
+/// Remember the variables of the user before anybody changes them.
+pub fn start_service() {
+    LazyLock::force(&AT_START);
+}
+
+/// The service lives for days, while installers and the user change variables.
+/// Follow those changes, but keep what was different when the service started.
+fn follow(own: &mut Variables, before: &Variables, now: Variables) {
+    let value = |all: &Variables, name: &str| all.get(name).map(|(_, value)| value.clone());
+    if now.is_empty() {
+        return;
+    }
+    own.retain(|name, (_, old)| {
+        now.contains_key(name) || value(before, name).as_ref() != Some(old)
+    });
+    for (name, (spelling, new)) in now {
+        let old = value(own, &name);
+        if old == value(before, &name) {
+            own.insert(name, (spelling, new));
+        } else if name == "PATH"
+            && let Some(old) = old
+        {
+            own.insert(name, (spelling, add_folders(&old, &new)));
+        }
+    }
+}
+
+/// The variables of the user with the changes of a command, ordered as Windows
+/// wants them.
+fn environment(cmd: &std::process::Command) -> io::Result<Vec<u16>> {
+    let mut variables = by_name(std::env::vars_os());
+    follow(
+        &mut variables,
+        &AT_START,
+        by_name(user_variables().unwrap_or_default()),
+    );
     for (name, value) in cmd.get_envs() {
         match value {
             Some(value) => variables.insert(key(name), (name.to_owned(), value.to_owned())),
@@ -522,6 +571,11 @@ fn start(cmd: &std::process::Command, size: Size) -> io::Result<(Pty, Child)> {
             0,
             &mut console,
         )
+    })
+    .map_err(|e| match e.raw_os_error() {
+        // There is no fixed limit, only memory and the handles of the system.
+        Some(E_OUTOFMEMORY | NO_RESOURCES) => super::none_left(e),
+        _ => e,
     })?;
     // From here on the value closes the console after an error.
     let mut master = Master {
@@ -620,6 +674,28 @@ mod tests {
             line,
             OsStr::new(r#"a "" "a b" a\ "a b\\" "a\"b" "a\\\"b" 声音 "#)
         );
+    }
+
+    #[test]
+    fn a_service_follows_the_variables_of_the_user() {
+        let all = |text: &str| {
+            by_name(text.split_whitespace().map(|entry| {
+                let (name, value) = entry.split_once('=').unwrap();
+                (name.into(), value.into())
+            }))
+        };
+        let before = all(r"Path=C:\a A=1 B=1 GONE=1 KEPT=1");
+        let now = all(r"Path=C:\a;C:\new A=2 B=2 NEW=1");
+        for (path, expected) in [
+            (r"C:\a", r"C:\a;C:\new"),
+            (r"C:\mine;C:\a", r"C:\mine;C:\a;C:\new"),
+        ] {
+            // The service was started with values of its own for two of them.
+            let mut own = all(&format!("Path={path} a=1 B=own GONE=1 KEPT=own ONLY=1"));
+            follow(&mut own, &before, now.clone());
+            let wanted = format!("Path={expected} A=2 B=own KEPT=own NEW=1 ONLY=1");
+            assert_eq!(own, all(&wanted));
+        }
     }
 
     #[test]

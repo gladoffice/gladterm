@@ -8,7 +8,7 @@ use std::{
     fs,
     io::{Read, Write},
     os::unix::fs::MetadataExt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::atomic::{AtomicU32, Ordering},
     time::{Duration, SystemTime},
 };
@@ -195,20 +195,43 @@ fn save(uri: &str, place: &Place, asked: SystemTime) -> Result<PathBuf> {
         image::load_from_memory(&data)?.write_to(file.as_file_mut(), image::ImageFormat::Png)?;
     }
     let path = picture.save()?;
-    // Another program or this picture can have taken the name meanwhile. The
-    // open source keeps its number from being used again.
+    // The picture can have taken the place of its source.
+    if info.modified()? >= asked && is_version(&original, &info) {
+        // Keeping both is harmless if the desktop protects its file.
+        let _ = remove_exactly(&original, &info);
+    }
+    Ok(path)
+}
+
+/// Whether the file here is the one with this information, unchanged. Its
+/// number is not used again while the caller has it open.
+fn is_version(path: &Path, info: &fs::Metadata) -> bool {
     let version = |info: &fs::Metadata| {
         let changed = (info.mtime(), info.mtime_nsec());
         (info.dev(), info.ino(), info.len(), changed)
     };
-    let same = original
-        .symlink_metadata()
-        .is_ok_and(|found| version(&found) == version(&info));
-    if same && info.modified()? >= asked {
-        // Keeping both is harmless if the desktop protects its file.
-        let _ = fs::remove_file(original);
-    }
-    Ok(path)
+    path.symlink_metadata()
+        .is_ok_and(|found| version(&found) == version(info))
+}
+
+/// Another program can replace a file at any moment before its removal. Move it
+/// away first and look at what was moved. Anything else goes back.
+fn remove_exactly(path: &Path, info: &fs::Metadata) -> std::io::Result<()> {
+    let folder = tempfile::Builder::new()
+        .prefix(".GladTerm-")
+        .tempdir_in(path.parent().unwrap_or(path))?
+        .keep();
+    let moved = folder.join("picture");
+    let done = files::rename_new(path, &moved).and_then(|()| {
+        if is_version(&moved, info) {
+            fs::remove_file(&moved)
+        } else {
+            files::rename_new(&moved, path)
+        }
+    });
+    // This fails if a file is still inside.
+    let _ = fs::remove_dir(folder);
+    done
 }
 
 fn rgb(channels: [f64; 3]) -> Option<u32> {
@@ -283,6 +306,21 @@ mod tests {
             image::guess_format(&fs::read(copy)?)?,
             image::ImageFormat::Png
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_file_that_took_the_name_goes_back() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let (path, other) = (root.path().join("shot"), root.path().join("other"));
+        fs::write(&path, "shot")?;
+        fs::write(&other, "other")?;
+        let info = path.metadata()?;
+        fs::rename(&other, &path)?;
+        remove_exactly(&path, &info)?;
+        assert_eq!(fs::read(&path)?, b"other");
+        remove_exactly(&path, &path.metadata()?)?;
+        assert_eq!(fs::read_dir(root.path())?.count(), 0);
         Ok(())
     }
 

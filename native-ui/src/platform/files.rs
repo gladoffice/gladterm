@@ -200,43 +200,13 @@ impl NewPicture {
     }
 }
 
-const PARTIAL: (&str, &str) = (".GladTerm-", ".part");
-
-/// A quit or a crash can interrupt an export and leave its hidden file behind.
-/// Remove those before the next one. A lock protects one that is still written.
+/// The hidden file of a picture that is not finished. A crash can leave it
+/// behind. Nothing tells later whose it is, so never clean up by its name.
 pub fn partial_picture(dir: &Path) -> io::Result<tempfile::NamedTempFile> {
-    let stale = |entry: &fs::DirEntry| {
-        let name = entry.file_name();
-        // Only names from the builder below. A file of the user can be similar.
-        let ours = name
-            .to_str()
-            .and_then(|n| n.strip_prefix(PARTIAL.0)?.strip_suffix(PARTIAL.1))
-            .is_some_and(|n| n.len() == 6 && n.bytes().all(|b| b.is_ascii_alphanumeric()));
-        ours && entry.metadata().is_ok_and(|info| {
-            info.is_file()
-                && info
-                    .modified()
-                    .is_ok_and(|t| t.elapsed().is_ok_and(|age| age > Duration::from_secs(600)))
-        })
-    };
-    for entry in fs::read_dir(dir)?.flatten().filter(stale) {
-        let path = entry.path();
-        // Some network drives have no locks. Only the age counts there.
-        let live = fs::File::options()
-            .read(true)
-            .write(true)
-            .open(&path)
-            .is_ok_and(|file| matches!(file.try_lock(), Err(fs::TryLockError::WouldBlock)));
-        if !live {
-            let _ = fs::remove_file(path);
-        }
-    }
-    let file = tempfile::Builder::new()
-        .prefix(PARTIAL.0)
-        .suffix(PARTIAL.1)
-        .tempfile_in(dir)?;
-    let _ = file.as_file().try_lock();
-    Ok(file)
+    tempfile::Builder::new()
+        .prefix(".GladTerm-")
+        .suffix(".part")
+        .tempfile_in(dir)
 }
 
 pub fn screenshot_path(dir: &Path) -> anyhow::Result<PathBuf> {
@@ -395,6 +365,18 @@ pub struct DirectoryInfo {
     pub inode: u64,
     /// Seconds and nanoseconds of the last change.
     pub changed: (i64, u32),
+}
+
+/// A file whose copy may differ, and the message that says why.
+pub type Flaw = (std::ffi::OsString, &'static str);
+const CHANGED: &str =
+    "{} changed during the copy. Check the copy, or copy again when no program is writing to it.";
+#[cfg(target_os = "macos")]
+const LOST_TAGS: &str =
+    "The copy of {} lacks tags or other extended attributes. The destination did not accept them.";
+
+fn flaw(source: &Path, message: &'static str) -> Option<Flaw> {
+    Some((source.file_name()?.into(), message))
 }
 
 #[cfg(unix)]
@@ -663,28 +645,12 @@ mod tests {
     }
 
     #[test]
-    fn a_new_export_removes_only_abandoned_ones() -> io::Result<()> {
+    fn a_new_export_removes_no_other_file() -> io::Result<()> {
         let root = tempfile::tempdir()?;
-        let old = SystemTime::now() - Duration::from_secs(3600);
-        let make = |name: &str, time| -> io::Result<PathBuf> {
-            let path = root.path().join(name);
-            File::create(&path)?.set_modified(time)?;
-            Ok(path)
-        };
-        let abandoned = make(".GladTerm-a1B2c3.part", old)?;
-        // The computer can sleep during an export.
-        let slow = partial_picture(root.path())?;
-        slow.as_file().set_modified(old)?;
-        let kept = [
-            slow.path().to_owned(),
-            make(".GladTerm-a1B2c4.part", SystemTime::now())?,
-            make(".GladTerm-notes.part", old)?,
-            make("GladTerm-1.png", old)?,
-            make(".notes.part", old)?,
-        ];
-        let current = partial_picture(root.path())?;
-        assert!(!abandoned.exists());
-        assert!(current.path().exists() && kept.iter().all(|path| path.exists()));
+        let old = root.path().join(".GladTerm-backup.part");
+        File::create(&old)?.set_modified(SystemTime::UNIX_EPOCH)?;
+        partial_picture(root.path())?;
+        assert!(old.exists());
         Ok(())
     }
 

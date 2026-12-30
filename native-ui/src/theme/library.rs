@@ -186,16 +186,21 @@ impl Family {
         value.check()?;
         Ok(value)
     }
-    pub fn write(&self, path: &Path, replace: bool) -> Result<()> {
+    #[cfg(test)]
+    fn write(&self, path: &Path, replace: bool) -> Result<()> {
+        super::write(path, &self.export(path)?, replace)
+    }
+    /// The content of a file with this name.
+    pub fn export(&self, path: &Path) -> Result<Vec<u8>> {
         ensure!(
             path.is_absolute() && path.to_string_lossy().ends_with(SUFFIX),
             tr("Use an absolute file path ending in .gladtheme.json.")
         );
-        self.write_file(path, replace)
+        self.bytes()
     }
-    fn write_file(&self, path: &Path, replace: bool) -> Result<()> {
+    fn bytes(&self) -> Result<Vec<u8>> {
         self.check()?;
-        super::write(path, &serde_json::to_vec_pretty(self)?, replace)
+        Ok(serde_json::to_vec_pretty(self)?)
     }
 }
 pub(super) fn check_name(name: &str) -> Result<()> {
@@ -647,7 +652,7 @@ impl Library {
             {
                 read_custom(l, &file).with_context(|| msg("Fix JSON in {}", &[&file.display()]))?;
             }
-            f.write_file(&file, replace)?;
+            super::write(&file, &f.bytes()?, replace)?;
             match prior {
                 Some((_, prior)) => *prior = f.clone(),
                 None => self.original.push((id.clone(), f.clone())),

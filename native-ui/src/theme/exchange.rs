@@ -132,20 +132,20 @@ pub fn read_icons(path: &Path) -> Result<Vec<Set>> {
 }
 
 /// The file name selects the format.
-pub fn write_icons(set: &Set, path: &Path, replace: bool) -> Result<()> {
+/// The content of a file with this name.
+pub fn export_icons(set: &Set, path: &Path) -> Result<Vec<u8>> {
+    ensure!(path.is_absolute(), tr("Enter an absolute file path."));
     let name = path.to_string_lossy();
-    let bytes = if name.ends_with(SUFFIX) {
-        set.text().as_bytes().to_vec()
+    if name.ends_with(SUFFIX) {
+        Ok(set.text().as_bytes().to_vec())
     } else if name.ends_with(".vsix") {
-        vscode_icons::write(set)?
+        vscode_icons::write(set)
     } else {
         bail!(msg(
             "Use a file name ending in {}.",
             &[&format!("{SUFFIX} / .vsix")]
         ));
-    };
-    ensure!(path.is_absolute(), tr("Enter an absolute file path."));
-    super::write(path, &bytes, replace)
+    }
 }
 
 /// A theme to import. Files from other apps often hold only one mode.
@@ -335,25 +335,39 @@ impl Format {
         matches!(self, Self::Terminal(_))
     }
 
-    pub fn write(self, family: &Family, light: bool, path: &Path, replace: bool) -> Result<()> {
+    /// The content of a file with this name.
+    pub fn export(self, family: &Family, light: bool, path: &Path) -> Result<Vec<u8>> {
         ensure!(path.is_absolute(), tr("Enter an absolute file path."));
         let modes = [family.dark, family.light];
-        let bytes = match self {
-            Self::GladTerm => return family.write(path, replace),
+        Ok(match self {
+            Self::GladTerm => family.export(path)?,
             Self::VsCode => editors::write_vscode(&family.name, &modes)?,
             Self::Zed => editors::write_zed(&family.name, &modes)?,
             Self::Terminal(app) => {
                 let terminal = family.parts(light).terminal;
                 terminals::write(app, &family.name, &terminal.unwrap()).into_bytes()
             }
-        };
-        super::write(path, &bytes, replace)
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_canceled_export_and_one_without_a_file_name_write_nothing() {
+        let dir = crate::platform::files::tempdir().unwrap();
+        let path = dir.path().join("Colors.json");
+        std::fs::write(&path, "before").unwrap();
+        crate::theme::write_if(&path, b"after", true, || false).unwrap_err();
+        assert_eq!(std::fs::read(&path).unwrap(), b"before");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        crate::theme::write_if(&path, b"after", true, || true).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"after");
+        let root = dir.path().ancestors().last().unwrap();
+        crate::theme::write(root, b"after", true).unwrap_err();
+    }
 
     #[test]
     fn json_with_comments_keeps_its_values_and_a_limited_depth() {
@@ -394,7 +408,8 @@ mod tests {
         let family = super::super::library::builtin("github").unwrap();
         for format in Format::TERMINALS {
             let path = dir.path().join(format!("theme{}", format.suffix(false)));
-            format.write(family, false, &path, true).unwrap();
+            crate::theme::write(&path, &format.export(family, false, &path).unwrap(), true)
+                .unwrap();
             let themes = read_colors(&path).unwrap();
             assert_eq!(themes.len(), 1, "{format:?}");
             let terminal = themes[0].modes[0].unwrap().terminal.unwrap();
@@ -415,7 +430,8 @@ mod tests {
             }
             for format in [Format::VsCode, Format::Zed] {
                 let path = dir.path().join(format!("{id}{}", format.suffix(false)));
-                format.write(family, false, &path, false).unwrap();
+                crate::theme::write(&path, &format.export(family, false, &path).unwrap(), false)
+                    .unwrap();
                 let themes = read_colors(&path).unwrap();
                 assert_eq!(themes.len(), 1, "{id} {format:?}");
                 assert_eq!(themes[0].name, family.name);
@@ -444,7 +460,7 @@ fn mutate_reader_imports() {
     for format in Format::colors(Some(Layer::Terminal)) {
         let name = format!("{format:?}{}", format.suffix(false));
         let path = dir.path().join(&name);
-        format.write(family, false, &path, true).unwrap();
+        crate::theme::write(&path, &format.export(family, false, &path).unwrap(), true).unwrap();
         colors.push((name, std::fs::read(path).unwrap()));
     }
     for (name, seed) in colors {

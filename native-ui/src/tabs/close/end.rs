@@ -6,7 +6,7 @@ use crate::{
     theme::Theme,
 };
 use gladterm_control::commands::{Code, Failure};
-use gpui::{Context, Div, FontWeight, Window, div, prelude::*, rgb};
+use gpui::{Context, Div, FontWeight, Task, Window, div, prelude::*, rgb};
 
 /// The panes whose session ended, and why the others did not.
 type Ended = (HashSet<u64>, Vec<Failure>);
@@ -26,27 +26,36 @@ pub(in crate::tabs) fn all_ended(failed: &[Failure]) -> Result<(), Failure> {
 }
 
 impl Tabs {
-    /// Ask the sessions in these panes to end. The requests are already sent.
+    /// Ask the sessions in these panes to end. Without the task they stay.
     pub(in crate::tabs) fn end_panes(
         &self,
         keys: &HashSet<u64>,
         mode: wire::End,
         cx: &mut Context<Self>,
-    ) -> impl Future<Output = Ended> + use<> {
+    ) -> Task<Ended> {
         // The agents take what is known about them along.
-        self.read_closing_agents(keys, cx);
+        let agents = self.read_closing_agents(keys, cx);
         // Keep the original channels. Never reacquire a session by its numeric ID.
-        let requests: Vec<_> = self
+        let panes: Vec<_> = self
             .closing_sessions(keys)
             .map(|(key, page)| {
-                let page = page.read(cx);
-                if self.on_this_computer(&page.route) {
-                    page.view.note_folder();
-                }
-                (*key, session_label(page), page.view.end(mode))
+                let here = self.on_this_computer(&page.read(cx).route);
+                (*key, page.clone(), here)
             })
             .collect();
-        async move {
+        cx.spawn(async move |_, cx| {
+            agents.await;
+            let requests: Vec<_> = cx.update(|cx| {
+                let requests = panes.iter().map(|(key, page, here)| {
+                    let page = page.read(cx);
+                    if *here {
+                        page.view.note_folder();
+                    }
+                    (*key, session_label(page), page.view.end(mode))
+                });
+                requests.collect()
+            });
+            drop(panes);
             let mut ended = HashSet::new();
             let mut failed = Vec::new();
             for (key, label, request) in requests {
@@ -61,7 +70,7 @@ impl Tabs {
                 }
             }
             (ended, failed)
-        }
+        })
     }
 
     pub(in crate::tabs) fn forget_ended(&mut self, ended: &HashSet<u64>, cx: &mut Context<Self>) {

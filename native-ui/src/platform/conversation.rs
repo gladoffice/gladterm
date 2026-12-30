@@ -232,6 +232,12 @@ fn path_from(bytes: &[u8]) -> PathBuf {
     String::from_utf8_lossy(bytes).into_owned().into()
 }
 
+/// The name of a program without its folder and, on Windows, without `.exe`.
+pub fn program_name(path: &str) -> &str {
+    // The cuts are at ASCII characters.
+    std::str::from_utf8(file_name(path.as_bytes())).unwrap_or(path)
+}
+
 fn file_name(path: &[u8]) -> &[u8] {
     let separator = |c: &u8| *c == b'/' || cfg!(windows) && *c == b'\\';
     let name = path.rsplit(separator).next().unwrap_or(path);
@@ -265,6 +271,9 @@ fn shows(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<R
     if !conversation.argv.is_empty() {
         return Ok(found(repeats(&command, &conversation.argv)));
     }
+    // Agents choose short names for ACP sessions. Another program can use the
+    // same. A UUID is unique, for example that of Codex behind its adapter.
+    let unique = conversation.acp().is_none() || conversation.id.len() == 36;
     // Our launchers note what their agent shows.
     let helper = match conversation.agent.as_str() {
         "claude" => None,
@@ -281,13 +290,26 @@ fn shows(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<R
             .and_then(|path| Note::read(&path_from(path)))
             .ok_or(io::ErrorKind::NotFound)?;
         if note.id.as_ref() == Some(&conversation.id) {
-            return Ok(Running::Elsewhere);
+            let same = conversation.acp().is_none_or(|agent| {
+                launches(&command).is_some_and(|program| file_name(program) == agent.as_bytes())
+            });
+            return Ok(if unique || same {
+                Running::Elsewhere
+            } else {
+                Running::Unknown
+            });
         }
     }
-    // Agents choose short names for ACP sessions. Another program can use the
-    // same. A UUID is unique, for example that of Codex behind its adapter.
-    let unique = conversation.acp().is_none() || conversation.id.len() == 36;
     Ok(found(unique && continues(&command, &conversation.id)))
+}
+
+/// The program in `gladterm-acp [--resume ID] DIR PROGRAM [ARG ...]`.
+fn launches(command: &[u8]) -> Option<&[u8]> {
+    let mut words = command.split(|&c| c == 0).skip(1);
+    if words.next()? == b"--resume" {
+        words.nth(1)?;
+    }
+    words.next()
 }
 
 /// Whether this command line, possibly behind an interpreter, is the program
@@ -469,6 +491,45 @@ fn an_incomplete_search_never_says_that_a_conversation_is_free() {
         scan(&Processes::in_folder(proc.path()), &claude, &[], &|_| None),
         Running::Elsewhere
     );
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn a_short_id_is_certain_only_for_the_same_agent() {
+    let events = tempfile::tempdir().unwrap();
+    let look = |id: &str, command: &str| {
+        let note = Note {
+            id: Some(id.into()),
+            directory: "/tmp".into(),
+        };
+        note.write(events.path()).unwrap();
+        let proc = tempfile::tempdir().unwrap();
+        let dir = proc.path().join("10");
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("comm"), "gladterm-acp\n").unwrap();
+        fs::write(dir.join("cmdline"), command.replace(' ', "\0") + "\0").unwrap();
+        let path = events.path().display();
+        fs::write(dir.join("environ"), format!("GLADTERM_EVENT_DIR={path}\0")).unwrap();
+        let goose = Conversation {
+            agent: "acp:goose".into(),
+            entry: String::new(),
+            unasked: false,
+            id: id.into(),
+            argv: vec![],
+            directory: "/tmp".into(),
+            launcher: true,
+        };
+        scan(&Processes::in_folder(proc.path()), &goose, &[], &|_| None)
+    };
+    for start in ["gladterm-acp /tmp", "gladterm-acp --resume 1 /tmp"] {
+        let goose = format!("{start} /opt/goose acp");
+        assert_eq!(look("1", &goose), Running::Elsewhere);
+        // Another agent counts its sessions, too. The user may know better.
+        let other = format!("{start} /opt/other goose");
+        assert_eq!(look("1", &other), Running::Unknown);
+        let uuid = "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01";
+        assert_eq!(look(uuid, &other), Running::Elsewhere);
+    }
 }
 
 #[cfg(all(test, target_os = "linux"))]

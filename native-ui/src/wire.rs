@@ -565,7 +565,7 @@ pub fn set_engine(engine: crate::theme::TerminalEngine) {
     *ENGINE.lock().unwrap() = Some(engine);
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Access {
     Control,

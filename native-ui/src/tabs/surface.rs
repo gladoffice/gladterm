@@ -2,7 +2,7 @@ use super::input_menu::Host;
 use super::{
     Action, Client, Mode, Tabs,
     docks::Side,
-    layout::{Axis, Divider, GAP, Rect, STRIP, Tile},
+    layout::{Axis, Divider, GAP, NEW_TOOL, Rect, STRIP, Tile},
     tip,
 };
 use crate::i18n::tr;
@@ -157,7 +157,8 @@ impl Tabs {
     }
 
     pub(super) fn strip_in(&self, tree: &Tile, panes: &[(u64, Rect)], key: u64) -> bool {
-        self.tools.contains_key(&key)
+        key == NEW_TOOL
+            || self.tools.contains_key(&key)
             || tree.members(key).len() > 1
             || panes
                 .iter()

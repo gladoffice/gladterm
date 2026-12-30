@@ -2,7 +2,7 @@
 //! that still run are attached. Everything else is a new process. Never keep or
 //! repeat a command that somebody typed.
 use super::{
-    Access, Mode, Panel, Route, Settings, Start, Tabs,
+    Access, Client, Mode, Panel, Route, Settings, Start, Tabs,
     docks::{Item, SavedPane},
     grid, launcher,
     layout::Group,
@@ -13,7 +13,7 @@ use super::{
 use crate::{feed::Location, i18n::tr, views::Kind};
 use anyhow::{Result, anyhow};
 use gladterm_control::Conversation;
-use gpui::{App, Context, Task, Window, prelude::*};
+use gpui::{App, Context, Entity, Task, Window, prelude::*};
 use std::{
     collections::{HashMap, HashSet},
     path::Path,
@@ -119,6 +119,23 @@ impl ClosedTabs {
     fn postpone(&mut self, tab: Closed) {
         if self.0.len() < LIMIT {
             self.0.insert(0, tab);
+        }
+    }
+
+    /// What the agents of these panes showed at the end.
+    pub fn learn(&mut self, pages: &[Entity<Client>], cx: &App) {
+        let parts = self.0.iter_mut().flat_map(|tab| &mut tab.parts);
+        for (_, part) in parts {
+            if let Part::Terminal(terminal) = part
+                && terminal.host.is_none()
+                && let Some(page) = pages.iter().map(|page| page.read(cx)).find(|page| {
+                    page.view.id == terminal.id
+                        && page.view.instance == terminal.instance
+                        && page.view.access == terminal.access
+                })
+            {
+                terminal.conversation = page.agent.last().cloned();
+            }
         }
     }
 
@@ -286,7 +303,7 @@ impl Tabs {
     /// Call this before the panes with these keys close. It keeps the tabs that
     /// close as a whole.
     pub(super) fn remember_closed(&mut self, keys: &HashSet<u64>, cx: &mut Context<Self>) {
-        self.read_closing_agents(keys, cx);
+        self.learn_closed(keys, cx);
         // The first of several tabs comes back first, so that all positions fit.
         let closed: Vec<_> = (0..self.groups.len())
             .rev()

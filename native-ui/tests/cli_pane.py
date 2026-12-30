@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import socket
 import socketserver
 import subprocess as sp
@@ -245,6 +246,18 @@ def tools(cli, first):
     assert panes(cli)[files["pane"]]["kind"] == "files"
     cli.fails(FAILED, "pane", "font", "--pane", files["pane"])
     cli.fails(USAGE, "pane", "split", "down", "--tool", "files", "--", "make")
+    # In a tab without terminals only tools have a header. The first and last
+    # size that fit count it, and a size that does not fit adds nothing.
+    cli.json("pane", "move", "--pane", files["pane"], "--new-tab")
+    editor = ("pane", "split", "down", "--tool", "editor", "--pane", files["pane"])
+    before = set(panes(cli))
+    limits = re.findall(r"\d+", cli.fails(FAILED, *editor, "--size", 300))
+    assert len(limits) == 2, limits
+    for lines in map(int, limits):
+        made = cli.json(*editor, "--size", lines)
+        assert made["rows"] == lines, made
+        cli.text("pane", "close", "--pane", made["pane"])
+        assert set(panes(cli)) == before
     cli.text("pane", "close", "--pane", files["pane"])
     assert files["pane"] not in panes(cli)
     assert cli.active() == first and x("getwindowname", cli.wid) == name

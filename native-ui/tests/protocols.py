@@ -57,12 +57,12 @@ class Protocols(Desktop):
             )
             os.write(fd, b"\r")
             open_terminal_page()
-            click(384, 472)
+            click(384, 550)
             wait(
                 "cursor options",
-                lambda: count(classic.SELECTED, (229, 494, 433, 592)) > 1400,
+                lambda: count(classic.SELECTED, (229, 572, 433, 670)) > 1400,
             )
-            click(320, 546)
+            click(320, 624)
             self.assertEqual(save()["cursor_shape"], "hollow_block")
             wait(
                 "outline",
@@ -73,7 +73,7 @@ class Protocols(Desktop):
             )
 
             open_terminal_page()
-            keys(*(["Tab"] * 6), "Return", "End", "Return")
+            keys(*(["Tab"] * 7), "Return", "End", "Return")
             self.assertEqual(save()["cursor_shape"], "vertical_bar")
             wait(
                 "beam",
@@ -88,7 +88,7 @@ class Protocols(Desktop):
             wait("reset returns to the chosen beam", lambda: cursor_width() == 2)
 
             open_terminal_page()
-            keys(*(["Tab"] * 7), "space")
+            keys(*(["Tab"] * 8), "space")
             self.assertTrue(save()["always_blink"])
             wait("blink off", lambda: cursor_width() == 0)
             wait("blink on", lambda: cursor_width() == 2)

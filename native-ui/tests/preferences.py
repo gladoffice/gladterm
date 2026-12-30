@@ -10,6 +10,7 @@ from editor import clipboard
 from flow import (
     CLI,
     ROOT,
+    at_rest,
     click,
     count,
     return_to_main,
@@ -23,6 +24,9 @@ from tab_titles import paste
 from workspace import send, title
 
 from tests.test_daemon import visible
+
+# The panel of Orchid with some of its accent.
+ORCHID_SELECTED = classic.mix((37, 31, 54), (197, 165, 255), 18)
 
 
 def settings(wid, accent=classic.ACCENT):
@@ -295,18 +299,20 @@ def exercise(api):
         wait_for_chat()
         x("type", "answer")
         before = chat()
+        # The first letter can still change the height by a few pixels.
+        at_rest((800, 560, 890, 780))
         height = input_height()
         outer_edge = (40, 725, 65, 760)
         assert saved["full_width"] and count((23, 20, 32), outer_edge) > 500
         settings(wid, (197, 165, 255))
-        fonts((69, 57, 94))
+        fonts(ORCHID_SELECTED)
         click(356, 437)  # Reading width
         x("key", "ctrl+s")
         wait_for_chat()
         assert not json.loads(config.read_bytes())["full_width"]
-        assert count((23, 20, 32), outer_edge) == 0
+        wait("reading width", lambda: count((23, 20, 32), outer_edge) == 0)
         settings(wid, (197, 165, 255))
-        fonts((69, 57, 94))
+        fonts(ORCHID_SELECTED)
         x("key", "alt+5")  # Chat
         paste("DejaVu Sans")
         x("key", *(["Tab"] * 6), "Right")  # Chat size
@@ -314,25 +320,25 @@ def exercise(api):
         x("mousemove", 565, 470)  # Move off the button to see its selected color.
         wait(
             "full width selected",
-            lambda: count((69, 57, 94), (439, 423, 521, 451)) > 900,
+            lambda: count(ORCHID_SELECTED, (439, 423, 521, 451)) > 900,
         )
         screen().save(ROOT / "native-ui/target/settings-fonts.png")
         x("key", "ctrl+s")
         wait_for_chat()
-        assert count((23, 20, 32), outer_edge) > 500
-        assert input_height() == height
+        wait("full width", lambda: count((23, 20, 32), outer_edge) > 500)
+        wait("same height", lambda: input_height() == height)
         saved = json.loads(config.read_bytes())
         assert saved["chat_family"] == "DejaVu Sans" and saved["chat_size"] == 15
         assert saved["full_width"] and saved["composer_size"] == 14
 
         settings(wid, (197, 165, 255))
-        fonts((69, 57, 94))
+        fonts(ORCHID_SELECTED)
         x("key", "alt+6")
         # The sample wraps as the selected size grows, moving the stepper.
         x("key", *(["Tab"] * 6), *(["Right"] * 4))
         x("key", "ctrl+s")
         wait_for_chat()
-        assert input_height() >= height + 8
+        wait("higher input", lambda: input_height() >= height + 8)
         saved = json.loads(config.read_bytes())
         assert saved["composer_size"] == 18 and saved["chat_size"] == 15
         x("key", "ctrl+a", "ctrl+c")
@@ -369,14 +375,14 @@ def exercise(api):
         x("windowmove", child, 0, 0, "windowsize", child, 680, 410)
         # The last section scrolls into view above Reset all.
         x("key", "ctrl+0", *["ctrl+Tab"] * 2)
-        wait("last section", lambda: count((69, 57, 94), (8, 75, 160, 355)) > 800)
+        wait("last section", lambda: count(ORCHID_SELECTED, (8, 75, 160, 355)) > 800)
         x("key", "ctrl+2", "ctrl+c")
         wait(
             "font accessible at minimum size", lambda: clipboard() == "DejaVu Sans Mono"
         )
 
         def compact_terminal_selected():
-            return count((69, 57, 94), (184, 72, 258, 104)) > 800
+            return count(ORCHID_SELECTED, (184, 72, 258, 104)) > 800
 
         wait("compact fonts", compact_terminal_selected)
         x("key", "Page_Down")

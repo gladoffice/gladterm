@@ -61,10 +61,10 @@ def exercise(api):
         wait("dock narrows terminal", lambda: frame(3)["cols"] < 80)
         send("n=14")
         settings(wid)
-        keys(*(["Tab"] * 13), "Return")  # Reset layout
+        keys(*(["Tab"] * 14), "Return")  # Reset layout
         keys("Escape")
         assert attached() == {1, 2, 3}
-        keys("ctrl+3", *(["Tab"] * 13), "Return")
+        keys("ctrl+3", *(["Tab"] * 14), "Return")
         keys("Tab", "Return")
         wait(
             "reset keeps the active terminal",
@@ -90,7 +90,7 @@ def exercise(api):
         assert attached() == {3, 4}
         settings(wid)
         # Restore previous layout, then Show Sessions and Files by default.
-        keys(*(["Tab"] * 8), "space", *(["Tab"] * 4), "space")
+        keys(*(["Tab"] * 9), "space", *(["Tab"] * 4), "space")
         keys("ctrl+s")
         return_to_main(wid)
         x("windowsize", wid, 1140, 800)
@@ -110,7 +110,7 @@ def exercise(api):
         x("windowsize", wid, 940, 866)
         wait("resized", lambda: frame(6)["cols"] < 90)
         settings(wid)
-        keys(*(["Tab"] * 11), "space")  # Remember window size and position
+        keys(*(["Tab"] * 12), "space")  # Remember window size and position
         keys("ctrl+s")
         return_to_main(wid)
         close(wid)
@@ -119,7 +119,7 @@ def exercise(api):
     with window() as wid:
         title(wid, "Session 7")
         settings(wid)
-        keys(*(["Tab"] * 8), "space")
+        keys(*(["Tab"] * 9), "space")
         keys("ctrl+s")
         return_to_main(wid)
         x("windowsize", wid, 1130, 801)

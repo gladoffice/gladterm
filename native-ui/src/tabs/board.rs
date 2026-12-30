@@ -75,24 +75,21 @@ struct Announced(ReadAlerts);
 impl gpui::Global for Announced {}
 
 /// The sessions that the user muted in any window, as service and session.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Muted(HashSet<(String, u64)>);
 impl gpui::Global for Muted {}
 
 impl Muted {
-    /// Forget the sessions of this service that are gone.
-    fn prune(&mut self, now: &Overview) {
-        self.0.retain(|(instance, id)| {
-            *instance != now.instance || now.sessions.iter().any(|s| s.id == *id)
+    /// Forget the sessions of this service that are gone. `known` holds the ones
+    /// from before the question, because the answer can miss newer ones.
+    fn prune(&mut self, known: &Self, now: &Overview) {
+        if known.0.is_empty() {
+            return;
+        }
+        let live: HashSet<_> = now.sessions.iter().map(|s| s.id).collect();
+        self.0.retain(|session| {
+            session.0 != now.instance || live.contains(&session.1) || !known.0.contains(session)
         });
-    }
-
-    fn of(&self, services: &[&str]) -> Vec<u64> {
-        let own = self.0.iter().filter(|(i, _)| services.contains(&&**i));
-        let mut own: Vec<_> = own.map(|(_, id)| *id).collect();
-        own.sort_unstable();
-        own.dedup();
-        own
     }
 }
 
@@ -600,10 +597,13 @@ impl Tabs {
         cx.spawn(async move |this, cx| {
             loop {
                 let (socket, expected) = (path.clone(), instance.clone());
+                let muted = cx.update(|cx| cx.try_global::<Muted>().cloned().unwrap_or_default());
                 let result = cx
                     .background_spawn(async move { wire::overview(&socket, &expected).await })
                     .await;
-                let pause = this.update(cx, |tabs, cx| tabs.accept_overview(&instance, result, cx));
+                let pause = this.update(cx, |tabs, cx| {
+                    tabs.accept_overview(&instance, result, &muted, cx)
+                });
                 let Ok(Some(pause)) = pause else { break };
                 async_io::Timer::after(pause).await;
             }
@@ -615,6 +615,7 @@ impl Tabs {
         &mut self,
         instance: &str,
         result: std::io::Result<Overview>,
+        muted: &Muted,
         cx: &mut Context<Self>,
     ) -> Option<Duration> {
         let before = self.marks(cx);
@@ -626,7 +627,7 @@ impl Tabs {
         let changed = match result {
             Ok(data) => {
                 if cx.has_global::<Muted>() {
-                    cx.global_mut::<Muted>().prune(&data);
+                    cx.global_mut::<Muted>().prune(muted, &data);
                 }
                 let list = self.sessions.view.as_ref().map(|s| &s.list);
                 let refresh = list.is_some_and(|list| list_changed(list, &data));
@@ -1400,15 +1401,13 @@ impl Tabs {
         sender.is_some_and(|terminal| muted.is_some_and(|m| m.0.contains(&terminal)))
     }
 
-    /// The muted sessions of the local services that this window shows.
+    /// The sessions for which `is_muted` holds.
     pub(super) fn muted(&self, cx: &App) -> Vec<u64> {
-        let board = self.board.iter().filter(|board| board.local);
-        let mut services: Vec<_> = board.map(|board| &*board.instance).collect();
-        let pages = self.pages.iter().map(|(_, page)| page.read(cx));
-        let pages = pages.filter(|page| page.route.host().is_none());
-        services.extend(pages.map(|page| &*page.view.instance));
-        let muted = cx.try_global::<Muted>();
-        muted.map_or_else(Vec::new, |muted| muted.of(&services))
+        let all = cx.try_global::<Muted>().into_iter().flat_map(|m| &m.0);
+        let all: std::collections::BTreeSet<_> = all.map(|(_, id)| *id).collect();
+        all.into_iter()
+            .filter(|id| self.is_muted(*id, cx))
+            .collect()
     }
 
     pub(super) fn summary(&self, instance: &str, id: u64) -> Option<&Summary> {
@@ -1728,17 +1727,19 @@ mod tests {
     }
 
     #[test]
-    fn a_muted_session_is_forgotten_at_its_end_and_belongs_to_its_service() {
+    fn a_muted_session_is_forgotten_at_its_end() {
         let entry = |service: &str, id| (service.to_owned(), id);
-        let all = [entry("test", 8), entry("test", 9), entry("other", 9)];
-        let mut muted = Muted(HashSet::from(all));
-        assert_eq!(muted.of(&["test", "test"]), [8, 9]);
-        muted.prune(&one(8, State::Ready, None));
-        assert_eq!(
-            muted.0,
-            HashSet::from([entry("test", 8), entry("other", 9)])
-        );
-        assert_eq!(muted.of(&["test"]), [8]);
+        let known = Muted(HashSet::from([
+            entry("test", 8),
+            entry("test", 9),
+            entry("other", 9),
+        ]));
+        let mut muted = known.clone();
+        // It started and was muted while the service answered.
+        muted.0.insert(entry("test", 10));
+        muted.prune(&known, &one(8, State::Ready, None));
+        let left = [entry("test", 8), entry("other", 9), entry("test", 10)];
+        assert_eq!(muted.0, HashSet::from(left));
     }
 
     #[test]

@@ -135,7 +135,9 @@ fn lock(path: &Path) -> io::Result<fs::File> {
     let mut options = fs::File::options();
     let file = options.create(true).truncate(false).write(true);
     let file = file.open(path.with_extension("lock"))?;
-    let _ = file.lock();
+    if let Err(e) = file.lock() {
+        eprintln!("Cannot lock the last searches. {e}");
+    }
     Ok(file)
 }
 

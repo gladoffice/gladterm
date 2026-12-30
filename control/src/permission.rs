@@ -88,7 +88,12 @@ impl Caller {
 
     /// The ID of the plugin, also for a program in a terminal that it typed in.
     pub fn plugin_id(&self) -> Option<&str> {
-        self.agent.as_deref()?.strip_prefix(PLUGIN)
+        Self::id_of(self.agent.as_deref()?)
+    }
+
+    /// The same for the name in an "Always allow" answer.
+    pub fn id_of(agent: &str) -> Option<&str> {
+        agent.strip_prefix(PLUGIN)
     }
 
     /// Input of a plugin to an existing terminal could answer a question there

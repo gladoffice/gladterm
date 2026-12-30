@@ -67,6 +67,15 @@ fn require_off(id: &str) -> Result<()> {
     Ok(())
 }
 
+/// "Always allow" was for the files that were here, not for others with this ID.
+fn forget(id: &str) -> Result<()> {
+    let mut settings = Preferences::load()?;
+    if settings.forget_plugin(id) {
+        settings.save()?;
+    }
+    Ok(())
+}
+
 impl Review {
     pub fn open(path: String, dir: &Path) -> Result<Self> {
         let folder = Path::new(&path);
@@ -115,6 +124,7 @@ impl Review {
         if self.previous.is_none() {
             require_off(&self.id)?;
         }
+        forget(&self.id)?;
         self.publish()
     }
 
@@ -181,6 +191,7 @@ pub(crate) fn remove(id: &str) -> Result<()> {
     require_off(id)?;
     let _guard = lock(&dir)?;
     let package = open(&dir, id).map_err(anyhow::Error::msg)?;
+    forget(id)?;
     let backup = dir.join(format!(".{id}.previous"));
     if installed(&backup, id)?.is_some() {
         fs::remove_dir_all(backup)?;

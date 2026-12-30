@@ -363,6 +363,8 @@ impl Tabs {
             let all = &mut saved.options.enabled_plugins;
             if !all.iter().any(|other| other == name) {
                 all.push(name.into());
+                // Someone can have put another folder there meanwhile.
+                saved.options.forget_plugin(name);
             }
             Ok(())
         })

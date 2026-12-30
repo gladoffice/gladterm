@@ -351,6 +351,7 @@ impl SettingsWindow {
                 if let Err(e) = result {
                     picker.notice = Some(format!("{e:#}"));
                 } else if let Plan::Folder(folder) = plan {
+                    tabs.editor.forget_plugin(&folder.id, cx);
                     if folder.previous.is_some() {
                         packages::reload(&folder.id, cx);
                     }

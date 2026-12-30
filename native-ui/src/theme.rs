@@ -10,7 +10,7 @@ use crate::sound;
 use anyhow::{Context, Result, anyhow, ensure};
 use gladterm_control::{
     commands::tab::TabColor,
-    permission::{Policy, Rule, Saved, broken_link},
+    permission::{Caller, Policy, Rule, Saved, broken_link},
 };
 use gpui::{App, SharedString};
 use serde::{Deserialize, Serialize};
@@ -614,6 +614,14 @@ impl Preferences {
         Ok(())
     }
 
+    /// Drop the lasting permissions of a plugin. Returns whether it had any.
+    pub fn forget_plugin(&mut self, id: &str) -> bool {
+        let before = self.agent_permissions.len();
+        let own = |saved: &Saved| Caller::id_of(&saved.agent) == Some(id);
+        self.agent_permissions.retain(|saved| !own(saved));
+        self.agent_permissions.len() < before
+    }
+
     /// The saved settings, or the defaults without a file.
     pub fn load() -> Result<Self> {
         Ok(Self::read()?.map_or_else(Self::default, |(settings, ..)| settings))
@@ -835,6 +843,22 @@ impl Preferences {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_plugin_loses_only_its_own_permissions() {
+        let saved = |agent: &str| Saved {
+            agent: agent.into(),
+            level: gladterm_control::permission::Level::Read,
+        };
+        let others = vec![saved("cat"), saved("plugin:cat2"), saved("claude")];
+        let mut settings = Preferences {
+            agent_permissions: [vec![saved("plugin:cat")], others.clone()].concat(),
+            ..Preferences::default()
+        };
+        assert!(settings.forget_plugin("cat"));
+        assert_eq!(settings.agent_permissions, others);
+        assert!(!settings.forget_plugin("cat"));
+    }
 
     #[test]
     fn settings_of_a_newer_version_load_and_stay_in_the_file() {

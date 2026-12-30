@@ -410,6 +410,15 @@ impl Editor {
         Ok(())
     }
 
+    /// Follow an installation, which changed only this in the file.
+    pub(super) fn forget_plugin(&mut self, id: &str, cx: &mut App) {
+        self.options.forget_plugin(id);
+        if let Ok(opened) = &mut self.opened {
+            opened.forget_plugin(id);
+        }
+        cx.global_mut::<Preferences>().forget_plugin(id);
+    }
+
     // A load error stays visible until Settings reopens.
     fn failure(&self) -> Option<&String> {
         self.error.as_ref().or(self.opened.as_ref().err())

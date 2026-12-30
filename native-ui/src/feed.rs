@@ -75,7 +75,6 @@ impl CommandSource {
 pub struct Source {
     pub location: Location,
     pub plugin: String,
-
     pub draft: bool,
 }
 
@@ -542,10 +541,6 @@ impl Client {
         let helper = target
             .as_ref()
             .and_then(|t| self.chat.as_ref()?.harness.helper(t));
-        let managed = self
-            .chat
-            .as_ref()
-            .is_some_and(|chat| chat.harness.is_acp() || Harness::lookup(&source.plugin).is_some());
         let local_claude = source.plugin == "claude" && source.local_path().is_some();
         let logged_claude = source.logged_claude();
         self.conversation.set_queue(Vec::new(), false);
@@ -593,7 +588,7 @@ impl Client {
         } else {
             cx.background_spawn(async move {
                 let calls = group.filter(|_| local_claude).map(Calls::new);
-                if let Err(e) = source.follow(helper, managed, calls, pages, &sender).await {
+                if let Err(e) = source.follow(helper, calls, pages, &sender).await {
                     let _ = sender.send(Err(format!("{e:#}"))).await;
                 }
             })
@@ -792,9 +787,7 @@ impl Source {
 
     async fn follow(
         self,
-
         helper: Option<u32>,
-        managed: bool,
         mut calls: Option<Calls>,
         mut pages: Pages,
         sender: &async_channel::Sender<Result<Document, String>>,
@@ -804,6 +797,8 @@ impl Source {
             Managed(crate::platform::log::LogFile<'a>),
             Remote(crate::wire::RemoteLog<'a>),
         }
+        // One of our launchers writes this log. Others come from a plugin.
+        let managed = Harness::lookup(&self.plugin).is_some() || acp_name(&self.plugin).is_some();
         let mut stream = match &self.location {
             Location::Direct(_) => unreachable!(),
             Location::Local(path) if managed => {
@@ -1052,7 +1047,6 @@ impl Log {
     ) -> Result<Self> {
         let (sender, documents) = async_channel::bounded(1);
         let (wants, wanted) = async_channel::bounded(1);
-        let managed = Harness::lookup(&plugin).is_some() || acp_name(&plugin).is_some();
         let source = Source {
             location: Location::Local(path),
             plugin,
@@ -1063,7 +1057,7 @@ impl Log {
                 count: 1,
                 wants: wanted,
             };
-            if let Err(e) = source.follow(None, managed, None, pages, &sender).await {
+            if let Err(e) = source.follow(None, None, pages, &sender).await {
                 let _ = sender.send(Err(format!("{e:#}"))).await;
             }
         });
@@ -1268,7 +1262,7 @@ mod tests {
             next.await.unwrap().unwrap();
             Ok(())
         };
-        let follow = source.follow(None, true, None, pages, &sender);
+        let follow = source.follow(None, None, pages, &sender);
         async_io::block_on(futures_lite::future::or(read, follow)).unwrap();
     }
 

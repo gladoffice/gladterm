@@ -422,19 +422,35 @@ pub fn exchange_dirs(a: &Path, b: &Path) -> io::Result<()> {
 /// puts both back.
 #[cfg(windows)]
 pub fn exchange_dirs(a: &Path, b: &Path) -> io::Result<()> {
+    exchange_by_moves(a, b, |from, to| std::fs::rename(from, to))
+}
+
+/// If it cannot put `b` back either, `b` stays in the temporary folder that the
+/// error names.
+#[cfg(any(windows, test))]
+fn exchange_by_moves(
+    a: &Path,
+    b: &Path,
+    mut rename: impl FnMut(&Path, &Path) -> io::Result<()>,
+) -> io::Result<()> {
     let holder = tempfile::tempdir_in(b.parent().unwrap_or(b))?;
     let aside = holder.path().join("aside");
-    std::fs::rename(b, &aside)?;
-    if let Err(error) = std::fs::rename(a, b) {
-        std::fs::rename(&aside, b)?;
-        return Err(error);
+    rename(b, &aside)?;
+    let (error, undone) = match rename(a, b) {
+        Err(error) => (error, rename(&aside, b)),
+        Ok(()) => match rename(&aside, a) {
+            Ok(()) => return Ok(()),
+            Err(error) => (error, rename(b, a).and_then(|()| rename(&aside, b))),
+        },
+    };
+    match undone {
+        Ok(()) => Err(error),
+        Err(undo) => {
+            let _ = holder.keep();
+            let text = format!("{error}: {undo} ({})", aside.display());
+            Err(io::Error::new(error.kind(), text))
+        }
     }
-    if let Err(error) = std::fs::rename(&aside, a) {
-        std::fs::rename(b, a)?;
-        std::fs::rename(&aside, b)?;
-        return Err(error);
-    }
-    Ok(())
 }
 
 /// A temporary directory whose path has no links. On macOS /var is one.
@@ -511,6 +527,42 @@ pub fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<(
 mod tests {
     use super::*;
     use std::fs::File;
+
+    #[test]
+    fn a_failed_exchange_never_deletes_a_folder() {
+        // Which moves fail, and whether both folders are back.
+        for (failing, back) in [
+            (&[1][..], true),
+            (&[2], true),
+            (&[3], true),
+            (&[2, 3], false),
+            (&[3, 4], false),
+            (&[3, 5], false),
+        ] {
+            let dir = tempdir().unwrap();
+            let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+            for folder in [&a, &b] {
+                fs::create_dir(folder).unwrap();
+                fs::write(folder.join(folder.file_name().unwrap()), "").unwrap();
+            }
+            let mut count = 0;
+            let error = exchange_by_moves(&a, &b, |from, to| {
+                count += 1;
+                if failing.contains(&count) {
+                    return Err(io::Error::other("busy"));
+                }
+                fs::rename(from, to)
+            })
+            .unwrap_err();
+            let in_place = a.join("a").exists() && b.join("b").exists();
+            assert_eq!(in_place, back, "{failing:?}");
+            if !back {
+                let text = error.to_string();
+                let kept = text.split_once('(').unwrap().1.trim_end_matches(')');
+                assert!(Path::new(kept).join("b").exists(), "{failing:?}: {text}");
+            }
+        }
+    }
 
     #[test]
     fn rule_walk_checks_worktree_pointers_and_shared_excludes() {

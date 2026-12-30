@@ -426,6 +426,23 @@ pub(crate) async fn limited<T>(
     future::or(work, limit).await
 }
 
+/// The result of this, if it comes within a time.
+async fn within<T>(time: Duration, work: impl Future<Output = T>) -> Option<T> {
+    let late = async {
+        Timer::after(time).await;
+        None
+    };
+    future::or(async { Some(work.await) }, late).await
+}
+
+/// Whether this is a Claude where a message typed now could go elsewhere.
+async fn strays(harness: Harness, group: u32, cx: &AsyncApp) -> bool {
+    harness == Harness::Claude
+        && cx
+            .background_spawn(async move { Claude::strays(group) })
+            .await
+}
+
 impl Recipient {
     /// `page` is the pane that controls the session, if one of our windows has it.
     pub async fn open(
@@ -741,12 +758,10 @@ impl Recipient {
                 return later("The agent is still starting.");
             }
         }
-        if native == Some(Harness::Claude) {
-            let group = target.group;
-            let strays = cx.background_spawn(async move { Claude::strays(group) });
-            if strays.await {
-                return later(CONVERSATION_CHANGED);
-            }
+        if let Some(harness) = native
+            && strays(harness, target.group, cx).await
+        {
+            return later(CONVERSATION_CHANGED);
         }
         // The hooks can take longer than the prompt stays empty.
         if self.check_hooks(&profile, &text, checked, cx).await? {
@@ -902,11 +917,7 @@ impl Recipient {
             }
             true
         };
-        future::or(report, async {
-            Timer::after(REPORT).await;
-            false
-        })
-        .await
+        within(REPORT, report).await == Some(true)
     }
 
     /// Wait a moment for output after a write.
@@ -964,15 +975,15 @@ impl Recipient {
             let (service, id) = (&mut self.service, self.id);
             let mut last_reads = None;
             return limited(until, async {
+                let read = |e: anyhow::Error| unknown(&e.to_string());
                 loop {
                     if !sent.seen(&log.state)? {
                         // The last answer is not the one to this message.
-                        let next = async { log.next().await.map_err(|e| unknown(&e.to_string())) };
-                        let late = async {
-                            Timer::at(quiet).await;
-                            Err(unknown("the agent did not report the message"))
-                        };
-                        future::or(next, late).await?;
+                        let left = quiet.saturating_duration_since(Instant::now());
+                        within(left, log.next())
+                            .await
+                            .ok_or_else(|| unknown("the agent did not report the message"))?
+                            .map_err(read)?;
                         continue;
                     }
                     match log.state.activity() {
@@ -988,21 +999,13 @@ impl Recipient {
                                 return Err(Failure::missing(ENDED));
                             }
                             last_reads = Some(left - 1);
-                            let late = async {
-                                Timer::after(REPORT).await;
-                                anyhow::bail!(ENDED)
-                            };
-                            let read = future::or(log.read_again(), late).await;
-                            read.map_err(|_| Failure::missing(ENDED))?;
+                            if !matches!(within(REPORT, log.read_again()).await, Some(Ok(()))) {
+                                return Err(Failure::missing(ENDED));
+                            }
                         }
                         _ => {
-                            let news = async { Some(log.next().await) };
-                            let look = async {
-                                Timer::after(ALIVE).await;
-                                None
-                            };
-                            if let Some(news) = future::or(news, look).await {
-                                news.map_err(|e| unknown(&e.to_string()))?;
+                            if let Some(news) = within(ALIVE, log.next()).await {
+                                news.map_err(read)?;
                                 continue;
                             }
                             // A program that ended reports nothing more.
@@ -1015,12 +1018,8 @@ impl Recipient {
                     }
                 }
                 // The hook for the last text can finish after the one for the end.
-                let quiet = async {
-                    Timer::after(Duration::from_millis(300)).await;
-                    Ok(())
-                };
-                let read = |e: anyhow::Error| unknown(&e.to_string());
-                future::or(log.next(), quiet).await.map_err(read)?;
+                let last = within(Duration::from_millis(300), log.next()).await;
+                last.transpose().map_err(read)?;
                 let held = log.held().await.map_err(read)?;
                 // The end of the turn and another conversation can arrive
                 // together. The reply is no longer here then.
@@ -1111,18 +1110,17 @@ impl Recipient {
                         ));
                     }
                     let revision = match log {
-                        Some(log) => match &log.revision {
-                            Some(Review::Log(revision)) if !log.state.permission => Some(*revision),
-                            Some(_) => return Err(Failure::denied(APPROVAL)),
-                            None => None,
-                        },
-                        None => None,
+                        Some(Log {
+                            revision: Some(Review::Log(revision)),
+                            state,
+                            ..
+                        }) if !state.permission => Some(*revision),
+                        Some(Log {
+                            revision: Some(_), ..
+                        }) => return Err(Failure::denied(APPROVAL)),
+                        _ => None,
                     };
-                    let group = target.group;
-                    let strays = *harness == Harness::Claude
-                        && cx
-                            .background_spawn(async move { Claude::strays(group) })
-                            .await;
+                    let strays = strays(*harness, target.group, cx).await;
                     if strays && Instant::now() >= until {
                         return Err(Failure::denied(CONVERSATION_CHANGED));
                     }

@@ -61,7 +61,9 @@ def exercise(api, wid):
             ),
             None,
         )
-        if top is None:
+        # The second session, below the title of its group. The list can still
+        # show its old order.
+        if top is None or top < ROWS[1] + 60:
             return False
 
         def brightest(left, line, right):

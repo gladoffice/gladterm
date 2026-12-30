@@ -171,20 +171,20 @@ fn copy_metadata(original: &File, copy: &File, what: libc::copyfile_flags_t) -> 
 }
 
 /// Copy Finder tags, resource forks and other extended attributes. This copies
-/// the others when the system or the drive refuses one.
-pub fn copy_extended_attributes(original: &File, copy: &File) {
+/// the others when the system or the drive refuses one. False means that some
+/// are missing.
+pub fn copy_extended_attributes(original: &File, copy: &File) -> io::Result<bool> {
     copy_metadata(original, copy, libc::COPYFILE_XATTR);
+    Ok(extended_attributes(original)? == extended_attributes(copy)?)
 }
 
 /// Copy ACLs and extended attributes such as Finder tags to the replacement.
 /// False means that some of them would be lost.
 pub fn keep_extended_attributes(original: &File, replacement: &File) -> io::Result<bool> {
-    // The comparison finds what is missing.
-    copy_extended_attributes(original, replacement);
     if !copy_metadata(original, replacement, libc::COPYFILE_ACL) {
         return Err(io::Error::last_os_error());
     }
-    Ok(extended_attributes(original)? == extended_attributes(replacement)?)
+    copy_extended_attributes(original, replacement)
 }
 
 fn extended_attributes(file: &File) -> io::Result<BTreeMap<CString, Vec<u8>>> {

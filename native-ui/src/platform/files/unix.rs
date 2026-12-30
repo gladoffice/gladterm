@@ -118,8 +118,9 @@ impl Inodes {
     }
 }
 
-/// Lock a file while it is saved. The lock lasts as long as the result.
-pub fn lock_to_save(file: &File) -> Result<File, fs::TryLockError> {
+/// Lock a file while it is saved. Keep the result as long, because it can hold
+/// the lock instead of `file`.
+pub fn lock_to_save(file: &File) -> Result<Option<File>, fs::TryLockError> {
     let error = fs::TryLockError::Error;
     match file.try_lock() {
         // NFS refuses an exclusive lock on a file opened for reading. A shared
@@ -128,9 +129,9 @@ pub fn lock_to_save(file: &File) -> Result<File, fs::TryLockError> {
             let path = system::pinned_path(file).map_err(error)?;
             let writable = File::options().write(true).open(path).map_err(error)?;
             writable.try_lock()?;
-            Ok(writable)
+            Ok(Some(writable))
         }
-        result => result.and_then(|()| file.try_clone().map_err(error)),
+        result => result.map(|()| None),
     }
 }
 

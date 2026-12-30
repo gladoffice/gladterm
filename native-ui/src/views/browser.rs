@@ -653,10 +653,10 @@ impl Views {
         cx.spawn(async move |this, cx| {
             if let Err(e) = job.await {
                 let _ = this.update(cx, |v, cx| {
-                    let error = if cfg!(windows) {
-                        msg("Cannot open {}. {}", &[&super::filename(&file), &e])
-                    } else {
+                    let error = if cfg!(target_os = "linux") {
                         msg("Check the default app and GIO. {}", &[&e])
+                    } else {
+                        msg("Cannot open {}. {}", &[&super::filename(&file), &e])
                     };
                     match v.kind {
                         super::Kind::Editor if v.file.as_ref() == Some(&file) => {

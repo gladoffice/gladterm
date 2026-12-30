@@ -450,10 +450,9 @@ pub fn lock_file(dir: &Path) -> io::Result<File> {
         .open(dir.join(".lock"))
 }
 
-/// Lock a file while it is saved. The lock lasts as long as the result.
-pub fn lock_to_save(file: &File) -> Result<File, fs::TryLockError> {
-    file.try_lock()?;
-    file.try_clone().map_err(fs::TryLockError::Error)
+/// Lock a file while it is saved.
+pub fn lock_to_save(file: &File) -> Result<Option<File>, fs::TryLockError> {
+    file.try_lock().map(|()| None)
 }
 
 pub fn user_name(_: u32) -> Option<String> {
@@ -1051,21 +1050,21 @@ pub fn labels(path: &Path) -> (Vec<String>, Option<String>) {
 
 /// Publish the whole copy at once, even when another program creates the
 /// destination during a long paste. A failed or canceled copy leaves nothing.
-/// Returns the name of a file that another program wrote during the copy.
+/// Returns the last file whose copy may differ.
 pub fn copy_into(
     source: &Path,
     destination: &Path,
     canceled: &AtomicBool,
-) -> io::Result<Option<OsString>> {
+) -> io::Result<Option<super::Flaw>> {
     let parent = destination.parent().unwrap();
     let staging = tempfile::Builder::new()
         .prefix(".gladterm-copy-")
         .tempdir_in(parent)?;
     let staged = staging.path().join("item");
-    let mut changed = None;
-    copy_entry(source, &staged, canceled, &mut changed)?;
+    let mut flaw = None;
+    copy_entry(source, &staged, canceled, &mut flaw)?;
     rename_new(&staged, destination)?;
-    Ok(changed)
+    Ok(flaw)
 }
 
 fn check(canceled: &AtomicBool) -> io::Result<()> {
@@ -1116,7 +1115,7 @@ fn copy_entry(
     source: &Path,
     destination: &Path,
     canceled: &AtomicBool,
-    changed: &mut Option<OsString>,
+    flaw: &mut Option<super::Flaw>,
 ) -> io::Result<()> {
     check(canceled)?;
     let before = source.symlink_metadata()?;
@@ -1129,7 +1128,7 @@ fn copy_entry(
         copy_file(source, destination, canceled)?;
         let after = source.symlink_metadata()?;
         if after.len() != before.len() || after.modified()? != before.modified()? {
-            *changed = source.file_name().map(Into::into);
+            *flaw = super::flaw(source, super::CHANGED);
         }
         return Ok(());
     }
@@ -1139,7 +1138,7 @@ fn copy_entry(
     for child in fs::read_dir(source)? {
         let child = child?;
         let target = destination.join(child.file_name());
-        copy_entry(&child.path(), &target, canceled, changed)?;
+        copy_entry(&child.path(), &target, canceled, flaw)?;
     }
     if let Ok(time) = before.modified()
         && let Ok(copy) = File::options()

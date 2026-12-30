@@ -1,9 +1,8 @@
 use super::system;
 use std::{
-    ffi::OsString,
     fs::{self, File, Metadata},
     io::{self, Read},
-    os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt, symlink},
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt, symlink},
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
@@ -13,13 +12,13 @@ const CHUNK: u64 = 4 * 1024 * 1024;
 
 /// Publish the whole copy at once, even when another process creates the
 /// destination during a long paste. A failed or canceled copy leaves nothing.
-/// Returns the name of a file that another program wrote during the copy. One
-/// live log must not keep a project from being copied.
+/// Returns the last file whose copy may differ. One live log must not keep a
+/// project from being copied.
 pub fn copy_into(
     source: &Path,
     destination: &Path,
     canceled: &AtomicBool,
-) -> io::Result<Option<OsString>> {
+) -> io::Result<Option<super::Flaw>> {
     let staging = tempfile::Builder::new()
         .prefix(".gladterm-copy-")
         .permissions(fs::Permissions::from_mode(0o700))
@@ -40,24 +39,30 @@ pub fn copy_into(
     copy_entry(source, &staged, canceled, slow, &mut notes)?;
     super::rename_new(&staged, destination)?;
     // Moving or removing the staged folders needs their write permission.
-    for (folder, mode) in notes.protected {
-        // Some filesystems cannot store it. The contents matter more.
+    for (folder, original, mode) in notes.protected {
+        // Some filesystems cannot store it. The contents matter more. Another
+        // program can already have replaced the folder.
         let _ = folder
             .strip_prefix(&staged)
             .map_err(io::Error::other)
             .and_then(|inside| super::open_no_follow(&destination.join(inside)))
-            .and_then(|folder| folder.set_permissions(fs::Permissions::from_mode(mode)));
+            .and_then(|folder| {
+                let found = folder.metadata()?;
+                if (found.dev(), found.ino()) == original {
+                    folder.set_permissions(fs::Permissions::from_mode(mode))?;
+                }
+                Ok(())
+            });
     }
-    Ok(notes.changed)
+    Ok(notes.flaw)
 }
 
 #[derive(Default)]
 struct Notes {
-    /// The name of a file that another program wrote during the copy.
-    changed: Option<OsString>,
-    /// Staged folders whose owner may not write or read, with their own mode.
-    /// Inner folders come first.
-    protected: Vec<(PathBuf, u32)>,
+    flaw: Option<super::Flaw>,
+    /// Staged folders whose owner may not write or read, with their numbers and
+    /// their own mode. Inner folders come first.
+    protected: Vec<(PathBuf, (u64, u64), u32)>,
 }
 
 fn check(canceled: &AtomicBool) -> io::Result<()> {
@@ -68,16 +73,20 @@ fn check(canceled: &AtomicBool) -> io::Result<()> {
 }
 
 /// Copy what the file had at the start. A log can grow faster than its copy.
-/// Files of the system report no length, so read those to the end.
+/// Files of the system report no length, so read those to the end. An empty log
+/// that grows has a length after the first chunk.
 fn copy_contents(
-    input: &File,
+    file: &File,
     length: u64,
     output: &mut File,
     canceled: &AtomicBool,
 ) -> io::Result<()> {
-    let mut input = input.take(if length == 0 { u64::MAX } else { length });
+    let mut input = file.take(if length == 0 { u64::MAX } else { length });
     while io::copy(&mut input.by_ref().take(CHUNK), output)? > 0 {
         check(canceled)?;
+        if length == 0 && file.metadata()?.len() > 0 {
+            break;
+        }
     }
     Ok(())
 }
@@ -128,10 +137,12 @@ fn copy_entry(
             .open(destination)?;
         copy_contents(&input, before.len(), &mut output, canceled)?;
         #[cfg(target_os = "macos")]
-        system::copy_extended_attributes(&input, &output);
+        if !matches!(system::copy_extended_attributes(&input, &output), Ok(true)) {
+            notes.flaw = super::flaw(source, super::LOST_TAGS);
+        }
         confirm(&output, slow)?;
         if written_since(&input, &before)? {
-            notes.changed = source.file_name().map(Into::into);
+            notes.flaw = super::flaw(source, super::CHANGED);
         }
         if protected {
             let mode = mode & output.metadata()?.permissions().mode();
@@ -150,11 +161,15 @@ fn copy_entry(
         }
         let copy = File::open(destination)?;
         #[cfg(target_os = "macos")]
-        system::copy_extended_attributes(&entry, &copy);
+        if !matches!(system::copy_extended_attributes(&entry, &copy), Ok(true)) {
+            notes.flaw = super::flaw(source, super::LOST_TAGS);
+        }
         keep_modified(&copy, &metadata);
         if mode & 0o700 != 0o700 {
-            let mode = mode & copy.metadata()?.permissions().mode();
-            notes.protected.push((destination.to_owned(), mode));
+            let made = copy.metadata()?;
+            let mode = mode & made.permissions().mode();
+            let id = (made.dev(), made.ino());
+            notes.protected.push((destination.to_owned(), id, mode));
         }
     } else if metadata.is_symlink() {
         symlink(fs::read_link(source)?, destination)?;
@@ -250,9 +265,19 @@ mod tests {
         // Two more lines came after the length was read.
         copy_contents(&source.reopen()?, 3, &mut output, &RUN)?;
         assert_eq!(output.metadata()?.len(), 3);
-        // Files in /proc have a length of 0.
+        // It was empty at the start.
+        source.as_file().set_len(3 * CHUNK)?;
+        let mut output = tempfile::tempfile()?;
         copy_contents(&source.reopen()?, 0, &mut output, &RUN)?;
-        assert_eq!(output.metadata()?.len(), 10);
+        assert_eq!(output.metadata()?.len(), CHUNK);
+        #[cfg(target_os = "linux")]
+        {
+            let status = File::open("/proc/self/status")?;
+            assert_eq!(status.metadata()?.len(), 0);
+            let mut output = tempfile::tempfile()?;
+            copy_contents(&status, 0, &mut output, &RUN)?;
+            assert!(output.metadata()?.len() > 100);
+        }
         Ok(())
     }
 
@@ -294,19 +319,33 @@ mod tests {
         fs::create_dir(&source)?;
         let file = source.join("notes");
         fs::write(&file, b"text")?;
-        for path in [&file, &source] {
+        // Hexadecimal, since both are binary data.
+        let kept = [
+            (c"com.apple.metadata:_kMDItemUserTags", "62706C697374"),
+            (c"com.apple.ResourceFork", "0000010000000100"),
+            (c"user.review", "6B657074"),
+        ];
+        for (name, value) in kept {
             let set = std::process::Command::new("/usr/bin/xattr")
-                .args(["-w", "user.review", "kept"])
-                .arg(path)
+                .args(["-wx", name.to_str().unwrap(), value])
+                .arg(&file)
                 .status()?;
             assert!(set.success());
         }
+        let tag = kept[0].0;
+        let set = std::process::Command::new("/usr/bin/xattr")
+            .args(["-w", tag.to_str().unwrap(), "folder"])
+            .arg(&source)
+            .status()?;
+        assert!(set.success());
         fs::set_permissions(&file, fs::Permissions::from_mode(0o444))?;
-        copy_into(&source, &target, &RUN)?;
-        for path in ["notes", ""] {
-            let kept = super::super::attribute(&target.join(path), c"user.review");
-            assert_eq!(kept.as_deref(), Some(&b"kept"[..]), "{path}");
+        assert_eq!(copy_into(&source, &target, &RUN)?, None);
+        let attribute = |path: &Path, name| super::super::attribute(path, name).unwrap();
+        for (name, _) in kept {
+            let copied = attribute(&target.join("notes"), name);
+            assert_eq!(copied, attribute(&file, name), "{name:?}");
         }
+        assert_eq!(attribute(&target, tag), b"folder");
         let mode = target.join("notes").metadata()?.permissions().mode();
         assert_eq!(mode & 0o777, 0o444);
         Ok(())

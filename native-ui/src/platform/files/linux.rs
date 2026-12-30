@@ -1,6 +1,6 @@
 //! File system calls and desktop handlers on Linux.
 use super::{DirectoryInfo, unix::run};
-use rustix::fs::{AtFlags, CWD, Mode, OFlags, ResolveFlags, StatxFlags, openat2, statx};
+use rustix::fs::{AtFlags, CWD, Mode, OFlags, ResolveFlags, Statx, StatxFlags, openat2, statx};
 use std::{
     collections::BTreeMap,
     ffi::{CStr, CString},
@@ -75,21 +75,20 @@ pub fn directory_info(path: &Path) -> io::Result<DirectoryInfo> {
     if u32::from(info.stx_mode) & libc::S_IFMT != libc::S_IFDIR {
         return Err(io::ErrorKind::NotADirectory.into());
     }
-    let mount = if info.stx_mask & StatxFlags::MNT_ID.bits() != 0 {
-        info.stx_mnt_id
-    } else {
-        mount_id(&pin_entry(path)?)?
-    };
     Ok(DirectoryInfo {
-        mount,
+        mount: mount(path, &info)?,
         device: (info.stx_dev_major, info.stx_dev_minor),
         inode: info.stx_ino,
         changed: (info.stx_ctime.tv_sec, info.stx_ctime.tv_nsec),
     })
 }
 
-/// The mount of an open entry, for kernels before 5.8.
-fn mount_id(entry: &File) -> io::Result<u64> {
+/// Kernels before 5.8 tell the mount only for an open entry.
+fn mount(path: &Path, info: &Statx) -> io::Result<u64> {
+    if info.stx_mask & StatxFlags::MNT_ID.bits() != 0 {
+        return Ok(info.stx_mnt_id);
+    }
+    let entry = pin_entry(path)?;
     let info = fs::read_to_string(format!("/proc/self/fdinfo/{}", entry.as_raw_fd()))?;
     info.lines()
         .find_map(|line| line.strip_prefix("mnt_id:")?.trim().parse().ok())
@@ -217,8 +216,12 @@ mod tests {
     #[test]
     fn old_kernels_name_the_same_mount() -> io::Result<()> {
         for path in ["/", "/proc"] {
-            let expected = directory_info(Path::new(path))?.mount;
-            assert_eq!(mount_id(&pin_entry(Path::new(path))?)?, expected, "{path}");
+            let path = Path::new(path);
+            let expected = directory_info(path)?.mount;
+            let mut old = statx(CWD, path, AtFlags::empty(), StatxFlags::INO)?;
+            old.stx_mask = StatxFlags::INO.bits();
+            old.stx_mnt_id = 0;
+            assert_eq!(mount(path, &old)?, expected, "{path:?}");
         }
         Ok(())
     }

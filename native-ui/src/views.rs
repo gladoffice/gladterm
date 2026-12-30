@@ -748,7 +748,11 @@ impl Views {
         if let Some(preview) = &self.markdown {
             return pane
                 .on_key_down(cx.listener(Self::markdown_key))
-                .child(preview.clone());
+                .child(div().flex_1().min_h_0().child(preview.clone()))
+                .children(match state {
+                    Some(Load::Ready(Page::Editor(edit))) => edit.error_line(ui),
+                    _ => None,
+                });
         }
         let page = match state {
             None | Some(Load::Pending { .. }) => {

@@ -110,8 +110,16 @@ struct Page {
     look: Look,
     /// The space for the content of this row.
     width: Pixels,
-    /// The text of a task that a click can check.
-    task: Option<(SharedString, WeakEntity<Preview>)>,
+    /// The task that a click can check.
+    task: Option<Task>,
+}
+
+#[derive(Clone)]
+struct Task {
+    row: usize,
+    text: SharedString,
+    focus: gpui::FocusHandle,
+    preview: WeakEntity<Preview>,
 }
 
 fn mix(a: u32, b: u32, amount: f32) -> Rgba {
@@ -126,7 +134,7 @@ fn mix(a: u32, b: u32, amount: f32) -> Rgba {
 }
 
 impl Preview {
-    fn page(&self, row: &Row, cx: &Context<Self>) -> Page {
+    fn page(&self, index: usize, row: &Row, cx: &Context<Self>) -> Page {
         let prefs = cx.global::<Preferences>();
         let ui = prefs.colors().ui();
         let light = Color(ui.field).is_light();
@@ -159,8 +167,17 @@ impl Preview {
         let task = row.frames.iter().any(is_task);
         Page {
             task: (task && self.editable).then(|| {
-                let text = row.kind.text(0).unwrap_or_default().to_owned();
-                (text.into(), cx.weak_entity())
+                let length = row.kind.text(0).map_or(0, str::len);
+                let mut text = row.kind.copy(0, 0..length);
+                if text.trim().is_empty() {
+                    text = tr("Tasks").to_owned();
+                }
+                Task {
+                    row: index,
+                    text: text.into(),
+                    focus: self.focus.clone(),
+                    preview: cx.weak_entity(),
+                }
             }),
             ui,
             light,
@@ -195,7 +212,7 @@ impl Preview {
         };
         let index = self.visible[item];
         let row = &document.rows[index];
-        let page = self.page(row, cx);
+        let page = self.page(index, row, cx);
         let content = self.block(index, row, &page, w, cx);
         let content = div().w_full().min_w_0().child(content);
         let (shared, own) = row.frames.split_at(row.shared.min(row.frames.len()));
@@ -860,18 +877,21 @@ impl Page {
                 .into_any_element(),
             Marker::Task(done, place) => div()
                 .id(("task", place.0))
-                .when_some(self.task.clone(), |d, (text, preview)| {
-                    d.role(gpui::Role::CheckBox)
-                        .aria_label(text)
+                .when_some(self.task.clone(), |d, task| {
+                    crate::button::reach(d)
+                        .role(gpui::Role::CheckBox)
+                        .aria_label(task.text)
                         .aria_toggled(done.into())
                         .cursor_pointer()
-                        .on_mouse_down(gpui::MouseButton::Left, |_, w, cx| {
+                        .on_mouse_down(gpui::MouseButton::Left, move |_, w, cx| {
                             // The text keeps its selection.
+                            w.focus(&task.focus, cx);
                             w.prevent_default();
                             cx.stop_propagation();
                         })
                         .on_click(move |_, _, cx| {
-                            let _ = preview.update(cx, |this, cx| this.check(place, cx));
+                            let event = super::Event::Task(task.row, place);
+                            let _ = task.preview.update(cx, |_, cx| cx.emit(event));
                         })
                 })
                 .size(px(15.))

@@ -248,17 +248,20 @@ impl Edit {
                     pane.child(div().absolute().inset_0().occlude())
                 }),
         };
-        if let Some(message) = &self.error {
-            return pane.child(
-                div()
-                    .flex_none()
-                    .px_2()
-                    .py_1()
-                    .text_color(rgb(ui.error))
-                    .child(message.clone()),
-            );
-        }
-        pane
+        pane.children(self.error_line(ui))
+    }
+
+    /// Why the file was not saved.
+    pub(super) fn error_line(&self, ui: UiColors) -> Option<Div> {
+        let message = self.error.clone()?;
+        Some(
+            div()
+                .flex_none()
+                .px_2()
+                .py_1()
+                .text_color(rgb(ui.error))
+                .child(message),
+        )
     }
 }
 

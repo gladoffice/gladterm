@@ -6,6 +6,7 @@ import shutil
 import unittest
 from pathlib import Path
 
+import classic
 from builtin_views import ProjectDesktop, capture_view, file_row, open_row
 from editor import clipboard
 from flow import click, count, drag, editor_at_right, wait, x
@@ -148,17 +149,29 @@ class MarkdownPreview(ProjectDesktop):
                 x("sleep", 0.2)
                 return clipboard()
 
-            wait("both boxes", lambda: source() == text)
+            def boxes():
+                rows = (222, 241), (253, 272)
+                return [count(classic.ACCENT, (598, a, 620, b)) > 60 for a, b in rows]
+
+            wait("the boxes", lambda: source() == text and boxes() == [False, True])
+            press("ctrl+l")  # A click brings the keyboard back from the address.
             click(609, 231)
             click(609, 262)
-            wait("both changed", lambda: source() == edited)
+            wait("both changed", lambda: source() == edited and boxes() == [True, False])
             capture_view("markdown-tasks")
             assert self.document.read_text() == text
             press("ctrl+z")
-            wait("one step back", lambda: source() == edited.replace("[ ]", "[x]"))
+            wait("one step back", lambda: boxes() == [True, True])
             click(609, 262)
             press("ctrl+s")
             wait("saved", lambda: self.document.read_text() == edited)
+            click(609, 231)
+            wait("another change", lambda: boxes() == [False, False])
+            click(879, 104)  # Discard
+            wait("a question", lambda: count(classic.ACCENT, (490, 400, 720, 590)) > 700)
+            press("Tab", "Return")
+            wait("discarded", lambda: boxes() == [True, False])
+            assert self.document.read_text() == edited
             click(380, 380)
 
     def test_hostile_document(self):

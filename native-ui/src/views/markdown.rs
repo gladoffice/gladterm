@@ -90,7 +90,8 @@ pub(crate) enum Event {
     Open(PathBuf, Option<usize>),
     External(PathBuf),
     Failed(String),
-    Task(parse::Place),
+    /// The task to change, by its row and its place in the source.
+    Task(usize, parse::Place),
 }
 
 impl EventEmitter<Event> for Preview {}
@@ -168,34 +169,33 @@ impl Preview {
         preview
     }
 
-    /// Ask for the other state of a task. A click on a document that is about
-    /// to change could mean another one.
-    fn check(&mut self, place: parse::Place, cx: &mut Context<Self>) {
-        if self.parsing.is_none() {
-            cx.emit(Event::Task(place));
+    /// The state of a task, unless the document is about to change. A click
+    /// could then mean another task.
+    fn task(&mut self, row: usize, place: parse::Place) -> Option<&mut bool> {
+        if self.parsing.is_some() {
+            return None;
         }
-    }
-
-    /// Show the task that has just changed in the source. The rest stays.
-    fn checked(&mut self, place: parse::Place, code: &Draft) {
-        self.source.1 = code.revision();
-        self.text = code.file().clone();
-        let rows = self.document.iter_mut().flat_map(|d| &mut d.rows);
-        for frame in rows.flat_map(|row| &mut row.frames) {
-            if let parse::FrameKind::Item(Some(parse::Marker::Task(done, at))) = &mut frame.kind
-                && *at == place
-            {
-                *done ^= true;
-            }
-        }
+        let row = self.document.as_mut()?.rows.get_mut(row)?;
+        row.frames
+            .iter_mut()
+            .find_map(|frame| match &mut frame.kind {
+                parse::FrameKind::Item(Some(parse::Marker::Task(done, at))) if *at == place => {
+                    Some(done)
+                }
+                _ => None,
+            })
     }
 
     fn sync(&mut self, code: &Entity<Draft>, source: Arc<Source>, cx: &mut Context<Self>) {
         let draft = code.read(cx);
         if self.source.1 != draft.revision() || !Arc::ptr_eq(&self.source.0, &source) {
+            // Saving replaces only the source, not the text.
+            let same = self.source.1 == draft.revision() && self.text == *draft.file();
             self.source = (source, draft.revision());
-            self.text = draft.file().clone();
-            self.parse(PAUSE, cx);
+            if !same {
+                self.text = draft.file().clone();
+                self.parse(PAUSE, cx);
+            }
         }
     }
 
@@ -857,18 +857,30 @@ impl Views {
     }
 
     /// Change the source like an edit in the code, with its own step to undo.
-    fn check_task(&self, preview: &Entity<Preview>, place: parse::Place, cx: &mut Context<Self>) {
-        let Some((code, _)) = self.markdown_text(cx) else {
+    fn check_task(
+        &self,
+        preview: &Entity<Preview>,
+        row: usize,
+        place: parse::Place,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((code, source)) = self.markdown_text(cx) else {
             return;
         };
-        if preview.read(cx).source.1 == code.read(cx).revision()
-            && code
-                .clone()
-                .update(cx, |code, cx| code.check_task(place.0, cx))
-        {
-            let code = code.clone();
-            preview.update(cx, |preview, cx| preview.checked(place, code.read(cx)));
-        }
+        let code = code.clone();
+        preview.update(cx, |preview, cx| {
+            // The file can have changed after this page was drawn.
+            preview.sync(&code, source, cx);
+            let Some(done) = preview.task(row, place) else {
+                return;
+            };
+            if code.update(cx, |code, cx| code.check_task(place.0, cx)) {
+                *done ^= true;
+                let code = code.read(cx);
+                preview.source.1 = code.revision();
+                preview.text = code.file().clone();
+            }
+        });
     }
 
     fn markdown_event(&mut self, preview: Entity<Preview>, event: &Event, cx: &mut Context<Self>) {
@@ -884,7 +896,7 @@ impl Views {
             }
             Event::External(path) => self.open_external(path.clone(), cx),
             Event::Failed(error) => self.nav.file_error = Some(error.clone()),
-            Event::Task(place) => self.check_task(&preview, *place, cx),
+            Event::Task(row, place) => self.check_task(&preview, *row, *place, cx),
         }
         cx.notify();
     }

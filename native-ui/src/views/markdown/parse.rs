@@ -575,7 +575,7 @@ impl Builder<'_> {
                     ..
                 }) = self.frames.last_mut()
                 {
-                    *marker = Some(Marker::Task(*done, Place(range.start)));
+                    *marker = Some(Marker::Task(*done, Place(range.end - 3)));
                 }
             }
         }
@@ -1475,7 +1475,7 @@ fn a_source_with_parts_that_do_not_show_is_noticed() {
 
 #[test]
 fn tasks_know_their_brackets_in_the_source() {
-    let source = "---\nname: x\n---\n# 一\r\n\r\n- [ ] a\r\n  1. [x] b `[ ]`\n\n> * [X] c\n\n<details>\n\n- [ ] d\n\n  more\n</details>\n";
+    let source = "---\nname: x\n---\n# 一\r\n\r\n- [ ] a\r\n  1. [x] b `[ ]`\n\n> * [X] c\n\n<details>\n\n- [ ] d\n\n  more\n</details>\n\n- \t\t[ ] e\n";
     let document = parse(source, &|| true).unwrap();
     let frames = document.rows.iter().flat_map(|row| &row.frames);
     let tasks: Vec<_> = frames
@@ -1491,6 +1491,7 @@ fn tasks_know_their_brackets_in_the_source() {
         (true, "[x] b"),
         (true, "[X] c"),
         (false, "[ ] d"),
+        (false, "[ ] e"),
     ];
     assert_eq!(tasks, expected);
 }

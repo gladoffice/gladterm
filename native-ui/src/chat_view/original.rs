@@ -109,7 +109,8 @@ impl Client {
 
     /// After the answer neither the hint nor the original prompt is needed.
     pub(crate) fn settle_permission(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        const HINTS: [&str; 3] = [
+        const HINTS: [&str; 4] = [
+            "Close the open dialog in Terminal first.",
             "Answer the question above first.",
             crate::chat::REVIEW,
             "Review the tool request above.",

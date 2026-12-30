@@ -87,8 +87,11 @@ impl SavedWindow {
     }
 
     pub(crate) fn read() -> io::Result<Option<Self>> {
-        let path = location()?;
-        let file = match fs::File::open(&path) {
+        Self::read_from(&location()?)
+    }
+
+    fn read_from(path: &std::path::Path) -> io::Result<Option<Self>> {
+        let file = match fs::File::open(path) {
             Ok(f) => f,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e),
@@ -120,20 +123,33 @@ impl Snapshot {
         if *stored > self.number {
             return Ok(false);
         }
-        let path = location()?;
+        self.write_to(&location()?)?;
+        *stored = self.number;
+        Ok(true)
+    }
+
+    fn write_to(&self, path: &std::path::Path) -> io::Result<()> {
+        use crate::platform::files;
+        gladterm_control::check_replace(path)?;
+        match fs::read(path) {
+            Ok(bytes) if serde_json::from_slice::<SavedWindow>(&bytes).is_err() => {
+                files::backup(path, &bytes)?;
+            }
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
         if let Some(data) = &self.data {
             let dir = path.parent().unwrap();
             fs::create_dir_all(dir)?;
             let mut file = NamedTempFile::new_in(dir)?;
             file.write_all(data)?;
-            crate::platform::files::publish(file, &path)?;
+            files::publish(file, path)?;
         } else if let Err(e) = fs::remove_file(path)
             && e.kind() != io::ErrorKind::NotFound
         {
             return Err(e);
         }
-        *stored = self.number;
-        Ok(true)
+        Ok(())
     }
 }
 
@@ -641,6 +657,65 @@ impl Tabs {
 mod tests {
     use super::*;
     use crate::views::Kind;
+
+    #[test]
+    fn upgrade_restores_an_alpha_tab_and_protects_the_previous_layout() -> io::Result<()> {
+        let slot = serde_json::json!({"size":252,"items":[],"selected":null});
+        let alpha = serde_json::json!({
+            "instance":"demo","active":7,
+            "tabs":[{"id":7,"font":19,"access":"control","chat":false}],
+            "groups":[{"tree":{"Pane":7},"selected":7}],
+            "docks":{"root":"/","slots":[slot,slot,slot],"panes":[]}
+        });
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("last-window.json");
+        fs::write(&file, alpha.to_string())?;
+        let read = || SavedWindow::read_from(&file);
+        let mut current = serde_json::to_value(read()?.unwrap())?;
+        current["tabs"][0]["future"] = true.into();
+        let save = Snapshot::new(Some(serde_json::to_vec(&current)?));
+        save.write_to(&file)?;
+        let Some(SavedWindow::Layout { mut layout, .. }) = read()? else {
+            panic!()
+        };
+        let live: Vec<wire::Entry> =
+            serde_json::from_str(r#"[{"id":7,"command":"sh","pid":11,"controlled":false}]"#)?;
+        layout.retain_sessions("demo", &live, false);
+        assert_eq!(layout.active, Some(layout.tabs[0].id));
+        assert_eq!(layout.tabs[0].font, 19);
+        assert_eq!(layout.groups[0].selected, 7);
+
+        for bad in [
+            b"".as_slice(),
+            b"broken",
+            br#"{"tabs":["#,
+            br#"{"tabs":false}"#,
+        ] {
+            fs::write(&file, bad)?;
+            assert!(read().is_err());
+            save.write_to(&file)?;
+            assert!(read()?.is_some());
+            let backup = file.with_added_extension("backup");
+            assert_eq!(fs::read(&backup)?, bad);
+            fs::write(&file, b"another damaged file")?;
+            assert_eq!(
+                save.write_to(&file).unwrap_err().kind(),
+                io::ErrorKind::AlreadyExists
+            );
+            assert_eq!(fs::read(&backup)?, bad);
+            assert_eq!(fs::read(&file)?, b"another damaged file");
+            fs::rename(backup, dir.path().join(format!("saved-{}", bad.len())))?;
+        }
+        fs::write(&file, save.data.as_ref().unwrap())?;
+        assert!(read()?.is_some());
+        let mut mode = file.metadata()?.permissions();
+        mode.set_readonly(true);
+        fs::set_permissions(&file, mode)?;
+        assert!(Snapshot::new(None).write_to(&file).is_err());
+        assert!(save.write_to(&file).is_err());
+        assert_eq!(fs::read(&file)?, save.data.unwrap());
+        Ok(())
+    }
 
     #[test]
     fn published_layout_and_numbered_panes_keep_their_own_ids() {

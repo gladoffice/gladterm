@@ -875,7 +875,10 @@ mod tests {
         assert!(failure.contains("result is unknown"), "{failure}");
         // The answer of a version without this request.
         let (result, _) = talk("{\"error\":\"unknown variant `command`\"}\n");
-        assert_eq!(result.unwrap_err().code, Code::Failed);
+        let failure = result.unwrap_err();
+        assert_eq!(failure.code, Code::Failed);
+        assert!(failure.message.contains("older than the command"));
+        assert!(failure.message.contains("restart the service"));
     }
 
     #[test]

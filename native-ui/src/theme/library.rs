@@ -180,9 +180,10 @@ impl Family {
         Self::read_file(path)
     }
     fn read_file(path: &Path) -> Result<Self> {
-        let value: Self =
-            serde_json::from_slice(&fs::read(path).with_context(|| path.display().to_string())?)
-                .with_context(|| msg("Fix JSON in {}", &[&path.display()]))?;
+        let bytes = fs::read(path).with_context(|| path.display().to_string())?;
+        let problem = || msg("Fix JSON in {}", &[&path.display()]);
+        ensure!(bytes.trim_ascii_start().starts_with(b"{"), problem());
+        let value: Self = serde_json::from_slice(&bytes).with_context(problem)?;
         value.check()?;
         Ok(value)
     }
@@ -641,8 +642,7 @@ impl Library {
                     .as_ref()
                     .is_some_and(|(_, prior)| Family::read(&file).is_ok_and(|now| now == *prior));
             // `load` leaves out a file that it cannot read. Keep that one.
-            if prior.is_none()
-                && let Some(l) = Layer::of_custom(id)
+            if let Some(l) = Layer::of_custom(id)
                 && (file.is_symlink() || file.try_exists()?)
             {
                 read_custom(l, &file).with_context(|| msg("Fix JSON in {}", &[&file.display()]))?;
@@ -669,6 +669,7 @@ impl Family {
     // Keep a file that someone edited after Settings read it.
     fn retire(&self, id: &str, file: &Path) -> Result<()> {
         if read_own(id, file).is_ok_and(|saved| saved == *self) {
+            gladterm_control::check_replace(file)?;
             fs::remove_file(file)
                 .with_context(|| msg("Check permissions for {}", &[&file.display()]))?;
         }
@@ -684,6 +685,49 @@ impl Family {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn upgrade_keeps_damaged_and_read_only_palettes_when_saving_other_colors() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let dir = dir.path();
+        let other = path(dir, "user:Other")?;
+        let mut palette = Layer::Ui.default_family().clone();
+        palette.name = "Other".into();
+        palette.write(&other, false)?;
+        let original = fs::read(&other)?;
+        let id = Layer::Ui.custom_id();
+        let file = path(dir, id)?;
+        let mut future = serde_json::to_value(&palette)?;
+        future["future"] = true.into();
+        let unknown = serde_json::to_vec(&future)?;
+        let array = serde_json::to_vec(&(1, "Other", palette.light, palette.dark))?;
+        for bad in [
+            b"".as_slice(),
+            b"broken",
+            &original[..32],
+            br#"{"version":"one"}"#,
+            &array,
+            &unknown,
+        ] {
+            fs::write(&file, &original)?;
+            let mut library = Library::load_from(dir)?;
+            let (_, edit) = library.users.iter_mut().find(|(key, _)| key == id).unwrap();
+            edit.light.ui.as_mut().unwrap().accent = Color(0x123456);
+            fs::write(&file, bad)?;
+            assert!(library.write(dir).is_err());
+            let reopened = Library::load_from(dir)?;
+            assert!(reopened.get(id).is_none());
+            assert_eq!(reopened.get("user:Other"), Some(&palette));
+            assert_eq!(fs::read(&file)?, bad);
+            assert_eq!(fs::read(&other)?, original);
+        }
+        let mut mode = other.metadata()?.permissions();
+        mode.set_readonly(true);
+        fs::set_permissions(&other, mode)?;
+        assert!(palette.write(&other, true).is_err());
+        assert_eq!(Family::read(&other)?, palette);
+        Ok(())
+    }
+
     #[test]
     fn paired_palettes_round_trip_and_follow_only_when_requested() -> Result<()> {
         let mut p = Preferences::default();

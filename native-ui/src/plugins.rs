@@ -101,6 +101,7 @@ fn save(dest: &Path, mut src: impl Read, previous: Option<&str>) -> Result<()> {
             installed_text(dest)?.as_deref() == Some(previous),
             tr("The installed file changed. Choose it again to review the latest changes.")
         );
+        gladterm_control::check_replace(dest)?;
         tmp.persist(dest)
             .map_err(|e| e.error)
             .context(tr("Cannot update the plugin. Check directory permissions."))?;
@@ -271,4 +272,41 @@ fn an_update_replaces_only_the_reviewed_text() {
     save(&dest, &b"two"[..], Some("one")).unwrap();
     assert!(save(&dest, &b"three"[..], Some("one")).is_err());
     assert_eq!(installed_text(&dest).unwrap().as_deref(), Some("two"));
+}
+
+#[test]
+fn upgrade_replays_an_alpha_adapter_without_replacing_a_bad_or_read_only_copy() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let adapter = dir.path().join("demo.chat.lua");
+    let events = dir.path().join("events.jsonl");
+    fs::write(
+        &events,
+        b"{\"type\":\"submitted\",\"session\":\"s\",\"text\":\"hello\"}\n",
+    )?;
+    let alpha = r#"chat = {title="Demo", program="demo"}
+        function launch() end
+        function handle(row) return row end"#;
+    let replay = || crate::feed::replay(adapter.to_str().unwrap(), &events);
+    for bad in [
+        b"".as_slice(),
+        b"\xff",
+        &alpha.as_bytes()[..40],
+        b"chat = 1; function launch() end",
+    ] {
+        fs::write(&adapter, bad)?;
+        assert!(replay().is_err());
+        assert!(save(&adapter, alpha.as_bytes(), None).is_err());
+        assert_eq!(fs::read(&adapter)?, bad);
+    }
+    fs::write(&adapter, alpha)?;
+    replay()?;
+    let newer = format!("{alpha}\nchat.future = true");
+    save(&adapter, newer.as_bytes(), Some(alpha))?;
+    let mut mode = adapter.metadata()?.permissions();
+    mode.set_readonly(true);
+    fs::set_permissions(&adapter, mode)?;
+    replay()?;
+    assert!(save(&adapter, alpha.as_bytes(), Some(&newer)).is_err());
+    assert_eq!(fs::read_to_string(adapter)?, newer);
+    Ok(())
 }

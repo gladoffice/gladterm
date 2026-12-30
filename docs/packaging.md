@@ -21,6 +21,8 @@ scripts/package-formats.sh "$archive"
 tests/linux-packages.sh target/dist 1.0.0-alpha.1
 ```
 
+To test both client and service combinations, unpack two trusted Linux tarballs and run `tests/linux-update.sh rollback OLD_DIRECTORY NEW_DIRECTORY` as a regular user with Xvfb and xauth. Use the directory containing `scripts/install.sh` for each build. The test saves a private profile, upgrades and rolls back while two shells stay alive, then restores the backup. It also starts the newer service and drives it with the older client. The tarball job in the update workflow runs the same check with two builds of the checkout. Use the published alpha.1 package as the old directory to exercise its actual readers.
+
 To test an upgrade, pass the directory containing the verified older packages for this architecture as the third argument to `tests/linux-packages.sh`. Keep just one previous version in that directory. The tests install each system package into a private root, start a terminal, check the Bash result on screen and remove the package. They check that the original shell survives an upgrade and that removal preserves user files. AppImage tests replace a private copy and reconnect to the running shell. The AppImage also includes the runtime source and instructions for rebuilding it.
 
 Run the tests as an ordinary user. Local package transactions require unprivileged user namespaces. The [Linux preview packages workflow](../.github/workflows/preview.yml) tests all five formats on each native architecture. Its Ubuntu runners provide the runtime libraries and check Debian dependencies. The isolated RPM and pacman databases skip dependency resolution, so check dependency installation on Fedora and Arch separately.

@@ -263,6 +263,7 @@ def repair(cli):
     assert FILE.read_text() == "{"
     cli.text("settings", "reset", "--all")
     assert saved()["wheel_lines"] == 3
+    assert (CONFIG / "settings.json.backup").read_text() == "{"
 
 
 def schema(cli):

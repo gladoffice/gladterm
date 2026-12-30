@@ -379,6 +379,49 @@ fn decode(text: &str) -> Vec<Value> {
 }
 
 #[test]
+fn upgrade_reads_an_alpha_journal_without_appending_to_an_incomplete_record() {
+    use journal::{Journal, Kind};
+    use std::fs;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("events.jsonl");
+    let alpha = b"{\"event\":\"submitted\",\"session_id\":\"s\"}\n";
+    let next = json!({"event":"message","message_id":"m","session_id":"s",
+        "delta":"retained","index":0,"final":true,"future":1});
+    let batch = || Batch::read(&File::open(&path).unwrap(), 0);
+    for bad in [b"".as_slice(), b"\xff\n", b"[]\n", &alpha[..12]] {
+        fs::write(&path, bad).unwrap();
+        match bad {
+            b"" => assert!(batch().unwrap().text.is_empty()),
+            b"[]\n" => {
+                let mut reader = EventLog::default();
+                reader.expect(Source::Claude);
+                assert!(reader.update(decode(&batch().unwrap().text)).is_err());
+            }
+            b"\xff\n" => assert!(batch().is_err()),
+            _ => {
+                assert!(batch().unwrap().text.is_empty());
+                let mut log = Journal::open(&path).unwrap();
+                assert!(log.append(&next, Kind::Record).is_err());
+            }
+        }
+        assert_eq!(fs::read(&path).unwrap(), bad);
+    }
+    fs::write(&path, alpha).unwrap();
+    let mut log = Journal::open(&path).unwrap();
+    log.append(&next, Kind::Record).unwrap();
+    let mut mode = path.metadata().unwrap().permissions();
+    mode.set_readonly(true);
+    fs::set_permissions(&path, mode).unwrap();
+    let before = fs::read(&path).unwrap();
+    assert!(log.append(&next, Kind::Record).is_err());
+    let mut reader = EventLog::default();
+    reader.expect(Source::Claude);
+    let screen = reader.update(decode(&batch().unwrap().text)).unwrap();
+    assert_eq!(shown(&reader, &screen), ["You", "Claude: retained"]);
+    assert_eq!(fs::read(path).unwrap(), before);
+}
+
+#[test]
 fn a_journal_read_in_pieces_shows_the_same_conversation() {
     for case in cases() {
         let mut file = tempfile::tempfile().unwrap();

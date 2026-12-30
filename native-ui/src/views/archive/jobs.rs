@@ -4,7 +4,7 @@ use super::{
         Entry, Kind, UiColors, Views, button, display_path, filename, files_views, msg, note,
         project::menu::pick, tr, transfer,
     },
-    work::{Done, Failure, Work, common_folder, default_name, stem},
+    work::{Done, Failure, Work, common_folder, default_name, look, stem},
 };
 use crate::{
     chat_view::Draft,
@@ -24,7 +24,7 @@ use std::{
     collections::HashSet,
     path::{Path, PathBuf},
     sync::{
-        Arc,
+        Arc, OnceLock,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
@@ -181,17 +181,27 @@ impl Views {
             archive,
             to,
             password: None,
+            seen: Arc::default(),
         };
         let to = match how {
             Extract::Named => None,
             Extract::Here => archive.parent().map(Path::to_owned),
             Extract::To => {
                 let picker = pick(cx);
+                let path = archive.clone();
+                let look = cx.background_spawn(async move { look(&path) });
                 return cx
                     .spawn(async move |this, cx| {
                         let picked = picker.await;
+                        let seen = look.await.map(OnceLock::from).unwrap_or_default();
                         let _ = this.update(cx, |v, cx| match picked {
-                            Ok(Some(folder)) => v.work(work(archive, Some(folder)), window, cx),
+                            Ok(Some(folder)) => {
+                                let mut work = work(archive, Some(folder));
+                                if let Work::Extract { seen: own, .. } = &mut work {
+                                    *own = Arc::new(seen);
+                                }
+                                v.work(work, window, cx);
+                            }
                             Ok(None) => {}
                             Err(error) => {
                                 let text = msg("Cannot choose a folder. {}", &[&error]);
@@ -291,7 +301,7 @@ impl Views {
         };
         let views = cx.weak_entity();
         Dialog::open(tr("Compress"), detail, prompt, w, cx, move |_, _, w, cx| {
-            let work = form.read(cx).work(paths.clone(), cx);
+            let work = form.read(cx).work(entries.clone(), cx);
             work.check().map_err(anyhow::Error::msg)?;
             let window = w.window_handle();
             views.update(cx, |v, cx| v.work(work, window, cx))?;
@@ -427,11 +437,11 @@ impl Form {
         }
     }
 
-    fn work(&self, paths: Vec<PathBuf>, cx: &gpui::App) -> Work {
+    fn work(&self, entries: Vec<Entry>, cx: &gpui::App) -> Work {
         let password = self.password.read(cx).text();
         let locked = self.format.encrypts() && !password.is_empty();
         Work::Compress {
-            paths,
+            entries,
             name: self.name.read(cx).text().into(),
             format: self.format,
             level: self.level,

@@ -238,13 +238,24 @@ impl Views {
         if self.git_panel.blame.is_some() {
             return;
         }
-        if let Some(source) = &mut self.git_panel.source
-            && (source.patch.is_some() || source.branches.is_some())
-        {
+        if let Some(source) = &mut self.git_panel.source {
             source.stale = true;
-            return;
         }
-        self.refresh_git_source(cx);
+        self.reload_stale(cx);
+    }
+
+    /// Load the changes again if something happened while nobody saw their list
+    /// or while it was loading.
+    pub(in crate::views) fn reload_stale(&mut self, cx: &mut Context<Self>) {
+        if self.visible
+            && self.git_panel.loading.is_none()
+            && let Some(source) = &self.git_panel.source
+            && source.stale
+            && source.patch.is_none()
+            && source.branches.is_none()
+        {
+            self.refresh_git_source(cx);
+        }
     }
 
     /// Load the changes and show their list.
@@ -255,7 +266,13 @@ impl Views {
     /// With `stay`, an open patch or list of branches is loaded again too. The
     /// list of changes shows if the file has none any more.
     pub(super) fn reload_source(&mut self, stay: bool, cx: &mut Context<Self>) {
-        if !self.git_panel.source_open() || self.git_panel.loading.is_some() {
+        if !self.git_panel.source_open() {
+            return;
+        }
+        if self.git_panel.loading.is_some() {
+            if let Some(source) = &mut self.git_panel.source {
+                source.stale = true;
+            }
             return;
         }
         if let Some(blame) = &self.git_panel.blame {
@@ -303,6 +320,7 @@ impl Views {
                         v.git_panel.failure = Some(error);
                     }
                 }
+                v.reload_stale(cx);
                 cx.notify();
             });
         }));
@@ -389,7 +407,9 @@ impl Views {
             move |_, _, _, cx| {
                 view.update(cx, |v, cx| {
                     let current = v.git_panel.source.as_ref().and_then(|s| s.repo.as_ref());
-                    if !current.is_some_and(|current| Arc::ptr_eq(current, &repo)) {
+                    if !current.is_some_and(|current| Arc::ptr_eq(current, &repo))
+                        || v.git_panel.loading.is_some()
+                    {
                         anyhow::bail!(
                             "{}",
                             tr("The repository changed. Refresh and review your changes.")
@@ -464,7 +484,7 @@ impl Views {
                             {
                                 git.update(cx, |v, cx| {
                                     if v.git_panel.source_open() {
-                                        v.refresh_git_source(cx);
+                                        v.reload_source(true, cx);
                                     } else if v.visible {
                                         v.git_panel.clear();
                                         v.refresh(cx);

@@ -392,6 +392,7 @@ impl Views {
                 Kind::Files if self.dirs.is_empty() => self.expand(self.root.clone(), cx),
                 Kind::Files if self.monitor.is_none() => self.sync_watches(cx),
                 Kind::Git if self.page.is_none() => self.load_page(self.git.view(), cx),
+                Kind::Git => self.reload_stale(cx),
                 Kind::Editor if self.page.is_none() => self.load_page(View::Code, cx),
                 _ => {}
             }

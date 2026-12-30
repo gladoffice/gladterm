@@ -151,7 +151,7 @@ impl Edit {
                 button(ui, "Discard", false).on_click(cx.listener(move |v, _, w, cx| {
                     let path = v.file.clone();
                     let Some(edit) = v.editor_mut() else { return };
-                    let document = Rc::downgrade(&edit.document);
+                    let seen = edit.version(cx);
                     let parent = cx.weak_entity();
                     Dialog::open(
                         tr("Discard edits"),
@@ -168,15 +168,12 @@ impl Edit {
                         w,
                         cx,
                         move |_, _, _, cx| {
-                            // Another window can switch or replace the document
-                            // while this prompt is open.
+                            // Another window can switch, replace or edit the
+                            // document while this prompt is open.
                             parent.update(cx, |v, cx| {
                                 let named = v.file == path
                                     && v.editor_mut().is_some_and(|edit| {
-                                        !edit.document.saving.get()
-                                            && document
-                                                .upgrade()
-                                                .is_some_and(|d| Rc::ptr_eq(&d, &edit.document))
+                                        !edit.document.saving.get() && edit.version(cx) == seen
                                     });
                                 anyhow::ensure!(
                                     named,

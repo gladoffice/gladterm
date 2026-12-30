@@ -20,6 +20,7 @@ use crate::{
 };
 use crop::{Rope, RopeBuilder};
 pub use encoding::Encoding;
+pub(super) use paged::same_version;
 pub use paged::{Page, Segment, load_segment, segment_location};
 use std::{
     fmt::Write,
@@ -774,6 +775,16 @@ pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result
     )
 }
 
+/// Remove a file that could not be written, but not one that another program
+/// put in its place.
+fn remove_own(file: &fs::File, target: &Path) {
+    if let (Ok(own), Ok(found)) = (file.info(), files::link_info(target))
+        && (own.dev(), own.ino()) == (found.dev(), found.ino())
+    {
+        let _ = fs::remove_file(target);
+    }
+}
+
 /// Save a new document. This never replaces a file.
 fn create(root: &Path, path: &Path, relative: &Path, source: &Source) -> Result<Metadata, String> {
     files::with_project_file(root, relative, |target| {
@@ -784,7 +795,7 @@ fn create(root: &Path, path: &Path, relative: &Path, source: &Source) -> Result<
             .and_then(|()| files::sync(&file))
             .and_then(|()| file.info());
         if written.is_err() {
-            let _ = fs::remove_file(target);
+            remove_own(&file, target);
         }
         written
     })

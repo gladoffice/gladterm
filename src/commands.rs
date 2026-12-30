@@ -29,9 +29,7 @@ mod window;
 pub use ask::{Questions, from_window};
 
 use crate::{
-    Server, activity, agents,
-    overview::State,
-    process,
+    Server, activity, agents, process,
     session::{Session, aside, soon},
     startup,
 };
@@ -335,8 +333,7 @@ impl Server {
     async fn waits(&self, id: u64) -> io::Result<bool> {
         self.recognize(Some(id)).await;
         let job = activity::job(id, &*self.session(id)?, Some(true));
-        let state = tokio::task::spawn_blocking(move || job.finish().state).await?;
-        Ok(matches!(state, State::Approval | State::Blocked))
+        Ok(tokio::task::spawn_blocking(move || job.waits()).await?)
     }
 
     /// Let the programs in this session, or in all of them, have a name.

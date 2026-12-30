@@ -71,17 +71,22 @@ pub async fn next_change(session: &Session, after: u64) -> Result<u64, Failure> 
     session.next_change(after).await.map_err(Into::into)
 }
 
-/// Give up after this many seconds. `None` waits without a limit.
-#[allow(dead_code)]
+/// Read a time limit. Do this before the command changes anything.
+pub fn time_limit(seconds: Option<f64>) -> Result<Option<Duration>, Failure> {
+    seconds
+        .map(Duration::try_from_secs_f64)
+        .transpose()
+        .map_err(|_| Failure::usage("Use a time limit of zero or more seconds."))
+}
+
+/// Give up after this time. `None` waits without a limit.
 pub async fn within<T>(
-    seconds: Option<f64>,
+    limit: Option<Duration>,
     work: impl Future<Output = Result<T, Failure>>,
 ) -> Result<T, Failure> {
-    let Some(seconds) = seconds else {
+    let Some(limit) = limit else {
         return work.await;
     };
-    let limit = Duration::try_from_secs_f64(seconds)
-        .map_err(|_| Failure::usage("Use a time limit of zero or more seconds."))?;
     timeout(limit, work)
         .await
         .unwrap_or_else(|_| Err(Failure::new(Code::Timeout, "The time limit passed.")))

@@ -1,6 +1,6 @@
 //! `gladterm terminal`. `Server::write` and `Server::wait_until` are the only
 //! ways to write to a terminal and to wait for one, also for other groups.
-use super::{Order, done, next_change, within};
+use super::{Order, done, next_change, time_limit, within};
 use crate::{
     Server, activity,
     input::{self, Event, Key, Modes},
@@ -61,7 +61,7 @@ pub struct Guard<'a> {
 }
 
 /// The state right before a write. Waiting from here misses nothing.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct Before {
     /// The row where the line with the cursor started.
     pub position: u64,
@@ -728,10 +728,10 @@ impl Server {
             if let Some(reason) = met {
                 let position = session.text(|vt| {
                     let position = match reason {
-                        Reason::Text { .. } => seen.get(),
-                        _ => (vt.place().line - 1).max(vt.after(start).0),
+                        Reason::Text { .. } => seen.get().min(open),
+                        _ => open,
                     };
-                    vt.give(position)
+                    vt.give(position.max(vt.after(start).0))
                 });
                 return Ok(Met {
                     reason,
@@ -747,6 +747,9 @@ impl Server {
             ];
             let next = next_change(&session, revision);
             let change = match pause.into_iter().flatten().min().filter(|_| !busy) {
+                    // The line with the cursor can grow, so the next answer
+                    // repeats it.
+                    let open = vt.place().line - 1;
                 Some(at) => tokio::select! {
                     change = next => Some(change),
                     _ = sleep_until(at.into()) => None,
@@ -780,7 +783,7 @@ impl Server {
         before: Before,
         running: Option<Running>,
         lines: Option<usize>,
-        seconds: Option<f64>,
+        limit: Option<Duration>,
     ) -> Result<Finished, Failure> {
         let until = Until {
             end: true,
@@ -796,7 +799,7 @@ impl Server {
                 ),
             )
         };
-        let met = within(seconds, self.wait_until(id, &until)).await;
+        let met = within(limit, self.wait_until(id, &until)).await;
         let met = met.map_err(|e| match e.code {
             Code::Timeout => Failure::new(
                 Code::Timeout,
@@ -1018,13 +1021,11 @@ impl Server {
                 } else {
                     Running::Process(before.position)
                 };
-                done(
-                    self.finish(id, before, Some(running), lines, timeout)
-                        .await?,
-                )
+                done(self.finish(id, before, Some(running), lines, limit).await?)
             }
             InService::New {
                 cwd,
+                let limit = time_limit(timeout)?;
                 workspace,
                 name,
                 cols,
@@ -1060,18 +1061,15 @@ impl Server {
                     self.find_session(id)?.set_name(&name);
                 }
                 let mut started = Started {
+                let limit = time_limit(timeout)?;
                     session: id,
                     instance: self.instance.clone(),
                     pid,
                     finished: None,
                 };
                 if wait {
-                    let before = Before {
-                        position: 0,
-                        counts: (0, 0),
-                        marked: false,
-                    };
-                    started.finished = Some(self.finish(id, before, None, lines, timeout).await?);
+                    let before = Before::default();
+                    started.finished = Some(self.finish(id, before, None, lines, limit).await?);
                     if close {
                         self.end(id)?;
                     }
@@ -1125,6 +1123,7 @@ impl Server {
                     drop(session);
                     let until = Until {
                         after: Some(after),
+                let limit = time_limit(timeout)?;
                         pattern: pattern.as_ref(),
                         silence,
                         command: running,
@@ -1132,7 +1131,7 @@ impl Server {
                     };
                     self.wait_until(id, &until).await
                 };
-                let met = within(timeout, wait).await;
+                let met = within(limit, wait).await;
                 let met = met.map_err(|e| match (e.code, begin.get()) {
                     (Code::Timeout, Some(after)) => Failure::new(
                         Code::Timeout,

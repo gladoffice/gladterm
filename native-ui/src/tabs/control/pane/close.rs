@@ -1,7 +1,7 @@
 //! Close a pane without a question. What the interface would ask needs an option.
 use super::{Answer, Order, queue::Turn, when_free};
 use crate::{
-    tabs::{Mode, Tabs, close::all_ended},
+    tabs::{Mode, Tabs, close::all_ended, unsaved::Going},
     theme::{ClosePolicy, Preferences},
     views::Views,
     wire::End,
@@ -220,6 +220,9 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<gpui::Task<Result<()>>> {
         let keys = HashSet::from([pane]);
+        // What is unsaved now is in the options of the command.
+        let going = Going::Panes(keys.clone());
+        let agreed = self.unsaved(&going, cx);
         let requests = match step {
             Step::Save(_) => bail!("The file changed again. Try again."),
             Step::Detach { keep_draft, .. } => {
@@ -236,10 +239,15 @@ impl Tabs {
             let (ended, failed) = requests.await;
             all_ended(&failed)?;
             this.update_in(cx, |tabs, w, cx| {
+                let new = tabs.unsaved_since(&agreed, &going, cx);
                 tabs.forget_ended(&ended, cx);
+                ensure!(
+                    !new,
+                    "The session ended, but the user wrote something in this pane meanwhile. It stays open."
+                );
                 tabs.close_pane(&ended, w, cx);
-            })?;
-            Ok(())
+                Ok(())
+            })?
         });
         Ok(Self::settle(work, cx))
     }
@@ -317,14 +325,17 @@ async fn save(
             loop {
                 let (saving, dirty) = this.update(cx, |_, cx| {
                     let view = view.read(cx);
-                    (view.current_saving(), view.current_protected(cx))
+                    (
+                        view.document_saving(&document),
+                        view.document_protected(&document, cx),
+                    )
                 })?;
                 if !saving {
                     if !dirty {
                         return Ok(());
                     }
                     let reason = this.update(cx, |_, cx: &mut Context<Tabs>| {
-                        view.read(cx).editor_error().map(str::to_owned)
+                        view.read(cx).document_error(&document).map(str::to_owned)
                     })?;
                     bail!(
                         "The file was not saved. {}",

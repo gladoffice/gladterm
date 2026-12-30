@@ -1,7 +1,7 @@
 //! Weak registrations let a Files pane follow an editor across GPUI windows.
 use super::{Kind, Views, tr};
 use crate::tabs::Tabs;
-use gpui::{App, Context, Entity, WeakEntity, WindowHandle};
+use gpui::{App, Context, Entity, EntityId, WeakEntity, WindowHandle};
 
 #[derive(Default)]
 struct Registry(Vec<Pane>);
@@ -21,6 +21,20 @@ fn panes(cx: &App) -> &[Pane] {
 
 pub(crate) fn editor_views(cx: &App) -> Vec<Entity<Views>> {
     views(Kind::Editor, cx)
+}
+
+/// Whether an Editor is in a window that stays. The views of a removed window
+/// live on until the running update ends.
+pub(super) fn has_window(view: EntityId, cx: &App) -> bool {
+    let windows = cx.windows();
+    panes(cx)
+        .iter()
+        .filter(|p| p.view.entity_id() == view)
+        .any(|p| {
+            windows
+                .iter()
+                .any(|w| w.window_id() == p.window.window_id())
+        })
 }
 
 pub(crate) fn git_views(cx: &App) -> Vec<Entity<Views>> {

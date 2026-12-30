@@ -4,11 +4,12 @@ use super::{Answer, Order, custom_title, pane::needs_focus};
 use crate::{
     Access, Mode,
     tabs::{
-        LaunchOrigin, Quiet, Tabs,
+        LaunchOrigin, Quiet, Tabs, child_window,
         close::all_ended,
         docks::Item,
         layout::Group,
         pane_drag::Source,
+        unsaved::Going,
         windows::{Desktop, Open},
     },
     theme::{ClosePolicy, Preferences},
@@ -723,6 +724,9 @@ impl Tabs {
                 page.view.id
             );
             drafts += usize::from(page.conversation.has_draft(cx));
+            // The window keeps this one for the next agent in the session.
+            let kept = self.kept_draft(&page.view.instance, page.view.id);
+            drafts += usize::from(!whole && terms.end && kept);
             if page.view.watching() || matches!(page.mode, Mode::Disconnected) {
                 foreign.push(page.view.id);
             } else if page.frame.exit.is_none() {
@@ -819,6 +823,12 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<Result<Nothing>> {
+        let going = match doomed {
+            Doomed::Window => Going::Window,
+            _ => Going::Panes(keys.clone()),
+        };
+        // What is unsaved now is in the options of the command.
+        let agreed = self.unsaved(&going, cx);
         let ending = terms
             .end
             .then(|| self.end_panes(&keys, wire::End::Explicit, cx));
@@ -828,13 +838,14 @@ impl Tabs {
                 None => Default::default(),
             };
             tabs.update_in(cx, |tabs, w, cx| {
-                tabs.forget_ended(&ended, cx);
                 // The user can go on working while the sessions end.
+                let new = tabs.unsaved_since(&agreed, &going, cx);
+                let writing = tabs.panes_with_new_work(&ended, &agreed, cx);
+                tabs.forget_ended(&ended, cx);
                 let editors = tabs.doomed_editors(doomed, &keys);
                 let whole = matches!(doomed, Doomed::Window);
                 if editors.iter().any(|editor| editor.read(cx).editor_saving())
-                    || !terms.discard
-                        && (tabs.needs_save(&editors, cx) || tabs.doomed_message(doomed, &keys, cx))
+                    || new
                     || whole
                         && (tabs.search_saving(cx)
                             || tabs.docks.panes.values().any(|p| p.view.read(cx).busy()))
@@ -845,6 +856,7 @@ impl Tabs {
                     ));
                 }
                 if !failed.is_empty() {
+                    let ended = &ended - &writing;
                     if !ended.is_empty() {
                         tabs.drop_panes(&ended, w, cx);
                     }
@@ -893,8 +905,13 @@ impl Tabs {
     }
 
     /// Close the window after the caller has its answer. The last window also
-    /// ends the process.
+    /// ends the process, but its view ends now and takes no more text.
     fn remove_soon(w: &mut Window, cx: &mut Context<Self>) {
+        let windows = cx.windows();
+        if windows.iter().filter_map(|h| h.downcast::<Tabs>()).count() > 1 {
+            return w.remove_window();
+        }
+        child_window::blank(w, cx);
         cx.spawn_in(w, async move |_, cx| {
             async_io::Timer::after(std::time::Duration::from_millis(100)).await;
             let _ = cx.update(|w, _| w.remove_window());

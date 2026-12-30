@@ -14,6 +14,7 @@ use super::{
     dialog::{Dialog, Outcome, Prompt},
     layout::{Axis, GAP, Group, Rect, STRIP, Tile},
     tip,
+    unsaved::{Going, Work},
 };
 use crate::{
     dock_plugin::PluginView,
@@ -1066,28 +1067,24 @@ impl Tabs {
             }
             Change::Close(side, i) => {
                 let view = self.docks.slots[side as usize].items[i].clone();
-                if let Some(editor) = self.editor(&view)
-                    && self.needs_save(std::slice::from_ref(&editor), cx)
-                {
-                    return self.ask_save_views(vec![editor], w, cx, move |tabs, w, cx| {
-                        tabs.docks.slots[side as usize].remove(&view);
-                        tabs.show_dock(side, w, cx);
-                    });
-                }
-                if let Some(message) = self.commit_messages([&view], cx) {
-                    return self.ask_discard_message(message, w, cx, move |tabs, w, cx| {
-                        tabs.docks.slots[side as usize].remove(&view);
-                        tabs.show_dock(side, w, cx);
-                    });
-                }
-                let dock = &mut self.docks.slots[side as usize];
-                if let Item::Plugin(name) = &view {
-                    self.docks.plugins.remove(name);
-                }
-                dock.remove(&view);
-                side
+                self.agreed.clear();
+                return self.close_docked(side, view, w, cx);
             }
         };
+        self.show_dock(side, w, cx);
+    }
+
+    fn close_docked(&mut self, side: Side, view: Item, w: &mut Window, cx: &mut Context<Self>) {
+        let again = view.clone();
+        if !self.answered(&Going::View(view.clone()), w, cx, move |tabs, w, cx| {
+            tabs.close_docked(side, again.clone(), w, cx)
+        }) {
+            return;
+        }
+        if let Item::Plugin(name) = &view {
+            self.docks.plugins.remove(name);
+        }
+        self.docks.slots[side as usize].remove(&view);
         self.show_dock(side, w, cx);
     }
     pub(super) fn render_dock(
@@ -1143,15 +1140,25 @@ impl Tabs {
         (!messages.is_empty()).then(|| messages.join("\n\n"))
     }
 
-    pub(super) fn ask_discard_message(
-        &self,
-        message: String,
-        w: &Window,
+    /// Only `answered` asks.
+    pub(super) fn ask_discard_messages(
+        &mut self,
+        messages: Vec<Work>,
+        w: &mut Window,
         cx: &mut Context<Self>,
         next: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
+        if self.panel.is_some() || self.panel_focus.is_focused(w) {
+            // The question about files is over. Canceling this one leaves no panel.
+            self.show(w, cx);
+        }
+        let texts = messages.iter().filter_map(|work| match work {
+            Work::Message(_, text) => Some(text.as_str()),
+            _ => None,
+        });
+        let message = texts.collect::<Vec<_>>().join("\n\n");
         let tabs = cx.weak_entity();
-        let next = Rc::new(next);
+        let next = Rc::new((next, messages));
         Dialog::open(
             tr("Commit message"),
             message,
@@ -1165,7 +1172,10 @@ impl Tabs {
                 let (tabs, next) = (tabs.clone(), next.clone());
                 // The dialog first returns the keyboard.
                 w.defer(cx, move |w, cx| {
-                    let _ = tabs.update(cx, |tabs, cx| next(tabs, w, cx));
+                    let _ = tabs.update(cx, |tabs, cx| {
+                        tabs.agreed.extend_from_slice(&next.1);
+                        next.0(tabs, w, cx)
+                    });
                 });
                 Ok(Outcome::Done)
             },
@@ -1480,7 +1490,7 @@ impl Tabs {
             let _ = this.update_in(cx, |tabs, w, cx| {
                 if tabs.search_saving(cx) {
                     tabs.show(w, cx);
-                } else {
+                } else if tabs.window_answered(w, cx) {
                     w.remove_window();
                 }
             });

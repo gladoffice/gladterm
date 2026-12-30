@@ -445,6 +445,9 @@ impl Tabs {
             self.show(window, cx);
             return false;
         }
+        if !self.window_answered(window, cx) {
+            return false;
+        }
         self.read_agents_now(cx);
         if let Err(e) = self.save_workspace(window, cx) {
             self.present(Panel::SaveFailed(e.to_string()), window, cx);

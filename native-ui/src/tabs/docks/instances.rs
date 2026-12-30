@@ -408,8 +408,14 @@ impl Tabs {
                 |tabs, view, _: &CloseDocument, w, cx| {
                     if tabs.panel.is_none() {
                         let editor = view.clone();
+                        let document = view.read(cx).current_document();
                         tabs.ask_save_document(view, w, cx, move |tabs, w, cx| {
-                            editor.update(cx, |v, cx| v.close_document(cx));
+                            editor.update(cx, |v, cx| {
+                                v.select_buffer(&document, cx);
+                                if v.current_document() == document {
+                                    v.close_document(cx);
+                                }
+                            });
                             if let Some(item) = tabs.editor_item(&editor) {
                                 tabs.open_tool(item, w, cx);
                             }

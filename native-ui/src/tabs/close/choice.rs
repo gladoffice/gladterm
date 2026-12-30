@@ -285,6 +285,17 @@ impl Tabs {
                 cx,
             );
         }
+        if policy == ClosePolicy::End
+            && choice.scope != Scope::Window
+            && self.closing_sessions(&choice.live).any(|(_, page)| {
+                let view = &page.read(cx).view;
+                self.kept_draft(&view.instance, view.id)
+            })
+        {
+            // The end of a session loses the draft that waits for its next agent.
+            self.learn_sessions(&choice.keys, cx);
+            return self.present(Panel::EndTab(choice.keys), w, cx);
+        }
         if policy == ClosePolicy::End {
             self.end_pages(
                 choice.keys,

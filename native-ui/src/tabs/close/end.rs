@@ -87,7 +87,10 @@ impl Tabs {
         if !self.end_tab_allowed(keys, cx) {
             return;
         }
-        self.end_pages(keys.clone(), None, false, None, w, cx);
+        let keys = keys.clone();
+        // The question names the drafts.
+        self.agree_to_drafts(&keys, cx);
+        self.end_pages(keys, None, false, None, w, cx);
     }
 
     pub(super) fn end_pages(
@@ -138,6 +141,8 @@ impl Tabs {
                 // The search window must finish its replacement and show the result.
                 let blocked = window && tabs.search_saving(cx);
                 if blocked || !failed.is_empty() {
+                    let writing = tabs.panes_with_new_work(&ended, &tabs.agreed, cx);
+                    let ended = &ended - &writing;
                     if !ended.is_empty() {
                         tabs.remember_closed(&ended, cx);
                         tabs.remove_pages(&ended, w, cx);

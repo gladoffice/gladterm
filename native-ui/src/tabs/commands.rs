@@ -394,10 +394,7 @@ impl Tabs {
             }
             Rename => self.open_titles(i, w, cx),
             TabColor => self.color_menu(w, cx),
-            DuplicateTab => {
-                let work = self.duplicate_tab(i, false, w, cx);
-                self.show_when_open(work, w, cx);
-            }
+            DuplicateTab => self.show_duplicate(i, w, cx),
             ReopenTab => {
                 let work = self.reopen_tab(false, false, w, cx);
                 self.show_when_open(work, w, cx);

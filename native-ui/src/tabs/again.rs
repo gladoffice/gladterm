@@ -57,6 +57,14 @@ pub(super) struct Closed {
 }
 
 impl Closed {
+    fn new(index: usize, group: Group, parts: Vec<(u64, Part)>) -> Option<Self> {
+        (!parts.is_empty()).then_some(Self {
+            index,
+            group,
+            parts,
+        })
+    }
+
     /// Whether everything is on this computer, and whether agents start.
     pub fn traits(&self, copy: bool) -> (bool, bool) {
         let mut local = true;
@@ -222,8 +230,8 @@ impl Tabs {
         self.launchers.is_some() && route.host().is_none()
     }
 
-    pub(super) fn describe_tab(&self, index: usize, cx: &App) -> Closed {
-        let group = self.groups[index].clone();
+    pub(super) fn describe_tab(&self, index: usize, cx: &App) -> Option<Closed> {
+        let group = self.groups.get(index)?.clone();
         let mut parts = Vec::new();
         group.tree.for_each_pane(&mut |key| {
             if let Some(item) = self.tools.get(&key) {
@@ -272,11 +280,7 @@ impl Tabs {
                 }),
             ));
         });
-        Closed {
-            index,
-            group,
-            parts,
-        }
+        Closed::new(index, group, parts)
     }
 
     /// Call this before the panes with these keys close. It keeps the tabs that
@@ -293,8 +297,7 @@ impl Tabs {
                     .for_each_pane(&mut |key| whole &= keys.contains(&key));
                 whole
             })
-            .map(|index| self.describe_tab(index, cx))
-            .filter(|tab| !tab.parts.is_empty())
+            .filter_map(|index| self.describe_tab(index, cx))
             .collect();
         // A kept session can go to another folder and end before its tab comes back.
         if self.launchers.is_some() {
@@ -356,15 +359,21 @@ impl Tabs {
         Ok(route)
     }
 
+    pub(super) fn show_duplicate(&mut self, index: usize, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tab) = self.describe_tab(index, cx) {
+            let work = self.duplicate_tab(tab, false, w, cx);
+            self.show_when_open(work, w, cx);
+        }
+    }
+
     /// Open a copy beside a tab. The result is its selected pane.
     pub(super) fn duplicate_tab(
         &mut self,
-        index: usize,
+        tab: Closed,
         focus: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Task<Result<u64>>> {
-        let tab = self.describe_tab(index, cx);
         let beside = tab.group.selected;
         let local_instance = self.primary_instance.clone();
         let mut routes = Vec::new();
@@ -746,6 +755,11 @@ mod tests {
     fn ids(closed: &ClosedTabs) -> Vec<Vec<u64>> {
         let keys = |tab: &Closed| tab.parts.iter().map(|(key, _)| *key).collect();
         closed.0.iter().map(keys).collect()
+    }
+
+    #[test]
+    fn a_tab_without_copyable_panes_cannot_reopen() {
+        assert!(Closed::new(0, Group::new(1), vec![]).is_none());
     }
 
     #[test]

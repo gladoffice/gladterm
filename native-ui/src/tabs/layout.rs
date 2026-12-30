@@ -365,19 +365,18 @@ impl Tile {
             }
         }
     }
-    pub fn drag(&mut self, second: u64, frac: f32) {
-        if let Self::Split {
+    pub fn drag(&mut self, second: u64, frac: f32) -> bool {
+        let Self::Split {
             fraction, panes, ..
         } = self
-        {
-            if panes[1].first() == second {
-                *fraction = frac.clamp(0.05, 0.95)
-            } else {
-                for p in panes.iter_mut() {
-                    p.drag(second, frac)
-                }
-            }
+        else {
+            return false;
+        };
+        if panes[1].first() == second {
+            *fraction = frac.clamp(0.05, 0.95);
+            return true;
         }
+        panes.iter_mut().any(|pane| pane.drag(second, frac))
     }
     pub fn arrange(&self, r: Rect, leaves: &mut Vec<(u64, Rect)>, bars: &mut Vec<Divider>) {
         match self {
@@ -558,6 +557,16 @@ mod tests {
             assert!(tree.remove(4));
             assert_eq!(serde_json::to_value(&tree).unwrap(), old);
         }
+    }
+
+    #[test]
+    fn closing_a_split_ends_its_divider_drag() {
+        let mut tree = Tile::Pane(0);
+        tree.split(0, 1, Axis::Across, false);
+        assert!(tree.drag(1, 0.6));
+        assert!(tree.remove(0));
+        assert!(!tree.drag(1, 0.4));
+        assert_eq!(visible(&tree), [1]);
     }
 
     #[test]

@@ -607,8 +607,19 @@ impl Tabs {
                 .flex()
                 .flex_none()
                 .gap_2()
-                .child(div().flex_none().text_color(rgb(ui.muted)).child(tr(name)))
-                .child(div().flex_1().min_w_0().truncate().child(value))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_color(rgb(ui.muted))
+                        .child(crate::speech::text(tr(name))),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .child(crate::speech::text(value)),
+                )
         };
         let permission = matches!(subject, Subject::Permission(_));
         let shown = seen.get();
@@ -646,16 +657,23 @@ impl Tabs {
                 if let Some(session) = question.caller.session {
                     asked_by = format!("{asked_by} · {}", self.session_name(session, cx));
                 }
-                details.push(detail("Asked by", asked_by.clone()));
+                let mut spoken = asked_by.clone();
+                details.push(detail("Asked by", asked_by));
                 if let Some(session) = question.session {
-                    details.push(detail("Terminal", self.session_name(session, cx)));
+                    let target = self.session_name(session, cx);
+                    spoken = format!("{spoken}. {}: {target}", tr("Terminal"));
+                    details.push(detail("Terminal", target));
                 }
                 let title = tr(heading(&question.caller));
-                (title, kind(question.level).to_owned(), asked_by)
+                (title, kind(question.level).to_owned(), spoken)
             }
             Subject::Restart { detail, warning } => {
                 warnings = warning.clone();
-                (tr("Restart service"), detail.clone(), String::new())
+                (
+                    tr("Restart service"),
+                    detail.clone(),
+                    warning.clone().unwrap_or_default(),
+                )
             }
         };
         // The details and the hint give way first, then the note about lasting
@@ -690,14 +708,19 @@ impl Tabs {
                     .child(crate::icon!("shield-check", 18.).text_color(rgb(ui.accent)))
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(title)),
             )
-            .child(div().flex_none().whitespace_normal().child(about.clone()))
+            .child(
+                div()
+                    .flex_none()
+                    .whitespace_normal()
+                    .child(crate::speech::text(about.clone())),
+            )
             .children(details)
             .children(warnings.map(|text| {
                 div()
                     .flex_none()
                     .whitespace_normal()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(text)
+                    .child(crate::speech::text(text))
             }));
         // Two lines with their padding.
         let least = line * 2. + px(16.);
@@ -706,6 +729,10 @@ impl Tabs {
         let most = px(160.).min(height * 0.25).max(least);
         let top = px(crate::BAR + 8.);
         let asked = Rc::as_ptr(seen) as usize;
+        let announced = crate::platform::shortcuts::words(format!(
+            "{title}. {about} {spoken}. {key} {}",
+            tr(Action::Permission.spec().title)
+        ));
         let (command, noted, seen) = (scroll.clone(), note.clone(), seen.clone());
         let card = popup(cx)
             .on_children_prepainted(move |children, w, _| {
@@ -724,18 +751,6 @@ impl Tabs {
             .role(Role::AlertDialog)
             .aria_label(format!("{title}. {about} {spoken}. {text}"))
             .track_focus(focus)
-            // The keyboard stays where it is, so a reader hears of the question
-            // here. The command follows once the shortcut opens the card.
-            .child(
-                crate::speech::said(
-                    crate::platform::shortcuts::words(format!(
-                        "{title}. {about} {spoken}. {key} {}",
-                        tr(Action::Permission.spec().title)
-                    )),
-                    Live::Assertive,
-                )
-                .id(("asked", asked)),
-            )
             // Only the shortcut moves the keyboard here.
             .on_any_mouse_down(|_, w, _| w.prevent_default())
             .occlude()
@@ -788,11 +803,11 @@ impl Tabs {
                         .overflow_y_scroll()
                         .track_scroll(note)
                         .whitespace_normal()
-                        .child(tr(if plugin {
+                        .child(crate::speech::text(tr(if plugin {
                             "An answer that lasts covers every command of this kind, except input to an open terminal."
                         } else {
                             "The answers for this session and for always cover every command of this kind."
-                        })),
+                        }))),
                 )
             })
             .child(
@@ -814,7 +829,13 @@ impl Tabs {
                         .overflow_hidden()
                         .child(format!("{key}   {title}")),
                 )
-            });
+            })
+            // The keyboard stays where it is, so a reader hears of the question
+            // here. The command follows once the shortcut opens the card. This
+            // comes last, as the card measures its first two children.
+            .child(
+                crate::speech::said(announced, Live::Assertive).id(("asked", asked)),
+            );
         // Menus and lists are deferred too. None of them may cover the command.
         Some(
             gpui::deferred(

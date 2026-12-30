@@ -287,7 +287,18 @@ def older_commands(cli, agent, pane):
         return agent.finish(base)
 
     read = "get-text", "--pane-id", pane
-    code, _, err = older("Deny", *read)
+    base = agent.start("cli", "--window", cli.window, *read)
+    wait("read permission", asked)
+    # A reader hears the terminal that the command reads, and how to answer.
+    labels = [
+        node.get_name()
+        for node in descendants(Atspi.get_desktop(0))
+        if node.get_role_name() == "label"
+    ]
+    assert "Terminal" in labels, labels
+    assert any("Terminal: " in name and "Alt" in name for name in labels), labels
+    answer("Deny")
+    code, _, err = agent.finish(base)
     assert code == 1 and "denied" in err, err
     code, out, err = older("Allow once", *read)
     assert code == 0 and "echo typed" in out, err

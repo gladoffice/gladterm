@@ -79,6 +79,23 @@ impl gpui::Global for Announced {}
 struct Muted(HashSet<(String, u64)>);
 impl gpui::Global for Muted {}
 
+impl Muted {
+    /// Forget the sessions of this service that are gone.
+    fn prune(&mut self, now: &Overview) {
+        self.0.retain(|(instance, id)| {
+            *instance != now.instance || now.sessions.iter().any(|s| s.id == *id)
+        });
+    }
+
+    fn of(&self, services: &[&str]) -> Vec<u64> {
+        let own = self.0.iter().filter(|(i, _)| services.contains(&&**i));
+        let mut own: Vec<_> = own.map(|(_, id)| *id).collect();
+        own.sort_unstable();
+        own.dedup();
+        own
+    }
+}
+
 /// The offset of the notice of the service with the state shown for it, or
 /// nothing for the end of the program.
 type Event = Option<(u64, State)>;
@@ -608,6 +625,9 @@ impl Tabs {
         let mut named = false;
         let changed = match result {
             Ok(data) => {
+                if cx.has_global::<Muted>() {
+                    cx.global_mut::<Muted>().prune(&data);
+                }
                 let list = self.sessions.view.as_ref().map(|s| &s.list);
                 let refresh = list.is_some_and(|list| list_changed(list, &data));
                 let recovered = board.error.take().is_some();
@@ -1380,11 +1400,15 @@ impl Tabs {
         sender.is_some_and(|terminal| muted.is_some_and(|m| m.0.contains(&terminal)))
     }
 
-    pub(super) fn muted(cx: &App) -> Vec<u64> {
-        let muted = cx.try_global::<Muted>().into_iter().flat_map(|m| &m.0);
-        let mut muted: Vec<_> = muted.map(|(_, id)| *id).collect();
-        muted.sort_unstable();
-        muted
+    /// The muted sessions of the local services that this window shows.
+    pub(super) fn muted(&self, cx: &App) -> Vec<u64> {
+        let board = self.board.iter().filter(|board| board.local);
+        let mut services: Vec<_> = board.map(|board| &*board.instance).collect();
+        let pages = self.pages.iter().map(|(_, page)| page.read(cx));
+        let pages = pages.filter(|page| page.route.host().is_none());
+        services.extend(pages.map(|page| &*page.view.instance));
+        let muted = cx.try_global::<Muted>();
+        muted.map_or_else(Vec::new, |muted| muted.of(&services))
     }
 
     pub(super) fn summary(&self, instance: &str, id: u64) -> Option<&Summary> {
@@ -1701,6 +1725,20 @@ mod tests {
                 break;
             }
         }
+    }
+
+    #[test]
+    fn a_muted_session_is_forgotten_at_its_end_and_belongs_to_its_service() {
+        let entry = |service: &str, id| (service.to_owned(), id);
+        let all = [entry("test", 8), entry("test", 9), entry("other", 9)];
+        let mut muted = Muted(HashSet::from(all));
+        assert_eq!(muted.of(&["test", "test"]), [8, 9]);
+        muted.prune(&one(8, State::Ready, None));
+        assert_eq!(
+            muted.0,
+            HashSet::from([entry("test", 8), entry("other", 9)])
+        );
+        assert_eq!(muted.of(&["test"]), [8]);
     }
 
     #[test]

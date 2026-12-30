@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     cell::Cell,
     collections::BTreeMap,
-    io::{self, Write as _},
+    io,
     ops::Range,
     path::{Path, PathBuf},
     rc::Rc,
@@ -79,11 +79,7 @@ impl Memory {
     fn write(path: &Path, mode: Mode, names: Vec<String>) -> io::Result<()> {
         let mut latest = Self::read(path);
         *latest.list(mode) = names;
-        let folder = path.parent().unwrap();
-        std::fs::create_dir_all(folder)?;
-        let mut file = tempfile::NamedTempFile::new_in(folder)?;
-        file.write_all(&serde_json::to_vec(&latest)?)?;
-        files::publish(file, path)
+        files::write_state(path, &latest)
     }
 
     fn algorithms(&mut self, mode: Mode) -> Vec<Algorithm> {

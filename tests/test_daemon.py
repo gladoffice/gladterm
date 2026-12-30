@@ -340,6 +340,45 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
             self.assertIn("LAST", screen)
             self.assertIn("result:0", screen)
 
+    def spawn_marked_bash(self):
+        shell = ["/usr/bin/env", "HISTFILE=/dev/null"]
+        shell += ["PS1=\x1b]133;A\x07ready> \x1b]133;B\x07", "PS0=\x1b]133;C\x07"]
+        shell += ["/bin/bash", "--norc", "--noprofile", "-i"]
+        self.sid = self.rpc("spawn", argv=shell, cols=80, rows=8)["id"]
+        self.addCleanup(self.rpc, "close", id=self.sid)
+        self.wait_for("ready>")
+        self.wait_idle(True)
+
+    def wait_idle(self, idle):
+        deadline = time.monotonic() + 10
+        while True:
+            reply = self.rpc("foreground", id=self.sid, check_idle=True)
+            if reply["idle_shell"] == idle:
+                return
+            self.assertLess(time.monotonic(), deadline, f"idle is not {idle}")
+            time.sleep(0.02)
+
+    def test_a_shell_that_reads_input_itself_is_not_idle(self):
+        self.spawn_marked_bash()
+        self.type_bytes(b"read -r -p 'name? ' value\r")
+        self.wait_for("\nname?")
+        self.type_bytes(b"unfinished")
+        # Bash sleeps here without a child, just as at its prompt.
+        self.wait_for("unfinished")
+        self.wait_idle(False)
+        for args, reason in (
+            (("close",), "A program runs in this terminal"),
+            (("signal", "kill"), "The shell itself runs this command"),
+        ):
+            command = self.cli("terminal", *args)
+            text = command.communicate(timeout=10)[0]
+            self.assertNotEqual(command.returncode, 0, text)
+            self.assertIn(reason, text)
+        command = self.cli("terminal", "signal", "interrupt")
+        text = command.communicate(timeout=10)[0]
+        self.assertEqual(command.returncode, 0, text)
+        self.wait_idle(True)
+
     def test_a_look_at_a_terminal_keeps_its_title(self):
         self.spawn("print('\\033]2;Build\\007ready', flush=True); input()")
         self.wait_for("ready")

@@ -417,6 +417,15 @@ impl Session {
         .unwrap_or(0)
     }
 
+    /// Whether ending this program would end the shell of the terminal. On
+    /// Windows the foreground is a shell only if the list of processes had none
+    /// below it. Do not look for them again: a program that started since then
+    /// would make the shell look like a program to end.
+    fn is_own_shell(&self, target: &Foreground) -> bool {
+        (cfg!(windows) || target.group == self.pid)
+            && process::is_interactive_shell(target.group, &target.program)
+    }
+
     #[cfg(unix)]
     fn signal(&self, signal: Signal, group: u32) -> io::Result<()> {
         let signal = match signal {
@@ -441,11 +450,6 @@ impl Session {
     fn signal(&self, signal: Signal, group: u32) -> io::Result<()> {
         match signal {
             Signal::Interrupt => self.input(b"\x03".to_vec(), None, None),
-            Signal::Terminate | Signal::Kill if self.only_shell(self.foreground().as_ref()) => {
-                Err(io::Error::other(
-                    "The shell itself runs this command. Send interrupt, or end the shell with terminal close --force.",
-                ))
-            }
             Signal::Terminate | Signal::Kill => {
                 process::kill_tree(group);
                 Ok(())
@@ -459,11 +463,10 @@ impl Session {
     /// Whether the shell seems to wait for a command. Without marks a command of
     /// a shell on Windows looks the same, so never end a terminal because of this.
     fn at_prompt(&self, foreground: Option<&Foreground>) -> bool {
-        let busy = cfg!(windows)
-            && (self.behind()
-                || self
-                    .text(|vt| vt.runs_command())
-                    .is_ok_and(|runs| runs == Some(true)));
+        let busy = self.behind()
+            || self
+                .text(|vt| vt.runs_command())
+                .is_ok_and(|runs| runs == Some(true));
         !busy && self.only_shell(foreground)
     }
 
@@ -1234,11 +1237,18 @@ impl Server {
                         "Only the shell runs here. End it with terminal close.",
                     ));
                 }
-                let group = foreground
-                    .map(|f| f.group)
-                    .filter(|group| *group > 1 && i32::try_from(*group).is_ok())
+                let target = foreground
+                    .filter(|f| f.group > 1 && i32::try_from(f.group).is_ok())
                     .ok_or_else(|| Failure::missing("No program is in the foreground."))?;
-                session.signal(signal, group)?;
+                if !matches!(signal, Signal::Interrupt | Signal::Continue)
+                    && session.is_own_shell(&target)
+                {
+                    return Err(Failure::new(
+                        Code::Failed,
+                        "The shell itself runs this command. Send interrupt, or end the shell with terminal close --force.",
+                    ));
+                }
+                session.signal(signal, target.group)?;
                 done(Nothing)
             }
             InService::Close { force, shared } => {

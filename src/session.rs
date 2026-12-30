@@ -1013,13 +1013,14 @@ impl Session {
 
     /// Whether closing this terminal ends nothing but a waiting shell.
     pub fn idle_shell(&self, target: Option<&Foreground>) -> bool {
-        // On Windows a shell runs its own commands without another process and
-        // without a sign of it. Trust its marks, or that nobody typed a command.
+        // A shell runs its own commands, such as `read`, without another process.
+        // Trust its marks. Without them a shell on Windows gives no sign of it,
+        // so there it matters whether anybody typed a command.
         let waits = || match self.text(|vt| vt.runs_command()) {
             Ok(Some(runs)) => !runs,
-            _ => !self.typed.get(),
+            _ => cfg!(unix) || !self.typed.get(),
         };
-        self.only_shell(target) && (cfg!(unix) || !self.behind() && waits())
+        self.only_shell(target) && !self.behind() && waits()
     }
 
     /// Whether an interactive shell has no other programs.

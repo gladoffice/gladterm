@@ -63,6 +63,33 @@ def late_memory(typed=""):
         title(wid, "Session 1")
 
 
+def early_choices():
+    """A long paste and an erased text are choices like any other."""
+    text = json.dumps({"terminal": {"query": "remembered"}})
+    for long in ("many " * 1000, ""):
+        FILE.unlink(missing_ok=True)
+        os.mkfifo(FILE)
+        with window(1) as wid:
+            title(wid, "Session 1")
+            x("key", "ctrl+alt+p")
+            title(wid, "Find")
+            if long:
+                paste(long)
+            else:
+                x("type", "a")
+                sleep(0.5)
+                x("key", "BackSpace")
+            sleep(1)
+            answer(text)
+            sleep(1.5)
+            if long:
+                assert field() == long
+            else:
+                assert saved("terminal")["query"] == ""
+            x("key", "Escape")
+            title(wid, "Session 1")
+
+
 def slow_saves():
     """Changes during a save that takes long are saved together after it."""
     with window(1) as wid:
@@ -138,6 +165,7 @@ def exercise():
         late_memory()
         late_memory("chosen")
         shell(api)
+        early_choices()
         slow_saves()
         quick_command()
         slow_start.slow_service(b'"scroll"')

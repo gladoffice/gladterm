@@ -225,8 +225,8 @@ impl Tabs {
         let mut tree = self.groups[index].tree.clone();
         new.divide(&mut tree, key);
         if let Some(size) = new.size {
-            let metrics = self.metrics(key, cx);
-            self.fit(&mut tree, key, (axis, size), None, metrics, cx)?;
+            let text = self.text(key, cx);
+            self.fit(&mut tree, key, (axis, size), None, text, cx)?;
         }
         if new.whole {
             // All panes of the tab give up some of their space.

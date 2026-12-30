@@ -242,8 +242,13 @@ class ImageEdit(ProjectDesktop):
             check_draft("中Hi文")
             capture_view("image-edit-turned")
             keys("Escape")
-            box = self.ink()
-            self.assertGreater(box[3] - box[1], bottom - top + 10)
+
+            def longer():
+                """All of the text is red again once its selection is gone."""
+                box = self.ink()
+                return box and box[3] - box[1] > bottom - top + 10 and box
+
+            box = wait("longer text without a selection", longer)
             self.assertLess(box[2] - box[0], right - left + 12)
             keys("ctrl+s")
             wait("saved", lambda: self.file.read_bytes() != self.original)

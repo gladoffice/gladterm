@@ -29,16 +29,13 @@ impl Thumbnails {
     /// view is drawn again when it is ready.
     pub(super) fn get<V: 'static>(
         path: &Path,
-        stat: &super::stats::Stat,
+        modified: SystemTime,
         size_px: u32,
         cx: &mut Context<V>,
     ) -> Thumb {
         let request = Request {
             path: path.to_owned(),
-            version: Version {
-                modified: stat.modified,
-                bytes: stat.details.bytes.unwrap_or_default(),
-            },
+            modified,
             side: size_px.clamp(16, 512),
         };
         loader::get(request, cx)
@@ -53,24 +50,8 @@ impl Thumbnails {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct Request {
     path: PathBuf,
-    version: Version,
-    side: u32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-struct Version {
     modified: SystemTime,
-    bytes: u64,
-}
-
-impl Version {
-    fn nanos(self) -> String {
-        self.modified
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos()
-            .to_string()
-    }
+    side: u32,
 }
 
 impl Key for Request {
@@ -83,7 +64,7 @@ impl Key for Request {
     }
 
     fn changed(&self) -> Option<SystemTime> {
-        Some(self.version.modified)
+        Some(self.modified)
     }
 
     fn load(&self) -> Option<RenderImage> {
@@ -108,10 +89,10 @@ fn load(request: &Request, cache: Option<&Cache>) -> Option<RgbaImage> {
     let entry = cache.and_then(|cache| cache.entry(path));
     // A finished thumbnail needs no access to a slow folder.
     if let Some(entry) = &entry {
-        if let Some(image) = entry.read(request.version, request.side) {
+        if let Some(image) = entry.read(request.modified, request.side) {
             return Some(image);
         }
-        if entry.failed(request.version) {
+        if entry.failed(request.modified) {
             return None;
         }
     }
@@ -121,10 +102,6 @@ fn load(request: &Request, cache: Option<&Cache>) -> Option<RgbaImage> {
     let file = files::open_no_follow(path).ok()?;
     let info = file.metadata().ok().filter(|info| info.is_file())?;
     let modified = info.modified().ok()?;
-    let version = Version {
-        modified,
-        bytes: info.len(),
-    };
     let class = class(request.side);
     let result = draw(&file, media::kind(path), class);
     // Never keep the picture of a file that changed while it was read.
@@ -136,13 +113,13 @@ fn load(request: &Request, cache: Option<&Cache>) -> Option<RgbaImage> {
         Ok(drawing) => drawing?,
         Err(Broken) => {
             if let Some(entry) = entry {
-                let _ = entry.fail(version);
+                let _ = entry.fail(modified);
             }
             return None;
         }
     };
     if let Some(entry) = entry.filter(|_| drawing.costly) {
-        let _ = entry.write(version, class, &drawing.image);
+        let _ = entry.write(modified, class, &drawing.image);
     }
     Some(fit(drawing.image, request.side))
 }
@@ -266,6 +243,12 @@ fn uri(path: &Path) -> Option<String> {
     Some(uri)
 }
 
+fn nanos(time: SystemTime) -> String {
+    time.duration_since(UNIX_EPOCH)
+        .map_or(0, |time| time.as_nanos())
+        .to_string()
+}
+
 fn seconds(time: SystemTime) -> String {
     time.duration_since(UNIX_EPOCH)
         .map_or(0, |time| time.as_secs())
@@ -274,7 +257,7 @@ fn seconds(time: SystemTime) -> String {
 
 impl Finished<'_> {
     /// The contents of a file that belongs to this version of the original.
-    fn open(&self, folder: &str, version: Version) -> Option<Vec<u8>> {
+    fn open(&self, folder: &str, modified: SystemTime) -> Option<Vec<u8>> {
         let path = self.cache.root.join(folder).join(&self.name);
         let file = files::open_no_follow(&path).ok()?;
         let bytes = image::read_small(&file).ok()?;
@@ -283,40 +266,39 @@ impl Finished<'_> {
             let mut texts = reader.info().uncompressed_latin1_text.iter();
             texts.any(|text| text.keyword == keyword && text.text == value)
         };
+        // Other programs store only seconds. A file can change twice in one.
         let current = has("Thumb::URI", &self.uri)
-            && has("Thumb::MTime", &seconds(version.modified))
-            && (!has("Software", "GladTerm")
-                || (has("Thumb::Size", &version.bytes.to_string())
-                    && has("GladTerm::MTimeNs", &version.nanos())));
+            && has("Thumb::MTime", &seconds(modified))
+            && (!has("Software", "GladTerm") || has("GladTerm::MTime", &nanos(modified)));
         drop(reader);
         current.then_some(bytes)
     }
 
     /// A larger thumbnail is quicker to shrink than the original.
-    fn read(&self, version: Version, side: u32) -> Option<RgbaImage> {
+    fn read(&self, modified: SystemTime, side: u32) -> Option<RgbaImage> {
         CLASSES
             .iter()
             .filter(|(size, _)| *size >= side)
             .find_map(|(_, folder)| {
-                let bytes = self.open(folder, version)?;
+                let bytes = self.open(folder, modified)?;
                 image::small(&bytes, side).ok()
             })
     }
 
-    fn failed(&self, version: Version) -> bool {
-        self.open("fail/gladterm", version).is_some()
+    fn failed(&self, modified: SystemTime) -> bool {
+        self.open("fail/gladterm", modified).is_some()
     }
 
-    fn write(&self, version: Version, class: u32, image: &RgbaImage) -> io::Result<()> {
+    fn write(&self, modified: SystemTime, class: u32, image: &RgbaImage) -> io::Result<()> {
         let (_, folder) = CLASSES.iter().find(|(size, _)| *size == class).unwrap();
-        self.store(folder, version, image)
+        self.store(folder, modified, image)
     }
 
-    fn fail(&self, version: Version) -> io::Result<()> {
-        self.store("fail/gladterm", version, &RgbaImage::new(1, 1))
+    fn fail(&self, modified: SystemTime) -> io::Result<()> {
+        self.store("fail/gladterm", modified, &RgbaImage::new(1, 1))
     }
 
-    fn store(&self, folder: &str, version: Version, image: &RgbaImage) -> io::Result<()> {
+    fn store(&self, folder: &str, modified: SystemTime, image: &RgbaImage) -> io::Result<()> {
         let folder = self.cache.root.join(folder);
         files::create_private_dir(&folder)?;
         // Only the user can read a temporary file. Renaming it is atomic.
@@ -327,9 +309,8 @@ impl Finished<'_> {
         encoder.set_compression(png::Compression::Fast);
         for (keyword, value) in [
             ("Thumb::URI", self.uri.clone()),
-            ("Thumb::MTime", seconds(version.modified)),
-            ("Thumb::Size", version.bytes.to_string()),
-            ("GladTerm::MTimeNs", version.nanos()),
+            ("Thumb::MTime", seconds(modified)),
+            ("GladTerm::MTime", nanos(modified)),
             ("Software", "GladTerm".to_owned()),
         ] {
             encoder.add_text_chunk(keyword.to_owned(), value)?;
@@ -390,10 +371,7 @@ mod tests {
     fn request(path: &Path, side: u32) -> Request {
         Request {
             path: path.to_owned(),
-            version: Version {
-                modified: path.metadata().unwrap().modified().unwrap(),
-                bytes: path.metadata().unwrap().len(),
-            },
+            modified: path.metadata().unwrap().modified().unwrap(),
             side,
         }
     }
@@ -498,29 +476,26 @@ mod tests {
         color(&folder.load(&path, 256).unwrap(), 20, 20, [200, 0, 0]);
         // The new one replaced it.
         let entry = folder.cache.entry(&path).unwrap();
-        let version = request(&path, 256).version;
-        color(&entry.read(version, 256).unwrap(), 20, 20, [200, 0, 0]);
+        let modified = request(&path, 256).modified;
+        color(&entry.read(modified, 256).unwrap(), 20, 20, [200, 0, 0]);
     }
 
     #[test]
-    fn same_second_replacements_refresh_thumbnails_and_decode_failures() {
+    fn a_file_that_changes_twice_in_a_second_gets_a_new_thumbnail() {
         let folder = Folder::new();
         let path = folder.write("new.png", b"broken");
         let stamp = |millis: u64| {
-            File::options()
-                .write(true)
-                .open(&path)
-                .unwrap()
-                .set_modified(UNIX_EPOCH + Duration::from_millis(1_700_000_000_000 + millis))
-                .unwrap();
+            let file = File::options().write(true).open(&path).unwrap();
+            let time = Duration::from_millis(1_700_000_000_000 + millis);
+            file.set_modified(UNIX_EPOCH + time).unwrap();
         };
         stamp(100);
         assert!(folder.load(&path, 128).is_none());
-        for (ms, rgb) in [(100, [200, 0, 0]), (200, [0, 200, 0])] {
+        for (millis, rgb) in [(200, [200, 0, 0]), (300, [0, 200, 0])] {
             RgbImage::from_pixel(256, 256, Rgb(rgb))
                 .save(&path)
                 .unwrap();
-            stamp(ms);
+            stamp(millis);
             color(&folder.load(&path, 128).unwrap(), 10, 10, rgb);
         }
     }
@@ -533,10 +508,9 @@ mod tests {
         let failed = folder.stored("fail/gladterm", &path);
         assert!(failed.exists());
         let entry = folder.cache.entry(&path).unwrap();
-        let mut version = request(&path, 128).version;
-        assert!(entry.failed(version));
-        version.modified += Duration::from_millis(1);
-        assert!(!entry.failed(version));
+        let modified = request(&path, 128).modified;
+        assert!(entry.failed(modified));
+        assert!(!entry.failed(modified + Duration::from_secs(1)));
 
         // Neither an empty file nor one that is too large counts as broken.
         let empty = folder.write("empty.png", b"");
@@ -584,10 +558,7 @@ mod tests {
         let possible = |name: &str| {
             let request = Request {
                 path: name.into(),
-                version: Version {
-                    modified: UNIX_EPOCH,
-                    bytes: 0,
-                },
+                modified: UNIX_EPOCH,
                 side: 128,
             };
             request.possible()

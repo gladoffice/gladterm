@@ -18,7 +18,7 @@ use crate::{
     overview::State as Activity,
     plugin_paths,
     speech::Spoken,
-    tabs::{Tabs, tip},
+    tabs::{Tabs, plugin_tip},
     theme::{Preferences, Theme, UiColors},
     views::animation::{self, Playback},
 };
@@ -157,12 +157,33 @@ pub(crate) fn enabled(cx: &App) -> bool {
 pub(crate) fn drew(
     window: WindowId,
     pane: Option<(u64, Option<u64>)>,
+    tips: Tips,
     service: impl FnOnce() -> Option<String>,
     cx: &mut App,
 ) {
     if let Some(host) = host(cx) {
-        host.update(cx, |host, cx| host.drew(window, pane, service, cx));
+        host.update(cx, |host, cx| {
+            host.tips.insert(window, tips);
+            host.drew(window, pane, service, cx);
+        });
     }
+}
+
+/// What a tooltip of a plugin can say. It is above everything, so words of a
+/// plugin could hide or imitate what a program or GladTerm asks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Tips {
+    All,
+    /// Only words of GladTerm, because the window shows a terminal.
+    Own,
+    /// Something waits for an answer.
+    None,
+}
+
+pub(crate) fn tips(w: &Window, cx: &App) -> Tips {
+    let window = w.window_handle().window_id();
+    let tips = host(cx).and_then(|host| host.read(cx).tips.get(&window).copied());
+    tips.unwrap_or(Tips::None)
 }
 
 /// The plugins that can open in a dock, by ID.
@@ -195,6 +216,7 @@ struct Host {
     alarm: Option<(Instant, Task<()>)>,
     /// The selected pane of each window in its last frame.
     focused: HashMap<WindowId, Option<u64>>,
+    tips: HashMap<WindowId, Tips>,
     theme: Option<Theme>,
     /// Reads the changes of the service while a visible plugin wants them, with
     /// or without the status of agents.
@@ -598,6 +620,7 @@ impl Host {
     /// This window closes. Its views still exist at this moment.
     fn hide(&mut self, window: WindowId) {
         self.focused.remove(&window);
+        self.tips.remove(&window);
         for run in self.plugins.iter_mut().filter_map(|p| p.run.as_mut()) {
             run.hide(|shown| shown.window.take_if(|shown| *shown == window).is_some());
         }
@@ -993,12 +1016,13 @@ fn row(
                         .into_any_element(),
                 );
             }
+            let own = msg("Plugin: {}", &[&id]);
             let hint = msg("Plugin: {}", &[&name]);
             Some(
                 area(place, id)
                     .max_w(px(width))
                     .max_h(px(height))
-                    .tooltip(tip(hint))
+                    .tooltip(plugin_tip(hint.into(), own.into()))
                     .child(node)
                     .into_any_element(),
             )
@@ -1281,15 +1305,17 @@ impl Painter<'_> {
                 };
                 // Only the host writes the tooltip of a command, so that the
                 // plugin cannot show another one there.
-                let (hint, spoken) = match press {
+                let (hint, own, spoken) = match press {
                     Press::Click(_) => (
                         matches!(face, Face::Icon(_)).then(|| label.clone()),
+                        msg("Plugin: {}", &[&self.id]),
                         label.clone(),
                     ),
                     Press::Run(command) => {
                         let hint = msg("Runs: {}", &[&command.line]);
                         let spoken = format!("{label}. {hint}").into();
-                        (Some(hint.into()), spoken)
+                        let own = msg("Runs: {}", &[&command.name]);
+                        (Some(hint.into()), own, spoken)
                     }
                 };
                 pressable(colors(button(key, spoken), self.ui, false), act)
@@ -1298,7 +1324,9 @@ impl Painter<'_> {
                     .rounded_md()
                     .text_color(rgb(self.ui.text))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .when_some(hint, |s, hint: SharedString| s.tooltip(tip(hint)))
+                    .when_some(hint, |s, hint: SharedString| {
+                        s.tooltip(plugin_tip(hint, own.into()))
+                    })
                     .map(|s| match face {
                         Face::Text => s.child(label.clone()),
                         Face::Icon(file) => s.py_1().child(self.icon(file, 16.)),

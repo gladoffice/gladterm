@@ -89,9 +89,22 @@ impl Tabs {
             let local = page.filter(|page| page.route.host().is_none());
             (group.selected, local.map(|page| page.view.id))
         });
+        let pages = self.pages.iter();
+        let shown = pages.filter(|(key, _)| self.pane_visible(*key));
+        let shown: Vec<_> = shown.map(|(_, page)| page.read(cx)).collect();
+        let tips = if self.question_open() || shown.iter().any(|page| self.waits(page)) {
+            packages::Tips::None
+        } else if shown.iter().all(|page| page.in_chat()) {
+            packages::Tips::All
+        } else {
+            packages::Tips::Own
+        };
         let service = self.command_service().ok();
         let drew = canvas(
-            move |_, w, cx| packages::drew(w.window_handle().window_id(), pane, || service, cx),
+            move |_, w, cx| {
+                let window = w.window_handle().window_id();
+                packages::drew(window, pane, tips, || service, cx);
+            },
             |_, _, _, _| {},
         );
         Some(drew.absolute().size_0())

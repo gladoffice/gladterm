@@ -177,7 +177,7 @@ A button with `run` instead of `on(event)` runs a [command of GladTerm](commands
 {kind = "button", text = "Read", id = "read", run = {"terminal read", {pane = 3}}}
 ```
 
-It has the form of `gladterm.command`: the name, the arguments by name, and a table with `pane`, `session`, `tab` or `focus`. Without a target it works on the pane of the place. The tooltip always shows the whole command.
+It has the form of `gladterm.command`: the name, the arguments by name, and a table with `pane`, `session`, `tab` or `focus`. Without a target it works on the pane of the place. The tooltip shows the whole command. While the window shows a terminal grid, it has only the name of the command, or the ID of the plugin on other buttons. While something waits for an answer, plugins have no tooltips. Screen readers always hear the whole command.
 
 - Only your own press runs it, with the mouse, the keyboard or a screen reader. Lua, an event and `gladterm plugin press` cannot. A held key counts once, when you release it. A press within 0.4 seconds after the command appeared or changed does not count, and neither does one on a view that still belongs to the pane you just left. The keyboard reaches the buttons in `toolbar`, see its place above.
 - The plugin is the caller, as `plugin:ID`, and not you. The [permissions of agents](cli.md#permissions-of-agents) apply to it: layout is allowed, and reading, input and managing ask. It cannot write into GladTerm's settings folder.

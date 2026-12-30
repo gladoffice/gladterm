@@ -11,6 +11,7 @@ pub(crate) use host::{
     enabled, install, installed, offers_tab, reload, revision, state, stop, strip, strip_height,
     sync, tab, toolbar,
 };
+pub(crate) use host::{Tips, tips};
 
 use crate::{
     platform::files::{open_no_follow, with_project_file},

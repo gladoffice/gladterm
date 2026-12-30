@@ -163,6 +163,19 @@ def box(name, *roles):
     return area.x, area.y, area.x + area.width, area.y + area.height
 
 
+def tip_changes(name, area):
+    """Whether resting on this button changes the area beside it."""
+    left, top, right, bottom = box(name, Atspi.Role.BUTTON)
+    x("mousemove", 600, 450)
+    sleep(1)
+    before = ImageGrab.grab(xdisplay=os.environ["DISPLAY"], bbox=area).tobytes()
+    x("mousemove", (left + right) // 2, (top + bottom) // 2)
+    sleep(2)
+    after = ImageGrab.grab(xdisplay=os.environ["DISPLAY"], bbox=area).tobytes()
+    x("mousemove", 600, 450)
+    return before != after
+
+
 def wide(name):
     """The other captures end where the usual window does."""
     if os.getenv("GLADTERM_CAPTURE"):
@@ -212,6 +225,8 @@ def tools(cli, wid, switch, leave_settings):
     wait("the event", lambda: named("Heard exit 3"))
     cli.api.call("close", id=session)
     wide("plugin-places-chat")
+    below_bar = (600, 54, WIDE, 200)
+    assert tip_changes("Add tab. Runs: gladterm tab new", below_bar)
 
     # The terminal has the strip below its grid.
     click(TERMINAL_X + MOVED, 26)
@@ -219,6 +234,7 @@ def tools(cli, wid, switch, leave_settings):
     strip = box("Tools in strip")
     assert strip[0] >= 20 and strip[1] > 700 and strip[3] < 866
     assert not named("Tools in corner")
+    assert tip_changes("Add tab. Runs: gladterm tab new", below_bar)
     wide("plugin-places-dark")
     cli.text("theme", "mode", "light")
     sleep(1)
@@ -249,6 +265,8 @@ def tools(cli, wid, switch, leave_settings):
     wait("the question", lambda: named("Deny", Atspi.Role.BUTTON))
     assert not named("Allow for this session", Atspi.Role.BUTTON)
     wide("plugin-question")
+    # No plugin can put its words above a question.
+    assert not tip_changes("Add tab. Runs: gladterm tab new", below_bar)
     sleep(1)
     press("Always allow", Atspi.Role.BUTTON)
     wait("the result", lambda: named("Got terminal read worked"))

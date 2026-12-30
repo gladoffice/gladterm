@@ -11,6 +11,7 @@ use crate::{
     BAR, Handoff,
     context_menu::Actions,
     i18n::{msg, tr},
+    packages::Tips,
     platform::{
         shortcuts::words,
         window::{NATIVE_BUTTONS, NATIVE_BUTTONS_WIDTH, layout_button, zoom},
@@ -94,15 +95,29 @@ impl Render for TabPreview {
 
 struct Tip {
     text: SharedString,
-    /// Belongs to a row of the menu that is open.
-    in_menu: bool,
+    of: Of,
+}
+
+#[derive(Clone)]
+enum Of {
+    Window,
+    /// A row of the menu that is open.
+    Menu,
+    /// With what GladTerm itself says instead.
+    Plugin(SharedString),
 }
 
 impl Render for Tip {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if !self.in_menu && crate::context_menu::covers_tooltips(w, cx) {
+        let text = match (&self.of, crate::packages::tips(w, cx)) {
+            (Of::Plugin(_), Tips::None) => None,
+            (Of::Plugin(own), Tips::Own) => Some(own),
+            _ => Some(&self.text),
+        };
+        let covered = !matches!(self.of, Of::Menu) && crate::context_menu::covers_tooltips(w, cx);
+        let Some(text) = text.filter(|_| !covered).cloned() else {
             return div();
-        }
+        };
         let theme = Theme::get(cx);
         let base = theme.toolbar.mix(theme.accent, 10);
         let prefs = cx.global::<crate::theme::Preferences>();
@@ -117,30 +132,35 @@ impl Render for Tip {
             .line_height(crate::theme::ui_text(cx) + px(4.))
             .bg(rgb(base.0))
             .text_color(rgb(base.ink(0xf0f6ff)))
-            .child(self.text.clone())
+            .child(text)
     }
 }
 
 pub(crate) fn tip(
     text: impl Into<SharedString>,
 ) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
-    tooltip(text.into(), false)
+    tooltip(text.into(), Of::Window)
+}
+
+/// A tooltip with words of a plugin, and what to say instead over a terminal.
+pub(crate) fn plugin_tip(
+    text: SharedString,
+    own: SharedString,
+) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
+    tooltip(text, Of::Plugin(own))
 }
 
 /// A tooltip for a row of a menu, which hides the others.
 pub(crate) fn menu_tip(
     text: SharedString,
 ) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
-    tooltip(text, true)
+    tooltip(text, Of::Menu)
 }
 
-fn tooltip(
-    text: SharedString,
-    in_menu: bool,
-) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
+fn tooltip(text: SharedString, of: Of) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
     move |_, cx| {
-        let text = text.clone();
-        cx.new(|_| Tip { text, in_menu }).into()
+        let (text, of) = (text.clone(), of.clone());
+        cx.new(|_| Tip { text, of }).into()
     }
 }
 

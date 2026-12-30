@@ -65,6 +65,8 @@ pub(super) struct Command {
     pub call: Call,
     /// All of it, as in a question about it.
     pub line: SharedString,
+    /// Without the arguments, which the plugin chose.
+    pub name: String,
 }
 
 /// The last part of `run`, as for `gladterm.command`.
@@ -380,6 +382,7 @@ impl Reader<'_> {
             id,
             call,
             line: line.into(),
+            name: format!("gladterm {}", spec.name()),
         })
     }
 

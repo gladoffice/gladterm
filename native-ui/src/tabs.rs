@@ -49,7 +49,7 @@ use layout::{Axis, Group};
 use std::{path::PathBuf, rc::Rc};
 use surface::{Drag, Geometry};
 pub(crate) use titles::{session_name, session_title};
-pub(crate) use toolbar::{menu_tip, path_end, tip};
+pub(crate) use toolbar::{menu_tip, path_end, plugin_tip, tip};
 mod find;
 #[cfg(test)]
 pub(crate) use find::Hit;

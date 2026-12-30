@@ -791,7 +791,7 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [unicode-script](https://crates.io/crates/unicode-script/0.5.9) | 0.5.9 | `MIT OR Apache-2.0` | `native-ui`, `research/gui` |
 | [unicode-segmentation](https://crates.io/crates/unicode-segmentation/1.14.0) | 1.14.0 | `MIT OR Apache-2.0` | `native-ui`, `research/engines`, `research/gui`, `research/rules` |
 | [unicode-vo](https://crates.io/crates/unicode-vo/0.1.0) | 0.1.0 | `MIT/Apache-2.0` | `native-ui`, `research/gui` |
-| [unicode-width](https://crates.io/crates/unicode-width/0.2.3) | 0.2.3 | `MIT OR Apache-2.0` | `.`, `mobile/core`, `native-ui`, `research/engines`, `research/gui`, `research/isolation`, `research/runtime` |
+| [unicode-width](https://crates.io/crates/unicode-width/0.2.3) | 0.2.3 | `MIT OR Apache-2.0` | `.`, `control`, `mobile/core`, `native-ui`, `research/engines`, `research/gui`, `research/isolation`, `research/runtime` |
 | [uniffi](https://crates.io/crates/uniffi/0.33.0) | 0.33.0 | `MPL-2.0` | `mobile/core` |
 | [uniffi_bindgen](https://crates.io/crates/uniffi_bindgen/0.33.0) | 0.33.0 | `MPL-2.0` | `mobile/core` |
 | [uniffi_core](https://crates.io/crates/uniffi_core/0.33.0) | 0.33.0 | `MPL-2.0` | `mobile/core` |

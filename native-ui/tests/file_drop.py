@@ -19,7 +19,12 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gtk
 
 def data(_, context, selection, info, time):
-    selection.set(selection.get_target(), 8, open(sys.argv[1], "rb").read())
+    uris = open(sys.argv[1], "rb").read()
+    if not uris:
+        return  # GTK refuses the request.
+    if selection.get_target().name() == "text/plain":
+        uris = uris.replace(b"file://", b"")
+    selection.set(selection.get_target(), 8, uris)
 
 box = Gtk.EventBox()
 targets = [Gtk.TargetEntry.new(t, 0, 0) for t in ("text/plain", "text/uri-list")]
@@ -152,6 +157,11 @@ def exercise(cli):
     x("key", "ctrl+End")
     x("type", "unsaved")
     wait("unsaved text", lambda: unsaved(first))
+
+    # A drag that refuses to tell its files does not bring back the last ones.
+    carry([], (706, 470))
+    sleep(0.5)
+    assert held(left) == [str(first)] and len(views("editor")) == 1
 
     # The center of that Editor. The way there crosses its text and must not
     # select any of it.

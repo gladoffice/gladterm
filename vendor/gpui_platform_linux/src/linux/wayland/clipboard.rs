@@ -1,4 +1,5 @@
-// Modified by GladTerm so that a slow receiver never blocks the window. See NOTICE.md.
+// Modified by GladTerm so that a slow receiver never blocks the window and that pictures
+// reach other programs. See NOTICE.md.
 use std::{
     fs::File,
     io::{ErrorKind, Write},
@@ -19,8 +20,29 @@ pub(crate) const TEXT_MIME_TYPES: [&str; 3] =
     ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"];
 pub(crate) const FILE_LIST_MIME_TYPE: &str = "text/uri-list";
 
-/// Text mime types that we'll accept from other programs.
-pub(crate) const ALLOWED_TEXT_MIME_TYPES: [&str; 2] = ["text/plain;charset=utf-8", "UTF8_STRING"];
+/// GladTerm: what other programs can get of an item.
+pub(crate) fn mime_types(item: &ClipboardItem) -> Vec<&'static str> {
+    let images = item.entries().iter().filter_map(|entry| match entry {
+        ClipboardEntry::Image(image) => Some(image.format.mime_type()),
+        _ => None,
+    });
+    let mut types: Vec<_> = images.collect();
+    if types.is_empty() || item.text().is_some() {
+        types.extend(TEXT_MIME_TYPES);
+    }
+    types
+}
+
+/// GladTerm: the bytes of an item for one of these types.
+fn contents_as(item: &ClipboardItem, mime_type: &str) -> Option<Vec<u8>> {
+    let image = item.entries().iter().find_map(|entry| match entry {
+        ClipboardEntry::Image(image) if image.format.mime_type() == mime_type => {
+            Some(image.bytes.clone())
+        }
+        _ => None,
+    });
+    image.or_else(|| item.text().map(String::into_bytes))
+}
 
 pub(crate) struct Clipboard {
     connection: Connection,
@@ -97,11 +119,7 @@ impl<T: ReceiveData> DataOffer<T> {
     }
 
     fn read_text(&self, connection: &Connection) -> Option<ClipboardItem> {
-        let mime_type = self.mime_types.iter().find(|&mime_type| {
-            ALLOWED_TEXT_MIME_TYPES
-                .iter()
-                .any(|&allowed| allowed == mime_type)
-        })?;
+        let mime_type = text_mime_type(&self.mime_types)?;
         let bytes = self.read_bytes(connection, mime_type)?;
         let text_content = match String::from_utf8(bytes) {
             Ok(content) => content,
@@ -134,6 +152,14 @@ impl<T: ReceiveData> DataOffer<T> {
         }
         None
     }
+}
+
+/// GladTerm: programs write the charset in capitals, too, or leave it out. The best
+/// name comes first in our list, and the text must be UTF-8 in any case.
+fn text_mime_type(offered: &[String]) -> Option<&String> {
+    TEXT_MIME_TYPES
+        .iter()
+        .find_map(|known| offered.iter().find(|t| t.eq_ignore_ascii_case(known)))
 }
 
 impl Clipboard {
@@ -175,9 +201,10 @@ impl Clipboard {
         self.self_mime.clone()
     }
 
-    pub fn send(&self, _mime_type: String, fd: OwnedFd) {
-        if let Some(text) = self.contents.as_ref().and_then(|contents| contents.text()) {
-            self.send_bytes(fd, text.as_bytes().to_owned());
+    pub fn send(&self, mime_type: String, fd: OwnedFd) {
+        let contents = self.contents.as_ref();
+        if let Some(bytes) = contents.and_then(|contents| contents_as(contents, &mime_type)) {
+            self.send_bytes(fd, bytes);
         }
     }
 
@@ -269,5 +296,36 @@ impl Clipboard {
         if let Err(error) = inserted {
             log::error!("cannot send data to another program: {error}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_is_offered_as_a_picture_and_text_as_text() {
+        let image = Image::from_bytes(ImageFormat::Png, vec![1, 2, 3]);
+        let picture = ClipboardItem::new_image(&image);
+        assert_eq!(mime_types(&picture), ["image/png"]);
+        assert_eq!(contents_as(&picture, "image/png"), Some(vec![1, 2, 3]));
+        assert_eq!(contents_as(&picture, "text/plain"), None);
+        let text = ClipboardItem::new_string("a".into());
+        assert_eq!(mime_types(&text), TEXT_MIME_TYPES);
+        assert_eq!(contents_as(&text, "UTF8_STRING"), Some(vec![b'a']));
+    }
+
+    #[test]
+    fn every_name_of_utf8_text_is_accepted() {
+        let best = |offered: &[&str]| {
+            let offered: Vec<_> = offered.iter().map(|t| t.to_string()).collect();
+            text_mime_type(&offered).cloned()
+        };
+        for name in ["text/plain", "text/plain;charset=UTF-8", "UTF8_STRING"] {
+            assert_eq!(best(&["text/html", name]).as_deref(), Some(name));
+        }
+        let both = best(&["text/plain", "text/plain;charset=utf-8"]);
+        assert_eq!(both.as_deref(), Some("text/plain;charset=utf-8"));
+        assert_eq!(best(&["text/html"]), None);
     }
 }

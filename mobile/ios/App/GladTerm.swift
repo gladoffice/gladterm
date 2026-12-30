@@ -111,14 +111,12 @@ private struct Home: View {
             }
             .background(Color.canvas.ignoresSafeArea())
             .onAppear {
-                guard !saved.isEmpty else { return }
-                do { hosts = try JSONDecoder().decode([Host].self, from: saved) }
-                catch { self.error = String(localized: "hosts.readError \(error.localizedDescription)") }
+                load()
             }
             .sheet(isPresented: $pairing) { PairingView() }
             .sheet(isPresented: $adding) {
                 AddHost(savedHosts: hosts) { host in
-                    save(hosts.filter { $0.id != host.id } + [host])
+                    save { $0.filter { $0.id != host.id } + [host] }
                     adding = false
                     selected = .ssh(host)
                 }
@@ -126,7 +124,7 @@ private struct Home: View {
             .alert("host.remove.title", isPresented: Binding(
                 get: { removing != nil }, set: { if !$0 { removing = nil } }
             ), presenting: removing) { host in
-                Button("remove", role: .destructive) { save(hosts.filter { $0 != host }) }
+                Button("remove", role: .destructive) { save { $0.filter { $0 != host } } }
                 Button("cancel", role: .cancel) {}
             } message: { host in
                 Text("host.remove.message \(host.id)")
@@ -134,10 +132,13 @@ private struct Home: View {
         }
     }
 
-    private func save(_ updated: [Host]) {
-        do {
-            saved = try JSONEncoder().encode(updated)
-            hosts = updated
-        } catch { self.error = error.localizedDescription }
+    private func load() {
+        do { hosts = try Host.list(saved) }
+        catch { self.error = String(localized: "hosts.readError \(error.localizedDescription)") }
+    }
+
+    private func save(_ edit: ([Host]) -> [Host]) {
+        if let updated = try? Host.update(saved, edit) { saved = updated }
+        load()
     }
 }

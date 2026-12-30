@@ -254,6 +254,8 @@ pub struct Tabs {
     input_menu: Option<Box<input_menu::InputMenu>>,
     view_menu: Option<toolbar::ViewMenu>,
     sessions: panel::SessionState,
+    /// The hosts of running `gladterm host` commands. They keep a connection.
+    host_work: Vec<std::rc::Weak<str>>,
     panel: Option<Panel>,
     panel_motion: dialog::Motion,
     /// Runs while a short wait does not show yet.
@@ -363,6 +365,7 @@ impl Tabs {
             input_menu: None,
             view_menu: None,
             sessions: panel::SessionState::new(cx),
+            host_work: Vec::new(),
             panel: None,
             panel_motion: Default::default(),
             panel_delay: None,

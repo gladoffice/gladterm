@@ -352,7 +352,7 @@ impl SettingsWindow {
             return;
         }
         if page != Page::Hosts {
-            self.hosts.stop_sharing();
+            self.hosts.stop_pairing(cx);
         }
         self.page = page;
         if let Some(row) = CATALOG.pages.iter().position(|spec| spec.id == page) {

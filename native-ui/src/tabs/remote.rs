@@ -192,9 +192,15 @@ impl Hosts {
     }
 
     // Nothing on another page would show that a device is connected.
-    pub(super) fn stop_sharing(&mut self) {
-        if matches!(self.pairing, Some(Mode::Share(_))) {
-            self.pairing = None;
+    pub(super) fn stop_pairing(&mut self, cx: &mut App) {
+        match &self.pairing {
+            Some(Mode::Share(_)) => self.pairing = None,
+            Some(Mode::Join(view)) => view.update(cx, |device, cx| {
+                if device.connected() {
+                    device.end(None, cx);
+                }
+            }),
+            None => {}
         }
     }
 
@@ -388,6 +394,14 @@ impl Hosts {
 }
 
 impl Tabs {
+    /// Whether a terminal or Sessions here still uses another socket of this host.
+    pub(super) fn keeps_socket(&self, host: &Host, cx: &App) -> bool {
+        let pages = self.pages.iter().map(|(_, page)| &page.read(cx).route);
+        let browsed = self.sessions.view.as_ref().map(|view| &view.route);
+        let mut hosts = pages.chain(browsed).filter_map(Route::host);
+        hosts.any(|open| open.target == host.target && open != host)
+    }
+
     /// The route that open terminals of this host use.
     pub(super) fn open_route(&self, host: &Host, cx: &App) -> io::Result<Option<Route>> {
         let route = self
@@ -520,6 +534,15 @@ impl SettingsWindow {
             let main = self.main.read(cx).map_err(io::Error::other)?;
             let existing = main.open_route(&host, cx)?;
             if selected.is_none() {
+                // Sessions of the own window goes on to the new socket.
+                if main
+                    .other_windows(cx)
+                    .any(|tabs| tabs.keeps_socket(&host, cx))
+                {
+                    return Err(io::Error::other(tr(
+                        "Another window still uses the old socket of this host. Disconnect the host there first.",
+                    )));
+                }
                 update_profile(&host, false)?;
             }
             existing.map_or_else(|| Route::new(host), Ok)

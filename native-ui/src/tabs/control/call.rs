@@ -193,10 +193,17 @@ async fn run(
     call: Call,
     cx: &mut AsyncWindowContext,
 ) -> Result<Value, Failure> {
-    let ready = tabs
+    let host = super::host::named(&call, cx).await?;
+    let mut ready = tabs
         .update(cx, |tabs, cx| tabs.prepare(call, window, pid, cx))
         .map_err(failure)??;
+    ready.order.host = host;
     permit(tabs, &ready.service, &ready.query, cx).await?;
+    if super::host::named(&ready.order.call, cx).await? != ready.order.host {
+        return Err(Failure::missing(
+            "This host changed during the question. Check host list and try again.",
+        ));
+    }
     let answer = tabs
         .update_in(cx, |tabs, w, cx| {
             tabs.dispatch(ready.request, &ready.order, w, cx)
@@ -637,6 +644,7 @@ impl Tabs {
             focus: call.focus,
             pid,
             reopen,
+            host: None,
             call,
         };
         Ok(Prepared {

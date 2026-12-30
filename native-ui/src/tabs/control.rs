@@ -98,6 +98,8 @@ pub(super) struct Order {
     terminal: Option<String>,
     /// The closed tab that `tab reopen` brings back.
     reopen: Option<u64>,
+    /// The saved host that the command names, as before any question.
+    host: Option<super::remote::Host>,
     /// The pane of the calling terminal, if this window has it.
     #[allow(dead_code)]
     pub caller: Option<u64>,

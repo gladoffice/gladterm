@@ -306,7 +306,11 @@ impl Tabs {
                     launcher,
                     launched: page.launched.clone(),
                     conversation,
-                    folder: page.view.folder.clone(),
+                    // Only a list tells the folder on another computer.
+                    folder: match page.route.host() {
+                        None => page.view.folder.clone(),
+                        Some(_) => std::sync::Arc::new(page.shown_folder().into()),
+                    },
                 }),
             ));
         });

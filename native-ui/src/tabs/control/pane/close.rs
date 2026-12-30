@@ -97,6 +97,9 @@ impl Tabs {
                 }
                 let ends = matches!(step, Step::End);
                 let loses = matches!(step, Step::Detach { loses: true, .. });
+                // The options answer for what is unsaved now, not for later edits.
+                let going = Going::Panes(HashSet::from([pane]));
+                let agreed = this.read_with(cx, |tabs, cx| tabs.unsaved(&going, cx))?;
                 if ends || loses {
                     // The question names a terminal of this computer.
                     let object = this
@@ -132,7 +135,7 @@ impl Tabs {
                         "The setting for closing changed. Use --keep or --end."
                     );
                     ensure!(
-                        ends || loses || !matches!(step, Step::Detach { loses: true, .. }),
+                        !tabs.unsaved_since(&agreed, &going, cx),
                         "The user changed something in this pane. Try again."
                     );
                     tabs.close_now(pane, step, mode, turn, w, cx)

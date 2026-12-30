@@ -613,7 +613,7 @@ impl Tabs {
         let older = Older {
             pane,
             terminal: terminal.clone(),
-            closed: self.closed.last(),
+            closed: self.closed.local(),
             launch: self.launch_origin(cx),
             view,
         };

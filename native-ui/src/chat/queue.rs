@@ -119,10 +119,13 @@ impl Chat {
             return Some(Vec::new());
         }
         let mut rows = codex_queue(f)?.rows;
+        // Terminal can list the same text before the one that is on its way.
+        let mut on_its_way = self.sending && self.pending.is_none();
         // Of two that look the same, the last one is newer.
         let mut found: Vec<_> = waiting
             .rev()
             .map(|sent| {
+                let new = std::mem::take(&mut on_its_way);
                 let line = sent
                     .text
                     .trim()
@@ -133,6 +136,9 @@ impl Chat {
                 let at = rows.iter().rposition(|(row, more)| {
                     !row.is_empty() && (line == row || *more && line.starts_with(row.as_str()))
                 })?;
+                if new && prompts + at < sent.index {
+                    return None;
+                }
                 rows[at].0.clear();
                 Some(prompts + at)
             })
@@ -326,6 +332,15 @@ mod tests {
         );
         let both = screen(&format!("{head}  ↳ yes\n  ↳ yes, but later\n"));
         assert_eq!(chat.waiting(&both), Some(vec![Some(2)]));
+        // The same first line is no proof either while the new one is on its way.
+        chat.sent[0].text = "yes\nbut later".into();
+        chat.sending = true;
+        let old = screen(&format!("{head}  ↳ yes\n"));
+        assert_eq!(chat.waiting(&old), Some(vec![None]));
+        let new = screen(&format!("{head}  ↳ yes\n  ↳ yes\n    but later\n"));
+        assert_eq!(chat.waiting(&new), Some(vec![Some(2)]));
+        chat.sent[0].text = "yes, but later".into();
+        chat.sending = false;
         // The log has the one of Terminal.
         chat.state.prompts = 2;
         assert!(!chat.state.took("yes, but later", index, 0));

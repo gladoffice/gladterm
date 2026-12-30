@@ -342,13 +342,14 @@ impl Tabs {
                 if stop {
                     self.stop_scroll_shot(cx);
                 }
+                // Whatever is copied during the capture is newer.
+                let number = copy.then(crate::grid::begin_copy);
                 let task = cx.spawn_in(w, async move |tabs, cx| {
                     let path = saved
                         .recv()
                         .await
                         .context(CANCELED)?
                         .map_err(anyhow::Error::msg)?;
-                    let number = copy.then(crate::grid::begin_copy);
                     report(&tabs, (path, None), number, cx).await
                 });
                 Answer::later(task, cx)

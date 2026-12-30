@@ -7,7 +7,7 @@ from time import sleep
 
 import classic
 from accessibility import Atspi, GLib, accessibility_bus, descendants
-from cli import APP, DENIED, FAILED, HOME, USAGE, Agent, main, rules
+from cli import APP, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from flow import ROOT, capture, click, screen, wait, x
 from history_search import transcript
 from PIL import Image
@@ -458,6 +458,41 @@ def pending_tabs(cli, agent, pane):
     code, _, err = agent.finish(base)
     assert code != 0 and "changed meanwhile" in err, err
     cli.text("tab", "close", "--others", "--keep", "--pane", pane)
+
+    # The pane to split can close during the question.
+    target = cli.json("tab", "new", "--tool", "files", "--focus")["pane"]
+    split = "dock", "new", "files", "--to", "tab", "--split", "right"
+    base = agent.start(*split, "--window", cli.window)
+    wait("dock permission", asked)
+    cli.text("tab", "close", "--pane", target)
+    answer("Allow once")
+    code, _, err = agent.finish(base)
+    assert code == MISSING and "closed" in err, err
+
+    # So can edits follow that nobody agreed to lose.
+    rules(layout="allow", manage="ask")
+    file = HOME / "edited.txt"
+    file.write_text("one")
+    editor = cli.json("tab", "new", "--tool", "editor", "--focus")["pane"]
+    cli.text("file", "open", file, "--keep", "--focus")
+    # A file behind the one in front counts as opened too.
+    behind = HOME / "behind.txt"
+    behind.write_text("")
+    cli.text("file", "open", behind)
+    recent = HOME / ".local/state/gladterm/recent-files.json"
+    wait("recent file", lambda: str(behind) in recent.read_text())
+    cli.text("pane", "focus", "--pane", pane)
+    for later in (True, False):
+        cli.text("editor", "insert", "more", "--file", file, "--end")
+        base = agent.start("pane", "close", "--discard", "--pane", editor)
+        wait("close permission", asked)
+        if later:
+            cli.text("editor", "insert", "later", "--file", file, "--end")
+        answer("Allow once")
+        code, _, err = agent.finish(base)
+        assert (code != 0) == later and ("changed something" in err) == later, err
+    assert file.read_text() == "one"
+    rules(layout="ask")
 
     # A terminal beside a tool starts where the last terminal was at that time.
     folders = [HOME / name for name in ("meant", "later")]

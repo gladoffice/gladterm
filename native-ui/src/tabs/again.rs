@@ -129,10 +129,6 @@ impl ClosedTabs {
         self.last_local().map(|index| self.0[index].id)
     }
 
-    pub fn last(&self) -> Option<u64> {
-        self.0.last().map(|tab| tab.id)
-    }
-
     pub fn get(&self, id: u64) -> Option<&Closed> {
         self.0.iter().find(|tab| tab.id == id)
     }

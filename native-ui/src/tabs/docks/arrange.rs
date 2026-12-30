@@ -413,6 +413,11 @@ impl Tabs {
             Spot::Tab(target, split) => {
                 let own = self.tool_id(item);
                 if let Some(target) = target {
+                    // It can close while the user reads a question.
+                    ensure!(
+                        self.tab_with(target).is_some(),
+                        Failure::missing("The pane was closed.")
+                    );
                     ensure!(
                         own != Some(target),
                         Failure::usage("Choose another pane with --beside.")

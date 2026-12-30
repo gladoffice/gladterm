@@ -1162,12 +1162,21 @@ fn mutate_reader_chat_records() {
         });
     }
     let case = cases.iter().max_by_key(|case| size(&case.rows)).unwrap();
-    crate::platform::mutations::bytes(json!(case.rows).to_string().as_bytes(), |data| {
-        let rows = serde_json::from_slice::<Vec<Value>>(data).unwrap_or_default();
-        let chunks = rows.chunks(rows.len().max(1));
-        for (events, details, _) in transcript::replay(chunks) {
-            let batch = super::super::Direct::Transcript(events, details);
-            check(case.reader().direct(batch));
+    let seed: String = case.rows.iter().map(|row| format!("{row}\n")).collect();
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("f00.jsonl");
+    crate::platform::mutations::bytes(seed.as_bytes(), |data| {
+        std::fs::write(&log, data).unwrap();
+        let read = transcript::read_log(&log, &mut 0);
+        assert!(read.is_ok() || data != seed.as_bytes());
+        let Ok((events, details, _)) = read else {
+            return;
+        };
+        let mut reader = case.reader();
+        let screen = reader.direct(super::super::Direct::Transcript(events, details));
+        if data == seed.as_bytes() {
+            assert_eq!(shown(&reader, screen.as_ref().unwrap()), case.direct);
         }
+        check(screen);
     });
 }

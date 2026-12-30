@@ -975,6 +975,22 @@ fn visible_message(row: &serde_json::Value) -> Option<(&str, String, bool)> {
     (!text.is_empty()).then_some((role, text, automatic))
 }
 
+/// Read what a transcript has behind `offset`, for tests of Chat.
+#[cfg(test)]
+pub(crate) fn read_log(log: &Path, offset: &mut u64) -> Result<Batch> {
+    let stamp = Revision::new(&log.metadata()?);
+    let claude = Claude {
+        session: log.into(),
+        stamp,
+        log: log.into(),
+        revision: Some(stamp),
+        status: "idle".into(),
+        waiting_for: String::new(),
+        parked: false,
+    };
+    claude.events(offset)
+}
+
 /// Read a transcript that grows by some rows at a time, for tests of Chat.
 #[cfg(test)]
 pub(crate) fn replay<'a>(chunks: impl Iterator<Item = &'a [serde_json::Value]>) -> Vec<Batch> {
@@ -988,17 +1004,7 @@ pub(crate) fn replay<'a>(chunks: impl Iterator<Item = &'a [serde_json::Value]>) 
                 text.extend(rows.iter().map(|row| format!("{row}\n")));
                 std::fs::write(&log, &text).unwrap();
             }
-            let stamp = Revision::new(&log.metadata().unwrap());
-            let claude = Claude {
-                session: log.clone(),
-                stamp,
-                log: log.clone(),
-                revision: Some(stamp),
-                status: "idle".into(),
-                waiting_for: String::new(),
-                parked: false,
-            };
-            claude.events(&mut offset).unwrap()
+            read_log(&log, &mut offset).unwrap()
         })
         .collect()
 }

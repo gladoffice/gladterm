@@ -209,14 +209,7 @@ impl Tabs {
         match request {
             InWindow::Status {} => {
                 let running = self.running_scripts(cx);
-                Answer::background(
-                    async move {
-                        Ok(ScriptList {
-                            scripts: running.scripts()?,
-                        })
-                    },
-                    cx,
-                )
+                Answer::background(async move { Ok(ScriptList::new(running.scripts()?)) }, cx)
             }
             InWindow::Open { name } => self.open_script(name, order, w, cx),
             InWindow::Show { name } => Answer::later(settled(self.view(&name)?, cx), cx),

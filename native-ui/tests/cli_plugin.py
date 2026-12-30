@@ -28,7 +28,7 @@ def exercise(cli):
         scripts = cli.json("plugin", "status")["scripts"]
         return next((s for s in scripts if s["name"] == name), None)
 
-    assert cli.json("plugin", "status") == {"scripts": []}
+    assert cli.json("plugin", "status") == {"scripts": [], "plugins": []}
     folder = cli.text("plugin", "folder", "view").strip()
     assert folder == str(CONFIG / "views")
     assert not (CONFIG / "views").exists()

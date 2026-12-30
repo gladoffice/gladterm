@@ -151,7 +151,7 @@ def exercise(api):
         cli = Cli(api, wid)
 
         def state(name):
-            scripts = cli.json("plugin", "status")["scripts"]
+            scripts = cli.json("plugin", "status")["plugins"]
             return next(s for s in scripts if s["name"] == name)["state"]
 
         def switch(name):

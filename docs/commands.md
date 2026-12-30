@@ -6431,7 +6431,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: scripts
+JSON fields: scripts, plugins
 
 Permission: layout
 ```
@@ -6439,6 +6439,7 @@ Permission: layout
 | JSON field | Meaning |
 |---|---|
 | `scripts` | One entry per script: name, kind, state, error, file |
+| `plugins` | The plugins in folders, with the same fields |
 
 #### plugin off
 

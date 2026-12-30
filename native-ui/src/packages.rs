@@ -2,6 +2,7 @@
 //! Lua returns a tree of a few node kinds, which a thread checks and the window
 //! draws. Nothing starts until a plugin is on and one of its places is visible.
 mod host;
+pub(crate) mod installer;
 mod tree;
 mod worker;
 pub(crate) use host::{
@@ -66,6 +67,8 @@ struct Manifest {
     _api: i64,
     places: Vec<Place>,
     refresh: Option<std::num::NonZeroU32>,
+    #[serde(default)]
+    themes: Vec<String>,
 }
 
 /// A checked folder. This runs nothing.
@@ -76,6 +79,7 @@ pub(crate) struct Package {
     pub version: String,
     pub places: Vec<Place>,
     refresh: Option<std::time::Duration>,
+    pub themes: Vec<String>,
     /// Relative paths with slashes, sorted. A tree can name only these.
     pub files: Vec<String>,
 }
@@ -114,13 +118,17 @@ fn open(directory: &Path, id: &str) -> Result<Package, String> {
         return Err("Name the folder with 1-32 ASCII letters, digits, - or _".into());
     }
     portable(id)?;
-    let folder = directory.join(id);
+    inspect(directory.join(id), id)
+}
+
+fn inspect(folder: PathBuf, id: &str) -> Result<Package, String> {
     let kind = folder.symlink_metadata().map_err(|e| e.to_string())?;
     if !kind.is_dir() {
         return Err("Use a folder, not a link".into());
     }
     let mut files = Vec::new();
-    walk(&folder, "", FOLDERS, &mut files)?;
+    let mut folders = FILES;
+    walk(&folder, "", FOLDERS, &mut folders, &mut files)?;
     files.sort_unstable();
     for needed in ["plugin.toml", "main.lua"] {
         if !files.iter().any(|file| file == needed) {
@@ -130,6 +138,13 @@ fn open(directory: &Path, id: &str) -> Result<Package, String> {
     let text = read(&folder, "plugin.toml", MANIFEST)?;
     let text = String::from_utf8(text).map_err(|_| "Save plugin.toml as UTF-8")?;
     let manifest = parse(&text, id)?;
+    for (i, theme) in manifest.themes.iter().enumerate() {
+        if files.binary_search(theme).is_err() || manifest.themes[..i].contains(theme) {
+            return Err(
+                crate::i18n::tr("List each theme once using a file in this plugin.").into(),
+            );
+        }
+    }
     Ok(Package {
         folder,
         name: manifest.name,
@@ -138,6 +153,7 @@ fn open(directory: &Path, id: &str) -> Result<Package, String> {
         refresh: manifest
             .refresh
             .map(|s| std::time::Duration::from_secs(s.get().into())),
+        themes: manifest.themes,
         files,
     })
 }
@@ -165,7 +181,13 @@ fn parse(text: &str, folder: &str) -> Result<Manifest, String> {
     Ok(manifest)
 }
 
-fn walk(folder: &Path, prefix: &str, levels: usize, files: &mut Vec<String>) -> Result<(), String> {
+fn walk(
+    folder: &Path,
+    prefix: &str,
+    levels: usize,
+    folders: &mut usize,
+    files: &mut Vec<String>,
+) -> Result<(), String> {
     for entry in fs::read_dir(folder).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
         let name = entry.file_name();
@@ -177,7 +199,17 @@ fn walk(folder: &Path, prefix: &str, levels: usize, files: &mut Vec<String>) -> 
             if levels == 0 {
                 return Err(format!("Use at most {FOLDERS} levels of folders"));
             }
-            walk(&entry.path(), &format!("{path}/"), levels - 1, files)?;
+            if *folders == 0 {
+                return Err(crate::i18n::tr("Use at most 256 subfolders.").into());
+            }
+            *folders -= 1;
+            walk(
+                &entry.path(),
+                &format!("{path}/"),
+                levels - 1,
+                folders,
+                files,
+            )?;
         } else if !kind.is_file() {
             return Err(format!("{path} is a link or no regular file"));
         } else if files.len() == FILES {
@@ -205,7 +237,12 @@ fn portable(name: &str) -> Result<(), String> {
         })
     });
     let wrong = |c: char| c.is_control() || r#"<>:"/\|?*"#.contains(c);
-    if device || name.is_empty() || name.contains(wrong) || name.ends_with([' ', '.']) {
+    if device
+        || name.len() > 255
+        || !caption(name, 255)
+        || name.contains(wrong)
+        || name.ends_with([' ', '.'])
+    {
         return Err(format!("Rename {name:?}. Windows cannot store it"));
     }
     Ok(())
@@ -214,8 +251,9 @@ fn portable(name: &str) -> Result<(), String> {
 /// Open a file from the list of a package. A folder on the way can have become a
 /// link since.
 fn open_file(folder: &Path, file: &str) -> io::Result<File> {
+    use crate::platform::files::{Inspect, MetadataExt};
     let opened = with_project_file(folder, Path::new(file), open_no_follow)?;
-    if !opened.metadata()?.is_file() {
+    if !opened.metadata()?.is_file() || opened.info()?.nlink() != 1 {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     Ok(opened)
@@ -230,6 +268,18 @@ fn read(folder: &Path, file: &str, most: u64) -> Result<Vec<u8>, String> {
         return Err(format!("Shorten {file} to {} KiB", most / 1024));
     }
     Ok(bytes)
+}
+
+/// Import only the selected file. The theme reader can also handle directories.
+pub(crate) fn theme(
+    folder: &Path,
+    name: &str,
+) -> anyhow::Result<Vec<crate::theme::exchange::Import>> {
+    let bytes = read(folder, name, 1 << 20).map_err(anyhow::Error::msg)?;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join(Path::new(name).file_name().unwrap());
+    fs::write(&path, bytes)?;
+    crate::theme::exchange::read_colors(&path)
 }
 
 #[cfg(test)]

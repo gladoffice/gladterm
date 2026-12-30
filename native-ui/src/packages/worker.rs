@@ -387,6 +387,7 @@ mod tests {
                 version: "1".into(),
                 places: vec![Place::Status],
                 refresh: None,
+                themes: vec![],
                 files: files.iter().map(|(name, _)| (*name).into()).collect(),
             };
             let (sender, replies) = async_channel::unbounded();

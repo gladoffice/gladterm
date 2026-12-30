@@ -185,7 +185,7 @@ catalog! {
         Maximize "window.maximize" "Toggle maximization" "Maximize this window or restore its previous size." [];
         Fullscreen "window.fullscreen" "Toggle fullscreen" "Enter fullscreen or restore the previous window size." [];
         Settings "settings.open" "Settings" "Edit fonts, colors, theme and scrolling." ["ctrl-,"];
-        Plugins "plugins.open" "Plugins" "Choose a plugin and open it in a Chat tab." ["ctrl-shift-x"];
+        Plugins "plugins.open" "Plugins" "Review and update plugins, turn them on or off, or open a Chat adapter." ["ctrl-shift-x"];
         Palette "commands.open" "Command palette" "Search actions by name, identifier or shortcut." ["ctrl-shift-p"];
         Keys "keys.open" "Keyboard shortcuts" "Record a key, remove a binding or restore the default." ["ctrl-alt-k"];
         Help "help.open" "Help and shortcuts" "Browse contextual controls and learn about each command." ["ctrl-alt-h"];

@@ -493,6 +493,12 @@ fn update(
 }
 
 fn review(file: FilePath, yes: bool) -> Result<Review> {
+    if std::path::Path::new(&file.0).is_dir() {
+        return Err(Failure::usage(
+            "To update a folder, open Plugins and use Paste path to review the changes.",
+        )
+        .into());
+    }
     let review = Review::open(file.0)?;
     let name = review.dest.file_name().unwrap().to_string_lossy();
     let Some(previous) = &review.previous else {

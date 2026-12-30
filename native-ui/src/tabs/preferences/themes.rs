@@ -442,6 +442,30 @@ impl SettingsWindow {
         }
         actions
     }
+    pub(in crate::tabs) fn plugin_theme(
+        &mut self,
+        folder: &Path,
+        name: &str,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.select(Page::Appearance, w, cx);
+        if self.page != Page::Appearance {
+            return;
+        }
+        self.theme_action(Some(Layer::Ui), Action::Import, w, cx);
+        let dialog = self.editor.dialog.as_mut().unwrap();
+        match crate::packages::theme(folder, name) {
+            Ok(themes) => {
+                dialog.themes = themes;
+                if dialog.themes.len() == 1 {
+                    self.confirm_theme(w, cx);
+                }
+            }
+            Err(e) => dialog.error = Some(format!("{e:#}")),
+        }
+    }
+
     fn theme_action(
         &mut self,
         layer: Option<Layer>,

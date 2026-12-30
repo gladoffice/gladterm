@@ -14,7 +14,9 @@ from tests.test_acp import STATUS_AGENT
 
 
 @contextmanager
-def desktop(name):
+def desktop(name, action="open"):
+    """The window of `open` is temporary and does not save its layout. `attach` opens
+    a usual one."""
     home = Path.home()
     control = home / f"gladterm-{os.getuid()}/control"
     for program, args in [
@@ -33,12 +35,20 @@ def desktop(name):
         PATH=f"{home}:/usr/bin:/bin",
         SHELL="/bin/bash",
     )
+
+    def start(api):
+        if action == "open":
+            return [CLI[0], "open", "--cd", home]
+        argv = ["/bin/bash", "--noprofile", "--norc"]
+        shell = api.call("spawn", argv=argv, cwd=str(home), cols=80, rows=24)
+        return [CLI[0], "attach", str(shell["id"])]
+
     with sp.Popen([CLI[0], "serve"], cwd=home, env=env) as daemon:
         try:
             wait("service", control.is_socket)
             with (
                 closing(Connection(str(control))) as api,
-                window(cli=[CLI[0], "open", "--cd", home]) as wid,
+                window(cli=start(api)) as wid,
             ):
                 try:
                     yield daemon, api, wid

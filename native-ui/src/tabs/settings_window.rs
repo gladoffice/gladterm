@@ -678,7 +678,10 @@ impl Render for SettingsWindow {
             let section = self.page.section();
             let card = card.when(self.help && section.editor().is_some(), |card| {
                 let id = section.fields().next().unwrap().0;
-                card.child(super::preferences::help_text(cx, ui).child(tr(&id.spec().description)))
+                card.child(
+                    super::preferences::help_text(cx, ui)
+                        .child(crate::speech::text(tr(&id.spec().description))),
+                )
             });
             match section.editor() {
                 Some(Widget::Indexes) => self.indexes.render(card, cx),
@@ -686,7 +689,7 @@ impl Render for SettingsWindow {
                 Some(Widget::Shortcuts) => self.render_shortcuts(card, cx),
                 Some(Widget::Plugins) => match &self.plugins {
                     Some(p) => p.render(card, cx),
-                    None => card.child(tr("Loading…")),
+                    None => card.child(crate::speech::text(tr("Loading…"))),
                 },
                 _ => self.editor.render(card, self.page, self.help, header, cx),
             }

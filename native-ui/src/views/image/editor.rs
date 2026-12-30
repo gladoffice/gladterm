@@ -1179,13 +1179,9 @@ impl ImageEditor {
             .min_h(Draft::field_height(cx).max(px(28.)));
         let row = match &self.panel {
             None => return self.style(row, ui, cx),
-            Some(Panel::Crop(area)) => row.child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .child(format!("{} × {}", area.size.width, area.size.height)),
-            ),
+            Some(Panel::Crop(area)) => row.child(div().flex_1().min_w_0().truncate().child(
+                crate::speech::text(format!("{} × {}", area.size.width, area.size.height)),
+            )),
             Some(Panel::Resize(form)) => {
                 let field = |side: usize| div().w(px(82.)).child(form.fields[side].clone());
                 row.child(field(0))
@@ -1498,9 +1494,10 @@ impl Render for ImageEditor {
             |editor: &mut Self| &mut editor.viewport,
             size.map(|side| side as f32),
             about(
-                div()
-                    .truncate()
-                    .child(format!("{} × {}", size.width, size.height)),
+                div().truncate().child(crate::speech::text(format!(
+                    "{} × {}",
+                    size.width, size.height
+                ))),
                 leave,
                 cx,
             ),
@@ -1515,6 +1512,8 @@ impl Render for ImageEditor {
         );
         div()
             .id("image-editor")
+            .role(gpui::Role::Group)
+            .aria_label(tr("Image"))
             // Open text has this focus.
             .when(self.typing.is_none(), |pane| pane.track_focus(&self.focus))
             .on_key_down(cx.listener(Self::key))

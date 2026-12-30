@@ -112,7 +112,11 @@ impl Indexes {
         let card = card
             .child(header)
             .when_some(self.error.clone(), |card, error| {
-                card.child(div().text_color(rgb(ui.error)).child(error))
+                card.child(
+                    div()
+                        .text_color(rgb(ui.error))
+                        .child(crate::speech::news(error)),
+                )
             });
         let remembered = row()
             .flex_wrap()
@@ -149,6 +153,7 @@ impl Indexes {
         let action = |label, key: &'static str, keys| {
             let draw = if key == "b" { primary_button } else { button };
             draw(cx, ui, tr(label))
+                .when(self.job.is_some(), crate::button::disabled)
                 .tooltip(tip(shortcut(keys)))
                 .on_click(cx.listener(move |s, _, w, cx| s.index_action(key, w, cx)))
         };
@@ -320,7 +325,7 @@ fn heading(label: &'static str) -> Div {
         .flex_1()
         .min_w_0()
         .font_weight(FontWeight::SEMIBOLD)
-        .child(tr(label))
+        .child(crate::speech::text(tr(label)))
 }
 
 impl SettingsWindow {

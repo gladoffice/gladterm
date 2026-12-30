@@ -57,13 +57,8 @@ pub(crate) fn menu_row(
         .flex()
         .items_center()
         .justify_between()
-        .map(|s| {
-            if wrap {
-                s.min_h(px(32.)).py_1()
-            } else {
-                s.h(px(32.))
-            }
-        })
+        .min_h(px(32.))
+        .when(wrap, |s| s.py_1())
         .px_3()
         .rounded_md()
         .when(selected, |s| {
@@ -662,7 +657,11 @@ impl<C: Clone + 'static> Actions<C> {
     ) -> Stateful<Div> {
         let ui = Theme::get(cx).ui();
         let error = Theme::get(cx).ui_on(Color(ui.popup)).error;
-        let mut panel = popup(cx).id(id).role(Role::Menu).occlude();
+        let mut panel = popup(cx)
+            .id(id)
+            .role(Role::Menu)
+            .aria_size_of_set(self.items.len())
+            .occlude();
         let opened = self.opened();
         // The row with the cursor lies in the submenu once the keys went there.
         let inner = opened.is_some_and(|(_, menu)| menu.cursor.is_some());
@@ -695,6 +694,11 @@ impl<C: Clone + 'static> Actions<C> {
             .id(("menu-command", i))
             .role(Role::MenuItem)
             .aria_label(name.clone())
+            .aria_position_in_set(i)
+            // An item without a command tells why it cannot run or is only text.
+            .when(item.command.is_none() && item.submenu.is_none(), |s| {
+                s.a11y_synthetic_children(|node| node.parent_node().set_disabled())
+            })
             .when_some(item.full.clone(), |s, full| {
                 s.tooltip(crate::tabs::menu_tip(full))
             })

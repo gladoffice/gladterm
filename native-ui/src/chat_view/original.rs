@@ -187,13 +187,21 @@ impl Client {
                     .justify_center()
                     .gap_2()
                     .bg(rgb(background))
-                    .h(px(26.))
+                    .min_h(px(26.))
                     .flex_none()
                     .text_color(rgb(edge))
                     .child(crate::icon!("terminal", 14.))
-                    .child(div().truncate().child(tr("Original prompt")))
+                    .child(
+                        div()
+                            .truncate()
+                            .child(crate::speech::text(tr("Original prompt"))),
+                    )
                     .when(!active, |bar| {
-                        bar.child(div().truncate().child(tr("Click terminal to resume")))
+                        bar.child(
+                            div()
+                                .truncate()
+                                .child(crate::speech::text(tr("Click terminal to resume"))),
+                        )
                     })
                     .on_mouse_down(
                         MouseButton::Left,

@@ -144,7 +144,7 @@ impl Edit {
 
     pub(super) fn toolbar(&self, bar: Div, ui: UiColors, cx: &Context<Views>) -> Div {
         if self.document.saving.get() {
-            return bar.child(tr("Saving…"));
+            return bar.child(crate::speech::news(tr("Saving…")));
         }
         bar.child(button(ui, "Save", true).on_click(cx.listener(|v, _, w, cx| v.save(w, cx))))
             .child(
@@ -264,7 +264,7 @@ impl Edit {
                 .px_2()
                 .py_1()
                 .text_color(rgb(ui.error))
-                .child(message),
+                .child(crate::speech::news(message)),
         )
     }
 }

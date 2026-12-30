@@ -1235,6 +1235,7 @@ impl Tabs {
                 Some(Side::Bottom) => "Fixed bottom dock",
                 None => "Tabs",
             }))
+            .aria_size_of_set(items.len())
             .flex()
             .flex_1()
             .min_w_0()
@@ -1259,7 +1260,6 @@ impl Tabs {
                     .aria_label(title.clone())
                     .aria_selected(selected == pos)
                     .aria_position_in_set(pos)
-                    .aria_size_of_set(items.len())
                     .px_2()
                     .flex_none()
                     .h(px(STRIP))

@@ -1,8 +1,8 @@
 //! Continue agent conversations whose processes ended with the service or the
 //! computer. A saved pane starts its program only when it first becomes visible.
 use super::{
-    Client, Mode, Panel, Placement, Settings, Tabs, control, docks::Item, grid, launcher, picker,
-    wire,
+    Client, Mode, Panel, Placement, Settings, Tabs, again::existing, control, docks::Item, grid,
+    launcher, picker, wire,
 };
 use crate::{
     agents::{Agent, Kind, Launch},
@@ -230,7 +230,7 @@ impl Client {
         if self.agent.ended || matches!(self.mode, Mode::Disconnected) {
             return Check::Keep;
         }
-        if self.route.host().is_some() || self.view.watching() || self.frame.exit.is_some() {
+        if self.view.watching() || self.frame.exit.is_some() {
             return Check::Gone;
         }
         let Some(source) = &self.feed else {
@@ -259,6 +259,18 @@ struct Pane {
 }
 
 impl Pane {
+    fn new(page: &Entity<Client>, cx: &App) -> Self {
+        let client = page.read(cx);
+        let reports = client.frame.terminal.resumable
+            && client.frame.exit.is_none()
+            && !client.view.watching();
+        Self {
+            page: page.downgrade(),
+            check: client.check_agent(),
+            reported: reports.then(|| (client.view.instance.clone(), client.view.id)),
+        }
+    }
+
     fn read(
         self,
         programs: Option<&wire::Programs>,
@@ -298,15 +310,13 @@ async fn reports(path: &str, panes: &[Pane]) -> Option<wire::Programs> {
     if panes.iter().all(|pane| pane.reported.is_none()) {
         return None;
     }
-    let late = async {
-        async_io::Timer::after(Duration::from_secs(1)).await;
-        None
-    };
-    futures_lite::future::or(async { wire::programs(path).await.ok() }, late).await
+    within(Duration::from_secs(1), wire::programs(path))
+        .await?
+        .ok()
 }
 
 /// Why only a click continues a conversation, or what the user confirmed.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Doubts {
     /// It could be open in another program.
     elsewhere: bool,
@@ -315,11 +325,6 @@ struct Doubts {
 }
 
 impl Doubts {
-    const NONE: Self = Self {
-        elsewhere: false,
-        arguments: false,
-    };
-
     /// Whether the user has seen and confirmed each of them.
     fn within(self, confirmed: Self) -> bool {
         self.elsewhere <= confirmed.elsewhere && self.arguments <= confirmed.arguments
@@ -358,9 +363,8 @@ enum State {
 #[derive(Default)]
 pub(super) struct Resume {
     states: HashMap<u64, State>,
-    saved: Option<Vec<u8>>,
-    /// Counts the saves of closing windows and restarts, which are newer.
-    closings: usize,
+    /// The file can name agents, so save on when the last one has ended.
+    saves: bool,
     timer: Option<Task<()>>,
     window: Option<WindowId>,
 }
@@ -377,34 +381,17 @@ impl Resume {
                 let Some((path, checks)) = checks else {
                     continue;
                 };
-                // Every window saves, but one look finds the agents of all.
-                let found = if first_look(&path, Instant::now()) {
-                    cx.background_spawn(look(path, checks)).await
-                } else {
-                    vec![]
-                };
-                let snapshot = this.update_in(cx, |tabs, w, cx| -> std::io::Result<_> {
+                let found = cx.background_spawn(look(path, checks)).await;
+                let snapshot = this.update_in(cx, |tabs, w, cx| {
                     learn(found, false, cx);
                     if !tabs.settled() {
                         return Ok(None);
                     }
-                    let snapshot = tabs.snapshot(w, cx)?;
-                    let closings = tabs.resume.closings;
-                    let saved = &mut tabs.resume.saved;
-                    Ok(snapshot
-                        .filter(|new| saved.is_none() || *saved != new.data)
-                        // Until the write ends, nobody knows what the file holds.
-                        .map(|new| (new, saved.take(), closings)))
+                    tabs.resume.saves = true;
+                    tabs.snapshot(w, cx)
                 });
                 let result = match snapshot {
-                    Ok(Ok(Some((new, old, closings)))) => {
-                        let write = cx.background_spawn(async move { (new.store(), new.data) });
-                        let (result, data) = write.await;
-                        let _ = this.update(cx, |tabs, _| {
-                            tabs.resume.stored(closings, &result, data, old);
-                        });
-                        result.map(drop)
-                    }
+                    Ok(Ok(Some(new))) => cx.background_spawn(async move { new.store(false) }).await,
                     Ok(Err(e)) => Err(e),
                     Ok(Ok(None)) | Err(_) => Ok(()),
                 };
@@ -413,23 +400,6 @@ impl Resume {
                 }
             }
         }));
-    }
-
-    /// Note what the file holds after a save, unless a newer one is on its way.
-    fn stored(
-        &mut self,
-        closings: usize,
-        result: &io::Result<bool>,
-        data: Option<Vec<u8>>,
-        old: Option<Vec<u8>>,
-    ) {
-        if self.closings == closings && self.saved.is_none() {
-            self.saved = match result {
-                Ok(true) => data,
-                Ok(false) => None,
-                Err(_) => old,
-            };
-        }
     }
 
     /// This window ends the program if its pane is gone by the time it runs.
@@ -470,22 +440,6 @@ impl Resume {
     }
 }
 
-/// Whether no window looked at the agents of this service for a while.
-fn first_look(service: &str, now: Instant) -> bool {
-    static LAST: Mutex<Option<(String, Instant)>> = Mutex::new(None);
-    let mut last = LAST.lock().unwrap();
-    // The timers of the windows are not in step.
-    let recent = SAVE * 9 / 10;
-    if let Some((path, time)) = &*last
-        && path == service
-        && now.saturating_duration_since(*time) < recent
-    {
-        return false;
-    }
-    *last = Some((service.to_owned(), now));
-    true
-}
-
 type Found = Vec<(WeakEntity<Client>, Option<Option<Conversation>>)>;
 
 async fn look(path: String, checks: Vec<Pane>) -> Found {
@@ -501,13 +455,7 @@ async fn look(path: String, checks: Vec<Pane>) -> Found {
 async fn look_in_time(path: String, checks: Vec<Pane>) -> Found {
     let until = Instant::now() + CLOSING;
     let programs = reports(&path, &checks).await;
-    let (files, others): (Vec<_>, Vec<_>) = checks
-        .into_iter()
-        .partition(|pane| matches!(pane.check, Check::Note(..) | Check::Process(..)));
-    let others = others.into_iter();
-    let mut found: Found = others.map(|pane| pane.read(programs.as_ref())).collect();
-    found.extend(each_in_time(until, files, move |pane| pane.read(programs.as_ref())).await);
-    found
+    each_in_time(until, checks, move |pane| pane.read(programs.as_ref())).await
 }
 
 /// Do work that can block, each piece on a thread of its own. The result lacks
@@ -773,29 +721,13 @@ impl Tabs {
             .filter_map(|handle| handle.downcast::<Self>()?.read(cx).ok())
     }
 
-    fn agent_checks(&self, cx: &App) -> Vec<Pane> {
-        let mut pages: Vec<_> = self.pages.iter().map(|(_, page)| page).collect();
-        for tabs in self.other_windows(cx) {
-            pages.extend(tabs.pages.iter().map(|(_, page)| page));
-        }
-        pages
-            .into_iter()
-            .map(|page| self.agent_check(page, cx))
-            .collect()
-    }
-
-    fn agent_check(&self, page: &Entity<Client>, cx: &App) -> Pane {
-        let client = page.read(cx);
-        let check = client.check_agent();
-        let here = client.route == self.primary
-            && client.frame.terminal.resumable
-            && client.frame.exit.is_none()
-            && !client.view.watching();
-        Pane {
-            page: page.downgrade(),
-            check,
-            reported: here.then(|| (client.view.instance.clone(), client.view.id)),
-        }
+    /// The panes of this service in all windows.
+    fn own_pages<'a>(&'a self, cx: &'a App) -> impl Iterator<Item = &'a Entity<Client>> {
+        std::iter::once(self)
+            .chain(self.other_windows(cx))
+            .flat_map(|tabs| &tabs.pages)
+            .map(|(_, page)| page)
+            .filter(|page| page.read(cx).route == self.primary)
     }
 
     // None leaves the saved layout alone, as without any agent.
@@ -809,8 +741,8 @@ impl Tabs {
         {
             return None;
         }
-        let checks = self.agent_checks(cx);
-        let agents = self.resume.saved.is_some()
+        let checks: Vec<_> = self.own_pages(cx).map(|page| Pane::new(page, cx)).collect();
+        let agents = self.resume.saves
             || self.tools.values().any(|i| matches!(i, Item::Agent(..)))
             || checks.iter().any(|pane| {
                 matches!(pane.check, Check::Note(..) | Check::Process(..))
@@ -820,47 +752,15 @@ impl Tabs {
         agents.then(|| (self.primary.path().to_owned(), checks))
     }
 
-    /// Learn for the last time what the agents of all windows show. The task
-    /// returns their panes, which may have left the window by then.
-    pub(super) fn read_all_agents(&mut self, cx: &mut Context<Self>) -> Task<Vec<Entity<Client>>> {
-        // Another process can have replaced the file in the meantime.
-        self.resume.saved = None;
-        self.resume.closings += 1;
-        if !self.can_resume(cx) {
-            return Task::ready(vec![]);
-        }
-        self.learn_in_time(self.agent_checks(cx), cx)
-    }
-
-    /// The same before a logout, which gives no window time to go on. Each one is
-    /// saved together with the others, so one look at each service is enough.
-    #[cfg(target_os = "macos")]
-    pub(super) fn learn_at_logout(cx: &mut App) {
-        let mut looks = HashMap::new();
-        for window in cx.windows().iter().filter_map(|w| w.downcast::<Self>()) {
-            let _ = window.update(cx, |tabs, _, cx| {
-                tabs.resume.saved = None;
-                tabs.resume.closings += 1;
-                let saves = !tabs.temporary && tabs.primary_instance.is_some();
-                if saves && tabs.can_resume(cx) {
-                    looks
-                        .entry(tabs.primary.path().to_owned())
-                        .or_insert_with(|| {
-                            let mut checks = tabs.agent_checks(cx);
-                            checks.retain(|pane| {
-                                let page = pane.page.upgrade();
-                                page.is_some_and(|page| page.read(cx).route == tabs.primary)
-                            });
-                            checks
-                        });
-                }
-            });
-        }
-        let looks = looks.into_iter();
-        let looks = looks.map(|(path, checks)| cx.background_spawn(look_in_time(path, checks)));
-        for found in async_io::block_on(futures_util::future::join_all(looks)) {
-            learn(found, true, cx);
-        }
+    /// Learn what the agents of all windows show now, or for the last time if
+    /// something closes. The task returns their panes, which may have left the
+    /// window by then.
+    pub(super) fn read_all_agents(
+        &self,
+        closing: bool,
+        cx: &mut Context<Self>,
+    ) -> Task<Vec<Entity<Client>>> {
+        self.learn_in_time(self.own_pages(cx).cloned().collect(), closing, cx)
     }
 
     /// The same for panes that close. Their sessions must not end before the
@@ -870,43 +770,46 @@ impl Tabs {
         keys: &HashSet<u64>,
         cx: &mut Context<Self>,
     ) -> Task<Vec<Entity<Client>>> {
-        if !self.can_resume(cx) {
-            return Task::ready(vec![]);
-        }
         let closing = self.pages.iter().filter(|(key, _)| keys.contains(key));
-        let checks = closing
-            .map(|(_, page)| self.agent_check(page, cx))
-            .collect();
-        self.learn_in_time(checks, cx)
+        let own = closing.filter(|(_, page)| page.read(cx).route == self.primary);
+        self.learn_in_time(own.map(|(_, page)| page.clone()).collect(), true, cx)
     }
 
     fn learn_in_time(
         &self,
-        checks: Vec<Pane>,
+        pages: Vec<Entity<Client>>,
+        closing: bool,
         cx: &mut Context<Self>,
     ) -> Task<Vec<Entity<Client>>> {
-        let route = &self.primary;
-        let pages = checks.iter().filter_map(|pane| pane.page.upgrade());
-        let pages = pages.filter(|page| page.read(cx).route == *route).collect();
-        let found = cx.background_spawn(look_in_time(route.path().to_owned(), checks));
+        if !self.can_resume(cx) {
+            return Task::ready(vec![]);
+        }
+        let checks = pages.iter().map(|page| Pane::new(page, cx)).collect();
+        let found = look_in_time(self.primary.path().to_owned(), checks);
+        let found = cx.background_spawn(found);
         cx.spawn(async move |_, cx| {
             let found = found.await;
-            cx.update(|cx| learn(found, true, cx));
+            cx.update(|cx| learn(found, closing, cx));
             pages
         })
     }
 
-    /// Look for open conversations now, without blocking the window.
-    pub(super) fn find_agents(&self, cx: &mut Context<Self>) -> Task<()> {
-        if !self.can_resume(cx) {
-            return Task::ready(());
-        }
-        let found = look_in_time(self.primary.path().to_owned(), self.agent_checks(cx));
-        let found = cx.background_spawn(found);
-        cx.spawn(async move |this, cx| {
-            let found = found.await;
-            let _ = this.update(cx, |_, cx| learn(found, false, cx));
-        })
+    /// The same before a logout, which gives no window time to go on. Only one
+    /// window of this program saves, together with the others.
+    #[cfg(target_os = "macos")]
+    pub(super) fn learn_at_logout(cx: &mut App) {
+        let windows = cx.windows();
+        let mut windows = windows
+            .iter()
+            .filter_map(|w| w.downcast::<Self>()?.read(cx).ok());
+        let Some(tabs) = windows
+            .find(|tabs| !tabs.temporary && tabs.primary_instance.is_some() && tabs.can_resume(cx))
+        else {
+            return;
+        };
+        let checks = tabs.own_pages(cx).map(|page| Pane::new(page, cx)).collect();
+        let look = look_in_time(tabs.primary.path().to_owned(), checks);
+        learn(async_io::block_on(cx.background_spawn(look)), true, cx);
     }
 
     fn conversation_open(&self, conversation: &Conversation, cx: &App) -> bool {
@@ -993,7 +896,7 @@ impl Tabs {
                 .map(|(id, saved)| (id, saved.clone()))
                 .collect();
             for (id, saved) in waiting {
-                tabs.resume_agent(id, saved, Doubts::NONE, w, cx);
+                tabs.resume_agent(id, saved, Doubts::default(), w, cx);
             }
             cx.notify();
         });
@@ -1280,14 +1183,13 @@ impl Tabs {
         if self.panel.is_some() {
             return;
         }
-        let directory = directory.to_owned();
-        let there = cx.background_spawn(async move { directory.is_dir().then_some(directory) });
+        let directory = directory.to_str().map(str::to_owned);
         cx.spawn_in(w, async move |tabs, cx| {
-            let folder = within(CLOSING, there).await.flatten();
+            let cwd = existing(directory, cx).await;
             let _ = tabs.update_in(cx, |tabs, w, cx| {
                 if tabs.panel.is_none() {
                     let launch = control::Launch {
-                        cwd: folder.and_then(|path| path.into_os_string().into_string().ok()),
+                        cwd,
                         ..Default::default()
                     };
                     tabs.connect_with(None, Placement::Tab, Some(launch), w, cx);
@@ -1428,22 +1330,6 @@ mod tests {
                 std::fs::set_permissions(&file, mode).unwrap();
             }
         }
-    }
-
-    #[test]
-    fn one_window_looks_at_the_agents_for_all() {
-        let start = Instant::now();
-        let looks = |windows: u32| {
-            // Their timers run a second apart, for five rounds.
-            let ticks = (0..5).flat_map(|n| (0..windows).map(move |w| (n, w)));
-            ticks
-                .filter(|&(n, w)| {
-                    let time = start + SAVE * n + Duration::from_secs(w.into());
-                    first_look(&format!("{windows} windows"), time)
-                })
-                .count()
-        };
-        assert_eq!((looks(1), looks(4)), (5, 5));
     }
 
     #[test]
@@ -1637,7 +1523,7 @@ mod tests {
         };
         let failed = || State::Failed("Gone".into(), vec!["output".into()]);
         let (mut here, mut there) = (Resume::default(), Resume::default());
-        for state in [failed(), State::Unsure(Doubts::NONE)] {
+        for state in [failed(), State::Unsure(Doubts::default())] {
             let item = agent();
             here.states.insert(id(&item), state);
             here.forget(Some(&item));
@@ -1657,19 +1543,6 @@ mod tests {
             there.states.get(&id(&item)),
             Some(State::Failed(..))
         ));
-    }
-
-    #[test]
-    fn an_older_save_does_not_say_what_a_closing_window_wrote() {
-        let mut resume = Resume::default();
-        let layout = || Some(b"a".to_vec());
-        resume.stored(0, &Ok(true), layout(), None);
-        assert_eq!(resume.saved, layout());
-        // A restart saves another layout while this one is on its way.
-        resume.saved = None;
-        resume.closings += 1;
-        resume.stored(0, &Ok(true), layout(), None);
-        assert_eq!(resume.saved, None);
     }
 
     #[test]
@@ -1700,7 +1573,7 @@ mod tests {
         let mut resume = Resume::default();
         let shown = Doubts {
             arguments: true,
-            ..Doubts::NONE
+            ..Doubts::default()
         };
         resume.states.insert(1, State::Unsure(shown));
         let confirmed = resume.asked(1).unwrap();

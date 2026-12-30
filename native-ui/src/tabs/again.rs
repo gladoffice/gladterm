@@ -7,7 +7,7 @@ use super::{
     grid, launcher,
     layout::Group,
     remote::Host,
-    resume::Sleeping,
+    resume::{Sleeping, within},
     wire,
 };
 use crate::{feed::Location, i18n::tr, views::Kind};
@@ -27,13 +27,18 @@ use std::{
 const LIMIT: usize = 10;
 pub(super) const NO_COPY: &str = "This tab has no panes to duplicate.";
 
+#[derive(Clone)]
+enum Service {
+    /// The window can belong to another host.
+    Local(Route),
+    /// A route would keep SSH connected.
+    Remote(Host),
+}
+
 /// A terminal as it was in its tab.
 #[derive(Clone)]
 struct Terminal {
-    /// None for the local service. A route would keep SSH connected.
-    host: Option<Host>,
-    /// The local service. The window can belong to another host.
-    local: Option<Route>,
+    service: Service,
     instance: String,
     id: u64,
     access: Access,
@@ -96,7 +101,7 @@ impl Closed {
         for (_, part) in &self.parts {
             match part {
                 Part::Terminal(terminal) => {
-                    local &= terminal.host.is_none();
+                    local &= matches!(terminal.service, Service::Local(_));
                     agent |= if copy {
                         terminal.launcher.is_some()
                     } else {
@@ -203,18 +208,11 @@ async fn sessions(route: Route) -> std::io::Result<Sessions> {
     Ok((list.instance, list.entries))
 }
 
-/// The folder if it is there, or the home folder. A network drive that does not
-/// answer must not hold up the tab.
-async fn usable(folder: Option<String>, cx: &gpui::AsyncApp) -> Option<String> {
-    let found = cx.background_spawn(async move {
-        let there = folder.filter(|path| Path::new(path).is_dir());
-        there.or_else(home)
-    });
-    futures_lite::future::or(found, async {
-        async_io::Timer::after(Duration::from_secs(2)).await;
-        home()
-    })
-    .await
+/// The folder if it is there. A network drive that does not answer must not hold
+/// up the tab.
+pub(super) async fn existing(folder: Option<String>, cx: &gpui::AsyncApp) -> Option<String> {
+    let there = cx.background_spawn(async move { folder.filter(|path| Path::new(path).is_dir()) });
+    within(Duration::from_secs(2), there).await.flatten()
 }
 
 fn home() -> Option<String> {
@@ -222,11 +220,6 @@ fn home() -> Option<String> {
 }
 
 impl Terminal {
-    /// Where a local terminal opens, also in the window of another host.
-    fn local_route(&self, primary: &Route) -> Route {
-        self.local.clone().unwrap_or_else(|| primary.clone())
-    }
-
     /// Its session, if that still runs.
     fn live<'a>(&self, (instance, entries): &'a Sessions) -> Option<&'a wire::Entry> {
         // A replacement service gives the same numbers to other sessions.
@@ -310,8 +303,10 @@ impl Tabs {
             parts.push((
                 key,
                 Part::Terminal(Terminal {
-                    host: page.route.host().cloned(),
-                    local: Some(page.route.clone()).filter(|route| route.host().is_none()),
+                    service: match page.route.host() {
+                        None => Service::Local(page.route.clone()),
+                        Some(host) => Service::Remote(host.clone()),
+                    },
                     instance: page.view.instance.clone(),
                     id: page.view.id,
                     access: page.view.access,
@@ -352,13 +347,16 @@ impl Tabs {
         // A kept session can go to another folder and end before its tab comes back.
         if self.launchers.is_some() {
             let parts = closed.iter().flat_map(|tab| &tab.parts);
-            let kept: Vec<_> = parts
-                .filter_map(|(_, part)| match part {
-                    Part::Terminal(t) if t.host.is_none() => Some(t.clone()),
-                    _ => None,
-                })
-                .collect();
-            let route = kept.first().map(|t| t.local_route(&self.primary));
+            let mut route = None;
+            let mut kept = Vec::new();
+            for (_, part) in parts {
+                if let Part::Terminal(terminal) = part
+                    && let Service::Local(local) = &terminal.service
+                {
+                    route.get_or_insert_with(|| local.clone());
+                    kept.push(terminal.clone());
+                }
+            }
             cx.background_spawn(async move {
                 let Some(route) = route else { return };
                 if let Ok(list) = sessions(route).await {
@@ -425,8 +423,9 @@ impl Tabs {
 
     /// Reuse a connection of this window or of the panes before this one.
     fn route_again(&self, terminal: &Terminal, routes: &mut Vec<Route>, cx: &App) -> Result<Route> {
-        let Some(host) = &terminal.host else {
-            return Ok(terminal.local_route(&self.primary));
+        let host = match &terminal.service {
+            Service::Local(route) => return Ok(route.clone()),
+            Service::Remote(host) => host,
         };
         if let Some(route) = routes.iter().find(|route| route.host() == Some(host)) {
             return Ok(route.clone());
@@ -620,17 +619,15 @@ impl Tabs {
                                     start.resume = Some((t.id, access));
                                     // The service does not know who started it.
                                     launched = t.launched;
-                                    {
-                                        let conversation = t.conversation.lock().unwrap().clone();
-                                        (start, t.font, t.chat, conversation)
-                                    }
+                                    let conversation = t.conversation.lock().unwrap().clone();
+                                    (start, t.font, t.chat, conversation)
                                 }
                                 Fate::Shell(folder) => {
                                     // The host checks a remote folder itself.
                                     let local =
                                         this.update(cx, |tabs, _| tabs.on_this_computer(&route))?;
                                     start.cwd = if local {
-                                        usable(folder, cx).await
+                                        existing(folder, cx).await.or_else(home)
                                     } else {
                                         folder
                                     };
@@ -801,8 +798,7 @@ mod tests {
 
     fn terminal() -> Terminal {
         Terminal {
-            host: None,
-            local: None,
+            service: Service::Local(Route::Primary("/local".into())),
             instance: "a".into(),
             id: 7,
             access: Access::Control,
@@ -869,7 +865,7 @@ mod tests {
             let mut tab = tab(&[id, id + 1]);
             // One pane on another host is enough.
             if let Part::Terminal(terminal) = &mut tab.parts[1].1 {
-                terminal.host = Some(Host {
+                terminal.service = Service::Remote(Host {
                     target: "workstation".into(),
                     socket: "/control".into(),
                 });
@@ -886,22 +882,6 @@ mod tests {
         closed.add(vec![tab(&[9])]);
         assert_eq!(closed.get(4).unwrap().parts[0].0, 4);
         assert_eq!(closed.local(), Some(9));
-    }
-
-    #[test]
-    fn a_local_terminal_stays_local_in_the_window_of_a_host() {
-        let host = Host {
-            target: "workstation".into(),
-            socket: "/control".into(),
-        };
-        let primary = Route::new(host).unwrap();
-        let terminal = Terminal {
-            local: Some(Route::Primary("/local".into())),
-            ..terminal()
-        };
-        let route = terminal.local_route(&primary);
-        assert!(route.host().is_none());
-        assert_eq!(route.path(), "/local");
     }
 
     #[test]

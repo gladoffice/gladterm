@@ -165,9 +165,12 @@ pub struct Receiver {
     program: Option<String>,
     /// How many commands a shell with marks has started, and whether one runs.
     commands: Option<(u64, bool)>,
-    /// What an interactive shell without marks has started, which can share its
-    /// group, and whether the terminal collects lines, as for `read`.
+    /// What an interactive shell that runs something or has no marks started,
+    /// which can share its group, and whether the terminal collects lines, as
+    /// for `read`. At a marked prompt, jobs may come and go.
     started: Option<(Vec<u32>, bool)>,
+    /// No program is left, and none can come.
+    ended: bool,
     certain: bool,
 }
 
@@ -1123,7 +1126,7 @@ impl Session {
                 !self.typed.get() && (prompted || !began)
             }
             #[cfg(unix)]
-            _ => true,
+            _ => !self.reads_line(),
         };
         self.only_shell(target) && !self.updating() && waits()
     }
@@ -1165,6 +1168,11 @@ impl Session {
         Some((group, program))
     }
 
+    /// Whether the shell itself reads a line for a command of `terminal run`.
+    pub fn reads_line(&self) -> bool {
+        self.ran.get() == Some(Ran::Edits) && self.collects_lines()
+    }
+
     pub fn collects_lines(&self) -> bool {
         self.master()
             .is_ok_and(|pty| pty::collects_lines(pty.get_ref()).unwrap_or(false))
@@ -1174,12 +1182,19 @@ impl Session {
         use crate::process;
         #[cfg(windows)]
         process::look_again();
+        if self.exit.borrow().is_some() {
+            return Receiver {
+                ended: true,
+                certain: true,
+                ..Receiver::default()
+            };
+        }
         let Some((group, program)) = self.front() else {
             return Receiver::default();
         };
         let start = process::any_identity(group).map(|process| process.start);
         let commands = self.state(|vt| Some((vt.counts().0, vt.runs_command()?)));
-        let shell = commands.is_none()
+        let shell = commands.is_none_or(|(_, runs)| runs)
             && program
                 .as_deref()
                 .is_some_and(|program| process::is_interactive_shell(group, program));
@@ -1190,6 +1205,7 @@ impl Session {
             start,
             program,
             commands,
+            ended: false,
             certain: commands.is_some() || start.is_some() && (!shell || started.is_some()),
             started,
         }

@@ -29,12 +29,25 @@ pub fn seen(id: u64, program: Option<Option<&str>>) -> String {
     match program {
         None => format!("{id}-idle-shell"),
         Some(None) => format!("{id}-status-unknown"),
-        // Without a hyphen, no name looks like the two above.
+        // Without a hyphen, no name looks like the two above. Two names must not
+        // look the same either.
         Some(Some(name)) => {
-            let name = name.replace(|c: char| !c.is_alphanumeric(), "_");
-            format!("{id}-{name}")
+            let part = |c: char| match c.is_alphanumeric() {
+                true => c.to_string(),
+                false => format!("_{:x}_", u32::from(c)),
+            };
+            format!("{id}-{}", name.chars().map(part).collect::<String>())
         }
     }
+}
+
+#[test]
+fn different_programs_never_look_the_same() {
+    let seen = |name| seen(1, Some(Some(name)));
+    assert_eq!(seen("sleep"), "1-sleep");
+    assert_eq!(seen("a-b"), "1-a_2d_b");
+    assert_ne!(seen("a-b"), seen("a_b"));
+    assert_ne!(seen("a-b"), seen("a_2d_b"));
 }
 
 impl Reply for Restart {

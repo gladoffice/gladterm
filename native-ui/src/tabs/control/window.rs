@@ -67,7 +67,7 @@ impl Tabs {
                     None => Open::Program(
                         None,
                         Launch {
-                            origin: Some(self.command_origin(order, cx)?),
+                            origin: Some(self.command_origin(order)?),
                             cwd: directory.map(|FilePath(path)| path),
                             argv,
                             reply: None,

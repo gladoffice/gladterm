@@ -285,11 +285,10 @@ impl Tabs {
             }
             return Ok(if detached { Spot::Detached } else { Spot::Tab });
         };
-        let selected = || self.groups.get(self.group).map(|group| group.selected);
         let new = New {
             beside: beside
                 .or(order.caller)
-                .or_else(selected)
+                .or(order.selected)
                 .ok_or_else(|| Failure::missing("There is no pane to split. Leave out --split."))?,
             side,
             size: None,
@@ -349,7 +348,7 @@ impl Tabs {
                 }
                 let spot = self.spot(order, split, beside, detached, w, cx)?;
                 let patience = seconds(timeout)?.unwrap_or(Duration::from_secs_f64(START));
-                let quiet = self.new_agent(name, model, cwd.map(|dir| dir.0), order, cx)?;
+                let quiet = Self::new_agent(name, model, cwd.map(|dir| dir.0), order)?;
                 self.start_agent(quiet, message, patience, spot, order.focus, w, cx)
             }
             InWindow::Message {
@@ -724,12 +723,10 @@ impl Tabs {
     /// What starts an agent in the folder of the caller, else of the active
     /// local terminal.
     fn new_agent(
-        &self,
         name: String,
         model: Option<String>,
         cwd: Option<String>,
         order: &Order,
-        cx: &App,
     ) -> Result<Quiet> {
         if let Some(dir) = &cwd
             && !std::path::Path::new(dir).is_dir()
@@ -749,10 +746,7 @@ impl Tabs {
                 return Err(Failure::usage("Use the name of a model.").into());
             }
         }
-        let origin = order
-            .caller
-            .and_then(|pane| self.origin_of(pane, cx))
-            .unwrap_or_else(|| self.launch_origin(cx));
+        let origin = order.launch.clone();
         if origin.route.host().is_some() {
             return Err(Failure::denied(
                 "The active terminal belongs to another host. Use gladterm there.",

@@ -50,7 +50,7 @@ use gladterm_control::{
 };
 use gpui::{App, AppContext, Context, Task, Window};
 use serde_json::{Value, json};
-use std::{io, path::PathBuf, process, time::Duration};
+use std::{collections::HashSet, io, path::PathBuf, process, time::Duration};
 
 type Reply = Result<Value, String>;
 
@@ -96,6 +96,15 @@ pub(super) struct Order {
     terminal: Option<String>,
     /// The closed tab that `tab reopen` brings back.
     reopen: Option<u64>,
+    /// The panes that `tab close` and `window close` meant.
+    doomed: HashSet<u64>,
+    /// The selected pane at the time of the request.
+    pub selected: Option<u64>,
+    /// What a new terminal inherits: from the caller, or from the terminal that
+    /// was selected at the time of the request.
+    pub launch: super::LaunchOrigin,
+    /// The service that counts the session to attach.
+    pub instance: Option<String>,
     /// The pane of the calling terminal, if this window has it.
     #[allow(dead_code)]
     pub caller: Option<u64>,
@@ -137,6 +146,42 @@ impl Order {
             object,
             approved: false,
         }
+    }
+}
+
+/// What a request from before the catalog means. Chosen before any question.
+struct Older {
+    /// The pane it names, or the selected one.
+    pane: Option<u64>,
+    /// The local terminal in that pane, INSTANCE:SESSION.
+    terminal: Option<String>,
+    closed: Option<u64>,
+    launch: super::LaunchOrigin,
+}
+
+/// What must still be selected when an older request runs.
+#[derive(Debug, PartialEq)]
+enum Scope {
+    Pane,
+    Tab,
+    Any,
+}
+
+fn scope(req: &Request) -> Scope {
+    use Action::*;
+    match req {
+        Request::Perform { action } => match action {
+            Rename | Next | Previous | Last | MoveLeft | MoveRight | TabColor | DuplicateTab
+            | Rotate | Balance => Scope::Tab,
+            NewTab | ReopenTab | Claude | Codex | OpenCode | Notifications | Sessions | Hosts => {
+                Scope::Any
+            }
+            ScreenshotAll | NewWindow | PaneMenu => Scope::Pane,
+            _ if matches!(action.spec().group, "Workspace" | "Tools" | "Window") => Scope::Any,
+            _ => Scope::Pane,
+        },
+        Request::SplitPane { .. } | Request::GetPaneDirection { .. } => Scope::Pane,
+        _ => Scope::Any,
     }
 }
 
@@ -247,14 +292,15 @@ impl Tabs {
                     let result = match read_request(&mut client).await {
                         Err(e) => Err(e.to_string()),
                         // Finding a window needs the list, also to ask the user.
-                        Ok(req @ Request::List) => {
-                            match this
-                                .update_in(cx, |tabs, w, cx| tabs.handle(window_id, req, w, cx))
-                            {
-                                Ok(Ok(reply)) => reply.await,
-                                Ok(Err(e)) | Err(e) => Err(e.to_string()),
-                            }
-                        }
+                        Ok(Request::List) => this
+                            .update(cx, |tabs, cx| {
+                                json!(WindowInfo {
+                                    window: window_id,
+                                    title: tabs.window_title.clone(),
+                                    panes: tabs.local_panes(cx),
+                                })
+                            })
+                            .map_err(|e| e.to_string()),
                         Ok(req) => return Ok(Some(req)),
                     };
                     let response = match result {
@@ -275,7 +321,7 @@ impl Tabs {
                             let _ = if new {
                                 call::serve(this, client, window_id, req, cx).await
                             } else {
-                                call::serve_older(this, client, window_id, req, cx).await
+                                call::serve_older(this, client, req, cx).await
                             };
                         })
                         .detach();
@@ -361,20 +407,12 @@ impl Tabs {
 
     fn handle(
         &mut self,
-        window_id: u64,
         req: Request,
+        older: Older,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Task<Reply>> {
         let local = |i: usize| self.is_local(i, cx);
-        if matches!(req, Request::List) {
-            let panes = self.local_panes(cx);
-            return Ok(Task::ready(Ok(json!(WindowInfo {
-                window: window_id,
-                title: self.window_title.clone(),
-                panes
-            }))));
-        }
         let find = |id| {
             self.pages
                 .iter()
@@ -383,11 +421,19 @@ impl Tabs {
                 .ok_or_else(|| anyhow::anyhow!("Unknown local pane. Use gladterm cli list."))
         };
         let active = self.active_page();
-        if let Request::GetText { pane } = req {
-            let Some(key) = pane.or_else(|| active.map(|(key, _)| *key)) else {
-                bail!("Select a local terminal or specify its pane ID.");
-            };
-            let i = find(key)?;
+        // The terminal of a pane can end, and another one can start there.
+        let changed = "The terminal changed. Check gladterm cli list and try again.";
+        ensure!(
+            !self.has_another(older.pane, older.terminal.as_deref(), cx),
+            changed
+        );
+        let named = || {
+            older
+                .pane
+                .ok_or_else(|| anyhow::anyhow!("The tab was closed."))
+        };
+        if matches!(req, Request::GetText { .. }) {
+            let i = find(named()?)?;
             return Ok(Task::ready(Ok(Value::String(
                 self.pages[i].1.read(cx).frame.logical_lines().join("\n"),
             ))));
@@ -422,6 +468,26 @@ impl Tabs {
                 "Open a local tab in this window first."
             );
         }
+        let same = match scope(&req) {
+            Scope::Pane => self.groups.get(self.group).map(|g| g.selected) == older.pane,
+            Scope::Tab => older
+                .pane
+                .is_none_or(|pane| self.tab_with(pane) == Some(self.group)),
+            Scope::Any => true,
+        };
+        ensure!(
+            same,
+            "Another tab or pane was selected meanwhile. Check and try again."
+        );
+        // A tab of another host is not in the list.
+        let tab_of = |key| {
+            if !self.tools.contains_key(&key) {
+                find(key)?;
+            }
+            self.tab_with(key)
+                .ok_or_else(|| anyhow::anyhow!("The tab was closed."))
+        };
+        let launch = older.launch.clone();
         match req {
             Request::List | Request::GetText { .. } | Request::Command(_) | Request::Ask { .. } => {
                 unreachable!()
@@ -430,19 +496,13 @@ impl Tabs {
                 find(pane)?;
                 self.select_view(pane, w, cx);
             }
-            Request::ActivateTab { tab } => {
-                ensure!(
-                    (1..=self.groups.len()).contains(&tab),
-                    "Use a tab index from gladterm cli list."
-                );
-                let key = self.groups[tab - 1].selected;
-                if !self.tools.contains_key(&key) {
-                    find(key)?;
-                }
-                self.select_view(key, w, cx);
+            Request::ActivateTab { .. } => {
+                let index = tab_of(named()?)?;
+                self.select_view(self.groups[index].selected, w, cx);
             }
             Request::SetTabTitle { title } => {
-                self.groups[self.group].name = custom_title(&title)?;
+                let index = tab_of(named()?)?;
+                self.groups[index].name = custom_title(&title)?;
                 self.title(w, cx);
                 cx.notify();
             }
@@ -489,14 +549,22 @@ impl Tabs {
                             "Use a local-only window for desktop actions. Select a local pane by ID in a mixed window."
                         );
                         if let Some(chat) = Placement::chat(action) {
-                            return self.control_launch(chat, None, vec![], w, cx);
+                            return self.control_launch(chat, None, vec![], launch, w, cx);
+                        }
+                        if action == Action::ReopenTab {
+                            let id = older
+                                .closed
+                                .ok_or_else(|| anyhow::anyhow!("No closed tab to reopen"))?;
+                            let work = self.reopen_tab(Some(id), false, w, cx)?;
+                            self.show_when_open(Ok(work), w, cx);
+                            return Ok(Task::ready(Ok(Value::Null)));
                         }
                         self.run_command(action, w, cx)
                             .map_err(anyhow::Error::msg)?;
                         return Ok(Task::ready(Ok(Value::Null)));
                     }
                 };
-                return self.control_launch(placement, None, vec![], w, cx);
+                return self.control_launch(placement, None, vec![], launch, w, cx);
             }
             Request::Chat {
                 action,
@@ -515,17 +583,17 @@ impl Tabs {
                         "Return to the shell that requested Chat and try again."
                     );
                 }
-                return self.control_launch(chat, Some(cwd), vec![], w, cx);
+                return self.control_launch(chat, Some(cwd), vec![], launch, w, cx);
             }
             Request::Spawn { cwd, argv } => {
-                return self.control_launch(Placement::Tab, cwd, argv, w, cx);
+                return self.control_launch(Placement::Tab, cwd, argv, launch, w, cx);
             }
             Request::SplitPane {
                 direction,
                 cwd,
                 argv,
             } => {
-                return self.control_launch(split(direction), cwd, argv, w, cx);
+                return self.control_launch(split(direction), cwd, argv, launch, w, cx);
             }
             Request::SendText { pane, text } => {
                 let Some((id, client)) = active else {
@@ -566,9 +634,14 @@ impl Tabs {
         placement: Placement,
         cwd: Option<String>,
         argv: Vec<String>,
+        launch: super::LaunchOrigin,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Task<Reply>> {
+        ensure!(
+            launch.route.host().is_none(),
+            "Select a local session first."
+        );
         ensure!(
             self.active_page()
                 .is_none_or(|(_, page)| !matches!(page.read(cx).mode, Mode::Disconnected)),
@@ -588,7 +661,7 @@ impl Tabs {
                 cwd,
                 argv,
                 reply: Some(tx),
-                origin: None,
+                origin: Some(launch),
             }),
             w,
             cx,
@@ -599,5 +672,26 @@ impl Tabs {
                 Err(_) => Err("Window closed. Check the session list.".into()),
             }
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_older_request_depends_only_on_what_it_changes() {
+        let perform = |action| scope(&Request::Perform { action });
+        for action in [Action::Maximize, Action::Files, Action::ReopenTab] {
+            assert_eq!(perform(action), Scope::Any, "{action:?}");
+        }
+        for action in [Action::Rename, Action::MoveLeft, Action::DuplicateTab] {
+            assert_eq!(perform(action), Scope::Tab, "{action:?}");
+        }
+        for action in [Action::SplitRight, Action::FontUp, Action::Zoom] {
+            assert_eq!(perform(action), Scope::Pane, "{action:?}");
+        }
+        let title = Request::SetTabTitle { title: "a".into() };
+        assert_eq!(scope(&title), Scope::Any);
     }
 }

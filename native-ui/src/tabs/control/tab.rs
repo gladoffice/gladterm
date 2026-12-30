@@ -110,6 +110,17 @@ fn list(ids: &[u64]) -> String {
     }
 }
 
+impl Doomed {
+    pub fn of(others: bool, right: bool, pane: u64) -> Result<Self, Failure> {
+        match (others, right) {
+            (false, false) => Ok(Self::Tab(pane)),
+            (true, false) => Ok(Self::Others(pane)),
+            (false, true) => Ok(Self::Right(pane)),
+            _ => Err(Failure::usage("Choose --others or --right.")),
+        }
+    }
+}
+
 impl Tabs {
     pub(super) fn tab_command(
         &mut self,
@@ -165,8 +176,10 @@ impl Tabs {
                     let place = self.new_tool_tab(tool, name, position, order, w, cx);
                     return Answer::now(place);
                 }
+                let mut origin = self.command_origin(order)?;
                 if let Some(id) = attach {
-                    self.check_attach(id, cx)?;
+                    self.check_attach(order.instance.as_deref(), id, cx)?;
+                    origin.instance.clone_from(&order.instance);
                 }
                 let access = if watch {
                     Access::Watch
@@ -175,7 +188,7 @@ impl Tabs {
                 };
                 let input = agent.is_some();
                 let quiet = Quiet {
-                    origin: Some(self.command_origin(order, cx)?),
+                    origin: Some(origin),
                     agent,
                     argv,
                     cwd: folder(directory)?,
@@ -198,7 +211,7 @@ impl Tabs {
                             tabs.update_in(cx, |tabs, w, cx| {
                                 // Another command can have attached it meanwhile.
                                 if let Some(id) = attach {
-                                    tabs.check_attach(id, cx)?;
+                                    tabs.check_attach(Some(&session.instance), id, cx)?;
                                 }
                                 let key = tabs.insert_quietly(route, session, w, cx);
                                 let mut group = Group::new(key);
@@ -223,12 +236,7 @@ impl Tabs {
                 discard,
             } => {
                 let pane = order.pane()?;
-                let doomed = match (others, right) {
-                    (false, false) => Doomed::Tab(pane),
-                    (true, false) => Doomed::Others(pane),
-                    (false, true) => Doomed::Right(pane),
-                    _ => return Err(Failure::usage("Choose --others or --right.").into()),
-                };
+                let doomed = Doomed::of(others, right, pane)?;
                 let terms = Terms { keep, end, discard };
                 self.close_quietly(doomed, terms, order, w, cx)
             }
@@ -455,22 +463,16 @@ impl Tabs {
 
     /// Commands start programs on this computer only, beside the caller if it
     /// is in this window.
-    pub(super) fn command_origin(&self, order: &Order, cx: &App) -> Result<LaunchOrigin> {
-        let origin = order
-            .caller
-            .and_then(|pane| self.origin_of(pane, cx))
-            .unwrap_or_else(|| {
-                let origin = self.launch_origin(cx);
-                if origin.route.host().is_none() || self.primary.host().is_some() {
-                    return origin;
-                }
-                // The user looks at a remote tab of a local window.
-                LaunchOrigin {
-                    route: self.primary.clone(),
-                    instance: self.primary_instance.clone(),
-                    parent: None,
-                }
-            });
+    pub(super) fn command_origin(&self, order: &Order) -> Result<LaunchOrigin> {
+        let mut origin = order.launch.clone();
+        if origin.route.host().is_some() && self.primary.host().is_none() {
+            // The user looks at a remote tab of a local window.
+            origin = LaunchOrigin {
+                route: self.primary.clone(),
+                instance: self.primary_instance.clone(),
+                parent: None,
+            };
+        }
         if origin.route.host().is_some() {
             return Err(Failure::denied(
                 "This window belongs to another host. Use gladterm there or choose another --window.",
@@ -482,8 +484,9 @@ impl Tabs {
 
     /// A window shows a session once. Check it again after connecting, because
     /// another command can have attached it meanwhile.
-    pub(super) fn check_attach(&self, id: u64, cx: &App) -> Result<()> {
-        if let Some(pane) = self.pane_with(id, cx) {
+    pub(super) fn check_attach(&self, instance: Option<&str>, id: u64, cx: &App) -> Result<()> {
+        let shown = instance.and_then(|instance| self.pane_showing(instance, id, cx));
+        if let Some(pane) = shown {
             bail!("Session {id} is already in pane {pane}. Use pane move.");
         }
         Ok(())
@@ -647,7 +650,7 @@ impl Tabs {
         Ok(())
     }
 
-    fn doomed_panes(&self, doomed: Doomed) -> Result<HashSet<u64>> {
+    pub(super) fn doomed_panes(&self, doomed: Doomed) -> Result<HashSet<u64>> {
         let tab = |pane| self.tab_with(pane).ok_or_else(gone);
         let closes: Box<dyn Fn(usize) -> bool> = match doomed {
             Doomed::Tab(pane) => {
@@ -671,6 +674,28 @@ impl Tabs {
                     keys.insert(key);
                 });
             }
+        }
+        Ok(keys)
+    }
+
+    /// Those of the panes that the request meant which would still close. A tab
+    /// that opened meanwhile stays, but no other tab may have got a new pane.
+    fn still_doomed(&self, doomed: Doomed, meant: &HashSet<u64>) -> Result<HashSet<u64>> {
+        let now = self.doomed_panes(doomed)?;
+        let several = matches!(doomed, Doomed::Others(_) | Doomed::Right(_));
+        let mut keys = HashSet::new();
+        for group in &self.groups {
+            let mut panes = Vec::new();
+            group.tree.for_each_pane(&mut |key| panes.push(key));
+            let known = panes.iter().filter(|key| meant.contains(key)).count();
+            if !now.contains(&group.selected) || several && known == 0 {
+                continue;
+            }
+            ensure!(
+                known == panes.len(),
+                "The tabs changed meanwhile. Check tab list and try again."
+            );
+            keys.extend(panes);
         }
         Ok(keys)
     }
@@ -787,7 +812,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
-        let keys = self.doomed_panes(doomed)?;
+        let keys = self.still_doomed(doomed, &order.doomed)?;
         let loses = self.check_close(doomed, &keys, terms, cx)?;
         // The question names the terminal of a single tab.
         let local = |pane: &u64| {
@@ -807,10 +832,10 @@ impl Tabs {
             }
             let work = tabs.update_in(cx, |tabs, w, cx| -> Result<_> {
                 // The user can have changed something while the question was open.
-                let same = tabs.doomed_panes(doomed)? == keys;
+                let keys = tabs.still_doomed(doomed, &keys)?;
                 let more = tabs.check_close(doomed, &keys, terms, cx)? && !loses;
                 ensure!(
-                    same && !more,
+                    !more,
                     "The tabs changed meanwhile. Check tab list and try again."
                 );
                 let work = tabs.close_checked(doomed, keys, terms, w, cx);

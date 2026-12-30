@@ -3,8 +3,9 @@
 mod plugin;
 
 use super::{
-    Answer, Order,
+    Answer, Older, Order,
     ask::{Choice, readable},
+    tab::Doomed,
 };
 use crate::{Client, platform::local::Stream, tabs::Tabs, wire};
 use async_io::Timer;
@@ -14,7 +15,10 @@ use futures_lite::{
 };
 use gladterm_control::{
     Action, Request,
-    commands::{Call, Code, Failure, Object, Spec, Target, WindowRequest, tab},
+    commands::{
+        Call, Code, Failure, Object, Spec, Target, WindowRequest, pane, tab, terminal,
+        window as windows,
+    },
     permission::{self, Caller, Decision, Level, Query},
 };
 use gpui::{
@@ -99,16 +103,15 @@ pub(super) async fn serve(
 pub(super) async fn serve_older(
     tabs: WeakEntity<Tabs>,
     client: Stream,
-    window: u64,
-    mut request: Request,
+    request: Request,
     cx: &mut AsyncWindowContext,
 ) -> io::Result<()> {
     let pid = gladterm_control::peer_pid(client.get_ref())?;
     let work = async {
-        let result = match permit_older(&tabs, &client, pid, &mut request, cx).await {
+        let result = match permit_older(&tabs, &client, pid, &request, cx).await {
             Err(failure) => Err(failure.message),
-            Ok(()) => {
-                let reply = tabs.update_in(cx, |tabs, w, cx| tabs.handle(window, request, w, cx));
+            Ok(older) => {
+                let reply = tabs.update_in(cx, |tabs, w, cx| tabs.handle(request, older, w, cx));
                 match reply {
                     Ok(Ok(reply)) => super::timed(async { Ok(reply.await) }).await?,
                     Ok(Err(e)) | Err(e) => Err(e.to_string()),
@@ -139,10 +142,10 @@ async fn permit_older(
     tabs: &WeakEntity<Tabs>,
     client: &Stream,
     pid: u32,
-    request: &mut Request,
+    request: &Request,
     cx: &mut AsyncWindowContext,
-) -> Result<(), Failure> {
-    let (service, query) = tabs
+) -> Result<Older, Failure> {
+    let (service, query, older) = tabs
         .update(cx, |tabs, cx| tabs.older_query(pid, request, cx))
         .map_err(failure)??;
     let verdict = match wire::authorize(&service, &query).await {
@@ -157,30 +160,20 @@ async fn permit_older(
                     io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
                 ) =>
         {
-            return Ok(());
+            return Ok(older);
         }
         Err(e) => return Err(Failure::before(e)),
     };
     if verdict.caller.agent.is_none() {
-        return Ok(());
+        return Ok(older);
     }
     match verdict.decision {
-        Decision::Allow => Ok(()),
+        Decision::Allow => Ok(older),
         Decision::Deny(reason) => Err(Failure::denied(reason)),
         Decision::Ask => {
             super::timed(send(client, &json!({"accepted":null}))).await?;
-            let meant = |cx: &mut AsyncWindowContext| {
-                tabs.read_with(cx, |tabs, _| tabs.implied(request))
-                    .map_err(failure)
-            };
-            let before = meant(cx)?;
             permit(tabs, &service, &query, cx).await?;
-            if meant(cx)? != before {
-                return Err(Failure::missing(
-                    "The tabs changed during the question. Check them and try again.",
-                ));
-            }
-            Ok(())
+            Ok(older)
         }
     }
 }
@@ -193,9 +186,15 @@ async fn run(
     call: Call,
     cx: &mut AsyncWindowContext,
 ) -> Result<Value, Failure> {
-    let ready = tabs
+    let mut ready = tabs
         .update(cx, |tabs, cx| tabs.prepare(call, window, pid, cx))
         .map_err(failure)??;
+    if attaches(&ready.request) {
+        // Every service counts its sessions from 1, and this one can be replaced
+        // while the user reads the question. A window can know an older one.
+        let list = wire::SessionList::brief(&ready.service).await;
+        ready.order.instance = Some(list.map_err(Failure::before)?.instance);
+    }
     permit(tabs, &ready.service, &ready.query, cx).await?;
     let answer = tabs
         .update_in(cx, |tabs, w, cx| {
@@ -215,6 +214,16 @@ async fn run(
             Ok(Value::Null)
         }
     }
+}
+
+fn attaches(request: &WindowRequest) -> bool {
+    matches!(
+        request,
+        WindowRequest::Tab(tab::InWindow::New {
+            attach: Some(_),
+            ..
+        }) | WindowRequest::Pane(pane::InWindow::Attach { .. })
+    )
 }
 
 /// The only way to a permission in a window. The service decides. If it says
@@ -509,41 +518,64 @@ impl Tabs {
         Ok(path.to_string_lossy().into_owned())
     }
 
-    /// The pane or closed tab that an older request means without naming it.
-    fn implied(&self, request: &Request) -> Option<u64> {
-        match request {
-            Request::Perform {
-                action: Action::ReopenTab,
-            } => self.closed.last(),
-            Request::Perform { .. }
-            | Request::SetTabTitle { .. }
-            | Request::GetPaneDirection { .. }
-            | Request::SplitPane { .. }
-            | Request::Chat { .. } => self.groups.get(self.group).map(|group| group.selected),
-            _ => None,
-        }
+    /// Whether this pane got another terminal than this one, INSTANCE:SESSION. A
+    /// saved agent that starts again keeps the number of its pane.
+    pub(super) fn has_another(&self, pane: Option<u64>, terminal: Option<&str>, cx: &App) -> bool {
+        let Some((pane, terminal)) = pane.zip(terminal) else {
+            return false;
+        };
+        let now = self.terminal_token(pane, cx).ok().flatten();
+        now.is_some_and(|now| now != terminal)
+    }
+
+    /// Whether the terminal in this pane is only the last picture of it. Its
+    /// service can be gone, and the next one must not judge its number.
+    fn only_shown(&self, pane: Option<u64>, cx: &App) -> bool {
+        pane.and_then(|pane| self.terminal_in(pane))
+            .is_some_and(|page| matches!(page.read(cx).mode, crate::Mode::Disconnected))
     }
 
     fn older_query(
         &self,
         pid: u32,
-        request: &mut Request,
+        request: &Request,
         cx: &App,
-    ) -> Result<(String, Query), Failure> {
+    ) -> Result<(String, Query, Older), Failure> {
+        let selected = self.groups.get(self.group).map(|group| group.selected);
         let pane = match request {
-            Request::GetText { pane } => {
-                // Another pane can be selected after the question.
-                *pane = pane.or_else(|| self.active_page().map(|(key, _)| *key));
-                *pane
+            Request::GetText { pane: None } => {
+                let page = self.active_page().ok_or_else(|| {
+                    Failure::missing("Select a local terminal or specify its pane ID.")
+                })?;
+                Some(page.0)
             }
+            Request::GetText { pane } => *pane,
             Request::SendText { pane, .. } => Some(*pane),
-            Request::Perform {
-                action: Action::Paste | Action::Primary | Action::ClearScrollback,
-            } => self.active_page().map(|(key, _)| *key),
-            _ => None,
+            Request::ActivateTab { tab } => {
+                let group = tab.checked_sub(1).and_then(|i| self.groups.get(i));
+                let group = group
+                    .ok_or_else(|| Failure::missing("Use a tab index from gladterm cli list."))?;
+                Some(group.selected)
+            }
+            _ => selected,
+        };
+        let terminal = pane.and_then(|pane| self.terminal_token(pane, cx).ok()?);
+        let uses = matches!(
+            request,
+            Request::GetText { .. }
+                | Request::SendText { .. }
+                | Request::Perform {
+                    action: Action::Paste | Action::Primary | Action::ClearScrollback,
+                }
+        );
+        let older = Older {
+            pane,
+            terminal: terminal.clone(),
+            closed: self.closed.last(),
+            launch: self.launch_origin(cx),
         };
         // The user sees the request as its fields.
-        let mut args = match serde_json::to_value(&*request) {
+        let mut args = match serde_json::to_value(request) {
             Ok(Value::Object(args)) => args,
             _ => Default::default(),
         };
@@ -561,8 +593,8 @@ impl Tabs {
             call,
             level: super::older_level(request),
             // A pane can still show a terminal of a service that ended.
-            object: pane
-                .and_then(|pane| self.terminal_token(pane, cx).ok()?)
+            object: terminal
+                .filter(|_| uses && !self.only_shown(pane, cx))
                 .filter(|token| {
                     let instance = token.split(':').next();
                     self.local_instance()
@@ -570,7 +602,7 @@ impl Tabs {
                 }),
             approved: false,
         };
-        Ok((self.command_service()?, query))
+        Ok((self.command_service()?, query, older))
     }
 
     fn prepare(
@@ -622,8 +654,30 @@ impl Tabs {
                 .flatten();
             (target, terminal)
         };
+        let doomed = match request {
+            WindowRequest::Tab(tab::InWindow::Close { others, right, .. }) => target
+                .and_then(|pane| Doomed::of(others, right, pane).ok())
+                .map(|doomed| self.doomed_panes(doomed))
+                .transpose()
+                .map_err(failure)?,
+            WindowRequest::Window(windows::InWindow::Close { .. }) => {
+                Some(self.doomed_panes(Doomed::Window).map_err(failure)?)
+            }
+            _ => None,
+        };
+        // These only read what the pane still shows.
+        let shown = matches!(
+            request,
+            WindowRequest::Terminal(terminal::InWindow::Selection {} | terminal::InWindow::Copy {})
+        ) && self.only_shown(target, cx);
         let level = call.level(spec);
         let order = Order {
+            doomed: doomed.unwrap_or_default(),
+            selected: self.groups.get(self.group).map(|group| group.selected),
+            launch: caller
+                .and_then(|pane| self.origin_of(pane, cx))
+                .unwrap_or_else(|| self.launch_origin(cx)),
+            instance: None,
             window,
             target,
             terminal,
@@ -636,7 +690,7 @@ impl Tabs {
         Ok(Prepared {
             request,
             service: self.command_service()?,
-            query: order.query(level, order.terminal.clone()),
+            query: order.query(level, order.terminal.clone().filter(|_| !shown)),
             order,
         })
     }
@@ -718,6 +772,11 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> anyhow::Result<Answer> {
         use WindowRequest::*;
+        if self.has_another(order.target, order.terminal.as_deref(), cx) {
+            return Err(
+                Failure::missing("The pane now has another terminal. See pane list.").into(),
+            );
+        }
         match request {
             Window(request) => self.window_command(request, order, w, cx),
             Tab(request) => self.tab_command(request, order, w, cx),

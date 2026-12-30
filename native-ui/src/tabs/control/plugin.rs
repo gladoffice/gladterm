@@ -390,6 +390,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
         let focus = order.focus;
+        let origin = order.launch.clone();
         let docked = packages::docked(cx).contains(&name);
         let found = {
             let name = name.clone();
@@ -433,7 +434,6 @@ impl Tabs {
                 }
             };
             let start = tabs.update_in(cx, |tabs, w, cx| {
-                let origin = tabs.launch_origin(cx);
                 anyhow::ensure!(
                     tabs.launchers.is_some() && origin.route.host().is_none(),
                     "An adapter needs a local terminal. Select a local tab first."

@@ -138,6 +138,7 @@ impl Tabs {
             .transpose()?;
         let launchers = self.launchers.clone();
         let quiet = Quiet {
+            origin: Some(self.origin_beside(new.beside, order, cx)?),
             agent: program.agent.clone(),
             cwd: program.directory.clone(),
             argv: program.with_variables(|| {
@@ -184,7 +185,11 @@ impl Tabs {
         } else {
             Access::Control
         };
+        let mut origin = self.origin_beside(new.beside, order, cx)?;
+        origin.instance.clone_from(&order.instance);
+        let instance = order.instance.clone();
         let quiet = Quiet {
+            origin: Some(origin),
             attach: Some((session, access)),
             ..Default::default()
         };
@@ -195,7 +200,7 @@ impl Tabs {
                     when_free(&this, cx, |_, _, _| Ok(())).await?;
                 }
                 this.update_in(cx, |tabs, w, cx| {
-                    tabs.check_attach(session, cx)?;
+                    tabs.check_attach(instance.as_deref(), session, cx)?;
                     tabs.open_beside(new, quiet, turn, window, w, cx)
                 })??
                 .await
@@ -244,12 +249,12 @@ impl Tabs {
         Ok((index, tree))
     }
 
-    /// The terminal beside the new pane, or the last one of the window beside a
-    /// tool. Never another host without the user.
-    fn origin_beside(&self, pane: u64, cx: &App) -> Result<LaunchOrigin> {
+    /// The terminal beside the new pane, or beside a tool what the request would
+    /// use for a tab. Never another host without the user.
+    fn origin_beside(&self, pane: u64, order: &Order, cx: &App) -> Result<LaunchOrigin> {
         let origin = self
             .origin_of(pane, cx)
-            .unwrap_or_else(|| self.launch_origin(cx));
+            .unwrap_or_else(|| order.launch.clone());
         if origin.route.host().is_some() {
             return Err(
                 Failure::denied("This pane belongs to another host. Use gladterm there.").into(),
@@ -271,7 +276,6 @@ impl Tabs {
         let (_, tree) = self.divide_for(new, NEW, w, cx)?;
         let started = quiet.attach.is_none();
         let quiet = Quiet {
-            origin: Some(self.origin_beside(new.beside, cx)?),
             dims: self.cells(&tree, NEW, cx),
             ..quiet
         };
@@ -312,7 +316,7 @@ impl Tabs {
             return Err(e);
         }
         if !started {
-            self.check_attach(session.id, cx)?;
+            self.check_attach(Some(&session.instance), session.id, cx)?;
         }
         let before = self.before(w, cx);
         let key = self.insert_quietly(route, session, w, cx);

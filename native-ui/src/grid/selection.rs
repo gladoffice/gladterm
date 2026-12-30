@@ -359,7 +359,9 @@ impl Client {
         if matches!(dest, Destination::Primary) {
             crate::platform::input::write_primary(item, cx);
         } else {
-            cx.write_to_clipboard(item);
+            if !crate::platform::text::copied(item, cx) {
+                return self.status("The clipboard is busy. Copy again.", cx);
+            }
             if matches!(dest, Destination::CopyAndClear) {
                 self.grid.clear_selection();
             }

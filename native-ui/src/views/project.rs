@@ -65,13 +65,6 @@ pub(crate) fn recent(cx: &App) -> Vec<PathBuf> {
         .map_or_else(Vec::new, |recent| recent.0.clone())
 }
 
-/// JSON cannot hold a name that is not UTF-8, and one must not stop the save.
-pub(crate) fn saved_recent(cx: &App) -> Vec<PathBuf> {
-    let mut recent = recent(cx);
-    recent.retain(|path| path.to_str().is_some());
-    recent
-}
-
 /// Add the folders of a saved window behind the ones of this run.
 pub(crate) fn restore_recent(paths: Vec<PathBuf>, cx: &mut App) {
     let recent = &mut cx.default_global::<Recent>().0;

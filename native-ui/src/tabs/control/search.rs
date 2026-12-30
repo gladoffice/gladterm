@@ -704,7 +704,7 @@ impl Tabs {
         let chosen =
             ask.all || !ask.panes.is_empty() || !ask.tabs.is_empty() || !ask.sessions.is_empty();
         if ask.current || !chosen {
-            let active = || id_of(self.active_page()?.0);
+            let active = || id_of(order.selected?);
             wanted.push(match caller {
                 Some(id) => id,
                 None if ask.current => {

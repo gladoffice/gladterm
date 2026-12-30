@@ -3,7 +3,7 @@
 use super::{Cmd, SearchWindow, Section};
 use crate::{
     chat_view::Draft,
-    platform::files,
+    platform::files::{self, lock_state as lock, write_state as write},
     tabs::{Tabs, project},
 };
 use async_channel::Receiver;
@@ -12,7 +12,7 @@ use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::{
     fs,
-    io::{self, Read, Write},
+    io::{self, Read},
     path::{Path, PathBuf},
     sync::Mutex,
     time::Duration,
@@ -120,30 +120,8 @@ fn read(path: &Path) -> Memory {
     }
 }
 
-fn write(path: &Path, memory: &Memory) -> io::Result<()> {
-    let dir = path.parent().unwrap();
-    fs::create_dir_all(dir)?;
-    // Only the user can read a temporary file, and it keeps its permissions.
-    let mut file = tempfile::NamedTempFile::new_in(dir)?;
-    file.write_all(&serde_json::to_vec(memory)?)?;
-    files::publish(file, path)
-}
-
 fn location() -> io::Result<PathBuf> {
     Ok(files::state_dir()?.join("search.json"))
-}
-
-/// One process at a time reads and replaces the file. A folder without locks, as
-/// on some network drives, still remembers searches.
-fn lock(path: &Path) -> io::Result<fs::File> {
-    fs::create_dir_all(path.parent().unwrap())?;
-    let mut options = fs::File::options();
-    let file = options.create(true).truncate(false).write(true);
-    let file = file.open(path.with_extension("lock"))?;
-    if let Err(e) = file.lock() {
-        eprintln!("Cannot lock the last searches. {e}");
-    }
-    Ok(file)
 }
 
 /// Another GladTerm process can have written the same file, so this puts only

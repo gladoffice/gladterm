@@ -444,7 +444,7 @@ impl Views {
             .filter(|_| path.is_absolute() && !path.starts_with(&self.root))
             .unwrap_or(&self.root)
             .to_owned();
-        self.preview_document(root, path, None, cx);
+        self.place_document(root, path, None, cx);
     }
 
     fn open_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
@@ -554,7 +554,6 @@ impl Views {
                 let state = match result {
                     Ok((mut doc, widest)) => {
                         if kind == Kind::Editor {
-                            recent_files::remember(views.file(), cx);
                             // Loading a Markdown file again keeps the chosen mode.
                             let first = doc.inspection.as_ref().is_some_and(|i| i.first());
                             // Bytes under such a name have no preview.

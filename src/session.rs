@@ -240,7 +240,8 @@ impl Events {
             .open(&path)
             .ok()?;
         file::try_lock_shared(&file).ok()?;
-        revision.matches(&path).then_some(file)
+        let current = revision.matches(&path) || revision.only_text_since(&file).unwrap_or(false);
+        current.then_some(file)
     }
 
     fn new(directory: &Path, reader: String, inline_cwd: Option<String>) -> io::Result<Self> {

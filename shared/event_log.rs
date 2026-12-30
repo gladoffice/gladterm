@@ -132,10 +132,70 @@ impl Revision {
         }
     }
 
+    /// Whether nothing but more text of a Codex reply followed. While Codex
+    /// writes, the log changes faster than a window can answer. The caller
+    /// holds the lock.
+    #[allow(dead_code)]
+    pub fn only_text_since(self, file: &File) -> io::Result<bool> {
+        let now = Self::new(&file.metadata()?);
+        let Some(more) = now.bytes.checked_sub(self.bytes) else {
+            return Ok(false);
+        };
+        if (now.device, now.inode) != (self.device, self.inode)
+            || self.bytes == 0
+            || !(1..=CHUNK).contains(&more)
+        {
+            return Ok(false);
+        }
+        // The last byte that the window saw ends a record.
+        let mut tail = vec![0; more as usize + 1];
+        file::read_exact_at(file, &mut tail, self.bytes - 1)?;
+        let Some(rows) = tail
+            .strip_prefix(b"\n")
+            .and_then(|rows| rows.strip_suffix(b"\n"))
+        else {
+            return Ok(false);
+        };
+        Ok(rows.split(|&c| c == b'\n').all(|row| {
+            serde_json::from_slice::<serde_json::Value>(row)
+                .is_ok_and(|row| row["event"] == "item/agentMessage/delta")
+        }))
+    }
+
     pub fn matches(self, path: &Path) -> bool {
         path.symlink_metadata()
             .is_ok_and(|info| Self::new(&info) == self)
     }
+}
+
+#[cfg(test)]
+#[test]
+fn only_more_text_of_a_reply_leaves_a_revision_current() {
+    use std::io::Write;
+    let mut log = tempfile::NamedTempFile::new().unwrap();
+    let delta = "{\"event\":\"item/agentMessage/delta\",\"text\":\"a\"}\n";
+    let approval = "{\"event\":\"item/commandExecution/requestApproval\"}\n";
+    log.write_all(delta.as_bytes()).unwrap();
+    let seen = Revision::new(&log.as_file().metadata().unwrap());
+    let current = || seen.only_text_since(&log.reopen().unwrap()).unwrap();
+    let start = seen.bytes;
+    let write = |text: &str| {
+        log.as_file().set_len(start).unwrap();
+        file::write_all_at(log.as_file(), text.as_bytes(), start).unwrap();
+    };
+    write(&delta.repeat(3));
+    assert!(current());
+    for text in [
+        approval,
+        &format!("{delta}{approval}"),
+        &format!("{delta}{approval}{delta}"),
+        delta.trim_end(),
+    ] {
+        write(text);
+        assert!(!current(), "{text}");
+    }
+    log.as_file().set_len(start - 1).unwrap();
+    assert!(!seen.only_text_since(&log.reopen().unwrap()).unwrap());
 }
 
 #[cfg(test)]

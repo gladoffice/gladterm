@@ -537,6 +537,7 @@ impl Client {
         {
             self.frame = Rc::new(frame);
             self.sync_form(window, cx);
+            self.sync_codex_queue(cx);
             return;
         }
         if self.active
@@ -554,6 +555,7 @@ impl Client {
         }
         self.settle_permission(window, cx);
         self.sync_form(window, cx);
+        self.sync_codex_queue(cx);
         cx.notify();
     }
 

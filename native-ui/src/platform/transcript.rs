@@ -271,7 +271,10 @@ fn tail(
     file.seek(SeekFrom::Start(start))?;
     let mut reader = BufReader::new(file.take(info.len() - start));
     if start > *offset {
-        *offset = start + reader.skip_until(b'\n')? as u64;
+        let Some(cut) = skip_row(&mut reader)? else {
+            return Ok(());
+        };
+        *offset = start + cut;
     }
     let mut line = Vec::new();
     while reader.read_until(b'\n', &mut line)? != 0 && line.ends_with(b"\n") {
@@ -418,6 +421,14 @@ impl Session {
 /// The most that one look at a transcript reads. A longer row is left out.
 const WINDOW: u64 = 4 * 1024 * 1024;
 
+/// Pass the rest of a row. None if nobody has finished it yet, however long it
+/// is, because then it is not read.
+fn skip_row(reader: &mut impl BufRead) -> Result<Option<u64>> {
+    let mut row = Vec::new();
+    reader.read_until(b'\n', &mut row)?;
+    Ok(row.ends_with(b"\n").then_some(row.len() as u64))
+}
+
 /// Read the rows that are complete before `end` and were not read yet. Keep
 /// only recent history on first attachment.
 fn rows(
@@ -436,7 +447,10 @@ fn rows(
     file.seek(SeekFrom::Start(start))?;
     let mut reader = BufReader::new(file.take(end - start));
     if start > *offset {
-        *offset = start + reader.skip_until(b'\n')? as u64;
+        let Some(cut) = skip_row(&mut reader)? else {
+            return Ok(());
+        };
+        *offset = start + cut;
     }
     let mut buf = Vec::new();
     while reader.read_until(b'\n', &mut buf)? != 0 && buf.ends_with(b"\n") {
@@ -1044,6 +1058,32 @@ mod tests {
         write("new/abcd-1234.jsonl");
         assert_eq!(find().0, root.join("new/abcd-1234.jsonl"));
         assert!(find().1.is_some());
+    }
+
+    #[test]
+    fn a_long_row_counts_only_when_it_is_complete() {
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        let first = "{\"n\":1}\n";
+        file.write_all(first.as_bytes()).unwrap();
+        let mut offset = 0;
+        let read = |offset: &mut u64| {
+            let end = file.as_file().metadata().unwrap().len();
+            let mut found = Vec::new();
+            rows(file.path(), end, offset, |row, _| found.push(row.clone())).unwrap();
+            found
+        };
+        assert_eq!(read(&mut offset).len(), 1);
+        let add = |text: &str| {
+            let end = file.as_file().metadata().unwrap().len();
+            gladterm_control::file::write_all_at(file.as_file(), text.as_bytes(), end).unwrap();
+        };
+        add("{\"text\":\"");
+        add(&"a".repeat(WINDOW as usize + 9));
+        assert!(read(&mut offset).is_empty());
+        // The start of the row is not lost, although nobody can read it whole.
+        assert_eq!(offset, first.len() as u64);
+        add("\"}\n{\"n\":2}\n");
+        assert_eq!(read(&mut offset), [serde_json::json!({"n":2})]);
     }
 
     #[test]

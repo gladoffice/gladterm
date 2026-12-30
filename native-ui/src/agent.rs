@@ -16,6 +16,8 @@ mod approvals;
 pub(crate) mod calls;
 #[path = "../../shared/claude_session.rs"]
 mod claude_session;
+#[path = "../../shared/codex_messages.rs"]
+mod codex_messages;
 #[path = "../../shared/claude_notice.rs"]
 pub(crate) mod notice;
 #[cfg(test)]
@@ -57,8 +59,8 @@ pub(crate) const PLAN: &str = "plan-";
 pub(crate) const ANSWERS: &str = "answers-";
 
 enum Entry {
-    /// Only the prompt that started a turn has a number.
-    User(Option<usize>, Option<String>),
+    /// The number and, if the log has it, the text of a prompt.
+    User(usize, Option<String>),
     Message {
         id: String,
         body: String,
@@ -177,10 +179,10 @@ impl Conversation {
     }
 
     /// Whether a message can be checked against this point of the log. For a
-    /// local Claude the prompt on screen decides whether it still waits for an
+    /// Claude with a log the prompt on screen decides whether it still waits for an
     /// answer. See Chat::permission_blocks.
-    pub fn reviewable(&self, readonly: bool, local_claude: bool) -> bool {
-        !readonly || local_claude && self.permission
+    pub fn reviewable(&self, readonly: bool, logged_claude: bool) -> bool {
+        !readonly || logged_claude && self.permission
     }
 
     /// Whether the program took a text that was sent when it had reported this
@@ -225,11 +227,9 @@ pub(super) struct EventLog {
     // The conversations that Claude showed in this process.
     sessions: claude_session::Sessions,
     turn: Option<String>,
-    // The Codex turn is over, and the last message in it that the user wrote.
+    // The Codex turn is over.
     ended: bool,
-    written: Option<String>,
-    // Another message in this Codex turn only steers it.
-    numbered: bool,
+    messages: codex_messages::Messages,
     // Where the last Claude turn began, also one without a prompt.
     began: Option<usize>,
     // Calls of the running Claude batch start at this absolute number.
@@ -581,7 +581,7 @@ impl EventLog {
             Submitted { text } => {
                 self.trim_history();
                 self.entries
-                    .push(Entry::User(Some(self.conversation.prompts), text));
+                    .push(Entry::User(self.conversation.prompts, text));
                 self.conversation.prompts += 1;
                 self.status = "Thinking";
             }
@@ -741,7 +741,7 @@ impl EventLog {
     pub(super) fn held(&self) -> Held {
         let messages = self.entries.iter().enumerate().filter_map(|(i, entry)| {
             let (prompt, text) = match entry {
-                Entry::User(n, text) => (Some((*n)?), text.clone().unwrap_or_default()),
+                Entry::User(n, text) => (Some(*n), text.clone().unwrap_or_default()),
                 Entry::Message {
                     id, body, display, ..
                 } if ![notice::ID, PLAN, ANSWERS]
@@ -783,7 +783,7 @@ impl EventLog {
         let (kind, number) = id.rsplit_once('-')?;
         let number: usize = number.parse().ok()?;
         let entry = if kind == "user" {
-            let prompt = |e: &&Entry| matches!(e, Entry::User(n, _) if *n == Some(number));
+            let prompt = |e: &&Entry| matches!(e, Entry::User(n, _) if *n == number);
             self.entries.iter().rev().find(prompt)
         } else {
             self.entries.get(number.checked_sub(self.first_entry)?)
@@ -982,10 +982,16 @@ impl EventLog {
         let claude = self.expected == Some(Source::Claude)
             && self.source == Some(Source::Claude)
             && (self.conversation.prompts > 0 || self.began.is_some());
+        // Codex adds a message to the running turn, or queues it by itself. Just
+        // before a turn, its first message would get the number of this one.
+        let codex = self.source == Some(Source::Codex)
+            && self.turn.is_some()
+            && !self.ended
+            && self.status != "Check Terminal";
         // OpenCode queues in every turn. Its other states are not idle.
         let live = self.live.as_ref();
         let opencode = self.expected == Some(Source::OpenCode) && live.is_some_and(|l| l.running);
-        let can_queue = claude || opencode;
+        let can_queue = claude || codex || opencode;
         let mut screen = Screen {
             readonly: self.conversation.permission
                 || live.is_some_and(|live| live.readonly)
@@ -1047,10 +1053,7 @@ impl EventLog {
             match entry {
                 Entry::User(n, text) => {
                     screen.sections.push(Section {
-                        id: match n {
-                            Some(n) => format!("user-{n}"),
-                            None => format!("user-more-{i}"),
-                        },
+                        id: format!("user-{n}"),
                         title: "You".into(),
                         kind: SectionKind::Card,
                         start: screen.blocks.len(),
@@ -1217,7 +1220,7 @@ mod tests {
     #[test]
     fn a_whole_message_is_there_when_the_view_cuts_it() {
         let mut log = EventLog::default();
-        log.entries.push(Entry::User(Some(0), Some("a\nb".into())));
+        log.entries.push(Entry::User(0, Some("a\nb".into())));
         let lines: Vec<_> = (0..2100).map(|n| format!("**line** {n}")).collect();
         let reply = lines.join("\n");
         log.message("reply", &reply, true).unwrap();
@@ -1246,7 +1249,7 @@ mod tests {
     #[test]
     fn chat_reading_counts_a_stream_once_across_history_trimming() {
         let mut log = EventLog::default();
-        log.entries.push(Entry::User(Some(0), Some("Hello".into())));
+        log.entries.push(Entry::User(0, Some("Hello".into())));
         log.message("reply", "Hi", false).unwrap();
         log.render().unwrap();
         assert_eq!(log.conversation.messages, 2);
@@ -1605,7 +1608,7 @@ mod tests {
     }
 
     #[test]
-    fn a_steering_message_after_much_work_has_no_number() {
+    fn a_steering_message_after_much_work_has_the_next_number() {
         let mut reader = EventLog::default();
         let row = |event: &str, item: &str, id: String| json!({"event":event,"threadId":"s","turnId":"1","item":item,"itemId":id});
         let mut rows = vec![row("turn/started", "", "".into())];
@@ -1614,7 +1617,8 @@ mod tests {
         rows.extend((0..MAX_ENTRIES + 100).map(work));
         rows.push(row("item/completed", "userMessage", "second".into()));
         reader.consume(rows).unwrap();
-        assert!(matches!(reader.entries.last(), Some(Entry::User(None, _))));
+        assert!(matches!(reader.entries.last(), Some(Entry::User(1, _))));
+        assert_eq!(reader.conversation.prompts, 2);
     }
 
     #[test]

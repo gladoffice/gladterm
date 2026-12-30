@@ -123,11 +123,11 @@ fn require_off(settings: &Path, id: &str) -> Result<()> {
 /// "Always allow" was for the files that were here, not for others with this ID.
 /// Without a settings file there are no answers.
 fn forget(settings: &Path, id: &str) -> Result<Vec<Saved>> {
-    let gone = std::cell::RefCell::default();
+    let mut gone = vec![];
     Preferences::change(settings, Preferences::default(), |p| {
-        gone.replace(p.forget_plugin(id));
+        gone = p.forget_plugin(id);
     })?;
-    Ok(gone.into_inner())
+    Ok(gone)
 }
 
 impl Review {

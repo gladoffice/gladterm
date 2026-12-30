@@ -9,7 +9,7 @@ use super::{
 use crate::{
     i18n::{msg, tr},
     theme::{Theme, ui_text},
-    views::{Batch, offered},
+    views::{Batch, Offer},
 };
 use gpui::{
     App, Context, Div, MouseButton, Pixels, Point, Role, ScrollHandle, SharedString, Stateful,
@@ -74,7 +74,17 @@ pub(super) fn moving(w: &Window, cx: &App) -> bool {
 
 pub(crate) fn draggable<T: 'static>(el: Stateful<Div>, source: T, title: String) -> Stateful<Div> {
     let title = SharedString::from(title);
-    el.on_drag(source, move |_, cursor, w, cx| {
+    let offer = (&source as &dyn std::any::Any)
+        .is::<Batch>()
+        .then(|| std::rc::Rc::new(std::cell::Cell::new(None)));
+    let prepared = offer.clone();
+    el.on_drag(source, move |value, cursor, w, cx| {
+        if let Some(offer) = &offer {
+            let entries = (value as &dyn std::any::Any)
+                .downcast_ref::<Batch>()
+                .unwrap();
+            offer.set(Some(Offer::prepare(entries, cx)));
+        }
         let pane = std::any::TypeId::of::<T>() == std::any::TypeId::of::<Source>();
         cx.set_global(WorkspaceDrag(pane.then(|| w.window_handle().window_id())));
         cx.new(|cx| {
@@ -87,10 +97,10 @@ pub(crate) fn draggable<T: 'static>(el: Stateful<Div>, source: T, title: String)
             }
         })
     })
-    .external_drag_payload::<T>(|value, w, cx| {
+    .external_drag_payload::<T>(move |value, w, cx| {
         let value: &dyn std::any::Any = value;
-        if let Some(entries) = value.downcast_ref::<Batch>() {
-            return offered(entries);
+        if let Some(prepared) = &prepared {
+            return prepared.take()?.payload(cx);
         }
         let source = value.downcast_ref::<Source>()?;
         super::cross_window::start(source.clone(), false, w, cx)

@@ -13,7 +13,7 @@ use crate::{
     views::{
         OpenFile, View,
         control::{Place, failed},
-        data::{Encoding, Segment},
+        data::{Column, Encoding, Segment},
         inspection::Inspection,
     },
 };
@@ -372,7 +372,7 @@ impl Views {
         if paged {
             ensure!(self.is_current(focus), unloaded());
             ensure!(!self.document_protected(focus, cx), unsaved());
-            self.request_segment(Target::Location(line, column - 1), cx);
+            self.request_segment(Target::Location(line, Column::Characters(column - 1)), cx);
             return Ok(());
         }
         let at = offset(code.read(cx), line, column)?;
@@ -622,8 +622,9 @@ impl Views {
         Ok(())
     }
 
-    pub(crate) fn wrap_lines(wrap: bool, cx: &mut App) -> Result<()> {
-        set_wrap(wrap, cx).map_err(failed)
+    pub(crate) fn wrap_lines(wrap: bool, cx: &mut App) -> impl Future<Output = Result<()>> + use<> {
+        let save = set_wrap(wrap, cx);
+        async move { save.await.map_err(failed) }
     }
 
     pub(crate) fn set_language(

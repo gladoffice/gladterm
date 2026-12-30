@@ -2,7 +2,7 @@ use super::{Buffer, Draft, Edit, Menu, Views, navigate::Mode};
 use crate::{
     chat_view::{Folding, TextEdit},
     context_menu::matches_shortcut,
-    i18n::{msg, shortcut, tr},
+    i18n::{shortcut, tr},
     tabs::Tabs,
     theme::Preferences,
     views::Related,
@@ -30,18 +30,14 @@ pub(super) enum Command {
 }
 
 /// Wrap long lines in all Editors.
-pub(super) fn set_wrap(wrap: bool, cx: &mut App) -> Result<(), String> {
+pub(super) fn set_wrap(
+    wrap: bool,
+    cx: &mut App,
+) -> impl Future<Output = Result<(), String>> + use<> {
     let mut prefs = cx.global::<Preferences>().clone();
     prefs.editor_wrap = wrap;
-    // Another window may have saved different settings since startup.
-    Preferences::load()
-        .and_then(|mut disk| {
-            disk.editor_wrap = wrap;
-            disk.save()
-        })
-        .map_err(|e| msg("Check write access to gladterm/settings.json. {}", &[&e]))?;
     cx.set_global(prefs);
-    Ok(())
+    crate::views::preferences::change(cx, move |prefs| prefs.editor_wrap = wrap)
 }
 
 impl Edit {
@@ -256,9 +252,19 @@ impl Views {
             Some(Command::Save) => self.save(w, cx),
             Some(Command::Wrap) => {
                 let wrap = !cx.global::<Preferences>().editor_wrap;
-                if let Err(e) = set_wrap(wrap, cx) {
-                    edit.error = Some(e);
-                }
+                let save = set_wrap(wrap, cx);
+                let focus = self.editor_focus.clone();
+                cx.spawn(async move |this, cx| {
+                    if let Err(error) = save.await {
+                        let _ = this.update(cx, |v, cx| {
+                            if let Some(edit) = v.edit_for_focus(&focus) {
+                                edit.error = Some(error);
+                                cx.notify();
+                            }
+                        });
+                    }
+                })
+                .detach();
             }
             Some(Command::Fold(what)) => {
                 if let Buffer::Code(code) = &edit.buffer {

@@ -147,6 +147,21 @@ impl Outline {
 }
 
 impl Views {
+    pub(super) fn cancel_tree_copies(&mut self, cx: &mut Context<Self>) {
+        self.outline = None;
+        for pane in super::files_views(cx) {
+            if pane.entity_id() != cx.entity_id() && pane.read(cx).outline.is_some() {
+                pane.update(cx, |v, cx| {
+                    v.outline = None;
+                    if v.notice.as_deref() == Some(tr("Copying file tree…")) {
+                        v.notice = None;
+                        cx.notify();
+                    }
+                });
+            }
+        }
+    }
+
     pub(super) fn copy_tree(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
         self.notice = Some(tr("Copying file tree…").into());
         let cancel = CancelOnDrop::default();
@@ -162,6 +177,7 @@ impl Views {
             let _cancel = cancel;
             let result = job.await;
             let _ = this.update(cx, |v, cx| {
+                v.outline = None;
                 v.notice = Some(match result {
                     Ok(outline) => {
                         cx.write_to_clipboard(ClipboardItem::new_string(outline.text));

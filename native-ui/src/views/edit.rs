@@ -483,9 +483,7 @@ impl Views {
             }
             Buffer::Hex(e) => {
                 let bytes = e.read(cx).bytes().to_vec();
-                cx.background_spawn(async move {
-                    data::save(&root, &path, &original, &bytes).map(saved)
-                })
+                cx.background_spawn(async move { data::save_hex(&root, &path, &original, &bytes) })
             }
             Buffer::Image(e) => {
                 let editor = e.read(cx);

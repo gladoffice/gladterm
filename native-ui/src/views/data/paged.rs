@@ -13,6 +13,7 @@ use std::{
     ops::Range,
     path::Path,
 };
+use unicode_segmentation::UnicodeSegmentation;
 
 pub(super) const THRESHOLD: u64 = 64 * 1024 * 1024;
 const STEP: u64 = 2 * 1024 * 1024;
@@ -180,15 +181,59 @@ pub fn load_segment(
     .map_err(|e| msg("Cannot preview {}. {}", &[&relative.display(), &e]))
 }
 
-// Project search reports logical line numbers and zero-based UTF-8 byte columns.
+#[derive(Clone, Copy)]
+pub enum Column {
+    Bytes(usize),
+    Characters(usize),
+}
+
+// Go To counts grapheme clusters. Keep the final cluster of each block until
+// its boundary is known, including a possible CR before LF.
+fn character_offset(file: &File, mut at: u64, total: u64, mut left: usize) -> io::Result<u64> {
+    let mut bytes = vec![0; 128 * 1024];
+    while at < total && left > 0 {
+        if load_canceled() {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        let size = (total - at).min(bytes.len() as u64) as usize;
+        read_exact_at(file, &mut bytes[..size], at)?;
+        let newline = bytes[..size].iter().position(|&b| b == b'\n');
+        let end = newline.map_or(size, |i| i - usize::from(i > 0 && bytes[i - 1] == b'\r'));
+        let last = newline.is_some() || at + size as u64 == total;
+        let part = match std::str::from_utf8(&bytes[..end]) {
+            Ok(text) => text,
+            Err(e) if !last && e.error_len().is_none() => {
+                std::str::from_utf8(&bytes[..e.valid_up_to()]).unwrap()
+            }
+            Err(_) => return Err(io::Error::other(utf8_required())),
+        };
+        let mut used = 0;
+        for (i, cluster) in part.grapheme_indices(true) {
+            if left == 0 || !last && i + cluster.len() == part.len() {
+                break;
+            }
+            left -= 1;
+            used += cluster.len();
+        }
+        at += used as u64;
+        if last {
+            break;
+        }
+        if used == 0 {
+            bytes.resize(bytes.len() * 2, 0);
+        }
+    }
+    Ok(at)
+}
+
 // Count line endings in bounded blocks, even for a multi-gigabyte single line.
-fn offset(mut file: File, original: &Source, line: usize, column: usize) -> io::Result<u64> {
+fn offset(mut file: File, original: &Source, line: usize, column: Column) -> io::Result<u64> {
     let mut rows = line.saturating_sub(1);
     let mut position = original.encoding.signature_bytes().len() as u64;
     let total = original.metadata().len();
     file.seek(SeekFrom::Start(position))?;
     let mut bytes = vec![0; 128 * 1024];
-    while rows > 0 && position < total {
+    'lines: while rows > 0 && position < total {
         if load_canceled() {
             return Err(io::ErrorKind::Interrupted.into());
         }
@@ -198,13 +243,17 @@ fn offset(mut file: File, original: &Source, line: usize, column: usize) -> io::
             if byte == b'\n' {
                 rows -= 1;
                 if rows == 0 {
-                    return Ok((position + i as u64 + 1).saturating_add(column as u64));
+                    position += i as u64 + 1;
+                    break 'lines;
                 }
             }
         }
         position += size as u64;
     }
-    Ok(position.saturating_add(column as u64))
+    match column {
+        Column::Bytes(bytes) => Ok(position.saturating_add(bytes as u64)),
+        Column::Characters(count) => character_offset(&file, position, total, count),
+    }
 }
 
 pub fn segment_location(
@@ -212,7 +261,7 @@ pub fn segment_location(
     path: &Path,
     original: &Source,
     line: usize,
-    column: usize,
+    column: Column,
 ) -> Result<(Source, usize, usize), String> {
     let relative = relative_file(root, path)?;
     let at = files::with_project_file(root, relative, |p| {
@@ -223,10 +272,14 @@ pub fn segment_location(
         offset(file, original, line, column)
     })
     .map_err(|e| msg("Cannot preview {}. {}", &[&relative.display(), &e]))?;
-    // Tools can report a column in characters, or in an older version of the
-    // file. Keep it inside the last line and at the start of a character.
-    let at = at.min(original.page.unwrap().total.saturating_sub(1));
-    let source = load_segment(root, path, original, Segment::At(at))?;
+    // A stale search hit points at most to the final byte. A caret can also
+    // rest at EOF, on the last page.
+    let last = original.page.unwrap().total.saturating_sub(1);
+    let source = load_segment(root, path, original, Segment::At(at.min(last)))?;
+    let at = match column {
+        Column::Bytes(_) => at.min(last),
+        Column::Characters(_) => at,
+    };
     let text = source.text.as_ref().unwrap();
     let start = source
         .page
@@ -340,18 +393,53 @@ mod tests {
         assert!(cut as u64 > STEP);
         assert!(line.is_char_boundary(cut - head.len()));
         let target = cut - head.len() + 4;
-        let (second, line, col) = segment_location(root, &path, &first, 2, target).unwrap();
+        let (second, line, col) =
+            segment_location(root, &path, &first, 2, Column::Bytes(target)).unwrap();
         assert_eq!((second.page.unwrap().start, line, col), (cut as u64, 1, 4));
-        let (inside, line, col) = segment_location(root, &path, &first, 2, target + 1).unwrap();
+        let (inside, line, col) =
+            segment_location(root, &path, &first, 2, Column::Bytes(target + 1)).unwrap();
         assert_eq!((inside.page, line, col), (second.page, 1, 4));
         for (line, column) in [(2, usize::MAX), (3, usize::MAX)] {
-            let (last, line, col) = segment_location(root, &path, &first, line, column).unwrap();
+            let (last, line, col) =
+                segment_location(root, &path, &first, line, Column::Bytes(column)).unwrap();
             assert_eq!(last.page.unwrap().end, total);
             assert_eq!((line, col), (1, STEP as usize - 1));
         }
         let tail = load_segment(root, &path, &second, Segment::At(total - 1)).unwrap();
         assert_eq!(tail.page.unwrap().end, total);
         assert_eq!(tail.text.unwrap().byte_len(), STEP as usize);
+    }
+
+    #[test]
+    fn paged_go_to_counts_graphemes_and_stops_before_the_line_break() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let path = root.join("large.txt");
+        let mut f = File::create(&path).unwrap();
+        let prefix = "a".repeat(128 * 1024 - 1);
+        writeln!(
+            f,
+            "\u{feff}中A\r\n{prefix}e\u{301}🙂X\n{}",
+            "z".repeat(STEP as usize)
+        )
+        .unwrap();
+        f.set_len(THRESHOLD + 1).unwrap();
+        drop(f);
+        let first = load_view(root, Some(&path), View::Code)
+            .unwrap()
+            .source
+            .unwrap();
+        let go = |line, n| {
+            let (_, row, col) =
+                segment_location(root, &path, &first, line, Column::Characters(n)).unwrap();
+            (row, col)
+        };
+        assert_eq!(go(1, 1), (1, "中".len()));
+        assert_eq!(go(1, usize::MAX), (1, "中A".len()));
+        assert_eq!(
+            go(2, prefix.len() + 2),
+            (2, prefix.len() + "e\u{301}🙂".len())
+        );
     }
 
     #[test]

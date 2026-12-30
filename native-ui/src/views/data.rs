@@ -20,7 +20,7 @@ use crate::{
 };
 use crop::{Rope, RopeBuilder};
 pub use encoding::Encoding;
-pub use paged::{Page, Segment, load_segment, segment_location};
+pub use paged::{Column, Page, Segment, load_segment, segment_location};
 use std::{
     fmt::Write,
     fs,
@@ -636,9 +636,6 @@ pub fn inspection(source: &Source) -> Option<Inspection> {
         {
             Some(Inspection::Convertible)
         }
-        None if image::is_raster(&source.bytes) => {
-            Some(Inspection::Image(image::from_bytes(&source.bytes)))
-        }
         // The bytes show themselves.
         _ => None,
     }
@@ -753,6 +750,22 @@ pub(super) const WAIT: &str = "Wait for Files to finish updating, then save agai
 /// Saving cannot recreate a file that a move or Trash took away.
 pub(super) fn gone() -> &'static str {
     tr("This file was moved or deleted. Copy your edits before discarding them.")
+}
+
+/// Refresh the viewer from the saved bytes without replacing the Hex buffer.
+pub(super) fn save_hex(
+    root: &Path,
+    path: &Path,
+    original: &Source,
+    bytes: &[u8],
+) -> Result<(Source, Option<Arc<Inspection>>), String> {
+    let source = save(root, path, original, bytes)?;
+    let inspection = load_view(root, Some(path), View::Code)
+        .ok()
+        .filter(|doc| doc.source.as_ref().is_some_and(|s| s.bytes == bytes))
+        .and_then(|doc| doc.inspection)
+        .map(Arc::new);
+    Ok((source, inspection))
 }
 
 pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result<Source, String> {

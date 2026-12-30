@@ -5,8 +5,7 @@ use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 
 impl Buffer {
-    // Count displayed characters near the start of a line. Beyond that, take the
-    // rope's UTF-16 offset instead of walking megabytes for each caret position.
+    // ASCII needs no grapheme scan. Other lines use the same units as Go To.
     fn line_column(&self) -> (usize, usize) {
         self.line_column_at(self.head)
     }
@@ -16,7 +15,7 @@ impl Buffer {
         let start = self.text.line_start(row).unwrap();
         let size = at - start;
         let units = self.text.utf16(at) - self.text.utf16(start);
-        let width = if units == size || size > super::storage::LONG {
+        let width = if units == size {
             units
         } else if let super::Text::File(rope) = &self.text {
             rope.byte_slice(start..at).graphemes().count()
@@ -154,10 +153,28 @@ impl Draft {
     pub(crate) fn line_column(&self) -> (usize, usize) {
         let cache = &self.code.as_ref().unwrap().caret;
         let head = self.buffer.head;
-        if let Some((at, line, column)) = cache.get()
-            && at == head
-        {
-            return (line, column);
+        if let Some((at, line, column)) = cache.get() {
+            if at == head {
+                return (line, column);
+            }
+            // Arrow keys need only the graphemes since the last position,
+            // even near the end of a multi-megabyte line.
+            let start = at.min(head);
+            let end = at.max(head);
+            let text = self.file();
+            if end - start < super::storage::LONG
+                && text.line_of_byte(head) + 1 == line
+                && text.byte_slice(..end).is_grapheme_boundary(start)
+            {
+                let delta = text.byte_slice(start..end).graphemes().count();
+                let column = if head < at {
+                    column - delta
+                } else {
+                    column + delta
+                };
+                cache.set(Some((head, line, column)));
+                return (line, column);
+            }
         }
         let (line, column) = self.buffer.line_column();
         cache.set(Some((head, line, column)));
@@ -341,7 +358,7 @@ mod tests {
     }
 
     #[test]
-    fn very_long_lines_use_indexed_columns_and_bounded_words() {
+    fn very_long_lines_use_grapheme_columns_and_bounded_words() {
         let line = "e\u{301}".repeat(2 * 1024 * 1024);
         let mut b = Buffer {
             text: super::super::Text::File(crop::Rope::from(line.as_str())),
@@ -350,7 +367,8 @@ mod tests {
         b.head = "e\u{301}".len() * 4;
         assert_eq!(b.line_column(), (1, 5));
         b.head = line.len();
-        assert_eq!(b.line_column(), (1, line.chars().count() + 1));
+        assert_eq!(b.line_column(), (1, 2 * 1024 * 1024 + 1));
+        assert_eq!(b.offset_of(1, b.line_column().1), Some(b.head));
         let middle = line.len() / 6 * 3;
         let word = b.text.word(middle);
         assert!(word.contains(&middle) && word.len() <= 2 * super::super::storage::LONG);

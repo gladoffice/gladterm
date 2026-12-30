@@ -143,7 +143,7 @@ fn parents(entries: &[Entry]) -> String {
 }
 
 /// The entries that are standard folders or contain one.
-pub(super) fn standard_warning(entries: &[Entry]) -> Option<String> {
+fn standard_warning(entries: &[Entry]) -> Option<String> {
     let folders = files::standard_folders();
     let standard: Vec<_> = entries
         .iter()
@@ -405,6 +405,30 @@ impl Change {
 }
 
 impl Views {
+    pub(super) fn with_warning(
+        &mut self,
+        entries: Vec<Entry>,
+        w: &Window,
+        cx: &mut Context<Self>,
+        ready: impl FnOnce(&mut Self, Vec<Entry>, Option<String>, &mut Window, &mut Context<Self>)
+        + 'static,
+    ) {
+        let selected = self.file_choice();
+        let job = cx.background_spawn(async move {
+            let warning = standard_warning(&entries);
+            (entries, warning)
+        });
+        self.nav.pending = Some(cx.spawn_in(w, async move |this, cx| {
+            let (entries, warning) = job.await;
+            let _ = this.update_in(cx, |v, w, cx| {
+                v.cancel_navigation();
+                if v.still_selected(&selected) {
+                    ready(v, entries, warning, w, cx);
+                }
+            });
+        }));
+    }
+
     /// Ask first if the caller wants it or a standard folder would change. The
     /// dialog starts at Cancel. Other changes start at once.
     pub(super) fn review_change(
@@ -415,9 +439,23 @@ impl Views {
         w: &Window,
         cx: &mut Context<Self>,
     ) {
-        let warning = (!change.copies())
-            .then(|| standard_warning(&entries))
-            .flatten();
+        if change.copies() {
+            return self.change_entries(entries, change, None, cx);
+        }
+        self.with_warning(entries, w, cx, move |v, entries, warning, w, cx| {
+            v.review_prepared(entries, change, ask, warning, w, cx);
+        });
+    }
+
+    pub(super) fn review_prepared(
+        &mut self,
+        entries: Vec<Entry>,
+        change: Change,
+        ask: bool,
+        warning: Option<String>,
+        w: &Window,
+        cx: &mut Context<Self>,
+    ) {
         let (action, question) = match &change {
             Change::Transfer(Transfer::Move, folder) if ask || warning.is_some() => (
                 tr("Move"),

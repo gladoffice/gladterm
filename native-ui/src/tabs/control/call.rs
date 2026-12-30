@@ -70,7 +70,7 @@ pub(super) async fn serve(
     let work = async {
         let result = match request {
             Request::Command(call) if call.plugin.is_some() => Err(Failure::denied(
-                "Only a click in the window runs the command of a plugin.",
+                "Only the user runs the command of a plugin, in the window.",
             )),
             Request::Command(call) => run(&tabs, Some(&client), window, pid, call, cx).await,
             Request::Ask { question } => forward(&tabs, question, cx).await,

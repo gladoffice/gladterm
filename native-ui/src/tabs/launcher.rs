@@ -315,10 +315,13 @@ impl Tabs {
             "tab" if plain || shift => step(shift, w, cx),
             "left" | "right" if plain => step(k.key == "left", w, cx),
             "up" | "down" if plain => step_row(k.key == "up", w, cx),
-            "escape" if !e.is_held => self.close_launcher(w, cx),
+            "escape" if !e.is_held => {
+                self.swallow_held = true;
+                self.close_launcher(w, cx)
+            }
             _ if e.is_held => {}
             _ => {
-                if let Some(cmd @ (Cmd::TabMenu | Cmd::PaneMenu)) = self.keys.lookup(k) {
+                if let Some(cmd @ (Cmd::TabMenu | Cmd::PaneMenu)) = self.keys.pressed(e) {
                     self.open_launcher(cmd == Cmd::PaneMenu, w, cx);
                 }
             }

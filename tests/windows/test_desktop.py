@@ -357,8 +357,14 @@ class Desktop(unittest.TestCase):
         type_text("cls; Get-Content -Encoding utf8 symbols.txt; 'do' + 'ne'")
         press(ENTER)
         self.wait_text(sid, "\ndone")
-        self.picture("symbols-large")
-        print(self.cli("terminal", "read", "--session", sid)["text"])
+        image = self.picture("symbols-large")
+        text = self.cli("terminal", "read", "--session", sid)["text"]
+        (PICTURES / "symbols.txt").write_text(text, encoding="utf-8")
+        self.assertIn("|⏺|●|✻|", text)
+        self.assertIn("|🇨🇳|🇯🇵|🇺🇸|", text)
+        # The fonts of Windows have letters in place of flags.
+        reds = sum(r > 200 and g < 70 and b < 70 for r, g, b in image.getdata())
+        self.assertGreater(reds, 300)
 
     def test_the_clipboard_keeps_text_and_pastes_it(self):
         sid = self.terminal()

@@ -3,6 +3,9 @@ name: Agents trial
 # Run it by hand before a release or after an agent changed its interface.
 on:
   workflow_dispatch:
+    inputs:
+      agents:
+        description: Names from tests/agents/trial.py, or nothing for all
   # A manual start needs this file on the default branch. Remove this afterwards.
   push:
     branches: [wave/tui-trial]
@@ -19,9 +22,9 @@ env:
   RUSTUP_TOOLCHAIN: 1.100.1
 
 jobs:
-  build:
+  trial:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -33,53 +36,21 @@ jobs:
       - uses: ./.github/actions/libghostty
 
       - name: Build the service
-        run: |
-          cargo build --release --locked --features ghostty
-          tar --zstd -cf "$RUNNER_TEMP/service.tar.zst" target/release/gladterm target/release/gladtermd
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: service
-          path: ${{ runner.temp }}/service.tar.zst
-          compression-level: 0
-          retention-days: 1
-
-  # Each program gets a machine of its own. The programs stay there: never put
-  # them in a cache or an artifact.
-  trial:
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      max-parallel: 8
-      matrix:
-        agent: [amp, amp-npm, cline, copilot, cursor-agent, devin, droid, gemini, hermes,
-                kilo, kimi, kimi-npm, kiro-cli, letta, maki, muse, pi, qwen]
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
+        run: cargo build --release --locked --features ghostty
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: service
-          path: ${{ runner.temp }}
-
-      - name: Install and start ${{ matrix.agent }}
+      # The programs stay on this runner. Never put them in a cache or an artifact.
+      - name: Install and start each program
         env:
-          AGENT: ${{ matrix.agent }}
-        run: |
-          tar -xf "$RUNNER_TEMP/service.tar.zst"
-          python3 -m tests.agents.trial "$AGENT" "$RUNNER_TEMP/report"
+          NAMES: ${{ inputs.agents }}
+        run: python3 -m tests.agents.trial "$RUNNER_TEMP/screens" $NAMES
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: trial-${{ matrix.agent }}
-          path: ${{ runner.temp }}/report
+          name: agent-screens
+          path: ${{ runner.temp }}/screens
           retention-days: 14

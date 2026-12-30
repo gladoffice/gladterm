@@ -1,7 +1,7 @@
 """Start one real agent program in GladTerm's service and record what happens.
 
-Run python3 -m tests.agents.trial NAME OUTPUT, only on a disposable machine: it
-installs a third-party program. .github/workflows/agents-trial.yml does this. No
+Run python3 -m tests.agents.trial OUTPUT [NAME ...], only on a disposable machine:
+it installs third-party programs. .github/workflows/agents-trial.yml does this. No
 program gets an account, a key or the environment of the runner.
 """
 
@@ -12,6 +12,8 @@ import subprocess as sp
 import sys
 import tempfile
 import time
+import traceback
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from tests.agents import model
@@ -346,7 +348,6 @@ class Trial:
     def __init__(self, agent, home, out):
         self.agent, self.home, self.out = agent, home, out
         self.project = home / "project"
-        self.report = open(out / "report.txt", "w")  # noqa: SIM115
         node = sp.check_output(["node", "-p", "process.execPath"], text=True)
         path = [home / ".local/bin", Path(node).parent, "/usr/bin", "/bin"]
         self.env = {
@@ -363,8 +364,8 @@ class Trial:
         self.sh("git init -q && echo '# Demo' > README.md")
 
     def say(self, title, text=""):
-        for file in (self.report, sys.stdout):
-            print(f"\n===== {title}\n{text}".rstrip(), file=file, flush=True)
+        with self.out.open("a") as file:
+            file.write(f"\n===== {title}\n{text}".rstrip() + "\n")
 
     def sh(self, command, seconds=60):
         try:
@@ -397,7 +398,7 @@ class Trial:
             self.say(args, self.sh(f"{program} {args}"))
 
     def serve(self):
-        daemon = sp.Popen(
+        self.daemon = sp.Popen(
             [ROOT / "gladterm", "serve", "--engine", "libghostty"],
             cwd=self.home,
             env=self.env,
@@ -409,7 +410,6 @@ class Trial:
             time.sleep(0.1)
         self.control = Connection(str(path))
         self.control.socket.settimeout(30)
-        return daemon
 
     def spawn(self, *argv):
         fields = {"cols": 100, "rows": 32, "cwd": str(self.project)}
@@ -430,11 +430,13 @@ class Trial:
         rows = self.control.call("overview")["sessions"]
         return next((row for row in rows if row["id"] == sid), None)
 
-    def follow(self, sid, seconds):
-        """Log every change of what Sessions shows until the time is over."""
+    def follow(self, sid, seconds, until=()):
+        """Log every change of what Sessions shows until the time is over, or a
+        moment after one of the states in `until`."""
         last, start = None, time.monotonic()
+        end = start + seconds
         changes = []
-        while time.monotonic() - start < seconds:
+        while time.monotonic() < end:
             row = self.row(sid) or {}
             keys = ("program", "agent", "state", "title", "notice", "exit", "progress")
             now = {key: row.get(key) for key in keys if row.get(key) is not None}
@@ -442,13 +444,15 @@ class Trial:
                 last = now
                 at = time.monotonic() - start
                 changes.append(f"{at:5.1f} {json.dumps(now, ensure_ascii=False)}")
+                if now.get("state") in until:
+                    end = time.monotonic() + 2
             time.sleep(0.2)
         if len(changes) > 40:
             changes[20:-20] = [f"... {len(changes) - 40} more"]
         return "\n".join(changes)
 
-    def look(self, sid, title, seconds):
-        changes = self.follow(sid, seconds)
+    def look(self, sid, title, seconds, until=()):
+        changes = self.follow(sid, seconds, until)
         try:
             text, frame = self.screen(sid)
         except ValueError as e:
@@ -489,10 +493,10 @@ class Trial:
         time.sleep(1)
         self.send(sid, ENTER)
         self.look(sid, "sent, the model thinks", 3)
-        self.look(sid, "the model asks for a command", 8)
+        self.look(sid, "the model asks for a command", 25, ("blocked", "approval"))
         self.send(sid, ENTER)
         self.look(sid, "Enter, the model thinks again", 3)
-        self.look(sid, "after the turn", 9)
+        self.look(sid, "after the turn", 20, ("ready", "completed"))
         for _ in range(3):
             self.send(sid, CTRL_C)
             time.sleep(0.4)
@@ -501,9 +505,17 @@ class Trial:
         server.shutdown()
 
     def processes(self):
-        text = self.sh("ps -u $(id -u) --forest -o pid,ppid,tpgid,comm:20,args:180")
-        found = text.find("gladtermd")
-        self.say("processes", text[max(found - 60, 0) :][:5000])
+        """What the service runs for this session, as `agents::identify` sees it."""
+        rows = sp.check_output(
+            ["ps", "-eo", "pid=,ppid=,tpgid=,comm:20=,args="], text=True
+        )
+        found, text = {str(self.daemon.pid)}, []
+        for line in rows.splitlines():
+            pid, parent = line.split()[:2]
+            if parent in found:
+                found.add(pid)
+                text.append(line[:300])
+        self.say("processes", "\n".join(text))
 
     def interface(self):
         """Start like the + menu, then resize, Ctrl+C and exit."""
@@ -545,7 +557,7 @@ class Trial:
 
     def run(self):
         self.install()
-        daemon = self.serve()
+        self.serve()
         try:
             self.interface()
             self.shell()
@@ -557,15 +569,25 @@ class Trial:
             )
             self.say("files", self.sh(f"{files} | grep -v '/[.]cache/' | head -150"))
         finally:
-            daemon.terminate()
-            daemon.wait(15)
+            self.daemon.terminate()
+            self.daemon.wait(15)
+
+
+def attempt(name, out):
+    try:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
+            Trial(AGENTS[name], Path(home), out / f"{name}.txt").run()
+        return f"{name}: done"
+    except (OSError, ValueError, KeyError, sp.SubprocessError):
+        return f"::error::{name}: {traceback.format_exc()}".replace("\n", "%0A")
 
 
 def main():
-    name, out = sys.argv[1], Path(sys.argv[2])
+    out, names = Path(sys.argv[1]), sys.argv[2:] or AGENTS
     out.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
-        Trial(AGENTS[name], Path(home), out).run()
+    with ThreadPoolExecutor(4) as pool:
+        for result in pool.map(lambda name: attempt(name, out), names):
+            print(result, flush=True)
 
 
 if __name__ == "__main__":

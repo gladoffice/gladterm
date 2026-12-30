@@ -53,7 +53,7 @@ pub(super) struct Sleeping {
 impl Sleeping {
     pub fn new(conversation: Conversation, chat: bool, font: u8) -> Self {
         let title = if !conversation.argv.is_empty() {
-            program_name(&conversation).to_owned()
+            program_name(&conversation)
         } else if let Some(name) = Kind::Tui.name(&conversation.entry) {
             name
         } else if let Some(harness) = Harness::lookup(&conversation.agent) {
@@ -82,20 +82,21 @@ impl Sleeping {
     pub fn mark(&self, size: f32) -> Div {
         let name = match self.conversation.argv.is_empty() {
             true => &launcher::terminal::anew(&self.conversation),
-            false => program_name(&self.conversation),
+            false => &program_name(&self.conversation),
         };
         crate::icons::agent_mark(name, size).unwrap_or_else(|| crate::icon!("bot", size))
     }
 }
 
 /// The name with which the agent is known here.
-fn program_name(conversation: &Conversation) -> &str {
-    conversation
-        .argv
-        .first()
-        .map(|program| conversation::program_name(program))
-        .or(conversation.acp())
-        .unwrap_or(&conversation.agent)
+fn program_name(conversation: &Conversation) -> String {
+    match conversation.argv.first() {
+        Some(program) => conversation::program_name(program),
+        None => {
+            let agent = conversation.acp().unwrap_or(&conversation.agent);
+            agent.to_owned()
+        }
+    }
 }
 
 /// What a terminal pane knows about the conversation of its agent.
@@ -277,7 +278,7 @@ fn conversation_of(program: &wire::Program) -> Option<Conversation> {
         launcher: false,
     };
     let name = program_name(&conversation);
-    let agent = launcher::terminal::known(name) || Kind::Acp.known(name);
+    let agent = launcher::terminal::known(&name) || Kind::Acp.known(&name);
     Some(conversation).filter(|c| agent && c.valid())
 }
 
@@ -515,7 +516,7 @@ fn command(
 ) -> Result<(Vec<String>, bool), String> {
     let mut known = true;
     let (name, program, extra) = if let Some(program) = conversation.argv.first() {
-        let name = program_name(conversation).to_owned();
+        let name = program_name(conversation);
         (name, program.clone(), vec![])
     } else if let Some(agent) =
         launcher::terminal::resumed(conversation, |id| resolve(Kind::Tui, id))
@@ -1476,7 +1477,14 @@ mod tests {
     fn a_report_names_its_agent_in_the_form_of_the_system() {
         let folder = std::env::temp_dir();
         let path = folder.join(gladterm_control::program_name("pi"));
+        let shouted = "PI.EXE".to_owned();
         for program in [
+            // Windows reports the case in which somebody typed it.
+            if cfg!(windows) {
+                shouted
+            } else {
+                "pi".to_owned()
+            },
             "pi".to_owned(),
             gladterm_control::program_name("pi"),
             path.into_os_string().into_string().unwrap(),

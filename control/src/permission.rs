@@ -97,6 +97,10 @@ pub struct Verdict {
     pub decision: Decision,
     /// The number of the question if the decision is `Ask`.
     pub question: Option<u64>,
+    /// The process group and the program that may get the input, if the user
+    /// allowed it once.
+    #[serde(default)]
+    pub receiver: Option<(u32, String)>,
 }
 
 /// What the user has to decide. The service writes it, never the caller.

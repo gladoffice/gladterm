@@ -34,6 +34,14 @@ pub struct Asked {
     pub receiver: Option<Receiver>,
 }
 
+impl Asked {
+    /// Whether an answer still counts for what runs now. Reading changes nothing.
+    pub fn fits(&self, now: &Receiver) -> bool {
+        let asked = self.receiver.as_ref();
+        self.question.level < Level::Input || asked.is_none_or(|asked| asked.is(now))
+    }
+}
+
 #[derive(Default)]
 pub struct Questions {
     /// The first number is random, so that the window of another service cannot
@@ -81,6 +89,14 @@ impl Questions {
             })
     }
 
+    /// The latest open question like this one, for a window of an earlier version.
+    /// It says that the user has answered, but not to which question.
+    pub fn latest(&self, question: &Question) -> Option<Asked> {
+        let open = self.open.borrow();
+        let mut open = open.iter().rev().map(|(.., asked)| asked);
+        open.find(|asked| asked.question == *question).cloned()
+    }
+
     pub fn answer(&self, number: u64, reply: Reply) -> io::Result<()> {
         let asked = self.get(number)?;
         let question = &asked.question;
@@ -125,8 +141,10 @@ impl Questions {
             return;
         };
         if let Some(session) = session {
-            // Copying the selection writes nothing to the terminal.
-            if caller.session != Some(session) && call.command != "terminal copy" {
+            // Copying the selection writes nothing to the terminal, and only
+            // the user sends a draft.
+            let writes = !matches!(&*call.command, "terminal copy" | "agent draft");
+            if caller.session != Some(session) && writes {
                 self.driven.borrow_mut().insert(session, agent.clone());
             }
             return;
@@ -214,7 +232,7 @@ mod tests {
     fn asked(question: &Question) -> Asked {
         Asked {
             question: question.clone(),
-            receiver: Some((Some(7), Some("cat".into()))),
+            receiver: Some(Receiver::default()),
         }
     }
 
@@ -245,6 +263,12 @@ mod tests {
         let copy = Call::new(gladterm_control::commands::find("terminal copy").unwrap());
         questions.drives(&asked.caller, Some(5), &copy);
         assert_eq!(questions.driver(5), None, "only read");
+        let draft = Call {
+            command: "agent draft".into(),
+            ..copy
+        };
+        questions.drives(&asked.caller, Some(5), &draft);
+        assert_eq!(questions.driver(5), None, "only the user sends it");
         questions.drives(&Caller::default(), Some(3), &asked.call);
         assert_eq!(questions.driver(3), None, "a person");
 

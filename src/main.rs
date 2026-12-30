@@ -580,6 +580,12 @@ impl Server {
                 // For a launcher that comes again after an answer.
                 let approved = self.questions.approved(&query.call);
                 let verdict = self.authorize(&query, &approved).await?;
+                // Leave the answers to others that run the same command.
+                let mut others = approved;
+                others.retain(|asked| {
+                    asked.question.caller != verdict.caller || asked.question.level != query.level
+                });
+                self.questions.keep(others);
                 self.drives(&query, &verdict);
                 return Ok(serde_json::to_vec(&verdict)?);
             }

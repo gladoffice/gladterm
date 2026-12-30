@@ -286,12 +286,34 @@ pub fn identity(pid: u32) -> Option<Identity> {
     })
 }
 
+/// Every program in a console of ours belongs to this user.
+pub fn any_identity(pid: u32) -> Option<Identity> {
+    identity(pid)
+}
+
+/// The console programs that this one started and that still run.
+pub fn started_by(pid: u32) -> Option<Vec<u32>> {
+    let table = snapshot();
+    Some(
+        children(&table, pid)
+            .iter()
+            .map(|entry| entry.pid)
+            .collect(),
+    )
+}
+
 type Table = Arc<Vec<Entry>>;
+
+static TABLE: Mutex<Option<(Instant, Table)>> = Mutex::new(None);
+
+/// The next look at the foreground must not use what `table` kept.
+pub fn look_again() {
+    *TABLE.lock().unwrap() = None;
+}
 
 /// All processes. An overview asks for every terminal in a row, so keep the
 /// answer for that long. A check before input must not get an old one.
 fn table() -> Table {
-    static TABLE: Mutex<Option<(Instant, Table)>> = Mutex::new(None);
     let mut saved = TABLE.lock().unwrap();
     if let Some((time, table)) = &*saved
         && time.elapsed() < Duration::from_millis(10)

@@ -91,10 +91,17 @@ fn parse_arguments(data: &[u8]) -> Option<Vec<Vec<u8>>> {
 
 /// Only for a running process of this user.
 pub fn identity(pid: u32) -> Option<Identity> {
+    let own = rustix_openpty::rustix::process::geteuid().as_raw();
     // SAFETY: this flavor fills in proc_bsdinfo.
     let process: libc::proc_bsdinfo = unsafe { info(pid, libc::PROC_PIDTBSDINFO)? };
-    let own = rustix_openpty::rustix::process::geteuid().as_raw();
-    if process.pbi_uid != own || process.pbi_status == libc::SZOMB {
+    any_identity(pid).filter(|_| process.pbi_uid == own)
+}
+
+/// Also for a program of another user, if the system tells.
+pub fn any_identity(pid: u32) -> Option<Identity> {
+    // SAFETY: this flavor fills in proc_bsdinfo.
+    let process: libc::proc_bsdinfo = unsafe { info(pid, libc::PROC_PIDTBSDINFO)? };
+    if process.pbi_status == libc::SZOMB {
         return None;
     }
     Some(Identity {
@@ -102,6 +109,22 @@ pub fn identity(pid: u32) -> Option<Identity> {
         parent: process.pbi_ppid,
         start: process.pbi_start_tvsec * 1_000_000 + process.pbi_start_tvusec,
     })
+}
+
+/// The processes that this one started and that still run.
+pub fn started_by(pid: u32) -> Option<Vec<u32>> {
+    let mut child = [0 as libc::pid_t; 256];
+    // SAFETY: the kernel writes at most the given number of bytes.
+    let found = unsafe {
+        libc::proc_listchildpids(
+            pid as c_int,
+            child.as_mut_ptr().cast(),
+            size_of_val(&child) as c_int,
+        )
+    };
+    let found = usize::try_from(found).ok()?;
+    let started = child.get(..found)?.iter();
+    Some(started.map(|pid| *pid as u32).collect())
 }
 
 /// Whether the process sleeps and has no children.
@@ -119,16 +142,7 @@ pub fn waits_alone(pid: u32) -> bool {
     if matches!(process.pbi_status, libc::SSTOP | libc::SZOMB) || task.pti_numrunning != 0 {
         return false;
     }
-    let mut child = [0 as libc::pid_t; 16];
-    // SAFETY: the kernel writes at most the given number of bytes.
-    let found = unsafe {
-        libc::proc_listchildpids(
-            pid as c_int,
-            child.as_mut_ptr().cast(),
-            size_of_val(&child) as c_int,
-        )
-    };
-    found == 0
+    started_by(pid).is_some_and(|started| started.is_empty())
 }
 
 #[cfg(test)]

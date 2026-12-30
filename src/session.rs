@@ -143,8 +143,53 @@ pub struct Foreground {
     pub program: String,
 }
 
-/// The process group and the program that get the input now.
-pub type Receiver = (Option<u32>, Option<String>);
+/// What gets the input now, to compare it with a later moment.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Receiver {
+    /// The process group in the foreground. It belongs to one terminal only.
+    group: Option<u32>,
+    /// When its first process started. The number can be used again.
+    start: Option<u64>,
+    program: Option<String>,
+    /// How many commands a shell with marks has started, and whether one runs.
+    commands: Option<(u64, bool)>,
+    /// What an interactive shell without marks has started, which can share its
+    /// group, and whether the terminal collects lines, as for `read`.
+    started: Option<(Vec<u32>, bool)>,
+    certain: bool,
+}
+
+impl Receiver {
+    /// Whether nobody else gets the input now. What is unknown never matches.
+    pub fn is(&self, now: &Self) -> bool {
+        self.certain && self == now
+    }
+
+    #[cfg(all(test, unix))]
+    pub fn started_count(&self) -> Option<usize> {
+        self.started.as_ref().map(|(all, _)| all.len())
+    }
+
+    pub fn foreground(&self) -> Option<Foreground> {
+        Some(Foreground {
+            group: self.group?,
+            program: self.program.clone()?,
+        })
+    }
+}
+
+/// How to tell that the shell is done with the command of a `terminal run`.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Ran {
+    /// With marks: as long as the numbers of commands that have started and ended
+    /// are these, it still has to read that command.
+    Counts(u64, u64),
+    /// Without marks: when that `run` is done.
+    Waits,
+    /// That `run` is done, but the prompt was one where the shell edits the line
+    /// itself. If the terminal collects lines, a command reads input.
+    Edits,
+}
 
 /// A connection that can control sessions.
 pub struct Client {
@@ -232,9 +277,8 @@ pub struct Session {
     hung_up: Cell<bool>,
     /// Whether anybody has sent input.
     typed: Cell<bool>,
-    /// `View::told` when `terminal run` sent a command. Until the shell marks
-    /// something, it still has to read that command.
-    pub ran: Cell<Option<u64>>,
+    /// The last command that `terminal run` sent.
+    pub ran: Cell<Option<Ran>>,
     inline: RefCell<Option<task::AbortHandle>>,
     inline_pty: RefCell<Option<Inline>>,
     pub exit: RefCell<Option<String>>,
@@ -1058,10 +1102,36 @@ impl Session {
         })
     }
 
+    pub fn collects_lines(&self) -> bool {
+        self.master()
+            .is_ok_and(|pty| pty::collects_lines(pty.get_ref()).unwrap_or(false))
+    }
+
     pub fn receiver(&self) -> Receiver {
-        let group = self.foreground_group();
-        let program = group.and_then(crate::process::executable);
-        (group, program.as_deref().and_then(crate::process::program))
+        use crate::process;
+        #[cfg(windows)]
+        process::look_again();
+        let Some(group) = self.foreground_group() else {
+            return Receiver::default();
+        };
+        let start = process::any_identity(group).map(|process| process.start);
+        let program = process::executable(group);
+        let program = program.as_deref().and_then(process::program);
+        let commands = self.state(|vt| Some((vt.counts().0, vt.runs_command()?)));
+        let shell = commands.is_none()
+            && program
+                .as_deref()
+                .is_some_and(|program| process::is_interactive_shell(group, program));
+        let started = shell.then(|| process::started_by(group)).flatten();
+        let started = started.map(|all| (all, self.collects_lines()));
+        Receiver {
+            group: Some(group),
+            start,
+            program,
+            commands,
+            certain: commands.is_some() || start.is_some() && (!shell || started.is_some()),
+            started,
+        }
     }
 
     pub fn input(
@@ -1103,6 +1173,7 @@ impl Session {
             return Ok(());
         }
         self.typed.set(true);
+        self.state(|vt| vt.touch());
         self.write_pty(&pty, &data)?;
         let scrolled = self.screen.borrow().offset() != 0;
         if scrolled {

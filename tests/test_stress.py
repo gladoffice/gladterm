@@ -186,6 +186,18 @@ print("ANSWER", s.makefile().readline())
             self.until("an answer", lambda: "ANSWER" in self.screen(agent))
             self.assertIn("does not respond", self.screen(agent).replace("\n", ""))
 
+    def test_new_session_with_a_dead_profile(self):
+        config = self.home / ".config"
+        config.mkdir(exist_ok=True)
+        with dead_mount(self.home / "share") as share:
+            (config / "gladterm").symlink_to(self.home / "share/project")
+            share.dead = True
+            answer = self.later("spawn", argv=["/bin/cat"], cols=80, rows=8)
+            self.assertTrue(share.waiting.wait(3))
+            self.check_other()
+            self.assertIn("does not respond", str(answer(4)))
+            self.check_other()
+
     def test_a_script_that_links_into_a_dead_folder(self):
         script = self.home / "mcode"  # An agent known only by its package.
         script.write_text("echo started\nread wait\n")
@@ -230,6 +242,84 @@ print("ANSWER", s.makefile().readline())
         self.server.wait(3)
 
 
+class Settings(Service):
+    def test_slow_settings_disturb_no_other_session(self):
+        other = self.spawn("/bin/cat")
+        settings = self.home / ".config/gladterm/settings.json"
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        # Whoever reads this waits until somebody has written it.
+        os.mkfifo(settings)
+        call = {"command": "terminal list", "args": {}}
+        answer = self.later("authorize", pid=0, level="read", call=call)
+
+        def reader():
+            with contextlib.suppress(OSError):
+                return os.fdopen(os.open(settings, os.O_WRONLY | os.O_NONBLOCK), "w")
+
+        with self.until("a look at the settings", reader) as file:
+            typist = self.connect()
+            typist.socket.settimeout(1.5)
+            typist.call("input", id=other, data=list(b"key\r"))
+            self.until("key", lambda: "key" in self.screen(other), 1.5)
+            file.write("{}")
+        self.assertEqual(answer(4).get("decision"), "allow", answer(0))
+
+    def test_a_start_with_slow_settings_stays_the_one_of_its_agent(self):
+        config = self.home / ".config/gladterm"
+        config.mkdir(parents=True, exist_ok=True)
+        rules = {f"agent_{name}": "allow" for name in ("read", "input", "manage")}
+        settings = config / "settings.json"
+        names = [settings, config / "second", config / "last"]
+        os.mkfifo(names[0])
+        os.mkfifo(names[1])
+        names[2].write_text(json.dumps(rules))
+        ask = f"""
+import json, socket, sys
+s = socket.socket(socket.AF_UNIX)
+s.connect({self.path!r})
+s.sendall(json.dumps(json.loads(sys.argv[1])).encode() + b"\\n")
+f = s.makefile()
+print("ANSWER", f.readline(), f.readline() if len(sys.argv) > 2 else "")
+"""
+        (self.home / "ask.py").write_text(ask)
+        call = {"command": "terminal list", "args": {}}
+        query = {"op": "authorize", "pid": 0, "level": "read", "call": call}
+        who = [sys.executable, str(self.home / "ask.py"), json.dumps(query)]
+        start = {"op": "command", "command": "terminal new", "args": {"argv": who}}
+        script = self.home / "claude"
+        script.write_text(
+            f"{sys.executable} '{self.home}/ask.py' '{json.dumps(start)}' 2\nread wait\n"
+        )
+
+        def feed(following):
+            """Answer who reads the settings now, and give others the next file."""
+
+            def reader():
+                with contextlib.suppress(OSError):
+                    return os.open(settings, os.O_WRONLY | os.O_NONBLOCK)
+
+            file = self.until("a look at the settings", reader)
+            following.replace(settings)
+            return os.fdopen(file, "w")
+
+        def answer(session):
+            text = lambda: self.screen(session).replace("\n", "")
+            self.until("an answer", lambda: "}" in text().partition("ANSWER")[2])
+            return text()
+
+        agent = self.spawn("/bin/bash", str(script))
+        with feed(names[1]) as file:
+            file.write(json.dumps(rules))
+        # The agent has its permission. Only the start itself waits now.
+        with feed(names[2]) as file:
+            mine = self.spawn(*who)
+            self.assertNotIn("claude", answer(mine))
+            file.write(json.dumps(rules))
+        self.assertIn("session", answer(agent))
+        (new,) = {s["id"] for s in self.call("list")["sessions"]} - {agent, mine}
+        self.assertIn("claude", answer(new))
+
+
 class NewSessions(Service):
     def test_a_program_that_asks_at_once_belongs_to_its_session(self):
         script = self.home / "ask.py"
@@ -257,6 +347,7 @@ input()
 
 
 class Journals(Service):
+    @unittest.skipUnless(LINUX, "macOS refuses so many connections at once")
     def test_a_stopped_writer_of_one_chat_holds_up_nobody_else(self):
         chat = self.call("spawn", argv=["/bin/cat"], events="claude", cols=80, rows=8)
         key = {name: chat[name] for name in ("instance", "id")}

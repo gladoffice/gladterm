@@ -1,0 +1,10 @@
+# GladTerm additions. A short turn leaves the user's own message near the empty
+# composer. Upstream takes that message for a draft, so the end stayed unknown.
+id = "letta"
+
+[[rules]]
+id = "composer_empty"
+state = "idle"
+priority = 160
+region = "bottom_non_empty_lines(8)"
+line_regex = ['^\s*›\s*$']

@@ -279,7 +279,7 @@ With **Show ignored files** off, Files leaves out what the rules of Git exclude,
 A checksum shows whether a download is complete and unchanged. Choose **Checksums…** in the menu of a file, or in the menu of the Editor.
 
 - **One file.** The window calculates the checksums at once. Select others and click **Calculate**. GladTerm remembers the selection, separately for one file and for several. **Reset** restores the defaults and calculates again. Click the copy button beside a value to copy it.
-- **Compare.** Paste the checksum from the website, or an `ed2k://` link, into the field at the top. GladTerm recognizes the algorithm by the length and calculates it even if it is not selected.
+- **Compare.** Paste the checksum from the website, or an `ed2k://` link, into the field at the top. When pasting a list, keep one entry per line so GladTerm can match the full filename, including spaces. GladTerm recognizes the algorithm by the length and calculates it even if it is not selected.
 - **Several files or a folder.** **Create** makes a list of all files, also of those in folders. **Copy list** or **Save list…** gives you the format that `sha256sum` and similar programs read. CRC32 gives an `.sfv` file and ED2K gives eMule links. Several algorithms share one list.
 - **Verify.** Choose **Verify checksums…** in the menu of a list such as `SHA256SUMS`, `app.iso.sha256` or `files.sfv`. The window shows files that are different, missing or not readable. Select **Show all files** to see the others too. Names that lead outside of the folder of the list are never read.
 
@@ -419,7 +419,7 @@ Click a document tab to return to it. Middle-click a tab or press **Ctrl+F4** in
 
 Open another **Editor** from **New pane** and enter the same path to work on two sections side by side. Editors in the same GladTerm process share text, hex edits, undo history, encoding and save status for the same file. Each view keeps its own cursor, selection and scroll position. Saving or discarding edits affects both views.
 
-When you close the last view of an unsaved document, GladTerm asks whether to save. Closing several editors or the window prompts once per unsaved document. Check the filename and full path before deciding. Drag the dialog by its header to see the file underneath. **Enter** saves and continues, **Don’t save** continues without writing to disk and **Esc** returns to the editor. If a save fails, the dialog shows the error and keeps your edits. If you also have running terminal sessions, GladTerm handles the file first, then follows your [closing preferences](configuration.md#closing).
+When you close the last view of an unsaved document, GladTerm asks whether to save. Closing several editors or the window prompts once per unsaved document. Check the filename and full path before deciding. Drag the dialog by its header to see the file underneath. **Enter** saves and continues, **Don’t save** continues without writing to disk and **Esc** returns to the editor. If something changes behind an open question, GladTerm asks about that too before it closes anything. If a save fails, the dialog shows the error and keeps your edits. If you also have running terminal sessions, GladTerm handles the file first, then follows your [closing preferences](configuration.md#closing).
 
 To edit a repeated name, press **Ctrl+D** to select the word and press it again to add the next occurrence. **Alt+click** adds a caret. See [multiple selections](editing.md#multiple-selections-in-the-file-editor) for regular expressions and undo. The editor highlights matching brackets near the caret and draws indentation guides using the current syntax window.
 
@@ -491,7 +491,7 @@ Preview covers GitHub Flavored Markdown: tables, task lists, alerts, footnotes, 
 - Drag to select text across paragraphs and press **Ctrl+C**. Double-click selects a word and a triple click selects the block. **Ctrl+A** and **Ctrl+C** copy the Markdown source of the whole file.
 - **Ctrl+F** switches to Code and opens Find there.
 - Click the box of a task to check or clear it. This edits the file like a change in Code: **Save** and **Discard** appear, **Ctrl+S** saves and **Ctrl+Z** takes the last edit back. Boxes inside a table do not react.
-- Web links open in the system browser. Links to local files open in Editor and links to headings scroll to them.
+- Web links open in the system browser. Links to local files open in Editor and links to headings scroll to them. A link to a folder opens its `README.md`. Without one, the folder is selected in Files.
 
 Preview never uses the network. A picture on the web appears as a link with its description. GladTerm draws supported diagrams itself: flowchart, sequence, class, state, entity relationship, Gantt, pie, Git graph, mind map, timeline, user journey, quadrant and XY charts. Files over 16 MiB open only in Code.
 
@@ -591,7 +591,7 @@ Pictures are decoded in the size that you see, up to 1920 × 1080 and 30 per sec
 
 **Invisible characters.** Some invisible characters change the direction of text and can make code or a file name read differently from what it is. Files, Editor, previews, search results and Git show them as `⇄`, and the Arabic letter mark as `¤`. Arabic and Hebrew letters look as usual. Copying and saving keep the original characters. **Hex** shows their bytes.
 
-**Hex** can edit up to 256 KiB. Larger binary files show a partial hex preview. So do files up to 64 MiB that start as text but contain control characters or invalid bytes further on. Git patches show up to 4,096 lines and 4,096 bytes per line. Files skips `.git`, symlinks and special files.
+**Hex** can edit up to 256 KiB. Larger binary files show a partial hex preview. So do files up to 64 MiB that start as text but contain control characters or invalid bytes further on. Git patches show up to 4,096 lines and 4,096 bytes per line. Files skips `.git` and special files such as pipes and devices. It lists symbolic links as individual entries, even for folders. Opening a link previews the target file or navigates to the target folder, which can be outside the current project.
 
 **What Save refuses.** Save needs a writable project directory and a writable file you own, with matching group ownership, no hard links and no special permission bits. Replacement preserves ordinary permissions. GladTerm refuses to replace a file if its extended attributes would change, including `user.*` metadata, capabilities and custom access control lists. A matching SELinux label is fine. Use an editor that preserves that metadata.
 

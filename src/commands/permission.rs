@@ -1,12 +1,12 @@
 //! `gladterm permission`
-use super::{Order, done};
-use crate::{Server, startup};
+use super::{Order, done, policy};
+use crate::Server;
 use gladterm_control::{
     commands::{
         Failure,
         permission::{InService, LevelInfo, PermissionList},
     },
-    permission::{Level, Policy},
+    permission::Level,
 };
 use serde_json::Value;
 
@@ -20,9 +20,7 @@ impl Server {
             InService::List {} => {
                 let origin = self.origin(order.pid, order.call.caller.clone()).await?;
                 let caller = self.caller(origin)?;
-                let policy = startup::config_dir()
-                    .map(|dir| Policy::load(&dir))
-                    .unwrap_or_default();
+                let policy = policy().await?;
                 let granted = self.questions.granted(&caller);
                 done(PermissionList {
                     levels: Level::ALL

@@ -194,12 +194,16 @@ pub trait Screen {
     fn activity(&self) -> Reported;
     /// Text for the rules that recognize what an agent does.
     fn look(&self) -> Look;
+    /// Hide the title so far from these rules. It stays the title.
     fn forget_title(&mut self);
     fn compact_if_idle(&mut self, seq: u64) -> bool;
     fn sync_deadline(&self) -> Option<Instant>;
     /// End a synchronized update that is still open. Takes one turn like `feed`.
     fn flush(&mut self);
     fn resize(&mut self, size: Size) -> io::Result<()>;
+    /// The output comes from a console host of Windows. After a new size it
+    /// draws its own screen again, which has no history.
+    fn follow_console(&mut self);
     fn scroll(&mut self, delta: i32);
     fn clear_scrollback(&mut self) -> io::Result<()>;
     /// The latest copy request nobody has taken yet.
@@ -291,7 +295,10 @@ struct Emulator<V: Vt> {
     facts: Facts,
     copy: Option<Copied>,
     replies: Replies,
-    titles: VecDeque<String>,
+    /// Saved titles with their `old_title`.
+    titles: VecDeque<(String, bool)>,
+    /// Whether the title is from before the program that runs now.
+    old_title: bool,
     programs: Programs,
     changes: Vec<Change>,
     graphics: graphics::Graphics,
@@ -302,6 +309,8 @@ struct Emulator<V: Vt> {
     /// Top row of the primary screen when the alternate screen opened. A new
     /// width replaces that row.
     primary: Option<V::Mark>,
+    /// See `Screen::follow_console`.
+    console: bool,
     /// SGR mouse reports in pixels, mode 1016.
     pixel_mouse: bool,
     /// Mode 2031.
@@ -430,7 +439,18 @@ impl<V: Vt> Screen for Emulator<V> {
         }
         let top = (!reflow).then(|| self.vt.mark(0));
         let rows = reflow.then(|| self.text().before_reflow());
+        let lines = (self.console && !alt && reflow).then(|| self.lines_to_cursor());
         self.vt.resize(size)?;
+        if self.console && !alt {
+            let line = match lines {
+                Some(lines) => self.line_above_cursor(lines),
+                None => {
+                    let bottom = i32::from(size.1) - 1;
+                    top.as_ref().and_then(|top| self.vt.find(top, bottom))
+                }
+            };
+            self.keep_top(line.unwrap_or(0))?;
+        }
         if !alt {
             self.follow(history, top)
         } else if reflow {
@@ -440,6 +460,9 @@ impl<V: Vt> Screen for Emulator<V> {
             self.text().after_reflow(rows)
         }
         Ok(())
+    }
+    fn follow_console(&mut self) {
+        self.console = true
     }
     fn scroll(&mut self, delta: i32) {
         self.vt.scroll(delta)
@@ -505,13 +528,16 @@ impl<V: Vt> Screen for Emulator<V> {
         Look {
             seq: 0,
             text,
-            title: self.replies.title.borrow().clone(),
+            title: match self.old_title {
+                true => String::new(),
+                false => self.replies.title.borrow().clone(),
+            },
             progress: self.progress.clone(),
         }
     }
 
     fn forget_title(&mut self) {
-        self.replies.title.borrow_mut().clear();
+        self.old_title = true;
         self.progress.clear();
     }
 
@@ -564,17 +590,58 @@ impl<V: Vt> Emulator<V> {
             facts: Default::default(),
             copy: None,
             titles: Default::default(),
+            old_title: false,
             programs: Default::default(),
             changes: vec![],
             graphics: Default::default(),
             progress: String::new(),
             keyboards: Default::default(),
             primary: None,
+            console: false,
             pixel_mouse: false,
             scheme: None,
             mark_key: None,
             sampled_seq: 0,
         })
+    }
+
+    fn starts_line(&self, row: i32) -> bool {
+        row <= -(self.vt.history() as i32) || !self.vt.wraps(row - 1)
+    }
+
+    /// How many lines start on the screen down to the cursor.
+    fn lines_to_cursor(&self) -> usize {
+        let rows = 0..=self.vt.cursor().1;
+        rows.filter(|&row| self.starts_line(row)).count()
+    }
+
+    /// Where the first of so many lines up to the cursor starts.
+    fn line_above_cursor(&self, lines: usize) -> Option<i32> {
+        (-(self.vt.history() as i32)..=self.vt.cursor().1)
+            .rev()
+            .filter(|&row| self.starts_line(row))
+            .nth(lines.checked_sub(1)?)
+    }
+
+    /// The console host leaves its top row in place and has empty rows below.
+    /// Engines fill a taller screen from the history instead. The console host
+    /// would then draw over those rows, and they would be lost. `line` is where
+    /// its top row is now.
+    fn keep_top(&mut self, line: i32) -> io::Result<()> {
+        let Size(cols, rows) = self.vt.size();
+        let cursor = self.vt.cursor().1;
+        if line > 0 {
+            self.vt.raise(line.min(cursor) as u16);
+        } else {
+            let below = i32::from(rows) - 1 - cursor;
+            let back = (-line).min(below) as u16;
+            if back > 0 {
+                // This cuts empty rows at the bottom and takes others back.
+                self.vt.resize(Size(cols, rows - back))?;
+                self.vt.resize(Size(cols, rows))?;
+            }
+        }
+        Ok(())
     }
 
     /// `plain` is the slot of the default color: 16 for text, 17 for the ground.
@@ -986,6 +1053,26 @@ pub(crate) mod tests {
     ];
 
     #[test]
+    fn a_title_from_before_a_program_is_hidden_from_its_rules_only() {
+        for &engine in ENGINES {
+            let (mut screen, replies) = engine.open(Size(20, 4)).unwrap();
+            screen.advance(b"\x1b]2;Build\x07");
+            assert_eq!(screen.look().title, "Build");
+            screen.forget_title();
+            assert_eq!(screen.look().title, "");
+            assert_eq!(*replies.title.borrow(), "Build");
+            screen.advance(b"\x1b]2;Agent\x07");
+            assert_eq!(screen.look().title, "Agent");
+            // The agent puts back what the shell had, for the user only.
+            screen.advance(b"\x1b]2;Build\x07");
+            screen.forget_title();
+            screen.advance(b"\x1b[22;2t\x1b]2;Agent\x07\x1b[23;2t");
+            assert_eq!(screen.look().title, "");
+            assert_eq!(*replies.title.borrow(), "Build");
+        }
+    }
+
+    #[test]
     fn clear_scrollback_keeps_the_live_grid_and_unfinished_escape_sequence() {
         for &engine in ENGINES {
             let (mut screen, replies) = engine.open(Size(12, 3)).unwrap();
@@ -1260,6 +1347,103 @@ pub(crate) mod tests {
                 assert_eq!(screen.look().text, "1\n2\n3\n4\n5\n6\n7");
                 screen.advance(b"!");
                 assert_eq!(screen.look().text, "1\n2\n3\n4\n5 !\n6\n7");
+            }
+        }
+    }
+
+    /// What a console host with these rows writes after a new size.
+    fn drawn(rows: &[String], height: usize) -> Vec<u8> {
+        let mut text = String::from("\x1b[?25l\x1b[H");
+        for y in 0..height {
+            let row = rows.get(y).map_or("", |row| row.trim_end());
+            let next = if y == 0 { "" } else { "\r\n" };
+            text += &format!("{next}{row}\x1b[K");
+        }
+        text += &format!("\x1b[{};3H\x1b[?25h", rows.len());
+        text.into_bytes()
+    }
+
+    #[test]
+    fn a_console_host_draws_a_new_size_without_loss_or_copies() {
+        for &engine in ENGINES {
+            for count in [5, 40] {
+                for full_screen in [false, true] {
+                    // The last size wraps no row and has room for all of them.
+                    for (cols, height) in [(20, 14), (20, 6), (30, 10), (15, 10), (30, 16)] {
+                        let what = format!("{engine:?} {count} {full_screen} {cols}x{height}");
+                        let (mut screen, _) = engine.open(Size(20, 10)).unwrap();
+                        screen.follow_console();
+                        let mut rows: Vec<_> = (1..=count).map(|i| format!("row {i}")).collect();
+                        rows.push("$ ".into());
+                        screen.advance(rows.join("\r\n").as_bytes());
+                        let top = rows.len().saturating_sub(10);
+                        if full_screen {
+                            screen.advance(b"\x1b[?1049h\x1b[HTUI");
+                        }
+                        screen.resize(Size(cols, height)).unwrap();
+                        if full_screen {
+                            screen.advance(b"\x1b[?1049l");
+                        }
+                        let top = top.max(rows.len().saturating_sub(height.into()));
+                        screen.advance(&drawn(&rows[top..], height.into()));
+                        screen.advance(b"next\r\n$ ");
+                        let all: Vec<_> = screen.transcript().unwrap().lines;
+                        let all: Vec<_> = all.iter().map(|(_, text)| text.trim_end()).collect();
+                        let shown = all.join("\n");
+                        *rows.last_mut().unwrap() = "$ next".into();
+                        rows.push("$".into());
+                        assert_eq!(shown.trim_end(), rows.join("\n"), "{what}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_console_host_wraps_its_rows_again() {
+        // The rows of a console: the number of the line and the part in the row.
+        fn wrapped(lines: &[String], cols: usize) -> Vec<(usize, String)> {
+            let mut rows = vec![];
+            for (i, line) in lines.iter().enumerate() {
+                let chars: Vec<_> = line.chars().collect();
+                rows.extend(chars.chunks(cols).map(|part| (i, part.iter().collect())));
+            }
+            rows
+        }
+        for &engine in ENGINES {
+            for count in [5, 40] {
+                for (cols, height) in [(12, 10), (40, 10), (40, 16), (12, 16), (12, 7)] {
+                    let (mut screen, _) = engine.open(Size(20, 10)).unwrap();
+                    screen.follow_console();
+                    let line = |i| match i % 5 {
+                        4 => format!("row {i} and much more words"),
+                        _ => format!("row {i}"),
+                    };
+                    let mut lines: Vec<_> = (1..=count).map(line).collect();
+                    lines.push("$ ".into());
+                    screen.advance(lines.join("\r\n").as_bytes());
+                    let old = wrapped(&lines, 20);
+                    let first = old[old.len().saturating_sub(10)].0;
+                    let rows = wrapped(&lines[first..], cols);
+                    let rows = &rows[rows.len().saturating_sub(height)..];
+                    let mut text = String::from("\x1b[H");
+                    for (y, (i, part)) in rows.iter().enumerate() {
+                        let same = y > 0 && rows[y - 1].0 == *i;
+                        text += if y > 0 && !same { "\x1b[K\r\n" } else { "" };
+                        text += part;
+                    }
+                    text += &format!("\x1b[K{}", "\r\n\x1b[K".repeat(height - rows.len()));
+                    text += &format!("\x1b[{};3H", rows.len());
+                    screen.resize(Size(cols as u16, height as u16)).unwrap();
+                    screen.advance(text.as_bytes());
+                    let all = screen.transcript().unwrap().lines;
+                    let all: Vec<_> = all.iter().map(|(_, text)| text.trim_end()).collect();
+                    assert_eq!(
+                        all.join("\n").trim_end(),
+                        lines.join("\n").trim_end(),
+                        "{engine:?} {count} {cols}x{height}"
+                    );
+                }
             }
         }
     }

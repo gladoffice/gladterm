@@ -4,6 +4,7 @@ use crate::{
     i18n::msg,
     tabs::picker,
     theme::{ClosePolicy, Preferences, Theme},
+    wire::End,
 };
 use futures_lite::future;
 use gpui::{Context, Div, FontWeight, KeyDownEvent, Role, Window, div, prelude::*, rgb};
@@ -176,7 +177,7 @@ impl Tabs {
         let automatic = policy == ClosePolicy::End;
         let choice = Choice::new(scope, keys, live, automatic, self.quitting);
         if automatic && !cx.global::<Preferences>().confirm_running && scan.is_none() {
-            self.commit_close(choice, ClosePolicy::End, w, cx);
+            self.commit_close(choice, ClosePolicy::End, End::Running, w, cx);
         } else {
             self.check_running(choice, scan, w, cx);
         }
@@ -256,9 +257,15 @@ impl Tabs {
                 if choice.missing_terminal(tabs.pages.iter().map(|p| p.0)) {
                     tabs.dismiss_panel(w, cx);
                 } else if choice.live.is_empty() && !choice.has_background() {
-                    tabs.commit_close(choice, ClosePolicy::Keep, w, cx);
+                    tabs.commit_close(choice, ClosePolicy::Keep, End::Running, w, cx);
                 } else if choice.automatic && (!confirm || choice.risks.is_empty()) {
-                    tabs.commit_close(choice, ClosePolicy::End, w, cx);
+                    // The slowest check decides when this runs, so a program can
+                    // have started in a session that was idle.
+                    let mode = match confirm {
+                        true => End::Idle { caller: None },
+                        false => End::Running,
+                    };
+                    tabs.commit_close(choice, ClosePolicy::End, mode, w, cx);
                 } else {
                     tabs.present(Panel::ChooseClose(choice), w, cx);
                 }
@@ -272,6 +279,7 @@ impl Tabs {
         &mut self,
         choice: Choice,
         policy: ClosePolicy,
+        mode: End,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -285,10 +293,21 @@ impl Tabs {
                 cx,
             );
         }
+        if policy == ClosePolicy::End
+            && choice.scope != Scope::Window
+            && self.closing_sessions(&choice.live).any(|(_, page)| {
+                let view = &page.read(cx).view;
+                self.kept_draft(&view.instance, view.id)
+            })
+        {
+            // The end of a session loses the draft that waits for its next agent.
+            self.learn_sessions(&choice.keys, cx);
+            return self.present(Panel::EndTab(choice.keys), w, cx);
+        }
         if policy == ClosePolicy::End {
             self.end_pages(
                 choice.keys,
-                Some(&choice.live),
+                Some((&choice.live, mode)),
                 choice.scope == Scope::Window,
                 choice.background.filter(|_| choice.include_background),
                 w,
@@ -322,8 +341,8 @@ impl Tabs {
                 cx.notify();
             }
             Action::Cancel => self.dismiss_panel(w, cx),
-            Action::Keep => self.commit_close(choice, ClosePolicy::Keep, w, cx),
-            Action::End => self.commit_close(choice, ClosePolicy::End, w, cx),
+            Action::Keep => self.commit_close(choice, ClosePolicy::Keep, End::Running, w, cx),
+            Action::End => self.commit_close(choice, ClosePolicy::End, End::Running, w, cx),
         }
     }
 

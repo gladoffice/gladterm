@@ -185,12 +185,11 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         page = Page.Add(Host(address, user, port, hash))
     }
 
-    private suspend fun save(entries: List<Host>) {
-        withContext(lane) { storage.save(entries) }
-        hosts = entries
+    private suspend fun save(edit: (List<Host>) -> List<Host>) {
+        hosts = withContext(lane) { storage.update(edit) }
     }
 
-    fun remove(host: Host) = action { save(hosts - host) }
+    fun remove(host: Host) = action { save { it - host } }
 
     fun pair(invitation: String) = open(null) { connectPair(invitation.trim()) }
 
@@ -201,7 +200,9 @@ class Controller(private val scope: CoroutineScope, context: Context) {
     // Only SSH hosts persist. A QR invitation is consumed by a single connection.
     private fun open(host: Host?, connect: () -> Mobile) = action {
         page = Page.Connecting(host)
-        if (host != null && host !in hosts) save(hosts + host)
+        if (host != null && host !in hosts) {
+            save { saved -> saved.filter { it.endpoint != host.endpoint } + host }
+        }
         val catalog = withContext(lane) {
             val client = connect()
             link = client

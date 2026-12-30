@@ -74,7 +74,8 @@ impl Then {
     }
 }
 
-/// The next key on the way to the goal. None when it is reached.
+/// The next key on the way to the goal. None when it is reached. Text in the
+/// original prompt must equal that of the goal, with every space.
 pub fn next(form: &Form, goal: &Goal) -> Result<Option<Step>, &'static str> {
     let step = match goal {
         // Escape does not close every permission dialog. Its last option refuses.
@@ -160,7 +161,7 @@ fn switch(form: &Form, tab: usize) -> Result<Step, &'static str> {
 /// Go to the last option and type. None when the text is there.
 fn write(form: &Form, text: &str) -> Result<Option<Step>, &'static str> {
     let row = form.text_row().ok_or(CHANGED)?;
-    let same = form.typed && same_text(&form.options[row].label, text);
+    let same = form.typed && form.options[row].label == text;
     if form.typed && !same {
         return Err(HOLDS_TEXT);
     }
@@ -211,9 +212,7 @@ fn fill(form: &Form, checked: &[bool], text: Option<&str>) -> Result<Step, &'sta
     match text {
         // The arrow has already left the row for the button below it.
         Some(text)
-            if form.typed
-                && form.options[last].checked
-                && same_text(&form.options[last].label, text) => {}
+            if form.typed && form.options[last].checked && form.options[last].label == text => {}
         Some(text) => {
             if let Some(step) = write(form, text)? {
                 return Ok(step);
@@ -277,6 +276,28 @@ mod tests {
         let mut last = form(SINGLE);
         last.cursor = 2;
         assert!(next(&last, &Goal::Text(TYPE_ELSE.into())).is_err());
+    }
+
+    #[test]
+    fn text_with_other_spaces_is_not_confirmed() {
+        for (text, kind) in [("foo bar", SINGLE), ("foo bar", MULTIPLE)] {
+            let mut now = form(kind);
+            let row = now.text_row().unwrap();
+            (now.cursor, now.typed) = (row, true);
+            now.options[row].label = text.into();
+            now.options[row].checked = now.kind == Kind::Multiple;
+            let checked: Vec<_> = now.options[..row].iter().map(|o| o.checked).collect();
+            let goal = |text: &str| match now.kind {
+                Kind::Multiple => Goal::Fill {
+                    checked: checked.clone(),
+                    text: Some(text.into()),
+                },
+                _ => Goal::Text(text.into()),
+            };
+            assert!(next(&now, &goal(text)).is_ok());
+            assert_eq!(next(&now, &goal("foobar")), Err(HOLDS_TEXT));
+            assert_eq!(next(&now, &goal("foo  bar")), Err(HOLDS_TEXT));
+        }
     }
 
     #[test]

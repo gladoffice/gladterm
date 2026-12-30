@@ -16,7 +16,7 @@ GladTerm has no accounts, no telemetry and no crash reporter. Errors go to stand
 |---|---|---|
 | Another user of the computer | Nothing | Reach the sockets, read journals, settings or temporary files, or replace them through a shared directory |
 | Bytes that a terminal prints, local or over SSH | Drawing its own pane, and the clipboard if the preference allows it | Type into a shell, read the clipboard, open anything without a click, end the session or affect other panes |
-| Files, archives and Git repositories that a person opens | Being shown | Run a program, read other files, use the network, or write outside the chosen target |
+| Files, archives and Git repositories that a person opens | Being shown. A Markdown preview also draws the local pictures that the document names, wherever they are. | Run a program, pass the content of other files on, use the network, or write outside the chosen target |
 | Imported themes and icons | Colors and drawings | Everything else |
 | A paired device or phone | What the invitation says: read only, or control | Get more access than the invitation, connect twice, or stay after **Stop sharing** |
 | An SSH host with GladTerm | Its own sessions | Run something on the desktop's computer, choose local files to read, or crash the desktop |

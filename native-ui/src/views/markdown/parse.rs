@@ -383,8 +383,9 @@ struct Builder<'a> {
     cells: Vec<Inline>,
     /// Open tables inside of a cell. Their text joins the cell.
     inner: usize,
-    /// The lines of an open HTML block.
+    /// The lines of an open HTML block, and where each starts in it and in the source.
     html: String,
+    html_lines: Vec<(usize, usize)>,
     /// The language and text of an open code block.
     code: Option<(String, String)>,
     /// The address and alternative text of an open image.
@@ -482,6 +483,7 @@ pub(super) fn parse(source: &str, wanted: &dyn Fn() -> bool) -> Option<Document>
         cells: Vec::new(),
         inner: 0,
         html: String::new(),
+        html_lines: Vec::new(),
         code: None,
         image: None,
         picture: None,
@@ -563,8 +565,11 @@ impl Builder<'_> {
                 }
             }
             // A tag, comment or script can cover several lines.
-            Event::Html(source) => self.html.push_str(source),
-            Event::InlineHtml(source) => self.html(source),
+            Event::Html(source) => {
+                self.html_lines.push((self.html.len(), range.start));
+                self.html.push_str(source);
+            }
+            Event::InlineHtml(source) => self.html(source, &[(0, range.start)]),
             Event::FootnoteReference(name) => self.footnote_reference(name),
             Event::SoftBreak => match &mut self.image {
                 Some((_, alt)) => alt.push(' '),
@@ -730,7 +735,8 @@ impl Builder<'_> {
             }
             TagEnd::HtmlBlock => {
                 let source = std::mem::take(&mut self.html);
-                self.html(&source);
+                let lines = std::mem::take(&mut self.html_lines);
+                self.html(&source, &lines);
                 self.flush();
             }
             TagEnd::CodeBlock => self.end_code(),
@@ -1528,14 +1534,12 @@ fn tasks_know_their_brackets_in_the_source() {
 }
 
 #[test]
-fn literal_less_than_in_an_html_paragraph_keeps_its_source_position() {
-    let source = "<p>1 < 2</p>";
-    let doc = parse(source, &|| true).unwrap();
-    let Kind::Paragraph(line, _) = &doc.rows[0].kind else {
-        panic!()
-    };
-    assert_eq!(line.text, "1 < 2");
-    assert!(source.is_char_boundary(doc.rows[0].source));
+fn literal_less_than_in_html_keeps_its_source_position() {
+    // The marks of a quote are not part of its HTML.
+    for (source, at) in [("<p>1 <", 5), ("> <p>\n> 中<", 11)] {
+        let doc = parse(source, &|| true).unwrap();
+        assert_eq!(doc.rows.last().unwrap().source, at, "{source}");
+    }
 }
 
 #[test]
@@ -1580,6 +1584,7 @@ fn mutate_reader_markdown() {
     let sample = include_str!("../../../tests/data/markdown/sample.md");
     for seed in [
         "<p>1 < 2</p>",
+        "> <p>\n> 中 < 文</p>\n",
         "| 中文 | 居中 |\n|---|---|\n| 99 | $x^2$ |",
         "<table><tr><th>表<td><b>甲</b></table>",
         "<details>\n<summary>More <b>details</b></summary>\n</details>",

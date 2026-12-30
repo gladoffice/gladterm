@@ -111,8 +111,8 @@ pub struct Conversation {
     pub asked: bool,
     pub idle: bool,
     pub session: Option<SessionKey>,
-    /// Which view of the OpenCode TUI this is, or 0. Its home screen has no
-    /// session, only this number.
+    /// Which view of the OpenCode TUI this is, or 0. Commands name it. Its home
+    /// screen has no session, only this number.
     pub view: usize,
     /// The view starts later than the conversation.
     pub cut: bool,
@@ -196,8 +196,6 @@ pub struct Live {
     /// Requests that wait, together with that one.
     pub waiting: usize,
     pub issue: Option<String>,
-    /// Which view of the OpenCode TUI this is. Commands name it.
-    pub view: usize,
     /// Everything that was there before is loaded.
     pub ready: bool,
     /// The conversation of a subagent takes no message.
@@ -1417,11 +1415,14 @@ mod tests {
             live: Some(Live::default()),
             ..Default::default()
         };
-        let failed = json!({"event":"finished","data":"Rate limit reached. Wait."});
+        let failed = json!({"event":"error","data":"Rate limit reached. Wait."});
         let doc = reader
             .update(vec![json!({"event":"submitted"}), failed])
             .unwrap();
         assert_eq!(doc.sections[1].title, "Rate limit reached. Wait.");
+        let state = reader.conversation;
+        assert_eq!(state.activity(), crate::overview::State::Failed);
+        assert!(state.idle && !doc.readonly);
         let issue = |reader: &EventLog| reader.live.as_ref().unwrap().issue.clone();
         assert_eq!(issue(&reader).unwrap(), "Rate limit reached. Wait.");
         let doc = reader
@@ -1696,11 +1697,15 @@ mod tests {
         reader
             .update(vec![turn("turn/started", "inProgress"), ready.clone()])
             .unwrap();
+        let working = crate::overview::State::Working;
         assert!(!reader.conversation.idle);
+        assert_eq!(reader.conversation.activity(), working);
         reader
-            .update(vec![turn("turn/completed", "completed"), ready])
+            .update(vec![turn("turn/completed", "failed"), ready])
             .unwrap();
         assert!(reader.conversation.idle);
+        let failed = crate::overview::State::Failed;
+        assert_eq!(reader.conversation.activity(), failed);
     }
 
     fn batch(i: u64, text: &str, done: bool) -> Value {

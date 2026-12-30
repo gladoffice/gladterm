@@ -36,10 +36,13 @@ pub(crate) const OPEN_COMPOSER: &str = "Ctrl+Shift+E: open the composer.";
 
 const CHECK_PROMPT: &str = "F6: check the prompt or move to the end of a single line.";
 
+/// The user released the terminal before a prompt was written. Never try again.
+pub(crate) const RELEASED: &str = "Watching only. Take control to type or scroll.";
+
 // These refusals all come before the first byte reaches the program. Any other
 // failure leaves delivery unknown and must never be tried again.
 // This gives the text for the user.
-fn refused_before_writing(reason: &str) -> Option<&'static str> {
+pub(crate) fn refused_before_writing(reason: &str) -> Option<&'static str> {
     match reason {
         CONVERSATION_CHANGED => Some(CONVERSATION_CHANGED),
         PROMPT_CHANGED | "screen changed; review the new frame before pasting" => {
@@ -636,6 +639,15 @@ impl Profile {
         Ok(text)
     }
 
+    /// Whether the program runs this text instead of answering it.
+    pub(crate) fn is_command(&self, text: &str) -> bool {
+        // OpenCode runs no command from here. Its messages can start with a path.
+        matches!(
+            self.detector,
+            Detector::Native(Harness::Claude | Harness::Codex)
+        ) && text.starts_with(['!', '/'])
+    }
+
     pub(crate) fn is_acp(&self) -> bool {
         matches!(self.detector, Detector::Acp(_))
     }
@@ -737,6 +749,10 @@ pub(crate) struct Chat {
     // Absolute prompt numbers survive journal rotation. User text stays in this tab.
     sent: VecDeque<Sent>,
     pending: Option<Task<()>>,
+    /// The result of the write that `pending` waits for.
+    write: Option<async_channel::Receiver<crate::wire::Response>>,
+    /// The user left Chat while the message was being written.
+    left: bool,
     /// A key on its way to the original program, and whether it stops the turn.
     pressing: Option<(bool, Task<()>)>,
     /// The first Escape of two that stop the turn.
@@ -797,6 +813,8 @@ impl Chat {
             exiting: false,
             sent: VecDeque::new(),
             pending: None,
+            write: None,
+            left: false,
             pressing: None,
             escaped: None,
         })
@@ -930,24 +948,51 @@ impl Chat {
         self.harness.is_opencode() && self.state.session.is_some()
     }
 
+    /// How to send this through our helper, if that takes messages. It compares
+    /// the view or the turn itself, so nothing else that the agent reports in
+    /// the meantime, such as its usage, holds a message back.
+    fn helper_command(&self, text: &str) -> Option<acp::Command> {
+        let text = text.to_owned();
+        if self.sends_directly() {
+            let view = self.state.view;
+            return Some(acp::Command::Send { view, text });
+        }
+        self.harness.is_acp().then_some(acp::Command::Prompt {
+            after: self.state.prompts,
+            text,
+        })
+    }
+
     /// The task belongs to the window that sent the message, so its page must
     /// stay there until the reply arrives.
     pub fn awaiting_reply(&self) -> bool {
         self.pending.is_some()
     }
 
-    pub fn leave_pty_chat(&mut self) {
+    /// Returns a message that the terminal has by now. It is no draft any more,
+    /// although the program did not report it yet.
+    pub fn leave_pty_chat(&mut self) -> Option<String> {
         // A key that was not written yet is given up.
         self.pressing = None;
         if !self.sending || self.harness.is_acp() || self.sends_directly() {
-            return;
+            return None;
         }
-        // Terminal or a new controller may submit a different prompt at the
-        // same ordinal. Drop only the unconfirmed association, never the draft.
-        if self.pending.take().is_none() {
-            self.sent.pop_back();
+        // The writer holds a second sender from here on, and none at the end.
+        // Only its result tells whether the text is still a draft.
+        let written = |rx: &async_channel::Receiver<_>| rx.sender_count() != 1;
+        if self.pending.is_some() && self.write.as_ref().is_some_and(written) {
+            self.left = true;
+            return None;
         }
         self.sending = false;
+        self.write = None;
+        if self.pending.take().is_some() {
+            // Nobody waits for the write now, so it never happens.
+            return None;
+        }
+        // Terminal or a new controller may submit a different prompt at the
+        // same ordinal.
+        self.sent.pop_back().map(|sent| sent.text)
     }
 
     fn record_pty_write(
@@ -967,10 +1012,15 @@ impl Chat {
             return Err(reason);
         }
         self.remember(index, text);
+        self.trim_sent();
+        Ok(())
+    }
+
+    /// Not part of `remember`, because a helper can still refuse the message.
+    fn trim_sent(&mut self) {
         if self.sent.len() > 32 {
             self.sent.pop_front();
         }
-        Ok(())
     }
 
     fn remember(&mut self, index: usize, text: String) {
@@ -1321,7 +1371,7 @@ impl Client {
                 return;
             }
             Intent::Complete
-        } else if native && text.starts_with(['!', '/']) {
+        } else if harness.is_command(&text) {
             Intent::Command
         } else {
             Intent::Message
@@ -1660,9 +1710,7 @@ impl Client {
                         this.status("Sent   ·   F6   Original terminal", cx);
                     }
                     Ok(acp::Reply::Accepted) => {
-                        if chat.sent.len() > 32 {
-                            chat.sent.pop_front();
-                        }
+                        chat.trim_sent();
                         this.finish_send(cx);
                     }
                     other => {
@@ -1843,15 +1891,8 @@ impl Client {
             return;
         };
         let chat = self.chat.as_ref().unwrap();
-        // Every retry comes through here. The user pressed Send for the
-        // conversation that was on screen then, not for one opened since.
-        if chat.state.moved(place) {
-            return self.status(CONVERSATION_CHANGED, cx);
-        }
-        if chat.sends_directly() {
-            // The helper refuses this if the TUI shows another view now.
-            let view = chat.live.as_ref().map_or(0, |live| live.view);
-            return self.acp_command(acp::Command::Send { view, text }, window, cx);
+        if let Some(command) = chat.helper_command(&text) {
+            return self.acp_command(command, window, cx);
         }
         // The write itself samples a native prompt, and the service compares
         // the event log, which announces permission requests.
@@ -1903,10 +1944,14 @@ impl Client {
             window,
             cx,
             move |this, text, stale, w, cx| {
-                if stale || !this.still_shows(&seen) {
-                    return this.status(CONVERSATION_CHANGED, cx);
+                if !stale && this.still_shows(&seen) {
+                    this.write_checked(text, intent, place, until, None, w, cx)
+                } else if Instant::now() < until {
+                    // A status can have arrived. Nothing was written yet.
+                    this.send_again(text, intent, place, until, w, cx)
+                } else {
+                    this.status(CONVERSATION_CHANGED, cx)
                 }
-                this.write_checked(text, intent, place, until, None, w, cx)
             },
         );
     }
@@ -1931,16 +1976,6 @@ impl Client {
             return;
         };
         let chat = self.chat.as_ref().unwrap();
-        if chat.harness.is_acp() {
-            return self.acp_command(
-                acp::Command::Prompt {
-                    after: chat.state.prompts,
-                    text,
-                },
-                window,
-                cx,
-            );
-        }
         let native = match chat.harness.detector {
             Detector::Native(h) => Some(h),
             _ => None,
@@ -2000,11 +2035,25 @@ impl Client {
         let index = chat.state.prompts;
         let notices = chat.state.notices;
         chat.sending = true;
+        chat.write = Some(rx.clone());
         chat.pending = Some(cx.spawn_in(window, async move |this, cx| {
             let received = rx.recv().await;
             let _ = this.update_in(cx, |this, w, cx| {
                 this.unconfirmed |= received.is_err();
                 let chat = this.chat.as_mut().unwrap();
+                chat.write = None;
+                if std::mem::take(&mut chat.left) {
+                    chat.pending = None;
+                    chat.sending = false;
+                    return match received {
+                        Ok(Ok(_)) => this.conversation.clear_sent_draft(&text, cx),
+                        Ok(Err(reason)) => this.status(reason, cx),
+                        Err(_) => this.status(
+                            "Delivery unknown. Check the terminal before continuing.",
+                            cx,
+                        ),
+                    };
+                }
                 if let Ok(Err(reason)) = &received
                     && let Some(reason) = refused_before_writing(reason)
                 {
@@ -2081,6 +2130,24 @@ pub(crate) mod tests {
     use crate::wire::Run;
 
     #[test]
+    fn our_helper_checks_a_message_itself() {
+        let mut chat = Chat::new("acp:kimi", None).unwrap();
+        chat.state.prompts = 2;
+        // A reported usage cannot refuse it, because no log is compared.
+        assert!(matches!(chat.helper_command("Hi"),
+            Some(acp::Command::Prompt { after: 2, text }) if text == "Hi"));
+        let mut chat = Chat::new("opencode", None).unwrap();
+        assert!(chat.helper_command("Hi").is_none(), "home screen");
+        chat.state.session = Some(SessionKey::new("ses_a"));
+        assert!(matches!(
+            chat.helper_command("Hi"),
+            Some(acp::Command::Send { .. })
+        ));
+        let chat = Chat::new("claude", None).unwrap();
+        assert!(chat.helper_command("Hi").is_none());
+    }
+
+    #[test]
     fn idle_chat_and_completed_turn_share_a_ready_badge_but_permissions_win() {
         use crate::overview::State;
         for status in ["Ready", "Session started", "Stopped", "Completed"] {
@@ -2108,13 +2175,26 @@ pub(crate) mod tests {
         chat.remember(0, "Previous turn".into());
         chat.sending = true;
         chat.pending = Some(Task::ready(()));
-        chat.leave_pty_chat();
+        let (done, rx) = async_channel::bounded(1);
+        chat.write = Some(rx);
+        assert_eq!(chat.leave_pty_chat(), None);
         assert!(!chat.sending && chat.pending.is_none());
+        assert!(done.is_closed(), "the write can still happen");
         assert_eq!(chat.sent.len(), 1);
+        // The result of a write that runs decides about the draft.
+        let (done, rx) = async_channel::bounded(1);
+        let _writer = done.clone();
+        (chat.sending, chat.write) = (true, Some(rx));
+        chat.pending = Some(Task::ready(()));
+        assert_eq!(chat.leave_pty_chat(), None);
+        assert!(chat.sending && chat.left && chat.pending.is_some());
+        assert!(!done.is_closed());
+        (chat.left, chat.write) = (false, None);
         chat.sending = true;
         chat.record_pty_write(Ok(Ok(Default::default())), 1, "Still editing".into())
             .unwrap();
-        chat.leave_pty_chat();
+        // The terminal has it, so a second Send must not find it again.
+        assert_eq!(chat.leave_pty_chat().as_deref(), Some("Still editing"));
         assert!(!chat.sending && chat.pending.is_none());
         assert_eq!(chat.sent.len(), 1);
         assert_eq!(chat.sent[0].text, "Previous turn");
@@ -2899,6 +2979,18 @@ pub(crate) mod tests {
         assert!(profile.check_draft("Explain this").is_ok());
         for text in ["/new", "!ls", "/new\nmore", " /new"] {
             assert!(profile.check_draft(text).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_path_is_no_command_for_opencode() {
+        let path = "/tmp/example.txt explain this";
+        let profile = Profile::native(Harness::OpenCode);
+        assert!(profile.message(path).is_ok() && !profile.is_command(path));
+        for harness in [Harness::Claude, Harness::Codex] {
+            let profile = Profile::native(harness);
+            assert!(profile.is_command("/clear") && profile.is_command("!ls"));
+            assert!(!profile.is_command("Explain /clear"));
         }
     }
 }

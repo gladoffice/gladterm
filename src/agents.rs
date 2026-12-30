@@ -75,6 +75,8 @@ const ADDITIONS: &[(&str, &str)] = &[
     ("cline", include_str!("rules/cline.toml")),
     ("codex", include_str!("rules/codex.toml")),
     ("gemini", include_str!("rules/gemini.toml")),
+    ("kilo", include_str!("rules/kilo.toml")),
+    ("letta", include_str!("rules/letta.toml")),
 ];
 
 const fn plain(name: &'static str, programs: &'static [&'static str]) -> Agent {
@@ -155,6 +157,7 @@ const SCRIPTS: &[(&str, &str, &str)] = &[
         "pi",
     ),
     ("pi", "/@earendil-works/pi-coding-agent/dist/cli.js", "pi"),
+    ("qwen", "/@qwen-code/qwen-code/cli-entry.js", "qwen"),
     ("qwen", "/@qwen-code/qwen-code/dist/index.js", "qwen"),
     ("vibe", "/mistral-vibe/bin/vibe", "vibe-acp"),
 ];
@@ -212,8 +215,23 @@ fn script(path: &str, link: impl FnOnce(&str) -> Option<&'static Agent>) -> Opti
 }
 
 fn packaged(path: &str) -> Option<&'static Agent> {
+    // Cursor has a folder for each version. Its command is also called agent.
+    if path.contains("/cursor-agent/versions/") {
+        return agent("cursor-agent");
+    }
     let (.., name) = SCRIPTS.iter().find(|(_, end, _)| path.ends_with(end))?;
     agent(name)
+}
+
+/// The agent that these arguments start, for a process that hides its file from
+/// us. Cursor does that soon after its start, but anybody can read its arguments.
+pub fn hidden(arguments: &[Vec<u8>]) -> Option<&'static str> {
+    let mut arguments = arguments
+        .iter()
+        .map(|arg| std::str::from_utf8(arg).unwrap_or_default());
+    let agent = named(basename(arguments.next()?))
+        .or_else(|| packaged(arguments.find(|arg| !arg.starts_with('-'))?))?;
+    Some(agent.name)
 }
 
 /// The agent whose script this link leads to. It can wait for a dead mount.
@@ -263,7 +281,8 @@ pub fn identify(
             .contains(folder)
             .then(|| agent(name))?;
     }
-    let python = program.starts_with("python");
+    // The Python of Homebrew and python.org is an application bundle on macOS.
+    let python = program.starts_with("python") || program == "Python";
     let shell = matches!(program, "sh" | "dash" | "bash" | "zsh");
     if !python && !shell && !matches!(program, "node" | "nodejs" | "bun") {
         return None;

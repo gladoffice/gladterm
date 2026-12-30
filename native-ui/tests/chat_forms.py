@@ -277,6 +277,12 @@ def main():
             note(key=key)
             if dialog:
                 dialog.key(key)
+                if swap := read("swap"):
+                    # Something behind the dialog changes with the effect of a key.
+                    os.unlink("swap")
+                    path, text = json.loads(swap)
+                    with open(path, "a") as file:
+                        file.write(text)
                 if dialog.done is not None:
                     note(done=dialog.done)
                     # The next request can follow without an empty prompt between.
@@ -621,6 +627,23 @@ def exercise(api):
         x("type", "Use blue")
         x("key", "ctrl+Return")
         done("approved: Use blue")
+
+        def swapped(path, text, *presses):
+            """No key follows the one that a change came with."""
+            (work / "swap").write_text(json.dumps([str(path), text]))
+            before = len(notes("key"))
+            x("key", *presses)
+            wait("change", lambda: not (work / "swap").exists())
+            stays(
+                "no key after the change", lambda: notes("key")[before:] == ["\x1b[B"]
+            )
+            assert notes("done") == answers
+            close()
+            x("key", "ctrl+shift+e")
+
+        # The dialog looks the same after an editor changed its plan.
+        ask("plan", "permission prompt")
+        swapped(plan, "3. Sink it\n", "2", "Return")
         ask("one")
         x("key", "Escape")
         done("cancelled")
@@ -739,6 +762,13 @@ def exercise(api):
         # It is the last one, only passes by, or the arrow moves back.
         for change in (" ", "2 of 3, 1 of 3", "1 of 3, up"):
             replaced(2, change)
+
+        # Neither does one that looks the same and that only the transcript tells apart.
+        ask("run", "permission prompt")
+        result = {"type": "tool_result", "tool_use_id": "t"}
+        call["id"] = "t1"
+        rows = [{"type": "user", "message": {"content": [result]}}, row]
+        swapped(log, "".join(json.dumps(r) + "\n" for r in rows), "3", "Return")
 
         # An equal request that follows at once has its own answer.
         call["id"] = "t2"

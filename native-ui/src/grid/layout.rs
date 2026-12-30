@@ -300,7 +300,8 @@ fn is_emoji(text: &str, cells: usize) -> bool {
 // letters alone, and shapes that join their neighbors at the cell edge.
 fn is_loose_symbol(ch: char) -> bool {
     !ch.is_ascii()
-        && !ch.is_alphanumeric()
+        // Unicode counts this symbol as a letter.
+        && (!ch.is_alphanumeric() || ch == 'ℹ')
         && !crate::fonts::is_segment_edge(ch)
         && !matches!(ch, '\u{2500}'..='\u{259f}' | '\u{1fb00}'..='\u{1fbff}')
 }
@@ -390,7 +391,7 @@ mod tests {
         let (scale, left, right) = place(2., 12.);
         assert_eq!((scale, left), (0.8, 0.));
         assert!((right - 8.).abs() < 0.001);
-        assert!(is_loose_symbol('⏺') && is_loose_symbol('✻'));
+        assert!(is_loose_symbol('⏺') && is_loose_symbol('✻') && is_loose_symbol('ℹ'));
         assert!(!is_loose_symbol('é') && !is_loose_symbol('中') && !is_loose_symbol('╭'));
         assert!(is_emoji("😀", 2) && is_emoji("✅", 2) && is_emoji("🇨🇳", 2) && is_emoji("❤️", 1));
         assert!(!is_emoji("❤", 1) && !is_emoji("✻", 1) && !is_emoji("。", 2) && !is_emoji("中", 2));

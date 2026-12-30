@@ -50,7 +50,7 @@ const SLEEPING: u64 = 1 << 32;
 /// After this the user can close without saving.
 const WRITE: Duration = Duration::from_secs(5);
 #[cfg(target_os = "macos")]
-const LOGOUT: Duration = Duration::from_secs(2);
+pub(super) const LOGOUT: Duration = Duration::from_secs(2);
 
 #[derive(Serialize, Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
@@ -449,13 +449,6 @@ impl Tabs {
         self.remove_pages(&remove, w, cx);
     }
 
-    pub(super) fn save_workspace(&mut self, w: &Window, cx: &mut App) -> io::Result<()> {
-        match self.snapshot(w, cx)? {
-            Some(snapshot) => self.resume.write(snapshot),
-            None => Ok(()),
-        }
-    }
-
     /// None leaves the file alone.
     pub(super) fn snapshot(&self, w: &Window, cx: &mut App) -> io::Result<Option<Snapshot>> {
         let draft = self.draft(w, cx)?;
@@ -549,6 +542,9 @@ impl Tabs {
             self.show(window, cx);
             return false;
         }
+        if !self.window_answered(window, cx) {
+            return false;
+        }
         if self.temporary || self.primary_instance.is_none() {
             return !self.stop_transfer(window, cx);
         }
@@ -561,7 +557,8 @@ impl Tabs {
                     tabs.present(Panel::SaveFailed(e.to_string()), w, cx);
                 } else if tabs.search_saving(cx) {
                     tabs.show(w, cx);
-                } else if !tabs.stop_transfer(w, cx) {
+                // Commands and other windows can change something meanwhile.
+                } else if tabs.window_answered(w, cx) && !tabs.stop_transfer(w, cx) {
                     w.remove_window();
                 }
             });
@@ -573,20 +570,27 @@ impl Tabs {
     /// The system ends the program right after this answer, so here alone the
     /// window has to wait, but not for long.
     #[cfg(target_os = "macos")]
-    pub(super) fn save_at_logout(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
-        self.learn_at_logout(cx);
+    pub(super) fn save_at_logout(
+        &mut self,
+        until: std::time::Instant,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let saved = self.snapshot(w, cx).and_then(|snapshot| {
             let Some(snapshot) = snapshot else {
                 return Ok(());
             };
             let store = cx.background_spawn(async move { snapshot.store() });
-            async_io::block_on(within(LOGOUT, store))
-                .unwrap_or_else(|| Err(io::ErrorKind::TimedOut.into()))
-                .map(drop)
+            async_io::block_on(within(
+                until.saturating_duration_since(std::time::Instant::now()),
+                store,
+            ))
+            .unwrap_or_else(|| Err(io::ErrorKind::TimedOut.into()))
+            .map(drop)
         });
+        // A full or missing disk must not stop the logout.
         if let Err(e) = saved {
-            self.present(Panel::SaveFailed(e.to_string()), w, cx);
-            return false;
+            eprintln!("Cannot save the window layout. {e}");
         }
         !self.stop_transfer(w, cx)
     }

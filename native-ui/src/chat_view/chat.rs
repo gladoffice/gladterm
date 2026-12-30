@@ -716,10 +716,7 @@ impl Client {
         let native = self.can_stop();
         let running = running || native;
         let turn = s.prompts;
-        let stop = match &chat.live {
-            Some(live) if h.is_opencode() => Some(live.view),
-            _ => None,
-        };
+        let stop = (chat.live.is_some() && h.is_opencode()).then_some(s.view);
         let paused = blocked && s.idle && !h.draft_only();
         let alert = !watching && (chat.permission_blocks(&self.frame) || conflict || paused);
         let signal = Color(color);
@@ -1512,6 +1509,7 @@ impl Client {
                             |client, e: &gpui::MouseDownEvent, w, cx| {
                                 if e.button == MouseButton::Left {
                                     w.prevent_default();
+                                    client.conversation.refilled = false;
                                     if client.conversation.editor.read(cx).canceling_composition() {
                                         cx.stop_propagation();
                                     }
@@ -1527,7 +1525,16 @@ impl Client {
                                         theme.ui().accent_hover
                                     }))
                                 })
-                                .on_click(cx.listener(|client, _, window, cx| {
+                                .on_click(cx.listener(|client, e, window, cx| {
+                                    // The button was pressed for another text.
+                                    if matches!(e, gpui::ClickEvent::Mouse(_))
+                                        && client.conversation.refilled
+                                    {
+                                        return client.status(
+                                            "Draft or session changed. Check the message and send again.",
+                                            cx,
+                                        );
+                                    }
                                     client.send_message(window, cx)
                                 }))
                         })

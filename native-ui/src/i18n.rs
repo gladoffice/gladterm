@@ -259,7 +259,7 @@ mod tests {
                 ),
                 ("Enter to send    ·    Shift Enter for a new line", "⇧↩"),
                 (
-                    "Return to the same live terminal with F6. Shift+F6 sends F6 directly.",
+                    "Return to the same live terminal with F6. There, Shift+F6 sends F6 to the program.",
                     "⇧F6",
                 ),
                 (

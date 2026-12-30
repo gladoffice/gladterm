@@ -16,6 +16,15 @@ use std::{
     time::Duration,
 };
 
+/// The ACP program of an agent. Some need a separate one.
+pub fn acp_program(name: &str) -> &str {
+    match name {
+        "claude" => "claude-agent-acp",
+        "codex" => "codex-acp",
+        other => other,
+    }
+}
+
 /// Snapshot the desktop search paths once per menu opening. Never run shell
 /// startup files or search relative to the project selected for the session.
 pub struct AgentPath {
@@ -27,11 +36,7 @@ impl AgentPath {
     pub fn detect() -> Self {
         let home = platform::home();
         let nvm = env::var_os("NVM_DIR").map(PathBuf::from);
-        Self::new(
-            &env::var_os("PATH").unwrap_or_default(),
-            home.as_deref(),
-            nvm,
-        )
+        Self::new(&platform::search_path(), home.as_deref(), nvm)
     }
 
     fn new(path: &OsStr, home: Option<&Path>, nvm: Option<PathBuf>) -> Self {

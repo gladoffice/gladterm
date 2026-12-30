@@ -243,6 +243,12 @@ fn uri(path: &Path) -> Option<String> {
     Some(uri)
 }
 
+fn nanos(time: SystemTime) -> String {
+    time.duration_since(UNIX_EPOCH)
+        .map_or(0, |time| time.as_nanos())
+        .to_string()
+}
+
 fn seconds(time: SystemTime) -> String {
     time.duration_since(UNIX_EPOCH)
         .map_or(0, |time| time.as_secs())
@@ -260,7 +266,10 @@ impl Finished<'_> {
             let mut texts = reader.info().uncompressed_latin1_text.iter();
             texts.any(|text| text.keyword == keyword && text.text == value)
         };
-        let current = has("Thumb::URI", &self.uri) && has("Thumb::MTime", &seconds(modified));
+        // Other programs store only seconds. A file can change twice in one.
+        let current = has("Thumb::URI", &self.uri)
+            && has("Thumb::MTime", &seconds(modified))
+            && (!has("Software", "GladTerm") || has("GladTerm::MTime", &nanos(modified)));
         drop(reader);
         current.then_some(bytes)
     }
@@ -301,6 +310,7 @@ impl Finished<'_> {
         for (keyword, value) in [
             ("Thumb::URI", self.uri.clone()),
             ("Thumb::MTime", seconds(modified)),
+            ("GladTerm::MTime", nanos(modified)),
             ("Software", "GladTerm".to_owned()),
         ] {
             encoder.add_text_chunk(keyword.to_owned(), value)?;
@@ -468,6 +478,26 @@ mod tests {
         let entry = folder.cache.entry(&path).unwrap();
         let modified = request(&path, 256).modified;
         color(&entry.read(modified, 256).unwrap(), 20, 20, [200, 0, 0]);
+    }
+
+    #[test]
+    fn a_file_that_changes_twice_in_a_second_gets_a_new_thumbnail() {
+        let folder = Folder::new();
+        let path = folder.write("new.png", b"broken");
+        let stamp = |millis: u64| {
+            let file = File::options().write(true).open(&path).unwrap();
+            let time = Duration::from_millis(1_700_000_000_000 + millis);
+            file.set_modified(UNIX_EPOCH + time).unwrap();
+        };
+        stamp(100);
+        assert!(folder.load(&path, 128).is_none());
+        for (millis, rgb) in [(200, [200, 0, 0]), (300, [0, 200, 0])] {
+            RgbImage::from_pixel(256, 256, Rgb(rgb))
+                .save(&path)
+                .unwrap();
+            stamp(millis);
+            color(&folder.load(&path, 128).unwrap(), 10, 10, rgb);
+        }
     }
 
     #[test]

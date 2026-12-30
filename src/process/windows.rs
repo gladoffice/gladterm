@@ -288,10 +288,23 @@ pub fn identity(pid: u32) -> Option<Identity> {
 
 type Table = Arc<Vec<Entry>>;
 
+static TABLE: Mutex<Option<(Instant, Table)>> = Mutex::new(None);
+
+/// The next look at the foreground must not use what `table` kept.
+pub fn look_again() {
+    *TABLE.lock().unwrap() = None;
+}
+
+/// Keep the processes of this moment for a minute.
+#[cfg(test)]
+pub fn keep_list() {
+    let later = Instant::now() + Duration::from_secs(60);
+    *TABLE.lock().unwrap() = Some((later, Arc::new(snapshot())));
+}
+
 /// All processes. An overview asks for every terminal in a row, so keep the
 /// answer for that long. A check before input must not get an old one.
 fn table() -> Table {
-    static TABLE: Mutex<Option<(Instant, Table)>> = Mutex::new(None);
     let mut saved = TABLE.lock().unwrap();
     if let Some((time, table)) = &*saved
         && time.elapsed() < Duration::from_millis(10)
@@ -353,6 +366,16 @@ fn children(table: &[Entry], pid: u32) -> Vec<&Entry> {
     children.into_iter().map(|(_, entry)| entry).collect()
 }
 
+/// Whether a program only waits for the one it started. In Chat over ACP our
+/// helper is the program of the terminal: it takes the messages, and the agent
+/// has no terminal. With OpenCode the helper leaves the terminal to its TUI.
+fn passes_on(name: &str, arguments: impl FnOnce() -> Option<Vec<Vec<u8>>>) -> bool {
+    if name == "gladterm-acp" {
+        return arguments().is_none_or(|args| args.get(1).is_some_and(|arg| arg == b"--opencode"));
+    }
+    SHELLS.contains(&name) || name.starts_with("gladterm")
+}
+
 /// Windows has no foreground process groups. Shells and our launchers wait for
 /// the latest program they started, so follow those.
 pub fn foreground(leader: u32) -> Option<u32> {
@@ -360,8 +383,7 @@ pub fn foreground(leader: u32) -> Option<u32> {
     let mut current = table.iter().find(|entry| entry.pid == leader)?;
     // A cycle cannot exist, but numbers can be reused.
     for _ in 0..64 {
-        let name = stem(&current.name);
-        if !SHELLS.contains(&name) && !name.starts_with("gladterm") {
+        if !passes_on(stem(&current.name), || arguments(current.pid)) {
             break;
         }
         let Some(next) = children(&table, current.pid).pop() else {
@@ -408,6 +430,17 @@ pub fn is_idle_shell(_: u32, pid: u32, program: &str) -> bool {
     is_interactive_shell(pid, program) && children(&snapshot(), pid).is_empty()
 }
 
+/// Whether this shell waits for the next command after the one that runs.
+pub fn stays_after_commands(pid: u32, program: &str) -> bool {
+    let keeps = |args: Vec<Vec<u8>>| {
+        let mut options = args.iter().map(|arg| arg.to_ascii_lowercase());
+        options
+            .find(|arg| arg.starts_with(b"/c") || arg.starts_with(b"/k"))
+            .is_some_and(|arg| arg.starts_with(b"/k"))
+    };
+    is_interactive_shell(pid, program) || program == "cmd" && arguments(pid).is_some_and(keeps)
+}
+
 /// Whether this is a shell without a script or a command to run.
 pub fn is_interactive_shell(pid: u32, program: &str) -> bool {
     if !SHELLS.contains(&program) {
@@ -443,6 +476,31 @@ mod tests {
     use std::process::{Command, Stdio};
 
     #[test]
+    fn the_helper_of_an_acp_agent_stays_in_front() {
+        let helper = |args: &[&str]| {
+            let args = args.iter().map(|arg| arg.as_bytes().to_vec()).collect();
+            passes_on("gladterm-acp", || Some(args))
+        };
+        assert!(!helper(&["gladterm-acp.exe", r"C:\project", "kimi", "acp"]));
+        assert!(!helper(&[
+            "gladterm-acp.exe",
+            "--resume",
+            "1",
+            r"C:\project",
+            "kimi"
+        ]));
+        assert!(helper(&[
+            "gladterm-acp.exe",
+            "--opencode",
+            r"C:\project",
+            "opencode"
+        ]));
+        let others = |name| passes_on(name, || unreachable!());
+        assert!(others("cmd") && others("gladterm") && others("gladterm-claude"));
+        assert!(!others("node"));
+    }
+
+    #[test]
     fn reads_another_process_until_its_end() {
         let dir = tempfile::tempdir().unwrap();
         let mut child = Command::new("cmd.exe")
@@ -472,6 +530,8 @@ mod tests {
         let own = std::process::id();
         assert_eq!(identity(pid).unwrap().parent, own);
         assert!(descends(pid, own) && !descends(own, pid));
+        // Another test keeps an old list for a while.
+        look_again();
         assert_eq!(foreground(pid), Some(pid));
         assert!(!is_idle_shell(pid, pid, "cmd"));
         child.kill().unwrap();

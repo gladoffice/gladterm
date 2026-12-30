@@ -27,7 +27,9 @@ use crate::{
         rich::{Gutter, Ink, Line, Marker},
     },
 };
-pub(crate) use editor::{Draft, Folding, Found, PictureRefused, Snapshot, Stage, TextEdit};
+pub(crate) use editor::{
+    Draft, Folding, Found, PictureRefused, Snapshot, Stage, TextEdit, near_column,
+};
 use gpui::{
     App, Bounds, Context, Div, Entity, FocusHandle, FontWeight, HighlightStyle, ListAlignment,
     ListOffset, ListState, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point,
@@ -574,6 +576,8 @@ pub struct ChatView {
     spot: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// When a key put a quote into the draft. Enter does not send it at once.
     pub(crate) quoted: Option<Instant>,
+    /// A command filled the draft after the last press on Send.
+    pub(crate) refilled: bool,
     pub(crate) editor: Entity<Draft>,
     /// Prompts Claude has not read yet.
     queue: Vec<String>,
@@ -626,6 +630,7 @@ impl ChatView {
             revealing: false,
             spot: Rc::default(),
             quoted: None,
+            refilled: false,
             editor: cx.new(|cx| Draft::new(cx)),
             queue: vec![],
             queue_listed: false,

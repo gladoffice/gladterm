@@ -240,6 +240,10 @@ fn stop_idle(socket: &Path) -> Result<()> {
     let node = SocketFile::open(socket)
         .map_err(|e| format!("Check gladterm list before stopping the service ({e})."))?;
     call(socket, json!({"op":"stop_idle"}))?;
+    wait_for_end(socket, &node)
+}
+
+fn wait_for_end(socket: &Path, node: &SocketFile) -> Result<()> {
     // Wait for this socket to disappear, not for a replacement
     // service that may already be accepting connections.
     let deadline = Instant::now() + Duration::from_secs(4);
@@ -317,6 +321,12 @@ fn start_local(bin: &Path, socket: &Path) -> Result<fs::File> {
     let deadline = Instant::now() + Duration::from_secs(4);
     loop {
         if connect(socket).is_ok() {
+            #[cfg(target_os = "macos")]
+            if !gladterm_control::in_desktop_session() {
+                eprintln!(
+                    "This service starts outside the desktop of this Mac, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. To avoid this, open GladTerm on the Mac itself first."
+                );
+            }
             return Ok(dir);
         }
         if daemon.try_wait()?.is_some() || Instant::now() >= deadline {
@@ -727,6 +737,11 @@ fn run(args: &[String]) -> Result<()> {
             .map(|id| session_id(id))
             .collect::<Result<Vec<_>>>()?;
         return restart::from_desktop(bin, Path::new(socket), instance, &ids);
+    }
+    if let [flag, folder] = args
+        && flag == "--internal-end-sessions"
+    {
+        return restart::end(Path::new(folder));
     }
     let runtime = gladterm_control::runtime_dir()?;
     let default = runtime.join("control");

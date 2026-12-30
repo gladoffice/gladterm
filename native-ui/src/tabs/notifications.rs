@@ -145,7 +145,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.keys.lookup(&e.keystroke) == Some(Cmd::Notifications) {
+        if self.keys.pressed(e) == Some(Cmd::Notifications) {
             // The key that opened the list can still be held.
             if !e.is_held {
                 self.dismiss_menu(w, cx);

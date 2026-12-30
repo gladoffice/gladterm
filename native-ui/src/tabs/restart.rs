@@ -25,7 +25,7 @@ use gpui::{
     Window, WindowHandle,
 };
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -38,6 +38,7 @@ use std::{
 const READY: &[u8] = b"ready\n";
 const GO: &[u8] = b"go\n";
 /// For installations where every version has its own folder.
+const NO_KEYCHAIN: &str = "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.";
 const FIXED: &str = "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.";
 const START: Duration = Duration::from_secs(20);
 /// Windows that take no input for a restart get it back after this time.
@@ -690,6 +691,29 @@ async fn ask(
     }
 }
 
+/// Whether macOS refuses the login keychain to the programs of this service.
+async fn lacks_keychain(socket: &str) -> bool {
+    let list = crate::wire::SessionList::brief(socket).await;
+    list.is_ok_and(|list| !list.desktop)
+}
+
+impl Tabs {
+    /// Tell why programs seem signed out before the user looks for the reason.
+    pub(super) fn check_keychain(&self, cx: &mut Context<Self>) {
+        if !cfg!(target_os = "macos") || self.primary.host().is_some() || cx.windows().len() > 1 {
+            return;
+        }
+        let socket = self.primary.path().to_owned();
+        let check = cx.background_spawn(async move { lacks_keychain(&socket).await });
+        cx.spawn(async move |tabs, cx| {
+            if check.await {
+                let _ = tabs.update(cx, |tabs, cx| tabs.show_message(tr(NO_KEYCHAIN).into(), cx));
+            }
+        })
+        .detach();
+    }
+}
+
 /// Another start can still use the normal file if the next program fails.
 fn save_windows(cx: &mut App) -> Vec<Task<std::io::Result<()>>> {
     let windows = cx.windows();
@@ -715,6 +739,11 @@ impl SettingsWindow {
         let check = cx.background_spawn(async move {
             let fixed = is_fixed_installation(&bin);
             match outdated(bin, Path::new(&socket)) {
+                _ if cfg!(target_os = "macos")
+                    && future::block_on(lacks_keychain(&socket)) =>
+                {
+                    Some(NO_KEYCHAIN)
+                }
                 Ok(true) => Some("The running service is not the installed version. Restart it to use the update."),
                 _ if fixed => Some(FIXED),
                 _ => None,
@@ -775,8 +804,9 @@ fn leave(cx: &mut App) {
 struct Found {
     ending: Ending,
     lines: Vec<String>,
-    /// Sessions in which a program may run.
-    busy: HashSet<u64>,
+    /// Sessions in which a program may run, and its name if known. Its process
+    /// can change all the time, for example in a loop.
+    busy: HashMap<u64, Option<String>>,
 }
 
 impl Found {
@@ -810,7 +840,10 @@ impl Found {
                 .sessions
                 .iter()
                 .all(|id| seen.ending.sessions.contains(id))
-            && self.busy.is_subset(&seen.busy)
+            && self
+                .busy
+                .iter()
+                .all(|(id, program)| seen.busy.get(id) == Some(program))
     }
 
     /// The explanation and the warning.
@@ -857,7 +890,7 @@ async fn find(socket: &str, open: &HashSet<u64>, count: usize) -> Result<Found> 
         tr("Close the other GladTerm windows first.")
     );
     let mut list = wire::SessionList::named(socket).await?;
-    let (mut lines, mut hidden, mut busy) = (Vec::new(), Vec::new(), HashSet::new());
+    let (mut lines, mut hidden, mut busy) = (Vec::new(), Vec::new(), HashMap::new());
     let sessions: Vec<_> = list.entries.iter().map(|entry| entry.id).collect();
     for (i, id) in sessions.iter().enumerate() {
         // The whole folder comes at the end.
@@ -868,13 +901,13 @@ async fn find(socket: &str, open: &HashSet<u64>, count: usize) -> Result<Found> 
         } else {
             let reply = list.check_idle(*id).await.ok();
             if !reply.as_ref().is_some_and(|reply| reply.idle_shell) {
-                busy.insert(*id);
                 let target = reply.and_then(|reply| reply.target);
-                let program = target.as_ref().map_or(tr("Status unknown"), |target| {
-                    crate::chat::Harness::lookup(&target.program)
-                        .map_or(target.program.as_str(), |harness| harness.title())
+                let program = target.map(|target| target.program);
+                let name = program.as_deref().map_or(tr("Status unknown"), |program| {
+                    crate::chat::Harness::lookup(program).map_or(program, |harness| harness.title())
                 });
-                line += &format!(" · {program}");
+                line += &format!(" · {name}");
+                busy.insert(*id, program);
             }
         }
         if let Some(folder) = list.entries[i].folder() {
@@ -910,20 +943,25 @@ mod tests {
 
     #[test]
     fn only_what_the_user_saw_can_end() {
-        let found = |instance: &str, sessions: &[u64], busy: &[u64]| Found {
+        let found = |instance: &str, sessions: &[u64], busy: &[(u64, &str)]| Found {
             ending: Ending {
                 instance: instance.into(),
                 sessions: sessions.to_vec(),
             },
             lines: vec![],
-            busy: busy.iter().copied().collect(),
+            busy: busy
+                .iter()
+                .map(|(id, program)| (*id, Some((*program).into())))
+                .collect(),
         };
-        let seen = found("a", &[1, 2], &[2]);
-        assert!(found("a", &[1, 2], &[2]).is_within(&seen));
+        let seen = found("a", &[1, 2], &[(2, "sleep")]);
+        assert!(found("a", &[1, 2], &[(2, "sleep")]).is_within(&seen));
         assert!(found("a", &[1], &[]).is_within(&seen));
-        // A new session, a program that started and another service.
-        assert!(!found("a", &[1, 2, 3], &[2]).is_within(&seen));
-        assert!(!found("a", &[1, 2], &[1, 2]).is_within(&seen));
-        assert!(!found("b", &[1, 2], &[2]).is_within(&seen));
+        // A new session, another service, a program that started and one that
+        // followed another.
+        assert!(!found("a", &[1, 2, 3], &[(2, "sleep")]).is_within(&seen));
+        assert!(!found("b", &[1, 2], &[(2, "sleep")]).is_within(&seen));
+        assert!(!found("a", &[1, 2], &[(1, "vim"), (2, "sleep")]).is_within(&seen));
+        assert!(!found("a", &[1, 2], &[(2, "vim")]).is_within(&seen));
     }
 }

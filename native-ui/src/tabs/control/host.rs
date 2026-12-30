@@ -151,9 +151,11 @@ impl Tabs {
             InWindow::Set { host, socket } => {
                 let host = new_host(host, Some(socket))?;
                 saved(&host.target, order)?;
-                let mut windows = std::iter::once(&*self).chain(self.other_windows(cx));
+                let used = std::iter::once(&*self)
+                    .chain(self.other_windows(cx))
+                    .any(|tabs| tabs.keeps_socket(&host, cx));
                 anyhow::ensure!(
-                    !windows.any(|tabs| tabs.keeps_socket(&host, cx)),
+                    !used,
                     "A window still uses the old socket of {0}. Run host disconnect {0} there first.",
                     host.target
                 );

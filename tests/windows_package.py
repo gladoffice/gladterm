@@ -9,7 +9,9 @@ import ctypes
 import hashlib
 import json
 import os
+import re
 import shutil
+import stat
 import subprocess
 import tempfile
 import time
@@ -62,13 +64,14 @@ def entry():
                 return rf"{UNINSTALL}\{name}"
 
 
-def cli(*arguments, folder=APP):
+def cli(*arguments, folder=APP, env=None):
     result = subprocess.run(
         [folder / "gladterm.exe", *arguments],
         stdout=subprocess.PIPE,
         encoding="utf-8",
         timeout=30,
         check=True,
+        env=env,
     )
     return result.stdout
 
@@ -81,22 +84,30 @@ def in_use(path):
     return False
 
 
+TOOLS = r"%USERPROFILE%\tools"
+
+
+def user_path():
+    return value("Environment", "Path")[0]
+
+
 def services(folder=APP):
-    return [path for path in folder.glob("gladtermd.exe*") if in_use(path)]
+    names = re.compile(r"gladtermd\.exe(\.old-\d+)?")
+    return [p for p in folder.iterdir() if names.fullmatch(p.name) and in_use(p)]
 
 
-def start(folder=APP):
+def start(folder=APP, env=None):
     """Start the service and a session like a click does, without a window."""
     program = folder / "gladterm-start.exe"
-    subprocess.run([program, "open", "--detach"], check=True, timeout=30)
+    subprocess.run([program, "open", "--detach"], check=True, timeout=30, env=env)
     assert services(folder)
 
 
-def end():
-    for line in cli("list").splitlines():
-        cli("close", line.split()[0])
-    cli("stop")
-    wait("the service to end", lambda: not services())
+def end(folder=APP, env=None):
+    for line in cli("list", folder=folder, env=env).splitlines():
+        cli("close", line.split()[0], folder=folder, env=env)
+    cli("stop", folder=folder, env=env)
+    wait("the service to end", lambda: not services(folder))
 
 
 class Package:
@@ -107,21 +118,27 @@ class Package:
         self.version = self.name.split("-windows-")[0].removeprefix("gladterm-")
         self.log = Path(tempfile.gettempdir()) / "gladterm-setup.log"
 
-    def install(self, *options, code=0):
+    def install(self, *options, codes=(0,)):
         silent = ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/LOG={self.log}")
         result = subprocess.run(
             [self.setup, *silent, *options], check=False, timeout=300
         )
-        assert result.returncode == code, (
+        assert result.returncode in codes, (
             f"{result.returncode}\n{self.log.read_text('utf-8-sig')}"
         )
 
-    def uninstall(self, *options):
+    def uninstall(self, *options, folder=APP):
         silent = ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
-        program = APP / "unins000.exe"
+        program = folder / "unins000.exe"
         return subprocess.run(
             [program, *silent, *options], check=False, timeout=300
         ).returncode
+
+    def extract(self):
+        folder = Path(tempfile.mkdtemp()) / "Portable 文件夹"
+        with zipfile.ZipFile(self.archive) as archive:
+            archive.extractall(folder)
+        return folder / self.name
 
 
 def test_files(package):
@@ -129,15 +146,15 @@ def test_files(package):
         digest, name = Path(f"{file}.sha256").read_text().split()
         assert name == file.name
         assert digest == hashlib.sha256(file.read_bytes()).hexdigest()
-    folder = Path(tempfile.mkdtemp()) / "Portable 文件夹"
-    with zipfile.ZipFile(package.archive) as archive:
-        archive.extractall(folder)
-    folder /= package.name
+    folder = package.extract()
     for name in ("LICENSE", "NOTICE.md", "SECURITY.md"):
         assert (folder / "licenses" / name).stat().st_size
     for name in ("7-Zip.txt", "FFmpeg.txt"):
         assert (folder / "licenses" / name).stat().st_size
-    for program in ([folder / "7z.exe", "i"], [folder / "ffmpeg.exe", "-version"]):
+    for program in (
+        [folder / "7z.exe", "i"],
+        [folder / "gladterm-ffmpeg.exe", "-version"],
+    ):
         subprocess.run(program, stdout=subprocess.DEVNULL, check=True)
     notices = (folder / "licenses/THIRD-PARTY-LICENSES.txt").read_text("utf-8")
     assert notices.startswith("GladTerm Windows third-party notices")
@@ -158,11 +175,66 @@ def test_files(package):
     # The portable copy runs from any folder and changes nothing outside its data.
     assert "GladTerm" in cli("--version", folder=folder)
     start(folder)
-    for line in cli("list", folder=folder).splitlines():
-        cli("close", line.split()[0], folder=folder)
-    cli("stop", folder=folder)
-    wait("the portable service to end", lambda: not services(folder))
+    end(folder)
     assert entry() is None and not SHORTCUT.exists()
+
+
+def test_path(package):
+    """An entry that was there before setup is not its own."""
+    for entries in (TOOLS, rf"{TOOLS};{APP}"):
+        set_path(entries)
+        package.install()
+        assert user_path() == rf"{TOOLS};{APP}", user_path()
+        package.install("/MERGETASKS=!path")
+        assert user_path() == entries, user_path()
+        package.install("/MERGETASKS=path")
+        package.install()
+        assert user_path() == rf"{TOOLS};{APP}", user_path()
+        assert package.uninstall() == 0
+        wait("the uninstaller", lambda: not APP.exists())
+        assert user_path() == entries, user_path()
+    set_path(TOOLS)
+
+
+def test_failed_update(package):
+    """An update that stops puts back the running programs."""
+    folder = Path(tempfile.mkdtemp()) / "tools.old-backup/GladTerm"
+    package.install(f"/DIR={folder}")
+    start(folder)
+    listed = cli("list", folder=folder)
+    # Setup cannot replace a folder with a file.
+    notice = folder / "licenses/NOTICE.md"
+    notice.unlink()
+    notice.mkdir()
+    package.install(f"/DIR={folder}", codes=(4, 5))
+    assert not list(folder.glob("*.old-*")), sorted(folder.iterdir())
+    assert services(folder) == [folder / "gladtermd.exe"]
+    assert cli("list", folder=folder) == listed
+    notice.rmdir()
+    package.install(f"/DIR={folder}", "/SESSIONS=end")
+    assert not services(folder)
+    assert package.uninstall(folder=folder) == 0
+    wait("the uninstaller", lambda: not folder.exists())
+    assert user_path() == TOOLS, user_path()
+
+
+def test_other_service(package):
+    """Setup ends only the sessions of the copy that it replaces."""
+    package.install()
+    private = Path(tempfile.mkdtemp())
+    env = {**os.environ, "XDG_RUNTIME_DIR": str(private)}
+    start(env=env)
+    installed = cli("list", env=env)
+    portable = package.extract()
+    start(portable)
+    listed = cli("list", folder=portable)
+    package.install("/SESSIONS=end", codes=(7,))
+    assert "The service runs from" in package.log.read_text("utf-8-sig")
+    assert package.uninstall("/SESSIONS=end") != 0
+    assert cli("list", folder=portable) == listed
+    assert cli("list", env=env) == installed
+    end(portable)
+    end(env=env)
 
 
 OPEN_WITH = r"Software\Classes\Applications\gladterm-start.exe"
@@ -197,7 +269,7 @@ def test_update(package):
     listed = cli("list")
     notice = APP / "licenses/NOTICE.md"
     notice.write_text("older version")
-    package.install("/SESSIONS=cancel", code=7)
+    package.install("/SESSIONS=cancel", codes=(7,))
     assert notice.read_text() == "older version"
     assert services() == [APP / "gladtermd.exe"]
 
@@ -213,17 +285,30 @@ def test_update(package):
     assert value("Environment", "Path")[0].count("GladTerm") == 1
 
     end()
-    mine = APP / "mine.old-1"
-    mine.write_text("mine")
-    package.install()
-    assert list(APP.glob("*.old-*")) == [mine]
+    names = (
+        "ffmpeg.exe.old-personal",
+        "gladterm-custom.exe.old-1",
+        "gladterm.exe.old-7",
+        "gladterm.exe.old-backup",
+        "gladtermd.exe.old-backup",
+        "mine.old-1",
+    )
+    mine = [APP / name for name in names]
+    for file in mine:
+        file.write_text("mine")
+        # Setup must not take it for a program that runs.
+        file.chmod(stat.S_IREAD)
+    package.install("/SESSIONS=cancel")
+    assert sorted(APP.glob("*.old-*")) == mine
 
     start()
     package.install("/SESSIONS=end")
     assert not services()
-    assert list(APP.glob("*.old-*")) == [mine]
-    mine.unlink()
-    package.install("/SESSIONS=unknown", code=1)
+    assert sorted(APP.glob("*.old-*")) == mine
+    for file in mine:
+        file.chmod(stat.S_IWRITE)
+        file.unlink()
+    package.install("/SESSIONS=unknown", codes=(1,))
 
     # A program of Windows stands in for a newer version.
     program = APP / "gladterm.exe"
@@ -281,6 +366,11 @@ def test_previous(package, previous):
     settings.write_text(text)
     with zipfile.ZipFile(package.archive) as archive:
         programs = {name: archive.read(f"{package.name}/{name}") for name in FILES}
+    with zipfile.ZipFile(previous.archive) as archive:
+        # 1.0.0-alpha.1 deletes by wildcards and does not note its PATH entry.
+        first = f"{previous.name}/ffmpeg.exe" in archive.namelist()
+    ffmpeg = APP / "ffmpeg.exe"
+    mine = [ffmpeg, APP / "gladterm.exe.old-7", APP / "gladtermd.exe.old-backup"]
 
     def running():
         # The rest of a line tells whether a window shows the session.
@@ -299,8 +389,12 @@ def test_previous(package, previous):
         listed = running()
         if sessions == "end":
             close_desktop()
+            for file in mine:
+                file.write_text("mine")
         package.install(f"/SESSIONS={sessions}")
         assert is_new()
+        # Its earlier name could hide the FFmpeg of the user on PATH.
+        assert ffmpeg.exists() == (sessions == "end")
         assert settings.read_text() == text, settings.read_text()
         if sessions == "keep":
             # The new programs work with the service of the earlier build.
@@ -318,7 +412,16 @@ def test_previous(package, previous):
         end()
     keep_logs()
     assert package.uninstall("/DELETEDATA") == 0
-    wait("the uninstaller", lambda: not APP.exists() and not settings.exists())
+    wait("the uninstaller", lambda: not settings.exists())
+    wait("the programs to go", lambda: not (APP / "unins000.exe").exists())
+    assert sorted(APP.iterdir()) == mine, sorted(APP.iterdir())
+    for file in mine:
+        assert file.read_text() == "mine"
+        file.unlink()
+    APP.rmdir()
+    # Nobody knows whether the entry was there before 1.0.0-alpha.1.
+    assert user_path() == (rf"{TOOLS};{APP}" if first else TOOLS), user_path()
+    set_path(TOOLS)
 
 
 def test_administrator(package):
@@ -326,7 +429,7 @@ def test_administrator(package):
     package.install()
     start()
     with rights.separate():
-        package.install("/SESSIONS=end", code=7)
+        package.install("/SESSIONS=end", codes=(7,))
         assert "runs as administrator" in package.log.read_text("utf-8-sig")
         assert package.uninstall("/SESSIONS=end") != 0
     assert services() == [APP / "gladtermd.exe"] and entry()
@@ -338,7 +441,7 @@ def test_uninstall(package):
     for file in settings:
         file.parent.mkdir(exist_ok=True)
         file.write_text("mine")
-    mine = [APP / "mine.old-1", APP / "mine.txt"]
+    mine = [APP / "gladterm.exe.old-backup", APP / "mine.old-1", APP / "mine.txt"]
     for file in mine:
         file.write_text("mine")
     start()
@@ -574,9 +677,12 @@ if __name__ == "__main__":
     PICTURES = args.pictures.resolve()
     tests = [test_files, test_install, test_update, test_folder_menu, test_uninstall]
     if not PLACEHOLDER:
+        # Stand-ins know only one service for all folders.
+        tests[1:1] = [test_failed_update, test_other_service]
         tests.insert(-1, test_administrator)
     if DESKTOP:
         tests.insert(1, test_desktop)
+    tests[1:1] = [test_path]
     tests.append(test_window)
     try:
         for test in tests:
@@ -584,6 +690,8 @@ if __name__ == "__main__":
             test(package)
         for folder in args.previous:
             previous = Package(folder.resolve())
+            if "-placeholder" in previous.name or "-without-desktop" in previous.name:
+                continue
             print("test_previous", previous.name, flush=True)
             test_previous(package, previous)
     except BaseException:

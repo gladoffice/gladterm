@@ -281,7 +281,8 @@ pub fn identify(
             .contains(folder)
             .then(|| agent(name))?;
     }
-    let python = program.starts_with("python");
+    // The Python of Homebrew and python.org is an application bundle on macOS.
+    let python = program.starts_with("python") || program == "Python";
     let shell = matches!(program, "sh" | "dash" | "bash" | "zsh");
     if !python && !shell && !matches!(program, "node" | "nodejs" | "bun") {
         return None;

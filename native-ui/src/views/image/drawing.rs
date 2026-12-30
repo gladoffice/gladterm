@@ -409,12 +409,6 @@ pub(super) fn svg(object: &Object) -> String {
     out
 }
 
-/// The selection after an edit in another view, if it is still the same object.
-pub(super) fn kept(selection: usize, old: &[Object], new: &[Object]) -> Option<usize> {
-    let object = old.get(selection)?;
-    (new.get(selection) == Some(object)).then_some(selection)
-}
-
 /// The picture between two edits.
 #[derive(Clone, Debug)]
 pub(super) struct Version {
@@ -560,15 +554,6 @@ mod tests {
         assert_eq!(history.now().size, size(50, 100));
         history.step(true);
         assert_eq!(*history.now().objects, [a]);
-    }
-
-    #[test]
-    fn an_edit_in_another_view_never_selects_another_object() {
-        let [a, b, c] = [1., 20., 40.].map(|x| rectangle(x, 1., 5., 5.));
-        let old = [a.clone(), b.clone(), c.clone()];
-        assert_eq!(kept(1, &old, &[b.clone(), c.clone()]), None);
-        assert_eq!(kept(1, &old, &[a.clone(), b.clone()]), Some(1));
-        assert_eq!(kept(2, &old, &[a, b]), None);
     }
 
     #[test]

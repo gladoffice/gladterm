@@ -578,6 +578,12 @@
       "description": "Let notifications pop up in the window, and on the desktop while another program is in front. The list under the bell collects them either way.",
       "default": true
     },
+    "notification_request": {
+      "type": "boolean",
+      "title": "Show agent requests on the desktop",
+      "description": "Include the command, file name or first line of a question when known. This text can appear on the lock screen and in the system's notification history.",
+      "default": false
+    },
     "notification_sound": {
       "type": "string",
       "title": "Sound",

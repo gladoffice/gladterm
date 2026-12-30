@@ -151,8 +151,8 @@ impl Picks {
         }
     }
 
-    /// The answer as the submit page lists it.
-    fn answer(&self, form: &Form) -> String {
+    /// The choices as the submit page lists them.
+    fn answer<'a>(&'a self, form: &'a Form) -> Vec<&'a str> {
         let own = form.text_row();
         let count = form.options.len();
         let chosen = (0..count).filter(|&i| self.checked[i]).map(|i| {
@@ -162,7 +162,7 @@ impl Picks {
                 form.options[i].label.as_str()
             }
         });
-        chosen.collect::<Vec<_>>().join(", ")
+        chosen.collect()
     }
 
     fn chosen(&self) -> Option<usize> {
@@ -351,14 +351,14 @@ fn program(harness: &Profile) -> Option<Harness> {
     }
 }
 
-/// Clean typed text like a pasted prompt and keep it in one row.
+/// Clean typed text like a pasted prompt. Spaces inside are part of the answer.
 fn answer_text(text: &str) -> Result<String, &'static str> {
     let clean = super::clean_paste(text);
-    let line = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+    let line = clean.trim();
     if !line.is_empty() {
-        super::check_paste(&line, false)?;
+        super::check_paste(line, false)?;
     }
-    Ok(line)
+    Ok(line.to_owned())
 }
 
 impl Chat {

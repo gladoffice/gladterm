@@ -141,7 +141,7 @@ impl Asked {
             form.tabs[i].answered = answered;
             if form.kind == Kind::Submit {
                 let text = if answered {
-                    self.picks[i].answer(&self.pages[i])
+                    self.picks[i].answer(&self.pages[i]).join(", ")
                 } else {
                     tr("Not answered").into()
                 };
@@ -260,14 +260,15 @@ mod tests {
         asked.picks[0].checked[2] = true;
         // The text row alone is no answer.
         assert_eq!(asked.answers().unwrap_err().0, 0);
-        asked.picks[0].text = " dark\n blue ".into();
+        asked.picks[0].text = " dark  blue ".into();
         assert_eq!(asked.answers().unwrap_err().0, 1);
         asked.picks[1].checked = vec![true, true];
         assert_eq!(
             Value::Object(asked.answers().unwrap()),
-            json!({"q0": "dark blue", "q1": ["a", "b"]})
+            json!({"q0": "dark  blue", "q1": ["a", "b"]})
         );
         let submit = asked.page(2);
+        assert_eq!(submit.answers[0], ("color".into(), "dark  blue".into()));
         assert_eq!(submit.answers[1], ("sizes".into(), "First, Second".into()));
         assert!(submit.tabs[0].answered && submit.tabs[1].answered);
         asked.picks[0].checked = vec![false, true, false];

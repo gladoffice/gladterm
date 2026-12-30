@@ -204,14 +204,20 @@ impl Form {
                 .all(|(a, b)| same_text(&a.label, &b.label) && same_text(&a.detail, &b.detail))
     }
 
-    /// Whether the submit page sends this answer for a tab. An empty one means
-    /// that nothing is chosen.
-    pub fn sends(&self, tab: usize, answer: &str) -> bool {
+    /// Whether the submit page sends exactly these choices for a tab. Without
+    /// any of them nothing is chosen.
+    pub fn sends(&self, tab: usize, answer: &[&str]) -> bool {
         // Claude can quote a label that contains a comma.
-        let plain = |text: &str| text.replace('"', "");
+        let quoted = |text: &&str| match text.contains(',') {
+            true => format!("\"{text}\""),
+            false => (*text).to_owned(),
+        };
         let sent = self.answers.get(tab).map(|(_, sent)| sent.as_str());
         match sent.filter(|sent| *sent != "Not answered") {
-            Some(sent) => same_text(&plain(sent), &plain(answer)),
+            Some(sent) => {
+                sent == answer.join(", ")
+                    || sent == answer.iter().map(quoted).collect::<Vec<_>>().join(", ")
+            }
             None => answer.is_empty(),
         }
     }
@@ -1057,11 +1063,15 @@ pub(crate) mod tests {
         let form = form(SUBMIT);
         assert_eq!((form.kind, form.tab), (Kind::Submit, 2));
         assert_eq!(form.answers[1], ("Parts".into(), "Menu, Search".into()));
-        assert!(form.sends(1, "Menu, Search") && form.sends(1, "\"Menu, Search\""));
+        assert!(form.sends(1, &["Menu", "Search"]) && form.sends(1, &["Menu, Search"]));
+        // Spaces and quotation marks can be part of an answer.
+        assert!(!form.sends(1, &["Menu", "Sea rch"]) && !form.sends(1, &["Menu", "\"Search\""]));
+        let quoted = self::form(&SUBMIT.replace("Menu, Search", "\"Menu, Search\""));
+        assert!(quoted.sends(1, &["Menu, Search"]) && !quoted.sends(1, &["Menu", "Search"]));
         // Every box of the page was cleared, or another one is chosen.
-        assert!(!form.sends(1, "") && !form.sends(1, "Menu"));
+        assert!(!form.sends(1, &[]) && !form.sends(1, &["Menu"]));
         let open = self::form(&SUBMIT.replace("Menu, Search", "Not answered"));
-        assert!(open.sends(1, "") && !open.sends(1, "Menu"));
+        assert!(open.sends(1, &[]) && !open.sends(1, &["Menu"]));
         refused(&SUBMIT.replace("  Parts:  Menu, Search\n", ""));
         refused(&SUBMIT.replace("Submit answers", "Send"));
     }

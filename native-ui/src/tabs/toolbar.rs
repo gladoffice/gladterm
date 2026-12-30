@@ -1096,6 +1096,11 @@ impl Tabs {
             self.keys.label(Cmd::ReopenTab),
             reopen,
         );
+        if let Some(id) = crate::packages::replacer(crate::packages::Place::TabContent, cx) {
+            let hint = msg("Plugin: {}", &[&id]);
+            let off = Handoff::Tab(Action::PluginOff(Some(id)));
+            menu.push(tr("Turn off this plugin"), hint, Some(off));
+        }
         let mut add = |label: &'static str, key: String, action| {
             menu.push(tr(label), key, Some(Handoff::Tab(action)));
         };

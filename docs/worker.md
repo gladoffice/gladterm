@@ -144,7 +144,7 @@ replaces = ["empty-window", "chat-welcome", "tab-content", "status-content"]
 | --- | --- |
 | `empty-window` | The page of a window without tabs, and the room beside a dock |
 | `chat-welcome` | The page of a Chat without messages. It disappears while the pane waits for an answer. |
-| `tab-content` | The mark and title of a visible terminal tab, but not of a narrow one. Only `image`, `icon`, `text` and `original`, optionally in rows or columns. Clicks, dragging, the tooltip, the activity dot and the close button stay those of the tab. |
+| `tab-content` | The mark and title of a visible terminal tab, but not of a narrow one. Only `image`, `icon`, `text` and `original`, optionally in rows or columns. Clicks, dragging, the tooltip, the activity dot and the close button stay those of the tab. The menu of the tab can turn off the plugin. |
 | `status-content` | The left of the status bar with the number of the terminal. GladTerm draws it while there is a message, in a narrow pane and for a remote terminal. |
 
 Nothing changes until you choose the plugin for a part in **Plugins**, below its switch. A part has one plugin at a time, so choosing another one takes its place. `plugin_parts` in `settings.json` holds the choice. An agent cannot change it.

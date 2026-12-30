@@ -1161,7 +1161,7 @@ fn area(place: Place, id: String) -> Stateful<Div> {
 }
 
 /// The plugin that the user chose for this part, if it runs or can start.
-fn replacer(part: Place, cx: &App) -> Option<String> {
+pub(crate) fn replacer(part: Place, cx: &App) -> Option<String> {
     let id = cx.global::<Preferences>().plugin_parts.get(part.name())?;
     let plugins = &host(cx)?.read(cx).plugins;
     let plugin = plugins.iter().find(|plugin| plugin.id == *id)?;
@@ -1185,12 +1185,14 @@ pub(crate) fn part(
         let node = draw(&id, slot, &owner, &seen, size, &mut original, cx);
         if let Some(node) = node {
             let whole = place == Place::EmptyWindow;
+            let hint = SharedString::from(msg("Plugin: {}", &[&id]));
             return if place == Place::TabContent {
                 // The mouse works on the tab.
                 div().flex_1().child(node)
             } else {
                 div().max_w_full().child(
                     area(place, id)
+                        .tooltip(plugin_tip(hint.clone(), hint))
                         .when(whole, |s| s.size_full().p_6().flex().overflow_y_scroll())
                         // In the middle, and from the top if it is too large.
                         .child(if whole {

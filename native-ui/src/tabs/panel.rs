@@ -1587,7 +1587,9 @@ impl Tabs {
                         .child(div().flex_1())
                         .when_some(self.access_target(route,list,cx), |row, current| {
                             let id = current.view.id;
-                            let (action, hint, icon) = if current.view.watching() {
+                            let instance = current.view.instance.clone();
+                            let watching = current.view.watching();
+                            let (action, hint, icon) = if watching {
                                 ("Take control", "", crate::icon!("key", 15.))
                             } else {
                                 (
@@ -1598,12 +1600,23 @@ impl Tabs {
                             };
                             let entry = &list.entries[list.index_of(id).unwrap()];
                             let title = format!("{} · {}    A", tr(action), entry_name(entry));
-                            row.child(
+                            // A press ends on the session that was active when it began.
+                            row.child(div().id(format!("session-access-{id}")).child(
                                 tool(action, icon)
                                     .text_color(rgb(ui.warning))
                                     .tooltip(tip(format!("{title}\n{hint}").trim_end().to_owned()))
-                                    .on_click(cx.listener(|this, _, w, cx| this.change_access(w, cx))),
-                            )
+                                    .on_click(cx.listener(move |this, _, w, cx| {
+                                        let same = this.active_page().is_some_and(|(_, client)| {
+                                            let view = &client.read(cx).view;
+                                            view.id == id
+                                                && view.instance == instance
+                                                && view.watching() == watching
+                                        });
+                                        if same {
+                                            this.change_access(w, cx);
+                                        }
+                                    })),
+                            ))
                         })
                         .child(
                             tool("New shell", crate::icon!("plus", 15.))

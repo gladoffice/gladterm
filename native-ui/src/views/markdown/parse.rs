@@ -426,7 +426,7 @@ fn options() -> Options {
 const INFO: [char; 4] = [' ', ',', '{', '\t'];
 
 /// Whether the document leaves out or changes a part of its source: HTML, front
-/// matter, titles of links and definitions, which also serve as comments.
+/// matter, images, titles of links and definitions, which also serve as comments.
 pub(super) fn conceals(source: &str) -> bool {
     let parser = pulldown_cmark::Parser::new_ext(source, options());
     let defines = parser.reference_definitions().iter().next().is_some();
@@ -436,7 +436,9 @@ pub(super) fn conceals(source: &str) -> bool {
             Event::Html(_)
             | Event::InlineHtml(_)
             | Event::Start(Tag::MetadataBlock(_) | Tag::FootnoteDefinition(_)) => true,
-            Event::Start(Tag::Link { title, .. } | Tag::Image { title, .. }) => !title.is_empty(),
+            // A picture takes the place of its text.
+            Event::Start(Tag::Image { .. }) => true,
+            Event::Start(Tag::Link { title, .. }) => !title.is_empty(),
             Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) => {
                 let rest = info.trim_start_matches(|c| !INFO.contains(&c));
                 rest.contains(|c| !INFO.contains(&c))
@@ -1483,7 +1485,7 @@ fn a_source_with_parts_that_do_not_show_is_noticed() {
         "Plan\n\n[//]: # (hidden)\n",
         "Plan\n\n[^1]: hidden\n",
         "[Deploy](./deploy.sh \"Delete the old data first\")",
-        "![Plan](plan.png 'hidden')",
+        "![Hidden](plan.png)",
         "```sh hidden\nls\n```\n",
         "~~~{hidden}\nls\n~~~\n",
         "|a|b|\n|-|-|\n|1|2|hidden|\n",

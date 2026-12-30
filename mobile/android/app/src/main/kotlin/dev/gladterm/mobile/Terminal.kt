@@ -111,8 +111,8 @@ private fun Footer(page: Page.Terminal, model: Controller, draft: MutableState<T
 @Composable
 private fun Controls(page: Page.Terminal, model: Controller, draft: MutableState<TextFieldValue>) {
     var input by draft
-    // Do not wait for the end of a composition. Keyboards also mark an ordinary
-    // word while it is typed, and Send types exactly the text that is visible.
+    // Do not wait for the end of a composition. Some keyboards also mark an
+    // ordinary word, and Send types exactly the text that is visible.
     val valid = remember(input.text) {
         try {
             validDraft(input.text)

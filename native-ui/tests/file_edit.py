@@ -943,6 +943,10 @@ class FileEdit(ProjectDesktop):
             click(380, 380)
 
     def test_file_addresses_keep_dirty_tabs_when_changing_folders(self):
+        def dialog():
+            # Its button. The dialog takes every click until it closes.
+            return count(classic.ACCENT, (620, 478, 696, 504)) > 500
+
         with self.project_window():
             self.edit_code()
             paste("fn pending() {}")
@@ -962,11 +966,13 @@ class FileEdit(ProjectDesktop):
             click(115, 396)
             keys("Home", "Down", "68", "ctrl+c")  # Physical F2
             wait("rename the saved source", lambda: clipboard() == "main")
+            wait("Rename button", dialog)
             paste("renamed.rs")
             keys("Return")
             renamed = Path("src/renamed.rs")
             wait("rename after saving", renamed.exists)
             self.assertEqual(renamed.read_text(), "fn pending() {}")
+            wait("dialog closed", lambda: not dialog())
             click(380, 380)
 
     def test_close_editor_resolves_each_dirty_document_separately(self):

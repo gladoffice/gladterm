@@ -19,10 +19,12 @@ from flow import (
     ROOT,
     SOCKET,
     Connection,
+    at_rest,
     capture,
     child_window,
     click,
     count,
+    dividers,
     drag,
     drag_to_new_window,
     pick,
@@ -46,6 +48,16 @@ def new_terminal_window(wid, name):
     click(344, 122)
     click(244, 73)
     return child_window(wid, name)
+
+
+def choose_editor(row):
+    """Choose where Files opens its files. The menu covers the line at its right."""
+    at_rest((116, 56, 262, 440))  # Another menu can still be closing.
+    lines = dividers()
+    click(141, 103)
+    wait("menu of editors", lambda: dividers() != lines)
+    click(160, row)
+    wait("menu closed", lambda: dividers() == lines)
 
 
 class Panes(unittest.TestCase):
@@ -857,8 +869,7 @@ class Panes(unittest.TestCase):
             click(260, 122)
             click(300, 73)
             wait("second editor below", lambda: self.size(1)[1] < 30)
-            click(141, 103)
-            click(160, 152)  # Keep opening files on the right.
+            choose_editor(152)  # Keep opening files on the right.
             close_window(wid)
             wait("saved", self.saved.is_file)
         with window() as wid:
@@ -880,12 +891,10 @@ class Panes(unittest.TestCase):
             click(300, 73)
             child = child_window(wid, "Editor")
             x("windowraise", wid, "windowfocus", wid)
-            click(141, 103)
-            click(160, 152)  # Editor 1, despite the newer Editor 2.
+            choose_editor(152)  # Editor 1, despite the newer Editor 2.
             open_row(58, 2)
             check_draft("second file")
-            click(141, 103)
-            click(160, 185)  # Editor 2 in the other window.
+            choose_editor(185)  # Editor 2 in the other window.
             open_row(58, 1)
             x("windowraise", child, "windowfocus", child)
             check_draft("# GladTerm\n")

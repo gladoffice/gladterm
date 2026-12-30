@@ -1451,6 +1451,7 @@ impl Tabs {
         let agent = summary.and_then(|summary| summary.agent.clone());
         let chat = client.chat.as_ref().filter(|_| client.in_chat());
         Seen {
+            active_window: self.focused,
             pane: Some(pane),
             session: Some(client.view.id),
             agent: agent.or_else(|| client.recognized.map(str::to_owned)),
@@ -1468,10 +1469,13 @@ impl Tabs {
 
     /// The same for a view beside the terminals. It follows the active one.
     pub(super) fn seen_beside(&self, cx: &App) -> Seen {
-        self.active_page()
-            .map_or_else(Seen::default, |(pane, page)| {
-                self.about_terminal(*pane, page.read(cx))
-            })
+        self.current.and_then(|i| self.pages.get(i)).map_or_else(
+            || Seen {
+                active_window: self.focused,
+                ..Seen::default()
+            },
+            |(pane, page)| self.about_terminal(*pane, page.read(cx)),
+        )
     }
 
     /// Whether the user has to answer something in this window or terminal.

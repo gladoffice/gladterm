@@ -387,6 +387,30 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "run by reader_mutations"]
+    fn mutate_reader_checksum_lists() {
+        for seed in [
+            format!("{A}  a b.zip"),
+            format!("SHA256 (../x) = {A}"),
+            format!("ed2k://|file|a%20b.avi|3|{M}|/"),
+            "a b.mkv 352441C2".into(),
+        ] {
+            crate::platform::mutations::text(&seed, |text| {
+                let list = read(text, Path::new("CHECKSUMS"));
+                if text == seed {
+                    assert_eq!(list.lines.len(), 1);
+                }
+                for line in list.lines {
+                    if let Some(path) = line.path {
+                        assert!(path.components().all(|c| matches!(c, Component::Normal(_))));
+                    }
+                    assert!(line.algorithms.iter().all(|a| a.accepts(&line.value)));
+                }
+            });
+        }
+    }
+
+    #[test]
     fn lists_of_many_programs_can_be_read() {
         use Algorithm::*;
         for (text, path, name, algorithms, value) in [

@@ -109,7 +109,7 @@ impl ImageEditor {
         let button = crate::button::button("text-font", tr("Font name"))
             .aria_expanded(open)
             .tooltip(tip(family.clone()))
-            .h(px(24.))
+            .min_h(px(24.))
             .w_full()
             .px(px(4.))
             .flex()

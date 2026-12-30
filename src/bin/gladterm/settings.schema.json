@@ -398,6 +398,14 @@
       "description": "Lines to scroll per wheel step.",
       "default": 3
     },
+    "plugin_strip_height": {
+      "type": "integer",
+      "minimum": 24,
+      "maximum": 96,
+      "title": "Plugin strip height",
+      "description": "Height in pixels below the grid when a plugin uses the strip.",
+      "default": 48
+    },
     "cursor_shape": {
       "type": "string",
       "enum": [

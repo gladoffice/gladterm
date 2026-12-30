@@ -1400,6 +1400,7 @@ impl Client {
             notice: String::new(),
             view,
             viewport: Some((frame.cols, frame.rows)),
+            plugin_strip_height: 0.,
             size_hint: None,
             refusal: None,
             cursor_timer: None,

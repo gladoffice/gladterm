@@ -2,8 +2,8 @@
 use super::{Views, filename, navigation::Visit, project::short_path, tr};
 use crate::{context_menu::Actions, platform::files};
 use gpui::{
-    App, Bounds, Context, Div, KeyDownEvent, Modifiers, Pixels, Point, Subscription, Task,
-    Window, prelude::*, px,
+    App, Bounds, Context, Div, KeyDownEvent, Modifiers, Pixels, Point, Subscription, Task, Window,
+    prelude::*, px,
 };
 use std::{
     cell::Cell,
@@ -89,7 +89,9 @@ fn choices(paths: &[PathBuf], initial: &str, text: &str) -> Actions<Choice> {
     for path in paths {
         if !query.is_empty()
             && !path.to_string_lossy().to_lowercase().contains(&query)
-            && !short_path(path, home.as_deref()).to_lowercase().contains(&query)
+            && !short_path(path, home.as_deref())
+                .to_lowercase()
+                .contains(&query)
         {
             continue;
         }

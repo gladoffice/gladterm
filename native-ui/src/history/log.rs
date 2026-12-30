@@ -1,14 +1,20 @@
 //! The records of one conversation, in a file of lines or in a database.
 //! Every record has a position that stays the same when others follow it.
 use super::{database::Database, opencode::Session, *};
-use std::rc::Rc;
+use std::{cell::OnceCell, rc::Rc};
 
 pub(super) enum Log {
     /// A position is an offset in bytes.
     Lines(fs::File),
+    /// The same in a compressed file, which never changes, and its text once
+    /// something reads it.
+    Packed(fs::File, OnceCell<fs::File>),
     /// A position is the number of a message.
     Session(Session),
 }
+
+/// Larger ones are skipped and counted.
+const UNPACKED_LIMIT: usize = 512 * 1024 * 1024;
 
 /// What a search uses for one conversation after another.
 pub(super) struct Scratch {
@@ -32,7 +38,12 @@ impl Source {
 
     pub(super) fn open_with(&self, scratch: &mut Scratch) -> io::Result<Log> {
         if self.agent != Agent::OpenCode {
-            return self.file().map(Log::Lines);
+            let file = self.file()?;
+            return Ok(if self.packed() {
+                Log::Packed(file, OnceCell::new())
+            } else {
+                Log::Lines(file)
+            });
         }
         let last = scratch.database.take();
         let database = last
@@ -45,26 +56,40 @@ impl Source {
 }
 
 impl Log {
+    /// The file of lines. A database has none.
+    pub fn lines(&self) -> io::Result<&fs::File> {
+        match self {
+            Self::Lines(file) => Ok(file),
+            Self::Packed(file, text) => {
+                if text.get().is_none() {
+                    let _ = text.set(crate::platform::archive::unpack(file, UNPACKED_LIMIT)?);
+                }
+                text.get().ok_or_else(|| io::ErrorKind::NotFound.into())
+            }
+            Self::Session(_) => Err(io::ErrorKind::Unsupported.into()),
+        }
+    }
+
     /// The position after the last record.
     pub fn end(&self) -> io::Result<u64> {
         match self {
-            Self::Lines(file) => Ok(file.metadata()?.len()),
             Self::Session(session) => Ok(session.end()),
+            _ => Ok(self.lines()?.metadata()?.len()),
         }
     }
 
     pub fn bytes_from(&self, at: u64) -> io::Result<u64> {
         match self {
-            Self::Lines(_) => Ok(self.end()?.saturating_sub(at)),
             Self::Session(session) => Ok(session.bytes_from(at)),
+            _ => Ok(self.end()?.saturating_sub(at)),
         }
     }
 
     /// The record at this position. Without its length it ends with its line.
     pub fn record(&mut self, at: u64, length: Option<usize>) -> io::Result<Vec<u8>> {
-        let file = match self {
-            Self::Lines(file) => file,
+        let mut file = match self {
             Self::Session(session) => return session.record(at),
+            _ => self.lines()?,
         };
         file.seek(SeekFrom::Start(at))?;
         let mut bytes = vec![];
@@ -83,13 +108,14 @@ impl Log {
     /// Whether the last record before this position can still change.
     pub fn unfinished(&mut self, end: u64) -> io::Result<bool> {
         match self {
-            Self::Lines(file) => {
+            Self::Session(session) => session.unfinished(end),
+            _ => {
                 let mut last = [0];
+                let mut file = self.lines()?;
                 file.seek(SeekFrom::Start(end - 1))?;
                 file.read_exact(&mut last)?;
                 Ok(last != *b"\n")
             }
-            Self::Session(session) => session.unfinished(end),
         }
     }
 
@@ -101,12 +127,12 @@ impl Log {
         cancelled: &AtomicBool,
         mut visit: impl FnMut(u64, Option<&[u8]>) -> bool,
     ) -> io::Result<()> {
-        let file = match self {
-            Self::Lines(file) => file,
+        let mut file = match self {
             Self::Session(session) => {
                 session.newer(at, cancelled, |number, record| visit(number + 1, record))?;
                 return Ok(());
             }
+            _ => self.lines()?,
         };
         file.seek(SeekFrom::Start(at))?;
         let mut file = BufReader::with_capacity(64 * 1024, file);
@@ -140,8 +166,8 @@ impl Log {
         visit: impl FnMut(u64, Option<&[u8]>) -> bool,
     ) -> io::Result<bool> {
         match self {
-            Self::Lines(file) => visit_recent(file, range, &mut scratch.buffer, cancelled, visit),
             Self::Session(session) => session.recent(range, cancelled, visit),
+            _ => visit_recent(self.lines()?, range, &mut scratch.buffer, cancelled, visit),
         }
     }
 }

@@ -154,7 +154,7 @@ To compare versions, stock CLIs ran the same script against a loopback test serv
 | Subagents and background tasks | One line for each result. Stopping a subagent also ends its request. | Start of each agent |
 | Pictures and long output | Name of the call. Output stays in the program. | Same |
 | Resumed conversation | New messages. Earlier ones only if `claude` was typed in a shell. | New messages |
-| `/compact`, `/init` and `/review` | Yes. Local commands such as `/status` stay in the program. | Yes |
+| `/compact`, `/init` and `/review` | Yes. A command such as `/context` shows its output only if `claude` was typed in a shell. | Yes |
 | `!` shell commands | Only if `claude` was typed in a shell | Yes |
 | Journal rotation and partial records | Yes | Yes |
 

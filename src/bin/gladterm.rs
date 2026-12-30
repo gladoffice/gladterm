@@ -79,8 +79,8 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   inline claude|codex|opencode   Open Chat in this GladTerm shell
   inline codex|opencode -- OPTION ...  Pass interactive options to the TUI
   inline NAME --acp [--resume ID] [-- ARG ...] Use an installed ACP agent in this shell
-  attach ID [--watch] [--no-plugins] [--ui gpui|gtk]
-  plugin install FILE | plugin list | plugin remove NAME
+  attach ID [--watch] [OPTIONS]
+  plugin install FILE_OR_FOLDER | plugin list | plugin remove NAME
   plugin replay NAME EVENTS.jsonl       Preview an installed Chat adapter offline
 
   commands [--markdown]             List all commands in the catalog
@@ -552,7 +552,9 @@ fn inline(bin: &Path, args: &[String]) -> Result<()> {
         let Ok((dir, Some(tty))) = claim_inline(name, &cwd) else {
             return Err(exec(&mut original).into());
         };
-        helper.env("GLADTERM_EVENT_DIR", dir);
+        helper
+            .env("GLADTERM_EVENT_DIR", dir)
+            .env("GLADTERM_EVENT_READER", name);
         // The tab already shows this terminal, so the program alone needs it too.
         let tty = Path::new(&tty);
         return run_on(helper, tty).or_else(|_| run_on(original, tty));
@@ -590,7 +592,9 @@ fn inline(bin: &Path, args: &[String]) -> Result<()> {
         (cmd, format!("acp:{name}"))
     };
     let (dir, tty) = claim_inline(&reader, &cwd)?;
-    helper.env("GLADTERM_EVENT_DIR", dir);
+    helper
+        .env("GLADTERM_EVENT_DIR", dir)
+        .env("GLADTERM_EVENT_READER", reader);
     if native {
         // The parent stays in the original shell's foreground group. The TUI
         // gets a controlling terminal that no shell will ever read.
@@ -834,6 +838,30 @@ fn run(args: &[String]) -> Result<()> {
             }
             let mut desktop = client(bin, "gpui")?;
             match rest {
+                [op, file] if op == "install" && Path::new(file).is_dir() => {
+                    // Hold the checked folder in the desktop until permission is decided.
+                    let mut child = desktop
+                        .args(["--plugins", "install-folder", file])
+                        .stdin(Stdio::piped())
+                        .stdout(Stdio::piped())
+                        .spawn()?;
+                    let mut output = BufReader::new(child.stdout.take().unwrap());
+                    let mut ready = String::new();
+                    output.read_line(&mut ready)?;
+                    if ready.trim_end() == "ready" {
+                        let permission = commands::permit_plugin(&socket, op, file);
+                        let mut input = child.stdin.take().unwrap();
+                        if permission.is_ok() {
+                            input.write_all(&[1])?;
+                        }
+                        drop(input);
+                        io::copy(&mut output, &mut io::stdout())?;
+                        let status = child.wait()?;
+                        permission?;
+                        std::process::exit(status.code().unwrap_or(1));
+                    }
+                    std::process::exit(child.wait()?.code().unwrap_or(1));
+                }
                 [op, file] if op == "install" => {
                     // The file can change while the question is open.
                     let text = commands::snapshot(file).map_err(|e| match e.kind() {

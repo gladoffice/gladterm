@@ -195,11 +195,7 @@ impl Tabs {
                     when_free(&this, cx, |_, _, _| Ok(())).await?;
                 }
                 this.update_in(cx, |tabs, w, cx| {
-                    if let Some(pane) = tabs.pane_with(session, cx) {
-                        return Err(anyhow!(
-                            "Session {session} is already in pane {pane}. Use pane move."
-                        ));
-                    }
+                    tabs.check_attach(session, cx)?;
                     tabs.open_beside(new, quiet, turn, window, w, cx)
                 })??
                 .await
@@ -314,6 +310,9 @@ impl Tabs {
                 return Err(anyhow!("{e} The new program was stopped."));
             }
             return Err(e);
+        }
+        if !started {
+            self.check_attach(session.id, cx)?;
         }
         let before = self.before(w, cx);
         let key = self.insert_quietly(route, session, w, cx);

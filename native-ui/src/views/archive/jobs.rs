@@ -1,7 +1,7 @@
 //! The menu, the buttons, the dialogs and the progress of [`Work`].
 use super::{
     super::{
-        Entry, Kind, UiColors, Views, button, display_path, filename, files_views, msg, note,
+        Entry, Kind, UiColors, Views, button, display_path, filename, files_views, msg, notice,
         project::menu::pick, tr, transfer,
     },
     work::{Done, Failure, Work, common_folder, default_name, look, stem},
@@ -356,7 +356,7 @@ impl Views {
                         .flex()
                         .items_center()
                         .pr_2()
-                        .child(note(ui, &label).flex_1().min_w_0())
+                        .child(notice(ui, &label).flex_1().min_w_0())
                         .when(!canceled, |row| {
                             row.child(button(ui, "Cancel", false).flex_none().on_click(cancel))
                         })

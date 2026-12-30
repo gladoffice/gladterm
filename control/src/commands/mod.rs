@@ -165,6 +165,19 @@ pub struct Target {
 }
 
 impl Target {
+    /// A terminal command must never pick one of several terminals in a tab.
+    pub fn only_terminal<T>(mut panes: impl Iterator<Item = T>) -> Result<T, Failure> {
+        let pane = panes
+            .next()
+            .ok_or_else(|| Failure::missing("No terminal there. See pane list."))?;
+        if panes.next().is_some() {
+            return Err(Failure::usage(
+                "This tab has several terminals. Use --pane N, see pane list.",
+            ));
+        }
+        Ok(pane)
+    }
+
     /// Refuse a target that the command would ignore.
     pub fn check(&self, spec: &Spec) -> Result<(), Failure> {
         let chosen = [
@@ -215,6 +228,11 @@ pub struct Call {
     /// permissions it can only add limits. The receiver checks the process.
     #[serde(default)]
     pub caller: Option<String>,
+    /// The desktop plugin whose button the user pressed. Only a window sets it,
+    /// and it only takes rights away. A service that does not know it refuses
+    /// the whole request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<String>,
 }
 
 impl Call {
@@ -225,6 +243,7 @@ impl Call {
             target: Target::default(),
             focus: false,
             caller: std::env::var("GLADTERM_SESSION").ok(),
+            plugin: None,
         }
     }
 
@@ -693,11 +712,37 @@ mod tests {
     }
 
     #[test]
+    fn a_service_without_plugins_refuses_their_commands() {
+        let mut call = Call::new(find("pane list").unwrap());
+        // Nothing changes for the others.
+        assert!(!serde_json::to_string(&call).unwrap().contains("plugin"));
+        call.plugin = Some("cat".into());
+        let sent = serde_json::to_value(&call).unwrap();
+        assert_eq!(sent["plugin"], "cat");
+        // An older service has the same strict request without this field.
+        #[derive(Debug, Deserialize)]
+        #[serde(deny_unknown_fields)]
+        #[allow(dead_code)]
+        struct Older {
+            command: String,
+            args: Map<String, Json>,
+            target: Target,
+            focus: bool,
+            caller: Option<String>,
+        }
+        let error = serde_json::from_value::<Older>(sent).unwrap_err();
+        assert!(error.to_string().starts_with("unknown field `plugin`"));
+    }
+
+    #[test]
     fn a_question_shows_the_whole_command() {
         let mut call = Call::new(find("pane list").unwrap());
         assert_eq!(call.line(), "pane list");
         call.args.insert("new".into(), "a\u{1b}[2J\nb".into());
         assert_eq!(call.line(), r#"pane list new="a\u{1b}[2J\nb""#);
+        // Text that turns the reading direction could show another command.
+        call.args.insert("new".into(), "a\u{202e}b".into());
+        assert_eq!(call.line(), r#"pane list new="a\u{202e}b""#);
 
         let mut call = Call::new(find("tab close").unwrap());
         call.args.insert("end".into(), true.into());

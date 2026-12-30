@@ -16,7 +16,7 @@ pub mod profile;
 pub mod rich;
 
 use crate::{history::Held, rules};
-pub use agent::{Conversation, Live, SessionKey};
+pub use agent::{Conversation, Live, Place, SessionKey};
 use async_channel::Receiver;
 pub use gladterm_plugin::{Block, Screen};
 pub struct Request {
@@ -208,6 +208,9 @@ enum Job {
 pub struct ChatChannel {
     send: async_channel::Sender<Job>,
     pub hooked: bool,
+    /// The saved conversation that a plain program shows. Another one gets a
+    /// worker of its own, so this always belongs to the messages held here.
+    pub saved: Option<Box<(crate::history::Agent, String)>>,
 }
 
 impl ChatChannel {
@@ -396,10 +399,15 @@ impl Worker {
         reply.recv().await?.map_err(anyhow::Error::msg)
     }
 
-    pub fn chat_channel(&self, hooked: bool) -> ChatChannel {
+    pub fn chat_channel(
+        &self,
+        hooked: bool,
+        saved: Option<(crate::history::Agent, String)>,
+    ) -> ChatChannel {
         ChatChannel {
             send: self.send.clone(),
             hooked,
+            saved: saved.map(Box::new),
         }
     }
     pub fn direct(&self, batch: Direct, initial: bool, pages: usize) -> Result<(), String> {
@@ -426,7 +434,7 @@ impl Drop for Worker {
 #[test]
 fn a_closed_chat_ends_its_worker_while_search_still_holds_a_channel() {
     let (worker, updates) = Worker::start("claude").unwrap();
-    let search = worker.chat_channel(false);
+    let search = worker.chat_channel(false, None);
     drop(worker);
     let ended = async { updates.recv().await.is_err() };
     let late = async {

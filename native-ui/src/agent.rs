@@ -111,6 +111,9 @@ pub struct Conversation {
     pub asked: bool,
     pub idle: bool,
     pub session: Option<SessionKey>,
+    /// Which view of the OpenCode TUI this is, or 0. Its home screen has no
+    /// session, only this number.
+    pub view: usize,
     /// The view starts later than the conversation.
     pub cut: bool,
     /// Another page would show some of the missing part.
@@ -139,7 +142,31 @@ impl SessionKey {
     }
 }
 
+/// What the program showed when the user sent a message.
+#[derive(Clone, Copy, Debug)]
+pub struct Place {
+    pub session: Option<SessionKey>,
+    view: usize,
+}
+
 impl Conversation {
+    pub fn place(&self) -> Place {
+        Place {
+            session: self.session,
+            view: self.view,
+        }
+    }
+
+    /// Whether a message that waits could now reach another conversation than
+    /// the one it was meant for.
+    pub fn moved(&self, from: Place) -> bool {
+        self.left(from.session)
+            || from.session.is_none()
+                && self.view != from.view
+                // The first report can name the screen that the user saw.
+                && (from.view != 0 || self.session.is_some())
+    }
+
     /// Whether the program left the conversation that a message was meant for.
     /// Before the first event there was none to leave.
     pub fn left(&self, meant: Option<SessionKey>) -> bool {
@@ -1029,7 +1056,10 @@ impl EventLog {
                         .find(|kind| id.starts_with(kind))
                         .unwrap_or("message-");
                     let body = display.as_ref().unwrap_or(body);
-                    let title = if id.starts_with(notice::STATUS) {
+                    let output = id.starts_with(notice::OUTPUT);
+                    let kind = if output { notice::OUTPUT } else { kind };
+                    let title = if id.starts_with(notice::STATUS) || output && !body.contains('\n')
+                    {
                         Some(body.clone())
                     } else if kind == notice::ID {
                         notice::title(body)
@@ -1082,7 +1112,7 @@ impl EventLog {
                             )
                             .into());
                         }
-                        let style = if n < carried {
+                        let style = if n < carried || output {
                             "code"
                         } else if answers {
                             // The words of a dialog are not Markdown.
@@ -1101,6 +1131,8 @@ impl EventLog {
                                 "Plan"
                             } else if answers {
                                 "Your answers"
+                            } else if output {
+                                "Command output"
                             } else if !reply {
                                 "Summary"
                             } else if self.source == Some(Source::Acp) {
@@ -1272,6 +1304,30 @@ mod tests {
     }
 
     #[test]
+    fn the_output_of_a_command_keeps_its_columns() {
+        let mut log = EventLog::default();
+        for (id, text) in [("1", "# a\n  * b"), ("2", "Kept model as `Opus`")] {
+            let id = format!("{}{id}", notice::OUTPUT);
+            log.apply(Event::Message {
+                id,
+                text: text.into(),
+            })
+            .unwrap();
+        }
+        let screen = log.render().unwrap();
+        let [grid, line] = &screen.sections[..] else {
+            panic!("{:?}", screen.sections)
+        };
+        assert_eq!((grid.title.as_str(), grid.count), ("Command output", 2));
+        assert!(screen.blocks[..2].iter().all(|block| block.style == "code"));
+        assert_eq!(screen.blocks[1].text, "  * b");
+        assert_eq!(
+            (line.title.as_str(), line.count),
+            ("Kept model as `Opus`", 1)
+        );
+    }
+
+    #[test]
     fn controls_in_the_title_of_a_notice_do_not_stop_chat() {
         for (summary, title) in [
             ("Build \u{1b}[1m\u{202e}done", "Build [1mdone"),
@@ -1427,6 +1483,20 @@ mod tests {
             Some("example/test")
         );
         assert_eq!(reader.conversation.prompts, 1);
+    }
+
+    #[test]
+    fn an_acp_agent_can_name_its_messages_like_ours() {
+        for id in ["plan-1", "answers-1", "notice-status-1"] {
+            let mut reader = EventLog {
+                live: Some(Live::default()),
+                ..Default::default()
+            };
+            let text = json!({"event":"text","data":{"id":id,"text":"A reply"}});
+            let screen = reader.update(vec![text]).unwrap();
+            assert!(screen.sections[0].id.starts_with("message-"), "{id}");
+            assert_eq!(replies(&reader), ["A reply"], "{id}");
+        }
     }
 
     #[test]
@@ -2335,6 +2405,39 @@ mod tests {
         assert!(!at(Some(SessionKey::FIRST)).left(Some(SessionKey::FIRST)));
         assert!(at(resumed).left(Some(SessionKey::FIRST)));
         assert!(!at(resumed).left(None));
+    }
+
+    #[test]
+    fn a_message_for_the_home_screen_never_goes_to_a_conversation_opened_since() {
+        use super::super::opencode::Event::{Ready, View};
+        let mut reader = EventLog {
+            live: Some(Live::default()),
+            ..Default::default()
+        };
+        reader.expect(Source::OpenCode);
+        let mut show = |view, session: Option<&str>| {
+            let session = session.map(str::to_owned);
+            for event in [
+                View {
+                    view,
+                    session,
+                    readonly: false,
+                },
+                Ready,
+            ] {
+                reader.opencode_event(event).unwrap();
+            }
+            reader.conversation
+        };
+        let start = Conversation::default();
+        let home = show(1, None);
+        assert!(!home.moved(home.place()) && !home.moved(start.place()));
+        let opened = show(2, Some("ses_a"));
+        assert!(opened.moved(home.place()) && opened.moved(start.place()));
+        // Loading the same conversation again changes only the number.
+        let again = show(3, Some("ses_a"));
+        assert!(!again.moved(opened.place()));
+        assert!(show(4, None).moved(opened.place()));
     }
 
     #[test]

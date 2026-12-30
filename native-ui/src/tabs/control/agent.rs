@@ -466,7 +466,10 @@ impl Tabs {
         let panes: HashMap<_, _> = self
             .pages
             .iter()
-            .filter(|(_, page)| page.read(cx).route.host().is_none())
+            .filter(|(_, page)| {
+                let page = page.read(cx);
+                page.route.host().is_none() && page.view.instance == instance
+            })
             .map(|(key, page)| (page.read(cx).view.id, *key))
             .collect();
         Answer::background(

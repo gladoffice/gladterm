@@ -180,6 +180,18 @@ def exercise(cli):
     cli.text("tab", "close", "--others", "--keep", "--pane", home)
     assert [tab["pane"] for tab in tabs()] == [home]
 
+    # Moving a background tab must leave typing in the pinned Editor.
+    background = cli.json("tab", "new")["pane"]
+    x("windowraise", cli.wid, "windowfocus", "--sync", cli.wid)
+    cli.json("editor", "show", "--focus")
+    x("type", "before")
+    wait("typing in Editor", lambda: cli.json("editor", "show")["column"] == 7)
+    cli.text("tab", "move", "--pane", background, "--to-window", other["window"])
+    x("type", "after")
+    wait("still in Editor", lambda: cli.json("editor", "show")["column"] == 12)
+    cli.text("editor", "save-as", HOME / "typed.txt")
+    assert (HOME / "typed.txt").read_text() == "beforeafter"
+
 
 if __name__ == "__main__":
     main(exercise, keep=False)

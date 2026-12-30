@@ -39,7 +39,7 @@ An `overview` request identifies the foreground program of each session. The ser
 
 ## Local protocol
 
-In the [sample client](../ui/wire.py), `Connection(path).call("poll", id=1, after=0, wait=0)` returns a full viewport. Each connection handles one request and response at a time in order, using newline-delimited UTF-8 JSON. A request can be at most 1 MiB including the newline. Failures return `error`. For ordinary input, `ok` means the service queued the input. The application may still be waiting to read it.
+In the [sample client](../ui/wire.py), `Connection(path).call("poll", id=1, after=0, wait=0)` returns a full viewport. Each connection handles one request and response at a time in order, using newline-delimited UTF-8 JSON. A request can be at most 1 MiB including the newline. A last line without its newline is no request. Failures return `error`. For ordinary input, `ok` means the service queued the input. The application may still be waiting to read it.
 
 The `spawn` command requires an `argv` array, `cols` and `rows`. It returns `id` and `pid`. Other commands include `list`, `close`, `resize`, `scroll` and `input`. See [the request enum and handler](../src/main.rs) for the full internal protocol and [the CLI](cli.md) for user-facing automation. For `scroll`, a positive `delta` moves into scrollback. For `input`, `data` is a byte array and `expected` is an optional screen sequence number. With `bracketed`, the service refuses the input unless the program has bracketed paste on. Use two connections for concurrent input and long polling from one client. The service disconnects a client that reads nothing for five seconds while a reply is waiting.
 

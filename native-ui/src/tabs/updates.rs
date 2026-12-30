@@ -3,6 +3,7 @@ use super::{
     Tabs,
     toolbar::{Content, tip},
 };
+use crate::speech::Spoken;
 use crate::{
     button::button,
     context_menu::popup,
@@ -253,6 +254,7 @@ impl Tabs {
                 .hover(|s| s.bg(rgb(ui.hover)))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                 .child(label)
+                .said_when(details.cursor == Some(choice), label)
                 .on_click(cx.listener(move |tabs, _, w, cx| tabs.choose_update(choice, w, cx)))
         };
         let notes = SharedString::from(details.release.notes.clone());

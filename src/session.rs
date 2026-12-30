@@ -99,7 +99,8 @@ fn open(
         cmd.env("PWD", dir);
     }
     if let Some(events) = events {
-        cmd.env("GLADTERM_EVENT_DIR", events.dir.path());
+        cmd.env("GLADTERM_EVENT_DIR", events.dir.path())
+            .env("GLADTERM_EVENT_READER", &events.reader);
     }
     // Never hand on the token of a terminal that started this service.
     match token {

@@ -162,6 +162,7 @@ struct Client {
     view: View,
     frame: Rc<Frame>,
     viewport: Option<(usize, usize)>,
+    plugin_strip_height: f32,
     size_hint: Option<Task<()>>,
     cursor_timer: Option<Task<()>>,
     /// Waits for the next frame of a picture in the grid.
@@ -249,7 +250,8 @@ impl Client {
     fn switch(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
         // A right click can arrive after the host sees a paste but before
         // its reply gets here. Keep a newly opened menu in charge of the keys.
-        if !matches!(self.mode, Mode::Sending { .. }) {
+        let replying = matches!(self.mode, Mode::Sending { .. });
+        if !replying {
             self.menu = None;
         }
         self.handoff = None;
@@ -270,7 +272,10 @@ impl Client {
         self.stop_form();
         self.conversation.reset(cx);
         self.grid.reset();
-        if self.can_focus_input(window, cx) {
+        // A dock can take the keyboard while a paste or folder change is pending.
+        if (!replying || self.focus.contains_focused(window, cx))
+            && self.can_focus_input(window, cx)
+        {
             window.focus(&self.focus, cx);
         }
         if self.ime.update_caret() && matches!(self.mode, Mode::Terminal) {
@@ -853,10 +858,10 @@ impl Client {
         if self.view.watching() || self.frame.exit.is_some() {
             return;
         }
-        let dims = self
-            .grid
-            .metrics
-            .dimensions(size(px(area.w), px(area.h + BAR)), cx);
+        let dims = self.grid.metrics.dimensions(
+            size(px(area.w), px(area.h + BAR - self.plugin_strip_height)),
+            cx,
+        );
         if matches!(self.mode, Mode::Review { .. })
             && (self.frame.cols > dims.0 || self.frame.rows > dims.1)
         {
@@ -927,6 +932,27 @@ impl Render for Client {
                 && [&self.focus, &draft.focus, self.conversation.focus()].contains(&focus)
         });
         draft.menu.set(menu_focus.as_ref() == Some(&draft.focus));
+        let area = self.area.unwrap();
+        let strip = if !self.view.watching()
+            && !matches!(self.mode, Mode::Chat(_))
+            && area.h >= 180. + f32::from(prefs.plugin_strip_height)
+        {
+            let id = cx.entity_id();
+            packages::strip(
+                area.w,
+                cx.weak_entity().into(),
+                |cx| !matches!(self.mode, Mode::Terminal) || self.waits(cx),
+                |cx| self.seen(id, cx),
+                cx,
+            )
+        } else {
+            None
+        };
+        let height = strip.as_ref().map_or(0., |(height, _)| *height);
+        if self.plugin_strip_height != height {
+            self.plugin_strip_height = height;
+            self.resize(window, cx);
+        }
         let root = if self.in_chat() {
             root.when_some(self.attachments(), |root, items| root.child(items))
                 .child(self.render_chat(menu_focus.as_ref(), cx))
@@ -934,6 +960,7 @@ impl Render for Client {
             root
         } else {
             root.child(self.grid(cx))
+                .children(strip.map(|(_, row)| row))
         };
         let prefs = cx.global::<theme::Preferences>();
         let footer_size = f32::from(prefs.bar_size);

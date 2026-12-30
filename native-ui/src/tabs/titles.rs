@@ -297,7 +297,7 @@ impl Tabs {
         let valid = panel.valid(cx);
         card.child(
             header
-                .child(title.child(tr("Rename tab")))
+                .child(title.child(crate::speech::text(tr("Rename tab"))))
                 .child(hint().child(self.view_header(self.groups[i].selected, cx).base_title()))
                 .child(Self::panel_close(cx)),
         )
@@ -312,11 +312,11 @@ impl Tabs {
                         .flex_1()
                         .min_w_0()
                         .when(!valid, |s| s.text_color(rgb(ui.warning)))
-                        .child(tr(if valid {
+                        .child(crate::speech::news(tr(if valid {
                             "Leave blank to restore the default name."
                         } else {
                             "Use one line of up to 80 characters."
-                        })),
+                        }))),
                 )
                 .child(
                     super::picker::page_button(ui, "Cancel", false)

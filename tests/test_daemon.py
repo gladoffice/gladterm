@@ -1580,6 +1580,37 @@ os.write(1,b"received "+first+second)
             "read handover", visible(self.wait_for("read handover", exited=True))
         )
 
+    def test_a_lost_controller_leaves_no_half_request_and_one_successor(self):
+        self.spawn("print('ready',flush=True);print('read',input())")
+        before = self.wait_for("ready")
+        observers = [Connection(self.path) for _ in range(2)]
+        for observer in observers:
+            self.addCleanup(observer.close)
+            observer.call("watch")
+        # Even complete JSON is no request without the end of its line.
+        for op, fields in [
+            ("input", {"data": list(b"lost\r")}),
+            ("resize", {"cols": 61, "rows": 9}),
+        ]:
+            with contextlib.closing(Connection(self.path)) as owner:
+                owner.call("claim", id=self.sid)
+                owner.socket.sendall(request(op, id=self.sid, **fields)[:-1])
+            deadline = time.monotonic() + 10
+            while observers[0].call("list")["sessions"][0]["controlled"]:
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.01)
+            frame = observers[0].call("poll", id=self.sid, after=0, wait=0)
+            self.assertEqual(frame, before)
+        for observer in observers:
+            observer.socket.sendall(request("claim", id=self.sid))
+        replies = [json.loads(o.reader.readline()) for o in observers]
+        winner = next(i for i, reply in enumerate(replies) if "ok" in reply)
+        self.assertIn("already controlled", replies[1 - winner]["error"])
+        with self.assertRaisesRegex(ValueError, "Read only"):
+            observers[1 - winner].call("input", id=self.sid, data=list(b"wrong\r"))
+        observers[winner].call("input", id=self.sid, data=list(b"right\r"))
+        self.wait_for("read right", exited=True)
+
     def test_wrong_service_instance_cannot_spawn_claim_or_read_a_reused_id(self):
         self.spawn("print('ready',flush=True);input()")
         self.wait_for("ready")

@@ -361,6 +361,8 @@ fn chat_patch_colors_fragments_but_only_numbers_complete_hunks() {
             new: Some(8)
         })
     );
+    let code: Vec<_> = lines.iter().map(|line| line.code).collect();
+    assert_eq!(code, [false, true, true, true, true, true, false]);
     assert_eq!(lines[4].spans, [(2..3, Ink::Deleted)]);
     assert_eq!(lines[5].spans, [(2..3, Ink::Inserted)]);
 

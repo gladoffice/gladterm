@@ -94,6 +94,8 @@ pub(super) struct Order {
     /// The terminal, INSTANCE:SESSION. Commands `on Terminal` also reach
     /// sessions that have no pane in this window.
     terminal: Option<String>,
+    /// The closed tab that `tab reopen` brings back.
+    reopen: Option<u64>,
     /// The pane of the calling terminal, if this window has it.
     #[allow(dead_code)]
     pub caller: Option<u64>,

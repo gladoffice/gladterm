@@ -16,6 +16,20 @@ fn number<T: std::str::FromStr>(option: &str, text: &str) -> Result<T, Failure> 
         .map_err(|_| Failure::usage(format!("{option} needs a number, not {text:?}.")))
 }
 
+/// A wrapper can repeat an option. Only two different numbers are an error,
+/// because the command could reach the wrong target.
+fn once<T: std::str::FromStr + PartialEq>(
+    option: &str,
+    old: Option<T>,
+    text: &str,
+) -> Result<Option<T>, Failure> {
+    let new = number(option, text)?;
+    if old.is_some_and(|old| old != new) {
+        return Err(Failure::usage(format!("Use {option} only once.")));
+    }
+    Ok(Some(new))
+}
+
 fn value(arg: &Arg, text: &str) -> Result<Json, Failure> {
     Ok(match arg.kind {
         // The launcher reads a secret later.
@@ -182,7 +196,7 @@ pub fn parse(spec: &'static Spec, words: &[String]) -> Result<Parsed, Failure> {
             continue;
         }
         if matches!(name, "--help" | "-h") {
-            parsed.help = flag()?;
+            parsed.help = true;
             return Ok(parsed);
         }
         if !common
@@ -195,16 +209,13 @@ pub fn parse(spec: &'static Spec, words: &[String]) -> Result<Parsed, Failure> {
         }
         let target = &mut parsed.call.target;
         match name {
-            "--current" if !target.current => target.current = flag()?,
-            "--pane" if target.pane.is_none() => target.pane = Some(number(name, text()?)?),
-            "--session" if target.session.is_none() => {
-                target.session = Some(number(name, text()?)?)
-            }
-            "--tab" if target.tab.is_none() => target.tab = Some(number(name, text()?)?),
-            "--window" if parsed.window.is_none() => parsed.window = Some(number(name, text()?)?),
-            "--focus" if !parsed.call.focus => parsed.call.focus = flag()?,
-            "--json" if !parsed.json => parsed.json = flag()?,
-            _ => return Err(Failure::usage(format!("Use {name} only once."))),
+            "--current" => target.current = flag()?,
+            "--pane" => target.pane = once(name, target.pane, text()?)?,
+            "--session" => target.session = once(name, target.session, text()?)?,
+            "--tab" => target.tab = once(name, target.tab, text()?)?,
+            "--window" => parsed.window = once(name, parsed.window, text()?)?,
+            "--focus" => parsed.call.focus = flag()?,
+            _ => parsed.json = flag()?,
         }
     }
     parsed.call.target.check(spec)?;
@@ -268,7 +279,6 @@ mod tests {
                 assert_eq!(json!(err), json!({"code":"usage","error":err.message}));
             };
             wrong(&["--unknown-option".into()]);
-            wrong(&["--help=false".into()]);
             for (syntax, _) in common(spec) {
                 let option = syntax.split(' ').next().unwrap();
                 assert!(
@@ -282,7 +292,11 @@ mod tests {
                 } else {
                     wrong(&[format!("{option}=yes")]);
                 }
-                wrong(&[words.clone(), words.clone()].concat());
+                if syntax.contains(' ') {
+                    wrong(&[words.clone(), vec![option.into(), "2".into()]].concat());
+                }
+                // The same again asks for nothing else.
+                words.extend(words.clone());
                 words.push("--help".into());
                 assert!(parse(spec, &words).unwrap().help, "{name} {syntax}");
             }

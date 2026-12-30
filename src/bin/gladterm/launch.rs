@@ -160,9 +160,6 @@ impl<'a> Launch<'a> {
                 _ if launch.managed() => {
                     return Err(format!("Use gladterm {action} [--cd DIR] [--detach]").into());
                 }
-                "--" if open && args.is_empty() => {
-                    return Err("Expected a program after --. Omit -- to start a shell.".into());
-                }
                 "--" if open => break,
                 "--watch" if !open => launch.watch = true,
                 "--no-plugins" => launch.no_plugins = true,

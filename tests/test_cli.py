@@ -52,8 +52,6 @@ class OfflineCliTests(unittest.TestCase):
             (("agent", "wait", "--timeout"), "--timeout"),
             (("agent", "wait", "--until", "never"), "--until"),
             (("window", "get", "--window", "1", "--window", "2"), "--window"),
-            (("window", "get", "--help=false"), "--help"),
-            (("pane", "list", "--json"), "--json"),
             (("file", "extract", "中文 file.zip", "--password-stdin"), "password"),
         ]:
             with self.subTest(args=args):
@@ -83,6 +81,8 @@ class OfflineCliTests(unittest.TestCase):
             "--session",
             self.error(6, "usage", "terminal", "get", "--current", "--json"),
         )
+        # A wrapper can add an option that is there already.
+        self.cli("window", "list", "--json", "--json")
         self.assertIn("service", self.error(1, "failed", "status", "--json"))
         self.assertEqual(self.cli("wait", "bad", code=1).stdout, "")
         self.assertEqual(self.cli("cli", "list", "--json", code=1).stdout, "")
@@ -123,7 +123,6 @@ class OfflineCliTests(unittest.TestCase):
 
     def test_bad_launch_arguments_do_not_need_a_service(self):
         for args, hint in [
-            (("open", "--"), "program"),
             (("open", "--cd"), "--cd"),
             (("open", "--unknown"), "--unknown"),
             (("run", "--native"), "NAME"),

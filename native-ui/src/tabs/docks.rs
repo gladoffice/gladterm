@@ -1526,14 +1526,8 @@ impl Tabs {
                 async_io::Timer::after(std::time::Duration::from_millis(50)).await;
             }
             let _ = this.update_in(cx, |tabs, w, cx| {
-                if tabs.search_saving(cx) {
-                    tabs.show(w, cx);
-                } else if !tabs.panes(cx).is_subset(&panes) {
-                    // The saved layout does not have what a command opened.
-                    if tabs.save_before_close(w, cx) {
-                        w.remove_window();
-                    }
-                } else if tabs.window_answered(w, cx) {
+                // The saved layout does not have what a command opened.
+                if tabs.may_go(&panes, w, cx) {
                     w.remove_window();
                 }
             });

@@ -568,20 +568,31 @@ impl Tabs {
             let _ = this.update_in(cx, |tabs, w, cx| {
                 if let Err(e) = saved {
                     tabs.present(Panel::SaveFailed(e.to_string()), w, cx);
-                } else if tabs.search_saving(cx) {
-                    tabs.show(w, cx);
-                // Commands and other windows can change something meanwhile.
-                } else if !tabs.panes(cx).is_subset(&panes) {
-                    if tabs.save_before_close(w, cx) {
-                        w.remove_window();
-                    }
-                } else if tabs.window_answered(w, cx) && !tabs.stop_transfer(w, cx) {
+                } else if tabs.may_go(&panes, w, cx) && !tabs.stop_transfer(w, cx) {
                     w.remove_window();
                 }
             });
         })
         .detach();
         false
+    }
+
+    /// Whether the window can go after its layout was saved with these panes.
+    /// Commands and other windows can change something meanwhile.
+    pub(super) fn may_go(
+        &mut self,
+        panes: &HashSet<OpenPane>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.search_saving(cx) {
+            self.show(w, cx);
+            return false;
+        }
+        if !self.panes(cx).is_subset(panes) {
+            return self.save_before_close(w, cx);
+        }
+        self.window_answered(w, cx)
     }
 
     /// The system ends the program right after this answer, so here alone the

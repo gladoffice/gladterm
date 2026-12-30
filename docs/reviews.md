@@ -26,6 +26,15 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-30 · Two crashes of the window
+
+| | |
+|---|---|
+| Code read | `b0d53cb3` and the commit with this entry |
+| Models | Claude Opus 5.6 wrote the code. Claude Sonnet 5.6 reviewed it. |
+| Findings | None in the code. One check in the new test could pass without the window having saved. |
+| Outcome | The test was fixed. It failed with the same message as the reported crash before the fix and passes after it. |
+
 ### 2026-12-30 · Plugins in folders
 
 | | |

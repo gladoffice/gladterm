@@ -1378,6 +1378,11 @@ impl Tabs {
             .min_w_0()
             .min_h_0()
             .overflow_hidden();
+        // A restored dock has its views only after the first terminal opened. A
+        // new size, as of a maximized window, can draw it before that.
+        if matches!(item, Item::Builtin(..)) && !self.docks.panes.contains_key(item) {
+            return root;
+        }
         let body = div().flex_1().min_h_0().min_w_0().overflow_hidden();
         let body = match item {
             Item::Sessions(id) => body.child(self.render_sessions(*id, rect, cx)),

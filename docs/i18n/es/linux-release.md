@@ -209,7 +209,8 @@ Para volver a una versión anterior, ejecuta `./scripts/install.sh` desde el dir
 **dev.8 y versiones anteriores no abren una ventana con ajustes guardados por una versión más reciente.** Basta con cambiar algo en Ajustes o la vista de Archivos, o marcar **Recordar mi elección**. Restaura tu copia del directorio de configuración antes de abrir la versión anterior. Si no tienes una copia, mueve el archivo a otra ubicación para que la versión anterior arranque con los valores por defecto:
 
 ```bash
-mv ~/.config/gladterm/settings.json ~/.config/gladterm/settings-newer.json
+config=${XDG_CONFIG_HOME:-$HOME/.config}/gladterm
+mv "$config/settings.json" "$(mktemp -d "$config/settings-newer.XXXXXX")/"
 ```
 
 **¿Vuelves a dev.3?** Los paquetes deb y rpm de esa versión tienen un [problema con los permisos de directorio](#install-a-system-package). Usa el [archivo comprimido tar.gz de dev.3](https://github.com/gladoffice/gladterm/releases/tag/v1.0.0-alpha.0.dev.3) en su lugar. Si necesitas una copia nueva, verifícala y extráela en otro directorio antes de eliminar la versión más reciente.

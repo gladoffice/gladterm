@@ -209,7 +209,8 @@ cargo build --release --locked
 **dev.8及更早版本无法使用较新版本保存的设置打开窗口**。哪怕只是在设置中更改过一项设置、在文件视图中选择过另一种视图，或选择过**记住我的选择**，也会导致这一问题。打开旧版本之前，请恢复配置目录的副本。如果没有副本，可将文件移走，使旧版本使用默认设置启动：
 
 ```bash
-mv ~/.config/gladterm/settings.json ~/.config/gladterm/settings-newer.json
+config=${XDG_CONFIG_HOME:-$HOME/.config}/gladterm
+mv "$config/settings.json" "$(mktemp -d "$config/settings-newer.XXXXXX")/"
 ```
 
 **回退到dev.3**？该版本的deb和rpm软件包存在[目录权限问题](#install-a-system-package)。请改用[dev.3的tar.gz压缩包](https://github.com/gladoffice/gladterm/releases/tag/v1.0.0-alpha.0.dev.3)。若需重新下载，在卸载新版本之前，先在单独的目录中验证并解压它。

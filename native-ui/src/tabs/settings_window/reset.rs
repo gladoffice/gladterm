@@ -93,7 +93,6 @@ impl Tabs {
         if let Some(bytes) = &previous
             && !matches!(Preferences::parse(bytes, "settings.json"), Ok((_, None)))
         {
-            gladterm_control::check_replace(&path)?;
             crate::platform::files::backup(&path, bytes)?;
         }
         let defaults = Preferences::default();

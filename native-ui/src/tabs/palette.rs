@@ -462,6 +462,10 @@ impl Bindings {
     }
 
     pub(super) fn reset(&mut self) -> Result<()> {
+        if Self::read(self.os).is_err() {
+            let path = Self::path()?;
+            crate::platform::files::backup(&path, &fs::read(&path)?)?;
+        }
         self.persist(Self::build(Entries::new(), self.os))
             .map_err(|e| anyhow::anyhow!(msg("Check keys.json. {}", &[&e])))
     }

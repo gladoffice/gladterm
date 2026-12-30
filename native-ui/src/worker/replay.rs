@@ -379,7 +379,7 @@ fn decode(text: &str) -> Vec<Value> {
 }
 
 #[test]
-fn upgrade_reads_an_alpha_journal_without_appending_to_an_incomplete_record() {
+fn upgrade_reads_an_alpha_journal_and_ends_one_with_an_incomplete_record() {
     use journal::{Journal, Kind};
     use std::fs;
     let dir = tempfile::tempdir().unwrap();
@@ -400,25 +400,23 @@ fn upgrade_reads_an_alpha_journal_without_appending_to_an_incomplete_record() {
             b"\xff\n" => assert!(batch().is_err()),
             _ => {
                 assert!(batch().unwrap().text.is_empty());
+                // The reader waits for the end of the line. The next event
+                // must reach it as an error, or Chat would stay silent.
                 let mut log = Journal::open(&path).unwrap();
-                assert!(log.append(&next, Kind::Record).is_err());
+                let error = json!({"event":"observer/error"});
+                log.append(&error, Kind::Failure).unwrap();
+                let text = batch().unwrap().text;
+                assert!(serde_json::from_str::<Value>(text.trim_end()).is_err());
             }
         }
-        assert_eq!(fs::read(&path).unwrap(), bad);
     }
     fs::write(&path, alpha).unwrap();
     let mut log = Journal::open(&path).unwrap();
     log.append(&next, Kind::Record).unwrap();
-    let mut mode = path.metadata().unwrap().permissions();
-    mode.set_readonly(true);
-    fs::set_permissions(&path, mode).unwrap();
-    let before = fs::read(&path).unwrap();
-    assert!(log.append(&next, Kind::Record).is_err());
     let mut reader = EventLog::default();
     reader.expect(Source::Claude);
     let screen = reader.update(decode(&batch().unwrap().text)).unwrap();
     assert_eq!(shown(&reader, &screen), ["You", "Claude: retained"]);
-    assert_eq!(fs::read(path).unwrap(), before);
 }
 
 #[test]

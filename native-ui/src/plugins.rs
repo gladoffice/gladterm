@@ -101,7 +101,6 @@ fn save(dest: &Path, mut src: impl Read, previous: Option<&str>) -> Result<()> {
             installed_text(dest)?.as_deref() == Some(previous),
             tr("The installed file changed. Choose it again to review the latest changes.")
         );
-        gladterm_control::check_replace(dest)?;
         tmp.persist(dest)
             .map_err(|e| e.error)
             .context(tr("Cannot update the plugin. Check directory permissions."))?;
@@ -275,7 +274,7 @@ fn an_update_replaces_only_the_reviewed_text() {
 }
 
 #[test]
-fn upgrade_replays_an_alpha_adapter_without_replacing_a_bad_or_read_only_copy() -> Result<()> {
+fn upgrade_replays_an_alpha_adapter_without_replacing_a_bad_copy() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let adapter = dir.path().join("demo.chat.lua");
     let events = dir.path().join("events.jsonl");
@@ -302,11 +301,7 @@ fn upgrade_replays_an_alpha_adapter_without_replacing_a_bad_or_read_only_copy() 
     replay()?;
     let newer = format!("{alpha}\nchat.future = true");
     save(&adapter, newer.as_bytes(), Some(alpha))?;
-    let mut mode = adapter.metadata()?.permissions();
-    mode.set_readonly(true);
-    fs::set_permissions(&adapter, mode)?;
     replay()?;
-    assert!(save(&adapter, alpha.as_bytes(), Some(&newer)).is_err());
     assert_eq!(fs::read_to_string(adapter)?, newer);
     Ok(())
 }

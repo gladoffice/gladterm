@@ -1152,54 +1152,6 @@ fn an_index_gives_the_same_results_through_every_change_of_a_transcript() {
 }
 
 #[test]
-fn upgrade_searches_the_original_when_an_index_is_foreign_or_read_only() {
-    let dir = tempfile::tempdir().unwrap();
-    let home = dir.path();
-    let row = json!({"type":"user","message":{"content":"retained text"}});
-    let source = log(home, ".claude/projects/demo/s.jsonl", &[row]);
-    let original = fs::read(&source).unwrap();
-    let search = || {
-        assert_eq!(
-            read(&find(home, "retained", None)[0]).unwrap(),
-            "retained text"
-        )
-    };
-    search();
-    let (path, good) = index_files(home).pop().unwrap();
-    let magic = good.iter().position(|&b| b == b'\n').unwrap() + 1;
-    for header in [
-        "GladTerm messages 2 1.0.0-alpha.1\n",
-        "GladTerm messages 3 future\n",
-    ] {
-        let bytes = [header.as_bytes(), &good[magic..]].concat();
-        fs::write(&path, bytes).unwrap();
-        search();
-        assert_eq!(fs::read(&path).unwrap(), good);
-    }
-    let bad = b"[]";
-    fs::write(&path, bad).unwrap();
-    let mut mode = path.metadata().unwrap().permissions();
-    mode.set_readonly(true);
-    fs::set_permissions(&path, mode).unwrap();
-    let mut hits = vec![];
-    let result = target("retained", None).search_roots(
-        usize::MAX,
-        &AtomicBool::new(false),
-        |hit| {
-            hits.push(hit);
-            true
-        },
-        &homes(home),
-        Some(home.join("index")),
-    );
-    assert_eq!(read(&hits[0]).unwrap(), "retained text");
-    let mut builder = Builder::open(home.join("index")).unwrap();
-    builder.update(&result.unindexed[0]).unwrap();
-    assert_eq!(fs::read(path).unwrap(), bad);
-    assert_eq!(fs::read(source).unwrap(), original);
-}
-
-#[test]
 fn a_damaged_old_or_missing_index_is_replaced_and_never_needed() {
     let home = tempfile::tempdir().unwrap();
     let home = home.path();

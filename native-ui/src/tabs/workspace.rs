@@ -100,6 +100,18 @@ impl SavedWindow {
     }
 }
 
+/// Copy a layout that this version cannot read before it gets replaced. A
+/// newer version may have written it.
+fn keep_damaged(path: &std::path::Path) -> io::Result<()> {
+    match fs::read(path) {
+        Ok(bytes) if serde_json::from_slice::<SavedWindow>(&bytes).is_err() => {
+            crate::platform::files::backup(path, &bytes)
+        }
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 /// What the layout file should hold from now on. Without data it goes away.
 pub(super) struct Snapshot {
     number: u64,
@@ -123,27 +135,23 @@ impl Snapshot {
         if *stored > self.number {
             return Ok(false);
         }
-        self.write_to(&location()?)?;
+        let path = location()?;
+        // Later in this run the file is one of ours.
+        if *stored == 0 {
+            keep_damaged(&path)?;
+        }
+        self.write_to(&path)?;
         *stored = self.number;
         Ok(true)
     }
 
     fn write_to(&self, path: &std::path::Path) -> io::Result<()> {
-        use crate::platform::files;
-        gladterm_control::check_replace(path)?;
-        match fs::read(path) {
-            Ok(bytes) if serde_json::from_slice::<SavedWindow>(&bytes).is_err() => {
-                files::backup(path, &bytes)?;
-            }
-            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-            _ => {}
-        }
         if let Some(data) = &self.data {
             let dir = path.parent().unwrap();
             fs::create_dir_all(dir)?;
             let mut file = NamedTempFile::new_in(dir)?;
             file.write_all(data)?;
-            files::publish(file, path)?;
+            crate::platform::files::publish(file, path)?;
         } else if let Err(e) = fs::remove_file(path)
             && e.kind() != io::ErrorKind::NotFound
         {
@@ -685,35 +693,29 @@ mod tests {
         assert_eq!(layout.tabs[0].font, 19);
         assert_eq!(layout.groups[0].selected, 7);
 
-        for bad in [
-            b"".as_slice(),
-            b"broken",
-            br#"{"tabs":["#,
-            br#"{"tabs":false}"#,
-        ] {
+        keep_damaged(&file)?;
+        assert_eq!(fs::read_dir(dir.path())?.count(), 1);
+        let copy = |end: &str| fs::read(file.with_added_extension(end)).ok();
+        let damage = |bad: &[u8]| {
             fs::write(&file, bad)?;
             assert!(read().is_err());
+            keep_damaged(&file)?;
             save.write_to(&file)?;
             assert!(read()?.is_some());
-            let backup = file.with_added_extension("backup");
-            assert_eq!(fs::read(&backup)?, bad);
-            fs::write(&file, b"another damaged file")?;
-            assert_eq!(
-                save.write_to(&file).unwrap_err().kind(),
-                io::ErrorKind::AlreadyExists
-            );
-            assert_eq!(fs::read(&backup)?, bad);
-            assert_eq!(fs::read(&file)?, b"another damaged file");
-            fs::rename(backup, dir.path().join(format!("saved-{}", bad.len())))?;
+            io::Result::Ok(())
+        };
+        // An empty file has nothing to keep, and one copy of the same is enough.
+        damage(b"")?;
+        assert_eq!(copy("backup"), None);
+        for n in [1, 1, 2, 3, 4, 5, 6] {
+            damage(format!("broken {n}").as_bytes())?;
         }
-        fs::write(&file, save.data.as_ref().unwrap())?;
-        assert!(read()?.is_some());
-        let mut mode = file.metadata()?.permissions();
-        mode.set_readonly(true);
-        fs::set_permissions(&file, mode)?;
-        assert!(Snapshot::new(None).write_to(&file).is_err());
-        assert!(save.write_to(&file).is_err());
-        assert_eq!(fs::read(&file)?, save.data.unwrap());
+        assert_eq!(copy("backup").unwrap(), b"broken 1");
+        for (end, n) in [(2, 2), (3, 3), (4, 4), (5, 6)] {
+            let expected = format!("broken {n}");
+            assert_eq!(copy(&format!("backup-{end}")).unwrap(), expected.as_bytes());
+        }
+        assert_eq!(fs::read_dir(dir.path())?.count(), 6);
         Ok(())
     }
 

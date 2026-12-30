@@ -180,10 +180,9 @@ impl Family {
         Self::read_file(path)
     }
     fn read_file(path: &Path) -> Result<Self> {
-        let bytes = fs::read(path).with_context(|| path.display().to_string())?;
-        let problem = || msg("Fix JSON in {}", &[&path.display()]);
-        ensure!(bytes.trim_ascii_start().starts_with(b"{"), problem());
-        let value: Self = serde_json::from_slice(&bytes).with_context(problem)?;
+        let value: Self =
+            serde_json::from_slice(&fs::read(path).with_context(|| path.display().to_string())?)
+                .with_context(|| msg("Fix JSON in {}", &[&path.display()]))?;
         value.check()?;
         Ok(value)
     }
@@ -642,7 +641,8 @@ impl Library {
                     .as_ref()
                     .is_some_and(|(_, prior)| Family::read(&file).is_ok_and(|now| now == *prior));
             // `load` leaves out a file that it cannot read. Keep that one.
-            if let Some(l) = Layer::of_custom(id)
+            if prior.is_none()
+                && let Some(l) = Layer::of_custom(id)
                 && (file.is_symlink() || file.try_exists()?)
             {
                 read_custom(l, &file).with_context(|| msg("Fix JSON in {}", &[&file.display()]))?;
@@ -669,7 +669,6 @@ impl Family {
     // Keep a file that someone edited after Settings read it.
     fn retire(&self, id: &str, file: &Path) -> Result<()> {
         if read_own(id, file).is_ok_and(|saved| saved == *self) {
-            gladterm_control::check_replace(file)?;
             fs::remove_file(file)
                 .with_context(|| msg("Check permissions for {}", &[&file.display()]))?;
         }
@@ -699,20 +698,16 @@ mod tests {
         let mut future = serde_json::to_value(&palette)?;
         future["future"] = true.into();
         let unknown = serde_json::to_vec(&future)?;
-        let array = serde_json::to_vec(&(1, "Other", palette.light, palette.dark))?;
         for bad in [
             b"".as_slice(),
             b"broken",
             &original[..32],
             br#"{"version":"one"}"#,
-            &array,
             &unknown,
         ] {
-            fs::write(&file, &original)?;
-            let mut library = Library::load_from(dir)?;
-            let (_, edit) = library.users.iter_mut().find(|(key, _)| key == id).unwrap();
-            edit.light.ui.as_mut().unwrap().accent = Color(0x123456);
             fs::write(&file, bad)?;
+            let mut library = Library::load_from(dir)?;
+            library.users.push((id.into(), palette.clone()));
             assert!(library.write(dir).is_err());
             let reopened = Library::load_from(dir)?;
             assert!(reopened.get(id).is_none());

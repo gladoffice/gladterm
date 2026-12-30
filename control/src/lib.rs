@@ -236,20 +236,6 @@ pub fn in_appimage_cache(bin: &std::path::Path) -> bool {
         .is_some_and(|dir| dir.ends_with("gladterm/appimage"))
 }
 
-/// Renaming over a file on Unix checks the directory, even if the user
-/// made the file read-only. Respect that choice for profile data.
-pub fn check_replace(path: &std::path::Path) -> std::io::Result<()> {
-    use std::io::{Error, ErrorKind};
-    match path.metadata() {
-        Ok(info) if info.permissions().readonly() => Err(Error::new(
-            ErrorKind::PermissionDenied,
-            format!("Check write permissions for {}", path.display()),
-        )),
-        Err(e) if e.kind() != ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
-    }
-}
-
 /// One setting of the desktop in this folder, if the file can be read.
 fn setting(config: &std::path::Path, key: &str) -> Option<serde_json::Value> {
     let bytes = std::fs::read(config.join("settings.json")).ok()?;

@@ -264,6 +264,14 @@ def repair(cli):
     cli.text("settings", "reset", "--all")
     assert saved()["wheel_lines"] == 3
     assert (CONFIG / "settings.json.backup").read_text() == "{"
+    # An earlier backup never blocks the next repair.
+    FILE.write_text("{2")
+    (CONFIG / "keys.json").write_text("[")
+    cli.text("settings", "reset", "--all")
+    assert saved()["wheel_lines"] == 3
+    assert (CONFIG / "settings.json.backup").read_text() == "{"
+    assert (CONFIG / "settings.json.backup-2").read_text() == "{2"
+    assert (CONFIG / "keys.json.backup").read_text() == "["
 
 
 def schema(cli):

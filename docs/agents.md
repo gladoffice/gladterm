@@ -478,7 +478,7 @@ The first search reads the transcripts directly. Afterwards, a background thread
 - **Location.** `$XDG_STATE_HOME/gladterm/conversation-index/`, by default `~/.local/state/gladterm/conversation-index/` on Linux and macOS and `%LOCALAPPDATA%\gladterm\conversation-index\` on Windows. A second profile has its own folder.
 - **Size.** In a test with 321 MB of generated transcripts, the index took 6.7 MB, about 2 percent. Transcripts with fewer tool results need a larger share. The limit is about 512 MB. The most recent transcripts come first, and GladTerm searches the others directly.
 - **Delete it.** Remove the `conversation-index` folder at any time. The next search creates it again. After you delete a transcript, its copy stays until the next search of all projects, a folder or a related file. Remove the folder to delete it at once.
-- **After you redact a transcript, remove the folder too.** The index can keep the old text until the next searches. If the edit left the length of the old part as it was and less than 256 KB of new text follows, searches can also miss the edit until the transcript grows further.
+- **After you redact a transcript, remove the folder too.** The index can keep the old text until the next searches.
 
 If GladTerm cannot write the index, it searches the transcripts directly. It replaces a damaged index and one from another version during a search.
 

@@ -516,7 +516,8 @@ impl Tool {
             let Some(path) = picked.flatten() else {
                 return Ok(None);
             };
-            let fits = checksums::save(&path, &folder, entries, &algorithms, true);
+            let fits = checksums::Destination::new(&path, true)
+                .and_then(|to| checksums::save(&to, &folder, entries, &algorithms));
             Ok::<_, String>(Some((path, fits.map_err(|e| e.to_string())?)))
         });
         cx.spawn(async move |this, cx| {

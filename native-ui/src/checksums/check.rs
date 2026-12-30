@@ -98,35 +98,64 @@ pub fn gather(folder: &Path, paths: &[PathBuf]) -> io::Result<Vec<Item>> {
     Ok(found)
 }
 
+/// Resolve a list once, before calculating. Only that version may be replaced.
+pub struct Destination {
+    pub path: PathBuf,
+    previous: Option<files::Metadata>,
+}
+
+impl Destination {
+    pub fn new(path: &Path, replace: bool) -> io::Result<Self> {
+        let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+        let folder = files::canonicalize(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
+        let path = folder.join(name);
+        if replace {
+            match files::canonicalize(&path) {
+                Ok(path) => {
+                    let info = files::link_info(&path)?;
+                    if !info.is_file() {
+                        return Err(io::Error::other(tr("Choose a regular file.")));
+                    }
+                    return Ok(Self {
+                        path,
+                        previous: Some(info),
+                    });
+                }
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(Self {
+            path,
+            previous: None,
+        })
+    }
+}
+
 /// Write a list of these files, whose names start from `folder`. If the place of the
 /// list has all of them, the names start there, and the result is true.
 pub fn save(
-    path: &Path,
+    destination: &Destination,
     folder: &Path,
     entries: Vec<(PathBuf, Entry)>,
     algorithms: &[Algorithm],
-    replace: bool,
 ) -> io::Result<bool> {
-    let real = |path: &Path| files::canonicalize(path);
-    let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
-    let to = real(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
-    // An older list can have another spelling, or a link leads to it.
-    let path = real(path).unwrap_or_else(|_| to.join(name));
-    let to = path.parent().unwrap();
-    let start = real(folder)?;
+    let path = &destination.path;
+    let to = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    let start = files::canonicalize(folder)?;
     let entries = entries.into_iter().map(|(file, entry)| {
         let inside = file.strip_prefix(folder).map(|name| start.join(name));
         (inside.unwrap_or(file), entry)
     });
     // It is about to change, so it cannot name itself.
-    let entries: Vec<_> = entries.filter(|(file, _)| *file != path).collect();
+    let entries: Vec<_> = entries.filter(|(file, _)| file != path).collect();
     let fits = entries.iter().all(|(file, _)| file.starts_with(to));
     let base = if fits { to } else { &start };
     let entries = entries.into_iter().map(|(file, entry)| Entry {
         name: name_in(base, &file),
         ..entry
     });
-    let text = write(algorithms, &entries.collect::<Vec<_>>(), Some(&path));
+    let text = write(algorithms, &entries.collect::<Vec<_>>(), Some(path));
     #[cfg_attr(not(unix), expect(unused_mut))]
     let mut staged = tempfile::Builder::new();
     // Others may read a list, unlike other temporary files.
@@ -137,10 +166,15 @@ pub fn save(
     if load_canceled() {
         return Err(io::ErrorKind::Interrupted.into());
     }
-    if replace {
-        files::publish(file, &path)?;
+    if let Some(old) = &destination.previous {
+        if !files::link_info(path).is_ok_and(|new| files::same_version(old, &new)) {
+            return Err(io::Error::other(tr(
+                "The file changed while it was read. Calculate it again.",
+            )));
+        }
+        files::publish(file, path)?;
     } else {
-        file.persist_noclobber(&path)?;
+        file.persist_noclobber(path)?;
     }
     Ok(fits)
 }

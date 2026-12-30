@@ -242,7 +242,6 @@ impl Form {
         );
         let args = shlex::split(&args)
             .ok_or_else(|| anyhow::anyhow!("argv · {}", tr("Invalid pattern")))?;
-        let off = self.kind.get(&id).is_some_and(|agent| agent.off);
         let mut agent = Agent {
             id,
             name,
@@ -250,7 +249,7 @@ impl Form {
             args,
             svg: svg.into(),
             icon: None,
-            off,
+            off: false,
         };
         agent.validate(self.kind)?;
         Ok(agent)
@@ -645,16 +644,10 @@ impl Form {
     }
 }
 
-fn program(agent: &Agent) -> Result<std::path::PathBuf> {
+pub(in crate::tabs) fn agent_program(agent: &Agent) -> Result<std::path::PathBuf> {
     AgentPath::detect()
         .find(&agent.program)
         .ok_or_else(|| anyhow::anyhow!("{}", tr("Choose an executable program.")))
-}
-
-pub(in crate::tabs) fn save_agent(kind: Kind, agent: Agent) -> Result<()> {
-    program(&agent)?;
-    let id = agent.id.clone();
-    kind.update(&id, Some(agent))
 }
 
 /// Start the agent and wait for its first answer. This blocks.
@@ -662,7 +655,7 @@ pub(in crate::tabs) fn check_agent(
     helper: Option<std::path::PathBuf>,
     agent: Agent,
 ) -> Result<String> {
-    let program = program(&agent)?;
+    let program = agent_program(&agent)?;
     let helper = helper.ok_or_else(|| anyhow::anyhow!("gladterm-acp"))?;
     let mut cmd = std::process::Command::new(helper);
     gladterm_control::without_console(&mut cmd);
@@ -846,9 +839,17 @@ impl SettingsWindow {
             return;
         };
         let kind = f.kind;
-        let result = f.agent(cx).and_then(|a| {
-            let id = a.id.clone();
-            save_agent(kind, a)?;
+        let result = f.agent(cx).and_then(|mut agent| {
+            agent_program(&agent)?;
+            let id = agent.id.clone();
+            kind.update(&id, |current| {
+                ensure!(
+                    current.as_ref().map(texts).as_ref() == f.selected.as_ref().map(|_| &f.saved),
+                    source::changed(kind.file())
+                );
+                agent.off = current.is_some_and(|a| a.off);
+                Ok((Some(agent), ()))
+            })?;
             Ok(id)
         });
         match result {

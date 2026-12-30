@@ -260,6 +260,7 @@ pub struct Library {
     names: Vec<String>,
     original: Vec<String>,
     added: Vec<Set>,
+    renamed: BTreeMap<String, blake3::Hash>,
 }
 
 impl Library {
@@ -280,7 +281,7 @@ impl Library {
         Ok(Self {
             original: names.clone(),
             names,
-            added: Vec::new(),
+            ..Self::default()
         })
     }
 
@@ -334,7 +335,14 @@ impl Library {
 
     pub fn rename(&mut self, id: &str, name: &str) -> Result<String> {
         check_name(name)?;
-        let new = self.add(self.get(id)?.renamed(name))?;
+        let old = self.get(id)?;
+        let new = self.add(old.renamed(name))?;
+        if let Some(original) = id.strip_prefix("user:")
+            && self.original.iter().any(|n| n == original)
+        {
+            self.renamed
+                .insert(original.to_owned(), blake3::hash(old.text().as_bytes()));
+        }
         self.remove(id);
         Ok(new)
     }
@@ -363,6 +371,12 @@ impl Library {
     pub fn retire(&mut self) -> Result<()> {
         for name in self.original.iter().filter(|n| !self.names.contains(n)) {
             let path = user_path(name)?;
+            if let Some(original) = self.renamed.get(name)
+                && !Set::read(&path)
+                    .is_ok_and(|set| blake3::hash(set.text().as_bytes()) == *original)
+            {
+                continue;
+            }
             match fs::remove_file(&path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
                     return Err(e)
@@ -371,6 +385,7 @@ impl Library {
                 _ => {}
             }
         }
+        self.renamed.clear();
         self.original = self.names.clone();
         Ok(())
     }

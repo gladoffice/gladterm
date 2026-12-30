@@ -1,7 +1,7 @@
 //! Editing is local to this panel. Saving applies one complete snapshot to
 //! the window. Preview never resizes a PTY or mutates a live adapter frame.
 mod agents;
-pub(super) use agents::{check_agent, save_agent};
+pub(super) use agents::{agent_program, check_agent};
 pub(super) mod catalog;
 use catalog::Widget;
 mod colors;
@@ -296,6 +296,8 @@ pub(super) struct Editor {
     pub(super) source: Option<source::Source>,
     // The file when Settings opened, or why it could not be read.
     opened: Result<Preferences, String>,
+    // Reload also changes the global preferences. These were not local choices.
+    reloaded: std::collections::HashSet<String>,
     menu_scroll: gpui::ScrollHandle,
     face: Option<Face>,
     options: Preferences,
@@ -355,6 +357,7 @@ fn merge_saved(
     opened: &Preferences,
     disk: &Preferences,
     current: &Preferences,
+    conflicts: &std::collections::HashSet<String>,
 ) -> Option<Preferences> {
     let mut merged = options.clone();
     let mut expected = opened.clone();
@@ -363,7 +366,8 @@ fn merge_saved(
             if options.$field == opened.$field {
                 merged.$field = disk.$field.clone();
                 expected.$field = disk.$field.clone();
-            } else if disk.$field == current.$field {
+            } else if disk.$field == options.$field
+                || disk.$field == current.$field && !conflicts.contains(stringify!($field)) {
                 expected.$field = disk.$field.clone();
             }
         )+};
@@ -403,7 +407,7 @@ impl Editor {
             .as_ref()
             .map_err(|e| anyhow::Error::msg(e.clone()))?;
         let disk = source::on_disk().map_err(|e| anyhow::Error::msg(source::unreadable(&e)))?;
-        self.options = merge_saved(&self.options, opened, &disk, current)
+        self.options = merge_saved(&self.options, opened, &disk, current, &self.reloaded)
             .ok_or_else(|| anyhow::Error::msg(source::changed("settings.json")))?;
         Ok(())
     }
@@ -884,6 +888,7 @@ impl SettingsWindow {
             installed: Default::default(),
             source: None,
             opened,
+            reloaded: Default::default(),
             menu: None,
             preview: Preview::Terminal,
             menu_scroll: gpui::ScrollHandle::new(),
@@ -984,6 +989,15 @@ impl SettingsWindow {
             return;
         }
         if save {
+            if p.agents.as_ref().is_some_and(|form| form.edited(cx)) {
+                p.error = Some(format!(
+                    "{} · {}",
+                    tr("Agents"),
+                    tr("Save or discard your edits first.")
+                ));
+                cx.notify();
+                return;
+            }
             p.picker.close();
             if let Err(e) = p.read_edits(cx).and_then(|_| {
                 p.merge_disk(cx.global::<Preferences>())?;
@@ -2472,7 +2486,7 @@ mod tests {
         let mut options = opened.clone();
         options.wheel_lines = 7;
         let save = |options: &Preferences, disk: &Preferences, current: &Preferences| {
-            merge_saved(options, &opened, disk, current)
+            merge_saved(options, &opened, disk, current, &Default::default())
         };
         assert!(save(&options, &opened, &opened).unwrap() == options);
 
@@ -2486,6 +2500,13 @@ mod tests {
         options.close_tab = ClosePolicy::End;
         let merged = save(&options, &disk, &disk).unwrap();
         assert!(merged.close_tab == ClosePolicy::End);
+        // A reload installed the disk value globally while the same field was edited.
+        let conflicts = ["close_tab".to_owned()].into();
+        assert!(merge_saved(&options, &opened, &disk, &disk, &conflicts).is_none());
+        let mut resolved = options.clone();
+        resolved.close_tab = opened.close_tab;
+        let merged = merge_saved(&resolved, &opened, &disk, &disk, &conflicts).unwrap();
+        assert!(merged.close_tab == ClosePolicy::Keep);
         // The file has an entry that this version does not know.
         let newer = Preferences::parse(br#"{"future": 1}"#, "settings.json");
         let mut newer_disk = opened.clone();

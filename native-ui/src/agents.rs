@@ -401,8 +401,8 @@ impl Kind {
     /// Read the file again. The agents in use stay if it is missing or unusable.
     pub fn reload(self) -> Result<()> {
         if self.path()?.try_exists()? {
-            let new = self.load().map_err(named(self))?;
-            *self.cell().write().unwrap() = Ok(new);
+            let mut saved = self.cell().write().unwrap();
+            *saved = Ok(self.load().map_err(named(self))?);
         }
         Ok(())
     }
@@ -467,44 +467,60 @@ impl Kind {
         own
     }
 
-    pub fn update(self, id: &str, entry: Option<Agent>) -> Result<()> {
+    /// Read, edit and publish one catalog under the same lock as reload.
+    pub fn update<T>(
+        self,
+        id: &str,
+        change: impl FnOnce(Option<Agent>) -> Result<(Option<Agent>, T)>,
+    ) -> Result<T> {
+        let mut saved = self.cell().write().unwrap();
         let mut agents = self.load().map_err(named(self))?;
-        let at = agents.iter().position(|a| a.id == id);
-        match (at, entry) {
-            (Some(at), Some(agent)) => agents[at] = agent,
-            (Some(at), None) => drop(agents.remove(at)),
-            (None, Some(agent)) => agents.push(agent),
-            (None, None) => {}
+        let at = agents
+            .iter()
+            .position(|a| a.id == id)
+            .unwrap_or(agents.len());
+        let current = if at < agents.len() {
+            Some(agents.remove(at))
+        } else {
+            self.preset(id)
+        };
+        let (entry, result) = change(current)?;
+        if let Some(agent) = entry {
+            agents.insert(at, agent);
         }
-        self.save(agents)
+        *saved = Ok(self.save(agents)?);
+        Ok(result)
     }
 
     /// Delete an agent of the user, or bring back a built-in one. That one stays
     /// on or off.
     pub fn remove(self, id: &str) -> Result<()> {
-        let off = self.find(id, |_, agent| agent.off).unwrap_or_default();
-        let preset = self.preset(id).map(|agent| Agent { off, ..agent });
-        self.update(id, preset)
+        self.update(id, |current| {
+            let off = current.is_some_and(|agent| agent.off);
+            Ok((self.preset(id).map(|agent| Agent { off, ..agent }), ()))
+        })
     }
 
     /// Show this agent in the New menu and the command palette, or leave it out.
     pub fn switch(self, id: &str, off: bool) -> Result<()> {
-        let saved = self.load().map_err(named(self))?;
-        let saved = saved.into_iter().find(|agent| agent.id == id);
-        let agent = saved.or_else(|| self.preset(id));
-        self.update(id, agent.map(|agent| Agent { off, ..agent }))
+        self.update(id, |current| {
+            Ok((current.map(|agent| Agent { off, ..agent }), ()))
+        })
     }
 
-    pub fn save_source(self, text: &str) -> Result<()> {
-        self.save(self.parse(text.as_bytes(), |agent| agent.validate(self))?)
+    pub fn save_source(self, text: &str, check: impl FnOnce() -> Result<()>) -> Result<()> {
+        let agents = self.parse(text.as_bytes(), |agent| agent.validate(self))?;
+        let mut saved = self.cell().write().unwrap();
+        check()?;
+        *saved = Ok(self.save(agents)?);
+        Ok(())
     }
 
-    fn save(self, mut agents: Vec<Agent>) -> Result<()> {
+    fn save(self, mut agents: Vec<Agent>) -> Result<Vec<Agent>> {
         // A built-in agent without changes needs no entry.
         agents.retain(|agent| agent.off || self.changed(agent));
         crate::theme::write(&self.path()?, &self.source(&agents)?, true)?;
-        *self.cell().write().unwrap() = Ok(agents);
-        Ok(())
+        Ok(agents)
     }
 
     fn source(self, agents: &[Agent]) -> Result<Vec<u8>> {

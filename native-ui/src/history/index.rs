@@ -22,7 +22,7 @@ use std::{
 };
 
 /// Another version can recognize other messages.
-const MAGIC: &[u8] = concat!("GladTerm messages 2 ", env!("CARGO_PKG_VERSION"), "\n").as_bytes();
+const MAGIC: &[u8] = concat!("GladTerm messages 3 ", env!("CARGO_PKG_VERSION"), "\n").as_bytes();
 /// Older messages of a transcript with more text are read from it as before.
 const TEXT_LIMIT: usize = if cfg!(test) { 64 } else { 32 * 1024 } * 1024;
 /// All transcripts together. The most recent ones come first.
@@ -222,22 +222,6 @@ fn hash(value: &(impl Hash + ?Sized)) -> u64 {
     hash.finish()
 }
 
-/// Both ends of the indexed part, to recognize a file that only grew. A
-/// database gives the versions of all messages in it.
-fn ends(log: &mut Log, end: u64) -> io::Result<u64> {
-    let file = match log {
-        Log::Lines(file) => file,
-        Log::Session(session) => return Ok(session.digest(end)),
-    };
-    let mut bytes = [0; 8192];
-    let half = end.min(4096) as usize;
-    file.seek(SeekFrom::Start(0))?;
-    file.read_exact(&mut bytes[..half])?;
-    file.seek(SeekFrom::Start(end - half as u64))?;
-    file.read_exact(&mut bytes[half..2 * half])?;
-    Ok(hash(&bytes[..2 * half]))
-}
-
 pub(super) fn folder() -> Option<PathBuf> {
     Some(files::state_dir().ok()?.join("conversation-index"))
 }
@@ -303,12 +287,13 @@ impl Index {
             time: number()?,
         };
         let range = number()?..number()?;
-        let (ends_then, digest) = (number()?, number()?);
+        let digest = number()?;
         let now = Stamp::of(log).ok()?;
         let same = now.length == stamp.length && now.time == stamp.time;
         // The last message in a database can change without a new one.
         let grew = now.length > stamp.length || matches!(log, Log::Session(_));
-        if now.file != stamp.file || !(same || grew && ends(log, range.end).ok()? == ends_then) {
+        if now.file != stamp.file || !(same || grew && digests(log, 0, range.end).ok()?.1 == digest)
+        {
             return None;
         }
         let start = data.len() - input.len();
@@ -382,13 +367,13 @@ impl Builder {
             Log::Session(_) => source.modified,
         };
         match self.read(source, &mut log) {
-            Some((stamp, rows, ends)) => self.save(source, modified, &stamp, rows, ends),
+            Some((stamp, rows)) => self.save(source, modified, &stamp, rows),
             None => Ok(()),
         }
     }
 
     /// None if there is nothing to do or the transcript cannot be read.
-    fn read(&self, source: &Source, log: &mut Log) -> Option<(Stamp, Rows, u64)> {
+    fn read(&self, source: &Source, log: &mut Log) -> Option<(Stamp, Rows)> {
         let stamp = Stamp::of(log).ok()?;
         let saved = self.index.load(source, log);
         if !outdated(saved.as_ref(), log).ok()? {
@@ -410,8 +395,7 @@ impl Builder {
             }
         }
         rows.digest = new;
-        let ends = ends(log, rows.range.end).ok()?;
-        Some((stamp, rows, ends))
+        Some((stamp, rows))
     }
 
     fn save(
@@ -420,7 +404,6 @@ impl Builder {
         modified: SystemTime,
         stamp: &Stamp,
         mut rows: Rows,
-        ends: u64,
     ) -> io::Result<()> {
         let path = source.path();
         let target = self.index.dir.join(name(&path));
@@ -439,7 +422,6 @@ impl Builder {
             stamp.time,
             rows.range.start,
             rows.range.end,
-            ends,
             rows.digest,
         ] {
             header.extend(number.to_le_bytes());

@@ -587,7 +587,10 @@ impl Views {
             self.remember_closed(self.documents.root.clone(), path);
         }
         self.documents.location = None;
-        if !self.documents.others.is_empty() {
+        if self.documents.others.is_empty() {
+            // The blank document replacing the last tab has its own identity.
+            self.editor_focus = cx.focus_handle();
+        } else {
             self.activate_parked(self.documents.active.min(self.documents.others.len() - 1));
         }
         self.switched(cx);

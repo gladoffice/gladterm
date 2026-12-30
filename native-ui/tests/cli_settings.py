@@ -3,6 +3,8 @@
 import json
 import os
 import shutil
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from flow import return_to_main, settings_window, title, visible_windows, wait, x
@@ -214,6 +216,31 @@ def agents(cli):
     terminal_agents(cli, true)
 
 
+def concurrent_agents(cli):
+    # Several clients change existing entries in the same catalog.
+    ids = [f"parallel-{i}" for i in range(8)]
+    path = CONFIG / "acp.json"
+    entries = [
+        {"id": key, "name": key, "program": "true", "args": ["x" * 32768]}
+        for key in ids
+    ]
+    path.write_text(json.dumps(entries))
+    wait(
+        "agents loaded",
+        lambda: cli.json("settings", "agents")["agents"][0]["id"] == ids[0],
+    )
+    start = Barrier(len(ids))
+
+    def change(key):
+        start.wait(timeout=10)
+        return cli.json("settings", "set-agent", key, "--name", key.upper())["name"]
+
+    with ThreadPoolExecutor(max_workers=len(ids)) as pool:
+        accepted = list(pool.map(change, ids))
+    assert accepted == [key.upper() for key in ids]
+    assert [a["name"] for a in json.loads(path.read_text())] == accepted
+
+
 def terminal_agents(cli, true):
     """The programs that start in a terminal have a file of their own."""
     acp = (CONFIG / "acp.json").read_text()
@@ -294,6 +321,7 @@ def exercise(cli):
     open_window(cli)
     fonts(cli)
     agents(cli)
+    concurrent_agents(cli)
     schema(cli)
     repair(cli)
 

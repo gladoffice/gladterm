@@ -63,6 +63,8 @@ def split(cli, first):
     )
     assert cli.active() == first and x("getwindowname", cli.wid) == name
 
+    error = cli.fails(USAGE, "agent", "message", "--tab", 1, "Continue")
+    assert "--pane" in error, error
     before = sessions(cli)
     cli.fails(FAILED, "pane", "split", "right", "--size", 300)
     cli.fails(MISSING, "pane", "split", "right", "--pane", 99)

@@ -3,7 +3,6 @@
 use super::theme::export_target;
 use crate::{
     checksums::{self, Algorithm, Entry, folder_of, gather, of_file, read_list},
-    platform::files,
     views::control::{existing_folder, listed, unavailable},
 };
 use gladterm_control::commands::{
@@ -69,7 +68,8 @@ pub(super) fn calculate(
             };
             let path = existing_folder(parent)?.join(name);
             export_target(&path, replace)?;
-            Some((path, replace))
+            let destination = checksums::Destination::new(&path, replace)?;
+            Some((path, destination))
         }
         None => None,
     };
@@ -80,10 +80,8 @@ pub(super) fn calculate(
     }
     let mut items = gather(folder, &paths)?;
     // The list cannot name itself, whatever its spelling.
-    if let Some((path, _)) = &save
-        && let Ok(old) = files::canonicalize(path)
-    {
-        items.retain(|item| item.path != old);
+    if let Some((_, destination)) = &save {
+        items.retain(|item| item.path != destination.path);
     }
     if items.is_empty() {
         return Err(Failure::new(
@@ -127,8 +125,8 @@ pub(super) fn calculate(
             (Some(checksums::write(algorithms, &entries, None)), None)
         }
         Some(_) if entries.is_empty() => (None, None),
-        Some((path, replace)) => {
-            checksums::save(path, folder, entries, algorithms, *replace).map_err(|e| {
+        Some((path, destination)) => {
+            checksums::save(destination, folder, entries, algorithms).map_err(|e| {
                 let message = format!("Cannot write {}. {e}", path.display());
                 Failure::new(Code::Failed, message)
             })?;
@@ -178,7 +176,28 @@ pub(super) fn verify(path: &Path, paths: &[PathBuf], all: bool) -> Result<Verifi
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::platform::files;
     use std::fs;
+
+    #[test]
+    #[cfg(unix)]
+    fn a_replaced_checksum_destination_never_redirects_the_export() {
+        let dir = files::tempdir().unwrap();
+        let root = dir.path();
+        let other = root.join("other");
+        fs::write(&other, "keep").unwrap();
+        for existing in [false, true] {
+            let list = root.join(if existing { "old" } else { "new" });
+            if existing {
+                fs::write(&list, "old list").unwrap();
+            }
+            let target = checksums::Destination::new(&list, true).unwrap();
+            std::os::unix::fs::symlink(&other, root.join("link")).unwrap();
+            fs::rename(root.join("link"), &list).unwrap();
+            assert!(checksums::save(&target, root, vec![], &[Algorithm::Sha256]).is_err());
+            assert_eq!(fs::read_to_string(&other).unwrap(), "keep");
+        }
+    }
 
     #[test]
     fn algorithms_come_once_and_an_unknown_one_lists_the_others() {

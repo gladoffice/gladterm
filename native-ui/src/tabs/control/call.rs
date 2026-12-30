@@ -534,7 +534,7 @@ impl Tabs {
         mut call: Call,
         window: u64,
         pid: u32,
-        cx: &App,
+        cx: &Context<Self>,
     ) -> Result<Prepared, Failure> {
         let spec = call.spec()?;
         let request = WindowRequest::new(&call)?;
@@ -572,6 +572,12 @@ impl Tabs {
         };
         let level = call.level(spec);
         let order = Order {
+            untitled: match &request {
+                WindowRequest::Editor(editor) => {
+                    self.untitled_target(editor, cx).map_err(failure)?
+                }
+                _ => None,
+            },
             window,
             target,
             terminal,
@@ -641,9 +647,16 @@ impl Tabs {
         } else if let Some(session) = target.session {
             self.pane_with(session, cx)
         } else if let Some(tab) = target.tab {
-            tab.checked_sub(1)
+            let group = tab
+                .checked_sub(1)
                 .and_then(|index| self.groups.get(index))
-                .map(|group| group.selected)
+                .ok_or_else(|| missing("such tab"))?;
+            if spec.object == Object::Terminal {
+                let terminals = self.pages.iter().map(|(key, _)| *key);
+                return Target::only_terminal(terminals.filter(|key| group.tree.contains(*key)))
+                    .map(Some);
+            }
+            Some(group.selected)
         } else {
             caller.or_else(|| self.groups.get(self.group).map(|group| group.selected))
         };

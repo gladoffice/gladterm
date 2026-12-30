@@ -23,6 +23,8 @@ use std::{path::PathBuf, time::Duration};
 /// A slow disk can take this long for one file.
 const SAVING: Duration = Duration::from_secs(120);
 
+pub(super) type DocumentId = (gpui::EntityId, FocusHandle);
+
 /// The options that choose a document.
 struct Which {
     file: Option<FilePath>,
@@ -30,6 +32,7 @@ struct Which {
     view: Option<u64>,
     /// For commands that change the text or the file.
     guard: Option<Task<Result<Guard>>>,
+    approved: Option<DocumentId>,
 }
 
 impl Which {
@@ -43,6 +46,7 @@ impl Which {
             untitled,
             view,
             guard: None,
+            approved: None,
         })
     }
 
@@ -50,6 +54,7 @@ impl Which {
     fn writes(self, tabs: &Tabs, order: &Order, cx: &mut Context<Tabs>) -> Result<Self> {
         Ok(Self {
             guard: Some(tabs.guard(order, cx)?),
+            approved: order.untitled.clone(),
             ..self
         })
     }
@@ -86,6 +91,51 @@ struct OpenDocument {
 }
 
 impl Tabs {
+    /// An untitled document has no path to identify it across a permission question.
+    pub(super) fn untitled_target(
+        &self,
+        request: &InWindow,
+        cx: &Context<Self>,
+    ) -> Result<Option<DocumentId>> {
+        use InWindow::*;
+        let view = match request {
+            Insert {
+                file: None,
+                untitled: true,
+                view,
+                ..
+            }
+            | Replace {
+                file: None,
+                untitled: true,
+                view,
+                ..
+            }
+            | Undo {
+                file: None,
+                untitled: true,
+                view,
+            }
+            | Redo {
+                file: None,
+                untitled: true,
+                view,
+            }
+            | Encoding {
+                file: None,
+                untitled: true,
+                view,
+                ..
+            }
+            | SaveAs {
+                file: None, view, ..
+            } => *view,
+            _ => return Ok(None),
+        };
+        let found = self.find_open(None, &Which::new(None, true, view)?, cx)?;
+        Ok(Some((found.pane.entity_id(), found.focus)))
+    }
+
     fn find_open(
         &self,
         paths: Option<&[PathBuf]>,
@@ -725,6 +775,12 @@ async fn reach(
     };
     let found = tabs.update_in(cx, |tabs, w, cx| {
         let found = tabs.find_open(paths.as_deref(), &which, cx)?;
+        if let Some((pane, document)) = which.approved {
+            ensure!(
+                found.pane.entity_id() == pane && found.focus == document,
+                failed("The untitled document changed. See editor list and try again.")
+            );
+        }
         tabs.check_use(&found, how, focus, w, cx)?;
         if focus {
             tabs.check_free(cx)?;

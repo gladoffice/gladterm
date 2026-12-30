@@ -540,7 +540,7 @@ fn resolve(socket: &Path, call: &mut Call, window: &Selected) -> std::result::Re
     if own && info.panes.iter().any(is_caller) {
         return Ok(());
     }
-    let mut panes = info
+    let panes = info
         .panes
         .iter()
         .filter(|pane| match (target.pane, target.tab) {
@@ -548,14 +548,7 @@ fn resolve(socket: &Path, call: &mut Call, window: &Selected) -> std::result::Re
             (_, Some(tab)) => pane.tab == tab,
             _ => pane.active,
         });
-    let pane = panes
-        .next()
-        .ok_or_else(|| Failure::missing("No terminal there. See pane list."))?;
-    if panes.next().is_some() {
-        return Err(Failure::usage(
-            "This tab has several terminals. Use --pane N, see pane list.",
-        ));
-    }
+    let pane = commands::Target::only_terminal(panes)?;
     // Every service counts its sessions from 1.
     let service = crate::read(socket, json!({"op":"programs"})).map_err(crate::failure)?;
     if service["instance"] != pane.instance.as_str() {

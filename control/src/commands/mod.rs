@@ -163,6 +163,19 @@ pub struct Target {
 }
 
 impl Target {
+    /// A terminal command must never pick one of several terminals in a tab.
+    pub fn only_terminal<T>(mut panes: impl Iterator<Item = T>) -> Result<T, Failure> {
+        let pane = panes
+            .next()
+            .ok_or_else(|| Failure::missing("No terminal there. See pane list."))?;
+        if panes.next().is_some() {
+            return Err(Failure::usage(
+                "This tab has several terminals. Use --pane N, see pane list.",
+            ));
+        }
+        Ok(pane)
+    }
+
     /// Refuse a target that the command would ignore.
     pub fn check(&self, spec: &Spec) -> Result<(), Failure> {
         let chosen = [

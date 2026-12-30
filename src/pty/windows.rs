@@ -5,7 +5,7 @@ use crate::{
     process,
     screen::Size,
 };
-use gladterm_control::{add_folders, batch, find_program, user_variables};
+use gladterm_control::{add_folders, batch, find_program, program_in, user_variables};
 use std::{
     collections::BTreeMap,
     ffi::{OsStr, OsString, c_void},
@@ -548,9 +548,19 @@ pub fn spawn(cmd: Command, size: Size) -> io::Result<(Pty, Child)> {
     start(cmd, size).map_err(|e| super::cannot_start(cmd.get_program(), e))
 }
 
+/// The program of a command. A relative path starts at the folder of the
+/// command and not at the one of this service.
+fn program_path(cmd: &std::process::Command) -> io::Result<PathBuf> {
+    let program = Path::new(cmd.get_program());
+    match cmd.get_current_dir() {
+        Some(dir) => program_in(plain(dir), program),
+        None => Ok(program.to_owned()),
+    }
+}
+
 fn start(cmd: &std::process::Command, size: Size) -> io::Result<(Pty, Child)> {
     let args: Vec<_> = cmd.get_args().map(OsStr::to_owned).collect();
-    let (program, line) = command_line(cmd.get_program().as_ref(), &args)?;
+    let (program, line) = command_line(&program_path(cmd)?, &args)?;
     let program = wide(program)?;
     let mut line = wide(line)?;
     let environment = environment(cmd)?;
@@ -674,6 +684,34 @@ mod tests {
             line,
             OsStr::new(r#"a "" "a b" a\ "a b\\" "a\"b" "a\\\"b" 声音 "#)
         );
+    }
+
+    #[test]
+    fn a_relative_program_belongs_to_the_folder_of_its_command() {
+        let path = |program: &str, dir: &str| {
+            let mut cmd = std::process::Command::new(program);
+            program_path(cmd.current_dir(dir)).unwrap()
+        };
+        let project = r"C:\work\project";
+        for dir in [project, r"\\?\C:\work\project"] {
+            assert_eq!(
+                path(r".\tool.exe", dir),
+                Path::new(r"C:\work\project\tool.exe")
+            );
+        }
+        assert_eq!(
+            path(r"..\bin\tool", project),
+            Path::new(r"C:\work\bin\tool")
+        );
+        // A plain name comes from PATH.
+        assert_eq!(path("tool", project), Path::new("tool"));
+        assert_eq!(path(r"D:\a\b.exe", project), Path::new(r"D:\a\b.exe"));
+        // Without a separator after the drive the path is still relative.
+        assert_eq!(
+            path("c:tool.exe", project),
+            Path::new(r"C:\work\project\tool.exe")
+        );
+        assert_eq!(path("D:tool.exe", project), Path::new(r"D:\tool.exe"));
     }
 
     #[test]

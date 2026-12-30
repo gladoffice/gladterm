@@ -1,6 +1,6 @@
 //! File system calls and desktop handlers on Linux.
 use super::{DirectoryInfo, unix::run};
-use rustix::fs::{AtFlags, CWD, Mode, OFlags, ResolveFlags, StatxFlags, openat2, statx};
+use rustix::fs::{AtFlags, CWD, Mode, OFlags, ResolveFlags, Statx, StatxFlags, openat2, statx};
 use std::{
     collections::BTreeMap,
     ffi::{CStr, CString},
@@ -68,18 +68,31 @@ pub fn rename_new(from: &CStr, to: &CStr) -> io::Result<()> {
 pub fn directory_info(path: &Path) -> io::Result<DirectoryInfo> {
     let flags = StatxFlags::MNT_ID | StatxFlags::TYPE | StatxFlags::INO | StatxFlags::CTIME;
     let info = statx(CWD, path, AtFlags::SYMLINK_NOFOLLOW, flags)?;
-    if info.stx_mask & flags.bits() != flags.bits() {
+    let needed = flags.difference(StatxFlags::MNT_ID).bits();
+    if info.stx_mask & needed != needed {
         return Err(io::ErrorKind::Unsupported.into());
     }
     if u32::from(info.stx_mode) & libc::S_IFMT != libc::S_IFDIR {
         return Err(io::ErrorKind::NotADirectory.into());
     }
     Ok(DirectoryInfo {
-        mount: info.stx_mnt_id,
+        mount: mount(path, &info)?,
         device: (info.stx_dev_major, info.stx_dev_minor),
         inode: info.stx_ino,
         changed: (info.stx_ctime.tv_sec, info.stx_ctime.tv_nsec),
     })
+}
+
+/// Kernels before 5.8 tell the mount only for an open entry.
+fn mount(path: &Path, info: &Statx) -> io::Result<u64> {
+    if info.stx_mask & StatxFlags::MNT_ID.bits() != 0 {
+        return Ok(info.stx_mnt_id);
+    }
+    let entry = pin_entry(path)?;
+    let info = fs::read_to_string(format!("/proc/self/fdinfo/{}", entry.as_raw_fd()))?;
+    info.lines()
+        .find_map(|line| line.strip_prefix("mnt_id:")?.trim().parse().ok())
+        .ok_or_else(|| io::ErrorKind::Unsupported.into())
 }
 
 // GIO resolves the desktop handler. Never interpret a selected path as shell text.
@@ -199,6 +212,19 @@ fn read_attribute(read: impl FnOnce(&mut [u8]) -> isize) -> io::Result<Vec<u8>> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_kernels_name_the_same_mount() -> io::Result<()> {
+        for path in ["/", "/proc"] {
+            let path = Path::new(path);
+            let expected = directory_info(path)?.mount;
+            let mut old = statx(CWD, path, AtFlags::empty(), StatxFlags::INO)?;
+            old.stx_mask = StatxFlags::INO.bits();
+            old.stx_mnt_id = 0;
+            assert_eq!(mount(path, &old)?, expected, "{path:?}");
+        }
+        Ok(())
+    }
 
     #[test]
     fn the_mount_table_names_network_and_program_mounts() {

@@ -2,7 +2,7 @@
 use super::{Answer, Order};
 use crate::{
     capture::{Png, Scale},
-    platform::{files::Place, portal},
+    platform::{files::Place, portal, text::copied},
     tabs::{
         Tabs,
         layout::Rect,
@@ -373,15 +373,9 @@ impl Tabs {
                 let task = cx.spawn(async move |_, cx| {
                     let [_, r, g, b] = picked.recv().await??.context(CANCELED)?.to_be_bytes();
                     let color = hex([r, g, b]);
-                    if copy {
-                        cx.update(|cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(color.clone()));
-                        });
-                    }
-                    Ok(Color {
-                        color,
-                        copied: copy,
-                    })
+                    let text = ClipboardItem::new_string(color.clone());
+                    let copied = copy && cx.update(|cx| copied(text, cx));
+                    Ok(Color { color, copied })
                 });
                 Answer::later(task, cx)
             }
@@ -575,13 +569,13 @@ async fn report(
         .await?;
     // Something newer in the clipboard stays there.
     let bytes = bytes.filter(|_| number.is_some_and(crate::grid::is_last_copy));
-    let copied = bytes.is_some();
-    if let Some(bytes) = bytes {
-        let picture = Image::from_bytes(ImageFormat::Png, bytes);
-        tabs.update(cx, |_, cx| {
-            cx.write_to_clipboard(ClipboardItem::new_image(&picture));
-        })?;
-    }
+    let copied = match bytes {
+        Some(bytes) => {
+            let picture = Image::from_bytes(ImageFormat::Png, bytes);
+            tabs.update(cx, |_, cx| copied(ClipboardItem::new_image(&picture), cx))?
+        }
+        None => false,
+    };
     Ok(Picture {
         path: path.display().to_string(),
         width: size.0,

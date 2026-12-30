@@ -175,9 +175,6 @@ fn configure(
     lua.load(path)
         .set_mode(mlua::chunk::ChunkMode::Text)
         .exec()?;
-    let mut cmd = lua_command::build(globals.get("argv")?, globals.get("env")?)?;
-    if let Some(cwd) = globals.get::<Option<PathBuf>>("cwd")? {
-        cmd.current_dir(cwd);
-    }
-    Ok(cmd)
+    let cwd = globals.get::<Option<PathBuf>>("cwd")?;
+    lua_command::build(globals.get("argv")?, globals.get("env")?, cwd.as_deref())
 }

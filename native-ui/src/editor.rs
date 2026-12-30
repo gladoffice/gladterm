@@ -2,6 +2,7 @@
 use crate::{
     fonts::Face,
     i18n::{Language, tr, translate},
+    platform::text::copied,
 };
 use gpui::{
     App, Bounds, ClipboardEntry, ClipboardItem, Context, Edges, ElementInputHandler,
@@ -640,12 +641,12 @@ impl Draft {
             TextEdit::Copy | TextEdit::Cut => {
                 if !self.buffer.extra.is_empty() {
                     let text = self.buffer.copy_multi();
-                    if !text.is_empty() {
-                        cx.write_to_clipboard(ClipboardItem::new_string(text));
-                        if matches!(command, TextEdit::Cut) {
-                            self.buffer.batch(multi::Batch::Insert(""), false);
-                            self.changed(cx);
-                        }
+                    if !text.is_empty()
+                        && copied(ClipboardItem::new_string(text), cx)
+                        && matches!(command, TextEdit::Cut)
+                    {
+                        self.buffer.batch(multi::Batch::Insert(""), false);
+                        self.changed(cx);
                     }
                     return;
                 }
@@ -657,8 +658,7 @@ impl Draft {
                 } else {
                     return;
                 };
-                cx.write_to_clipboard(ClipboardItem::new_string(text));
-                if matches!(command, TextEdit::Cut) {
+                if copied(ClipboardItem::new_string(text), cx) && matches!(command, TextEdit::Cut) {
                     self.buffer.replace(Some(range), "");
                     self.changed(cx);
                 }

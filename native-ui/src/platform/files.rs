@@ -200,29 +200,12 @@ impl NewPicture {
     }
 }
 
-const PARTIAL: (&str, &str) = (".GladTerm-", ".part");
-
-/// A quit or a crash can interrupt an export and leave its hidden file behind.
-/// Remove those before the next one. Every write renews the time of a live one.
+/// The hidden file of a picture that is not finished. A crash can leave it
+/// behind. Nothing tells later whose it is, so never clean up by its name.
 pub fn partial_picture(dir: &Path) -> io::Result<tempfile::NamedTempFile> {
-    let stale = |entry: &fs::DirEntry| {
-        let name = entry.file_name();
-        let ours = name
-            .to_str()
-            .is_some_and(|n| n.starts_with(PARTIAL.0) && n.ends_with(PARTIAL.1));
-        ours && entry.metadata().is_ok_and(|info| {
-            info.is_file()
-                && info
-                    .modified()
-                    .is_ok_and(|t| t.elapsed().is_ok_and(|age| age > Duration::from_secs(600)))
-        })
-    };
-    for entry in fs::read_dir(dir)?.flatten().filter(stale) {
-        let _ = fs::remove_file(entry.path());
-    }
     tempfile::Builder::new()
-        .prefix(PARTIAL.0)
-        .suffix(PARTIAL.1)
+        .prefix(".GladTerm-")
+        .suffix(".part")
         .tempfile_in(dir)
 }
 
@@ -382,6 +365,18 @@ pub struct DirectoryInfo {
     pub inode: u64,
     /// Seconds and nanoseconds of the last change.
     pub changed: (i64, u32),
+}
+
+/// A file whose copy may differ, and the message that says why.
+pub type Flaw = (std::ffi::OsString, &'static str);
+const CHANGED: &str =
+    "{} changed during the copy. Check the copy, or copy again when no program is writing to it.";
+#[cfg(target_os = "macos")]
+const LOST_TAGS: &str =
+    "The copy of {} lacks tags or other extended attributes. The destination did not accept them.";
+
+fn flaw(source: &Path, message: &'static str) -> Option<Flaw> {
+    Some((source.file_name()?.into(), message))
 }
 
 #[cfg(unix)]
@@ -702,23 +697,12 @@ mod tests {
     }
 
     #[test]
-    fn a_new_export_removes_only_abandoned_ones() -> io::Result<()> {
+    fn a_new_export_removes_no_other_file() -> io::Result<()> {
         let root = tempfile::tempdir()?;
-        let old = SystemTime::now() - Duration::from_secs(3600);
-        let make = |name: &str, time| -> io::Result<PathBuf> {
-            let path = root.path().join(name);
-            File::create(&path)?.set_modified(time)?;
-            Ok(path)
-        };
-        let abandoned = make(".GladTerm-a1.part", old)?;
-        let kept = [
-            make(".GladTerm-a2.part", SystemTime::now())?,
-            make("GladTerm-1.png", old)?,
-            make(".notes.part", old)?,
-        ];
-        let current = partial_picture(root.path())?;
-        assert!(!abandoned.exists());
-        assert!(current.path().exists() && kept.iter().all(|path| path.exists()));
+        let old = root.path().join(".GladTerm-backup.part");
+        File::create(&old)?.set_modified(SystemTime::UNIX_EPOCH)?;
+        partial_picture(root.path())?;
+        assert!(old.exists());
         Ok(())
     }
 

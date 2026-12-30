@@ -8,6 +8,7 @@ use crate::{
     tabs::{
         Tabs,
         control::Launch,
+        unsaved::Going,
         windows::{Desktop, Open},
     },
 };
@@ -220,7 +221,11 @@ impl Tabs {
                             .await
                             .unwrap_or_else(|_| Err(Failure::lost("The new window was closed.")))
                     {
-                        let _ = window.update(cx, |_, w, _| w.remove_window());
+                        let _ = window.update(cx, |dest, w, cx| {
+                            if dest.unsaved(&Going::Window, cx).is_empty() {
+                                w.remove_window();
+                            }
+                        });
                         return Err(e.into());
                     }
                     window.update(cx, |dest, w, cx| {

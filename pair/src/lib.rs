@@ -4,7 +4,7 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use rustls::{ClientConfig, RootCertStore, crypto::ring, pki_types::DnsName};
 use std::{
     io::{self, Cursor, Read, Write},
-    net::{Ipv4Addr, TcpStream, ToSocketAddrs},
+    net::{Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs},
     time::{Duration, Instant},
 };
 use tungstenite::{
@@ -109,18 +109,12 @@ impl Invitation {
             .endpoint
             .port_u16()
             .unwrap_or(if secure { 443 } else { 80 });
-        let addrs = (self.endpoint.host().unwrap(), port).to_socket_addrs()?;
-        let start = Instant::now();
-        let tcp = addrs
-            .into_iter()
-            .find_map(|addr| {
-                TcpStream::connect_timeout(&addr, HANDSHAKE.checked_sub(start.elapsed())?).ok()
-            })
-            .ok_or_else(|| {
-                io::Error::other(
-                    "Cannot reach GladTerm. Check your Wi-Fi or tunnel and scan again.",
-                )
-            })?;
+        let addrs: Vec<_> = (self.endpoint.host().unwrap(), port)
+            .to_socket_addrs()?
+            .collect();
+        let tcp = reach(&addrs).ok_or_else(|| {
+            io::Error::other("Cannot reach GladTerm. Check your Wi-Fi or tunnel and scan again.")
+        })?;
         prepare(&tcp)?;
         let connector = secure.then(|| {
             let config = ClientConfig::builder_with_provider(provider().into())
@@ -200,6 +194,18 @@ impl Invitation {
         stream.set_timeout(Duration::from_secs(30))?;
         Ok(stream)
     }
+}
+
+/// Try each address in turn. A silent one leaves the others their share of the time.
+fn reach(addrs: &[SocketAddr]) -> Option<TcpStream> {
+    let deadline = Instant::now() + HANDSHAKE;
+    (1..=addrs.len() as u32)
+        .rev()
+        .zip(addrs)
+        .find_map(|(left, addr)| {
+            let time = deadline.saturating_duration_since(Instant::now()) / left;
+            TcpStream::connect_timeout(addr, time).ok()
+        })
 }
 
 /// While a deadline is set, slow or partial traffic cannot extend it.
@@ -352,3 +358,25 @@ impl Write for Stream {
 
 #[cfg(test)]
 mod tunnel;
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    #[test]
+    fn a_silent_address_leaves_time_for_the_next() {
+        // Linux drops new connections while the queue of a listener is full.
+        let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = silent.local_addr().unwrap();
+        let mut queue = Vec::new();
+        while let Ok(tcp) = TcpStream::connect_timeout(&addr, Duration::from_millis(200)) {
+            queue.push(tcp);
+            assert!(queue.len() < 10_000);
+        }
+        let open = TcpListener::bind("127.0.0.1:0").unwrap();
+        let open_addr = open.local_addr().unwrap();
+        let found = reach(&[addr, open_addr]).unwrap();
+        assert_eq!(found.peer_addr().unwrap(), open_addr);
+    }
+}

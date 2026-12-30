@@ -156,6 +156,7 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
           () => {
             const row = $('#new-file').content.firstElementChild.cloneNode(true);
             row.dataset.path = row.title = key;
+            row.dataset.created = '';
             row.dataset.modified = new Date().toLocaleString('sv').slice(0, 16);
             row.append(value);
             if (folder) node(folder).after(row);
@@ -244,12 +245,15 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
     ]),
   );
 
+  // An emoji is one column, as in the app.
+  const characters = new Intl.Segmenter();
   function caret() {
     const prefix = area.value.slice(0, area.selectionStart);
-    const number = prefix.split('\n').length;
+    const before = prefix.split('\n');
+    const number = before.length;
     $('#caret').textContent = messages.caret
       .replace('{line}', String(number))
-      .replace('{column}', String(prefix.length - prefix.lastIndexOf('\n')));
+      .replace('{column}', String([...characters.segment(before.at(-1))].length + 1));
     lines.querySelector('.active')?.classList.remove('active');
     lines.children[number - 1]?.classList.add('active');
   }
@@ -366,6 +370,7 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
   const results = () => files().map((row) => [path(row), () => open(row)]);
   click('edit-path', () => choose(messages.findProjectFile, results()));
   click('find-code', () => {
+    const row = current;
     let start = 0;
     choose(
       messages.findInFile.replace('{path}', () => path(current)),
@@ -375,6 +380,7 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
         return [
           i + 1 + '  ' + line,
           () => {
+            if (current !== row) open(row);
             focus(area);
             area.setSelectionRange(pos, pos + line.length);
             area.scrollTop = lines.children[i].offsetTop;
@@ -387,6 +393,7 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
   info(current);
   render();
   display();
+  area.readOnly = false;
   return {
     results,
     show,
@@ -407,7 +414,7 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
     path: () => path(current),
     read: (key) => {
       const row = node(key);
-      return row && !isFolder(row) ? text(row) : 'File not found. Try ls.';
+      return row && !isFolder(row) ? row.dataset.source : 'File not found. Try ls.';
     },
     list: (key) =>
       rows()
@@ -418,12 +425,11 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
       area.value.slice(area.selectionStart, area.selectionEnd) ||
       area.value.split('\n').slice(0, 3).join('\n'),
     describe: () => {
-      if (path(current) === 'src/main.rs')
-        return current.dataset.changed == null
-          ? messages.mainFileDescription
-          : messages.mainFileDescriptionWithLima;
-      if (path(current) === 'src/city.rs')
-        return messages.cityFileDescription;
+      // These two describe the files of the example, not what someone typed.
+      const { path: key, draft, changed } = current.dataset;
+      if (draft == null && key === 'src/main.rs')
+        return changed == null ? messages.mainFileDescription : messages.mainFileDescriptionWithLima;
+      if (draft == null && key === 'src/city.rs') return messages.cityFileDescription;
       const fileLines = text(current).split('\n');
       const description = messages.filePreview.replace('{number}', String(fileLines.length));
       return description + '\n' + fileLines.slice(0, 4).join('\n');

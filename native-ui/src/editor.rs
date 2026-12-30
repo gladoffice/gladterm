@@ -28,6 +28,7 @@ mod motion;
 mod multi;
 #[path = "editor/navigation.rs"]
 mod navigation;
+pub(crate) use navigation::near_column;
 #[path = "editor/stage.rs"]
 mod stage;
 #[path = "editor/storage.rs"]
@@ -663,6 +664,11 @@ impl Draft {
     }
 
     fn delete(&mut self, motion: Motion, cx: &mut Context<Self>) {
+        if self.buffer.reveal_delete(motion) {
+            self.reveal = true;
+            self.folds_changed(cx);
+            return;
+        }
         if !self.buffer.extra.is_empty() {
             self.buffer.batch(multi::Batch::Delete(motion), false);
             return self.changed(cx);
@@ -670,11 +676,7 @@ impl Draft {
         let head = self.buffer.head;
         let mut range = self.buffer.selection();
         if range.is_empty() {
-            let to = self.buffer.target(head, motion);
-            range = head.min(to)..head.max(to);
-            if self.reveal_delete(&range, cx) {
-                return;
-            }
+            range = self.buffer.deletion(head, motion);
         }
         self.buffer.replace(Some(range), "");
         self.changed(cx);

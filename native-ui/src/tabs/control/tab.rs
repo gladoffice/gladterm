@@ -4,11 +4,12 @@ use super::{Answer, Order, custom_title, pane::needs_focus};
 use crate::{
     Access, Mode,
     tabs::{
-        LaunchOrigin, Quiet, Tabs,
+        LaunchOrigin, Quiet, Tabs, child_window,
         close::all_ended,
         docks::Item,
         layout::Group,
         pane_drag::Source,
+        unsaved::{Going, Work},
         windows::{Desktop, Open},
     },
     theme::{ClosePolicy, Preferences},
@@ -34,6 +35,15 @@ pub(super) enum Doomed {
     Others(u64),
     Right(u64),
     Window,
+}
+
+impl Doomed {
+    fn going(self, keys: &HashSet<u64>) -> Going {
+        match self {
+            Self::Window => Going::Window,
+            _ => Going::Panes(keys.clone()),
+        }
+    }
 }
 
 /// The tab that a command opens again.
@@ -327,7 +337,7 @@ impl Tabs {
         let copy = |tabs: &Self, pane, cx: &App| {
             let index = tabs.tab_with(pane).ok_or_else(gone)?;
             tabs.describe_tab(index, cx)
-                .ok_or_else(|| Failure::missing("This tab has no panes to duplicate."))
+                .ok_or_else(|| Failure::missing(crate::tabs::again::NO_COPY))
         };
         let reopen = order.reopen;
         let check = move |tabs: &Self, cx: &App| -> Result<bool> {
@@ -373,10 +383,8 @@ impl Tabs {
                     "The tabs changed meanwhile. Check tab list and try again."
                 );
                 match again {
-                    Again::Copy(pane) => {
-                        tabs.duplicate_tab(copy(tabs, pane, cx)?, order.focus, w, cx)
-                    }
-                    Again::Closed => tabs.reopen_tab(reopen, order.focus, w, cx),
+                    Again::Copy(pane) => tabs.duplicate_tab(copy(tabs, pane, cx)?, w, cx),
+                    Again::Closed => tabs.reopen_tab(reopen, w, cx),
                 }
             })??;
             let key = work.await?;
@@ -733,6 +741,9 @@ impl Tabs {
                 page.view.id
             );
             drafts += usize::from(page.conversation.has_draft(cx));
+            // The window keeps this one for the next agent in the session.
+            let kept = self.kept_draft(&page.view.instance, page.view.id);
+            drafts += usize::from(!whole && terms.end && kept);
             if page.view.watching() || matches!(page.mode, Mode::Disconnected) {
                 foreign.push(page.view.id);
             } else if page.frame.exit.is_none() {
@@ -805,8 +816,12 @@ impl Tabs {
             if let Some(allowed) = allowed {
                 allowed.await?;
             }
+            if terms.end {
+                let agents = tabs.update(cx, |tabs, cx| tabs.read_closing_agents(&keys, cx))?;
+                agents.await;
+            }
             let work = tabs.update_in(cx, |tabs, w, cx| -> Result<_> {
-                // The user can have changed something while the question was open.
+                // The user can have changed something in the meantime.
                 let same = tabs.doomed_panes(doomed)? == keys;
                 let more = tabs.check_close(doomed, &keys, terms, cx)? && !loses;
                 ensure!(
@@ -821,6 +836,29 @@ impl Tabs {
         Answer::later(work, cx)
     }
 
+    /// Whether the user went on working on what closes.
+    fn changed_since(
+        &self,
+        doomed: Doomed,
+        keys: &HashSet<u64>,
+        agreed: &[Work],
+        cx: &mut Context<Self>,
+    ) -> Result<(), Failure> {
+        let mut editors = self.doomed_editors(doomed, keys).into_iter();
+        let changed = self.unsaved_since(agreed, &doomed.going(keys), cx)
+            || editors.any(|editor| editor.read(cx).editor_saving())
+            || matches!(doomed, Doomed::Window)
+                && (self.search_saving(cx)
+                    || self.docks.panes.values().any(|p| p.view.read(cx).busy()));
+        if changed {
+            return Err(Failure::new(
+                Code::Failed,
+                "The user changed or is saving something there. It stays open.",
+            ));
+        }
+        Ok(())
+    }
+
     fn close_checked(
         &mut self,
         doomed: Doomed,
@@ -829,6 +867,8 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<Result<Nothing>> {
+        // What is unsaved now is in the options of the command.
+        let agreed = self.unsaved(&doomed.going(&keys), cx);
         let ending = terms
             .end
             .then(|| self.end_panes(&keys, wire::End::Explicit, cx));
@@ -838,29 +878,21 @@ impl Tabs {
                 None => Default::default(),
             };
             let save = tabs.update_in(cx, |tabs, w, cx| -> Result<_> {
-                tabs.forget_ended(&ended, cx);
                 // The user can go on working while the sessions end.
-                let editors = tabs.doomed_editors(doomed, &keys);
-                let whole = matches!(doomed, Doomed::Window);
-                if editors.iter().any(|editor| editor.read(cx).editor_saving())
-                    || !terms.discard
-                        && (tabs.needs_save(&editors, cx) || tabs.doomed_message(doomed, &keys, cx))
-                    || whole
-                        && (tabs.search_saving(cx)
-                            || tabs.docks.panes.values().any(|p| p.view.read(cx).busy()))
-                {
-                    failed.push(Failure::new(
-                        Code::Failed,
-                        "The user changed or is saving something there. It stays open.",
-                    ));
+                let changed = tabs.changed_since(doomed, &keys, &agreed, cx);
+                let writing = tabs.panes_with_new_work(&ended, &agreed, cx);
+                tabs.forget_ended(&ended, cx);
+                if let Err(e) = changed {
+                    failed.push(e);
                 }
                 if !failed.is_empty() {
+                    let ended = &ended - &writing;
                     if !ended.is_empty() {
                         tabs.drop_panes(&ended, w, cx);
                     }
                     return all_ended(&failed).map(|()| None).map_err(Into::into);
                 }
-                if whole {
+                if matches!(doomed, Doomed::Window) {
                     // Keep the split tree for the saved layout, like the interface.
                     return Ok(Some(tabs.save_closing(w, cx)));
                 }
@@ -869,7 +901,12 @@ impl Tabs {
             })??;
             if let Some(save) = save {
                 save.await?;
-                tabs.update_in(cx, |_, w, cx| Self::remove_soon(w, cx))?;
+                tabs.update_in(cx, |tabs, w, cx| -> Result<_> {
+                    // And while the layout is saved.
+                    tabs.changed_since(doomed, &keys, &agreed, cx)?;
+                    Self::remove_soon(w, cx);
+                    Ok(())
+                })??;
             }
             Ok(Nothing)
         })
@@ -905,8 +942,13 @@ impl Tabs {
     }
 
     /// Close the window after the caller has its answer. The last window also
-    /// ends the process.
+    /// ends the process, but its view ends now and takes no more text.
     fn remove_soon(w: &mut Window, cx: &mut Context<Self>) {
+        let windows = cx.windows();
+        if windows.iter().filter_map(|h| h.downcast::<Tabs>()).count() > 1 {
+            return w.remove_window();
+        }
+        child_window::blank(w, cx);
         cx.spawn_in(w, async move |_, cx| {
             async_io::Timer::after(std::time::Duration::from_millis(100)).await;
             let _ = cx.update(|w, _| w.remove_window());

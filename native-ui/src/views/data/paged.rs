@@ -1,9 +1,12 @@
 //! Seek by byte without building a line index. Each anchor chooses the same
 //! nearby line break from either direction. A single line can span many pages.
 use super::{Encoding, Source, files, msg, relative_file, tr};
-use crate::platform::{
-    files::{Inspect, Metadata, MetadataExt},
-    process::load_canceled,
+use crate::{
+    editor::near_column,
+    platform::{
+        files::{Inspect, Metadata, MetadataExt},
+        process::load_canceled,
+    },
 };
 use crop::Rope;
 use gladterm_control::file::read_exact_at;
@@ -13,7 +16,6 @@ use std::{
     ops::Range,
     path::Path,
 };
-use unicode_segmentation::UnicodeSegmentation;
 
 pub(super) const THRESHOLD: u64 = 64 * 1024 * 1024;
 const STEP: u64 = 2 * 1024 * 1024;
@@ -181,49 +183,47 @@ pub fn load_segment(
     .map_err(|e| msg("Cannot preview {}. {}", &[&relative.display(), &e]))
 }
 
+/// Counted from 0. Project search reports bytes, a command counts characters.
 #[derive(Clone, Copy)]
 pub enum Column {
     Bytes(usize),
     Characters(usize),
 }
 
-// Go To counts grapheme clusters. Keep the final cluster of each block until
-// its boundary is known, including a possible CR before LF.
-fn character_offset(file: &File, mut at: u64, total: u64, mut left: usize) -> io::Result<u64> {
+/// Find a column as `offset_of` does in a small file.
+fn character_offset(file: &File, start: u64, total: u64, column: usize) -> io::Result<u64> {
     let mut bytes = vec![0; 128 * 1024];
-    while at < total && left > 0 {
+    let (mut at, mut units, mut before) = (start, 0, 0);
+    while at < total {
         if load_canceled() {
             return Err(io::ErrorKind::Interrupted.into());
         }
         let size = (total - at).min(bytes.len() as u64) as usize;
         read_exact_at(file, &mut bytes[..size], at)?;
-        let newline = bytes[..size].iter().position(|&b| b == b'\n');
-        let end = newline.map_or(size, |i| i - usize::from(i > 0 && bytes[i - 1] == b'\r'));
-        let last = newline.is_some() || at + size as u64 == total;
-        let part = match std::str::from_utf8(&bytes[..end]) {
-            Ok(text) => text,
-            Err(e) if !last && e.error_len().is_none() => {
-                std::str::from_utf8(&bytes[..e.valid_up_to()]).unwrap()
+        if at == start {
+            let line = bytes[..size].split(|&b| b == b'\n').next().unwrap();
+            let line = line.utf8_chunks().next().map_or("", |chunk| chunk.valid());
+            if let Some(near) = near_column(line.strip_suffix('\r').unwrap_or(line), column) {
+                return Ok(start + near as u64);
             }
-            Err(_) => return Err(io::Error::other(utf8_required())),
-        };
-        let mut used = 0;
-        for (i, cluster) in part.grapheme_indices(true) {
-            if left == 0 || !last && i + cluster.len() == part.len() {
-                break;
+        }
+        for (i, &byte) in bytes[..size].iter().enumerate() {
+            let place = at + i as u64;
+            if byte == b'\n' {
+                return Ok(place - u64::from(before == b'\r'));
             }
-            left -= 1;
-            used += cluster.len();
+            // Count each character at its first byte.
+            if byte & 0xc0 != 0x80 {
+                if units >= column {
+                    return Ok(place);
+                }
+                units += 1 + usize::from(byte >= 0xf0);
+            }
+            before = byte;
         }
-        at += used as u64;
-        if last {
-            break;
-        }
-        if used == 0 {
-            bytes.resize(bytes.len() * 2, 0);
-        }
+        at += size as u64;
     }
-    Ok(at)
+    Ok(total)
 }
 
 // Count line endings in bounded blocks, even for a multi-gigabyte single line.
@@ -411,7 +411,7 @@ mod tests {
     }
 
     #[test]
-    fn paged_go_to_counts_graphemes_and_stops_before_the_line_break() {
+    fn paged_go_to_counts_characters_and_stops_before_the_line_break() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         let path = root.join("large.txt");
@@ -437,7 +437,8 @@ mod tests {
         assert_eq!(go(1, 1), (1, "中".len()));
         assert_eq!(go(1, usize::MAX), (1, "中A".len()));
         assert_eq!(
-            go(2, prefix.len() + 2),
+            // So far into a line, the accent and the emoji count as in the status bar.
+            go(2, prefix.len() + 4),
             (2, prefix.len() + "e\u{301}🙂".len())
         );
     }

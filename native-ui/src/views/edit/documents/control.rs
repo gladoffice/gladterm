@@ -622,9 +622,8 @@ impl Views {
         Ok(())
     }
 
-    pub(crate) fn wrap_lines(wrap: bool, cx: &mut App) -> impl Future<Output = Result<()>> + use<> {
-        let save = set_wrap(wrap, cx);
-        async move { save.await.map_err(failed) }
+    pub(crate) fn wrap_lines(wrap: bool, cx: &mut App) -> Result<()> {
+        set_wrap(wrap, cx).map_err(failed)
     }
 
     pub(crate) fn set_language(

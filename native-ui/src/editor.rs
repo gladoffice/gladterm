@@ -27,6 +27,7 @@ mod motion;
 mod multi;
 #[path = "editor/navigation.rs"]
 mod navigation;
+pub(crate) use navigation::near_column;
 #[path = "editor/stage.rs"]
 mod stage;
 #[path = "editor/storage.rs"]

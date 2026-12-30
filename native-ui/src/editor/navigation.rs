@@ -1,11 +1,25 @@
 //! Positions in a file refer to logical lines, independent of wrapping.
-use super::{Buffer, Draft};
+use super::{Buffer, Draft, storage::LONG};
 use gpui::{Context, Window};
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 
+/// The byte of a column that counts displayed characters, from 0. Columns more
+/// than `LONG` bytes into a line count UTF-16 units instead.
+pub(crate) fn near_column(line: &str, column: usize) -> Option<usize> {
+    let ends = line.graphemes(true).scan(0, |end, cluster| {
+        *end += cluster.len();
+        Some(*end)
+    });
+    [0].into_iter()
+        .chain(ends)
+        .nth(column)
+        .filter(|at| *at <= LONG)
+}
+
 impl Buffer {
-    // ASCII needs no grapheme scan. Other lines use the same units as Go To.
+    // Count displayed characters near the start of a line. Beyond that, take the
+    // rope's UTF-16 offset instead of walking megabytes for each caret position.
     fn line_column(&self) -> (usize, usize) {
         self.line_column_at(self.head)
     }
@@ -15,7 +29,7 @@ impl Buffer {
         let start = self.text.line_start(row).unwrap();
         let size = at - start;
         let units = self.text.utf16(at) - self.text.utf16(start);
-        let width = if units == size {
+        let width = if units == size || size > LONG {
             units
         } else if let super::Text::File(rope) = &self.text {
             rope.byte_slice(start..at).graphemes().count()
@@ -42,9 +56,15 @@ impl Buffer {
     /// The opposite of `line_column`. A column after the end means the end.
     fn offset_of(&self, line: usize, column: usize) -> Option<usize> {
         let span = self.line_span(line)?;
-        let text = self.text.slice(span.clone());
-        let place = text.grapheme_indices(true).nth(column.saturating_sub(1));
-        Some(place.map_or(span.end, |(i, _)| span.start + i))
+        let column = column.saturating_sub(1);
+        let near = self.text.floor_char_boundary(span.start + 2 * LONG);
+        let near = self.text.slice(span.start..near.min(span.end));
+        if let Some(i) = near_column(&near, column) {
+            return Some(span.start + i);
+        }
+        let units = self.text.utf16(span.start).saturating_add(column);
+        let at = self.text.bytes_for_utf16(units..units).start;
+        Some(at.min(span.end))
     }
 
     pub(super) fn line_start(&self, line: usize) -> Option<usize> {
@@ -153,28 +173,10 @@ impl Draft {
     pub(crate) fn line_column(&self) -> (usize, usize) {
         let cache = &self.code.as_ref().unwrap().caret;
         let head = self.buffer.head;
-        if let Some((at, line, column)) = cache.get() {
-            if at == head {
-                return (line, column);
-            }
-            // Arrow keys need only the graphemes since the last position,
-            // even near the end of a multi-megabyte line.
-            let start = at.min(head);
-            let end = at.max(head);
-            let text = self.file();
-            if end - start < super::storage::LONG
-                && text.line_of_byte(head) + 1 == line
-                && text.byte_slice(..end).is_grapheme_boundary(start)
-            {
-                let delta = text.byte_slice(start..end).graphemes().count();
-                let column = if head < at {
-                    column - delta
-                } else {
-                    column + delta
-                };
-                cache.set(Some((head, line, column)));
-                return (line, column);
-            }
+        if let Some((at, line, column)) = cache.get()
+            && at == head
+        {
+            return (line, column);
         }
         let (line, column) = self.buffer.line_column();
         cache.set(Some((head, line, column)));
@@ -358,7 +360,7 @@ mod tests {
     }
 
     #[test]
-    fn very_long_lines_use_grapheme_columns_and_bounded_words() {
+    fn very_long_lines_use_indexed_columns_and_bounded_words() {
         let line = "e\u{301}".repeat(2 * 1024 * 1024);
         let mut b = Buffer {
             text: super::super::Text::File(crop::Rope::from(line.as_str())),
@@ -367,8 +369,18 @@ mod tests {
         b.head = "e\u{301}".len() * 4;
         assert_eq!(b.line_column(), (1, 5));
         b.head = line.len();
-        assert_eq!(b.line_column(), (1, 2 * 1024 * 1024 + 1));
-        assert_eq!(b.offset_of(1, b.line_column().1), Some(b.head));
+        assert_eq!(b.line_column(), (1, line.chars().count() + 1));
+        // Go To returns to the column that the status bar shows.
+        let line = "a".repeat(LONG - 5) + "e\u{301}🙂🙂XY\nnext";
+        b.text = super::super::Text::File(crop::Rope::from(line.as_str()));
+        for (at, _) in line.grapheme_indices(true).skip(LONG - 9) {
+            b.head = at;
+            let (row, column) = b.line_column();
+            assert_eq!(b.offset_of(row, column), Some(at));
+        }
+        assert_eq!(b.offset_of(1, usize::MAX), line.find('\n'));
+        let line = "e\u{301}".repeat(2 * 1024 * 1024);
+        b.text = super::super::Text::File(crop::Rope::from(line.as_str()));
         let middle = line.len() / 6 * 3;
         let word = b.text.word(middle);
         assert!(word.contains(&middle) && word.len() <= 2 * super::super::storage::LONG);

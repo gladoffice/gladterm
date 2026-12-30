@@ -78,12 +78,6 @@ impl gpui::Global for Announced {}
 /// The sessions that the user muted in any window, as service and session.
 #[derive(Default)]
 struct Muted(HashSet<(String, u64)>);
-
-impl Muted {
-    fn has(&self, instance: &str, session: u64) -> bool {
-        self.0.iter().any(|(i, id)| i == instance && *id == session)
-    }
-}
 impl gpui::Global for Muted {}
 
 /// The offset of the notice of the service with the state shown for it, or
@@ -1377,20 +1371,18 @@ impl Tabs {
         true
     }
 
-    /// Whether the user muted this local session. Its pane can be in another window.
+    /// Whether the user muted this local session.
     pub(super) fn is_muted(&self, session: u64, cx: &App) -> bool {
-        let Some(muted) = cx.try_global::<Muted>() else {
-            return false;
+        // Another window can show it. A window of another host knows the local
+        // service only from its panes.
+        let sender = match self.local_instance() {
+            Some(instance) => Some((instance.to_owned(), session)),
+            None => self
+                .pane_with(session, cx)
+                .and_then(|pane| self.local_terminal(pane, cx)),
         };
-        if let Some(instance) = self.local_instance() {
-            return muted.has(instance, session);
-        }
-        let mut panes = self.pages.iter();
-        let sender = panes.find_map(|(key, _)| {
-            self.local_terminal(*key, cx)
-                .filter(|(_, id)| *id == session)
-        });
-        sender.is_some_and(|(instance, id)| muted.has(&instance, id))
+        let muted = cx.try_global::<Muted>();
+        sender.is_some_and(|terminal| muted.is_some_and(|m| m.0.contains(&terminal)))
     }
 
     pub(super) fn muted(cx: &App) -> Vec<u64> {

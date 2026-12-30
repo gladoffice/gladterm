@@ -779,7 +779,10 @@ impl ImageEditor {
             Tool::Text => {
                 let objects = &self.history.now().objects;
                 let text = self.hit(at, 0.).filter(|i| objects[*i].is_text());
-                self.type_text(text, e.position, cx);
+                // The file has nothing outside of the picture.
+                if text.is_some() || self.whole().contains(&at) {
+                    self.type_text(text, e.position, cx);
+                }
             }
             Tool::Brush | Tool::Rectangle | Tool::Ellipse => {
                 self.selection = None;

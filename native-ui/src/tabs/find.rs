@@ -326,7 +326,7 @@ struct Jump {
     path: String,
     seq: u64,
     delta: i32,
-    reply: async_channel::Receiver<Response>,
+    reply: crate::wire::Waiting,
 }
 
 impl Jump {

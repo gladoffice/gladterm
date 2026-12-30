@@ -147,6 +147,8 @@ impl SessionKey {
 pub struct Place {
     pub session: Option<SessionKey>,
     view: usize,
+    /// The conversation of a plain Codex, whose screen does not name it.
+    pub thread: Option<SessionKey>,
 }
 
 impl Conversation {
@@ -154,6 +156,7 @@ impl Conversation {
         Place {
             session: self.session,
             view: self.view,
+            thread: None,
         }
     }
 

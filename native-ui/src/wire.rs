@@ -688,7 +688,7 @@ pub struct Session {
     pub events: Option<(PathBuf, String)>,
     /// The agent whose original program this window started here.
     pub launched: Option<crate::agents::Launch>,
-    access: Access,
+    pub access: Access,
     /// What the claim sent, or older ones.
     colors: Option<Colors>,
     frame: Frame,

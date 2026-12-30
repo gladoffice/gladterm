@@ -34,20 +34,6 @@ record! {
     pub struct ScriptList {
         /// One entry per script: name, kind, state, error, file
         pub scripts: Vec<ScriptInfo>,
-        /// The plugins in folders, with the same fields
-        #[serde(default)]
-        pub plugins: Vec<ScriptInfo>,
-    }
-}
-
-impl ScriptList {
-    /// The command line of 1.0.0-alpha.1 cannot read the kind plugin and
-    /// ignores a field that it does not know.
-    pub fn new(all: Vec<ScriptInfo>) -> Self {
-        let (plugins, scripts) = all
-            .into_iter()
-            .partition(|script| script.kind == ScriptKind::Plugin);
-        Self { scripts, plugins }
     }
 }
 
@@ -66,7 +52,7 @@ impl Reply for ScriptList {
         };
         table(
             ["KIND", "STATE", "NAME", "ERROR"],
-            self.scripts.iter().chain(&self.plugins).map(row),
+            self.scripts.iter().map(row),
         )
     }
 }
@@ -219,27 +205,6 @@ mod tests {
         for name in ["list", "install", "remove", "replay"] {
             assert!(find(&format!("plugin {name}")).is_none(), "{name}");
         }
-    }
-
-    #[test]
-    fn the_command_line_of_alpha_1_can_read_the_status() {
-        let script = |kind| ScriptInfo {
-            name: "blob".into(),
-            kind,
-            state: "off".into(),
-            error: None,
-            file: "/blob".into(),
-        };
-        let list = ScriptList::new(vec![script(ScriptKind::Plugin), script(ScriptKind::View)]);
-        let mut json = serde_json::to_value(&list).unwrap();
-        assert_eq!(json["scripts"].as_array().unwrap().len(), 1);
-        assert_eq!(json["scripts"][0]["kind"], "view");
-        assert_eq!(json["plugins"][0]["kind"], "plugin");
-        assert!(list.text().contains("plugin"));
-        // The answer of such a window has no plugins.
-        json.as_object_mut().unwrap().remove("plugins");
-        let list: ScriptList = serde_json::from_value(json).unwrap();
-        assert!(list.plugins.is_empty());
     }
 
     #[test]

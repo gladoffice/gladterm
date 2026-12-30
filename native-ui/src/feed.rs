@@ -32,6 +32,36 @@ pub enum Location {
     },
 }
 
+#[derive(Clone, PartialEq)]
+pub(crate) enum CommandSource {
+    Direct(Option<String>),
+    Managed {
+        socket: String,
+        instance: String,
+        id: u64,
+    },
+}
+
+impl CommandSource {
+    pub(crate) async fn load(self, program: &'static str) -> Vec<(String, String)> {
+        match self {
+            Self::Direct(folder) => {
+                crate::chat_commands::discover(program, folder.as_deref().map(Path::new))
+            }
+            Self::Managed {
+                socket,
+                instance,
+                id,
+            } => {
+                let Ok(mut log) = crate::wire::RemoteLog::open(&socket, &instance, id).await else {
+                    return Vec::new();
+                };
+                log.commands().await.unwrap_or_default()
+            }
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Source {
     pub location: Location,
@@ -388,16 +418,23 @@ impl Client {
     ) {
         if let Mode::Chat(Projection::Events { composer, .. }) = &self.mode {
             if open
-                && self.chat.as_ref().is_some_and(|chat| {
-                    matches!(
-                        chat.harness.detector,
-                        crate::worker::profile::Detector::Native(Harness::Claude)
-                    )
-                })
+                && let Some(chat) = &self.chat
+                && let crate::worker::profile::Detector::Native(
+                    h @ (Harness::Claude | Harness::Codex),
+                ) = chat.harness.detector
             {
-                self.conversation.editor.update(cx, |draft, _| {
-                    draft.set_commands(crate::chat::CLAUDE_COMMANDS)
-                });
+                let source = if self.local_terminal(cx) && self.direct_group().is_some() {
+                    CommandSource::Direct(chat.directory.clone())
+                } else {
+                    CommandSource::Managed {
+                        socket: self.route.path().to_owned(),
+                        instance: self.view.instance.clone(),
+                        id: self.view.id,
+                    }
+                };
+                self.conversation
+                    .editor
+                    .update(cx, |draft, cx| draft.set_commands(Some((h, source)), cx));
             }
             self.conversation
                 .local_draft(open, composer.clone(), focus, cx);
@@ -1030,6 +1067,33 @@ mod tests {
     use crate::platform::files::symlink;
     use crate::wire::Run;
     use std::{fs, io::Write};
+
+    #[test]
+    fn managed_commands_only_come_from_the_session_socket() {
+        use std::io::{BufRead, BufReader};
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("control");
+        let listener = gladterm_control::UnixListener::bind(&path).unwrap();
+        let server = std::thread::spawn(move || {
+            let mut peer = listener.accept().unwrap().0;
+            let mut line = String::new();
+            BufReader::new(&mut peer).read_line(&mut line).unwrap();
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&line).unwrap(),
+                serde_json::json!({"op":"chat_commands","instance":"host","id":9})
+            );
+            writeln!(peer, r#"[["/remote","Remote task"]]"#).unwrap();
+        });
+        let source = super::CommandSource::Managed {
+            socket: path.to_str().unwrap().into(),
+            instance: "host".into(),
+            id: 9,
+        };
+        let items = async_io::block_on(source.clone().load("claude"));
+        server.join().unwrap();
+        assert_eq!(items, vec![("/remote".into(), "Remote task".into())]);
+        assert!(async_io::block_on(source.load("claude")).is_empty());
+    }
 
     #[test]
     fn repeated_read_failures_do_not_extend_the_deadline() {

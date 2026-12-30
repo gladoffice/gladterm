@@ -1,22 +1,30 @@
 //! Local to one tab. No terminal input, clipboard monitoring or plugin callbacks.
 use super::{Buffer, Draft};
+use crate::chat::{CLAUDE_COMMANDS, CLAUDE_OTHERS, Harness};
+use crate::feed::CommandSource;
 use crate::i18n::tr;
 use crate::speech::Spoken;
 use gpui::{
     Context, Div, KeyDownEvent, MouseButton, ScrollDelta, ScrollEvent, Window, div, prelude::*, px,
     rgb,
 };
+use std::time::{Duration, Instant};
 
 #[derive(Default)]
 pub(super) struct Suggestions {
-    pub commands: &'static [(&'static str, &'static str)],
-    items: Vec<(&'static str, &'static str)>,
+    source: Option<(Harness, CommandSource)>,
+    custom: Vec<(gpui::SharedString, gpui::SharedString)>,
+    items: Vec<(gpui::SharedString, gpui::SharedString)>,
+    open: bool,
+    loaded: Option<Instant>,
+    task: Option<gpui::Task<()>>,
     active: usize,
     wheel: f32,
 }
 
 impl Suggestions {
     pub fn dismiss(&mut self) {
+        self.open = false;
         self.items.clear();
         self.active = 0;
         self.wheel = 0.;
@@ -30,32 +38,108 @@ impl Suggestions {
             .min(((space / px(32.)) as usize).clamp(1, 4))
     }
 
-    pub fn refresh(&mut self, buffer: &Buffer) {
+    fn install(&mut self, commands: Vec<(String, String)>) {
+        let codex = matches!(self.source, Some((Harness::Codex, _)));
+        self.custom = commands
+            .into_iter()
+            .take(crate::chat_commands::LIMIT)
+            .filter(|(name, detail)| crate::chat_commands::valid(name, detail, codex))
+            .filter(|(name, _)| !CLAUDE_COMMANDS.iter().any(|(builtin, _)| name == builtin))
+            .map(|(name, detail)| (name.into(), detail.into()))
+            .collect();
+        self.loaded = Some(Instant::now());
+    }
+
+    fn refresh(&mut self, buffer: &Buffer) -> bool {
+        let was_open = self.open;
         self.dismiss();
-        if buffer.mark.is_some() {
-            return;
-        }
+        let Some((harness, _)) = self.source.as_ref() else {
+            return false;
+        };
         let text = buffer.text.input();
-        if !buffer.selection().is_empty() || buffer.head != text.len() {
-            return;
+        if buffer.mark.is_some() || !buffer.selection().is_empty() || buffer.head != text.len() {
+            return false;
         }
-        if !self.commands.is_empty() && crate::chat::slash_token(text) {
-            self.items.extend(
-                self.commands
-                    .iter()
-                    .filter(|(name, _)| name.len() > text.len() && name.starts_with(text))
-                    .copied(),
-            );
+        let codex = *harness == Harness::Codex;
+        let mention = text.starts_with('$') && !text.contains(char::is_whitespace);
+        if !(if codex {
+            mention
+        } else {
+            crate::chat::slash_token(text)
+        }) {
+            return false;
         }
+        self.open = true;
+        let complete = self.custom.iter().any(|(name, _)| name == text)
+            || !codex && CLAUDE_OTHERS.split(' ').any(|name| name == text);
+        if !complete {
+            let matches = |name: &str| name.len() > text.len() && name.starts_with(text);
+            if !codex {
+                for &(name, detail) in CLAUDE_COMMANDS {
+                    if matches(name) {
+                        self.items.push((name.into(), tr(detail).to_owned().into()));
+                    }
+                }
+            }
+            let custom = self.custom.iter().filter(|(name, _)| matches(name));
+            self.items.extend(custom.cloned());
+        }
+        !was_open
+            && self.task.is_none()
+            && self
+                .loaded
+                .is_none_or(|t| t.elapsed() >= Duration::from_secs(10))
     }
 
     fn apply(&mut self, buffer: &mut Buffer) {
-        buffer.replace_all(self.items[self.active].0);
+        buffer.replace_all(&self.items[self.active].0);
         self.dismiss();
     }
 }
 
 impl Draft {
+    pub(crate) fn set_commands(
+        &mut self,
+        source: Option<(Harness, CommandSource)>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.suggestions.source != source {
+            self.suggestions = Suggestions {
+                source,
+                ..Default::default()
+            };
+        }
+        self.refresh_commands(cx);
+    }
+
+    pub(super) fn refresh_commands(&mut self, cx: &mut Context<Self>) {
+        if !self.suggestions.refresh(&self.buffer) {
+            return;
+        }
+        let (harness, source) = self.suggestions.source.clone().unwrap();
+        let job = cx.background_spawn(source.load(harness.program()));
+        self.suggestions.task = Some(cx.spawn(async move |this, cx| {
+            let commands = job.await;
+            let _ = this.update(cx, |draft, cx| {
+                let menu = &mut draft.suggestions;
+                menu.task = None;
+                menu.install(commands);
+                if menu.open {
+                    let selected = menu.items.get(menu.active).map(|item| item.0.clone());
+                    menu.refresh(&draft.buffer);
+                    if let Some(name) = selected {
+                        menu.active = menu
+                            .items
+                            .iter()
+                            .position(|item| item.0 == name)
+                            .unwrap_or(0);
+                    }
+                    cx.notify();
+                }
+            });
+        }));
+    }
+
     pub(crate) fn choosing_command(&self) -> bool {
         !self.suggestions.items.is_empty()
     }
@@ -150,10 +234,10 @@ impl Draft {
             .line_height(px(24.))
             .on_scroll(cx.listener(Self::scroll_choices));
         let first = (menu.active + 1).saturating_sub(rows);
-        for (i, &choice) in menu.items.iter().enumerate().skip(first).take(rows) {
+        for (i, choice) in menu.items.iter().enumerate().skip(first).take(rows) {
             let selected = i == menu.active;
-            let (label, description) = choice;
-            let detail = tr(description);
+            let choice = choice.clone();
+            let (label, detail) = choice.clone();
             let hint = if count > 1 {
                 format!("{} / {count}    Tab", i + 1)
             } else {
@@ -177,7 +261,14 @@ impl Draft {
                     .cursor_pointer()
                     .when(selected, |s| s.bg(rgb(0x184362)))
                     .hover(|s| s.bg(rgb(0x293d54)))
-                    .child(div().flex_none().text_color(rgb(0x9fe5d6)).child(label))
+                    .child(
+                        div()
+                            .flex_shrink(1.)
+                            .min_w_0()
+                            .truncate()
+                            .text_color(rgb(0x9fe5d6))
+                            .child(label),
+                    )
                     .child(div().flex_1().min_w_0().truncate().child(detail))
                     .when(selected, |s| {
                         s.child(
@@ -221,7 +312,7 @@ mod tests {
     #[test]
     fn claude_completes_only_a_partial_command_at_the_end_of_an_unmarked_draft() {
         let mut s = Suggestions {
-            commands: crate::chat::CLAUDE_COMMANDS,
+            source: Some((Harness::Claude, CommandSource::Direct(None))),
             ..Default::default()
         };
         for text in [
@@ -250,5 +341,61 @@ mod tests {
         b.preedit(None, "中", None);
         s.refresh(&b);
         assert!(s.items.is_empty());
+    }
+
+    #[test]
+    fn opening_loads_once_and_filtering_then_choosing_only_edits_the_draft() {
+        let mut menu = Suggestions {
+            source: Some((Harness::Claude, CommandSource::Direct(None))),
+            ..Default::default()
+        };
+        assert!(menu.refresh(&buffer("/")));
+        assert!(!menu.refresh(&buffer("/t")));
+        menu.install(vec![
+            ("/tools:check".into(), "Review".into()),
+            ("/model".into(), "Shadow".into()),
+        ]);
+        assert_eq!(menu.custom.len(), 1);
+        let mut draft = buffer("/tools:c");
+        assert!(!menu.refresh(&draft));
+        menu.apply(&mut draft);
+        assert_eq!(draft.text.input(), "/tools:check");
+        assert!(draft.undo());
+        assert_eq!(draft.text.input(), "/tools:c");
+        assert!(!menu.refresh(&buffer("/")));
+        menu.dismiss();
+        menu.loaded = Some(Instant::now() - Duration::from_secs(11));
+        assert!(menu.refresh(&buffer("/")));
+    }
+
+    #[test]
+    fn a_complete_command_offers_no_longer_one() {
+        let mut menu = Suggestions {
+            source: Some((Harness::Claude, CommandSource::Direct(None))),
+            ..Default::default()
+        };
+        menu.install(
+            ["/review-all", "/check", "/check-all"]
+                .map(|n| (n.into(), String::new()))
+                .into(),
+        );
+        for (text, count) in [("/revie", 1), ("/review", 0), ("/chec", 2), ("/check", 0)] {
+            menu.refresh(&buffer(text));
+            assert_eq!(menu.items.len(), count, "{text}");
+        }
+    }
+
+    #[test]
+    fn codex_skills_need_a_dollar_sign() {
+        let mut menu = Suggestions {
+            source: Some((Harness::Codex, CommandSource::Direct(None))),
+            ..Default::default()
+        };
+        menu.install(vec![("$review".into(), "Check".into())]);
+        assert!(!menu.refresh(&buffer("/re")) && menu.items.is_empty());
+        let mut draft = buffer("$re");
+        menu.refresh(&draft);
+        menu.apply(&mut draft);
+        assert_eq!(draft.text.input(), "$review");
     }
 }

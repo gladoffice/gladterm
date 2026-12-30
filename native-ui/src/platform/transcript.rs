@@ -454,10 +454,7 @@ fn claude_home() -> Option<PathBuf> {
     if let Some(home) = HOME.with_borrow(Clone::clone) {
         return Some(home);
     }
-    env::var_os("CLAUDE_CONFIG_DIR")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| env::home_dir().map(|h| h.join(".claude")))
+    crate::chat_commands::claude_home()
 }
 
 /// The plan that the live session of this process asks to approve, with its

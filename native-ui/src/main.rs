@@ -6,6 +6,8 @@ mod agents;
 mod button;
 mod capture;
 mod chat;
+#[path = "../../shared/chat_commands.rs"]
+mod chat_commands;
 mod context_menu;
 #[path = "../../shared/desktop_shell.rs"]
 mod desktop_shell;

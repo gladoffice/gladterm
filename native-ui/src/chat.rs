@@ -499,8 +499,6 @@ pub(crate) fn status_lines(f: &Frame, h: Harness) -> impl Iterator<Item = &[crat
         .filter(|row| row.iter().any(|r| !r.1.trim().is_empty()))
 }
 
-// Only offer shortcuts locally. Project commands and the actual pickers
-// stay with the running CLI via Terminal suggestions.
 pub(crate) const CLAUDE_COMMANDS: &[(&str, &str)] = &[
     ("/model", "Switch models"),
     ("/help", "Show available commands"),
@@ -513,6 +511,15 @@ pub(crate) const CLAUDE_COMMANDS: &[(&str, &str)] = &[
     ("/skills", "List available skills"),
     ("/config", "Settings"),
 ];
+
+/// Claude Code's other commands. A complete one must not become a longer
+/// custom command, such as `/review-all`, when the user presses Enter.
+pub(crate) const CLAUDE_OTHERS: &str = "/add-dir /agents /branch /btw /bug /cd /clear \
+    /code-review /copy /cost /debug /diff /doctor /exit /export /fast /feedback /fork /goal \
+    /hooks /ide /init /insights /keybindings /login /logout /loop /mcp /mobile /plan /plugin \
+    /recap /remote-control /rename /resume /review /rewind /run /sandbox /schedule \
+    /security-review /ship /simplify /stats /statusline /stop /tasks /theme /tui /upgrade \
+    /usage /verify /vim /voice /workflows";
 
 pub(crate) fn slash_token(text: &str) -> bool {
     text.starts_with('/') && !text.contains(char::is_whitespace)

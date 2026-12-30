@@ -172,6 +172,13 @@ A conversation over ACP has a **Connection log** in the same menu and in the com
 
 In a local Claude Code chat, expand a group of tool calls and click **Edit**, **MultiEdit** or **Write** to see the recorded changes, then click again to hide them. If Chat cannot find the transcript in the expected project folder, it uses another Claude Code project folder only when exactly one file matches the full session ID.
 
+Type `/` at the start of the Chat draft and keep typing to filter by name. Click a suggestion or choose it with the arrow keys and **Tab** or **Enter**. This inserts the text for review. **Esc** closes the list.
+
+- Claude Code shows common commands, skills from `.claude/skills/NAME/SKILL.md` and Markdown commands from `.claude/commands`, both from your home folder and from the project up to the root of its repository. For example, `commands/tools/check.md` appears as `/tools:check`. An absolute `CLAUDE_CONFIG_DIR` replaces `~/.claude`.
+- For Codex, type `$` to list skills from `.agents/skills` in the project and your home folder, and from `$CODEX_HOME/skills` (normally `~/.codex/skills`).
+
+Chat looks on the computer where the session runs when you open the list, and reuses the result for ten seconds. It reads only the header of each file and leaves out skills that you cannot call yourself. Skills of plugins are not in the list. **Terminal suggestions** shows the list of the program itself.
+
 Click **Tasks** above the message box to see the full Claude Code or Codex checklist while work remains.
 
 When you scroll up or switch tabs, **New messages** marks the first arrival and **Latest** shows the count. In Chat, press **Alt+Shift+Page Up** or **Alt+Shift+Page Down** (Option instead of Alt on macOS) to jump to your previous or next message.

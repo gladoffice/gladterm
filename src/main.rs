@@ -1,5 +1,7 @@
 mod activity;
 mod agents;
+#[path = "../shared/chat_commands.rs"]
+mod chat_commands;
 #[cfg(all(test, feature = "ghostty"))]
 #[path = "../research/replay/chunks.rs"]
 mod chunks;
@@ -103,6 +105,10 @@ enum Request {
     StopIdle,
     Watch {
         id: Option<u64>,
+    },
+    ChatCommands {
+        instance: String,
+        id: u64,
     },
     ChatEvents {
         instance: String,
@@ -692,6 +698,29 @@ impl Server {
                 )?;
                 *base = (delta && frame.cacheable()).then_some((id, palette, frame));
                 return Ok(bytes);
+            }
+            Request::ChatCommands { instance, id } => {
+                self.check_instance(Some(instance))?;
+                let session = self.session(id)?;
+                let (program, folder) = {
+                    let events = session
+                        .chat_events()
+                        .ok_or_else(|| io::Error::other("No managed Chat events. Use Terminal."))?;
+                    (
+                        events.reader.clone(),
+                        events.inline_cwd.as_ref().map(PathBuf::from),
+                    )
+                };
+                let pid = session.pid;
+                let start = session.cwd.clone();
+                return aside(soon(), move || {
+                    let cwd = folder.or_else(|| session::directory(pid)).or(start);
+                    Ok(serde_json::to_vec(&chat_commands::discover(
+                        &program,
+                        cwd.as_deref(),
+                    ))?)
+                })
+                .await?;
             }
             Request::ChatEvents {
                 instance,

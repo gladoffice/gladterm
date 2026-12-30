@@ -967,7 +967,7 @@ impl ChatView {
         self.forget_cursor();
         self.mode = EditorMode::Hidden;
         self.editor.update(cx, |draft, cx| {
-            draft.set_commands(&[]);
+            draft.set_commands(None, cx);
             draft.reset(cx);
         });
     }

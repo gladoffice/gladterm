@@ -412,13 +412,6 @@ impl Draft {
         self.buffer.settled()
     }
 
-    pub fn set_commands(&mut self, commands: &'static [(&'static str, &'static str)]) {
-        self.suggestions.commands = commands;
-        if !commands.is_empty() {
-            self.suggestions.refresh(&self.buffer);
-        }
-    }
-
     pub fn set_pane(&mut self, pane: gpui::Size<Pixels>, grow: bool) -> bool {
         self.grow = grow;
         self.reveal |= self.pane != Some(pane);
@@ -549,7 +542,7 @@ impl Draft {
         if let Some(code) = &mut self.code {
             code.refresh(&self.buffer.text, self.buffer.head, true, cx);
         } else {
-            self.suggestions.refresh(&self.buffer);
+            self.refresh_commands(cx);
         }
         self.layout = None;
         if let Some(viewport) = &mut self.viewport {

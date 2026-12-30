@@ -346,6 +346,16 @@ impl<'a> RemoteLog<'a> {
         })
     }
 
+    pub async fn commands(&mut self) -> io::Result<Vec<(String, String)>> {
+        let bytes = self
+            .connection
+            .call(&json!({
+                "op":"chat_commands", "instance":self.instance, "id":self.id
+            }))
+            .await?;
+        decode_reply(&bytes)
+    }
+
     pub async fn read(&mut self, after: u64) -> io::Result<crate::event_log::Batch> {
         let bytes = self
             .connection

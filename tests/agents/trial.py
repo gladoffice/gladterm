@@ -14,6 +14,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from tests.agents import model
 from ui.wire import Connection
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,8 +38,11 @@ def npm(package):
 
 
 class Agent:
-    def __init__(self, program, install, helps=(), flags=()):
+    def __init__(self, program, install, helps=(), flags=(), model=None):
         self.program, self.install = program, install
+        # How to use the model of model.py: a script for the files, which knows
+        # its $URL, then the environment and the arguments. None needs an account.
+        self.model = model
         # More commands whose help matters, and the options in options.rs.
         self.helps, self.flags = helps, flags
 
@@ -49,6 +53,17 @@ DEVIN = "3000.18.13"
 MUSE = "1.5.5-R11585.1"
 LOOKASIDE = "https://lookaside.facebook.com/lookaside/muse/download/?channel=muse"
 KIMI_FLAGS = ("--auto", "--yolo", "-y", "--yes", "--auto-approve")
+
+FILES = (
+    "import json, os, pathlib\n"
+    + """
+url, home = os.environ["URL"], pathlib.Path.home()
+def put(name, data):
+    file = home / name
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(data if isinstance(data, str) else json.dumps(data))
+"""
+)
 
 AGENTS = {
     # https://ampcode.com/install.sh
@@ -69,12 +84,30 @@ AGENTS = {
         "cline",
         npm("cline@3.0.77"),
         flags=("--yolo", "-y", "--auto-approve true", "--autoapprove true"),
+        model=(
+            """
+import subprocess
+subprocess.run(["cline", "auth", "openai", "--apikey", "demo", "--modelid", "demo",
+                "--baseurl", url + "/v1"], timeout=60)
+            """,
+            {},
+            "--auto-approve false",
+        ),
     ),
     # https://docs.github.com/en/copilot/how-tos/copilot-cli
     "copilot": Agent(
         "copilot",
         npm("@github/copilot@1.0.129"),
         flags=("--allow-all", "--yolo", "--allow-all-tools", "--allow-tool shell"),
+        model=(
+            "",
+            {
+                "COPILOT_OFFLINE": "true",
+                "COPILOT_PROVIDER_BASE_URL": "$URL/v1",
+                "COPILOT_MODEL": "demo",
+            },
+            "",
+        ),
     ),
     # https://cursor.com/install
     "cursor-agent": Agent(
@@ -125,6 +158,13 @@ AGENTS = {
         "gemini",
         npm("@google/gemini-cli@0.74.1"),
         flags=("--yolo", "-y", "--approval-mode yolo"),
+        model=(
+            """
+put(".gemini/settings.json", {"security": {"auth": {"selectedType": "gemini-api-key"}}})
+            """,
+            {"GEMINI_API_KEY": "demo", "GOOGLE_GEMINI_BASE_URL": "$URL"},
+            "",
+        ),
     ),
     # https://hermes-agent.nousresearch.com/docs/getting-started/installation
     "hermes": Agent(
@@ -138,12 +178,33 @@ AGENTS = {
         """,
         helps=("chat --help",),
         flags=("--yolo",),
+        model=(
+            """
+import subprocess
+for key, value in {"provider": "custom", "default": "demo", "base_url": url + "/v1",
+                   "api_key": "demo"}.items():
+    subprocess.run(["hermes", "config", "set", "model." + key, value], timeout=60)
+            """,
+            {},
+            "",
+        ),
     ),
     # https://kilo.ai/docs/code-with-ai/platforms/cli
     "kilo": Agent(
         "kilo",
         npm("@kilocode/cli@7.11.3"),
         flags=("--auto", "--yolo", "--dangerously-skip-permissions"),
+        model=(
+            """
+provider = {"npm": "@ai-sdk/openai-compatible", "name": "Demo",
+            "options": {"baseURL": url + "/v1", "apiKey": "demo"},
+            "models": {"demo": {"name": "Demo", "tool_call": True}}}
+put(".config/kilo/kilo.json", {"model": "demo/demo", "provider": {"demo": provider},
+                               "permission": {"bash": "ask"}})
+            """,
+            {},
+            "",
+        ),
     ),
     # https://code.kimi.com/kimi-code/install.sh
     "kimi": Agent(
@@ -156,6 +217,24 @@ AGENTS = {
         ln -s ~/.kimi-code/bin/kimi "$bin/kimi"
         """,
         flags=KIMI_FLAGS,
+        model=(
+            """
+put(".kimi-code/config.toml", f'''
+default_model = "demo"
+[providers.demo]
+type = "openai"
+base_url = "{url}/v1"
+api_key = "demo"
+[models.demo]
+provider = "demo"
+model = "demo"
+max_context_size = 200000
+capabilities = ["tool_use"]
+''')
+            """,
+            {},
+            "",
+        ),
     ),
     "kimi-npm": Agent("kimi", npm("@moonshot-ai/kimi-code@2.12.0")),
     # https://cli.kiro.dev/install
@@ -181,6 +260,11 @@ AGENTS = {
             "--permission-mode fullAccess",
             "--permission-mode nonsense",
         ),
+        model=(
+            "",
+            {"OPENAI_API_KEY": "demo", "OPENAI_BASE_URL": "$URL/v1"},
+            "--backend local",
+        ),
     ),
     # https://maki.sh/install.sh
     "maki": Agent(
@@ -191,6 +275,7 @@ AGENTS = {
         tar -xzf ~/download -C "$bin" maki
         """,
         flags=("--yolo", "--dangerously-skip-permissions"),
+        model=("", {"LLAMA_CPP_HOST": "$URL"}, "--model llama-cpp/demo"),
     ),
     # https://dev.meta.ai/install.sh puts a launcher there that runs this file.
     "muse": Agent(
@@ -210,18 +295,49 @@ AGENTS = {
             "--disable-sandbox",
             "--approval-mode nonsense",
         ),
+        model=(
+            """
+put(".config/muse/settings.json", {
+    "schema_version": 1, "provider": "meta", "model": "demo",
+    "endpoint_transport": {"base_url": url + "/v1", "auth": "command",
+                           "bearer_command": "echo demo"}})
+            """,
+            {},
+            "",
+        ),
     ),
     # https://pi.dev/install.sh
     "pi": Agent(
         "pi",
         npm("--ignore-scripts @earendil-works/pi-coding-agent@1.12.0"),
         flags=("--approve", "--yolo"),
+        model=(
+            """
+put(".pi/agent/models.json", {"providers": {"demo": {
+    "baseUrl": url + "/v1", "api": "openai-completions", "apiKey": "demo",
+    "models": [{"id": "demo"}]}}})
+            """,
+            {},
+            "--model demo/demo",
+        ),
     ),
     # https://github.com/QwenLM/qwen-code#installation
     "qwen": Agent(
         "qwen",
         npm("@qwen-code/qwen-code@0.35.0"),
         flags=("--yolo", "-y", "--approval-mode yolo"),
+        model=(
+            """
+put(".qwen/settings.json", {"security": {"auth": {"selectedType": "openai"}},
+                            "model": {"name": "demo"}})
+            """,
+            {
+                "OPENAI_API_KEY": "demo",
+                "OPENAI_BASE_URL": "$URL/v1",
+                "OPENAI_MODEL": "demo",
+            },
+            "",
+        ),
     ),
 }
 
@@ -353,6 +469,37 @@ class Trial:
         )
         return text
 
+    def turn(self):
+        """One turn with the model on loopback: work, a question and the end."""
+        server = model.serve()
+        url = f"http://127.0.0.1:{server.server_port}"
+        files, env, args = self.agent.model
+        script = shlex.quote(FILES + files)
+        self.say("files for the model", self.sh(f"URL={url} python3 -c {script}", 200))
+        words = [f"{key}={value.replace('$URL', url)}" for key, value in env.items()]
+        program = self.home / ".local/bin" / self.agent.program
+        sid = self.spawn("/usr/bin/env", *words, program, *shlex.split(args))
+        text = self.look(sid, "with a model", 25)
+        for _ in range(3):
+            if "trust" not in text.lower():
+                break
+            self.send(sid, ENTER)
+            text = self.look(sid, "Enter for the question about trust", 6)
+        self.send(sid, model.PROMPT.encode())
+        time.sleep(1)
+        self.send(sid, ENTER)
+        self.look(sid, "sent, the model thinks", 3)
+        self.look(sid, "the model asks for a command", 8)
+        self.send(sid, ENTER)
+        self.look(sid, "Enter, the model thinks again", 3)
+        self.look(sid, "after the turn", 9)
+        for _ in range(3):
+            self.send(sid, CTRL_C)
+            time.sleep(0.4)
+        self.look(sid, "ended with Ctrl+C", 3)
+        self.say("requests", "\n".join(server.log)[-4000:])
+        server.shutdown()
+
     def processes(self):
         text = self.sh("ps -u $(id -u) --forest -o pid,ppid,tpgid,comm:20,args:180")
         found = text.find("gladtermd")
@@ -375,7 +522,7 @@ class Trial:
 
     def shell(self):
         """Type the name in a shell. After the end, nothing may stay behind."""
-        sid = self.spawn("/bin/bash", "--norc", "-i")
+        sid = self.spawn(ROOT / "gladterm", "--internal-shell")
         time.sleep(1)
         self.send(sid, self.agent.program.encode() + ENTER)
         self.look(sid, "typed in a shell", 15)
@@ -403,6 +550,8 @@ class Trial:
             self.interface()
             self.shell()
             self.options()
+            if self.agent.model:
+                self.turn()
             files = (
                 "find ~ -newer ~/run -type f -size -200k -not -path '*/node_modules/*'"
             )

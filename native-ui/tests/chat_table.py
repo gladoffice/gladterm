@@ -44,7 +44,9 @@ def exercise():
         rows = wait("eight URLs", links, timeout=40)
         image = screen()
         first, last = rows[0], rows[-1]
-        drag(29, first - 7, 910, last - 7)
+        # The URL is beside the second of the three lines in the last row.
+        end = last + 15
+        drag(29, first - 7, 910, end)
         keys("ctrl+c")
         body = "\n".join(
             "\t".join(cell.strip() for cell in line.split("|")[1:-1]).replace(
@@ -56,15 +58,15 @@ def exercise():
             "copy tab-separated cells without the Markdown pipes",
             lambda: clipboard() == body,
         )
-        end = max(
+        link = max(
             x for x in range(30, 910) if image.getpixel((x, first)) == (130, 186, 255)
         )
-        click(end + 15, first - 7)
+        click(link + 15, first - 7)
         wait("copy the URL from a cell", lambda: clipboard() == "https://www.baidu.com")
         # Shift+click selects from the last click, and opens no link.
         click(29, first - 7)
         x("keydown", "shift")
-        click(910, last - 7)
+        click(910, end)
         x("keyup", "shift")
         keys("ctrl+c")
         wait("copy between two clicks", lambda: clipboard() == body)

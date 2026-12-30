@@ -33,7 +33,7 @@ pub(crate) use editor::{
 use gpui::{
     App, Bounds, Context, Div, Entity, FocusHandle, FontWeight, HighlightStyle, ListAlignment,
     ListOffset, ListState, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point,
-    SharedString, StyledText, TextLayout, Window, div, list, prelude::*, px, rgb,
+    SharedString, StyledText, TextLayout, Window, div, list, point, prelude::*, px, rgb,
 };
 use std::{borrow::Cow, cell::Cell, ops::Range, rc::Rc, time::Instant};
 use unicode_general_category::{GeneralCategory, get_general_category};
@@ -1151,6 +1151,9 @@ impl ChatView {
                 let dx = (b.left() - p.x).max(p.x - b.right()).max(px(0.));
                 (dy, dx)
             })?;
+            // Beside a line can also be above or below it, in a tall table row.
+            let b = layout.bounds();
+            let p = point(p.x, p.y.min(b.bottom() - px(1.)).max(b.top()));
             let index = layout.index_for_position(p).unwrap_or_else(|i| i);
             Some(match source {
                 Source::Message(row, _) => (*row, start + index),

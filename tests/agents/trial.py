@@ -491,13 +491,13 @@ class Trial:
         sid = self.spawn("/usr/bin/env", *words, program, *shlex.split(args))
         text = self.look(sid, "with a model", 25)
         for _ in range(4):
-            if "any other key to close" in text:
+            if "any other key to close" in text or "Esc skip" in text:
                 self.send(sid, ESCAPE)
             elif "trust" in text.lower() or "ENTER/SPACE select" in text:
                 self.send(sid, ENTER)
             else:
                 break
-            text = self.look(sid, "after a question before the start", 8)
+            text = self.look(sid, "after a question before the start", 20, ("ready",))
         self.send(sid, model.PROMPT.encode())
         time.sleep(1)
         self.send(sid, ENTER)

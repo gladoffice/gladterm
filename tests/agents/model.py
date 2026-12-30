@@ -89,10 +89,8 @@ class Model(BaseHTTPRequestHandler):
         )
         # A request without tools only wants a title or a summary.
         asked = PROMPT in text and bool(tools)
-        done = re.search(
-            r'"role": "tool"|tool_result|function_call_output|functionResponse', text
-        )
-        call = shell_call(tools) if asked and not done else None
+        # Qwen Code starts with the results of tools that nobody called.
+        call = shell_call(tools) if asked and COMMAND not in text else None
         self.server.log.append(f"POST {path} tools={names} call={call}")
         kinds = {
             "/chat/completions": self.chat,

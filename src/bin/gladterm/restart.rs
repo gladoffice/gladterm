@@ -1,18 +1,62 @@
 //! End every session and start the installed service. It speaks only the
 //! requests that every earlier service knows.
 use super::{
-    Result, call, client, failure, lock_runtime, process, read, skill::started_by_agent,
-    start_local, stop_idle,
+    Result, call, client, connect, converse, failure, lock_runtime, process, read,
+    skill::started_by_agent, start_local, wait_for_end,
 };
 use gladterm_control::{
+    SocketFile, UnixStream,
     commands::{Call, Code, Failure, find, restart::Restart, update::Build},
     is_fixed_installation, program_name,
 };
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
+/// One connection to one service. Another one can take the socket at any time,
+/// and its sessions can have the same numbers.
+struct Service<'a> {
+    socket: &'a Path,
+    node: SocketFile,
+    stream: UnixStream,
+}
+
+impl<'a> Service<'a> {
+    fn connect(socket: &'a Path) -> Result<Self> {
+        Ok(Self {
+            node: SocketFile::open(socket)?,
+            stream: connect(socket)?,
+            socket,
+        })
+    }
+
+    fn call(&self, request: &Value) -> Result<Value> {
+        converse(self.stream.try_clone()?, request)
+    }
+
+    fn sessions(&self) -> Result<(String, Vec<Value>)> {
+        parse_sessions(&self.call(&json!({"op":"list", "agents": false}))?)
+    }
+
+    fn end(self, sessions: Vec<u64>) -> Result<()> {
+        for id in sessions {
+            // An error in the reply is fine, because it can end by itself. The
+            // service refuses to stop if one is left.
+            self.call(&json!({"op":"close", "id": id}))?;
+        }
+        let reply = self.call(&json!({"op":"stop_idle"}))?;
+        if let Some(e) = Failure::reply(&reply) {
+            return Err(Failure::from(e).into());
+        }
+        drop(self.stream);
+        wait_for_end(self.socket, &self.node)
+    }
+}
+
 fn sessions(socket: &Path) -> Result<(String, Vec<Value>)> {
-    let list = read(socket, json!({"op":"list", "agents": false}))?;
+    parse_sessions(&read(socket, json!({"op":"list", "agents": false}))?)
+}
+
+fn parse_sessions(list: &Value) -> Result<(String, Vec<Value>)> {
     let instance = list["instance"]
         .as_str()
         .ok_or("Missing service identity")?;
@@ -56,7 +100,8 @@ pub fn service(bin: &Path, socket: &Path, instance: &str, confirmed: &[u64]) -> 
     let folder = socket.parent().ok_or("Use an absolute socket path")?;
     // No other window starts or stops the service in the meantime.
     let lock = lock_runtime(folder)?;
-    let (current, sessions) = sessions(socket)?;
+    let service = Service::connect(socket)?;
+    let (current, sessions) = service.sessions()?;
     if current != instance {
         return Err("The service was replaced meanwhile. Nothing was ended.".into());
     }
@@ -66,11 +111,7 @@ pub fn service(bin: &Path, socket: &Path, instance: &str, confirmed: &[u64]) -> 
             format!("Session {new} started meanwhile. Nothing was ended. Try again.").into(),
         );
     }
-    for id in sessions {
-        // It can end by itself. `stop_idle` refuses if one is left.
-        let _ = call(socket, json!({"op":"close", "id": id}));
-    }
-    stop_idle(socket)?;
+    service.end(sessions)?;
     drop(lock);
     start_local(bin, socket).map(drop)
 }
@@ -78,10 +119,11 @@ pub fn service(bin: &Path, socket: &Path, instance: &str, confirmed: &[u64]) -> 
 /// End the service of the programs in this folder with all its sessions, for the
 /// installer. Another copy, such as a portable one, can own the socket instead.
 pub fn end(folder: &Path) -> Result<()> {
-    let runtime = gladterm_control::runtime_dir()?;
+    let runtime = gladterm_control::runtime_dir_of(folder);
     let socket = runtime.join("control");
     let _lock = lock_runtime(&runtime)?;
-    let pid = gladterm_control::peer_pid(&gladterm_control::stream(&socket)?)?;
+    let service = Service::connect(&socket)?;
+    let pid = gladterm_control::peer_pid(&service.stream)?;
     let program = process::executable(pid).ok_or("Cannot find the program of the service.")?;
     let own = program.parent().ok_or("The service has no folder.")?;
     if own.canonicalize()? != folder.canonicalize()? {
@@ -91,11 +133,8 @@ pub fn end(folder: &Path) -> Result<()> {
         )
         .into());
     }
-    for id in ids(&sessions(&socket)?.1) {
-        // It can end by itself. `stop_idle` refuses if one is left.
-        let _ = call(&socket, json!({"op":"close", "id": id}));
-    }
-    stop_idle(&socket)
+    let (_, sessions) = service.sessions()?;
+    service.end(ids(&sessions))
 }
 
 fn describe(socket: &Path, session: &Value) -> String {

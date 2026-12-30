@@ -323,7 +323,9 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         release = Path(__file__).resolve().parents[1] / "target/release"
         portable, installed = home / "portable", home / "installed"
-        for folder in (portable, installed):
+        # The name of this folder selects another profile.
+        daily = home / "gladterm-daily"
+        for folder in (portable, installed, daily):
             folder.mkdir()
             for name in ("gladterm", "gladtermd"):
                 shutil.copy(release / name, folder)
@@ -352,6 +354,12 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
         refused = end(installed)
         self.assertNotEqual(refused.returncode, 0)
         self.assertIn(f"The service runs from {portable}", refused.stderr)
+        self.assertEqual(run(portable, "list").stdout, listed)
+        opened = run(daily, "open", "--detach", "--", "/bin/cat")
+        self.assertEqual(opened.returncode, 0, opened.stderr)
+        ended = end(daily)
+        self.assertEqual(ended.returncode, 0, ended.stderr)
+        self.assertNotEqual(run(daily, "list").returncode, 0)
         self.assertEqual(run(portable, "list").stdout, listed)
         ended = end(portable)
         self.assertEqual(ended.returncode, 0, ended.stderr)

@@ -2215,7 +2215,7 @@ mod tests {
         };
         let refusal = json!({"error":"A program started in this terminal."});
         let ok = json!({"ok":true});
-        let replies = [state(true, 5), refusal, ok.clone(), state(true, 5), ok];
+        let answers = [state(true, 5), refusal, ok.clone(), state(true, 5), ok];
         let ask = async || {
             let (done, reply) = replies();
             let end = Command::End(End::Idle { caller: None });
@@ -2235,7 +2235,7 @@ mod tests {
             assert!(ask().await.is_ok());
         };
         let view = serve_view("", 1, &mut control, &queue, &events, poll);
-        let all = future::zip(view, future::zip(user, answer(server, &replies)));
+        let all = future::zip(view, future::zip(user, answer(server, &answers)));
         let (left, ((), sent)) = async_io::block_on(all);
         left.unwrap();
         let ops: Vec<_> = sent.iter().map(|request| &request["op"]).collect();

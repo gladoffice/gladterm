@@ -26,13 +26,14 @@ mod theme;
 mod update;
 mod window;
 
+use ask::Asked;
 pub use ask::{Questions, from_window};
 
 use crate::{
     Server, activity, agents,
     overview::State,
     process,
-    session::{Session, aside, soon},
+    session::{Receiver, Session, aside, soon},
     startup,
 };
 use gladterm_control::{
@@ -50,7 +51,7 @@ pub struct Order {
     pid: u32,
     call: Call,
     /// What the user allowed once for this command.
-    approved: Vec<Question>,
+    approved: Vec<Asked>,
     /// The terminal the command works on, for commands `on Terminal`.
     target: Option<u64>,
 }
@@ -62,6 +63,13 @@ impl Order {
         self.target
             .ok_or_else(|| Failure::usage("Choose a terminal with --session N. See terminal list."))
     }
+
+    /// What ran in this terminal when the user was asked about the command.
+    fn receiver(&self, session: u64) -> Option<&Receiver> {
+        let mut approved = self.approved.iter();
+        let asked = approved.find(|asked| asked.question.session == Some(session))?;
+        asked.receiver.as_ref()
+    }
 }
 
 /// Wait until a terminal draws something new after revision `after` or ends.
@@ -71,17 +79,22 @@ pub async fn next_change(session: &Session, after: u64) -> Result<u64, Failure> 
     session.next_change(after).await.map_err(Into::into)
 }
 
-/// Give up after this many seconds. `None` waits without a limit.
-#[allow(dead_code)]
+/// Read a time limit. Do this before the command changes anything.
+pub fn time_limit(seconds: Option<f64>) -> Result<Option<Duration>, Failure> {
+    seconds
+        .map(Duration::try_from_secs_f64)
+        .transpose()
+        .map_err(|_| Failure::usage("Use a time limit of zero or more seconds."))
+}
+
+/// Give up after this time. `None` waits without a limit.
 pub async fn within<T>(
-    seconds: Option<f64>,
+    limit: Option<Duration>,
     work: impl Future<Output = Result<T, Failure>>,
 ) -> Result<T, Failure> {
-    let Some(seconds) = seconds else {
+    let Some(limit) = limit else {
         return work.await;
     };
-    let limit = Duration::try_from_secs_f64(seconds)
-        .map_err(|_| Failure::usage("Use a time limit of zero or more seconds."))?;
     timeout(limit, work)
         .await
         .unwrap_or_else(|_| Err(Failure::new(Code::Timeout, "The time limit passed.")))
@@ -185,7 +198,7 @@ impl Server {
             pid: pid.ok_or_else(|| Failure::denied("Cannot identify the calling process."))?,
         };
         let result = match self.permit(&order, level, order.target).await {
-            Ok(()) => self.dispatch(request, &order).await,
+            Ok(_) => self.dispatch(request, &order).await,
             Err(failure) => Err(failure),
         };
         if result.as_ref().is_err_and(|e| e.question.is_some()) {
@@ -251,13 +264,13 @@ impl Server {
     /// target of the command. Call it again before another terminal is read or
     /// written, and after a wait before writing: the agent in the terminal can
     /// need approval by now. After a question the whole command runs again, so
-    /// call it before the first change.
+    /// call it before the first change. Returns who asks.
     pub async fn permit(
         &self,
         order: &Order,
         level: Level,
         session: Option<u64>,
-    ) -> Result<(), Failure> {
+    ) -> Result<Caller, Failure> {
         let query = Query {
             pid: order.pid,
             call: order.call.clone(),
@@ -265,9 +278,15 @@ impl Server {
             object: session.map(|id| format!("{}:{id}", self.instance)),
             approved: false,
         };
-        let verdict = self.authorize(query, &order.approved).await?;
+        let verdict = self.authorize(&query, &order.approved).await?;
         match verdict.decision {
-            Decision::Allow => Ok(()),
+            Decision::Allow => {
+                // `write` knows whether a terminal has received something.
+                if session.is_none() {
+                    self.drives(&query, &verdict);
+                }
+                Ok(verdict.caller)
+            }
             Decision::Deny(reason) => Err(Failure::denied(reason)),
             Decision::Ask => Err(Failure {
                 question: verdict.question,
@@ -278,8 +297,17 @@ impl Server {
         }
     }
 
+    /// Remember what an agent may type or start now.
+    pub fn drives(&self, query: &Query, verdict: &Verdict) {
+        if verdict.decision == Decision::Allow && query.level == Level::Input {
+            let session = query.object.as_deref();
+            let session = session.and_then(|token| self.own_session(token));
+            self.questions.drives(&verdict.caller, session, &query.call);
+        }
+    }
+
     /// The only place that decides about permissions, also for the windows.
-    pub async fn authorize(&self, query: Query, approved: &[Question]) -> io::Result<Verdict> {
+    pub async fn authorize(&self, query: &Query, approved: &[Asked]) -> io::Result<Verdict> {
         let origin = self.origin(query.pid, query.call.caller.clone()).await?;
         let own_files = writes_own_files(&query.call, query.level).await?;
         let object = match &query.object {
@@ -314,15 +342,16 @@ impl Server {
                 level: query.level,
                 session: object.map(|object| object.session),
             };
-            if query.approved || approved.contains(&question) {
+            let same = |asked: &Asked| asked.question == question;
+            if query.approved || approved.iter().any(same) {
                 decision = Decision::Allow;
             } else {
-                number = Some(self.questions.open(question));
+                let session = question.session.map(|id| self.session(id)).transpose()?;
+                number = Some(self.questions.open(Asked {
+                    question,
+                    receiver: session.map(|session| session.receiver()),
+                }));
             }
-        }
-        if decision == Decision::Allow && query.level == Level::Input {
-            let session = object.map(|object| object.session);
-            self.questions.drives(&caller, session, &query.call);
         }
         Ok(Verdict {
             caller,

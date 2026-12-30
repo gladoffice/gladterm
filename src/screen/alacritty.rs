@@ -263,6 +263,9 @@ impl Grid for Alacritty {
         let point = self.vt.grid().cursor.point;
         (point.column.0, point.line.0)
     }
+    fn wrap_pending(&self) -> bool {
+        self.vt.grid().cursor.input_needs_wrap
+    }
     fn alternate(&self) -> bool {
         self.vt.mode().contains(M::ALT_SCREEN)
     }
@@ -437,10 +440,6 @@ impl Vt for Alacritty {
 
     fn inserts(&self) -> bool {
         self.vt.mode().contains(M::INSERT)
-    }
-
-    fn wrap_pending(&self) -> bool {
-        self.vt.grid().cursor.input_needs_wrap
     }
 
     fn keyboard(&self) -> u8 {

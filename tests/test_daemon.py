@@ -971,6 +971,93 @@ os.execlp("cat", "cat")
         self.type_bytes(b"right\r")
         self.assertNotIn("wrong", visible(self.wait_for("right")))
 
+    def spawn_bash(self):
+        """A shell that marks its commands."""
+        home = Path(self.path).parent
+        rc = Path(__file__).resolve().parents[1] / "shell/gladterm-bashrc"
+        (home / ".bashrc").write_text("PS1='P> '\nunset HISTFILE\n")
+        argv = ["/usr/bin/env", "GLADTERM_SHELL_MARKS=1", "/bin/bash"]
+        argv += ["--noprofile", "--rcfile", str(rc), "-i"]
+        reply = self.rpc("spawn", argv=argv, cols=80, rows=12)
+        self.sid = reply["id"]
+        self.addCleanup(self.rpc, "close", id=self.sid)
+        self.wait_for("P>")
+        return reply["pid"]
+
+    def test_two_commands_never_share_a_prompt(self):
+        pid = self.spawn_bash()
+        done, _ = self.cli("terminal", "run", "true").communicate(timeout=30)
+        self.assertIn("Exit code 0", done)
+        # The shell cannot take the first command, so nothing shows it.
+        os.kill(pid, signal.SIGSTOP)
+        self.addCleanup(os.kill, pid, signal.SIGCONT)
+        both = [self.cli("terminal", "run", f"echo r$((6*{n}))") for n in (6, 7)]
+        for process in both:
+            self.addCleanup(process.wait)
+            self.addCleanup(process.kill)
+        deadline = time.monotonic() + 15
+        while all(process.poll() is None for process in both):
+            self.assertLess(time.monotonic(), deadline, "Both commands were sent")
+            time.sleep(0.05)
+        both.sort(key=lambda process: process.poll() is None)
+        self.assertIn("not started", both[0].communicate()[0])
+        os.kill(pid, signal.SIGCONT)
+        output, _ = both[1].communicate(timeout=30)
+        self.assertEqual(both[1].returncode, 0, output)
+        self.assertRegex(output, r"\Ar(36|42)\n")
+        output, _ = self.cli("terminal", "run", "echo again").communicate(timeout=30)
+        self.assertTrue(output.startswith("again\n"), output)
+
+    def test_a_draft_is_not_run_with_the_cursor_at_its_start(self):
+        self.spawn_bash()
+        self.type_bytes(b"; echo dr''aft\x01")
+        self.wait_for("P> ; echo")
+        output, _ = self.cli("terminal", "run", "echo x").communicate(timeout=30)
+        self.assertIn("Unfinished", output)
+        self.assertNotIn("draft", visible(self.wait_for("P>")))
+
+    def test_a_wrong_time_limit_changes_nothing(self):
+        self.spawn_bash()
+        run = self.cli("terminal", "run", "echo on''ce", "--timeout", "-1")
+        output, _ = run.communicate(timeout=30)
+        self.assertIn("time limit", output)
+        self.type_bytes(b"echo la''st\r")
+        self.assertNotIn("once", visible(self.wait_for("last")))
+        before = self.rpc("list")["sessions"]
+        binary = Path(__file__).resolve().parents[1] / "target/release/gladterm"
+        new = ("terminal", "new", "--wait", "--timeout", "-1", "--", "/bin/cat")
+        result = subprocess.run(
+            [binary, "--socket", self.path, *new],
+            env={"HOME": str(Path(self.path).parent), "PATH": PATH},
+            capture_output=True,
+            timeout=30,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        ids = [session["id"] for session in before]
+        after = [session["id"] for session in self.rpc("list")["sessions"]]
+        self.assertEqual(after, ids)
+
+    def test_a_wait_goes_on_in_a_line_that_grows(self):
+        self.spawn("""
+import os, tty
+tty.setraw(0)
+os.write(1, b"stage1")
+os.read(0, 1)
+os.write(1, b" stage2")
+os.read(0, 1)
+""")
+        self.wait_for("stage1")
+        first, _ = self.cli(
+            "terminal", "wait", "--text", "stage1", "--json"
+        ).communicate(timeout=30)
+        position = str(json.loads(first)["position"])
+        self.type_bytes(b"\r")
+        wait = ("terminal", "wait", "--text", "stage2", "--after", position)
+        second = self.cli(*wait, "--timeout", "10")
+        output, _ = second.communicate(timeout=30)
+        self.assertEqual(second.returncode, 0, output)
+
     def test_program_can_end_while_its_output_waits(self):
         self.spawn(
             r"""

@@ -579,9 +579,9 @@ impl Server {
                 }
                 // For a launcher that comes again after an answer.
                 let approved = self.questions.approved(&query.call);
-                return Ok(serde_json::to_vec(
-                    &self.authorize(query, &approved).await?,
-                )?);
+                let verdict = self.authorize(&query, &approved).await?;
+                self.drives(&query, &verdict);
+                return Ok(serde_json::to_vec(&verdict)?);
             }
             Request::Question { question } => {
                 if !commands::from_window(peer) {
@@ -589,8 +589,8 @@ impl Server {
                         "Only a GladTerm window can show a question.",
                     ));
                 }
-                let question = self.questions.get(question)?;
-                return Ok(serde_json::to_vec(&question)?);
+                let asked = self.questions.get(question)?;
+                return Ok(serde_json::to_vec(&asked.question)?);
             }
             Request::Answer { question, reply } => {
                 if !commands::from_window(peer) {

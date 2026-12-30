@@ -143,6 +143,9 @@ pub struct Foreground {
     pub program: String,
 }
 
+/// The process group and the program that get the input now.
+pub type Receiver = (Option<u32>, Option<String>);
+
 /// A connection that can control sessions.
 pub struct Client {
     pid: Option<u32>,
@@ -229,6 +232,9 @@ pub struct Session {
     hung_up: Cell<bool>,
     /// Whether anybody has sent input.
     typed: Cell<bool>,
+    /// `View::told` when `terminal run` sent a command. Until the shell marks
+    /// something, it still has to read that command.
+    pub ran: Cell<Option<u64>>,
     inline: RefCell<Option<task::AbortHandle>>,
     inline_pty: RefCell<Option<Inline>>,
     pub exit: RefCell<Option<String>>,
@@ -292,6 +298,7 @@ impl Session {
             closed: Cell::new(false),
             hung_up: Cell::new(false),
             typed: Cell::new(false),
+            ran: Cell::default(),
             inline: RefCell::default(),
             inline_pty: RefCell::default(),
             exit: RefCell::new(None),
@@ -523,7 +530,11 @@ impl Session {
     /// Wait until no output waits for its turn, so that the screen is whole.
     /// What follows without another `await` sees the same screen.
     pub async fn settled(&self) -> io::Result<()> {
-        while self.behind() {
+        self.free_of(Self::behind).await
+    }
+
+    async fn free_of(&self, busy: fn(&Self) -> bool) -> io::Result<()> {
+        while busy(self) {
             self.next_change(self.revision()).await?;
         }
         Ok(())
@@ -531,7 +542,17 @@ impl Session {
 
     /// The same with a limit.
     pub async fn whole(&self, seconds: u64) -> io::Result<()> {
-        timeout(Duration::from_secs(seconds), self.settled())
+        self.free_within(seconds, Self::behind).await
+    }
+
+    /// Also without an open synchronized update. It can hide a new question of
+    /// the program.
+    pub async fn whole_for_input(&self, seconds: u64) -> io::Result<()> {
+        self.free_within(seconds, Self::updating).await
+    }
+
+    async fn free_within(&self, seconds: u64, busy: fn(&Self) -> bool) -> io::Result<()> {
+        timeout(Duration::from_secs(seconds), self.free_of(busy))
             .await
             .unwrap_or_else(|_| {
                 Err(io::Error::other(
@@ -1035,6 +1056,12 @@ impl Session {
             group,
             program: crate::process::program(&exe)?,
         })
+    }
+
+    pub fn receiver(&self) -> Receiver {
+        let group = self.foreground_group();
+        let program = group.and_then(crate::process::executable);
+        (group, program.as_deref().and_then(crate::process::program))
     }
 
     pub fn input(

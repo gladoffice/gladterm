@@ -123,6 +123,8 @@ pub trait Grid {
     fn offset(&self) -> usize;
     /// Column and line.
     fn cursor(&self) -> (usize, i32);
+    /// The next character starts a new row.
+    fn wrap_pending(&self) -> bool;
     fn alternate(&self) -> bool;
     fn wraps(&self, line: i32) -> bool;
     /// Visit rows from top to bottom until `visit` says false.
@@ -169,8 +171,6 @@ pub trait Vt: Grid + Sized {
     /// Whether this private mode is set.
     fn mode(&self, number: u16) -> bool;
     fn inserts(&self) -> bool;
-    /// The next character starts a new row.
-    fn wrap_pending(&self) -> bool;
     /// Flags of the Kitty keyboard protocol.
     fn keyboard(&self) -> u8;
     /// Nothing until a program chooses one, and whether it blinks.

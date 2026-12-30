@@ -323,6 +323,9 @@ impl Grid for Ghostty {
         let info = self.info.get();
         (info.x.into(), info.y.into())
     }
+    fn wrap_pending(&self) -> bool {
+        self.info.get().wrap
+    }
     fn alternate(&self) -> bool {
         self.info.get().alternate
     }
@@ -491,10 +494,6 @@ impl Vt for Ghostty {
 
     fn inserts(&self) -> bool {
         unsafe { gladtermvt_mode(self.vt, 4, true) }
-    }
-
-    fn wrap_pending(&self) -> bool {
-        self.info.get().wrap
     }
 
     fn keyboard(&self) -> u8 {

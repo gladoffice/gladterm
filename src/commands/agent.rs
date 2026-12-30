@@ -1,5 +1,5 @@
 //! `gladterm agent`
-use super::{Order, done, next_change, within};
+use super::{Order, done, next_change, time_limit, within};
 use crate::{Server, activity};
 use gladterm_control::commands::{
     Code, Failure,
@@ -27,7 +27,8 @@ impl Server {
                 } else {
                     until
                 };
-                done(within(timeout, self.wait_for_agent(id, &until)).await?)
+                let limit = time_limit(timeout)?;
+                done(within(limit, self.wait_for_agent(id, &until)).await?)
             }
         }
     }

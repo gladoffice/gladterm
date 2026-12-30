@@ -402,22 +402,23 @@ mod tests {
     }
 
     #[test]
-    fn terminal_only_zed_export_keeps_both_modes_and_only_terminal_colors() {
+    fn terminal_only_exports_keep_both_modes_and_only_terminal_colors() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("terminal.json");
         let family =
             crate::theme::Preferences::default().export("Mine".into(), Some(Layer::Terminal));
-        let bytes = Format::Zed.export(&family, false, &path).unwrap();
-        std::fs::write(&path, bytes).unwrap();
-        let themes = read_colors(&path).unwrap();
-        assert_eq!(themes.len(), 1);
-        for (parts, original) in themes[0].modes.iter().zip([family.dark, family.light]) {
-            let parts = parts.unwrap();
-            assert!(parts.ui.is_none() && parts.editor.is_none());
-            assert_eq!(
-                parts.terminal.unwrap().ansi,
-                original.terminal.unwrap().ansi
-            );
+        for format in [Format::VsCode, Format::Zed] {
+            let path = dir.path().join(format!("terminal{}", format.suffix(false)));
+            std::fs::write(&path, format.export(&family, false, &path).unwrap()).unwrap();
+            let themes = read_colors(&path).unwrap();
+            assert_eq!(themes.len(), 1);
+            for (parts, original) in themes[0].modes.iter().zip([family.dark, family.light]) {
+                let parts = parts.unwrap();
+                assert!(parts.ui.is_none() && parts.editor.is_none(), "{format:?}");
+                assert_eq!(
+                    parts.terminal.unwrap().ansi,
+                    original.terminal.unwrap().ansi
+                );
+            }
         }
     }
 

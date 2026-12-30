@@ -488,10 +488,7 @@ impl Session {
     fn signal(&self, signal: Signal, target: &Foreground) -> io::Result<()> {
         match signal {
             Signal::Interrupt => self.input(b"\x03".to_vec(), None, None),
-            Signal::Terminate | Signal::Kill => {
-                process::kill_tree(target.group, &target.program);
-                Ok(())
-            }
+            Signal::Terminate | Signal::Kill => process::kill_tree(target.group, &target.program),
             _ => Err(io::Error::other(
                 "Windows has no such signal. Use int, term or kill.",
             )),

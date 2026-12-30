@@ -15,7 +15,7 @@ from automation import APP, BASH
 from cli import DENIED
 from codex_chat import ready
 from crash import serve, window
-from editor import check_draft, check_kept_draft
+from editor import check_draft, check_kept_draft, clipboard, keys, set_clipboard
 from flow import (
     CHAT_X,
     ROOT,
@@ -65,6 +65,14 @@ def prompt_y(column=3):
         ),
         None,
     )
+
+
+def draft_empty():
+    # Copying nothing keeps the clipboard.
+    set_clipboard("nothing copied")
+    keys("ctrl+a", "ctrl+c")
+    x("sleep", 1)
+    return clipboard() == "nothing copied"
 
 
 def exercise(daemon, api):
@@ -428,7 +436,7 @@ def background_command(api):
         tag = 'pasted_content id="0a1b"'
         text = f"<{tag}>\n{text}\n</{tag}>"
         record(type="queue-operation", operation="enqueue", content=text)
-        x("sleep", 1)
+        wait("sent message gone from the draft", draft_empty)
         x("type", "next")
         check_draft("next")
         # Text that is typed after a click in the messages goes to the draft.

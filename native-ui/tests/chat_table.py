@@ -57,10 +57,10 @@ def exercise():
             "copy tab-separated cells without the Markdown pipes",
             lambda: clipboard() == body,
         )
-        end = max(
+        link = max(
             x for x in range(30, 910) if image.getpixel((x, first)) == (130, 186, 255)
         )
-        click(end + 15, first - 7)
+        click(link + 15, first - 7)
         wait("copy the URL from a cell", lambda: clipboard() == "https://www.baidu.com")
         # Shift+click selects from the last click, and opens no link.
         click(29, first - 7)

@@ -250,7 +250,16 @@ class Running:
     def key(self, data):
         """Type like another client. It gives up control at once."""
         with closing(Connection(str(CONTROL))) as other:
-            other.call("claim", id=self.session)
+
+            def claim():
+                # The service can still be closing the connection from before.
+                try:
+                    return other.call("claim", id=self.session)
+                except ValueError as error:
+                    assert "already controlled" in str(error), error
+                    return None
+
+            wait("control of the agent", claim)
             other.call("input", id=self.session, data=list(data.encode()))
 
     def on(self, *args):
@@ -315,7 +324,8 @@ def talk(cli, project):
 
 def send_button():
     image = screen()
-    for y in range(image.height - 1, 400, -1):
+    # Above the status bar. The border of the active pane has the same color.
+    for y in range(image.height - 30, 400, -1):
         row = [n for n in range(image.width) if image.getpixel((n, y)) in SEND_COLORS]
         if len(row) > 40:
             return row[len(row) // 2], y - 10
@@ -629,6 +639,8 @@ def watch(cli):
         title(wid, f"Watching {session}")
         refused = cli.fails(DENIED, *stop, "--window", x("getwindowpid", wid))
         assert "only watches" in refused, refused
+    # No window manager gives the keyboard back.
+    x("windowfocus", "--sync", cli.wid)
     assert not (HOME / "stopped").exists(), "the turn was stopped"
     state = cli.json(*stop)
     assert state["state"] == "interrupted", state

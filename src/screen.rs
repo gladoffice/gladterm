@@ -221,6 +221,7 @@ pub trait Screen {
     fn scheme_told(&mut self);
     fn offset(&self) -> usize;
     fn reports_focus(&self) -> bool;
+    fn brackets_pastes(&self) -> bool;
     fn transcript(&self) -> io::Result<History>;
     fn frame(&mut self, seq: u64, exit: Option<String>) -> io::Result<Frame>;
     /// Rows from the oldest one on, without moving the view.
@@ -379,6 +380,10 @@ impl<V: Vt> Screen for Emulator<V> {
 
     fn reports_focus(&self) -> bool {
         self.vt.mode(1004)
+    }
+
+    fn brackets_pastes(&self) -> bool {
+        self.vt.mode(2004)
     }
 
     fn transcript(&self) -> io::Result<History> {

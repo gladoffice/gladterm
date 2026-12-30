@@ -1469,7 +1469,8 @@ impl Client {
                         Err(e) => {
                             // Pausing drops the task that waits for the reply.
                             client.unconfirmed |= matches!(client.mode, Mode::Sending { .. });
-                            client.pause(&e, window, cx)
+                            client.pause(&e, window, cx);
+                            client.view.resume_input();
                         }
                     })
                     .is_err()

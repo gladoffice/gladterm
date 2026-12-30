@@ -1037,6 +1037,15 @@ impl Session {
         })
     }
 
+    /// Refuse a paste in brackets if the program does not ask for them, as far
+    /// as its output was read. A window can still show the program before it.
+    pub fn check_brackets(&self) -> io::Result<()> {
+        if self.screen.borrow().brackets_pastes() {
+            return Ok(());
+        }
+        Err(io::Error::other(crate::input::PASTE_BLOCKED))
+    }
+
     pub fn input(
         &self,
         data: Vec<u8>,
@@ -1248,6 +1257,31 @@ termios.tcsetattr(0, termios.TCSANOW, old)
                 let reports = text.matches("997;").count();
                 assert_eq!(reports, usize::from(python), "{text}");
             }
+            s.close();
+        };
+        task::LocalSet::new().run_until(test).await
+    }
+
+    #[tokio::test]
+    async fn a_paste_in_brackets_needs_a_program_that_asks_for_them() {
+        let script = r"stty -echo; printf '\033[?2004hon'; read x; printf '\033[?2004loff'; read x";
+        let test = async {
+            let s = Session::start(
+                Size(80, 24),
+                ["/bin/sh", "-c", script].map(str::to_owned).to_vec(),
+                None,
+                None,
+                Engine::default(),
+                None,
+                (Path::new("/nonexistent"), "test"),
+            )
+            .unwrap();
+            wait(&s, |text| text == "on").await;
+            s.check_brackets().unwrap();
+            s.input(b"\r".to_vec(), None, None).unwrap();
+            wait(&s, |text| text.contains("off")).await;
+            let error = s.check_brackets().unwrap_err();
+            assert_eq!(error.to_string(), crate::input::PASTE_BLOCKED);
             s.close();
         };
         task::LocalSet::new().run_until(test).await

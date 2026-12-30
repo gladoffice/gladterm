@@ -1085,7 +1085,13 @@ enum Command {
         target: Option<Foreground>,
         data: Vec<u8>,
         expected: Option<u64>,
+        /// Only while the program takes pastes in brackets, or line breaks in
+        /// the text would run it. Older services ignore this.
+        bracketed: bool,
     },
+    /// The user knows that a paste was refused. Input counts again.
+    #[serde(skip)]
+    Resume,
     ClearScrollback {
         id: u64,
     },
@@ -1450,15 +1456,22 @@ impl View {
         self.send(message, None)
     }
     pub fn input(&self, data: Vec<u8>, target: Option<Foreground>) -> Accepted {
+        let bracketed =
+            data.starts_with(b"\x1b[200~") && data.iter().any(|c| matches!(c, b'\n' | b'\t'));
         self.send(
             Command::Input {
                 id: self.id,
                 data,
                 expected: None,
                 target,
+                bracketed,
             },
             None,
         )
+    }
+    /// Call this after an error has stopped the typing of the user.
+    pub fn resume_input(&self) {
+        let _ = self.send(Command::Resume, None);
     }
     // A queued request can still be rejected by the daemon. While awaiting
     // this result the UI must not forward subsequent keys to the PTY.
@@ -1473,6 +1486,7 @@ impl View {
             data,
             expected: Some(expected),
             target,
+            bracketed: false,
         })
     }
     #[allow(clippy::too_many_arguments)]
@@ -1571,6 +1585,8 @@ async fn write_commands(
     let mut pending: Option<Outbound> = None;
     let mut check: Option<Check> = None;
     let mut batch = 0;
+    // A paste was refused. Keys that follow it were typed for what it left.
+    let mut refused = false;
     loop {
         // With no outstanding request, a readable control stream means
         // disconnect or a protocol error. Watch it even while frames sleep.
@@ -1605,6 +1621,13 @@ async fn write_commands(
         };
         if queue.is_closed() {
             break;
+        }
+        if matches!(request, Command::Resume) {
+            refused = false;
+            continue;
+        }
+        if refused && done.is_none() && matches!(request, Command::Input { .. }) {
+            continue;
         }
         // A prompt was meant for the program as it was before these.
         if matches!(
@@ -1689,6 +1712,7 @@ async fn write_commands(
                     expected: Some(latest.seq),
                     target: Some(target),
                     data,
+                    bracketed: false,
                 },
             };
         }
@@ -1699,6 +1723,7 @@ async fn write_commands(
                 data,
                 expected: None,
                 target,
+                bracketed: false,
                 ..
             } = &mut request
             && !submits_line(data)
@@ -1711,6 +1736,7 @@ async fn write_commands(
                             data: more,
                             target: next_target,
                             expected: None,
+                            bracketed: false,
                             ..
                         },
                         None,
@@ -1738,7 +1764,15 @@ async fn write_commands(
         } else if let Err(e) = accepted {
             // A queued Return cannot follow a rejected prefix. Drop the
             // stream and any remaining input before another key can be sent.
-            if matches!(request, Command::Input { .. }) {
+            if let Command::Input { bracketed, .. } = request {
+                if bracketed && e == crate::input::PASTE_BLOCKED {
+                    refused = true;
+                    if output.send(Err(e)).await.is_err() {
+                        break;
+                    }
+                    batch = 0;
+                    continue;
+                }
                 return Err(io::Error::other(format!("Input rejected: {e}")));
             }
             if output.send(Err(e)).await.is_err() {
@@ -1915,6 +1949,7 @@ mod tests {
                     data: vec![*byte],
                     target: None,
                     expected: None,
+                    bracketed: false,
                 };
                 tx.try_send((key, None)).unwrap();
             }
@@ -1932,6 +1967,51 @@ mod tests {
             tx.close();
             assert!(writer.await.unwrap().is_none());
             assert!(future::poll_once(peer.fill_buf()).await.is_none());
+        });
+    }
+
+    #[test]
+    fn keys_after_a_refused_paste_wait_until_the_user_knows() {
+        async_io::block_on(async {
+            let (client, server) = local::pair().unwrap();
+            let mut connection = Connection(BufReader::new(client));
+            let mut peer = BufReader::new(server);
+            let (tx, rx) = async_channel::bounded(8);
+            let (events, updates) = async_channel::bounded::<Event>(1);
+            let input = |text: &str, bracketed| {
+                let key = Command::Input {
+                    id: 1,
+                    data: text.into(),
+                    target: None,
+                    expected: None,
+                    bracketed,
+                };
+                tx.try_send((key, None)).unwrap();
+            };
+            let user = async {
+                input("\x1b[200~one\ntwo\x1b[201~", true);
+                input("\r", false);
+                let mut packet = String::new();
+                peer.read_line(&mut packet).await.unwrap();
+                let sent: Value = serde_json::from_str(&packet).unwrap();
+                assert_eq!(sent["bracketed"], true);
+                let refusal = format!("{}\n", json!({"error": crate::input::PASTE_BLOCKED}));
+                peer.get_mut().write_all(refusal.as_bytes()).await.unwrap();
+                let error = updates.recv().await.unwrap().unwrap_err();
+                assert_eq!(error, crate::input::PASTE_BLOCKED);
+                input("x\r", false);
+                tx.try_send((Command::Resume, None)).unwrap();
+                input("y", false);
+                packet.clear();
+                peer.read_line(&mut packet).await.unwrap();
+                let sent: Value = serde_json::from_str(&packet).unwrap();
+                assert_eq!(sent["data"], json!(b"y"));
+            };
+            let writer = async {
+                let end = write_commands("", &mut connection, &rx, &events).await;
+                panic!("ended early: {}", end.is_ok());
+            };
+            future::or(writer, user).await;
         });
     }
 
@@ -2112,6 +2192,7 @@ mod tests {
                     data: b"x".to_vec(),
                     target: None,
                     expected: None,
+                    bracketed: false,
                 };
                 tx.try_send((key, None)).unwrap();
                 let mut packet = String::new();

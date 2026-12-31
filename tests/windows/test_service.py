@@ -20,6 +20,7 @@ import winreg
 from pathlib import Path
 
 import rights
+from screen_program import patient
 
 ROOT = Path(__file__).resolve().parents[2]
 PYTHON = sys.executable
@@ -564,15 +565,15 @@ class Service(unittest.TestCase):
         def order(text):
             step = next(steps)
             part = folder / "next"
-            part.write_text(json.dumps(text), "utf-8")
-            part.replace(folder / f"order-{step}")
+            patient(part.write_text, json.dumps(text), "utf-8")
+            patient(part.replace, folder / f"order-{step}")
             answer = folder / f"answer-{step}"
             try:
                 until(answer.exists, f"answer {step}")
             except AssertionError as error:
                 # The program can have failed. The terminal shows its error.
                 self.fail(f"{error}, {self.get(sid)}\n{self.text(sid)}")
-            return json.loads(answer.read_text("utf-8"))
+            return json.loads(patient(answer.read_text, "utf-8"))
 
         def shown():
             text = self.cli("terminal", "read", "--wrapped", "--session", sid)["text"]

@@ -52,6 +52,16 @@ def screen():
     return {"cols": info.size.X, "rows": rows, "cursor": cursor}
 
 
+def patient(action, *args):
+    """Windows can hold a new file for a moment, for example to scan it."""
+    for _ in range(100):
+        try:
+            return action(*args)
+        except PermissionError:
+            time.sleep(0.02)
+    return action(*args)
+
+
 def main():
     folder = Path(sys.argv[1])
     # Processed output, wraps at the end of the row, understands sequences.
@@ -60,11 +70,12 @@ def main():
         order = folder / f"order-{step}"
         while not order.exists():
             time.sleep(0.02)
-        sys.stdout.write(json.loads(order.read_text("utf-8")))
+        sys.stdout.write(json.loads(patient(order.read_text, "utf-8")))
         sys.stdout.flush()
         part = folder / "part"
-        part.write_text(json.dumps(screen()), "utf-8")
-        part.replace(folder / f"answer-{step}")
+        patient(part.write_text, json.dumps(screen()), "utf-8")
+        patient(part.replace, folder / f"answer-{step}")
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -67,23 +67,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The published version right below this one, also when an old run is
-          # repeated. sort puts a tilde before the end, as in 1.0.0~beta.1 and 1.0.0.
-          published=$(gh release list --repo gladoffice/gladterm --exclude-drafts --limit 1000 \
-            --json tagName --jq '.[].tagName')
-          BASELINE=$(printf '%s\n' "$published" "v$VERSION" | tr - '~' | sort -uV |
-            grep -B1 -Fx "v${VERSION/-/\~}" | head -n1 | tr '~' -)
           previous="$RUNNER_TEMP/previous"
-          mkdir "$previous"
-          gh release download "$BASELINE" --repo gladoffice/gladterm --dir "$previous" \
-            --pattern "*-linux-$(uname -m).*" --pattern "*-$(uname -m).pkg.tar.zst" \
-            --pattern "*-$(dpkg --print-architecture).deb"
-          for file in "$previous"/*; do
-            gh attestation verify "$file" --repo gladoffice/gladterm \
-              --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml \
-              --source-ref "refs/tags/$BASELINE" \
-              --deny-self-hosted-runners
-          done
+          BASELINE=$(.github/previous-release.sh previous "$previous" \
+            "*-linux-$(uname -m).*" "*-$(uname -m).pkg.tar.zst" "*-$(dpkg --print-architecture).deb")
           tar -xzf "$previous"/*.tar.gz -C "$previous"
           echo "PREVIOUS=$previous" >> "$GITHUB_ENV"
           echo "OLD_PREVIEW=$previous/gladterm-${BASELINE#v}-linux-$(uname -m)" >> "$GITHUB_ENV"
@@ -97,6 +83,10 @@ jobs:
           scripts/package-linux.sh
           native-ui/tests/run.sh native-ui/tests/builtin_views.py BuiltinViews.test_move_and_reopen_docked_files
           tests/linux-preview.sh target/dist/*.tar.gz "$OLD_PREVIEW"
+          # Go back and forth beside running shells with the settings of both.
+          mkdir "$RUNNER_TEMP/candidate"
+          tar -xzf target/dist/*.tar.gz -C "$RUNNER_TEMP/candidate"
+          tests/linux-update.sh rollback "$OLD_PREVIEW" "$RUNNER_TEMP"/candidate/*
 
       - name: Build and test DEB, RPM, pacman and AppImage packages
         run: |
@@ -127,6 +117,7 @@ jobs:
     if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     permissions:
       actions: read
+      attestations: read
       contents: read
     uses: ./.github/workflows/windows-package.yml
     with:

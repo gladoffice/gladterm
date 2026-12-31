@@ -119,6 +119,26 @@ fn texts(agent: &Agent) -> [String; 5] {
     texts.map(|text| text.trim().to_owned())
 }
 
+/// Change an agent unless the file has another one than the form shows.
+fn change_shown(
+    kind: Kind,
+    id: &str,
+    shown: Option<&[String; 5]>,
+    change: impl FnOnce(Option<Agent>) -> Option<Agent>,
+) -> Result<()> {
+    let result = kind.update(id, |current| {
+        if current.as_ref().map(texts).as_ref() != shown {
+            bail!(source::changed(kind.file()));
+        }
+        Ok(change(current))
+    });
+    if result.is_err() {
+        // The form then shows what the file has now when it opens again.
+        let _ = kind.reload();
+    }
+    result.map(drop)
+}
+
 impl Form {
     fn new(kind: Kind, selected: Option<String>, cx: &mut Context<SettingsWindow>) -> Self {
         let item = selected
@@ -301,7 +321,7 @@ impl Form {
         Ok(agent)
     }
 
-    fn report(&mut self, result: Result<String>) {
+    pub(super) fn report(&mut self, result: Result<String>) {
         self.error = result.is_err();
         self.notice = result.unwrap_or_else(|e| e.to_string());
     }
@@ -867,19 +887,18 @@ impl SettingsWindow {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // An agent that changes on disk must not take the keys from a question.
+        let asking = self.dialog.is_some();
         self.edit_preferences(w, cx, |p, w, cx| {
             let mut f = Form::new(p.kind, selected, cx);
             if let Some(old) = p.agents.take() {
                 f.scroll = old.scroll;
                 f.missing = old.missing;
             }
-            w.focus(
-                &f.fields[usize::from(f.selected.is_some())]
-                    .read(cx)
-                    .focus
-                    .clone(),
-                cx,
-            );
+            if !asking {
+                let first = &f.fields[usize::from(f.selected.is_some())];
+                w.focus(&first.read(cx).focus.clone(), cx);
+            }
             p.cursor = None;
             p.agents = Some(f);
         });
@@ -897,13 +916,10 @@ impl SettingsWindow {
         let result = f.agent(cx).and_then(|mut agent| {
             agent_program(&agent.program)?;
             let id = agent.id.clone();
-            kind.update(&id, |current| {
-                let opened = f.selected.as_ref().map(|_| &f.saved);
-                if current.as_ref().map(texts).as_ref() != opened {
-                    bail!(source::changed(kind.file()));
-                }
+            let opened = f.selected.as_ref().map(|_| &f.saved);
+            change_shown(kind, &id, opened, |current| {
                 agent.off = current.is_some_and(|a| a.off);
-                Ok(Some(agent))
+                Some(agent)
             })?;
             Ok(id)
         });
@@ -920,11 +936,7 @@ impl SettingsWindow {
                     f.show(&id, &editor.installed);
                 }
             }
-            Err(e) => {
-                f.report(Err(e));
-                // Discard then shows what the file has now.
-                let _ = kind.reload();
-            }
+            Err(e) => f.report(Err(e)),
         }
         cx.notify();
     }
@@ -937,6 +949,10 @@ impl SettingsWindow {
         let (kind, Some(id)) = (form.kind, form.selected.clone()) else {
             return;
         };
+        if !form.can_leave(cx) {
+            return;
+        }
+        let shown = form.saved.clone();
         let parent = cx.weak_entity();
         Dialog::open(
             format!("{} · {action}", kind.title()),
@@ -948,9 +964,10 @@ impl SettingsWindow {
             w,
             cx,
             move |_, _, w, cx| {
-                kind.remove(&id)?;
+                change_shown(kind, &id, Some(&shown), |now| kind.without(&id, now))?;
                 parent.update(cx, |s, cx| {
                     s.agent_form(kind.known(&id).then(|| id.clone()), w, cx);
+                    s.focus_agent_field(0, w, cx);
                     s.look_for_agents(cx);
                 })?;
                 Ok(Outcome::Done)

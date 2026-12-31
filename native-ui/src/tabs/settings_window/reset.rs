@@ -82,7 +82,7 @@ impl Tabs {
     ) -> anyhow::Result<()> {
         // Keep the exact bytes. Reset must also repair a malformed file.
         let path = crate::plugin_paths::config_dir()?.join("settings.json");
-        let turn = Preferences::turn(&path);
+        let turn = Preferences::turn(&path)?;
         let previous = match fs::read(&path) {
             Ok(bytes) => Some(bytes),
             Err(e) if e.kind() == ErrorKind::NotFound => None,

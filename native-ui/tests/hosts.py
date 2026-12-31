@@ -219,7 +219,7 @@ def exercise(local, remote, accept, unknown=None):
 
         wait("warning before discarding the new host", warning_visible)
         check_draft("unfinished-host")
-        x("key", "Escape")
+        x("key", "BackSpace", "Escape")  # check_draft selected the text.
         title("Session 2")
         x("key", "ctrl+shift+h")
         title("Hosts")

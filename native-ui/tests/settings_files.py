@@ -70,6 +70,12 @@ def keep_changes_on_disk(wid, config):
     assert keys.read_text() == "{}"
     x("key", "Escape")
     wait_for_form("8")
+    # A file without readable text opens no empty editor for new text.
+    keys.write_bytes(b'{"tab.new": "\xff"}')
+    click(804, 131)
+    x("sleep", 0.6)
+    wait_for_form("8")
+    keys.write_text("{}")
     x("key", "Escape")
     return_to_main(wid)
 

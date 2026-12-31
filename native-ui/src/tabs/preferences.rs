@@ -981,19 +981,25 @@ impl SettingsWindow {
         }
     }
 
-    /// Whether nothing is edited that has a Save of its own: an agent or the
-    /// JSON of a separate file. If something is, this shows it with the reason.
+    /// Whether nothing is edited that has a Save of its own: an agent, a host or
+    /// the JSON of a separate file. If something is, this shows it with the reason.
     pub(super) fn may_close(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
         self.editor.error = None;
         let source = self.editor.source.as_ref();
         let source = source.is_some_and(|s| !s.is_draft()) && !self.leave_source(true, w, cx);
         let form = self.editor.agents.as_ref();
-        if !source && !form.is_some_and(|form| form.edited(cx)) {
+        let page = if form.is_some_and(|form| form.edited(cx)) {
+            Page::Acp
+        } else if self.hosts.unsaved(cx) {
+            Page::Hosts
+        } else if source {
+            self.page
+        } else {
             return true;
-        }
-        let elsewhere = |s: &Self, cx: &App| s.page != Page::Acp || s.filtering(cx);
+        };
+        let elsewhere = |s: &Self, cx: &App| s.page != page || s.filtering(cx);
         if !source && elsewhere(self, cx) {
-            self.select(Page::Acp, w, cx);
+            self.select(page, w, cx);
         }
         // A dialog or an input method can keep the user on another page.
         let elsewhere = elsewhere(self, cx);
@@ -1034,7 +1040,7 @@ impl SettingsWindow {
             let p = &mut self.editor;
             p.picker.close();
             if let Err(e) = p.read_edits(cx).and_then(|_| {
-                let turn = Preferences::turn(&Preferences::path()?);
+                let turn = Preferences::turn(&Preferences::path()?)?;
                 p.merge_disk(cx.global::<Preferences>())?;
                 p.library.stage(&mut p.options);
                 saved::store(&p.options, &mut p.library, &mut p.icon_library, &turn)

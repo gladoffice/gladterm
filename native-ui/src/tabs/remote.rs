@@ -175,21 +175,20 @@ impl Hosts {
 
     /// What the user entered stays, also what came while the file was read.
     fn show(&mut self, list: Vec<Host>, unread: Option<String>, cx: &mut Context<SettingsWindow>) {
-        let entered = self.unsaved(cx);
         if list != self.profiles {
-            self.refresh(list);
+            self.refresh(list, cx);
         }
         self.unread = unread;
-        // The form still holds a host as it was before. Saving it would undo
-        // the change.
-        if !entered && self.edited(cx) {
-            let blank = Host {
-                target: String::new(),
-                socket: crate::platform::local::suggested_remote_socket(),
-            };
-            self.edit(&blank, cx);
-        }
         cx.notify();
+    }
+
+    /// Empty the form.
+    fn clear(&mut self, cx: &mut Context<SettingsWindow>) {
+        let blank = Host {
+            target: String::new(),
+            socket: crate::platform::local::suggested_remote_socket(),
+        };
+        self.edit(&blank, cx);
     }
 
     fn edit(&mut self, host: &Host, cx: &mut Context<SettingsWindow>) {
@@ -200,12 +199,19 @@ impl Hosts {
         self.error = None;
     }
 
-    /// Follow a change of the saved list. A read that began before is out of date.
-    pub(super) fn refresh(&mut self, list: Vec<Host>) {
+    /// Follow a change of the saved list. What the user entered stays, and a read
+    /// that began before is out of date.
+    pub(super) fn refresh(&mut self, list: Vec<Host>, cx: &mut Context<SettingsWindow>) {
         self.reading = None;
+        let entered = self.unsaved(cx);
         self.highlighted = None;
         self.profiles = list;
         self.unread = None;
+        // The form still holds a host as it was before. Saving it would undo
+        // the change.
+        if !entered && self.edited(cx) {
+            self.clear(cx);
+        }
     }
 
     /// Never a code, an address or a key.
@@ -272,10 +278,10 @@ impl Hosts {
         if self.composing(cx) {
             return false;
         }
-        if !self.edited(cx) {
+        if !self.unsaved(cx) {
             return true;
         }
-        self.error = Some(tr("Close Hosts to discard your unsaved edits.").into());
+        self.error = Some(tr("Save or discard your edits first.").into());
         cx.notify();
         false
     }
@@ -283,10 +289,12 @@ impl Hosts {
     fn edited(&self, cx: &App) -> bool {
         let suggested = crate::platform::local::suggested_remote_socket();
         let (target, socket) = (self.target.read(cx), self.socket.read(cx));
-        new_host(target.text(), socket.text(), &suggested, &self.profiles)
+        // Saving trims them, too.
+        let (target, socket) = (target.text().trim(), socket.text().trim());
+        new_host(target, socket, &suggested, &self.profiles)
     }
 
-    /// Whether closing the window would lose something the user entered.
+    /// Whether leaving would lose something the user entered.
     pub(super) fn unsaved(&self, cx: &App) -> bool {
         self.composing(cx)
             || self.edited(cx)
@@ -339,6 +347,11 @@ impl Hosts {
                                 .child(crate::speech::text(tr(title))),
                         ),
                 )
+                .children(self.error.clone().map(|text| {
+                    div()
+                        .text_color(rgb(ui.warning))
+                        .child(crate::speech::news(text))
+                }))
                 .child(crate::scrollbar::Panel(
                     div()
                         .id("pair-scroll")
@@ -472,6 +485,12 @@ impl Hosts {
                 .child(caption().flex_1().min_w_0().child(crate::speech::text(tr(
                     "SSH    ·    OpenSSH config and keys",
                 ))))
+                .when(self.edited(cx), |row| {
+                    row.child(button("Discard").on_click(cx.listener(|tabs, _, _, cx| {
+                        tabs.hosts.clear(cx);
+                        cx.notify();
+                    })))
+                })
                 .child(
                     crate::button::stop(super::picker::page_button(ui, "Save & connect", true), cx)
                         .on_click(cx.listener(|tabs, _, w, cx| tabs.dial_host(None, w, cx))),
@@ -550,9 +569,12 @@ impl SettingsWindow {
         let on_button = !in_socket && !target.is_focused(window);
         match key.key.as_str() {
             "escape" if hosts.pairing.is_some() => {
-                self.hosts.pairing = None;
-                self.hosts.focus(window, cx);
-                cx.notify();
+                if self.hosts.can_leave(cx) {
+                    self.hosts.pairing = None;
+                    self.hosts.error = None;
+                    self.hosts.focus(window, cx);
+                    cx.notify();
+                }
             }
             "escape" => self.close(window, cx),
             _ if hosts.pairing.is_some() => return,
@@ -588,12 +610,12 @@ impl SettingsWindow {
         let hosts = &mut self.hosts;
         match update_profile(host, true) {
             Ok(list) => {
-                hosts.refresh(list);
+                hosts.refresh(list, cx);
                 hosts.error = None;
             }
             Err(e) => {
                 if let Ok(list) = saved() {
-                    hosts.refresh(list);
+                    hosts.refresh(list, cx);
                 }
                 hosts.error = Some(msg("Cannot update hosts.json. {}", &[&e]));
             }
@@ -614,7 +636,7 @@ impl SettingsWindow {
         };
         let open = || -> io::Result<Route> {
             if selected.is_some() {
-                hosts.refresh(saved()?);
+                hosts.refresh(saved()?, cx);
                 check_profile(&hosts.profiles, &host)?;
             }
             host.validate().map_err(io::Error::other)?;
@@ -630,7 +652,7 @@ impl SettingsWindow {
                         "Another window still uses the old socket of this host. Disconnect the host there first.",
                     )));
                 }
-                hosts.refresh(update_profile(&host, false)?);
+                hosts.refresh(update_profile(&host, false)?, cx);
             }
             existing.map_or_else(|| Route::new(host), Ok)
         };

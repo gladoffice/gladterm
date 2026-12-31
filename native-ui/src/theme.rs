@@ -27,8 +27,29 @@ use tempfile::NamedTempFile;
 /// The right to change settings.json, for one writer at a time, also of another
 /// desktop process.
 pub struct Turn {
+    path: PathBuf,
+    /// The file at the start. Text editors take no turn, and some network
+    /// folders cannot give one.
+    before: Option<Vec<u8>>,
     _folder: Option<fs::File>,
     _here: MutexGuard<'static, ()>,
+}
+
+impl Turn {
+    /// Replace the file unless someone else changed it during this turn.
+    fn write(&self, settings: &Preferences) -> Result<()> {
+        let mut same = true;
+        let written = write_if(&self.path, settings.to_json()?.as_bytes(), true, || {
+            same = fs::read(&self.path).ok() == self.before;
+            same
+        });
+        ensure!(same, busy());
+        written
+    }
+}
+
+fn busy() -> &'static str {
+    tr("Another update is in progress. Try again.")
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -662,38 +683,48 @@ impl Preferences {
 
     /// Hold this from reading the file until it is written, so that a save never
     /// brings back what another window or a background task has just changed.
-    pub fn turn(path: &Path) -> Turn {
+    pub fn turn(path: &Path) -> Result<Turn> {
         static WRITING: Mutex<()> = Mutex::new(());
         let here = WRITING.lock().unwrap();
-        Turn {
-            _folder: Self::lock_folder(path),
+        let folder = Self::lock_folder(path)?;
+        Ok(Turn {
+            path: path.to_owned(),
+            before: fs::read(path).ok(),
+            _folder: folder,
             _here: here,
-        }
+        })
     }
 
-    /// Others hold it only while they save. A folder without locks, or a process
-    /// that hangs with one, must not keep the window from saving.
-    fn lock_folder(path: &Path) -> Option<fs::File> {
-        let folder = crate::platform::files::canonicalize(path.parent()?).ok()?;
-        let file = crate::platform::files::lock_file(&folder).ok()?;
+    /// Others hold it only while they save, so fail if one takes longer. `None`
+    /// if the folder is missing or cannot lock, as in some network homes. Saving
+    /// still works there.
+    fn lock_folder(path: &Path) -> Result<Option<fs::File>> {
+        use crate::platform::files::{canonicalize, lock_file};
+        let folder = path.parent().and_then(|dir| canonicalize(dir).ok());
+        let Some(file) = folder.and_then(|dir| lock_file(&dir).ok()) else {
+            return Ok(None);
+        };
         for _ in 0..50 {
-            if !matches!(file.try_lock(), Err(fs::TryLockError::WouldBlock)) {
-                break;
+            match file.try_lock() {
+                Ok(()) => return Ok(Some(file)),
+                Err(fs::TryLockError::Error(_)) => return Ok(None),
+                Err(fs::TryLockError::WouldBlock) => {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
             }
-            std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        Some(file)
+        Err(anyhow!(busy()))
     }
 
     /// Change the settings in this file and nothing else there. Without a file
     /// the values `in_use` count.
     pub fn change(path: &Path, in_use: Self, edit: impl FnOnce(&mut Self)) -> Result<Self> {
-        let _turn = Self::turn(path);
+        let turn = Self::turn(path)?;
         let old = Self::read_from(path)?.map_or_else(|| in_use.lasting(), |(old, ..)| old);
         let mut new = old.clone();
         edit(&mut new);
         if new != old {
-            write(path, new.to_json()?.as_bytes(), true)?;
+            turn.write(&new)?;
         }
         Ok(new)
     }
@@ -924,9 +955,8 @@ impl Preferences {
         Ok(file)
     }
 
-    pub fn save(&self, _: &Turn) -> Result<()> {
-        let path = Self::path()?;
-        write(&path, self.to_json()?.as_bytes(), true)
+    pub fn save(&self, turn: &Turn) -> Result<()> {
+        turn.write(self)
     }
 }
 
@@ -1007,7 +1037,7 @@ mod tests {
             level: gladterm_control::permission::Level::Read,
         };
         Preferences::change(&path, Preferences::default(), |p| p.allow(&saved))?;
-        let turn = Preferences::turn(&path);
+        let turn = Preferences::turn(&path)?;
         let mut window = Preferences::read_from(&path)?.unwrap().0;
         assert_eq!(window.agent_permissions, [saved]);
         let place = path.clone();
@@ -1054,12 +1084,28 @@ mod tests {
         here.join().unwrap()?;
         let last = Preferences::read_from(&path)?.unwrap().0;
         assert_eq!(last.enabled_plugins, ["dog"]);
-        // One that hangs holds up nobody for long.
+        // One that hangs can still write. Say so soon and leave the file alone.
         let hangs = crate::platform::files::lock_file(dir.path())?;
         hangs.lock()?;
-        Preferences::change(&path, Preferences::default(), on("cat"))?;
-        let last = Preferences::read_from(&path)?.unwrap().0;
-        assert_eq!(last.enabled_plugins, ["dog", "cat"]);
+        let before = fs::read(&path)?;
+        assert!(Preferences::change(&path, Preferences::default(), on("cat")).is_err());
+        assert_eq!(fs::read(&path)?, before);
+        Ok(())
+    }
+
+    #[test]
+    fn a_file_that_changed_during_the_turn_stays() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("settings.json");
+        fs::write(&path, "{}")?;
+        let turn = Preferences::turn(&path)?;
+        // A text editor takes no lock.
+        fs::write(&path, r#"{"wheel_lines":7}"#)?;
+        assert!(Preferences::default().save(&turn).is_err());
+        assert_eq!(fs::read(&path)?, br#"{"wheel_lines":7}"#);
+        drop(turn);
+        Preferences::default().save(&Preferences::turn(&path)?)?;
+        assert_ne!(fs::read(&path)?, br#"{"wheel_lines":7}"#);
         Ok(())
     }
 

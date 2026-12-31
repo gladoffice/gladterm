@@ -751,8 +751,8 @@ def exercise(cli):
     fcntl.flock(folder, fcntl.LOCK_EX)
     answer("Always allow")
     assert "codex" not in (config / "settings.json").read_text()
-    cli.text(*window)
     os.close(folder)
+    cli.text(*window)
     assert codex.finish(other)[0] == 0
 
     # The answers last, also for the commands of the service.

@@ -30,7 +30,7 @@ pub enum Kind {
 }
 
 /// An agent with everything filled in.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 pub struct Agent {
     pub id: String,
     pub name: String,
@@ -398,16 +398,29 @@ impl Kind {
             .map(|e| format!("{} · {e:#}", self.file()))
     }
 
+    /// The agents in the file. `None` without a file.
+    pub fn read_again(self) -> Result<Option<Vec<Agent>>> {
+        if self.path()?.try_exists()? {
+            self.load().map_err(named(self)).map(Some)
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// Use agents from `read_again`. Those in use stay without a file.
+    pub fn adopt(self, agents: Option<Vec<Agent>>) {
+        if let Some(agents) = agents {
+            *self.cell().write().unwrap() = Ok(agents);
+        }
+    }
+
     /// Read the file again. The agents in use stay if it is missing or unusable.
     pub fn reload(self) -> Result<()> {
-        if self.path()?.try_exists()? {
-            let new = self.load().map_err(named(self))?;
-            *self.cell().write().unwrap() = Ok(new);
-        }
+        self.adopt(self.read_again()?);
         Ok(())
     }
 
-    fn saved(self) -> Vec<Agent> {
+    pub fn saved(self) -> Vec<Agent> {
         let saved = self.cell().read().unwrap();
         saved.as_ref().cloned().unwrap_or_default()
     }
@@ -497,11 +510,14 @@ impl Kind {
     /// Delete an agent of the user, or bring back a built-in one. That one stays
     /// on or off.
     pub fn remove(self, id: &str) -> Result<()> {
-        self.update(id, |current| {
-            let off = current.is_some_and(|agent| agent.off);
-            Ok(self.preset(id).map(|agent| Agent { off, ..agent }))
-        })?;
+        self.update(id, |current| Ok(self.without(id, current)))?;
         Ok(())
+    }
+
+    /// What `remove` leaves of this agent.
+    pub fn without(self, id: &str, current: Option<Agent>) -> Option<Agent> {
+        let off = current.is_some_and(|agent| agent.off);
+        self.preset(id).map(|agent| Agent { off, ..agent })
     }
 
     /// Show this agent in the New menu and the command palette, or leave it out.

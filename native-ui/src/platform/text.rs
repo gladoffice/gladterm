@@ -342,7 +342,7 @@ impl PlatformTextSystem for Text {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     // GPUI has an attribute of the same name.
     use core::prelude::v1::test;
@@ -350,13 +350,13 @@ mod tests {
     /// The branch, a folder and a check of Nerd Fonts, as shells and tools print them.
     const ICONS: &str = "\u{e0a0}\u{f07b}\u{f00c}";
 
-    fn system() -> WindowTextSystem {
+    pub(crate) fn system() -> WindowTextSystem {
         let text = Arc::new(TextSystem::new(Arc::new(Text::new(rasterizer()))));
         fonts::register(&text).unwrap();
         WindowTextSystem::new(text)
     }
 
-    fn shape(system: &WindowTextSystem, text: &str, font: Font) -> Arc<LineLayout> {
+    pub(crate) fn shape(system: &WindowTextSystem, text: &str, font: Font) -> Arc<LineLayout> {
         let run = TextRun {
             len: text.len(),
             font,
@@ -368,7 +368,7 @@ mod tests {
         system.layout_line(text, px(16.), &[run], None)
     }
 
-    fn glyphs(line: &LineLayout) -> Vec<(usize, GlyphId)> {
+    pub(crate) fn glyphs(line: &LineLayout) -> Vec<(usize, GlyphId)> {
         let glyphs = line.runs.iter().flat_map(|run| run.glyphs.iter());
         glyphs.map(|glyph| (glyph.index, glyph.id)).collect()
     }
@@ -432,49 +432,6 @@ mod tests {
         assert_eq!(lengths, ["1️⃣", " 2 ", "#⃣", "中"].map(str::len));
         let changed: Vec<_> = split.iter().map(|run| run.font_id != plain).collect();
         assert_eq!(changed, [true, false, true, false]);
-    }
-
-    /// Every sequence is one picture as wide as a simple emoji.
-    #[test]
-    fn emoji_sequences_are_joined() {
-        let system = system();
-        let p = crate::theme::Preferences::default();
-        let chat = fonts::Face::Chat.font(&p);
-        let terminal = fonts::emoji(fonts::Face::Terminal.font(&p));
-        let mut report = String::new();
-        let mut failed = false;
-        for (face, font) in [("terminal", terminal), ("chat", chat)] {
-            let plain = shape(&system, "😀", font.clone()).width;
-            let mut seen = Vec::new();
-            for text in [
-                "😀",
-                "👨\u{200d}👩\u{200d}👧\u{200d}👦",
-                "👩🏽\u{200d}🚀",
-                "🇨🇳",
-                "🏴",
-                "🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}",
-                "🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}",
-                "1\u{fe0f}\u{20e3}",
-                "2\u{20e3}",
-            ] {
-                let line = shape(&system, text, font.clone());
-                let all: Vec<_> = line.runs.iter().flat_map(|run| run.glyphs.iter()).collect();
-                let between = shape(&system, &format!("a{text}b"), font.clone());
-                let joined = matches!(all[..], [glyph] if glyph.is_emoji && !seen.contains(&glyph.id))
-                    && (line.width - plain).abs() < px(0.01)
-                    && glyphs(&between).len() == 3;
-                failed |= !joined;
-                seen.extend(all.first().map(|glyph| glyph.id));
-                report += &format!(
-                    "{face} {} joined={joined} width={:?} of {plain:?} between={:?} {:?}\n",
-                    text.escape_unicode(),
-                    line.width,
-                    glyphs(&between),
-                    line.runs,
-                );
-            }
-        }
-        assert!(!failed, "{report}");
     }
 
     /// The icon font draws these partly outside the cell of a terminal.

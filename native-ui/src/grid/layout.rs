@@ -401,6 +401,67 @@ mod tests {
         assert!(!is_emoji("❤", 1) && !is_emoji("✻", 1) && !is_emoji("。", 2) && !is_emoji("中", 2));
     }
 
+    /// Every sequence is one picture, in the cells of the terminal and in Chat.
+    #[test]
+    fn emoji_sequences_are_joined() {
+        use crate::{fonts::Face, platform::text::tests as text};
+        let system = text::system();
+        let p = crate::theme::Preferences::default();
+        let m = Metrics::default();
+        let chat = Face::Chat.font(&p);
+        let ids = |line: &LineLayout| text::glyphs(line).into_iter().map(|glyph| glyph.1);
+        let letters: Vec<_> = ids(&text::shape(&system, "ab", chat.clone())).collect();
+        let plain = text::shape(&system, "😀", chat.clone()).width;
+        // The emoji font has pictures for a flag without tags and keys without a frame.
+        let mut seen: Vec<_> = ["🏴", "1", "2"]
+            .iter()
+            .flat_map(|part| {
+                let font = crate::fonts::emoji(chat.clone());
+                ids(&text::shape(&system, part, font)).collect::<Vec<_>>()
+            })
+            .collect();
+        let mut report = String::new();
+        let mut failed = false;
+        for (sequence, cells) in [
+            ("😀", 2),
+            ("👨\u{200d}👩\u{200d}👧\u{200d}👦", 8),
+            ("👩🏽\u{200d}🚀", 6),
+            ("🇨🇳", 2),
+            (
+                "🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}",
+                2,
+            ),
+            (
+                "🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}",
+                2,
+            ),
+            ("1\u{fe0f}\u{20e3}", 1),
+            ("2\u{20e3}", 1),
+        ] {
+            let face = Face::Terminal.font(&p);
+            let grid = shape(&face, m, &sequence.into(), 0, cells, &system);
+            let alone = text::shape(&system, sequence, chat.clone());
+            let between = text::shape(&system, &format!("a{sequence}b"), chat.clone());
+            let id = ids(&grid).next();
+            let expected =
+                id.map(|id| vec![(0, letters[0]), (1, id), (1 + sequence.len(), letters[1])]);
+            let joined = id.is_some_and(|id| !seen.contains(&id))
+                && grid.runs[0].glyphs[0].is_emoji
+                && text::glyphs(&grid).len() == 1
+                && grid.width <= px(m.cw * cells as f32 + 0.01)
+                && text::glyphs(&alone) == text::glyphs(&grid)
+                && (alone.width - plain).abs() < px(0.01)
+                && Some(text::glyphs(&between)) == expected;
+            failed |= !joined;
+            seen.extend(id);
+            report += &format!(
+                "{} joined={joined} plain={plain:?}\n grid {grid:?}\n chat {alone:?}\n between {between:?}\n",
+                sequence.escape_unicode(),
+            );
+        }
+        assert!(!failed, "before {seen:?}, letters {letters:?}\n{report}");
+    }
+
     #[test]
     fn neighbors_share_their_edge_at_every_origin_and_scale() {
         for scale in [1., 1.25, 1.5, 1.75, 2., 7. / 6.] {

@@ -10,7 +10,7 @@ struct PairingView: View {
     @State private var replaced = false
     @State private var error: String?
 
-    private var line: String { Host.authorization(publicKey: key, control: control) }
+    private var line: String { authorization(publicKey: key, control: control) }
 
     var body: some View {
         NavigationView {

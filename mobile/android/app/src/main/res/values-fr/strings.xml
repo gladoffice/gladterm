@@ -128,7 +128,7 @@
     <string name="core_pair_refused">Association refusée. Scannez un nouveau code dans GladTerm.</string>
     <string name="core_timed_out">Délai de connexion dépassé. Reconnectez-vous et vérifiez l’écran. La saisie déjà envoyée a pu être prise en compte.</string>
     <string name="core_connection_lost">Connexion perdue. Reconnectez-vous et vérifiez l’écran. La saisie déjà envoyée a pu être prise en compte.</string>
-    <string name="core_host_closed">L’hôte a fermé la connexion. Vérifiez qu’il exécute une version à jour du service GladTerm.</string>
+    <string name="core_host_closed">L’hôte a fermé la connexion. Vérifiez le programme indiqué dans la ligne d’autorisation et mettez GladTerm à jour sur l’hôte.</string>
     <string name="core_reply_unreadable">Impossible de lire la réponse de l’hôte. Mettez à jour GladTerm sur le téléphone et sur l’hôte.</string>
     <string name="core_reconnect">Reconnectez-vous pour continuer.</string>
 </resources>

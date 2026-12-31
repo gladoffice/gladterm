@@ -32,7 +32,8 @@ pub(super) struct Graphics {
     shown: VecDeque<Spot>,
     /// Kitty calls these virtual placements. Text decides where they appear.
     patterns: VecDeque<Pattern>,
-    partial: Option<(String, Vec<u8>)>,
+    /// A Kitty picture whose last part has not come.
+    pub partial: Option<(String, Vec<u8>)>,
     /// An iTerm2 picture whose last part has not come.
     pub parts: Option<(String, Vec<u8>)>,
     /// DECSDM. SIXEL pictures start at the top left and never scroll.

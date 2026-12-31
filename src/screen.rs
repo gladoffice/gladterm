@@ -390,7 +390,8 @@ impl<V: Vt> Screen for Emulator<V> {
             return false;
         }
         // A program that ended in between never sends the rest of a picture.
-        let freed = self.graphics.parts.take().is_some() | self.sweep_idle(seq);
+        let parts = self.graphics.parts.take().is_some() | self.graphics.partial.take().is_some();
+        let freed = parts | self.sweep_idle(seq);
         self.vt.compact() || freed
     }
 

@@ -185,6 +185,14 @@ fn pictures_in_parts<V: Vt>() {
     assert!(vt.compact_if_idle(1) && vt.graphics.parts.is_none());
     assert_eq!(shown(&mut vt, &format!("{cut}{start}{parts}{end}")), [3]);
 
+    // An unfinished Kitty picture takes nothing from the next one of iTerm2.
+    let mut vt = emulator::<V>();
+    let kitty = "\x1b_Ga=T,f=24,s=1,v=1,c=9,q=2,m=1;AAAA\x1b\\";
+    vt.advance(kitty.as_bytes());
+    assert!(!vt.compact_if_idle(1) && vt.graphics.partial.is_some());
+    assert!(vt.compact_if_idle(1) && vt.graphics.partial.is_none());
+    assert_eq!(shown(&mut vt, &format!("{kitty}{start}{parts}{end}")), [3]);
+
     // All parts together have the limit of one picture.
     let mut vt = emulator::<V>();
     vt.advance(start.as_bytes());

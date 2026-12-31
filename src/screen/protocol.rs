@@ -788,6 +788,8 @@ impl<V: Vt> Emulator<V> {
     }
 
     fn inline_picture(&mut self, args: &str, data: &[u8]) {
+        // A Kitty picture that a program left unfinished must not take this data.
+        self.graphics.partial = None;
         let room = self.columns() - self.vt.cursor().0;
         self.graphic(&format!("{args},room={room}"), data)
     }

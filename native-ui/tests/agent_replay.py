@@ -280,7 +280,13 @@ class Watch:
         x("key", "ctrl+a", "BackSpace")
         wait("empty composer", lambda: not text(composer()))
         self.until("result", lambda *_: self.chat[-1] != ASKS)
-        assert not allow or wait("file", file.exists)
+        try:
+            assert not allow or wait("file", file.exists)
+        finally:
+            for log in (HOME / ".codex/sessions").rglob("*.jsonl"):
+                for row in log.read_text().splitlines():
+                    if "function_call" in row:
+                        print("ROW", row[:1500], flush=True)
 
 
 def checked():

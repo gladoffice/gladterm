@@ -364,7 +364,7 @@ Use **Up** and **Down** to select an entry without opening it. **Right** opens a
 
 Right-click a single file in **Files** or the text in **Editor** and choose **Related conversations**. You can also press **Alt+H** in either view. In Git's **File changes** list, click the robot next to a path.
 
-GladTerm looks through local Claude Code and Codex histories for edit requests targeting that path. Select a result to read the original prompt. A tool call can fail or be declined, so a match alone cannot tell you who changed a file or created a commit. This search does not start an agent.
+GladTerm looks through local Claude Code, Codex, OpenCode and Antigravity histories for edit requests targeting that path. Select a result to read the original prompt. A tool call can fail or be declined, so a match alone cannot tell you who changed a file or created a commit. This search does not start an agent.
 
 #### Choose an editor for a file tree
 

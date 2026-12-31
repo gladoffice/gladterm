@@ -14,7 +14,7 @@ Start by checking the host, session number and whether you control it. Before re
 | AI conversations | Read saved messages again to include new prompts and replies |
 | Disconnected | Reconnect to the original service instance and session |
 
-Use **F6** to switch between the original program and Chat in a managed Claude Code or Codex session. ACP sessions show their connection log instead. A plain shell has no Chat view.
+Use **F6** to switch between the original program and Chat in a managed Claude Code, Codex or OpenCode session. On Linux this also works for [Antigravity](../agents.md#antigravity-in-its-terminal). ACP sessions show their connection log instead. A plain shell has no Chat view.
 
 ## A new feature is missing after an update
 

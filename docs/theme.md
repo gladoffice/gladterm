@@ -105,7 +105,7 @@ Each role has three font fields, a **Font size (px)** control and a **Ligatures*
 - A font you choose comes before the regional family. For example, a Japanese second font can supply **门** even with **CN** selected.
 - On Linux, a fallback font already in use also supplies the next missing character if it can, even if an earlier font in the list has it.
 - In the terminal, one-column symbols such as ⏺ and ✻ come from Symbols Nerd Font Mono or the bundled JuliaMono before the regional family. Emoji and flags use the color font first. A symbol that is still wider than its cells shrinks to fit.
-- The edges of prompt segments, such as the Powerline arrows, come from JetBrains Mono or JuliaMono when the terminal font has none.
+- The terminal draws prompt segments such as the Powerline arrows itself, whatever font you choose. A few rare edges that it does not draw come from JetBrains Mono or JuliaMono when the terminal font has none.
 - Icons with private character codes come from the Symbols font, unless a monospaced font has its own.
 
 Choosing a font role also selects the corresponding example. Click another preview tab to compare the result while keeping the same font controls open. The sample beside **Ligatures** shows `4!=9`, other operators and a mix of writing systems. Change a font or its fallback order to compare characters in the selected role.

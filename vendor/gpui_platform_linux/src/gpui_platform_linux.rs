@@ -4,4 +4,4 @@ mod linux;
 
 #[cfg(any(feature = "wayland", feature = "x11"))]
 pub use linux::{clipboard_written, file_uri_list};
-pub use linux::{current_platform, linux_platform, use_activation_token};
+pub use linux::{current_platform, linux_platform, with_activation_token};

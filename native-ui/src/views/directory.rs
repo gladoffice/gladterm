@@ -50,7 +50,7 @@ pub(super) struct Selected {
 }
 
 /// The folders above, up to the first one that exists.
-fn missing_above(folder: &Path) -> Vec<PathBuf> {
+pub(super) fn missing_above(folder: &Path) -> Vec<PathBuf> {
     let mut above = Vec::new();
     for dir in folder.ancestors().skip(1) {
         above.push(dir.to_owned());

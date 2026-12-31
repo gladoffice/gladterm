@@ -13,7 +13,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Group {
     Conflicts,
     Staged,
@@ -205,6 +205,17 @@ impl Repo {
             items,
             snapshot,
         })
+    }
+
+    /// Whether Git lists the same changes. The files can have other content.
+    pub fn same_changes(&self, other: &Self) -> bool {
+        self.root == other.root && self.dir == other.dir && self.snapshot == other.snapshot
+    }
+
+    /// Whether also none of the listed files was written since.
+    pub fn same_files(&self, other: &Self) -> bool {
+        let stamps = |repo: &Self| repo.items.iter().map(|item| item.stamp).collect::<Vec<_>>();
+        self.same_changes(other) && stamps(self) == stamps(other)
     }
 
     fn review(&self, item: Option<&Item>) -> Result<(), String> {

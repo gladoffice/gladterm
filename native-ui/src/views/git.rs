@@ -1,5 +1,6 @@
 //! History, commit patches and working changes share a dock and a path selection.
 mod cursor;
+mod follow;
 mod source;
 pub(super) use cursor::Cursor;
 pub(crate) use source::GitTarget;
@@ -18,6 +19,7 @@ pub(super) struct Panel {
     /// The commit that was selected last in the history.
     selected: Cursor<String>,
     loading: Option<Task<()>>,
+    follower: Option<super::follow::Follower>,
     failure: Option<String>,
     pub(super) files: bool,
     pub(super) split: bool,
@@ -52,6 +54,7 @@ impl Panel {
         *self = Self {
             draft: self.draft.take(),
             selected: std::mem::take(&mut self.selected),
+            follower: self.follower.take(),
             ..Default::default()
         };
     }

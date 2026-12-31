@@ -87,7 +87,99 @@ def exercise(cli):
     code, out, err = Agent(cli.api).run("git", "status", "--json")
     assert code == 0, (out, err)
     keyboard(cli)
+    follows_other_programs(cli)
     several_views(cli)
+    another_repository(cli)
+
+
+def follows_other_programs(cli):
+    """Commands in a terminal reach the pane without Refresh and without Files."""
+
+    def shown():
+        return cli.json("git", "views")["views"][0]
+
+    def lists(*files):
+        now = shown()
+        return [(f["path"], f["group"]) for f in now["files"]] == list(files)
+
+    git("reset", "--hard")
+    git("switch", "-c", "topic")
+    a = ROOT / "a.txt"
+    cli.json("git", "status")
+    wait("clean list", lists)
+    keys("Tab")
+    x("type", "My message")
+    a.write_text("edited\n")
+    git("add", "a.txt")
+    wait("staged elsewhere", lambda: lists(("a.txt", "staged")))
+    git("commit", "-m", "Elsewhere")
+    wait("committed elsewhere", lists)
+    git("switch", "main")
+    wait("other branch", lambda: shown()["branch"] == "main")
+    keys("ctrl+a", "ctrl+c")
+    wait("message kept", lambda: clipboard() == "My message")
+    keys("BackSpace")
+
+    # A pane out of sight runs nothing and catches up when it returns.
+    docks = cli.json("dock", "list")["views"]
+    (pane,) = [view for view in docks if view["name"].startswith("git")]
+    files = cli.json("dock", "new", "files", "--to", pane["place"])
+    assert not shown()["visible"]
+    a.write_text("hidden\n")
+    git("add", "a.txt")
+    sleep(1)
+    assert lists(), "a hidden pane read the repository"
+    cli.json("dock", "show", pane["name"], "--focus")
+    wait("caught up", lambda: lists(("a.txt", "staged")))
+    cli.text("dock", "hide", files["name"])
+
+    # An open diff of the worktree and the history follow too.
+    git("reset", "--hard")
+    cli.json("git", "diff")
+    wait("no changes", lambda: not shown()["files"])
+    a.write_text("again\n")
+    git("add", "a.txt")
+    wait("diff", lambda: [f["path"] for f in shown()["files"]] == ["a.txt"])
+    cli.json("git", "history")
+    # The first of these can come while the history still loads.
+    git("commit", "-m", "Newer")
+    git("commit", "--allow-empty", "-m", "Newest")
+    newest = git("rev-parse", "HEAD")
+    sleep(1.5)
+    keys("Home", "Return")
+    wait("newest commit on top", lambda: shown().get("commit") == newest)
+
+
+def another_repository(cli):
+    """`.git` can be a link, and a new one can take its place."""
+    folder = HOME.resolve() / "again"
+    folder.mkdir()
+    git("-C", folder, "init", "-b", "old")
+    admin = folder / ".git"
+    admin.rename(HOME / "again.git")
+    admin.symlink_to(HOME.resolve() / "again.git")
+    number = cli.json("git", "status", "--directory", folder, "--focus")["view"]
+
+    def shown():
+        views = cli.json("git", "views")["views"]
+        return next(view for view in views if view["view"] == number)
+
+    def lists(branch, *files):
+        now = shown()
+        found = [(f["path"], f["group"]) for f in now["files"]]
+        return now["branch"] == branch and found == list(files)
+
+    wait("linked repository", lambda: lists("old"))
+    (folder / "inner").mkdir()
+    file = folder / "inner/a.txt"
+    file.write_text("text\n")
+    git("-C", folder, "add", "inner/a.txt")
+    wait("staged", lambda: lists("old", ("inner/a.txt", "staged")))
+    admin.unlink()
+    git("-C", folder, "init", "-b", "new")
+    wait("new repository", lambda: lists("new", ("inner/a.txt", "untracked")))
+    git("-C", folder, "add", "inner/a.txt")
+    wait("staged again", lambda: lists("new", ("inner/a.txt", "staged")))
 
 
 def several_views(cli):
@@ -248,14 +340,14 @@ def keyboard(cli):
     keys("Home", "space")
     staged()
 
-    # Another program removed the change. The list still shows the file.
+    # Another program removed the change. Without Refresh the list drops the
+    # file, and nothing takes its place under the keys.
     keys("Home", "Down")
     git("checkout", "b.txt")
-    keys("space")
-    wait("refusal", lambda: shown()["notice"])
-    nothing_staged()
-    cli.json("git", "refresh")
-    shows("status", notice=None)
+    wait(
+        "b.txt is gone",
+        lambda: [f["path"] for f in shown()["files"]] == ["a.txt", "c.txt"],
+    )
     keys("space", "Return")
     nothing_staged()
     shows("status")

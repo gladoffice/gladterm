@@ -6,7 +6,7 @@ use std::{
     ffi::{OsStr, OsString},
     fs::File,
     io::{self, Read as _},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     time::Duration,
 };
 
@@ -207,6 +207,18 @@ pub(in crate::views) fn starts(folder: &Path) -> Option<bool> {
 fn top(root: &Path) -> Option<&Path> {
     let mut found = root.ancestors().filter_map(|dir| Some((dir, starts(dir)?)));
     found.next().filter(|(_, valid)| *valid).map(|(dir, _)| dir)
+}
+
+/// The folder where the index and HEAD of a worktree change. Git accepts a link
+/// as `.git`, but a watch does not follow it. A submodule names its folder with `..`,
+/// which no reported path contains.
+pub(in crate::views) fn admin_folder(root: &Path) -> Option<PathBuf> {
+    let found = root.ancestors().find_map(admin)?;
+    let up = found.components().any(|part| part == Component::ParentDir);
+    if up || found.is_symlink() {
+        return files::canonicalize(&found).ok();
+    }
+    Some(found)
 }
 
 pub(in crate::views) fn load(root: &Path) -> Option<Snapshot> {

@@ -3,7 +3,7 @@
 use crate::{
     platform::process,
     theme::{Color, UiColors},
-    views::{Views, data::git::status, editor_views, files_views},
+    views::{Views, data::git::status, editor_views, files_views, git_views},
 };
 use gpui::{App, AppContext, Context, Div, Task, div, prelude::*, rgb};
 use std::{
@@ -101,6 +101,7 @@ impl Views {
                     .clamp(Duration::from_millis(250), Duration::from_secs(5));
                 let again = this.update(cx, |v, cx| {
                     v.show_status(snapshot, cx);
+                    v.recheck_git(cx);
                     if !v.file_status.dirty {
                         v.file_status.task = None;
                     }
@@ -111,6 +112,17 @@ impl Views {
                 }
             }
         }));
+    }
+
+    /// Files reports changes outside `.git`, at the pace of its own queries.
+    fn recheck_git(&self, cx: &App) {
+        let repo = &self.file_status.snapshot.repo;
+        for git in git_views(cx) {
+            let git = git.read(cx);
+            if !repo.as_os_str().is_empty() && git.root.starts_with(repo) {
+                git.git_panel.recheck();
+            }
+        }
     }
 
     fn show_status(&mut self, snapshot: status::Snapshot, cx: &mut Context<Self>) {

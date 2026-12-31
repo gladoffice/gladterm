@@ -16,6 +16,7 @@ mod edit;
 mod explorer;
 mod facts;
 mod find;
+mod follow;
 mod git;
 mod hex;
 pub(crate) mod icons;
@@ -370,6 +371,7 @@ impl Views {
             self.close_recent_files(cx);
             self.dropdown = Default::default();
             self.close_markdown(cx);
+            self.follow_repository(cx);
             match self.kind {
                 Kind::Files => {
                     self.monitor = None;
@@ -392,6 +394,9 @@ impl Views {
 
     fn load_visible(&mut self, cx: &mut Context<Self>) {
         if self.visible {
+            if self.kind == Kind::Git {
+                self.follow_repository(cx);
+            }
             match self.kind {
                 Kind::Files if self.dirs.is_empty() => self.expand(self.root.clone(), cx),
                 Kind::Files if self.monitor.is_none() => self.sync_watches(cx),

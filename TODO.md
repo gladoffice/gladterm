@@ -90,5 +90,6 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Join emoji sequences on Windows. Joined emoji leave a gap, the flag of England is a black flag and keycaps lose their key.
 - [ ] Resolve outstanding data loss, unintended input, accessibility and stability blockers. Revisit the independent review after changes to trust boundaries.
 - [ ] Document supported platforms, upgrade policy, public API scope and compatibility guarantees for CLI, automation, configuration, plugins and the daemon protocol. Reserve `1.0.0` for a stable public contract.
-- [ ] Verify backup, upgrade and rollback across supported versions, including older clients and retained sessions. Exercise clean installs and long daily-use sessions on the supported hardware matrix.
-- [ ] Rebuild and verify release artifacts in CI. Check signatures, provenance, dependencies, third-party notices, published checksums, user documentation and the process for reporting regressions.
+- [x] Verify backup, upgrade and rollback on Linux between dev.8, alpha.1 and the beta, including older clients and retained sessions. [upgrade.py](tests/upgrade.py) repeats it for alpha.1 and later.
+- [ ] Exercise clean installs and long daily-use sessions on real computers. The [workflows](docs/packaging.md#which-systems-the-workflows-cover) cover containers and hosted runners.
+- [ ] Rebuild and verify the artifacts of the stable release in CI. Check signatures, provenance, dependencies, third-party notices, published checksums, user documentation and the process for reporting regressions. All 16 packages of 1.0.0-alpha.1 passed, but the ones for macOS and Windows have no developer signature.

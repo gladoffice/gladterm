@@ -48,6 +48,8 @@ pub(super) enum Node {
     },
     Copy(SharedString),
     Progress(f32),
+    /// What GladTerm would draw here, in a part that the plugin replaces.
+    Original,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -123,9 +125,15 @@ impl Node {
     pub(super) fn passive(&self) -> bool {
         match self {
             Self::Group { children, .. } => children.iter().all(Self::passive),
-            Self::Text { .. } | Self::Image { .. } => true,
+            Self::Text { .. } | Self::Image { .. } | Self::Icon { .. } | Self::Original => true,
             _ => false,
         }
+    }
+
+    /// How often it uses what GladTerm would draw.
+    pub(super) fn originals(&self) -> usize {
+        let below = self.children().iter().map(Self::originals);
+        usize::from(*self == Self::Original) + below.sum::<usize>()
     }
 
     fn children(&self) -> &[Self] {
@@ -239,9 +247,10 @@ impl Reader<'_> {
             "button" => &["id", "run", "text", "icon", "label"],
             "copy" => &["text"],
             "progress" => &["value"],
+            "original" => &[],
             _ => {
                 return refuse(
-                    "Use a node of kind row, column, text, image, icon, button, copy or progress",
+                    "Use a node of kind row, column, text, image, icon, button, copy, progress or original",
                 );
             }
         };
@@ -293,6 +302,7 @@ impl Reader<'_> {
             },
             "button" => self.button(table)?,
             "copy" => Node::Copy(self.needed(table, "text")?),
+            "original" => Node::Original,
             _ => match self.number(table, "value", 0., 1.)? {
                 Some(value) => Node::Progress(value),
                 None => return refuse("Give progress a value from 0 to 1"),

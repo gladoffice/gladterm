@@ -1051,6 +1051,60 @@ impl Render for Client {
             packages::badge(width * 0.25, height, owner, |cx| self.seen(id, cx), cx)
         });
         let badge = badge.flatten();
+        let gap = px(if compact { 8. } else { 14. });
+        let bar = cx.global::<theme::Preferences>().bar_height() - 4.;
+        let content = div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .items_center()
+            .gap(gap)
+            .when(self.handoff.is_none(), |s| {
+                s.child(
+                    div()
+                        .flex_none()
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .when(self.active, |s| s.text_color(rgb(theme.ui().link)))
+                        .child(format!("PTY {}", self.view.id)),
+                )
+            })
+            .when_some(self.route.host(), |footer, host| {
+                footer.child(
+                    div()
+                        .max_w(px((width * 0.3).min(180.)))
+                        .truncate()
+                        .child(format!("SSH  {}", host.target)),
+                )
+            })
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .when(self.handoff.is_some(), |s| {
+                        s.text_color(rgb(theme.ui().warning))
+                    })
+                    .id("status")
+                    .when(self.speech.is_some() && !notice.is_empty(), |s| {
+                        s.spoken(words(tr(notice).to_owned()))
+                    })
+                    .child(tr(notice).to_owned()),
+            );
+        // A message and the host of a remote terminal have to stay visible.
+        let quiet = notice.is_empty() && self.route.host().is_none() && !self.waits(cx);
+        let content = if quiet && !compact {
+            let id = cx.entity_id();
+            packages::part(
+                packages::Place::StatusContent,
+                (width * 0.5, bar),
+                cx.weak_entity().into(),
+                |cx| self.seen(id, cx),
+                content,
+                cx,
+            )
+        } else {
+            content.into_any_element()
+        };
         let prefs = cx.global::<theme::Preferences>();
         let root = root.children(self.speech.as_ref().and_then(|s| s.announcement()));
         root.when_some(self.menu.as_deref(), |root, menu| {
@@ -1062,7 +1116,7 @@ impl Render for Client {
                 .flex()
                 .flex_none()
                 .items_center()
-                .gap(px(if compact { 8. } else { 14. }))
+                .gap(gap)
                 .h(px(prefs.bar_height()))
                 .px(px(if compact { 12. } else { 20. }))
                 .when(grip.is_some(), |s| s.pl(px(3.)))
@@ -1070,40 +1124,15 @@ impl Render for Client {
                 .border_color(rgb(0x273546))
                 .bg(rgb(theme.status.0))
                 .text_color(rgb(theme.status.ink(0x9eb3ce)))
-                .when(self.handoff.is_none(), |s| {
-                    s.child(
-                        div()
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .gap_1()
-                            .when_some(grip, |s, grip| s.child(grip))
-                            .font_weight(gpui::FontWeight::MEDIUM)
-                            .when(self.active, |s| s.text_color(rgb(theme.ui().link)))
-                            .child(format!("PTY {}", self.view.id)),
-                    )
-                })
-                .when_some(self.route.host(), |footer, host| {
-                    footer.child(
-                        div()
-                            .max_w(px((width * 0.3).min(180.)))
-                            .truncate()
-                            .child(format!("SSH  {}", host.target)),
-                    )
-                })
                 .child(
                     div()
+                        .flex()
                         .flex_1()
                         .min_w_0()
-                        .truncate()
-                        .when(self.handoff.is_some(), |s| {
-                            s.text_color(rgb(theme.ui().warning))
-                        })
-                        .id("status")
-                        .when(self.speech.is_some() && !notice.is_empty(), |s| {
-                            s.spoken(words(tr(notice).to_owned()))
-                        })
-                        .child(tr(notice).to_owned()),
+                        .items_center()
+                        .gap_1()
+                        .children(grip.filter(|_| self.handoff.is_none()))
+                        .child(content),
                 )
                 .children(badge)
                 .when_some(self.report_hint(width, cx), |footer, hint| {

@@ -119,6 +119,18 @@ pub(crate) fn short_path(path: &Path, home: Option<&Path>) -> String {
     }
 }
 
+/// The branch at this folder, if a visible Files pane shows the folder or
+/// watches the repository there.
+pub(crate) fn branch_of(folder: &str, cx: &App) -> Option<String> {
+    let folder = Path::new(folder);
+    files_views(cx).into_iter().find_map(|views| {
+        let views = views.read(cx);
+        let snapshot = &views.file_status.snapshot;
+        let here = views.root == folder || snapshot.repo == folder;
+        (here && !snapshot.branch.is_empty()).then(|| snapshot.branch.clone())
+    })
+}
+
 impl Views {
     pub(crate) fn set_link(&mut self, link: Link, cx: &mut Context<Self>) {
         if self.line.link != link {

@@ -4,6 +4,7 @@ use super::{
     Package, Place,
     events::Event,
     open_file, read,
+    saved::Saved,
     tree::{self, Node},
 };
 use crate::{
@@ -17,6 +18,7 @@ use std::{
     collections::{HashSet, VecDeque},
     hash::{DefaultHasher, Hash, Hasher},
     num::NonZeroU32,
+    path::PathBuf,
     sync::{
         Arc, Condvar, Mutex, Weak,
         atomic::{AtomicBool, Ordering},
@@ -43,7 +45,7 @@ const MAX_DECODED: u64 = 16 * 1024 * 1024;
 /// A place in one window or pane.
 pub(super) type Slot = (Place, EntityId);
 
-/// What `view` gets. It never holds commands, paths or text of a program.
+/// What `view` gets. It never holds commands or text of a program.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Context {
     pub width: u32,
@@ -56,6 +58,10 @@ pub(super) struct Context {
     pub status: &'static str,
     pub certain: bool,
     pub tool: Option<&'static str>,
+    pub folder: Option<String>,
+    pub branch: Option<String>,
+    /// The manifest asked for this call.
+    pub refresh: bool,
 }
 
 /// A file of the package, ready to draw.
@@ -147,13 +153,18 @@ impl Mailbox {
 pub(super) struct Worker(Arc<Mailbox>);
 
 impl Worker {
-    pub fn start(package: Package, replies: async_channel::Sender<Reply>) -> std::io::Result<Self> {
+    /// `state` is the file of what the plugin saves.
+    pub fn start(
+        package: Package,
+        state: PathBuf,
+        replies: async_channel::Sender<Reply>,
+    ) -> std::io::Result<Self> {
         let mailbox = Arc::<Mailbox>::default();
         let mine = mailbox.clone();
         thread::Builder::new()
             .name("gladterm-plugin".into())
             .spawn(move || {
-                if let Err(e) = run(&package, &mine, &replies) {
+                if let Err(e) = run(&package, state, &mine, &replies) {
                     // Leave out where in the interpreter it happened.
                     let text = e.to_string();
                     let text = text.split("\nstack traceback:").next().unwrap_or_default();
@@ -164,14 +175,20 @@ impl Worker {
         Ok(Self(mailbox))
     }
 
-    /// Ask for the view of a place. This replaces an older question.
-    pub fn view(&self, slot: Slot, context: Context) {
+    /// Ask for the view of a place. This replaces an older question that still
+    /// waits, and otherwise returns that one more answer will come.
+    pub fn view(&self, slot: Slot, mut context: Context) -> bool {
         let mut queue = self.0.queue.lock().unwrap();
+        let before = queue.views.len();
         match queue.views.iter_mut().find(|(other, _)| *other == slot) {
-            Some((_, old)) => *old = context,
+            Some((_, old)) => {
+                context.refresh |= old.refresh;
+                *old = context;
+            }
             None => queue.views.push((slot, context)),
         }
         self.0.changed.notify_one();
+        queue.views.len() > before
     }
 
     /// Forget the question for a place that nobody sees. Returns whether it
@@ -267,7 +284,12 @@ impl Budget {
     }
 }
 
-fn run(package: &Package, mailbox: &Mailbox, replies: &async_channel::Sender<Reply>) -> Result<()> {
+fn run(
+    package: &Package,
+    state: PathBuf,
+    mailbox: &Mailbox,
+    replies: &async_channel::Sender<Reply>,
+) -> Result<()> {
     let mut budget = Budget::default();
     let start = busy();
     let file = open_file(&package.folder, "main.lua")?;
@@ -277,6 +299,11 @@ fn run(package: &Package, mailbox: &Mailbox, replies: &async_channel::Sender<Rep
         .map_err(|_| Error::runtime("Define on as a function"))?;
     if on.is_none() && !package.events.is_empty() {
         return Err(Error::runtime("Define on(event) for the events"));
+    }
+    let saved = Saved::new(state, mailbox.stopped.clone());
+    // A plugin can have its own global with this name.
+    if !env.contains_key("saved")? {
+        env.raw_set("saved", saved.table(&script.lua)?)?;
     }
     budget.spend(busy() - start, Instant::now())?;
     let mut files = Files {
@@ -291,7 +318,10 @@ fn run(package: &Package, mailbox: &Mailbox, replies: &async_channel::Sender<Rep
         let reply = match job {
             Job::Event(event) => {
                 if let Some(on) = &on {
-                    script.run::<()>(on, event.table(&script.lua)?)?;
+                    let event = event.table(&script.lua)?;
+                    set_time(&event)?;
+                    script.run::<()>(on, event)?;
+                    saved.write()?;
                 }
                 budget.spend(busy() - start, Instant::now())?;
                 Reply::Heard
@@ -301,8 +331,20 @@ fn run(package: &Package, mailbox: &Mailbox, replies: &async_channel::Sender<Rep
                 let value = script.run(&script.entry, input)?;
                 let tree = tree::read(value, &script.lua, context.pane)?;
                 budget.spend(busy() - start, Instant::now())?;
-                if slot.0 == Place::Corner && tree.as_ref().is_some_and(|node| !node.passive()) {
-                    return Err(Error::runtime("Use only images and text in corner"));
+                // Clicks in these reach what is behind them.
+                if matches!(slot.0, Place::Corner | Place::TabContent)
+                    && tree.as_ref().is_some_and(|node| !node.passive())
+                {
+                    return Err(Error::runtime(format!(
+                        "Use only images, icons and text in {}",
+                        slot.0.name()
+                    )));
+                }
+                let most = usize::from(slot.0.is_part());
+                if tree.as_ref().is_some_and(|node| node.originals() > most) {
+                    return Err(Error::runtime(
+                        "Use original once, and only in a part that the plugin replaces",
+                    ));
                 }
                 if on.is_none() && tree.as_ref().is_some_and(|tree| !tree.buttons().is_empty()) {
                     return Err(Error::runtime("Define on(event) for the buttons"));
@@ -311,6 +353,7 @@ fn run(package: &Package, mailbox: &Mailbox, replies: &async_channel::Sender<Rep
                     Some(tree) => files.load(tree).map_err(Error::runtime)?,
                     None => vec![],
                 };
+                saved.write()?;
                 Reply::View {
                     slot,
                     about: (context.pane, context.session),
@@ -339,7 +382,18 @@ fn table(script: &Script, place: Place, context: &Context) -> Result<Table> {
     table.raw_set("status", context.status)?;
     table.raw_set("certain", context.certain)?;
     table.raw_set("tool", context.tool)?;
+    table.raw_set("folder", context.folder.as_deref())?;
+    table.raw_set("branch", context.branch.as_deref())?;
+    table.raw_set("refresh", context.refresh)?;
+    set_time(&table)?;
     Ok(table)
+}
+
+/// Lua has no clock of its own.
+fn set_time(table: &Table) -> Result<()> {
+    let now = jiff::Zoned::now();
+    table.raw_set("time", now.timestamp().as_second())?;
+    table.raw_set("offset", now.offset().seconds())
 }
 
 struct Files<'a> {
@@ -429,11 +483,28 @@ mod tests {
             status,
             certain: true,
             tool: None,
+            folder: None,
+            branch: None,
+            refresh: false,
         }
     }
 
     fn here() -> Slot {
         (Place::Status, EntityId::from(1))
+    }
+
+    fn package(folder: &std::path::Path, files: Vec<String>) -> Package {
+        Package {
+            folder: folder.into(),
+            name: "Test".into(),
+            version: "1".into(),
+            places: vec![Place::Status],
+            replaces: vec![],
+            refresh: None,
+            themes: vec![],
+            events: vec![],
+            files,
+        }
     }
 
     type File<'a> = (&'a str, &'a [u8]);
@@ -451,19 +522,11 @@ mod tests {
             for (name, bytes) in files {
                 fs::write(dir.path().join(name), bytes).unwrap();
             }
-            let package = Package {
-                folder: dir.path().into(),
-                name: "Test".into(),
-                version: "1".into(),
-                places: vec![Place::Status],
-                refresh: None,
-                themes: vec![],
-                events: vec![],
-                files: files.iter().map(|(name, _)| (*name).into()).collect(),
-            };
+            let names = files.iter().map(|(name, _)| (*name).into());
+            let package = package(dir.path(), names.collect());
             let (sender, replies) = async_channel::unbounded();
             Self {
-                worker: Worker::start(package, sender).unwrap(),
+                worker: Worker::start(package, dir.path().join("state"), sender).unwrap(),
                 replies,
                 _dir: dir,
             }
@@ -581,6 +644,51 @@ mod tests {
     }
 
     #[test]
+    fn lua_hears_the_time_the_folder_and_a_refresh() {
+        let plugin = Plugin::start(
+            "local pressed
+            function on(event) pressed = event.time end
+            function view(ctx)
+                assert(math.abs(ctx.offset) < 86400 and ctx.time >= (pressed or 1700000000))
+                return {kind='text', text=(ctx.folder or 'none') .. ' ' .. (ctx.branch or 'none')
+                    .. ' ' .. tostring(ctx.refresh) .. ' ' .. type(pressed)}
+            end",
+            &[],
+        );
+        let see = |folder: Option<&str>, branch: Option<&str>, refresh| {
+            let context = Context {
+                folder: folder.map(Into::into),
+                branch: branch.map(Into::into),
+                refresh,
+                ..context("ready")
+            };
+            plugin.worker.view(here(), context);
+            let Reply::View { tree, .. } = plugin.reply() else {
+                panic!("No view");
+            };
+            format!("{:?}", tree.unwrap())
+        };
+        assert!(see(None, None, false).contains("none none false nil"));
+        plugin.worker.click("a");
+        assert!(matches!(plugin.reply(), Reply::Heard));
+        assert!(see(Some("/work"), Some("main"), true).contains("/work main true number"));
+    }
+
+    #[test]
+    fn a_newer_question_keeps_the_mark_of_a_refresh() {
+        let mailbox = Arc::<Mailbox>::default();
+        let worker = Worker(mailbox.clone());
+        let refresh = Context {
+            refresh: true,
+            ..context("ready")
+        };
+        assert!(worker.view(here(), refresh));
+        assert!(!worker.view(here(), context("working")));
+        let next = mailbox.next(&mut None);
+        assert!(matches!(next, Some(Job::View(_, c)) if c.refresh && c.status == "working"));
+    }
+
+    #[test]
     fn only_the_newest_context_counts_and_calls_are_rare() {
         let plugin = Plugin::start(
             "calls = 0 function view(ctx) calls = calls + 1
@@ -625,7 +733,66 @@ mod tests {
         plugin
             .worker
             .view((Place::Corner, here().1), context("ready"));
-        assert!(matches!(plugin.reply(), Reply::Failed(e) if e.contains("only images and text")));
+        assert!(matches!(plugin.reply(), Reply::Failed(e) if e.contains("images, icons and text")));
+    }
+
+    #[test]
+    fn only_a_part_can_hold_the_original_and_only_once() {
+        let one = "{kind='original'}";
+        let two = "{kind='row', children={{kind='original'}, {kind='original'}}}";
+        let button = "{kind='button', id='a', text='A'}";
+        for (place, node, works) in [
+            (Place::EmptyWindow, one, true),
+            (Place::TabContent, one, true),
+            (Place::Status, one, false),
+            (Place::EmptyWindow, two, false),
+            (Place::StatusContent, button, true),
+            (Place::TabContent, button, false),
+        ] {
+            let source = format!("function on() end function view() return {node} end");
+            let plugin = Plugin::start(&source, &[]);
+            plugin.worker.view((place, here().1), context("ready"));
+            let drawn = matches!(plugin.reply(), Reply::View { tree: Some(_), .. });
+            assert_eq!(drawn, works, "{place:?} {node}");
+        }
+    }
+
+    const COUNTER: &str = "
+        function on() saved.set({n = (saved.get() or {n = 0}).n + 1}) end
+        function view() return {kind='text', text='n ' .. (saved.get() or {n = 0}).n} end";
+
+    #[test]
+    fn a_state_reaches_the_next_worker() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("state");
+        let mut plugin = Plugin::start(COUNTER, &[]);
+        for n in 1..4 {
+            // As after a reload while the last worker may still run.
+            let package = package(plugin._dir.path(), vec![]);
+            let (sender, replies) = async_channel::unbounded();
+            plugin.worker = Worker::start(package, state.clone(), sender).unwrap();
+            plugin.replies = replies;
+            plugin.worker.click("a");
+            assert_eq!(plugin.text(), format!("n {n}"));
+        }
+        // A state that nobody can read stops the plugin and stays.
+        fs::write(&state, "{").unwrap();
+        plugin.worker.click("a");
+        let error = loop {
+            if let Reply::Failed(error) = plugin.reply() {
+                break error;
+            }
+        };
+        assert!(error.contains("saved state"), "{error}");
+        assert_eq!(fs::read(&state).unwrap(), b"{");
+    }
+
+    #[test]
+    fn a_plugin_keeps_its_own_global_and_pays_nothing_for_the_state() {
+        let source = "saved = 'mine' function view() return {kind='text', text=saved} end";
+        let plugin = Plugin::start(source, &[]);
+        assert_eq!(plugin.text(), "mine");
+        assert!(!plugin._dir.path().join("state").exists());
     }
 
     #[test]
@@ -645,10 +812,12 @@ mod tests {
         assert!(format!("{tree:?}").contains("Pressed 1"));
     }
 
-    /// What `on` gets, as text.
+    /// What `on` gets, as text, without the time that every event has.
     const LISTENER: &str = "
         local last = 'nothing'
         function on(event)
+            assert(event.time > 0 and event.offset)
+            event.time, event.offset = nil, nil
             local names = {}
             for name in pairs(event) do names[#names + 1] = name end
             table.sort(names)
@@ -831,17 +1000,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("main.lua"), "function view() end").unwrap();
         let package = Package {
-            folder: dir.path().into(),
-            name: "Test".into(),
-            version: "1".into(),
-            places: vec![Place::Status],
-            refresh: None,
-            themes: vec![],
             events: vec![crate::packages::events::Kind::ThemeChanged],
-            files: vec![],
+            ..package(dir.path(), vec![])
         };
         let (sender, replies) = async_channel::unbounded();
-        let _worker = Worker::start(package, sender).unwrap();
+        let _worker = Worker::start(package, dir.path().join("state"), sender).unwrap();
         let reply = replies.recv_blocking().unwrap();
         assert!(matches!(reply, Reply::Failed(e) if e.contains("for the events")));
     }
@@ -885,9 +1048,11 @@ mod tests {
         let plugins = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins");
         let package = super::super::open(&plugins, "blob").unwrap();
         let (sender, replies) = async_channel::unbounded();
-        let worker = Worker::start(package.clone(), sender).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("state");
+        let worker = Worker::start(package.clone(), state, sender).unwrap();
         let mut files = 0;
-        for place in package.places {
+        for place in [package.places, package.replaces].concat() {
             for status in ["unknown", "ready", "working", "approval", "completed"] {
                 let mut context = context(status);
                 context.agent = Some("claude".into());

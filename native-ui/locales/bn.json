@@ -2029,5 +2029,8 @@
   "Command rejected": "কমান্ড প্রত্যাখ্যাত",
   "Review and update plugins, turn them on or off, or open a Chat adapter.": "প্লাগইন পর্যালোচনা ও আপডেট করুন, চালু বা বন্ধ করুন, অথবা একটি চ্যাট অ্যাডাপ্টার খুলুন।",
   "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "GladTerm পরিষেবাটি ডেস্কটপের বাইরে থেকে চালু হয়েছে, যেমন SSH দিয়ে। এর টার্মিনালগুলোর প্রোগ্রাম লগইন কীচেইন ব্যবহার করতে পারে না, তাই Claude Code বা gh সাইন আউট অবস্থায় আছে বলে মনে হতে পারে। যখন আপনার সেশনগুলো শেষ করা যায়, তখন সেটিংস → সম্পর্কে ও আপডেট থেকে পরিষেবাটি পুনরায় চালু করুন।",
-  "End your sessions and close GladTerm, then run this command in another terminal.": "আপনার সেশনগুলো শেষ করুন এবং GladTerm বন্ধ করুন, তারপর অন্য একটি টার্মিনালে এই কমান্ড চালান।"
+  "End your sessions and close GladTerm, then run this command in another terminal.": "আপনার সেশনগুলো শেষ করুন এবং GladTerm বন্ধ করুন, তারপর অন্য একটি টার্মিনালে এই কমান্ড চালান।",
+  "Empty window": "খালি উইন্ডো",
+  "Chat welcome page": "চ্যাটের স্বাগত পৃষ্ঠা",
+  "Tab title": "ট্যাবের শিরোনাম"
 }

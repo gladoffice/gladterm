@@ -2029,5 +2029,8 @@
   "Command rejected": "Kommando afvist",
   "Review and update plugins, turn them on or off, or open a Chat adapter.": "Gennemgå og opdater plugins, slå dem til eller fra, eller åbn en chatadapter.",
   "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "GladTerm-tjenesten blev startet uden for skrivebordet, for eksempel via SSH. Programmer i dens terminaler kan ikke bruge login-nøgleringen, så Claude Code eller gh kan se ud til at være logget ud. Når dine sessioner kan afsluttes, skal du genstarte tjenesten i Indstillinger → Om og opdateringer.",
-  "End your sessions and close GladTerm, then run this command in another terminal.": "Afslut dine sessioner, og luk GladTerm, og kør derefter denne kommando i en anden terminal."
+  "End your sessions and close GladTerm, then run this command in another terminal.": "Afslut dine sessioner, og luk GladTerm, og kør derefter denne kommando i en anden terminal.",
+  "Empty window": "Tomt vindue",
+  "Chat welcome page": "Velkomstside i Chat",
+  "Tab title": "Fanetitel"
 }

@@ -2029,5 +2029,8 @@
   "Command rejected": "Příkaz odmítnut",
   "Review and update plugins, turn them on or off, or open a Chat adapter.": "Zkontrolujte a aktualizujte doplňky, zapněte je nebo vypněte, případně otevřete adaptér chatu.",
   "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "Služba GladTerm byla spuštěna mimo pracovní plochu, například přes SSH. Programy v jejích terminálech nemohou používat přihlašovací klíčenku, takže Claude Code nebo gh mohou vypadat jako odhlášené. Až budete moci své relace ukončit, restartujte službu v Nastavení → O aplikaci a aktualizace.",
-  "End your sessions and close GladTerm, then run this command in another terminal.": "Ukončete své relace a zavřete GladTerm, potom spusťte tento příkaz v jiném terminálu."
+  "End your sessions and close GladTerm, then run this command in another terminal.": "Ukončete své relace a zavřete GladTerm, potom spusťte tento příkaz v jiném terminálu.",
+  "Empty window": "Prázdné okno",
+  "Chat welcome page": "Uvítací stránka Chatu",
+  "Tab title": "Název karty"
 }

@@ -3,6 +3,7 @@ use super::{Picker, SettingsWindow, page_button, plugins};
 use crate::i18n::{msg, tr};
 use crate::packages::{self, installer};
 use crate::speech::Spoken;
+use crate::theme::Preferences;
 use gpui::{
     Context, Div, FontWeight, ListHorizontalSizingBehavior, PathPromptOptions, Window, div,
     prelude::*, px, rgb, uniform_list,
@@ -351,12 +352,13 @@ impl SettingsWindow {
         };
         let plan = current.preview.take().unwrap().plan;
         cx.notify();
+        let on = cx.global::<Preferences>().enabled_plugins.clone();
         let work = cx.background_spawn(async move {
             let result = match &plan {
                 Plan::Adapter(p) => p.save(),
                 Plan::Folder(p) => p.save(),
             };
-            let packages = packages::discover().unwrap_or_default();
+            let packages = packages::discover(&on).unwrap_or_default();
             (plan, result, plugins::installed(), packages)
         });
         cx.spawn(async move |tabs, cx| {
@@ -370,7 +372,9 @@ impl SettingsWindow {
                 if let Err(e) = result {
                     picker.notice = Some(format!("{e:#}"));
                 } else if let Plan::Folder(folder) = plan {
-                    tabs.editor.forget_plugin(&folder.id);
+                    tabs.editor.follow(&|p: &mut Preferences| {
+                        p.forget_plugin(&folder.id);
+                    });
                 } else if let Plan::Adapter(plan) = plan {
                     let file = plan.dest.to_string_lossy();
                     let name = plan.dest.file_name().unwrap().to_string_lossy();

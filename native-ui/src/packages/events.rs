@@ -155,16 +155,21 @@ impl Event {
     }
 
     pub fn table(&self, lua: &Lua) -> mlua::Result<Table> {
-        let options = SerializeOptions::new()
-            .serialize_unit_to_null(false)
-            .serialize_none_to_null(false);
         let table = lua.create_table()?;
         table.raw_set("kind", self.kind.name())?;
         for (key, value) in &self.fields {
-            table.raw_set(key.as_str(), lua.to_value_with::<Value>(value, options)?)?;
+            table.raw_set(key.as_str(), to_lua(lua, value)?)?;
         }
         Ok(table)
     }
+}
+
+/// `null` is `nil`.
+pub(super) fn to_lua(lua: &Lua, value: &Value) -> mlua::Result<mlua::Value> {
+    let options = SerializeOptions::new()
+        .serialize_unit_to_null(false)
+        .serialize_none_to_null(false);
+    lua.to_value_with(value, options)
 }
 
 /// Whether this value has more bytes than a plugin gets. It writes nothing down

@@ -2029,5 +2029,8 @@
   "Command rejected": "명령이 거부됨",
   "Review and update plugins, turn them on or off, or open a Chat adapter.": "플러그인을 검토하고 업데이트하거나, 켜고 끄거나, 채팅 어댑터를 여세요.",
   "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "GladTerm 서비스가 데스크톱 밖에서(예: SSH를 통해) 시작되었습니다. 이 서비스의 터미널에서 실행되는 프로그램은 로그인 키체인을 사용할 수 없으므로 Claude Code나 gh가 로그아웃된 것처럼 보일 수 있습니다. 세션을 종료해도 될 때 설정 → 정보 및 업데이트에서 서비스를 다시 시작하세요.",
-  "End your sessions and close GladTerm, then run this command in another terminal.": "세션을 종료하고 GladTerm을 닫은 다음 다른 터미널에서 다음 명령을 실행하세요."
+  "End your sessions and close GladTerm, then run this command in another terminal.": "세션을 종료하고 GladTerm을 닫은 다음 다른 터미널에서 다음 명령을 실행하세요.",
+  "Empty window": "빈 창",
+  "Chat welcome page": "채팅 시작 페이지",
+  "Tab title": "탭 제목"
 }

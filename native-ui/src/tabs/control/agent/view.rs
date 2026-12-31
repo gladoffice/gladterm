@@ -67,11 +67,14 @@ impl Client {
         }
     }
 
-    /// Fill the composer. Returns whether another draft was there.
-    fn put_draft(
+    /// Fill the composer. Returns whether another draft was there. `pressed` is
+    /// a press of the user on a button that offers this text, who sees all of it in
+    /// the box or has just allowed it.
+    pub(crate) fn put_draft(
         &mut self,
         text: &str,
         replace: bool,
+        pressed: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<bool> {
@@ -85,19 +88,26 @@ impl Client {
             !self.busy(cx) && !self.submitting() && !self.original_active(),
             Failure::denied(WRITING)
         );
-        let text = chat.harness.message(text).map_err(Failure::usage)?;
+        let text = if pressed {
+            chat.harness.offered(text)
+        } else {
+            chat.harness.message(text)
+        };
+        let text = text.map_err(Failure::usage)?;
         let replaced = self.conversation.has_draft(cx);
         ensure!(
             replace || !replaced,
-            Failure::denied(
+            Failure::denied(if pressed {
+                "Chat has an unsent draft."
+            } else {
                 "Chat has an unsent draft. Add --replace to put this text in its place."
-            )
+            })
         );
         let editor = self.conversation.editor.clone();
         // The next Enter would send what the user has not seen, also from an
         // empty message or right after a return to this window.
         ensure!(
-            !editor.read(cx).focus.is_focused(w),
+            pressed || !editor.read(cx).focus.is_focused(w),
             Failure::denied(
                 "The keyboard is in the message of this Chat, so Enter could send a draft that nobody has read. Move the keyboard to another pane first."
             )
@@ -141,7 +151,9 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
         let (session, pane, page) = self.agent_pane(order)?;
-        let replaced = page.update(cx, |page, cx| page.put_draft(text, replace, w, cx))?;
+        // Input of a plugin to a terminal asks each time, with the whole text.
+        let pressed = order.call.plugin.is_some();
+        let replaced = page.update(cx, |page, cx| page.put_draft(text, replace, pressed, w, cx))?;
         Answer::now(Drafted {
             session,
             pane,

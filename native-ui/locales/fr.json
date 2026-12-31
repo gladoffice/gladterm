@@ -2029,5 +2029,8 @@
   "Command rejected": "Commande refusée",
   "Review and update plugins, turn them on or off, or open a Chat adapter.": "Examinez et mettez à jour les extensions, activez-les ou désactivez-les, ou ouvrez un adaptateur de chat.",
   "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "Le service GladTerm a été démarré en dehors du bureau, par exemple via SSH. Les programmes dans ses terminaux ne peuvent pas utiliser le trousseau de session, si bien que Claude Code ou gh peuvent sembler déconnectés. Quand vos sessions peuvent se terminer, redémarrez le service dans Paramètres → À propos et mises à jour.",
-  "End your sessions and close GladTerm, then run this command in another terminal.": "Terminez vos sessions et fermez GladTerm, puis exécutez cette commande dans un autre terminal."
+  "End your sessions and close GladTerm, then run this command in another terminal.": "Terminez vos sessions et fermez GladTerm, puis exécutez cette commande dans un autre terminal.",
+  "Empty window": "Fenêtre vide",
+  "Chat welcome page": "Page d’accueil du Chat",
+  "Tab title": "Titre de l’onglet"
 }

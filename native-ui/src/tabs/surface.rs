@@ -581,26 +581,37 @@ impl Render for Tabs {
         // Each pane paints its own background once. Stacking translucent fills
         // on a tinted window would make the desktop less visible than requested.
         let prefs = cx.global::<crate::theme::Preferences>();
+        let pane_background = prefs.pane_background(theme.background.0);
+        let font = crate::fonts::Face::Interface.font(prefs);
         let sidebar = self.docks.slots[Side::Left as usize].active().is_some();
+        // A strip between two docks is too small for it.
+        let vacant = self.is_vacant();
+        let center = self.geometry.empty_center;
+        let welcome = center.filter(|rect| vacant || rect.w.min(rect.h) >= 260.);
+        let welcome = welcome.map(|rect| {
+            let actions = Some(super::welcome::workspace_actions(sidebar, cx));
+            let original = self
+                .wordmark
+                .welcome(rect, theme.background, window, cx, actions);
+            crate::packages::part(
+                crate::packages::Place::EmptyWindow,
+                (rect.w - 48., rect.h - 48.),
+                cx.weak_entity().into(),
+                |cx| self.seen_beside(cx),
+                original,
+                cx,
+            )
+        });
         let root = div()
             .size_full()
             .relative()
             .overflow_hidden()
-            .font(crate::fonts::Face::Interface.font(prefs))
-            .when_some(self.geometry.empty_center, |root, rect| {
+            .font(font)
+            .when_some(center, |root, rect| {
                 root.child(
                     rect.element()
-                        .bg(prefs.pane_background(theme.background.0))
-                        // A strip between two docks is too small for it.
-                        .when(self.is_vacant() || rect.w.min(rect.h) >= 260., |s| {
-                            s.child(self.wordmark.welcome(
-                                rect,
-                                theme.background,
-                                window,
-                                cx,
-                                Some(super::welcome::workspace_actions(sidebar, cx)),
-                            ))
-                        })
+                        .bg(pane_background)
+                        .children(welcome)
                         .drag_over::<super::pane_drag::Source>(|s, _, _, cx| {
                             s.bg(gpui::rgba(
                                 (crate::theme::Theme::get(cx).accent.0 << 8) | 0x48,

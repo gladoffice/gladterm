@@ -3,7 +3,6 @@
 import fcntl
 import json
 import os
-import re
 from pathlib import Path
 from time import monotonic, sleep
 
@@ -374,8 +373,10 @@ def older_commands(cli, agent, pane):
         if node.get_role_name() in ("label", "alert", "notification")
     ]
     assert "Terminal" in labels, labels
-    target = re.compile(r"Terminal: Session \(PTY\) (?!99)\d+ · Session \(PTY\) 99\b")
-    assert any(target.search(name) and "Alt" in name for name in labels), labels
+    panes = cli.json("pane", "list")["panes"]
+    number = next(p["session"] for p in panes if p["pane"] == pane)
+    target = f"Terminal: Session (PTY) {number} · Session (PTY) 99"
+    assert any(target in name and "Alt" in name for name in labels), labels
     answer("Deny")
     cli.text("terminal", "rename", "--pane", pane, "")
     code, _, err = agent.finish(base)

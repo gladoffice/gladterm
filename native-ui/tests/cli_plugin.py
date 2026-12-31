@@ -72,7 +72,17 @@ def changed_outside(cli):
     x("sleep", 0.5)
     cli.json("pane", "list")
     assert not shows("Forget")
-    hosts.write_text(json.dumps([lab]))
+
+    def answer():
+        try:
+            pipe = os.open(hosts, os.O_WRONLY | os.O_NONBLOCK)
+        except OSError:
+            return False  # Nobody reads it.
+        with os.fdopen(pipe, "w") as file:
+            file.write(json.dumps([lab]))
+        return True
+
+    wait("Settings to read the file again", answer)
     wait("host from the file", lambda: shows("Forget"))
     hosts.unlink()
     hosts.write_text(json.dumps([lab]))

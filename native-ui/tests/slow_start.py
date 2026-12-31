@@ -129,6 +129,7 @@ def opens_without_its_project(api):
         share.dead = True
         with window() as wid:
             try:
+                wait("a question to the folder", share.waiting.is_set)
                 title(wid, "Session 1")
                 send("echo $((8*9))")
                 wait(
@@ -183,7 +184,6 @@ def main():
             title(wid, "Session 1")
             close_window(wid)
             wait("saved", SAVED.is_file)
-        opens_without_its_project(api)
         with window() as wid:
             title(wid, "Session 1")
             x("key", "ctrl+shift+g")
@@ -193,6 +193,8 @@ def main():
             close_window(wid)
             wait("saved", docked)
         assert docked()
+        # Without a dock nothing asks the folder.
+        opens_without_its_project(api)
         hide_git()
         opens_moved_projects()
     with serve():

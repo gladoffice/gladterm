@@ -1479,6 +1479,9 @@ impl Client {
         } else if let Some((location, plugin)) = binding {
             client.bind_events(location, plugin, directory);
         }
+        if client.chat_off(cx) {
+            client.mode = Mode::Terminal;
+        }
         client.notice = client.terminal_help().into();
         cx.subscribe(&client.conversation.editor, Client::refuse_picture)
             .detach();

@@ -800,6 +800,13 @@ impl super::Tabs {
                     if reflow {
                         page.conversation.remeasure();
                     }
+                    page.leave_chat(w, cx);
+                    // A tab that started in the terminal stays there.
+                    if old.chat_disabled
+                        && let Some(chat) = &mut page.chat
+                    {
+                        chat.open_when_ready = false;
+                    }
                     page.view.tell_colors();
                     page.conversation.editor.update(cx, |_, cx| cx.notify());
                     // The worker translated the titles of the rows. Read them

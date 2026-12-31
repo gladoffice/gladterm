@@ -47,6 +47,11 @@ impl Client {
         if self.feed.is_none() {
             return Err(no_chat());
         }
+        if view == View::Chat && self.chat_off(cx) {
+            return Err(Failure::denied(
+                "Chat mode is disabled in Settings. Run gladterm settings set chat_disabled=false to allow it.",
+            ));
+        }
         Err(Failure::denied(
             if matches!(self.mode, Mode::Disconnected) {
                 "The pane lost its connection. Reconnect it in the window first."

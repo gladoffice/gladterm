@@ -5,12 +5,14 @@ import android.content.res.Configuration
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.TextFieldValue
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
@@ -122,7 +124,16 @@ class Controller(private val scope: CoroutineScope, context: Context) {
     private var link = Link()
     private var job: Job? = null
     private var poll: Job? = null
-    private var leaving: Job? = null
+    private var departure: Job? = null
+    // From the tap on Back until the terminal is gone. Nothing can be typed then.
+    var leaving by mutableStateOf(false)
+        private set
+    // Only sending, the person or leaving the terminal ends a draft. It survives a
+    // release and the end of the session.
+    var draft by mutableStateOf(TextFieldValue())
+    // Drafts that lost their connection. They stay until the person leaves this host.
+    var unsent by mutableStateOf<List<String>>(emptyList())
+        private set
     // The host has not confirmed the last input.
     private var writing = false
 
@@ -172,7 +183,13 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         }
     }
 
-    private suspend fun <T> remote(block: Mobile.() -> T) = link.run(block)
+    // A result belongs to the page that asked for it. After a disconnect even a late
+    // refusal must change nothing.
+    private suspend fun <T> remote(block: Mobile.() -> T) = try {
+        link.run(block)
+    } finally {
+        currentCoroutineContext().ensureActive()
+    }
 
     // The host refuses a poll only when the session is gone. Its last screen stays, and
     // with it a draft. Later polls only keep the connection open.
@@ -256,7 +273,9 @@ class Controller(private val scope: CoroutineScope, context: Context) {
     }
 
     fun watch(list: Page.Sessions, id: ULong) = action {
-        page = Page.Terminal(list.host, id, list.catalog.writable, remote { watch(id) })
+        val frame = remote { watch(id) }
+        draft = TextFieldValue()
+        page = Page.Terminal(list.host, id, list.catalog.writable, frame)
     }
 
     fun control(current: Page.Terminal) = action {
@@ -290,9 +309,10 @@ class Controller(private val scope: CoroutineScope, context: Context) {
     // Let a running request finish, so that its result is known. A host that does not
     // answer in time cannot hold the person here.
     private fun leave(current: Page.Terminal) {
-        if (leaving?.isActive == true) return
+        if (leaving) return
+        leaving = true
         val running = busy
-        leaving = scope.launch {
+        departure = scope.launch {
             withTimeoutOrNull(LEAVE_MILLIS) {
                 job?.join()
                 if (page is Page.Terminal) {
@@ -300,6 +320,8 @@ class Controller(private val scope: CoroutineScope, context: Context) {
                     action {
                         page = Page.Sessions(current.host, remote { sessions() })
                         notice = result
+                        draft = TextFieldValue()
+                        leaving = false
                     }
                     job?.join()
                 }
@@ -316,7 +338,14 @@ class Controller(private val scope: CoroutineScope, context: Context) {
             disconnect()
             page = Page.Home
             notice = ""
+            unsent = emptyList()
         }
+    }
+
+    /** The app goes to the background. No typed text stays behind. */
+    fun stop() {
+        disconnect()
+        unsent = emptyList()
     }
 
     fun disconnect(reason: String = resources.getString(
@@ -332,8 +361,11 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         }
         job?.cancel()
         poll?.cancel()
-        leaving?.cancel()
+        departure?.cancel()
+        leaving = false
         writing = false
+        if (draft.text.isNotEmpty()) unsent = unsent + draft.text
+        draft = TextFieldValue()
         val old = link
         link = Link()
         scope.launch(NonCancellable + old.lane) { old.close() }

@@ -47,6 +47,9 @@ struct HostView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }.frame(maxHeight: 80)
             }
+            if session.terminal == nil {
+                ForEach(Array(session.unsent.enumerated()), id: \.offset) { unsent($0.element) }
+            }
             if let (id, frame) = session.terminal {
                 GeometryReader { area in
                     monitor(frame, size: area.size)
@@ -87,7 +90,7 @@ struct HostView: View {
         }
         .onChange(of: awake) { UIApplication.shared.isIdleTimerDisabled = $0 }
         .onChange(of: phase) { phase in
-            if phase == .background { session.disconnect() }
+            if phase == .background { session.stop() }
         }
         .announces(session.notice)
         .announces(session.retry
@@ -148,7 +151,8 @@ struct HostView: View {
     }
 
     private func monitor(_ frame: Snapshot, size: CGSize) -> some View {
-        let typing = frame.controlled && frame.exit == nil && frame.offset == 0
+        let leaving = session.leaving != nil
+        let typing = frame.controlled && frame.exit == nil && frame.offset == 0 && !leaving
         return VStack(spacing: 10) {
             HStack {
                 Label(LocalizedStringKey(frame.controlled ? "session.inControl" : "access.readOnly"),
@@ -161,7 +165,7 @@ struct HostView: View {
                 } else if session.catalog?.writable == true, frame.exit == nil {
                     Button("session.takeControl") { session.update { try $0.claim() } }
                 }
-            }.font(.subheadline).buttonStyle(.bordered).disabled(session.busy)
+            }.font(.subheadline).buttonStyle(.bordered).disabled(session.busy || leaving)
             ScrollViewReader { reader in
                 // The prompt is at the end. Show it first and above the keyboard.
                 let showEnd = {
@@ -186,7 +190,7 @@ struct HostView: View {
                     Text("session.history").font(.footnote).foregroundColor(.secondary)
                     if frame.controlled {
                         Button("session.live") { session.update { try $0.live() } }
-                            .disabled(session.busy)
+                            .disabled(session.busy || leaving)
                     }
                 }
             } else if typing {
@@ -194,21 +198,25 @@ struct HostView: View {
                 ScrollView { input(frame.revision) }
                     .frame(maxHeight: min(controlsHeight, size.height * 0.50))
             }
-            if !typing, !session.draft.isEmpty {
-                // Without control this text has nowhere to go. It can still be copied.
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("input.unsent").font(.caption).foregroundColor(.secondary)
-                    Text(verbatim: session.draft).textSelection(.enabled).lineLimit(3)
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
-                    .background(Color.panel, in: RoundedRectangle(cornerRadius: 10))
-            }
+            if !typing, !session.draft.isEmpty { unsent(session.draft) }
         }
     }
 
+    /// Typed text that has nowhere to go now. It can still be copied.
+    private func unsent(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("input.unsent").font(.caption).foregroundColor(.secondary)
+            Text(verbatim: text).textSelection(.enabled).lineLimit(3)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
+            .background(Color.panel, in: RoundedRectangle(cornerRadius: 10))
+    }
+
     private func input(_ revision: UInt64) -> some View {
-        let valid = validDraft(text: session.draft)
-        // Send belongs to the text that it began with, too.
-        let sending = "\(revision) \(session.draft)"
+        let draft = session.draft
+        let valid = validDraft(text: draft)
+        // Send belongs to the text that it began with, too. Compare bytes, because
+        // equal strings can have different ones.
+        let sending = Array("\(revision) \(draft)".utf8)
         return VStack(spacing: 6) {
             if !valid {
                 Text("input.invalid")
@@ -227,7 +235,7 @@ struct HostView: View {
                     }
                 fresh(sending) {
                     // Ignore the tap while an input method still composes the text.
-                    if field?.markedTextRange == nil { session.sendDraft(revision: revision) }
+                    if field?.markedTextRange == nil { session.send(draft, revision: revision) }
                 } label: { Text("input.send") }
                     .buttonStyle(.borderedProminent).foregroundColor(.canvas)
                     .disabled(session.busy || !valid || session.draft.isEmpty)

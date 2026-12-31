@@ -45,12 +45,21 @@ final class Session: ObservableObject {
     @Published private(set) var retry = false
     @Published var notice: String?
     @Published var draft = ""
+    // Drafts that lost their connection. They stay until the person leaves this host.
+    @Published private(set) var unsent: [String] = []
+    // From the tap on Back until the terminal is gone. Nothing can be typed then.
+    @Published private(set) var leaving: Task<Void, Never>?
 
     private var link: Link?
     private var operation: Task<Void, Never>?
-    private var leaving: Task<Void, Never>?
     // The host has not confirmed the last input.
     private var writing = false
+
+    /// The app goes to the background. No typed text stays behind.
+    func stop() {
+        disconnect()
+        unsent = []
+    }
 
     func disconnect() {
         operation?.cancel()
@@ -62,6 +71,7 @@ final class Session: ObservableObject {
         link = nil
         catalog = nil
         terminal = nil
+        if !draft.isEmpty { unsent.append(draft) }
         draft = ""
         busy = false
     }
@@ -77,7 +87,7 @@ final class Session: ObservableObject {
     /// Let a running request finish, so that its result is known. A host that does not
     /// answer in time cannot hold the person here.
     func leave() {
-        guard leaving == nil else { return }
+        guard leaving == nil, let link else { return }
         let running = busy
         leaving = Task {
             try? await Task.sleep(nanoseconds: 3_000_000_000)
@@ -85,7 +95,7 @@ final class Session: ObservableObject {
         }
         Task {
             await operation?.value
-            if leaving != nil { list(notice: running ? notice : nil) }
+            if self.link === link, leaving != nil { list(notice: running ? notice : nil) }
         }
     }
 
@@ -109,9 +119,11 @@ final class Session: ObservableObject {
         perform({ try await $0.run(action) }) { self.terminal = (id, $0) }
     }
 
-    func sendDraft(revision: UInt64) {
-        guard !busy, link != nil, terminal != nil, !draft.isEmpty else { return }
-        let text = draft
+    /// Send TEXT, unless the draft is no longer exactly that. Equal strings can still
+    /// have different bytes.
+    func send(_ text: String, revision: UInt64) {
+        guard !busy, link != nil, terminal != nil, !text.isEmpty,
+              text.utf8.elementsEqual(draft.utf8) else { return }
         // The field stays enabled to keep the keyboard open. Take the text out so
         // it cannot be sent twice. Put it back only if the host refuses it.
         draft = ""

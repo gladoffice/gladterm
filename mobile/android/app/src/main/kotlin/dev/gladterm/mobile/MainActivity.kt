@@ -66,7 +66,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        model.disconnect()
+        model.stop()
         super.onStop()
     }
 }
@@ -115,6 +115,7 @@ private fun Manager(model: Controller) {
                     Page.Home -> TextButton(onClick = model::key) { Text(stringResource(R.string.device_key)) }
                     is Page.Sessions -> TextButton(onClick = { model.refresh(page.host) }) { Text(stringResource(R.string.refresh)) }
                     is Page.Terminal -> when {
+                        model.leaving -> Unit
                         page.screen.controlled -> TextButton(onClick = { model.control(page) }) { Text(stringResource(R.string.release)) }
                         page.writable && page.screen.exit == null ->
                             OutlinedButton(onClick = { model.control(page) }) { Text(stringResource(R.string.take_control)) }
@@ -139,6 +140,7 @@ private fun Manager(model: Controller) {
                 is Page.Offline -> Sections {
                     Text(page.host.connectionTitle(), color = colors.primary)
                     Text(page.reason, Modifier.announced())
+                    model.unsent.forEach { Unsent(it) }
                     if (page.host == null) {
                         Hint(stringResource(R.string.pair_again))
                         Primary(R.string.pair_new, onClick = model::back)
@@ -201,6 +203,7 @@ private fun Sessions(page: Page.Sessions, model: Controller) {
         Heading(page.host.connectionTitle(), pluralStringResource(R.plurals.session_count, count, count), Modifier.weight(1f))
         Chip(if (catalog.writable) R.string.control_allowed else R.string.read_only_access, catalog.writable)
     }
+    model.unsent.forEach { Unsent(it) }
     if (catalog.entries.isEmpty()) {
         Hint(stringResource(R.string.no_sessions))
     }

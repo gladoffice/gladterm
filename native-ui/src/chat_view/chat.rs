@@ -837,6 +837,11 @@ impl Client {
         let signal = Color(color);
         let detail = tr(detail);
         let chip = theme.chat.mix(signal, 13);
+        let latest = if theme.chat.is_light() {
+            (theme.chat.mix(theme.accent, 15).0, theme.ui().link)
+        } else {
+            (0x203850, 0x9bdcff)
+        };
         let header = div()
             .flex()
             .flex_none()
@@ -930,8 +935,8 @@ impl Client {
                             })
                             .when(compact, |b| b.tooltip(crate::tabs::tip(tr("Latest"))))
                             .flex_none()
-                            .bg(rgb(0x203850))
-                            .text_color(rgb(0x9bdcff))
+                            .bg(rgb(latest.0))
+                            .text_color(rgb(latest.1))
                             .on_click(cx.listener(|client, _, _, cx| {
                                 client.conversation.follow_chat();
                                 cx.notify();
@@ -1617,6 +1622,11 @@ impl Client {
                 );
             }
             if !copy_only {
+                let paused = if theme.composer.is_light() {
+                    theme.composer.mix(Color(0x864703), 15).0
+                } else {
+                    0x423429
+                };
                 actions = actions.child(
                     div()
                         .id(if can_send { "send" } else { "send-paused" })
@@ -1634,11 +1644,11 @@ impl Client {
                         .px(px(if compact { 10. } else { 16. }))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_size(crate::theme::ui_text(cx))
-                        .bg(rgb(if can_send { theme.accent.0 } else { 0x423429 }))
+                        .bg(rgb(if can_send { theme.accent.0 } else { paused }))
                         .text_color(rgb(if can_send {
                             theme.accent.ink(0xffffff)
                         } else {
-                            0xffcc92
+                            warning
                         }))
                         // X11 unmarks before mouse-down. Stop the press before GPUI
                         // can pair it with a release on the redrawn Send button.

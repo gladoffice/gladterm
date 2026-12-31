@@ -126,6 +126,8 @@ These commands are missing. Menus and the command palette leave them out:
 - The color picker of the desktop and the primary selection.
 - `--env` for a new pane. Set the variable in the shell.
 
+Files and Git run Git in the folder that you open. Open only folders that you trust.
+
 GladTerm uses the OpenSSH client of Windows for remote hosts. It cannot forward to a private socket, so the tunnel uses a random address and port that only this computer reaches. Programs of other users who are signed in to the same computer could connect to it while the window is open. Do not use remote hosts on a computer that you share at the same time.
 
 ## Shells

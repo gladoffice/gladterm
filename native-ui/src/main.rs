@@ -1179,7 +1179,7 @@ fn run() -> Result<()> {
             let _ = found.send_blocking(());
         }
     });
-    let mut project = std::env::current_dir()?;
+    let mut project = None;
     let mut access = Access::Control;
     let mut temporary = false;
     let mut files = false;
@@ -1189,9 +1189,7 @@ fn run() -> Result<()> {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--project" => {
-                // Previews and file operations never follow links below the root.
-                let path = std::path::absolute(args.next().context(usage)?)?;
-                project = platform::files::canonicalize(&path).unwrap_or(path);
+                project = Some(std::path::absolute(args.next().context(usage)?)?);
             }
             "--watch" => access = Access::Watch,
             "--temporary" => temporary = true,
@@ -1204,6 +1202,14 @@ fn run() -> Result<()> {
             _ => bail!("{usage}"),
         }
     }
+    let project = match project {
+        None => std::env::current_dir()?,
+        // The last window has resolved it. A server that is away must not keep
+        // the new one from opening.
+        Some(path) if restart.is_some() => path,
+        // Previews and file operations never follow links below the root.
+        Some(path) => platform::files::canonicalize(&path).unwrap_or(path),
+    };
     let (mut preferences, error) = theme::Preferences::start();
     if let Some(error) = &error {
         eprintln!("{error}");

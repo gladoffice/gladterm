@@ -9,12 +9,12 @@ use super::{
 use crate::{
     tabs::{
         Access, LaunchOrigin, Quiet, Route, Tabs,
-        docks::Item,
+        control::tab::tool_item,
         layout::{NEW_TOOL, Tile},
         pane_drag::Source,
         surface::divisible,
     },
-    views::{Follow, Kind},
+    views::Follow,
     wire,
 };
 use anyhow::{Result, anyhow, ensure};
@@ -22,7 +22,8 @@ use gladterm_control::{
     Direction,
     commands::{
         Failure,
-        pane::{Size, Tool, split_size, variables},
+        pane::{Size, split_size, variables},
+        tab::Tool,
     },
     permission::Level,
 };
@@ -354,13 +355,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<u64> {
         let (index, mut tree) = self.divide_for(new, NEW_TOOL, w, cx)?;
-        let item = match tool {
-            Tool::Files => Item::Builtin(Kind::Files, 0),
-            Tool::Editor => Item::Builtin(Kind::Editor, 0),
-            Tool::Git => Item::Builtin(Kind::Git, 0),
-            Tool::Sessions => Item::Sessions(0),
-        }
-        .fresh();
+        let item = tool_item(tool);
         if tool == Tool::Files {
             // Show the folder of the terminal beside it, as Files does.
             self.docks.initial_folder = match self.terminal_in(new.beside) {

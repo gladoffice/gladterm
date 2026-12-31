@@ -1,5 +1,5 @@
 //! `gladterm dock`
-use super::{Nothing, Reply, values::table};
+use super::{Nothing, Reply, tab::Tool, values::table};
 use crate::Direction;
 
 choices! {
@@ -18,16 +18,6 @@ choices! {
         Bottom "bottom",
         Tab "tab",
         Window "window",
-    }
-}
-
-choices! {
-    /// Views that can be open several times.
-    pub enum Tool {
-        Files "files",
-        Editor "editor",
-        Git "git",
-        Sessions "sessions",
     }
 }
 

@@ -1,5 +1,5 @@
 //! `gladterm pane`
-use super::{Failure, FilePath, Kind, Nothing, Reply, Value, values::table};
+use super::{Failure, FilePath, Kind, Nothing, Reply, Value, tab::Tool, values::table};
 use crate::Direction;
 use serde::{Deserialize, Serialize, de::Error};
 
@@ -84,15 +84,6 @@ choices! {
         Down "down",
         Next "next",
         Previous "previous",
-    }
-}
-
-choices! {
-    pub enum Tool {
-        Files "files",
-        Editor "editor",
-        Git "git",
-        Sessions "sessions",
     }
 }
 

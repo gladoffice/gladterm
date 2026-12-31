@@ -2,7 +2,7 @@
 use super::{FilePath, Reply, values::table};
 
 choices! {
-    /// The tools that can be opened from the toolbar.
+    /// The tools that can be opened in a tab, a pane or a dock.
     pub enum Tool {
         Files "files",
         Editor "editor",

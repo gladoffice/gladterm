@@ -311,7 +311,7 @@ def selection_actions(heading_y):
 def environment(home, port, binary):
     project = home / "demo"
     project.mkdir()
-    (home / "bin").mkdir()
+    (home / "bin").mkdir(exist_ok=True)
     (home / "bin" / "claude").symlink_to(Path(binary).absolute())
     (home / ".claude.json").write_text(
         json.dumps(

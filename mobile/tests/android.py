@@ -216,7 +216,8 @@ def silent_host_holds_up_no_other(children):
         adb("shell", "input", "keyevent", "HOME")
         time.sleep(2)
     time.sleep(3)
-    assert all(child.poll() is not None for child in children)
+    # A cold launcher can delay onStop.
+    wait(lambda: all(child.poll() is not None for child in children), timeout=24)
 
 
 def changed_prompt(path, client):

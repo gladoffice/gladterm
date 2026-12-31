@@ -1408,6 +1408,13 @@ impl Client {
         chat.overdue = chat.sending.then(|| {
             cx.spawn(async move |this, cx| {
                 async_io::Timer::after(REPORT).await;
+                // A hidden tab reads no reports. It gets them when it is shown.
+                while matches!(
+                    this.read_with(cx, |this, _| matches!(this.mode, Mode::Sleeping)),
+                    Ok(true)
+                ) {
+                    async_io::Timer::after(REPORT).await;
+                }
                 let _ = this.update(cx, |this, cx| {
                     let chat = this.chat.as_mut().unwrap();
                     if chat.sending && chat.pending.is_none() {

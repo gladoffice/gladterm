@@ -538,14 +538,14 @@ impl Client {
         let helper = target
             .as_ref()
             .and_then(|t| self.chat.as_ref()?.harness.helper(t));
-        let local_claude = source.plugin == "claude" && source.local_path().is_some();
+        let guarded = source.guarded();
         let logged_claude = source.logged_claude();
         self.conversation.set_queue(Vec::new(), false);
         if let Some(chat) = &mut self.chat {
             chat.other_dialog = false;
         }
         let group = target.as_ref().map(|t| t.group);
-        let queue = group.filter(|_| local_claude).map(|group| {
+        let queue = group.filter(|_| guarded).map(|group| {
             cx.spawn_in(window, async move |this, cx| {
                 let mut queue = Queue::default();
                 loop {
@@ -595,7 +595,7 @@ impl Client {
             self.direct_events(group, source, sender, pages, cx)
         } else {
             cx.background_spawn(async move {
-                let calls = group.filter(|_| local_claude).map(Calls::new);
+                let calls = group.filter(|_| guarded).map(Calls::new);
                 if let Err(e) = source.follow(helper, calls, pages, &sender).await {
                     let _ = sender.send(Err(format!("{e:#}"))).await;
                 }
@@ -605,7 +605,7 @@ impl Client {
             let (_work, _queue) = (work, queue);
             let mut initial = true;
             while let Ok(update) = receiver.recv().await {
-                let queue = if local_claude
+                let queue = if guarded
                     && let Ok((next, ..)) = &update
                     && let Some(state) = next.conversation
                     && let Ok(Some(scan)) = this.read_with(cx, |page, _| {
@@ -630,7 +630,7 @@ impl Client {
                         else {
                             return;
                         };
-                        let edit_source = if local_claude {
+                        let edit_source = if guarded {
                             update.session
                         } else {
                             revision.as_ref().and_then(Review::claude).map(|c| c.id().to_owned())
@@ -791,6 +791,13 @@ impl Source {
         self.plugin == "claude"
     }
 
+    /// Whether `Queue::parked` and `Claude::strays` notice that Claude Code
+    /// moved its conversation to the background. They read files of a program on
+    /// this computer. Without them, Chat stops at any copy in the background.
+    fn guarded(&self) -> bool {
+        self.plugin == "claude" && self.local_path().is_some()
+    }
+
     pub fn local_path(&self) -> Option<&Path> {
         match &self.location {
             Location::Local(path) => Some(path),
@@ -825,7 +832,9 @@ impl Source {
             } => Stream::Remote(crate::wire::RemoteLog::open(socket, instance, *id).await?),
         };
         let mut line = 0;
-        let (worker, replies) = Worker::start(&self.plugin)?;
+        // Without a known program, nothing guards this Chat.
+        let guarded = self.guarded() && calls.is_some();
+        let (worker, replies) = Worker::start(&self.plugin, guarded)?;
         let mut initial = true;
         let mut approval: Option<Ask> = None;
         let mut after = 0;
@@ -1219,6 +1228,9 @@ mod tests {
         assert!(source("claude", Location::Local("log".into())).logged_claude());
         assert!(source("claude", Location::Direct(1)).logged_claude());
         assert!(!source("codex", remote()).logged_claude());
+        // Only on this computer can Chat go on beside a copy in the background.
+        assert!(!source("claude", remote()).guarded());
+        assert!(source("claude", Location::Local("/log".into())).guarded());
     }
 
     #[test]

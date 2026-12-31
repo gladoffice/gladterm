@@ -138,6 +138,9 @@ struct Hook {
     prompt: Value,
     #[serde(default)]
     last_assistant_message: Value,
+    /// A copy in the background reports this.
+    #[serde(skip)]
+    copy: bool,
 }
 
 fn project(h: Hook) -> Result<Option<Value>> {
@@ -182,6 +185,9 @@ fn project(h: Hook) -> Result<Option<Value>> {
             // Only these replace the conversation on screen. See claude_session.rs.
             if let Some(source) = h.source.filter(|source| switches(source)) {
                 event["source"] = source.into();
+            }
+            if h.copy {
+                event["copy"] = true.into();
             }
             event
         }
@@ -296,7 +302,7 @@ fn summaries(log: &Path, transcript: &Path) -> Result<Vec<Value>> {
 enum Sender {
     /// The one in this terminal.
     Own,
-    /// A copy in the background. Terminal does not show it.
+    /// A copy in the background.
     Copy,
     /// Chat may not follow it. If Chat knows another conversation, it stops.
     Unknown,
@@ -371,6 +377,14 @@ fn record(path: &Path, pid: Option<&str>, mut input: impl Read) -> Result<()> {
     let mut hook = parse::<Hook>(&json);
     if let Ok(hook) = &mut hook {
         match sender(path, pid, hook) {
+            // The start of a copy is all that Chat has to know. This program
+            // cannot tell `/fork` from `/background`, which leaves Terminal
+            // with something else, nor whether Chat runs on this computer.
+            Sender::Copy if hook.source.as_deref() == Some("fork") => {
+                hook.copy = true;
+                hook.source = None;
+                hook.transcript_path = None;
+            }
             Sender::Copy => return Ok(()),
             // Without a source, Chat follows no other conversation.
             Sender::Unknown => hook.source = None,
@@ -732,11 +746,12 @@ mod tests {
         prompt(Some("11"), "two");
         assert_eq!(noted().as_deref(), Some("two"));
         // `/fork` starts a copy in the background.
-        let before = files();
+        let [text, note, process] = files();
         start(Some("12"), "three", "fork");
         prompt(Some("12"), "three");
         start(Some("12"), "three", "compact");
-        assert!(files() == before);
+        let copy = json!({"event":"ready","copy":true,"session_id":"three"});
+        assert_eq!(files(), [format!("{text}{copy}\n"), note, process]);
         // `/branch` stays in the process.
         start(Some("11"), "four", "fork");
         assert_eq!(last(), ready("four", "fork"));
@@ -1009,6 +1024,9 @@ mod tests {
         let open = json!({"message_id":"open","index":0,"delta":"","final":false});
         write("one", "MessageDisplay", open);
         write("two", "SessionStart", json!({"source":"resume"}));
+        let copy = json!({"event":"ready","session_id":"copy","copy":true});
+        let mut log = Journal::open(file.path()).unwrap();
+        log.append(&copy, Kind::Record).unwrap();
         for n in 0..40 {
             write("two", "UserPromptSubmit", json!({}));
             reply("two", &format!("two{n}"));
@@ -1023,6 +1041,12 @@ mod tests {
         assert_eq!(header["event"], "checkpoint");
         assert_eq!(header["left"], json!(["one"]));
         assert_eq!(header["closed"], json!(["open"]));
+        // A Chat that opens now must still learn of the copy.
+        assert_eq!(
+            serde_json::from_str::<Value>(lines.next().unwrap()).unwrap(),
+            copy
+        );
+        assert_eq!(text.matches(r#""copy":true"#).count(), 1);
         let first: Value = serde_json::from_str(lines.next().unwrap()).unwrap();
         assert_eq!(first, json!({"event":"submitted","session_id":"two"}));
         let first = first.to_string();

@@ -181,6 +181,7 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
     let mut messages = BTreeMap::<String, (usize, BTreeMap<u64, bool>)>::new();
     let mut closed = Vec::<String>::new();
     let mut cut = None;
+    let mut copy = None;
     let mut offset = 0;
     let changed = || Error::other("Conversation changed. Start a new Chat session.");
     for line in old.split_inclusive(|&byte| byte == b'\n') {
@@ -205,6 +206,11 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
                     if row["agent"].is_string() {
                         claude.apply(&row);
                     }
+                    offset += line.len();
+                    continue;
+                }
+                Row::Copy => {
+                    copy.get_or_insert((offset, line));
                     offset += line.len();
                     continue;
                 }
@@ -323,7 +329,12 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
     }) else {
         return Ok(None);
     };
-    let mut bytes = checkpoint(previous_base, drop, prompts, status, &closed, &left)?;
+    // A reader that starts here must still learn that there is a copy.
+    let copy = copy.filter(|&(at, _)| at < drop);
+    let copy = copy.map_or(&[][..], |(_, line)| line);
+    let dropped = drop - copy.len();
+    let mut bytes = checkpoint(previous_base, dropped, prompts, status, &closed, &left)?;
+    bytes.extend_from_slice(copy);
     bytes.extend_from_slice(&old[drop..]);
     bytes.extend_from_slice(submit);
     Ok(Some(bytes))

@@ -253,6 +253,8 @@ pub(super) struct EventLog {
     pub(super) edits: std::collections::HashMap<usize, String>,
     // The conversations that Claude showed in this process.
     sessions: claude_session::Sessions,
+    /// See `Source::guarded` in feed.rs.
+    pub(super) guarded: bool,
     turn: Option<String>,
     // The Codex turn is over.
     ended: bool,
@@ -370,6 +372,7 @@ impl EventLog {
             details: std::mem::take(&mut self.details),
             tasks: std::mem::take(&mut self.tasks),
             expected: self.expected,
+            guarded: self.guarded,
             pages: self.pages,
             serial: self.serial,
             conversation: Conversation {
@@ -2810,6 +2813,30 @@ mod tests {
         assert_eq!(reader.held().session, "branch");
         let copy = reader.update(vec![row("three", "ready")]);
         assert!(copy.is_err_and(|e| e.starts_with("Another Claude Code")));
+        // Over SSH nobody notices what Terminal shows after `/background`.
+        let mut copy = row("copy", "ready");
+        copy["copy"] = true.into();
+        for guarded in [true, false] {
+            let mut reader = EventLog {
+                guarded,
+                ..Default::default()
+            };
+            reader.expect(Source::Claude);
+            let read = reader.update(vec![row("one", "submitted"), copy.clone()]);
+            if guarded {
+                assert!(read.is_ok());
+                assert_eq!(reader.held().session, "one");
+                assert_eq!(reader.conversation.status, "Thinking");
+            } else {
+                assert!(read.is_err_and(|e| e.starts_with("Another Claude Code")));
+            }
+            // The journal repeats the row after a checkpoint.
+            reader
+                .resume(&json!({"event":"checkpoint","prompts":2}))
+                .unwrap();
+            let read = reader.update(vec![copy.clone(), row("one", "submitted")]);
+            assert_eq!(read.is_ok(), guarded);
+        }
         let mut late = EventLog::default();
         late.resume(&json!({"event":"checkpoint","prompts":2,"left":["two"]}))
             .unwrap();

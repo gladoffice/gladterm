@@ -184,8 +184,10 @@ impl Reader {
             self.sessions = Sessions::with_left(left.collect());
         }
         // A subagent of the conversation before can go on and ask for approval.
-        if self.sessions.follow(e) == Some(Row::Late) && !e["agent"].is_string() {
-            return;
+        match self.sessions.follow(e) {
+            Some(Row::Copy) => return,
+            Some(Row::Late) if !e["agent"].is_string() => return,
+            _ => {}
         }
         self.requests.apply(e);
         match kind {
@@ -537,6 +539,9 @@ mod tests {
         assert_eq!(write(ask, "two").0, Approval);
         assert_eq!(write(r#""event":"interrupt""#, "one").0, Approval);
         assert_eq!(write(r#""event":"interrupt""#, "two").0, Interrupted);
+        // A copy in the background says nothing about this one.
+        assert_eq!(write(r#""event":"submitted""#, "two").0, Working);
+        assert_eq!(write(r#""event":"ready","copy":true"#, "copy").0, Working);
         // The user can go back. A subagent of the other one can still ask.
         write(r#""event":"ready","source":"resume""#, "one");
         assert_eq!(write(r#""event":"submitted""#, "one").0, Working);

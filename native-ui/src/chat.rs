@@ -2398,7 +2398,7 @@ pub(crate) mod tests {
             chat.record_pty_write(Ok(Ok(Default::default())), index, text.into())
                 .unwrap();
         }
-        let (worker, results) = crate::worker::Worker::start("claude").unwrap();
+        let (worker, results) = crate::worker::Worker::start("claude", false).unwrap();
         worker
             .enqueue(crate::worker::Request {
                 initial: true,

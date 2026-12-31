@@ -50,7 +50,7 @@ struct HostView: View {
             }
             if let (id, frame) = session.terminal {
                 GeometryReader { area in
-                    monitor(frame, height: area.size.height)
+                    monitor(frame, size: area.size)
                 }
                 .task(id: id) { await session.monitor(id) }
             } else if let catalog = session.catalog {
@@ -142,7 +142,7 @@ struct HostView: View {
         }
     }
 
-    private func monitor(_ frame: Snapshot, height: CGFloat) -> some View {
+    private func monitor(_ frame: Snapshot, size: CGSize) -> some View {
         VStack(spacing: 10) {
             HStack {
                 Label(LocalizedStringKey(frame.controlled ? "session.inControl" : "access.readOnly"),
@@ -167,7 +167,10 @@ struct HostView: View {
                         .textSelection(.enabled).fixedSize().padding(10).id("screen")
                 }
                 .onAppear(perform: showEnd)
-                .onChange(of: height) { _ in showEnd() }
+                // Not for every new height: a notice must not move what someone reads.
+                .onChange(of: size.width) { _ in showEnd() }
+                .onReceive(NotificationCenter.default.publisher(
+                    for: UIResponder.keyboardDidShowNotification)) { _ in showEnd() }
                 .onChange(of: frame.controlled) { _ in showEnd() }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -183,7 +186,7 @@ struct HostView: View {
             } else if frame.controlled, frame.exit == nil {
                 // Keep one editor through rotation and keyboard resizing.
                 ScrollView { input(frame.revision) }
-                    .frame(maxHeight: min(controlsHeight, height * 0.50))
+                    .frame(maxHeight: min(controlsHeight, size.height * 0.50))
             }
         }
     }

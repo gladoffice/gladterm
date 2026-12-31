@@ -8,7 +8,7 @@ use super::{
 };
 use std::{
     cell::Cell,
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     fmt::Write,
     rc::{Rc, Weak},
 };
@@ -190,34 +190,19 @@ impl View<'_> {
         });
     }
 
-    /// The cells between the start of the line and this one.
-    fn cells_before(&self, (row, mut cells): At) -> usize {
-        let start = self.line_start(row);
-        if start == row {
-            return cells;
-        }
-        self.wrapped(start, |above, count| {
-            let more = above < row;
-            cells += if more { count } else { 0 };
-            more
-        });
-        cells
-    }
-
-    /// The opposite, for a line that starts in this row. The column can lie to
-    /// the right of a narrower screen.
-    fn cell(&self, start: u64, cells: usize) -> At {
-        let mut at = (start, cells);
+    /// The cells of one line before each of its rows. Many marks can be on the
+    /// same long line, so callers keep the result.
+    fn cells_above(&self, start: u64) -> Vec<usize> {
+        let mut above = vec![0];
         if self.wraps(start) {
-            self.wrapped(start, |row, count| {
-                let more = at.1 >= count;
-                if more {
-                    at = (row + 1, at.1 - count)
-                }
-                more
+            let mut cells = 0;
+            self.wrapped(start, |_, count| {
+                cells += count;
+                above.push(cells);
+                true
             });
         }
-        at
+        above
     }
 
     /// The text from here to the end of the line.
@@ -577,18 +562,29 @@ impl View<'_> {
         let end = self.end(!rows.is_empty());
         let known = |row: &u64| *row >= first && !self.grid.alternate();
         let rows_known = rows.iter().map(|(row, _)| *row).filter(known);
-        let lowest = rows_known.clone().min().unwrap_or(end).min(end);
+        let lowest = self.line_start(rows_known.clone().min().unwrap_or(end).min(end));
         let highest = rows_known.max().unwrap_or(end).max(end);
         let starts: Vec<u64> = (lowest..=highest).filter(|row| self.starts(*row)).collect();
         let line = |row: u64| starts.partition_point(|start| *start <= row) as i64;
+        let mut lines = HashMap::new();
         let counts = rows
             .iter()
-            .map(|(row, column)| match row {
-                row if !known(row) => (i64::MIN, 0),
-                row => (
-                    line(*row) - line(end),
-                    column.map_or(0, |column| self.cells_before((*row, column))),
-                ),
+            .map(|(row, column)| {
+                if !known(row) {
+                    return (i64::MIN, 0);
+                }
+                let count = line(*row);
+                let start = starts[count as usize - 1];
+                let cells = column.map_or(0, |column| {
+                    if start == *row {
+                        return column;
+                    }
+                    let above = lines
+                        .entry(start)
+                        .or_insert_with(|| self.cells_above(start));
+                    column + above.get((row - start) as usize).unwrap_or(&0)
+                });
+                (count - line(end), cells)
             })
             .collect();
         Reflow { bottom, counts }
@@ -614,6 +610,7 @@ impl View<'_> {
             .filter(|row| self.starts(*row))
             .take(below as usize)
             .collect();
+        let mut lines = HashMap::new();
         let places: Vec<(u64, Option<usize>)> = old
             .counts
             .into_iter()
@@ -625,8 +622,12 @@ impl View<'_> {
                 };
                 match start {
                     Ok(start) if cells > 0 => {
-                        let (row, column) = self.cell(*start, cells);
-                        (row, Some(column))
+                        // The column can lie to the right of a narrower screen.
+                        let above = lines
+                            .entry(*start)
+                            .or_insert_with(|| self.cells_above(*start));
+                        let row = above.partition_point(|count| *count <= cells) - 1;
+                        (start + row as u64, Some(cells - above[row]))
                     }
                     Ok(start) => (*start, None),
                     Err(row) => (row, None),
@@ -900,6 +901,61 @@ mod tests {
             }
             // Nobody got this number, so everything counts as new.
             assert_eq!(vt.after(1), (vt.place().first - 1, true));
+        }
+    }
+
+    #[test]
+    fn many_marks_on_one_line_read_its_rows_once() {
+        struct Counted<'a>(&'a dyn Grid, Cell<usize>);
+        impl Grid for Counted<'_> {
+            fn size(&self) -> Size {
+                self.0.size()
+            }
+            fn history(&self) -> usize {
+                self.0.history()
+            }
+            fn offset(&self) -> usize {
+                self.0.offset()
+            }
+            fn cursor(&self) -> (usize, i32) {
+                self.0.cursor()
+            }
+            fn wrap_pending(&self) -> bool {
+                self.0.wrap_pending()
+            }
+            fn alternate(&self) -> bool {
+                self.0.alternate()
+            }
+            fn wraps(&self, line: i32) -> bool {
+                self.1.set(self.1.get() + 1);
+                self.0.wraps(line)
+            }
+            fn rows(&self, lines: std::ops::Range<i32>, visit: &mut dyn FnMut(i32, &Row) -> bool) {
+                self.0.rows(lines, &mut |line, row| {
+                    self.1.set(self.1.get() + 1);
+                    visit(line, row)
+                })
+            }
+        }
+        for &engine in ENGINES {
+            let vt = Shell::open(engine, 10, 4);
+            vt.advance(&[b'x'; 10_000]);
+            let spots: Vec<_> = (-996..4).map(|line| (line, 3)).collect();
+            vt.read(|vt| {
+                let grid = Counted(vt.grid, Cell::new(0));
+                let mut view = View {
+                    grid: &grid,
+                    facts: &mut *vt.facts,
+                };
+                let reflow = view.before_reflow(&spots);
+                let found = view.after_reflow(reflow);
+                let same = spots
+                    .iter()
+                    .map(|(line, column)| Some((*line, Some(*column))));
+                assert_eq!(found, same.collect::<Vec<_>>());
+                // Each pass reads the thousand rows a few times, not per mark.
+                assert!(grid.1.get() < 10_000, "{engine:?}: {}", grid.1.get());
+            });
         }
     }
 

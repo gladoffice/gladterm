@@ -16,9 +16,19 @@ pub(crate) fn line(
     let mut text = String::new();
     let mut colors = Vec::new();
     let mut symbols = Vec::new();
+    let mut narrow = Vec::new();
     for run in runs {
         let start = text.len();
         text.push_str(&run.1);
+        // The color font has some of them, too. The grid prefers this one as well.
+        if run.5 == 1
+            && run.1.starts_with(
+                |c: char| matches!(c, '\u{2300}'..='\u{27bf}' | '\u{2b00}'..='\u{2bff}'),
+            )
+            && !run.1.contains('\u{fe0f}')
+        {
+            narrow.push((start..text.len(), "JuliaMono".into()));
+        }
         let ink = rgb(color(run));
         let symbol = Symbol::parse(&run.1, run.5);
         // The text keeps the place of a drawing. GPUI blends a transparent color
@@ -47,7 +57,8 @@ pub(crate) fn line(
         text.with_highlights(colors)
     } else {
         text.with_highlights(combine_highlights(colors, [(selected, highlight)]))
-    };
+    }
+    .with_font_family_overrides(narrow);
     let layout = text.layout().clone();
     let drawings = (!symbols.is_empty()).then(|| {
         let layout = layout.clone();

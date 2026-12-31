@@ -168,9 +168,7 @@ async fn permit_older(
         }
         Err(e) => return Err(Failure::before(e)),
     };
-    if verdict.caller.agent.is_none() {
-        return Ok(order);
-    }
+    // Without an agent as the caller this only denies input to one that waits.
     match verdict.decision {
         Decision::Allow => Ok(order),
         Decision::Deny(reason) => Err(Failure::denied(reason)),

@@ -812,10 +812,12 @@ mod tests {
         assert!(format!("{tree:?}").contains("Pressed 1"));
     }
 
-    /// What `on` gets, as text.
+    /// What `on` gets, as text, without the time that every event has.
     const LISTENER: &str = "
         local last = 'nothing'
         function on(event)
+            assert(event.time > 0 and event.offset)
+            event.time, event.offset = nil, nil
             local names = {}
             for name in pairs(event) do names[#names + 1] = name end
             table.sort(names)

@@ -175,8 +175,11 @@ def local_agent(name, binary, *, approval=False, hold_reply=None, script=None):
             )
         if name == "codex" and approval:
             config = HOME / ".codex/config.toml"
+            # Commands need a PATH, as they have by default.
             config.write_text(
-                config.read_text().replace("shell_tool = false", "shell_tool = true")
+                config.read_text()
+                .replace("shell_tool = false", "shell_tool = true")
+                .replace('policy.inherit = "none"', 'policy.inherit = "core"')
             )
         env.update(
             PATH=f"{ROOT}:" + env["PATH"],

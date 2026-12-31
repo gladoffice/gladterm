@@ -567,7 +567,11 @@ class Service(unittest.TestCase):
             part.write_text(json.dumps(text), "utf-8")
             part.replace(folder / f"order-{step}")
             answer = folder / f"answer-{step}"
-            until(answer.exists, f"answer {step}")
+            try:
+                until(answer.exists, f"answer {step}")
+            except AssertionError as error:
+                # The program can have failed. The terminal shows its error.
+                self.fail(f"{error}, {self.get(sid)}\n{self.text(sid)}")
             return json.loads(answer.read_text("utf-8"))
 
         def shown():

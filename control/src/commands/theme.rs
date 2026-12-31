@@ -161,8 +161,6 @@ record! {
 }
 
 impl Reply for ThemeList {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let row = |t: &ThemeInfo| {
             [
@@ -204,8 +202,6 @@ record! {
 }
 
 impl Reply for ThemeState {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let used = if self.used_by.is_empty() {
             "not in use".to_owned()
@@ -232,8 +228,6 @@ record! {
 }
 
 impl Reply for ThemeColors {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let get = |colors: &Option<Colors>, part: Part, name: &str| {
             colors
@@ -261,8 +255,6 @@ record! {
 }
 
 impl Reply for Exported {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         self.file.clone()
     }

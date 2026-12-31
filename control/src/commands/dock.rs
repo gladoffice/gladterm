@@ -118,7 +118,6 @@ impl DockInfo {
 const DOCKS: [&str; 5] = ["DOCK", "SIZE", "SHOWN", "ACTIVE", "VIEWS"];
 
 impl Reply for DockInfo {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
     fn text(&self) -> String {
         table(DOCKS, [self.row()])
     }
@@ -134,7 +133,6 @@ impl ViewInfo {
 }
 
 impl Reply for ViewInfo {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
     fn text(&self) -> String {
         let hidden = self.place != "closed" && !self.visible;
         format!(
@@ -148,7 +146,6 @@ impl Reply for ViewInfo {
 }
 
 impl Reply for DockList {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
     fn text(&self) -> String {
         let docks = table(DOCKS, self.docks.iter().map(DockInfo::row));
         if self.views.is_empty() {

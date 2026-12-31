@@ -22,7 +22,6 @@ record! {
 }
 
 impl Reply for SavedLayout {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
     fn text(&self) -> String {
         if let Some(layout) = &self.layout {
             return format!("{layout:#}");
@@ -67,7 +66,6 @@ record! {
 }
 
 impl Reply for LayoutList {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
     fn text(&self) -> String {
         let count = |n: Option<usize>| n.map_or("damaged".into(), |n| n.to_string());
         table(
@@ -91,7 +89,6 @@ record! {
 }
 
 impl Reply for LayoutContent {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
     fn text(&self) -> String {
         describe(&self.layout)
     }
@@ -136,7 +133,6 @@ record! {
 }
 
 impl Reply for Restored {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
     fn text(&self) -> String {
         let mut text = String::new();
         for window in &self.windows {

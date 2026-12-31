@@ -98,9 +98,13 @@ impl std::fmt::Debug for Secret {
     }
 }
 
-/// The result of a command: JSON fields and a text for people.
-pub trait Reply: Serialize + DeserializeOwned {
+/// The JSON fields of a record and what they mean. `record!` implements it.
+pub trait Fields {
     const FIELDS: &'static [(&'static str, &'static str)];
+}
+
+/// The result of a command: JSON fields and a text for people.
+pub trait Reply: Fields + Serialize + DeserializeOwned {
     fn text(&self) -> String;
     /// What went wrong although there is a result. It follows the result on
     /// standard error, and the exit code is 1.
@@ -113,8 +117,11 @@ pub trait Reply: Serialize + DeserializeOwned {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Nothing;
 
-impl Reply for Nothing {
+impl Fields for Nothing {
     const FIELDS: &'static [(&'static str, &'static str)] = &[];
+}
+
+impl Reply for Nothing {
     fn text(&self) -> String {
         String::new()
     }

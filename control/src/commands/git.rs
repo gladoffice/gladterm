@@ -110,8 +110,6 @@ impl GitView {
 }
 
 impl Reply for GitView {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         self.lines()
     }
@@ -127,8 +125,6 @@ record! {
 }
 
 impl Reply for GitViews {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let views: Vec<_> = self.views.iter().map(GitView::lines).collect();
         views.join("\n")

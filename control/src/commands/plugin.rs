@@ -41,8 +41,6 @@ record! {
 }
 
 impl Reply for ScriptList {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let row = |s: &ScriptInfo| {
             let kind = serde_json::to_value(s.kind).unwrap_or_default();
@@ -70,8 +68,6 @@ record! {
 }
 
 impl Reply for ScriptPane {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         self.pane.map(|pane| pane.to_string()).unwrap_or_default()
     }
@@ -97,8 +93,6 @@ record! {
 }
 
 impl Reply for ViewPage {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let row = |row: &ViewRow| match &row.button {
             Some(id) => format!("[{id}] {}", row.text),
@@ -116,8 +110,6 @@ record! {
 }
 
 impl Reply for Folder {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         self.folder.clone()
     }

@@ -81,8 +81,6 @@ impl Setting {
 }
 
 impl Reply for Setting {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let applies = match self.applies {
             Applies::Now => "at once",
@@ -108,8 +106,6 @@ record! {
 }
 
 impl Reply for SettingList {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let row = |s: &Setting| {
             let mark = if s.value == s.default { "" } else { "*" };
@@ -147,8 +143,6 @@ record! {
 }
 
 impl Reply for SettingChanges {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         if self.changes.is_empty() {
             return "Nothing changed.".into();
@@ -174,8 +168,6 @@ record! {
 }
 
 impl Reply for Exported {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         match (&self.path, &self.content) {
             (Some(path), _) => format!("Saved {path}"),
@@ -193,8 +185,6 @@ record! {
 }
 
 impl Reply for Schema {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         serde_json::to_string_pretty(&self.schema).unwrap_or_default()
     }
@@ -217,8 +207,6 @@ record! {
 }
 
 impl Reply for FontList {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         if self.fonts.is_empty() {
             return NO_MATCHES.into();
@@ -247,8 +235,6 @@ record! {
 }
 
 impl Reply for AgentEntry {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         format!("{}: {}", self.id, self.command.join(" "))
     }
@@ -262,8 +248,6 @@ record! {
 }
 
 impl Reply for AgentEntries {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let row = |a: &AgentEntry| {
             [
@@ -284,8 +268,6 @@ record! {
 }
 
 impl Reply for AcpCheck {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         self.message.clone()
     }

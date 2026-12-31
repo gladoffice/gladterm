@@ -223,8 +223,6 @@ fn notices(out: &mut Vec<String>, truncated: bool, skipped: usize) {
 }
 
 impl Reply for TerminalHits {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     /// SESSION:LINE: TEXT
     fn text(&self) -> String {
         let mut out = vec![];
@@ -248,8 +246,6 @@ impl Reply for TerminalHits {
 }
 
 impl Reply for FileHits {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     /// PATH or PATH:LINE: TEXT
     fn text(&self) -> String {
         let mut out = vec![];
@@ -270,8 +266,6 @@ impl Reply for FileHits {
 }
 
 impl Reply for ConversationHits {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let mut out = vec![];
         for hit in &self.matches {
@@ -292,16 +286,12 @@ impl Reply for ConversationHits {
 }
 
 impl Reply for Shown {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         clean(&self.text)
     }
 }
 
 impl Reply for IndexList {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let mut text = table(
             ["ENTRIES", "BYTES", "CONTENTS", "DIRECTORY"],

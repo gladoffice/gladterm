@@ -64,7 +64,7 @@ macro_rules! requests {
                 object: $crate::commands::Object::$object,
                 focus: requests!(@focus $($focus)?),
                 covers: &[$($covers),*],
-                fields: <$reply as $crate::commands::Reply>::FIELDS,
+                fields: <$reply as $crate::commands::Fields>::FIELDS,
                 show: |value| {
                     serde_json::from_value::<$reply>(value)
                         .map(|reply| $crate::commands::Reply::text(&reply))
@@ -130,8 +130,8 @@ macro_rules! record {
             $($(#[doc = $help])+ $(#[serde($($serde)+)])? pub $key: $ty,)+
         }
 
-        impl $name {
-            pub const FIELDS: &'static [(&'static str, &'static str)] =
+        impl $crate::commands::Fields for $name {
+            const FIELDS: &'static [(&'static str, &'static str)] =
                 &[$((stringify!($key), concat!($($help),+)),)+];
         }
     };

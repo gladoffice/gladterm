@@ -141,8 +141,6 @@ record! {
 }
 
 impl Reply for PaneList {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let row = |p: &Pane| {
             [
@@ -180,8 +178,6 @@ record! {
 }
 
 impl Reply for Placed {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let session = self
             .session
@@ -204,8 +200,6 @@ record! {
 }
 
 impl Reply for Font {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         format!("{} px", self.size)
     }

@@ -35,16 +35,12 @@ record! {
 }
 
 impl Reply for Picture {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         self.path.clone()
     }
 }
 
 impl Reply for Color {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         self.color.clone()
     }

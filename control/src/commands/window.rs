@@ -40,8 +40,6 @@ record! {
 }
 
 impl Reply for WindowList {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let row = |w: &WindowEntry| {
             [
@@ -91,8 +89,6 @@ record! {
 }
 
 impl Reply for WindowState {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let mut state = Vec::new();
         for (on, name) in [

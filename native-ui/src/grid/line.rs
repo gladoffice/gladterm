@@ -20,7 +20,8 @@ pub(crate) fn line(
     for run in runs {
         let start = text.len();
         text.push_str(&run.1);
-        // The color font has some of them, too. The grid prefers this one as well.
+        // Fonts for text often lack these, and the color font would come next.
+        // The grid tries the fonts of the user before this one. Here it goes first.
         if run.5 == 1
             && run.1.starts_with(
                 |c: char| matches!(c, '\u{2300}'..='\u{27bf}' | '\u{2b00}'..='\u{2bff}'),

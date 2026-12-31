@@ -207,7 +207,8 @@ fn iterm_pictures_have_the_size_that_a_program_asks_for() {
         for (size, cells, area) in [
             ("width=auto", (10, 2), [10., 2.]),
             ("width=50%", (20, 4), [20., 4.]),
-            ("width=46px", (6, 2), [6., 1.2]),
+            ("width=46px", (6, 2), [46. / 9., 46. * 38. / 90. / 19.]),
+            ("width=9px;height=9px", (1, 1), [1., 0.2]),
             ("height=10%", (5, 1), [5., 1.]),
             ("width=20;height=2", (20, 2), [10., 2.]),
             (

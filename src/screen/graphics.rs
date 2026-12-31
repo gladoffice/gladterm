@@ -232,10 +232,20 @@ impl Fit {
             f64::from(args.num("X").min(CELL.0 - 1)),
             f64::from(args.num("Y").min(CELL.1 - 1)),
         );
-        let (cols, rows) = (args.num("c").min(4096), args.num("r").min(4096));
+        // Only iTerm2 gives pixels. They fill a part of their last cell.
+        let length = |cells: &str, pixels: &str, cell: f64, start: f64| match args.num(pixels) {
+            0 => {
+                let count = args.num(cells).min(4096);
+                (count, f64::from(count) * cell - start)
+            }
+            n => {
+                let n = f64::from(n).min(4096. * cell);
+                ((n / cell).ceil() as u32, n)
+            }
+        };
+        let (cols, wide) = length("c", "cpx", cw, dx);
+        let (rows, tall) = length("r", "rpx", ch, dy);
         let (sw, sh) = (f64::from(w), f64::from(h));
-        let wide = f64::from(cols) * cw - dx;
-        let tall = f64::from(rows) * ch - dy;
         let (aw, ah) = match (cols, rows) {
             (0, 0) => (sw, sh),
             (_, 0) => (wide, wide * sh / sw),

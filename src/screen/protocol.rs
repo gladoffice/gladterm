@@ -175,7 +175,7 @@ fn inline_file(header: &str, Size(cols, rows): Size) -> Option<String> {
     let mut keep = true;
     for option in header.split(';') {
         let (name, value) = option.split_once('=').unwrap_or_default();
-        let (key, all, cell) = match name {
+        let (key, all) = match name {
             "inline" => {
                 inline = value == "1";
                 continue;
@@ -184,21 +184,22 @@ fn inline_file(header: &str, Size(cols, rows): Size) -> Option<String> {
                 keep = value != "0";
                 continue;
             }
-            "width" => ('c', cols, CELL.0),
-            "height" => ('r', rows, CELL.1),
+            "width" => ("c", cols),
+            "height" => ("r", rows),
             _ => continue,
         };
-        let count = if let Some(pixels) = value.strip_suffix("px") {
-            pixels.parse().map(|n: u32| n.div_ceil(cell.into()))
-        } else if let Some(percent) = value.strip_suffix('%') {
-            percent
+        let (value, pixels) = match value.strip_suffix("px") {
+            Some(value) => (value, "px"),
+            None => (value, ""),
+        };
+        let count = match value.strip_suffix('%') {
+            Some(percent) => percent
                 .parse()
-                .map(|n: u32| (n.min(100) * u32::from(all)).div_ceil(100))
-        } else {
-            value.parse()
+                .map(|n: u32| (n.min(100) * u32::from(all)).div_ceil(100)),
+            None => value.parse(),
         };
         if let Ok(count) = count {
-            args.push_str(&format!(",{key}={count}"))
+            args.push_str(&format!(",{key}{pixels}={count}"))
         }
     }
     if keep {

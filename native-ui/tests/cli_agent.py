@@ -470,8 +470,13 @@ def reopen(cli, project):
     cli.text("tab", "close", "--end", "--pane", again.pane)
     before = len(list(HOME.glob("runs/*")))
     waiting = cli.json("tab", "reopen")["pane"]
-    cli.text("tab", "close", "--pane", waiting)
     cli.text("settings", "set", "resume_agents=false")
+    # Showing it does not start it either.
+    cli.text("pane", "focus", "--pane", waiting)
+    x("sleep", 2)
+    assert len(list(HOME.glob("runs/*"))) == before, "an agent started"
+    assert cli.active() == waiting
+    cli.text("tab", "close", "--pane", waiting)
     shell = cli.json("tab", "reopen", "--focus")
     assert shell["session"], shell
     x("sleep", 2)

@@ -203,15 +203,16 @@ class Paired(unittest.TestCase):
             hidden = ime(compose="中")
             with paused(process):
                 click("Send")
+                ime(commit="a")
                 time.sleep(1)
             wait(lambda: "echo 中" in self.text())
-            wait(lambda: draft() != "echo 中")
+            wait(lambda: draft() == "a")
             # The keyboard starts a new composition, not a second copy of the old one.
             ime(compose="文")
-            wait(lambda: draft() == "文")
+            wait(lambda: draft() == "a文")
             click("Send")
-            wait(lambda: "echo 中文" in self.text())
-            wait(lambda: draft() != "文")
+            wait(lambda: "echo 中a文" in self.text())
+            wait(lambda: draft() != "a文")
             with paused(process):
                 click("Left arrow")
                 ime(commit="later")

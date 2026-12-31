@@ -239,15 +239,19 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         page = current.copy(screen = remote { live() })
     }
 
-    fun send(current: Page.Terminal, text: String, sent: () -> Unit) =
-        write(current, sent) { send(text, current.screen.revision) }
+    fun send(current: Page.Terminal, text: String, refused: () -> Unit) =
+        write(current, refused) { send(text, current.screen.revision) }
 
     fun press(current: Page.Terminal, key: TerminalKey) =
         write(current) { press(key, current.screen.revision) }
 
-    private fun write(current: Page.Terminal, sent: () -> Unit = {}, input: Mobile.() -> Unit) = action {
-        remote(input)
-        sent()
+    private fun write(current: Page.Terminal, refused: () -> Unit = {}, input: Mobile.() -> Unit) = action {
+        try {
+            remote(input)
+        } catch (e: MobileException.Rejected) {
+            refused()
+            throw e
+        }
         update(current)
     }
 

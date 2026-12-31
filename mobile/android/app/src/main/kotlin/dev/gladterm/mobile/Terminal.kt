@@ -160,15 +160,18 @@ private fun Controls(page: Page.Terminal, model: Controller, draft: MutableState
         // A new frame disposes the pressed button and cancels its gesture.
         // Never replace the editor itself when the terminal redraws.
         key(page.screen.revision, input.text) {
-            val text = input.text
-            // The field stays editable, or the keyboard would close. Keep later typing.
-            val sent = {
-                if (input.text.startsWith(text)) {
-                    val rest = input.text.removePrefix(text)
-                    input = TextFieldValue(rest, TextRange(rest.length))
+            // The field stays editable, or the keyboard would close. Take the text out
+            // so it cannot be sent twice. Put it back only if the host refuses it.
+            Button(onClick = {
+                if (!model.busy) {
+                    val text = input.text
+                    input = TextFieldValue()
+                    model.send(page, text) {
+                        val all = text + input.text
+                        input = TextFieldValue(all, TextRange(all.length))
+                    }
                 }
-            }
-            Button(onClick = { model.send(page, text, sent) },
+            },
                 enabled = input.text.isNotEmpty() && valid && !model.busy, shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.heightIn(min = 52.dp)) { Text(stringResource(R.string.send)) }
         }

@@ -1034,7 +1034,7 @@ impl SettingsWindow {
             let p = &mut self.editor;
             p.picker.close();
             if let Err(e) = p.read_edits(cx).and_then(|_| {
-                let turn = Preferences::turn(&Preferences::path()?);
+                let turn = Preferences::turn(&Preferences::path()?)?;
                 p.merge_disk(cx.global::<Preferences>())?;
                 p.library.stage(&mut p.options);
                 saved::store(&p.options, &mut p.library, &mut p.icon_library, &turn)

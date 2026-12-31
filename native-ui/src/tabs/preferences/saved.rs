@@ -150,7 +150,7 @@ impl Tabs {
         // window must learn that apart from this change. If the file is unusable,
         // reading it below says so.
         let _ = self.reload_preferences(Preferences::read(), w, cx);
-        let turn = Preferences::turn(&Preferences::path()?);
+        let turn = Preferences::turn(&Preferences::path()?)?;
         let before = Preferences::saved_or(|| cx.global::<Preferences>().clone())?;
         let mut saved = Saved {
             options: before.clone(),

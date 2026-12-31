@@ -163,6 +163,11 @@ const sections = [
         'Compare LAN pairing, a user-managed Cloudflare Tunnel and SSH. Forward a control socket, reconnect to a remote agent and hand off input.',
       ],
       [
+        'compatibility',
+        'Platforms and compatibility',
+        'See which systems GladTerm supports, what an update changes and which commands, settings and files scripts can rely on.',
+      ],
+      [
         'mcp',
         'GladTerm MCP server',
         'Connect an MCP client to inspect local GladTerm windows and optionally allow it to focus and rearrange panes in a single window.',

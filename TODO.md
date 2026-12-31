@@ -89,6 +89,6 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Check flags, color emoji and one-column symbols such as ⏺ and ✻ in the terminal and Chat on Windows. GladTerm names the bundled Noto Color Emoji there because Segoe UI Emoji has no flags.
 - [ ] Join emoji sequences on Windows. Joined emoji leave a gap, the flag of England is a black flag and keycaps lose their key.
 - [ ] Resolve outstanding data loss, unintended input, accessibility and stability blockers. Revisit the independent review after changes to trust boundaries.
-- [ ] Document supported platforms, upgrade policy, public API scope and compatibility guarantees for CLI, automation, configuration, plugins and the daemon protocol. Reserve `1.0.0` for a stable public contract.
+- [x] Document [supported platforms, updates and the promises for 1.0.0](docs/compatibility.md): command line, automation, configuration, plugins and the daemon protocol. Reserve `1.0.0` for a stable public contract.
 - [ ] Verify backup, upgrade and rollback across supported versions, including older clients and retained sessions. Exercise clean installs and long daily-use sessions on the supported hardware matrix.
 - [ ] Rebuild and verify release artifacts in CI. Check signatures, provenance, dependencies, third-party notices, published checksums, user documentation and the process for reporting regressions.

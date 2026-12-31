@@ -37,8 +37,8 @@ def slow_pdf():
     return out + table + end
 
 
-def follows_other_programs(cli):
-    """An agent rewrites the open file while no Files view is there to tell."""
+def follows_other_programs(cli, files):
+    """An agent rewrites the open file. Files changes nothing about it."""
     folder = ROOT / "one/two"
     folder.mkdir(parents=True)
     file, other = folder / "agent.txt", ROOT / "other.txt"
@@ -49,8 +49,13 @@ def follows_other_programs(cli):
         cli.json("file", "open", path, "--keep")
     cli.json("editor", "show", file, "--focus")
     cli.text("pane", "focus", "--pane", before)
+    if files:
+        cli.json("file", "folder", folder)
+        listed = lambda: cli.result("file", "entries", "--json").stdout
+        wait("Files with the file", lambda: file.name in listed())
     views = cli.json("dock", "list")["views"]
-    assert not [v for v in views if v["name"].startswith("files")], views
+    shown = [v["visible"] for v in views if v["name"].startswith("files")]
+    assert shown == [True] * files, views
 
     # Neither shows nor checks anything by itself.
     def document():
@@ -63,6 +68,7 @@ def follows_other_programs(cli):
         new.replace(file)
 
     lines = wait("loaded file", lambda: document()["lines"])
+    assert document()["visible"]
     file.write_text("one\ntwo\n")
     wait("written in place", lambda: document()["lines"] == lines + 1)
     replace("one\ntwo\nthree\n")
@@ -105,6 +111,9 @@ def follows_other_programs(cli):
     cli.json("dock", "show", pane["name"])
     wait("caught up", lambda: document()["lines"] == lines + 2)
     cli.text("dock", "hide", git["name"])
+    for view in views:
+        if view["name"].startswith("files"):
+            cli.text("dock", "hide", view["name"])
     for path in (file, other):
         cli.text("editor", "close", path)
     other.unlink()
@@ -113,7 +122,8 @@ def follows_other_programs(cli):
 
 def exercise(cli):
     ROOT.mkdir()
-    follows_other_programs(cli)
+    follows_other_programs(cli, files=False)
+    follows_other_programs(cli, files=True)
     a, b = ROOT / "a.txt", ROOT / "b.md"
     a.write_text("one two\nthree one\nfour\n")
     b.write_text("# Title\n\ntext\n")

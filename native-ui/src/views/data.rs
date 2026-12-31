@@ -162,17 +162,21 @@ pub(crate) fn byte_size(bytes: u64) -> String {
     format!("{bytes} B")
 }
 
+/// Whether an open document has to read its file again. Without the file, it keeps
+/// what it shows. The file may only have moved, or a program writes it again.
 pub(super) fn changed_on_disk(old: &Metadata, root: &Path, path: &Path) -> bool {
     let Ok(relative) = relative_file(root, path) else {
         return true;
     };
-    let metadata = files::with_project_file(root, relative, files::link_info);
-    metadata.ok().is_none_or(|now| {
-        now.dev() != old.dev()
-            || now.ino() != old.ino()
-            || now.len() != old.len()
-            || now.modified().ok() != old.modified().ok()
-    })
+    match files::with_project_file(root, relative, files::link_info) {
+        Ok(now) => {
+            now.dev() != old.dev()
+                || now.ino() != old.ino()
+                || now.len() != old.len()
+                || now.modified().ok() != old.modified().ok()
+        }
+        Err(error) => error.kind() != io::ErrorKind::NotFound,
+    }
 }
 
 /// What an open document should do after its file was reported as changed.
@@ -182,7 +186,7 @@ pub(super) enum Reread {
     /// Only the metadata changed.
     Touched(Arc<Source>),
     Text(Arc<Source>, Option<Arc<Inspection>>),
-    /// Load it again. The file is gone, binary or unreadable.
+    /// Load it again. The file is binary or unreadable.
     Other,
 }
 
@@ -223,7 +227,14 @@ pub(super) fn reread(source: &Source, root: &Path, path: &Path, edited: bool) ->
         .chain([View::Code])
         .flat_map(|view| std::iter::repeat_n(view, 3))
         .find_map(|view| read(view).ok())
-        .unwrap_or(Reread::Other)
+        .unwrap_or_else(|| {
+            // It can also be gone by now.
+            if changed_on_disk(source.metadata(), root, path) {
+                Reread::Other
+            } else {
+                Reread::Same
+            }
+        })
 }
 
 impl Source {

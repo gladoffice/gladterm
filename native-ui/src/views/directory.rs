@@ -354,12 +354,9 @@ impl Views {
             }
             self.refresh_summary_if_changed(&changes.metadata, cx);
         }
+        // An Editor follows its own file, but not the pictures that it previews.
         for editor in editor_views(cx) {
-            if let Some(path) = editor.read(cx).file()
-                && (changes.metadata.contains(path)
-                    || path.parent().is_some_and(|dir| affected.contains(dir))
-                    || editor.read(cx).previews_pictures(cx))
-            {
+            if editor.read(cx).previews_pictures(cx) {
                 editor.update(cx, |v, cx| v.check_document_change(cx));
             }
         }

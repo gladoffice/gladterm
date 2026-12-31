@@ -1345,7 +1345,7 @@ class FileEdit(ProjectDesktop):
                     self.assertEqual(current(), "fn greeting() {}\n")
             click(380, 380)
 
-    def test_external_change_keeps_the_line_and_a_deleted_file_returns(self):
+    def test_external_change_keeps_the_line_and_a_deleted_file_its_text(self):
         lines = ["fn greeting() {}"] + [f"// line {n:03}" for n in range(1, 300)]
         text = "\n".join(lines) + "\n"
         self.source.write_text(text)
@@ -1367,11 +1367,17 @@ class FileEdit(ProjectDesktop):
             keys("ctrl+Home")
             wait("caret on the first line", first_line)
             self.source.unlink()
-            wait("missing file", lambda: not first_line())
+            x("sleep", 2)
+            self.assertTrue(first_line(), "a missing file took its text away")
+            check_draft(changed)
+            # As when another program deletes the file and makes it again.
             self.source.write_text(text)
-            wait("file text returned", first_line)
-            click(700, 149)
-            check_draft(text)
+
+            def returned():
+                keys("ctrl+a", "ctrl+c")
+                return clipboard() == text
+
+            wait("file text returned", returned)
             click(380, 380)
 
     def test_large_image_preview_follows_the_file(self):

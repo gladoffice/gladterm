@@ -925,10 +925,17 @@ fn a_touched_file_keeps_its_document_and_a_changed_page_stays_in_place() {
         panic!("the text changed");
     };
     assert_eq!(next.text.as_ref().unwrap(), "one\n2\n");
+    // Without its file, a document keeps its text, but cannot bring the file back.
     fs::remove_file(&path).unwrap();
+    for edited in [false, true] {
+        assert!(matches!(reread(&next, root, &path, edited), Reread::Same));
+    }
+    assert!(save_text(root, &path, &next, "3".into(), next.encoding).is_err());
+    assert!(!path.exists());
+    fs::write(&path, "again\n").unwrap();
     assert!(matches!(
-        reread(&touched, root, &path, false),
-        Reread::Other
+        reread(&next, root, &path, false),
+        Reread::Text(..)
     ));
 
     let line = "0123456789abcde\n";

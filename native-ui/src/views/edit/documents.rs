@@ -253,7 +253,7 @@ impl Views {
         }
     }
 
-    /// Check only a file being shown again or reported by the Files watcher.
+    /// Check a file that is shown again or that somebody may have written.
     /// No synchronous file access on the UI thread, even for mounted paths.
     pub(crate) fn check_document_change(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.file.clone() else {
@@ -339,7 +339,7 @@ impl Views {
         }));
     }
 
-    /// Files may be closed or show other folders while a program writes the file.
+    /// The Editor watches its file itself. Files may be closed or show other folders.
     pub(in crate::views) fn follow_document(&mut self, cx: &mut Context<Self>) {
         let file = self.file.clone().filter(|_| self.visible);
         let place = file.map(|file| (self.documents.root.clone(), file));
@@ -348,28 +348,17 @@ impl Views {
     }
 
     fn check_file(&mut self, changes: &Changes, _: bool, cx: &mut Context<Self>) -> Step {
-        let Some(file) = self.file.clone() else {
+        let Some(file) = &self.file else {
             return Step::Done;
         };
         let folder = file
             .parent()
             .is_some_and(|dir| changes.directories.contains(dir));
-        if !folder && !changes.metadata.contains(&file) {
+        if !folder && !changes.metadata.contains(file) {
             return Step::Done;
         }
-        // Without the file, its text stays. It may only have moved.
-        let find = async move { file.symlink_metadata().is_ok().then_some(file) };
-        let found = cx.background_spawn(find);
-        let check = cx.spawn(async move |this, cx| {
-            if let Some(file) = found.await {
-                let _ = this.update(cx, |v, cx| {
-                    if v.file.as_ref() == Some(&file) {
-                        v.check_document_change(cx);
-                    }
-                });
-            }
-        });
-        Step::Check(check, LONG_PAUSE)
+        self.check_document_change(cx);
+        Step::Check(gpui::Task::ready(()), LONG_PAUSE)
     }
 
     pub(super) fn finish_check(&mut self, cx: &mut Context<Self>) {

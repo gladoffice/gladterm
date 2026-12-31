@@ -30,16 +30,22 @@ use std::{
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-fn settings(exe: &Path, log: &Path) -> Result<Value> {
-    // Claude invokes a command hook through a shell. Only these two absolute
-    // paths belong in the command. All event content arrives over stdin.
-    let (exe, log) = (shell_path(exe), shell_path(log));
-    let command = shlex::try_join([
-        exe.to_str().ok_or("Use a UTF-8 install path.")?,
-        "--hook",
-        log.to_str().ok_or("Use a UTF-8 socket path.")?,
-    ])?;
-    let hook = json!([{"hooks":[{"type":"command","command":command,"timeout":2}]}]);
+fn settings(exe: &Path, log: &Path, windows: bool) -> Result<Value> {
+    // Only these two absolute paths belong in the command. All event content
+    // arrives over stdin.
+    let exe = exe.to_str().ok_or("Use a UTF-8 install path.")?;
+    let log = log.to_str().ok_or("Use a UTF-8 socket path.")?;
+    let mut hook = json!({"type":"command","timeout":2});
+    if windows {
+        // A shell would be Git Bash or, without Git, PowerShell, which quote
+        // paths differently. With `args` Claude Code 2.1.139 and later starts
+        // the program itself. Chat needs 2.1.152 anyway.
+        hook["command"] = exe.into();
+        hook["args"] = json!(["--hook", log]);
+    } else {
+        hook["command"] = shlex::try_join([exe, "--hook", log])?.into();
+    }
+    let hook = json!([{"hooks":[hook]}]);
     let mut hooks = json!({});
     for name in [
         "SessionStart",
@@ -62,28 +68,6 @@ fn settings(exe: &Path, log: &Path) -> Result<Value> {
     Ok(json!({"hooks":hooks}))
 }
 
-#[cfg(unix)]
-fn shell_path(path: &Path) -> &Path {
-    path
-}
-
-/// Claude Code runs hooks in Git Bash or, without Git, in PowerShell. Only a
-/// path without quotes means the same in both, so write it with slashes and
-/// prefer the short form of one with spaces.
-#[cfg(windows)]
-fn shell_path(path: &Path) -> PathBuf {
-    let plain = |path: &Path| {
-        let safe = |c: char| c.is_alphanumeric() || "/\\:._-~".contains(c);
-        path.to_str().is_some_and(|path| path.chars().all(safe))
-    };
-    let path = if plain(path) {
-        path.to_owned()
-    } else {
-        gladterm_control::short_path(path).unwrap_or_else(|| path.to_owned())
-    };
-    PathBuf::from(path.to_string_lossy().replace('\\', "/"))
-}
-
 fn launch(project: &Path, program: &Path, args: &[OsString]) -> Result<()> {
     // The desktop names the conversation first, before the user's own options.
     let resume = match args {
@@ -99,7 +83,11 @@ fn launch(project: &Path, program: &Path, args: &[OsString]) -> Result<()> {
     );
     env::set_current_dir(project).map_err(|e| format!("Check the project passed to --cd. {e}"))?;
     let path = dir.join("settings.json");
-    let config = settings(&gladterm_control::executable()?, &dir.join("events.jsonl"))?;
+    let config = settings(
+        &gladterm_control::executable()?,
+        &dir.join("events.jsonl"),
+        cfg!(windows),
+    )?;
     let file = private(File::options().write(true).create_new(true)).open(&path)?;
     serde_json::to_writer(file, &config)?;
     let note = Note {
@@ -430,6 +418,30 @@ fn main() -> ExitCode {
 mod tests {
     use super::*;
     use std::{io::BufRead, thread};
+
+    #[test]
+    fn hooks_need_no_shell_on_windows() {
+        let hook = |exe: &str, log: &str, windows| {
+            let settings = settings(exe.as_ref(), log.as_ref(), windows).unwrap();
+            let hooks = settings["hooks"].as_object().unwrap();
+            let first = hooks["SessionStart"][0]["hooks"][0].clone();
+            assert!(hooks.values().all(|hook| hook[0]["hooks"][0] == first));
+            first
+        };
+        for folder in [r"C:\Users\John Smith", r"C:\Users\陈", r"C:\it's $HOME"] {
+            let exe = format!(r"{folder}\gladterm-claude.exe");
+            let log = format!(r"{folder}\events.jsonl");
+            assert_eq!(
+                hook(&exe, &log, true),
+                json!({"type":"command","timeout":2,"command":exe,"args":["--hook",log]})
+            );
+        }
+        assert_eq!(
+            hook("/opt/a b/gladterm-claude", "/run/events.jsonl", false),
+            json!({"type":"command","timeout":2,
+                "command":"'/opt/a b/gladterm-claude' --hook /run/events.jsonl"})
+        );
+    }
 
     #[test]
     fn every_hook_records_the_replayed_journal() {

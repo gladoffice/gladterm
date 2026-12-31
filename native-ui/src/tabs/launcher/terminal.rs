@@ -7,8 +7,7 @@ use crate::{
     opencode_config::Folders,
     worker::profile::Harness,
 };
-use gladterm_control::{AgentPath, Conversation, commands::agent::InstalledAgent};
-use std::path::Path;
+use gladterm_control::{AgentPath, Conversation, commands::agent::InstalledAgent, program_stem};
 
 /// The agents with rules in src/agents.rs: program and name. Without arguments
 /// each one starts its interactive interface.
@@ -64,12 +63,7 @@ pub fn known(program: &str) -> bool {
 
 /// The agent that a program is, by its file name.
 pub fn family(program: &str) -> Option<&'static str> {
-    let path = Path::new(program);
-    let name = match cfg!(windows) {
-        true => path.file_stem(),
-        false => path.file_name(),
-    };
-    self::program(name?.to_str()?)
+    self::program(&program_stem(program, cfg!(windows)))
 }
 
 /// Whether an entry starts this agent and not, for example, a shell for it.
@@ -288,6 +282,7 @@ pub(super) fn tiles(paths: &AgentPath, terminals: Vec<Agent>, entries: Vec<Agent
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
     use std::{collections::BTreeSet, fs};
 
     fn install(bin: &Path, name: &str) {
@@ -415,6 +410,7 @@ mod tests {
         assert_eq!(family("claude-wrapper"), None);
         let upper = cfg!(windows).then_some("codex");
         assert_eq!(family("CODEX.EXE"), upper);
+        assert_eq!(family(r"C:\npm\codex.cmd"), upper);
         assert_eq!(chat(path), Some(Harness::Claude));
         assert_eq!(chat("hermes"), None);
     }

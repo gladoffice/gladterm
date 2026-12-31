@@ -37,6 +37,8 @@ mod platform;
 #[path = "../../shared/plugin_paths.rs"]
 mod plugin_paths;
 mod plugins;
+#[path = "../../shared/powershell.rs"]
+mod powershell;
 mod project_search;
 mod rules;
 mod spacing;

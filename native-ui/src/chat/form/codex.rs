@@ -5,7 +5,7 @@ use super::{
     exact::{holds, torn, visible, visible_command},
     join, numbered, one_arrow, wrapped,
 };
-use crate::wire::Frame;
+use crate::{powershell, wire::Frame};
 use serde::Deserialize;
 use serde_json::Value;
 use std::{collections::BTreeSet, path::Path};
@@ -201,7 +201,7 @@ fn script(words: &[String]) -> Option<String> {
         [shell, flag, script] if matches!(flag.as_str(), "-c" | "-lc") => {
             usual(shell, cfg!(windows)).then(|| script.clone())
         }
-        [shell, ..] if powershell(words).is_some() && !usual(shell, cfg!(windows)) => None,
+        [shell, ..] if powershell::script(words).is_some() && !usual(shell, cfg!(windows)) => None,
         _ => script_or_words(words),
     }
 }
@@ -225,23 +225,8 @@ fn usual(shell: &str, windows: bool) -> bool {
     })
 }
 
-/// The words from the script of PowerShell on. Codex shows only the first.
-fn powershell(words: &[String]) -> Option<&[String]> {
-    let (shell, rest) = words.split_first()?;
-    let name = shell.rsplit(['/', '\\']).next()?.to_ascii_lowercase();
-    if !["pwsh", "powershell"].contains(&name.split('.').next()?) {
-        return None;
-    }
-    let is = |word: &String, flags: [&str; 2]| flags.iter().any(|f| word.eq_ignore_ascii_case(f));
-    let start = rest
-        .iter()
-        .position(|word| !is(word, ["-nologo", "-noprofile"]))?;
-    let (flag, script) = rest[start..].split_first()?;
-    (is(flag, ["-command", "-c"]) && !script.is_empty()).then_some(script)
-}
-
 fn script_or_words(words: &[String]) -> Option<String> {
-    match (words, powershell(words)) {
+    match (words, powershell::script(words)) {
         ([_, flag, script], _) if flag == "-lc" => Some(script.clone()),
         (_, Some([script])) => Some(script.clone()),
         // PowerShell also runs the words that the dialog leaves out.

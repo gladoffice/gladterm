@@ -18,7 +18,7 @@ pub use client::{
     acp_program, agent_command, app_id, bind_window, exchange, lost_reply, note_active,
     runtime_dir, runtime_dir_of, stream,
 };
-pub use conversation::{Conversation, Note, REQUESTS, plain_program};
+pub use conversation::{Conversation, Note, REQUESTS, plain_program, program_stem};
 #[cfg(target_os = "macos")]
 pub use platform::in_desktop_session;
 pub use platform::{
@@ -29,7 +29,7 @@ pub use platform::{
 #[cfg(windows)]
 pub use platform::{
     add_folders, batch, find_program, ignore_interrupts, keep_handles, program_command, program_in,
-    refuse_elevated, short_path, thread_time, user_variables,
+    refuse_elevated, thread_time, user_variables,
 };
 
 /// A window that starts its successor keeps plugins in folders off with this

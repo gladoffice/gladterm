@@ -149,7 +149,7 @@ replaces = ["empty-window", "chat-welcome", "tab-content", "status-content"]
 
 Turning on the plugin in **Plugins** gives it all parts in its `replaces`. Of several plugins for one part, the one that you turned on last draws it. The switches below a plugin that is on show which parts it has. Turn one on to give the part to this plugin, or off to let GladTerm draw it. Your choice stays when you turn on another plugin. It is `plugin_parts` in `settings.json`, such as `{"chat-welcome": "blob"}`, with an empty name for GladTerm. If the chosen plugin is off, the order counts again. If the plugin with the part stops, GladTerm draws the part. An agent cannot change your choice.
 
-`view(ctx)` gets the name of the part as `ctx.place`. The part can hold `{kind = "original"}` once, which is what GladTerm would draw there. GladTerm draws the whole part itself while the plugin loads and starts, when `view` returns `nil`, and after an error or when you turn the plugin off. If a view waits and nothing comes from the plugin for five seconds, GladTerm draws all of its parts until the next answer.
+`view(ctx)` gets the name of the part as `ctx.place`. The part can hold `{kind = "original"}` once, which is what GladTerm would draw there. GladTerm draws the whole part itself while the plugin loads and starts, when `view` returns `nil`, and after an error or when you turn the plugin off. If a view waits and nothing comes from the plugin for five seconds, GladTerm draws all of its parts until the next answer. The page of `empty-window` scrolls. The other parts cut off what is larger than `width` and `height`.
 
 The terminal grid, the message box, approvals and other questions, checks before pasting and Settings cannot be replaced.
 
@@ -170,7 +170,9 @@ The terminal grid, the message box, approvals and other questions, checks before
 
 A plugin never gets commands, paths, messages or the contents of a terminal.
 
-`on(event)` is optional. A press on a button calls it with `kind = "click"` and the `id` of the button. Every visible place is drawn again afterwards.
+`on(event)` is optional. A press on a button calls it with `kind = "click"` and the `id` of the button, but not with the pane. Every visible place is drawn again afterwards.
+
+All places and panes share one Lua state, so keep what belongs to a pane under its `ctx.pane`. Lua has `math`, `string`, `table` and `utf8`. It has no files, `require` or `pcall`, and no patterns, so `string.find` looks for plain text. It has no clock either. A call by `refresh` looks like any other one and comes only in the active window, so counting these calls measures time only roughly.
 
 ### Events
 
@@ -185,7 +187,7 @@ Name the other events that the plugin wants in `plugin.toml`, such as `events = 
 | `theme.changed` | `dark` |
 | `result` | `command`, `id` of the button if it has one, `ok`, and `value` or `error` |
 
-A plugin gets events only while one of its places is visible. An empty place counts too, so `view` can return `nil` until something happens. GladTerm asks the service for `agent.status` and `command.finished` only while a visible plugin wants them, and for `agent.status` the service checks all sessions once a second. Of several events of one kind and session that wait for a slow plugin, only the newest arrives.
+A plugin gets events only while one of its places is visible, except for `result`, which also arrives later. An empty place counts too, so `view` can return `nil` until something happens. GladTerm asks the service for `agent.status` and `command.finished` only while a visible plugin wants them, and for `agent.status` the service checks all sessions once a second. Of several events of one kind and session that wait for a slow plugin, only the newest arrives.
 
 Events only inform. They cannot stop or change anything, and they hold no command, path or text. The only exception is the `value` of a command that the plugin ran itself.
 
@@ -210,13 +212,16 @@ A button with `run` instead of `on(event)` runs a [command of GladTerm](commands
 ```lua
 {kind = "button", text = "Split", run = {"pane split", side = "right"}}
 {kind = "button", text = "Read", id = "read", run = {"terminal read", {pane = 3}}}
+{kind = "button", text = "Notes", run = {"tab new", {focus = true}, directory = "/home/me/notes"}}
+{kind = "button", text = "Monitor", run = {"tab new", {focus = true}, argv = {"top"}}}
 ```
 
-It has the form of `gladterm.command`: the name, the arguments by name, and a table with `pane`, `session`, `tab` or `focus`. Without a target it works on the pane of the place. The tooltip shows the whole command. While the window shows a terminal grid, it has only the name of the command, or the ID of the plugin on other buttons. While something waits for an answer, plugins have no tooltips. Screen readers always hear the whole command.
+It has the form of `gladterm.command`: the name, a table with `pane`, `session`, `tab` or `focus` if you need one, and the arguments by name. The name of an argument is the one in the [reference](commands.md) in lowercase, with `_` for a hyphen inside. `TEXT` is `text`, `--ignore-case` is `ignore_case`, `-- COMMAND ...` is the list `argv`, and `PATH ...` is the list `paths`. A few differ, such as `file` for the `PATH` of an editor or Git command. Write absolute paths, since `~` does not work. Without a target it works on the pane of the place. The tooltip shows the whole command. While the window shows a terminal grid, it has only the name of the command, or the ID of the plugin on other buttons. While something waits for an answer, plugins have no tooltips. Screen readers always hear the whole command.
 
 - Only your own press runs it, with the mouse, the keyboard or a screen reader. Lua, an event and `gladterm plugin press` cannot. A held key counts once, when you release it. A press within 0.4 seconds after the command appeared or changed does not count, and neither does one on a view that still belongs to the pane you just left. The keyboard reaches the buttons in `toolbar`, see its place above.
 - The plugin is the caller, as `plugin:ID`, and not you. The [permissions of agents](cli.md#permissions-of-agents) apply to it: layout is allowed, and reading, input and managing ask. It cannot write into GladTerm's settings folder.
 - Input to an existing terminal asks every time, even if input is allowed in Settings. The question shows the whole text and the terminal. It is refused while an agent there waits for an approval.
+- For a prompt on the welcome page of Chat use `agent message`, which sends it after your answer. `agent draft` fails while the keyboard is in the message box, as it usually is there.
 - **Always allow** belongs to the ID and lasts until you update, remove or turn on the plugin. An answer to the question of an earlier version is not saved. If you edit the files of an enabled plugin yourself, it stays. You can also remove it in Settings.
 - Buttons cannot run `events`, `permission`, commands of the launcher such as `guide`, commands with a password, or anything outside of the catalog. A command has at most 1024 characters.
 - If the plugin stops, its open question disappears and GladTerm no longer waits for its command. What the command already did stays. A failure appears in the window, and `result` tells the plugin.

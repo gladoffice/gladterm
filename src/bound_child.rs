@@ -36,6 +36,35 @@ pub fn in_group(cmd: &mut tokio::process::Command, foreground: bool) {
     }
 }
 
+/// Wait for the exit of a program from `in_group`. Its launcher leads a session
+/// without a shell, so nobody else could continue it after Ctrl+Z. The kernel
+/// ignores SIGTSTP for a program alone in its session, but not below a launcher.
+/// Programs can wait for SIGCONT, so continue it. SIGSTOP stays a stop.
+#[cfg(unix)]
+pub async fn wait(tui: &mut tokio::process::Child) -> std::io::Result<std::process::ExitStatus> {
+    use rustix_openpty::rustix::process::{
+        Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid,
+    };
+    use tokio::signal::unix::{SignalKind, signal};
+
+    let mut changed = signal(SignalKind::child())?;
+    loop {
+        // Without EXITED this never takes the exit status from tokio.
+        let options = WaitIdOptions::STOPPED | WaitIdOptions::NOHANG;
+        if let Some(pid) = tui.id().and_then(|pid| Pid::from_raw(pid as i32))
+            && let Ok(Some(status)) = waitid(WaitId::Pid(pid), options)
+            && status.stopping_signal() == Some(libc::SIGTSTP)
+        {
+            // An error means that the group has ended.
+            let _ = kill_process_group(pid, Signal::CONT);
+        }
+        tokio::select! {
+            status = tui.wait() => return status,
+            Some(()) = changed.recv() => {}
+        }
+    }
+}
+
 /// Ask a child that has not been reaped to end by itself.
 #[cfg(unix)]
 #[allow(dead_code)]

@@ -77,6 +77,11 @@ pub fn in_group(cmd: &mut Command, foreground: bool) {
     }
 }
 
+/// Wait for the exit of a program from `in_group`. Nothing on Windows stops it like Ctrl+Z.
+pub async fn wait(tui: &mut Child) -> io::Result<std::process::ExitStatus> {
+    tui.wait().await
+}
+
 /// Ask a program from `in_group` to end by itself.
 #[allow(dead_code)]
 pub fn ask_to_end(pid: u32) {

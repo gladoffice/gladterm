@@ -29,12 +29,21 @@ pub enum MobileError {
     Disconnected { reason: String },
     #[error("{reason}")]
     Rejected { reason: String },
+    /// Nobody answered an invitation, so its code is still unused.
+    #[error("{reason}")]
+    Unanswered { reason: String },
 }
 type Result<T> = std::result::Result<T, MobileError>;
 
 // Both apps translate these fixed sentences. See mobile/tests/messages.py.
 fn disconnected(sentence: &'static str) -> MobileError {
     MobileError::Disconnected {
+        reason: sentence.into(),
+    }
+}
+
+fn unanswered(sentence: &'static str) -> MobileError {
+    MobileError::Unanswered {
         reason: sentence.into(),
     }
 }
@@ -404,7 +413,7 @@ pub fn connect_pair(invitation: String) -> Result<Arc<Mobile>> {
     let offer = Invitation::parse(&invitation)
         .map_err(|_| disconnected("Invalid pairing code. Scan a new code from GladTerm."))?;
     let mut stream = offer.connect().map_err(|_| {
-        disconnected("Could not connect. Check the network and scan a new code from GladTerm.")
+        unanswered("Could not connect. Check the network and scan a new code from GladTerm.")
     })?;
     stream.set_deadline(ANSWER);
     stream.write_all(b"mobile\n").map_err(pairing_failed)?;
@@ -739,7 +748,7 @@ mod tests {
         let offer = Invitation::new(&format!("ws://{}", listener.local_addr().unwrap())).unwrap();
         drop(listener);
         assert!(
-            matches!(connect_pair(offer.code()), Err(MobileError::Disconnected {reason})
+            matches!(connect_pair(offer.code()), Err(MobileError::Unanswered {reason})
             if reason.contains("scan a new code") && !reason.contains(&offer.code()))
         );
     }

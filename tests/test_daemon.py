@@ -170,15 +170,15 @@ open("sent", "w").close()
             kinds = {e["name"]: e["kind"] for e in listing["entries"]}
             self.assertEqual(kinds, {"src": "folder", "out": "link", "pipe": "other"})
             self.assertIs(listing["left_out"], False)
-            self.assertEqual(ask("read", path="src/main.rs"), {"size": 13})
+            self.assertEqual(ask("read", path="src/main.rs", most=99), {"size": 13})
             part = ask("next")
             self.assertEqual((part["bytes"], part["end"]), (13, True))
             self.assertEqual(stream.read(13), b"fn main() {}\n")
             for path in ("out/secret", "out", "../secret", str(home / "secret")):
-                self.assertIn("error", ask("read", path=path))
+                self.assertIn("error", ask("read", path=path, most=99))
             self.assertIn("Links", ask("list", path="out")["error"])
             # Nobody ever opens the other end of the pipe.
-            self.assertIn("regular file", ask("read", path="pipe")["error"])
+            self.assertIn("regular file", ask("read", path="pipe", most=99)["error"])
             # The connection is not the one of the service any more, and there is
             # no request that writes.
             for op in ("spawn", "list", "write", "files", "open"):

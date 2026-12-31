@@ -513,6 +513,14 @@ impl Client {
         true
     }
 
+    /// Pictures that the new frame no longer shows leave the graphics card.
+    fn replace_frame(&mut self, frame: Frame, window: &mut Window, cx: &mut App) {
+        for image in grid::pictures::unused(&self.frame.pictures, &frame.pictures) {
+            cx.drop_image(image, Some(window))
+        }
+        self.frame = Rc::new(frame);
+    }
+
     fn update(&mut self, frame: Frame, window: &mut Window, cx: &mut Context<Self>) {
         self.program_activity();
         if self.active && frame.terminal.copies != self.frame.terminal.copies {
@@ -521,14 +529,11 @@ impl Client {
             self.grid.copied_at = (!frame.resumed).then(grid::notice);
             self.accept_copy(window, cx);
         }
-        for image in grid::pictures::unused(&self.frame.pictures, &frame.pictures) {
-            cx.drop_image(image, Some(window))
-        }
         if self.change_inline(&frame, window, cx)
             && matches!(self.mode, Mode::Sleeping)
             && self.area.is_some()
         {
-            self.frame = Rc::new(frame);
+            self.replace_frame(frame, window, cx);
             return self.enable(window, cx);
         }
         // Preserve the latest paste guard even when no paint is necessary.
@@ -536,7 +541,7 @@ impl Client {
         // Events only depend on the PTY meter and prompt eligibility.
         if self.auto_chat(&frame, cx) && self.focus.contains_focused(window, cx) {
             self.chat.as_mut().unwrap().open_when_ready = false;
-            self.frame = Rc::new(frame);
+            self.replace_frame(frame, window, cx);
             return self.enable(window, cx);
         }
         let previous = &self.frame;
@@ -554,7 +559,7 @@ impl Client {
                     .as_ref()
                     .is_some_and(|c| c.harness.same_surface(previous, &frame))
         {
-            self.frame = Rc::new(frame);
+            self.replace_frame(frame, window, cx);
             self.sync_form(window, cx);
             self.sync_codex_queue(cx);
             return;
@@ -568,7 +573,7 @@ impl Client {
             window.invalidate_character_coordinates();
         }
         self.grid.invalidate(&self.frame, &frame);
-        self.frame = Rc::new(frame);
+        self.replace_frame(frame, window, cx);
         if matches!(self.mode, Mode::Review { .. }) {
             self.pause("Screen changed. Review the new prompt.", window, cx);
         }

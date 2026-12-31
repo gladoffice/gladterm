@@ -381,12 +381,14 @@ void gladtermvt_colors(Vt *vt, const GhosttyColorRgb defaults[258], GhosttyColor
 bool gladtermvt_compact(Vt *vt) {
     uint64_t activity;
     GhosttyTerminalCompressionResult result = GHOSTTY_TERMINAL_COMPRESSION_RESULT_PENDING;
+    // The activity only counts changes of the history, but every frame reads the screen.
+    bool freed = vt->state != NULL;
+    free_view(vt);
     if (ghostty_terminal_compression_activity(vt->term, &activity) != GHOSTTY_SUCCESS || activity == vt->packed)
-        return false;
+        return freed;
     // One step is about one page, and a full history has fewer than this.
     for (int i = 0; i < 1024 && result == GHOSTTY_TERMINAL_COMPRESSION_RESULT_PENDING; i++)
         if (ghostty_terminal_compress(vt->term, GHOSTTY_TERMINAL_COMPRESSION_MODE_INCREMENTAL, &result) != GHOSTTY_SUCCESS) break;
     ghostty_terminal_compression_activity(vt->term, &vt->packed);
-    free_view(vt);
     return true;
 }

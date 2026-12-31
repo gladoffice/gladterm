@@ -298,6 +298,7 @@ impl SettingsWindow {
             return false;
         }
         let source = p.source.as_ref().unwrap();
+        let draft = source.is_draft();
         if let Some(original) = &source.original {
             if apply && !source.read_failed && original != &source.field.read(cx).file().to_string()
             {
@@ -313,12 +314,8 @@ impl SettingsWindow {
         p.source = None;
         p.error = None;
         match self.page {
-            Page::Appearance
-            | Page::Language
-            | Page::Terminal
-            | Page::Permissions
-            | Page::Tools
-            | Page::Fonts => {
+            // Other pages save the draft too. The fields must show its new text.
+            _ if draft => {
                 p.selected = 0;
                 p.refresh_hex(cx);
                 p.select_face(p.face, w, cx);

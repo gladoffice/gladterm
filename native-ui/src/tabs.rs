@@ -1027,7 +1027,7 @@ impl Tabs {
                         let unconfirmed = std::mem::take(&mut client.unconfirmed);
                         // The agent may have exited or changed while offline.
                         client.change_inline(&frame, w, cx);
-                        client.frame = frame.into();
+                        client.replace_frame(frame, w, cx);
                         client.listener = Client::listen(updates.clone(), w, cx);
                         client.updates = updates;
                         if client.view.watching() {

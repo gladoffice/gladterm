@@ -74,6 +74,24 @@ def keep_changes_on_disk(wid, config):
     return_to_main(wid)
 
 
+def change_look_from_about(wid, config):
+    """The form must not put its old color and font back over these edits."""
+    settings = config / "settings.json"
+    changes = {"color_scheme": "sky", "font_family": "DejaVu Sans Mono"}
+    x("key", "ctrl+comma")
+    title(wid, "Settings")
+    x("key", "ctrl+0", *["ctrl+Tab"] * 2, "sleep", 0.3)
+    click(804, 131)
+    wait("About edits the common settings", lambda: '"editor_wrap"' in copy_json())
+    paste(json.dumps(json.loads(copy_json()) | changes))
+    click(804, 131)  # Back to the form
+    x("sleep", 0.3, "key", "ctrl+s")
+    return_to_main(wid)
+    saved = json.loads(settings.read_text())
+    assert saved == saved | changes, saved
+    assert not (config / "themes/custom-interface.json").exists()
+
+
 def exercise(api):
     shell(api)
     config = Path.home() / ".config/gladterm"
@@ -146,6 +164,7 @@ def exercise(api):
         for name in ("tui.json", "acp.json"):
             assert json.loads((config / name).read_text())[0]["id"] == "sample"
         keep_changes_on_disk(wid, config)
+        change_look_from_about(wid, config)
 
 
 if __name__ == "__main__":

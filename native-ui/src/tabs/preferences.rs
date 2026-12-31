@@ -207,6 +207,46 @@ impl Control {
         }
     }
 
+    /// The settings that are on or off.
+    fn flag(self, p: &mut Preferences) -> Option<&mut bool> {
+        Some(match self {
+            Self::UseSchemeBackground => &mut p.use_scheme_background,
+            Self::Blur => &mut p.background_blur,
+            Self::TerminalLigatures => &mut p.font_ligatures,
+            Self::InterfaceLigatures => &mut p.ui_ligatures,
+            Self::PaneLigatures => &mut p.pane_ligatures,
+            Self::ChatLigatures => &mut p.chat_ligatures,
+            Self::InputLigatures => &mut p.composer_ligatures,
+            Self::EditorLigatures => &mut p.editor_ligatures,
+            Self::BarLigatures => &mut p.bar_ligatures,
+            Self::StatusLigatures => &mut p.status_ligatures,
+            Self::EditorCjkColumns => &mut p.editor_cjk_columns,
+            Self::AutoSpacing => &mut p.auto_spacing,
+            Self::NormalizeSpaces => &mut p.normalize_spaces,
+            Self::Punctuation => &mut p.chinese_punctuation,
+            Self::ConfirmRunning => &mut p.confirm_running,
+            Self::RestoreLayout => &mut p.restore_layout,
+            Self::ResumeAgents => &mut p.resume_agents,
+            Self::RestoreWindows => &mut p.restore_windows,
+            Self::RememberWindow => &mut p.remember_window,
+            Self::DefaultSidebar => &mut p.default_sidebar,
+            Self::AlwaysBlink => &mut p.always_blink,
+            Self::RightClickCopyPaste => &mut p.right_click_copy_paste,
+            Self::CtrlVPaste => &mut p.ctrl_v_paste,
+            Self::CtrlCCopy => &mut p.ctrl_c_copy,
+            Self::ProgramCopy => &mut p.program_copy,
+            Self::PopupNotifications => &mut p.popup_notifications,
+            Self::NotificationRequest => &mut p.notification_request,
+            Self::NotificationBadge => &mut p.notification_badge,
+            Self::ShellMarks => &mut p.shell_marks,
+            Self::CheckUpdates => &mut p.check_updates,
+            Self::Scrollbars => &mut p.vertical_scrollbars,
+            Self::Width => &mut p.full_width,
+            Self::Wrap => &mut p.editor_wrap,
+            _ => return None,
+        })
+    }
+
     fn level(self, p: &mut Preferences) -> Option<(&mut u8, RangeInclusive<u8>, u8)> {
         let value = match self {
             Self::Opacity => &mut p.background_opacity,
@@ -528,49 +568,19 @@ impl Editor {
 
     fn choice(&self, control: Control) -> Option<(usize, usize)> {
         let p = &self.options;
+        if let Some(on) = control.flag(&mut p.clone()) {
+            return Some(((*on).into(), 2));
+        }
         Some(match control {
             Control::Language => (
                 Language::ALL.iter().position(|&l| l == p.language).unwrap(),
                 Language::ALL.len(),
             ),
-            Control::UseSchemeBackground => (p.use_scheme_background.into(), 2),
-            Control::Blur => (p.background_blur.into(), 2),
-            Control::TerminalLigatures => (p.font_ligatures.into(), 2),
-            Control::InterfaceLigatures => (p.ui_ligatures.into(), 2),
-            Control::PaneLigatures => (p.pane_ligatures.into(), 2),
-            Control::ChatLigatures => (p.chat_ligatures.into(), 2),
-            Control::InputLigatures => (p.composer_ligatures.into(), 2),
-            Control::EditorLigatures => (p.editor_ligatures.into(), 2),
-            Control::BarLigatures => (p.bar_ligatures.into(), 2),
-            Control::StatusLigatures => (p.status_ligatures.into(), 2),
-            Control::EditorCjkColumns => (p.editor_cjk_columns.into(), 2),
-            Control::AutoSpacing => (p.auto_spacing.into(), 2),
-            Control::NormalizeSpaces => (p.normalize_spaces.into(), 2),
-            Control::Punctuation => (p.chinese_punctuation.into(), 2),
-            Control::ConfirmRunning => (p.confirm_running.into(), 2),
-            Control::RestoreLayout => (p.restore_layout.into(), 2),
-            Control::ResumeAgents => (p.resume_agents.into(), 2),
-            Control::RestoreWindows => (p.restore_windows.into(), 2),
-            Control::RememberWindow => (p.remember_window.into(), 2),
-            Control::DefaultSidebar => (p.default_sidebar.into(), 2),
-            Control::AlwaysBlink => (p.always_blink.into(), 2),
-            Control::RightClickCopyPaste => (p.right_click_copy_paste.into(), 2),
-            Control::CtrlVPaste => (p.ctrl_v_paste.into(), 2),
-            Control::CtrlCCopy => (p.ctrl_c_copy.into(), 2),
-            Control::ProgramCopy => (p.program_copy.into(), 2),
-            Control::PopupNotifications => (p.popup_notifications.into(), 2),
-            Control::NotificationRequest => (p.notification_request.into(), 2),
-            Control::NotificationBadge => (p.notification_badge.into(), 2),
-            Control::ShellMarks => (p.shell_marks.into(), 2),
-            Control::CheckUpdates => (p.check_updates.into(), 2),
-            Control::Scrollbars => (p.vertical_scrollbars.into(), 2),
             Control::Mode => ((!p.is_light()).into(), 2),
             Control::Face => (
                 Face::ALL.iter().position(|&face| Some(face) == self.face)?,
                 Face::ALL.len(),
             ),
-            Control::Width => (p.full_width.into(), 2),
-            Control::Wrap => (p.editor_wrap.into(), 2),
             Control::MinimumContrast => (p.minimum_contrast as usize, MinimumContrast::ALL.len()),
             Control::TerminalEngine => (p.terminal_engine as usize, TerminalEngine::ALL.len()),
             Control::Cjk => (p.cjk as usize, Cjk::ALL.len()),
@@ -598,45 +608,16 @@ impl Editor {
         cx: &mut Context<SettingsWindow>,
     ) {
         self.chosen(control);
+        if let Some(on) = control.flag(&mut self.options) {
+            *on = i == 1;
+            return;
+        }
         match control {
             Control::Language => self.options.language = Language::ALL[i],
-            Control::UseSchemeBackground => self.options.use_scheme_background = i == 1,
-            Control::Blur => self.options.background_blur = i == 1,
-            Control::TerminalLigatures => self.options.font_ligatures = i == 1,
-            Control::InterfaceLigatures => self.options.ui_ligatures = i == 1,
-            Control::PaneLigatures => self.options.pane_ligatures = i == 1,
-            Control::ChatLigatures => self.options.chat_ligatures = i == 1,
-            Control::InputLigatures => self.options.composer_ligatures = i == 1,
-            Control::EditorLigatures => self.options.editor_ligatures = i == 1,
-            Control::BarLigatures => self.options.bar_ligatures = i == 1,
-            Control::StatusLigatures => self.options.status_ligatures = i == 1,
-            Control::EditorCjkColumns => self.options.editor_cjk_columns = i == 1,
-            Control::AutoSpacing => self.options.auto_spacing = i == 1,
-            Control::NormalizeSpaces => self.options.normalize_spaces = i == 1,
-            Control::Punctuation => self.options.chinese_punctuation = i == 1,
-            Control::ConfirmRunning => self.options.confirm_running = i == 1,
-            Control::RestoreLayout => self.options.restore_layout = i == 1,
-            Control::ResumeAgents => self.options.resume_agents = i == 1,
-            Control::RestoreWindows => self.options.restore_windows = i == 1,
-            Control::RememberWindow => self.options.remember_window = i == 1,
-            Control::DefaultSidebar => self.options.default_sidebar = i == 1,
-            Control::AlwaysBlink => self.options.always_blink = i == 1,
-            Control::RightClickCopyPaste => self.options.right_click_copy_paste = i == 1,
-            Control::CtrlVPaste => self.options.ctrl_v_paste = i == 1,
-            Control::CtrlCCopy => self.options.ctrl_c_copy = i == 1,
-            Control::ProgramCopy => self.options.program_copy = i == 1,
-            Control::PopupNotifications => self.options.popup_notifications = i == 1,
-            Control::NotificationRequest => self.options.notification_request = i == 1,
-            Control::NotificationBadge => self.options.notification_badge = i == 1,
-            Control::ShellMarks => self.options.shell_marks = i == 1,
-            Control::CheckUpdates => self.options.check_updates = i == 1,
-            Control::Scrollbars => self.options.vertical_scrollbars = i == 1,
             Control::Mode => {
                 self.change_mode([Appearance::Light, Appearance::Dark][i], cx);
             }
             Control::Face => self.select_face(Some(Face::ALL[i]), w, cx),
-            Control::Width => self.options.full_width = i == 1,
-            Control::Wrap => self.options.editor_wrap = i == 1,
             Control::MinimumContrast => self.options.minimum_contrast = MinimumContrast::ALL[i],
             Control::TerminalEngine => self.options.terminal_engine = TerminalEngine::ALL[i],
             Control::Cjk => self.options.cjk = Cjk::ALL[i],
@@ -2555,6 +2536,21 @@ mod tests {
         assert!(save(&options, &disk, &opened).is_none());
         // The previous attempt wrote the file before it failed.
         assert!(save(&options, &options, &opened).is_some());
+    }
+
+    #[test]
+    fn every_switch_changes_exactly_its_setting() {
+        let before = Preferences::default();
+        for (&control, field) in &catalog::CATALOG.fields {
+            let mut p = before.clone();
+            if let Some(on) = control.flag(&mut p) {
+                *on = !*on;
+                assert_eq!(outside::changed(&before, &p), [field.value.as_str()]);
+            } else {
+                let switch = matches!(field.widget, Widget::Toggle | Widget::Checkbox);
+                assert!(!switch, "{control:?}");
+            }
+        }
     }
 
     #[test]

@@ -77,6 +77,7 @@ function view(ctx)
     return {kind = "column", gap = 8, children = {
         {kind = "text", text = "Folder: " .. tostring(ctx.folder)},
         offer("Hidden", "a\u{202e}b"),
+        offer("Long", "one" .. string.rep("\n", 12) .. "two"),
         offer("First", "one\ntwo"),
         offer("Second", "other"),
         offer("Replace", "other", {replace = true}),
@@ -146,6 +147,8 @@ def drafts(cli, write, shell):
     cli.text("settings", "set", "agent_input=ask", "agent_layout=allow")
     folder(HOME)
     fails("Hidden", "Remove controls and invisible")
+    # The box would not show all of it.
+    asks("Long")
     # This works only if the box is still empty.
     offer("First")
     check_kept_draft("one\ntwo")

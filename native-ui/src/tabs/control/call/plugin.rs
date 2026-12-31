@@ -2,6 +2,7 @@
 //! command from outside, but the service sees `plugin:ID` instead of the user.
 use super::{REFUSED, failure, forward, older_service, run};
 use crate::{
+    chat_view::clean_paste,
     i18n::msg,
     packages::{self, Ended},
     tabs::Tabs,
@@ -16,6 +17,7 @@ use gladterm_control::{
 use gpui::{AsyncWindowContext, Context, EntityId, Task, WeakEntity, Window, canvas, prelude::*};
 use serde_json::Value;
 use std::io;
+use unicode_width::UnicodeWidthStr;
 
 /// Whether the service judged the one who asked. The window itself counts as
 /// the user, so nothing else may be taken for a permission of a plugin.
@@ -39,11 +41,18 @@ pub(super) fn older() -> Failure {
     )
 }
 
+/// The message box shows such a text from its beginning to its end.
+fn is_short(text: &str) -> bool {
+    // Several characters become a line break there.
+    let text = clean_paste(text);
+    text.split('\n').count() <= 3 && text.width().max(text.chars().count()) <= 160
+}
+
 impl Tabs {
-    /// Put the text of `agent draft` into the Chat around the button. It needs no
-    /// question, because the user sees it there before sending it. It never takes
-    /// the place of another text. `None` if the command means anything else or
-    /// the user forbids input, and then it takes the way of the others.
+    /// Put a short text of `agent draft` into the Chat around the button. It needs
+    /// no question, because the user sees all of it there before sending it. It
+    /// never takes the place of another text. `None` if the command means anything
+    /// else or the user forbids input, and then it takes the way of the others.
     fn draft_here(
         &self,
         owner: EntityId,
@@ -56,8 +65,8 @@ impl Tabs {
         let replaces = call.args.get("replace").is_some_and(|value| *value == true);
         let waits = self.waits(page.read(cx)) || page.read(cx).asks();
         let denied = cx.global::<Preferences>().agent_input == Rule::Deny;
-        if call.command != "agent draft" || page.entity_id() != owner || replaces || waits || denied
-        {
+        let here = call.command == "agent draft" && page.entity_id() == owner;
+        if !here || !is_short(text) || replaces || waits || denied {
             return None;
         }
         let result = page.update(cx, |page, cx| page.put_draft(text, false, true, w, cx));
@@ -247,6 +256,19 @@ mod tests {
         let mut wrong = call();
         wrong.plugin = Some("cat dog".into());
         assert!(!is_caller(&wrong, &verdict(Caller::default())));
+    }
+
+    #[test]
+    fn a_text_without_a_question_has_three_lines_of_160_columns() {
+        for (short, long) in [
+            ("a".repeat(160), "a".repeat(161)),
+            ("字".repeat(80), "字".repeat(81)),
+            ("one\ntwo\nthree".into(), "one\n\n\nfour".into()),
+            ("one\r\ntwo".into(), "one\r\u{2028}\u{85}four".into()),
+        ] {
+            assert!(is_short(&short), "{short:?}");
+            assert!(!is_short(&long), "{long:?}");
+        }
     }
 
     #[test]

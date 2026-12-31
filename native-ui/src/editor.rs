@@ -306,19 +306,20 @@ pub(crate) enum TextEdit {
     SelectAll,
 }
 
-/// Each column counts as wide as the font is high. Most are narrower, which leaves
-/// room for the wrapping of words. `width` is the room for text and `height` that of the whole box.
+/// Each column counts as wide as the font is high. Two neighboring rows of a line
+/// hold more than the columns of one, wherever the words wrap. `width` is the room
+/// for text and `height` that of the whole box.
 fn fits(text: &str, width: f32, height: f32, font: f32) -> bool {
     let columns = (width / font) as usize;
     let rows = |line: &str| {
         line.width()
             .max(line.chars().count())
-            .div_ceil(columns)
+            .div_ceil(columns / 2)
             .max(1)
     };
     // Several characters become a line break in the box.
     let text = crate::chat_view::clean_paste(text);
-    columns > 0 && text.split('\n').map(rows).sum::<usize>() as f32 * (font + 6.) + 18. <= height
+    columns > 1 && text.split('\n').map(rows).sum::<usize>() as f32 * (font + 6.) + 18. <= height
 }
 
 impl Draft {
@@ -1415,15 +1416,16 @@ mod tests {
 
     #[test]
     fn a_text_fits_only_if_every_row_does() {
-        // Nine rows of 20 columns.
+        // Nine rows of 20 columns, which can be half empty.
         let fits_here = |text: &str| fits(text, 280., 200., 14.);
-        for (text, most) in [("a", 180), ("字", 90), ("a\n", 9), ("a\r\u{2028}", 5)] {
+        for (text, most) in [("a", 90), ("字", 45), ("a\n", 9), ("a\r\u{2028}", 5)] {
             // The box drops line breaks at the end.
             let text = |n| format!("{}b", text.repeat(n - 1));
             assert!(fits_here(&text(most)), "{most}");
             assert!(!fits_here(&text(most + 1)), "{most}");
         }
-        let text = "a".repeat(100);
+        assert!(!fits_here(&"WWWWWWWWWWW ".repeat(15)));
+        let text = "a".repeat(80);
         assert!(fits_here(&text));
         // A narrow pane, a low one, a large font and a box without a frame.
         assert!(!fits(&text, 140., 200., 14.));

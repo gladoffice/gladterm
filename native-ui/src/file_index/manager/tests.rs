@@ -109,7 +109,8 @@ fn exclusions_refresh_and_deletion() {
         access(0o300);
         let result = apply(Action::Exclude(inner.join("private")), &cancel);
         access(0o700);
-        assert!(result.is_err());
+        let reason = explain(&result.unwrap_err());
+        assert!(reason.starts_with(&format!("Cannot list {}. ", root.display())));
         let entries = load().unwrap().entries;
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].root, inner);

@@ -12,7 +12,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    fs::{File, TryLockError},
+    fs::{self, File, TryLockError},
     io,
     path::{Component, Path, PathBuf},
     sync::{
@@ -151,6 +151,8 @@ fn build(root: &Path, contents: bool, rules: &Policy, cancel: &AtomicBool) -> io
             "GladTerm does not index private or system folders.",
         )));
     }
+    fs::read_dir(root)
+        .map_err(|e| io::Error::other(msg("Cannot list {}. {}", &[&root.display(), &e])))?;
     if contents {
         content::build_excluding(root, &rules.excluded, cancel)?;
     } else {

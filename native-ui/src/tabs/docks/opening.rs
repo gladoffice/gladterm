@@ -10,7 +10,11 @@ use crate::{
 use anyhow::{Result, anyhow, ensure};
 use gladterm_control::commands::{Failure, FilePath, Nothing, edit::InWindow};
 use gpui::{Context, Task, Window, prelude::*};
-use std::path::PathBuf;
+use std::{
+    fs::Metadata,
+    io,
+    path::{Path, PathBuf},
+};
 
 /// What a selection holds, and why the first of the others cannot open.
 #[derive(Debug, Default, PartialEq)]
@@ -20,17 +24,25 @@ struct Sorted {
     error: Option<String>,
 }
 
+/// Where a path leads and what is there. The Editor does not read a file whose
+/// folder is a link. A lost network drive blocks this, so never call it on the
+/// thread of the window.
+pub(super) fn resolve(path: &Path) -> io::Result<(PathBuf, Metadata)> {
+    let real = files::canonicalize(path)?;
+    let kind = real.metadata()?;
+    Ok((real, kind))
+}
+
 /// Look at the disk. A pipe or device could block the Editor.
 fn sort(paths: Vec<PathBuf>) -> Sorted {
     let mut sorted = Sorted::default();
     for path in paths {
-        let found = files::canonicalize(&path).and_then(|real| Ok((real.metadata()?, real)));
-        let error = match found {
-            Ok((kind, real)) if kind.is_dir() => {
+        let error = match resolve(&path) {
+            Ok((real, kind)) if kind.is_dir() => {
                 sorted.folders.push(real);
                 continue;
             }
-            Ok((kind, real)) if kind.is_file() => {
+            Ok((real, kind)) if kind.is_file() => {
                 sorted.files.push(real);
                 continue;
             }

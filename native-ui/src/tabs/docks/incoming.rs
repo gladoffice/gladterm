@@ -1,12 +1,11 @@
 //! Files dropped from another program, and files dragged out of Files. They go
 //! where a dragged view would go. The paths are on this computer, whatever
 //! host a terminal shows.
-use super::{Group, Item, Kind, Tabs};
+use super::{Group, Item, Kind, Tabs, opening::resolve};
 use crate::{
     BAR,
     context_menu::popup,
     i18n::{msg, tr},
-    platform::files,
     tabs::{cross_window::Landing, layout::Rect, pane_drag::Source, toolbar, windows},
     theme::Theme,
     views::{Batch, Open, OpenFile},
@@ -28,14 +27,12 @@ pub(in crate::tabs) struct Incoming {
     _check: Task<()>,
 }
 
-/// Folders and files. A link stands for what it leads to, as in Files.
+/// Folders and files. A path that leads nowhere is a file, whose Editor says
+/// what is wrong.
 fn sort(paths: Vec<PathBuf>) -> (Vec<PathBuf>, Vec<PathBuf>) {
     paths
         .into_iter()
-        .map(|path| match path.is_symlink() {
-            true => files::canonicalize(&path).unwrap_or(path),
-            false => path,
-        })
+        .map(|path| resolve(&path).map_or(path, |(real, _)| real))
         .partition(|path| path.is_dir())
 }
 
@@ -340,6 +337,7 @@ impl Tabs {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::platform::files;
 
     #[test]
     fn links_open_what_they_lead_to_and_missing_paths_are_files() {
@@ -367,6 +365,10 @@ mod tests {
             };
             side.push(target.clone());
         }
+        // A file below a linked folder. No view opens the link as its folder.
+        std::fs::write(folder.join("inside.txt"), "").unwrap();
+        paths.push(home.join("a").join("inside.txt"));
+        expected.1.push(folder.join("inside.txt"));
         assert_eq!(sort(paths), expected);
     }
 }

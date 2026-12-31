@@ -103,7 +103,8 @@ def script(name, messages):
             return f"<proposed_plan>\n{PLAN}\n</proposed_plan>", None
         # Claude Code names the file for the plan and reads it from there.
         path = Path(re.findall(r"/[^\s'\"`\\]+/plans/[\w-]+\.md", everything)[-1])
-        assert path.resolve().is_relative_to(HOME.resolve()), path
+        if path.resolve().parent != (HOME / ".claude/plans").resolve():
+            raise ValueError(f"No plan of this test: {path}")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(PLAN)
         return "", call | {"name": "ExitPlanMode", "input": {"plan": PLAN}}

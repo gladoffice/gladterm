@@ -8,7 +8,7 @@ import winreg
 POLICY = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"
 # Set GLADTERM_DISPOSABLE=1 to run such tests on a computer of your own.
 DISPOSABLE = (
-    os.environ.get("GITHUB_ACTIONS") == "true"
+    os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
     or os.environ.get("GLADTERM_DISPOSABLE") == "1"
 )
 

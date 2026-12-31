@@ -149,6 +149,20 @@ class Install(unittest.TestCase):
         self.assertNotEqual(self.run_script(self.archive, "--uninstall").returncode, 0)
         self.assertEqual(sorted(p.name for p in self.installed.iterdir()), names)
 
+    def test_an_archive_after_a_checkout_without_a_record(self):
+        # As 1.0.0-alpha.1 left it. Nobody knows an FFmpeg built from source.
+        self.install(self.checkout)
+        (self.installed / "installed.sha256").unlink()
+        (self.installed / "ffmpeg").write_text("built here")
+        for _ in range(2):
+            self.install(self.archive)
+            self.assertFalse(list(self.installed.glob("*-LICENSE")))
+            self.assertFalse((self.installed / "LICENSE-APACHE").exists())
+            result = self.run_script(self.archive, "--uninstall")
+            self.assertIn("Kept additional files", result.stderr)
+            self.assertEqual([p.name for p in self.installed.iterdir()], ["ffmpeg"])
+        self.assertEqual((self.installed / "ffmpeg").read_text(), "built here")
+
     def test_going_back_to_an_installer_without_a_record(self):
         links = [
             self.home / ".local/bin/gladterm",

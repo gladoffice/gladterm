@@ -76,7 +76,19 @@ a7d7ea215a98c85890c16f6c4b3428201bde39f7ab38a0081231cb26b6ffe9c4  ffmpeg
 6d8fcf66d9bb6df39848f4da2c4f6370424e09f6901d5c642b76f8855f6337b5  THIRD-PARTY-LICENSES.txt
 27cadcca4292f122564b634d3764d79b668aaff09ef1eeedf0a8e6c375167fd4  THIRD-PARTY-LICENSES.txt
 b17e357d4116fa37f7bbbb1f7913e9a87c465849fff4737f4f705aa7a81360e3  THIRD-PARTY-LICENSES.txt
-2b8da64ae4bc240af9571c95f25b5c0e0d2a6dd9d48175593281f6ecd0235329  THIRD-PARTY-LICENSES.txt'
+2b8da64ae4bc240af9571c95f25b5c0e0d2a6dd9d48175593281f6ecd0235329  THIRD-PARTY-LICENSES.txt
+dab37945e3097e43c74c08437196152a50f8d5d5e1d0335f469b203e183e21b8  CATPPUCCIN-LICENSE
+cdab3014d4f69b49dde2b85e81792208c72de613aa6aed7f7a9b5c6609b89670  MATERIAL-LICENSE
+d4d2d888c6a0a220a7b0e2d6013cf37539b0e05ef937002b3b33bdb364575b88  SETI-LICENSE
+ee1cf054fe6df76e77337e29116d3049b7e5d410601bb3f464dabc1a91b1d726  SYMBOLS-LICENSE
+121194741d4a915b9f5890fdd6dd95121f9b1f816517c792358d72d7c838d664  DEVICON-LICENSE
+7df20dcdf9197e9945c14858d41c60f11b52b93e5b69e2b63416b874d598d322  FREEHAND-LICENSE
+add9d7531d1b21646317a8958e38fc727506fa39d24bdecb44154d943c82753a  LOBE-LICENSE
+386211873e5b7a02f663ae4d7adf96285999f91608f8f9f31fecfd0f4095e6f1  Ghostty-MIT.txt
+625f0f619133f89bbbb2abe37369613dfa1885eba1e50d02170deb62bb42cb6b  OpenCode-MIT.txt
+1db0ef638a5527da6b45c0c24b824104429d6e72c566634a6306b0ea896a1ace  libghostty-vt.txt
+752daf2fb234ca4a1fa372c073fe127f44b7b90fd2529ae44273a64f9d53da7a  LICENSE-APACHE
+efa1224931b98468f5005f77285457f8d2eab0a77a15941aa10abbab1ae9a74e  LICENSE-zed-xim'
 if [[ -e $record || -L $record ]]; then
     # A list of the user must not decide what goes away.
     [[ -f $record && ! -L $record && $(head -n 1 -- "$record") == "$header" ]] \
@@ -111,8 +123,8 @@ check_link "$icon" gladterm.svg
 if [[ -e $dir || -L $dir ]]; then
     [[ -d $dir && ! -L $dir && ! -L $dir/ui && ! -L $dir/plugins && ! -L $dir/gladterm-zsh ]] \
         || die "Cannot replace unmanaged $dir."
-    # The uninstaller of 1.0.0-alpha.1 leaves only the record and some notices.
-    [[ -L $cli || ( -f $record && -z $(changed) ) ]] || die "Cannot replace unmanaged $dir."
+    # An uninstaller can leave the record, notices and programs of the user.
+    [[ -L $cli || -z $(changed) ]] || die "Cannot replace unmanaged $dir."
 fi
 
 if (( $# )); then

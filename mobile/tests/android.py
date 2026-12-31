@@ -267,7 +267,9 @@ for label in ("Enter", "Send"):
 def paste(code):
     click("Paste invitation")
     find("Invitation link")
-    device()(className="android.widget.EditText").set_text(code)
+    # Without an instance this would tap the field first. The keyboard would then
+    # move the dialog away from the tap on Connect.
+    device()(className="android.widget.EditText", instance=0).set_text(code)
     tap(next(n for n in screen() if n["text"] == "Connect"))
 
 

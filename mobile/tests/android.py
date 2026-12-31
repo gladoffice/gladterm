@@ -270,9 +270,8 @@ def exercise():
     replace_key()
     click("Allow control")
     authorization = find("--control")["text"]
-    assert authorization.startswith(
-        'restrict,command="~/.local/bin/gladterm mobile --control" ssh-ed25519 '
-    )
+    assert authorization.startswith("restrict,command=\"sh -c '")
+    assert "; exec gladterm mobile --control'\" ssh-ed25519 " in authorization
     click("Back")
     with (
         daemon() as (path, client),

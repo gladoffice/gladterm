@@ -109,13 +109,15 @@ def invitation(path, *, control=False, prefix=(), address="127.0.0.1"):
 
 
 @contextmanager
-def ssh_host(path, authorization):
+def ssh_host(path, authorization, program="/home/gladterm/.local/bin/gladterm"):
+    """Offer SSH to a computer that has only PROGRAM installed."""
     if not (SSHD / "sbin/sshd").exists():
         raise FileNotFoundError("Extract sshd as described in tests/ssh_tunnel.py")
     with TemporaryDirectory() as tmp, socket.socket() as listener:
         home = Path(tmp)
         (home / ".local/bin").mkdir(parents=True)
-        (home / ".local/bin/gladterm").touch()
+        if program.startswith("/home/gladterm/"):
+            (home / ".local/bin/gladterm").touch()
         key = home / "host"
         sp.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key], check=True)
         fingerprint = sp.check_output(
@@ -143,7 +145,7 @@ def ssh_host(path, authorization):
             "--ro-bind", home / "passwd", "/etc/passwd",
             "--ro-bind", home / "group", "/etc/group",
             "--ro-bind", home, "/home/gladterm", "--ro-bind", SSHD, "/sshd",
-            "--ro-bind", BIN / "gladterm", "/home/gladterm/.local/bin/gladterm",
+            "--ro-bind", BIN / "gladterm", program,
             "--ro-bind", path, f"/tmp/gladterm-{os.getuid()}/control",
             "/sshd/sbin/sshd", "-i", "-e", "-f", "/home/gladterm/config",
         ]

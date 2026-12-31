@@ -121,6 +121,6 @@
 "Pairing was not accepted. Scan a new code from GladTerm." = "Pairing was not accepted. Scan a new code from GladTerm.";
 "Connection timed out. Reconnect and check the screen. Sent input may have taken effect." = "Connection timed out. Reconnect and check the screen. Sent input may have taken effect.";
 "Connection lost. Reconnect and check the screen. Sent input may have taken effect." = "Connection lost. Reconnect and check the screen. Sent input may have taken effect.";
-"Host connection closed. Check that the host runs an updated GladTerm service." = "Host connection closed. Check that the host runs an updated GladTerm service.";
+"Host connection closed. Check the program in the authorization line and update GladTerm on the host." = "Host connection closed. Check the program in the authorization line and update GladTerm on the host.";
 "Could not read the host’s reply. Update GladTerm on the phone and the host." = "Could not read the host’s reply. Update GladTerm on the phone and the host.";
 "Reconnect to continue." = "Reconnect to continue.";

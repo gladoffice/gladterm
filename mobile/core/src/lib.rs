@@ -87,6 +87,28 @@ fn unreadable(error: impl Display) -> MobileError {
     )
 }
 
+/// What an authorized key runs on the host. Packages, the installer, Homebrew, Nix
+/// and Snap use different folders, and SSH often gets a shorter PATH than a terminal.
+/// sh makes this work in every login shell of Linux and macOS.
+fn host_command(control: bool) -> String {
+    let mode = if control { " --control" } else { "" };
+    format!(
+        "sh -c 'PATH=$HOME/.local/bin:$PATH:$HOME/.nix-profile/bin:\
+         /nix/var/nix/profiles/default/bin:/opt/homebrew/bin:/usr/local/bin:\
+         /home/linuxbrew/.linuxbrew/bin:/snap/bin; exec gladterm mobile{mode}'"
+    )
+}
+
+/// The line for ~/.ssh/authorized_keys. The command contains no double quote,
+/// because OpenSSH ends the option there.
+#[uniffi::export]
+pub fn authorization(public_key: String, control: bool) -> String {
+    format!(
+        "restrict,command=\"{}\" {public_key}",
+        host_command(control)
+    )
+}
+
 #[derive(uniffi::Record)]
 pub struct Identity {
     pub public_key: String,
@@ -272,7 +294,7 @@ impl Link {
         let channel = ssh.channel_open_session().await.map_err(session_refused)?;
         // A restricted key replaces this with the exact command chosen on the host.
         channel
-            .exec(true, "~/.local/bin/gladterm mobile")
+            .exec(true, host_command(false))
             .await
             .map_err(session_refused)?;
         Ok(Self {
@@ -367,7 +389,7 @@ impl Transport {
         }
         if !bytes.ends_with(b"\n") {
             return Err(disconnected(
-                "Host connection closed. Check that the host runs an updated GladTerm service.",
+                "Host connection closed. Check the program in the authorization line and update GladTerm on the host.",
             ));
         }
         match serde_json::from_slice(&bytes).map_err(unreadable)? {
@@ -739,6 +761,48 @@ mod tests {
             phone.watch(1).unwrap();
             assert!(matches!(phone.poll(), Err(MobileError::Disconnected { .. })));
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_authorization_line_runs_the_program_of_every_installation() {
+        use std::{env, fs, os::unix::fs::PermissionsExt, process::Command};
+
+        let root = env::temp_dir().join(format!("gladterm phone {}", std::process::id()));
+        let install = |folder: &str| {
+            let folder = root.join(folder);
+            fs::create_dir_all(&folder).unwrap();
+            let program = folder.join("gladterm");
+            fs::write(&program, "#!/bin/sh\necho \"$0 $*\"\n").unwrap();
+            fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+            program
+        };
+        let run = |control| {
+            let line = authorization("ssh-ed25519 AAAA".into(), control);
+            let (command, key) = line
+                .strip_prefix("restrict,command=\"")
+                .and_then(|rest| rest.split_once('"'))
+                .unwrap();
+            assert_eq!(key, " ssh-ed25519 AAAA");
+            // The server starts the login shell of the account in this way.
+            let output = Command::new("/bin/sh")
+                .args(["-c", command])
+                .env("HOME", root.join("home"))
+                .env("PATH", format!("{}:/bin", root.join("usr").display()))
+                .output()
+                .unwrap();
+            String::from_utf8(output.stdout).unwrap()
+        };
+        let package = install("usr");
+        assert_eq!(run(false), format!("{} mobile\n", package.display()));
+        assert_eq!(
+            run(true),
+            format!("{} mobile --control\n", package.display())
+        );
+        // An installation in the home folder goes first, as in a terminal.
+        let own = install("home/.local/bin");
+        assert_eq!(run(false), format!("{} mobile\n", own.display()));
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

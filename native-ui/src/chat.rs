@@ -538,6 +538,16 @@ fn claude_prompt(f: &Frame) -> Option<String> {
             text.push_str(&first.1);
             rest
         }
+        // Without the keyboard, in a hidden tab or behind another window,
+        // Claude draws no cursor. A selected entry in its footer, which would
+        // take the keys instead, stays inverted.
+        (None, _)
+            if f.mode("focus")
+                && !(f.lines[y + 2..].iter())
+                    .any(|line| line.iter().any(|run| run.2 == arrow.3)) =>
+        {
+            body
+        }
         _ => return None,
     };
     for run in tail {
@@ -1301,9 +1311,16 @@ impl Client {
             }));
         }
         // Codex puts what waited back into its own prompt, or sends it as one.
+        // A single message keeps its text, unless `settle` misses it soon.
         if matches!(chat.harness.detector, Detector::Native(Harness::Codex))
             && matches!(state.status, "Interrupted" | "Failed")
             && !chat.sending
+            && chat
+                .sent
+                .iter()
+                .filter(|s| s.index >= state.prompts)
+                .count()
+                > 1
         {
             chat.sent.retain(|s| s.index < state.prompts);
         }
@@ -2958,6 +2975,36 @@ pub(crate) mod tests {
             mutate(&mut changed);
             assert!(claude_prompt(&changed).is_none());
         }
+    }
+
+    #[test]
+    fn a_claude_prompt_without_the_keyboard_can_send() {
+        let mut f = idle();
+        f.cursor = None;
+        f.modes.push("focus".into());
+        assert_eq!(claude_prompt(&f).as_deref(), Some(""));
+        let run = |text: &str, attributes| {
+            let width = text.len();
+            Run(2, text.into(), 0xd9e2ef, 1, attributes, width, [None; 2])
+        };
+        let with = |f: &Frame, row: usize, run: Run| {
+            let mut f = f.clone();
+            let mut line = f.lines[row].to_vec();
+            line.push(run);
+            f.lines[row] = line.into();
+            f
+        };
+        let arrow = f.lines[1][0].clone();
+        let mut dim = run("Try this", 16);
+        dim.3 = arrow.3;
+        let suggested = with(&f, 1, dim.clone());
+        assert_eq!(claude_prompt(&suggested).as_deref(), Some("Try this"));
+        dim.4 = 0;
+        assert_eq!(claude_prompt(&with(&f, 1, dim)), None);
+        // Enter would open the selected entry of the footer.
+        let mut selected = run("1 shell", 0);
+        selected.2 = arrow.3;
+        assert_eq!(claude_prompt(&with(&f, 3, selected)), None);
     }
 
     /// The prompt of Antigravity after an answer. `#` starts muted text.

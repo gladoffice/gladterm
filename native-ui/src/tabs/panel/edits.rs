@@ -34,6 +34,12 @@ impl Unsaved {
     fn busy(&self, cx: &gpui::App) -> bool {
         self.saving.is_some() && self.views.read(cx).document_saving(&self.document)
     }
+
+    /// Go on right after this answer. What follows asks about the others.
+    #[cfg(any(target_os = "macos", windows))]
+    pub(in crate::tabs) fn ask_only_this(&mut self) {
+        self.pending.clear();
+    }
 }
 
 const ACTIONS: [&str; 3] = ["Cancel", "Don’t save", "Save"];

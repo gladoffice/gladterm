@@ -75,6 +75,10 @@ impl Tabs {
                 tabs.show(w, cx);
                 tabs.ask_and_stay(w, cx);
             });
+            // The time of an answer starts at the click, not after the last question.
+            if let Some(Panel::Unsaved(prompt)) = &mut self.panel {
+                prompt.ask_only_this();
+            }
             let drafts = self.unanswered_drafts(&Going::Window, cx);
             if settled && drafts.iter().any(|work| matches!(work, Work::Kept(..))) {
                 self.quitting = false;

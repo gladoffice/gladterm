@@ -256,9 +256,12 @@ empty() { [[ $(red) -eq 0 ]]; }
 picture() { sleep 1; screencapture -x "$out/$1.png"; }
 
 now() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
+# A window of the command `open` never saves its layout. An empty third argument
+# starts GladTerm as its icon does, which restores the layout and saves it.
 start() {
     began=$(now)
-    (cd "$work/${2:-project}" && exec "${gt[@]}" open) > "$work/desktop.log" 2>&1 &
+    # shellcheck disable=SC2086 # An empty command leaves no argument.
+    (cd "$work/${2:-project}" && exec "${gt[@]}" ${3-open}) > "$work/desktop.log" 2>&1 &
     desktop=$!
     wait_for grep -q '^GPU' "$work/desktop.log"
     echo "$1: $(($(now) - began)) ms to the first frame" | tee -a "$out/times.txt"
@@ -583,7 +586,7 @@ received=$work/home/received
 send() { printf "$1" 1<> "$work/home/commands"; }
 got() { grep -qF -- "$1" "$received"; }
 clicks() { [[ $(LC_ALL=C grep -o '<0;[0-9]*;[0-9]*m' "$received" | wc -l) -eq $1 ]]; }
-start 'Fifth start'
+start 'Fifth start' project ''
 wait_for shows 'project %'
 keys 'keystroke "program"'
 press 36
@@ -658,13 +661,18 @@ ended() {
     wait_for gone "$desktop"
     if gone "$desktop"; then wait "$desktop" || fail "The desktop ended with $?"; fi
 }
+keys 'keystroke "echo kept$((40+2))"'
+press 36
+wait_for shows kept42
 log_out 'disk with space'
 ended
 wait_for test -s "$layout"
+[[ -s $layout ]] || find "$work/disk" "$work/home/.local/state" -ls
 cp "$layout" "$work/layout.json"
-start 'Sixth start'
-wait_for windows 1
+start 'Sixth start' project ''
+wait_for shows kept42
 keys 'keystroke "t" using command down'
+wait_for hides kept42
 wait_for shows 'project %'
 filled=0
 for size in 1048576 4096; do
@@ -681,9 +689,8 @@ grep -q 'Cannot save the window layout' "$work/desktop.log" || fail 'The disk wa
 cmp "$layout" "$work/layout.json" || fail 'A full disk damaged the layout'
 
 rm "$work/disk"/fill*
-start 'Seventh start'
-wait_for windows 1
-wait_for shows '%'
+start 'Seventh start' project ''
+wait_for shows kept42
 # Every change on the disk waits until this program ends.
 perl -e '
     $| = 1;

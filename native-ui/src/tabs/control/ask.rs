@@ -8,7 +8,7 @@ use crate::{
     context_menu::popup,
     i18n::{msg, tr},
     packages::installer::{self, Revision},
-    platform::notification,
+    platform::{files, notification},
     tabs::{
         board::show_in_system,
         preferences::{Control, help_text},
@@ -566,6 +566,7 @@ impl Tabs {
                 level: question.level,
             };
             let in_use = cx.global::<Preferences>().clone();
+            let before = in_use.agent_permissions.clone();
             if let Some(id) = question.caller.plugin_id() {
                 let id = id.to_owned();
                 let work = cx.background_spawn(async move {
@@ -573,25 +574,43 @@ impl Tabs {
                 });
                 cx.spawn(async move |tabs, cx| {
                     let result = work.await;
-                    let _ = tabs.update(cx, |tabs, cx| tabs.remembered(result, cx));
+                    let _ = tabs.update(cx, |tabs, cx| tabs.remembered(result, before, cx));
                 })
                 .detach();
             } else {
-                let result = Preferences::path()
-                    .and_then(|path| Preferences::change(&path, in_use, |p| p.allow(&saved)));
-                self.remembered(result, cx);
+                let save = files::after_others(move || {
+                    Preferences::change(&Preferences::path()?, in_use, |p| p.allow(&saved))
+                });
+                // The answer waits for the file, so that the next command of the
+                // agent does not ask again.
+                cx.spawn(async move |tabs, cx| {
+                    if let Ok(result) = save.await {
+                        let _ = tabs.update(cx, |tabs, cx| tabs.remembered(result, before, cx));
+                    }
+                    let _ = card.reply.try_send(choice);
+                })
+                .detach();
+                return cx.notify();
             }
         }
         let _ = card.reply.try_send(choice);
         cx.notify();
     }
 
-    /// Without the file the answer still counts this time.
-    fn remembered(&mut self, result: anyhow::Result<Preferences>, cx: &mut Context<Self>) {
+    /// Without the file the answer still counts this time. If the permissions in
+    /// use changed since `before`, the user can have revoked one after this save.
+    /// Then the watched file says what counts.
+    fn remembered(
+        &mut self,
+        result: anyhow::Result<Preferences>,
+        before: Vec<Saved>,
+        cx: &mut Context<Self>,
+    ) {
         match result {
-            Ok(saved) => {
+            Ok(saved) if cx.global::<Preferences>().agent_permissions == before => {
                 cx.global_mut::<Preferences>().agent_permissions = saved.agent_permissions;
             }
+            Ok(_) => {}
             Err(e) => self.show_message(
                 msg("Could not save the permission. {}", &[&tr(&e.to_string())]),
                 cx,

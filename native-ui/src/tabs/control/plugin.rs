@@ -327,7 +327,11 @@ impl Tabs {
             Some(feed.plugin.clone())
         });
         let on = cx.global::<Preferences>().enabled_plugins.iter();
-        let packages = on.filter_map(|id| Some((id.clone(), packages::state(id, cx)?)));
+        let packages = on.map(|id| {
+            // Without plugins in this process the switch is still on.
+            let state = packages::state(id, cx).unwrap_or(packages::State::Off);
+            (id.clone(), state)
+        });
         Running {
             packages: packages.collect(),
             views: views.collect(),

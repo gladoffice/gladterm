@@ -1,6 +1,7 @@
 """gladterm plugin in a real window."""
 
 import json
+import os
 from shutil import copy
 
 from accessibility import Atspi, GLib, accessibility_bus, descendants
@@ -50,16 +51,24 @@ def changed_outside(cli):
     x("windowfocus", "--sync", settings)
     wait("removed plugin", lambda: not shows("Blob"))
 
-    # What the user entered stays when hosts.json changes.
+    # What the user entered stays when hosts.json changes. A disk that does not
+    # answer holds up nothing, and what the user types meanwhile stays too.
     hosts = CONFIG / "hosts.json"
     lab = {"target": "lab", "socket": "/run/lab"}
     x("key", "ctrl+shift+h")
     wait("hosts page", lambda: shows("Save & connect"))
-    x("type", "entered")
+    x("type", "enter")
     x("windowfocus", "--sync", main_window)
-    hosts.write_text(json.dumps([lab]))
+    os.mkfifo(hosts)
     x("windowfocus", "--sync", settings)
+    x("type", "ed")
+    x("sleep", 0.5)
+    cli.json("pane", "list")
+    assert not shows("Forget")
+    hosts.write_text(json.dumps([lab]))
     wait("host from the file", lambda: shows("Forget"))
+    hosts.unlink()
+    hosts.write_text(json.dumps([lab]))
 
     # The main window waits for a new title, so it cannot connect.
     x("windowfocus", "--sync", main_window, "key", "ctrl+shift+r", "sleep", 0.5)

@@ -23,8 +23,12 @@ use std::{
 };
 use tempfile::NamedTempFile;
 
-/// The right to change settings.json, for one writer at a time.
-pub type Turn = MutexGuard<'static, ()>;
+/// The right to change settings.json, for one writer at a time, also of another
+/// desktop process.
+pub struct Turn {
+    _folder: Option<fs::File>,
+    _here: MutexGuard<'static, ()>,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -653,15 +657,33 @@ impl Preferences {
 
     /// Hold this from reading the file until it is written, so that a save never
     /// brings back what another window or a background task has just changed.
-    pub fn turn() -> Turn {
+    pub fn turn(path: &Path) -> Turn {
         static WRITING: Mutex<()> = Mutex::new(());
-        WRITING.lock().unwrap()
+        let here = WRITING.lock().unwrap();
+        Turn {
+            _folder: Self::lock_folder(path),
+            _here: here,
+        }
+    }
+
+    /// Others hold it only while they save. A folder without locks, or a process
+    /// that hangs with one, must not keep the window from saving.
+    fn lock_folder(path: &Path) -> Option<fs::File> {
+        let folder = crate::platform::files::canonicalize(path.parent()?).ok()?;
+        let file = crate::platform::files::lock_file(&folder).ok()?;
+        for _ in 0..50 {
+            if !matches!(file.try_lock(), Err(fs::TryLockError::WouldBlock)) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        Some(file)
     }
 
     /// Change the settings in this file and nothing else there. Without a file
     /// the values `in_use` count.
     pub fn change(path: &Path, in_use: Self, edit: impl FnOnce(&mut Self)) -> Result<Self> {
-        let _turn = Self::turn();
+        let _turn = Self::turn(path);
         let old = Self::read_from(path)?.map_or_else(|| in_use.lasting(), |(old, ..)| old);
         let mut new = old.clone();
         edit(&mut new);
@@ -980,7 +1002,7 @@ mod tests {
             level: gladterm_control::permission::Level::Read,
         };
         Preferences::change(&path, Preferences::default(), |p| p.allow(&saved))?;
-        let turn = Preferences::turn();
+        let turn = Preferences::turn(&path);
         let mut window = Preferences::read_from(&path)?.unwrap().0;
         assert_eq!(window.agent_permissions, [saved]);
         let place = path.clone();
@@ -1000,6 +1022,39 @@ mod tests {
         fs::write(&path, "{}")?;
         Preferences::change(&path, Preferences::default(), |_| ())?;
         assert_eq!(fs::read(&path)?, b"{}");
+        Ok(())
+    }
+
+    #[test]
+    fn two_desktops_never_undo_the_changes_of_each_other() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("settings.json");
+        let on = |id: &str| {
+            let id = id.to_owned();
+            move |p: &mut Preferences| p.enabled_plugins.push(id)
+        };
+        Preferences::change(&path, Preferences::default(), on("cat"))?;
+        // Another process has only the lock of the folder.
+        let other = crate::platform::files::lock_file(dir.path())?;
+        other.lock()?;
+        let mut theirs = Preferences::read_from(&path)?.unwrap().0;
+        let place = path.clone();
+        let here = std::thread::spawn(move || {
+            Preferences::change(&place, Preferences::default(), on("dog"))
+        });
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        theirs.enabled_plugins.clear();
+        fs::write(&path, theirs.to_json()?)?;
+        drop(other);
+        here.join().unwrap()?;
+        let last = Preferences::read_from(&path)?.unwrap().0;
+        assert_eq!(last.enabled_plugins, ["dog"]);
+        // One that hangs holds up nobody for long.
+        let hangs = crate::platform::files::lock_file(dir.path())?;
+        hangs.lock()?;
+        Preferences::change(&path, Preferences::default(), on("cat"))?;
+        let last = Preferences::read_from(&path)?.unwrap().0;
+        assert_eq!(last.enabled_plugins, ["dog", "cat"]);
         Ok(())
     }
 

@@ -279,6 +279,7 @@ native-ui/tests/run.sh native-ui/tests/project_location.py
 native-ui/tests/run.sh native-ui/tests/chat_links.py
 native-ui/tests/run.sh native-ui/tests/dock_plugin.py
 native-ui/tests/run.sh native-ui/tests/plugin_packages.py
+native-ui/tests/run.sh native-ui/tests/plugin_parts.py
 native-ui/tests/run.sh native-ui/tests/sessions.py
 native-ui/tests/run.sh native-ui/tests/session_end.py
 native-ui/tests/run.sh native-ui/tests/launcher.py

@@ -2029,5 +2029,8 @@
   "Command rejected": "فرمان رد شد",
   "Review and update plugins, turn them on or off, or open a Chat adapter.": "افزونه‌ها را بازبینی و به‌روز کنید، آن‌ها را روشن یا خاموش کنید یا یک رابط گفتگو باز کنید.",
   "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "سرویس GladTerm خارج از میز کار راه‌اندازی شده است، مثلاً از طریق SSH. برنامه‌های درون پایانه‌های آن نمی‌توانند از دسته‌کلید ورود استفاده کنند، بنابراین ممکن است Claude Code یا gh خارج‌شده از حساب به نظر برسند. وقتی نشست‌هایتان می‌توانند پایان یابند، سرویس را از تنظیمات → درباره و به‌روزرسانی‌ها دوباره راه‌اندازی کنید.",
-  "End your sessions and close GladTerm, then run this command in another terminal.": "نشست‌های خود را پایان دهید و GladTerm را ببندید، سپس این فرمان را در پایانه‌ای دیگر اجرا کنید."
+  "End your sessions and close GladTerm, then run this command in another terminal.": "نشست‌های خود را پایان دهید و GladTerm را ببندید، سپس این فرمان را در پایانه‌ای دیگر اجرا کنید.",
+  "Empty window": "پنجرهٔ خالی",
+  "Chat welcome page": "صفحهٔ خوشامدگویی گفتگو",
+  "Tab title": "عنوان زبانه"
 }

@@ -415,7 +415,7 @@ fn merge_saved(
             }
         )+};
     }
-    remembered!(editor_wrap close_tab close_window agent_permissions enabled_plugins files);
+    remembered!(editor_wrap close_tab close_window agent_permissions enabled_plugins plugin_parts files);
     // It can hold a newer rule for agents, so changes on both sides conflict.
     if options.kept == opened.kept {
         merged.kept = disk.kept.clone();
@@ -455,11 +455,18 @@ impl Editor {
         Ok(())
     }
 
-    /// Follow an installation, which changed only this in the file.
-    pub(super) fn forget_plugin(&mut self, id: &str) {
-        self.options.forget_plugin(id);
+    /// Follow a change of the plugins that was saved without this window. Other
+    /// edits stay. The text of a JSON draft still has the old values, so Save
+    /// refuses the draft if it also changes them.
+    pub(super) fn follow(&mut self, edit: &impl Fn(&mut Preferences)) {
+        if self.source.as_ref().is_some_and(|source| source.is_draft()) {
+            let changed = ["enabled_plugins", "plugin_parts", "agent_permissions"];
+            self.reloaded.extend(changed.map(str::to_owned));
+            return;
+        }
+        edit(&mut self.options);
         if let Ok(opened) = &mut self.opened {
-            opened.forget_plugin(id);
+            edit(opened);
         }
     }
 
@@ -732,9 +739,13 @@ impl super::Tabs {
             sound::keep(&options.notification_sound, None, cx);
         }
         let plugins = old.enabled_plugins != options.enabled_plugins;
+        let parts = old.plugin_parts != options.plugin_parts;
         cx.set_global(options);
         if plugins {
             crate::packages::sync(cx);
+        }
+        if parts {
+            cx.refresh_windows();
         }
         if icons {
             Icons::install(cx);
@@ -1023,7 +1034,7 @@ impl SettingsWindow {
             let p = &mut self.editor;
             p.picker.close();
             if let Err(e) = p.read_edits(cx).and_then(|_| {
-                let turn = Preferences::turn();
+                let turn = Preferences::turn(&Preferences::path()?);
                 p.merge_disk(cx.global::<Preferences>())?;
                 p.library.stage(&mut p.options);
                 saved::store(&p.options, &mut p.library, &mut p.icon_library, &turn)

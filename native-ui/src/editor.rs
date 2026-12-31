@@ -12,6 +12,7 @@ use gpui::{
 };
 use std::{borrow::Cow, cell::Cell, ops::Range, rc::Rc};
 use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
 
 use super::selection_highlight;
 #[path = "editor/code.rs"]
@@ -308,8 +309,27 @@ pub(crate) enum TextEdit {
     SelectAll,
 }
 
+/// Each column counts as wide as the font is high. Two neighboring rows of a line
+/// hold more than the columns of one, wherever the words wrap. `width` is the room
+/// for text and `height` that of the whole box.
+fn fits(text: &str, width: f32, height: f32, font: f32) -> bool {
+    let columns = (width / font) as usize;
+    let rows = |line: &str| {
+        line.width()
+            .max(line.chars().count())
+            .div_ceil(columns / 2)
+            .max(1)
+    };
+    // Several characters become a line break in the box.
+    let text = crate::chat_view::clean_paste(text);
+    columns > 1 && text.split('\n').map(rows).sum::<usize>() as f32 * (font + 6.) + 18. <= height
+}
+
 impl Draft {
     const FIELD_PADDING: f32 = 7.;
+    /// The most that a growing field takes, and what it leaves for the rest.
+    const TALLEST: f32 = 200.;
+    const REST: f32 = 270.;
 
     pub(crate) fn field_height(cx: &App) -> Pixels {
         crate::theme::ui_text(cx) + px(6. + 2. * (Self::FIELD_PADDING + 1.))
@@ -423,6 +443,15 @@ impl Draft {
         self.reveal |= self.pane != Some(pane);
         self.pane = Some(pane);
         self.side(pane.width)
+    }
+
+    /// Whether the message box shows all of this text without scrolling.
+    pub(crate) fn shows_whole(&self, text: &str, cx: &App) -> bool {
+        // Without the border and the padding of the last frame.
+        let width = f32::from(self.scroll.bounds().size.width) - 26.;
+        let height = self.pane.map_or(0., |pane| f32::from(pane.height)) - Self::REST;
+        let font = Face::Input.size(cx.global::<crate::theme::Preferences>());
+        fits(text, width, height.min(Self::TALLEST), font)
     }
 
     fn side(&self, width: Pixels) -> bool {
@@ -1089,7 +1118,7 @@ impl Render for Draft {
         // The outer height includes both borders and both padding edges.
         let padding = if rows == 1 { Self::FIELD_PADDING } else { 8. };
         let inset = 2. * (padding + 1.);
-        let space = (viewport.height - px(270.) - menu_height).max(px(inset + line));
+        let space = (viewport.height - px(Self::REST) - menu_height).max(px(inset + line));
         let height = px(inset + line * f32::from(rows)).min(space);
         // A trailing space reserves one caret box on the last (possibly empty) line.
         let text = if path && !buf.text.is_empty() {
@@ -1225,7 +1254,8 @@ impl Render for Draft {
                 if self.grow {
                     // Let GPUI measure actual wrapped text, including preedit.
                     // Keep the transcript visible and scroll long drafts locally.
-                    s.min_h(height).max_h(space.min(px(200.)).max(height))
+                    s.min_h(height)
+                        .max_h(space.min(px(Self::TALLEST)).max(height))
                 } else {
                     s.h(height)
                 }
@@ -1420,6 +1450,26 @@ mod tests {
         assert_eq!(b.text.input(), "台🙂你好!");
         assert_eq!(b.utf16(b.selection()), 5..5);
         assert!(b.mark.is_none());
+    }
+
+    #[test]
+    fn a_text_fits_only_if_every_row_does() {
+        // Nine rows of 20 columns, which can be half empty.
+        let fits_here = |text: &str| fits(text, 280., 200., 14.);
+        for (text, most) in [("a", 90), ("字", 45), ("a\n", 9), ("a\r\u{2028}", 5)] {
+            // The box drops line breaks at the end.
+            let text = |n| format!("{}b", text.repeat(n - 1));
+            assert!(fits_here(&text(most)), "{most}");
+            assert!(!fits_here(&text(most + 1)), "{most}");
+        }
+        assert!(!fits_here(&"WWWWWWWWWWW ".repeat(15)));
+        let text = "a".repeat(80);
+        assert!(fits_here(&text));
+        // A narrow pane, a low one, a large font and a box without a frame.
+        assert!(!fits(&text, 140., 200., 14.));
+        assert!(!fits(&text, 280., 100., 14.));
+        assert!(!fits(&text, 280., 200., 28.));
+        assert!(!fits(&text, -26., 200., 14.));
     }
 
     #[test]

@@ -255,11 +255,21 @@ pub fn with_state(name: &'static str, work: impl FnOnce(&Path) -> io::Result<()>
 
 /// Ends when everything that was asked before is done.
 pub fn state_settled() -> impl Future<Output = ()> + use<> {
-    let (done, wait) = async_channel::bounded::<()>(1);
-    in_order(Box::new(move || drop(done)));
+    let last = after_others(|| ());
     async move {
-        let _ = wait.recv().await;
+        let _ = last.await;
     }
+}
+
+/// Do this work after everything that was asked before. Quitting waits for it.
+pub fn after_others<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> impl Future<Output = Result<T, async_channel::RecvError>> {
+    let (done, wait) = async_channel::bounded(1);
+    in_order(Box::new(move || {
+        let _ = done.send_blocking(work());
+    }));
+    async move { wait.recv().await }
 }
 
 type Work = Box<dyn FnOnce() + Send>;

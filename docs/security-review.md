@@ -61,6 +61,7 @@ Each line is a promise of the user documentation, with the code that keeps it. P
 | Only a report with the token of its own terminal can offer a command to resume. It runs without a click only for a known agent, by its plain name or the path with which the session started, with arguments from that start and a short list of options for the conversation and the model. | `src/resume.rs`, `continues` in `native-ui/src/tabs/resume.rs` | `tests.test_hostile`, `resume_agents.py` |
 | Journals of Chat and the search index are private to the user | `Events` in `src/session.rs`, `native-ui/src/history/index.rs` | `tests.test_hostile`, unit tests in `native-ui/src/history/` |
 | Installing or updating a plugin writes only what the user reviewed | `native-ui/src/packages/` | `plugin_packages.py` |
+| Only a press of the user runs the command of a plugin, and input to an existing terminal asks each time. The one exception is a draft for the empty message box of the same Chat, if the box can show all of it without scrolling. A longer one needs an answer to a question that showed its end. GladTerm sends neither. | `draft_here` in `native-ui/src/tabs/control/call/plugin.rs`, `shows_whole` in `native-ui/src/editor.rs`, `put_draft` in `native-ui/src/tabs/control/agent/view.rs` | `plugin_parts.py`, unit tests in `native-ui/src/editor.rs` |
 | An archive writes only inside its target | `native-ui/src/platform/archive/staging.rs` | `archives.py` |
 | The update check installs and starts nothing | `native-ui/src/update.rs` | `updates.py` |
 
@@ -148,7 +149,7 @@ Run a daemon test with `tests/run.sh tests.NAME` and a desktop test with `native
 | Git | `git_source.py`, `builtin_views.py`, unit tests in `native-ui/src/views/data/` |
 | File operations | `file_moves.py`, `file_edit.py` |
 | Themes and icons | `cli_theme.py`, `cli_icons.py`, unit tests in `native-ui/src/theme/` |
-| Plugins | `dock_plugin.py`, `cli_plugin.py`, `plugin_packages.py` |
+| Plugins | `dock_plugin.py`, `cli_plugin.py`, `plugin_packages.py`, `plugin_parts.py` |
 | Updates and installation | `updates.py`, `tests/install-web.sh`, `tests/linux-packages.sh` |
 
 [src/screen/fuzz.rs](../src/screen/fuzz.rs) feeds broken escape sequences to the terminal state with a fixed seed. No other parser is fuzzed. The pairing and SSH desktop tests run on every push to GitHub. [tests/ci.txt](../tests/ci.txt) lists all of them, and [tests/ci-agents.txt](../tests/ci-agents.txt) those with real agent programs.

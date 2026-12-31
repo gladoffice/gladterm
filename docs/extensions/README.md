@@ -6,7 +6,7 @@ Start with the data your program exposes. An ordinary PTY gives GladTerm termina
 |---|---|---|
 | Set the environment, command or working directory for every new PTY | [Global startup](startup.md#global-startup), `startup.lua` or an executable | Service host, once per new PTY |
 | Keep a checklist or snippets beside the terminal | [Dock view](#dock-views), `views/NAME.lua` | Desktop, while the view is open |
-| Draw a companion, a badge or a panel that follows the agent | [Plugin in a folder](../worker.md#plugins-in-folders-experimental), `plugins/ID/`, experimental | Desktop, while one of its places is visible |
+| Draw a companion, a badge or a panel that follows the agent, or replace a part of the window | [Plugin in a folder](../worker.md#plugins-in-folders-experimental), `plugins/ID/`, experimental | Desktop, while one of its places is visible |
 | Render structured messages, tools and status with a separate editor | [Managed Chat or `NAME.chat.lua`](chat.md) | Local launcher and desktop |
 | Review outgoing prompts or transform assistant Markdown | [Chat hooks](chat.md#chat-hooks), `chat-hooks/*.lua` | Desktop, per open Chat |
 | Connect a protocol agent directly | [Live ACP](chat.md#live-acp) | Local ACP host and agent process |

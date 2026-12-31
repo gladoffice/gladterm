@@ -956,9 +956,10 @@ impl Client {
             // The log is read at once. A welcome in between would only flash.
             messages
         } else if self.conversation.blocks.is_empty() {
-            messages
+            let original = div()
+                .max_w_full()
+                .flex()
                 .flex_col()
-                .justify_center()
                 .items_center()
                 .gap_3()
                 .when(pane.h > 440., |s| s.child(h.mark(if compact { 34. } else { 46. })))
@@ -980,7 +981,23 @@ impl Client {
                         "F6 opens the original terminal and keeps your draft."
                     } else {
                         "Write a message below to get started."
-                    }))))
+                    }))));
+            // The message box and what is around it need the rest.
+            let room = pane.h - 240.;
+            let shown = if self.waits(cx) || room < 96. {
+                original.into_any_element()
+            } else {
+                let id = cx.entity_id();
+                crate::packages::part(
+                    crate::packages::Place::ChatWelcome,
+                    (pane.w - 2. * f32::from(pad), room),
+                    cx.weak_entity().into(),
+                    |cx| self.seen(id, cx),
+                    original,
+                    cx,
+                )
+            };
+            messages.flex_col().justify_center().items_center().child(shown)
         } else {
             let corner = (!self.waits(cx)).then(|| {
                 crate::packages::corner(cx.weak_entity().into(), || self.seen(cx.entity_id(), cx), cx)

@@ -2029,5 +2029,8 @@
   "Command rejected": "Командата е отхвърлена",
   "Review and update plugins, turn them on or off, or open a Chat adapter.": "Преглед и обновяване на приставки, включване и изключване или отваряне на адаптер за чат.",
   "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "Услугата на GladTerm е стартирана извън работния плот, например през SSH. Програмите в нейните терминали не могат да използват ключодържателя за вход, затова Claude Code или gh може да изглеждат без извършен вход. Когато сесиите ви могат да приключат, рестартирайте услугата от Настройки → Относно и обновления.",
-  "End your sessions and close GladTerm, then run this command in another terminal.": "Прекратете сесиите си и затворете GladTerm, след което изпълнете тази команда в друг терминал."
+  "End your sessions and close GladTerm, then run this command in another terminal.": "Прекратете сесиите си и затворете GladTerm, след което изпълнете тази команда в друг терминал.",
+  "Empty window": "Празен прозорец",
+  "Chat welcome page": "Начална страница на чата",
+  "Tab title": "Заглавие на раздела"
 }

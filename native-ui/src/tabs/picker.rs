@@ -6,12 +6,12 @@ use super::{
 };
 use crate::{
     i18n::{msg, tr},
-    packages::{self, Found, State},
+    packages::{self, Found, Place, State},
     theme::{Preferences, UiColors},
 };
 use gpui::{
-    Context, Div, FontWeight, MouseButton, Role, ScrollHandle, SharedString, Stateful, Window, div,
-    prelude::*, rgb,
+    Context, Div, FontWeight, MouseButton, Role, ScrollHandle, SharedString, Stateful, Task,
+    Window, div, prelude::*, rgb,
 };
 use std::path::Path;
 
@@ -214,9 +214,36 @@ impl Picker {
     }
 }
 
+fn switch(key: String, label: String, on: bool, ui: UiColors) -> Stateful<Div> {
+    crate::button::reach(
+        div()
+            .id(SharedString::from(key))
+            .role(Role::Switch)
+            .aria_label(label)
+            .aria_toggled(on.into())
+            .flex_none()
+            .p_1()
+            .rounded_md()
+            .cursor_pointer()
+            .child(crate::icons::switch(on, ui)),
+    )
+    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+}
+
+fn part_label(part: Place) -> &'static str {
+    tr(match part {
+        Place::EmptyWindow => "Empty window",
+        Place::ChatWelcome => "Chat welcome page",
+        Place::TabContent => "Tab title",
+        Place::StatusContent => "Status bar",
+        other => other.name(),
+    })
+}
+
 fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div {
     let (id, package) = found;
     let on = cx.global::<Preferences>().enabled_plugins.contains(id);
+    let choose = on && packages::allowed(cx);
     let name = package.as_ref().map_or(id, |package| &package.name);
     let error = match (packages::state(id, cx), package) {
         (Some(State::Failed(error)), _) => Some(error),
@@ -229,33 +256,47 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
             .child(crate::speech::text(text))
     };
     let switched = id.clone();
-    let switch = crate::button::reach(
-        div()
-            .id(SharedString::from(format!("package-{id}")))
-            .role(Role::Switch)
-            .aria_label(name.clone())
-            .aria_toggled(on.into())
-            .flex_none()
-            .p_1()
-            .rounded_md()
-            .cursor_pointer()
-            .child(crate::icons::switch(on, ui)),
-    )
-    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-    .on_click(cx.listener(move |settings, _, _, cx| {
+    let toggle = switch(format!("package-{id}"), name.clone(), on, ui);
+    let toggle = toggle.on_click(cx.listener(move |settings, _, _, cx| {
         settings.switch_package(switched.clone(), !on, cx);
     }));
     let mut details = div().flex_1().min_w_0().flex().flex_col();
     details = match package {
         Ok(package) => {
-            let places: Vec<_> = package.places.iter().map(|place| place.name()).collect();
+            let places = |list: &[Place]| {
+                let names: Vec<_> = list.iter().map(|place| place.name()).collect();
+                names.join(", ")
+            };
+            let mut about = vec![id.clone()];
+            if !package.places.is_empty() {
+                about.push(places(&package.places));
+            }
+            if !choose && !package.replaces.is_empty() {
+                about.push(format!("replaces: {}", places(&package.replaces)));
+            }
             let files = package.files.join(", ");
             details
                 .child(crate::speech::text(format!(
                     "{}  {}",
                     package.name, package.version
                 )))
-                .child(muted(format!("{id}  ·  {}", places.join(", "))))
+                .child(muted(about.join("  ·  ")))
+                // The switch shows whose part it is now.
+                .children(package.replaces.iter().filter(|_| choose).map(|&part| {
+                    let owns = packages::owns(id, part, cx);
+                    let key = format!("part-{id}-{}", part.name());
+                    let label = part_label(part);
+                    let toggle = switch(key, format!("{name}: {label}"), owns, ui);
+                    let choice = if owns { String::new() } else { id.clone() };
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(toggle.on_click(cx.listener(move |settings, _, _, cx| {
+                            settings.choose_part(part, choice.clone(), cx);
+                        })))
+                        .child(label)
+                }))
                 .when(!package.events.is_empty(), |details| {
                     let events: Vec<_> = package.events.iter().map(|e| e.name()).collect();
                     details.child(muted(msg("Events: {}", &[&events.join(", ")])))
@@ -289,7 +330,7 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
         .items_start()
         .gap_3()
         .px_3()
-        .child(switch)
+        .child(toggle)
         .child(details.id(SharedString::from(format!("plugin-{id}"))))
         .when(failed, |row| {
             let id = SharedString::from(format!("reload-{reloaded}"));
@@ -308,8 +349,7 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
 impl SettingsWindow {
     fn switch_package(&mut self, id: String, on: bool, cx: &mut Context<Self>) {
         let main = self.main;
-        // Saving also updates this window, which must not be in use then.
-        cx.spawn(async move |this, cx| {
+        let work = cx.spawn(async move |_, cx| {
             // The list can be older than the folder.
             let name = id.clone();
             let found = cx.background_spawn(async move {
@@ -318,12 +358,31 @@ impl SettingsWindow {
                 }
                 anyhow::Ok(())
             });
-            let result = match found.await {
-                Ok(()) => main
-                    .update(cx, |tabs, w, cx| tabs.switch_plugin(&id, on, w, cx))
-                    .flatten(),
-                Err(e) => Err(e),
-            };
+            found.await?;
+            main.update(cx, |tabs, w, cx| tabs.switch_plugin(id, on, w, cx))?
+                .await
+        });
+        self.report(work, cx);
+    }
+
+    /// Let this plugin draw a part of the window. Without a name GladTerm does.
+    fn choose_part(&mut self, part: Place, id: String, cx: &mut Context<Self>) {
+        let main = self.main;
+        let edit = move |p: &mut Preferences| {
+            p.plugin_parts.insert(part.name().into(), id.clone());
+        };
+        let work = cx.spawn(async move |_, cx| {
+            main.update(cx, |tabs, w, cx| tabs.change_plugins(edit, w, cx))?
+                .await
+        });
+        self.report(work, cx);
+    }
+
+    /// Show whether the change of a plugin worked. It also updates this window,
+    /// which must not be in use then.
+    fn report(&mut self, work: Task<anyhow::Result<()>>, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let result = work.await;
             let _ = this.update(cx, |settings, cx| {
                 if let Some(picker) = &mut settings.plugins {
                     picker.notice = result.err().map(|e| format!("{e:#}"));
@@ -349,7 +408,9 @@ impl SettingsWindow {
     }
 
     pub(super) fn pick_plugins(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let found = cx.background_spawn(async { (plugins::installed(), packages::discover()) });
+        let on = cx.global::<Preferences>().enabled_plugins.clone();
+        let found =
+            cx.background_spawn(async move { (plugins::installed(), packages::discover(&on)) });
         self.plugin_load = Some(cx.spawn_in(window, async move |this, cx| {
             let (files, packages) = found.await;
             // Both lists are in the same folder.

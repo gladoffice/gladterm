@@ -1,7 +1,10 @@
 //! What `view(ctx)` returns, checked and copied out of Lua on the worker thread.
 //! The window only ever sees this copy.
 use crate::worker::{caption, valid_id};
-use gladterm_control::commands::{self, Call, Object, ServiceRequest, Spec, Target, WindowRequest};
+use gladterm_control::{
+    commands::{self, Call, Object, ServiceRequest, Spec, Target, WindowRequest},
+    readable::readable,
+};
 use gpui::SharedString;
 use mlua::{Error, FromLua, Lua, LuaSerdeExt, LuaString, Result, Table, Value};
 use serde::Deserialize;
@@ -48,6 +51,8 @@ pub(super) enum Node {
     },
     Copy(SharedString),
     Progress(f32),
+    /// What GladTerm would draw here, in a part that the plugin replaces.
+    Original,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -123,9 +128,15 @@ impl Node {
     pub(super) fn passive(&self) -> bool {
         match self {
             Self::Group { children, .. } => children.iter().all(Self::passive),
-            Self::Text { .. } | Self::Image { .. } => true,
+            Self::Text { .. } | Self::Image { .. } | Self::Icon { .. } | Self::Original => true,
             _ => false,
         }
+    }
+
+    /// How often it uses what GladTerm would draw.
+    pub(super) fn originals(&self) -> usize {
+        let below = self.children().iter().map(Self::originals);
+        usize::from(*self == Self::Original) + below.sum::<usize>()
     }
 
     fn children(&self) -> &[Self] {
@@ -239,9 +250,10 @@ impl Reader<'_> {
             "button" => &["id", "run", "text", "icon", "label"],
             "copy" => &["text"],
             "progress" => &["value"],
+            "original" => &[],
             _ => {
                 return refuse(
-                    "Use a node of kind row, column, text, image, icon, button, copy or progress",
+                    "Use a node of kind row, column, text, image, icon, button, copy, progress or original",
                 );
             }
         };
@@ -293,6 +305,7 @@ impl Reader<'_> {
             },
             "button" => self.button(table)?,
             "copy" => Node::Copy(self.needed(table, "text")?),
+            "original" => Node::Original,
             _ => match self.number(table, "value", 0., 1.)? {
                 Some(value) => Node::Progress(value),
                 None => return refuse("Give progress a value from 0 to 1"),
@@ -374,7 +387,8 @@ impl Reader<'_> {
         if call.secrets().next().is_some() {
             return refuse("A button cannot hold a password");
         }
-        let line = format!("gladterm {}", call.line());
+        // As in the question. The tooltip can be the only place with all of it.
+        let line = readable(&format!("gladterm {}", call.line()));
         if line.chars().count() > LINE {
             return refuse(format!("Shorten the command to {LINE} characters"));
         }
@@ -585,6 +599,9 @@ mod tests {
         ] {
             assert_eq!(run(source).unwrap().line, expected);
         }
+        // Blanks hide nothing, as in a question.
+        let blanks = run("{'agent draft', text = 'a' .. (' '):rep(34) .. 'b'}").unwrap();
+        assert!(blanks.line.contains(r"\x20\x20b"), "{}", blanks.line);
         // Lua hears nothing of such a click.
         let node = tree("return {kind='button', id='a', text='A', run={'pane list'}}");
         let node = node.unwrap().unwrap();

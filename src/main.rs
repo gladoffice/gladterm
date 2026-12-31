@@ -953,10 +953,6 @@ impl Server {
             Err("Too many folders are open on this host. Close one and try again.".into())
         } else {
             let socket = stream.as_fd().try_clone_to_owned()?;
-            // The helper leaves when this end closes, even if a signal ends this
-            // service. A signal of the system for that would come from the thread
-            // that starts the helper, and that one does not stay.
-            let (service, _open) = io::pipe()?;
             // The disk with the program can hang too.
             tokio::task::spawn_blocking(move || {
                 let _helper = helper;
@@ -964,7 +960,9 @@ impl Server {
                 let program = program.ok_or("The gladterm command is missing on this host.")?;
                 std::process::Command::new(program)
                     .arg("--internal-files")
-                    .stdin(service)
+                    // It ends with this process.
+                    .arg(std::process::id().to_string())
+                    .stdin(Stdio::null())
                     .stdout(socket)
                     .stderr(Stdio::null())
                     .spawn()

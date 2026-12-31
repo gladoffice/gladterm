@@ -12,7 +12,7 @@ use std::{
     io::{self, BufRead, BufReader, Read, Write},
     os::{
         fd::{AsFd, OwnedFd},
-        unix::net::UnixStream,
+        unix::{net::UnixStream, process::parent_id},
     },
     path::Path,
     sync::mpsc::{SyncSender, sync_channel},
@@ -31,6 +31,11 @@ const FOLDER: OFlags = OFlags::RDONLY
     .union(OFlags::DIRECTORY)
     .union(OFlags::NOFOLLOW)
     .union(OFlags::CLOEXEC);
+/// A folder on the way to another one. Its own names can be private.
+#[cfg(target_os = "linux")]
+const WAY: OFlags = FOLDER.union(OFlags::PATH);
+#[cfg(not(target_os = "linux"))]
+const WAY: OFlags = FOLDER;
 /// Opening a pipe must not wait for its other end.
 const FILE: OFlags = OFlags::RDONLY
     .union(OFlags::NONBLOCK)
@@ -67,7 +72,7 @@ fn step(at: impl AsFd, name: &str, flags: OFlags) -> io::Result<OwnedFd> {
 fn descend(root: &OwnedFd, names: &[&str]) -> io::Result<OwnedFd> {
     let mut at = root.try_clone()?;
     for name in names {
-        at = step(&at, name, FOLDER)?;
+        at = step(&at, name, WAY)?;
     }
     Ok(at)
 }
@@ -75,7 +80,7 @@ fn descend(root: &OwnedFd, names: &[&str]) -> io::Result<OwnedFd> {
 /// Open a folder by its path without links. If a link takes the place of any
 /// folder on the way, this fails and leads nowhere else.
 fn root(path: &str) -> io::Result<OwnedFd> {
-    let top = openat(CWD, "/", FOLDER, Mode::empty())?;
+    let top = openat(CWD, "/", WAY, Mode::empty())?;
     let names: Vec<_> = path.split('/').filter(|name| !name.is_empty()).collect();
     descend(&top, &names)
 }
@@ -89,6 +94,7 @@ impl Listing {
     fn read(folder: OwnedFd) -> io::Result<Self> {
         let mut entries = Vec::new();
         let mut left_out = false;
+        let folder = step(folder, ".", FOLDER)?;
         for (read, entry) in Dir::read_from(&folder)?.enumerate() {
             if read == READ {
                 left_out = true;
@@ -284,11 +290,16 @@ fn serve(mut socket: UnixStream, leave: fn()) -> io::Result<()> {
     Ok(())
 }
 
-pub(super) fn run() -> Result<()> {
-    // The service holds the other end of standard input and never writes. It
-    // closes in every case, also if the service is killed.
-    thread::spawn(|| {
-        let _ = io::stdin().read(&mut [0]);
+/// `service` is the process that started this one.
+pub(super) fn run(service: &str) -> Result<()> {
+    let service: u32 = service.parse()?;
+    // A killed service says nothing, but this process gets another parent. A pipe
+    // from the service would stay open in any child of it that cannot start yet,
+    // and Linux binds its signal for this to a thread that does not stay.
+    thread::spawn(move || {
+        while parent_id() == service {
+            thread::sleep(Duration::from_secs(1));
+        }
         std::process::exit(0);
     });
     let socket = io::stdout().as_fd().try_clone_to_owned()?;
@@ -442,6 +453,37 @@ mod tests {
         // The window may name a folder through links and learns the real one.
         let reply = Window::connect().ask(json!({"op":"open", "folder":path}));
         assert_eq!(reply["root"], json!(base.join("other/sub")));
+    }
+
+    /// Many servers let everybody pass through a folder without showing its names.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_folder_that_only_lets_pass_is_no_obstacle() {
+        use std::os::unix::fs::PermissionsExt;
+        let window = Window::new();
+        let private = window.project().join("private");
+        fs::create_dir_all(private.join("open")).unwrap();
+        fs::write(private.join("open/file"), "text").unwrap();
+        let mode = |path: &Path, mode| {
+            fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+        };
+        mode(&private, 0o311);
+        let mut above = Window::connect();
+        above.ask(json!({"op":"open", "folder":private.join("open")}));
+        let list = above.ask(json!({"op":"list", "path":""}));
+        let mut project = Window::connect();
+        project.ask(json!({"op":"open", "folder":window.project()}));
+        let inside = project.ask(json!({"op":"list", "path":"private/open"}));
+        let read = project.ask(json!({"op":"read", "path":"private/open/file"}));
+        let closed = project.ask(json!({"op":"list", "path":"private"}));
+        // Root may read it all the same.
+        let readable = fs::read_dir(&private).is_ok();
+        // Before a failure, so that the folder can go.
+        mode(&private, 0o755);
+        assert_eq!(list["entries"], json!([{"name":"file", "kind":"file"}]));
+        assert_eq!(inside, list);
+        assert_eq!(read["size"], 4);
+        assert_eq!(closed["error"].is_string(), !readable);
     }
 
     #[test]

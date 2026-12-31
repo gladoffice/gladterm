@@ -173,8 +173,9 @@ pub(crate) struct HostView {
     goal: Option<Goal>,
     /// List all open folders again, not only new ones.
     stale: bool,
-    /// Connect again first. Only the user asks for that.
-    dial: bool,
+    /// The user pressed F5. Only this connects again, and only this or a `goal`
+    /// accepts another folder that has the path of the one on screen.
+    anew: bool,
     /// Dropping it closes the connection, which ends the helper on the host.
     loading: Option<Task<()>>,
     /// The file that the user chose last. It can be another one than `file`
@@ -314,7 +315,7 @@ impl HostView {
             scroll: Default::default(),
             goal: None,
             stale: false,
-            dial: false,
+            anew: false,
             loading: None,
             asked: None,
             reading: None,
@@ -353,8 +354,8 @@ impl HostView {
         });
     }
 
-    /// A hidden view does nothing. It looks again once it is back, but does not
-    /// connect again by itself.
+    /// A hidden view does nothing. It looks again once it is back, but only at the
+    /// same folder and without connecting again.
     pub(crate) fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
         if self.visible == visible {
             return;
@@ -363,7 +364,7 @@ impl HostView {
         if visible {
             self.look_again();
         } else {
-            self.dial = false;
+            self.anew = false;
             self.reading = None;
         }
         self.sync(cx);
@@ -383,7 +384,7 @@ impl HostView {
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
         self.look_again();
-        self.dial = true;
+        self.anew = true;
         self.sync(cx);
     }
 
@@ -407,9 +408,8 @@ impl HostView {
         }
         let tree = self.tree.as_ref();
         let known = tree.map(|tree| tree.root.clone());
-        let renew = self.goal.is_some() || self.stale;
         let paths = match tree {
-            Some(tree) if renew => tree.open.iter().cloned().collect(),
+            Some(tree) if self.goal.is_some() || self.stale => tree.open.iter().cloned().collect(),
             Some(tree) => tree.missing(),
             None => vec![],
         };
@@ -423,8 +423,8 @@ impl HostView {
             place,
             known,
             paths,
-            renew,
-            dial: self.dial,
+            renew: self.goal.is_some() || self.anew,
+            dial: self.anew,
         };
         let work = cx.background_spawn(load.run());
         self.loading = Some(cx.spawn(async move |this, cx| {
@@ -435,7 +435,7 @@ impl HostView {
 
     fn loaded(&mut self, result: io::Result<Loaded>, cx: &mut Context<Self>) {
         self.loading = None;
-        self.dial = false;
+        self.anew = false;
         let goal = self.goal.take();
         let again = std::mem::take(&mut self.stale) || goal.is_some();
         self.reached(result.as_ref().err());
@@ -662,7 +662,7 @@ impl HostView {
             self.reading = None;
             self.goal = None;
             self.stale = false;
-            self.dial = false;
+            self.anew = false;
             self.asked = self.file.as_ref().map(|file| file.path.clone());
             if let Some(tree) = &mut self.tree {
                 tree.settle();

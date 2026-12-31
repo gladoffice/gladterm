@@ -727,8 +727,10 @@ fn run(args: &[String]) -> Result<()> {
         return Err(format!("Cannot start {program}. {error}").into());
     }
     #[cfg(unix)]
-    if args == ["--internal-files"] {
-        return host_files::run();
+    if let [flag, service] = args
+        && flag == "--internal-files"
+    {
+        return host_files::run(service);
     }
     // A window hands over to the installed desktop, see tabs/restart.rs there.
     if let [flag, socket, rest @ ..] = args

@@ -581,6 +581,10 @@ impl Tabs {
             } => {
                 let chat = Placement::chat(action)
                     .ok_or_else(|| anyhow::anyhow!("Choose Claude Code, Codex or OpenCode."))?;
+                ensure!(
+                    !cx.global::<crate::theme::Preferences>().chat_disabled,
+                    agent::view::disabled()
+                );
                 if let Some(source) = source {
                     ensure!(
                         active.is_some_and(|(_, client)| {

@@ -2,7 +2,7 @@
 //! a collapsed section contributes no body rows to selection, copy or quote.
 use crate::worker::rich::{Gutter, Line};
 use gladterm_plugin::{Block, Section, SectionKind};
-use std::rc::Rc;
+use std::{collections::HashMap, rc::Rc};
 
 #[derive(Clone, Copy)]
 pub(super) enum Row {
@@ -23,6 +23,10 @@ pub(super) struct Layout {
     /// The document has this many blocks. Higher numbers are lines of `Preview`.
     count: usize,
     rows: Vec<Row>,
+    /// The first block of each preview and its message, in order.
+    previews: Vec<(usize, usize)>,
+    /// How many code lines are below the header of a fence.
+    code: HashMap<usize, usize>,
 }
 
 /// The lines of a message of the user as Markdown. The document holds only what
@@ -53,6 +57,31 @@ fn hash(blocks: &[Block]) -> u64 {
         block.text.hash(&mut hasher);
     }
     hasher.finish()
+}
+
+/// Note the length of each fence below its header. The opener and the closing line
+/// have several spellings, so follow what the parser marked.
+fn count_code<'a>(
+    code: &mut HashMap<usize, usize>,
+    first: usize,
+    lines: impl Iterator<Item = &'a Line>,
+) {
+    let mut below = 0;
+    let mut header = first;
+    let mut note = |header, below| {
+        if below > 0 {
+            code.insert(header, below);
+        }
+    };
+    for (i, line) in lines.enumerate() {
+        if line.code {
+            below += 1;
+        } else {
+            note(header, std::mem::take(&mut below));
+            header = first + i;
+        }
+    }
+    note(header, below);
 }
 
 fn is_work(section: &Section) -> bool {
@@ -170,6 +199,9 @@ impl Layout {
     fn build(&mut self, len: usize) {
         self.rows.clear();
         self.count = len;
+        self.previews.clear();
+        self.code.clear();
+        count_code(&mut self.code, 0, self.lines.iter());
         if self.sections.is_empty() {
             return;
         }
@@ -185,6 +217,12 @@ impl Layout {
             let view = &self.views[index];
             if let Some(preview) = &view.preview {
                 let blocks = previews..previews + preview.len();
+                self.previews.push((previews, index));
+                count_code(
+                    &mut self.code,
+                    previews,
+                    preview.iter().map(|(_, line)| line),
+                );
                 previews = blocks.end;
                 if !view.folded {
                     self.rows.extend(blocks.map(|block| Row::Text {
@@ -361,14 +399,9 @@ impl Layout {
     }
 
     fn preview(&self, block: usize) -> Option<&(Block, Line)> {
-        let mut at = block.checked_sub(self.count)?;
-        for preview in self.views.iter().filter_map(|view| view.preview.as_ref()) {
-            match preview.get(at) {
-                None => at -= preview.len(),
-                found => return found,
-            }
-        }
-        None
+        let after = self.previews.partition_point(|(start, _)| *start <= block);
+        let (start, section) = self.previews[after.checked_sub(1)?];
+        self.views[section].preview.as_ref()?.get(block - start)
     }
 
     /// A block of the document or of a preview.
@@ -383,9 +416,8 @@ impl Layout {
         let Some(preview) = &self.views[section].preview else {
             return s.start..s.start + s.count;
         };
-        let above = self.views[..section].iter();
-        let above = above.filter_map(|view| view.preview.as_ref());
-        let start = self.count + above.map(|preview| preview.len()).sum::<usize>();
+        let at = self.previews.binary_search_by_key(&section, |(_, i)| *i);
+        let (start, _) = self.previews[at.unwrap()];
         start..start + preview.len()
     }
 
@@ -404,18 +436,9 @@ impl Layout {
         self.lines.get(block)
     }
 
-    /// Counts the code lines below a fence header. Its opener and closing line
-    /// have several spellings, so follow what the parser marked.
+    /// The number of code lines below the header of a fence.
     pub fn code_below(&self, block: usize) -> usize {
-        let end = if block < self.count {
-            self.count
-        } else {
-            usize::MAX
-        };
-        (block + 1..end)
-            .map_while(|block| self.line(block, None))
-            .take_while(|line| line.code)
-            .count()
+        self.code.get(&block).copied().unwrap_or_default()
     }
 
     pub fn visible<'a>(&'a self, blocks: &'a [Block], row: usize) -> Option<&'a Block> {
@@ -482,6 +505,39 @@ mod tests {
         let layout = Layout::default().project(&[], &blocks, vec![], lines);
         assert_eq!(layout.code_below(0), 3);
         assert_eq!(layout.code_below(4), 0);
+    }
+
+    #[test]
+    fn previews_keep_their_lines_and_fences_apart() {
+        let block = |text: &str| Block {
+            text: text.into(),
+            style: "body".into(),
+            links: vec![],
+        };
+        let section = |i: usize| Section {
+            id: format!("user-{i}"),
+            title: "You".into(),
+            kind: SectionKind::Card,
+            start: i,
+            count: 1,
+        };
+        let code = format!("```rust\n{}```", "let a = 1;\n".repeat(2000));
+        let blocks = [block("**one**\ntwo"), block("plain"), block(&code)];
+        let sections = (0..3).map(section).collect();
+        let lines = vec![Line::default(); 3];
+        let mut layout = Layout::default().project(&[], &blocks, sections, lines);
+        // In the order of the messages, whichever opened first.
+        for i in [2, 0] {
+            layout.show_preview(i, crate::worker::rich::preview(&blocks[i].text), 3);
+        }
+        assert_eq!((layout.shown(0), layout.shown(1)), (3..5, 1..2));
+        let shown = layout.shown(2);
+        assert_eq!(shown.start, 5);
+        assert_eq!(layout.block(&blocks, 4).text, "two");
+        assert_eq!(layout.block(&blocks, 5).text, "```rust");
+        assert_eq!(layout.code_below(4), 0);
+        assert!(layout.code_below(5) >= 2000);
+        assert_eq!(layout.code_below(6), 0);
     }
 
     #[test]

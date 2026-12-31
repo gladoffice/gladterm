@@ -970,3 +970,16 @@ fn a_prompt_shows_the_characters_that_the_user_wrote() {
     doc.sections[0].id = "user-0".into();
     assert_eq!(Painter::default().chat(&doc), [Line::default()]);
 }
+
+#[test]
+fn a_preview_shows_the_longest_message_and_marks_a_cut() {
+    let most = crate::chat_view::MAX_MESSAGE;
+    let end = "\n```sh\nls\n```";
+    let text = "a".repeat(most - end.len()) + end;
+    let whole = super::preview(&text);
+    let lines: Vec<_> = whole.iter().map(|(block, _)| block.text.as_str()).collect();
+    assert_eq!(lines.join("\n"), text);
+    assert!(whole[2].1.code);
+    let cut = super::preview(&"a\n".repeat(most));
+    assert_eq!(cut.last().unwrap().0.text, "…");
+}

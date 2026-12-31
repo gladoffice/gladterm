@@ -88,8 +88,11 @@ fn invisible(ch: char) -> bool {
     }
 }
 
+/// The longest message that Chat sends.
+pub(crate) const MAX_MESSAGE: usize = 65536;
+
 pub fn check_paste(text: &str, multiline: bool) -> Result<(), &'static str> {
-    if text.len() > 65536 {
+    if text.len() > MAX_MESSAGE {
         return Err("Enter a non-empty message up to 64 KiB.");
     }
     // Only checked multiline prompts get interior LF. Never add a
@@ -1401,8 +1404,10 @@ impl ChatView {
         if chat.is_some()
             && let Some(Gutter::Table(columns, widths)) = gutter
         {
+            let prefs = cx.global::<crate::theme::Preferences>();
+            let room = self.width(section.unwrap(), bubbles, window, prefs) - px(16.);
             let table = self
-                .table_row(row, block, marks, columns, widths, cx)
+                .table_row(row, block, marks, (columns, widths), room, cx)
                 .when(speaking.is_some(), |s| {
                     s.spoken(block.text.replace('\t', " · "))
                 });

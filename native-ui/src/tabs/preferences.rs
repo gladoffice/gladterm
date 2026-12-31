@@ -1756,6 +1756,7 @@ impl Editor {
                     ),
                 )
         };
+        let footer = self.preview == Preview::Chat && !self.options.chat_hide_status;
         div()
             .flex_none()
             .font(Face::Interface.font(&self.options))
@@ -1801,7 +1802,7 @@ impl Editor {
                                 format!("PTY 1   ·   {}", tr("Live preview"))
                             }),
                     )
-                    .when(self.preview == Preview::Chat, |r| {
+                    .when(footer, |r| {
                         r.child(
                             div()
                                 .flex_1()

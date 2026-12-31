@@ -1444,6 +1444,7 @@ impl Client {
             plugin_strip_height: 0.,
             size_hint: None,
             refusal: None,
+            leaving: None,
             cursor_timer: None,
             picture_timer: None,
             frame: frame.into(),

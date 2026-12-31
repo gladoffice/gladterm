@@ -1,5 +1,5 @@
 //! `gladterm agent`
-mod view;
+pub(super) mod view;
 
 use super::{
     Answer, Order,

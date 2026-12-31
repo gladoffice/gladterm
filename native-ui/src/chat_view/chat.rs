@@ -176,7 +176,7 @@ pub(super) struct Widths {
 
 impl ChatView {
     /// The width of a bubble, which the name and the buttons above it share.
-    fn width(
+    pub(super) fn width(
         &self,
         section: usize,
         widths: &Widths,
@@ -490,13 +490,13 @@ impl ChatView {
                 client.press_control(&source, row, Control::Fold, w, cx);
             }));
         bar = bar.child(self.control(heading, row, Control::Fold, cx));
+        let hidden = spoken && !self.shows_buttons(index, prefs);
         let mut buttons = div()
+            .relative()
             .flex()
             .flex_none()
             .gap_1()
-            .when(spoken && !self.shows_buttons(index, prefs), |s| {
-                s.opacity(0.)
-            });
+            .when(hidden, |s| s.opacity(0.));
         for control in self.header_controls(index).into_iter().skip(1) {
             let switched = control == Control::View && self.layout.alternate(index);
             let label = match control {
@@ -514,6 +514,16 @@ impl ChatView {
                 }));
             buttons = buttons.child(self.control(button, row, control, cx));
         }
+        // A finger cannot hover. Its first tap only shows the buttons.
+        let buttons = buttons.when(hidden, |s| {
+            s.child(div().absolute().inset_0().on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|_, _, _, cx| {
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            ))
+        });
         let bar = bar.when(!folded, |s| s.child(buttons));
         let bar = if spoken {
             div()
@@ -569,8 +579,8 @@ impl ChatView {
         row: usize,
         b: &super::Block,
         marks: &[(std::ops::Range<usize>, crate::worker::rich::Ink)],
-        alignment: [Alignment; 8],
-        widths: [u8; 8],
+        (alignment, widths): ([Alignment; 8], [u8; 8]),
+        room: Pixels,
         cx: &Context<Client>,
     ) -> gpui::Stateful<Div> {
         let prefs = cx.global::<Preferences>();
@@ -595,15 +605,20 @@ impl ChatView {
             .line_height(px(font + 8.))
             .border_b_1()
             .border_color(rgb(theme.ui().border));
+        // Columns without room for a letter stand below each other.
+        let columns = b.text.split('\t').count();
+        let stacked = room < px((font + 24.) * columns as f32);
+        if stacked {
+            cells = cells.flex_col();
+        }
         let mut start = 0;
         let parts = super::fragments(b, &[]);
         for ((text, align), width) in b.text.split('\t').zip(alignment).zip(widths) {
             let end = start + text.len();
             let mut spans = vec![];
             let mut cell = div()
-                .flex_1()
-                .flex_grow(f32::from(width))
-                .when(start > 0, |s| {
+                .when(!stacked, |s| s.flex_1().flex_grow(f32::from(width)))
+                .when(start > 0 && !stacked, |s| {
                     s.border_l_1().border_color(rgb(theme.ui().border))
                 })
                 .min_w_0()

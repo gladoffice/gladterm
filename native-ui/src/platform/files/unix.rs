@@ -6,7 +6,10 @@ use std::{
     ffi::{CStr, CString},
     fs::{self, File},
     io,
-    os::unix::fs::{DirBuilderExt, OpenOptionsExt},
+    os::{
+        fd::AsFd,
+        unix::fs::{DirBuilderExt, OpenOptionsExt},
+    },
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
@@ -322,14 +325,31 @@ pub fn with_project_file<T>(
     relative: &Path,
     op: impl FnOnce(&Path) -> io::Result<T>,
 ) -> io::Result<T> {
-    use rustix::fs::{CWD, Mode, openat};
-    let mut parent: File = openat(CWD, root, system::PIN_DIRECTORY, Mode::empty())?.into();
+    use rustix::{
+        fd::BorrowedFd,
+        fs::{CWD, Mode, openat},
+    };
+    let pin = |at: BorrowedFd, path: &Path| {
+        let open = |flags| openat(at, path, flags, Mode::empty());
+        let pinned = open(system::PIN_DIRECTORY);
+        // The usual flags need the right to list the folder. Since macOS 13
+        // this one only needs the right to search it. Older ones ignore it.
+        #[cfg(target_os = "macos")]
+        let pinned = pinned.or_else(|error| match error {
+            rustix::io::Errno::ACCESS => open(
+                system::PIN_DIRECTORY | rustix::fs::OFlags::from_bits_retain(libc::O_SEARCH as u32),
+            ),
+            _ => Err(error),
+        });
+        pinned.map(File::from)
+    };
+    let mut parent = pin(CWD, root)?;
     let mut names = relative.components().peekable();
     while let Some(std::path::Component::Normal(name)) = names.next() {
         if names.peek().is_none() {
             return op(&system::pinned_path(&parent)?.join(name));
         }
-        parent = openat(&parent, name, system::PIN_DIRECTORY, Mode::empty())?.into();
+        parent = pin(parent.as_fd(), Path::new(name))?;
     }
     Err(io::Error::from(io::ErrorKind::InvalidInput))
 }

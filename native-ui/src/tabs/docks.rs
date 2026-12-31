@@ -741,16 +741,6 @@ impl Tabs {
             files::canonicalize(&saved).unwrap_or_else(|_| saved.clone())
         };
         self.docks.reopen = snapshot.panes.into_iter().collect();
-        for pane in self.docks.reopen.values_mut() {
-            if pane.root == saved {
-                pane.root.clone_from(&self.docks.project);
-            }
-            if let Some(file) = &mut pane.file
-                && let Ok(inside) = file.strip_prefix(&saved)
-            {
-                *file = self.docks.project.join(inside);
-            }
-        }
         if let Some(file) = snapshot.file {
             self.docks.reopen.insert(
                 Kind::Editor as u64 + 1,
@@ -762,6 +752,16 @@ impl Tabs {
                     files: vec![],
                 },
             );
+        }
+        for pane in self.docks.reopen.values_mut() {
+            if pane.root == saved {
+                pane.root.clone_from(&self.docks.project);
+            }
+            if let Some(file) = &mut pane.file
+                && let Ok(inside) = file.strip_prefix(&saved)
+            {
+                *file = self.docks.project.join(inside);
+            }
         }
         for (side, saved) in EDGES.into_iter().zip(snapshot.slots) {
             for item in saved.items {

@@ -428,7 +428,7 @@ class Journals(Service):
             while writer.poll() is None:
                 if log.stat().st_size > 16 << 20:
                     writer.send_signal(signal.SIGSTOP)
-                    self.until("a frozen hook", lambda: stopped(writer.pid))
+                    self.until("a frozen hook", lambda pid=writer.pid: stopped(pid))
                     if log.stat().st_size > 16 << 20:
                         self.addCleanup(writer.wait)
                         self.addCleanup(writer.kill)

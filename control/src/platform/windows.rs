@@ -26,7 +26,7 @@ use windows_sys::{
             ERROR_ALREADY_EXISTS, ERROR_SUCCESS, FILETIME, HANDLE, HANDLE_FLAG_INHERIT, LocalFree,
             SetHandleInformation,
         },
-        Networking::WinSock::{SIO_AF_UNIX_GETPEERPID, WSAIoctl},
+        Networking::WinSock::{POLLRDNORM, SIO_AF_UNIX_GETPEERPID, WSAIoctl, WSAPOLLFD, WSAPoll},
         Security::{
             ACCESS_ALLOWED_ACE, ACL,
             Authorization::{
@@ -472,6 +472,27 @@ impl UnixStream {
         self.0.try_clone().map(Self)
     }
 
+    /// Wait for data or the end within the time limit for reading. A read that
+    /// waits by itself misses one in a hundred to a thousand closed connections
+    /// and then never returns. The socket must be a blocking one.
+    fn wait(&self) -> io::Result<()> {
+        let limit = match self.0.read_timeout()? {
+            Some(limit) => limit.as_millis().try_into().unwrap_or(i32::MAX),
+            None => -1,
+        };
+        let mut poll = WSAPOLLFD {
+            fd: self.as_raw_socket() as _,
+            events: POLLRDNORM,
+            revents: 0,
+        };
+        // SAFETY: one record of an open socket.
+        match unsafe { WSAPoll(&mut poll, 1, limit) } {
+            0 => Err(ErrorKind::TimedOut.into()),
+            1 => Ok(()),
+            _ => Err(io::Error::last_os_error()),
+        }
+    }
+
     /// Two sockets that are connected to each other.
     pub fn pair() -> io::Result<(Self, Self)> {
         let name = u64::from_ne_bytes(random()?);
@@ -511,6 +532,7 @@ impl AsRawSocket for UnixStream {
 
 impl Read for &UnixStream {
     fn read(&mut self, data: &mut [u8]) -> io::Result<usize> {
+        self.wait()?;
         (&self.0).read(data)
     }
 }
@@ -527,7 +549,7 @@ impl Write for &UnixStream {
 
 impl Read for UnixStream {
     fn read(&mut self, data: &mut [u8]) -> io::Result<usize> {
-        self.0.read(data)
+        (&*self).read(data)
     }
 }
 
@@ -1292,6 +1314,7 @@ pub mod file {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::thread;
 
     #[test]
     fn a_private_directory_refuses_others() {
@@ -1397,6 +1420,26 @@ mod tests {
             .unwrap();
         let error = (&near).read(&mut [0]).unwrap_err();
         assert_eq!(error.kind(), ErrorKind::TimedOut);
+    }
+
+    #[test]
+    fn a_reader_always_learns_that_its_peer_closed() {
+        thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    for _ in 0..1000 {
+                        let (near, far) = UnixStream::pair().unwrap();
+                        scope.spawn(move || (&far).write_all(b"last").unwrap());
+                        // Without a limit a missed end would stop the test forever.
+                        near.set_read_timeout(Some(Duration::from_secs(10)))
+                            .unwrap();
+                        let mut text = String::new();
+                        (&near).read_to_string(&mut text).unwrap();
+                        assert_eq!(text, "last");
+                    }
+                });
+            }
+        });
     }
 
     #[test]

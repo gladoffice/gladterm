@@ -1,6 +1,6 @@
 # Release checklist
 
-GladTerm follows [Semantic Versioning](https://semver.org/). The first public source snapshot is `v1.0.0-alpha.0` (pre-alpha). Subsequent development builds use `v1.0.0-alpha.0.dev.1`, `v1.0.0-alpha.0.dev.2` and so on. The first public alpha is planned as `v1.0.0-alpha.1` for Linux, with first previews for macOS and Windows. Omit the `v` in package versions. A release needs a reviewed tag and a published artifact.
+GladTerm follows [Semantic Versioning](https://semver.org/). The first public source snapshot is `v1.0.0-alpha.0` (pre-alpha). Subsequent development builds use `v1.0.0-alpha.0.dev.1`, `v1.0.0-alpha.0.dev.2` and so on. The first public alpha is `v1.0.0-alpha.1` for Linux, with first previews for macOS and Windows. Omit the `v` in package versions. A release needs a reviewed tag and a published artifact.
 
 Use this list for release decisions and issues for individual bugs. Check an item only after a maintainer verifies the outcome on the release candidate. Keep one item per outcome. All planned desktop formats cover both x64 and ARM64. On macOS these correspond to Intel and Apple silicon.
 

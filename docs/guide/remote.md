@@ -81,7 +81,7 @@ An explicit `--socket` never starts a replacement service. When finished, close 
 
 ## Check a session from a phone
 
-The [Android](../../mobile/README.md) and [iOS](../../mobile/ios/README.md) companion apps follow the device language. The steps below use the English controls. Use a host reachable over your LAN or VPN with OpenSSH public-key login, an Ed25519 host key and the installed `~/.local/bin/gladterm` launcher. Check that `gladterm --help` lists `mobile`.
+The [Android](../../mobile/README.md) and [iOS](../../mobile/ios/README.md) companion apps follow the device language. The steps below use the English controls. Use a host reachable over your LAN or VPN with OpenSSH public-key login, an Ed25519 host key and an installed GladTerm. The authorization line [finds the usual installations](../../mobile/README.md#connect-over-ssh). Check that `gladterm --help` lists `mobile`.
 
 1. On the phone, open **Device public key**. Choose **Read only** or **Allow control**, then **Copy authorization line**.
 2. Append that **complete line**, including its restrictions and forced command, to the host user's `~/.ssh/authorized_keys`. Preserve other keys. A bare key may grant normal SSH login. To change permission, replace the previous line for that key. Keep the private key on the phone.

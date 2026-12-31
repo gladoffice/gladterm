@@ -126,7 +126,7 @@
     <string name="core_pair_refused">配對未被接受。請掃描GladTerm中的新配對碼。</string>
     <string name="core_timed_out">連線超時。請重新連線並核對畫面。已傳送的輸入可能已經生效。</string>
     <string name="core_connection_lost">連線中斷。請重新連線並核對畫面。已傳送的輸入可能已經生效。</string>
-    <string name="core_host_closed">主機連線已關閉。請檢查主機上的GladTerm服務是否為新版本。</string>
+    <string name="core_host_closed">主機連線已關閉。請檢查授權行中的程式，並在主機上更新GladTerm。</string>
     <string name="core_reply_unreadable">無法讀取主機的回覆。請更新手機和主機上的GladTerm。</string>
     <string name="core_reconnect">請重新連線以繼續。</string>
 </resources>

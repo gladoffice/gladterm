@@ -61,7 +61,7 @@ def exercise():
                 ) as process,
             ):
                 line = process.stdout.readline().strip()
-                assert line.startswith('restrict,command="~/.local/bin/gladterm mobile')
+                assert line.startswith('restrict,command="sh -c ')
                 with ssh_host(path, line) as (port, fingerprint, _):
                     result, _ = process.communicate(
                         f"{port}\n{fingerprint}\n", timeout=15

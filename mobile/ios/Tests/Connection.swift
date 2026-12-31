@@ -9,7 +9,7 @@ struct LinkTest {
     precondition((try? Host.update(Data("[{}]".utf8)) { $0 + [pinned] }) == nil)
     let identity = try generateIdentity()
     let control = CommandLine.arguments.last == "write"
-    let line = Host.authorization(publicKey: identity.publicKey, control: control)
+    let line = authorization(publicKey: identity.publicKey, control: control)
     print(line)
     fflush(stdout)
     let port = UInt16(readLine()!)!

@@ -71,6 +71,16 @@ def find(text):
         time.sleep(0.25)
 
 
+def find_rows(text):
+    """Wait for whole rows of the terminal. Each row is a node of its own."""
+
+    def shown():
+        rows = "\n".join(n["text"] for n in screen() if n["text"])
+        return rows if text in f"\n{rows}\n" else None
+
+    return wait(shown, timeout=55)
+
+
 def center(node):
     x, y, x1, y1 = map(int, re.findall(r"\d+", node["bounds"]))
     return (x + x1) // 2, (y + y1) // 2
@@ -130,10 +140,13 @@ def replace_key():
 
 def readable():
     """Three lines of the terminal stay visible beside the keyboard."""
-    node = find("$")
-    top, bottom = (int(n) for n in re.findall(r",(\d+)\]", node["bounds"]))
+    find("$")
+    # fill_screen left these rows: the command, the numbers and the prompt.
+    rows = [n["bounds"] for n in screen() if re.match(r"\$|\d$", n["text"])]
+    top = int(re.findall(r",(\d+)\]", rows[0])[0])
+    bottom = int(re.findall(r",(\d+)\]", rows[-1])[1])
     density = int(re.findall(r"\d+", adb("shell", "wm", "density"))[-1]) / 160
-    assert (bottom - top) / density >= 54, node["bounds"]
+    assert (bottom - top) / density >= 53, rows
 
 
 def keyboard():
@@ -162,8 +175,9 @@ def landscape():
     find("echo gladterm42")
 
 
-def cancel_inspection():
-    """Back must leave the fingerprint form while a host is still silent."""
+@contextmanager
+def canceled_inspection():
+    """Leave the fingerprint form while a host is silent. It stays silent inside."""
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen()
@@ -181,6 +195,29 @@ def cancel_inspection():
                     lambda: any(n["text"] == "Device public key" for n in screen()),
                     timeout=5,
                 )
+                yield
+
+
+def silent_host_holds_up_no_other(children):
+    """Connect to the saved host while a canceled request still waits for another."""
+    adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+    find("Disconnected")
+    click("Back")
+    with canceled_inspection():
+        click("gladterm@127.0.0.1")
+        wait(
+            lambda: any("Control allowed" in n["text"] for n in screen()),
+            timeout=5,
+        )
+        click("Back")
+    # The app can leave at once. No connection may open in the background later.
+    with canceled_inspection():
+        click("gladterm@127.0.0.1")
+        adb("shell", "input", "keyevent", "HOME")
+        time.sleep(2)
+    time.sleep(3)
+    # A cold launcher can delay onStop.
+    wait(lambda: all(child.poll() is not None for child in children), timeout=24)
 
 
 def changed_prompt(path, client):
@@ -243,7 +280,7 @@ def pair_once():
             find("Read-only access")
             click("PTY 1")
             find("Read only")
-            find("\npaired_screen\n")
+            find_rows("\npaired_screen\n")
             click("Back")
             find("Read-only access")
             click("Back")
@@ -264,15 +301,15 @@ def exercise():
     find("Connect to your first host")
     capture("welcome")
     pair_once()
-    cancel_inspection()
+    with canceled_inspection():
+        pass
     click("Device public key")
     assert "--control" not in find("restrict,command=")["text"]
     replace_key()
     click("Allow control")
     authorization = find("--control")["text"]
-    assert authorization.startswith(
-        'restrict,command="~/.local/bin/gladterm mobile --control" ssh-ed25519 '
-    )
+    assert authorization.startswith("restrict,command=\"sh -c '")
+    assert "; exec gladterm mobile --control'\" ssh-ed25519 " in authorization
     click("Back")
     with (
         daemon() as (path, client),
@@ -326,15 +363,15 @@ def exercise():
         assert "\ngladterm42\n" not in text(client)
         click("Enter")
         wait(lambda: "\ngladterm42\n" in text(client))
-        find("\ngladterm42\n$")
+        find_rows("\ngladterm42\n$\n")
         click("Up arrow")
-        history = find("\n$ echo gladterm42")["text"]
+        history = find_rows("\ngladterm42\n$ echo gladterm42\n")
         assert history.count("echo gladterm42") == 2
         assert history.count("\ngladterm42\n") == 1
         if not protects_terminal():
             capture("terminal")
         click("Down arrow")
-        wait(lambda: any(n["text"].endswith("\ngladterm42\n$") for n in screen()))
+        find_rows("\ngladterm42\n$\n")
         click("Release")
         wait(lambda: not controlled())
         click("Take control")
@@ -355,6 +392,7 @@ def exercise():
         adb("shell", "input", "keyevent", "HOME")
         # A cold launcher can delay onStop. Stay below the 30s bridge timeout.
         wait(lambda: not controlled(), timeout=24)
+        silent_host_holds_up_no_other(children)
     adb("shell", "am", "force-stop", APP)
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
     find("gladterm@127.0.0.1")

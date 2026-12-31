@@ -121,6 +121,6 @@
 "Pairing was not accepted. Scan a new code from GladTerm." = "Association refusée. Scannez un nouveau code dans GladTerm.";
 "Connection timed out. Reconnect and check the screen. Sent input may have taken effect." = "Délai de connexion dépassé. Reconnectez-vous et vérifiez l’écran. La saisie déjà envoyée a pu être prise en compte.";
 "Connection lost. Reconnect and check the screen. Sent input may have taken effect." = "Connexion perdue. Reconnectez-vous et vérifiez l’écran. La saisie déjà envoyée a pu être prise en compte.";
-"Host connection closed. Check that the host runs an updated GladTerm service." = "L’hôte a fermé la connexion. Vérifiez qu’il exécute une version à jour du service GladTerm.";
+"Host connection closed. Check the program in the authorization line and update GladTerm on the host." = "L’hôte a fermé la connexion. Vérifiez le programme indiqué dans la ligne d’autorisation et mettez GladTerm à jour sur l’hôte.";
 "Could not read the host’s reply. Update GladTerm on the phone and the host." = "Impossible de lire la réponse de l’hôte. Mettez à jour GladTerm sur le téléphone et sur l’hôte.";
 "Reconnect to continue." = "Reconnectez-vous pour continuer.";

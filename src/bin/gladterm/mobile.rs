@@ -192,9 +192,10 @@ impl Bridge {
                     controlled: false, ..
                 }),
             ) => Ok(reject("Take control of the session first.")),
-            (Request::Live, Some(Screen { id, seq, .. })) => {
-                let reply =
-                    self.call(json!({"op":"scroll","id":id,"delta":i32::MIN,"expected":seq}))?;
+            (Request::Live, Some(Screen { id, .. })) => {
+                // This answers no prompt, so it needs no current screen. The phone
+                // gets the new one before it can send anything to it.
+                let reply = self.call(json!({"op":"scroll","id":id,"delta":i32::MIN}))?;
                 if reply["ok"] != true {
                     return Ok(reject("The screen changed. Refresh and try again."));
                 }

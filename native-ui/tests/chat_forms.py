@@ -889,18 +889,46 @@ def exercise(api):
         step("\r", "2", "Return")
         before = len(notes("key"))
         x("mousemove", 879, 678, "mousedown", 1)
-        above = (0, 110, 940, 510)
-        shown = screen().crop(above).tobytes()
-        report("waiting", "input needed", sessionId="b00")
-        wait("the other one", lambda: screen().crop(above).tobytes() != shown)
+
+        def switch():
+            """The same dialog waits in another conversation."""
+            above = (0, 110, 940, 380)
+            shown = screen().crop(above).tobytes()
+            report("waiting", "input needed", sessionId="b00")
+            wait("the other one", lambda: screen().crop(above).tobytes() != shown)
+
+        switch()
         at_rest()
         x("mouseup", 1)
         x("key", "Return")
         stays("no key for the other one", lambda: notes("key")[before:] == [])
+        # A new click answers it.
+        click(879, 678)
+        done(["Noodles", "编辑器"])
+
+        # A send ends with its form and does not touch the next one.
+        ask("stuck")
+        before = len(notes("key"))
+        x("key", "2", "Return")
+        wait("first key", lambda: notes("key")[before:] == ["\x1b[B"])
+        switch()
+        wait("form of the other one", form)
+        stays("form of the other one", form)
+        assert notes("key")[before:] == ["\x1b[B"]
+        close()
+
+        # Only the form of the first one has seen that its last row takes text.
+        ask("one")
+        show("typed", "input needed")
+        stays("form with the typed text", form)
+        switch()
+        wait("original prompt of the other one", lambda: not form())
+        stays("original prompt of the other one", lambda: not form())
         close()
 
         # Without its file nobody can tell which conversation this is.
         ask("one")
+        before = len(notes("key"))
         x("key", "Down", "Return")
         (claude / "sessions" / f"{pid}.json").unlink()
         x("key", "Return")

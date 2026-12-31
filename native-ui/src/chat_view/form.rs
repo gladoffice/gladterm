@@ -42,6 +42,7 @@ use gpui::{
 use std::{
     io::Read,
     path::PathBuf,
+    sync::atomic::{AtomicUsize, Ordering},
     time::{Duration, Instant},
 };
 
@@ -49,6 +50,7 @@ const LIMIT: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::from_millis(15);
 /// The dialog must stand still this long before a key.
 const QUIET: Duration = Duration::from_millis(45);
+static PAGES: AtomicUsize = AtomicUsize::new(1);
 const UNEXPECTED: &str = "{} did not react as expected. Check the original prompt.";
 /// Enter alone sends the text as a wish to change the plan.
 const APPROVE: &str = "Ctrl+Enter";
@@ -140,7 +142,8 @@ pub(crate) struct FormView {
     /// When Tab came here from a draft.
     entered: Option<Instant>,
     rows: TextRows,
-    /// Tells pages apart. A press on one must not click the next.
+    /// Tells pages apart, also those of different forms. A press on one must not
+    /// click the next.
     page: usize,
     /// Tells dialogs apart. No answer goes on after another one was shown.
     dialog: usize,
@@ -253,7 +256,7 @@ impl FormView {
         self.reading = None;
         self.choices = ScrollHandle::new();
         self.details = ScrollHandle::new();
-        self.page += 1;
+        self.page = PAGES.fetch_add(1, Ordering::Relaxed);
         self.tabs.scroll_to_item(self.form.tab);
         self.fill(cx);
     }
@@ -522,6 +525,7 @@ impl Client {
         {
             return self.sync_question(w, cx);
         }
+        self.end_form(w, cx);
         let mut next = self.read_form();
         self.look_up(next.is_some(), w, cx);
         let gone = next.is_none() && self.form_gone();
@@ -533,25 +537,6 @@ impl Client {
         {
             next = None;
         }
-        let session = chat.state.session;
-        if let Some(view) = chat.form.as_deref_mut()
-            && std::mem::replace(&mut view.session, session)
-                .is_some_and(|asked_in| Some(asked_in) != session)
-        {
-            // The same dialog in another conversation asks something else. No
-            // click or key that began before may answer it.
-            view.dialog += 1;
-            view.kept.clear();
-            view.picks.touched = false;
-            view.since = Instant::now();
-            view.show(view.form.clone(), cx);
-            self.read_plan(cx);
-            self.blur_form(w, cx);
-            cx.notify();
-        }
-        let Some(chat) = self.chat.as_mut() else {
-            return;
-        };
         match (chat.form.as_deref_mut(), next) {
             (None, None) => {}
             // The dialog can be drawn in parts between two keys.
@@ -623,6 +608,26 @@ impl Client {
                 && chat
                     .parse_form(&self.frame)
                     .is_some_and(|form| !view.form.same_dialog(&form))
+    }
+
+    /// A form belongs to one conversation. In another one the same screen asks
+    /// something else, so nothing of the old form goes over to it.
+    fn end_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(chat) = &mut self.chat else { return };
+        let session = chat.state.session;
+        let Some(view) = &mut chat.form else { return };
+        // It can become known a little later.
+        view.session = view.session.or(session);
+        if view.session == session {
+            return;
+        }
+        let error = match view.sending {
+            Some(_) => crate::chat::UNCONFIRMED,
+            None => CONVERSATION_CHANGED,
+        };
+        // The send ends with its form.
+        self.close_form(w, cx);
+        self.status(error, cx);
     }
 
     fn close_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -926,6 +931,19 @@ impl Client {
         cx.stop_propagation();
     }
 
+    /// An action of the page that was drawn. It can arrive when another one has
+    /// taken its place, even before that one is drawn.
+    fn on_page<E: 'static>(
+        page: usize,
+        cx: &Context<Self>,
+        act: impl Fn(&mut Self, &E, &mut Window, &mut Context<Self>) + 'static,
+    ) -> impl Fn(&E, &mut Window, &mut App) + 'static {
+        cx.listener(move |client, e, w, cx| match client.form() {
+            Some(view) if view.page == page => act(client, e, w, cx),
+            _ => cx.stop_propagation(),
+        })
+    }
+
     pub(super) fn form_panel(&self, cx: &Context<Self>) -> AnyElement {
         let view = self.chat.as_ref().unwrap().form.as_ref().unwrap();
         let theme = Theme::get(cx);
@@ -982,7 +1000,7 @@ impl Client {
                 form.answers
                     .iter()
                     .enumerate()
-                    .map(|(i, (name, text))| self.answer_row(i, name, text, ui, cx)),
+                    .map(|(i, (name, text))| Self::answer_row(view.page, i, name, text, ui, cx)),
             )
         } else {
             rows.children((0..form.options.len()).map(|i| self.choice_row(view, i, ui, cx)))
@@ -992,7 +1010,7 @@ impl Client {
             .role(Role::Group)
             .aria_label(title.clone())
             .track_focus(&view.focus)
-            .on_key_down(cx.listener(Self::form_key))
+            .on_key_down(Self::on_page(view.page, cx, Self::form_key))
             .map(|s| card(s, ui))
             .flex()
             .flex_col()
@@ -1126,7 +1144,7 @@ impl Client {
     /// A click on a tab moves the original dialog there.
     fn form_tabs(&self, view: &FormView, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
         div()
-            .id("form-tabs")
+            .id(("form-tabs", view.page))
             .role(Role::TabList)
             .aria_label(tr("Questions"))
             .flex()
@@ -1160,7 +1178,7 @@ impl Client {
                     })
                     .child(tab.label.clone())
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .on_click(cx.listener(move |client, _, w, cx| {
+                    .on_click(Self::on_page(view.page, cx, move |client, _, w, cx| {
                         if !current {
                             client.focus_form(w, cx);
                             client.answer_form(Goal::Tab(i), w, cx);
@@ -1170,7 +1188,7 @@ impl Client {
     }
 
     fn answer_row(
-        &self,
+        page: usize,
         i: usize,
         name: &str,
         text: &str,
@@ -1201,7 +1219,7 @@ impl Client {
             )
             .child(crate::icon!("pencil", 14.).text_color(rgb(ui.muted)))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-            .on_click(cx.listener(move |client, _, w, cx| {
+            .on_click(Self::on_page(page, cx, move |client, _, w, cx| {
                 client.focus_form(w, cx);
                 client.answer_form(Goal::Tab(i), w, cx);
             }))
@@ -1288,7 +1306,7 @@ impl Client {
                             div()
                                 .id("form-text")
                                 // Only the first click in the field chooses its row.
-                                .on_click(cx.listener(move |client, _, w, cx| {
+                                .on_click(Self::on_page(view.page, cx, move |client, _, w, cx| {
                                     if !checked {
                                         client.pick_answer(i, w, cx);
                                     }
@@ -1301,7 +1319,9 @@ impl Client {
                     }),
             )
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-            .on_click(cx.listener(move |client, _, w, cx| client.pick_answer(i, w, cx)))
+            .on_click(Self::on_page(view.page, cx, move |client, _, w, cx| {
+                client.pick_answer(i, w, cx)
+            }))
     }
 
     fn form_buttons(
@@ -1311,8 +1331,9 @@ impl Client {
         ui: UiColors,
         cx: &Context<Self>,
     ) -> Div {
-        let button = |id: &'static str, label: String, primary: bool| {
-            crate::button::button((id, view.page), label.clone())
+        type Act = fn(&mut Client, &mut Window, &mut Context<Client>);
+        let button = |id: &'static str, label: &str, primary: bool, act: Act| {
+            crate::button::button((id, view.page), label.to_owned())
                 .flex()
                 .items_center()
                 .px_3()
@@ -1330,7 +1351,16 @@ impl Client {
                 })
                 .when(sending, |s| crate::button::disabled(s).opacity(0.5))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                .child(label)
+                .on_click(Self::on_page(
+                    view.page,
+                    cx,
+                    move |client, e: &ClickEvent, w, cx| {
+                        if e.click_count() == 1 {
+                            act(client, w, cx);
+                        }
+                    },
+                ))
+                .child(label.to_owned())
         };
         let confirm = match view.form.kind {
             Kind::Submit => "Submit",
@@ -1381,37 +1411,27 @@ impl Client {
                         .child(tr("Sending…")),
                 )
             })
-            .child(
-                button("form-cancel", tr("Cancel").into(), false).on_click(cx.listener(
-                    |client, e: &ClickEvent, w, cx| {
-                        if e.click_count() == 1 {
-                            client.answer_form(Goal::Cancel, w, cx);
-                        }
-                    },
-                )),
-            )
+            .child(button(
+                "form-cancel",
+                tr("Cancel"),
+                false,
+                |client, w, cx| client.answer_form(Goal::Cancel, w, cx),
+            ))
             // The dialog names this shortcut itself. It approves the plan.
             .when(view.approves_with_text(), |s| {
+                let label = approve_label(&view.form.approve);
                 s.child(
-                    button("form-approve", approve_label(&view.form.approve), false)
+                    button("form-approve", &label, false, Self::approve_with_text)
                         .aria_keyshortcuts(words(shortcut(APPROVE)))
-                        .tooltip(tip(shortcut(APPROVE)))
-                        .on_click(cx.listener(|client, e: &ClickEvent, w, cx| {
-                            if e.click_count() == 1 {
-                                client.approve_with_text(w, cx);
-                            }
-                        })),
+                        .tooltip(tip(shortcut(APPROVE))),
                 )
             })
-            .child(
-                button("form-confirm", tr(confirm).into(), true).on_click(cx.listener(
-                    |client, e: &ClickEvent, w, cx| {
-                        if e.click_count() == 1 {
-                            client.confirm_form(w, cx);
-                        }
-                    },
-                )),
-            )
+            .child(button(
+                "form-confirm",
+                tr(confirm),
+                true,
+                Self::confirm_form,
+            ))
     }
 }
 

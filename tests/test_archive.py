@@ -43,7 +43,8 @@ class Install(unittest.TestCase):
             if "target/release/" in name:
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).touch()
-        (root / "native-ui/target/release/ffmpeg").write_text("ours")
+        for name in ("7zz", "ffmpeg"):
+            (root / "native-ui/target/release" / name).write_text("ours")
         return root
 
     def run_script(self, root, *args):
@@ -79,20 +80,33 @@ class Install(unittest.TestCase):
         self.assertFalse(self.installed.exists())
 
     def test_files_of_the_user_stay(self):
-        # NOTICE.md allows another FFmpeg in the place of ours.
+        # NOTICE.md allows other builds in the place of our FFmpeg and 7-Zip.
+        # Another notice would hide the licenses of the new version.
         for root, name in (
             (self.archive, "LICENSE-APACHE"),
             (self.checkout, "THIRD-PARTY-LICENSES.txt"),
             (self.archive, "ffmpeg"),
             (self.checkout, "ffmpeg"),
+            (self.archive, "7zz"),
+            (self.checkout, "7zz"),
         ):
             with self.subTest(root=root.name, name=name):
                 self.install(root)
                 mine = self.installed / name
                 mine.write_text("mine")
                 for other in (root, self.checkout, self.archive):
-                    self.install(other)
+                    before = sorted(self.home.rglob("*"))
+                    record = (self.installed / "installed.sha256").read_text()
+                    result = self.run_script(other)
                     self.assertEqual(mine.read_text(), "mine")
+                    if other == root or name in ("ffmpeg", "7zz"):
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        continue
+                    self.assertIn(f"Move the existing {mine}", result.stderr)
+                    self.assertEqual(sorted(self.home.rglob("*")), before)
+                    self.assertEqual(
+                        (self.installed / "installed.sha256").read_text(), record
+                    )
                 self.assertNotEqual(self.run_script(root, "--uninstall").returncode, 0)
                 self.assertEqual(list(self.installed.iterdir()), [mine])
                 mine.unlink()
@@ -129,7 +143,7 @@ class Install(unittest.TestCase):
     def test_an_installation_without_a_record(self):
         self.install(self.archive)
         (self.installed / "installed.sha256").unlink()
-        names = ["THIRD-PARTY-LICENSES.txt", "ffmpeg"]
+        names = ["7zz", "THIRD-PARTY-LICENSES.txt", "ffmpeg"]
         for name in names:
             (self.installed / name).write_text("unknown")
         self.assertNotEqual(self.run_script(self.archive, "--uninstall").returncode, 0)

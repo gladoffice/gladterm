@@ -30,8 +30,10 @@ if [[ $# == 1 && $1 == --payload ]]; then
     exit 0
 fi
 # Files of the user can have these names too. The others belong to the programs.
-shared=(ffmpeg "${checkout_notices[@]##*/}" "${archive_notices[@]}")
-own=("${bins[@]}" gladterm-ui 7zz gladterm.desktop gladterm.svg "${notices[@]}" lucide-license
+# NOTICE.md allows another build of these two.
+programs=(7zz ffmpeg)
+shared=("${programs[@]}" "${checkout_notices[@]##*/}" "${archive_notices[@]}")
+own=("${bins[@]}" gladterm-ui gladterm.desktop gladterm.svg "${notices[@]}" lucide-license
      "${other_licenses[@]}" "${font_licenses[@]}" "${shell_files[@]}" "${gtk_files[@]}")
 if [[ -f Cargo.toml ]]; then
     notices+=("${checkout_notices[@]}")
@@ -63,13 +65,18 @@ index_types() {
         update-desktop-database -q "${desktop%/*}" || true
     fi
 }
-# The checksum and name of each installed file. 1.0.0-alpha.1 did not write it.
+# The checksum and name of each installed file. 1.0.0-alpha.1 and dev.8 did not
+# write it.
 record=$dir/installed.sha256
 header='# The installer of GladTerm put these files here.'
-recorded='4ad1188936f6fcfc01d67f9b8ce001e840274b45e641db3e4f8800e19dd45f46  ffmpeg
+recorded='f94066e93f9a807547a3bff1021b3ec79d5ea4f57dfead018e9698182ad283b5  7zz
+798bf71d3e2c33ae098c32965b9868e1b4ae8bfaeeba9bed06d9eabceffcd1a4  7zz
+4ad1188936f6fcfc01d67f9b8ce001e840274b45e641db3e4f8800e19dd45f46  ffmpeg
 a7d7ea215a98c85890c16f6c4b3428201bde39f7ab38a0081231cb26b6ffe9c4  ffmpeg
 6d8fcf66d9bb6df39848f4da2c4f6370424e09f6901d5c642b76f8855f6337b5  THIRD-PARTY-LICENSES.txt
-27cadcca4292f122564b634d3764d79b668aaff09ef1eeedf0a8e6c375167fd4  THIRD-PARTY-LICENSES.txt'
+27cadcca4292f122564b634d3764d79b668aaff09ef1eeedf0a8e6c375167fd4  THIRD-PARTY-LICENSES.txt
+b17e357d4116fa37f7bbbb1f7913e9a87c465849fff4737f4f705aa7a81360e3  THIRD-PARTY-LICENSES.txt
+2b8da64ae4bc240af9571c95f25b5c0e0d2a6dd9d48175593281f6ecd0235329  THIRD-PARTY-LICENSES.txt'
 if [[ -e $record || -L $record ]]; then
     # A list of the user must not decide what goes away.
     [[ -f $record && ! -L $record && $(head -n 1 -- "$record") == "$header" ]] \
@@ -82,6 +89,10 @@ ours() {
     local sum
     sum=$(sha256sum < "$dir/$1")
     grep -Fxq -- "${sum%% *}  $1" <<< "$recorded"
+}
+# Whether another file of the user has the place of this staged one.
+taken() {
+    [[ " ${shared[*]} " == *" $1 "* && -e $dir/$1 ]] && ! ours "$1" && ! cmp -s "$stage/$1" "$dir/$1"
 }
 # The first program file that is not the recorded one. The installer of
 # 1.0.0-alpha.1 replaces them and leaves the record as it was.
@@ -179,6 +190,13 @@ sums=$(cd "$stage" && find . -type f -printf '%P\0' | sort -z | xargs -0 sha256s
 mapfile -t staged < <(cut -c67- <<< "$sums")
 printf '%s\n' "$header" "$sums" > "$stage/installed.sha256"
 
+# Another program does its work. An old notice would hide the current licenses.
+for file in "${staged[@]}"; do
+    if [[ " ${programs[*]} " != *" $file "* ]] && taken "$file"; then
+        die "Move the existing $dir/$file out of the way first."
+    fi
+done
+
 # First, because an application folder without its links blocks another attempt.
 ln -sfnT -- "$dir/gladterm" "$cli"
 ln -sfnT -- "$dir/gladterm.svg" "$icon"
@@ -187,8 +205,7 @@ if [[ -d $dir ]]; then
     # Rename each file over its previous version, never truncate a live executable.
     mkdir -p -- "$dir/gladterm-zsh" "$dir/plugins" "$dir/ui"
     for file in "${staged[@]}"; do
-        if [[ " ${shared[*]} " == *" $file "* && -e $dir/$file ]] &&
-            ! ours "$file" && ! cmp -s "$stage/$file" "$dir/$file"; then
+        if taken "$file"; then
             echo "Kept $dir/$file, which this installer did not put there. Move it away to get the new one."
         else
             mv -Tf -- "$stage/$file" "$dir/$file"

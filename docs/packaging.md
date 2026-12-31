@@ -21,7 +21,7 @@ scripts/package-formats.sh "$archive"
 tests/linux-packages.sh target/dist 1.0.0-alpha.1
 ```
 
-To test both client and service combinations, unpack two trusted Linux tarballs and run `tests/linux-update.sh rollback OLD_DIRECTORY NEW_DIRECTORY` as a regular user with Xvfb and xauth. Use the directory containing `scripts/install.sh` for each build. The test saves a private profile, upgrades and rolls back while two shells stay alive, then restores the backup. It also starts the newer service and drives it with the older client. The tarball job in the update workflow runs the same check with two builds of the checkout. Use the published alpha.1 package as the old directory to exercise its actual readers.
+To test both client and service combinations, unpack two trusted Linux tarballs and run `tests/linux-update.sh rollback OLD_DIRECTORY NEW_DIRECTORY` as a regular user with Xvfb and xauth. Use the directory containing `scripts/install.sh` for each build. The test saves a private profile, upgrades and rolls back while two shells stay alive, then restores the backup. It also starts the newer service and drives it with the older client. The tarball job in the update workflow runs the same check with two builds of the checkout, and the release workflow runs it with the published version before this one.
 
 To test an upgrade, pass the directory containing the verified older packages for this architecture as the third argument to `tests/linux-packages.sh`. Keep just one previous version in that directory. The tests install each system package into a private root, start a terminal, check the Bash result on screen and remove the package. They check that the original shell survives an upgrade and that removal preserves user files. AppImage tests replace a private copy and reconnect to the running shell. The AppImage also includes the runtime source and instructions for rebuilding it.
 
@@ -43,7 +43,7 @@ To publish any version, from an alpha to a stable one:
 3. Push the matching `v` tag.
 4. If the secret `HOMEBREW_TAP_KEY` is not set, [update the tap by hand](#homebrew) right after the release. The update notice already sends Homebrew users there.
 
-Publication requires a matching version, successful CI for the commit, valid package checksums and verified build provenance for the ten Linux packages, both macOS images and the four Windows packages. If a macOS or Windows build fails or its runner never starts, nothing is published, for Linux either. Choose **Re-run failed jobs**, which builds the tagged commit again. The release includes checksum files only for the macOS and Windows packages. The others stay in Actions. Regular branch pushes do not publish downloads. If the release exists but the final **installers** job fails, choose **Re-run failed jobs** within seven days, while the workflow files are available. It updates `packaging/linux.json` without publishing again.
+Publication requires a matching version, successful CI for the commit, valid package checksums and verified build provenance for the ten Linux packages, both macOS images and the four Windows packages. If a macOS or Windows build fails or its runner never starts, nothing is published, for Linux either. Choose **Re-run failed jobs**, which builds the tagged commit again. The release includes checksum files only for the macOS and Windows packages. The others stay in Actions. Regular branch pushes do not publish downloads. Every version up to 1.0.0 is a full release, and later prereleases are marked as such. Only a version newer than the latest release becomes the latest one. The update notice, `packaging/linux.json` and the Homebrew tap follow that one. If the release exists but the final **installers** job fails, choose **Re-run failed jobs** within seven days, while the workflow files are available. It updates `packaging/linux.json` without publishing again.
 
 ### Which systems the workflows cover
 
@@ -211,7 +211,7 @@ The [workflow](../.github/workflows/windows-package.yml) runs only on demand and
 The installer relies on this behavior.
 
 - `gladterm --internal-end-sessions FOLDER` ends the service that runs from this folder with all its sessions. It fails and changes nothing if a service of another folder answers.
-- Setup records in its uninstall key which programs it moved aside, the checksums of these and of its FFmpeg, and whether it added PATH. It deletes such a file only if the checksum still matches. On Linux, `scripts/install.sh` does the same with `installed.sha256`. Add new programs to `ProgramNames` in [gladterm.iss](../packaging/windows/gladterm.iss), so that it notices when they run.
+- Setup records in its uninstall key which programs it moved aside, the checksums of these and of its FFmpeg and 7-Zip, and whether it added PATH. It deletes such a file only if the checksum still matches. On Linux, `scripts/install.sh` does the same with `installed.sha256`. Add new programs to `ProgramNames` in [gladterm.iss](../packaging/windows/gladterm.iss), so that it notices when they run.
 - The uninstall log is new with every update. A file that a later version no longer installs needs its own cleanup in the script.
 - `gladtermd.exe` is the service. Its helpers start from the folder where it started, even after its file was renamed.
 - Every `gladterm` command except `--version` ends with code 77 if GladTerm [refuses to run](windows.md#administrator-rights). The installer then does not offer to open it or try to end sessions, and `gladterm-start` lets the desktop show the message.
@@ -221,7 +221,7 @@ The installer relies on this behavior.
 
 The job `windows` in [preview.yml](../.github/workflows/preview.yml) builds and tests the x64 and ARM64 packages for a release and in a manual run on `main`. They need the same checksums and build provenance as the others. If they fail, nothing is published for any system.
 
-Signing, publishing and the text on the release page follow the packages of that job. To leave out ARM64, give the job `arch: x86_64` and correct the [release notes](alpha-notes.md), the READMEs, the website and the [Windows guide](windows.md).
+Signing, publishing and the text on the release page follow the packages of that job. A release needs both CPUs, because the Scoop manifest names both.
 
 #### Code signing
 

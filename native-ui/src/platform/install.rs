@@ -92,9 +92,7 @@ impl Install {
                 .map_or(Self::Other, |(_, install)| install)
         } else if dir.starts_with("/nix/store") {
             Self::Nix
-        } else if dir.starts_with("/snap/gladterm")
-            || dir.starts_with("/var/lib/snapd/snap/gladterm")
-        {
+        } else if gladterm_control::in_snap(dir) {
             Self::Snap
         } else if dir.ends_with("Contents/MacOS") {
             Self::MacApp

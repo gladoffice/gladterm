@@ -66,9 +66,11 @@ Name: "path"; Description: "{cm:PathTask}"
 Name: "folder"; Description: "{cm:FolderTask}"; Flags: unchecked
 
 [Files]
-Source: "*"; Excludes: "\gladterm-ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; BeforeInstall: MakeWay
-; The code below removes it.
+Source: "*"; Excludes: "\gladterm-ffmpeg.exe,\7z.exe,\7z.dll"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; BeforeInstall: MakeWay
+; The code below removes these three.
 Source: "gladterm-ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall skipifsourcedoesntexist; Check: MayReplaceFfmpeg; BeforeInstall: MakeWay; AfterInstall: NoteFfmpeg
+Source: "7z.exe"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall; Check: MayReplaceSevenZip; BeforeInstall: MakeWay; AfterInstall: NoteSevenZip
+Source: "7z.dll"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall; Check: MayReplaceSevenZip; BeforeInstall: MakeWay; AfterInstall: NoteSevenZip
 
 [Icons]
 ; Windows shows notifications under the name of a shortcut with this ID.
@@ -120,6 +122,13 @@ const
   AsideValue = 'GladTerm: Moved aside';
   { The checksum of the FFmpeg that setup installed. }
   FfmpegValue = 'GladTerm: FFmpeg';
+  { The checksums of every 7z.exe and 7z.dll that setup installed. }
+  SevenZipValue = 'GladTerm: 7-Zip';
+  { Those of 1.0.0-alpha.1 for x64 and ARM64, which did not record them. }
+  FirstSevenZip = 'dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76' +
+    '|500db9eb17f3c21b729ba41dd02ecfe1823da05028c7e4ba129084cc74cc364e' +
+    '|07cf11646461bcd50b81ed015db18af55d9f434126a08f30b8d92c3efaaa744e' +
+    '|61812c2d4ab562c23d1ab0f39d8e591fe5bbf3bf80318652f5bc3e4e9e0c6611';
   { FILE_ATTRIBUTE_READONLY }
   WriteProtected = 1;
 
@@ -128,7 +137,7 @@ var
   { Programs that this update moved aside, before and after. }
   Moved, Aside: TStringList;
   Programs, Recorded: TStringList;
-  AddedToPath, FfmpegSum: String;
+  AddedToPath, FfmpegSum, SevenZipSums: String;
 
 { Windows lets nobody write to a program that runs, but it can be renamed. }
 function InUse(Name: String): Boolean;
@@ -206,6 +215,8 @@ begin
     AddedToPath := '';
   if not RegQueryStringValue(HKCU, UninstallKey, FfmpegValue, FfmpegSum) then
     FfmpegSum := '';
+  if not RegQueryStringValue(HKCU, UninstallKey, SevenZipValue, SevenZipSums) then
+    SevenZipSums := FirstSevenZip;
 end;
 
 { Deletes what earlier updates moved aside. Programs that still run stay. }
@@ -238,7 +249,8 @@ begin
   end;
   if not RegWriteStringValue(HKCU, UninstallKey, AsideValue, Names) or
     not RegWriteStringValue(HKCU, UninstallKey, PathValue, AddedToPath) or
-    not RegWriteStringValue(HKCU, UninstallKey, FfmpegValue, FfmpegSum) then
+    not RegWriteStringValue(HKCU, UninstallKey, FfmpegValue, FfmpegSum) or
+    not RegWriteStringValue(HKCU, UninstallKey, SevenZipValue, SevenZipSums) then
     Log('Cannot note what setup changed.');
 end;
 
@@ -264,6 +276,35 @@ end;
 procedure NoteFfmpeg;
 begin
   FfmpegSum := SumOf(ExpandConstant('{app}\gladterm-ffmpeg.exe'));
+end;
+
+function IsOurSevenZip(Name: String): Boolean;
+var
+  Sum: String;
+begin
+  Sum := SumOf(Name);
+  Result := (Sum <> '') and (Pos(Sum, SevenZipSums) > 0);
+end;
+
+{ Both files belong together, so another build of one keeps the other too. }
+function MayReplaceSevenZip: Boolean;
+var
+  Name: String;
+begin
+  Name := ExpandConstant('{app}\7z.');
+  Result := (not FileExists(Name + 'exe') or IsOurSevenZip(Name + 'exe')) and
+    (not FileExists(Name + 'dll') or IsOurSevenZip(Name + 'dll'));
+  if not Result then
+    Log('Kept ' + Name + 'exe and 7z.dll, because setup did not install both.');
+end;
+
+procedure NoteSevenZip;
+var
+  Name: String;
+begin
+  Name := ExpandConstant(CurrentFilename);
+  if not IsOurSevenZip(Name) then
+    SevenZipSums := SevenZipSums + '|' + SumOf(Name);
 end;
 
 { Setup that was started as administrator starts GladTerm the same way. }
@@ -523,6 +564,10 @@ begin
     DeleteRecorded;
     if IsOurs(ExpandConstant('{app}\gladterm-ffmpeg.exe'), FfmpegSum) then
       DeleteFile(ExpandConstant('{app}\gladterm-ffmpeg.exe'));
+    if IsOurSevenZip(ExpandConstant('{app}\7z.exe')) then
+      DeleteFile(ExpandConstant('{app}\7z.exe'));
+    if IsOurSevenZip(ExpandConstant('{app}\7z.dll')) then
+      DeleteFile(ExpandConstant('{app}\7z.dll'));
     if AddedToPath <> '' then
       ChangePath(AddedToPath, False);
   end;

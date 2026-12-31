@@ -1,6 +1,7 @@
 //! One pull reader and one ordered control stream per attached tab.
 //! Only the pull reader holds the delta base. Dropping the tab releases both.
 use crate::platform::{files, local, transcript::Claude};
+use crate::worker::SessionKey;
 use async_channel::{Receiver, Sender};
 use async_io::Timer;
 use futures_lite::{
@@ -606,6 +607,8 @@ struct Prompt {
     key: bool,
     /// The program runs on this computer, so its files can be read.
     local: bool,
+    /// See `Conversation::named`.
+    named: Option<SessionKey>,
     data: Vec<u8>,
 }
 
@@ -623,7 +626,7 @@ impl Prompt {
         if self.inline != latest.inline
             || !ready
             || !self.review.holds(group, latest)
-            || self.local && self.harness == Harness::Claude && Claude::strays(group)
+            || self.local && self.harness == Harness::Claude && Claude::strays(group, self.named)
         {
             return None;
         }
@@ -1771,6 +1774,7 @@ impl View {
         review: crate::feed::Review,
         key: bool,
         local: bool,
+        named: Option<SessionKey>,
     ) -> Result<Waiting, String> {
         self.request(Command::Prompt(Prompt {
             instance: self.instance.clone(),
@@ -1781,6 +1785,7 @@ impl View {
             target,
             key,
             local,
+            named,
             data,
         }))
     }
@@ -2607,6 +2612,7 @@ mod tests {
             },
             key: false,
             local: true,
+            named: None,
             data: b"prompt\r".to_vec(),
         })
     }
@@ -2812,12 +2818,19 @@ mod tests {
         let service = gladterm_control::UnixListener::bind(&path).unwrap();
         async_io::block_on(async {
             let service = local::Listener::new(service).unwrap();
-            for (text, here, sent) in [
-                (info.to_string(), true, true),
-                (parked.to_string(), true, false),
-                (info.to_string()[1..].to_owned(), true, false),
+            let named = |id: &str| Some(SessionKey::new(id));
+            for (text, here, shown, sent) in [
+                (info.to_string(), true, None, true),
+                (parked.to_string(), true, None, false),
+                (info.to_string()[1..].to_owned(), true, None, false),
                 // Another computer can have a process of the same number.
-                (parked.to_string(), false, true),
+                (parked.to_string(), false, None, true),
+                // After a copy the file has to name the conversation in Chat.
+                (info.to_string(), true, named("f00"), true),
+                (info.to_string(), true, named("b00"), false),
+                (parked.to_string(), true, named("f00"), false),
+                ("{}".into(), true, named("f00"), false),
+                ("{}".into(), true, None, true),
             ] {
                 std::fs::write(&file, &text).unwrap();
                 let (client, server) = local::pair().unwrap();
@@ -2830,6 +2843,7 @@ mod tests {
                 if let Command::Prompt(prompt) = &mut request {
                     prompt.target.group = me;
                     prompt.local = here;
+                    prompt.named = shown;
                 }
                 tx.try_send((request, Some(done))).unwrap();
                 let user = async {

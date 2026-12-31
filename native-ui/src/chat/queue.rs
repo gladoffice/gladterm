@@ -71,7 +71,11 @@ struct Listed {
 
 /// None if a dialog or another view hides the list. Then nobody can tell.
 fn codex_queue(f: &Frame) -> Option<Listed> {
-    let end = super::codex_input_row(f)?;
+    Some(codex_list(f, super::codex_input_row(f)?))
+}
+
+/// What Codex lists above this row, where its input starts.
+fn codex_list(f: &Frame, end: usize) -> Listed {
     let mut found = Listed::default();
     let mut group = Vec::new();
     let mut more = false;
@@ -94,7 +98,7 @@ fn codex_queue(f: &Frame) -> Option<Listed> {
         }
     }
     found.rows.reverse();
-    Some(found)
+    found
 }
 
 impl Chat {
@@ -121,17 +125,21 @@ impl Chat {
     /// not have yet. The user can add, edit and withdraw others in Terminal.
     /// None if the screen does not tell.
     fn waiting(&self, f: &Frame) -> Option<Vec<Option<usize>>> {
-        let mut waiting = self.unlogged().peekable();
         // Every frame asks this, and there is mostly nothing to look for.
-        if waiting.peek().is_none() {
+        if self.unlogged().next().is_none() {
             return Some(Vec::new());
         }
+        Some(self.places(codex_queue(f)?))
+    }
+
+    fn places(&self, listed: Listed) -> Vec<Option<usize>> {
         let prompts = self.state.prompts;
-        let mut rows = codex_queue(f)?.rows;
+        let mut rows = listed.rows;
         // Terminal can list the same text before the one that is on its way.
         let mut on_its_way = self.sending && self.pending.is_none();
         // Of two that look the same, the last one is newer.
-        let mut found: Vec<_> = waiting
+        let mut found: Vec<_> = self
+            .unlogged()
             .rev()
             .map(|sent| {
                 let new = std::mem::take(&mut on_its_way);
@@ -153,7 +161,7 @@ impl Chat {
             })
             .collect();
         found.reverse();
-        Some(found)
+        found
     }
 
     /// Follow the list of Codex, once the log had time to tell the same.
@@ -184,26 +192,27 @@ impl Chat {
 
     /// Nobody reads the log behind Terminal. A message that goes from the list
     /// back into the prompt there must not give its text to what is sent instead.
-    /// An interrupted turn gives back all of them in one prompt.
+    /// An interrupted turn gives back all of them in one prompt. Without a list
+    /// to read, nobody can tell, so all stay.
     fn forget_edited(&mut self, f: &Frame) {
         if !self.codex() || self.unlogged().next().is_none() {
             return;
         }
-        let waiting = self.waiting(f);
-        let end = f.cursor.map_or(0, |(_, row)| row + 1);
-        let rows = super::rows(f).take(end);
-        let prompt = rows.filter(|row| row.starts_with('›')).last();
-        let shown = prompt.as_deref().unwrap_or_default();
-        let shown = shown.trim_start_matches('›').trim();
-        let mut places = waiting.iter().flatten();
+        let Some(row) = super::codex_input_start(f) else {
+            return;
+        };
+        let prompt = super::rows(f).nth(row).unwrap_or_default();
+        let shown = prompt.trim_start_matches('›').trim();
+        let mut places = self.places(codex_list(f, row)).into_iter();
         let logged = self.state.prompts;
         let mut back = false;
-        self.sent.retain(|sent| {
+        self.sent.retain_mut(|sent| {
             if sent.index < logged {
                 return true;
             }
             let listed = places.next().is_some_and(|place| place.is_some());
-            if listed || !sent.listed {
+            if listed || !std::mem::take(&mut sent.listed) {
+                sent.listed = listed;
                 return true;
             }
             // Codex shortens a long message. Another paste has another length.
@@ -212,10 +221,6 @@ impl Chat {
                 || shown.starts_with(&format!("[Pasted Content {count} chars]"));
             !back
         });
-        // A prompt of several rows hides the list from us, not from the user.
-        if let Some(waiting) = self.waiting(f) {
-            self.note_listed(&waiting);
-        }
     }
 
     /// The number that a message sent now will have in the log.
@@ -463,6 +468,14 @@ mod tests {
         let mut lower = recalled;
         lower.cursor = lower.cursor.map(|(x, y)| (x, y + 1));
         assert_eq!(left(&[screen(&two), lower]), [0]);
+        // The user writes several rows that begin like one that still waits.
+        let mut draft = prompt(screen(&two), "the first message");
+        draft.cursor = draft.cursor.map(|(x, y)| (x, y + 1));
+        assert_eq!(left(&[screen(&two), draft]), [0, 1, 2]);
+        // A view that hides the list does not say that it is empty.
+        let mut hidden = prompt(working(), "the first message");
+        hidden.modes.clear();
+        assert_eq!(left(&[screen(&two), hidden]), [0, 1, 2]);
     }
 
     #[test]

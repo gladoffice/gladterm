@@ -164,10 +164,12 @@ impl Agy {
                 // Their results may be among the rows that are left out.
                 None => calls.settle(&mut batch),
             })?;
+        } else {
+            reader.offset.get_or_insert(0);
         }
         let free = matches!(self.phase, Phase::New | Phase::Free | Phase::Failed);
         batch.0.push(
-            if free && self.revision.is_none_or(|r| r.bytes == reader.offset) {
+            if free && self.revision.is_none_or(|r| Some(r.bytes) == reader.offset) {
                 Event::Idle
             } else {
                 Event::Busy

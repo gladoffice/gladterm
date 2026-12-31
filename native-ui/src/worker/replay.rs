@@ -1351,7 +1351,7 @@ fn mutate_reader_chat_records() {
     let log = dir.path().join("f00.jsonl");
     crate::platform::mutations::bytes(seed.as_bytes(), |data| {
         std::fs::write(&log, data).unwrap();
-        let read = transcript::read_log(&log, &mut 0);
+        let read = transcript::read_log(&log, &mut None);
         assert!(read.is_ok() || data != seed.as_bytes());
         let Ok((events, details, _)) = read else {
             return;

@@ -290,25 +290,45 @@ fn summaries(log: &Path, transcript: &Path) -> Result<Vec<Value>> {
 enum Sender {
     /// The one in this terminal.
     Own,
+    /// The same, but late. Terminal shows another conversation by now.
+    Late,
     /// A copy in the background.
     Copy,
     /// Chat may not follow it. If Chat knows another conversation, it stops.
     Unknown,
 }
 
-/// `process` keeps the process and the conversation on screen. `/branch`,
-/// `/clear` and `/resume` go on in that process. `/tui` and `/restart` can go on
-/// with that conversation in another one. `/fork` and `/background` start a copy
-/// that has neither and reports here too.
-fn sender(log: &Path, pid: Option<&str>, hook: &Hook) -> Sender {
-    let file = log.with_file_name("process");
+/// `process` keeps the process and the conversation on screen. Hooks run at the
+/// same time, so whoever reads or changes it, or the note that depends on it,
+/// holds this lock.
+fn on_screen(log: &Path) -> io::Result<(File, String)> {
+    let mut file = File::options();
+    file.read(true).write(true).create(true).truncate(false);
+    let mut file = private(&mut file).open(log.with_file_name("process"))?;
+    file.lock()?;
+    let mut known = String::new();
+    file.read_to_string(&mut known)?;
+    Ok((file, known))
+}
+
+/// `/branch`, `/clear` and `/resume` go on in the process on screen. `/tui` and
+/// `/restart` can go on with that conversation in another one. `/fork` and
+/// `/background` start a copy that has neither and reports here too.
+fn sender(
+    log: &Path,
+    pid: Option<&str>,
+    screen: Option<&mut (File, String)>,
+    hook: &Hook,
+) -> Sender {
     let start = hook.hook_event_name == "SessionStart";
     let source = hook.source.as_deref();
-    let known = fs::read_to_string(&file).unwrap_or_default();
+    let (file, known) = screen.map_or((None, ""), |(file, known)| (Some(file), &**known));
     let first = known.is_empty() && fs::metadata(log).is_ok_and(|log| log.len() == 0);
-    let (Some(pid), Some((process, session))) =
-        (pid, known.split_once('\n').or(first.then_some(("", ""))))
-    else {
+    let (Some(pid), Some(file), Some((process, session))) = (
+        pid,
+        file,
+        known.split_once('\n').or(first.then_some(("", ""))),
+    ) else {
         // Claude Code does not name its process, or did not at the start.
         return match source {
             Some("fork") => Sender::Unknown,
@@ -324,11 +344,12 @@ fn sender(log: &Path, pid: Option<&str>, hook: &Hook) -> Sender {
     }
     // Other hooks can be late and belong to an earlier process or conversation.
     if first || start {
-        let mut new = File::options();
-        new.write(true).create(true).truncate(true);
-        if let Ok(mut new) = private(&mut new).open(file) {
-            let _ = write!(new, "{pid}\n{}", hook.session_id);
-        }
+        let _ = file
+            .set_len(0)
+            .and_then(|()| file.rewind())
+            .and_then(|()| write!(file, "{pid}\n{}", hook.session_id));
+    } else if session != hook.session_id {
+        return Sender::Late;
     }
     // A launch with --fork-session replaces nothing.
     if first && source == Some("fork") {
@@ -364,7 +385,9 @@ fn record(path: &Path, pid: Option<&str>, mut input: impl Read) -> Result<()> {
     input.read_to_end(&mut json)?;
     let mut hook = parse::<Hook>(&json);
     if let Ok(hook) = &mut hook {
-        match sender(path, pid, hook) {
+        // Held until the note is written.
+        let mut screen = pid.and_then(|_| on_screen(path).ok());
+        match sender(path, pid, screen.as_mut(), hook) {
             // The start of a copy is all that Chat has to know. This program
             // cannot tell `/fork` from `/background`, which leaves Terminal
             // with something else, nor whether Chat runs on this computer.
@@ -379,7 +402,8 @@ fn record(path: &Path, pid: Option<&str>, mut input: impl Read) -> Result<()> {
             Sender::Own if hook.agent_id.as_deref().is_none_or(str::is_empty) => {
                 remember(path, hook);
             }
-            Sender::Own => {}
+            // The readers of the journal know that a row is late.
+            Sender::Own | Sender::Late => {}
         }
     }
     // Later batches of one message cannot follow a new progress update.
@@ -767,6 +791,10 @@ mod tests {
         // `/branch` stays in the process.
         start(Some("11"), "four", "fork");
         assert_eq!(last(), ready("four", "fork"));
+        assert_eq!(noted().as_deref(), Some("four"));
+        // A late hook of the same process does not bring the last one back.
+        prompt(Some("11"), "two");
+        assert_eq!(last(), json!({"event":"submitted","session_id":"two"}));
         assert_eq!(noted().as_deref(), Some("four"));
         // This can be a relaunch with an empty conversation. Chat stops.
         start(Some("13"), "five", "startup");

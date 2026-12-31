@@ -562,6 +562,21 @@ impl Client {
                         });
                         break;
                     }
+                    // Beside a copy every write needs the file. Say so instead of
+                    // refusing each message.
+                    if queue.lost(Instant::now()) {
+                        let stopped = this.update_in(cx, |page, window, cx| {
+                            let stop = page.frame.exit.is_none()
+                                && page.chat.as_ref().is_some_and(|chat| chat.state.copied);
+                            if stop {
+                                page.pause(crate::chat::ANOTHER_CLAUDE, window, cx);
+                            }
+                            stop
+                        });
+                        if stopped.unwrap_or(true) {
+                            break;
+                        }
+                    }
                     let dialog = queue.dialog;
                     let _ = this.update(cx, |page, cx| {
                         if let Some(chat) = &mut page.chat
@@ -596,7 +611,7 @@ impl Client {
         } else {
             cx.background_spawn(async move {
                 let calls = group.filter(|_| guarded).map(Calls::new);
-                if let Err(e) = source.follow(helper, calls, pages, &sender).await {
+                if let Err(e) = source.follow(helper, group, calls, pages, &sender).await {
                     let _ = sender.send(Err(format!("{e:#}"))).await;
                 }
             })
@@ -791,9 +806,9 @@ impl Source {
         self.plugin == "claude"
     }
 
-    /// Whether `Queue::parked` and `Claude::strays` can notice that Claude Code
-    /// moved its conversation to the background. They read files of a program on
-    /// this computer. Without them, Chat stops at any copy in the background.
+    /// Whether Claude Code runs on this computer, so that its session file can
+    /// be read. `Queue::parked` and `Claude::strays` learn from it that Terminal
+    /// shows another conversation. Else Chat stops at any copy.
     fn guarded(&self) -> bool {
         self.plugin == "claude" && self.local_path().is_some()
     }
@@ -808,6 +823,7 @@ impl Source {
     async fn follow(
         self,
         helper: Option<u32>,
+        group: Option<u32>,
         mut calls: Option<Calls>,
         mut pages: Pages,
         sender: &async_channel::Sender<Result<Document, String>>,
@@ -832,7 +848,7 @@ impl Source {
             } => Stream::Remote(crate::wire::RemoteLog::open(socket, instance, *id).await?),
         };
         let mut line = 0;
-        let group = calls.as_ref().map(Calls::group);
+        let group = group.filter(|_| self.guarded());
         let (worker, replies) = Worker::start(&self.plugin, group)?;
         let mut initial = true;
         let mut approval: Option<Ask> = None;
@@ -1060,10 +1076,11 @@ pub(crate) struct Log {
 }
 
 impl Log {
-    /// Read the log up to its end.
+    /// Read the log up to its end. `group` is the program in front.
     pub async fn open(
         path: PathBuf,
         plugin: String,
+        group: Option<u32>,
         executor: &gpui::BackgroundExecutor,
     ) -> Result<Self> {
         let (sender, documents) = async_channel::bounded(1);
@@ -1078,7 +1095,7 @@ impl Log {
                 count: 1,
                 wants: wanted,
             };
-            if let Err(e) = source.follow(None, None, pages, &sender).await {
+            if let Err(e) = source.follow(None, group, None, pages, &sender).await {
                 let _ = sender.send(Err(format!("{e:#}"))).await;
             }
         });
@@ -1259,6 +1276,62 @@ mod tests {
         assert!(async_io::block_on(source.load("claude")).is_empty());
     }
 
+    /// `agent send` and `agent stop` read the log this way, without `Calls`.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_copy_does_not_end_the_log_of_a_program_that_can_be_watched() {
+        use super::SessionKey;
+        use crate::platform::transcript::Claude;
+        struct Ended(std::process::Child);
+        impl Drop for Ended {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+        // The worker has a thread of its own and finds the folder in the
+        // variables of the program.
+        let home = tempfile::tempdir().unwrap();
+        let mut command = std::process::Command::new("sleep");
+        command.arg("60").env("CLAUDE_CONFIG_DIR", home.path());
+        let program = Ended(command.spawn().unwrap());
+        let group = program.0.id();
+        let stat = fs::read_to_string(format!("/proc/{group}/stat")).unwrap();
+        let start = stat.rsplit_once(')').unwrap().1.split_whitespace().nth(19);
+        let info = serde_json::json!({"pid":group,"procStart":start,"sessionId":"a",
+            "cwd":"/work","status":"idle"});
+        fs::create_dir(home.path().join("sessions")).unwrap();
+        let file = home.path().join(format!("sessions/{group}.json"));
+        fs::write(file, info.to_string()).unwrap();
+        let until = super::Instant::now() + super::Duration::from_secs(20);
+        while !Claude::known(group) {
+            assert!(super::Instant::now() < until, "no variables");
+            std::thread::sleep(super::Duration::from_millis(5));
+        }
+        let mut log = tempfile::NamedTempFile::new().unwrap();
+        writeln!(log, r#"{{"event":"ready","session_id":"a"}}"#).unwrap();
+        writeln!(log, r#"{{"event":"ready","session_id":"b","copy":true}}"#).unwrap();
+        for (group, goes_on) in [(Some(group), true), (None, false)] {
+            let (sender, documents) = async_channel::bounded::<Result<super::Document, String>>(1);
+            let (_wants, wants) = async_channel::bounded(1);
+            let source = super::Source {
+                location: super::Location::Local(log.path().into()),
+                plugin: "claude".into(),
+                draft: false,
+            };
+            let pages = super::Pages { count: 1, wants };
+            let read = async {
+                let (update, ..) = documents.recv().await.unwrap().unwrap();
+                let state = update.conversation.unwrap();
+                assert_eq!(state.named(), Some(SessionKey::new("a")));
+                Ok(())
+            };
+            let follow = source.follow(None, group, None, pages, &sender);
+            let result = async_io::block_on(futures_lite::future::or(read, follow));
+            assert_eq!(result.is_ok(), goes_on);
+        }
+    }
+
     /// `Log::read_again` relies on it for a program that ended.
     #[test]
     fn another_number_of_pages_reads_a_file_that_nobody_touched() {
@@ -1286,7 +1359,7 @@ mod tests {
             next.await.unwrap().unwrap();
             Ok(())
         };
-        let follow = source.follow(None, None, pages, &sender);
+        let follow = source.follow(None, None, None, pages, &sender);
         async_io::block_on(futures_lite::future::or(read, follow)).unwrap();
     }
 

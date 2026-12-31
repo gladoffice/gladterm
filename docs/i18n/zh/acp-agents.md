@@ -6,7 +6,7 @@
 
 GladTerm依次检查桌面应用的PATH中的绝对目录、`~/.local/bin`，以及`$NVM_DIR`或`~/.nvm`下NVM默认使用的Node.js安装目录。`24`、`24.21`及`v24.21.0`之类的数字版本默认值会选定最新的匹配版本。别名`node`和`stable`会选定最新的已安装版本。对于其他别名，请在PATH中已有所需版本的Shell中启动GladTerm。随后在`~/.cargo/bin`、`~/.bun/bin`、`~/.local/share/pnpm`和`~/.npm-global/bin`中继续搜索。OpenCode、Kimi Code和Grok还会分别检查各自的`~/.opencode/bin`、`~/.kimi-code/bin`和`~/.grok/bin`目录。从菜单启动时，会将程序的绝对路径传给服务，因此`codebuddy --acp`之类的npm启动器可以使用自己的Node.js安装目录。
 
-[桌面预设](../native-ui/src/tabs/launcher/acp.rs)涵盖46个不同的可执行文件名，其中Kimi和OpenCode重复的注册表条目已经合并。Google Antigravity使用[官方`agy acp`命令](https://antigravity.google/docs/cli/acp/)。如果Antigravity和OpenCode已安装，两者按此前后顺序出现在第一行末尾。将鼠标悬停在OpenCode上方会显示`OpenCode · Terminal    opencode`。对话运行`opencode acp`。Claude Agent和Codex ACP需要各自独立的适配器。如果还安装了Claude Code或Codex，可在其图标的右键菜单中找到对应项。普通的Claude Code和Codex快捷方式仍然运行原生TUI。将程序安装到PATH中已有的目录后，请重新打开启动器。如果更改了PATH，请从新的环境重新启动桌面应用。Shell别名和函数仅在当前Shell中有效。使用自定义可执行文件或其他参数时，请用命令行启动。
+[桌面预设](../native-ui/src/tabs/launcher/acp.rs)涵盖46个不同的可执行文件名，其中Kimi和OpenCode重复的注册表条目已经合并。Google Antigravity使用[官方`agy acp`命令](https://antigravity.google/docs/cli/acp/)。如果Antigravity和OpenCode已安装，两者按此前后顺序出现在第一行末尾。将鼠标悬停在OpenCode上方会显示`OpenCode TUI    opencode`。点击即启动这个终端程序。右键菜单中的**OpenCode ACP**运行`opencode acp`。Claude Agent和Codex ACP需要各自独立的适配器。如果还安装了Claude Code或Codex，可在其图标的右键菜单中找到对应项。普通的Claude Code和Codex快捷方式仍然运行原生TUI。将程序安装到PATH中已有的目录后，请重新打开启动器。如果更改了PATH，请从新的环境重新启动桌面应用。Shell别名和函数仅在当前Shell中有效。使用自定义可执行文件或其他参数时，请用命令行启动。
 
 请先按智能体自身的说明安装并登录可信的智能体。在项目目录中，使用已安装的可执行文件开启新对话。将其ACP参数放在第二个`--`分隔符之后。
 
@@ -28,13 +28,13 @@ gladterm run qwen --acp -- --acp --experimental-skills
 
 | 字段 | 示例 | 行为 |
 |---|---|---|
-| ID | `my-agent` | 使用前台CLI命令名称，即可在终端中使用对话操作。如果新ID为空，则使用可执行文件名。预设的ID无法更改。 |
+| ID | `my-agent` | 使用前台CLI命令名称，即可在终端中使用对话操作。如果新ID为空，则使用可执行文件名，在Windows上不带扩展名。预设的ID无法更改。 |
 | 名称 | `My Agent` | 显示在新建菜单、标签页和对话中。 |
 | 文件路径 | `/opt/My Agent/bin/my-agent` | 输入不带引号的可执行文件名或绝对路径。 |
-| argv | `serve --stdio --profile 'Local work'` | 含有空格的参数需用引号括起来。不调用Shell，变量、通配符和管道按字面处理。请使用智能体自身的身份验证配置。参数会显示在提示信息中，并以明文保存。 |
+| argv | `serve --stdio --profile 'Local work'` | 含有空格的参数需用引号括起来。在Windows上，反斜杠是普通字符，紧挨在双引号前面时除外。不调用Shell，变量、通配符和管道按字面处理。请使用智能体自身的身份验证配置。参数会显示在提示信息中，并以明文保存。 |
 | SVG | `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="teal"/></svg>` | 可粘贴不超过256 KiB的矢量图形。请检查预览。禁止外部文件和嵌入的栅格图像。 |
 
-**检查适配器**或**Ctrl+Enter**仅请求ACP v1初始化，超时时间为90秒。不会创建会话或发送消息。成功响应并不表示登录状态或模型访问权限已通过验证。点击**保存**或按**Ctrl+S**，即可在所有窗口中使用该启动器。**放弃**丢弃表单中尚未保存的更改。按**Esc**返回设置。将鼠标悬停在“**+**”上方，再点击图标开启新对话。如果智能体还有终端程序，请右键点击图标，选择以**ACP**结尾的条目。覆盖设置只更改ACP命令。**TUI**标签页包含终端程序。
+**检查适配器**或**Ctrl+Enter**仅请求ACP v1初始化，超时时间为90秒。不会创建会话或发送消息。成功响应并不表示登录状态或模型访问权限已通过验证。点击**保存**或按**Ctrl+S**，即可在所有窗口中使用该启动器。**放弃**丢弃表单中尚未保存的更改。保存或放弃更改后，按**Esc**关闭设置。将鼠标悬停在“**+**”上方，再点击图标开启新对话。如果智能体还有终端程序，请右键点击图标，选择以**ACP**结尾的条目。覆盖设置只更改ACP命令。**TUI**标签页包含终端程序。
 
 选择已保存的条目，点击**重置**可恢复内置启动器，但不更改开关状态；点击**移除**可删除自定义启动器。请确认更改。现有进程保留其启动参数。只有与预设不同的字段会保存在[配置文件目录](guide/configuration.md)内的`acp.json`中。明确通过命令行启动时，使用命令行自身的参数。
 

@@ -54,6 +54,8 @@ Fichiers peut ouvrir un montage **SSHFS** existant ou un dossier **GVfs SFTP** e
    fusermount3 -u "$HOME/work-project"
    ```
 
+Tant que le serveur ne répond pas, tout ce qui a besoin du dossier attend, puis reprend quand le serveur répond de nouveau. Les terminaux et les fichiers locaux continuent de fonctionner. Sous Linux, chaque action en attente peut occuper un thread d’arrière-plan, et il y en a au plus 64. Si tous attendent, les terminaux s’arrêtent aussi jusqu’à ce que le serveur réponde. Les threads que GladTerm ajoute pendant une telle attente ou un long travail restent inactifs jusqu’à ce que vous le quittiez.
+
 La recherche de contenu lit les fichiers via le montage. Restreignez le dossier et utilisez un motif de noms de fichiers pour réduire les transferts. De nombreux petits fichiers peuvent être particulièrement lents sur des connexions à forte latence. Un [index de noms de fichiers](index.md) peut accélérer les recherches répétées de noms, mais ne met pas le contenu des fichiers en cache.
 
 Si un autre programme ajoute un fichier sur le serveur, le montage peut encore afficher le contenu précédent du dossier. Laissez le cache s’actualiser et appuyez sur **F5** dans la recherche de projet.
@@ -66,7 +68,7 @@ Sur l’ordinateur client, remplacez les valeurs par le véritable socket de l�
 local_dir=$(mktemp -d)
 printf '%s\n' "$local_dir/host"
 remote=/run/user/1000/gladterm-1000/control
-ssh -NT -o ExitOnForwardFailure=yes -L "$local_dir/host:$remote" myhost
+ssh -NTC -L "$local_dir/host:$remote" myhost
 ```
 
 Dans un deuxième terminal de l’ordinateur client, attribuez à `sock` le chemin **local** affiché. Vérifiez la connexion avec `list`. La dernière commande rouvre la dernière fenêtre de ce service ou démarre un shell sur l’hôte. Utilisez `attach ID` pour vous connecter à une session précise. Si vous utilisez `open --cd`, indiquez un répertoire absolu de l’hôte.
@@ -81,7 +83,7 @@ Un `--socket` explicite ne démarre jamais un service de remplacement. Une fois 
 
 ## Consulter une session sur un téléphone
 
-Les applications complémentaires [Android](../../mobile/README.md) et [iOS](../../mobile/ios/README.md) suivent la langue de l’appareil. Les étapes ci-dessous utilisent les commandes en anglais. Utilisez un hôte accessible par votre réseau local ou votre VPN avec une connexion OpenSSH par clé publique, une clé d’hôte Ed25519 et le lanceur `~/.local/bin/gladterm` installé. Vérifiez que `gladterm --help` répertorie `mobile`.
+Les applications complémentaires [Android](../../mobile/README.md) et [iOS](../../mobile/ios/README.md) suivent la langue de l’appareil. Les étapes ci-dessous utilisent les commandes en anglais. Utilisez un hôte accessible par votre réseau local ou votre VPN avec une connexion OpenSSH par clé publique, une clé d’hôte Ed25519 et GladTerm installé. La ligne d’autorisation [trouve les installations habituelles](../../mobile/README.md#connect-over-ssh). Vérifiez que `gladterm --help` répertorie `mobile`.
 
 1. Sur le téléphone, ouvrez **Device public key** (clé publique de l’appareil). Choisissez **Read only** (lecture seule) ou **Allow control** (autoriser le contrôle), puis **Copy authorization line** (copier la ligne d’autorisation).
 2. Ajoutez cette **ligne entière**, restrictions et commande imposée comprises, au fichier `~/.ssh/authorized_keys` de l’utilisateur de l’hôte. Conservez les autres clés. Une clé seule peut donner un accès SSH normal. Pour changer les droits, remplacez la ligne précédente de cette clé. Gardez la clé privée sur le téléphone.

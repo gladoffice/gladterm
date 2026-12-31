@@ -15,7 +15,7 @@
 | 智能体，ACP标签页 | `acp.json` |
 | 插件 | `plugins/` |
 
-代码按钮可以打开当前页面对应的JSON。在键盘快捷键、主机和智能体页面，按**Ctrl+S**验证并保存文件，然后返回表单。按**Esc**放弃对JSON的编辑。切换页面前，请先保存或取消。插件页面的文件夹按钮会在文件管理器中打开已安装的适配器。该页面还为每个[文件夹插件](../worker.md#plugins-in-folders-experimental)提供一个开关。新插件默认关闭。`settings.json`中的`enabled_plugins`列出已开启的文件夹。
+代码按钮可以打开当前页面对应的JSON。在键盘快捷键、主机和智能体页面，按**Ctrl+S**验证并保存文件，然后返回表单。按**Esc**放弃对JSON的编辑。切换页面或关闭设置前，请先保存或取消。插件页面的文件夹按钮会在文件管理器中打开已安装的适配器。该页面还为每个[文件夹插件](../worker.md#plugins-in-folders-experimental)提供一个开关。新插件默认关闭。`settings.json`中的`enabled_plugins`列出已开启的文件夹。`plugin_parts`保存你为[窗口的某个部分](../worker.md#replace-a-part-of-the-window)所选的插件。
 
 上次的窗口布局单独保存在`~/.local/state/gladterm/last-window.json`或`XDG_STATE_HOME`目录下。Windows上请查看`%LOCALAPPDATA%\gladterm\`。哪些内容会重新打开，见[工作区指南](workspace.md)。搜索窗口[上次输入的内容](terminal.md#what-search-remembers)保存在同一文件夹的`search.json`中。
 
@@ -103,7 +103,7 @@ GladTerm创建设置文件夹时会添加简短的`AGENTS.md`和`CLAUDE.md`，�
 | 更改设置并结束会话 | `agent_manage` | `"ask"`（默认）、`"allow"`、`"deny"` |
 | 始终允许的权限 | `agent_permissions` | 由`{"agent": NAME, "level": LEVEL}`组成的列表 |
 
-文件中某条规则的值不被识别时，服务会拒绝该级别的操作，保留其余规则。如果服务无法读取文件，则拒绝所有级别的操作。**始终允许的权限**列出你在询问中选择过**始终允许**的智能体。选择**移除**后保存，即可撤回权限。智能体本就可以无需询问而读取自己的终端。对于只在会话期间有效的授权，可使用`gladterm permission list`和`gladterm permission revoke`。这些规则可防止误操作，但以你的用户身份运行的程序可以绕过这些限制。[命令行指南](../cli.md#permissions-of-agents)介绍了询问机制和限制。
+文件中某条规则的值不被识别时，服务会拒绝该级别的操作，保留其余规则。如果服务无法读取文件，则拒绝所有级别的操作。**始终允许的权限**列出你在询问中选择过**始终允许**的智能体。选择**移除**后保存，即可撤回权限，对正在运行的智能体同样有效。智能体本就可以无需询问而读取自己的终端。只在会话期间有效的授权不在此列表中。`gladterm permission list`会连同所属会话一起列出它们，`gladterm permission revoke`可撤回它们。这些规则可防止误操作，但以你的用户身份运行的程序可以绕过这些限制。[命令行指南](../cli.md#permissions-of-agents)介绍了询问机制和限制。
 
 ## 智能体
 

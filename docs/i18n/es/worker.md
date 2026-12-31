@@ -21,7 +21,13 @@ cp -i plugins/chat-hooks/20-language.lua "$dir/"
 
 Vuelve a una sesión de Chat gestionada y pulsa **F5**. Escribe `你好`, un espacio y `private@example.com`, y pulsa Intro. El borrador debería mostrar ahora `请用中文回答。` en la primera línea y `你好 [email]` en la siguiente. Revísalo y vuelve a enviarlo. Los hooks bloquean las instrucciones que contienen `PRIVATE:`. Para desactivarlos, mueve los scripts fuera del directorio y pulsa F5 en cada Chat abierto. El [ejemplo del correo electrónico](../plugins/chat-hooks/10-privacy.lua) sustituye una dirección de correo electrónico concreta. El [ejemplo de idioma](../plugins/chat-hooks/20-language.lua) busca un intervalo habitual de caracteres Han y puede confundir texto japonés o código con chino.
 
-Los archivos normales `.lua` de este directorio se ejecutan por orden de nombre. Cada script recibe como entrada la salida del script anterior. Cada uno tiene un estado Lua independiente en el hilo de trabajo del Chat actual. Al recargar se vuelven a crear los estados y, al salir de la vista, se liberan. El punto de entrada es `function handle(event)`. El valor de `event.harness` es `claude`, `codex` o el nombre del archivo de un adaptador de Chat de terceros sin el sufijo `.chat.lua`. El [modo ACP](agents.md#two-way-acp) utiliza el NAME especificado al iniciar. Ambos modos usan los mismos hooks para un nombre dado. Chat en modo de solo borrador no tiene acción de envío.
+Los archivos normales `.lua` de este directorio se ejecutan por orden de nombre. Cada script recibe como entrada la salida del script anterior. Cada uno tiene un estado Lua independiente en el hilo de trabajo del Chat actual. Al recargar se vuelven a crear los estados y, al salir de la vista, se liberan. El punto de entrada es `function handle(event)`. El valor de `event.harness` indica el agente:
+
+- `claude`, `codex`, `opencode` o `agy` (Antigravity) en el chat integrado de estos programas
+- el nombre de archivo sin `.chat.lua` para un adaptador de Chat
+- el NAME especificado al iniciar para el [modo ACP](agents.md#two-way-acp), por ejemplo `claude-agent-acp`. Desde el menú **+** es el ID de la entrada, que en una integrada es el nombre del ejecutable.
+
+El mismo nombre puede valer para ambos modos: OpenCode es `opencode` en su terminal y a través de ACP. Un hook que protege texto privado no debería comprobar `event.harness` en absoluto, porque una lista de nombres omite todos los agentes que añadas después. Chat en modo de solo borrador no tiene acción de envío.
 
 | event.kind | event.text | Cuándo se ejecuta el hook |
 | --- | --- | --- |
@@ -94,11 +100,11 @@ gladterm plugin install plugins/blob
 gladterm plugin list
 ```
 
-Abre **Complementos** con **Ctrl+Shift+X** y activa **Blob**. El [ejemplo](../plugins/blob/main.lua) se sitúa encima del cuadro de mensaje del chat y en la barra de estado de un panel, y se mueve mientras el agente trabaja. Su panel está en la paleta de comandos como **blob**. Una carpeta nueva siempre está desactivada. Los ajustes muestran el nombre, la versión, el ID, los lugares, los eventos y los archivos de un complemento antes de que lo actives.
+Abre **Complementos** con **Ctrl+Shift+X** y activa **Blob**. El [ejemplo](../plugins/blob/main.lua) se sitúa encima del cuadro de mensaje del chat y en la barra de estado de un panel, y se mueve mientras el agente trabaja. También se añade a la página de bienvenida del chat. Su panel está en la paleta de comandos como **blob**. Una carpeta nueva siempre está desactivada. Los ajustes muestran el nombre, la versión, el ID, los lugares, las [partes que sustituye](#replace-a-part-of-the-window), los eventos y los archivos de un complemento antes de que lo actives.
 
 **Instalar y actualizar.** El comando instala una carpeta nueva. Lee los archivos antes de pedir permiso para un agente. Para revisar tú mismo una carpeta o actualizar una copia existente, copia su ruta absoluta, abre **Complementos** y elige **Pegar ruta**. Revisa las líneas eliminadas y añadidas y los tamaños y sumas de comprobación de los recursos binarios o grandes. **Atrás** cancela. **Instalar** o **Actualizar** escribe solo los bytes revisados. Si los archivos instalados cambiaron durante la revisión, empieza de nuevo.
 
-GladTerm comprueba una copia temporal junto al destino y la coloca en su sitio cambiándole el nombre. La última versión se queda en `plugins/.ID.previous`. Actualizar un complemento activado lo recarga en este escritorio. Otros escritorios en ejecución pueden usar `gladterm plugin reload ID`. Para eliminar la carpeta y su copia de seguridad, desactiva primero el complemento y ejecuta `gladterm plugin remove ID`. Instalar, actualizar, eliminar y activar un complemento olvidan todas sus respuestas [**Permitir siempre**](#buttons-that-run-a-command), porque los archivos con este ID pueden ser distintos.
+GladTerm comprueba una copia temporal junto al destino y la coloca en su sitio cambiándole el nombre. La última versión se queda en `plugins/.ID.previous`. Actualizar un complemento activado lo recarga en este escritorio. Otros escritorios en ejecución pueden usar `gladterm plugin reload ID`. Para eliminar la carpeta, su copia de seguridad y su [estado guardado](#saved-state), desactiva primero el complemento y ejecuta `gladterm plugin remove ID`. Esto también funciona si la carpeta ya no existe. Una copia instalada con un error en `plugin.toml` o para otra `api` también se puede actualizar y eliminar. Si la carpeta de un complemento activado ha desaparecido, **Complementos** sigue mostrando su ID para que puedas desactivarlo. Instalar, actualizar, eliminar y activar un complemento olvidan todas sus respuestas [**Permitir siempre**](#buttons-that-run-a-command), porque los archivos con este ID pueden ser distintos.
 
 Para desactivar un complemento, usa su interruptor, **Desactivar este complemento** en el menú contextual de sus zonas (excepto la esquina del chat, transparente al ratón), o `gladterm plugin off blob`. **Desactivar todos los complementos** en la paleta de comandos los detiene todos. `gladterm --no-plugins` y `GLADTERM_NO_STARTUP=1` inician el escritorio sin ninguno.
 
@@ -114,7 +120,7 @@ api = 0
 places = ["composer", "status", "dock"]
 ```
 
-Estos cinco campos son obligatorios. `events` es opcional; consulta los [eventos](#events). Un campo, lugar o evento desconocido es un error. Usa como máximo 256 archivos y 256 subcarpetas, hasta cuatro niveles de profundidad. El instalador acepta hasta 16 MiB en total, 16 KiB para el manifiesto, 256 KiB para `main.lua` y 1 MiB para cada uno de los demás archivos. Usa archivos normales y nombres portables. Los enlaces, los archivos especiales, las barras invertidas y los nombres de dispositivo de Windows son errores.
+Estos campos son obligatorios, salvo que un complemento con [`replaces`](#replace-a-part-of-the-window) puede omitir `places`. `events` es opcional; consulta los [eventos](#events). Un campo, lugar o evento desconocido es un error. Usa como máximo 256 archivos y 256 subcarpetas, hasta cuatro niveles de profundidad. El instalador acepta hasta 16 MiB en total, 16 KiB para el manifiesto, 256 KiB para `main.lua` y 1 MiB para cada uno de los demás archivos. Usa archivos normales y nombres portables. Los enlaces, los archivos especiales, las barras invertidas y los nombres de dispositivo de Windows son errores.
 
 Añade una línea como `refresh = 5` para llamar a `view` cada cinco segundos para cada lugar visible de la ventana activa. Usa un número entero de segundos, como mínimo uno. Sin ella, `view` solo se ejecuta cuando algo cambia.
 
@@ -124,13 +130,34 @@ Añade `themes = ["colors/night.json"]` para ofrecer archivos de tema de la carp
 | --- | --- |
 | `composer` | Encima del cuadro de mensaje del chat, con hasta 96 píxeles de alto. Desaparece mientras el panel espera un permiso o una respuesta. |
 | `status` | La barra de estado de un panel. Un panel estrecho la omite. |
-| `dock` | Un panel que abres desde la paleta de comandos o con `gladterm plugin open ID` |
+| `dock` | Un panel que abres desde la paleta de comandos o  con `gladterm plugin open ID`. No vuelve después de reiniciar. |
 | `tab` | Junto al punto de actividad de una pestaña de terminal visible. Cada complemento dispone como máximo de 24 píxeles de ancho. Las pestañas estrechas lo omiten. |
 | `toolbar` | Junto al estado de la ventana cuando esta tiene al menos 1050 píxeles de ancho y queda espacio después de los controles de pestañas. Los botones se incorporan al orden de teclado de la barra. |
 | `strip` | Debajo de la cuadrícula de una terminal que controlas. Elige **Ajustes → Terminal → Altura de la franja de complementos** (de 24 a 96 píxeles, 48 por defecto). Los paneles bajos la omiten. |
-| `corner` | Abajo a la derecha de la lista de mensajes del chat. Solo `image` y `text`, opcionalmente en filas o columnas. Los clics y el desplazamiento llegan a los mensajes. Desaparece mientras hay una respuesta pendiente. |
+| `corner` | Abajo a la derecha de la lista de mensajes del chat. Solo `image`, `icon` y `text`, opcionalmente en filas o columnas. Los clics y el desplazamiento llegan a los mensajes. Desaparece mientras hay una respuesta pendiente. |
 
 Hasta tres complementos comparten cada lugar fuera de un panel fijo, en el orden de `enabled_plugins`. La franja solo quita filas a la terminal después de que un complemento devuelva allí un árbol por primera vez. Los resultados `nil` posteriores y las preguntas pendientes dejan vacío el espacio reservado para que la terminal conserve su tamaño. Al desactivar el último complemento que usa la franja, el espacio vuelve a la cuadrícula.
+
+### Sustituir una parte de la ventana
+
+Un complemento puede dibujar algunas partes de la ventana en lugar de GladTerm:
+
+```toml
+replaces = ["empty-window", "chat-welcome", "tab-content", "status-content"]
+```
+
+| Parte | Qué es |
+| --- | --- |
+| `empty-window` | La página de una ventana sin pestañas y el espacio junto a un panel fijo |
+| `chat-welcome` | La página de un chat sin mensajes. GladTerm la dibuja mientras el panel espera una respuesta o tiene poco espacio. |
+| `tab-content` | La marca y el título de una pestaña de terminal visible, pero no de una estrecha. Solo `image`, `icon`, `text` y `original`, opcionalmente en filas o columnas. Los clics, el arrastre, la descripción emergente, el punto de actividad y el botón de cerrar siguen siendo los de la pestaña. El menú de la pestaña puede desactivar el complemento. |
+| `status-content` | La parte izquierda de la barra de estado con el número de la terminal. GladTerm la dibuja mientras hay un mensaje o algo espera una respuesta, en un panel estrecho y para una terminal remota. |
+
+Activar el complemento en **Complementos** le da todas las partes de su `replaces` para las que no hayas elegido nada. De varios complementos para una misma parte, la dibuja el último que hayas activado. Los interruptores debajo de un complemento activado muestran qué partes tiene. Activa uno para dar la parte a este complemento, o desactívalo para que la dibuje GladTerm. Tu elección se mantiene cuando activas otro complemento. Es `plugin_parts` en `settings.json`, por ejemplo `{"chat-welcome": "blob"}`, con un nombre vacío para GladTerm. Si el complemento elegido está desactivado, vuelve a contar el orden. Si el complemento que tiene la parte se detiene, GladTerm dibuja la parte. Un agente no puede cambiar tu elección.
+
+`view(ctx)` recibe el nombre de la parte como `ctx.place`. La parte puede contener una vez `{kind = "original"}`, que es lo que GladTerm dibujaría ahí. GladTerm dibuja él mismo toda la parte mientras el complemento se carga y arranca, cuando `view` devuelve `nil`, y después de un error o cuando desactivas el complemento. Si una vista está en espera y no llega nada del complemento durante cinco segundos, GladTerm dibuja todas sus partes hasta la siguiente respuesta. La página de `empty-window` tiene desplazamiento. Las demás partes recortan lo que supere `width` y `height`.
+
+La cuadrícula de la terminal, el cuadro de mensaje, las aprobaciones y otras preguntas, las comprobaciones antes de pegar y los ajustes no se pueden sustituir.
 
 ### `view(ctx)` y `on(event)`
 
@@ -138,7 +165,7 @@ Hasta tres complementos comparten cada lugar fuera de un panel fijo, en el orden
 
 | Campo | Valor |
 | --- | --- |
-| `place` | Uno de los nombres de lugar anteriores |
+| `place` | Uno de los nombres de lugares y partes anteriores |
 | `width`, `height` | El espacio disponible en píxeles |
 | `dark`, `language` | El aspecto y el idioma de la ventana |
 | `pane`, `session` | Números, o `nil` |
@@ -146,10 +173,17 @@ Hasta tres complementos comparten cada lugar fuera de un panel fijo, en el orden
 | `status` | `ready`, `working`, `approval`, `blocked`, `completed` durante cinco segundos tras un turno, `failed`, `interrupted`, `running`, `exited`, `unavailable` o `unknown` |
 | `certain` | Si el propio agente comunicó este estado. En caso contrario, GladTerm lo leyó de la pantalla. |
 | `tool` | El tipo de herramienta en ejecución, que es `command`, `read`, `edit`, `search`, `agent` u `other`, o `nil`. Solo el chat lo sabe, y no con todos los agentes. |
+| `folder`, `branch` | Solo en `tab-content`, `status-content` y `chat-welcome`, y `nil` si se desconoce. Ver abajo. |
+| `time`, `offset` | Los segundos desde 1970 y lo que hay que sumar para obtener la hora local. Todos los eventos los tienen también. Indican cuándo se llama a Lua. |
+| `refresh` | `true` si `refresh` en el manifiesto es el motivo de esta llamada |
 
-Un complemento nunca recibe comandos, rutas, mensajes ni el contenido de una terminal.
+`folder` es la carpeta del agente en el chat y, en otro caso, la de la descripción emergente de la pestaña. Para un shell se conoce, y está actualizada tras `cd`, una vez que el puntero entra en su pestaña o Sesiones la muestra. `branch` solo se conoce mientras un panel de Archivos visible muestra la misma carpeta o vigila allí el repositorio, y nunca para una terminal remota. GladTerm no busca ninguno de los dos para un complemento. Ambos necesitan el permiso [de disposición](cli.md#permissions-of-agents), que también abarca `terminal list` y `git status`. Son `nil` a menos que ese ajuste sea **Permitir**, que es el valor predeterminado. Un nodo `text` rechaza los caracteres de control, que un nombre de carpeta puede contener, así que comprueba `folder` antes de mostrarlo.
 
-`on(event)` es opcional. Al pulsar un botón se llama con `kind = "click"` y el `id` del botón. Después se vuelven a dibujar todos los lugares visibles.
+Por lo demás, un complemento nunca recibe comandos, rutas, mensajes ni el contenido de una terminal.
+
+`on(event)` es opcional. Al pulsar un botón se llama con `kind = "click"` y el `id` del botón, pero sin el panel. Después se vuelven a dibujar todos los lugares visibles.
+
+Todos los lugares y paneles comparten un único estado Lua, así que guarda lo que pertenece a un panel bajo su `ctx.pane`. Lua tiene `math`, `string`, `table` y `utf8`. No tiene archivos, `require` ni `pcall`, ni patrones, así que `string.find` busca texto sin formato. Para medir el tiempo, guarda `time` y réstalo después. Las llamadas de `refresh` solo llegan en la ventana activa, así que no las cuentes.
 
 ### Eventos
 
@@ -164,9 +198,25 @@ Nombra en `plugin.toml` los demás eventos que quiere el complemento, por ejempl
 | `theme.changed` | `dark` |
 | `result` | `command`, `id` del botón si tiene uno, `ok`, y `value` o `error` |
 
-Un complemento solo recibe eventos mientras alguno de sus lugares esté visible. Un lugar vacío también cuenta, así que `view` puede devolver `nil` hasta que pase algo. GladTerm solo pide `agent.status` y `command.finished` al servicio mientras un complemento visible los quiera, y para `agent.status` el servicio comprueba todas las sesiones una vez por segundo. De varios eventos del mismo tipo y sesión que esperan a un complemento lento, solo llega el más reciente.
+Un complemento solo recibe eventos mientras alguno de sus lugares esté visible, excepto `result`, que también llega más tarde. Un lugar vacío también cuenta, así que `view` puede devolver `nil` hasta que pase algo. GladTerm solo pide `agent.status` y `command.finished` al servicio mientras un complemento visible los quiera, y para `agent.status` el servicio comprueba todas las sesiones una vez por segundo. De varios eventos del mismo tipo y sesión que esperan a un complemento lento, solo llega el más reciente.
+
+`pane.focused` solo informa de los cambios, así que no se notifica el panel que tiene el foco al principio.
 
 Los eventos solo informan. No pueden detener ni cambiar nada, y no contienen ningún comando, ruta ni texto. La única excepción es el `value` de un comando que ejecutó el propio complemento.
+
+### Estado guardado
+
+Un complemento puede conservar un pequeño valor, como un contador o lo que eligió el usuario:
+
+```lua
+function on(event)
+    if event.id == "add" then saved.set({count = (saved.get() or {count = 0}).count + 1}) end
+end
+```
+
+`saved.set(value)` admite texto, un número, un booleano o una tabla, hasta 64 KiB como JSON y 16 niveles, y `nil` lo elimina. Una tabla es una lista sin huecos o tiene texto como claves. `saved.get()` devuelve el último valor o `nil`. Usa ambos dentro de `view` y `on`. GladTerm escribe el valor después de cada llamada que no haya fallado, en un archivo que solo tú puedes leer. Es `~/.local/state/gladterm/plugins/ID.json` o bajo `XDG_STATE_HOME`, y `%LOCALAPPDATA%\gladterm\plugins\ID.json` en Windows. No guardes contraseñas ahí.
+
+El valor sobrevive a las actualizaciones, a las instalaciones fallidas y a la desactivación del complemento. `gladterm plugin remove ID` lo elimina. Con varios escritorios, gana el último que escribe. Si el archivo está dañado o no se puede leer, el complemento se detiene indicando el motivo cuando usa el valor, y el archivo se queda como está. Repáralo o elimínalo y elige **Recargar**. Un complemento que defina su propia variable global `saved` conserva la suya.
 
 ### Botones que ejecutan un comando
 
@@ -175,13 +225,17 @@ Un botón con `run` en lugar de `on(event)` ejecuta un [comando de GladTerm](com
 ```lua
 {kind = "button", text = "Split", run = {"pane split", side = "right"}}
 {kind = "button", text = "Read", id = "read", run = {"terminal read", {pane = 3}}}
+{kind = "button", text = "Notes", run = {"tab new", {focus = true}, directory = "/home/me/notes"}}
+{kind = "button", text = "Review", run = {"agent draft", text = "Review the uncommitted changes."}}
+{kind = "button", text = "Monitor", run = {"tab new", {focus = true}, argv = {"top"}}}
 ```
 
-Tiene la forma de `gladterm.command`: el nombre, los argumentos por nombre y una tabla con `pane`, `session`, `tab` o `focus`. Sin destino, actúa sobre el panel del lugar. La descripción emergente muestra el comando completo. Mientras la ventana muestra una cuadrícula de terminal, solo contiene el nombre del comando, o el ID del complemento en los demás botones. Mientras hay una respuesta pendiente, los complementos no tienen descripciones emergentes. Los lectores de pantalla siempre oyen el comando completo.
+Tiene la forma de `gladterm.command`: el nombre, una tabla con `pane`, `session`, `tab` o `focus` si la necesitas, y los argumentos por nombre. El nombre de un argumento es el de la [referencia](commands.md) en minúsculas, con `_` en lugar de un guion interior. `TEXT` es `text`, `--ignore-case` es `ignore_case`, `-- COMMAND ...` es la lista `argv` y `PATH ...` es la lista `paths`. Algunos difieren, como `file` para el `PATH` de un comando de editor o de Git. Escribe rutas absolutas, ya que `~` no funciona. Sin destino, actúa sobre el panel del lugar. La descripción emergente muestra el comando completo. Mientras la ventana muestra una cuadrícula de terminal, solo contiene el nombre del comando, o el ID del complemento en los demás botones. Mientras hay una respuesta pendiente, los complementos no tienen descripciones emergentes. Los lectores de pantalla siempre oyen el comando completo.
 
 - Solo lo ejecuta tu propia pulsación, con el ratón, el teclado o un lector de pantalla. Lua, un evento y `gladterm plugin press` no pueden. Una tecla mantenida cuenta una vez, al soltarla. Una pulsación en los 0,4 segundos siguientes a la aparición o el cambio del comando no cuenta, ni tampoco una en una vista que todavía pertenezca al panel que acabas de dejar. El teclado llega a los botones de `toolbar`; consulta su lugar más arriba.
 - Quien llama es el complemento, como `plugin:ID`, y no tú. Se le aplican los [permisos de los agentes](cli.md#permissions-of-agents): la disposición está permitida, y la lectura, la entrada y la gestión preguntan. No puede escribir en la carpeta de ajustes de GladTerm.
 - La entrada en una terminal existente pregunta cada vez, aunque la entrada esté permitida en Ajustes. La pregunta muestra el texto completo y la terminal. Se rechaza mientras un agente de esa terminal espera una aprobación.
+- `agent draft` en un botón dentro de un chat pone su texto en el cuadro de mensaje de ese chat, también en uno nuevo. No pregunta nada si el cuadro puede mostrar todo el texto sin desplazarse, porque lo ves antes de enviarlo. Esto depende del tamaño del panel y de la fuente. Una o dos frases cortas suelen caber. Un texto con caracteres invisibles se rechaza. GladTerm nunca lo envía y nunca sustituye un texto que ya esté ahí. Con un texto más largo o con `replace`, para otro panel, mientras algo espera una respuesta o si la entrada está en **Denegar**, es un comando como los demás. Para enviar una instrucción después de una pregunta, usa `agent message`.
 - **Permitir siempre** pertenece al ID y dura hasta que actualices, elimines o actives el complemento. Una respuesta a la pregunta de una versión anterior no se guarda. Si editas tú mismo los archivos de un complemento activado, se mantiene. También puedes quitarla en Ajustes.
 - Los botones no pueden ejecutar `events`, `permission`, comandos del lanzador como `guide`, comandos con contraseña ni nada fuera del catálogo. Un comando tiene como máximo 1024 caracteres.
 - Si el complemento se detiene, su pregunta abierta desaparece y GladTerm deja de esperar su comando. Lo que el comando ya hizo se mantiene. Un fallo aparece en la ventana, y `result` se lo comunica al complemento.
@@ -198,6 +252,7 @@ Tiene la forma de `gladterm.command`: el nombre, los argumentos por nombre y una
 | `button` | `id` o `run`, `text` o `icon` con `label` |
 | `copy` | `text` |
 | `progress` | `value` de 0 a 1 |
+| `original` | Ninguno. Solo en una [parte que el complemento sustituye](#replace-a-part-of-the-window) |
 
 `color` es `text`, `muted`, `accent`, `warning` o `error`. Una imagen necesita un `label` para los lectores de pantalla. Una imagen animada se repite mientras el estado es `working` y, en otro caso, se reproduce una vez. Permanece quieta si el sistema pide reducir el movimiento.
 
@@ -209,6 +264,6 @@ Tiene la forma de `gladterm.command`: el nombre, los argumentos por nombre y una
 - Un archivo de imagen ocupa como máximo 1 MiB, y todas las imágenes decodificadas de un complemento, como máximo 16 MiB. Un archivo SVG ocupa como máximo 64 KiB, y todos ellos 256 KiB.
 - Cualquier error detiene el complemento. Los ajustes y el panel muestran el motivo y **Recargar**. GladTerm nunca lo vuelve a iniciar por sí mismo.
 
-Un complemento no puede enviar mensajes, escribir, responder a una solicitud de permiso ni ejecutar programas por sí mismo. Solo tu pulsación en un [botón con un comando](#buttons-that-run-a-command) puede hacerlo, con tu permiso. Al pulsar sobre él, el teclado se queda donde estaba, salvo que una pulsación en otro panel selecciona ese panel, como en cualquier parte de él. Aun así, instala solo complementos de confianza, porque Lua se ejecuta en el proceso del escritorio.
+Un complemento no puede enviar mensajes, escribir, responder a una solicitud de permiso ni ejecutar programas por sí mismo. Solo tu pulsación en un [botón con un comando](#buttons-that-run-a-command) puede hacerlo, con tu permiso. Al pulsar sobre él, el teclado se queda donde estaba, salvo que una pulsación en otro panel selecciona ese panel, como en cualquier parte de él. Un complemento puede dibujar algo que parezca una pregunta de GladTerm, pero pulsar ahí no permite nada: un comando que necesita tu permiso siempre muestra la pregunta real. Aun así, instala solo complementos de confianza, porque Lua se ejecuta en el proceso del escritorio.
 
-`native-ui/tests/run.sh native-ui/tests/plugin_packages.py` prueba el interruptor, el ejemplo y un complemento que ocupa todos los lugares junto a una solicitud de permiso. Con `--work`, un complemento falla, cambia y desaparece mientras un agente trabaja en el chat, también con dos ventanas y dos procesos.
+`native-ui/tests/run.sh native-ui/tests/plugin_packages.py` prueba el interruptor, el ejemplo y un complemento que ocupa todos los lugares junto a una solicitud de permiso. Con `--work`, un complemento falla, cambia y desaparece mientras un agente trabaja en el chat, también con dos ventanas y dos procesos. `plugin_parts.py`, en la misma carpeta, sustituye todas las partes, las recupera después de errores y comprueba el estado guardado.

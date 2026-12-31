@@ -35,6 +35,7 @@ Si un fichier ou l’index a changé depuis votre examen, vérifiez d’abord le
 **Alt+Left** revient à la liste. **Esc** retourne au terminal. Un champ ayant le focus clavier conserve ses raccourcis.
 
 La première ligne de chaque vue Git contient ses boutons et la branche. Le dossier et **Actualiser** se trouvent en dessous. Une actualisation recharge le contenu de la vue et conserve la présentation côte à côte. Jusqu’à la fin de l’actualisation, les boutons d’indexation et de retrait de l’index sont désactivés. Un patch ouvert le reste tant que son fichier présente des modifications dans cette section. Le commit, le fichier ou la branche sélectionnés restent sélectionnés. Si cet élément a disparu, rien n’est sélectionné et **Entrée** et **Espace** ne font rien jusqu’à ce que vous appuyiez sur une flèche.
+
 Sans **Actualiser**, un volet Git visible suit ce que d’autres programmes indexent, valident ou changent de branche, ainsi que les fichiers enregistrés dans le dossier racine du projet et dans les dossiers qu’affiche un volet Fichiers visible. Votre message et le fichier sélectionné restent, et une liste de modifications que vous avez fait défiler garde sa position. Un patch ouvert, une liste de branches et un **Historique** ou un **Arbre de travail** que vous avez fait défiler restent tels quels. **Retour** charge la nouvelle liste, et **Actualiser** la charge entièrement. Choisissez **Actualiser** après qu’un programme a modifié des fichiers dans d’autres dossiers, après `git push` et pour mettre à jour **Historique par ligne**. Un volet masqué ne lit rien tant qu’il n’est pas de nouveau affiché.
 
 ## Indexer une partie d’un fichier
@@ -49,6 +50,7 @@ Dans **Contrôle de version**, choisissez **Branches** pour répertorier les bra
 
 - Choisissez **Créer une branche**, saisissez un nom et confirmez avec **Créer la branche et y basculer**. La nouvelle branche part du commit actuel. Les modifications indexées et non indexées vous suivent.
 - Sélectionnez une branche existante et vérifiez son nom et son commit avant de confirmer avec **Changer de branche**. Enregistrez les modifications ouvertes et validez ou déplacez d’abord les modifications suivies. Git interrompt le changement de branche s’il risque d’écraser un fichier non suivi ou ignoré.
+- Dans un clone partiel, par exemple créé avec `--filter=blob:none`, un changement de branche ne démarre que si le contenu de l’autre branche se trouve sur cet ordinateur. Sinon, GladTerm vous demande d’utiliser Git dans le terminal et laisse vos fichiers tels quels. Cela compte aussi les fichiers hors d’une extraction partielle (sparse checkout).
 
 Ces commandes fonctionnent localement. Elles ne récupèrent ni ne poussent jamais de changements distants, ne forcent pas de changement de branche et ne mettent pas automatiquement les modifications de côté. Utilisez un terminal pour les branches distantes, les hooks Git ou les filtres.
 

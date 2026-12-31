@@ -54,6 +54,8 @@ Archivos puede abrir un montaje **SSHFS** existente o una carpeta **GVfs SFTP** 
    fusermount3 -u "$HOME/work-project"
    ```
 
+Mientras el servidor no responde, todo lo que necesita la carpeta espera y continúa cuando el servidor vuelve a responder. Las terminales y los archivos locales siguen funcionando. En Linux, cada acción en espera puede ocupar un hilo en segundo plano, y hay como máximo 64. Si todos están esperando, las terminales también se detienen hasta que el servidor responda. Los hilos que GladTerm añade durante una espera así o un trabajo largo quedan inactivos hasta que lo cierres.
+
 La búsqueda de contenido lee los archivos a través del montaje. Limita la búsqueda a una carpeta más concreta y usa un patrón de nombres de archivo para reducir las transferencias. Leer muchos archivos pequeños puede ser especialmente lento en conexiones de latencia elevada. Un [índice de nombres de archivo](index.md) puede agilizar búsquedas repetidas por nombre, pero no guarda en caché el contenido de los archivos.
 
 Si otro programa añade un archivo en el servidor, puede que el montaje siga mostrando la lista anterior. Espera a que se actualice la caché y pulsa **F5** en la búsqueda de proyectos.
@@ -66,7 +68,7 @@ En el escritorio, sustituye los valores de ejemplo por el socket real del host y
 local_dir=$(mktemp -d)
 printf '%s\n' "$local_dir/host"
 remote=/run/user/1000/gladterm-1000/control
-ssh -NT -o ExitOnForwardFailure=yes -L "$local_dir/host:$remote" myhost
+ssh -NTC -L "$local_dir/host:$remote" myhost
 ```
 
 En una segunda terminal del escritorio, asigna a `sock` la ruta **local** impresa. Verifica la conexión con `list`. El último comando reabre la última ventana de ese servicio o inicia un shell en el host. Usa `attach ID` para conectarte a una sesión específica. Si usas `open --cd`, indica un directorio absoluto del host.
@@ -81,7 +83,7 @@ Si se indica `--socket` de forma explícita, nunca se inicia un servicio de sust
 
 ## Consultar una sesión desde un teléfono
 
-Las aplicaciones auxiliares de [Android](../../mobile/README.md) e [iOS](../../mobile/ios/README.md) usan el idioma del dispositivo. Los pasos siguientes se refieren a los controles en inglés. Usa un host al que puedas acceder mediante tu red local o VPN, con inicio de sesión OpenSSH con clave pública, una clave Ed25519 de host y el lanzador `~/.local/bin/gladterm` instalado. Comprueba que `gladterm --help` incluye `mobile`.
+Las aplicaciones auxiliares de [Android](../../mobile/README.md) e [iOS](../../mobile/ios/README.md) usan el idioma del dispositivo. Los pasos siguientes se refieren a los controles en inglés. Usa un host al que puedas acceder mediante tu red local o VPN, con inicio de sesión OpenSSH con clave pública, una clave Ed25519 de host y GladTerm instalado. La línea de autorización [encuentra las instalaciones habituales](../../mobile/README.md#connect-over-ssh). Comprueba que `gladterm --help` incluye `mobile`.
 
 1. En el teléfono, abre **Device public key** (clave pública del dispositivo). Elige **Read only** (solo lectura) o **Allow control** (permitir el control) y, después, **Copy authorization line** (copiar línea de autorización).
 2. Añade esa **línea completa**, incluidas sus restricciones y el comando forzado, a `~/.ssh/authorized_keys` del usuario del host. Conserva las demás claves. Una clave sin restricciones puede conceder acceso SSH normal. Para cambiar el permiso, sustituye la línea anterior de esa clave. Mantén la clave privada en el teléfono.

@@ -167,5 +167,5 @@ Con Homebrew, ejecuta en su lugar `brew uninstall --cask gladterm`. Añade `--za
 - Archivos no puede abrir las carpetas SFTP de GNOME. Monta en su lugar un sistema de archivos SSH.
 - macOS oculta el entorno de sus propios programas. Para cambiar de carpeta en `/bin/zsh` se recurre a un comando `cd` que debes revisar.
 - Las vistas previas de PDF requieren Poppler, como en Linux, por ejemplo a través de Homebrew. Los documentos de Office también requieren LibreOffice en **Aplicaciones**.
-- Al salir, se pregunta por los documentos y borradores sin guardar. Esto también detiene un cierre de sesión o reinicio. Después, vuelve a elegir cerrar sesión o reiniciar.
+- Al salir, se pregunta por los documentos y borradores sin guardar. Esto también detiene un cierre de sesión o reinicio, igual que una operación de archivos en curso. Después, vuelve a elegir cerrar sesión o reiniciar.
 - El texto que añadas a una imagen utiliza de forma predeterminada la fuente Source Han Sans incluida para chino, japonés y coreano. Su menú de fuentes omite las fuentes que solo puede representar CoreText, como PingFang en las versiones nuevas de macOS.

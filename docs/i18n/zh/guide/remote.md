@@ -54,6 +54,8 @@
    fusermount3 -u "$HOME/work-project"
    ```
 
+服务器没有响应期间，所有需要访问该文件夹的操作都会等待，服务器恢复响应后继续。终端和本地文件照常工作。在Linux上，每个等待中的操作可能占用一个后台线程，最多64个。如果全部都在等待，终端也会停止响应，直到服务器响应为止。GladTerm在这类等待或长时间任务中增加的线程会保持空闲，直到退出GladTerm。
+
 内容搜索会通过挂载点读取文件。缩小文件夹范围并使用文件匹配模式，可减少传输量。延迟较高的连接中特别容易因大量小文件而变慢。[文件名索引](index.md)可以加速反复执行的名称搜索，但不缓存文件内容。
 
 如果另一程序在服务器上新增文件，挂载点可能仍显示此前的文件列表。请等待缓存刷新，再在项目搜索中按**F5**。
@@ -66,7 +68,7 @@
 local_dir=$(mktemp -d)
 printf '%s\n' "$local_dir/host"
 remote=/run/user/1000/gladterm-1000/control
-ssh -NT -o ExitOnForwardFailure=yes -L "$local_dir/host:$remote" myhost
+ssh -NTC -L "$local_dir/host:$remote" myhost
 ```
 
 在桌面端的第二个终端中，将`sock`设为输出的**本地**路径。使用`list`验证连接。最后一条命令重新打开该服务的上一个窗口或在主机上打开Shell。使用`attach ID`连接至指定会话。如果使用`open --cd`，请提供主机上的绝对目录路径。
@@ -81,7 +83,7 @@ gladterm --socket "$sock"
 
 ## 从手机查看会话
 
-[Android](../../mobile/README.md)和[iOS](../../mobile/ios/README.md)配套应用采用设备语言。以下步骤使用英文控件名称。请使用可通过局域网或VPN访问的主机，主机须支持OpenSSH公钥登录，具有Ed25519主机密钥并安装`~/.local/bin/gladterm`启动器。检查`gladterm --help`中是否包含`mobile`。
+[Android](../../mobile/README.md)和[iOS](../../mobile/ios/README.md)配套应用采用设备语言。以下步骤使用英文控件名称。请使用可通过局域网或VPN访问的主机，主机须支持OpenSSH公钥登录，具有Ed25519主机密钥并已安装GladTerm。授权行[能找到常见的安装方式](../../mobile/README.md#connect-over-ssh)。检查`gladterm --help`中是否包含`mobile`。
 
 1. 在手机上打开**Device public key**（设备公钥）。选择**Read only**（只读）或**Allow control**（允许控制），然后选择**Copy authorization line**（复制授权行）。
 2. 将**完整的一行**（包括限制与强制命令）追加到主机用户的`~/.ssh/authorized_keys`中。保留其他密钥。单独添加公钥可能授予普通SSH登录权限。如需更改权限，请替换该密钥原先的一行。将私钥保留在手机上。

@@ -153,7 +153,7 @@ gladterm list
 gladterm stop
 ```
 
-`stop` refuse de s’exécuter tant que des sessions existent. Le redémarrage de l’ordinateur ou la déconnexion de l’utilisateur arrête le service et ses terminaux.
+`stop` refuse de s’exécuter tant que des sessions existent. Le redémarrage de l’ordinateur ou la déconnexion de l’utilisateur arrête le service et ses terminaux. Si un fichier, un brouillon ou les paramètres contiennent des modifications non enregistrées, Windows affiche d’abord que GladTerm les a encore. Une opération sur des fichiers en cours fait de même jusqu’à sa fin. Revenez en arrière pour répondre aux questions, puis déconnectez-vous de nouveau. Si vous vous déconnectez quand même, les modifications sont perdues. Un redémarrage forcé, par exemple pour une mise à jour pendant la nuit, ne demande rien à aucun programme : le texte non enregistré et la dernière disposition peuvent donc être perdus.
 
 ## Emplacement des fichiers
 

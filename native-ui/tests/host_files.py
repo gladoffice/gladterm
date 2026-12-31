@@ -5,6 +5,7 @@ in a mount namespace. AT-SPI reads what the pane shows.
 """
 
 import contextlib
+import json
 import os
 import shlex
 import signal
@@ -39,7 +40,9 @@ gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi
 
 HOME = Path.home()
-SHOP = HOME / "shop"
+SHOP = HOME / "shop/app"
+HOST = HOME / "host-shop/app"
+LINE = Atspi.Role.LIST_ITEM
 ROW, BUTTON = Atspi.Role.TREE_ITEM, Atspi.Role.BUTTON
 # By name, xdotool adds a modifier.
 F5 = "71"
@@ -74,10 +77,15 @@ class Front:
                     if self.mode == "old":
                         client.sendall(UNKNOWN)
                         continue
-                if line.startswith(b'{"op":"list","path"') and self.mode == "slow":
-                    continue
+                if line.startswith(b'{"op":"list","path"'):
+                    while self.mode == "slow" and not self.left(client):
+                        sleep(0.02)
                 service.sendall(line)
             service.shutdown(socket.SHUT_RDWR)
+
+    def left(self, client):
+        with contextlib.suppress(BlockingIOError):
+            return not client.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT)
 
     def copy(self, service, client):
         with contextlib.suppress(OSError):
@@ -97,6 +105,24 @@ def shows(text):
 
 def row(name):
     return wait(name, lambda: find(ROW, name))
+
+
+def app(name, text):
+    """A project on the host or here."""
+    folder = HOST.parent / name
+    (folder / "src").mkdir(parents=True)
+    (folder / "empty").mkdir()
+    (folder / "src/main.rs").write_text(f"{text}\n")
+    return folder
+
+
+def cli(*args):
+    return json.loads(sp.check_output([CLI[0], *args, "--json"], text=True, timeout=30))
+
+
+def views(number):
+    rows = cli("dock", "list", "--window", str(number))["views"]
+    return [row["name"] for row in rows if row["name"].startswith("host")]
 
 
 def files(wid):
@@ -172,15 +198,58 @@ def exercise(front, accept, ssh_pid):
             shows("4.0 KiB")
             row("pipe").do_action(0)
             shows("Choose a regular file.")
+            # A file that cannot be read leaves the last one on screen.
+            assert "No preview for files on a host yet." in everything()
+            row("long.txt").do_action(0)
+            wait("long text", lambda: find(LINE, "line 1"))
+            assert find(LINE, "line 400") is None
+            x("key", "Tab", "End")
+            wait("last line", lambda: focused(find(LINE, "line 400")))
+            x("key", "Prior")
+            wait("a page up", lambda: not find(LINE, "line 400") or not focused(find(LINE, "line 400")))
+            x("key", "Home")
+            wait("first line", lambda: focused(find(LINE, "line 1")))
+            capture("host-files-text")
+            x("key", "Escape")
+            wait("the tree", lambda: focused(find(ROW, "long.txt")))
             # Nothing runs on the host while nobody asks.
             wait("no helper", lambda: helpers() == 0)
 
+            # A folder that closes during a refresh stays closed.
+            front.mode = "slow"
+            x("key", F5)
+            wait("a waiting helper", lambda: helpers() == 1)
+            row("src").do_action(0)
+            wait("closed", lambda: find(ROW, "main.rs") is None)
+            front.mode = None
+            wait("refreshed", lambda: helpers() == 0)
+            sleep(0.5)
+            assert find(ROW, "main.rs") is None
+            # Escape stops a load, and so does hiding the view.
             front.mode = "slow"
             row("empty").do_action(0)
             wait("a waiting helper", lambda: helpers() == 1)
+            x("key", "Escape")
+            wait("stopped", lambda: helpers() == 0)
+            row("empty").do_action(0)
+            wait("a waiting helper", lambda: helpers() == 1)
+            x("key", "ctrl+shift+b")
+            wait("hidden", lambda: find(ROW, "only-here") is None)
+            wait("nothing loads while hidden", lambda: helpers() == 0)
+            front.mode = None
+            (HOST / "came-later").touch()
+            show(wid)
+            row("came-later")
+
+            front.mode = "slow"
+            row("src").do_action(0)
+            wait("a waiting helper", lambda: helpers() == 1)
             x("key", "ctrl+shift+w")
             wait("the view and its helper end", lambda: helpers() == 0)
-            assert find(ROW, "src") is None
+            assert find(ROW, "only-here") is None
+            # Close the local Files that was behind it.
+            x("key", "ctrl+shift+b", "ctrl+shift+w")
+            title(wid, "Session 1 · workstation")
             front.mode = "old"
             show(wid)
             shows("GladTerm on workstation is too old to show files.")
@@ -196,10 +265,24 @@ def exercise(front, accept, ssh_pid):
             row("main.rs")
             front.mode = None
             press("Parent folder")
-            wait("the project in its folder", lambda: focused(find(ROW, "shop")))
-            shows(f"workstation:{HOME}")
+            wait("the project in its folder", lambda: focused(find(ROW, "app")))
+            shows(f"workstation:{SHOP.parent}")
             show(wid)
             row("src").do_action(0)
+            row("main.rs").do_action(0)
+            shows("the text of the host")
+            # Another project takes the place of this one.
+            HOST.rename(HOST.parent / "old")
+            app("app", "the text of another project")
+            row("main.rs").do_action(0)
+            shows(f"The folder {SHOP} no longer exists.")
+            assert "the text of another project" not in everything()
+            press("Refresh    F5")
+            wait("the other project", lambda: find(ROW, "only-here") is None)
+            row("src").do_action(0)
+            row("main.rs").do_action(0)
+            shows("the text of another project")
+            front.text("the text of the host")
             row("main.rs").do_action(0)
             shows("the text of the host")
             os.kill(int(ssh_pid.read_text()), signal.SIGKILL)
@@ -209,28 +292,55 @@ def exercise(front, accept, ssh_pid):
         shows("Disconnected. Restore the connection")
         shows("the text of the host")
         assert front.files == 0
-        front.text("the new text")
         # The terminal took the keyboard when it went offline.
         row("main.rs").do_action(0)
+        sleep(1)
+        shows("the text of the host")
+        assert front.files == 0
+        front.text("the new text")
         x("key", F5)
         with accept():
             shows("the new text")
             assert "the text of the host" not in everything()
+            # A window has one view of a host, also after a move.
+            [here] = [w["window"] for w in cli("window", "list")["windows"]]
+            [first] = views(here)
+            cli("dock", "move", first, "window", "--focus")
+            [there] = [
+                w["window"]
+                for w in cli("window", "list")["windows"]
+                if w["window"] != here
+            ]
+            assert views(there) == [first] and not views(here)
+            x("windowfocus", "--sync", wid)
+            # The terminal has its own F5 and uses the same tunnel.
+            wait("offline terminal", lambda: find(BUTTON, "Reconnect"))
+            x("key", F5)
+            wait("terminal is back", lambda: not find(BUTTON, "Reconnect"))
+            show(wid)
+            [second] = wait("a view here again", lambda: views(here))
+            move = ["dock", "move", second, "right", "--to-window", str(there)]
+            move += ["--window", str(here), "--focus"]
+            refused = sp.run(
+                [CLI[0], *move], check=False, timeout=30, capture_output=True, text=True
+            )
+            assert "already open there" in refused.stderr, refused
+            assert views(there) == [first] and views(here) == [second], refused
             # The command that leaves the host takes the view along.
-            leave = [CLI[0], "host", "disconnect", "workstation"]
-            sp.run(leave, check=True, timeout=30)
-            wait("view gone", lambda: find(ROW, "src") is None)
+            for number, terminals in ((there, 0), (here, 1)):
+                leave = ["host", "disconnect", "workstation", "--window", str(number)]
+                assert cli(*leave)["detached"] == terminals
+            wait("views gone", lambda: find(ROW, "src") is None)
             wait("no helper", lambda: helpers() == 0)
     assert (SHOP / "src/main.rs").read_text() == "the text of this computer\n"
 
 
 def main():
-    host = HOME / "host-shop"
-    for shop, text in ((SHOP, "this computer"), (host, "the host")):
-        (shop / "src").mkdir(parents=True)
-        (shop / "src/main.rs").write_text(f"the text of {text}\n")
+    (SHOP / "src").mkdir(parents=True)
+    (SHOP / "src/main.rs").write_text("the text of this computer\n")
+    host = app("app", "the text of the host")
+    (host / "long.txt").write_text("".join(f"line {i}\n" for i in range(1, 401)))
     (host / "only-here").touch()
-    (host / "empty").mkdir()
     (host / "photo.png").write_bytes(b"\x89PNG\r\n\x1a\n" + bytes(4088))
     os.mkfifo(host / "pipe")
     (host / "way-out").symlink_to("/etc/passwd")
@@ -244,7 +354,7 @@ def main():
     )
     (config / "hosts.json").chmod(0o600)
     # The project of the host lies where this computer has another one.
-    command = ["bwrap", "--dev-bind", "/", "/", "--bind", host, SHOP]
+    command = ["bwrap", "--dev-bind", "/", "/", "--bind", HOST.parent, SHOP.parent]
     env = {"HOME": str(HOME), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
     with (
         sp.Popen([*command, *CLI, "serve"], env=env, cwd=HOME) as service,

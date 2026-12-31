@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 import resource
+import shutil
 import signal
 import subprocess
 import sys
@@ -39,11 +40,11 @@ class Service(unittest.TestCase):
         self.addCleanup(self.stop)
         self.start()
 
-    def start(self):
+    def start(self, daemon=DAEMON):
         env = {"HOME": str(self.home), "PATH": PATH, "LANG": "C.UTF-8"}
         self.server = subprocess.Popen(
             # Only the test for a full disk needs the trap. ENOSPC kills nobody.
-            ["/bin/sh", "-c", "trap '' XFSZ; exec \"$@\"", "sh", DAEMON, self.path],
+            ["/bin/sh", "-c", "trap '' XFSZ; exec \"$@\"", "sh", daemon, self.path],
             cwd=self.home,
             env=env,
             stderr=subprocess.DEVNULL,
@@ -107,6 +108,32 @@ class Service(unittest.TestCase):
             return result[0]
 
         return answer
+
+
+class Helpers(Service):
+    def test_a_helper_for_files_ends_with_a_killed_service(self):
+        window = self.connect()
+        window.call("files")
+        window.call("open", folder=str(self.home))
+
+        def helpers():
+            rows = subprocess.check_output(["ps", "-Ao", "pid=,ppid=,args="], text=True)
+            rows = [row.split(None, 2) for row in rows.splitlines()]
+            own = [row for row in rows if "--internal-files" in row[-1]]
+            return {pid for pid, parent, _ in own if parent == str(self.server.pid)}
+
+        [helper] = helpers()
+        self.server.kill()
+        self.server.wait()
+
+        def ended():
+            row = subprocess.run(
+                ["ps", "-o", "stat=", "-p", helper], capture_output=True, text=True
+            ).stdout
+            return not row.strip() or row.startswith("Z")
+
+        # The connection of the window is still open.
+        self.until("the end of the helper", ended)
 
 
 @unittest.skipUnless(LINUX, "FUSE")
@@ -193,6 +220,30 @@ class DeadMounts(Service):
             window.close()
             self.check_other()
             self.stop()
+
+    def test_a_program_for_files_on_a_dead_disk(self):
+        with dead_mount(self.home / "share") as share:
+            # The service looks for the program beside its own file.
+            self.stop()
+            Path(self.path).unlink(missing_ok=True)
+            service = self.home / "bin/gladtermd"
+            service.parent.mkdir()
+            shutil.copy(DAEMON, service)
+            program = service.with_name("gladterm")
+            program.write_text(f"#!{share.path}/project/program\n")
+            program.chmod(0o755)
+            self.start(service)
+            self.typist = self.connect()
+            self.other = self.spawn("/bin/cat")
+            share.dead = True
+            answer = self.later("files")
+            self.assertTrue(share.waiting.wait(5))
+            self.check_other()
+            self.later("files")
+            self.check_other()
+            share.revive()
+            self.assertIn("No such file", str(answer(5)))
+            self.check_other()
 
     def test_agent_command_with_a_path_in_a_dead_folder(self):
         script = self.home / "claude"

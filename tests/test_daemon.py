@@ -169,6 +169,7 @@ open("sent", "w").close()
             listing = ask("list", path="")
             kinds = {e["name"]: e["kind"] for e in listing["entries"]}
             self.assertEqual(kinds, {"src": "folder", "out": "link", "pipe": "other"})
+            self.assertIs(listing["left_out"], False)
             self.assertEqual(ask("read", path="src/main.rs"), {"size": 13})
             part = ask("next")
             self.assertEqual((part["bytes"], part["end"]), (13, True))

@@ -131,8 +131,8 @@ fn watch<T: Send + 'static>(receiver: &PriorityQueueReceiver<T>, load: &Arc<Load
 
 impl LinuxDispatcher {
     pub fn new(main_sender: PriorityQueueCalloopSender<RunnableVariant>) -> Self {
-        let thread_count =
-            std::thread::available_parallelism().map_or(MIN_THREADS, |i| i.get().max(MIN_THREADS));
+        let thread_count = std::thread::available_parallelism()
+            .map_or(MIN_THREADS, |i| i.get().clamp(MIN_THREADS, MAX_THREADS));
         let background = Pool::new(thread_count, |runnable: RunnableVariant| {
             let location = runnable.metadata().location;
             let spawned = runnable.metadata().spawned;

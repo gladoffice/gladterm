@@ -1,4 +1,4 @@
-// Modified by GladTerm for bundled fallback fonts and bitmap emoji. See NOTICE.md.
+// Modified by GladTerm for bundled fallback fonts, bitmap emoji and flags with tags. See NOTICE.md.
 use std::{
     borrow::Cow,
     ffi::{c_uint, c_void},
@@ -694,7 +694,10 @@ impl DirectWriteState {
                 0.0,
             )?;
             let width = px(renderer_context.width);
-            let runs = renderer_context.finish_runs();
+            let mut runs = renderer_context.finish_runs();
+            if text.contains(BLACK_FLAG) {
+                self.join_flags(text, &mut runs);
+            }
 
             Ok(LineLayout {
                 font_size,
@@ -705,6 +708,31 @@ impl DirectWriteState {
                 len: text.len(),
             })
         }
+    }
+
+    /// Take the picture that a font has for a flag and its tags, such as England's.
+    /// DirectWrite leaves the tags as invisible glyphs beside the flag.
+    fn join_flags(&self, text: &str, runs: &mut Vec<ShapedRun>) {
+        for run in runs.iter_mut() {
+            let face = &self.fonts[run.font_id.0].font_face;
+            let mut joined = None;
+            let mut glyphs = std::mem::take(&mut run.glyphs).into_vec();
+            glyphs.retain_mut(|glyph| {
+                let cluster = &text[glyph.index..];
+                if joined == Some(glyph.index) || cluster.starts_with(is_tag) {
+                    return false;
+                }
+                if let Some(tags) = cluster.strip_prefix(BLACK_FLAG)
+                    && let Some(flag) = tagged_glyph(face, glyph.id, tags)
+                {
+                    glyph.id = flag;
+                    joined = Some(glyph.index);
+                }
+                true
+            });
+            run.glyphs = ShapedGlyphs::from_vec(glyphs);
+        }
+        runs.retain(|run| !run.glyphs.is_empty());
     }
 
     fn font_metrics(&self, font_id: FontId) -> FontMetrics {
@@ -2059,6 +2087,59 @@ impl<'a> Pictures<'a> {
                 picture.format == ttf_parser::RasterImageFormat::PNG && picture.pixels_per_em != 0
             })
     }
+}
+
+const BLACK_FLAG: char = '🏴';
+
+/// Invisible letters after a black flag, which name a region such as England.
+fn is_tag(character: char) -> bool {
+    matches!(character, '\u{e0020}'..='\u{e007f}')
+}
+
+/// The glyph that the ligatures of a font have for a flag with the tags after it.
+fn tagged_glyph(face: &IDWriteFontFace3, flag: GlyphId, text: &str) -> Option<GlyphId> {
+    let tags: SmallVec<[u32; 8]> = text
+        .chars()
+        .take_while(|character| is_tag(*character))
+        .map(u32::from)
+        .collect();
+    if tags.is_empty() {
+        return None;
+    }
+    let mut glyphs = vec![0; tags.len()];
+    unsafe { face.GetGlyphIndices(tags.as_ptr(), tags.len() as u32, glyphs.as_mut_ptr()) }.ok()?;
+    let [head, hhea, maxp, gsub] =
+        [b"head", b"hhea", b"maxp", b"GSUB"].map(|tag| FontTable::new(face, tag));
+    let tables = ttf_parser::RawFaceTables {
+        head: head.as_ref()?.data,
+        hhea: hhea.as_ref()?.data,
+        maxp: maxp.as_ref()?.data,
+        gsub: Some(gsub.as_ref()?.data),
+        ..Default::default()
+    };
+    let lookups = ttf_parser::Face::from_raw_tables(tables)
+        .ok()?
+        .tables()
+        .gsub?
+        .lookups;
+    lookups
+        .into_iter()
+        .flat_map(|lookup| lookup.subtables.into_iter())
+        .find_map(|subtable| {
+            let ttf_parser::gsub::SubstitutionSubtable::Ligature(table) = subtable else {
+                return None;
+            };
+            let first = table.coverage.get(ttf_parser::GlyphId(flag.0 as u16))?;
+            table
+                .ligature_sets
+                .get(first)?
+                .into_iter()
+                .find(|ligature| {
+                    let parts = ligature.components.into_iter().map(|glyph| glyph.0);
+                    parts.eq(glyphs.iter().copied())
+                })
+        })
+        .map(|ligature| GlyphId(ligature.glyph.0.into()))
 }
 
 const DEFAULT_LOCALE_NAME: PCWSTR = windows::core::w!("en-US");

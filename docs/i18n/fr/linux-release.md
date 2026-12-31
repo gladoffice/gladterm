@@ -1,6 +1,6 @@
 # GladTerm pour Linux · v1.0.0-alpha.1 alpha
 
-Ces instructions concernent **v1.0.0-alpha.1** sous Linux x64 et ARM64. Consultez les [versions sur GitHub](https://github.com/gladoffice/gladterm/releases) pour connaître les versions disponibles. Choisissez un paquet et suivez les instructions indiquées sur la page de sa version. Les archives de code source de GitHub ne contiennent pas de binaires. Une revue de sécurité indépendante par un tiers est prévue avant la bêta. Gardez un autre terminal installé pour pouvoir vous dépanner.
+Ces instructions concernent **v1.0.0-alpha.1** sous Linux x64 et ARM64. Consultez les [versions sur GitHub](https://github.com/gladoffice/gladterm/releases) pour connaître les versions disponibles. Choisissez un paquet et suivez les instructions indiquées sur la page de sa version. Les archives de code source de GitHub ne contiennent pas de binaires. Aucun tiers indépendant n’a encore examiné la sécurité. Une revue est prévue avant la version 1.0.0. Gardez un autre terminal installé pour pouvoir vous dépanner.
 
 ## À essayer
 

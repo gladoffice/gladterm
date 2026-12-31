@@ -211,4 +211,4 @@ Tiene la forma de `gladterm.command`: el nombre, los argumentos por nombre y una
 
 Un complemento no puede enviar mensajes, escribir, responder a una solicitud de permiso ni ejecutar programas por sí mismo. Solo tu pulsación en un [botón con un comando](#buttons-that-run-a-command) puede hacerlo, con tu permiso. Al pulsar sobre él, el teclado se queda donde estaba, salvo que una pulsación en otro panel selecciona ese panel, como en cualquier parte de él. Aun así, instala solo complementos de confianza, porque Lua se ejecuta en el proceso del escritorio.
 
-`native-ui/tests/run.sh native-ui/tests/plugin_packages.py` prueba el interruptor, el ejemplo y un complemento que ocupa todos los lugares junto a una solicitud de permiso.
+`native-ui/tests/run.sh native-ui/tests/plugin_packages.py` prueba el interruptor, el ejemplo y un complemento que ocupa todos los lugares junto a una solicitud de permiso. Con `--work`, un complemento falla, cambia y desaparece mientras un agente trabaja en el chat, también con dos ventanas y dos procesos.

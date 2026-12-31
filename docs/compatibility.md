@@ -1,6 +1,6 @@
 # Platforms, updates and compatibility
 
-This page says which systems GladTerm supports, what an update changes and which interfaces scripts and extensions can rely on. It separates what the current code does from what is [proposed for 1.0.0](#proposed-for-100).
+This page says which systems GladTerm supports, what an update changes and which interfaces scripts and extensions can rely on. It also lists the [promises for 1.0.0](#promises-from-100-on), which do not apply yet.
 
 ## Supported platforms
 
@@ -55,9 +55,9 @@ Commands, options, JSON fields, settings and extension interfaces can still chan
 
 The tests do not see a change of meaning, and they do not cover Lua functions, plugins or the older commands `wait`, `cli` and `lua`. The fields inside a JSON list and the values of JSON fields are not covered either.
 
-## Proposed for 1.0.0
+## Promises from 1.0.0 on
 
-Nothing in this section is decided. It is a proposal for the first stable release.
+These promises start with the first stable release. Until then the section above applies.
 
 1. **Stable:** the commands in the [command reference](commands.md) with their options, exit codes and JSON fields, action IDs, `settings.json`, `keys.json`, `tui.json`, `acp.json`, `hosts.json`, themes with `version` 1, and the documented functions for `startup.lua`, `window.lua` and Chat adapters. Within 1.x, releases add to them. They remove or change nothing.
 2. **Not stable:** text for people, saved layouts, the socket protocol and everything marked experimental, such as plugins with `api = 0`.

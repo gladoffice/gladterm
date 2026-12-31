@@ -114,6 +114,38 @@ impl Text {
         }
         result
     }
+
+    /// Fallback takes a key from the text font and its frame from another one.
+    /// Give both to the emoji font, which has one picture for them.
+    fn split_keycaps(&self, text: &str, runs: &[FontRun]) -> Vec<FontRun> {
+        let mut result = Vec::with_capacity(runs.len() + 2);
+        let mut rest = text;
+        for &FontRun { len, font_id } in runs {
+            let (part, after) = rest.split_at(len);
+            rest = after;
+            let mut start = 0;
+            for key in fonts::keycaps(part) {
+                let emoji = self
+                    .fonts
+                    .read()
+                    .unwrap()
+                    .get(&font_id)
+                    .and_then(|(font, _)| self.inner.font_id(&fonts::emoji(font.clone())).ok());
+                for (end, font_id) in [(key.start, font_id), (key.end, emoji.unwrap_or(font_id))] {
+                    if end > start {
+                        let len = end - start;
+                        result.push(FontRun { len, font_id });
+                        start = end;
+                    }
+                }
+            }
+            if len > start {
+                let len = len - start;
+                result.push(FontRun { len, font_id });
+            }
+        }
+        result
+    }
 }
 
 macro_rules! forward {
@@ -266,10 +298,14 @@ impl PlatformTextSystem for Text {
     }
 
     fn layout_line(&self, text: &str, size: Pixels, runs: &[FontRun]) -> LineLayout {
-        let split = (!text.is_ascii() && text.contains(fonts::is_private))
-            .then(|| self.split_icons(text, runs));
-        let shaped = split.as_deref().unwrap_or(runs);
-        let mut line = self.inner.layout_line(text, size, shaped);
+        let mut shaped = Cow::Borrowed(runs);
+        if !text.is_ascii() && text.contains(fonts::is_private) {
+            shaped = self.split_icons(text, runs).into();
+        }
+        if !text.is_ascii() && text.contains(fonts::KEYCAP) {
+            shaped = self.split_keycaps(text, &shaped).into();
+        }
+        let mut line = self.inner.layout_line(text, size, &shaped);
         if text.is_ascii() {
             return line;
         }
@@ -306,7 +342,7 @@ impl PlatformTextSystem for Text {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     // GPUI has an attribute of the same name.
     use core::prelude::v1::test;
@@ -314,13 +350,13 @@ mod tests {
     /// The branch, a folder and a check of Nerd Fonts, as shells and tools print them.
     const ICONS: &str = "\u{e0a0}\u{f07b}\u{f00c}";
 
-    fn system() -> WindowTextSystem {
+    pub(crate) fn system() -> WindowTextSystem {
         let text = Arc::new(TextSystem::new(Arc::new(Text::new(rasterizer()))));
         fonts::register(&text).unwrap();
         WindowTextSystem::new(text)
     }
 
-    fn shape(system: &WindowTextSystem, text: &str, font: Font) -> Arc<LineLayout> {
+    pub(crate) fn shape(system: &WindowTextSystem, text: &str, font: Font) -> Arc<LineLayout> {
         let run = TextRun {
             len: text.len(),
             font,
@@ -332,7 +368,7 @@ mod tests {
         system.layout_line(text, px(16.), &[run], None)
     }
 
-    fn glyphs(line: &LineLayout) -> Vec<(usize, GlyphId)> {
+    pub(crate) fn glyphs(line: &LineLayout) -> Vec<(usize, GlyphId)> {
         let glyphs = line.runs.iter().flat_map(|run| run.glyphs.iter());
         glyphs.map(|glyph| (glyph.index, glyph.id)).collect()
     }
@@ -379,6 +415,23 @@ mod tests {
         assert!(line.width > compact.width);
         let start = "第 3 行 ".len();
         assert!(near(line.x_for_index(start), compact.x_for_index(start)));
+    }
+
+    #[test]
+    fn a_keycap_has_a_run_of_its_own() {
+        let text = Arc::new(Text::new(rasterizer()));
+        fonts::register(&TextSystem::new(text.clone())).unwrap();
+        let plain = text.font_id(&font(fonts::MONO[0])).unwrap();
+        let line = "1️⃣ 2 #⃣中";
+        let whole = [FontRun {
+            len: line.len(),
+            font_id: plain,
+        }];
+        let split = text.split_keycaps(line, &whole);
+        let lengths: Vec<_> = split.iter().map(|run| run.len).collect();
+        assert_eq!(lengths, ["1️⃣", " 2 ", "#⃣", "中"].map(str::len));
+        let changed: Vec<_> = split.iter().map(|run| run.font_id != plain).collect();
+        assert_eq!(changed, [true, false, true, false]);
     }
 
     /// The icon font draws these partly outside the cell of a terminal.

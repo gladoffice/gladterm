@@ -197,7 +197,9 @@ native-ui/tests/run.sh native-ui/tests/sharing.py
 native-ui/tests/run.sh native-ui/tests/remote_agents.py "$(command -v claude)" "$(command -v codex)"
 native-ui/tests/run.sh native-ui/tests/hosts.py
 native-ui/tests/run.sh native-ui/tests/hosts.py --unknown-host
+native-ui/tests/run.sh native-ui/tests/mixed_hosts.py
+native-ui/tests/run.sh native-ui/tests/mixed_hosts.py --protocols
 native-ui/tests/run.sh native-ui/tests/workspace.py
 ```
 
-They cover hosts, reconnection to the same shell without replayed keystrokes, and handoff between two windows. The [agent handoff test](../native-ui/tests/remote_agents.py) stops before any choice is confirmed, so it covers no signed-in conversations. It does not cover mobile input either. The [structured Chat test](../native-ui/tests/remote_chat.py) runs the original CLI with a local model server. See the [desktop test commands](../native-ui/README.md) to run it with each CLI.
+They cover hosts, reconnection to the same shell without replayed keystrokes, and handoff between two windows. The [test with mixed hosts](../native-ui/tests/mixed_hosts.py) uses two hosts and this computer at once from two windows and the command line, breaks and restores a connection, and checks that every write reaches only its own terminal. With `--protocols` it checks the pixel mouse in a split at three scales and OSC 99. The [agent handoff test](../native-ui/tests/remote_agents.py) stops before any choice is confirmed, so it covers no signed-in conversations. It does not cover mobile input either. The [structured Chat test](../native-ui/tests/remote_chat.py) runs the original CLI with a local model server. See the [desktop test commands](../native-ui/README.md) to run it with each CLI.

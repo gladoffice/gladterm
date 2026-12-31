@@ -197,7 +197,9 @@ native-ui/tests/run.sh native-ui/tests/sharing.py
 native-ui/tests/run.sh native-ui/tests/remote_agents.py "$(command -v claude)" "$(command -v codex)"
 native-ui/tests/run.sh native-ui/tests/hosts.py
 native-ui/tests/run.sh native-ui/tests/hosts.py --unknown-host
+native-ui/tests/run.sh native-ui/tests/mixed_hosts.py
+native-ui/tests/run.sh native-ui/tests/mixed_hosts.py --protocols
 native-ui/tests/run.sh native-ui/tests/workspace.py
 ```
 
-Ils couvrent les hôtes, la reconnexion au même shell sans rejouer les frappes et le passage du contrôle entre deux fenêtres. Le [test de passage des agents](../native-ui/tests/remote_agents.py) s’arrête avant qu’un choix ne soit confirmé : il ne couvre donc aucune conversation avec un compte connecté. Il ne couvre pas non plus la saisie mobile. Le [test du chat structuré](../native-ui/tests/remote_chat.py) exécute la CLI d’origine avec un serveur de modèle local. Consultez les [commandes de test de l’application de bureau](../native-ui/README.md) pour l’exécuter avec chaque CLI.
+Ils couvrent les hôtes, la reconnexion au même shell sans rejouer les frappes et le passage du contrôle entre deux fenêtres. Le [test avec plusieurs hôtes](../native-ui/tests/mixed_hosts.py) utilise deux hôtes et cet ordinateur à la fois, depuis deux fenêtres et la ligne de commande, coupe puis rétablit une connexion et vérifie que chaque écriture n’atteint que son propre terminal. Avec `--protocols`, il vérifie la souris au pixel dans un panneau divisé à trois échelles, ainsi que OSC 99. Le [test de passage des agents](../native-ui/tests/remote_agents.py) s’arrête avant qu’un choix ne soit confirmé : il ne couvre donc aucune conversation avec un compte connecté. Il ne couvre pas non plus la saisie mobile. Le [test du chat structuré](../native-ui/tests/remote_chat.py) exécute la CLI d’origine avec un serveur de modèle local. Consultez les [commandes de test de l’application de bureau](../native-ui/README.md) pour l’exécuter avec chaque CLI.

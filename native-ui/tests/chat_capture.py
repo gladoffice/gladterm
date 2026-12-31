@@ -96,13 +96,14 @@ def journal(log):
 
 
 def capture(name, binary):
-    version = re.search(
-        r"\d+\.\d+\.\d+", sp.check_output([binary, "--version"], text=True)
-    )[0]
     with (
         local_agent(name, binary, approval=True) as (api, _, project, fixture),
         window(cli=[APP, "open", "--cd", project]),
     ):
+        # Codex creates its folder in HOME even for this.
+        version = re.search(
+            r"\d+\.\d+\.\d+", sp.check_output([binary, "--version"], text=True)
+        )[0]
         wait("shell", terminal_active)
         send(name)
 

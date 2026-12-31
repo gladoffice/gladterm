@@ -28,6 +28,7 @@ use std::{
     collections::{HashMap, HashSet},
     io,
     path::{Path, PathBuf},
+    rc::Rc,
     sync::{Arc, Mutex},
     thread,
     time::{Duration, Instant},
@@ -365,6 +366,9 @@ pub(super) struct Resume {
     states: HashMap<u64, State>,
     /// The file can name agents, so save on when the last one has ended.
     saves: bool,
+    /// Whoever saves the layout for good holds a copy. Regular looks at the
+    /// agents and saves wait.
+    pub(super) pause: Rc<()>,
     timer: Option<Task<()>>,
     window: Option<WindowId>,
 }
@@ -383,6 +387,9 @@ impl Resume {
                 };
                 let found = cx.background_spawn(look(path, checks)).await;
                 let snapshot = this.update_in(cx, |tabs, w, cx| {
+                    if Rc::strong_count(&tabs.resume.pause) > 1 {
+                        return Ok(None);
+                    }
                     learn(found, false, cx);
                     if !tabs.settled() {
                         return Ok(None);
@@ -455,9 +462,9 @@ async fn look(path: String, checks: Vec<Pane>) -> Found {
 async fn look_in_time(path: String, checks: Vec<Pane>) -> Found {
     let until = Instant::now() + CLOSING;
     let programs = reports(&path, &checks).await;
-    let (files, others): (Vec<_>, Vec<_>) = checks
-        .into_iter()
-        .partition(|pane| matches!(pane.check, Check::Note(..) | Check::Process(..)));
+    let (files, others): (Vec<_>, Vec<_>) = checks.into_iter().partition(|pane| {
+        pane.reported.is_some() || matches!(pane.check, Check::Note(..) | Check::Process(..))
+    });
     let others = others.into_iter();
     let mut found: Found = others.map(|pane| pane.read(programs.as_ref())).collect();
     found.extend(each_in_time(until, files, move |pane| pane.read(programs.as_ref())).await);

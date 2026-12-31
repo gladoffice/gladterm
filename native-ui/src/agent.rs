@@ -853,13 +853,21 @@ impl EventLog {
         self.timed = end;
     }
 
-    /// Consecutive work forms one piece. Every other entry stands alone.
+    /// Consecutive work forms one piece. Every other entry stands alone. The
+    /// answers to a question repeat it, so they replace the call.
     fn pieces(&mut self) -> Vec<std::ops::Range<usize>> {
         let mut pieces: Vec<std::ops::Range<usize>> = Vec::new();
         self.conversation.messages = self.discarded_messages;
         let mut before = false;
         for (i, entry) in self.entries.iter().enumerate() {
             let work = self.is_work(entry);
+            if before
+                && matches!(entry, Entry::Message { id, .. } if id.starts_with(ANSWERS))
+                && let Some(mut piece) = pieces.pop()
+            {
+                piece.end -= 1;
+                pieces.extend((!piece.is_empty()).then_some(piece));
+            }
             self.conversation.messages += usize::from(self.is_message(entry));
             match pieces.last_mut() {
                 Some(piece) if work && before => piece.end = i + 1,
@@ -1720,12 +1728,21 @@ mod tests {
         let mut reader = EventLog::default();
         reader.expect(Source::Claude);
         reader.consume(vec![row]).unwrap();
+        // A canceled question has no answers and keeps its line.
+        let mut canceled = calls::Detail::acp("Which color?");
+        canceled.failed = true;
+        reader.describe(vec![("q".into(), canceled)]);
+        reader.conversation.idle = true;
+        let title = reader.render().unwrap().sections[0].title.clone();
+        assert!(title.starts_with("Question · Which color?"), "{title}");
         let mut answers = calls::Detail::default();
         answers.answers = "Which *color*?\n→ Dark".into();
         reader.describe(vec![("q".into(), answers)]);
         for _ in 0..2 {
             let screen = reader.render().unwrap();
-            let section = screen.sections.last().unwrap();
+            let [section] = &screen.sections[..] else {
+                panic!("{:?}", screen.sections);
+            };
             assert!(section.id.starts_with(ANSWERS));
             assert_eq!((section.title.as_str(), section.count), ("Your answers", 2));
             let blocks = &screen.blocks[section.start..];

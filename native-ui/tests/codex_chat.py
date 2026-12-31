@@ -66,12 +66,8 @@ class Responses(BaseHTTPRequestHandler):
             )
             self.wfile.flush()
 
-        script = getattr(self.server, "script", None)
-        # The text of a reply or its parts, or a tool with its input.
-        step = script(str(body["input"][-1])) if script else None
         text = (
-            step
-            or RESPONSE
+            RESPONSE
             or f"## A separate conversation\n\nThis reply belongs to **Codex**.\n\n- One input field\n- Reply {n}"
         )
         rid = f"resp_{n}"
@@ -79,72 +75,74 @@ class Responses(BaseHTTPRequestHandler):
             "response.created",
             response={"id": rid, "status": "in_progress", "output": []},
         )
-        if (
-            not script
-            and "Request fixture write" in inputs[-1]
-            and not getattr(self.server, "requested", False)
+        call = None
+        script = getattr(self.server, "script", None)
+        if script is not None and body.get("tools"):
+            # The text can also come in parts.
+            text, call = script(body["input"])
+        elif "Request fixture write" in inputs[-1] and not getattr(
+            self.server, "requested", False
         ):
             self.server.requested = True
-            step = (
-                "exec_command",
-                {
-                    "cmd": "touch approval-fixture.txt",
-                    "sandbox_permissions": "require_escalated",
-                    "justification": "Request fixture write?",
-                },
-            )
-        if isinstance(step, tuple):
-            tool = {
-                "type": "function_call",
-                "id": f"fc_{n}",
-                "call_id": f"call_{n}",
-                "name": step[0],
-                "arguments": json.dumps(step[1]),
-                "status": "completed",
+            text = ""
+            call = {
+                "id": "call_fixture",
+                "cmd": "touch approval-fixture.txt",
+                "sandbox_permissions": "require_escalated",
+                "justification": "Request fixture write?",
             }
-            event("response.output_item.done", output_index=0, item=tool)
+        output = []
+        if text:
+            msg = {
+                "id": f"msg_{n}",
+                "type": "message",
+                "role": "assistant",
+                "status": "in_progress",
+                "content": [],
+            }
+            event("response.output_item.added", output_index=0, item=msg)
             event(
-                "response.completed",
-                response={"id": rid, "status": "completed", "output": [tool]},
-            )
-            return
-        msg = {
-            "id": f"msg_{n}",
-            "type": "message",
-            "role": "assistant",
-            "status": "in_progress",
-            "content": [],
-        }
-        event("response.output_item.added", output_index=0, item=msg)
-        event(
-            "response.content_part.added",
-            item_id=msg["id"],
-            output_index=0,
-            content_index=0,
-            part={"type": "output_text", "text": "", "annotations": []},
-        )
-        parts = [text] if isinstance(text, str) else text
-        text = ""
-        for part in parts:
-            text += part
-            event(
-                "response.output_text.delta",
+                "response.content_part.added",
                 item_id=msg["id"],
                 output_index=0,
                 content_index=0,
-                delta=part,
+                part={"type": "output_text", "text": "", "annotations": []},
             )
-        msg.update(
-            status="completed",
-            content=[{"type": "output_text", "text": text, "annotations": []}],
-        )
-        event("response.output_item.done", output_index=0, item=msg)
+            parts = [text] if isinstance(text, str) else text
+            text = ""
+            for part in parts:
+                text += part
+                event(
+                    "response.output_text.delta",
+                    item_id=msg["id"],
+                    output_index=0,
+                    content_index=0,
+                    delta=part,
+                )
+            msg.update(
+                status="completed",
+                content=[{"type": "output_text", "text": text, "annotations": []}],
+            )
+            output.append(msg)
+        if call:
+            call_id = call.pop("id")
+            tool = {
+                "type": "function_call",
+                "id": f"fc_{call_id}",
+                "call_id": call_id,
+                "name": "exec_command",
+                "arguments": json.dumps(call),
+                "status": "completed",
+            }
+            output.append(tool)
+        for index, item in enumerate(output):
+            event("response.output_item.done", output_index=index, item=item)
         event(
             "response.completed",
             response={
                 "id": rid,
                 "status": "completed",
-                "output": [msg],
+                "output": output,
                 "usage": {"input_tokens": 7, "output_tokens": 20, "total_tokens": 27},
             },
         )

@@ -197,7 +197,9 @@ native-ui/tests/run.sh native-ui/tests/sharing.py
 native-ui/tests/run.sh native-ui/tests/remote_agents.py "$(command -v claude)" "$(command -v codex)"
 native-ui/tests/run.sh native-ui/tests/hosts.py
 native-ui/tests/run.sh native-ui/tests/hosts.py --unknown-host
+native-ui/tests/run.sh native-ui/tests/mixed_hosts.py
+native-ui/tests/run.sh native-ui/tests/mixed_hosts.py --protocols
 native-ui/tests/run.sh native-ui/tests/workspace.py
 ```
 
-対象はホストの管理、キー入力を再送せずに同じシェルへ再接続すること、2つのウィンドウ間の引き継ぎです。[エージェント引き継ぎテスト](../native-ui/tests/remote_agents.py)は、どの選択肢も確定する前に止まるため、サインイン済みの会話は対象外で、モバイルからの入力も対象外です。[構造化チャットのテスト](../native-ui/tests/remote_chat.py)は、ローカルのモデルサーバーを使って素のCLIを実行します。各CLIで実行する方法は[デスクトップのテストコマンド](../native-ui/README.md)を参照してください。
+対象はホストの管理、キー入力を再送せずに同じシェルへ再接続すること、2つのウィンドウ間の引き継ぎです。[複数ホスト混在のテスト](../native-ui/tests/mixed_hosts.py)は、2つのウィンドウとコマンドラインから、2台のホストとこのコンピューターを同時に使い、接続を切断して復元し、すべての書き込みがそれぞれの端末にだけ届くことを確認します。`--protocols`を指定すると、分割画面でのピクセル単位のマウスを3つの拡大率で確認し、OSC 99も確認します。[エージェント引き継ぎテスト](../native-ui/tests/remote_agents.py)は、どの選択肢も確定する前に止まるため、サインイン済みの会話は対象外で、モバイルからの入力も対象外です。[構造化チャットのテスト](../native-ui/tests/remote_chat.py)は、ローカルのモデルサーバーを使って素のCLIを実行します。各CLIで実行する方法は[デスクトップのテストコマンド](../native-ui/README.md)を参照してください。

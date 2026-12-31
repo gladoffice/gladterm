@@ -411,6 +411,14 @@ impl Dock {
         }
     }
 }
+/// The last Files pane that closed. The next one goes on from there.
+struct ClosedFiles {
+    root: PathBuf,
+    expanded: Vec<PathBuf>,
+    follow: crate::views::Follow,
+    last_followed: Option<crate::views::Follow>,
+}
+
 pub(super) struct Docks {
     pub project: PathBuf,
     pub slots: [Dock; 3],
@@ -418,9 +426,9 @@ pub(super) struct Docks {
     recent: Vec<Item>,
     /// The folder that the user chose while no Files pane was there to lead.
     chosen: Option<PathBuf>,
-    closed_tree: Option<(PathBuf, Vec<PathBuf>)>,
-    /// What the last Files pane showed before it closed.
-    closed_scope: Option<(crate::views::Follow, PathBuf)>,
+    /// The Files pane that leads in the current layout.
+    lead: Option<Item>,
+    closed: Option<ClosedFiles>,
     reopen: HashMap<u64, SavedPane>,
     pub(super) initial_folder: Option<crate::views::Follow>,
     pub(super) plugins: HashMap<String, Entity<PluginView>>,
@@ -435,8 +443,8 @@ impl Docks {
             panes: HashMap::new(),
             recent: Vec::new(),
             chosen: None,
-            closed_tree: None,
-            closed_scope: None,
+            lead: None,
+            closed: None,
             initial_folder: None,
             plugins: HashMap::new(),
         }

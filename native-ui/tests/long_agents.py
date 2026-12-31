@@ -61,36 +61,42 @@ def slowly():
         yield "\n\n" * bool(part) + f"Part {part} " if part % 30 == 0 else "字"
 
 
-def script(last):
-    """What the model does after this last message of the conversation."""
+def script(messages):
+    """The text and the call with which the model continues the conversation."""
+    # A note of Claude Code can follow the message of the user.
+    last = str(messages[-2:])
+    call = {"id": f"call_{len(messages)}"}
     if DIRECT:
         # GladTerm only sees the work of this one if it takes a moment.
         sleep(0.7)
     if "tool_result" in last or "function_call_output" in last:
         # Only the whole output has this line.
         counted = re.search(rf"Output (\d+) line {LINES}\b", last)
-        return f"Counted in turn {counted[1]}." if counted else "No output."
+        return f"Counted in turn {counted[1]}." if counted else "No output.", None
     if WRITE in last:
         if NAME == "claude":
-            return "Write", {"file_path": str(HOME / "demo/new.txt"), "content": "new"}
-        return "exec_command", {
+            args = {"file_path": str(HOME / "demo/new.txt"), "content": "new"}
+            return "", call | {"name": "Write", "input": args}
+        return "", call | {
             "cmd": "echo new >> new.txt",
             "sandbox_permissions": "require_escalated",
             "justification": "Write the file?",
         }
     if STREAM in last:
-        return slowly()
+        return slowly(), None
     turn = re.search(r"Turn (\d+)", last)
     if not turn:
-        return "Nothing to do."
+        return "Nothing to do.", None
     number = int(turn[1])
     if number % 3 == 0:
         command = f"seq -f 'Output {number} line %g' 1 {LINES}"
         if NAME == "claude":
-            return "Bash", {"command": command, "description": f"Count {number}"}
-        return "exec_command", {"cmd": command}
+            args = {"command": command, "description": f"Count {number}"}
+            return "", call | {"name": "Bash", "input": args}
+        return "", call | {"cmd": command}
     lines = "\n".join(f"{n}. Line {n} of reply {number}" for n in range(1, 25))
-    return f"## Reply {number}\n\n{lines}\n\n```rust\nfn reply_{number}() {{}}\n```"
+    code = f"```rust\nfn reply_{number}() {{}}\n```"
+    return f"## Reply {number}\n\n{lines}\n\n{code}", None
 
 
 def exercise(api, wid, project, fixture):
@@ -120,7 +126,7 @@ def exercise(api, wid, project, fixture):
         text = f"Turn {turn} of a long conversation"
         reply = cli.json("agent", "message", text, "--wait", "--session", 1)
         assert reply["state"] in ("ready", "completed"), (turn, reply)
-        said = f"Counted in turn {turn}." if turn % 3 == 0 else script(text)
+        said = f"Counted in turn {turn}." if turn % 3 == 0 else script([text])[0]
         assert reply["reply"] == said, (turn, reply)
     LAST = said
     print(f"{TURNS} turns in {monotonic() - began:.0f} s")

@@ -815,7 +815,9 @@ pub(super) fn activity<'a>(
         (Some(Source::OpenCode), "shell") => tr("Shell command"),
         (Some(Source::OpenCode), "subagent") => tr("Agent"),
         (Some(Source::OpenCode), "websearch") => tr("Web search"),
-        (Some(Source::OpenCode), "question") => tr("Question"),
+        (Some(Source::OpenCode), "question") | (Some(Source::Claude), "AskUserQuestion") => {
+            tr("Question")
+        }
         (_, name) if crate::worker::caption(name, 120) => name,
         _ => tr("Tool event"),
     };

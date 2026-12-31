@@ -197,7 +197,9 @@ native-ui/tests/run.sh native-ui/tests/sharing.py
 native-ui/tests/run.sh native-ui/tests/remote_agents.py "$(command -v claude)" "$(command -v codex)"
 native-ui/tests/run.sh native-ui/tests/hosts.py
 native-ui/tests/run.sh native-ui/tests/hosts.py --unknown-host
+native-ui/tests/run.sh native-ui/tests/mixed_hosts.py
+native-ui/tests/run.sh native-ui/tests/mixed_hosts.py --protocols
 native-ui/tests/run.sh native-ui/tests/workspace.py
 ```
 
-호스트, 키 입력을 다시 보내지 않고 같은 셸에 재연결하기, 두 창 사이의 넘겨받기를 다룹니다. [에이전트 넘겨받기 테스트](../native-ui/tests/remote_agents.py)는 선택을 확정하기 전에 멈추므로 로그인한 대화는 다루지 않으며 모바일 입력도 다루지 않습니다. [구조화 채팅 테스트](../native-ui/tests/remote_chat.py)는 로컬 모델 서버로 원본 CLI를 실행합니다. 각 CLI로 실행하는 방법은 [데스크톱 테스트 명령](../native-ui/README.md)을 참조하세요.
+호스트, 키 입력을 다시 보내지 않고 같은 셸에 재연결하기, 두 창 사이의 넘겨받기를 다룹니다. [여러 호스트 혼합 테스트](../native-ui/tests/mixed_hosts.py)는 두 창과 명령줄에서 두 호스트와 이 컴퓨터를 동시에 사용하고, 연결 하나를 끊었다가 복원하며, 모든 쓰기가 자기 터미널에만 도달하는지 확인합니다. `--protocols`를 사용하면 분할 화면에서 세 가지 배율로 픽셀 마우스를 확인하고 OSC 99도 확인합니다. [에이전트 넘겨받기 테스트](../native-ui/tests/remote_agents.py)는 선택을 확정하기 전에 멈추므로 로그인한 대화는 다루지 않으며 모바일 입력도 다루지 않습니다. [구조화 채팅 테스트](../native-ui/tests/remote_chat.py)는 로컬 모델 서버로 원본 CLI를 실행합니다. 각 CLI로 실행하는 방법은 [데스크톱 테스트 명령](../native-ui/README.md)을 참조하세요.

@@ -670,11 +670,12 @@ fn terminal_in(list: PaneList, tab: usize) -> std::result::Result<(u64, String),
 
 /// Every service counts its sessions from 1, and the next one can listen at the
 /// same path. A connection stays with one service, so ask on that of the command.
+/// Even dev.8 answers `list` with the name of the service.
 fn same_service(
     stream: &UnixStream,
     instance: &mut Option<String>,
 ) -> std::result::Result<(), Failure> {
-    let request = json!({"op":"programs"});
+    let request = json!({"op":"list"});
     let mut service = crate::converse(stream.try_clone()?, &request).map_err(crate::unanswered)?;
     let now: Option<String> =
         serde_json::from_value(service["instance"].take()).unwrap_or_default();
@@ -745,7 +746,7 @@ mod tests {
                 assert_eq!(refused.unwrap_err().code, commands::Code::Missing);
                 let seen = server.join().unwrap();
                 assert_eq!(seen.len(), 3, "{seen:?}");
-                assert!(seen[1].contains("terminal close") && seen[2].contains("programs"));
+                assert!(seen[1].contains("terminal close") && seen[2].contains("list"));
             }
             // It had changed before the command.
             let server = scope.spawn(|| serve(&listener, &[&[NEW]]));
@@ -757,6 +758,11 @@ mod tests {
             let close = json!({"op":"close", "id":3});
             send_to(&socket, Some("old".to_owned()), &close).unwrap_err();
             assert_eq!(server.join().unwrap().len(), 1);
+            // dev.8 knows `list` but not `programs`.
+            let server = scope.spawn(|| serve(&listener, &[&[OLD, "{\"ok\":true}\n"]]));
+            send_to(&socket, Some("old".to_owned()), &close).unwrap();
+            let seen = server.join().unwrap();
+            assert_eq!(seen, [json!({"op":"list"}).to_string(), close.to_string()]);
         });
     }
 

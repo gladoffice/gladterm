@@ -718,7 +718,7 @@ def exercise(api):
             if agent:
                 # A narrow terminal hides the place. The text waits for it.
                 fit(520)
-                wait("original prompt without the place", asks)
+                wait("original prompt without the place", lambda: asks() and not form())
                 stays("no form without the place", lambda: not form())
                 capture("chat-form-narrow")
                 fit(940)

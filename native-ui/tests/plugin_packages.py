@@ -257,6 +257,8 @@ def tools(cli, wid, switch, leave_settings, ask):
     ask(True)
     wait("the original prompt", lambda: named("Original prompt"))
     assert not tip_width(ADD_TAB, below_bar)
+    states = {row["state"] for row in cli.api.call("overview")["sessions"]}
+    assert not states & {"blocked", "approval"}, states
     ask(False)
     wait("no question", lambda: not named("Original prompt"))
 
@@ -681,8 +683,8 @@ def exercise(api):
             new.replace(claude / "sessions" / f"{pid}.json")
 
         def ask(on):
-            """The dialog of the program, without a report about it."""
-            (work / "dialog").write_text("one")
+            """A dialog that neither the program nor the service reports."""
+            (work / "dialog").write_text("many")
             os.kill(pid, signal.SIGUSR1 if on else signal.SIGUSR2)
 
         report("idle")
@@ -766,7 +768,7 @@ def exercise(api):
         try:
             (work / "dialog").write_text("run")
             os.kill(pid, 10)
-            wait("dialog", lambda: notes("opened") == ["one", "run"])
+            wait("dialog", lambda: notes("opened") == ["many", "run"])
             report("waiting", "permission prompt")
             wait("form", lambda: count(classic.PERMISSION, FORM) > 10000)
             sleep(3)

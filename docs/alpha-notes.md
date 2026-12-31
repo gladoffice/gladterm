@@ -208,7 +208,7 @@ We [compared a test build with dev.8](../bench/desktop.md#dev8-and-an-alpha1-tes
 - **Do not open one agent conversation twice.** Two programs can damage it. GladTerm checks this and asks if it cannot tell.
 - **Saving a picture replaces the file** and removes metadata such as the camera and location. Each save of a JPEG loses a little detail. Use **Save as…** to keep the original.
 - **The permission questions for agents prevent mistakes.** They do not stop a hostile program that runs as your user.
-- **No independent security review yet.** It is planned before beta.
+- **No independent security review yet.** It is planned before 1.0.0.
 - The status of agents without events comes from the screen. It was tested with recorded or written screens, not with running agents, and can be wrong.
 - The options of the [command line](cli.md) and the names in `--json` can still change.
 - **Scroll select** is experimental. Check the joined picture.

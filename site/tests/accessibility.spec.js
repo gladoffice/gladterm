@@ -1,0 +1,109 @@
+import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+const click = (selector) => (page) => page.locator(selector).click();
+// Each kind of page, and the parts of the home page and its demo that appear on demand.
+const kinds = [
+  ['/', click('.language summary')],
+  ['/', click('[data-mode=terminal]')],
+  ['/', click('[data-show=session]')],
+  ['/', click('#demo-notifications')],
+  [
+    '/',
+    async (page) => {
+      await page.locator('[data-show=files]').click();
+      await page.locator('#files-view').click();
+    },
+  ],
+  [
+    '/fr/',
+    async (page) => {
+      await page.locator('.ask input').first().check();
+      await page.locator('.ask-buttons button').last().click();
+    },
+  ],
+  ['/docs/', (page) => page.locator('.find input').fill('theme')],
+  ['/docs/theme/'],
+  ['/zh/docs/compatibility/'],
+  ['/404.html'],
+];
+
+for (const [colorScheme, width] of [
+  ['light', 1280],
+  ['dark', 390],
+])
+  test(`every kind of page follows WCAG 2.2 AA in ${colorScheme} at ${width} px`, async ({ page }) => {
+    test.setTimeout(90000);
+    await page.emulateMedia({ colorScheme });
+    await page.setViewportSize({ width, height: 844 });
+    for (const [i, [path, act]] of kinds.entries()) {
+      await page.goto(path);
+      await act?.(page);
+      await page.evaluate(axe);
+      const found = await page.evaluate(async () => {
+        // An open window of the demo hides parts of the controls behind it.
+        const area = document.querySelector('.picker:not([hidden])') ?? document;
+        const { violations } = await axe.run(area, {
+          runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'],
+        });
+        return violations.flatMap(({ id, nodes }) => nodes.map(({ target }) => id + ' ' + target));
+      });
+      expect.soft(found, path + ' ' + i).toEqual([]);
+    }
+  });
+
+test('tab through the home page, see where the focus is and leave the demo', async ({ page }) => {
+  await page.goto('/');
+  // Returns what is wrong with the focused element, or nothing at the end of the page.
+  const inspect = () =>
+    page.evaluate(() => {
+      const el = document.activeElement;
+      if (el === document.body) return null;
+      // Text fields and radio buttons of the demo show the focus on the frame around them.
+      const shown = [el, el.parentElement].some((x) => {
+        const { outlineStyle, outlineWidth, borderTopColor } = getComputedStyle(x);
+        return (outlineStyle !== 'none' && outlineWidth !== '0px') ||
+          (x !== el && x.matches(':focus-within') && borderTopColor !== getComputedStyle(x.parentElement).borderTopColor);
+      });
+      const { width, height } = el.getBoundingClientRect();
+      return {
+        name: el.id || el.getAttribute('aria-label') || el.textContent.trim().slice(0, 40),
+        demo: !!el.closest('.screen'),
+        problem: !shown || !width || !height || !el.checkVisibility() || !!el.closest('[aria-hidden=true]'),
+      };
+    });
+  async function walk(key) {
+    const stops = [];
+    for (let i = 0; i < 300; i++) {
+      await page.keyboard.press(key);
+      const stop = await inspect();
+      if (!stop) return stops;
+      stops.push(stop);
+    }
+    throw new Error(key + ' never leaves the page');
+  }
+  const forward = await walk('Tab');
+  expect(forward.filter((stop) => stop.problem)).toEqual([]);
+  expect(forward[0].name).toBe('Skip to content');
+  // The demo is one stretch of the way, with the page before and after it.
+  const inside = forward.map((stop) => stop.demo);
+  expect(inside.indexOf(true)).toBeGreaterThan(0);
+  expect(inside.slice(inside.indexOf(true), inside.lastIndexOf(true) + 1)).not.toContain(false);
+  expect(inside.at(-1)).toBe(false);
+  const names = forward.map((stop) => stop.name);
+  for (const name of ['Demo editor', 'Chat message', 'restore-layout', 'Site licenses'])
+    expect(names).toContain(name);
+  expect((await walk('Shift+Tab')).filter((stop) => stop.problem)).toEqual([]);
+
+  // A maximized demo covers the page, so the focus stays in it until Escape.
+  const maximize = page.locator('#demo-max');
+  await maximize.focus();
+  await page.keyboard.press('Enter');
+  expect((await walk('Tab')).filter((stop) => !stop.demo)).toEqual([]);
+  await maximize.focus();
+  await page.keyboard.press('Escape');
+  await page.locator('#theme').focus();
+  await expect(page.locator('#theme')).toBeFocused();
+});

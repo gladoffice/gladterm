@@ -177,7 +177,7 @@ cargo test --release --locked replay
 | `!`开头的Shell命令 | 仅当在Shell中输入`claude`时 | 是 |
 | 日志轮换和不完整的记录 | 是 | 是 |
 
-[长对话测试](../native-ui/tests/long_agents.py)用真实程序和本地测试模型运行。Claude Code 2.1.357和Codex 0.179.0各进行了300轮对话，每三轮中有一轮带有1,500行输出。测试会滚动到最早的一行、复制、搜索、把一条Claude Code记录切成多段，并在有批准请求等待时重启窗口。
+[长对话测试](../native-ui/tests/long_agents.py)用真实程序和本地测试模型运行。Claude Code 2.1.357和Codex 0.179.0各进行了300轮对话，每三轮中有一轮带有1,000多行输出。测试会滚动到最早的一行、复制、搜索、把一条Claude Code记录切成多段，并在有批准请求等待时重启窗口。
 
 Claude Code 2.1.353只有上面的草稿和批准样本。Claude Code对在询问之前就拒绝的调用不运行任何钩子，因此托管会话中不包含该调用。Codex会报告`sleep`和智能体之间的调用，对话也不包含它们。
 

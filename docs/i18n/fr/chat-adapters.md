@@ -177,7 +177,7 @@ Pour comparer les versions, les CLI non modifiées ont exécuté le même script
 | Commandes shell `!` | Seulement si `claude` a été saisi dans un shell | Oui |
 | Rotation du journal et entrées partielles | Oui | Oui |
 
-Les [conversations longues](../native-ui/tests/long_agents.py) s’exécutent avec les vrais programmes et un modèle de test local. Claude Code 2.1.357 et Codex 0.179.0 ont chacun effectué 300 tours, dont un sur trois avec 1 500 lignes de sortie. Le test défile jusqu’à la ligne la plus ancienne, copie, recherche, découpe un enregistrement de Claude Code en morceaux et redémarre la fenêtre pendant qu’une approbation est en attente.
+Les [conversations longues](../native-ui/tests/long_agents.py) s’exécutent avec les vrais programmes et un modèle de test local. Claude Code 2.1.357 et Codex 0.179.0 ont chacun effectué 300 tours, dont un sur trois avec plus de 1 000 lignes de sortie. Le test défile jusqu’à la ligne la plus ancienne, copie, recherche, découpe un enregistrement de Claude Code en morceaux et redémarre la fenêtre pendant qu’une approbation est en attente.
 
 Claude Code 2.1.353 ne dispose que des brouillons et de l’échantillon d’approbation ci-dessus. Claude Code n’exécute aucun point d’entrée pour un appel qu’il refuse avant de demander : une session gérée omet donc cet appel. Codex signale `sleep` et des appels entre agents que le chat omet également.
 

@@ -177,7 +177,7 @@ Para comparar versiones, las CLI sin modificar ejecutaron el mismo script contra
 | Comandos de shell `!` | Solo si `claude` se escribió en un shell | Sí |
 | Rotación del registro y entradas parciales | Sí | Sí |
 
-Las [conversaciones largas](../native-ui/tests/long_agents.py) se ejecutan con los programas reales y un modelo de prueba local. Claude Code 2.1.357 y Codex 0.179.0 realizaron 300 turnos cada uno, uno de cada tres con 1500 líneas de salida. La prueba se desplaza hasta la línea más antigua, copia, busca, corta en fragmentos un registro de Claude Code y reinicia la ventana mientras hay una aprobación en espera.
+Las [conversaciones largas](../native-ui/tests/long_agents.py) se ejecutan con los programas reales y un modelo de prueba local. Claude Code 2.1.357 y Codex 0.179.0 realizaron 300 turnos cada uno, uno de cada tres con más de 1000 líneas de salida. La prueba se desplaza hasta la línea más antigua, copia, busca, corta en fragmentos un registro de Claude Code y reinicia la ventana mientras hay una aprobación en espera.
 
 Claude Code 2.1.353 solo cuenta con los borradores y la muestra de aprobación anteriores. Claude Code no ejecuta ningún hook para una llamada que rechaza antes de preguntar, así que una sesión gestionada omite esa llamada. Codex comunica `sleep` y llamadas entre agentes que el chat también omite.
 

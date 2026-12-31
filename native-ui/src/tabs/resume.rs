@@ -309,7 +309,9 @@ fn continues(started: &[String], argv: &[String]) -> bool {
             Some((name, value)) => (name, Some(value)),
             None => (argument, None),
         };
-        let mut value = || value.or_else(|| arguments.next_if(|next| !next.starts_with('-')));
+        // A word with a space is a prompt. It is looked at by itself.
+        let word = |next: &&str| !next.starts_with('-') && !next.contains(char::is_whitespace);
+        let mut value = || value.or_else(|| arguments.next_if(word));
         // These only choose the conversation, the model and how long it thinks.
         let harmless = match name {
             "--continue" => argument == name,
@@ -1615,6 +1617,7 @@ mod tests {
             ("pi --session", "pi --session --yolo"),
             ("/bin/pi", "pi --session 1 'delete it'"),
             ("/bin/pi", "pi --resume 'delete it'"),
+            ("pi --resume", "pi --resume 'delete it'"),
             ("/bin/pi", "pi --continue=x"),
             ("/bin/pi", "pi -c sandbox_mode=danger-full-access"),
             ("pi -e a.ts", "pi -e b.ts"),

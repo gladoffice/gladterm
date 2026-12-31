@@ -8,7 +8,7 @@ use super::{
     Package, Place,
     events::{self, Event, Kind},
     installer::{self, Revision},
-    open,
+    open, saved,
     tree::{Align, Command, Face, Node, Press, Style, Tone},
     worker::{Answers, Context as Input, Drawing, Reply, Slot, Worker},
 };
@@ -764,7 +764,8 @@ impl Host {
         };
         plugin.load = None;
         let (sender, replies) = async_channel::unbounded();
-        let worker = match Worker::start(package, sender) {
+        let worker = saved::path(id).and_then(|state| Worker::start(package, state, sender));
+        let worker = match worker {
             Ok(worker) => worker,
             Err(e) => {
                 plugin.stopped = Some(format!("Cannot start the plugin: {e}"));
@@ -1958,7 +1959,7 @@ mod tests {
         Plugin {
             id: "test".into(),
             run: Some(Run {
-                worker: Worker::start(package.clone(), send).unwrap(),
+                worker: Worker::start(package.clone(), "state".into(), send).unwrap(),
                 alive: async_channel::bounded(1),
                 files: HashMap::new(),
                 revision: 0,

@@ -4,6 +4,7 @@ use super::{
     Package, Place,
     events::Event,
     open_file, read,
+    saved::Saved,
     tree::{self, Node},
 };
 use crate::{
@@ -17,6 +18,7 @@ use std::{
     collections::{HashSet, VecDeque},
     hash::{DefaultHasher, Hash, Hasher},
     num::NonZeroU32,
+    path::PathBuf,
     sync::{
         Arc, Condvar, Mutex, Weak,
         atomic::{AtomicBool, Ordering},
@@ -147,13 +149,18 @@ impl Mailbox {
 pub(super) struct Worker(Arc<Mailbox>);
 
 impl Worker {
-    pub fn start(package: Package, replies: async_channel::Sender<Reply>) -> std::io::Result<Self> {
+    /// `state` is the file of what the plugin saves.
+    pub fn start(
+        package: Package,
+        state: PathBuf,
+        replies: async_channel::Sender<Reply>,
+    ) -> std::io::Result<Self> {
         let mailbox = Arc::<Mailbox>::default();
         let mine = mailbox.clone();
         thread::Builder::new()
             .name("gladterm-plugin".into())
             .spawn(move || {
-                if let Err(e) = run(&package, &mine, &replies) {
+                if let Err(e) = run(&package, state, &mine, &replies) {
                     // Leave out where in the interpreter it happened.
                     let text = e.to_string();
                     let text = text.split("\nstack traceback:").next().unwrap_or_default();
@@ -270,7 +277,12 @@ impl Budget {
     }
 }
 
-fn run(package: &Package, mailbox: &Mailbox, replies: &async_channel::Sender<Reply>) -> Result<()> {
+fn run(
+    package: &Package,
+    state: PathBuf,
+    mailbox: &Mailbox,
+    replies: &async_channel::Sender<Reply>,
+) -> Result<()> {
     let mut budget = Budget::default();
     let start = busy();
     let file = open_file(&package.folder, "main.lua")?;
@@ -280,6 +292,11 @@ fn run(package: &Package, mailbox: &Mailbox, replies: &async_channel::Sender<Rep
         .map_err(|_| Error::runtime("Define on as a function"))?;
     if on.is_none() && !package.events.is_empty() {
         return Err(Error::runtime("Define on(event) for the events"));
+    }
+    let saved = Saved::new(state, mailbox.stopped.clone());
+    // A plugin can have its own global with this name.
+    if !env.contains_key("saved")? {
+        env.raw_set("saved", saved.table(&script.lua)?)?;
     }
     budget.spend(busy() - start, Instant::now())?;
     let mut files = Files {
@@ -295,6 +312,7 @@ fn run(package: &Package, mailbox: &Mailbox, replies: &async_channel::Sender<Rep
             Job::Event(event) => {
                 if let Some(on) = &on {
                     script.run::<()>(on, event.table(&script.lua)?)?;
+                    saved.write()?;
                 }
                 budget.spend(busy() - start, Instant::now())?;
                 Reply::Heard
@@ -326,6 +344,7 @@ fn run(package: &Package, mailbox: &Mailbox, replies: &async_channel::Sender<Rep
                     Some(tree) => files.load(tree).map_err(Error::runtime)?,
                     None => vec![],
                 };
+                saved.write()?;
                 Reply::View {
                     slot,
                     about: (context.pane, context.session),
@@ -484,7 +503,7 @@ mod tests {
             let package = package(dir.path(), names.collect());
             let (sender, replies) = async_channel::unbounded();
             Self {
-                worker: Worker::start(package, sender).unwrap(),
+                worker: Worker::start(package, dir.path().join("state"), sender).unwrap(),
                 replies,
                 _dir: dir,
             }
@@ -668,6 +687,44 @@ mod tests {
             let drawn = matches!(plugin.reply(), Reply::View { tree: Some(_), .. });
             assert_eq!(drawn, works, "{place:?} {node}");
         }
+    }
+
+    const COUNTER: &str = "
+        function on() saved.set({n = (saved.get() or {n = 0}).n + 1}) end
+        function view() return {kind='text', text='n ' .. (saved.get() or {n = 0}).n} end";
+
+    #[test]
+    fn a_state_reaches_the_next_worker() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("state");
+        let mut plugin = Plugin::start(COUNTER, &[]);
+        for n in 1..4 {
+            // As after a reload while the last worker may still run.
+            let package = package(plugin._dir.path(), vec![]);
+            let (sender, replies) = async_channel::unbounded();
+            plugin.worker = Worker::start(package, state.clone(), sender).unwrap();
+            plugin.replies = replies;
+            plugin.worker.click("a");
+            assert_eq!(plugin.text(), format!("n {n}"));
+        }
+        // A state that nobody can read stops the plugin and stays.
+        fs::write(&state, "{").unwrap();
+        plugin.worker.click("a");
+        let error = loop {
+            if let Reply::Failed(error) = plugin.reply() {
+                break error;
+            }
+        };
+        assert!(error.contains("saved state"), "{error}");
+        assert_eq!(fs::read(&state).unwrap(), b"{");
+    }
+
+    #[test]
+    fn a_plugin_keeps_its_own_global_and_pays_nothing_for_the_state() {
+        let source = "saved = 'mine' function view() return {kind='text', text=saved} end";
+        let plugin = Plugin::start(source, &[]);
+        assert_eq!(plugin.text(), "mine");
+        assert!(!plugin._dir.path().join("state").exists());
     }
 
     #[test]
@@ -877,7 +934,7 @@ mod tests {
             ..package(dir.path(), vec![])
         };
         let (sender, replies) = async_channel::unbounded();
-        let _worker = Worker::start(package, sender).unwrap();
+        let _worker = Worker::start(package, dir.path().join("state"), sender).unwrap();
         let reply = replies.recv_blocking().unwrap();
         assert!(matches!(reply, Reply::Failed(e) if e.contains("for the events")));
     }
@@ -921,7 +978,9 @@ mod tests {
         let plugins = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins");
         let package = super::super::open(&plugins, "blob").unwrap();
         let (sender, replies) = async_channel::unbounded();
-        let worker = Worker::start(package.clone(), sender).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("state");
+        let worker = Worker::start(package.clone(), state, sender).unwrap();
         let mut files = 0;
         for place in [package.places, package.replaces].concat() {
             for status in ["unknown", "ready", "working", "approval", "completed"] {

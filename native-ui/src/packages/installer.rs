@@ -1,5 +1,5 @@
 //! Keep the bytes across both the launcher's permission question and Settings review.
-use super::{MANIFEST, Package, inspect, open, open_file, portable, read, valid_id};
+use super::{MANIFEST, Package, inspect, open, open_file, portable, read, saved, valid_id};
 use crate::{i18n::tr, platform::files, plugin_paths, theme::Preferences};
 use anyhow::{Context, Result, anyhow, ensure};
 use gladterm_control::permission::Saved;
@@ -261,12 +261,13 @@ pub(crate) fn install(path: String) -> Result<()> {
 }
 
 pub(crate) fn remove(id: &str) -> Result<()> {
-    remove_from(&plugin_paths::directory()?, &Preferences::path()?, id)?;
+    let (dir, state) = (plugin_paths::directory()?, saved::path(id)?);
+    remove_from(&dir, &Preferences::path()?, &state, id)?;
     println!("Removed {id}.");
     Ok(())
 }
 
-fn remove_from(dir: &Path, settings: &Path, id: &str) -> Result<()> {
+fn remove_from(dir: &Path, settings: &Path, state: &Path, id: &str) -> Result<()> {
     let _guard = lock(dir)?;
     require_off(settings, id)?;
     let package = open(dir, id).map_err(anyhow::Error::msg)?;
@@ -281,7 +282,8 @@ fn remove_from(dir: &Path, settings: &Path, id: &str) -> Result<()> {
         fs::rename(backup, gone.path().join("previous"))?;
     }
     gone.close()?;
-    Ok(())
+    // An installation keeps it, so that no failure there can lose it.
+    saved::forget(state).with_context(|| state.display().to_string())
 }
 
 #[cfg(test)]
@@ -487,6 +489,7 @@ mod tests {
         fs::write(folder.join("images/cat.png"), "first").unwrap();
         let dir = root.path().join("plugins");
         let settings = root.path().join("settings.json");
+        let state = root.path().join("state.json");
         let review = || Review::open(folder.display().to_string(), &dir).unwrap();
         let backup = dir.join(".cat.previous");
         let now = |folder: &Path| installed(folder, "cat").unwrap();
@@ -515,7 +518,7 @@ mod tests {
         assert_eq!(now(&dir.join("cat")), first);
         assert_eq!(answers(&settings), [answer("plugin:cat")]);
         assert_eq!(names(), ["cat"]);
-        let error = remove_from(&dir, &settings, "cat").unwrap_err();
+        let error = remove_from(&dir, &settings, &state, "cat").unwrap_err();
         println!("removal: {error:?}");
         assert_eq!(now(&dir.join("cat")), first);
         assert_eq!(names(), ["cat"]);
@@ -553,13 +556,13 @@ mod tests {
         // A removal that fails keeps both versions and the answer.
         Preferences::change(&settings, Preferences::default(), allow).unwrap();
         let held = hold(FILE_SHARE_READ.0);
-        assert!(remove_from(&dir, &settings, "cat").is_err());
+        assert!(remove_from(&dir, &settings, &state, "cat").is_err());
         assert_eq!(now(&dir.join("cat")).as_ref(), Some(&third.next));
         assert_eq!(now(&backup).as_ref(), Some(&update.next));
         assert_eq!(answers(&settings), [answer("plugin:cat")]);
         assert_eq!(names(), [".cat.previous", "cat"]);
         drop(held);
-        remove_from(&dir, &settings, "cat").unwrap();
+        remove_from(&dir, &settings, &state, "cat").unwrap();
         assert!(names().is_empty() && answers(&settings).is_empty());
     }
 
@@ -578,6 +581,8 @@ mod tests {
         let dir = root.path().join("plugins");
         let settings = root.path().join("settings.json");
         let review = || Review::open(folder.display().to_string(), &dir).unwrap();
+        let state = root.path().join("state.json");
+        fs::write(&state, "1").unwrap();
         review().publish(&settings).unwrap();
         fs::write(folder.join("main.lua"), "return 2").unwrap();
         review().publish(&settings).unwrap();
@@ -587,10 +592,11 @@ mod tests {
             Preferences::change(&settings, Preferences::default(), change).unwrap();
         };
         switch(&["previous"]);
-        assert!(remove_from(&dir, &settings, "previous").is_err());
-        assert!(dir.join("previous/main.lua").exists());
+        assert!(remove_from(&dir, &settings, &state, "previous").is_err());
+        assert!(dir.join("previous/main.lua").exists() && state.exists());
         switch(&[]);
-        remove_from(&dir, &settings, "previous").unwrap();
+        remove_from(&dir, &settings, &state, "previous").unwrap();
+        assert!(!state.exists());
         let names = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name());
         assert_eq!(names.filter(|name| name != ".lock").count(), 0);
     }

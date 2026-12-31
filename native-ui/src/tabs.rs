@@ -929,14 +929,17 @@ impl Tabs {
                         let _ = reply.try_send(Err(control::failure(e.into())));
                         return this.finish_pending(None, window, cx);
                     }
-                    if let Some(host) = route.host() {
-                        return this.host_failed(host, e, window, cx);
-                    }
                     let what = match resume {
                         Some((id, _)) => msg("Cannot open {}", &[&msg("Session {}", &[&id])]),
                         None => tr("Could not start").into(),
                     };
-                    this.finish_pending(Some(Panel::failed(what, &e)), window, cx);
+                    let panel = Panel::failed(what, &e);
+                    if let Some(host) = route.host()
+                        && matches!(panel, Panel::Error(..))
+                    {
+                        return this.host_failed(host, e, window, cx);
+                    }
+                    this.finish_pending(Some(panel), window, cx);
                 }
             });
         })
@@ -1065,7 +1068,7 @@ impl Tabs {
         let failed = move |reason: String| match next {
             Access::Control => Panel::Refused(tr("Could not take control").into(), reason),
             // Letting go only fails without a connection.
-            Access::Watch => Panel::Error(reason),
+            Access::Watch => Panel::Error(reason, true),
         };
         let reply = match view.change_access(next) {
             Ok(reply) => reply,

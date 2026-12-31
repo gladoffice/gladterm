@@ -244,7 +244,17 @@ def exercise(local, remote, accept, unknown=None):
                 "new SSH session appears",
                 lambda: count(classic.SELECTED, bounds) > 2000,
             )
-            x("key", "ctrl+a", "BackSpace", "Escape", "Home", "Return")
+            x("key", "ctrl+a", "BackSpace", "Escape", "Home")
+            # The host refuses a stale row. The connection is fine, so Hosts stays closed.
+            remote.call("claim", id=1)
+            x("key", "Return")
+            title("Cannot open Session 1")
+            x("key", "Escape")
+            title("Sessions")
+            remote.call("watch")
+            x("key", "F5")
+            sleep(1)
+            x("key", "Home", "Return")
             title("Session 1 · workstation")
             _, next_path = forward()
             x("key", "ctrl+shift+h")

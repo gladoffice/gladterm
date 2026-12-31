@@ -38,8 +38,8 @@ pub(super) enum Panel {
     DiscardWindow(Vec<Work>),
     Detach(super::close::Detach),
     EndTab(HashSet<u64>),
-    /// The connection failed.
-    Error(String),
+    /// The connection or the last layout failed. Whether to check the socket.
+    Error(String, bool),
     /// What did not work although the connection is fine, and the reason.
     Refused(String, String),
 }
@@ -77,7 +77,7 @@ impl Panel {
         if error.kind() == std::io::ErrorKind::Other {
             Self::Refused(what, error.to_string())
         } else {
-            Self::Error(error.to_string())
+            Self::Error(error.to_string(), true)
         }
     }
 
@@ -94,7 +94,7 @@ impl Panel {
             Self::EndTab(_) => "GladTerm · End session",
             Self::Detach(request) if request.drafts.is_empty() => "GladTerm · Close tabs",
             Self::DiscardWindow(_) | Self::Detach(_) => "GladTerm · Unsaved drafts",
-            Self::Error(_) => "GladTerm · Connection failed",
+            Self::Error(..) => "GladTerm · Connection failed",
             Self::Refused(what, _) => return msg("GladTerm · {}", &[what]).into(),
         };
         tr(title).into()
@@ -118,7 +118,7 @@ impl Panel {
                 | Self::DiscardWindow(_)
                 | Self::Detach(_)
                 | Self::EndTab(_)
-                | Self::Error(_)
+                | Self::Error(..)
         )
     }
 }
@@ -740,7 +740,7 @@ impl Tabs {
                 };
                 if let Err(reason) = result {
                     if !in_view {
-                        return this.finish_pending(Some(Panel::Error(reason)), w, cx);
+                        return this.finish_pending(Some(Panel::Error(reason, true)), w, cx);
                     }
                     this.sessions.fail(reason);
                 }
@@ -1248,12 +1248,14 @@ impl Tabs {
                         }),
                     )),
                 ),
-            Panel::Error(e) => card
+            Panel::Error(e, socket) => card
                 .child(title("Could not connect"))
                 .child(crate::speech::news(tr(e).to_owned()))
-                .child(crate::speech::text(tr(
-                    "Check the socket and start ./gladterm serve if needed.",
-                )))
+                .when(*socket, |card| {
+                    card.child(crate::speech::text(tr(
+                        "Check the socket and start ./gladterm serve if needed.",
+                    )))
+                })
                 .child(
                     actions().child(
                         first_stop(button("Retry list"), &self.panel_first, cx)

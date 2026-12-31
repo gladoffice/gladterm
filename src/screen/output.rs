@@ -549,16 +549,42 @@ impl View<'_> {
     /// one and the rows that somebody still needs. `spots` are more of them, as
     /// lines of the screen with a column.
     pub(super) fn before_reflow(&mut self, spots: &[(i32, usize)]) -> Reflow {
-        let (first, top, bottom) = (self.first(), self.top(), self.bottom());
+        let bottom = self.bottom();
         let mut rows = Vec::new();
         // A shorter screen can have dropped rows below the cursor.
         self.facts
             .marks
             .rows(|row, column| rows.push(((*row).min(bottom + 1), column.copied())));
-        rows.extend(spots.iter().map(|(line, column)| {
+        rows.extend(self.rows_of(spots));
+        let counts = self.count_lines(&rows);
+        Reflow { bottom, counts }
+    }
+
+    fn rows_of(&self, spots: &[(i32, usize)]) -> impl Iterator<Item = (u64, Option<usize>)> {
+        let (top, bottom) = (self.top(), self.bottom());
+        spots.iter().map(move |(line, column)| {
             let row = top.saturating_add_signed((*line).into());
             (if row > bottom { 0 } else { row }, Some(*column))
-        }));
+        })
+    }
+
+    /// What `find_spots` needs to know in any later width.
+    pub(super) fn count_spots(&self, spots: &[(i32, usize)]) -> Vec<(i64, usize)> {
+        self.count_lines(&self.rows_of(spots).collect::<Vec<_>>())
+    }
+
+    pub(super) fn find_spots(&self, counts: Vec<(i64, usize)>) -> Vec<Option<Moved>> {
+        self.moved(self.find_lines(counts).into_iter())
+    }
+
+    fn moved(&self, places: impl Iterator<Item = (u64, Option<usize>)>) -> Vec<Option<Moved>> {
+        places
+            .map(|(row, cell)| (row > 0).then(|| (self.line(row), cell)))
+            .collect()
+    }
+
+    fn count_lines(&self, rows: &[(u64, Option<usize>)]) -> Vec<(i64, usize)> {
+        let first = self.first();
         let end = self.end(!rows.is_empty());
         let known = |row: &u64| *row >= first && !self.grid.alternate();
         let rows_known = rows.iter().map(|(row, _)| *row).filter(known);
@@ -567,8 +593,7 @@ impl View<'_> {
         let starts: Vec<u64> = (lowest..=highest).filter(|row| self.starts(*row)).collect();
         let line = |row: u64| starts.partition_point(|start| *start <= row) as i64;
         let mut lines = HashMap::new();
-        let counts = rows
-            .iter()
+        rows.iter()
             .map(|(row, column)| {
                 if !known(row) {
                     return (i64::MIN, 0);
@@ -586,20 +611,44 @@ impl View<'_> {
                 });
                 (count - line(end), cells)
             })
-            .collect();
-        Reflow { bottom, counts }
+            .collect()
     }
 
     /// Returns the new places of the spots. Some are lost, and some keep their
     /// column.
     pub(super) fn after_reflow(&mut self, old: Reflow) -> Vec<Option<Moved>> {
         self.renumber(old.bottom);
+        let mut places = self.find_lines(old.counts).into_iter();
+        let edge = usize::from(self.grid.size().0);
+        self.facts.marks.rows(|row, column| {
+            let (now, cell) = places.next().unwrap_or_default();
+            *row = now;
+            if let (Some(column), Some(cell)) = (column, cell) {
+                *column = cell.min(edge)
+            }
+        });
+        let spots = self.moved(places);
+        // The rows behind a full-screen program are unknown. Whoever waits has
+        // seen them, so go on at the screen instead of searching all again.
+        if self.grid.alternate() {
+            for command in &mut self.facts.marks.commands {
+                command.lost = true
+            }
+            let seen = self.top() - 1;
+            for cell in self.facts.marks.waiting.iter().filter_map(Weak::upgrade) {
+                cell.set(seen);
+            }
+        }
+        spots
+    }
+
+    fn find_lines(&self, counts: Vec<(i64, usize)>) -> Vec<(u64, Option<usize>)> {
         let (first, bottom) = (self.first(), self.bottom());
-        let end = self.end(!old.counts.is_empty());
-        let counts = old.counts.iter().map(|(count, _)| *count);
-        let counts = counts.filter(|count| *count != i64::MIN);
-        let above = counts.clone().min().unwrap_or(0).min(0).unsigned_abs();
-        let below = counts.max().unwrap_or(0).max(0);
+        let end = self.end(!counts.is_empty());
+        let known = counts.iter().map(|(count, _)| *count);
+        let known = known.filter(|count| *count != i64::MIN);
+        let above = known.clone().min().unwrap_or(0).min(0).unsigned_abs();
+        let below = known.max().unwrap_or(0).max(0);
         // Starts of lines from the last one up, and from there down.
         let up: Vec<u64> = (first..=end)
             .rev()
@@ -611,8 +660,7 @@ impl View<'_> {
             .take(below as usize)
             .collect();
         let mut lines = HashMap::new();
-        let places: Vec<(u64, Option<usize>)> = old
-            .counts
+        counts
             .into_iter()
             .map(|(count, cells)| {
                 let start = match count {
@@ -633,31 +681,7 @@ impl View<'_> {
                     Err(row) => (row, None),
                 }
             })
-            .collect();
-        let mut places = places.into_iter();
-        let edge = usize::from(self.grid.size().0);
-        self.facts.marks.rows(|row, column| {
-            let (now, cell) = places.next().unwrap_or_default();
-            *row = now;
-            if let (Some(column), Some(cell)) = (column, cell) {
-                *column = cell.min(edge)
-            }
-        });
-        let spots: Vec<_> = places
-            .map(|(row, cell)| (row > 0).then(|| (self.line(row), cell)))
-            .collect();
-        // The rows behind a full-screen program are unknown. Whoever waits has
-        // seen them, so go on at the screen instead of searching all again.
-        if self.grid.alternate() {
-            for command in &mut self.facts.marks.commands {
-                command.lost = true
-            }
-            let seen = self.top() - 1;
-            for cell in self.facts.marks.waiting.iter().filter_map(Weak::upgrade) {
-                cell.set(seen);
-            }
-        }
-        spots
+            .collect()
     }
 }
 

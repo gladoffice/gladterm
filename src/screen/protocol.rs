@@ -379,7 +379,8 @@ impl<V: Vt> Emulator<V> {
             }
             self.graphics.leave_alternate();
             self.facts.info.prompts = std::mem::take(&mut self.facts.hidden_prompts);
-            let (history, top) = (self.facts.hidden, self.primary.take());
+            let (mut history, top) = (self.facts.hidden, self.primary.take());
+            let behind = self.behind.take();
             if self.console {
                 let back = history as i32 - self.vt.history() as i32;
                 let bottom = i32::from(self.vt.size().1) - 1;
@@ -389,10 +390,11 @@ impl<V: Vt> Emulator<V> {
                 let _ = self.keep_top(line.unwrap_or(back));
             }
             if top.is_none() {
-                // A new width moved these by an unknown number of rows.
-                self.facts.info.prompts.clear();
-                self.graphics.clear(false, false);
-                self.graphics.clear(false, true);
+                // A new width has moved these. A picture can be gone since then.
+                let behind = behind.filter(|lines| lines.len() == self.spots().len());
+                let spots = behind.map(|lines| self.text().find_spots(lines));
+                self.move_spots(spots.unwrap_or_default());
+                history = self.vt.history();
             }
             self.follow(history, top);
             return;
@@ -768,6 +770,17 @@ impl<V: Vt> Emulator<V> {
                 "2031" => self.follow_scheme(set),
                 _ => others.push(mode),
             }
+        }
+        if others.iter().any(|mode| matches!(*mode, "47" | "1047")) {
+            // These leave the cursor of the program behind, and lines count from it.
+            self.behind = None;
+        } else if set && others.contains(&"1049") && !self.vt.alternate() {
+            let spots = self.spots();
+            // The console of Windows draws its screen again in its own way.
+            self.behind = (!self.console && !spots.is_empty()).then(|| {
+                self.turn.work += self.vt.history();
+                self.text().count_spots(&spots)
+            });
         }
         let pixels = self.choose_pixels(&others, set);
         if others.len() == modes.split(';').count() {
@@ -1622,9 +1635,47 @@ mod tests {
                     assert!(!marked.is_empty());
                     assert_eq!(marked, prompts);
                 }
-                // A new width leaves no way to find the hidden rows again.
-                let frame = run(true, &[Size(30, 24)]);
-                assert!(frame.terminal.prompts.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn prompts_and_pictures_behind_a_full_screen_program_survive_a_new_width() {
+        for &engine in ENGINES {
+            for sizes in [
+                &[Size(30, 24)][..],
+                &[Size(9, 24)],
+                &[Size(30, 12), Size(9, 20), Size(20, 24)],
+            ] {
+                let run = |open: &str, close: &str| {
+                    let (mut screen, _) = engine.open(Size(20, 24)).unwrap();
+                    for i in 0..30 {
+                        let picture = "\x1b_Ga=T,f=24,s=1,v=1,C=1;AAAA\x1b\\";
+                        let text = format!("\x1b]133;A\x07$ {i} {picture}and more than a row");
+                        screen.advance(text.as_bytes());
+                        screen.advance(b"\r\n\r\n");
+                    }
+                    screen.advance(open.as_bytes());
+                    for &size in sizes {
+                        screen.resize(size).unwrap();
+                    }
+                    screen.advance(close.as_bytes());
+                    screen.scroll(10);
+                    let frame = screen.frame(1, None).unwrap();
+                    let images: Vec<_> = frame.terminal.images.iter().map(|p| (p.y, p.x)).collect();
+                    (frame.terminal.prompts, images)
+                };
+                let plain = run("", "");
+                assert!(plain.0.len() > 25 && plain.1.len() > 1);
+                // The program leaves its cursor elsewhere.
+                let behind = run("\x1b[?1049h\x1b[Hmenu", "\x1b[?1049l");
+                assert_eq!(behind, plain, "{engine:?} {}", sizes[0].0);
+                // Without the old cursor nobody knows where the last line was.
+                // Alacritty ignores this mode.
+                if !matches!(engine, Engine::Alacritty) {
+                    let lost = run("\x1b[?1047h\x1b[Hmenu", "\x1b[?1047l");
+                    assert_eq!(lost, (vec![], vec![]));
+                }
             }
         }
     }

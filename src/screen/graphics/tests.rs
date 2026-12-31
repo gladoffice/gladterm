@@ -305,12 +305,16 @@ fn prompts_and_pictures_stay_with_their_text_in_a_new_width() {
             assert!(top.lines[0][0].1.starts_with("$ first"));
             screen.scroll(i32::MIN);
         }
-        // Nobody knows the rows behind a full-screen program.
+        // Also behind a full-screen program.
         screen.advance(b"\x1b[?1049h");
         screen.resize(Size(60, 24)).unwrap();
         screen.advance(b"\x1b[?1049l");
         let now = frame(&mut screen);
-        assert!(now.terminal.prompts.is_empty() && now.terminal.images.is_empty());
+        let starts = |y: i32| &now.lines[y as usize][0].1[..1];
+        assert_eq!(now.terminal.prompts.len(), 2);
+        assert_eq!(starts(now.terminal.prompts[1]), "$");
+        let places: Vec<_> = now.terminal.images.iter().map(|i| starts(i.y)).collect();
+        assert_eq!(places, ["w", "f", "y"]);
     }
 }
 

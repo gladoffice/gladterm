@@ -136,6 +136,11 @@ class FilePreviews(ProjectDesktop):
             click(759, 160)
             keys("9", "Return", "1", "Return")
             wait("correct invalid page and jump", lambda: dominant(0))
+            # A click beside the field keeps the keyboard in Editor.
+            click(759, 160)
+            click(740, 68)
+            keys("ctrl+l", "ctrl+a", "ctrl+c", "Escape")
+            wait("path after the click", lambda: clipboard().endswith("a.bin"))
             click(380, 380)
 
     @unittest.skipUnless(

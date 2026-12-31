@@ -178,6 +178,7 @@ impl EventLog {
             "item/completed" if r["item"] == "contextCompaction" => {
                 self.event_line(tr("Context compacted"));
             }
+            "item/completed" if r["item"] == "warning" => self.event_line(field(r, "text")?),
             "item/completed" if r["item"] == "enteredReviewMode" => {
                 self.status = "Working";
                 self.event_line(tr("Code review started"));

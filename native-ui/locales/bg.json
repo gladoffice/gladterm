@@ -1824,7 +1824,7 @@
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Това устройство няма кошче. Изтрийте елемента от Explorer.",
   "Windows could not finish replacing the file. Your version is in {}.": "Windows не успя да завърши замяната на файла. Вашата версия е в {}.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm не може да отвори прозореца си. macOS съобщи за графична грешка.",
-  "GladTerm does not index private or system folders.": "GladTerm не индексира лични и системни папки.",
+  "GladTerm does not index private or system folders.": "GladTerm не индексира папки с поверителни данни и системни папки.",
   "New tab menu": "Меню за нов раздел",
   "New pane menu": "Меню за нов панел",
   "Choose what to open and where.": "Изберете какво да отворите и къде.",

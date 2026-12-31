@@ -1612,7 +1612,7 @@
   "Write a message first.": "Kirjuta esmalt sõnum.",
   "Writing": "Kirjutamine",
   "Writing systems": "Kirjasüsteemid",
-  "Wrong password for {}. Try again.": "Vale parool: {}. Proovi uuesti.",
+  "Wrong password for {}. Try again.": "{}: vale parool. Proovi uuesti.",
   "Wrong password.": "Vale parool.",
   "Y   Confirm     Esc   Cancel": "Y   Kinnita     Esc   Loobu",
   "You": "Sina",

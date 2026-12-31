@@ -1674,7 +1674,7 @@
   "{} free": "Слободно: {}",
   "{} glyphs": "Глифови: {}",
   "{} in progress   ·   {}/{} completed": "У току: {} · завршено: {}/{}",
-  "{} is a device, pipe or socket.": "{} је уређај, цевовод или прикључница.",
+  "{} is a device, pipe or socket.": "{} је уређај, именована цев или прикључница.",
   "{} is already up to date.": "{} је већ ажурирано.",
   "{} is assigned to {}. Clear it there first.": "{} је додељено радњи {}. Прво тамо уклоните доделу.",
   "{} is excluded. Remove it from Excluded folders first.": "Фасцикла {} је изузета. Прво је уклоните из одељка „Изузете фасцикле“.",

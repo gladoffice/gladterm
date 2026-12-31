@@ -1674,7 +1674,7 @@
   "{} free": "{} boş",
   "{} glyphs": "{} glif",
   "{} in progress   ·   {}/{} completed": "{} sürüyor   ·   {}/{} tamamlandı",
-  "{} is a device, pipe or socket.": "{} bir aygıt, boru hattı veya soket.",
+  "{} is a device, pipe or socket.": "{} bir aygıt, adlandırılmış boru veya soket.",
   "{} is already up to date.": "{} zaten güncel.",
   "{} is assigned to {}. Clear it there first.": "{} zaten şuna atanmış: {}. Önce oradaki atamayı kaldırın.",
   "{} is excluded. Remove it from Excluded folders first.": "{} hariç tutuluyor. Önce “Hariç tutulan klasörler” bölümünden kaldırın.",

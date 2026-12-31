@@ -222,6 +222,10 @@ enum Request {
         #[serde(default = "yes")]
         statuses: bool,
     },
+    /// Hands the connection to a helper that lists and reads files, see
+    /// `gladterm_control::files`. No other host than Unix has sessions over SSH.
+    #[cfg(unix)]
+    Files,
     /// OSC 99 notifications as JSON lines until the window leaves.
     Notices,
     /// Whether the process behind a window command has the permission.
@@ -238,6 +242,10 @@ enum Request {
     /// A command from the catalog. `serve` answers it.
     Command(gladterm_control::commands::Call),
 }
+
+/// Helpers for files that run at once.
+#[cfg(unix)]
+const HELPERS: usize = 16;
 
 fn valid_label(text: &str) -> bool {
     let hides = |c: char| c.is_control() || gladterm_control::readable::reorders(c);
@@ -260,6 +268,9 @@ struct Server {
     stop: tokio::sync::Notify,
     changes: Rc<commands::events::Changes>,
     notices: Rc<commands::events::Windows>,
+    /// Every helper for files holds a copy.
+    #[cfg(unix)]
+    helpers: Rc<()>,
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     idle_trim: Cell<Option<tokio::task::JoinHandle<()>>>,
 }
@@ -633,6 +644,8 @@ impl Server {
             Request::Command(_) | Request::Changes { .. } | Request::Notices => {
                 unreachable!("see serve")
             }
+            #[cfg(unix)]
+            Request::Files => unreachable!("see serve"),
             Request::Programs => {
                 let sessions = self.sessions.borrow();
                 let programs: std::collections::BTreeMap<_, _> = sessions
@@ -923,6 +936,42 @@ impl Server {
         }
         Ok(b"{\"ok\":true}".to_vec())
     }
+    /// The helper has the connection to itself, and its disk cannot stop a
+    /// terminal. It ends with the connection or with this service.
+    #[cfg(unix)]
+    async fn lend(&self, mut stream: UnixStream, early: bool) -> io::Result<()> {
+        use std::{os::fd::AsFd, process::Stdio};
+        let helper = self.helpers.clone();
+        let start = || {
+            if early {
+                return Err(io::Error::other("Wait for the answer to files first."));
+            }
+            if Rc::strong_count(&helper) > HELPERS + 1 {
+                return Err(io::Error::other(
+                    "Too many folders are open on this host. Close one and try again.",
+                ));
+            }
+            let program = session::program()
+                .ok_or_else(|| io::Error::other("The gladterm command is missing on this host."))?;
+            tokio::process::Command::new(program)
+                .arg("--internal-files")
+                .stdin(stream.as_fd().try_clone_to_owned()?)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .kill_on_drop(true)
+                .spawn()
+        };
+        match start() {
+            Ok(mut child) => {
+                drop(stream);
+                child.wait().await.map(drop)
+            }
+            Err(e) => {
+                let reply = format!("{}\n", json!({"error":e.to_string()}));
+                send(&mut stream, reply.as_bytes()).await
+            }
+        }
+    }
     async fn serve(&self, stream: UnixStream) -> io::Result<()> {
         let mut client = Some(session::Client::new(&stream));
         let (r, mut w) = stream.into_split();
@@ -954,6 +1003,12 @@ impl Server {
             let request = match serde_json::from_slice(&line) {
                 Ok(Request::Changes { statuses }) => {
                     return self.follow_changes(r, w, statuses).await;
+                }
+                #[cfg(unix)]
+                Ok(Request::Files) => {
+                    let early = !r.buffer().is_empty();
+                    let stream = r.into_inner().reunite(w).map_err(io::Error::other)?;
+                    return self.lend(stream, early).await;
                 }
                 Ok(Request::Notices) => {
                     let pid = peer_pid(r.get_ref().as_ref()).ok();

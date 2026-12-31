@@ -11,6 +11,9 @@ mod desktop_shell;
 mod edit;
 #[path = "gladterm/guide.rs"]
 mod guide;
+#[cfg(unix)]
+#[path = "gladterm/host_files.rs"]
+mod host_files;
 #[cfg(windows)]
 #[allow(dead_code)]
 #[path = "../job.rs"]
@@ -722,6 +725,10 @@ fn run(args: &[String]) -> Result<()> {
         let mut agent = gladterm_control::agent_command(Path::new(program));
         let error = exec(agent.args(rest));
         return Err(format!("Cannot start {program}. {error}").into());
+    }
+    #[cfg(unix)]
+    if args == ["--internal-files"] {
+        return host_files::run();
     }
     // A window hands over to the installed desktop, see tabs/restart.rs there.
     if let [flag, socket, rest @ ..] = args

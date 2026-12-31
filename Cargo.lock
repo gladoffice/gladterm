@@ -605,6 +605,7 @@ dependencies = [
  "mlua",
  "percent-encoding",
  "regex-automata",
+ "rustix",
  "rustix-openpty",
  "serde",
  "serde_json",

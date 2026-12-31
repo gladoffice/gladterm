@@ -171,7 +171,7 @@ fn open(
 }
 
 /// The command line of this installation. Several can be on one computer.
-fn program() -> Option<std::path::PathBuf> {
+pub fn program() -> Option<std::path::PathBuf> {
     // After an update the path of a running service ends in " (deleted)", but
     // its folder is still right.
     let path = std::env::current_exe()

@@ -297,6 +297,8 @@ pub(crate) struct Draft {
     /// A password, and whether it is shown. A button switches that.
     secret: Option<bool>,
     field_face: Face,
+    /// The card below the field, if it is dark in a light theme, too.
+    pub(crate) card: Option<crate::theme::UiColors>,
 }
 
 #[derive(Clone, Copy)]
@@ -426,6 +428,7 @@ impl Draft {
             localized: false,
             secret: None,
             field_face: Face::Interface,
+            card: None,
         }
     }
 
@@ -1057,7 +1060,11 @@ impl Render for Draft {
         if self.stage.is_some() {
             return self.render_stage(cx);
         }
-        let theme = *crate::theme::Theme::get(cx);
+        let mut theme = *crate::theme::Theme::get(cx);
+        if let Some(card) = self.card.filter(|_| theme.input.is_light()) {
+            theme.input = crate::theme::Color(card.control);
+            theme.accent = crate::theme::Color(card.accent);
+        }
         let light = theme.input.is_light();
         let marker = if light && theme.accent.is_light() {
             theme.accent.mix(crate::theme::Color(0x082439), 65).0

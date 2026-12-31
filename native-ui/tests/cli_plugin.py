@@ -2,7 +2,7 @@
 
 import json
 import os
-from shutil import copy
+from shutil import copy, copytree
 
 from accessibility import Atspi, GLib, accessibility_bus, descendants
 from cli import DENIED, FAILED, HOME, MISSING, ROOT, USAGE, Agent, main
@@ -44,7 +44,13 @@ def changed_outside(cli):
     wait("plugins page", lambda: shows("Paste path"))
     assert not shows("Blob")
     x("windowfocus", "--sync", main_window)
-    cli.text("plugin", "install", ROOT / "plugins/blob")
+    # Without the newer key, so that an older GladTerm can run this test too.
+    blob = HOME / "blob"
+    copytree(ROOT / "plugins/blob", blob)
+    about = blob / "plugin.toml"
+    lines = about.read_text().splitlines(keepends=True)
+    about.write_text("".join(n for n in lines if not n.startswith("replaces")))
+    cli.text("plugin", "install", blob)
     x("windowfocus", "--sync", settings)
     wait("installed plugin", lambda: shows("Blob"))
     x("windowfocus", "--sync", main_window)
@@ -106,7 +112,8 @@ def changed_outside(cli):
     cli.text("host", "remove", "entered")
     wait("one host", lambda: not shows("Forget", 2))
     forget = wait("Forget", lambda: (node := button("Forget")) and center(node))
-    x("mousemove", *forget, "mousedown", 1, "sleep", 0.2)
+    # The place of a button counts from the corner of its window.
+    x("mousemove", "--window", settings, *forget, "mousedown", 1, "sleep", 0.2)
     cli.text("host", "set", "lab", "--socket", "/run/other")
     x("sleep", 0.3, "mouseup", 1, "sleep", 0.3)
     assert json.loads(hosts.read_text()) == [{"target": "lab", "socket": "/run/other"}]

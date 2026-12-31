@@ -26,7 +26,10 @@ PROBE = f"stty raw -echo; printf ready; head -c {SIZE} > new; mv new got; exec c
 @contextmanager
 def slow_line(config):
     """Move the SSH port of the fixture behind a relay with this upload."""
-    port = re.search(r"Port (\d+)", config.read_text())[1]
+    text = config.read_text()
+    # The forwards of the user that fail are the subject of hosts.py.
+    config.write_text(re.sub(r"  (Local|Remote)Forward .*\n", "", text))
+    port = re.search(r"Port (\d+)", text)[1]
     with socket.create_server(("127.0.0.1", 0)) as listener:
         for file in (config, config.parent / "known"):
             new = str(listener.getsockname()[1])

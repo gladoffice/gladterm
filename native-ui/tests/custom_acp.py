@@ -101,7 +101,7 @@ def exercise(api, wid, command):
     config.write_text(json.dumps([newer]))
     wait("newer arguments", lambda: arguments() == newer["args"])
     sleep(0.3)
-    keys("Tab", "Return")
+    click(659, 467)  # Remove in the question, wherever the keyboard is.
     sleep(0.4)
     assert json.loads(config.read_text()) == [newer]
     keys("Escape")

@@ -93,7 +93,9 @@ async fn load(
     dial: bool,
 ) -> io::Result<Loaded> {
     if dial {
-        route.ensure().await?;
+        // Only this knows why SSH fails.
+        let failed = |e: io::Error| io::Error::new(io::ErrorKind::NotConnected, e.to_string());
+        route.ensure().await.map_err(failed)?;
     }
     let (mut files, folder) = match place {
         Place::Folder(folder) => (open(&route, &folder).await?, folder),
@@ -292,10 +294,13 @@ impl HostView {
         if error.kind() == io::ErrorKind::TimedOut {
             return msg("The folder on {} does not respond.", &[&self.host]);
         }
+        let text = error.to_string();
+        if error.kind() == io::ErrorKind::NotConnected {
+            return plain(&text);
+        }
         if !refused(error) {
             return tr("Disconnected. Restore the connection and press F5 to reconnect.").into();
         }
-        let text = error.to_string();
         if text.starts_with("unknown variant `files`") {
             return msg(
                 "GladTerm on {} is too old to show files. Update it there and restart its service when your terminals allow it.",
@@ -640,7 +645,10 @@ impl HostView {
             .gap_1()
             .px_2()
             .child(path_end(self.label(&file.path)).flex_1())
-            .children(size.map(|size| div().flex_none().text_color(rgb(ui.muted)).child(size)));
+            .children(size.map(|size| {
+                let size = crate::speech::text(size);
+                div().flex_none().text_color(rgb(ui.muted)).child(size)
+            }));
         if let State::Text { .. } = file.state {
             let copy = crate::icon!("copy", 15.);
             let hint = tr("Copy").into();

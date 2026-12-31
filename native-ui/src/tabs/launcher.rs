@@ -600,7 +600,7 @@ impl Tabs {
             Item::Builtin(Kind::Editor, 0),
             Item::Builtin(Kind::Git, 0),
         ] {
-            let label = SharedString::from(item.title().to_owned());
+            let label = SharedString::from(item.title());
             tools = tools.child(
                 tile(label.clone(), label.clone(), tools_row)
                     .tooltip(tip(label))

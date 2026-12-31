@@ -2053,5 +2053,6 @@
   "Links are not followed here.": "Links are not followed here.",
   "{} names are not shown.": "{} names are not shown.",
   "Too many folders are open on this host. Close one and try again.": "Too many folders are open on this host. Close one and try again.",
-  "The gladterm command is missing on this host.": "The gladterm command is missing on this host."
+  "The gladterm command is missing on this host.": "The gladterm command is missing on this host.",
+  "Files on {}": "Files on {}"
 }

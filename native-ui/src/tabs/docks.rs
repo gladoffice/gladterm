@@ -19,7 +19,7 @@ use super::{
 };
 use crate::{
     dock_plugin::PluginView,
-    i18n::tr,
+    i18n::{msg, tr},
     platform::files,
     views::{Cd, CloseDocument, Kind, ReturnFocus, Views, host::HostView, relocated},
 };
@@ -119,15 +119,15 @@ pub(super) fn stored_tools<'de, D: serde::Deserializer<'de>>(
 }
 
 impl Item {
-    pub(super) fn title(&self) -> &str {
+    pub(super) fn title(&self) -> String {
         match self {
-            Self::Builtin(Kind::Files, _) => tr("Files"),
-            Self::Builtin(Kind::Editor, _) => tr("Editor"),
-            Self::Builtin(Kind::Git, _) => tr("Git"),
-            Self::Sessions(_) => tr("Sessions"),
-            Self::Plugin(name) => name,
-            Self::Host(_, host) => host,
-            Self::Agent(_, saved) => &saved.title,
+            Self::Builtin(Kind::Files, _) => tr("Files").into(),
+            Self::Builtin(Kind::Editor, _) => tr("Editor").into(),
+            Self::Builtin(Kind::Git, _) => tr("Git").into(),
+            Self::Sessions(_) => tr("Sessions").into(),
+            Self::Plugin(name) => name.clone(),
+            Self::Host(_, host) => msg("Files on {}", &[host]),
+            Self::Agent(_, saved) => saved.title.to_string(),
         }
     }
 
@@ -1373,7 +1373,7 @@ impl Tabs {
                         }
                     })),
                 source,
-                v.title().to_string(),
+                v.title(),
             );
             let stop = ("dock-stop", side.map_or(3, |s| s as u64) << 32 | i as u64);
             tabs = tabs.child(super::bars::reach_tab(tab, stop, pos, scroll, w, cx));
@@ -1509,7 +1509,7 @@ impl Tabs {
                 |root| {
                     root.track_focus(&self.docks.panes[item].focus)
                         .role(gpui::Role::Group)
-                        .aria_label(item.title().to_owned())
+                        .aria_label(item.title())
                 },
             )
             .capture_any_mouse_down(cx.listener(move |tabs, _, w, cx| {

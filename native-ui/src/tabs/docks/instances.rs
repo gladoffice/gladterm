@@ -47,7 +47,7 @@ impl Item {
         if let Self::Agent(_, saved) = self {
             return saved.caption();
         }
-        let mut label = self.title().to_owned();
+        let mut label = self.title();
         if matches!(self, Self::Builtin(..))
             && let Some(n) = self.tab_text(cx)
         {
@@ -62,7 +62,7 @@ impl Item {
             Self::Agent(_, saved) => Some(saved.caption()),
             Self::Builtin(kind, id) => instances::number(*kind, *id, cx).map(|n| n.to_string()),
             // All of them have the same icon.
-            Self::Plugin(..) | Self::Host(..) => Some(self.title().to_owned()),
+            Self::Plugin(..) | Self::Host(..) => Some(self.title()),
             _ => None,
         }
     }

@@ -335,24 +335,26 @@ async fn open_area(
     choose: Sender<Choice>,
     cx: &mut AsyncWindowContext,
 ) -> Result<()> {
-    let bounds = cx.update(|w, cx| {
+    let (bounds, screen) = cx.update(|w, cx| {
+        let screen = crate::platform::window::screen(w, cx);
         let scale = w.scale_factor();
         let mut wanted = gpui::size(
             px(size.0 as f32 / scale + 2. * MARGIN).max(px(640.)),
             px(size.1 as f32 / scale + 2. * MARGIN + crate::BAR + FOOTER).max(px(400.)),
         );
         let Some(display) = w.display(cx) else {
-            return Bounds::centered_at(w.bounds().center(), wanted);
+            return (Bounds::centered_at(w.bounds().center(), wanted), screen);
         };
         let visible = display.visible_bounds();
         let most = visible.size.map(|v| v * 0.9);
         wanted = wanted.min(&most);
-        Bounds::centered_at(visible.center(), wanted)
+        (Bounds::centered_at(visible.center(), wanted), screen)
     })?;
     let owner = tabs.clone();
     let window = cx.open_window(
         crate::platform::window::with_own_title_bar(WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
+            display_id: screen,
             app_id: gladterm_control::app_id().ok().map(Into::into),
             window_min_size: Some(gpui::size(px(560.), px(320.))),
             ..Default::default()

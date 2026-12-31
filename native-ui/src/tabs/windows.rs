@@ -106,7 +106,14 @@ impl Tabs {
             .filter(|_| route == self.primary);
         let follow = matches!(action, Open::Tool(Item::Builtin(Kind::Files, _)))
             .then(|| self.files_folder(cx).unwrap_or_default());
-        let mut options = crate::desktop_options(app_id, WindowBounds::Windowed(bounds), cx);
+        let mut options = crate::desktop_options(
+            app_id,
+            (
+                WindowBounds::Windowed(bounds),
+                crate::platform::window::screen(w, cx),
+            ),
+            cx,
+        );
         options.focus = focus;
         let task = cx.open_window(options, move |w, cx| {
             cx.new(|cx| {

@@ -1410,18 +1410,25 @@ fn placement(saved: &Saved, cx: &App) -> Option<platform::window::Placement> {
     remember.then(|| saved.placement()).flatten()
 }
 
-fn window_bounds(placement: Option<platform::window::Placement>, cx: &App) -> WindowBounds {
+/// The place of a window with its screen, if that is known.
+type Place = (WindowBounds, Option<gpui::DisplayId>);
+
+fn window_bounds(placement: Option<platform::window::Placement>, cx: &App) -> Place {
     placement.map_or_else(
-        || WindowBounds::Windowed(platform::window::first_bounds(grid::initial_size(), cx)),
+        || {
+            let bounds = platform::window::first_bounds(grid::initial_size(), cx);
+            (WindowBounds::Windowed(bounds), None)
+        },
         |placement| placement.restore(cx),
     )
 }
 
-fn desktop_options(app_id: &'static str, bounds: WindowBounds, cx: &App) -> WindowOptions {
+fn desktop_options(app_id: &'static str, (bounds, screen): Place, cx: &App) -> WindowOptions {
     platform::window::with_own_title_bar(WindowOptions {
         window_background: cx.global::<theme::Preferences>().window_background(),
         app_id: Some(app_id.into()),
         window_bounds: Some(bounds),
+        display_id: screen,
         window_min_size: Some(platform::window::minimum_size()),
         ..Default::default()
     })

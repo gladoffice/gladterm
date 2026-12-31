@@ -124,6 +124,8 @@ pub(super) struct Hosts {
     highlighted: Option<usize>,
     target: Entity<Draft>,
     socket: Entity<Draft>,
+    /// Why the saved hosts cannot be read.
+    unread: Option<String>,
     pub(super) error: Option<String>,
 }
 
@@ -137,12 +139,10 @@ impl Hosts {
                 field
             })
         };
-        let (profiles, error) = match saved() {
-            Ok(v) => (v, None),
-            Err(e) => (vec![], Some(msg("Check gladterm/hosts.json. {}", &[&e]))),
-        };
+        let (profiles, unread) = Self::read();
         Self {
             profiles,
+            unread,
             scroll: Default::default(),
             highlighted: None,
             pairing: None,
@@ -151,8 +151,35 @@ impl Hosts {
                 crate::platform::local::suggested_remote_socket(),
                 "/absolute/path/to/control",
             ),
-            error,
+            error: None,
         }
+    }
+
+    fn read() -> (Vec<Host>, Option<String>) {
+        match saved() {
+            Ok(list) => (list, None),
+            Err(e) => (vec![], Some(msg("Check gladterm/hosts.json. {}", &[&e]))),
+        }
+    }
+
+    /// Show hosts.json as it is now. What the user entered stays.
+    pub(super) fn read_again(&mut self, cx: &mut Context<SettingsWindow>) {
+        let entered = self.unsaved(cx);
+        let (list, unread) = Self::read();
+        if list != self.profiles {
+            self.refresh(list);
+        }
+        self.unread = unread;
+        // The form still holds a host as it was before. Saving it would undo
+        // the change.
+        if !entered && self.edited(cx) {
+            let blank = Host {
+                target: String::new(),
+                socket: crate::platform::local::suggested_remote_socket(),
+            };
+            self.edit(&blank, cx);
+        }
+        cx.notify();
     }
 
     fn edit(&mut self, host: &Host, cx: &mut Context<SettingsWindow>) {
@@ -167,6 +194,7 @@ impl Hosts {
     pub(super) fn refresh(&mut self, list: Vec<Host>) {
         self.highlighted = None;
         self.profiles = list;
+        self.unread = None;
     }
 
     /// Never a code, an address or a key.
@@ -345,6 +373,7 @@ impl Hosts {
         for (i, host) in self.profiles.iter().enumerate() {
             let forget = host.clone();
             let connect = host.clone();
+            let edit = host.clone();
             content = content.child(
                 div()
                     .id(("ssh-host", i))
@@ -378,7 +407,9 @@ impl Hosts {
                     .child(
                         button("Edit")
                             .aria_description(host.target.clone())
-                            .on_click(cx.listener(move |tabs, _, w, cx| tabs.edit_host(i, w, cx))),
+                            .on_click(
+                                cx.listener(move |tabs, _, w, cx| tabs.edit_host(&edit, w, cx)),
+                            ),
                     )
                     .child(
                         button("Connect")
@@ -396,7 +427,7 @@ impl Hosts {
             .child(caption().child(crate::speech::text(tr("GladTerm socket on the host"))))
             .child(self.socket.clone())
             .child(caption().child(crate::speech::text(tr("Use a trusted SSH alias with key-based login. Check the user ID in the path. Saving replaces the same alias."))))
-            .when_some(self.error.clone(), |s, text| s.child(div().text_color(rgb(ui.warning)).child(crate::speech::news(text))));
+            .children([&self.unread, &self.error].into_iter().flatten().cloned().map(|text| div().text_color(rgb(ui.warning)).child(crate::speech::news(text))));
         card.child(
             div()
                 .flex_none()
@@ -525,12 +556,12 @@ impl SettingsWindow {
         cx.stop_propagation();
     }
 
-    fn edit_host(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
+    fn edit_host(&mut self, host: &Host, w: &mut Window, cx: &mut Context<Self>) {
         let hosts = &mut self.hosts;
         if !hosts.can_leave(cx) {
             return;
         }
-        hosts.edit(&hosts.profiles[i].clone(), cx);
+        hosts.edit(host, cx);
         let focus = hosts.target.read(cx).focus.clone();
         w.focus(&focus, cx);
         cx.notify();
@@ -582,12 +613,18 @@ impl SettingsWindow {
                         "Another window still uses the old socket of this host. Disconnect the host there first.",
                     )));
                 }
-                update_profile(&host, false)?;
+                hosts.refresh(update_profile(&host, false)?);
             }
             existing.map_or_else(|| Route::new(host), Ok)
         };
         match open() {
-            Ok(route) => self.workspace(w, cx, |tabs, w, cx| tabs.browse_route(route, w, cx)),
+            Ok(route) => {
+                // This window stays open if the main one waits for something else.
+                let blocked = self.main.read(cx).ok().and_then(|tabs| tabs.blocked(cx));
+                self.hosts.error = blocked.map(|reason| tr(reason).into());
+                cx.notify();
+                self.workspace(w, cx, |tabs, w, cx| tabs.browse_route(route, w, cx));
+            }
             Err(e) => {
                 hosts.error = Some(e.to_string());
                 cx.notify();

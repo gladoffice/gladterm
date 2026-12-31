@@ -116,7 +116,7 @@ In **Settings → Fonts & layout**, set a font with two optional fallbacks, a si
 
 The code button opens the current page’s [configuration file](docs/guide/configuration.md). Appearance, Fonts & layout, Terminal, Language, Tools & Notifications, CLI permissions and About & updates share `settings.json`. Shortcuts and hosts use `keys.json` and `hosts.json`. Agents uses `tui.json` and `acp.json`. On Plugins, the folder button opens `plugins/`.
 
-Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, changed and custom agents, installed plugins and sessions.
+Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, changed and custom agents, installed plugins and sessions. [Plugins in folders](docs/worker.md#plugins-in-folders-experimental) are turned off, and you can turn them on again.
 
 Open an [SSHFS or SFTP mount](docs/guide/remote.md#open-a-mounted-remote-folder) from the folder menu in Files. **Ctrl+Alt+F** searches the selected tree. To edit repeated text in a file, use [**Ctrl+D** or **Alt+click**](docs/guide/editing.md#multiple-selections-in-the-file-editor).
 

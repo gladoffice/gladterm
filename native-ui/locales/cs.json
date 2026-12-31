@@ -1468,7 +1468,7 @@
   "This folder is not in a Git repository. Choose another folder.": "Tato složka není v repozitáři Git. Vyberte jinou složku.",
   "This is too large for one picture. Select fewer lines, or wrap long lines.": "Obsah je na jeden obrázek příliš velký. Vyberte méně řádků nebo zalomte dlouhé řádky.",
   "This item changed. Refresh Files and select it again.": "Položka se změnila. Obnovte Soubory a vyberte ji znovu.",
-  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.": "Všechny předvolby a klávesové zkratky se vrátí na výchozí hodnoty. Hostitelé, vlastní agenti ACP, nainstalované doplňky a relace zůstanou zachovány.",
+  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.": "Všechny předvolby a klávesové zkratky se vrátí na výchozí hodnoty. Hostitelé, vlastní agenti ACP, nainstalované doplňky a relace zůstanou zachovány. Doplňky se vypnou.",
   "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost.": "Spuštěné programy se zastaví a celá vybraná historie včetně dokončených relací se smaže všem. Neuložená práce se může ztratit.",
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Program se zastaví a jeho historie terminálu se smaže všem. Neuložená práce se může ztratit.",
   "This type of diagram is not supported.": "Tento typ diagramu není podporován.",

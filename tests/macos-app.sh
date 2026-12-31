@@ -48,6 +48,13 @@ if message=$("${cli[@]:0:${#cli[@]}-1}" "$work/disk/GladTerm.app/Contents/MacOS/
 fi
 [[ $message == *'Move GladTerm to Applications first'* ]]
 plutil -lint "$app/Contents/Info.plist"
+# What macOS shows when a program in a terminal asks for one of these.
+for access in AppleEvents AudioCapture BluetoothAlways Calendars CalendarsFullAccess Camera \
+    Contacts LocalNetwork Location Microphone Motion PhotoLibrary Reminders RemindersFullAccess \
+    SpeechRecognition SystemAdministration; do
+    text=$(plutil -extract "NS${access}UsageDescription" raw "$app/Contents/Info.plist")
+    [[ $text == 'A program running in GladTerm wants to '*. ]]
+done
 # More exact types could make GladTerm the default program for them.
 types=$(plutil -extract CFBundleDocumentTypes xml1 -o - "$app/Contents/Info.plist")
 [[ $(grep -c '>Alternate<' <<< "$types") == 2 ]]

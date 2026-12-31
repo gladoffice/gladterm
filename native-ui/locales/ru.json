@@ -1468,7 +1468,7 @@
   "This folder is not in a Git repository. Choose another folder.": "Эта папка не входит в репозиторий Git. Выберите другую папку.",
   "This is too large for one picture. Select fewer lines, or wrap long lines.": "Содержимое слишком велико для одного изображения. Выделите меньше строк или включите перенос длинных строк.",
   "This item changed. Refresh Files and select it again.": "Объект изменился. Обновите «Файлы» и выберите его снова.",
-  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.": "Все настройки и сочетания клавиш будут сброшены. Узлы, пользовательские агенты ACP, установленные плагины и сеансы сохранятся.",
+  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.": "Все настройки и сочетания клавиш будут сброшены. Узлы, пользовательские агенты ACP, установленные плагины и сеансы сохранятся. Плагины будут отключены.",
   "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost.": "Работающие программы будут остановлены, а вся выбранная история, включая завершённые сеансы, удалена для всех. Несохранённые данные могут быть потеряны.",
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Программа будет остановлена, а её история терминала удалена для всех. Несохранённые данные могут быть потеряны.",
   "This type of diagram is not supported.": "Этот тип диаграмм не поддерживается.",

@@ -1468,7 +1468,7 @@
   "This folder is not in a Git repository. Choose another folder.": "โฟลเดอร์นี้ไม่ได้อยู่ในที่เก็บ Git เลือกโฟลเดอร์อื่น",
   "This is too large for one picture. Select fewer lines, or wrap long lines.": "เนื้อหานี้ใหญ่เกินกว่าจะเป็นรูปภาพเดียว เลือกบรรทัดให้น้อยลง หรือตัดบรรทัดยาว",
   "This item changed. Refresh Files and select it again.": "รายการนี้เปลี่ยนไปแล้ว รีเฟรชมุมมองไฟล์แล้วเลือกอีกครั้ง",
-  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.": "การตั้งค่าและแป้นพิมพ์ลัดทั้งหมดจะถูกรีเซ็ต โดยจะเก็บโฮสต์ เอเจนต์ ACP ที่กำหนดเอง ปลั๊กอินที่ติดตั้งไว้ และเซสชันไว้",
+  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.": "การตั้งค่าและแป้นพิมพ์ลัดทั้งหมดจะถูกรีเซ็ต โดยจะเก็บโฮสต์ เอเจนต์ ACP ที่กำหนดเอง ปลั๊กอินที่ติดตั้งไว้ และเซสชันไว้ ปลั๊กอินจะถูกปิด",
   "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost.": "การดำเนินการนี้จะหยุดโปรแกรมที่กำลังทำงานและลบประวัติทั้งหมดที่เลือก รวมถึงเซสชันที่สิ้นสุดแล้ว สำหรับทุกคน งานที่ยังไม่ได้บันทึกอาจสูญหาย",
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "การดำเนินการนี้จะหยุดโปรแกรมและลบประวัติเทอร์มินัลของโปรแกรมนั้นสำหรับทุกคน งานที่ยังไม่ได้บันทึกอาจสูญหาย",
   "This type of diagram is not supported.": "ไม่รองรับแผนภาพชนิดนี้",

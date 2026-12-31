@@ -42,8 +42,8 @@ notarize() {
 for file in "$app"/Contents/MacOS/*; do
     case ${file##*/} in
         gladterm) ;; # Signed with the application, last.
-        # macOS asks these about the microphone, the camera and other
-        # applications when a program in a terminal wants to use them.
+        # macOS asks these about the microphone, contacts, other applications
+        # and so on when a program in a terminal wants to use them.
         gladtermd|gladterm-ui)
             sign --options runtime --entitlements "$rules/entitlements.plist" "$file" ;;
         *) sign --options runtime "$file" ;;

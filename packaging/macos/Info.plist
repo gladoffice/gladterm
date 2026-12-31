@@ -50,11 +50,39 @@
 	<string>11.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<!-- macOS shows these for a program in a terminal. Without the text it ends most
+	     programs that ask. -->
 	<key>NSAppleEventsUsageDescription</key>
 	<string>A program running in GladTerm wants to control another application.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>A program running in GladTerm wants to record the sound of other applications.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>A program running in GladTerm wants to use Bluetooth.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>A program running in GladTerm wants to use your calendars.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>A program running in GladTerm wants to use your calendars.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>A program running in GladTerm wants to use the camera.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>A program running in GladTerm wants to use your contacts.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>A program running in GladTerm wants to connect to devices on your local network.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>A program running in GladTerm wants to use your location.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>A program running in GladTerm wants to use the microphone.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>A program running in GladTerm wants to use motion data.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>A program running in GladTerm wants to use your photo library.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>A program running in GladTerm wants to use your reminders.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>A program running in GladTerm wants to use your reminders.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>A program running in GladTerm wants to use speech recognition.</string>
+	<key>NSSystemAdministrationUsageDescription</key>
+	<string>A program running in GladTerm wants to change the configuration of this Mac.</string>
 </dict>
 </plist>

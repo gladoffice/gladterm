@@ -142,7 +142,7 @@ Under **Chat width**, **Full width** uses the entire pane by default. **Reading 
 
 **Reset** previews the defaults for the current page only. Resetting Fonts & layout covers all eight roles, Chat width and line wrapping. It leaves colors and language unchanged. Resetting Language selects the system language and **Auto** for CJK form. It turns off Chinese punctuation and two-column alignment, and turns on both automatic spacing options. Click **Save** or press **Ctrl+S** to apply your changes to all windows. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
 
-Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, changed and custom agents, installed plugins and sessions. The dialog selects **Cancel** first. Press **Esc** to cancel or **Tab** then **Enter** to confirm.
+Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, changed and custom agents, installed plugins and sessions. [Plugins in folders](worker.md#plugins-in-folders-experimental) are turned off, and you can turn them on again. The dialog selects **Cancel** first. Press **Esc** to cancel or **Tab** then **Enter** to confirm.
 
 Changing the terminal family or size resets grid zoom across the window and can resize the active PTY if you have control. Changes to other fonts, colors and Chat width preserve grid zoom.
 

@@ -1468,7 +1468,7 @@
   "This folder is not in a Git repository. Choose another folder.": "Deze map staat niet in een Git-repository. Kies een andere map.",
   "This is too large for one picture. Select fewer lines, or wrap long lines.": "Dit is te groot voor één afbeelding. Selecteer minder regels of laat lange regels teruglopen.",
   "This item changed. Refresh Files and select it again.": "Dit item is gewijzigd. Vernieuw Bestanden en selecteer het opnieuw.",
-  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.": "Hiermee zet je alle voorkeuren en sneltoetsen terug naar de standaardwaarden. Hosts, aangepaste ACP-agenten, geïnstalleerde plug-ins en sessies blijven behouden.",
+  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.": "Hiermee zet je alle voorkeuren en sneltoetsen terug naar de standaardwaarden. Hosts, aangepaste ACP-agenten, geïnstalleerde plug-ins en sessies blijven behouden. Plug-ins worden uitgeschakeld.",
   "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost.": "Hiermee worden actieve programma’s gestopt en wordt alle geselecteerde geschiedenis voor iedereen verwijderd, ook die van beëindigde sessies. Niet-opgeslagen werk kan verloren gaan.",
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Hiermee stopt het programma en wordt de bijbehorende terminalgeschiedenis voor iedereen verwijderd. Niet-opgeslagen werk kan verloren gaan.",
   "This type of diagram is not supported.": "Dit type diagram wordt niet ondersteund.",

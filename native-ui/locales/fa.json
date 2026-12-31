@@ -1468,7 +1468,7 @@
   "This folder is not in a Git repository. Choose another folder.": "این پوشه در هیچ مخزن Git نیست. پوشهٔ دیگری انتخاب کنید.",
   "This is too large for one picture. Select fewer lines, or wrap long lines.": "محتوا برای یک تصویر بیش از حد بزرگ است. سطرهای کمتری انتخاب کنید یا سطرهای بلند را بشکنید.",
   "This item changed. Refresh Files and select it again.": "مورد تغییر کرد. نمای پرونده‌ها را تازه کنید و دوباره آن را انتخاب کنید.",
-  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.": "با این کار همهٔ ترجیحات و میانبرهای صفحه‌کلید بازنشانی می‌شوند. میزبان‌ها، عامل‌های سفارشی ACP، افزونه‌های نصب‌شده و نشست‌ها حفظ می‌شوند.",
+  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.": "با این کار همهٔ ترجیحات و میانبرهای صفحه‌کلید بازنشانی می‌شوند. میزبان‌ها، عامل‌های سفارشی ACP، افزونه‌های نصب‌شده و نشست‌ها حفظ می‌شوند. افزونه‌ها خاموش می‌شوند.",
   "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost.": "برنامه‌های در حال اجرا متوقف و تمام تاریخچهٔ انتخابی، از جمله نشست‌های پایان‌یافته، برای همه حذف می‌شود. کار ذخیره‌نشده ممکن است از بین برود.",
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "برنامه متوقف و تاریخچهٔ پایانهٔ آن برای همه حذف می‌شود. کار ذخیره‌نشده ممکن است از بین برود.",
   "This type of diagram is not supported.": "این نوع نمودار پشتیبانی نمی‌شود.",

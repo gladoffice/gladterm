@@ -1468,7 +1468,7 @@
   "This folder is not in a Git repository. Choose another folder.": "Bu klasör bir Git deposunda değil. Başka bir klasör seçin.",
   "This is too large for one picture. Select fewer lines, or wrap long lines.": "Bu içerik tek bir görsel için çok büyük. Daha az satır seçin veya uzun satırları kaydırın.",
   "This item changed. Refresh Files and select it again.": "Öğe değişti. Dosyalar’ı yenileyip öğeyi yeniden seçin.",
-  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.": "Bu işlem tüm tercihleri ve klavye kısayollarını sıfırlar. Ana makineler, özel ACP aracıları, yüklü eklentiler ve oturumlar korunur.",
+  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.": "Bu işlem tüm tercihleri ve klavye kısayollarını sıfırlar. Ana makineler, özel ACP aracıları, yüklü eklentiler ve oturumlar korunur. Eklentiler kapatılır.",
   "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost.": "Çalışan programları durdurur ve biten oturumlar dahil seçili geçmişin tümünü herkes için siler. Kaydedilmemiş çalışmalar kaybolabilir.",
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Programı durdurur ve terminal geçmişini herkes için siler. Kaydedilmemiş çalışmalar kaybolabilir.",
   "This type of diagram is not supported.": "Bu diyagram türü desteklenmiyor.",

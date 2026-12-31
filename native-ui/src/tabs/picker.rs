@@ -22,6 +22,8 @@ pub(super) struct Picker {
     cursor: usize,
     scroll: ScrollHandle,
     notice: Option<String>,
+    /// Why there is no list of adapters.
+    unlisted: Option<String>,
     preview: Option<Box<install::Preview>>,
     inspect: Option<gpui::Task<()>>,
 }
@@ -65,7 +67,7 @@ impl Picker {
         self.scroll.scroll_to_item(i);
     }
     fn new(files: anyhow::Result<Vec<(Kind, String)>>, packages: Vec<Found>, local: bool) -> Self {
-        let (files, notice) = match files {
+        let (files, unlisted) = match files {
             Ok(files) if local => (files, None),
             Ok(_) => (vec![], Some(tr("Requires a local launcher").to_owned())),
             Err(e) => (vec![], Some(format!("{e:#}"))),
@@ -74,11 +76,23 @@ impl Picker {
             files,
             packages,
             cursor: 0,
-            notice,
+            notice: None,
+            unlisted,
             preview: None,
             inspect: None,
             scroll: ScrollHandle::new(),
         }
+    }
+
+    /// Show the lists as they are now. The selected adapter, a review and the
+    /// result of the last action stay.
+    fn relist(&mut self, new: Self) {
+        let chosen = self.files.get(self.cursor);
+        let kept = new.files.iter().position(|file| Some(file) == chosen);
+        self.cursor = kept.unwrap_or(0);
+        self.files = new.files;
+        self.packages = new.packages;
+        self.unlisted = new.unlisted;
     }
 
     pub(super) fn render(&self, card: Div, cx: &Context<SettingsWindow>) -> Div {
@@ -121,7 +135,8 @@ impl Picker {
                     .child(name),
             );
         }
-        let note = self.notice.as_deref().unwrap_or_else(|| {
+        let note = self.notice.as_deref().or(self.unlisted.as_deref());
+        let note = note.unwrap_or_else(|| {
             tr("Opens a new tab. Only run adapters you trust with your user permissions.")
         });
         let card = card.py_4().gap_2();
@@ -417,7 +432,11 @@ impl SettingsWindow {
             let packages = packages.unwrap_or_default();
             let _ = this.update_in(cx, |this, _, cx| {
                 // This starts while drawing, which must not read the tabs.
-                this.plugins = Some(Picker::new(files, packages, this.local(cx)));
+                let new = Picker::new(files, packages, this.local(cx));
+                match &mut this.plugins {
+                    Some(picker) => picker.relist(new),
+                    None => this.plugins = Some(new),
+                }
                 cx.notify();
             });
         }));

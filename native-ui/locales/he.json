@@ -1468,7 +1468,7 @@
   "This folder is not in a Git repository. Choose another folder.": "התיקייה הזו אינה במאגר Git. יש לבחור תיקייה אחרת.",
   "This is too large for one picture. Select fewer lines, or wrap long lines.": "התוכן גדול מדי לתמונה אחת. יש לבחור פחות שורות או להפעיל גלישת שורות.",
   "This item changed. Refresh Files and select it again.": "הפריט השתנה. יש לרענן את תצוגת הקבצים ולבחור אותו שוב.",
-  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.": "פעולה זו תאפס את כל ההעדפות וקיצורי המקלדת. המארחים, סוכני ה־ACP המותאמים אישית, התוספים המותקנים וההפעלות יישמרו.",
+  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.": "פעולה זו תאפס את כל ההעדפות וקיצורי המקלדת. המארחים, סוכני ה־ACP המותאמים אישית, התוספים המותקנים וההפעלות יישמרו. התוספים יכובו.",
   "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost.": "הפעולה תעצור תוכניות פעילות ותמחק לכולם את כל ההיסטוריה שנבחרה, כולל הפעלות שהסתיימו. עבודה שלא נשמרה עלולה ללכת לאיבוד.",
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "הפעולה תעצור את התוכנית ותמחק לכולם את היסטוריית המסוף שלה. עבודה שלא נשמרה עלולה ללכת לאיבוד.",
   "This type of diagram is not supported.": "סוג התרשים הזה אינו נתמך.",

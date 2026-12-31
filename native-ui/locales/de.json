@@ -1468,7 +1468,7 @@
   "This folder is not in a Git repository. Choose another folder.": "Dieser Ordner liegt in keinem Git-Repository. Wähle einen anderen Ordner.",
   "This is too large for one picture. Select fewer lines, or wrap long lines.": "Das ist zu groß für ein einzelnes Bild. Wähle weniger Zeilen aus oder brich lange Zeilen um.",
   "This item changed. Refresh Files and select it again.": "Objekt geändert. Aktualisiere „Dateien“ und wähle es erneut.",
-  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.": "Dadurch werden alle Einstellungen und Tastenkürzel zurückgesetzt. Hosts, benutzerdefinierte ACP-Agenten, installierte Plugins und Sitzungen bleiben erhalten.",
+  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.": "Dadurch werden alle Einstellungen und Tastenkürzel zurückgesetzt. Hosts, benutzerdefinierte ACP-Agenten, installierte Plugins und Sitzungen bleiben erhalten. Plugins werden ausgeschaltet.",
   "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost.": "Dadurch werden laufende Programme gestoppt und alle ausgewählten Verläufe, auch abgeschlossener Sitzungen, für alle gelöscht. Ungespeicherte Arbeit kann verloren gehen.",
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Dadurch wird das Programm gestoppt und sein Terminalverlauf für alle gelöscht. Ungespeicherte Arbeit kann verloren gehen.",
   "This type of diagram is not supported.": "Dieser Diagrammtyp wird nicht unterstützt.",

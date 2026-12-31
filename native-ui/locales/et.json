@@ -1468,7 +1468,7 @@
   "This folder is not in a Git repository. Choose another folder.": "See kaust ei ole Giti hoidlas. Vali teine kaust.",
   "This is too large for one picture. Select fewer lines, or wrap long lines.": "See on ühe pildi jaoks liiga suur. Vali vähem ridu või murra pikad read.",
   "This item changed. Refresh Files and select it again.": "Objekt muutus. Värskenda failivaadet ja vali see uuesti.",
-  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.": "See lähtestab kõik eelistused ja kiirklahvid. Hostid, kohandatud ACP-agendid, paigaldatud pluginad ja seansid jäävad alles.",
+  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.": "See lähtestab kõik eelistused ja kiirklahvid. Hostid, kohandatud ACP-agendid, paigaldatud pluginad ja seansid jäävad alles. Pluginad lülitatakse välja.",
   "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost.": "See peatab töötavad programmid ja kustutab kõigi kasutajate jaoks kogu valitud ajaloo, sealhulgas lõpetatud seansid. Salvestamata töö võib kaduma minna.",
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "See peatab programmi ja kustutab kõigi kasutajate jaoks selle terminaliajaloo. Salvestamata töö võib kaduma minna.",
   "This type of diagram is not supported.": "Seda tüüpi diagrammi ei toetata.",

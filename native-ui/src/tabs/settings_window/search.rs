@@ -212,7 +212,10 @@ impl SettingsWindow {
                                 }
                             }
                             Widget::Shortcuts => {
-                                for spec in Cmd::ALL {
+                                for spec in Cmd::ALL
+                                    .iter()
+                                    .filter(|s| crate::platform::unsupported(s.action).is_none())
+                                {
                                     add(
                                         spec.title,
                                         &format!(

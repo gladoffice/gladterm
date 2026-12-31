@@ -49,7 +49,7 @@ impl SettingsWindow {
         Dialog::open(
             tr("Reset all settings?"),
             tr(
-                "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.",
+                "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.",
             ),
             Prompt::Confirm {
                 action: tr("Reset all"),

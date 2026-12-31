@@ -1468,7 +1468,7 @@
   "This folder is not in a Git repository. Choose another folder.": "Ta mapa ni v repozitoriju Git. Izberite drugo mapo.",
   "This is too large for one picture. Select fewer lines, or wrap long lines.": "Vsebina je prevelika za eno sliko. Izberite manj vrstic ali prelomite dolge vrstice.",
   "This item changed. Refresh Files and select it again.": "Predmet se je spremenil. Osvežite Datoteke in ga znova izberite.",
-  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.": "S tem se ponastavijo vse nastavitve in tipkovne bližnjice. Gostitelji, agenti ACP po meri, nameščeni vtičniki in seje bodo ohranjeni.",
+  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.": "S tem se ponastavijo vse nastavitve in tipkovne bližnjice. Gostitelji, agenti ACP po meri, nameščeni vtičniki in seje bodo ohranjeni. Vtičniki bodo izklopljeni.",
   "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost.": "S tem ustavite delujoče programe in za vse izbrišete vso izbrano zgodovino, tudi končane seje. Neshranjeno delo se lahko izgubi.",
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "S tem ustavite program in za vse izbrišete njegovo zgodovino terminala. Neshranjeno delo se lahko izgubi.",
   "This type of diagram is not supported.": "Ta vrsta diagrama ni podprta.",

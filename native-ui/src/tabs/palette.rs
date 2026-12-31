@@ -11,6 +11,7 @@ use crate::i18n::{msg, shortcut, tr};
 use crate::platform::shortcuts::{
     SYSTEM, alt_key, defaults, key_name, mac_key, ordered, searchable, words,
 };
+use crate::platform::unsupported_on;
 use crate::speech::Spoken;
 use anyhow::{Context as _, Result, ensure};
 use gladterm_control::{Action as Cmd, Spec};
@@ -197,7 +198,11 @@ impl Bindings {
             .filter(|id| *id != "$schema" && Cmd::named(id).is_none())
             .map(|id| msg("Unknown action {}.", &[id]))
             .collect();
-        for row in Cmd::ALL {
+        // An entry for another system stays in the file and uses no key here.
+        for row in Cmd::ALL
+            .iter()
+            .filter(|row| unsupported_on(os, row.action).is_none())
+        {
             let id = row.action.id();
             let Some(value) = entries.get(id) else {
                 continue;
@@ -224,7 +229,7 @@ impl Bindings {
             if keys.custom.contains(&row.action) {
                 continue;
             }
-            for key in defaults(row, os == OperatingSystem::Mac) {
+            for key in keys.defaults(row) {
                 let k = Keystroke::parse_with_os(&key, os).unwrap();
                 if keys.lookup(&k).is_none() {
                     keys.insert(row.action, k);
@@ -252,12 +257,16 @@ impl Bindings {
     }
 
     fn check(&self, cmd: Cmd, key: &str) -> Result<Keystroke> {
+        if let Some(reason) = unsupported_on(self.os, cmd) {
+            anyhow::bail!(tr(reason));
+        }
         let k = Keystroke::parse_with_os(key, self.os)
             .map_err(|_| anyhow::anyhow!(msg("Invalid shortcut {}", &[&key])))?;
         let m = k.modifiers;
         let mac = self.os == OperatingSystem::Mac;
         // Some default keys have only Shift. They can stay beside a new one.
-        let default = defaults(cmd.spec(), mac)
+        let default = self
+            .defaults(cmd.spec())
             .iter()
             .any(|key| Keystroke::parse_with_os(key, self.os).is_ok_and(|other| other == k));
         ensure!(
@@ -360,8 +369,12 @@ impl Bindings {
         self.keys.get(&cmd).map_or(&[], Vec::as_slice)
     }
 
-    /// The keys after a reset. macOS has its own.
+    /// The keys after a reset. macOS has its own. An action that this system
+    /// lacks has none, so it neither takes a key nor keeps it from others.
     pub(super) fn defaults(&self, row: &Spec) -> Vec<String> {
+        if unsupported_on(self.os, row.action).is_some() {
+            return vec![];
+        }
         defaults(row, self.os == OperatingSystem::Mac)
             .into_iter()
             .map(Into::into)
@@ -1440,7 +1453,7 @@ mod tests {
         let bound = |key: &str| keys.lookup(&Keystroke::parse_with_os(key, mac).unwrap());
         let mut used = HashSet::new();
         for row in Cmd::ALL {
-            for key in defaults(row, true) {
+            for key in keys.defaults(row) {
                 assert!(used.insert(key.clone()), "{key} has two actions");
                 assert_eq!(bound(&key), Some(row.action), "{key}");
                 let k = Keystroke::parse_with_os(&key, mac).unwrap();
@@ -1463,6 +1476,44 @@ mod tests {
         for reserved in ["cmd-q", "cmd-h", "cmd-alt-d", "cmd-1", "cmd-shift-e", "z"] {
             assert!(keys.check(Cmd::Zoom, reserved).is_err(), "{reserved}");
         }
+    }
+
+    #[test]
+    fn an_action_that_a_system_lacks_has_no_key_there() {
+        let entries = json!({"terminal.primary": "ctrl-alt-v", "tab.new": "ctrl-alt-v"});
+        for (os, cmd, key) in [
+            (
+                OperatingSystem::Windows,
+                Cmd::ScreenshotArea,
+                "ctrl-shift-s",
+            ),
+            (OperatingSystem::Windows, Cmd::Primary, "shift-insert"),
+            (OperatingSystem::Mac, Cmd::Primary, "shift-insert"),
+        ] {
+            let keys = Bindings::build(Entries::new(), os);
+            assert_eq!(keys.usage(key), (None, false), "{os:?} {key}");
+            assert!(keys.keys(cmd).is_empty() && keys.defaults(cmd.spec()).is_empty());
+            assert_eq!(keys.search_text(cmd, usize::MAX), "");
+            // Such a setting would do nothing.
+            let e = keys.change(cmd, set(&["ctrl-alt-v"])).err().unwrap();
+            assert!(e.to_string().starts_with("Not available on"), "{e}");
+
+            // A keys.json from Linux keeps its entry, and the key is free.
+            let keys = Bindings::build(serde_json::from_value(entries.clone()).unwrap(), os);
+            assert_eq!(keys.error, None);
+            assert_eq!(keys.usage("ctrl-alt-v").0, Some(Cmd::NewTab));
+            assert!(!keys.is_custom(Cmd::Primary) && keys.conflicts().is_empty());
+            assert_eq!(keys.source(), entries);
+        }
+        let windows = Bindings::build(Entries::new(), OperatingSystem::Windows);
+        let add = Change::Add(vec!["ctrl-shift-s".into()]);
+        let windows = windows.change(Cmd::NewTab, add).unwrap();
+        assert_eq!(windows.usage("ctrl-shift-s").0, Some(Cmd::NewTab));
+        // Linux has the action and keeps its key.
+        assert_eq!(
+            bound(&build(json!({})), "ctrl-shift-s"),
+            Some(Cmd::ScreenshotArea)
+        );
     }
 
     #[test]

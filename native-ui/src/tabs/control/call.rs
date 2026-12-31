@@ -542,7 +542,7 @@ impl Tabs {
             target,
             untitled: None,
             terminal,
-            reopen: self.closed.local(),
+            reopen: self.closed.local(true),
             doomed: Default::default(),
             selected: self.groups.get(self.group).map(|group| group.selected),
             view: None,
@@ -644,6 +644,8 @@ impl Tabs {
             });
         let mut order = self.order(call, pid, pane, terminal, None, cx);
         order.view = view;
+        // The action brings back more than `tab reopen`.
+        order.reopen = self.closed.local(false);
         let query = order.query(super::older_level(request), object);
         Ok((self.command_service()?, query, order))
     }

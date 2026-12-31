@@ -27,7 +27,7 @@ from cli import (
 from cli_pane import slow_service
 from crash import window
 from editor import check_kept_draft
-from flow import Connection, click, screen, wait, x
+from flow import ROOT, Connection, click, screen, wait, x
 from history_search import transcript
 from workspace import title
 
@@ -131,6 +131,10 @@ with open(os.path.join(here, "received"), "wb", buffering=0) as received:
             draw()
         elif found := re.fullmatch(rb"\x1b\[200~(.*)\x1b\[201~\r", buffer, re.S):
             text, buffer = found[1].decode(), b""
+            if text == "silent":
+                continue
+            if text == "late":
+                time.sleep(6)
             hook("UserPromptSubmit")
             save("user", text)
             if text == "ask":
@@ -435,6 +439,48 @@ def views(cli, project):
     cli.text("pane", "focus", "--pane", active)
 
 
+def disabled(cli, project):
+    """Without Chat mode each agent stays in its terminal, and its draft waits."""
+    active = cli.active()
+    agent = start(cli, "start", "claude", "--cwd", project)
+    wait("agent reads its input", (agent.dir / "received").exists)
+
+    def view(*args):
+        return cli.json(*agent.on("view", *args))["view"]
+
+    assert view("chat") == "chat"
+    cli.json(*agent.on("draft", "keep this"))
+    cli.text("pane", "focus", "--pane", agent.pane)
+    cli.text("settings", "set", "chat_disabled=true")
+    wait("back in the terminal", lambda: view() == "terminal")
+    assert "chat_disabled" in cli.fails(DENIED, *agent.on("view", "chat"))
+    x("key", "F6", "sleep", 1)
+    screen().save(ROOT / "native-ui/target/chat-disabled.png")
+    assert view() == "terminal"
+    assert agent.received() == b"", "F6 reached the agent"
+    before = len(cli.json("tab", "list")["tabs"])
+    refused = cli.result("cli", "chat", "claude")
+    assert refused.returncode and "chat_disabled" in refused.stderr, refused
+    assert len(cli.json("tab", "list")["tabs"]) == before
+    # Messages still go to the agent.
+    second = start(cli, "start", "claude", "--cwd", project, "--focus")
+    cli.text(*second.on("message", "one"))
+    cli.text(*second.on("wait", "--timeout", 20))
+    assert second.received() == paste("one")
+    assert "chat_disabled" in cli.fails(DENIED, *second.on("draft", "x"))
+    x("sleep", 1)
+    assert cli.text(*second.on("view")).strip() == "terminal"
+    cli.text("settings", "set", "chat_disabled=false")
+    cli.text("pane", "focus", "--pane", agent.pane)
+    x("key", "F6")
+    wait("F6 opens Chat again", lambda: view() == "chat")
+    x("key", "ctrl+r", "ctrl+s")
+    check_kept_draft("keep this")
+    for pane in (agent.pane, second.pane):
+        cli.text("pane", "close", "--end", "--force", "--discard", "--pane", pane)
+    cli.text("pane", "focus", "--pane", active)
+
+
 def copy(cli):
     """A copied tab starts the same agent with a conversation of its own."""
     first = RUNNING[0]
@@ -706,6 +752,7 @@ def exercise(cli):
     refuse(cli)
     watch(cli)
     views(cli, project)
+    disabled(cli, project)
     resume(cli, project)
     copy(cli)
     reopen(cli, project)

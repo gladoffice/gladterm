@@ -541,7 +541,7 @@ class Panes(unittest.TestCase):
             settings = title(child, "Settings")
             close_window(child)
             wait("workspace closed", lambda: child not in visible_windows(wid))
-            x("windowfocus", settings, "key", "ctrl+8")
+            x("windowfocus", settings, "key", "ctrl+9")
             self.assertEqual(title(wid, "Keyboard shortcuts"), settings)
             keys("Escape")
             wait("back to main", lambda: visible_windows(wid) == [wid])

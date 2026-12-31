@@ -17,7 +17,7 @@ Une **session** réunit un programme et son terminal sur un hôte. Un **onglet**
 | Renommer un onglet et l’ensemble de ses volets | **Ctrl+Shift+R**, ou clic droit sur l’onglet puis **Renommer l’onglet**. Effacez le nom pour rétablir celui par défaut. |
 | Attribuer une couleur à un onglet | Clic droit sur l’onglet puis **Couleur de l’onglet** |
 | Ouvrir une copie d’un onglet | Clic droit sur l’onglet puis [**Dupliquer l’onglet**](#duplicate-a-tab) |
-| Rouvrir un onglet fermé | [**Ctrl+Alt+Shift+T**](#reopen-a-closed-tab) |
+| Rouvrir le dernier onglet, volet ou vue fermé | [**Ctrl+Alt+Shift+T**](#reopen-a-closed-tab) |
 | Scinder le volet qui a le focus | Survolez **+** ou **Nouveau volet**, [choisissez une direction](#launch-a-tab-or-split), puis cliquez sur un programme ou un outil |
 | Placer un volet dans son propre onglet | Faites glisser son en-tête ou la poignée du terminal sur **Nouvel onglet** dans la barre de titre |
 | Déplacer un onglet ou un volet dans une fenêtre distincte | Faites-le glisser sur [**Nouvelle fenêtre**](#move-work-to-another-window) dans la barre de titre |
@@ -123,16 +123,19 @@ Fermer le dernier onglet conserve les panneaux fixes épinglés. Une fenêtre se
 
 ### Rouvrir un onglet fermé
 
-Appuyez sur **Ctrl+Alt+Shift+T** ou faites un clic droit sur un onglet et choisissez **Rouvrir l’onglet fermé**. Le dernier onglet fermé retrouve sa place, ses volets, son nom et sa couleur. Répétez l’opération pour remonter plus loin. Chaque fenêtre conserve ses 10 derniers onglets fermés, uniquement en mémoire.
+Appuyez sur **Ctrl+Alt+Shift+T** ou faites un clic droit sur un onglet et choisissez **Rouvrir le dernier élément fermé**. Ce que vous avez fermé en dernier revient : un onglet, un volet d’un onglet ou une vue d’un panneau fixe. Répétez l’opération pour remonter plus loin. Chaque fenêtre conserve les 10 derniers de ces éléments, tous types confondus, uniquement en mémoire.
 
-| Situation à la fermeture de l’onglet | Ce que vous retrouvez |
+Un onglet retrouve sa place, ses volets, son nom et sa couleur. Un volet ou une vue retrouve sa pile ou sa division, et un panneau fixe sa taille. Si cet emplacement n’existe plus, un terminal reçoit son propre onglet et une vue son panneau fixe habituel.
+
+| Situation à la fermeture | Ce que vous retrouvez |
 |---|---|
 | Vous avez laissé la session tourner | La même session. Si une autre fenêtre la contrôle désormais, vous l’observez. |
 | Vous avez terminé la session, ou elle s’est terminée plus tard | Un nouveau shell dans son dernier dossier. Les commandes ne sont pas rejouées. |
 | L’onglet contenait un agent avec une conversation | La dernière conversation, ou un nouveau shell si vous aviez quitté l’agent. Cela ne fonctionne que si [**Reprendre les conversations des agents**](../agents.md) est activé. |
-| Il affichait Fichiers, Éditeur, Git ou Sessions | Le même dossier, ainsi que tous les fichiers de l’éditeur. Le texte abandonné est perdu. |
+| Il affichait Fichiers, Éditeur, Git ou Sessions | Le même dossier et ce que Fichiers suivait, ainsi que tous les fichiers de l’éditeur. Le texte abandonné est perdu. |
+| Il affichait une extension | La vue d’une extension installée. Une vue issue d’un seul fichier Lua ne revient pas, car cela exécuterait à nouveau son script. |
 
-Un onglet SSH fermé se reconnecte à son hôte. Si un onglet ne peut pas se rouvrir, par exemple parce que son hôte est inaccessible, il passe à la fin de la liste. Une session à laquelle vous vous rattachez par un autre moyen disparaît de la liste. Un volet que vous fermez seul dans un onglet n’y figure pas. Si la fermeture du dernier onglet entraîne celle de sa fenêtre, une autre fenêtre ouverte sur le même hôte peut rouvrir l’onglet. La fermeture d’une fenêtre entière efface la liste de ses onglets fermés. Retrouvez les sessions encore actives dans [Sessions](#reattach-and-restore). En ligne de commande, `gladterm tab reopen` ignore les onglets qui contiennent un terminal sur un autre hôte et rouvre le dernier onglet fermé entièrement situé sur cet ordinateur. Le raccourci et le menu permettent de retrouver les onglets ignorés.
+Un onglet SSH fermé se reconnecte à son hôte. Si un onglet ne peut pas se rouvrir, par exemple parce que son hôte est inaccessible, il passe à la fin de la liste. Une session à laquelle vous vous rattachez par un autre moyen disparaît de la liste. Il en va de même d’une vue que vous rouvrez vous-même. Déplacer une vue ou lancer `gladterm dock hide` n’ajoute rien à la liste. Pour un seul fichier fermé dans l’éditeur, appuyez sur **Ctrl+Shift+F4** dans celui-ci. Si la fermeture du dernier onglet entraîne celle de sa fenêtre, une autre fenêtre ouverte sur le même hôte peut rouvrir l’onglet, mais pas les volets et les vues fermés avant lui. La fermeture d’une fenêtre entière efface sa liste. Retrouvez les sessions encore actives dans [Sessions](#reattach-and-restore). En ligne de commande, `gladterm tab reopen` ignore les volets, les vues et les onglets qui contiennent un terminal sur un autre hôte et rouvre le dernier onglet fermé entièrement situé sur cet ordinateur. Le raccourci et le menu permettent de retrouver ce qu’elle a ignoré.
 
 ## Panneaux fixes et outils du projet
 
@@ -306,7 +309,7 @@ Rien n’est jamais écrasé. Si le nom est déjà pris, la nouvelle entrée re�
 GladTerm traite toute archive comme une source non fiable :
 
 - Une entrée ne peut pas sortir du dossier d’extraction.
-- Les liens symboliques qui pointent hors du dossier sont ignorés. Il en va de même des liens vers d’autres liens dont la cible n’existe pas, des liens vers une entrée qui a reçu un numéro parce que son nom était déjà pris, des liens portant un nom que deux entrées d’un fichier ZIP reçoivent quand GladTerm rend lisibles d’anciens noms et, sous Windows, des noms interdits par le système. Un message les énumère.
+- Les liens symboliques qui pointent hors du dossier sont ignorés. Il en va de même des liens vers d’autres liens dont la cible n’existe pas, des liens vers un nom que le dossier contient déjà, des liens portant un nom que deux entrées d’un fichier ZIP reçoivent quand GladTerm rend lisibles d’anciens noms et, sous Windows, des noms interdits par le système. Un message les énumère.
 - Les programmes perdent leurs bits setuid et setgid.
 - Une archive tar contenant des fichiers de périphérique, des noms comportant `..` ou des liens physiques vers des fichiers externes est refusée en bloc : rien n’est extrait. Sous Windows, les entrées comportant `..` dans leur nom restent dans le dossier ; les liens physiques vers des fichiers externes sont ignorés et signalés par un message, et les fichiers de périphérique deviennent des fichiers vides.
 - L’archive est également refusée en bloc si le nom ou la cible d’un lien que 7-Zip refuse contient un saut de ligne ou ` : `, ou si 7-Zip refuse un très grand nombre de liens.

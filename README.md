@@ -64,12 +64,12 @@ On a Mac, most of these shortcuts use Command instead of Ctrl, for example **Com
 | Ctrl+Shift+P | Search the command palette by name, [action ID](docs/actions.md) or shortcut. |
 | Ctrl+Shift+X | Open Plugins. |
 | Ctrl+Alt+K / Ctrl+Alt+H | Edit shortcuts, with [several keys for one action](docs/guide/configuration.md#keyboard-shortcuts) if you like, or open Help. Use **Reset all keys** in Keyboard shortcuts to restore the default bindings. |
-| Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Fonts & layout, Terminal, Agents, Language, Hosts, Plugins, Keyboard shortcuts, Search, Tools & Notifications, CLI permissions and About & updates. **Ctrl+1** through **Ctrl+9** and **Ctrl+0** open the first ten directly. |
+| Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Fonts & layout, Terminal, Chat mode, Agents, Language, Hosts, Plugins, Keyboard shortcuts, Search, Tools & Notifications, CLI permissions and About & updates. **Ctrl+1** through **Ctrl+9** and **Ctrl+0** open the first ten directly. |
 | Ctrl+Shift+T / Ctrl+Shift+W | Open a shell tab or close the selected view. Choose **Keep running** to reconnect later. |
 | Ctrl+Shift+N | Open a new window with a shell in the folder of the last active terminal. In Files, it creates a folder. |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | Cycle tabs or switch to the previous or next tab. **Ctrl+Alt+1** through **Ctrl+Alt+9** jump by position. |
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | Move the active tab left or right. |
-| Ctrl+Alt+Shift+T | [Reopen the last closed tab](docs/guide/workspace.md#reopen-a-closed-tab). |
+| Ctrl+Alt+Shift+T | [Reopen the last closed tab, pane or view](docs/guide/workspace.md#reopen-a-closed-tab). |
 | Ctrl+Shift+R / Ctrl+Alt+P | Rename the current tab or search tab titles, panes and terminal output. |
 | Ctrl+Shift+Space | Focus the next pane. You can also find **Focus next pane** in the command palette. |
 | Ctrl+Shift+B / Ctrl+Shift+K | Browse [Files](docs/guide/workspace.md#browse-local-folders) or open the [Editor](docs/guide/workspace.md#edit-a-local-file) for text, hex and images. Without a file, Editor starts with an empty document. |
@@ -110,7 +110,7 @@ Open the [theme comparison](docs/color-study.html) in a browser to preview light
 | See what a file contains | Press **Alt+Enter** in Files for its [**Properties**](docs/guide/workspace.md#find-duplicate-and-inspect-entries), such as the camera of a photo or the length of a video. |
 | Extract or compress an archive | Right-click it in Files and choose **Extract**, or select files and choose [**Compress…**](docs/guide/workspace.md#extract-and-compress-archives). |
 
-In **Settings → Language** (**Ctrl+5**), choose one of [42 interface languages](docs/languages.md). Set the [spacing between CJK and Latin text and the regional form of CJK characters](docs/theme.md#language) on the same page. Right-to-left layout for Arabic, Hebrew and Persian is still limited.
+In **Settings → Language** (**Ctrl+6**), choose one of [42 interface languages](docs/languages.md). Set the [spacing between CJK and Latin text and the regional form of CJK characters](docs/theme.md#language) on the same page. Right-to-left layout for Arabic, Hebrew and Persian is still limited.
 
 In **Settings → Fonts & layout**, set a font with two optional fallbacks, a size and **Ligatures** for each of the eight [font roles](docs/theme.md#fonts--layout), such as Terminal, Editor and Chat. The preview compares scripts and operators such as `4!=9`.
 

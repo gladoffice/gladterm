@@ -528,7 +528,8 @@ Open the tab that was closed last in this window.
 Tabs with a terminal on another host are skipped. Reopen those in the window.
 Sessions that still run come back. Others start a new shell in the same folder,
 and agents continue their saved conversation when the tab is shown, which needs
-the input permission. A window remembers its last 10 closed tabs until it closes.
+the input permission. Closed panes and views are skipped, too. A window
+remembers the last 10 closed tabs, panes and views until it closes.
 
 Options
   --window N               A window number from window list
@@ -5379,7 +5380,7 @@ shortcuts and saved permissions have their own groups.
 
 Arguments
   TEXT                     Only settings with these words in the name, label, description or keywords.
-  --page PAGE              Only the settings of this page. One of appearance, fonts, terminal, acp, language, hosts, plugins, keys, search, tools, permissions, about.
+  --page PAGE              Only the settings of this page. One of appearance, fonts, terminal, chat, acp, language, hosts, plugins, keys, search, tools, permissions, about.
   --changed                Only values that differ from the default.
 
 Options
@@ -5468,7 +5469,7 @@ unreadable settings file. Hosts, ACP agents, plugins and sessions stay.
 
 Arguments
   SETTING ...              Names from settings list.
-  --page PAGE              All settings of this page. One of appearance, fonts, terminal, acp, language, hosts, plugins, keys, search, tools, permissions, about.
+  --page PAGE              All settings of this page. One of appearance, fonts, terminal, chat, acp, language, hosts, plugins, keys, search, tools, permissions, about.
   --all                    All settings and keyboard shortcuts.
 
 Options
@@ -5546,7 +5547,7 @@ Without --focus, a window that is already open stays where it is. The
 desktop can give the keyboard to a new window.
 
 Arguments
-  PAGE                     The page to show. One of appearance, fonts, terminal, acp, language, hosts, plugins, keys, search, tools, permissions, about.
+  PAGE                     The page to show. One of appearance, fonts, terminal, chat, acp, language, hosts, plugins, keys, search, tools, permissions, about.
 
 Options
   --window N               A window number from window list

@@ -1,5 +1,5 @@
 //! A tool is identified independently of its current tab, dock or window.
-use super::{Cd, CloseDocument, ClosedFiles, Dock, Item, Kind, Pane, ReturnFocus, Tabs, Views};
+use super::{Cd, CloseDocument, Dock, Item, Kind, Pane, ReturnFocus, Tabs, Views};
 use crate::{
     tabs::search_window::Request,
     views::{Follow, Open, OpenFile, ShowInFiles, instances, project::Choice},
@@ -270,7 +270,7 @@ impl Tabs {
         let Item::Builtin(kind, id) = item else {
             return;
         };
-        let saved = self.docks.reopen.remove(&id);
+        let mut saved = self.docks.reopen.remove(&id);
         let mode = (kind == Kind::Files)
             .then(|| self.docks.initial_folder.take())
             .flatten();
@@ -280,10 +280,15 @@ impl Tabs {
         } else {
             Follow::Fixed
         };
-        let closed = if new && mode.is_none() {
-            self.docks.closed.take()
-        } else {
-            None
+        let closed = match &mut saved {
+            Some(saved) => {
+                if kind == Kind::Files {
+                    self.docks.closed = None;
+                }
+                saved.closed.take()
+            }
+            None if new && mode.is_none() => self.docks.closed.take(),
+            None => None,
         };
         let root = if let Some(closed) = &closed {
             closed.root.clone()
@@ -294,6 +299,9 @@ impl Tabs {
         } else {
             self.project_root(cx)
         };
+        if saved.is_none() {
+            self.closed.opened(kind, &root);
+        }
         let local = (self.launchers.is_some() && self.primary.host().is_none())
             .then(|| self.primary.path().to_owned());
         let file = self
@@ -304,6 +312,7 @@ impl Tabs {
             let mut view = Views::new(kind, root, local, cx);
             if let Some(closed) = &closed {
                 view.restore_folders(closed.expanded.clone());
+                view.follow = closed.follow.clone();
             }
             if new {
                 view.follow = follow;
@@ -719,13 +728,7 @@ impl Tabs {
         let files = lead.is_some();
         let before = std::mem::replace(&mut self.docks.lead, lead);
         if !files && let Some(pane) = before.and_then(|item| self.docks.panes.get(&item)) {
-            let v = pane.view.read(cx);
-            self.docks.closed = Some(ClosedFiles {
-                root: v.root().to_owned(),
-                expanded: v.expanded_folders(),
-                follow: v.follow.clone(),
-                last_followed: pane.last_followed.clone(),
-            });
+            self.docks.closed = Some(pane.closed(cx));
         }
         self.docks.recent.retain(|i| tools.contains(i));
         self.docks

@@ -1,7 +1,7 @@
 //! Shared chat surface. Transcript rows keep the ChatView's selection and copy
 //! coordinates; neither the composer nor the live footer is part of that list.
 use super::{
-    ChatView, Client, Gutter,
+    ChatView, Client, Gutter, Row,
     buttons::{Control, is_tool, is_work},
 };
 use crate::i18n::{msg, tr};
@@ -14,10 +14,11 @@ use crate::{
 };
 use gladterm_plugin::{Block, Section, SectionKind};
 use gpui::{
-    App, Context, Div, FontWeight, MouseButton, StyledText, Window, accesskit::Live, div,
+    App, Context, Div, FontWeight, MouseButton, Pixels, StyledText, Window, accesskit::Live, div,
     prelude::*, px, rgb, size,
 };
 use pulldown_cmark::Alignment;
+use std::{cell::RefCell, collections::HashMap};
 
 fn accent_on_dark(accent: Color) -> u32 {
     if accent.is_light() {
@@ -62,8 +63,7 @@ fn symbol_with_keys(cx: &gpui::App, label: &'static str, keys: &str) -> gpui::St
         format!("{} ({keys})", tr(label))
     };
     let icon = match label {
-        "Source" => crate::icon!(own "markdown", 16.),
-        "Preview" => crate::icon!("book-open", 16.),
+        "Source" | "Preview" => crate::icon!(own "markdown", 16.),
         "Quote" => crate::icon!("quote", 15.),
         "Stop" => crate::icon!("ban", 16.),
         "Find in conversation" => crate::icon!(own "search", 16.),
@@ -150,6 +150,11 @@ pub(super) fn is_spoken(section: &Section) -> bool {
     section.kind == SectionKind::Card && !others.iter().any(|&id| section.id.starts_with(id))
 }
 
+/// Whether a message stands on the right, as those of the user do by default.
+fn on_right(section: &Section, prefs: &Preferences) -> bool {
+    !prefs.chat_one_side && section.id.starts_with("user-")
+}
+
 /// The color behind the text of a section.
 pub(super) fn surface(section: &Section, theme: &Theme) -> Color {
     if !is_spoken(section) {
@@ -163,14 +168,38 @@ pub(super) fn surface(section: &Section, theme: &Theme) -> Color {
 
 /// The widths of the messages in one pass of drawing. Each row asks for that of
 /// its whole message.
-pub(super) type Widths = std::cell::RefCell<std::collections::HashMap<usize, Option<gpui::Pixels>>>;
+pub(super) struct Widths {
+    /// What the list gives to each row.
+    pub room: Pixels,
+    pub bubbles: RefCell<HashMap<usize, Pixels>>,
+}
 
 impl ChatView {
+    /// The width of a bubble, which the name and the buttons above it share.
+    pub(super) fn width(
+        &self,
+        section: usize,
+        widths: &Widths,
+        window: &Window,
+        prefs: &Preferences,
+    ) -> Pixels {
+        let limit = match prefs {
+            _ if prefs.chat_wide_bubbles => return widths.room,
+            _ if prefs.chat_one_side => widths.room,
+            _ => widths.room * 0.85,
+        };
+        let mut bubbles = widths.bubbles.borrow_mut();
+        *bubbles.entry(section).or_insert_with(|| {
+            let short = self.short_width(section, window, prefs);
+            short.map_or(limit, |width| width.min(limit))
+        })
+    }
+
     /// Draw one row of a message as a part of its bubble. Rows are separate in the
     /// list, so each one finds the same width and only the outer ones are round.
     pub(super) fn bubble(
         &self,
-        index: usize,
+        row: usize,
         section: usize,
         line: impl IntoElement,
         widths: &Widths,
@@ -182,28 +211,20 @@ impl ChatView {
             return div().w_full().child(line);
         }
         let prefs = cx.global::<Preferences>();
-        let sides = prefs.chat_sides;
-        let width = *widths
-            .borrow_mut()
-            .entry(section)
-            .or_insert_with(|| self.short_width(section, window, prefs));
-        let last = index + 1 == s.start + s.count;
+        let first = matches!(self.layout.row(row - 1), Row::Header(_));
+        let last = self.layout.section(row + 1) != Some(section);
         div()
             .w_full()
             .flex()
-            .when(sides && s.id.starts_with("user-"), |s| s.justify_end())
+            .when(on_right(s, prefs), |s| s.justify_end())
             .when(last, |s| s.pb_1())
             .child(
                 div()
-                    .map(|s| match width {
-                        Some(width) => s.w(width),
-                        None => s.w_full(),
-                    })
-                    .max_w(gpui::relative(if sides { 0.85 } else { 1. }))
-                    .min_w_0()
+                    .w(self.width(section, widths, window, prefs))
+                    .flex_none()
                     .px_2()
                     .bg(rgb(surface(s, prefs.colors()).0))
-                    .when(index == s.start, |s| s.pt_2().rounded_t_xl())
+                    .when(first, |s| s.pt_2().rounded_t_xl())
                     .when(last, |s| s.pb_2().rounded_b_xl())
                     .child(line),
             )
@@ -211,21 +232,17 @@ impl ChatView {
 
     /// The width of a short message without lists, code or tables. Others take
     /// all the room.
-    fn short_width(
-        &self,
-        section: usize,
-        window: &Window,
-        prefs: &Preferences,
-    ) -> Option<gpui::Pixels> {
-        let s = &self.layout.sections[section];
-        let blocks = &self.blocks[s.start..s.start + s.count];
-        let size: usize = blocks.iter().take(21).map(|b| b.text.len()).sum();
-        if blocks.len() > 20 || size > 600 || self.layout.alternate(section) {
+    fn short_width(&self, section: usize, window: &Window, prefs: &Preferences) -> Option<Pixels> {
+        let shown = self.layout.shown(section);
+        let blocks = shown.clone().take(21);
+        let blocks = blocks.map(|i| (i, self.layout.block(&self.blocks, i)));
+        let size: usize = blocks.clone().map(|(_, b)| b.text.len()).sum();
+        if shown.len() > 20 || size > 600 || self.layout.raw(section) {
             return None;
         }
         let mut widest = px(0.);
-        for (i, block) in blocks.iter().enumerate() {
-            let line = self.layout.line(s.start + i, Some(section));
+        for (i, block) in blocks {
+            let line = self.layout.line(i, Some(section));
             let block = line.and_then(|l| l.display.as_deref()).unwrap_or(block);
             let marks = line.map_or(&[][..], |l| &l.spans);
             if block.style != "body"
@@ -292,7 +309,7 @@ impl ChatView {
     }
 
     /// List queued prompts that the transcript does not show yet.
-    fn queued(&self, margin: gpui::Pixels, cx: &App) -> Option<gpui::Stateful<Div>> {
+    fn queued(&self, margin: Pixels, cx: &App) -> Option<gpui::Stateful<Div>> {
         let (_, rest) = self.split_queue();
         let theme = Theme::get(cx);
         let muted = theme.chat.ink(0xa9bbd1);
@@ -340,6 +357,8 @@ impl ChatView {
         row: usize,
         index: usize,
         h: &Profile,
+        widths: &Widths,
+        window: &Window,
         cx: &Context<Client>,
     ) -> gpui::AnyElement {
         let section = &self.layout.sections[index];
@@ -353,7 +372,9 @@ impl ChatView {
         let quiet = work || notice;
         let queued = user && !self.queue.is_empty() && self.split_queue().0.contains(&index);
         let theme = Theme::get(cx);
-        let right = user && cx.global::<Preferences>().chat_sides;
+        let prefs = cx.global::<Preferences>();
+        let spoken = is_spoken(section);
+        let right = on_right(section, prefs);
         let glyph = match section.kind {
             SectionKind::Activity { state } if work => super::sections::activity_glyph(state),
             _ => None,
@@ -386,12 +407,20 @@ impl ChatView {
                 })
                 .aria_active_descendant()
             })
-            .w_full()
             .flex()
             .items_center()
-            .gap_1()
-            .px_3()
-            .when(right, |s| s.justify_end())
+            .map(|s| {
+                if spoken {
+                    // The edges of the bubble. A longer name goes beyond it.
+                    s.min_w(self.width(index, widths, window, prefs))
+                        .max_w(widths.room)
+                        .gap_2()
+                        .justify_between()
+                } else {
+                    s.w_full().gap_1().px_3().min_w_0()
+                }
+            })
+            .when(right, |s| s.flex_row_reverse())
             .when(tool, |s| {
                 s.mt_2()
                     .rounded_t_md()
@@ -404,8 +433,7 @@ impl ChatView {
                 4.
             } else {
                 8.
-            }))
-            .min_w_0();
+            }));
         let heading = div()
             .id("fold-message")
             .role(gpui::Role::Button)
@@ -413,7 +441,7 @@ impl ChatView {
             .aria_expanded(!folded)
             .cursor_pointer()
             .flex()
-            .when(!right, |s| s.flex_1())
+            .when(!spoken, |s| s.flex_1())
             .min_w_0()
             .items_center()
             .gap_2()
@@ -462,25 +490,53 @@ impl ChatView {
                 client.press_control(&source, row, Control::Fold, w, cx);
             }));
         bar = bar.child(self.control(heading, row, Control::Fold, cx));
+        let hidden = spoken && !self.shows_buttons(index, prefs);
+        let mut buttons = div()
+            .relative()
+            .flex()
+            .flex_none()
+            .gap_1()
+            .when(hidden, |s| s.opacity(0.));
         for control in self.header_controls(index).into_iter().skip(1) {
-            let raw = control == Control::View && self.layout.alternate(index);
+            let switched = control == Control::View && self.layout.alternate(index);
             let label = match control {
-                Control::View if raw => "Preview",
-                Control::View => "Source",
+                Control::View if switched == user => "Source",
+                Control::View => "Preview",
                 Control::Quote => "Quote",
                 _ => "Copy",
             };
             let source = self.layout.clone();
             let button = symbol_action(cx, label)
                 .text_color(rgb(background.ink(0xa6bdd8)))
-                .when(raw, |s| s.bg(rgb(0x184362)).text_color(rgb(0xabe4ff)))
+                .when(switched, |s| s.bg(rgb(0x184362)).text_color(rgb(0xabe4ff)))
                 .on_click(cx.listener(move |client, _, w, cx| {
                     client.press_control(&source, row, control, w, cx);
                 }));
-            bar = bar.child(self.control(button, row, control, cx));
+            buttons = buttons.child(self.control(button, row, control, cx));
         }
+        // A finger cannot hover. Its first tap only shows the buttons.
+        let buttons = buttons.when(hidden, |s| {
+            s.child(div().absolute().inset_0().on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|_, _, _, cx| {
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            ))
+        });
+        let bar = bar.when(!folded, |s| s.child(buttons));
+        let bar = if spoken {
+            div()
+                .w_full()
+                .flex()
+                .when(right, |s| s.justify_end())
+                .child(bar)
+                .into_any_element()
+        } else {
+            bar.into_any_element()
+        };
         if self.unread.first != Some(index) {
-            return bar.into_any();
+            return bar;
         }
         let color = rgb(theme.chat.ink(0x9bdcff));
         let rule = || div().flex_1().h(px(1.)).bg(color);
@@ -523,8 +579,8 @@ impl ChatView {
         row: usize,
         b: &super::Block,
         marks: &[(std::ops::Range<usize>, crate::worker::rich::Ink)],
-        alignment: [Alignment; 8],
-        widths: [u8; 8],
+        (alignment, widths): ([Alignment; 8], [u8; 8]),
+        room: Pixels,
         cx: &Context<Client>,
     ) -> gpui::Stateful<Div> {
         let prefs = cx.global::<Preferences>();
@@ -549,15 +605,20 @@ impl ChatView {
             .line_height(px(font + 8.))
             .border_b_1()
             .border_color(rgb(theme.ui().border));
+        // Columns without room for a letter stand below each other.
+        let columns = b.text.split('\t').count();
+        let stacked = room < px((font + 24.) * columns as f32);
+        if stacked {
+            cells = cells.flex_col();
+        }
         let mut start = 0;
         let parts = super::fragments(b, &[]);
         for ((text, align), width) in b.text.split('\t').zip(alignment).zip(widths) {
             let end = start + text.len();
             let mut spans = vec![];
             let mut cell = div()
-                .flex_1()
-                .flex_grow(f32::from(width))
-                .when(start > 0, |s| {
+                .when(!stacked, |s| s.flex_1().flex_grow(f32::from(width)))
+                .when(start > 0 && !stacked, |s| {
                     s.border_l_1().border_color(rgb(theme.ui().border))
                 })
                 .min_w_0()
@@ -653,8 +714,10 @@ impl ChatView {
             .line_height(px((body * 1.56).round()))
             .text_size(px(body))
             .text_color(rgb(surface.ink(0xdce3ee)));
-        if s.id.starts_with("user-") {
-            return row.text_color(rgb(theme.message.ink(0xe4efff)));
+        let user = s.id.starts_with("user-");
+        let row = row.when(user, |s| s.text_color(rgb(theme.message.ink(0xe4efff))));
+        if user && !self.layout.alternate(section) {
+            return row;
         }
         if s.id.starts_with(crate::worker::notice::ID) {
             return row.text_color(rgb(surface.ink(0xa9bbd1)));
@@ -683,7 +746,7 @@ impl ChatView {
                     0xb4c7df
                 })));
         }
-        if gutter.is_some() || self.layout.alternate(section) {
+        if gutter.is_some() || self.layout.raw(section) {
             return row
                 .bg(rgb(gutter
                     .and_then(super::sections::diff_background)
@@ -695,7 +758,8 @@ impl ChatView {
                 .min_h(px(24.));
         }
         // The parser hides the closing line of a fence, however it is written.
-        let closing = self.blocks[index].text == "```"
+        let text = &self.layout.block(&self.blocks, index).text;
+        let closing = text == "```"
             || self
                 .layout
                 .line(index, Some(section))
@@ -721,7 +785,7 @@ impl ChatView {
             "added" | "removed" | "code" => super::paragraph(style, prefs),
             "separator" => row.h(px(1.)).bg(rgb(0x364459)),
             _ if closing => row.bg(rgb(0x0b1018)).rounded_b_md().h(px(8.)),
-            _ if self.blocks[index].text.is_empty() => row.h(px(8.)),
+            _ if text.is_empty() => row.h(px(8.)),
             _ => row,
         }
     }
@@ -1125,9 +1189,14 @@ impl Client {
             let corner = (!self.waits(cx)).then(|| {
                 crate::packages::corner(cx.weak_entity().into(), || self.seen(cx.entity_id(), cx), cx)
             });
-            self.reach_messages(messages.relative(), cx)
+            let messages = self.reach_messages(messages.relative(), cx);
+            messages
+                .when(!cx.global::<Preferences>().chat_buttons, |s| {
+                    s.child(self.conversation.pointer_watch(cx))
+                })
                 .child(self.conversation.scroller(
                     side,
+                    px(pane.w) - (pad + side) * 2.,
                     self.speech.is_some(),
                     document_menu,
                     cx,
@@ -1150,8 +1219,10 @@ impl Client {
         }
         let mut spans = Vec::new();
         let mut rows = Vec::new();
+        let hides_status = cx.global::<Preferences>().chat_hide_status;
         let info: Vec<_> = h
             .footer(&self.frame)
+            .filter(|_| !hides_status)
             .enumerate()
             .map(|(row, line)| {
                 let selected = reader
@@ -1204,8 +1275,8 @@ impl Client {
                 .children(self.plugin_row(pad + side, cx))
                 .child(self.chat_composer(pad + side, blocker, cx));
         }
-        if let Some(status) = self.acp_status(cx) {
-            root = root.child(status);
+        if !hides_status {
+            root = root.children(self.acp_status(cx));
         }
         if !preview && !info.is_empty() {
             let prefs = cx.global::<Preferences>();
@@ -1343,7 +1414,7 @@ impl Client {
             })
     }
 
-    fn task_list(&self, margin: gpui::Pixels, cx: &Context<Self>) -> Option<Div> {
+    fn task_list(&self, margin: Pixels, cx: &Context<Self>) -> Option<Div> {
         use crate::worker::tasks::{Status, progress};
         let chat = self.chat.as_ref()?;
         let (done, current) = progress(&chat.tasks)?;
@@ -1429,7 +1500,7 @@ impl Client {
 
     /// The plugins above the message box. They leave while anything waits for an
     /// answer, so that nothing they draw is next to it.
-    fn plugin_row(&self, margin: gpui::Pixels, cx: &mut Context<Self>) -> Option<Div> {
+    fn plugin_row(&self, margin: Pixels, cx: &mut Context<Self>) -> Option<Div> {
         let pane = self.area.unwrap();
         if pane.h < 360.
             || !crate::packages::above_message(cx)
@@ -1460,7 +1531,7 @@ impl Client {
 
     fn chat_composer(
         &mut self,
-        margin: gpui::Pixels,
+        margin: Pixels,
         blocker: Option<Blocker>,
         cx: &mut Context<Self>,
     ) -> Div {

@@ -106,7 +106,7 @@ catalog! {
         MoveRight "tab.move_right" "Move tab right" "Move this tab one position toward the end." ["ctrl-shift-pagedown"];
         TabColor "tab.color" "Tab color" "Mark this tab with a color." [];
         DuplicateTab "tab.duplicate" "Duplicate tab" "Open new terminals with the same folders and layout next to this tab." [];
-        ReopenTab "tab.reopen" "Reopen closed tab" "Bring back the last tab closed in this window." ["ctrl-alt-shift-t"];
+        ReopenTab "tab.reopen" "Reopen last closed" "Bring back the tab, pane or view closed last in this window." ["ctrl-alt-shift-t"];
         CloseTab "tab.close" "Close tab" "Close this tab and its panes using your session preferences." [];
         CloseOthers "tab.close_others" "Close other tabs" "Close all other tabs using your session preferences." [];
         CloseRight "tab.close_right" "Close tabs to the right" "Close tabs to the right using your session preferences." [];

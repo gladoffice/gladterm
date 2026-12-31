@@ -89,6 +89,7 @@ use wire::{Access, Foreground, Frame, View};
 const SKY: u32 = 0x38bdf8;
 const BAR: f32 = 52.;
 const COMPOSING: &str = "Finish composing or press Escape first.";
+const CHAT_OFF: &str = "Chat mode is disabled in Settings.";
 const ACP_HINT: &str =
     "Right-click the tab and choose New ACP conversation to chat with this agent.";
 
@@ -189,6 +190,8 @@ struct Client {
     notice: String,
     /// Why the last command did nothing. It covers the notice for a while.
     refusal: Option<(&'static str, Task<()>)>,
+    /// Waits until Chat can close, because the settings turned it off.
+    leaving: Option<Task<()>>,
     agent: tabs::Memory,
     /// A command switches the view. The keyboard stays where it is.
     quiet: bool,
@@ -305,7 +308,10 @@ impl Client {
             return self.status(COMPOSING, cx);
         }
         self.switch(Mode::Terminal, window, cx);
-        self.status(self.terminal_help(), cx);
+        // The settings can close Chat just when a report did not arrive.
+        if !(self.chat_off(cx) && self.notice == chat::UNCONFIRMED) {
+            self.status(self.terminal_help(), cx);
+        }
         self.resize(window, cx);
     }
 
@@ -416,9 +422,61 @@ impl Client {
         }
     }
 
+    /// Whether the settings keep this terminal out of Chat. A conversation over
+    /// ACP has nothing else to show.
+    fn chat_off(&self, cx: &App) -> bool {
+        cx.global::<theme::Preferences>().chat_disabled && !self.is_acp_chat()
+    }
+
+    /// Go back to the terminal once the settings turn Chat off. This waits for the
+    /// report of a message and for the end of a composition.
+    fn leave_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.leaves(window, cx) {
+            self.leaving = None;
+            return;
+        }
+        self.leaving = Some(cx.spawn_in(window, async move |this, cx| {
+            loop {
+                async_io::Timer::after(std::time::Duration::from_millis(250)).await;
+                let again = this.update_in(cx, |this, w, cx| this.leaves(w, cx));
+                if !matches!(again, Ok(true)) {
+                    break;
+                }
+            }
+        }));
+    }
+
+    /// Leave Chat if nothing holds it. Tells whether to try again later.
+    fn leaves(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let in_chat = |mode: &Mode| matches!(mode, Mode::Chat(_) | Mode::Sleeping);
+        if !self.chat_off(cx) || !in_chat(&self.mode) {
+            return false;
+        }
+        let typing = window.is_window_active() && self.focus.contains_focused(window, cx);
+        let gate = self.ime.outside_switch(typing);
+        // The footer asks the user to confirm the end of a composition.
+        let asked = self.handoff.is_some() && gate != Switch::Immediate;
+        let unreported = self.chat.as_ref().is_some_and(|chat| chat.unreported());
+        if !asked && !unreported && !self.composing(cx) {
+            self.quiet = true;
+            self.begin_handoff(Handoff::Terminal, gate, window, cx);
+            self.quiet = false;
+        }
+        in_chat(&self.mode)
+    }
+
     fn enable(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.mode, Mode::Sending { .. }) {
             return;
+        }
+        if self.chat_off(cx) {
+            if matches!(self.mode, Mode::Chat(_) | Mode::Sleeping) {
+                self.leave_chat(window, cx);
+                if matches!(self.mode, Mode::Terminal) {
+                    return;
+                }
+            }
+            return self.refuse(CHAT_OFF, cx);
         }
         if self.composing(cx) {
             return self.status(COMPOSING, cx);
@@ -794,6 +852,12 @@ impl Client {
             "f6" | "escape" if matches!(self.mode, Mode::Review { .. }) => {
                 self.swallow_held = true;
                 self.show_grid(window, cx)
+            }
+            "f6" if !k.modifiers.shift
+                && self.chat_off(cx)
+                && (self.feed.is_some() || self.offers_acp()) =>
+            {
+                self.refuse(CHAT_OFF, cx)
             }
             "f6" if self.offers_acp()
                 && matches!(self.mode, Mode::Terminal)

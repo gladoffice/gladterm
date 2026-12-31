@@ -341,8 +341,16 @@ pub struct Preferences {
     pub status_size: u8,
     pub status_ligatures: bool,
     pub full_width: bool,
-    /// Your messages stand on the right and replies on the left.
-    pub chat_sides: bool,
+    /// Agents with a terminal never show Chat.
+    pub chat_disabled: bool,
+    /// Without the lines that an agent shows below the message field.
+    pub chat_hide_status: bool,
+    /// Messages show their buttons without the pointer over them.
+    pub chat_buttons: bool,
+    /// Your messages stand on the left, like the replies.
+    pub chat_one_side: bool,
+    /// Bubbles are as wide as the chat.
+    pub chat_wide_bubbles: bool,
     pub editor_wrap: bool,
     pub cursor_shape: CursorShape,
     pub always_blink: bool,
@@ -464,7 +472,11 @@ impl Default for Preferences {
             status_ligatures: true,
             status_size: DEFAULT_FONT_SIZE,
             full_width: true,
-            chat_sides: false,
+            chat_disabled: false,
+            chat_hide_status: false,
+            chat_buttons: false,
+            chat_one_side: false,
+            chat_wide_bubbles: false,
             editor_wrap: true,
             cursor_shape: CursorShape::SolidBlock,
             always_blink: false,

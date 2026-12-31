@@ -1,6 +1,6 @@
 # Apariencia de GladTerm y configuración de la terminal
 
-Haz clic en el logotipo o pulsa **Ctrl+,** para abrir la ventana de configuración. **Ctrl+1** abre **Apariencia**, **Ctrl+2** abre **Fuentes y disposición** y **Ctrl+5** abre **Idioma**. En una ventana pequeña, desplázate por la página con la rueda o con **Page Up** y **Page Down**. **Restablecer**, **Cancelar** y **Guardar** permanecen visibles.
+Haz clic en el logotipo o pulsa **Ctrl+,** para abrir la ventana de configuración. **Ctrl+1** abre **Apariencia**, **Ctrl+2** abre **Fuentes y disposición** y **Ctrl+6** abre **Idioma**. En una ventana pequeña, desplázate por la página con la rueda o con **Page Up** y **Page Down**. **Restablecer**, **Cancelar** y **Guardar** permanecen visibles.
 
 Pulsa **Ctrl+F** para buscar en todas las páginas en inglés o en el idioma actual. Los resultados se actualizan mientras escribes. Pulsa **Intro** para abrir el resultado más relevante. **Esc** borra la búsqueda. Puedes seguir usando de **Ctrl+1** a **Ctrl+9** y **Ctrl+0** para cambiar de página, o **Ctrl+S** para guardar, aunque el cuadro de búsqueda tenga el foco. Usa el botón de información para mostrar u ocultar las descripciones.
 
@@ -139,11 +139,21 @@ Haz clic con el botón derecho en un campo de texto para pegar en la posición d
 
 En **Ancho del chat**, **Ancho completo** utiliza de forma predeterminada todo el panel. **Ancho de lectura** centra los mensajes y el área de redacción en una columna de hasta 840 px de ancho. La vista previa muestra el cambio de márgenes.
 
-El chat muestra tus mensajes y las respuestas en burbujas, unas debajo de otras. Activa **Mensajes a dos lados** para poner tus mensajes a la derecha y las respuestas a la izquierda. Las llamadas a herramientas, los avisos y las aprobaciones no tienen burbuja.
+## Modo de chat
+
+El chat muestra tus mensajes a la derecha y las respuestas a la izquierda, cada uno en una burbuja. Las llamadas a herramientas, los avisos y las aprobaciones no tienen burbuja. **Ajustes → Modo de chat** (**Ctrl+4**) tiene estos interruptores, todos desactivados de forma predeterminada:
+
+| Ajuste | Clave JSON | Efecto |
+|---|---|---|
+| Desactivar modo de chat | `chat_disabled` | Los agentes solo se ejecutan en su terminal. Consulta [Chat](guide/terminal.md#chat). |
+| Ocultar líneas de estado | `chat_hide_status` | Oculta las líneas bajo el campo de mensaje, como el modelo y el uso. |
+| Mostrar siempre los botones | `chat_buttons` | Si no, **Copiar**, **Citar** y el botón Markdown aparecen cuando el puntero está sobre un mensaje o el teclado está en él. |
+| Mensajes en un solo lado | `chat_one_side` | Muestra también tus mensajes a la izquierda. |
+| Burbujas de ancho completo | `chat_wide_bubbles` | Los mensajes cortos también ocupan todo el ancho del chat. |
 
 ## Guardar o cancelar
 
-**Restablecer** muestra una vista previa de los valores predeterminados únicamente de la página actual. Restablecer Fuentes y disposición abarca las ocho funciones, el ancho del chat, **Mensajes a dos lados** y el ajuste de línea. No cambia los colores ni el idioma. Restablecer Idioma selecciona el idioma del sistema y **Automático** para la forma CJK. Desactiva la puntuación china y la alineación a dos columnas, y activa las dos opciones de espaciado automático. Haz clic en **Guardar** o pulsa **Ctrl+S** para aplicar los cambios a todas las ventanas. Para descartar la vista previa, haz clic en **Cancelar** o en la **×** del panel, o pulsa **Esc**.
+**Restablecer** muestra una vista previa de los valores predeterminados únicamente de la página actual. Restablecer Fuentes y disposición abarca las ocho funciones, el ancho del chat y el ajuste de línea. No cambia los colores ni el idioma. Restablecer Idioma selecciona el idioma del sistema y **Automático** para la forma CJK. Desactiva la puntuación china y la alineación a dos columnas, y activa las dos opciones de espaciado automático. Haz clic en **Guardar** o pulsa **Ctrl+S** para aplicar los cambios a todas las ventanas. Para descartar la vista previa, haz clic en **Cancelar** o en la **×** del panel, o pulsa **Esc**.
 
 Elige **Restablecer todo** en la parte inferior de la barra lateral de la configuración o pulsa **Alt+Shift+R**. Al confirmar, se restauran todas las preferencias y atajos de teclado, se descartan las ediciones sin guardar y se conservan los hosts, agentes modificados y personalizados, complementos instalados y sesiones. Los [complementos en carpetas](worker.md#plugins-in-folders-experimental) se desactivan y puedes volver a activarlos. El cuadro de diálogo selecciona primero **Cancelar**. Pulsa **Esc** para cancelar o **Tab** y luego **Intro** para confirmar.
 
@@ -151,7 +161,7 @@ Cambiar la familia o el tamaño de fuente de la terminal restablece el zoom de l
 
 ## Editar el archivo a mano
 
-Haz clic en el botón de código de las páginas Apariencia, Fuentes y disposición, Terminal, Idioma, Herramientas y notificaciones, Permisos de CLI o Acerca de y actualizaciones para editar las preferencias actuales como JSON sin formato. Haz clic de nuevo para validar y previsualizar los cambios, o pulsa **Ctrl+S** para guardar. Los campos omitidos utilizan sus valores predeterminados. El JSON no válido se queda en el editor sin alterar el archivo guardado. **Esc** en el editor descarta las ediciones del texto. Para las demás páginas, consulta los [archivos de configuración](guide/configuration.md).
+Haz clic en el botón de código de las páginas Apariencia, Fuentes y disposición, Terminal, Modo de chat, Idioma, Herramientas y notificaciones, Permisos de CLI o Acerca de y actualizaciones para editar las preferencias actuales como JSON sin formato. Haz clic de nuevo para validar y previsualizar los cambios, o pulsa **Ctrl+S** para guardar. Los campos omitidos utilizan sus valores predeterminados. El JSON no válido se queda en el editor sin alterar el archivo guardado. **Esc** en el editor descarta las ediciones del texto. Para las demás páginas, consulta los [archivos de configuración](guide/configuration.md).
 
 Para usar un editor externo, edita `~/.config/gladterm/settings.json`. Si `XDG_CONFIG_HOME` contiene una ruta absoluta, usa `$XDG_CONFIG_HOME/gladterm/settings.json`. Incluye solo los campos cuyos valores quieras anular. Las ventanas abiertas [aplican el archivo](guide/configuration.md#changes-from-other-programs) de inmediato. Al guardar desde la configuración se escriben todos los campos. Si el archivo cambió o no pudo leerse desde que se abrió la configuración, al guardar no se toca el archivo y se conservan las ediciones en el formulario. Copia lo que necesites de la vista JSON y vuelve a abrir la configuración.
 
@@ -193,7 +203,11 @@ Para usar un editor externo, edita `~/.config/gladterm/settings.json`. Si `XDG_C
   "chat_family": "Inter",
   "chat_fallbacks": ["", ""],
   "chat_ligatures": true,
-  "chat_sides": false,
+  "chat_disabled": false,
+  "chat_hide_status": false,
+  "chat_buttons": false,
+  "chat_one_side": false,
+  "chat_wide_bubbles": false,
   "chat_size": 14,
   "composer_family": "Inter",
   "composer_fallbacks": ["", ""],

@@ -11,7 +11,7 @@ from time import sleep
 from codex_chat import copy_last, ready
 from crash import serve
 from editor import clipboard, keys
-from flow import ROOT, click, drag, screen, wait
+from flow import ROOT, chat_in_rows, click, drag, screen, wait
 from long_chat import PTY, chat_window
 
 REPLIES = 30
@@ -175,5 +175,6 @@ def exercise(api):
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
+    chat_in_rows()
     with serve() as (_, api):
         exercise(api)

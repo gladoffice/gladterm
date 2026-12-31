@@ -19,7 +19,7 @@ def copy_json():
 
 def wait_for_form(number):
     # The sidebar highlights the active page only outside the JSON editor.
-    y = 239 + 37 * (int(number) - 1)
+    y = 237 + 31 * (int(number) - 1)
     wait(
         f"Settings page {number} selected",
         lambda: count(classic.SELECTED, (12, y - 10, 196, y + 10)) > 1500,
@@ -59,8 +59,8 @@ def keep_changes_on_disk(wid, config):
     settings.write_text(changed)
     x("key", "ctrl+comma")
     title(wid, "Settings")
-    x("key", "ctrl+8")
-    wait_for_form("8")
+    x("key", "ctrl+9")
+    wait_for_form("9")
     click(804, 131)
     keys = config / "keys.json"
     wait("shortcuts JSON", lambda: copy_json() == keys.read_text().strip())
@@ -69,12 +69,12 @@ def keep_changes_on_disk(wid, config):
     x("key", "ctrl+s", "sleep", 0.6)
     assert keys.read_text() == "{}"
     x("key", "Escape")
-    wait_for_form("8")
+    wait_for_form("9")
     # A file without readable text opens no empty editor for new text.
     keys.write_bytes(b'{"tab.new": "\xff"}')
     click(804, 131)
     x("sleep", 0.6)
-    wait_for_form("8")
+    wait_for_form("9")
     keys.write_text("{}")
     x("key", "Escape")
     return_to_main(wid)
@@ -86,7 +86,7 @@ def change_look_from_about(wid, config):
     changes = {"color_scheme": "sky", "font_family": "DejaVu Sans Mono"}
     x("key", "ctrl+comma")
     title(wid, "Settings")
-    x("key", "ctrl+0", *["ctrl+Tab"] * 2, "sleep", 0.3)
+    x("key", "ctrl+0", *["ctrl+Tab"] * 3, "sleep", 0.3)
     click(804, 131)
     wait("About edits the common settings", lambda: '"editor_wrap"' in copy_json())
     paste(json.dumps(json.loads(copy_json()) | changes))
@@ -120,15 +120,15 @@ def exercise(api):
             "args": ["--acp"],
         }
         files = [
-            ("4", "tui.json", [sample], '[{"id":""}]'),
-            ("4", "acp.json", [sample], '[{"id":""}]'),
+            ("5", "tui.json", [sample], '[{"id":""}]'),
+            ("5", "acp.json", [sample], '[{"id":""}]'),
             (
-                "6",
+                "7",
                 "hosts.json",
                 [{"target": "example", "socket": "/tmp/control"}],
                 '[{"target":"example","socket":"relative"}]',
             ),
-            ("8", "keys.json", {"tab.new": "ctrl-shift-l"}, '{"tab.new":"x"}'),
+            ("9", "keys.json", {"tab.new": "ctrl-shift-l"}, '{"tab.new":"x"}'),
         ]
         for number, name, data, invalid in files:
             path = config / name
@@ -137,7 +137,7 @@ def exercise(api):
             if name == "acp.json":
                 x("key", "alt+2", "sleep", 0.3)
             click(804, 131)
-            empty = "{}" if number == "8" else "[]"
+            empty = "{}" if number == "9" else "[]"
             wait(
                 name + " is initially empty",
                 lambda expected=empty: copy_json() == expected,

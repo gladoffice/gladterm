@@ -168,6 +168,10 @@ En X11, Fcitx5 puede informar de cuándo está inactivo el método de entrada. S
 
 Ejecuta `claude`, `codex` o `opencode` en una pestaña nueva predeterminada de Bash o Zsh y pulsa **F6** para pasar al chat. El interruptor de la barra de título siempre muestra dos vistas de la misma conversación. **Ctrl+Z** no suspende Codex ni OpenCode en una pestaña así, porque ningún shell podría reanudarlos.
 
+Tus mensajes muestran exactamente lo que escribiste. El botón Markdown junto a **Copiar** y **Citar** cambia un mensaje entre su texto original y la vista con formato. Los botones aparecen cuando el puntero está sobre el mensaje. La página [Modo de chat](../theme.md#chat-mode) de Ajustes permite mostrarlos siempre y cambiar las burbujas.
+
+**Desactivar modo de chat**, en la misma página, deja a los agentes en su terminal. Un chat abierto vuelve a su terminal y conserva su borrador, **F6** solo indica que el chat está desactivado y GladTerm no lee ninguna conversación para el chat. Una conversación por ACP no tiene terminal y sigue en el chat. Vuelve a desactivar el ajuste y pulsa **F6** para continuar.
+
 [OpenCode](../agents.md#opencode-in-chat) necesita la versión 2. En Linux, esto también funciona con Antigravity (`agy`). El chat muestra cada una de sus respuestas cuando está completa y muestra las ediciones sin diferencias. Consulta [Antigravity en su terminal](../agents.md#antigravity-in-its-terminal).
 
 Otros programas ACP reconocidos no tienen tal interruptor, porque GladTerm no puede mostrar su conversación en el chat. Para iniciar otra conversación con el mismo agente, haz clic con el botón derecho en su pestaña y elige **Nueva conversación ACP** o encuentra la opción en la paleta de comandos. Se abre en una pestaña nueva en la misma carpeta. El programa sigue ejecutándose en su propia pestaña.

@@ -3,13 +3,13 @@
 //! current. That button has the ring, and a screen reader follows it.
 use super::{Block, ChatView, Client, Fragment, Layout, Place, Rc, Row, Section, fragments};
 use crate::i18n::tr;
-use crate::theme::Theme;
+use crate::theme::{Preferences, Theme};
 use crate::worker::{Wanted, rich::Gutter};
 use crate::{Mode, Projection};
 use gladterm_plugin::SectionKind;
 use gpui::{
-    AnyElement, App, Bounds, ClipboardItem, Context, Div, KeyDownEvent, Modifiers, Pixels, Role,
-    Stateful, Window, canvas, div, point, prelude::*, px, rgb,
+    AnyElement, App, Bounds, ClipboardItem, Context, Div, HitboxBehavior, KeyDownEvent, Modifiers,
+    MouseMoveEvent, Pixels, Role, Stateful, Window, canvas, div, point, prelude::*, px, rgb,
 };
 use std::ops::Range;
 
@@ -92,12 +92,77 @@ pub(super) fn next(all: &[(usize, Control)], at: Cursor, back: bool) -> Option<C
     })
 }
 
+/// What to do with the whole text of a message.
+#[derive(Clone)]
+enum Take {
+    /// The number of the copy.
+    Copy(u64),
+    Quote,
+    /// Show the message with this ID as Markdown.
+    Preview(String),
+}
+
 impl ChatView {
+    /// Whether a message shows its buttons. They keep their room.
+    pub(super) fn shows_buttons(&self, index: usize, prefs: &Preferences) -> bool {
+        let cursor = self.cursor.filter(|_| self.reading);
+        prefs.chat_buttons
+            || self.hovered == Some(index)
+            || self.layout.alternate(index)
+            || cursor.and_then(|c| self.layout.section(c.row)) == Some(index)
+    }
+
+    /// Follow the pointer over the messages. Rows also move below a pointer that
+    /// rests, so each frame looks again.
+    pub(super) fn pointer_watch(&self, cx: &Context<Client>) -> impl IntoElement + use<> {
+        let client = cx.weak_entity();
+        canvas(
+            |bounds, w, _| w.insert_hitbox(bounds, HitboxBehavior::Normal),
+            move |_, hitbox, w, cx| {
+                let look = move |w: &mut Window, cx: &mut App| {
+                    let over = hitbox.is_hovered(w) && w.is_window_hovered();
+                    let y = over.then(|| w.mouse_position().y);
+                    let _ = client.update(cx, |client, cx| {
+                        let reader = &mut client.conversation;
+                        let hovered = y.and_then(|y| reader.message_at(y));
+                        if reader.hovered != hovered {
+                            reader.hovered = hovered;
+                            cx.notify();
+                        }
+                    });
+                };
+                w.defer(cx, look.clone());
+                w.on_mouse_event(move |_: &MouseMoveEvent, phase, w, cx| {
+                    if phase.bubble() {
+                        look(w, cx);
+                    }
+                });
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+    }
+
+    /// The spoken message with a row at this height.
+    fn message_at(&self, y: Pixels) -> Option<usize> {
+        let top = self.rows.logical_scroll_top().item_ix;
+        let mut rows = (top..self.layout.len(self.blocks.len()))
+            .map_while(|row| Some((row, self.rows.bounds_for_item(row)?)));
+        let (row, bounds) = rows.find(|(_, bounds)| y < bounds.bottom())?;
+        let section = self.layout.section(row).filter(|_| y >= bounds.top());
+        section.filter(|&i| super::chat::is_spoken(&self.layout.sections[i]))
+    }
+
     pub(super) fn header_controls(&self, index: usize) -> Vec<Control> {
         let section = &self.layout.sections[index];
         let mut controls = vec![Control::Fold];
         if !self.layout.folded(index) {
-            if section.id.starts_with("message-") {
+            if ["message-", "user-"]
+                .iter()
+                .any(|id| section.id.starts_with(id))
+            {
                 controls.push(Control::View);
             }
             controls.push(Control::Copy);
@@ -587,25 +652,28 @@ impl Client {
         });
     }
 
-    /// `copy` is the number of the copy, or None to quote the text.
-    fn take_message(
-        &mut self,
-        text: String,
-        copy: Option<u64>,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if let Some(number) = copy {
+    fn take_message(&mut self, text: String, take: Take, w: &mut Window, cx: &mut Context<Self>) {
+        match take {
             // Something newer in the clipboard stays there.
-            if !crate::grid::is_last_copy(number) {
-                return;
+            Take::Copy(number) if !crate::grid::is_last_copy(number) => {}
+            Take::Copy(_) => {
+                if !crate::platform::text::copied(ClipboardItem::new_string(text), cx) {
+                    return self.status("The clipboard is busy. Copy again.", cx);
+                }
+                self.status("Message copied.", cx);
             }
-            if !crate::platform::text::copied(ClipboardItem::new_string(text), cx) {
-                return self.status("The clipboard is busy. Copy again.", cx);
+            Take::Quote => {
+                if let Err(e) = self.conversation.insert_quote(&text, w, cx) {
+                    self.status(e, cx);
+                }
             }
-            self.status("Message copied.", cx);
-        } else if let Err(e) = self.conversation.insert_quote(&text, w, cx) {
-            self.status(e, cx);
+            Take::Preview(id) => {
+                let reader = &mut self.conversation;
+                if let Some(i) = reader.layout.sections.iter().position(|s| s.id == id) {
+                    let preview = crate::worker::rich::preview(&text);
+                    reader.change_view(cx, |layout, len| layout.show_preview(i, preview, len));
+                }
+            }
         }
     }
 
@@ -636,17 +704,23 @@ impl Client {
             (Control::Fold, Row::Header(i)) => {
                 reader.change_view(cx, |layout, len| layout.toggle(i, len));
             }
-            (Control::View, Row::Header(i)) => {
+            (Control::View, Row::Header(i))
+                if source.alternate(i) || !source.sections[i].id.starts_with("user-") =>
+            {
                 reader.change_view(cx, |layout, len| layout.switch_view(i, len));
             }
-            (Control::Copy | Control::Quote, Row::Header(i)) => {
+            (Control::Copy | Control::Quote | Control::View, Row::Header(i)) => {
                 let s = &source.sections[i];
                 let text = join(&reader.blocks[s.start..s.start + s.count]);
-                let copy = (control == Control::Copy).then(crate::grid::begin_copy);
+                let take = match control {
+                    Control::Copy => Take::Copy(crate::grid::begin_copy()),
+                    Control::Quote => Take::Quote,
+                    _ => Take::Preview(s.id.clone()),
+                };
                 let state = self.chat.as_ref().map(|chat| chat.state);
                 let partial = state.and_then(|s| s.partial).filter(|_| i == 0);
                 let Some(place) = state.map(|state| state.place()) else {
-                    return self.take_message(text, copy, w, cx);
+                    return self.take_message(text, take, w, cx);
                 };
                 let wanted = if let Some(serial) = partial {
                     Wanted::Message(serial)
@@ -659,7 +733,7 @@ impl Client {
                         shown: text.clone(),
                     }
                 } else {
-                    return self.take_message(text, copy, w, cx);
+                    return self.take_message(text, take, w, cx);
                 };
                 let reply = match &self.mode {
                     Mode::Chat(Projection::Events {
@@ -680,7 +754,7 @@ impl Client {
                             return;
                         }
                         match whole {
-                            Some(whole) => this.take_message(whole, copy, w, cx),
+                            Some(whole) => this.take_message(whole, take, w, cx),
                             None => this.status(crate::worker::BUSY, cx),
                         }
                     });
@@ -692,7 +766,9 @@ impl Client {
             }
             (Control::CopyCode, Row::Text { block, .. }) => {
                 let code = block + 1..block + 1 + source.code_below(block);
-                let text = join(&reader.blocks[code]);
+                let code = code.map(|i| source.block(&reader.blocks, i).clone());
+                let code: Vec<_> = code.collect();
+                let text = join(&code);
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
                 self.status("Code copied.", cx);
             }

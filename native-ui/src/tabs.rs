@@ -1444,6 +1444,7 @@ impl Client {
             plugin_strip_height: 0.,
             size_hint: None,
             refusal: None,
+            leaving: None,
             cursor_timer: None,
             picture_timer: None,
             frame: frame.into(),
@@ -1474,6 +1475,9 @@ impl Client {
             client.bind_inline(inline);
         } else if let Some((location, plugin)) = binding {
             client.bind_events(location, plugin, directory);
+        }
+        if client.chat_off(cx) {
+            client.mode = Mode::Terminal;
         }
         client.notice = client.terminal_help().into();
         cx.subscribe(&client.conversation.editor, Client::refuse_picture)

@@ -1,4 +1,4 @@
-"""What is said in Chat stands in bubbles, on one side or on two."""
+"""What is said in Chat stands in bubbles, on two sides or on one."""
 
 import json
 import os
@@ -7,7 +7,8 @@ from pathlib import Path
 import classic
 from automation import APP
 from crash import window
-from flow import ROOT, screen, wait, x
+from editor import clipboard, set_clipboard
+from flow import ROOT, click, screen, wait, x
 from hosts import local_service
 from workspace import send
 
@@ -43,8 +44,17 @@ read()
 REPLIED = classic.mix(classic.UI["chat"], classic.TEXT, 7)
 
 
+# The settings of each case. The first one has the defaults.
+CASES = {
+    "two": {},
+    "one": {"chat_one_side": True},
+    "wide": {"chat_wide_bubbles": True},
+    "always": {"chat_buttons": True},
+}
+
+
 def spans(color):
-    """The left and right end and the height of every bubble with this color."""
+    """The left and right end, the height and the top of every bubble with this color."""
     image = screen()
     found = []
     for y in range(104, 670):
@@ -57,36 +67,149 @@ def spans(color):
                 found[-1] = min(left, ends[0]), max(right, ends[1]), y, top
             else:
                 found.append((*ends, y, y))
-    return [(left, right, y - top + 1) for left, right, y, top in found]
+    return [(left, right, y - top + 1, top) for left, right, y, top in found]
 
 
-def exercise(sides):
+def name_row(bubble):
+    """What stands in the row of the name: groups of ink from left to right."""
+    top = bubble[3]
+    row = screen().crop((20, top - 34, 922, top - 10))
+    empty = classic.UI["chat"]
+    ink = [
+        20 + n
+        for n in range(row.width)
+        if any(row.getpixel((n, y)) != empty for y in range(row.height))
+    ]
+    groups = []
+    for n in ink:
+        if groups and n - groups[-1][1] < 8:
+            groups[-1][1] = n
+        else:
+            groups.append([n, n])
+    return groups
+
+
+def hover(bubble, inside=True):
+    """Point beside the bubble. The whole width of its rows counts."""
+    if inside:
+        x("mousemove", 500, bubble[3] + bubble[2] // 2)
+    else:
+        x("mousemove", 1200, 980)
+    x("sleep", 0.3)
+
+
+def buttons(bubble, right, always, side=None):
+    """The three buttons beside the name. Nothing else moves with them."""
+    hover(bubble, False)
+    rest = name_row(bubble)
+    hover(bubble)
+    shown = name_row(bubble)
+    hover(bubble, False)
+    assert name_row(bubble) == rest, "the buttons stay without the pointer"
+    if always:
+        assert rest == shown
+        shown = rest
+    else:
+        assert len(shown) == len(rest) + 3, (rest, shown)
+        assert all(group in shown for group in rest), "the name moved"
+    three = shown[:3] if right else shown[-3:]
+    if side is not None:
+        # Each button has a margin around its icon.
+        edge = three[0][0] if right else three[-1][1]
+        assert abs(edge - side) < 12, (edge, side)
+    return [sum(group) // 2 for group in three], bubble[3] - 22
+
+
+def exercise(name):
+    right, wide = name != "one", name == "wide"
+    always = name == "always"
+
+    def picture(part):
+        if os.getenv("GLADTERM_CAPTURE"):
+            screen().save(ROOT / f"native-ui/target/chat-bubbles-{name}-{part}.png")
+
     wait("Chat open", ready)
     send(QUESTION)
-    wait("a reply over the whole width", lambda: any(b - a > 700 for a, b, _ in replied()))
+    wait(
+        "a reply over the whole width",
+        lambda: any(b - a > 700 for a, b, *_ in replied()),
+    )
+    x("sleep", 0.5)
+    [question], reply = spans(classic.MESSAGE), replied()[0]
+    # The buttons meet the inner edge of a bubble that is wide enough.
+    buttons(reply, False, always, reply[1])
+    buttons(question, right, always, question[0] if right else None)
     for _ in range(2):
         x("type", "Thanks a lot")
         x("key", "shift+Return")
     send("Thanks a lot")
-    question, thanks = wait("two messages", lambda: two(spans(classic.MESSAGE)))
-    *_, done = wait("short reply", lambda: short(replied()))
-    screen().save(
-        ROOT / f"native-ui/target/chat-bubbles-{'two' if sides else 'one'}.png"
+    wait("short reply", lambda: replied()[-1][2] < 60 and replied()[-1][3] > 600)
+    x("sleep", 0.5)
+    thanks, done = spans(classic.MESSAGE)[-1], replied()[-1]
+    picture("rest")
+    for left, end, *_ in (question, thanks, done):
+        if wide:
+            assert left < 30 and end > 900, (left, end)
+        else:
+            # Neither a link nor another line stretches a short message.
+            assert end - left < 300, (left, end)
+    if not wide:
+        assert done[0] < 30 and done[1] < 200, done
+        for left, end, *_ in (question, thanks):
+            assert end > 900 if right else left < 30, (left, end)
+    buttons(done, False, always, done[1] if wide else None)
+    (_, copy, _), y = buttons(thanks, right, always)
+    if not always:
+        # The first tap of a finger only shows the buttons, the second one copies.
+        set_clipboard("before")
+        hover(thanks, False)
+        x("mousemove", copy, y, "click", 1)
+        x("sleep", 0.7)
+        assert clipboard() == "before", "a hidden button acted"
+    else:
+        hover(thanks)
+    picture("hover")
+    click(copy, y)
+    wait(
+        "the message as it was typed",
+        lambda: clipboard() == "\n".join(["Thanks a lot"] * 3),
     )
-    # Neither a link nor another line stretches a short message.
-    assert question[1] - question[0] < 300 and thanks[1] - thanks[0] < 150
-    assert done[0] < 30 and done[1] < 200, done
-    for left, right, _ in (question, thanks):
-        assert right > 900 if sides else left < 30, (left, right)
     # Each path stands in a line of its own, beside its only button.
-    for name in ("src/one.rs", "src/two.rs", ""):
-        x("type", name)
+    for path in ("src/one.rs", "src/two.rs", ""):
+        x("type", path)
         x("key", "shift+Return")
     send("src/three.rs")
-    left, right, _ = wait("list of files", lambda: tall(spans(classic.MESSAGE)))
-    if os.getenv("GLADTERM_CAPTURE"):
-        screen().save(ROOT / f"native-ui/target/chat-bubbles-files-{sides}.png")
-    assert right - left < 190, (left, right)
+    left, end, *_ = wait("list of files", lambda: tall(spans(classic.MESSAGE)))
+    picture("files")
+    assert wide or end - left < 190, (left, end)
+
+
+def markdown():
+    """A message of the user shows its Markdown only on request."""
+    wait("Chat open", ready)
+    typed = "# Plan\n- **one** `two`\n\n```sh\nls\n```"
+    for line in typed.split("\n"):
+        x("type", "--", line)
+        x("key", "shift+Return")
+    x("key", "BackSpace", "Return")
+    wait("reply", replied)
+    x("sleep", 0.5)
+    [plain] = spans(classic.MESSAGE)
+    [view, copy, _], y = buttons(plain, True, False)
+    hover(plain)
+    click(view, y)
+    wait("another height", lambda: spans(classic.MESSAGE)[0][2] != plain[2])
+    x("sleep", 0.3)
+    screen().save(ROOT / "native-ui/target/chat-bubbles-preview.png")
+    shown = spans(classic.MESSAGE)[0]
+    # The buttons stay while the message shows its Markdown.
+    row = name_row(shown)
+    view, copy = (sum(group) // 2 for group in row[:2])
+    y = shown[3] - 22
+    click(copy, y)
+    wait("the original text", lambda: clipboard() == typed)
+    click(view, y)
+    wait("typed text again", lambda: spans(classic.MESSAGE)[0][2:] == plain[2:])
 
 
 def replied():
@@ -98,22 +221,17 @@ def tall(found):
     return found[-1] if found and 88 < found[-1][2] < 130 else None
 
 
-def two(found):
-    return found if len(found) == 2 else None
-
-
-def short(found):
-    return found if found and found[-1][1] - found[-1][0] < 200 else None
-
-
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
     config = Path.home() / ".config/gladterm/settings.json"
     config.parent.mkdir(parents=True, exist_ok=True)
-    for sides in (False, True):
-        config.write_text(json.dumps({"chat_sides": sides}))
-        cli = [APP, "run", "python3", "--acp", "--", "-c", AGENT]
+    cli = [APP, "run", "python3", "--acp", "--", "-c", AGENT]
+    for name, options in CASES.items():
+        config.write_text(json.dumps(options))
         with local_service(), window(cli=cli):
-            exercise(sides)
-    print("Messages stood in bubbles on one side and on two.")
+            exercise(name)
+    config.write_text("{}")
+    with local_service(), window(cli=cli):
+        markdown()
+    print("Messages stood in bubbles, with their buttons at the edges.")

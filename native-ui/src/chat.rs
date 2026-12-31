@@ -678,7 +678,7 @@ impl Profile {
             if trimmed.starts_with('!') || trimmed.split_whitespace().next() == Some("/model") {
                 return Err("ACP Chat cannot run ! or /model here. Use the original CLI.");
             }
-            return if text.trim().is_empty() || text.len() > 65536 {
+            return if text.trim().is_empty() || text.len() > chat_view::MAX_MESSAGE {
                 Err("Enter a non-empty message up to 64 KiB.")
             } else {
                 Ok(())
@@ -690,7 +690,7 @@ impl Profile {
             if trimmed.starts_with('!') || first.rfind('/') == Some(0) {
                 return Err("Use F6 to run commands in the original terminal.");
             }
-            if text.len() > 65536 {
+            if text.len() > chat_view::MAX_MESSAGE {
                 return Err("Enter a non-empty message up to 64 KiB.");
             }
             return chat_view::check_paste(text, true);
@@ -1247,6 +1247,7 @@ impl Client {
     pub(crate) fn auto_chat(&self, frame: &Frame, cx: &App) -> bool {
         matches!(self.mode, Mode::Terminal)
             && self.active
+            && !self.chat_off(cx)
             && self.chat.as_ref().is_some_and(|c| {
                 c.open_when_ready
                     && frame.exit.is_none()
@@ -1535,6 +1536,10 @@ impl Client {
     fn send_chat(&mut self, complete: bool, window: &mut Window, cx: &mut Context<Self>) {
         if !self.active || self.handoff.is_some() || !window.is_window_active() {
             return;
+        }
+        // Chat closes in a moment.
+        if self.chat_off(cx) {
+            return self.refuse(crate::CHAT_OFF, cx);
         }
         let draft = match self.conversation.editable_text(cx) {
             Ok(s) if s.trim().is_empty() => return self.status("Write a message first.", cx),

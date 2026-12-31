@@ -992,6 +992,7 @@ impl Client {
         };
         // A conversation over ACP has no program in its terminal to switch to.
         let acp = self.is_acp_chat();
+        let switches = self.feed.is_some() && !acp && (reading || !self.chat_off(cx));
         let chat = include_bytes!("../../../assets/chat.svg");
         let terminal = include_bytes!("../../../assets/terminal.svg");
         bar.when(self.view.watching(), |bar| {
@@ -1015,7 +1016,7 @@ impl Client {
                 )
             },
         )
-        .when(self.feed.is_some() && !acp, |bar| {
+        .when(switches, |bar| {
             bar.child(
                 crate::button::switch(3., cx)
                     .child(
@@ -1097,13 +1098,13 @@ impl Tabs {
             self.can_duplicate(index)
                 .then_some(Handoff::Tab(Action::DuplicateTab(index))),
         );
-        // Without a closed tab the row stays, so that people can find it.
+        // With nothing closed the row stays, so that people can find it.
         let reopen = self
             .command_unavailable(Cmd::ReopenTab, cx)
             .is_none()
             .then_some(Handoff::Tab(Action::Run(Cmd::ReopenTab)));
         menu.push(
-            tr("Reopen closed tab"),
+            tr(Cmd::ReopenTab.spec().title),
             self.keys.label(Cmd::ReopenTab),
             reopen,
         );

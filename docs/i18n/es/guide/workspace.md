@@ -17,7 +17,7 @@ Una **sesión** es un programa con su terminal en un host. Una **pestaña** cont
 | Cambiar el nombre de una pestaña y de su grupo de paneles divididos | Pulsa **Ctrl+Shift+R** o haz clic derecho en la pestaña y elige **Cambiar nombre de pestaña**. Borra el nombre para recuperar el predeterminado. |
 | Marcar una pestaña con un color | Haz clic derecho en la pestaña y elige **Color de la pestaña** |
 | Abrir una copia de una pestaña | Haz clic derecho en la pestaña y elige [**Duplicar pestaña**](#duplicate-a-tab) |
-| Recuperar una pestaña cerrada | [**Ctrl+Alt+Shift+T**](#reopen-a-closed-tab) |
+| Recuperar la última pestaña, panel o vista cerrados | [**Ctrl+Alt+Shift+T**](#reopen-a-closed-tab) |
 | Dividir el panel que tiene el foco | Pasa el puntero por **+** o **Nuevo panel**, [elige la dirección](#launch-a-tab-or-split) y haz clic en un programa o herramienta |
 | Dar a un panel su propia pestaña | Arrastra la cabecera del panel o el tirador de la terminal hasta **Nueva pestaña** en la barra de título |
 | Mover una pestaña o un panel a otra ventana | Arrástralo hasta [**Nueva ventana**](#move-work-to-another-window) en la barra de título |
@@ -123,16 +123,19 @@ Al cerrar la última pestaña, los paneles fijos se conservan. Una ventana se ci
 
 ### Reabrir una pestaña cerrada
 
-Pulsa **Ctrl+Alt+Shift+T** o haz clic derecho en cualquier pestaña y elige **Reabrir pestaña cerrada**. La última pestaña cerrada vuelve a su posición con sus divisiones, nombre y color. Repite la operación para recuperar pestañas anteriores. Cada ventana recuerda las últimas 10 pestañas cerradas y solo las conserva en memoria.
+Pulsa **Ctrl+Alt+Shift+T** o haz clic derecho en cualquier pestaña y elige **Reabrir lo último cerrado**. Vuelve lo último que cerraste: una pestaña, un panel de una pestaña o una vista de un panel fijo. Repite la operación para recuperar lo anterior. Cada ventana recuerda los últimos 10 elementos, contando los tres tipos juntos, y solo los conserva en memoria.
 
-| Situación al cerrar la pestaña | Qué se recupera |
+Una pestaña vuelve a su posición con sus divisiones, nombre y color. Un panel o una vista vuelve a su pila o división, y un panel fijo recupera su tamaño. Si ese sitio ya no existe, una terminal recibe su propia pestaña y una vista, su panel fijo habitual.
+
+| Situación al cerrarlo | Qué se recupera |
 |---|---|
 | Dejaste la sesión en ejecución | La misma sesión. Si ahora está bajo el control de otra ventana, la verás en modo de observación. |
 | Finalizaste la sesión o terminó más adelante | Un shell nuevo en su última carpeta. No se repiten los comandos. |
 | Contenía un agente con una conversación | La última conversación, o un shell nuevo si habías salido del agente. Solo funciona si está activada la opción [**Continuar las conversaciones de los agentes**](../agents.md). |
-| Mostraba Archivos, Editor, Git o Sesiones | La misma carpeta y todos los archivos del Editor. El texto que descartaste no se recupera. |
+| Mostraba Archivos, Editor, Git o Sesiones | La misma carpeta y lo que Archivos seguía, y todos los archivos del Editor. El texto que descartaste no se recupera. |
+| Mostraba un complemento | La vista de un complemento instalado. Una vista de un único archivo Lua no vuelve, porque eso ejecutaría de nuevo su script. |
 
-Una pestaña SSH cerrada vuelve a conectarse a su host. Si no se puede abrir, por ejemplo porque el host no responde, pasa al final de la lista. Si te conectas a una sesión por otro medio, sale de la lista. Un panel que hayas cerrado dentro de una pestaña no aparece en ella. Si al cerrar la última pestaña se cierra su ventana, otra ventana abierta en el mismo host puede recuperar la pestaña. Al cerrar una ventana entera, se olvida la lista de pestañas que ya estaban cerradas. Para encontrar sesiones que sigan ejecutándose, consulta [Sesiones](#reattach-and-restore). Desde la línea de comandos puedes usar `gladterm tab reopen`. Omite las pestañas con terminales en otro host y abre la última pestaña cerrada que estuviera íntegramente en este equipo. El atajo y el menú sí permiten recuperar las pestañas omitidas.
+Una pestaña SSH cerrada vuelve a conectarse a su host. Si no se puede abrir, por ejemplo porque el host no responde, pasa al final de la lista. Si te conectas a una sesión por otro medio, sale de la lista. También sale de ella una vista que vuelvas a abrir por tu cuenta. Mover una vista y `gladterm dock hide` no añaden nada a la lista. Para un solo archivo cerrado dentro del Editor, pulsa allí **Ctrl+Shift+F4**. Si al cerrar la última pestaña se cierra su ventana, otra ventana abierta en el mismo host puede recuperar la pestaña, pero no los paneles y vistas cerrados antes que ella. Al cerrar una ventana entera, se olvida su lista. Para encontrar sesiones que sigan ejecutándose, consulta [Sesiones](#reattach-and-restore). Desde la línea de comandos puedes usar `gladterm tab reopen`. Omite los paneles, las vistas y las pestañas con terminales en otro host y abre la última pestaña cerrada que estuviera íntegramente en este equipo. El atajo y el menú sí permiten recuperar lo omitido.
 
 ## Paneles fijos y herramientas del proyecto
 
@@ -306,7 +309,7 @@ Nunca se sobrescribe nada. Si el nombre está ocupado, se añade un número a la
 GladTerm trata todos los archivos comprimidos como contenido no fiable:
 
 - Ninguna entrada puede salir de la carpeta de extracción.
-- Se omiten los enlaces simbólicos con destino fuera de esa carpeta. También se omiten los enlaces a otros enlaces cuyo destino no exista, los enlaces a una entrada a la que se haya añadido un número porque su nombre estaba ocupado, los enlaces con un nombre que reciben dos entradas de un archivo ZIP cuando GladTerm hace legibles los nombres antiguos y, en Windows, los nombres que el sistema no permita. Un mensaje indica cuáles son.
+- Se omiten los enlaces simbólicos con destino fuera de esa carpeta. También se omiten los enlaces a otros enlaces cuyo destino no exista, los enlaces a un nombre que la carpeta ya tiene, los enlaces con un nombre que reciben dos entradas de un archivo ZIP cuando GladTerm hace legibles los nombres antiguos y, en Windows, los nombres que el sistema no permita. Un mensaje indica cuáles son.
 - Los programas pierden sus bits setuid y setgid.
 - Si un archivo tar contiene dispositivos, nombres con `..` o enlaces físicos a archivos externos, se rechaza por completo, sin extraer nada. En Windows, los nombres con `..` quedan dentro de la carpeta, los enlaces físicos a archivos externos se omiten con un aviso y un dispositivo se convierte en un archivo vacío.
 - También se rechaza por completo el archivo si alguno de los enlaces rechazados por 7-Zip contiene un salto de línea o ` : ` en el nombre o el destino, o si 7-Zip rechaza una cantidad muy grande de enlaces.

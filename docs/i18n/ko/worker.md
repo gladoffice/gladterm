@@ -216,7 +216,7 @@ function on(event)
 end
 ```
 
-`saved.set(value)`는 텍스트, 숫자, 불리언 또는 테이블을 받으며, JSON으로 최대 64 KiB, 16단계까지이고 `nil`은 삭제합니다. 테이블은 빈틈 없는 목록이거나 텍스트 키를 가져야 합니다. `saved.get()`은 마지막 값 또는 `nil`을 반환합니다. 둘 다 `view`와 `on` 안에서 사용하세요. GladTerm은 실패하지 않은 호출이 끝날 때마다 본인만 읽을 수 있는 파일에 값을 씁니다. 파일은 `~/.local/state/gladterm/plugins/ID.json` 또는 `XDG_STATE_HOME` 아래에 있으며, Windows에서는 `%LOCALAPPDATA%\gladterm\plugins\ID.json`입니다. 여기에 암호를 보관하지 마세요.
+`saved.set(value)`는 텍스트, 숫자, 불리언 또는 테이블을 받으며, JSON으로 최대 64 KiB, 16단계까지이고 `nil`은 삭제합니다. 테이블은 빈틈 없는 목록이거나 텍스트 키를 가져야 합니다. `saved.get()`은 마지막 값 또는 `nil`을 반환합니다. 둘 다 `view`와 `on` 안에서 사용하세요. GladTerm은 실패하지 않은 호출이 끝날 때마다 본인만 읽을 수 있는 파일에 값을 씁니다. 파일은 `~/.local/state/gladterm/plugins/ID.json` 또는 `XDG_STATE_HOME` 아래에 있으며, Windows에서는 `%LOCALAPPDATA%\gladterm\plugins\ID.json`입니다. 파일 이름에서 ID의 대문자는 `+`와 해당 소문자로 적으므로, `Cat`의 파일은 `+cat.json`입니다. 여기에 암호를 보관하지 마세요.
 
 값은 업데이트, 설치 실패, 플러그인 끄기 후에도 남습니다. `gladterm plugin remove ID`는 값을 삭제합니다. 데스크톱이 여러 개면 마지막에 쓴 값이 남습니다. 파일이 손상되었거나 읽을 수 없으면 플러그인이 값을 사용할 때 이유를 표시하며 중지되고, 파일은 그대로 둡니다. 파일을 고치거나 삭제한 뒤 **다시 불러오기**를 선택하세요. 자체 전역 `saved`를 정의한 플러그인은 그 값을 그대로 씁니다.
 

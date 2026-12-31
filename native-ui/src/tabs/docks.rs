@@ -137,6 +137,7 @@ impl Item {
         matches!(self, Self::Builtin(Kind::Editor, _))
     }
 }
+#[derive(Clone)]
 pub(super) struct Dock {
     side: Side,
     pub size: f32,
@@ -158,6 +159,10 @@ impl Dock {
             items: vec![],
             group: None,
         }
+    }
+
+    pub(super) fn side(&self) -> Side {
+        self.side
     }
 
     pub(super) fn len(&self) -> usize {
@@ -378,6 +383,40 @@ impl Dock {
         }
     }
 
+    /// Put a closed view back where it was in `old`. The dock had this size
+    /// after the view closed.
+    pub(super) fn put_back(&mut self, item: Item, old: &Self, size: f32) {
+        let peer = |dock: &Self| {
+            let mut others = dock.items.iter().filter(|other| **other != item);
+            others.any(|other| other.is_editor() == item.is_editor())
+        };
+        if self.items.is_empty() {
+            (self.size, self.tools) = (old.size, old.tools);
+            return self.insert(item, None);
+        }
+        // Another Editor, or another tool beside it, can have the room by now.
+        let taken = self.side == Side::Left && peer(self) && !peer(old);
+        // Views that are gone get keys that nothing has here.
+        let key = |i: u64, view| {
+            let now = self.items.iter().position(|other| other == view);
+            now.map_or(u64::MAX - i, |now| now as u64)
+        };
+        let keys = (0..).zip(&old.items).map(|(i, view)| (i, key(i, view)));
+        let keys: HashMap<_, _> = keys.collect();
+        let (from, to) = (keys[&old.index(&item)], self.items.len() as u64);
+        let mut tree = old.group.as_ref().unwrap().tree.clone();
+        tree.remap(&keys);
+        let group = self.group.as_mut().unwrap();
+        if taken || !group.tree.put_back(from, &tree) {
+            return self.add(item);
+        }
+        group.tree.swap(from, to);
+        group.selected = to;
+        self.items.push(item);
+        self.tools = self.tools.or(old.tools.map(|_| self.size));
+        self.size += old.size - size;
+    }
+
     /// The tool to the left of an Editor that has the other side of the left dock.
     fn beside_editor(&self) -> Option<&Item> {
         let Tile::Split { axis, panes, .. } = &self.group.as_ref()?.tree else {
@@ -412,7 +451,9 @@ impl Dock {
         }
     }
 }
-/// The last Files pane that closed. The next one goes on from there.
+/// What a Files or Git pane showed when it closed. The next Files goes on from
+/// there.
+#[derive(Clone)]
 struct ClosedFiles {
     root: PathBuf,
     expanded: Vec<PathBuf>,
@@ -505,14 +546,17 @@ pub(super) struct Snapshot {
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(super) struct SavedPane {
-    root: PathBuf,
+    pub(super) root: PathBuf,
     file: Option<PathBuf>,
     pub(super) editor: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     look: Option<crate::views::Look>,
-    /// All files of an Editor. Only for a tab that opens again.
+    /// All files of an Editor. Only for a view that opens again.
     #[serde(skip)]
-    files: Vec<PathBuf>,
+    pub(super) files: Vec<PathBuf>,
+    /// The same for the folder of Files or Git, and what it followed.
+    #[serde(skip)]
+    closed: Option<ClosedFiles>,
 }
 
 pub(super) struct Pane {
@@ -522,6 +566,18 @@ pub(super) struct Pane {
     /// The terminal that a pane with the active one had last.
     pub(super) last_followed: Option<crate::views::Follow>,
     _subscriptions: Vec<gpui::Subscription>,
+}
+
+impl Pane {
+    fn closed(&self, cx: &gpui::App) -> ClosedFiles {
+        let view = self.view.read(cx);
+        ClosedFiles {
+            root: view.root().to_owned(),
+            expanded: view.expanded_folders(),
+            follow: view.follow.clone(),
+            last_followed: self.last_followed.clone(),
+        }
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -584,6 +640,11 @@ fn real_place(folder: &Path) -> Option<PathBuf> {
 }
 
 impl SavedPane {
+    /// A copy stays in the folder.
+    pub(super) fn stay(&mut self) {
+        self.closed = None;
+    }
+
     fn relocate(&mut self, from: &Path, to: &Path) {
         for path in std::iter::once(&mut self.root).chain(&mut self.file) {
             if let Some(now) = relocated(path, (from, Some(to))) {
@@ -672,14 +733,7 @@ impl Docks {
         };
         Snapshot {
             slots: self.slots.each_ref().map(|dock| {
-                let mut local = Dock {
-                    side: dock.side,
-                    size: dock.size,
-                    tools: dock.tools,
-                    editor: dock.editor,
-                    items: dock.items.clone(),
-                    group: dock.group.clone(),
-                };
+                let mut local = dock.clone();
                 local.retain(|v| !matches!(v, Item::Plugin(_)));
                 SavedDock {
                     size: local.size,
@@ -726,6 +780,7 @@ impl Docks {
                 }),
             look: (kind == Kind::Files).then(|| v.look.clone()),
             files: vec![],
+            closed: None,
         }
     }
 
@@ -743,6 +798,7 @@ impl Docks {
                 Some(SavedPane {
                     file: file.or_else(|| files.last().cloned()),
                     files,
+                    closed: (*kind != Kind::Editor).then(|| pane.closed(cx)),
                     ..self.saved_pane(*kind, view)
                 })
             }
@@ -771,6 +827,7 @@ impl Tabs {
                 editor: None,
                 look: None,
                 files: vec![],
+                closed: None,
             };
             snapshot.panes.push((Kind::Editor as u64 + 1, pane));
         }
@@ -1074,9 +1131,10 @@ impl Tabs {
             })
             .collect()
     }
-    pub(super) fn remove_sessions_view(&mut self) {
+    pub(super) fn close_sessions_view(&mut self, cx: &gpui::App) {
         let item = self.session_item();
         if let Some(side) = self.docks.edge(&item) {
+            self.remember_docked(side, &item, cx);
             self.docks.slots[side as usize].remove(&item);
         }
     }
@@ -1157,10 +1215,15 @@ impl Tabs {
         }) {
             return;
         }
-        if let Item::Plugin(name) = &view {
+        self.remember_docked(side, &view, cx);
+        self.remove_docked(side, &view, w, cx);
+    }
+
+    fn remove_docked(&mut self, side: Side, view: &Item, w: &mut Window, cx: &mut Context<Self>) {
+        if let Item::Plugin(name) = view {
             self.docks.plugins.remove(name);
         }
-        self.docks.slots[side as usize].remove(&view);
+        self.docks.slots[side as usize].remove(view);
         self.show_dock(side, w, cx);
     }
     pub(super) fn render_dock(
@@ -1621,6 +1684,48 @@ mod tests {
         assert_eq!(docks.slots[0].usual_size(), 686.);
         docks.slots[0].retain(|item| !item.is_editor());
         assert_eq!(left(&docks), (220., vec![("sessions", 220.)]));
+    }
+
+    #[test]
+    fn a_closed_view_returns_to_its_place_and_the_dock_to_its_size() {
+        let git = Item::Builtin(Kind::Git, 4);
+        let mut docks = docks(&[FILES, EDITOR, Item::Sessions(3)]);
+        let look = |dock: &Dock| {
+            let tree = dock.group.as_ref().unwrap().tree.clone();
+            (
+                dock.stacks(),
+                dock.size,
+                dock.tools,
+                tree.splits(Axis::Across),
+            )
+        };
+        let dock = &mut docks.slots[0];
+        dock.size = 700.;
+        dock.place(git.clone(), EDITOR, Some((Axis::Down, false)));
+        // One after the other, the last one first.
+        let mut steps = Vec::new();
+        for item in [FILES, EDITOR, Item::Sessions(3), git] {
+            let before = dock.clone();
+            dock.remove(&item);
+            steps.push((item, before, dock.size));
+        }
+        assert!(dock.items.is_empty());
+        for (item, before, after) in steps.into_iter().rev() {
+            dock.put_back(item.clone(), &before, after);
+            assert_eq!(dock.active(), Some(&item));
+            assert_eq!(look(dock), look(&before), "{item:?}");
+        }
+        // The next Editor already has the room.
+        let before = dock.clone();
+        dock.remove(&EDITOR);
+        let after = dock.size;
+        let next = Item::Builtin(Kind::Editor, 9);
+        dock.select(FILES);
+        dock.add(next.clone());
+        let size = dock.size;
+        dock.put_back(EDITOR, &before, after);
+        assert_eq!(dock.size, size);
+        assert_eq!(dock.members(dock.index(&next)), [&next, &EDITOR]);
     }
 
     #[test]

@@ -216,7 +216,7 @@ function on(event)
 end
 ```
 
-`saved.set(value)`接受文本、数字、布尔值或表，转成JSON后最多64 KiB、16层，传入`nil`则删除。表要么是没有空缺的列表，要么以文本为键。`saved.get()`返回最后保存的值或`nil`。两者都在`view`和`on`内部使用。每次未失败的调用之后，GladTerm都会把该值写入一个只有你能读取的文件。它是`~/.local/state/gladterm/plugins/ID.json`或`XDG_STATE_HOME`下的对应文件，在Windows上是`%LOCALAPPDATA%\gladterm\plugins\ID.json`。不要在其中保存密码。
+`saved.set(value)`接受文本、数字、布尔值或表，转成JSON后最多64 KiB、16层，传入`nil`则删除。表要么是没有空缺的列表，要么以文本为键。`saved.get()`返回最后保存的值或`nil`。两者都在`view`和`on`内部使用。每次未失败的调用之后，GladTerm都会把该值写入一个只有你能读取的文件。它是`~/.local/state/gladterm/plugins/ID.json`或`XDG_STATE_HOME`下的对应文件，在Windows上是`%LOCALAPPDATA%\gladterm\plugins\ID.json`。在文件名中，ID里的大写字母写作`+`加对应的小写字母，因此`Cat`的文件是`+cat.json`。不要在其中保存密码。
 
 该值在更新、安装失败和关闭插件后依然保留。`gladterm plugin remove ID`会删除它。有多个桌面端时，以最后写入的为准。如果文件损坏或无法读取，插件会在使用该值时停止并给出原因，文件保持原样。请修复或删除它，然后选择**重新加载**。自行定义了全局变量`saved`的插件继续使用它自己的那个。
 

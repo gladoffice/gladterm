@@ -35,6 +35,7 @@ pub(super) enum Page {
     Appearance,
     Fonts,
     Terminal,
+    Chat,
     Acp,
     Language,
     Hosts,
@@ -68,6 +69,7 @@ impl Page {
             Icon::Server => crate::icon!("server", 18.),
             Icon::Plug => crate::icon!("plug", 18.),
             Icon::Terminal => crate::icon!("terminal", 18.),
+            Icon::Message => crate::icon!("message-square", 18.),
             Icon::Search => {
                 crate::icons::symbol("search", include_bytes!("../../../assets/search.svg"), 18.)
             }
@@ -423,6 +425,7 @@ impl SettingsWindow {
             Page::Appearance
             | Page::Language
             | Page::Terminal
+            | Page::Chat
             | Page::Tools
             | Page::Permissions
             | Page::Plugins
@@ -655,7 +658,7 @@ impl Render for SettingsWindow {
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.sections)
-            .gap(px(2.));
+            .gap(px(1.));
         let hits = self.hits(cx);
         let filtering = self.filtering(cx);
         for (i, spec) in CATALOG.pages.iter().enumerate() {
@@ -677,7 +680,8 @@ impl Render for SettingsWindow {
                     .items_center()
                     .gap_1()
                     .px_1()
-                    .h(px(35.))
+                    .h(px(30.))
+                    .min_h(px(24.))
                     .rounded_md()
                     .cursor_pointer()
                     .text_color(rgb(ui.muted))

@@ -1,6 +1,6 @@
 # Indexer les noms et le contenu des fichiers
 
-Ouvrez **Paramètres → Rechercher** (**Ctrl+9** dans les paramètres) pour choisir les dossiers à indexer. GladTerm répertorie les systèmes de fichiers locaux montés. Il ne parcourt que les dossiers que vous choisissez.
+Ouvrez **Paramètres → Rechercher** (**Ctrl+0** dans les paramètres) pour choisir les dossiers à indexer. GladTerm répertorie les systèmes de fichiers locaux montés. Il ne parcourt que les dossiers que vous choisissez.
 
 1. Sélectionnez un disque ou une partition, utilisez **Ajouter un dossier…** (**Alt+O**), ou copiez un chemin absolu et appuyez sur **Ctrl+V**. Utilisez **F5** pour actualiser la liste après avoir monté un lecteur.
 2. Sélectionnez **Noms de fichiers** (**Alt+1**) ou **Contenu des fichiers** (**Alt+2**). Les index sont indépendants. Choisissez **Créer l’index** (**Alt+B**). Pour un index de contenu, vérifiez le dossier et l’avertissement de confidentialité. Cliquez sur **Créer l’index**, ou appuyez sur **Tab** puis **Entrée**. **Esc** refuse.

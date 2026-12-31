@@ -800,6 +800,9 @@ impl Client {
         if !self.form_visible() {
             return;
         }
+        if self.chat_off(cx) {
+            return self.refuse(crate::CHAT_OFF, cx);
+        }
         if self.composing(cx) {
             return self.status(crate::COMPOSING, cx);
         }

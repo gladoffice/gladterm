@@ -522,7 +522,7 @@ impl Tabs {
         if let Some(key) = self.tool_id(&self.session_item()) {
             self.request_close(Close::Pane(key), w, cx);
         } else {
-            self.remove_sessions_view();
+            self.close_sessions_view(cx);
             self.show(w, cx);
         }
     }

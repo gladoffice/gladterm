@@ -17,7 +17,7 @@ A **session** is a program and its terminal on a host. A **tab** holds one or mo
 | Rename a tab and its split group | **Ctrl+Shift+R** or right-click the tab and choose **Rename tab**. Clear the name to restore the default. |
 | Mark a tab with a color | Right-click the tab and choose **Tab color** |
 | Open a copy of a tab | Right-click the tab and choose [**Duplicate tab**](#duplicate-a-tab) |
-| Bring back a closed tab | [**Ctrl+Alt+Shift+T**](#reopen-a-closed-tab) |
+| Bring back the last closed tab, pane or view | [**Ctrl+Alt+Shift+T**](#reopen-a-closed-tab) |
 | Split the focused pane | Hover over **+** or **New pane**, [choose a direction](#launch-a-tab-or-split), then click a program or tool |
 | Give a pane its own tab | Drag its header or terminal grip to **New tab** in the title bar |
 | Move a tab or pane to a separate window | Drag it to [**New window**](#move-work-to-another-window) in the title bar |
@@ -123,16 +123,19 @@ Closing the last tab keeps your pinned docks. A window closes by itself when its
 
 ### Reopen a closed tab
 
-Press **Ctrl+Alt+Shift+T** or right-click any tab and choose **Reopen closed tab**. The last closed tab returns to its position with its splits, name and color. Repeat to go further back. Each window remembers its last 10 closed tabs, in memory only.
+Press **Ctrl+Alt+Shift+T** or right-click any tab and choose **Reopen last closed**. Whatever you closed last returns: a tab, a pane of a tab, or a view of a dock. Repeat to go further back. Each window remembers the last 10 of them together, in memory only.
 
-| When you closed the tab | What returns |
+A tab returns to its position with its splits, name and color. A pane or view returns to its stack or split, and a dock to its size. If that place is gone, a terminal gets its own tab and a view its usual dock.
+
+| When you closed it | What returns |
 |---|---|
 | You kept the session running | The same session. If another window controls it now, you watch it. |
 | You ended the session, or it ended later | A new shell in its last folder. Commands do not run again. |
 | It held an agent with a conversation | The last conversation, or a new shell if you had quit the agent. This works only if [**Continue agent conversations**](../agents.md) is on. |
-| It showed Files, Editor, Git or Sessions | The same folder, and all files of Editor. Text that you discarded is gone. |
+| It showed Files, Editor, Git or Sessions | The same folder and what Files followed, and all files of Editor. Text that you discarded is gone. |
+| It showed a plugin | The view of an installed plugin. A view from a single Lua file does not return, because that would run its script again. |
 
-A closed SSH tab connects to its host again. If a tab cannot open, for example because its host is out of reach, it moves to the end of the list. A session that you attach in another way leaves the list. A single pane that you close inside a tab is not on it. If the last tab closes its window, another open window with the same host can bring the tab back. Closing a whole window forgets its closed tabs. Find sessions that still run in [Sessions](#reattach-and-restore). The command line has `gladterm tab reopen`. It skips tabs with a terminal on another host and opens the last closed tab that is entirely on this computer. The shortcut and the menu bring back the skipped tabs.
+A closed SSH tab connects to its host again. If a tab cannot open, for example because its host is out of reach, it moves to the end of the list. A session that you attach in another way leaves the list. So does a view that you open again yourself. Moving a view and `gladterm dock hide` add nothing to the list. For a single file closed inside Editor, press **Ctrl+Shift+F4** there. If the last tab closes its window, another open window with the same host can bring the tab back, but not the panes and views closed before it. Closing a whole window forgets its list. Find sessions that still run in [Sessions](#reattach-and-restore). The command line has `gladterm tab reopen`. It skips panes, views and tabs with a terminal on another host and opens the last closed tab that is entirely on this computer. The shortcut and the menu bring back what it skipped.
 
 ## Docks and project tools
 

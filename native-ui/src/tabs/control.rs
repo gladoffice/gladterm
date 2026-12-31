@@ -94,7 +94,7 @@ pub(super) struct Order {
     /// The terminal, INSTANCE:SESSION. Commands `on Terminal` also reach
     /// sessions that have no pane in this window.
     terminal: Option<String>,
-    /// The last closed tab, which `tab reopen` brings back.
+    /// What `tab reopen` or the action brings back.
     reopen: Option<u64>,
     /// The panes that `tab close` and `window close` meant.
     doomed: HashSet<u64>,
@@ -563,9 +563,8 @@ impl Tabs {
                         if action == Action::ReopenTab {
                             let id = order
                                 .reopen
-                                .ok_or_else(|| anyhow::anyhow!("No closed tab to reopen"))?;
-                            let work = self.reopen_tab(Some(id), w, cx)?;
-                            self.show_when_open(Ok(work), w, cx);
+                                .ok_or_else(|| anyhow::anyhow!("Nothing to reopen"))?;
+                            self.reopen_closed(Some(id), w, cx)?;
                             return Ok(Task::ready(Ok(Value::Null)));
                         }
                         self.run_command(action, w, cx)
@@ -582,6 +581,10 @@ impl Tabs {
             } => {
                 let chat = Placement::chat(action)
                     .ok_or_else(|| anyhow::anyhow!("Choose Claude Code, Codex or OpenCode."))?;
+                ensure!(
+                    !cx.global::<crate::theme::Preferences>().chat_disabled,
+                    agent::view::disabled()
+                );
                 if let Some(source) = source {
                     ensure!(
                         active.is_some_and(|(_, client)| {

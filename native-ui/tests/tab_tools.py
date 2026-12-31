@@ -35,6 +35,140 @@ def plugin_tab(cli):
     cli.text("tab", "close", "--tab", 2)
 
 
+def panes_and_views(cli):
+    """Closed panes and docked views return to their places, in order with tabs."""
+
+    def reopen():
+        x("key", "ctrl+alt+shift+t")
+
+    def docks():
+        found = cli.json("dock", "list")["docks"]
+        return [(d["side"], d["size"], d["stacks"]) for d in found]
+
+    def tabs():
+        return [t["panes"] for t in cli.json("tab", "list")["tabs"]]
+
+    def close_view(name):
+        before = docks()
+        cli.json("dock", "show", name, "--focus")
+        x("key", "ctrl+shift+w")
+        wait(f"{name} closed", lambda: docks() != before)
+
+    def documents():
+        found = cli.json("editor", "list")["documents"]
+        return [(d["path"], d["current"]) for d in found if d["path"]]
+
+    def files():
+        (view,) = cli.json("file", "views")["views"]
+        return view["folder"], view["follow"]
+
+    def places():
+        return [
+            (p["cols"], p["rows"])
+            for p in cli.json("pane", "list")["panes"]
+            if p["tab"] == 1
+        ]
+
+    def nothing():
+        result = cli.result("cli", "--window", cli.window, "perform", "tab.reopen")
+        assert result.returncode and "Nothing to reopen" in result.stderr, result
+
+    folder = HOME / "views"
+    folder.mkdir()
+    names = [str(folder / name) for name in ("one.txt", "two.txt")]
+    for name in names:
+        with open(name, "w") as out:
+            out.write("on disk\n")
+    (home,) = tabs()[0]
+    cli.text("terminal", "wait", "--text", "$ ", "--pane", home, "--timeout", 10)
+    cli.text("terminal", "run", f"cd {folder}", "--pane", home)
+    nothing()
+    # Files and Sessions share a stack. Editor stands beside them.
+    cli.json("dock", "show", "files")
+    cli.json("dock", "show", "sessions")
+    cli.json("file", "follow", "active")
+    wait("folder of the terminal", lambda: files() == (str(folder), "active"))
+    for name in names:
+        cli.json("file", "open", name, "--keep", "--focus")
+    cli.json("editor", "show", names[0], "--focus")
+    cli.json("dock", "resize", "left", "--size", 600)
+    placed, shown, listed = docks(), documents(), files()
+    assert [n for n, _ in shown] == names, (listed, shown)
+
+    # A tab, a view, a pane and two more views. The last one comes first.
+    git = cli.json("tab", "new", "--tool", "git", "--focus")["pane"]
+    split = ("pane", "split", "down", "--pane", home, "--directory", folder)
+    kept = cli.json(*split)
+    down = ("pane", "split", "down", "--pane", kept["pane"], "--directory", folder)
+    ended = cli.json(*down)
+    cli.text("terminal", "run", "echo once >> count", "--pane", ended["pane"])
+    wait("command", (folder / "count").exists)
+    cli.text("pane", "focus", "--pane", home)
+    old = places()
+    cli.text("tab", "close", "--pane", git)
+    close_view("files")
+    cli.text("pane", "close", "--keep", "--pane", kept["pane"])
+    cli.text("pane", "close", "--end", "--pane", ended["pane"])
+    close_view("editor")
+    close_view("sessions")
+    assert all(not stacks for _, _, stacks in docks()), docks()
+    assert tabs() == [[home]]
+    # Moving a view adds nothing.
+    reopen()
+    wait("Sessions", lambda: any(stacks for _, _, stacks in docks()))
+    cli.json("dock", "move", "sessions", "right")
+    cli.json("dock", "move", "sessions", "left")
+    reopen()
+    wait("both files", lambda: documents() == shown)
+    reopen()
+    wait("ended pane", lambda: len(tabs()[0]) == 2)
+    reopen()
+    wait("kept pane", lambda: len(tabs()[0]) == 3)
+    reopen()
+    wait("Files", lambda: docks() == placed)
+    assert files() == listed
+    capture("reopened")
+    reopen()
+    wait("Git", lambda: len(tabs()) == 2)
+    cli.text("pane", "focus", "--pane", home)
+    wait("the same places", lambda: places() == old)
+    sessions = cli.json("tab", "list")["tabs"][0]["sessions"]
+    assert sessions[1] == kept["session"] and sessions[2] != ended["session"], sessions
+    assert (folder / "count").read_text() == "once\n"
+    nothing()
+
+    # Hiding adds nothing, and Files that the user opened again is not doubled.
+    cli.text("dock", "hide", "sessions")
+    nothing()
+    close_view("files")
+    cli.json("dock", "show", "files")
+    assert files() == listed
+    nothing()
+
+    # Text that the user discarded stays away.
+    cli.json("editor", "show", names[0], "--focus")
+    x("type", "unsaved")
+    before = docks()
+    x("key", "ctrl+shift+w")
+    title(cli.wid, "Unsaved changes")
+    x("key", "Left", "Return")  # Don't save
+    wait("Editor closed", lambda: docks() != before)
+    reopen()
+    wait("Editor again", lambda: documents() == shown)
+    cli.json("editor", "show", names[0], "--focus")
+    assert not any(d["unsaved"] for d in cli.json("editor", "list")["documents"])
+    assert open(names[0]).read() == "on disk\n"
+
+    # Leave one tab, and no closed one.
+    cli.text("dock", "hide", "left")
+    (view,) = tabs()[1]
+    cli.json("dock", "move", "git", "bottom")
+    assert view not in sum(tabs(), [])
+    cli.text("dock", "hide", "bottom")
+    for pane in tabs()[0][1:]:
+        cli.text("pane", "close", "--end", "--pane", pane)
+
+
 def exercise(cli):
     os.environ["GLADTERM_WINDOW"] = str(cli.window)
 
@@ -57,6 +191,7 @@ def exercise(cli):
     assert "no closed tab" in cli.fails(MISSING, "tab", "reopen")
 
     plugin_tab(cli)
+    panes_and_views(cli)
 
     # Color from the menu, the palette and the command line.
     x("mousemove", 1200, 980)

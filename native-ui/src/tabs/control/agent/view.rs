@@ -19,6 +19,13 @@ fn no_chat() -> Failure {
     Failure::missing("No agent with Chat runs in this terminal. See agent list.")
 }
 
+/// Why nothing opens Chat now.
+pub(in crate::tabs) fn disabled() -> Failure {
+    Failure::denied(
+        "Chat mode is disabled in Settings. Run gladterm settings set chat_disabled=false to allow it.",
+    )
+}
+
 impl Client {
     /// As the switch in the title bar. Chat sleeps while its tab is hidden.
     fn shown(&self) -> View {
@@ -46,6 +53,9 @@ impl Client {
         }
         if self.feed.is_none() {
             return Err(no_chat());
+        }
+        if view == View::Chat && self.chat_off(cx) {
+            return Err(disabled());
         }
         Err(Failure::denied(
             if matches!(self.mode, Mode::Disconnected) {
@@ -79,6 +89,7 @@ impl Client {
         cx: &mut Context<Self>,
     ) -> Result<bool> {
         let chat = self.chat.as_ref().ok_or_else(no_chat)?;
+        ensure!(!self.chat_off(cx), disabled());
         ensure!(
             self.shown() == View::Chat,
             failed("This terminal shows no Chat. Use agent view chat first.")

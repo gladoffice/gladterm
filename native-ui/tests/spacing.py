@@ -108,7 +108,7 @@ class Spacing(ProjectDesktop):
             before = edge(screen(), 625, 156)
             x("key", "ctrl+comma")
             title(wid, "Settings")
-            x("key", "ctrl+5", *(["Tab"] * 3), "space", "ctrl+s")
+            x("key", "ctrl+6", *(["Tab"] * 3), "space", "ctrl+s")
             return_to_main(wid)
             self.assertTrue(json.loads(CONFIG.read_text())["editor_cjk_columns"])
             self.assertEqual(edge(screen(), 625, 156), before)
@@ -132,7 +132,7 @@ class Spacing(ProjectDesktop):
             self.assertEqual(edge(before, 270, 134), edge(before, 270, 154))
             x("key", "ctrl+comma")
             title(wid, "Settings")
-            x("key", "ctrl+5", *(["Tab"] * 3), "space")
+            x("key", "ctrl+6", *(["Tab"] * 3), "space")
             x("key", "ctrl+s")
             return_to_main(wid)
 
@@ -213,9 +213,10 @@ class Composer(unittest.TestCase):
                 image.crop((42, 266, 176, 283)), image.crop((42, 303, 176, 320))
             )
             self.assertGreater(edge(image, 42, 417), edge(image, 42, 391) + 25)
-            click(884, 359)
+            click(749, 359)
             wait("Copy code keeps the spaces", lambda: clipboard() == lines)
-            click(859, 229)
+            x("mousemove", 737, 270, "sleep", 0.5)
+            click(737, 229)
             wait(
                 "Copy reply keeps both originals",
                 lambda: lines.splitlines()[1] in clipboard() and "```" in clipboard(),

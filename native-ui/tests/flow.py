@@ -1,6 +1,7 @@
 """Drive actual X11 actions through ./gladterm and compare with a second PTY observer."""
 
 import errno
+import json
 import os
 import shutil
 import signal
@@ -38,6 +39,17 @@ def keep_sessions(profile=None):
     (directory / "settings.json").write_text(
         '{"close_tab":"keep","close_window":"keep"}'
     )
+
+
+def chat_in_rows():
+    """Show Chat in rows that always look alike, so that a test finds its buttons.
+
+    chat_bubbles.py tests what Chat looks like without this."""
+    path = Path.home() / ".config/gladterm/settings.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    saved = json.loads(path.read_text()) if path.exists() else {}
+    rows = dict.fromkeys(("chat_one_side", "chat_wide_bubbles", "chat_buttons"), True)
+    path.write_text(json.dumps(saved | rows))
 
 
 def x(*args):

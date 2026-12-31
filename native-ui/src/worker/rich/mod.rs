@@ -305,5 +305,27 @@ impl Painter {
     }
 }
 
+/// Format a prompt like a reply. The document has it as the user wrote it. One
+/// typed in the terminal has no size limit, so the end of a longer one is marked.
+pub fn preview(text: &str) -> std::rc::Rc<[(Block, Line)]> {
+    let shown = &text[..text.floor_char_boundary(crate::chat_view::MAX_MESSAGE)];
+    let cut = (shown.len() < text.len()).then_some("…");
+    let blocks: Vec<_> = shown
+        .lines()
+        .chain(cut)
+        .map(|line| super::paragraph(line.into(), "body"))
+        .collect();
+    let mut lines = Vec::new();
+    let mut painter = Painter::default();
+    let doc = Screen {
+        blocks,
+        ..Screen::default()
+    };
+    painter.prose(&doc, 0..doc.blocks.len(), &mut lines);
+    lines.resize_with(doc.blocks.len(), Line::default);
+    markdown::tables(&doc.blocks, &mut lines);
+    doc.blocks.into_iter().zip(lines).collect()
+}
+
 #[cfg(test)]
 mod tests;

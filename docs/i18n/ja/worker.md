@@ -216,7 +216,7 @@ function on(event)
 end
 ```
 
-`saved.set(value)`は、テキスト、数値、真偽値、テーブルを受け取ります。JSONで64 KiBまで、階層は16段までで、`nil`を渡すと削除します。テーブルは、欠けのないリストか、テキストをキーにしたものにしてください。`saved.get()`は最後の値か`nil`を返します。どちらも`view`と`on`の中で使います。GladTermは、失敗しなかった呼び出しの後に、値を自分だけが読めるファイルに書き込みます。ファイルは`~/.local/state/gladterm/plugins/ID.json`か、`XDG_STATE_HOME`の下の同様の場所で、Windowsでは`%LOCALAPPDATA%\gladterm\plugins\ID.json`です。パスワードは保存しないでください。
+`saved.set(value)`は、テキスト、数値、真偽値、テーブルを受け取ります。JSONで64 KiBまで、階層は16段までで、`nil`を渡すと削除します。テーブルは、欠けのないリストか、テキストをキーにしたものにしてください。`saved.get()`は最後の値か`nil`を返します。どちらも`view`と`on`の中で使います。GladTermは、失敗しなかった呼び出しの後に、値を自分だけが読めるファイルに書き込みます。ファイルは`~/.local/state/gladterm/plugins/ID.json`か、`XDG_STATE_HOME`の下の同様の場所で、Windowsでは`%LOCALAPPDATA%\gladterm\plugins\ID.json`です。ファイル名では、IDの大文字は`+`と対応する小文字になります。たとえば`Cat`のファイルは`+cat.json`です。パスワードは保存しないでください。
 
 値は、更新、インストールの失敗、プラグインをオフにしても残ります。`gladterm plugin remove ID`で削除します。デスクトップが複数ある場合は、最後に書き込んだものが有効になります。ファイルが壊れているか読み取れない場合、値を使う時点でプラグインは理由を示して停止し、ファイルはそのまま残ります。修復するか削除してから、**再読み込み**を選んでください。独自のグローバル変数`saved`を定義しているプラグインは、それを使い続けます。
 

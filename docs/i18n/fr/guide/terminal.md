@@ -168,6 +168,10 @@ Sous X11, Fcitx5 peut indiquer que la méthode de saisie est inactive. Des sugge
 
 Exécutez `claude`, `codex` ou `opencode` dans un nouvel onglet Bash ou Zsh par défaut, puis appuyez sur **F6** pour passer au chat. Le sélecteur de la barre de titre indique toujours deux vues de la même conversation. Dans un tel onglet, **Ctrl+Z** ne suspend ni Codex ni OpenCode, car aucun shell ne pourrait les relancer.
 
+Vos messages s’affichent exactement comme vous les avez saisis. Le bouton Markdown à côté de **Copier** et **Citer** fait passer un message de son texte source à la vue mise en forme. Les boutons apparaissent quand le pointeur survole le message. La page [Mode chat](../theme.md#chat-mode) des paramètres permet de les afficher en permanence et de modifier les bulles.
+
+**Désactiver le mode chat**, sur la même page, laisse les agents dans leur terminal. Un chat ouvert revient à son terminal et conserve son brouillon, **F6** indique seulement que le chat est désactivé et GladTerm ne lit aucune conversation pour le chat. Une conversation via ACP n’a pas de terminal et reste dans le chat. Désactivez de nouveau cette option et appuyez sur **F6** pour continuer.
+
 [OpenCode](../agents.md#opencode-in-chat) nécessite la version 2. Sous Linux, cela fonctionne aussi pour Antigravity (`agy`). Le chat affiche chacune de ses réponses une fois terminée, et ses modifications sans vue des différences. Consultez [Antigravity dans son terminal](../agents.md#antigravity-in-its-terminal).
 
 Un autre programme ACP reconnu n’a pas ce sélecteur, car GladTerm ne peut pas afficher sa conversation dans le chat. Pour démarrer une autre conversation avec le même agent, cliquez avec le bouton droit sur son onglet et choisissez **Nouvelle conversation ACP**, ou trouvez-la dans la palette de commandes. Elle s’ouvre dans un nouvel onglet du même dossier. Votre programme continue de tourner dans son propre onglet.

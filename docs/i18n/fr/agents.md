@@ -214,7 +214,7 @@ GladTerm lit le formulaire sur l’écran actuel et n’accepte que les disposit
 - Une boîte de dialogue qui ne tient pas dans le terminal, et du texte saisi avant que le chat ne voie la boîte de dialogue
 - Les demandes de permission et les plans via SSH, et tous les formulaires de Codex via SSH
 - Dans Claude Code, une modification à plusieurs endroits qui ne sont pas tous visibles, un outil MCP dont la description est abrégée, la même demande provenant de deux agents dans des dossiers différents ou avec un argument que la boîte de dialogue n’affiche pas, et une commande qui sort de l’environnement isolé
-- Dans Antigravity, une commande qui sort de l’environnement isolé, un fichier dont le chemin contient des tabulations, deux demandes identiques en même temps et des arguments inconnus de GladTerm
+- Dans Antigravity, une commande qui sort de l’environnement isolé, un fichier contenant des tabulations, deux demandes identiques en même temps et des arguments inconnus de GladTerm
 - Dans Codex, une commande contenant des tabulations ou utilisant un shell inhabituel non indiqué par sa boîte de dialogue, l’accès à un hôte unique, les modifications de plus de 500 lignes, un outil MCP avec plus de trois arguments, un formulaire de serveur MCP et la question de savoir s’il faut envoyer sans avoir répondu à toutes les questions. Sous Windows, les shells habituels sont Windows PowerShell et un PowerShell installé dans `C:\Program Files\PowerShell`, pas celui du Microsoft Store.
 - Sous Windows, une demande de Claude Code concernant son outil PowerShell. Son outil Bash dispose d’un formulaire.
 

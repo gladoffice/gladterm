@@ -35,7 +35,7 @@
 
 - `gladterm guide TOPIC`输出已安装版本的指南，不需要打开窗口或联网。主题包括`settings`、`shortcuts`、`themes`、`lua`和`plugins`。
 - `gladterm settings set font_size=16`验证设置值并保存。GladTerm会[先征求你的同意](#cli-permissions)。智能体如果使用自己的工具编辑这些文件，则遵循其自身的权限规则。
-- `gladterm settings export FILE`保存当前设置。可用`gladterm settings import FILE`或`gladterm settings reset font_size`恢复。
+- `gladterm settings export FILE`保存当前设置，但[有一些例外](../cli.md#settings-shortcuts-and-themes)。可用`gladterm settings import FILE`或`gladterm settings reset font_size`恢复。
 - `gladterm settings schema`和`gladterm shortcut schema`输出`settings.json`和`keys.json`的JSON Schema。如果你的编辑器需要这两个文件中的`"$schema"`条目，GladTerm会保留它。
 
 GladTerm创建设置文件夹时会添加简短的`AGENTS.md`和`CLAUDE.md`，告诉智能体如何找到这些命令。你可以修改或删除这两个文件，GladTerm不会再次写入。
@@ -132,11 +132,12 @@ GladTerm创建设置文件夹时会添加简短的`AGENTS.md`和`CLAUDE.md`，�
 - **工具与通知**（Ctrl+0）提供[弹窗、提示音和应用图标上的通知计数](workspace.md#desktop-notifications-and-sound)设置。下方可以设置[截图](terminal.md#save-a-screenshot)的保存文件夹。
 - **关于与更新**显示安装的版本，并提供主页、文档和GitHub仓库的链接。选中版本号即可在浏览器中打开发行页面。**检查更新**控制是否[每日检查新版本](README.md#update-notices)，点击**立即检查**可立即查询。JSON键为`check_updates`（布尔值，默认开启）。**重启窗口**和**重启服务**用于[启动已安装的版本](README.md#restart-after-an-update)。正在运行的服务与已安装的版本不同时，会显示提示。
 - 在**终端**（Ctrl+3）中调整**滚轮行数**，也可以启用**右键复制或粘贴**。**Shift+right-click**可打开菜单。
+- 终端页面中的**插件条高度**设置终端下方留给[插件](../worker.md#plugins-in-folders-experimental)的空间。JSON键是`plugin_strip_height`（24至96像素，默认48）。
 - 在终端页面选择**光标形状**。使用**实心方块**时，光标下方的字符会以终端背景色绘制。使用**空心方块**和**竖线**时，字符本身不变。程序可以覆盖光标形状或隐藏光标。**总是闪烁**默认关闭，只影响有焦点的终端。对应的JSON键为`cursor_shape`（`solid_block`、`hollow_block`或`vertical_bar`）和`always_blink`（布尔值）。
 - 终端页面中的**终端引擎**决定由libghostty还是Alacritty解释程序输出。新会话会使用新选项，运行中的会话则保留原来的引擎。程序显示异常时，可尝试另一引擎，并比较[两者的差异](../vt.md#protocol-and-platform-limits)。`gladterm terminal get`会显示会话使用的引擎。此设置也适用于`gladterm open`、`gladterm run`和`gladterm terminal new`启动的会话，以及服务重启后恢复的会话。JSON键为`terminal_engine`（`"libghostty"`为默认值，或`"alacritty"`）。
 - 在**外观**中关闭**滚动条**可隐藏整个窗口的滚动条。鼠标滚轮仍可用。
 - 外观页面中的**终端文字对比度**也可以调亮或调暗[难以辨认的终端文字](../theme.md#terminal-text-contrast)。JSON键为`minimum_contrast`（`"off"`、`"3"`、`"4.5"`或`"7"`，默认为`"4.5"`）。
-- 在[字体与布局](../theme.md#fonts--layout)中用**Alt+1**至**Alt+8**选择字体用途，设置字体、两款备用字体、**字号（px）**、**连字**。为**终端**选择等宽字体。**文本编辑器自动换行**开关控制文本文件和设置JSON编辑器的自动换行。对话视图默认采用**全宽**。选择**阅读宽度**可使用较窄的阅读栏。
+- 在[字体与布局](../theme.md#fonts--layout)中用**Alt+1**至**Alt+8**选择字体用途，设置字体、两款备用字体、**字号（px）**、**连字**。为**终端**选择等宽字体。**文本编辑器自动换行**开关控制文本文件和设置JSON编辑器的自动换行。对话视图默认采用**全宽**。选择**阅读宽度**可使用较窄的阅读栏。**消息分列两侧**把你的消息放在右侧，回复放在左侧。JSON键是`chat_sides`（布尔值，默认关闭）。
 
 **重置**仅影响当前页面。在语言页会恢复系统语言和自动字形选择。**保存**或**Ctrl+S**将外观、字体与布局、终端、语言、工具与通知、CLI权限和关于与更新的共享设置应用于所有窗口。**取消**放弃预览。更改终端字体或字号会重置当前窗口各终端网格的缩放比例。
 

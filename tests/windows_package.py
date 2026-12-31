@@ -242,8 +242,16 @@ def test_other_service(package):
 OPEN_WITH = r"Software\Classes\Applications\gladterm-start.exe"
 
 
+def check_7zip(package):
+    with zipfile.ZipFile(package.archive) as archive:
+        for name in ("7z.exe", "7z.dll"):
+            assert (APP / name).read_bytes() == archive.read(f"{package.name}/{name}")
+    subprocess.run([APP / "7z.exe", "i"], stdout=subprocess.DEVNULL, check=True)
+
+
 def test_install(package):
     package.install()
+    check_7zip(package)
     for name in FILES:
         assert (APP / name).is_file(), name
     assert SHORTCUT.is_file()
@@ -374,7 +382,13 @@ def test_previous(package, previous):
         # 1.0.0-alpha.1 deletes by wildcards and does not note its PATH entry.
         first = f"{previous.name}/ffmpeg.exe" in archive.namelist()
     ffmpeg = APP / "ffmpeg.exe"
-    mine = [ffmpeg, APP / "gladterm.exe.old-7", APP / "gladtermd.exe.old-backup"]
+    # Another build of one file of 7-Zip stays. Ours beside it goes at the end.
+    mine = [
+        ffmpeg,
+        APP / "7z.dll",
+        APP / "gladterm.exe.old-7",
+        APP / "gladtermd.exe.old-backup",
+    ]
     left = []
     if first:
         # The new name of our FFmpeg can be taken.
@@ -410,6 +424,7 @@ def test_previous(package, previous):
         assert ffmpeg.exists() == (sessions == "end")
         assert settings.read_text() == text, settings.read_text()
         if sessions == "keep":
+            check_7zip(package)
             # The new programs work with the service of the earlier build.
             assert running() == listed
             close_desktop()
@@ -457,7 +472,10 @@ def test_uninstall(package):
     for file in settings:
         file.parent.mkdir(exist_ok=True)
         file.write_text("mine")
-    names = ("gladterm-ffmpeg.exe", "gladterm.exe.old-backup", "mine.old-1", "mine.txt")
+    names = (
+        *("7z.dll", "7z.exe", "gladterm-ffmpeg.exe"),
+        *("gladterm.exe.old-backup", "mine.old-1", "mine.txt"),
+    )
     mine = [APP / name for name in names]
     for file in mine:
         file.write_text("mine")
@@ -689,7 +707,7 @@ if __name__ == "__main__":
         help="folders with earlier packages",
     )
     args = parser.parse_args()
-    if APP.exists() or STATE.exists():
+    if any(place.exists() for place in (APP, STATE, ROAMING / "gladterm")):
         parser.error("GladTerm is installed here. Use a disposable computer.")
     args.pictures.mkdir(parents=True, exist_ok=True)
     package = Package(args.folder.resolve())

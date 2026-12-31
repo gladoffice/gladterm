@@ -24,9 +24,10 @@ on:
         description: Stand-ins to package, all or desktop. Empty for the real programs
         type: string
 
-# A caller has to grant both.
+# A caller has to grant all of them.
 permissions:
   actions: read # The packages of earlier runs
+  attestations: read
   contents: read
 
 concurrency:
@@ -109,8 +110,10 @@ jobs:
             for run in $runs; do
               gh run download "$run" --name gladterm-windows-x86_64 --dir "previous/$run"
             done
+          fi
+          if [[ -z $PLACEHOLDER ]]; then
             # People update from the published version.
-            gh release download --repo "$GITHUB_REPOSITORY" --pattern '*-windows-x86_64*' --dir previous/release
+            .github/previous-release.sh previous/release '*-windows-x86_64*'
           fi
           python tests/windows_package.py target/dist pictures --previous previous/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -124,7 +127,7 @@ jobs:
     needs: package
     if: ${{ !cancelled() && inputs.arch != 'x86_64' }}
     runs-on: windows-11-arm
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       PYTHONUTF8: 1
     steps:
@@ -137,7 +140,16 @@ jobs:
           name: gladterm-windows-aarch64
           path: dist
       - name: Install, update and remove GladTerm
-        run: python tests/windows_package.py dist pictures
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLACEHOLDER: ${{ inputs.placeholder }}
+        run: |
+          shopt -s nullglob
+          if [[ -z $PLACEHOLDER ]]; then
+            .github/previous-release.sh previous/release '*-windows-aarch64*'
+          fi
+          python tests/windows_package.py dist pictures --previous previous/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

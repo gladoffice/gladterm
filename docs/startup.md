@@ -63,7 +63,7 @@ Changes to these environment variables take effect only for services started wit
 - `argv` holds the entire command, starting with the executable. If you omit the command, the daemon uses its own `SHELL`, falling back to `/bin/sh` when it is missing or empty. Windows [chooses the shell differently](windows.md#shells). Use `table.insert(argv, "--login")` to append an argument when the target supports it, or replace the array with `argv = {"/bin/bash", "--noprofile", "--norc", "-i"}`. The array must start at 1, contain at least one entry and have no gaps. GladTerm passes arguments directly, preserving spaces and dollar signs literally.
 - `env` starts as an empty table of overrides for the child process. Read an inherited value with `os.getenv("NAME")` and set a value for the target with `env.NAME = "value"`.
 - `cwd` starts as `nil`, which keeps the initial directory for this PTY. Local `open` defaults to the caller's directory and accepts `--cd`. A new tab uses the current directory of the selected terminal. A remote launch with no directory specified uses the service's working directory. Changes to `env` and `cwd` affect only this launch.
-- The [launcher](../src/startup.rs) runs the script in the new PTY, destroys the Lua state and uses `exec` to start the target with the same PID. A direct launch or a Rust launcher creates no Lua state. Checking for a startup file still accesses the configuration directory. Keep it on a responsive local filesystem.
+- The [launcher](../src/startup.rs) runs the script in the new PTY, destroys the Lua state and uses `exec` to start the target with the same PID. On Windows, it starts the target as a child, waits for it and returns its exit code. A direct launch or a Rust launcher creates no Lua state. Checking for a startup file still accesses the configuration directory. Keep it on a responsive local filesystem.
 - **Load only files you trust.** The script runs with the service user's permissions. It can access files, start programs and read the command line, service environment and anything you type during startup. Never concatenate remote arguments into an `os.execute` command or print sensitive data into scrollback. The launcher provides no sandbox, script timeout or automatic retry. A script waiting for input holds up only its own session.
 
 ## Errors and recovery
@@ -83,4 +83,4 @@ rmdir "$rescue"
 
 ## Startup cost
 
-In a [test](../bench/startup.md) on an i7-12700H, a minimal Rust launcher added about 0.3 to 0.4 ms to the start of Bash and a minimal Lua script about 0.7 to 0.8 ms. Both run once and leave no process behind. Your own code adds its own time.
+In a [test](../bench/startup.md) on an i7-12700H, a minimal Rust launcher added about 0.3 to 0.4 ms to the start of Bash and a minimal Lua script about 0.7 to 0.8 ms. Both run once and, except on Windows, leave no process behind. Your own code adds its own time.

@@ -240,7 +240,12 @@ impl Action {
 /// Whether an update goes to another folder, so that the programs in this one
 /// never change.
 pub fn is_fixed_installation(bin: &std::path::Path) -> bool {
-    bin.starts_with("/nix/store") || in_appimage_cache(bin)
+    bin.starts_with("/nix/store") || in_snap(bin) || in_appimage_cache(bin)
+}
+
+/// Each revision of the snap has its own folder in one of these.
+pub fn in_snap(bin: &std::path::Path) -> bool {
+    bin.starts_with("/snap/gladterm") || bin.starts_with("/var/lib/snapd/snap/gladterm")
 }
 
 /// An AppImage runs from a copy in this cache.
@@ -309,6 +314,19 @@ pub fn markdown() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn some_installations_never_change() {
+        for (bin, fixed) in [
+            ("/nix/store/abc-gladterm-1.0.0/libexec/gladterm", true),
+            ("/snap/gladterm/12/usr/libexec/gladterm", true),
+            ("/var/lib/snapd/snap/gladterm/12/usr/libexec/gladterm", true),
+            ("/home/me/.cache/gladterm/appimage/1f2e", true),
+            ("/usr/libexec/gladterm", false),
+            ("/home/me/.local/lib/gladterm", false),
+        ] {
+            assert_eq!(is_fixed_installation(bin.as_ref()), fixed, "{bin}");
+        }
+    }
     #[test]
     fn only_the_setting_turns_shell_marks_off() {
         let config = tempfile::tempdir().unwrap();

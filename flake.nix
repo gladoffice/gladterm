@@ -53,6 +53,7 @@
               lib="$out/libexec/gladterm"
               mv "$TMPDIR/home/.local/lib/gladterm" "$lib"
               chmod 755 "$lib"
+              rm -f "$lib/installed.sha256"
               ln -s "$lib/gladterm" "$out/bin/gladterm"
               sed -i "s|^Exec=\".*\"|Exec=$out/bin/gladterm|" "$lib/gladterm.desktop"
               mv "$lib/gladterm.desktop" "$out/share/applications/"

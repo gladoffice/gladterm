@@ -177,6 +177,8 @@ gladterm terminal new --wait --close -- make test     # its own session, needs n
 gladterm terminal key ctrl-c --session 3
 ```
 
+`--close`会删除会话及其历史记录，即使返回结果只包含长输出的最后几行。如果需要全部输出，请不要使用它。
+
 要输入一段文字并等待程序响应，请把上一条命令返回的`position`传给下一条，这样就不会漏掉两条命令之间的输出。光标所在的行不计入匹配，因为输入的文字就显示在那里。在`wait --text`和`--regex`之后，位置在匹配行之后，因此同一匹配不会再次计入。如果程序会在这样的行里继续输出，请传入位置减1。
 
 ```sh
@@ -335,7 +337,7 @@ gladterm theme import ~/Downloads/dracula.itermcolors --for terminal
 gladterm icons import icons.vsix --theme "Magenta"
 ```
 
-- **设置**。这些命令像设置窗口一样检查设置值，并将它们保存到同一个文件中。只要有一个值不对，就不会更改任何设置。大部分更改会立即应用到该进程的所有窗口；对于其余更改，JSON中的`applies`为`next_start`。`settings import`不会更改导入文件中没有的设置。`settings reset --all`还会重置快捷键，并清除已保存的智能体授权。
+- **设置**。这些命令像设置窗口一样检查设置值，并将它们保存到同一个文件中。只要有一个值不对，就不会更改任何设置。大部分更改会立即应用到该进程的所有窗口；对于其余更改，JSON中的`applies`为`next_start`。`settings import`不会更改导入文件中没有的设置。`settings reset --all`还会重置快捷键和文件的视图，清除已保存的智能体授权，并关闭文件夹插件。`settings export`不包含这些内容，因此无法通过导入恢复。请用`shortcut export`保存快捷键。
 - **指南与模式定义**。`gladterm guide settings`输出已安装版本的指南，`gladterm guide`则列出其他主题。`settings schema`和`shortcut schema`会输出可供编辑器使用的JSON Schema。这些命令都不需要打开窗口。
 - **设置窗口打开时**。窗口会保留未保存的更改。如果你正在窗口中编辑某项设置，命令就不能修改它。运行`settings reset --all`前请先关闭设置窗口。如果设置窗口中有尚未保存的主题更改，主题和图标命令会以退出码5结束。
 - **智能体**。`settings agents`和`settings set-agent`管理[从对话视图启动的智能体](acp-agents.md#custom-acp-launchers)。加上`--tui`则管理[从终端启动的程序](agents.md#choose-and-change-agents)。`--off`可从加号菜单（**+**）中隐藏智能体。参数看起来像密码等机密信息时，列表会用`***`代替它。
@@ -588,7 +590,7 @@ gladterm wait 5 --until ready,approval --timeout 600
 | 0 | 会话已进入其中一个目标状态。 |
 | 1 | 参数无效或无法连接服务。 |
 | 2 | 等待超时。 |
-| 3 | 会话已关闭、未知，或在你等待其他状态时程序已退出。 |
+| 3 | 会话已关闭、未知，或在你等待其他状态时程序已退出。智能体在大约五秒前已结束、离开前台或被替换时也是如此，除非你同时在等待`exited`。 |
 | 4 | 已有5秒未获取到状态，例如程序不是能识别的智能体，或它的画面没有显示规则能识别的内容。如果同时等待`exited`，就不会执行此检查。 |
 
 `gladterm agent wait`对指定窗格或发起调用的终端执行相同的操作。
@@ -608,7 +610,7 @@ gladterm wait 5 --until ready,approval --timeout 600
 | `gladterm run NAME --acp --list-sessions [TEXT] [--cd DIR] [-- ARG ...]` | 列出保存在指定目录中的对话，不使用PTY。可选文本按标题和ID筛选显示结果，不区分大小写。 |
 | `gladterm run NAME --acp --resume ID [--cd DIR] [--detach] [-- ARG ...]` | 用智能体会话ID[继续已保存的ACP对话](agents.md#continuing-a-saved-acp-conversation)。 |
 | `gladterm plugin list` | 显示已安装的插件。 |
-| `gladterm plugin install [--native] FILE` | 按命令启动时的文件内容安装受信任的文件。安装原生可执行文件时用`--native`。更新前请先核查已有副本。 |
+| `gladterm plugin install NAME.chat.lua` | 按命令启动时的文件内容安装受信任的[对话适配器](extensions/chat.md)。更新前请先核查已有副本。 |
 | `gladterm plugin install FOLDER` | 安装[文件夹插件](worker.md#plugins-in-folders-experimental)。插件保持关闭。 |
 | `gladterm plugin remove NAME` | 按含扩展名的已安装文件名移除插件，例如`length.chat.lua`；也可以用处于关闭状态的文件夹插件的ID。 |
 | `gladterm plugin replay NAME EVENTS.jsonl` | 离线使用本地记录预览已安装的对话适配器。 |

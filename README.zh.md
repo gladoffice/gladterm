@@ -12,7 +12,7 @@ GladTerm是用Rust和GPUI开发的可编程终端，以Linux为主，另有macOS
 
 在[GitHub Releases](https://github.com/gladoffice/gladterm/releases)中选择Linux x64或ARM64安装包，按对应版本的说明安装。Ubuntu或Debian选**deb**，Fedora选**rpm**，Arch Linux选**pkg.tar.zst**。无须管理员权限即可运行**AppImage**，也可以用**tar.gz**安装到个人目录。安装前请按[安装指南](docs/linux-release.md#verify-the-download)验证下载文件的构建来源签名。安装包包含桌面端、命令行工具、Shell集成、字体和主题。也可以[从源码构建](#首次启动)。各智能体的CLI需单独安装。升级前请先查看[预览说明和已知限制](docs/alpha-notes.md)以及[兼容性说明](docs/compatibility.md)。
 
-要安装到个人目录，可以先[查看安装脚本](https://gladterm.com/install.sh)，再运行下面的命令。脚本会根据处理器架构下载并校验压缩包，安装到`~/.local`，无需sudo。
+要安装到个人目录，请先[检查安装脚本](https://gladterm.com/install.sh)，再运行下面的命令。脚本会根据处理器架构下载并校验压缩包，安装到`~/.local`，无需sudo。
 
 ```sh
 curl -fsSL https://gladterm.com/install.sh | sh
@@ -81,7 +81,7 @@ cargo build --release --locked
 | Ctrl+Shift+F | 在当前终端中搜索，并在终端里高亮所有匹配。按↑或↓选择，用**Ctrl+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索当前对话。 |
 | Ctrl+Z / Ctrl+Shift+Z | 在对话的草稿中[撤销或重做](docs/guide/editing.md)。 |
 
-点击放大镜或按**Ctrl+Alt+P**打开**终端**搜索，默认只搜索当前终端。如果上次搜索的是**全部**，则搜索所有会话。可输入标签页标题、PTY序号或命令输出中的文字。按**Ctrl+Tab**依次切换**终端**、**文件**、**AI对话**、**命令**和**帮助**。将鼠标悬停在放大镜上也可直接选择分区。
+点击放大镜或按**Ctrl+Alt+P**，在独立窗口中打开**终端**搜索，默认只搜索当前终端。如果上次搜索的是**全部**，则搜索所有会话。可输入标签页标题、PTY序号或命令输出中的文字。按**Ctrl+Tab**依次切换**终端**、**文件**、**AI对话**、**命令**和**帮助**。将鼠标悬停在放大镜上也可直接选择分区。
 
 在同一个列表（**Alt+Down**）中[勾选要搜索的会话](docs/guide/terminal.md#choose-sessions)，或按**Alt+A**全选或全不选。本窗口以外的会话只读。按**F3**和**Shift+F3**在匹配项间前后跳转，按**F5**刷新。
 
@@ -120,10 +120,10 @@ cargo build --release --locked
 
 可在文件的文件夹菜单中打开[已挂载的SSHFS或SFTP目录](docs/guide/remote.md#open-a-mounted-remote-folder)，按**Ctrl+Alt+F**搜索当前文件树。要同时编辑文件中的多处文本，可用[**Ctrl+D**或**Alt+单击**](docs/guide/editing.md#multiple-selections-in-the-file-editor)。
 
-- **文件**　单击预览文件，键盘焦点留在文件列表。双击可进入编辑器并保留该文档标签页。用地址栏上方的视图按钮切换[图标、列表和可排序的详细视图](docs/guide/workspace.md#icons-list-and-details)。右键单击文件夹，可将其设为根文件夹、让终端切换到此目录，或新建和粘贴文件。将文件或文件夹拖到另一文件夹上，确认后即可移动，点**撤销**可移回原处。用上下方向键选择，按**Enter**打开，按**F2**重命名。详见[文件快捷键](docs/guide/workspace.md#files-shortcuts)。
+- **文件**　单击预览文件，键盘焦点留在文件列表。双击可进入编辑器并保留该文档标签页。用地址栏上方的视图按钮切换[图标、列表和可排序的详细视图](docs/guide/workspace.md#icons-list-and-details)。右键单击文件夹，可将其设为根文件夹、让终端切换到此目录，或新建和粘贴文件或文件夹。将文件或文件夹拖到另一文件夹上，确认后即可移动，点**撤销**可移回原处。用上下方向键选择，按**Enter**打开，按**F2**重命名。详见[文件快捷键](docs/guide/workspace.md#files-shortcuts)。
 - **编辑器**　按**Ctrl+F**查找文本，按**Ctrl+G**跳转到指定行，按**Ctrl+/**添加或取消注释，按**Ctrl+S**保存。每份文档都有独立的撤销记录。在**十六进制**模式下可覆盖字节，在状态栏可更改语言或编码。右键选择**复制路径和行号**可复制形如`/project/main.rs#L2-L18`的引用。代码块可以[折叠](docs/guide/editing.md#fold-code-in-the-file-editor)。超过64MiB的UTF-8文本文件使用[分页编辑](docs/guide/large-files.md)。
 
-- **截图与工具**　按**Ctrl+Shift+S**，在系统对话框中框选屏幕上的任意区域并保存为PNG。将指针移到标签页旁的扳手图标上，可保存任一终端的全部回滚内容或拾取颜色。图片默认保存在本机图片目录下的`GladTerm`文件夹，可在设置中更改。
+- **截图与工具**　按**Ctrl+Shift+S**，在系统对话框中框选屏幕上的任意区域并保存为PNG。将指针移到标签页旁的扳手图标上，可保存任一终端的全部回滚内容或拾取颜色。Windows上没有框选截图和取色功能。图片默认保存在本机图片目录下的`GladTerm`文件夹，可在设置中更改。
 - **选择和复制**　双击选词，三击选行。单击起点，滚动后按住**Shift**单击终点即可跨屏选择，也可以在拖选时滚动。按**Ctrl+Shift+C**复制，**Ctrl+Shift+V**粘贴。在**设置→终端**中可分别开启**Ctrl+C**复制选区和**Ctrl+V**粘贴。右键点击会打开菜单，也可在同一处为终端开启**右键复制或粘贴**。程序接管鼠标时按住**Shift**再操作。
 - **滚动和缩放**　按住**Shift**，用**PageUp**或**PageDown**翻页，用**Home**或**End**跳到历史开头或最新一屏。每个PTY在内存中最多保留4,000行回滚记录。GladTerm不创建回滚历史文件。用`Ctrl+=`、`Ctrl+-`和`Ctrl+0`放大、缩小或重置网格字号。
 - **输入法**　在X11下，Fcitx5报告未激活时，快捷键会直接生效。看到黄色提示时先完成选词，再按页脚提示用**Esc**确认。使用外部输入法时，在网格中粘贴也可能需要点**粘贴一次**。详见[输入法实测与限制](research/ime/native.md)。
@@ -169,7 +169,7 @@ AI智能体也用同一套命令。智能体要读取其他终端、向其中输
 
 在**设置→智能体**中[选择+菜单显示的智能体](docs/agents.md#choose-and-change-agents)，修改名称、程序和参数，或添加自己的启动项，例如带`--model opus`的Claude Code。粘贴可选的SVG源码即可预览图标。在**ACP**标签页中，**检查适配器**会运行指定的程序并验证ACP握手，不创建对话。请只使用可信程序。
 
-Claude Code或Codex需要原生操作时，对话中会显示[**原始输入**](docs/agents.md#use-the-original-prompt-inside-chat)。点**显示输入区**即可回到草稿，随时可按**F6**切回完整终端。
+Claude Code或Codex需要原生操作时，对话中会显示[**原输入框**](docs/agents.md#use-the-original-prompt-inside-chat)。点**显示输入区**即可回到草稿，随时可按**F6**切回完整终端。
 
 在Claude Code对话中，输入`/mo`后按**Tab**在本地补全`/model`，再按**Enter**打开Claude的模型选择器。点击[终端建议](docs/agents.md#native-commands-in-chat)可查看原程序的完整候选列表。在Codex对话中，按**Tab**打开原生补全。点击**添加到对话**会把终端中可识别的单行草稿追加到对话草稿末尾并清空原稿，不会发送。以`!`开头的单行命令可能立即在Shell中执行。按**F6**回到对话。
 
@@ -242,7 +242,7 @@ print("Starting " .. argv[1])
 
 **交接控制权**　在另一个终端运行`./gladterm attach 1 --watch`只读观察。在原窗口按**Ctrl+Shift+O**，点**交出控制权**，再到旁观窗口点**接管**。只有一条连接可以输入、调整尺寸或滚动。关闭控制窗口会交出控制权，列表显示`controlled`或`detached`。[本地和SSH交接](docs/remote.md#hand-off-control-between-machines)使用同一个服务。另见[手机访问](mobile/README.md)。
 
-如果只需在另一台电脑或手机上[临时查看终端文字](docs/remote.md#pair-without-ssh)，按**Ctrl+Shift+H**，选择**共享这台电脑**。同一网络选**局域网**，跨网络选[Cloudflare Tunnel](docs/remote.md#use-your-own-cloudflare-tunnel)。没有域名也可以试用，在主机上运行`cloudflared tunnel --url http://127.0.0.1:7676`，填入临时的`trycloudflare.com`域名即可。建议先选只读，私下发送一次性邀请，用完停止共享并关闭隧道。
+如果只需在另一台电脑或手机上[临时查看终端文字](docs/remote.md#pair-without-ssh)，按**Ctrl+Shift+H**，选择**共享这台电脑**。同一网络选**局域网**，跨网络选[Cloudflare Tunnel](docs/remote.md#use-your-own-cloudflare-tunnel)。没有域名也可以试用，在主机上运行`cloudflared tunnel --url http://127.0.0.1:7676`，填入临时的`trycloudflare.com`域名即可。请先选择只读。一次性邀请须保密，用完停止共享并关闭隧道。
 
 要[通过SSH使用对话](docs/remote.md#pick-up-a-running-claude-code-or-codex-session)，在主机上运行`gladterm claude --detach`或`gladterm codex --detach`。在桌面按**Ctrl+Shift+H**，连接主机并选择会话。按**F6**可在对话与原版程序之间切换。
 
@@ -340,7 +340,7 @@ export PATH="$tools/usr/bin:$PATH"
 | 插件运行时、批处理和隔离 | [Rust、Lua、Wasm、Node、Python对照](research/runtime/README.md) |
 | 直接修改PTY字节的风险 | [真实Bash控制序列反例](research/middleware/README.md) |
 | 字符网格、自由布局与选择 | [xterm.js、Pango、GTK等](research/layout/README.md) |
-| Claude和Codex的官方接口及可观测边界 | [原版CLI实验](research/harness/README.md) |
+| Claude和Codex的官方接口及可观测事件 | [原版CLI实验](research/harness/README.md) |
 
 </details>
 

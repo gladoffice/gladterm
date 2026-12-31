@@ -1,10 +1,27 @@
 # A day of use in an hour
 
-[day.py](day.py) looks for anything that grows while GladTerm is used for a long time. There are no published results yet.
+[day.py](day.py) looks for anything that grows while GladTerm is used for a long time.
 
 One window holds 40 sessions, among them eight full-screen programs that redraw 30 times a second, three endless logs and two agents from a local fixture. In a random but repeatable order, the driver changes tabs, splits and closes panes, opens docks, edits and saves files, reads diffs, uses Chat, searches and resizes the window. Every third round also saves and restores a layout, opens Settings, changes the theme, shows a notification and replaces an agent.
 
 After each block of rounds the programs pause. The driver waits 15 seconds and records memory (RSS, PSS and anonymous PSS), open files, sockets, threads, child processes and CPU use of the window and the service, and the size of temporary, state and settings files. The last record has the growth of each number per hour, without the first quarter of the samples.
+
+## Result of December 31, 2026
+
+One run of 75 minutes with 288 rounds and 17 samples on Linux x86_64, with other heavy work on the computer. No step failed, and all 40 sessions were there at the end.
+
+| Number | After 4.5 minutes | After 75.9 minutes |
+|---|---:|---:|
+| Open files of the window | 118 | 120 |
+| Threads of the window | 48 | 49 |
+| Sockets of the window and of the service | 86 each | 86 each |
+| Open files of the service | 175 | 175 |
+| Temporary files | 0 | 0 |
+| State files | 17 | 106 |
+
+The state files are the search index of agent conversations. It has one file per conversation, the run starts new ones all the time, and the index as a whole has a limit of 512 MB.
+
+PSS fell from 261 to 166 MiB in the window and from 86 to 67 MiB in the service. The swap space of the computer was full, and PSS does not count swapped memory. This run therefore does not prove that memory stays level. That needs a run on an idle computer.
 
 ## Run it
 

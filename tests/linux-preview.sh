@@ -58,11 +58,7 @@ start
 xdotool type --delay 25 'n=113; echo $((n*3))'
 xdotool key Return
 check_shell 339
-if [[ $old != "$preview" ]]; then
-    # The old installer owns any helpers removed from the new payload.
-    "$old/scripts/install.sh" --uninstall
-    test ! -e "$lib"
-fi
+# In place, as the upgrade guide says. The removal below finds what stayed behind.
 "$preview/scripts/install.sh"
 "$cli" --version | grep -E '^GladTerm [^ ]+ \(.+\)$'
 test -x "$lib/gladterm-ui"

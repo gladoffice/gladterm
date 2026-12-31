@@ -104,9 +104,11 @@ Ouvrez **Extensions** avec **Ctrl+Shift+X** et activez **Blob**. L’[exemple](.
 
 **Installer et mettre à jour.** La commande installe un nouveau dossier. Elle lit les fichiers avant de demander l’autorisation pour un agent. Pour examiner vous-même un dossier ou mettre à jour une copie existante, copiez son chemin absolu, ouvrez **Extensions** et choisissez **Coller le chemin**. Examinez les lignes retirées et ajoutées ainsi que les tailles et les sommes de contrôle des ressources binaires ou volumineuses. **Retour** annule. **Installer** ou **Mettre à jour** n’écrit que les octets examinés. Si les fichiers installés ont changé pendant l’examen, recommencez.
 
-GladTerm vérifie une copie temporaire à côté de la destination et la met en place en la renommant. La dernière version reste dans `plugins/.ID.previous`. La mise à jour d’une extension activée la recharge dans cette application de bureau. Les autres applications de bureau en cours d’exécution peuvent utiliser `gladterm plugin reload ID`. Pour supprimer le dossier, sa sauvegarde et son [état enregistré](#saved-state), désactivez d’abord l’extension puis exécutez `gladterm plugin remove ID`. Cela fonctionne aussi si le dossier a déjà disparu. Écrivez l’ID exactement comme **Extensions** l’affiche, majuscules et minuscules comprises. Si le dossier, sa sauvegarde ou les paramètres ne peuvent pas être modifiés, tout revient à sa place. Une copie installée avec une erreur dans `plugin.toml` ou destinée à une autre `api` peut également être mise à jour et supprimée. Si le dossier d’une extension activée a disparu, **Extensions** affiche toujours son ID, pour que vous puissiez la désactiver. L’installation, la mise à jour, la suppression et l’activation d’une extension oublient toutes ses réponses [**Toujours autoriser**](#buttons-that-run-a-command), car les fichiers sous cet ID peuvent être différents.
+GladTerm vérifie une copie temporaire à côté de la destination et la met en place en la renommant. La dernière version reste dans `plugins/.ID.previous`. La mise à jour d’une extension activée la recharge dans cette application de bureau. Les autres applications de bureau en cours d’exécution peuvent utiliser `gladterm plugin reload ID`. Pour supprimer le dossier, sa sauvegarde et son [état enregistré](#saved-state), désactivez d’abord l’extension puis exécutez `gladterm plugin remove ID`. Cela fonctionne aussi si le dossier a déjà disparu. Écrivez l’ID exactement comme **Extensions** l’affiche, majuscules et minuscules comprises. Si le dossier, sa sauvegarde ou les paramètres ne peuvent pas être modifiés, GladTerm remet tout en place. S’il n’y parvient pas, ou si quelque chose ne peut pas être supprimé, l’erreur indique ce qui reste. Vérifiez-le à cet endroit. Une copie installée avec une erreur dans `plugin.toml` ou destinée à une autre `api` peut également être mise à jour et supprimée. Si le dossier d’une extension activée a disparu, **Extensions** affiche toujours son ID, pour que vous puissiez la désactiver. L’installation, la mise à jour, la suppression et l’activation d’une extension oublient toutes ses réponses [**Toujours autoriser**](#buttons-that-run-a-command), car les fichiers sous cet ID peuvent être différents.
 
 Pour désactiver une extension, utilisez son interrupteur, **Désactiver cette extension** dans le menu contextuel de ses zones (sauf le coin du chat, transparent à la souris), ou `gladterm plugin off blob`. **Désactiver toutes les extensions** dans la palette de commandes les arrête toutes. `gladterm --no-plugins` et `GLADTERM_NO_STARTUP=1` démarrent l’application de bureau sans aucune extension.
+
+**Écrivez la vôtre.** Créez son dossier dans celui qu’affiche `gladterm plugin folder` et activez-la dans **Extensions**. Exécutez `gladterm plugin reload ID` après chaque modification de ses fichiers. `gladterm plugin status` affiche l’erreur d’une extension arrêtée.
 
 ### Fichiers
 
@@ -130,7 +132,7 @@ Ajoutez `themes = ["colors/night.json"]` pour proposer des fichiers de thème du
 | --- | --- |
 | `composer` | Au-dessus de la zone de message du chat, sur 96 pixels de haut au maximum. Il disparaît pendant que le volet attend une autorisation ou une réponse. |
 | `status` | La barre d’état d’un volet. Un volet étroit l’omet. |
-| `dock` | Un panneau que vous ouvrez depuis la palette de commandes ou  avec `gladterm plugin open ID`. Il ne revient pas après un redémarrage. |
+| `dock` | Un panneau que vous ouvrez depuis la palette de commandes ou  avec `gladterm plugin open ID`. Il ne revient pas après un redémarrage, et **Redémarrer la fenêtre** vous demande d’abord de le fermer. |
 | `tab` | À côté du point d’activité d’un onglet de terminal visible. Chaque extension dispose d’au plus 24 pixels de large. Les onglets étroits l’omettent. |
 | `toolbar` | À côté de l’état de la fenêtre quand celle-ci fait au moins 1 050 pixels de large et qu’il reste de la place après les commandes des onglets. Les boutons rejoignent l’ordre de navigation au clavier de la barre. |
 | `strip` | Sous la grille d’un terminal que vous contrôlez. Choisissez **Paramètres → Terminal → Hauteur de la bande des extensions** (24 à 96 pixels, 48 par défaut). Les volets bas l’omettent. |
@@ -191,7 +193,7 @@ Nommez dans `plugin.toml` les autres événements que l’extension souhaite rec
 
 | Événement | Champs |
 | --- | --- |
-| `agent.status` | `session`, `agent`, `status`, `previous`. Pour chaque session locale, avec les mots de `gladterm events` |
+| `agent.status` | `session`, `agent`, `status`, `previous`. Pour chaque session locale, avec les mots de `gladterm events`. Un tour terminé signale `ready`, jamais `completed`, et `previous` vaut généralement `working`. Le service vérifie une fois par seconde : un tour plus court peut donc passer inaperçu. |
 | `agent.tool` | `session`, `pane`, `agent` et `tool`, qui vaut `nil` une fois l’outil terminé. Uniquement pour l’agent d’un emplacement où l’extension est visible, et une fois pour chacun de ces emplacements |
 | `command.finished` | `session` et `exit_code`, s’il est connu. Nécessite l’intégration au shell |
 | `pane.focused` | `pane` et `session`, qui vaut `nil` pour un outil ou un terminal distant |
@@ -245,11 +247,11 @@ Il prend la forme de `gladterm.command` : le nom, une table avec `pane`, `sessio
 
 | `kind` | Champs |
 | --- | --- |
-| `row`, `column` | `children`, `gap`, `align` (`start`, `center`, `end`) |
+| `row`, `column` | `children`, `gap` (jusqu’à 64), `align` (`start`, `center`, `end`) |
 | `text` | `text`, `style` (`body`, `heading`, `muted`, `code`), `color` |
 | `image` | `file`, `label`, `width`, `height` |
-| `icon` | `file` (SVG), `label`, `size`, `color` |
-| `button` | `id` ou `run`, `text` ou `icon` avec `label` |
+| `icon` | `file` (SVG), `label`, `size` (de 8 à 96, 16 par défaut), `color` |
+| `button` | `id` ou `run`, `text` ou `icon` (un fichier SVG) avec `label` |
 | `copy` | `text` |
 | `progress` | `value` de 0 à 1 |
 | `original` | Aucune. Seulement dans une [partie que l’extension remplace](#replace-a-part-of-the-window) |

@@ -104,9 +104,11 @@ Abre **Complementos** con **Ctrl+Shift+X** y activa **Blob**. El [ejemplo](../pl
 
 **Instalar y actualizar.** El comando instala una carpeta nueva. Lee los archivos antes de pedir permiso para un agente. Para revisar tú mismo una carpeta o actualizar una copia existente, copia su ruta absoluta, abre **Complementos** y elige **Pegar ruta**. Revisa las líneas eliminadas y añadidas y los tamaños y sumas de comprobación de los recursos binarios o grandes. **Atrás** cancela. **Instalar** o **Actualizar** escribe solo los bytes revisados. Si los archivos instalados cambiaron durante la revisión, empieza de nuevo.
 
-GladTerm comprueba una copia temporal junto al destino y la coloca en su sitio cambiándole el nombre. La última versión se queda en `plugins/.ID.previous`. Actualizar un complemento activado lo recarga en este escritorio. Otros escritorios en ejecución pueden usar `gladterm plugin reload ID`. Para eliminar la carpeta, su copia de seguridad y su [estado guardado](#saved-state), desactiva primero el complemento y ejecuta `gladterm plugin remove ID`. Esto también funciona si la carpeta ya no existe. Escribe el ID exactamente como lo muestra **Complementos**, incluidas las mayúsculas y minúsculas. Si la carpeta, su copia de seguridad o los ajustes no se pueden cambiar, todo vuelve a su sitio. Una copia instalada con un error en `plugin.toml` o para otra `api` también se puede actualizar y eliminar. Si la carpeta de un complemento activado ha desaparecido, **Complementos** sigue mostrando su ID para que puedas desactivarlo. Instalar, actualizar, eliminar y activar un complemento olvidan todas sus respuestas [**Permitir siempre**](#buttons-that-run-a-command), porque los archivos con este ID pueden ser distintos.
+GladTerm comprueba una copia temporal junto al destino y la coloca en su sitio cambiándole el nombre. La última versión se queda en `plugins/.ID.previous`. Actualizar un complemento activado lo recarga en este escritorio. Otros escritorios en ejecución pueden usar `gladterm plugin reload ID`. Para eliminar la carpeta, su copia de seguridad y su [estado guardado](#saved-state), desactiva primero el complemento y ejecuta `gladterm plugin remove ID`. Esto también funciona si la carpeta ya no existe. Escribe el ID exactamente como lo muestra **Complementos**, incluidas las mayúsculas y minúsculas. Si la carpeta, su copia de seguridad o los ajustes no se pueden cambiar, GladTerm lo devuelve todo a su sitio. Si eso falla, o algo no se puede eliminar, el error nombra lo que queda. Compruébalo allí. Una copia instalada con un error en `plugin.toml` o para otra `api` también se puede actualizar y eliminar. Si la carpeta de un complemento activado ha desaparecido, **Complementos** sigue mostrando su ID para que puedas desactivarlo. Instalar, actualizar, eliminar y activar un complemento olvidan todas sus respuestas [**Permitir siempre**](#buttons-that-run-a-command), porque los archivos con este ID pueden ser distintos.
 
 Para desactivar un complemento, usa su interruptor, **Desactivar este complemento** en el menú contextual de sus zonas (excepto la esquina del chat, transparente al ratón), o `gladterm plugin off blob`. **Desactivar todos los complementos** en la paleta de comandos los detiene todos. `gladterm --no-plugins` y `GLADTERM_NO_STARTUP=1` inician el escritorio sin ninguno.
+
+**Escribe el tuyo.** Crea su carpeta dentro de la que imprime `gladterm plugin folder` y actívalo en **Complementos**. Ejecuta `gladterm plugin reload ID` después de cada cambio en sus archivos. `gladterm plugin status` muestra el error de un complemento que se ha detenido.
 
 ### Archivos
 
@@ -130,7 +132,7 @@ Añade `themes = ["colors/night.json"]` para ofrecer archivos de tema de la carp
 | --- | --- |
 | `composer` | Encima del cuadro de mensaje del chat, con hasta 96 píxeles de alto. Desaparece mientras el panel espera un permiso o una respuesta. |
 | `status` | La barra de estado de un panel. Un panel estrecho la omite. |
-| `dock` | Un panel que abres desde la paleta de comandos o  con `gladterm plugin open ID`. No vuelve después de reiniciar. |
+| `dock` | Un panel que abres desde la paleta de comandos o  con `gladterm plugin open ID`. No vuelve después de reiniciar, y **Reiniciar ventana** te pide que lo cierres antes. |
 | `tab` | Junto al punto de actividad de una pestaña de terminal visible. Cada complemento dispone como máximo de 24 píxeles de ancho. Las pestañas estrechas lo omiten. |
 | `toolbar` | Junto al estado de la ventana cuando esta tiene al menos 1050 píxeles de ancho y queda espacio después de los controles de pestañas. Los botones se incorporan al orden de teclado de la barra. |
 | `strip` | Debajo de la cuadrícula de una terminal que controlas. Elige **Ajustes → Terminal → Altura de la franja de complementos** (de 24 a 96 píxeles, 48 por defecto). Los paneles bajos la omiten. |
@@ -191,7 +193,7 @@ Nombra en `plugin.toml` los demás eventos que quiere el complemento, por ejempl
 
 | Evento | Campos |
 | --- | --- |
-| `agent.status` | `session`, `agent`, `status`, `previous`. Para cada sesión local, con las palabras de `gladterm events` |
+| `agent.status` | `session`, `agent`, `status`, `previous`. Para cada sesión local, con las palabras de `gladterm events`. Un turno terminado informa `ready`, nunca `completed`, y `previous` suele ser `working`. El servicio comprueba una vez por segundo, así que un turno más corto puede pasar inadvertido. |
 | `agent.tool` | `session`, `pane`, `agent` y `tool`, que es `nil` una vez que la herramienta terminó. Solo para el agente de un lugar donde el complemento es visible, y una vez por cada uno de esos lugares |
 | `command.finished` | `session` y `exit_code`, si se conoce. Necesita la integración con el shell |
 | `pane.focused` | `pane` y `session`, que es `nil` para una herramienta o una terminal remota |
@@ -245,11 +247,11 @@ Tiene la forma de `gladterm.command`: el nombre, una tabla con `pane`, `session`
 
 | `kind` | Campos |
 | --- | --- |
-| `row`, `column` | `children`, `gap`, `align` (`start`, `center`, `end`) |
+| `row`, `column` | `children`, `gap` (hasta 64), `align` (`start`, `center`, `end`) |
 | `text` | `text`, `style` (`body`, `heading`, `muted`, `code`), `color` |
 | `image` | `file`, `label`, `width`, `height` |
-| `icon` | `file` (SVG), `label`, `size`, `color` |
-| `button` | `id` o `run`, `text` o `icon` con `label` |
+| `icon` | `file` (SVG), `label`, `size` (de 8 a 96, 16 de forma predeterminada), `color` |
+| `button` | `id` o `run`, `text` o `icon` (un archivo SVG) con `label` |
 | `copy` | `text` |
 | `progress` | `value` de 0 a 1 |
 | `original` | Ninguno. Solo en una [parte que el complemento sustituye](#replace-a-part-of-the-window) |
@@ -264,6 +266,6 @@ Tiene la forma de `gladterm.command`: el nombre, una tabla con `pane`, `session`
 - Un archivo de imagen ocupa como máximo 1 MiB, y todas las imágenes decodificadas de un complemento, como máximo 16 MiB. Un archivo SVG ocupa como máximo 64 KiB, y todos ellos 256 KiB.
 - Cualquier error detiene el complemento. Los ajustes y el panel muestran el motivo y **Recargar**. GladTerm nunca lo vuelve a iniciar por sí mismo.
 
-Un complemento no puede enviar mensajes, escribir, responder a una solicitud de permiso ni ejecutar programas por sí mismo. Solo tu pulsación en un [botón con un comando](#buttons-that-run-a-command) puede hacerlo, con tu permiso. Al pulsar sobre él, el teclado se queda donde estaba, salvo que una pulsación en otro panel selecciona ese panel, como en cualquier parte de él. Un complemento puede dibujar algo que parezca una pregunta de GladTerm, pero pulsar ahí no permite nada: un comando que necesita tu permiso siempre muestra la pregunta real. Aun así, instala solo complementos de confianza, porque Lua se ejecuta en el proceso del escritorio.
+Un complemento no puede enviar mensajes, escribir, responder a una solicitud de permiso ni ejecutar programas por sí mismo. Solo tu pulsación en un [botón con un comando](#buttons-that-run-a-command) puede hacerlo, con tu permiso. Al pulsarlo, el foco del teclado permanece donde estaba, salvo si pulsas en otro panel, en cuyo caso se selecciona ese panel. Un complemento puede dibujar algo que parezca una pregunta de GladTerm, pero pulsar ahí no permite nada: un comando que necesita tu permiso siempre muestra la pregunta real. Aun así, instala solo complementos de confianza, porque Lua se ejecuta en el proceso del escritorio.
 
 `native-ui/tests/run.sh native-ui/tests/plugin_packages.py` prueba el interruptor, el ejemplo y un complemento que ocupa todos los lugares junto a una solicitud de permiso. Con `--work`, un complemento falla, cambia y desaparece mientras un agente trabaja en el chat, también con dos ventanas y dos procesos. `plugin_parts.py`, en la misma carpeta, sustituye todas las partes, las recupera después de errores y comprueba el estado guardado.

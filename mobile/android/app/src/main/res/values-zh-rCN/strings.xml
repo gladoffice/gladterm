@@ -80,6 +80,7 @@
     <string name="last_screen">会话已结束，显示最后一屏。</string>
     <string name="selection_hint">长按选择并复制。拖动查看屏幕其余部分。</string>
     <string name="single_line">单行输入</string>
+    <string name="unsent">Not sent. Press and hold to copy.</string>
     <string name="send">发送</string>
     <string name="invalid_input">请使用不含控制字符的单行文字，最多4095字节。</string>
     <string name="draft_hint">先发送或清空草稿，再按回车。</string>

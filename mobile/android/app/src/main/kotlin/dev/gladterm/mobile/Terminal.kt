@@ -50,9 +50,9 @@ fun ColumnScope.Terminal(page: Page.Terminal, model: Controller) {
         view.keepScreenOn = awake
         onDispose { view.keepScreenOn = false }
     }
-    val typing = frame.controlled && frame.exit == null && frame.offset == 0u
-    // A draft survives rotation, but never disconnect, release, or activity recreation.
-    val draft = remember(typing) { mutableStateOf(TextFieldValue()) }
+    // Only sending, the person or leaving this page ends a draft. It survives a release
+    // and the end of the session, but never a disconnect or activity recreation.
+    val draft = remember { mutableStateOf(TextFieldValue()) }
     val short = shortScreen()
     // Rotation only places these parts differently. An editor that moves to another
     // parent loses its focus, which closes the keyboard and ends a composition.
@@ -138,9 +138,16 @@ private fun Footer(page: Page.Terminal, model: Controller, draft: MutableState<T
         }
     } else if (frame.controlled && frame.exit == null) {
         Controls(page, model, draft)
+        return
     } else {
         Hint(stringResource(if (frame.exit != null) R.string.last_screen else R.string.selection_hint),
             Modifier.padding(vertical = 14.dp))
+    }
+    if (draft.value.text.isNotEmpty()) {
+        // Without control this text has nowhere to go. It can still be copied.
+        OutlinedTextField(value = draft.value.text, onValueChange = {}, readOnly = true,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), singleLine = true,
+            label = { Text(stringResource(R.string.unsent)) }, shape = RoundedCornerShape(14.dp))
     }
 }
 

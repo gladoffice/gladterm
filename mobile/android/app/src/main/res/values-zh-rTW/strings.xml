@@ -80,6 +80,7 @@
     <string name="last_screen">會話已結束，顯示最後一屏。</string>
     <string name="selection_hint">長按選擇並複製。拖動檢視螢幕其餘部分。</string>
     <string name="single_line">單行輸入</string>
+    <string name="unsent">Not sent. Press and hold to copy.</string>
     <string name="send">傳送</string>
     <string name="invalid_input">請使用不含控制字元的單行文字，最多4095位元組。</string>
     <string name="draft_hint">先發送或清空草稿，再按回車。</string>

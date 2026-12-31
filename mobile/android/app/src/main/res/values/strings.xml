@@ -82,6 +82,7 @@
     <string name="last_screen">Session ended. Showing the last screen.</string>
     <string name="selection_hint">Press and hold to select and copy. Drag to see the rest of the screen.</string>
     <string name="single_line">Single line</string>
+    <string name="unsent">Not sent. Press and hold to copy.</string>
     <string name="send">Send</string>
     <string name="invalid_input">Use one line without control characters, up to 4095 bytes.</string>
     <string name="draft_hint">Send or clear your draft before pressing Enter.</string>

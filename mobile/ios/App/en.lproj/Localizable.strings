@@ -64,6 +64,7 @@
 
 "input.invalid" = "Send one line without control characters, up to 4095 bytes.";
 "input.placeholder" = "One line, without Enter";
+"input.unsent" = "Not sent. Press and hold to copy.";
 "input.send" = "Send";
 "input.escape" = "Esc";
 "input.interrupt" = "Ctrl+C";

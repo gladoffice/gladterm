@@ -48,10 +48,17 @@ final class Session: ObservableObject {
 
     private var link: Link?
     private var operation: Task<Void, Never>?
+    private var leaving: Task<Void, Never>?
+    // The host has not confirmed the last input.
+    private var writing = false
 
     func disconnect() {
         operation?.cancel()
-        notice = nil
+        leaving?.cancel()
+        leaving = nil
+        notice = writing ? String(localized:
+            "Connection lost. Reconnect and check the screen. Sent input may have taken effect.") : nil
+        writing = false
         link = nil
         catalog = nil
         terminal = nil
@@ -67,8 +74,25 @@ final class Session: ObservableObject {
 
     func sessions() { list(notice: nil) }
 
+    /// Let a running request finish, so that its result is known. A host that does not
+    /// answer in time cannot hold the person here.
+    func leave() {
+        guard leaving == nil else { return }
+        let running = busy
+        leaving = Task {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            if !Task.isCancelled { disconnect() }
+        }
+        Task {
+            await operation?.value
+            if leaving != nil { list(notice: running ? notice : nil) }
+        }
+    }
+
     private func list(notice: String?) {
         perform({ try await $0.run { try $0.sessions() } }) { result in
+            self.leaving?.cancel()
+            self.leaving = nil
             self.terminal = nil
             self.draft = ""
             self.catalog = result
@@ -82,10 +106,7 @@ final class Session: ObservableObject {
 
     func update(_ action: @escaping (Mobile) throws -> Snapshot) {
         guard let id = terminal?.id else { return }
-        perform({ try await $0.run(action) }) { frame in
-            if !frame.controlled { self.draft = "" }
-            self.terminal = (id, frame)
-        }
+        perform({ try await $0.run(action) }) { self.terminal = (id, $0) }
     }
 
     func sendDraft(revision: UInt64) {
@@ -104,7 +125,8 @@ final class Session: ObservableObject {
 
     private func write(_ action: @escaping (Mobile) throws -> Void,
                        refused: @escaping () -> Void = {}) {
-        guard let id = terminal?.id else { return }
+        guard !busy, let id = terminal?.id else { return }
+        writing = true
         perform({ link in
             try await link.run { client -> Result<Snapshot?, Error> in
                 try action(client)
@@ -113,13 +135,17 @@ final class Session: ObservableObject {
                 return Result { try client.poll() }
             }
         }, apply: { result in
+            self.writing = false
             switch result {
             case .success(let screen):
                 if let screen { self.terminal = (id, screen) }
             case .failure(let error):
                 self.pollFailed(error)
             }
-        }, refused: refused)
+        }, refused: {
+            self.writing = false
+            refused()
+        })
     }
 
     private func perform<T>(_ action: @escaping (Link) async throws -> T,
@@ -152,8 +178,13 @@ final class Session: ObservableObject {
     private func pollFailed(_ error: Error) {
         let reason = message(error)
         if case MobileError.Rejected = error {
-            // Only this session is gone. A one-time connection cannot be reopened.
-            list(notice: reason)
+            // Only this session is gone. Its last screen stays, and with it a draft.
+            guard let (id, screen) = terminal else { return list(notice: reason) }
+            guard screen.exit == nil else { return }
+            terminal = (id, Snapshot(text: screen.text, revision: screen.revision,
+                                     offset: screen.offset, controlled: false, exit: ""))
+            // An action may just have found the same and given the reason.
+            if notice == nil { notice = reason }
         } else {
             disconnect()
             notice = reason
@@ -195,8 +226,8 @@ final class Session: ObservableObject {
                     while busy { await operation?.value }
                 }
                 guard !Task.isCancelled, terminal?.id == id else { return }
+                // After the end of the session this only keeps the connection open.
                 pollFailed(error)
-                return
             }
         }
     }

@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.gladterm_mobile.Catalog
 import uniffi.gladterm_mobile.Mobile
 import uniffi.gladterm_mobile.MobileException
@@ -57,6 +58,9 @@ private val ENGLISH_MESSAGES = listOf(
     R.string.core_reply_unreadable,
     R.string.core_reconnect,
 )
+
+// How long Back waits for a running request and the session list.
+private const val LEAVE_MILLIS = 3_000L
 
 sealed interface Page {
     data object Home : Page
@@ -118,6 +122,9 @@ class Controller(private val scope: CoroutineScope, context: Context) {
     private var link = Link()
     private var job: Job? = null
     private var poll: Job? = null
+    private var leaving: Job? = null
+    // The host has not confirmed the last input.
+    private var writing = false
 
     init {
         action { hosts = withContext(disk) { storage.hosts() } }
@@ -167,13 +174,16 @@ class Controller(private val scope: CoroutineScope, context: Context) {
 
     private suspend fun <T> remote(block: Mobile.() -> T) = link.run(block)
 
-    // The host refuses a poll only when the session is gone.
+    // The host refuses a poll only when the session is gone. Its last screen stays, and
+    // with it a draft. Later polls only keep the connection open.
     private suspend fun update(current: Page.Terminal) {
         try {
             remote { poll() }?.let { page = current.copy(screen = it) }
         } catch (e: MobileException.Rejected) {
-            page = Page.Sessions(current.host, remote { sessions() })
-            notice = userMessage(e)
+            if (current.screen.exit != null) return
+            page = current.copy(screen = current.screen.copy(controlled = false, exit = ""))
+            // An action may just have found the same and given the reason.
+            if (notice.isEmpty()) notice = userMessage(e)
         }
     }
 
@@ -265,21 +275,43 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         write(current) { press(key, current.screen.revision) }
 
     private fun write(current: Page.Terminal, refused: () -> Unit = {}, input: Mobile.() -> Unit) = action {
+        writing = true
         try {
             remote(input)
         } catch (e: MobileException.Rejected) {
+            writing = false
             refused()
             throw e
         }
+        writing = false
         update(current)
+    }
+
+    // Let a running request finish, so that its result is known. A host that does not
+    // answer in time cannot hold the person here.
+    private fun leave(current: Page.Terminal) {
+        if (leaving?.isActive == true) return
+        val running = busy
+        leaving = scope.launch {
+            withTimeoutOrNull(LEAVE_MILLIS) {
+                job?.join()
+                if (page is Page.Terminal) {
+                    val result = if (running) notice else ""
+                    action {
+                        page = Page.Sessions(current.host, remote { sessions() })
+                        notice = result
+                    }
+                    job?.join()
+                }
+            }
+            if (page is Page.Terminal) disconnect()
+        }
     }
 
     fun back() {
         val current = page
         if (current is Page.Terminal) {
-            action {
-                page = Page.Sessions(current.host, remote { sessions() })
-            }
+            leave(current)
         } else if (!busy || current is Page.Connecting || current is Page.Add || current is Page.Sessions) {
             disconnect()
             page = Page.Home
@@ -287,7 +319,9 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         }
     }
 
-    fun disconnect(reason: String = resources.getString(R.string.connection_closed)): Boolean {
+    fun disconnect(reason: String = resources.getString(
+        if (writing) R.string.core_connection_lost else R.string.connection_closed
+    )): Boolean {
         pastingInvitation = false
         val host = when (val current = page) {
             is Page.Sessions -> current.host
@@ -298,6 +332,8 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         }
         job?.cancel()
         poll?.cancel()
+        leaving?.cancel()
+        writing = false
         val old = link
         link = Link()
         scope.launch(NonCancellable + old.lane) { old.close() }

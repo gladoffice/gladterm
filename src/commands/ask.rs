@@ -6,7 +6,7 @@ use crate::{
 };
 use gladterm_control::{
     commands::{Call, permission::SessionPermission},
-    permission::{Caller, Level, Question, Reply},
+    permission::{ANSWER_LIMIT, Caller, Level, Question, Reply, WAITING},
 };
 use serde::Deserialize;
 use std::{
@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Longer than a window waits for the user.
+/// An answer for once that no command used ends after this time.
 const KEEP: Duration = Duration::from_secs(300);
 
 /// Nobody answers this many. The oldest expire first.
@@ -68,7 +68,8 @@ impl Questions {
         );
         self.last.set(Some(number));
         let mut open = self.open.borrow_mut();
-        open.retain(|(_, since, _)| since.elapsed() < KEEP);
+        // The last question in a full window waits for all the others first.
+        open.retain(|(_, since, _)| since.elapsed() < ANSWER_LIMIT * (WAITING + 1));
         if open.len() >= MOST {
             open.remove(0);
         }
@@ -264,6 +265,22 @@ mod tests {
         assert!(questions.approved(&other).is_empty());
         assert_eq!(questions.approved(&asked.call), [self::asked(&asked)]);
         assert!(questions.approved(&asked.call).is_empty());
+    }
+
+    #[test]
+    fn a_question_stays_open_until_its_turn_ends() {
+        let questions = Questions::default();
+        let asked = asked(&question(1, Level::Input));
+        let number = questions.open(asked.clone());
+        let wait = |time| {
+            // Some systems count from their start and have no earlier time.
+            let since = Instant::now().checked_sub(time)?;
+            questions.open.borrow_mut()[0].1 = since;
+            questions.open(asked.clone());
+            Some(questions.get(number).is_ok())
+        };
+        assert_ne!(wait(ANSWER_LIMIT * WAITING), Some(false));
+        assert_ne!(wait(ANSWER_LIMIT * (WAITING + 1)), Some(true));
     }
 
     #[test]

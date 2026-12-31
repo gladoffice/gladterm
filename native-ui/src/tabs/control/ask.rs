@@ -20,7 +20,7 @@ use async_channel::{Receiver, Sender};
 use futures_lite::future;
 use gladterm_control::{
     Action,
-    permission::{ANSWER_LIMIT, Caller, Level, Question, Saved},
+    permission::{ANSWER_LIMIT, Caller, Level, Question, Saved, WAITING},
 };
 use gpui::accesskit::Live;
 use gpui::{
@@ -30,9 +30,6 @@ use gpui::{
 };
 use std::{cell::Cell, rc::Rc, time::Instant};
 
-/// More questions than this at once are refused, so that no program can keep
-/// the user busy.
-const WAITING: usize = 16;
 /// Characters of the longest command that the card shows. A longer one is
 /// refused: a part would hide something, and all of it would slow down frames.
 const LONGEST: usize = 20_000;
@@ -207,7 +204,7 @@ impl Questions {
 
     /// `None` if too many questions wait already.
     pub(super) fn turn(&self) -> Option<impl Future<Output = Turn> + use<>> {
-        if Rc::strong_count(&self.tickets) > WAITING {
+        if Rc::strong_count(&self.tickets) > WAITING as usize {
             return None;
         }
         let ((enter, leave), ticket) = (self.turn.clone(), self.tickets.clone());
@@ -232,7 +229,7 @@ impl Questions {
 
     fn settle(&mut self, question: &Question, choice: Choice) {
         self.settled
-            .retain(|(at, ..)| at.elapsed() < ANSWER_LIMIT * WAITING as u32);
+            .retain(|(at, ..)| at.elapsed() < ANSWER_LIMIT * WAITING);
         if matches!(choice, Choice::Session | Choice::Always) {
             let (caller, level) = (question.caller.clone(), question.level);
             self.settled.push((Instant::now(), caller, level, choice));

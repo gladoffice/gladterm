@@ -67,7 +67,7 @@ For the level Manage, the question offers only **Allow once** and **Deny**. The 
 A command fails without your answer in these cases:
 
 - Nobody answers within a minute, or no window is open. The second case fails immediately. Both give exit code 5.
-- 16 questions are waiting in the window already. They appear one at a time.
+- 16 questions are waiting in the window already. They appear one at a time, and the minute for an answer starts when a question appears.
 - The command has more than 20,000 characters. GladTerm refuses it without a question, because nobody could review it.
 
 What you can allow also depends on what you see and what runs:

@@ -1231,7 +1231,12 @@ impl ChatView {
         cx: &Context<Client>,
     ) -> Div {
         use gpui::ClickEvent;
-        let visible = &self.layout.visible(&self.blocks, row).unwrap().text[range.clone()];
+        let shown = &self.layout.visible(&self.blocks, row).unwrap().text;
+        let visible = &shown[range.clone()];
+        let closing = [
+            '.', ',', ';', ':', '!', '?', ')', '。', '，', '；', '：', '、', '）',
+        ];
+        let tight = shown[range.end..].starts_with(closing);
         let line = if opens(visible) {
             let source = self.layout.clone();
             let open = Control::Open(range.start);
@@ -1258,7 +1263,9 @@ impl ChatView {
         let source = self.layout.clone();
         let copy = Control::CopyLink(range.start);
         let button = chat::copy_icon("Copy", range.start, light)
-            .mx(px(2.))
+            .ml(px(2.))
+            // The icon has room on its sides that belongs to the button.
+            .mr(px(if tight { -4. } else { 2. }))
             .on_click(cx.listener(move |client, _, w, cx| {
                 client.press_control(&source, row, copy, w, cx);
             }));

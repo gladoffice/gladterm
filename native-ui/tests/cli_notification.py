@@ -6,6 +6,7 @@ import re
 import subprocess as sp
 import sys
 from contextlib import contextmanager
+from pathlib import Path
 from queue import Empty, Queue
 from threading import Thread
 
@@ -120,6 +121,7 @@ def permission(cli, agent):
         base = agent.start(*ask)
     SHOWN.get(timeout=10)
     x("windowraise", cli.wid, "windowfocus", "--sync", cli.wid, "sleep", 1)
+    assert not Path(f"{base}.code").exists()
     x("key", "ctrl+alt+g", "Return")
     assert agent.finish(base)[0] == DENIED
     x("windowfocus", "--sync", other, "sleep", 0.5)

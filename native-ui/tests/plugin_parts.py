@@ -15,7 +15,6 @@ from flow import (
     at_rest,
     capture,
     click,
-    count as count_color,
     keep_sessions,
     return_to_main,
     screen,
@@ -24,6 +23,7 @@ from flow import (
     wait,
     x,
 )
+from flow import count as count_color
 from plugin_packages import DOT, PLUGINS, SETTINGS, box, look, named, press
 from settings_files import copy_json
 

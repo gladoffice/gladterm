@@ -379,7 +379,6 @@ impl Tabs {
                 Source::Pinned(item),
                 Some(new.beside),
                 Some(split(new.side)),
-                cx,
             )
             .ok_or_else(super::closed)?;
         // The division that was tried above, now with the real pane.

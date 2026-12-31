@@ -5,7 +5,7 @@ use async_channel::{Receiver, Sender};
 use serde_json::Value;
 use std::cell::RefCell;
 
-/// A name such as `tab.opened` and its JSON fields.
+/// A name such as `tab.renamed` and its JSON fields.
 #[derive(Clone, Debug)]
 #[allow(dead_code)]
 pub(in crate::tabs) struct Change {

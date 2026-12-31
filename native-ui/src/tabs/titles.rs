@@ -255,7 +255,7 @@ impl Tabs {
         }
         let text = panel.input.read(cx).text().trim();
         self.groups[i].name = (!text.is_empty()).then(|| text.to_owned());
-        self.report_tab("tab.renamed", i, cx);
+        self.report_renamed(i, cx);
         self.dismiss_panel(w, cx);
     }
 

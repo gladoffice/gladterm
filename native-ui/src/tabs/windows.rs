@@ -275,7 +275,6 @@ impl Tabs {
             }
         });
         self.arriving = true;
-        self.report_tab("tab.opened", self.groups.len() - 1, cx);
         cx.notify();
         Self::release_source(owner, moved, w, cx);
         Some(self.groups.last().unwrap().selected)

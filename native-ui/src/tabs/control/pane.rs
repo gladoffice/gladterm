@@ -29,6 +29,8 @@ use gladterm_control::{
 use gpui::{App, AsyncWindowContext, Context, FocusHandle, WeakEntity, Window};
 use queue::when_free;
 
+const RECEIVES: &str = "Wait until the agent in this pane has received the message.";
+
 fn closed() -> anyhow::Error {
     Failure::missing("The pane was closed meanwhile. See pane list.").into()
 }
@@ -622,11 +624,19 @@ impl Tabs {
             );
         }
         if let Some(client) = self.terminal_in(pane) {
-            ensure!(
-                !client.read(cx).sending(),
-                "Wait until the agent in this pane has received the message."
-            );
+            ensure!(!client.read(cx).sending(), RECEIVES);
         }
+        Ok(())
+    }
+
+    /// The same for a move to another window.
+    fn movable_away(&self, pane: u64, cx: &App) -> Result<()> {
+        self.movable(pane, cx)?;
+        let client = self.terminal_in(pane);
+        ensure!(
+            client.is_none_or(|client| !client.read(cx).unconfirmed()),
+            RECEIVES
+        );
         Ok(())
     }
 }
@@ -711,7 +721,7 @@ async fn move_to_window(
     cx: &mut AsyncWindowContext,
 ) -> Result<Placed> {
     let (owner, target) = when_free(&this, cx, move |tabs, w, cx| {
-        tabs.movable(pane, cx)?;
+        tabs.movable_away(pane, cx)?;
         let owner = w.window_handle().downcast::<Tabs>().unwrap();
         let target = tabs
             .find_window(id, w, cx)
@@ -779,7 +789,7 @@ async fn move_to_new_window(
     cx: &mut AsyncWindowContext,
 ) -> Result<Placed> {
     let (task, before) = when_free(&this, cx, move |tabs, w, cx| {
-        tabs.movable(pane, cx)?;
+        tabs.movable_away(pane, cx)?;
         tabs.can_leave(pane, focus)?;
         let before = tabs.before(w, cx);
         let work = tabs.new_desktop(Open::Move(Source::View(pane), false), focus, w, cx);

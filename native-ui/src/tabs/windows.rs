@@ -388,6 +388,10 @@ impl Tabs {
             || tools
                 .filter_map(|item| self.docks.panes.get(item))
                 .any(|pane| pane.view.read(cx).editor_saving() || pane.view.read(cx).busy())
+            || self
+                .pages
+                .iter()
+                .any(|(id, page)| keys.contains(id) && page.read(cx).unconfirmed())
         {
             self.present(
                 Panel::ViewError(

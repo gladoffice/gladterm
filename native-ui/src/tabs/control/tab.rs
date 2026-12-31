@@ -648,7 +648,7 @@ impl Tabs {
         group.tree.for_each_pane(&mut |key| {
             busy |= self
                 .terminal_in(key)
-                .is_some_and(|page| page.read(cx).sending());
+                .is_some_and(|page| page.read(cx).unconfirmed());
             busy |= self
                 .tools
                 .get(&key)

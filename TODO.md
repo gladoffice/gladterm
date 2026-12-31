@@ -87,7 +87,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] For any included mobile preview, test rotation, keyboard resizing, CJK composition, changed prompts during touch, cancellation and reconnection on real devices. The [emulator and simulator tests](mobile/README.md#run-the-tests) cover these without real keyboards, networks and touch screens. Follow the [steps for a phone](mobile/README.md#check-on-a-phone).
 
 - [ ] Build and test the changes of 2026-12-31 on Linux, macOS and Windows. They were [read as whole paths](docs/reviews.md), and most of them have not run yet.
-- [ ] Try the real programs once with the beta candidate: Claude Code with `/fork` and `/tui` followed by a message from Chat, and **Ctrl+Z** in Codex and OpenCode.
+- [x] Try the real programs once with the beta candidate: Claude Code 2.1.357 with `/fork` and `/tui` followed by a message from Chat, and **Ctrl+Z** in Codex 0.179.0 and OpenCode 2.6.6. This was a trial by script on Linux. Dialogs of Claude Code without a hook have [a test](native-ui/tests/claude_dialog.py).
 - [ ] Update an installed 1.0.0-alpha.1 to the beta once with each package format.
 - [ ] Before the tag: translate the release notes, build the preview packages by hand on `main` and see the website run pass. Follow the [release steps](docs/packaging.md).
 - [ ] Update the Homebrew tap by hand right after the release if the secret `HOMEBREW_TAP_KEY` is not set.

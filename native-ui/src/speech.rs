@@ -821,7 +821,8 @@ impl Client {
 
     /// Give the terminal a node with its text while one is wanted.
     pub fn speaking_grid(&self, grid: Div) -> Div {
-        let menu = self.menu.is_some();
+        // In a preview beside the draft the pane would no longer contain the draft.
+        let keys = self.menu.is_none() && (!self.in_chat() || self.original_active());
         let Some(speech) = &self.speech else {
             return grid;
         };
@@ -831,7 +832,7 @@ impl Client {
                 .when(!speech.secret, |s| {
                     s.aria_label(format!("PTY {}", self.view.id))
                 })
-                .when(!menu, |s| s.track_focus(&self.focus))
+                .when(keys, |s| s.track_focus(&self.focus))
                 .flex()
                 .flex_col()
                 .flex_1()

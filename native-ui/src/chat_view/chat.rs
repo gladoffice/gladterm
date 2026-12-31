@@ -227,14 +227,11 @@ impl ChatView {
                 return None;
             }
             let mut font = crate::fonts::Face::Chat.font(prefs);
-            if self.is_prose(s.start + i, section, &block.style, None) {
-                font.features = crate::fonts::Face::prose(prefs);
-            }
             if !marks.is_empty() {
                 font.weight = FontWeight::BOLD;
             }
             let run = gpui::TextRun {
-                len: block.text.len(),
+                len: 0,
                 font,
                 color: gpui::black(),
                 background_color: None,
@@ -243,7 +240,13 @@ impl ChatView {
             };
             let size = px(f32::from(prefs.chat_size));
             let system = window.text_system();
-            let text = system.layout_line(&block.text, size, &[run], None).width;
+            // A message of the user is one block with all of its lines.
+            let lines = block.text.split('\n').map(|text| {
+                let len = text.len();
+                let run = gpui::TextRun { len, ..run.clone() };
+                system.layout_line(text, size, &[run], None).width
+            });
+            let text = lines.fold(px(0.), gpui::Pixels::max);
             // Each link has a button to copy it.
             widest = widest.max(text + px(30.) * block.links.len() as f32);
         }

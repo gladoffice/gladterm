@@ -102,7 +102,7 @@ def keyboard_only(wid):
     x("key", "alt+7", *(["Tab"] * 6), "Right", "Tab", "space")  # Status bar
     x("key", "alt+8", *(["Tab"] * 6), "Left", "Tab")  # Chat statusline
     x("key", "Tab", "Left")  # Reading width
-    x("key", "Tab")  # Editor wrap
+    x("key", "Tab", "Tab")  # Messages on two sides, Editor wrap
     x("key", "Tab", "Tab", "Tab", "Return")  # Reset, Cancel, Save
     title(wid, "Session 1")
     saved = json.loads(config.read_bytes())

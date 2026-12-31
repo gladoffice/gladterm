@@ -45,7 +45,7 @@ def exercise():
         image = screen()
         first, last = rows[0], rows[-1]
         # The last cell ends on the third line of its row.
-        drag(29, first - 7, 910, last + 15)
+        drag(37, first - 7, 902, last + 15)
         keys("ctrl+c")
         body = "\n".join(
             "\t".join(cell.strip() for cell in line.split("|")[1:-1]).replace(
@@ -63,15 +63,15 @@ def exercise():
         click(link + 15, first - 7)
         wait("copy the URL from a cell", lambda: clipboard() == "https://www.baidu.com")
         # Shift+click selects from the last click, and opens no link.
-        click(29, first - 7)
+        click(37, first - 7)
         x("keydown", "shift")
-        click(910, last + 15)
+        click(902, last + 15)
         x("keyup", "shift")
         keys("ctrl+c")
         wait("copy between two clicks", lambda: clipboard() == body)
         # Beside the first of three lines, a cell with one line in the middle
         # still selects its own text.
-        drag(29, last - 29, 150, last - 29)
+        drag(37, last - 29, 150, last - 29)
         keys("ctrl+c")
         wait("copy one cell of a tall row", lambda: clipboard() == "OpenAI")
         if os.getenv("GLADTERM_CAPTURE"):

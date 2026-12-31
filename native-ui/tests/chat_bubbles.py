@@ -7,7 +7,7 @@ from pathlib import Path
 import classic
 from automation import APP
 from crash import window
-from flow import ROOT, screen, wait
+from flow import ROOT, screen, wait, x
 from hosts import local_service
 from workspace import send
 
@@ -64,13 +64,15 @@ def exercise(sides):
     wait("Chat open", ready)
     send(QUESTION)
     wait("a reply over the whole width", lambda: any(b - a > 700 for a, b in replied()))
-    send("Thanks")
+    x("type", "Thanks")
+    x("key", "shift+Return")
+    send("a lot")
     question, thanks = wait("two messages", lambda: two(spans(classic.MESSAGE)))
     *_, done = wait("short reply", lambda: short(replied()))
     screen().save(
         ROOT / f"native-ui/target/chat-bubbles-{'two' if sides else 'one'}.png"
     )
-    # A link does not stretch a short message.
+    # Neither a link nor a second line stretches a short message.
     assert question[1] - question[0] < 300 and thanks[1] - thanks[0] < 150
     assert done[0] < 30 and done[1] < 200, done
     for left, right in (question, thanks):

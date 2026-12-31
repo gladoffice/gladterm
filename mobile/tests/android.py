@@ -164,7 +164,8 @@ def landscape():
     turn("left", 1)
     try:
         device()(className="android.widget.EditText").click()
-        capture("landscape")
+        if not protects_terminal():
+            capture("landscape")
         wait(keyboard)
         time.sleep(1)  # Let the keyboard finish opening.
         find("echo gladterm42")

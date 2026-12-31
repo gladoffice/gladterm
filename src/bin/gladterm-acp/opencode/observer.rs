@@ -10,7 +10,7 @@ use super::{
 };
 use gladterm_control::json;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{Value, json, value::RawValue};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     path::{Path, PathBuf},
@@ -366,13 +366,17 @@ struct Asked {
     damaged: bool,
 }
 
-/// The requests of one answer, and whether half a character was replaced in it.
-fn asked(form: bool, (open, damaged): (Data<Vec<Value>>, bool)) -> impl Iterator<Item = Asked> {
-    open.data.into_iter().map(move |request| Asked {
-        form,
-        damaged: damaged && request.to_string().contains(json::LOST),
-        request,
-    })
+/// Read each request by itself, so that a damaged one leaves the others alone.
+fn asked(form: bool, open: Data<Vec<Box<RawValue>>>) -> Result<Vec<Asked>> {
+    let read = |request: Box<RawValue>| {
+        let (request, damaged) = json::repair(request.get().as_bytes())?;
+        Ok(Asked {
+            form,
+            request,
+            damaged,
+        })
+    };
+    open.data.into_iter().map(read).collect()
 }
 
 struct Loaded {
@@ -682,7 +686,7 @@ impl Observer {
                 let path = format!("/api/session/{}/{name}", plain(other)?);
                 loaded
                     .requests
-                    .extend(asked(form, service.read(&path).await?));
+                    .extend(asked(form, service.get(&path).await?)?);
             }
         }
         loaded.view = view;
@@ -1444,15 +1448,13 @@ mod tests {
 
     #[test]
     fn a_damaged_request_leaves_the_others_alone() {
-        let damaged = |answer: &str| {
-            let requests = asked(false, json::repair(answer.as_bytes()).unwrap());
-            requests.map(|asked| asked.damaged).collect::<Vec<_>>()
-        };
+        // The agent itself can write the character that replaces a half.
         let answer =
-            r#"{"data":[{"resources":["ls"]},{"resources":["\ud83d"]},{"a":{"\udc00":1}}]}"#;
-        assert_eq!(damaged(answer), [false, true, true]);
-        // The agent itself can write this character.
-        assert_eq!(damaged(r#"{"data":[{"resources":["\ufffd"]}]}"#), [false]);
+            r#"{"data":[{"resources":["\ufffd"]},{"resources":["\ud83d"]},{"a":{"\udc00":1}}]}"#;
+        let requests = asked(false, json::parse(answer.as_bytes()).unwrap()).unwrap();
+        let damaged: Vec<_> = requests.iter().map(|asked| asked.damaged).collect();
+        assert_eq!(damaged, [false, true, true]);
+        assert_eq!(requests[1].request["resources"][0], "\u{fffd}");
     }
 
     #[tokio::test]

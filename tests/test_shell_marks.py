@@ -164,7 +164,9 @@ class Zsh(Shell):
 
     def test_the_setting_turns_marks_off(self):
         out = self.zsh("PS1='P> '\n", b"P> ", GLADTERM_SHELL_MARKS="0")
-        out += self.run_line("print -r -- done.", b"\ndone.")
+        # Zsh 5.10 then writes its own mark right before the output. It ends with
+        # an escape sequence, so it is not found below.
+        out += self.run_line("print -r -- done.", b"done.\r\n")
         self.assertEqual(MARK.findall(out), [])
 
     def test_hooks_of_the_user_see_the_same_state(self):

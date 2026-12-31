@@ -621,7 +621,7 @@ mod tests {
 
     #[test]
     fn only_displayed_text_and_tool_labels_reach_the_reader() {
-        let config = settings(Path::new("/opt/helper"), Path::new("/run/events")).unwrap();
+        let config = settings(Path::new("/opt/helper"), Path::new("/run/events"), false).unwrap();
         let hooks = config["hooks"].as_object().unwrap();
         for name in hooks.keys() {
             let input = json!({

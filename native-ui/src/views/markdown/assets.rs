@@ -1,7 +1,10 @@
 //! Formulas, diagrams and pictures. They are drawn in the background when they
 //! come close to the visible part and are released with the preview.
 use super::super::{animation::Playback, image};
-use crate::i18n::{msg, tr};
+use crate::{
+    i18n::{msg, tr},
+    platform::files::{Inspect, MetadataExt},
+};
 use ::image::{Frame, imageops};
 use gpui::{App, RenderImage};
 use resvg::usvg;
@@ -13,7 +16,7 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     path::PathBuf,
     sync::{Arc, LazyLock},
-    time::{Duration, Instant, SystemTime},
+    time::{Duration, Instant},
 };
 
 /// Release what has not been visible for the longest time above this size.
@@ -68,8 +71,9 @@ pub(super) enum State {
     Failed(String),
 }
 
-/// The change time and length of a picture. Nothing for a missing one.
-pub(super) type Stamp = Option<(Option<SystemTime>, u64)>;
+/// The number of a picture file, its length, and when its content and anything
+/// about it changed last. Nothing for a missing one.
+pub(super) type Stamp = Option<(u64, u64, (i64, i64), (i64, i64))>;
 
 struct Entry {
     state: State,
@@ -229,8 +233,13 @@ pub(super) fn stamp(key: &Key) -> Stamp {
     let Key::Picture { path, .. } = key else {
         return None;
     };
-    let file = fs::metadata(path).ok()?;
-    Some((file.modified().ok(), file.len()))
+    let file = path.info().ok()?;
+    Some((
+        file.ino(),
+        file.len(),
+        (file.mtime(), file.mtime_nsec()),
+        (file.ctime(), file.ctime_nsec()),
+    ))
 }
 
 /// One bad formula or picture must not end the program.
@@ -496,9 +505,20 @@ fn a_stamp_tells_new_and_replaced_pictures_apart() {
     fs::write(&path, "longer").unwrap();
     assert_ne!(stamp(&key), old);
     let longer = stamp(&key);
-    let file = fs::File::options().write(true).open(&path).unwrap();
-    file.set_modified(SystemTime::UNIX_EPOCH).unwrap();
+    let set_back = |path: &PathBuf| {
+        let file = fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap();
+    };
+    set_back(&path);
     assert_ne!(stamp(&key), longer);
+    // Another file with the same length and time takes its place.
+    let old = stamp(&key);
+    let other = dir.path().join("other.png");
+    fs::write(&other, "larger").unwrap();
+    set_back(&other);
+    fs::rename(&other, &path).unwrap();
+    assert_ne!(stamp(&key), old);
 }
 
 #[test]

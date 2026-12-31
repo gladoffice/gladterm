@@ -1000,8 +1000,8 @@ mod tests {
         assert_eq!(found, (Some(above), folder));
     }
 
-    // macOS holds a folder only with the right to list it.
-    #[cfg(target_os = "linux")]
+    // Before macOS 13 this needs the right to list the folder.
+    #[cfg(unix)]
     #[test]
     fn a_file_opens_from_a_folder_that_cannot_be_listed() {
         use std::os::unix::fs::PermissionsExt;

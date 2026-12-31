@@ -380,19 +380,25 @@ pub fn on_slow_mount(mounts: &[(PathBuf, bool)], path: &Path) -> bool {
     slow_place(mounts, path).is_some()
 }
 
-/// The path without links and `..`, also if its end is gone. Past a mount that
-/// can wait it only follows the text, so nothing there is touched.
+/// The path without links and `..`, also if its end is gone. Nothing past a
+/// mount that can wait is touched, so links there stay.
 pub fn resolve(path: &Path) -> PathBuf {
-    let known = || {
-        path.ancestors().find_map(|start| {
-            let real = canonicalize(start).ok()?;
-            Some((real, path.strip_prefix(start).ok()?.to_owned()))
-        })
+    resolve_with(&system::mount_points(), path)
+}
+
+fn resolve_with(mounts: &[(PathBuf, bool)], path: &Path) -> PathBuf {
+    if let Some(place) = slow_place(mounts, path) {
+        // Only the mount knows where `..` after a link leads.
+        let unknown = place.components().any(|part| part == Component::ParentDir);
+        return if unknown { path.to_owned() } else { place };
+    }
+    let known = path.ancestors().find_map(|start| {
+        let real = canonicalize(start).ok()?;
+        Some((real, path.strip_prefix(start).ok()?))
+    });
+    let Some((mut real, rest)) = known else {
+        return path.to_owned();
     };
-    let (mut real, rest) = slow_place(&system::mount_points(), path)
-        .map(|place| (PathBuf::new(), place))
-        .or_else(known)
-        .unwrap_or_else(|| (PathBuf::new(), path.to_owned()));
     for part in rest.components() {
         if part == Component::ParentDir {
             real.pop();
@@ -783,8 +789,10 @@ mod tests {
             assert_eq!(on_slow_mount(&mounts, &root.join(name)), slow, "{name}");
         }
         // The name of a slow place is known without asking there.
-        let place = slow_place(&mounts, &root.join("link/b"));
-        assert_eq!(place, Some(root.join("net work/a/b")));
+        let resolved = |name| resolve_with(&mounts, &root.join(name));
+        assert_eq!(resolved("link/b"), root.join("net work/a/b"));
+        // Here b can be a link to another folder.
+        assert_eq!(resolved("link/b/.."), root.join("link/b/.."));
         Ok(())
     }
 

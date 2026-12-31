@@ -218,7 +218,7 @@ gladterm agent show ID --find "cursor offset"
 gladterm agent resume ID
 ```
 
-The folder of `--directory` and the file of `search edits` can be links or contain `..`. GladTerm looks for the path as given and for the one without links.
+The folder of `--directory` and the file of `search edits` can be links or contain `..`. GladTerm looks for the path as given and for the one without links. Links inside network folders are not followed.
 
 `agent resume` refuses a conversation that is open in another program, because two programs can damage it. If GladTerm cannot tell, close the other program and add `--closed-elsewhere`. A conversation of OpenCode or Antigravity continues in Chat over ACP.
 

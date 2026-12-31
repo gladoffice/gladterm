@@ -233,10 +233,10 @@ pub fn command(args: &[String]) -> Result<()> {
             Ok(())
         }
         [op, name] if op == "remove" && crate::worker::valid_id(name) => {
-            if !directory()?.join(name).is_dir() {
+            if !crate::packages::installer::remove(name)? {
                 return Err(not_installed(name).into());
             }
-            crate::packages::installer::remove(name)
+            Ok(())
         }
         [op, name] if op == "remove" => {
             let path = installed()?

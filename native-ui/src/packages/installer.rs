@@ -270,31 +270,40 @@ pub(crate) fn install(path: String) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn remove(id: &str) -> Result<()> {
+/// Whether anything of this plugin was there. Its folder can be gone already.
+pub(crate) fn remove(id: &str) -> Result<bool> {
     let (dir, state) = (plugin_paths::directory()?, saved::path(id)?);
-    remove_from(&dir, &Preferences::path()?, &state, id)?;
-    println!("Removed {id}.");
-    Ok(())
+    let found = remove_from(&dir, &Preferences::path()?, &state, id)?;
+    if found {
+        println!("Removed {id}.");
+    }
+    Ok(found)
 }
 
-fn remove_from(dir: &Path, settings: &Path, state: &Path, id: &str) -> Result<()> {
+fn remove_from(dir: &Path, settings: &Path, state: &Path, id: &str) -> Result<bool> {
     let _guard = lock(dir)?;
     require_off(settings, id)?;
     let current = dir.join(id);
-    real_folder(&current).map_err(anyhow::Error::msg)?;
+    let installed = exists(&current)?;
     let backup = dir.join(format!(".{id}.previous"));
     let replaced = exists(&backup)?;
+    if !installed && !replaced && !state.exists() {
+        return Ok(false);
+    }
     // Windows moves no folder with an open file in it. This comes first, so that
     // a failure changes nothing. Deleting could stop halfway.
     let gone = tempfile::tempdir_in(dir)?;
-    fs::rename(current, gone.path().join("current"))?;
+    if installed {
+        fs::rename(current, gone.path().join("current"))?;
+    }
     forget(settings, id)?;
     if replaced {
         fs::rename(backup, gone.path().join("previous"))?;
     }
     gone.close()?;
     // An installation keeps it, so that no failure there can lose it.
-    saved::forget(state).with_context(|| state.display().to_string())
+    saved::forget(state).with_context(|| state.display().to_string())?;
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -647,6 +656,12 @@ mod tests {
         assert!(!state.exists());
         let names = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name());
         assert_eq!(names.filter(|name| name != ".lock").count(), 0);
+        // Someone deleted the folder. The rest still goes, once.
+        fs::create_dir(dir.join(".previous.previous")).unwrap();
+        fs::write(&state, "1").unwrap();
+        assert!(remove_from(&dir, &settings, &state, "previous").unwrap());
+        assert!(!dir.join(".previous.previous").exists() && !state.exists());
+        assert!(!remove_from(&dir, &settings, &state, "previous").unwrap());
     }
 
     #[cfg(unix)]

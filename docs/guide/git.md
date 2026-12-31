@@ -50,6 +50,7 @@ In **Source Control**, choose **Branches** to list local branches and their late
 
 - Choose **Create branch**, type a name and confirm **Create and switch**. The new branch starts at the current commit. Staged and unstaged changes stay with you.
 - Select an existing branch and check its name and commit before confirming **Switch branch**. Save open edits and commit or move tracked changes first. Git stops the switch if it would overwrite an untracked or ignored file.
+- In a partial clone, such as one made with `--filter=blob:none`, a switch starts only if the contents of the other branch are on this computer. Otherwise GladTerm says to use Git in the terminal and leaves your files as they are. This also counts files outside a sparse checkout.
 
 These controls work locally. They never fetch, push, force a switch or automatically stash changes. Use a terminal for remote branches, hooks or filters.
 

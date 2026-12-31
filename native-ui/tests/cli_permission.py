@@ -1,5 +1,6 @@
 """The question whether an agent may run a command, and its answers."""
 
+import fcntl
 import json
 import os
 import re
@@ -744,7 +745,14 @@ def exercise(cli):
     answer_first = wait("first question", lambda: button("Allow for this session"))
     assert answer_first.do_action(0)
     assert claude.finish(base)[0] == 0
+    # The window goes on while another program holds up the settings.
+    config = HOME / ".config/gladterm"
+    folder = os.open(config, os.O_RDONLY)
+    fcntl.flock(folder, fcntl.LOCK_EX)
     answer("Always allow")
+    cli.text(*window)
+    assert "codex" not in (config / "settings.json").read_text()
+    os.close(folder)
     assert codex.finish(other)[0] == 0
 
     # The answers last, also for the commands of the service.

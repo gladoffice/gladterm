@@ -64,6 +64,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Start the 16 terminal agents that nobody had tried with their real program. All 16 started on GitHub's runners, and 11 took a turn with a test model.
 - [ ] Test Amp, Cursor, Devin, Droid and Kiro after login. Check a turn, the status and the options that [Settings warns about](native-ui/src/agents/options.rs).
 - [ ] Have a person use GladTerm with VoiceOver on a real Mac.
+- [ ] Try GladTerm on a real Windows PC with two screens. Follow the [trial of 15 minutes](docs/windows-trial.md), which also covers signing out with unsaved work.
 - [x] Open a known file from a folder without the right to list it on macOS. The [test on Unix](native-ui/src/views/navigation.rs) passed on macOS 15. Versions 11 and 12 were not tried.
 - [x] Check a macOS logout [with a full disk](native-ui/tests/macos.sh). It keeps the last good layout.
 - [ ] Check a macOS logout with a state folder that hangs. A frozen disk also stops the tool that sends keys on GitHub's runners. On Linux the window works on and closes.

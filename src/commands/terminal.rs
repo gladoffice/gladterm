@@ -3,7 +3,7 @@
 use super::{CHANGED, Order, done, next_change, time_limit, within};
 use crate::{
     Server, activity,
-    input::{self, Event, Key, Modes},
+    input::{self, Key, Modes},
     process,
     screen::{At, Frame, Range, Size, Text, View},
     session::{Foreground, Ran, Session, soon},
@@ -240,19 +240,6 @@ fn find_lower(typed: &'static str, upper: &str) -> &'static str {
     &typed[i..=i]
 }
 
-/// What the desktop sends for a press of this key.
-fn press(key: Key, modes: Modes) -> Option<Vec<u8>> {
-    let mut data = key
-        .enhanced(modes, Event::Press)
-        .or_else(|| key.plain(modes))
-        .or_else(|| {
-            let text = key.text.filter(|_| !key.control && !key.platform)?;
-            Some(text.as_bytes().to_vec())
-        })?;
-    data.extend(key.enhanced(modes, Event::Release).unwrap_or_default());
-    Some(data)
-}
-
 impl Typed<'_> {
     fn encode(&self, modes: Modes, bracketed: bool) -> Result<Vec<u8>, Failure> {
         let data = match self {
@@ -269,14 +256,14 @@ impl Typed<'_> {
                     })?
                 };
                 if *enter {
-                    data.extend(press(key("enter")?, modes).unwrap_or_default());
+                    data.extend(key("enter")?.pressed(modes).unwrap_or_default());
                 }
                 data
             }
             Self::Keys(names, repeat) => {
                 let mut data = Vec::new();
                 for name in *names {
-                    data.extend(press(key(name)?, modes).ok_or_else(|| {
+                    data.extend(key(name)?.pressed(modes).ok_or_else(|| {
                         Failure::usage(format!("Terminals have no code for the key {name:?}."))
                     })?);
                 }

@@ -96,6 +96,7 @@
 "pair.retry" = "Ouvrez le partage sur votre ordinateur et scannez un nouveau code pour vous reconnecter.";
 
 "This session is no longer available. Go back and refresh the session list." = "Cette session n’est plus disponible. Revenez en arrière et actualisez la liste des sessions.";
+"This terminal is busy with its output. Try again." = "This terminal is busy with its output. Try again.";
 "Return to the live screen and check the latest output before sending." = "Revenez à l’écran en direct et vérifiez les dernières lignes avant d’envoyer.";
 "The screen changed or the terminal cannot accept input. Check it and try again." = "L’écran a changé ou le terminal n’accepte pas la saisie. Vérifiez-le et réessayez.";
 "Select a terminal from the session list first." = "Sélectionnez d’abord un terminal dans la liste des sessions.";

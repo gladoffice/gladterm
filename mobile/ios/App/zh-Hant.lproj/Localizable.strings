@@ -96,6 +96,7 @@
 "pair.retry" = "請在電腦上重新開啟共享並掃描新碼。";
 
 "This session is no longer available. Go back and refresh the session list." = "會話已不可用，請返回並重新整理會話列表。";
+"This terminal is busy with its output. Try again." = "This terminal is busy with its output. Try again.";
 "Return to the live screen and check the latest output before sending." = "請回到即時畫面，核對最新內容後再發送。";
 "The screen changed or the terminal cannot accept input. Check it and try again." = "畫面已變化或終端暫不可寫，請核對後重試。";
 "Select a terminal from the session list first." = "請先在會話列表選擇一個終端。";

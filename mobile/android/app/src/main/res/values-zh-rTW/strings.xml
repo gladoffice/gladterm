@@ -101,6 +101,7 @@
     <string name="key_escape">Esc</string>
 
     <string name="host_session_gone">會話已不可用，請返回並重新整理會話列表。</string>
+    <string name="host_busy">This terminal is busy with its output. Try again.</string>
     <string name="host_not_live">請回到即時畫面，核對最新內容後再發送。</string>
     <string name="host_not_sent">畫面已變化或終端暫不可寫，請核對後重試。</string>
     <string name="host_select_session">請先在會話列表選擇一個終端。</string>

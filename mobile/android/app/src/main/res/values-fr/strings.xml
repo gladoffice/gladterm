@@ -103,6 +103,7 @@
     <string name="key_escape">Échap</string>
 
     <string name="host_session_gone">Cette session n’est plus disponible. Revenez en arrière et actualisez la liste des sessions.</string>
+    <string name="host_busy">This terminal is busy with its output. Try again.</string>
     <string name="host_not_live">Revenez à l’écran en direct et vérifiez les dernières lignes avant d’envoyer.</string>
     <string name="host_not_sent">L’écran a changé ou le terminal n’accepte pas la saisie. Vérifiez-le et réessayez.</string>
     <string name="host_select_session">Sélectionnez d’abord un terminal dans la liste des sessions.</string>

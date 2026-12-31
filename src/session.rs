@@ -679,11 +679,7 @@ impl Session {
     async fn free_within(&self, seconds: u64, busy: fn(&Self) -> bool) -> io::Result<()> {
         timeout(Duration::from_secs(seconds), self.free_of(busy))
             .await
-            .unwrap_or_else(|_| {
-                Err(io::Error::other(
-                    "This terminal is still busy with earlier output. Nothing was done. Try again.",
-                ))
-            })
+            .unwrap_or_else(|_| Err(io::Error::other(gladterm_control::BUSY)))
     }
 
     /// Change the screen and tell the listeners what programs reported.

@@ -14,6 +14,11 @@ pub mod readable;
 #[cfg(unix)]
 #[path = "platform/unix.rs"]
 mod unix;
+
+/// Why the service cannot show a terminal now. Its session still exists.
+pub const BUSY: &str =
+    "This terminal is still busy with earlier output. Nothing was done. Try again.";
+
 pub use client::{
     AgentPath, Client, Direction, MAX_REQUEST, PaneInfo, Request, WindowGuard, WindowInfo,
     acp_program, agent_command, app_id, bind_window, exchange, lost_reply, note_active,

@@ -28,6 +28,7 @@ import uniffi.gladterm_mobile.hostFingerprint
 
 private val ENGLISH_MESSAGES = listOf(
     R.string.host_session_gone,
+    R.string.host_busy,
     R.string.host_not_live,
     R.string.host_not_sent,
     R.string.host_select_session,

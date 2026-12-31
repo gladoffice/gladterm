@@ -96,6 +96,7 @@
 "pair.retry" = "Open sharing on your computer and scan a new code to reconnect.";
 
 "This session is no longer available. Go back and refresh the session list." = "This session is no longer available. Go back and refresh the session list.";
+"This terminal is busy with its output. Try again." = "This terminal is busy with its output. Try again.";
 "Return to the live screen and check the latest output before sending." = "Return to the live screen and check the latest output before sending.";
 "The screen changed or the terminal cannot accept input. Check it and try again." = "The screen changed or the terminal cannot accept input. Check it and try again.";
 "Select a terminal from the session list first." = "Select a terminal from the session list first.";

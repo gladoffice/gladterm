@@ -1,6 +1,11 @@
 //! An SSH forced command for a single paired phone. Never forward a packet
 //! verbatim, consult SSH_ORIGINAL_COMMAND, or give the phone a daemon socket.
-use super::{Result, alarm::alarm, connect};
+use super::{
+    Result,
+    alarm::alarm,
+    connect,
+    input::{Key, Modes},
+};
 use gladterm_control::UnixStream;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -29,13 +34,15 @@ struct Screen {
     seq: u64,
     controlled: bool,
     live: bool,
-    app_cursor: bool,
+    modes: Modes,
 }
 
 pub(super) struct Bridge {
     socket: BufReader<UnixStream>,
     writable: bool,
     screen: Option<Screen>,
+    /// The last screen that the phone got.
+    shown: Value,
 }
 
 /// The phone apps translate these sentences. Update their catalogs when editing one.
@@ -72,6 +79,9 @@ impl Bridge {
     fn frame(&mut self, id: u64, controlled: bool, after: u64) -> Result<Value> {
         let frame = self.call(json!({"op":"poll", "id":id, "after":after, "wait":0}))?;
         let Some(seq) = frame["seq"].as_u64() else {
+            if frame["error"] == gladterm_control::BUSY {
+                return Ok(reject("This terminal is busy with its output. Try again."));
+            }
             // The chosen PTY may have vanished. Never keep a blind claim.
             self.release()?;
             return Ok(reject(
@@ -96,29 +106,31 @@ impl Bridge {
             }
         }
         let offset = frame["offset"].as_u64().ok_or("Missing scroll position")?;
+        let modes = frame["modes"].as_array().ok_or("Missing terminal modes")?;
+        let level = |name: &str| frame["terminal"][name].as_u64().unwrap_or(0) as u8;
         self.screen = Some(Screen {
             id,
             seq,
             controlled,
             live: offset == 0 && frame["exit"].is_null(),
-            app_cursor: frame["modes"]
-                .as_array()
-                .ok_or("Missing terminal modes")?
-                .iter()
-                .any(|mode| mode == "app_cursor"),
+            modes: Modes {
+                app_cursor: modes.iter().any(|mode| mode == "app_cursor"),
+                keyboard: level("keyboard"),
+                modify_keys: level("modify_keys"),
+            },
         });
         Ok(
             json!({"result":{"revision":seq, "text":text, "controlled":controlled, "offset":offset, "exit":frame["exit"]}}),
         )
     }
 
-    fn send(&mut self, screen: Screen, revision: Option<u64>, data: &str) -> Result<Value> {
+    fn send(&mut self, screen: Screen, revision: Option<u64>, data: &[u8]) -> Result<Value> {
         if !screen.live || revision.is_some_and(|revision| revision != screen.seq) {
             return Ok(reject(
                 "Return to the live screen and check the latest output before sending.",
             ));
         }
-        let mut packet = json!({"op":"input","id":screen.id,"data":data.as_bytes()});
+        let mut packet = json!({"op":"input","id":screen.id,"data":data});
         if let Some(revision) = revision {
             packet["expected"] = json!(revision);
         }
@@ -156,9 +168,20 @@ impl Bridge {
                     .collect();
                 Ok(json!({"result":{"writable":self.writable,"entries":entries}}))
             }
-            (Request::Watch { id }, _) | (Request::Release, Some(Screen { id, .. })) => {
+            (Request::Watch { id }, _) => {
                 self.release()?;
                 self.frame(id, false, 0)
+            }
+            (Request::Release, Some(screen)) => {
+                // Giving control back never waits for a busy terminal. The next
+                // poll brings what has changed.
+                self.release()?;
+                self.screen = Some(Screen {
+                    controlled: false,
+                    ..screen
+                });
+                self.shown["controlled"] = json!(false);
+                Ok(json!({"result":self.shown}))
             }
             (_, None) => Ok(reject("Select a terminal from the session list first.")),
             (Request::Poll, Some(s)) => self.frame(s.id, s.controlled, s.seq),
@@ -168,7 +191,7 @@ impl Bridge {
             (Request::Claim, Some(shown)) => {
                 // Wait for a busy terminal before taking control, not with it.
                 let mut reply = self.frame(shown.id, false, 0)?;
-                if self.screen.is_none() {
+                if reply["error"].is_string() {
                     return Ok(reply);
                 }
                 let response = self.call(json!({"op":"claim","id":shown.id}))?;
@@ -207,31 +230,28 @@ impl Bridge {
                         "Enter one line of up to 4095 bytes. Press Enter separately.",
                     ));
                 }
-                self.send(s, Some(revision), &text)
+                self.send(s, Some(revision), text.as_bytes())
             }
             (Request::Press { key, revision }, Some(s)) => {
-                let bytes = match key.as_str() {
-                    "enter" => "\r",
-                    "escape" => "\x1b",
-                    "interrupt" => "\x03",
-                    "tab" => "\t",
-                    "up" if s.app_cursor => "\x1bOA",
-                    "down" if s.app_cursor => "\x1bOB",
-                    "right" if s.app_cursor => "\x1bOC",
-                    "left" if s.app_cursor => "\x1bOD",
-                    "up" => "\x1b[A",
-                    "down" => "\x1b[B",
-                    "right" => "\x1b[C",
-                    "left" => "\x1b[D",
+                let interrupt = key == "interrupt";
+                let name = match key.as_str() {
+                    "interrupt" => "c",
+                    "enter" | "escape" | "tab" | "up" | "down" | "right" | "left" => key.as_str(),
                     _ => {
                         return Ok(reject(
                             "Unknown key. Check the GladTerm versions on the phone and the host.",
                         ));
                     }
                 };
+                let key = Key {
+                    name,
+                    control: interrupt,
+                    ..Key::default()
+                };
+                let bytes = key.pressed(s.modes).ok_or("Missing key code")?;
                 // Ctrl+C answers no prompt. It must also reach a program that never
                 // stops drawing.
-                self.send(s, (key != "interrupt").then_some(revision), bytes)
+                self.send(s, (!interrupt).then_some(revision), &bytes)
             }
         }
     }
@@ -249,14 +269,19 @@ impl Bridge {
             socket: BufReader::new(stream),
             writable,
             screen: None,
+            shown: Value::Null,
         })
     }
 
     pub(super) fn reply(&mut self, bytes: &[u8]) -> Result<Value> {
-        match serde_json::from_slice(bytes) {
-            Ok(request) => self.handle(request),
-            Err(_) => Ok(reject("Unknown request. Update both GladTerm devices.")),
+        let reply = match serde_json::from_slice(bytes) {
+            Ok(request) => self.handle(request)?,
+            Err(_) => reject("Unknown request. Update both GladTerm devices."),
+        };
+        if reply["result"]["revision"].is_u64() {
+            self.shown = reply["result"].clone();
         }
+        Ok(reply)
     }
 }
 
@@ -289,9 +314,13 @@ pub(super) fn serve(path: &Path, writable: bool) -> Result<()> {
 mod tests {
     use super::*;
 
+    /// A bridge whose phone sees screen 3, and the requests that the service got.
+    /// ANSWER gives the reply to a poll. Everything else succeeds.
     #[cfg(unix)]
-    #[test]
-    fn a_busy_terminal_is_shown_before_the_phone_takes_control() {
+    fn bridge(
+        controlled: bool,
+        mut answer: impl FnMut() -> Value + Send + 'static,
+    ) -> (Bridge, std::thread::JoinHandle<Vec<Value>>) {
         let (stream, service) = UnixStream::pair().unwrap();
         let service = std::thread::spawn(move || {
             let mut service = BufReader::new(service);
@@ -300,38 +329,115 @@ mod tests {
             while service.read_line(&mut line).unwrap() > 0 {
                 let request: Value = serde_json::from_str(&line).unwrap();
                 line.clear();
-                let op = request["op"].as_str().unwrap().to_owned();
-                let reply = if op == "poll" {
-                    if asked.is_empty() {
-                        std::thread::sleep(Duration::from_secs(6));
-                    }
-                    json!({"seq":7, "lines":[], "offset":0, "exit":null, "modes":[]})
+                let reply = if request["op"] == "poll" {
+                    answer()
                 } else {
                     json!({"ok":true})
                 };
-                asked.push(op);
+                asked.push(request);
                 writeln!(service.get_mut(), "{reply}").unwrap();
             }
             asked
         });
-        let screen = Screen {
-            id: 1,
-            seq: 3,
-            controlled: false,
-            live: true,
-            app_cursor: false,
-        };
-        let mut bridge = Bridge {
+        let bridge = Bridge {
             socket: BufReader::new(stream),
             writable: true,
-            screen: Some(screen),
+            screen: Some(Screen {
+                id: 1,
+                seq: 3,
+                controlled,
+                live: true,
+                modes: Modes::default(),
+            }),
+            shown: json!({"revision":3, "text":"$", "controlled":controlled, "offset":0, "exit":null}),
         };
+        (bridge, service)
+    }
+
+    #[cfg(unix)]
+    fn screen(seq: u64, modes: &[&str], keyboard: u8) -> Value {
+        json!({"seq":seq, "lines":[], "offset":0, "exit":null, "modes":modes,
+            "terminal":{"keyboard":keyboard, "modify_keys":0}})
+    }
+
+    #[cfg(unix)]
+    fn ops(service: std::thread::JoinHandle<Vec<Value>>) -> Vec<String> {
+        let asked = service.join().unwrap();
+        let op = |request: &Value| request["op"].as_str().unwrap().to_owned();
+        asked.iter().map(op).collect()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_busy_terminal_is_shown_before_the_phone_takes_control() {
+        let (mut bridge, service) = bridge(false, || {
+            std::thread::sleep(Duration::from_secs(6));
+            screen(7, &[], 0)
+        });
         let reply = bridge.reply(br#"{"op":"claim"}"#).unwrap();
         assert_eq!(reply["result"]["revision"], 7);
         assert_eq!(reply["result"]["controlled"], true);
         assert!(bridge.screen.is_some_and(|s| s.controlled && s.seq == 7));
         drop(bridge);
-        assert_eq!(service.join().unwrap(), ["poll", "claim"]);
+        assert_eq!(ops(service), ["poll", "claim"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_busy_terminal_is_not_a_lost_one() {
+        let (mut bridge, service) = bridge(false, || json!({"error":gladterm_control::BUSY}));
+        let reply = bridge.reply(br#"{"op":"claim"}"#).unwrap();
+        assert!(reply["error"].as_str().unwrap().contains("busy"));
+        // The phone still watches the same screen and does not control it.
+        assert!(bridge.screen.is_some_and(|s| !s.controlled && s.seq == 3));
+        drop(bridge);
+        assert_eq!(ops(service), ["poll"]);
+
+        let (mut bridge, _service) = self::bridge(true, || json!({"error":"no session 1"}));
+        let reply = bridge.reply(br#"{"op":"poll"}"#).unwrap();
+        assert!(reply["error"].as_str().unwrap().contains("no longer"));
+        assert!(bridge.screen.is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_release_does_not_wait_for_the_terminal() {
+        let (mut bridge, service) = bridge(true, || screen(4, &[], 0));
+        let reply = bridge.reply(br#"{"op":"release"}"#).unwrap();
+        assert_eq!(reply["result"]["controlled"], false);
+        assert_eq!(reply["result"]["revision"], 3);
+        let press = br#"{"op":"press","key":"enter","revision":3}"#;
+        assert!(bridge.reply(press).unwrap()["error"].is_string());
+        // What changed since then follows.
+        let reply = bridge.reply(br#"{"op":"poll"}"#).unwrap();
+        assert_eq!(reply["result"]["revision"], 4);
+        assert_eq!(reply["result"]["controlled"], false);
+        drop(bridge);
+        assert_eq!(ops(service), ["watch", "poll"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn keys_follow_the_modes_of_the_program() {
+        for (modes, keyboard, key, expected) in [
+            (&[][..], 0, "escape", "\x1b"),
+            (&[], 0, "interrupt", "\x03"),
+            (&[], 0, "up", "\x1b[A"),
+            (&["app_cursor"], 0, "up", "\x1bOA"),
+            (&[], 1, "escape", "\x1b[27u"),
+            (&[], 1, "interrupt", "\x1b[99;5u"),
+            (&[], 1, "enter", "\r"),
+            (&[], 1, "tab", "\t"),
+        ] {
+            let (mut bridge, service) = bridge(true, move || screen(4, modes, keyboard));
+            bridge.reply(br#"{"op":"poll"}"#).unwrap();
+            let press = json!({"op":"press", "key":key, "revision":4});
+            let reply = bridge.reply(press.to_string().as_bytes()).unwrap();
+            assert_eq!(reply, json!({"result":null}), "{key}");
+            drop(bridge);
+            let sent = service.join().unwrap().pop().unwrap();
+            assert_eq!(sent["data"], json!(expected.as_bytes()), "{key} {keyboard}");
+        }
     }
 
     #[test]

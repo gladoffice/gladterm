@@ -219,15 +219,17 @@ fn cut_character(data: &[u8]) -> usize {
 }
 
 impl<V: Vt> Emulator<V> {
+    /// Move the marks and pictures of this screen up. Those without a row are gone.
     pub(super) fn shift(&mut self, delta: i32, history: usize) {
         let alt = self.vt.alternate();
+        let rows = i32::from(self.vt.size().1);
         if !alt {
             self.facts.info.prompts.retain_mut(|y| {
                 *y -= delta;
-                *y >= -(history as i32)
+                (-(history as i32)..rows).contains(y)
             });
         }
-        self.graphics.scroll(alt, delta, history)
+        self.graphics.scroll(alt, delta, history, rows)
     }
 
     // Rows that moved up without staying in the history have left it. An engine

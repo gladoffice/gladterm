@@ -319,6 +319,23 @@ fn prompts_and_pictures_stay_when_a_smaller_screen_cuts_a_menu() {
 }
 
 #[test]
+fn prompts_and_pictures_leave_with_the_rows_that_a_shorter_screen_cuts() {
+    for &engine in ENGINES {
+        let (mut screen, _) = open(engine, 20, 10);
+        let picture = kitty("a=T,C=1,q=2", 1, 1);
+        screen.advance(format!("\x1b]133;A\x07$ {picture}\x1b[8H").as_bytes());
+        screen.advance(format!("\x1b]133;A\x07$ {picture}\x1b[H").as_bytes());
+        for rows in [4, 10] {
+            screen.resize(Size(20, rows)).unwrap();
+            let now = frame(&mut screen).terminal;
+            assert_eq!(now.prompts, [0], "{engine:?} {rows}");
+            let places: Vec<_> = now.images.iter().map(|i| (i.x, i.y)).collect();
+            assert_eq!(places, [(2, 0)], "{engine:?} {rows}");
+        }
+    }
+}
+
+#[test]
 fn unused_sixel_pictures_are_freed_with_the_scrollback() {
     unused_pictures::<crate::screen::Alacritty>();
     #[cfg(feature = "ghostty")]

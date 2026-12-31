@@ -313,13 +313,13 @@ fn cut(tile: &Tile, picture: &Picture, area: [f64; 4]) -> Option<View> {
 }
 
 impl Graphics {
-    pub fn scroll(&mut self, alt: bool, shift: i32, history: usize) {
+    pub fn scroll(&mut self, alt: bool, shift: i32, history: usize, rows: i32) {
         self.shown.retain_mut(|p| {
             if p.alt != alt {
                 return true;
             }
             p.view.y -= shift;
-            p.view.y + p.view.rows as i32 > -(history as i32)
+            p.view.y < rows && p.view.y + p.view.rows as i32 > -(history as i32)
         });
         self.collect();
     }

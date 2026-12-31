@@ -62,6 +62,10 @@ pub struct Questions {
 
 impl Questions {
     pub fn open(&self, asked: Asked) -> u64 {
+        self.open_at(asked, Instant::now())
+    }
+
+    fn open_at(&self, asked: Asked, now: Instant) -> u64 {
         let number = self.last.get().map_or_else(
             || RandomState::new().build_hasher().finish() >> 12,
             |last| last + 1,
@@ -69,11 +73,11 @@ impl Questions {
         self.last.set(Some(number));
         let mut open = self.open.borrow_mut();
         // The last question in a full window waits for all the others first.
-        open.retain(|(_, since, _)| since.elapsed() < ANSWER_LIMIT * (WAITING + 1));
+        open.retain(|(_, since, _)| now.duration_since(*since) < ANSWER_LIMIT * (WAITING + 1));
         if open.len() >= MOST {
             open.remove(0);
         }
-        open.push((number, Instant::now(), asked));
+        open.push((number, now, asked));
         number
     }
 
@@ -271,16 +275,14 @@ mod tests {
     fn a_question_stays_open_until_its_turn_ends() {
         let questions = Questions::default();
         let asked = asked(&question(1, Level::Input));
-        let number = questions.open(asked.clone());
-        let wait = |time| {
-            // Some systems count from their start and have no earlier time.
-            let since = Instant::now().checked_sub(time)?;
-            questions.open.borrow_mut()[0].1 = since;
-            questions.open(asked.clone());
-            Some(questions.get(number).is_ok())
+        let start = Instant::now();
+        let number = questions.open_at(asked.clone(), start);
+        let open_after = |time| {
+            questions.open_at(asked.clone(), start + time);
+            questions.get(number).is_ok()
         };
-        assert_ne!(wait(ANSWER_LIMIT * WAITING), Some(false));
-        assert_ne!(wait(ANSWER_LIMIT * (WAITING + 1)), Some(true));
+        assert!(open_after(ANSWER_LIMIT * WAITING));
+        assert!(!open_after(ANSWER_LIMIT * (WAITING + 1)));
     }
 
     #[test]

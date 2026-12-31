@@ -818,6 +818,8 @@ pub(crate) struct Chat {
     pub starting: Option<Task<()>>,
     /// A request was just logged. Its dialog may not be on screen yet.
     pub asking: Option<Task<()>>,
+    /// The screen when the last request was reported.
+    asked_at: Option<u64>,
     /// The user asked this agent to exit.
     pub exiting: bool,
     // Absolute prompt numbers survive journal rotation. User text stays in this tab.
@@ -891,6 +893,7 @@ impl Chat {
             sending: false,
             starting: None,
             asking: None,
+            asked_at: None,
             exiting: false,
             sent: VecDeque::new(),
             leaving: None,
@@ -920,11 +923,14 @@ impl Chat {
 
     /// The log settles a request only when its whole tool batch ends, long after
     /// the answer. Claude replaces its prompt with the dialog, so an empty live
-    /// prompt shows that nothing is waiting for the user.
+    /// prompt shows that nothing is waiting for the user. A screen from before the
+    /// report shows nothing, as a busy Claude can paint its dialog late.
     pub fn permission_blocks(&self, frame: &Frame) -> bool {
         let answered = match self.harness.detector {
             Detector::Native(Harness::Claude) => {
-                self.asking.is_none() && Harness::Claude.accepts_prompt(frame)
+                self.asking.is_none()
+                    && self.asked_at != Some(frame.seq)
+                    && Harness::Claude.accepts_prompt(frame)
             }
             // Its report comes with the screen.
             Detector::Native(Harness::Agy) => !matches!(agy_phase(frame), Phase::Asks(_)),
@@ -1315,6 +1321,7 @@ impl Client {
         }
         if state.asked {
             chat.forget_records();
+            chat.asked_at = Some(self.frame.seq);
             chat.asking = Some(cx.spawn(async move |this, cx| {
                 async_io::Timer::after(Duration::from_secs(1)).await;
                 let _ = this.update(cx, |this, cx| {
@@ -2629,6 +2636,12 @@ pub(crate) mod tests {
         // The log can announce a request before its dialog is painted.
         chat.asking = Some(Task::ready(()));
         assert!(chat.permission_blocks(&prompt));
+        // Time alone does not make an old screen new.
+        chat.asking = None;
+        chat.asked_at = Some(prompt.seq);
+        assert!(chat.permission_blocks(&prompt));
+        chat.asked_at = Some(prompt.seq + 1);
+        assert!(!chat.permission_blocks(&prompt));
         let mut codex = Chat::new("codex", None).unwrap();
         codex.state.permission = true;
         assert!(codex.permission_blocks(&prompt));

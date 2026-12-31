@@ -292,12 +292,31 @@ fn summaries(log: &Path, transcript: &Path) -> Result<Vec<Value>> {
     Ok(found)
 }
 
+/// Whether this hook comes from the Claude Code of this terminal. `/branch`
+/// goes on in the same process, but `/fork` and `/background` start a copy in
+/// another one, which can report here too. None for the first hook and if
+/// Claude Code does not name its process.
+fn same_process(log: &Path, pid: Option<&str>) -> Option<bool> {
+    let pid = pid?;
+    let file = log.with_file_name("process");
+    if fs::metadata(log).ok()?.len() == 0 {
+        let mut new = File::options();
+        new.write(true).create(true).truncate(true);
+        let mut new = private(&mut new).open(file).ok()?;
+        let _ = new.write_all(pid.as_bytes());
+        return None;
+    }
+    Some(fs::read_to_string(file).ok()? == pid)
+}
+
 // The conversation a restored window continues. A new one has nothing to
 // continue before its first prompt.
 fn remember(log: &Path, hook: &Hook) {
     let id = match (hook.hook_event_name.as_str(), hook.source.as_deref()) {
         ("SessionStart", Some("compact")) => return,
-        ("SessionStart", Some("resume")) | ("UserPromptSubmit", _) => Some(hook.session_id.clone()),
+        ("SessionStart", Some("resume" | "fork")) | ("UserPromptSubmit", _) => {
+            Some(hook.session_id.clone())
+        }
         ("SessionStart", _) => None,
         _ => return,
     };
@@ -339,16 +358,23 @@ fn mend(json: &[u8]) -> Vec<u8> {
     out
 }
 
-fn record(path: &Path, mut input: impl Read) -> Result<()> {
+fn record(path: &Path, pid: Option<&str>, mut input: impl Read) -> Result<()> {
     let mut log = Journal::open(path)?;
     let mut json = Vec::new();
     input.read_to_end(&mut json)?;
-    let hook =
+    let mut hook =
         serde_json::from_slice::<Hook>(&json).or_else(|_| serde_json::from_slice(&mend(&json)));
-    if let Ok(hook) = &hook
-        && hook.agent_id.as_deref().is_none_or(str::is_empty)
-    {
-        remember(path, hook);
+    let same = same_process(path, pid);
+    if let Ok(hook) = &mut hook {
+        // Without a source, Chat follows no other conversation. A copy in the
+        // background can also start again with "resume".
+        let fork = hook.source.as_deref() == Some("fork");
+        if same == Some(false) || fork && same.is_none() {
+            hook.source = None;
+        }
+        if same != Some(false) && hook.agent_id.as_deref().is_none_or(str::is_empty) {
+            remember(path, hook);
+        }
     }
     // Later batches of one message cannot follow a new progress update.
     let transcript = hook.as_ref().ok().and_then(|h| {
@@ -413,7 +439,9 @@ fn main() -> ExitCode {
             launch(project.as_ref(), program.as_ref(), args)
         }
         [flag, path] if flag == "--hook" => {
-            record(path.as_ref(), BufReader::new(io::stdin().lock()))
+            let pid = env::var("CLAUDE_PID").ok();
+            let input = BufReader::new(io::stdin().lock());
+            record(path.as_ref(), pid.as_deref(), input)
         }
         _ => Err("Use gladterm claude [--cd DIR] [--detach].".into()),
     };
@@ -430,6 +458,10 @@ fn main() -> ExitCode {
 mod tests {
     use super::*;
     use std::{io::BufRead, thread};
+
+    fn record(path: &Path, input: impl Read) -> Result<()> {
+        super::record(path, None, input)
+    }
 
     #[test]
     fn every_hook_records_the_replayed_journal() {
@@ -650,6 +682,46 @@ mod tests {
         assert_eq!(hook("child", "UserPromptSubmit", None, "child"), one);
         assert_eq!(hook("two", "SessionStart", Some("clear"), ""), None);
         assert_eq!(hook("one", "SessionStart", Some("resume"), ""), one);
+    }
+
+    #[test]
+    fn only_a_branch_in_the_same_process_replaces_the_conversation() {
+        // The process of the second hook, and whether Chat can follow it.
+        for (second, follows) in [
+            (Some("10"), true),
+            (Some("11"), false),
+            // An older Claude Code does not name its process.
+            (None, false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let log = dir.path().join("events.jsonl");
+            File::create(&log).unwrap();
+            let note = Note {
+                id: None,
+                directory: "/work".into(),
+            };
+            note.write(dir.path()).unwrap();
+            let hook = |pid: Option<&str>, id: &str, name: &str, source: &str| {
+                let event = json!({"session_id":id,"hook_event_name":name,"source":source});
+                super::record(&log, pid, event.to_string().as_bytes()).unwrap();
+                let text = fs::read_to_string(&log).unwrap();
+                serde_json::from_str::<Value>(text.lines().last().unwrap()).unwrap()
+            };
+            let first = second.and(Some("10"));
+            // A launch with --fork-session replaces nothing.
+            let start = hook(first, "one", "SessionStart", "fork");
+            assert_eq!(start, json!({"event":"ready","session_id":"one"}));
+            hook(first, "one", "UserPromptSubmit", "");
+            let copy = hook(second, "two", "SessionStart", "fork");
+            assert_eq!(copy["source"] == "fork", follows, "{second:?}");
+            if second.is_some() {
+                let again = hook(second, "two", "SessionStart", "resume");
+                assert_eq!(again["source"] == "resume", follows, "{second:?}");
+                hook(second, "two", "UserPromptSubmit", "");
+                let id = Note::read(dir.path()).unwrap().id;
+                assert_eq!(id.as_deref(), Some(if follows { "two" } else { "one" }));
+            }
+        }
     }
 
     #[test]

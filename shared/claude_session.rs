@@ -8,7 +8,7 @@ const LEFT: usize = 64;
 #[derive(Debug, PartialEq)]
 pub enum Row {
     Own,
-    /// The first row after `/resume` or `/clear`.
+    /// The first row after `/resume`, `/clear` or `/branch`.
     Switched,
     /// A late hook of a conversation that is no longer on screen.
     Late,
@@ -49,6 +49,7 @@ impl Sessions {
 }
 
 /// Whether a session with this source can follow another one in one process.
+/// The launcher removes `fork` from a copy that runs in a process of its own.
 pub fn switches(source: &str) -> bool {
-    matches!(source, "resume" | "clear")
+    matches!(source, "resume" | "clear" | "fork")
 }

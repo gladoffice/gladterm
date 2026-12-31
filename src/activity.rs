@@ -529,7 +529,7 @@ mod tests {
         let ask = r#""event":"tool","phase":"PermissionRequest""#;
         write(r#""event":"ready""#, "one");
         write(r#""event":"submitted""#, "one");
-        write(r#""event":"ready","source":"clear""#, "two");
+        write(r#""event":"ready","source":"fork""#, "two");
         assert_eq!(write(r#""event":"submitted""#, "two").0, Working);
         for late in [r#""event":"hook","name":"Stop""#, r#""event":"interrupt""#] {
             assert_eq!(write(late, "one"), (Working, None));

@@ -75,7 +75,11 @@ impl EventLog {
                 // A subagent can go on and still ask for approval.
                 Some(Row::Late) if r["agent"].is_string() => return self.claude(name, &r),
                 Some(Row::Late) => return Ok(()),
-                Some(Row::Own) | None => {}
+                Some(Row::Own) => {}
+                // For example a copy in the background after /fork.
+                None => {
+                    return Err(tr("Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.").into());
+                }
             }
         }
         self.bind(source, session)?;

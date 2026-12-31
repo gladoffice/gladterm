@@ -2764,7 +2764,13 @@ mod tests {
         assert_eq!(reader.held().session, "one");
         reader.update(vec![row("two", "interrupt")]).unwrap();
         assert!(!reader.conversation.left(meant));
-        assert!(reader.update(vec![row("three", "ready")]).is_err());
+        // `/branch` goes on in the same program. A copy has no source.
+        let mut branch = row("branch", "ready");
+        branch["source"] = "fork".into();
+        reader.update(vec![branch]).unwrap();
+        assert_eq!(reader.held().session, "branch");
+        let copy = reader.update(vec![row("three", "ready")]);
+        assert!(copy.is_err_and(|e| e.starts_with("Another Claude Code")));
         let mut late = EventLog::default();
         late.resume(&json!({"event":"checkpoint","prompts":2,"left":["two"]}))
             .unwrap();

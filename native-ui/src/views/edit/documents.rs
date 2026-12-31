@@ -13,7 +13,7 @@ use crate::{
     theme::UiColors,
     views::{
         CloseDocument, View, display_path, document_name, filename,
-        follow::{Follower, LONG_PAUSE, Step, project},
+        follow::{Follower, LONG_PAUSE, PAUSE, Step, project},
         icons, image, media, tip,
         transfer::relocated,
     },
@@ -388,7 +388,16 @@ impl Views {
             return step;
         }
         self.check_document_change(cx);
-        Step::Check(gpui::Task::ready(()), LONG_PAUSE)
+        // The pause depends on the time that this takes, also with a new load.
+        let busy = |v: &mut Self, _: &mut Context<Self>| {
+            v.documents.check.is_some() || matches!(v.page, Some(Load::Pending { .. }))
+        };
+        let done = cx.spawn(async move |this, cx| {
+            while this.update(cx, busy).unwrap_or(false) {
+                async_io::Timer::after(PAUSE).await;
+            }
+        });
+        Step::Check(done, LONG_PAUSE)
     }
 
     pub(super) fn finish_check(&mut self, cx: &mut Context<Self>) {

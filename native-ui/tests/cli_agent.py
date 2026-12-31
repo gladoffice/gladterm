@@ -466,6 +466,20 @@ def reopen(cli, project):
     RUNNING.append(again)
     assert again.args["args"][-2:] == ["--resume", agent.args["id"]]
 
+    # A pane that still waits to continue obeys the setting of today, too.
+    cli.text("tab", "close", "--end", "--pane", again.pane)
+    before = len(list(HOME.glob("runs/*")))
+    waiting = cli.json("tab", "reopen")["pane"]
+    cli.text("tab", "close", "--pane", waiting)
+    cli.text("settings", "set", "resume_agents=false")
+    shell = cli.json("tab", "reopen", "--focus")
+    assert shell["session"], shell
+    x("sleep", 2)
+    assert len(list(HOME.glob("runs/*"))) == before, "an agent came back"
+    cli.text("settings", "set", "resume_agents=true")
+    cli.text("tab", "close", "--end", "--pane", shell["pane"])
+    again = start(cli, "resume", agent.args["id"], "--focus")
+
     # Saving a layout looks for conversations, so the window knows this one.
     cli.text("layout", "save", "agents")
     quit_agent(again)

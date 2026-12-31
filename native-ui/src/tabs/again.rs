@@ -225,9 +225,7 @@ impl ClosedTabs {
                 !matches!(part, Part::Terminal(t) if t.id == id && t.instance == instance)
             });
             // Do not bring back only the tools that stood beside it.
-            let runs = |(_, part): &(u64, Part)| {
-                matches!(part, Part::Terminal(_) | Part::View(Item::Agent(..), _))
-            };
+            let runs = |(_, part): &(u64, Part)| matches!(part, Part::Terminal(_));
             tab.parts.len() == before || tab.parts.iter().any(runs)
         });
     }
@@ -355,12 +353,29 @@ impl Tabs {
                 return;
             }
             if let Some(item) = self.tools.get(&key) {
-                let plugin = matches!(item, Item::Plugin(_));
-                if closing.map_or(!plugin, |_| self.returns(item)) {
-                    let saved = self.docks.saved_view(item, cx);
-                    parts.push((key, Part::View(item.clone(), saved)));
-                }
-                return;
+                let part = match item {
+                    // Whether it may continue is decided when it returns.
+                    Item::Agent(_, saved) if closing.is_some() => {
+                        let agent = &saved.conversation;
+                        let folder = agent.directory.to_str().map(str::to_owned);
+                        Part::Terminal(Terminal {
+                            service: Service::Local(self.primary.clone()),
+                            instance: String::new(),
+                            id: 0,
+                            access: Access::Control,
+                            font: saved.font,
+                            chat: saved.chat,
+                            launcher: None,
+                            launched: None,
+                            conversation: Arc::new(Mutex::new(Some(agent.clone()))),
+                            folder: Arc::new(folder.into()),
+                        })
+                    }
+                    Item::Plugin(_) if closing.is_none() => return,
+                    _ if closing.is_some() && !self.returns(item) => return,
+                    _ => Part::View(item.clone(), self.docks.saved_view(item, cx)),
+                };
+                return parts.push((key, part));
             }
             let Some(page) = self.terminal_in(key) else {
                 return;
@@ -614,8 +629,7 @@ impl Tabs {
         let mut found = self.closed.0.iter().rev();
         let tab = found.find(|tab| id.is_none_or(|id| tab.id == id));
         let tab = tab.ok_or_else(|| anyhow!(tr("Nothing to reopen")))?;
-        let docked =
-            |(_, part): &_| matches!(part, Part::View(item, _) if !matches!(item, Item::Agent(..)));
+        let docked = |(_, part): &_| matches!(part, Part::View(..));
         // Views whose tab is gone go to their usual dock.
         let direct = match &tab.place {
             Place::Tab => false,

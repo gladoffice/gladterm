@@ -4,6 +4,8 @@
 mod activity;
 #[path = "../../../shared/journal.rs"]
 mod journal;
+#[path = "../../../shared/powershell.rs"]
+mod powershell;
 #[cfg(test)]
 #[path = "../../../shared/replay.rs"]
 mod replay;
@@ -157,6 +159,16 @@ fn exploration(item: &Value) -> Option<(&'static str, String, usize)> {
     (!parts.is_empty()).then(|| (kind, parts.join(", "), files))
 }
 
+/// Codex hides the shell it runs a command with.
+fn without_shell(command: &str, windows: bool) -> String {
+    let words = shlex::split(command).unwrap_or_default();
+    match (&words[..], powershell::script(&words)) {
+        ([_, flag, script], _) if matches!(flag.as_str(), "-c" | "-lc") => script.clone(),
+        (_, Some([script])) if windows => script.clone(),
+        _ => command.to_owned(),
+    }
+}
+
 // Record the line that Codex shows for a call. Never record its output, the
 // arguments of an MCP tool or the text of a change.
 fn describe(item: &Value, fields: &mut Value) {
@@ -169,14 +181,7 @@ fn describe(item: &Value, fields: &mut Value) {
                 fields["files"] = files.into();
                 line
             } else {
-                // Codex hides the shell it runs a command with.
-                let command = text("command");
-                match shlex::split(command).as_deref() {
-                    Some([_, flag, script]) if matches!(flag.as_str(), "-c" | "-lc") => {
-                        script.clone()
-                    }
-                    _ => command.to_owned(),
-                }
+                without_shell(text("command"), cfg!(windows))
             }
         }
         "fileChange" => {
@@ -508,6 +513,29 @@ mod tests {
             let question = json!({"id":2,"method":method,"params":{"threadId":"t",
                 "questions":[{"question":"private"}],"message":"private"}});
             assert_eq!(project("t", &question), project("t", &approval));
+        }
+    }
+
+    #[test]
+    fn a_command_is_shown_without_its_shell() {
+        let shell = r"'C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe'";
+        for (words, shown) in [
+            ("-Command 'cargo test'", "cargo test"),
+            ("-NoLogo -NoProfile -Command 'ls \"a b\"'", "ls \"a b\""),
+        ] {
+            let command = format!("{shell} {words}");
+            assert_eq!(without_shell(&command, true), shown);
+            assert_eq!(without_shell(&command, false), command);
+        }
+        for windows in [false, true] {
+            assert_eq!(
+                without_shell("/bin/bash -lc 'make  test'", windows),
+                "make  test"
+            );
+            // PowerShell also runs the second word, so nothing is left out.
+            for whole in ["pwsh -Command ls more", "pwsh -File a.ps1", "cargo 'test"] {
+                assert_eq!(without_shell(whole, windows), whole);
+            }
         }
     }
 

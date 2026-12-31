@@ -100,7 +100,8 @@ for format in deb rpm arch; do
             suffix=$arch.rpm
             mkdir "$base"
             manager=("${as_root[@]}" rpm --root "$base" --dbpath /var/lib/rpm)
-            install=("${manager[@]}" -U --nodeps)
+            # A test build can still have the version of the release.
+            install=("${manager[@]}" -U --replacepkgs --nodeps)
             remove=("${manager[@]}" -e gladterm)
             query=("${manager[@]}" -q --qf '%{VERSION}' gladterm)
             expected=$revision

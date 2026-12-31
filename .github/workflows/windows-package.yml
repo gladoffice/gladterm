@@ -100,7 +100,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PLACEHOLDER: ${{ inputs.placeholder }}
           RELEASE: ${{ inputs.release }}
-          PREVIOUS: ${{ inputs.release && 'previous' || 'latest' }}
         run: |
           shopt -s nullglob
           if [[ $RELEASE != true && $GITHUB_REF_TYPE = branch && -z $PLACEHOLDER ]]; then
@@ -114,7 +113,7 @@ jobs:
           fi
           if [[ -z $PLACEHOLDER ]]; then
             # People update from the published version.
-            .github/previous-release.sh "$PREVIOUS" previous/release '*-windows-x86_64*'
+            .github/previous-release.sh previous/release '*-windows-x86_64*'
           fi
           python tests/windows_package.py target/dist pictures --previous previous/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -145,11 +144,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PLACEHOLDER: ${{ inputs.placeholder }}
-          PREVIOUS: ${{ inputs.release && 'previous' || 'latest' }}
         run: |
           shopt -s nullglob
           if [[ -z $PLACEHOLDER ]]; then
-            .github/previous-release.sh "$PREVIOUS" previous/release '*-windows-aarch64*'
+            .github/previous-release.sh previous/release '*-windows-aarch64*'
           fi
           python tests/windows_package.py dist pictures --previous previous/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

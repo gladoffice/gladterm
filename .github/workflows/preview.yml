@@ -68,7 +68,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           previous="$RUNNER_TEMP/previous"
-          BASELINE=$(.github/previous-release.sh previous "$previous" \
+          BASELINE=$(.github/previous-release.sh "$previous" \
             "*-linux-$(uname -m).*" "*-$(uname -m).pkg.tar.zst" "*-$(dpkg --print-architecture).deb")
           tar -xzf "$previous"/*.tar.gz -C "$previous"
           echo "PREVIOUS=$previous" >> "$GITHUB_ENV"

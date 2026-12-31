@@ -289,7 +289,9 @@ pub(super) fn shape(
 
 fn is_emoji(text: &str, cells: usize) -> bool {
     text.contains('\u{fe0f}')
-        || text.ends_with(crate::fonts::KEYCAP) && crate::fonts::keycaps(text).next().is_some()
+        // A composition can have more text before a keycap.
+        || text.ends_with(crate::fonts::KEYCAP)
+            && crate::fonts::keycaps(text).next() == Some(0..text.len())
         || cells >= 2
             && !text.contains('\u{fe0e}')
             && text.starts_with(|ch| {
@@ -395,7 +397,7 @@ mod tests {
         assert!(is_loose_symbol('⏺') && is_loose_symbol('✻') && is_loose_symbol('ℹ'));
         assert!(!is_loose_symbol('é') && !is_loose_symbol('中') && !is_loose_symbol('╭'));
         assert!(is_emoji("😀", 2) && is_emoji("✅", 2) && is_emoji("🇨🇳", 2) && is_emoji("❤️", 1));
-        assert!(is_emoji("1️⃣", 1) && is_emoji("#⃣", 1) && !is_emoji("1", 1) && !is_emoji("*", 1));
+        assert!(is_emoji("1️⃣", 1) && is_emoji("#⃣", 1) && !is_emoji("1", 1) && !is_emoji("12⃣", 2));
         assert!(!is_emoji("❤", 1) && !is_emoji("✻", 1) && !is_emoji("。", 2) && !is_emoji("中", 2));
     }
 

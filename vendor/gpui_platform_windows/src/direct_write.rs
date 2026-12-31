@@ -680,7 +680,6 @@ impl DirectWriteState {
             self.index_converter.reset(text);
             self.run_order_scratch.clear();
             let mut renderer_context = RendererContext {
-                text,
                 text_system: self,
                 components,
                 runs: Vec::new(),
@@ -695,7 +694,10 @@ impl DirectWriteState {
                 0.0,
             )?;
             let width = px(renderer_context.width);
-            let runs = renderer_context.finish_runs();
+            let mut runs = renderer_context.finish_runs();
+            if text.contains(BLACK_FLAG) {
+                self.join_flags(text, &mut runs);
+            }
 
             Ok(LineLayout {
                 font_size,
@@ -706,6 +708,31 @@ impl DirectWriteState {
                 len: text.len(),
             })
         }
+    }
+
+    /// Take the picture that a font has for a flag and its tags, such as England's.
+    /// DirectWrite leaves the tags as invisible glyphs beside the flag.
+    fn join_flags(&self, text: &str, runs: &mut Vec<ShapedRun>) {
+        for run in runs.iter_mut() {
+            let face = &self.fonts[run.font_id.0].font_face;
+            let mut joined = None;
+            let mut glyphs = std::mem::take(&mut run.glyphs).into_vec();
+            glyphs.retain_mut(|glyph| {
+                let cluster = &text[glyph.index..];
+                if joined == Some(glyph.index) || cluster.starts_with(is_tag) {
+                    return false;
+                }
+                if let Some(tags) = cluster.strip_prefix(BLACK_FLAG)
+                    && let Some(flag) = tagged_glyph(face, glyph.id, tags)
+                {
+                    glyph.id = flag;
+                    joined = Some(glyph.index);
+                }
+                true
+            });
+            run.glyphs = ShapedGlyphs::from_vec(glyphs);
+        }
+        runs.retain(|run| !run.glyphs.is_empty());
     }
 
     fn font_metrics(&self, font_id: FontId) -> FontMetrics {
@@ -1361,7 +1388,6 @@ impl TextRenderer {
 }
 
 struct RendererContext<'t, 'a, 'b> {
-    text: &'b str,
     text_system: &'t mut DirectWriteState,
     components: &'a DirectWriteComponents,
     runs: Vec<ShapedRun>,
@@ -1593,47 +1619,30 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
             // At odd bidi levels the glyphs extend leftwards from the baseline origin.
             let is_rtl = glyphrun.bidiLevel % 2 == 1;
             let mut advance = 0.0;
-            let mut joined = None;
-            let glyphs = glyph_ids
-                .iter()
-                .enumerate()
-                .filter_map(|(glyph_idx, glyph_id)| {
-                    let utf16_idx = desc.textPosition as usize + glyph_utf16_starts[glyph_idx];
-                    let index = context
+            let glyphs = glyph_ids.iter().enumerate().map(|(glyph_idx, glyph_id)| {
+                let id = GlyphId(*glyph_id as u32);
+                let is_emoji =
+                    color_font && is_color_glyph(font_face, id, &context.components.factory)
+                        || pictures.as_ref().is_some_and(|p| p.get(id, u16::MAX).is_some());
+                let glyph_advance = glyph_advances[glyph_idx];
+                let offset = glyph_offsets[glyph_idx];
+                let x = if is_rtl {
+                    baselineoriginx - advance - glyph_advance - offset.advanceOffset
+                } else {
+                    baselineoriginx + advance + offset.advanceOffset
+                };
+                let utf16_idx = desc.textPosition as usize + glyph_utf16_starts[glyph_idx];
+                advance += glyph_advance;
+                ShapedGlyph {
+                    id,
+                    position: point(px(x), px(-offset.ascenderOffset)),
+                    index: context
                         .text_system
                         .index_converter
-                        .utf8_ix_for_utf16_ix(utf16_idx);
-                    let cluster = &context.text[index..];
-                    if joined == Some(index) || cluster.starts_with(is_tag) {
-                        // The joined picture includes this invisible glyph.
-                        advance += glyph_advances[glyph_idx];
-                        return None;
-                    }
-                    let mut id = GlyphId(*glyph_id as u32);
-                    if let Some(flag) = tagged_glyph(font_face, id, cluster) {
-                        id = flag;
-                        joined = Some(index);
-                    }
-                    let is_emoji = color_font
-                        && is_color_glyph(font_face, id, &context.components.factory)
-                        || pictures
-                            .as_ref()
-                            .is_some_and(|p| p.get(id, u16::MAX).is_some());
-                    let glyph_advance = glyph_advances[glyph_idx];
-                    let offset = glyph_offsets[glyph_idx];
-                    let x = if is_rtl {
-                        baselineoriginx - advance - glyph_advance - offset.advanceOffset
-                    } else {
-                        baselineoriginx + advance + offset.advanceOffset
-                    };
-                    advance += glyph_advance;
-                    Some(ShapedGlyph {
-                        id,
-                        position: point(px(x), px(-offset.ascenderOffset)),
-                        index,
-                        is_emoji,
-                    })
-                });
+                        .utf8_ix_for_utf16_ix(utf16_idx),
+                    is_emoji,
+                }
+            });
             let glyphs = if is_rtl {
                 let mut glyphs: Vec<_> = glyphs.collect();
                 glyphs.sort_by(|a, b| {
@@ -1652,9 +1661,7 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
                 (baselineoriginx, baselineoriginx + advance)
             };
             context.width = context.width.max(right);
-            if !glyphs.is_empty() {
-                context.push_run(left, ShapedRun { font_id, glyphs });
-            }
+            context.push_run(left, ShapedRun { font_id, glyphs });
         }
         Ok(())
     }
@@ -2082,17 +2089,17 @@ impl<'a> Pictures<'a> {
     }
 }
 
+const BLACK_FLAG: char = '🏴';
+
 /// Invisible letters after a black flag, which name a region such as England.
 fn is_tag(character: char) -> bool {
     matches!(character, '\u{e0020}'..='\u{e007f}')
 }
 
-/// The glyph that a font has for a flag with tags. DirectWrite does not join them,
-/// although it joins other emoji with the same table of the font.
+/// The glyph that the ligatures of a font have for a flag with the tags after it.
 fn tagged_glyph(face: &IDWriteFontFace3, flag: GlyphId, text: &str) -> Option<GlyphId> {
     let tags: SmallVec<[u32; 8]> = text
         .chars()
-        .skip(1)
         .take_while(|character| is_tag(*character))
         .map(u32::from)
         .collect();

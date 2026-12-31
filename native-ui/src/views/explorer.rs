@@ -654,11 +654,12 @@ impl Views {
                         return;
                     }
                     cx.stop_propagation();
-                    let up = match e.delta.pixel_delta(px(1.)).y {
-                        y if y == px(0.) => return,
-                        y => y > px(0.),
-                    };
-                    let _ = views.update(cx, |v, cx| v.change_look(|look| look.zoom(up), cx));
+                    let _ = views.update(cx, |v, cx| {
+                        let steps = crate::scrollbar::wheel_steps(&mut v.viewport.wheel, e.delta);
+                        for _ in 0..steps.abs() {
+                            v.change_look(|look| look.zoom(steps > 0), cx);
+                        }
+                    });
                 });
             },
         )

@@ -2,7 +2,11 @@
 mod control;
 mod keys;
 mod tools;
-use super::{cursor::Place, *};
+use super::{
+    super::follow::{LONG_PAUSE, PAUSE, Step},
+    cursor::Place,
+    *,
+};
 use crate::{
     chat_view::Draft,
     tabs::dialog::{Dialog, Outcome, Prompt},
@@ -47,7 +51,7 @@ impl Source {
             self.selected = Cursor::default();
             self.branch = Cursor::default();
         }
-        self.rows.clear();
+        let old = std::mem::take(&mut self.rows);
         let mut start = 0;
         for files in repo.items.chunk_by(|a, b| a.group == b.group) {
             self.rows.push(Line::Header(files[0].group, files.len()));
@@ -55,7 +59,39 @@ impl Source {
                 .extend((start..start + files.len()).map(Line::File));
             start += files.len();
         }
-        self.repo = Some(Arc::new(repo));
+        if let Some(before) = self.repo.replace(Arc::new(repo)) {
+            self.keep_place(&before, &old);
+        }
+    }
+
+    /// The first visible file stays where it is in a list that was scrolled.
+    fn keep_place(&self, before: &Repo, old: &[Line]) {
+        let scroll = self.scroll.0.borrow();
+        let offset = scroll.base_handle.offset();
+        let Some(size) = scroll.last_item_size.filter(|_| offset.y < px(0.)) else {
+            return;
+        };
+        fn files<'a>(repo: &'a Repo, rows: &[Line]) -> Vec<(usize, (Group, &'a str))> {
+            let key = |i: usize| (repo.items[i].group, repo.items[i].path.as_str());
+            let rows = rows.iter().enumerate();
+            rows.filter_map(|(row, line)| match line {
+                Line::File(i) => Some((row, key(*i))),
+                Line::Header(..) => None,
+            })
+            .collect()
+        }
+        let height = size.contents.height / old.len().max(1) as f32;
+        let new = files(self.repo.as_ref().unwrap(), &self.rows);
+        let new: HashMap<_, _> = new.into_iter().map(|(row, key)| (key, row)).collect();
+        let mut visible = files(before, old)
+            .into_iter()
+            .filter(|(row, _)| offset.y + height * *row as f32 > -height);
+        if let Some((from, to)) = visible.find_map(|(row, key)| Some((row, *new.get(&key)?))) {
+            let y = offset.y + height * (from as f32 - to as f32);
+            scroll
+                .base_handle
+                .set_offset(point(offset.x, y.min(px(0.))));
+        }
     }
 
     fn select(&mut self, index: usize) {
@@ -64,18 +100,25 @@ impl Source {
         }
     }
 
+    /// A patch or the branches cover the list of changes.
+    fn covered(&self) -> bool {
+        self.patch.is_some() || self.branches.is_some()
+    }
+
     /// The file of the open patch.
     fn patch_key(&self) -> Option<(Group, String)> {
         let item = &self.repo.as_ref()?.items[self.patch?];
         Some((item.group, item.path.clone()))
     }
 
-    fn find(&self, (group, path): &(Group, String)) -> Option<usize> {
-        let items = &self.repo.as_ref()?.items;
-        let index = items
-            .iter()
-            .position(|i| i.group == *group && i.path == *path)?;
-        opens(&items[index]).then_some(index)
+    fn index(&self, (group, path): &(Group, String)) -> Option<usize> {
+        let mut items = self.repo.as_ref()?.items.iter();
+        items.position(|i| i.group == *group && i.path == *path)
+    }
+
+    fn find(&self, key: &(Group, String)) -> Option<usize> {
+        let index = self.index(key)?;
+        opens(&self.repo.as_ref()?.items[index]).then_some(index)
     }
 
     /// Git sorts the paths of each group.
@@ -162,6 +205,7 @@ impl Views {
             self.notice = Some(changed.into());
         }
         self.relocate_root(root.to_owned(), cx);
+        self.follow_repository(cx);
     }
 
     pub(in crate::views) fn message_focused(&self, w: &Window, cx: &App) -> bool {
@@ -252,14 +296,56 @@ impl Views {
     pub(in crate::views) fn reload_stale(&mut self, cx: &mut Context<Self>) {
         if self.git_panel.loading.is_none()
             && let Some(source) = &self.git_panel.source
-            && (source.behind
-                || source.stale
-                    && self.visible
-                    && source.patch.is_none()
-                    && source.branches.is_none())
+            && (source.behind || source.stale && self.visible && !source.covered())
         {
             self.reload_source(source.behind, cx);
         }
+    }
+
+    /// Load the changes once more without a word, and exchange them only if they
+    /// differ. An open patch or list of branches follows on Back.
+    pub(super) fn check_source(&mut self, outside: bool, cx: &mut Context<Self>) -> Step {
+        let Some(source) = &mut self.git_panel.source else {
+            return Step::Done;
+        };
+        let Some(repo) = source.repo.clone() else {
+            if !outside {
+                self.refresh_git_source(cx);
+            }
+            return Step::Done;
+        };
+        if source.covered() {
+            source.stale = true;
+            return Step::Done;
+        }
+        let root = self.root.clone();
+        let job = cx.background_spawn(async move { Repo::load(&root) });
+        let check = cx.spawn(async move |this, cx| {
+            let Ok(new) = job.await else {
+                return;
+            };
+            let _ = this.update(cx, |v, cx| {
+                if v.git_panel.loading.is_some() || v.root != new.root || repo.same_files(&new) {
+                    return;
+                }
+                let Some(source) = &mut v.git_panel.source else {
+                    return;
+                };
+                let current = source.repo.as_ref();
+                if !current.is_some_and(|current| Arc::ptr_eq(current, &repo)) {
+                    return;
+                }
+                if source.covered() {
+                    source.stale = true;
+                    return;
+                }
+                let branch = new.branch.clone();
+                source.install(new);
+                v.set_head(branch);
+                cx.notify();
+            });
+        });
+        Step::Check(check, if outside { LONG_PAUSE } else { PAUSE })
     }
 
     /// Load the changes and show their list.
@@ -285,6 +371,7 @@ impl Views {
             return;
         }
         self.recheck_place();
+        self.follow_repository(cx);
         if !stay {
             self.close_source_patch(cx);
         }
@@ -413,7 +500,7 @@ impl Views {
             move |_, _, _, cx| {
                 view.update(cx, |v, cx| {
                     let current = v.git_panel.source.as_ref().and_then(|s| s.repo.as_ref());
-                    if !current.is_some_and(|current| Arc::ptr_eq(current, &repo))
+                    if !current.is_some_and(|current| current.same_changes(&repo))
                         || v.git_panel.loading.is_some()
                     {
                         anyhow::bail!(
@@ -503,6 +590,7 @@ impl Views {
                         // Something can have changed meanwhile.
                         v.reload_stale(cx);
                         v.git_panel.failure = Some(error);
+                        v.git_panel.recheck();
                     }
                 }
                 cx.notify();
@@ -555,13 +643,7 @@ impl Views {
             let repo = source.repo.as_ref().unwrap();
             if !repo.conflicts() && matches!(self.page.as_ref(), Some(Load::Ready(_))) {
                 let enabled = self.git_panel.loading.is_none();
-                bar.child(stage_button(
-                    index,
-                    repo.items[index].group,
-                    enabled,
-                    ui,
-                    cx,
-                ))
+                bar.child(stage_button(&repo.items[index], enabled, ui, cx))
             } else {
                 bar
             }
@@ -620,8 +702,16 @@ impl Views {
                 range
                     .filter_map(|index| {
                         let line = source.rows.get(index)?;
+                        // A press on a file never ends on another one that took
+                        // its place.
+                        let id = match *line {
+                            Line::Header(group, _) => format!("{group:?}"),
+                            Line::File(i) => {
+                                format!("{:?} {}", repo.items[i].group, repo.items[i].path)
+                            }
+                        };
                         let row = div()
-                            .id(("git-status", index))
+                            .id(id)
                             .w_full()
                             .flex()
                             .items_center()
@@ -675,12 +765,20 @@ impl Views {
                                     .child(div().min_w_0().flex_1().truncate().child(path))
                                     .when(!busy && !conflicts && !item.blocked, |row| {
                                         row.child(crate::button::out_of_reach(|| {
-                                            stage_button(index, item.group, true, ui, cx)
+                                            stage_button(item, true, ui, cx)
                                         }))
                                     })
                                     .when(!busy && opens(item), |row| {
+                                        let key = (item.group, item.path.clone());
                                         row.cursor_pointer().on_click(cx.listener(
-                                            move |v, _, _, cx| v.source_patch(index, false, cx),
+                                            move |v, _, _, cx| {
+                                                let source = v.git_panel.source.as_ref();
+                                                if let Some(index) =
+                                                    source.and_then(|s| s.find(&key))
+                                                {
+                                                    v.source_patch(index, false, cx);
+                                                }
+                                            },
                                         ))
                                     })
                             }
@@ -726,14 +824,9 @@ impl Views {
     }
 }
 
-fn stage_button(
-    index: usize,
-    group: Group,
-    enabled: bool,
-    ui: UiColors,
-    cx: &Context<Views>,
-) -> Stateful<Div> {
-    let (label, icon) = if group == Group::Staged {
+fn stage_button(item: &Item, enabled: bool, ui: UiColors, cx: &Context<Views>) -> Stateful<Div> {
+    let key = (item.group, item.path.clone());
+    let (label, icon) = if item.group == Group::Staged {
         ("Unstage file", crate::icon!("minus", 16.))
     } else {
         ("Stage file", crate::icon!("plus", 16.))
@@ -744,9 +837,62 @@ fn stage_button(
             // Unstage or another file takes its place.
             s.on_click(crate::button::once(cx.listener(move |v, _, _, cx| {
                 cx.stop_propagation();
-                v.toggle_file(index, cx);
+                // The list can be newer than the picture under the pointer.
+                let source = v.git_panel.source.as_ref();
+                if let Some(index) = source.and_then(|source| source.index(&key)) {
+                    v.toggle_file(index, cx);
+                }
             })))
         })
+}
+
+#[test]
+fn a_refresh_keeps_a_scrolled_list_in_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let git = |args: &[&str]| {
+        let run = data::git::git(root).args(args).output().unwrap();
+        assert!(run.status.success(), "{run:?}");
+    };
+    git(&["init", "-q"]);
+    for name in ["b", "c", "d", "e"] {
+        std::fs::write(root.join(name), "text").unwrap();
+    }
+    let mut source = Source::default();
+    source.install(Repo::load(root).unwrap());
+    let scroll = source.scroll.clone();
+    // Five rows of ten pixels.
+    let rows = |count: usize| {
+        scroll.0.borrow_mut().last_item_size = Some(gpui::ItemSize {
+            item: size(px(100.), px(20.)),
+            contents: size(px(100.), px(10. * count as f32)),
+        });
+    };
+    let move_to = |y| {
+        scroll
+            .0
+            .borrow()
+            .base_handle
+            .set_offset(point(px(0.), px(y)))
+    };
+    let at = || f32::from(scroll.0.borrow().base_handle.offset().y);
+    rows(5);
+    // Half of the row of "c" is above the pane.
+    move_to(-25.);
+    std::fs::write(root.join("a"), "text").unwrap();
+    source.install(Repo::load(root).unwrap());
+    assert_eq!(at(), -35.);
+    rows(6);
+    // Staging "c" moves it away, so "d" stays.
+    git(&["add", "c"]);
+    source.install(Repo::load(root).unwrap());
+    assert_eq!(at(), -45.);
+    // At the top, new files come into view.
+    rows(7);
+    move_to(0.);
+    std::fs::write(root.join("0"), "text").unwrap();
+    source.install(Repo::load(root).unwrap());
+    assert_eq!(at(), 0.);
 }
 
 #[test]

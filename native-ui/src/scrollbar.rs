@@ -5,10 +5,71 @@ use crate::{
 };
 use gpui::{
     Along, App, Axis, Bounds, DispatchPhase, ListState, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, ScrollHandle, UniformListScrollHandle, WeakEntity,
-    canvas, fill, point, prelude::*, px, rgba, size,
+    MouseMoveEvent, MouseUpEvent, Pixels, ScrollDelta, ScrollHandle, UniformListScrollHandle,
+    WeakEntity, canvas, fill, point, prelude::*, px, rgba, size,
 };
 use std::{cell::Cell, rc::Rc};
+
+/// Whole steps up, or down if negative, for a wheel that does not scroll. A notch
+/// is one step. A touchpad and a finer wheel send many small movements, which add
+/// up in `rest`.
+pub fn wheel_steps(rest: &mut f32, delta: ScrollDelta) -> i32 {
+    let moved = match delta {
+        ScrollDelta::Pixels(p) => f32::from(p.y) / 32.,
+        // A notch has as many lines as somebody chose on Windows, up to billions
+        // for a whole screen, and on macOS they depend on the speed.
+        ScrollDelta::Lines(p)
+            if cfg!(target_os = "macos") && p.y != 0. || cfg!(windows) && p.y.abs() >= 1. =>
+        {
+            p.y.signum()
+        }
+        // On Linux it has three, and several can arrive as one.
+        ScrollDelta::Lines(p) => p.y / 3.,
+    };
+    if moved.abs() > 0.99 {
+        // A full step ignores what a touchpad left. X11 can report a little less.
+        *rest = 0.;
+        return moved.clamp(-10., 10.).round() as i32;
+    }
+    *rest += moved;
+    let steps = rest.trunc();
+    *rest -= steps;
+    steps as i32
+}
+
+#[test]
+fn small_movements_add_up_and_a_notch_is_one_step() {
+    let pixels = |y| ScrollDelta::Pixels(point(px(0.), px(y)));
+    let lines = |y| ScrollDelta::Lines(point(0., y));
+    let mut rest = 0.;
+    let taken: Vec<_> = (0..32)
+        .map(|_| wheel_steps(&mut rest, pixels(2.)))
+        .collect();
+    assert_eq!(taken.iter().sum::<i32>(), 2);
+    assert_eq!(taken[..15], [0; 15]);
+    // Turning around does not step at once.
+    assert_eq!(wheel_steps(&mut rest, pixels(30.)), 0);
+    assert_eq!(wheel_steps(&mut rest, pixels(-31.)), 0);
+    // What a touchpad left does not swallow or double a notch.
+    for y in [3., -3., 2.9999] {
+        rest = -0.9;
+        assert_eq!(wheel_steps(&mut rest, lines(y)), y.signum() as i32);
+    }
+    let screen = wheel_steps(&mut rest, lines(-(u32::MAX as f32)));
+    let ten = wheel_steps(&mut rest, lines(10.));
+    if cfg!(target_os = "linux") {
+        assert_eq!(wheel_steps(&mut rest, lines(-6.)), -2);
+        assert_eq!((screen, ten), (-10, 3));
+    } else {
+        assert_eq!((screen, ten), (-1, 1));
+    }
+    if !cfg!(target_os = "macos") {
+        // A finer wheel sends an eighth of a notch.
+        let eighths = (0..8).map(|_| wheel_steps(&mut rest, lines(0.375)));
+        assert_eq!(eighths.sum::<i32>(), 1);
+    }
+    assert_eq!(wheel_steps(&mut rest, lines(0.)), 0);
+}
 
 #[derive(Clone)]
 pub enum Area {

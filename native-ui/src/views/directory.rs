@@ -25,6 +25,8 @@ use std::{
 pub(super) struct Listing {
     pub contents: Contents,
     pub message: Option<String>,
+    /// For a missing folder, those above it up to the first that exists.
+    above: Vec<PathBuf>,
     task: Option<Task<()>>,
     dirty: bool,
     pub complete: bool,
@@ -45,6 +47,27 @@ pub(super) struct Selected {
     path: PathBuf,
     details: Option<data::Details>,
     _task: Task<()>,
+}
+
+/// The folders above, up to the first one that exists.
+pub(super) fn missing_above(folder: &Path) -> Vec<PathBuf> {
+    let mut above = Vec::new();
+    for dir in folder.ancestors().skip(1) {
+        above.push(dir.to_owned());
+        if dir.symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
+            break;
+        }
+    }
+    above
+}
+
+#[test]
+fn a_missing_folder_is_awaited_from_the_first_one_that_exists() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    assert_eq!(missing_above(&root.join("a")), [root]);
+    let [a, b] = ["a", "a/b"].map(|name| root.join(name));
+    assert_eq!(missing_above(&b.join("c")), [b, a, root.to_owned()]);
 }
 
 impl Views {
@@ -92,10 +115,9 @@ impl Views {
         let open: HashSet<_> = open.cloned().collect();
         let mut paths = open.clone();
         paths.extend(self.file_status.snapshot.watch.clone());
-        // The folder above tells when a missing root returns.
-        let root = self.dirs.get(&self.root);
-        if root.is_some_and(|dir| dir.message.is_some()) {
-            paths.extend(self.root.parent().map(Path::to_owned));
+        // The folders above tell when a missing root returns.
+        if let Some(root) = self.dirs.get(&self.root) {
+            paths.extend(root.above.iter().cloned());
         }
         if !self.look.ignored {
             let places = open.iter().map(|path| &self.dirs[path].contents.places);
@@ -280,7 +302,7 @@ impl Views {
     }
 
     fn changed_entries(&mut self, changes: watch::Changes, cx: &mut Context<Self>) {
-        let affected = changes.directories;
+        let mut affected = changes.directories;
         // An initial listing also covers repositories discovered while following
         // a shell. Registering the .git watch alone needs no second Git run.
         // Folders above the root only matter for their rules.
@@ -340,6 +362,12 @@ impl Views {
                 editor.update(cx, |v, cx| v.check_document_change(cx));
             }
         }
+        // Another folder above it may be the one to wait for now.
+        if let Some(root) = self.dirs.get(&self.root)
+            && root.above.iter().any(|dir| affected.contains(dir))
+        {
+            affected.insert(self.root.clone());
+        }
         for path in affected {
             self.scan(path, cx);
         }
@@ -387,6 +415,7 @@ impl Views {
                         let _ = send.try_send(partial);
                     }
                 })
+                .map_err(|error| (error, missing_above(&target)))
             })
         });
         listing.task = Some(cx.spawn(async move |this, cx| {
@@ -424,10 +453,12 @@ impl Views {
                         dir.contents = contents;
                         counts = items;
                         dir.message = None;
+                        dir.above = Vec::new();
                     }
-                    Err(error) => {
+                    Err((error, above)) => {
                         dir.contents = Contents::default();
                         dir.message = Some(error);
+                        dir.above = above;
                     }
                 }
                 // The switch can ask again while a hidden folder has its answer.

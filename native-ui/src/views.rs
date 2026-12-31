@@ -16,6 +16,7 @@ mod edit;
 mod explorer;
 mod facts;
 mod find;
+mod follow;
 mod git;
 mod hex;
 pub(crate) mod icons;
@@ -391,6 +392,11 @@ impl Views {
     }
 
     fn load_visible(&mut self, cx: &mut Context<Self>) {
+        match self.kind {
+            Kind::Git => self.follow_repository(cx),
+            Kind::Editor => self.follow_document(cx),
+            Kind::Files => {}
+        }
         if self.visible {
             match self.kind {
                 Kind::Files if self.dirs.is_empty() => self.expand(self.root.clone(), cx),

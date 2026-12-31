@@ -5,8 +5,7 @@ use crate::feed::CommandSource;
 use crate::i18n::tr;
 use crate::speech::Spoken;
 use gpui::{
-    Context, Div, KeyDownEvent, MouseButton, ScrollDelta, ScrollEvent, Window, div, prelude::*, px,
-    rgb,
+    Context, Div, KeyDownEvent, MouseButton, ScrollEvent, Window, div, prelude::*, px, rgb,
 };
 use std::time::{Duration, Instant};
 
@@ -201,12 +200,7 @@ impl Draft {
         if menu.items.is_empty() {
             return;
         }
-        menu.wheel -= match e.delta {
-            ScrollDelta::Pixels(p) => f32::from(p.y) / 32.,
-            ScrollDelta::Lines(p) => p.y / 3.,
-        };
-        let steps = menu.wheel.trunc() as isize;
-        menu.wheel -= steps as f32;
+        let steps = -crate::scrollbar::wheel_steps(&mut menu.wheel, e.delta) as isize;
         if steps != 0 {
             menu.active = menu
                 .active

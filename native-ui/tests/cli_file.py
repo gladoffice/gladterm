@@ -1,9 +1,11 @@
 """gladterm file in a real window."""
 
 import json
+import shutil
 import subprocess as sp
 from hashlib import sha256
 from pathlib import Path
+from time import sleep
 from zipfile import ZipFile
 
 from builtin_views import text_at
@@ -128,6 +130,30 @@ def checksums(cli):
     assert result.returncode == FAILED and "extra: " in result.stderr, result
     assert result.stdout.endswith("  a b.txt\n"), result
     (folder / "extra").chmod(0o600)
+
+
+def returning_root(cli):
+    """A root comes back although the folders above it were gone too."""
+    top = ROOT / "one"
+    root = top / "two/three"
+    root.mkdir(parents=True)
+    (root / "first.txt").write_text("1")
+    cli.json("file", "folder", root)
+
+    def listed(name):
+        return name in cli.result("file", "entries", "--json").stdout
+
+    wait("nested root", lambda: listed("first.txt"))
+    shutil.rmtree(top)
+    wait("missing root", lambda: not listed("first.txt"))
+    # As when another branch brings this folder back, but in slow steps.
+    for folder in (top, root.parent, root):
+        sleep(0.6)
+        folder.mkdir()
+    (root / "second.txt").write_text("2")
+    wait("root is listed again", lambda: listed("second.txt"))
+    shutil.rmtree(top)
+    cli.json("file", "folder", ROOT)
 
 
 def archives(cli):
@@ -323,6 +349,7 @@ def exercise(cli):
     assert "size" in [p["column"] for p in properties["properties"]]
     photo_properties(cli)
     checksums(cli)
+    returning_root(cli)
 
     # A failed request leaves the list, and after a click elsewhere the address
     # names the listed folder again.

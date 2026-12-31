@@ -364,7 +364,8 @@ fn read_log((mut log, truncated): (String, bool), mut cursor: Cursor) -> Result<
             .map(|(id, _)| id)
             != Some(cursor.last.as_str())
     {
-        return Err(tr("Cannot read the Git commit fields.").into());
+        // New commits moved the older ones.
+        return Err(tr("The repository changed. Refresh and review your changes.").into());
     }
     let mut more = truncated;
     for line in records {

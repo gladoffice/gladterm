@@ -178,6 +178,8 @@ pub(super) struct Viewport {
     /// Where a Markdown preview was, as an offset in its source.
     pub(super) markdown: usize,
     zoom: Zoom,
+    /// The part of a step that Ctrl and a touchpad have made. Files uses it too.
+    pub(super) wheel: f32,
     /// The animation that was drawn last, by the number of its picture.
     playback: (usize, Playback),
     /// Waits for its next frame.
@@ -205,6 +207,7 @@ impl Default for Viewport {
         Self {
             scroll: ScrollHandle::new(),
             zoom: Zoom::Pane,
+            wheel: 0.,
             archive: Default::default(),
             page_field: None,
             markdown: 0,
@@ -412,8 +415,11 @@ pub(super) fn frame<T: 'static>(
             let view = access(owner);
             let offset = view.scroll.offset();
             if e.modifiers.secondary(cx) && delta.y != px(0.) {
-                let next = view.step(delta.y > px(0.), 1. / w.scale_factor(), size);
-                view.zoom(next, size);
+                let steps = crate::scrollbar::wheel_steps(&mut view.wheel, e.delta);
+                for _ in 0..steps.abs() {
+                    let next = view.step(steps > 0, 1. / w.scale_factor(), size);
+                    view.zoom(next, size);
+                }
             } else if e.modifiers.shift && delta.x == px(0.) {
                 (view.scroll).set_offset(gpui::point(offset.x + delta.y, offset.y));
             } else {

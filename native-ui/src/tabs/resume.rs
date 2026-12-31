@@ -870,7 +870,8 @@ impl Tabs {
         };
         let checks = tabs.own_pages(cx).map(|page| Pane::new(page, cx)).collect();
         let look = look_in_time(tabs.primary.path().to_owned(), checks);
-        learn(async_io::block_on(cx.background_spawn(look)), true, cx);
+        // It has its own time limit and threads. A busy pool would add its own wait.
+        learn(async_io::block_on(look), true, cx);
     }
 
     fn conversation_open(&self, conversation: &Conversation, cx: &App) -> bool {

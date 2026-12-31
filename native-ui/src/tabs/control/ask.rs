@@ -12,6 +12,7 @@ use crate::{
     tabs::{
         board::{QUESTION, show_in_system},
         preferences::{Control, help_text},
+        settings_window::SettingsWindow,
         toolbar::tip,
     },
     theme::{Preferences, Theme},
@@ -568,23 +569,26 @@ impl Tabs {
             let before = in_use.agent_permissions.clone();
             if let Some(id) = question.caller.plugin_id() {
                 let id = id.to_owned();
+                let answer = saved.clone();
                 let work = cx.background_spawn(async move {
-                    installer::remember(&id, revision, &saved, in_use)
+                    installer::remember(&id, revision, &answer, in_use)
                 });
                 cx.spawn(async move |tabs, cx| {
                     let result = work.await;
-                    let _ = tabs.update(cx, |tabs, cx| tabs.remembered(result, before, cx));
+                    let _ = tabs.update(cx, |tabs, cx| tabs.remembered(result, &saved, before, cx));
                 })
                 .detach();
             } else {
+                let answer = saved.clone();
                 let save = files::after_others(move || {
-                    Preferences::change(&Preferences::path()?, in_use, |p| p.allow(&saved))
+                    Preferences::change(&Preferences::path()?, in_use, |p| p.allow(&answer))
                 });
                 // The answer waits for the file, so that the next command of the
                 // agent does not ask again.
                 cx.spawn(async move |tabs, cx| {
                     if let Ok(result) = save.await {
-                        let _ = tabs.update(cx, |tabs, cx| tabs.remembered(result, before, cx));
+                        let _ =
+                            tabs.update(cx, |tabs, cx| tabs.remembered(result, &saved, before, cx));
                     }
                     let _ = card.reply.try_send(choice);
                 })
@@ -602,12 +606,23 @@ impl Tabs {
     fn remembered(
         &mut self,
         result: anyhow::Result<Preferences>,
+        answer: &Saved,
         before: Vec<Saved>,
         cx: &mut Context<Self>,
     ) {
         match result {
             Ok(saved) if cx.global::<Preferences>().agent_permissions == before => {
                 cx.global_mut::<Preferences>().agent_permissions = saved.agent_permissions;
+                // The watched file brings nothing new now. Without this a later
+                // Save in the open Settings would drop the permission.
+                if let Some(open) = SettingsWindow::find(cx) {
+                    let _ = open.update(cx, |settings, _, cx| {
+                        settings
+                            .editor
+                            .follow(&|p: &mut Preferences| p.allow(answer));
+                        cx.notify();
+                    });
+                }
             }
             Ok(_) => {}
             Err(e) => self.show_message(

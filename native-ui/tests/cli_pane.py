@@ -503,9 +503,10 @@ def waiting(cli, first):
         # Bash draws its prompt again for the new width, and a paste needs a
         # screen that stays as it was.
         def quiet():
-            seq = cli.api.call("poll", id=tab["session"], after=0, wait=0)["seq"]
-            later = cli.api.call("poll", id=tab["session"], after=seq, wait=700)
-            return later["seq"] == seq and "$" in cli.text("cli", "get-text")
+            seen = cli.api.call("poll", id=tab["session"], after=0, wait=0)
+            sleep(0.7)
+            later = cli.api.call("poll", id=tab["session"], after=0, wait=0)
+            return later["lines"] == seen["lines"] and "$" in visible(later)
 
         wait("quiet prompt", quiet)
         relay.hold = "input"

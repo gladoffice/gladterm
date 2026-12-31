@@ -103,7 +103,7 @@ def exercise(cli):
     cli.text("layout", "restore", "--file", file, "--here", "--focus", *own)
     opened = cli.json("editor", "show", note, "--focus", *own)
     assert opened["path"] == str(note) and opened["shows"] == "text", opened
-    cli.text("tab", "close", "--keep", "--pane", cli.active(), *own)
+    cli.text("tab", "close", "--keep", "--pane", opened["pane"], *own)
 
     # Files that are no layouts do not appear in the message.
     wrong = HOME / "wrong.json"

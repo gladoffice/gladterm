@@ -4,7 +4,7 @@
 |---|---|---|
 | Observer un terminal ou y saisir rapidement du texte sur le même réseau | [Réseau Wi-Fi / local](#pair-without-ssh) | Deux appareils joignables et une invitation privée. Aucun accès SSH, VPN ni compte cloud nécessaire. |
 | Utiliser la même vue temporaire à travers différents réseaux | [Cloudflare Tunnel](#use-your-own-cloudflare-tunnel) | Vos propres tunnel, nom d’hôte et connecteur. |
-| Utiliser des onglets distants complets, le chat structuré ou accéder régulièrement au bureau distant | [SSH](#full-desktop-tabs-over-ssh) | Un serveur SSH accessible et la même version de GladTerm sur les deux ordinateurs. |
+| Utiliser des onglets distants complets, le chat structuré ou se connecter régulièrement depuis l’application de bureau | [SSH](#full-desktop-tabs-over-ssh) | Un serveur SSH accessible et la même version de GladTerm sur les deux ordinateurs. |
 
 L’archive Linux comprend les deux composants de bureau. L’[application pour téléphone](../mobile/README.md) constitue un aperçu distinct.
 

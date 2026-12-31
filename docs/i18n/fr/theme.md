@@ -137,7 +137,7 @@ Les barres d’adresse de Fichiers et d’Éditeur utilisent **Volets d’outils
 
 Faites un clic droit dans un champ de texte pour coller à l’endroit du pointeur ou remplacer la sélection. Couper et Copier nécessitent une sélection dans un champ. Dans l’éditeur de fichiers, Couper et Copier fonctionnent aussi sur la ligne actuelle.
 
-Sous **Largeur du chat**, **Pleine largeur** utilise par défaut l’intégralité du volet. **Lecture** centre les messages et la zone de rédaction dans une colonne d’une largeur maximale de 840 px. L’aperçu illustre le changement de marges.
+Sous **Largeur du chat**, **Pleine largeur** utilise par défaut l’intégralité du volet. **Largeur de lecture** centre les messages et la zone de rédaction dans une colonne d’une largeur maximale de 840 px. L’aperçu illustre le changement de marges.
 
 Le chat affiche vos messages et les réponses dans des bulles, les unes sous les autres. Activez **Messages des deux côtés** pour placer vos messages à droite et les réponses à gauche. Les appels d’outils, les avis et les approbations n’ont pas de bulle.
 

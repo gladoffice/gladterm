@@ -57,7 +57,7 @@ GladTerm describe su ventana a Orca en Linux, VoiceOver en macOS y NVDA o Narrad
 - En Archivos, Git, las listas de búsqueda y configuración y los menús, las teclas de dirección leen la fila que seleccionan, incluso cuando un campo de texto situado encima mantiene el foco del teclado.
 - Las listas, los menús y el árbol de Archivos dicen la posición de una fila y cuántas filas hay.
 - El editor hexadecimal ofrece cada fila de bytes, y las teclas de dirección leen el byte seleccionado. La vista previa de un archivo Markdown ofrece sus títulos y su texto. Los enlaces de ese texto requieren el ratón.
-- Las preguntas, los errores y los avisos se leen una vez cuando aparecen. Un cuadro de diálogo ofrece todo su texto. La pregunta de un agente dirigida a GladTerm indica el atajo que lleva el teclado hasta ella.
+- Las preguntas, los errores y los avisos se leen una vez cuando aparecen. Un cuadro de diálogo ofrece todo su texto. La pregunta de un agente dirigida a GladTerm indica el atajo que lleva el foco del teclado hasta ella.
 - Las pestañas y paneles que no puedes ver no ofrecen contenido. Una ventana no anuncia nada mientras estás en otra. Una pregunta que espera en ella se lee cuando vuelves. Los avisos y errores que aparecieron mientras no estabas se leen también entonces.
 - Cada pestaña indica si su agente está trabajando, te espera, ha fallado o ha terminado.
 

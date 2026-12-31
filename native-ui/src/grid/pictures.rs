@@ -372,6 +372,8 @@ impl Grid {
         let m = self.metrics;
         let mask = w.content_mask().bounds;
         let mut wake: Option<Duration> = None;
+        // Many tiny pictures would need too many rectangles.
+        let mut budget = 4096;
         for p in frame.terminal.images.iter().take(256) {
             if (p.z < 0) != below || !valid(p, frame) {
                 continue;
@@ -408,8 +410,8 @@ impl Grid {
             // neighbors in the sprite atlas. Draw those of a tiny picture one by one.
             let (cols, rows, scale) = (p.width as usize, p.height as usize, w.scale_factor());
             let side = (full.size.width / cols as f32).min(full.size.height / rows as f32);
-            if cols * rows <= 256
-                && (cols * rows == 1 || side * scale >= px(2.))
+            let count = cols * rows;
+            if (count == 1 || count <= budget.min(256) && side * scale >= px(2.))
                 && let Some(bytes) = data.as_bytes(0)
             {
                 let edge = |x: usize, y: usize| {
@@ -427,6 +429,7 @@ impl Grid {
                     let color = gpui::rgba(u32::from_be_bytes([r, g, b, a]));
                     w.paint_quad(gpui::fill(cell.intersect(&clip), color));
                 }
+                budget -= count.min(budget);
                 continue;
             }
             // The graphics chip can refuse a long side. The text, the links and the

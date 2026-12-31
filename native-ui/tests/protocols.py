@@ -5,6 +5,7 @@ import io
 import json
 import os
 import unittest
+from itertools import pairwise
 from pathlib import Path
 
 import classic
@@ -155,21 +156,35 @@ class Protocols(Desktop):
     def test_images_and_modified_return(self):
         png = io.BytesIO()
         Image.new("RGB", (4, 4), (0, 255, 0)).save(png, "PNG")
+        halves = io.BytesIO()
+        image = Image.new("RGB", (2, 2), (255, 0, 255))
+        image.paste((0, 255, 255), (1, 0, 2, 2))
+        image.save(halves, "PNG")
         self.start(
             "sh",
             "-ec",
             r"""stty raw -echo
             printf '\033[>1u\033_Ga=T,f=24,s=1,v=1,i=1,q=2,c=6,r=4,C=1;/wAA\033\\'
             printf '\033[1;10H\033]1337;File=inline=1;width=6;height=4;preserveAspectRatio=0:%s\007' "$1"
+            printf '\033[1;20H\033]1337;File=inline=1;width=6;height=4;preserveAspectRatio=0:%s\007' "$2"
             exec tee "$HOME/keys" >/dev/null""",
             "image",
             base64.b64encode(png.getvalue()).decode(),
+            base64.b64encode(halves.getvalue()).decode(),
         )
         with self.window():
             wait("Kitty red image", lambda: count((255, 0, 0), (0, 48, 96, 165)) > 800)
             wait(
                 "iTerm green PNG", lambda: count((0, 255, 0), (96, 48, 220, 165)) > 1500
             )
+
+            def sharp():
+                row = screen().crop((160, 80, 250, 81))
+                row = [row.getpixel((at, 0)) for at in range(row.width)]
+                pair = (255, 0, 255), (0, 255, 255)
+                return pair in pairwise(row)
+
+            wait("enlarged pixels do not blend", sharp)
             x("key", "shift+Return")
             wait(
                 "Kitty Shift+Enter",

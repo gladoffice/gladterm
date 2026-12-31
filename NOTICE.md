@@ -67,6 +67,7 @@ The default GladTerm palette is an original design based on the blue and red in 
 | Dracula Official and Night Owl | [Dracula for VS Code](https://github.com/dracula/visual-studio-code), [Alucard for Cursor](https://github.com/dracula/cursor), and [Night Owl and Light Owl](https://github.com/sdras/night-owl-vscode-theme), MIT. |
 | Gruvbox, Modus, Rosé Pine, Solarized, Kanagawa Wave, Monokai dark and One Light | Terminal colors from the [Alacritty themes collection](https://github.com/alacritty/alacritty-theme), Apache-2.0. |
 | Tokyo Night | Terminal colors from [Tokyo Night for Kitty](https://github.com/folke/tokyonight.nvim/tree/main/extras/kitty), Folke Lemaitre. Kitty file headers identify MIT, the repository ships Apache-2.0. |
+| Imported JetBrains schemes | The colors that a scheme inherits from Default or Darcula, from [IntelliJ IDEA](https://github.com/JetBrains/intellij-community/blob/f8ceb9f77ba48081fdca934ecfec685cce76de65/platform/platform-resources/src/DefaultColorSchemesManager.xml), Apache-2.0, JetBrains s.r.o. |
 
 GladTerm supplies its own terminal palettes for Kanagawa Lotus, Monokai Light, Paraiso and Xcode. Names identify the palette sources. These adaptations are maintained by GladTerm.
 

@@ -216,6 +216,55 @@ fn files_status_honors_the_global_ignore_file_unless_the_repository_has_its_own(
     assert_eq!(git::status::load(&root).unwrap().paths.len(), 3);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_repository_of_another_account_opens_only_if_the_user_declared_it_safe() {
+    // The settings and the owner belong to a process of their own.
+    let Some(home) = std::env::var_os("GLADTERM_TEST_OTHER_OWNER") else {
+        let home = tempfile::tempdir().unwrap();
+        let home = crate::platform::files::canonicalize(home.path()).unwrap();
+        fs::create_dir(home.join("project")).unwrap();
+        let status = Command::new(std::env::current_exe().unwrap())
+            .env_clear()
+            .envs(crate::platform::process::needed())
+            .env("HOME", &home)
+            .env("GLADTERM_TEST_OTHER_OWNER", &home)
+            .args([
+                "--exact",
+                "views::data::tests::a_repository_of_another_account_opens_only_if_the_user_declared_it_safe",
+            ])
+            .status()
+            .unwrap();
+        assert!(status.success());
+        assert!(home.join(".gitconfig").is_file());
+        return;
+    };
+    let home = Path::new(&home);
+    let root = home.join("project");
+    run_git(&root, &["init", "-q"]);
+    fs::write(root.join("file"), "text\n").unwrap();
+    run_git(&root, &["add", "--all"]);
+    run_git(&root, &["commit", "-qm", "first"]);
+    fs::write(root.join("file"), "changed\n").unwrap();
+    let error = |view| load_view(&root, None, view).err().unwrap();
+    // A repository cannot declare itself safe.
+    run_git(&root, &["config", "safe.directory", "*"]);
+    assert!(error(View::History).contains("dubious ownership"));
+    assert!(error(View::Diff(None)).contains("dubious ownership"));
+    assert!(git::status::load(&root).is_none());
+    // The user follows the advice while the window is open.
+    let settings = "[safe]\n\tdirectory = /other\n\tdirectory = ~/project\n";
+    fs::write(home.join(".gitconfig"), settings).unwrap();
+    assert_eq!(load_view(&root, None, View::History).unwrap().rows.len(), 1);
+    let changes = load_view(&root, None, View::Diff(None)).unwrap();
+    assert!(changes.rows.iter().any(|row| row.text == "+changed"));
+    assert_eq!(git::status::load(&root).unwrap().paths.len(), 1);
+    // Its filters are still refused.
+    run_git(&root, &["config", "filter.local.clean", "cat"]);
+    assert!(error(View::Diff(None)).contains("clean filter"));
+    assert!(git::status::load(&root).is_none());
+}
+
 #[test]
 fn files_status_watches_the_index_of_a_linked_worktree() {
     let dir = tempfile::tempdir().unwrap();

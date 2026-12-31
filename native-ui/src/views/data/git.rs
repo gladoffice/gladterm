@@ -9,6 +9,7 @@ use std::{
     io,
     path::Path,
     process::{Command, Stdio},
+    sync::Mutex,
     time::Duration,
 };
 
@@ -18,7 +19,38 @@ pub(in crate::views) mod status;
 pub(in crate::views) fn git(root: &Path) -> Command {
     let mut cmd = git_base(root);
     cmd.args(["-c", &format!("core.hooksPath={}", process::NULL_DEVICE)]);
+    for folder in safe_folders() {
+        cmd.args(["-c", &format!("safe.directory={folder}")]);
+    }
     cmd
+}
+
+/// The folders of other accounts that the user declared safe, read once and
+/// again after Git refused a folder.
+static SAFE_FOLDERS: Mutex<Option<Vec<String>>> = Mutex::new(None);
+
+/// Automatic queries skip the user's settings, but Git asks for this one there.
+/// The same setting in a repository never counts.
+fn safe_folders() -> Vec<String> {
+    if let Some(folders) = &*SAFE_FOLDERS.lock().unwrap() {
+        return folders.clone();
+    }
+    let mut cmd = source::config(git_base(Path::new("/")));
+    cmd.args(["config", "-z", "--show-scope", "--path"]);
+    cmd.args(["--get-all", "safe.directory"]);
+    let Ok((list, _)) = run_output(&mut cmd, true) else {
+        return Vec::new();
+    };
+    let mut fields = list.split_terminator('\0');
+    let mut folders = Vec::new();
+    while let (Some(scope), Some(folder)) = (fields.next(), fields.next()) {
+        // An empty one takes back those before it.
+        if matches!(scope, "system" | "global") {
+            folders.push(folder.to_owned());
+        }
+    }
+    *SAFE_FOLDERS.lock().unwrap() = Some(folders.clone());
+    folders
 }
 
 /// Where Git finds the settings of the user. The last ones belong to Windows.
@@ -102,6 +134,10 @@ fn git_base(root: &Path) -> Command {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    #[cfg(test)]
+    if std::env::var_os("GLADTERM_TEST_OTHER_OWNER").is_some() {
+        cmd.env("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1");
+    }
     cmd
 }
 
@@ -122,7 +158,7 @@ fn run_bytes(cmd: &mut Command, diff_exit: bool) -> Result<(Vec<u8>, bool), Stri
     run_limited(cmd, diff_exit, BYTES, process::PATIENCE)
 }
 
-fn run_limited(
+pub(in crate::views) fn run_limited(
     cmd: &mut Command,
     diff_exit: bool,
     limit: usize,
@@ -141,6 +177,10 @@ fn run_limited(
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let result = process::output(&mut child, &mut out, &mut err, limit, patience);
     let truncated = out.len() > limit;
+    if err.starts_with(b"fatal: detected dubious ownership") {
+        // The user can follow the advice of Git and try again.
+        *SAFE_FOLDERS.lock().unwrap() = None;
+    }
     if !truncated {
         match result {
             Ok(status)
@@ -441,13 +481,15 @@ fn foreign_filter(scope: &str, key: &str, kinds: &[&str]) -> bool {
         && !(cfg!(windows) && scope == "system" && key.starts_with("filter.lfs."))
 }
 
-fn check_filters(cmd: &mut Command) -> Result<(), String> {
+fn check_filters(command: impl Fn() -> Command) -> Result<(), String> {
     // --no-ext-diff and --no-textconv do not disable clean filters.
     let (list, truncated) =
-        run(cmd.args(["config", "-z", "--list", "--name-only", "--show-scope"]))?;
+        run(command().args(["config", "-z", "--list", "--name-only", "--show-scope"]))?;
     let mut fields = list.split_terminator('\0');
     let mut filter = truncated;
+    let mut own = truncated;
     while let (Some(scope), Some(key)) = (fields.next(), fields.next()) {
+        own |= scope == "local";
         // Git 2.54 also runs hooks from configuration, and core.hooksPath does
         // not disable them. Never run one that came with the repository.
         if matches!(scope, "local" | "worktree")
@@ -457,6 +499,12 @@ fn check_filters(cmd: &mut Command) -> Result<(), String> {
             return Err(tr("Use Git in the terminal for this repository.").into());
         }
         filter |= foreign_filter(scope, key, &[".clean", ".process"]);
+    }
+    if !own {
+        // Git left out the settings of a repository that it does not trust, so
+        // nobody checked them. Usually it says why now.
+        run(command().args(["rev-parse", "--git-dir"]))?;
+        return Err(tr("Use Git in the terminal for this repository.").into());
     }
     if filter {
         return Err(tr(
@@ -511,7 +559,7 @@ pub(super) fn diff(
             "--diff-merges=first-parent",
         ]);
     } else {
-        check_filters(&mut git(root))?;
+        check_filters(|| git(root))?;
         cmd.arg("diff");
     }
     let commit = revision.is_some();

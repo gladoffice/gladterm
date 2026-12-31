@@ -69,7 +69,7 @@ fn changed() -> String {
 
 // Respect the user's author, ignore rules and line ending settings. The
 // history viewer deliberately doesn't need these, so opt in here only.
-fn config(mut cmd: Command) -> Command {
+pub(super) fn config(mut cmd: Command) -> Command {
     cmd.env_remove("GIT_CONFIG_GLOBAL")
         .env_remove("GIT_CONFIG_NOSYSTEM");
     cmd.envs(home());
@@ -121,7 +121,7 @@ pub(in crate::views) fn location(folder: &Path) -> Result<(PathBuf, PathBuf), St
 }
 
 fn status(root: &Path) -> Result<String, String> {
-    check_filters(&mut command(root))?;
+    check_filters(|| command(root))?;
     read(command(root).args([
         "status",
         "--porcelain=v2",

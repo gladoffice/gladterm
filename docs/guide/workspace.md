@@ -635,6 +635,8 @@ Choose **Source Control** to [stage a file or hunk, manage branches or commit st
 
 All these lists also work [with the keyboard](git.md#use-git-with-the-keyboard).
 
+If a repository belongs to another account, Git asks you to add its folder to `safe.directory` in your own settings. Do that in a terminal if you trust it, then choose **Refresh**. GladTerm needs Git 2.38 or later for this. The rest of your Git settings does not apply to these views.
+
 Use trusted projects. History and Worktree need local Git and an initial commit. Git preview queries time out after five seconds. Working comparisons can be refused for repositories with clean or process filters or hooks defined in the repository’s Git configuration.
 
 ## Sessions and Notifications

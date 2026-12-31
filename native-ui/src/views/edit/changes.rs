@@ -44,21 +44,11 @@ fn indexed(path: &Path) -> Option<Arc<str>> {
     }
     let mut spec = OsString::from(":./");
     spec.push(path.file_name()?);
-    let mut child = git::git(dir)
-        .args(["cat-file", "blob"])
-        .arg(spec)
-        .spawn()
-        .ok()?;
-    let mut bytes = vec![];
-    let status = process::output(
-        &mut child,
-        &mut bytes,
-        &mut vec![],
-        MAX_BYTES,
-        process::PATIENCE,
-    )
-    .ok()?;
-    if !status.success() || bytes.contains(&0) {
+    let mut cmd = git::git(dir);
+    cmd.args(["cat-file", "blob"]).arg(spec);
+    let (bytes, truncated) =
+        git::run_limited(&mut cmd, false, MAX_BYTES, process::PATIENCE).ok()?;
+    if truncated || bytes.contains(&0) {
         return None;
     }
     let text = std::str::from_utf8(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes)).ok()?;

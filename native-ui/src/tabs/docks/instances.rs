@@ -1,5 +1,5 @@
 //! A tool is identified independently of its current tab, dock or window.
-use super::{Cd, CloseDocument, Dock, Item, Kind, Pane, ReturnFocus, Tabs, Views};
+use super::{Cd, CloseDocument, ClosedFiles, Dock, Item, Kind, Pane, ReturnFocus, Tabs, Views};
 use crate::{
     tabs::search_window::Request,
     views::{Follow, Open, OpenFile, ShowInFiles, instances, project::Choice},
@@ -196,11 +196,10 @@ impl Tabs {
             let view = pane.view.read(cx);
             return (view.follow.clone(), view.root().to_owned());
         }
-        // A project that was chosen since then comes first.
-        let closed = self.docks.closed_scope.clone();
-        closed
-            .filter(|_| self.docks.chosen.is_none())
-            .unwrap_or_else(|| (Follow::Fixed, self.project_root(cx)))
+        match &self.docks.closed {
+            Some(closed) => (closed.follow.clone(), closed.root.clone()),
+            None => (Follow::Fixed, self.project_root(cx)),
+        }
     }
 
     pub(in crate::tabs) fn editor(&self, item: &Item) -> Option<Entity<Views>> {
@@ -259,8 +258,8 @@ impl Tabs {
             _ if here && self.docks.chosen.is_some() => Follow::Fixed,
             Some(mode) if beside.as_ref() != Some(mode) => mode.clone(),
             Some(_) => Follow::Active,
-            None => match &self.docks.closed_scope {
-                Some((follow, _)) if self.docks.closed_tree.is_some() => follow.clone(),
+            None => match &self.docks.closed {
+                Some(closed) => closed.follow.clone(),
                 _ if beside.is_some() => Follow::Active,
                 _ => Follow::Fixed,
             },
@@ -281,13 +280,13 @@ impl Tabs {
         } else {
             Follow::Fixed
         };
-        let tree = if new && mode.is_none() {
-            self.docks.closed_tree.take()
+        let closed = if new && mode.is_none() {
+            self.docks.closed.take()
         } else {
             None
         };
-        let root = if let Some((root, _)) = &tree {
-            root.clone()
+        let root = if let Some(closed) = &closed {
+            closed.root.clone()
         } else if let Some(saved) = &saved {
             saved.root.clone()
         } else if mode == Some(Follow::Fixed) {
@@ -303,8 +302,8 @@ impl Tabs {
             .and_then(|v| v.read(cx).file().map(PathBuf::from));
         let view = cx.new(|cx| {
             let mut view = Views::new(kind, root, local, cx);
-            if let Some((_, paths)) = tree {
-                view.restore_folders(paths);
+            if let Some(closed) = &closed {
+                view.restore_folders(closed.expanded.clone());
             }
             if new {
                 view.follow = follow;
@@ -327,7 +326,10 @@ impl Tabs {
             }
             view
         });
-        self.bind_pane(item, view, w, cx);
+        self.bind_pane(item.clone(), view, w, cx);
+        if let Some(closed) = closed {
+            self.docks.panes.get_mut(&item).unwrap().last_followed = closed.last_followed;
+        }
     }
 
     pub(in crate::tabs) fn bind_pane(
@@ -715,22 +717,15 @@ impl Tabs {
         let tools: std::collections::HashSet<_> = self.items().cloned().collect();
         let lead = self.existing(Kind::Files);
         let files = lead.is_some();
-        if let Some(lead) = lead {
-            // Its folder is also kept if it closes before anybody used it.
-            if !self.docks.recent.contains(&lead) {
-                self.docks.recent.insert(0, lead);
-            }
-        } else if let Some(view) = self
-            .docks
-            .recent
-            .iter()
-            .rev()
-            .find(|i| matches!(i, Item::Builtin(Kind::Files, _)))
-            .and_then(|i| self.docks.panes.get(i))
-        {
-            let v = view.view.read(cx);
-            self.docks.closed_tree = Some((v.root().to_owned(), v.expanded_folders()));
-            self.docks.closed_scope = Some((v.follow.clone(), v.root().to_owned()));
+        let before = std::mem::replace(&mut self.docks.lead, lead);
+        if !files && let Some(pane) = before.and_then(|item| self.docks.panes.get(&item)) {
+            let v = pane.view.read(cx);
+            self.docks.closed = Some(ClosedFiles {
+                root: v.root().to_owned(),
+                expanded: v.expanded_folders(),
+                follow: v.follow.clone(),
+                last_followed: pane.last_followed.clone(),
+            });
         }
         self.docks.recent.retain(|i| tools.contains(i));
         self.docks

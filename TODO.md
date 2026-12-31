@@ -60,7 +60,6 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 - [x] Prepare [every package channel](docs/packaging.md#package-channels): WinGet, Scoop, AUR, Snap, apt and dnf. All of them install, update and remove 1.0.0-alpha.1 on GitHub's runners. Flatpak and Flathub are not planned.
 - [ ] Submit GladTerm to WinGet, Scoop, AUR and the Snap Store and set up packages.gladterm.com. The Snap Store reviews classic confinement by hand and needs the account of a maintainer.
-- [ ] Have an independent third party review session control, remote and mobile consent, automation, clipboard access, plugins, logs and permissions. Review the findings and verify fixes with the reviewer.
 - [ ] Extend [Claude Code and Codex replay](docs/chat-adapters.md#replay-claude-code-and-codex) beyond drafts, approval and rejection. Track missing or duplicate turns, text and tool accuracy, and status transitions by CLI version. Fail on any false permission to send or approve.
 - [x] Start the 16 terminal agents that nobody had tried with their real program. All 16 started on GitHub's runners, and 11 took a turn with a test model.
 - [ ] Test Amp, Cursor, Devin, Droid and Kiro after login. Check a turn, the status and the options that [Settings warns about](native-ui/src/agents/options.rs).
@@ -89,7 +88,9 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Sign the Windows programs and publish the installers through [WinGet](docs/packaging.md#winget).
 - [x] Check flags, color emoji and one-column symbols such as ⏺ and ✻ in the terminal and Chat on Windows. GladTerm names the bundled Noto Color Emoji there because Segoe UI Emoji has no flags.
 - [ ] Join emoji sequences on Windows. Joined emoji leave a gap, the flag of England is a black flag and keycaps lose their key.
+- [ ] Have an independent third party review session control, remote and mobile consent, automation, clipboard access, plugins, logs and permissions. Review the findings and verify fixes with the reviewer.
 - [ ] Resolve outstanding data loss, unintended input, accessibility and stability blockers. Revisit the independent review after changes to trust boundaries.
 - [x] Document [supported platforms, updates and the promises for 1.0.0](docs/compatibility.md): command line, automation, configuration, plugins and the daemon protocol. Reserve `1.0.0` for a stable public contract.
-- [ ] Verify backup, upgrade and rollback across supported versions, including older clients and retained sessions. Exercise clean installs and long daily-use sessions on the supported hardware matrix.
-- [ ] Rebuild and verify release artifacts in CI. Check signatures, provenance, dependencies, third-party notices, published checksums, user documentation and the process for reporting regressions.
+- [x] Verify backup, upgrade and rollback on Linux between dev.8, alpha.1 and the beta, including older clients and retained sessions. [upgrade.py](tests/upgrade.py) repeats it for alpha.1 and later.
+- [ ] Exercise clean installs and long daily-use sessions on real computers. The [workflows](docs/packaging.md#which-systems-the-workflows-cover) cover containers and hosted runners.
+- [ ] Rebuild and verify the artifacts of the stable release in CI. Check signatures, provenance, dependencies, third-party notices, published checksums, user documentation and the process for reporting regressions. All 16 packages of 1.0.0-alpha.1 passed, but the ones for macOS and Windows have no developer signature.

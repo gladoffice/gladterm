@@ -401,10 +401,11 @@ fn extract(
             // Without a list the names stay as they are.
             let list = archive::list(&file, kind, MAX_LIST).unwrap_or_default();
             if let Some(names) = Names::of(&archive::raw(&list)) {
-                names.rename(&contents).map_err(broken)?;
+                let unclear = names.rename(&contents).map_err(broken)?;
                 for path in made.iter_mut().chain(&mut outside) {
                     *path = names.path(path);
                 }
+                outside.extend(unclear);
             }
         }
         let items = || {
@@ -415,12 +416,12 @@ fn extract(
                 })
                 .collect::<io::Result<Vec<_>>>()
         };
-        let mut items = items().map_err(broken)?;
-        if items.is_empty() && outside.is_empty() {
+        let found = items().map_err(broken)?;
+        if found.is_empty() && outside.is_empty() {
             return Err(Failure::Message(tr("This archive is empty.").into()));
         }
         let name = stem(path.file_name().unwrap_or_default());
-        let own = to.is_none() && items == [(name.clone(), true)];
+        let own = to.is_none() && found == [(name.clone(), true)];
         let root = if own {
             contents.join(&name)
         } else {
@@ -452,8 +453,8 @@ fn extract(
                 removed,
             });
         }
-        let gone: HashSet<_> = removed.all().map(PathBuf::as_path).collect();
-        items.retain(|(name, _)| !gone.contains(Path::new(name)));
+        // Without what was left out. Another entry can have the name of that.
+        let mut items = items().map_err(broken)?;
         // Links by the first name on their way.
         let mut links = HashMap::<_, Vec<_>>::new();
         for (name, _) in &items {

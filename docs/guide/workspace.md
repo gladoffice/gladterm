@@ -306,7 +306,7 @@ Nothing is ever overwritten. If a name is taken, the new entry gets a number, as
 GladTerm treats every archive as untrusted:
 
 - An entry cannot leave the folder it is extracted to.
-- Symbolic links that lead out of the folder are left out. So are links to other links whose target does not exist, links to an entry that got a number because its name is taken, and on Windows names that the system does not allow. A message names them.
+- Symbolic links that lead out of the folder are left out. So are links to other links whose target does not exist, links to an entry that got a number because its name is taken, links with a name that two entries of a ZIP file get when GladTerm makes old names readable, and on Windows names that the system does not allow. A message names them.
 - Programs lose their setuid and setgid bits.
 - A tar archive with devices, with `..` in its names or with hard links to files outside is refused as a whole, with nothing extracted. On Windows, names with `..` go inside the folder, hard links to files outside are left out with a message, and a device becomes an empty file.
 - An archive is also refused as a whole if a link that 7-Zip refuses has a line break or ` : ` in its name or target, or if 7-Zip refuses very many links.

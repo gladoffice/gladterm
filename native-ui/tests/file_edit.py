@@ -702,6 +702,31 @@ class FileEdit(ProjectDesktop):
             wait("second byte after resizing", lambda: clipboard() == "FF")
             click(380, 380)
 
+    def test_page_keys_in_the_hex_editor(self):
+        data = bytes(n // 8 % 251 for n in range(8 * 200))
+        Path("src/z.bin").write_bytes(b"\x00\xff" + data[2:])
+
+        def row():
+            set_clipboard("-")
+            keys("ctrl+c")
+            wait("copied byte", lambda: clipboard() != "-")
+            return int(clipboard(), 16)
+
+        with self.project_window():
+            self.edit(2, hex_address)
+            keys("Right", "Right", "Next")
+            page = row()
+            self.assertTrue(20 <= page <= 40, page)
+            keys("Next")
+            self.assertEqual(row(), 2 * page)
+            keys("Prior", "Prior")
+            self.assertEqual(row(), 0)
+            keys("shift+Next", "ctrl+c")
+            wait("selected page", lambda: len(clipboard().split()) == 8 * page + 1)
+            keys(*["Next"] * 12)
+            self.assertEqual(row(), 199)
+            click(380, 380)
+
     def test_hex_overwrite_undo_save(self):
         path = Path("src/z.bin")
         original = path.read_bytes()
@@ -1163,6 +1188,44 @@ class FileEdit(ProjectDesktop):
             click(850, 175)
             keys("Down", "Down", "Down")
             typed(4, 0)
+            click(380, 380)
+
+    def test_page_keys_move_the_text_and_the_caret(self):
+        lines = ["fn greeting() {}"] + [f"// line {n:03} of 300" for n in range(1, 300)]
+        text = "\n".join(lines)
+        self.source.write_text(text)
+
+        def current():
+            set_clipboard("-")
+            keys("ctrl+c")
+            wait("copied line", lambda: clipboard() != "-")
+            return lines.index(clipboard().rstrip("\n"))
+
+        def caret_line():
+            return count(classic.CURRENT_LINE, (930, 135, 931, 845)) >= 19
+
+        with self.project_window():
+            self.edit_code()
+            keys("ctrl+Home", *["Right"] * 8, "Next")
+            page = current()
+            self.assertTrue(25 <= page <= 40, page)
+            wait("caret in view", caret_line)
+            keys("Next")
+            self.assertEqual(current(), 2 * page)
+            wait("caret in view", caret_line)
+            keys("Prior")
+            self.assertEqual(current(), page)
+            wait("caret in view", caret_line)
+            keys("Prior", "shift+Next", "ctrl+c")
+            selected = text[8 : len("\n".join(lines[:page])) + 1 + 8]
+            wait("selected page", lambda: clipboard() == selected)
+            # Both ends.
+            keys(*["Next"] * 14)
+            self.assertEqual(current(), 299)
+            wait("caret in view", caret_line)
+            keys(*["Prior"] * 14)
+            self.assertEqual(current(), 0)
+            wait("caret in view", caret_line)
             click(380, 380)
 
     def test_up_and_down_keep_the_column_in_blocks_that_are_not_painted(self):

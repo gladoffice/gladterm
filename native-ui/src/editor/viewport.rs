@@ -453,6 +453,27 @@ impl Draft {
         Some((index, x))
     }
 
+    /// Move the rows and the caret by the height of the view, less one row.
+    pub(super) fn move_page(
+        &mut self,
+        up: bool,
+        extend: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(view) = &self.viewport else {
+            return;
+        };
+        let (list, line) = (view.rows.clone(), view.style.line);
+        let visible = (list.viewport_bounds().size.height / line) as usize;
+        let rows = visible.saturating_sub(1).max(1);
+        let top = list.logical_scroll_top();
+        self.move_rows(up, rows, extend, window, cx);
+        // Steps past the painted blocks have scrolled too.
+        list.scroll_to(top);
+        list.scroll_by(line * if up { -(rows as f32) } else { rows as f32 });
+    }
+
     /// The same as `vertical` where no layout is. Shape only the lines around the
     /// step. A caret in a painted block leaves its line, since a block is painted
     /// as a whole.

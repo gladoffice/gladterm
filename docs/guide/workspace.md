@@ -459,6 +459,8 @@ Click a line number to select the entire source line, including its line ending.
 
 The current line is highlighted, also when it is wrapped or empty. Right-click text in the editor to undo, redo, cut, copy, paste, select all, find, go to a line or save.
 
+**Page Up** and **Page Down** move the text and the cursor by one screen. Hold **Shift** to select up to there. **Up** and **Down** keep the column across shorter lines.
+
 **Tab** indents and **Enter** carries the current indentation to the next line. The status bar below the text offers these controls.
 
 | Control | How to use it |
@@ -497,7 +499,7 @@ Preview never uses the network. A picture on the web appears as a link with its 
 
 #### Inspect bytes and images
 
-- **Hex** preserves the file length. Click a byte or move with the arrow keys. Type two hex digits to overwrite it and advance. For example, type `41` for ASCII `A`. **Shift+arrow** extends the selection and **Ctrl+C** copies hex. **Ctrl+Z** undoes an edit and **Ctrl+Shift+Z** redoes it.
+- **Hex** preserves the file length. Click a byte or move with the arrow keys, **Page Up** and **Page Down**. Type two hex digits to overwrite it and advance. For example, type `41` for ASCII `A`. Hold **Shift** with these keys to extend the selection. **Ctrl+C** copies hex. **Ctrl+Z** undoes an edit and **Ctrl+Shift+Z** redoes it.
 - **Image** shows all of a PNG, JPEG, GIF, WebP, BMP, ICO, TIFF or SVG picture and of a [HEIC photo](#preview-other-formats) in the pane. Use **Ctrl+wheel** or the zoom buttons to change scale. Drag an enlarged picture to move it, or use the wheel and **Shift+wheel**. **1:1** shows the original size, one picture pixel for each screen pixel. **Fit width** fills the width. A whole picture then starts at its top, so you can scroll through a tall one. **Fit to pane** restores the default. Animated GIF and WebP files play in the active window when reduced motion is off. Choose **Text** for SVG source or **Hex** for raster image bytes. Save or discard edits before switching back to the preview. The pencil opens the [picture editor](#edit-a-picture).
 - Raster previews accept up to 32 MiB on disk, 8,192 pixels per side, 2,048 frames and 128 MiB of decoded frames in total. SVG previews accept up to 4 MiB and skip embedded and linked images.
 

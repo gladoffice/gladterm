@@ -1,5 +1,5 @@
 //! Byte overwrite editor. The file owner decides when to write the buffer.
-use super::{data::HEX_WIDTH, note, tip};
+use super::{data::HEX_WIDTH, explorer::page_lines, note, tip};
 use crate::{
     i18n::tr,
     theme::{Theme, UiColors},
@@ -29,6 +29,18 @@ impl Buffer {
         if !extend {
             self.anchor = at;
         }
+    }
+
+    /// Move by rows and stay in the column, except in a shorter last row.
+    fn move_rows(&mut self, up: bool, rows: usize, extend: bool) {
+        let last = self.bytes.len() - 1;
+        let row = self.at / HEX_WIDTH;
+        let at = if up {
+            self.at - HEX_WIDTH * rows.min(row)
+        } else {
+            (self.at + HEX_WIDTH * rows.min(last / HEX_WIDTH - row)).min(last)
+        };
+        self.select(at, extend);
     }
 
     fn selection(&self) -> RangeInclusive<usize> {
@@ -154,6 +166,10 @@ impl HexEditor {
                 "right" => b.select((at + 1).min(last), m.shift),
                 "up" => b.select(at.saturating_sub(HEX_WIDTH), m.shift),
                 "down" => b.select((at + HEX_WIDTH).min(last), m.shift),
+                "pageup" | "pagedown" => {
+                    let rows = page_lines(&self.scroll, b.bytes.len().div_ceil(HEX_WIDTH));
+                    b.move_rows(key == "pageup", rows, m.shift);
+                }
                 "home" => b.select(row, m.shift),
                 "end" => b.select((row + HEX_WIDTH - 1).min(last), m.shift),
                 _ => {
@@ -366,6 +382,30 @@ mod tests {
         assert_eq!(b.copy(), "AB FF");
         b.undo();
         assert_eq!(b.bytes, [0xab, 0x00]);
+    }
+
+    #[test]
+    fn pages_stay_in_the_column_and_stop_at_both_ends() {
+        let mut b = Buffer {
+            bytes: vec![0; 10 * HEX_WIDTH + 3],
+            ..Default::default()
+        };
+        b.select(5, false);
+        for (up, row, column) in [
+            (false, 4, 5),
+            (false, 8, 5),
+            (false, 10, 2),
+            (false, 10, 2),
+            (true, 6, 2),
+            (true, 2, 2),
+            (true, 0, 2),
+            (true, 0, 2),
+        ] {
+            b.move_rows(up, 4, false);
+            assert_eq!(b.at, row * HEX_WIDTH + column);
+        }
+        b.move_rows(false, 4, true);
+        assert_eq!(b.selection(), 2..=4 * HEX_WIDTH + 2);
     }
 
     #[test]

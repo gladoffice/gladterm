@@ -596,6 +596,31 @@ impl Draft {
         self.selection_changed(window, cx);
     }
 
+    fn move_rows(
+        &mut self,
+        up: bool,
+        rows: usize,
+        extend: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut target = None;
+        for _ in 0..rows {
+            let Some((index, wanted)) = self.vertical(up, window) else {
+                break;
+            };
+            target = Some(wanted);
+            self.wanted = target;
+            if std::mem::replace(&mut self.buffer.head, index) == index {
+                break;
+            }
+        }
+        if target.is_some() {
+            self.move_to(self.buffer.head, extend, window, cx);
+            self.wanted = target;
+        }
+    }
+
     fn select_to(&mut self, p: Point<Pixels>, window: &Window, cx: &mut Context<Self>) {
         if self.focus.is_focused(window)
             && self.buffer.mark.is_none()
@@ -753,10 +778,16 @@ impl Draft {
                 self.selection_changed(window, cx);
             }
             (false, "up" | "down") => {
-                if let Some((index, wanted)) = self.vertical(key == "up", window) {
-                    self.move_to(index, extend, window, cx);
-                    self.wanted = Some(wanted);
-                }
+                self.move_rows(key == "up", 1, extend, window, cx);
+            }
+            // Chat scrolls its messages with these keys.
+            (false, "pageup" | "pagedown")
+                if self.code.is_some()
+                    && !k.modifiers.control
+                    && !k.modifiers.alt
+                    && !k.modifiers.platform =>
+            {
+                self.move_page(key == "pageup", extend, window, cx);
             }
             _ => return, // Ordinary text comes exclusively through EntityInputHandler.
         }

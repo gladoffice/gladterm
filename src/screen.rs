@@ -311,6 +311,8 @@ struct Emulator<V: Vt> {
     /// Top row of the primary screen when the alternate screen opened. A new
     /// width replaces that row.
     primary: Option<V::Mark>,
+    /// See `lines_to_cursor`. A console finds that row with it in a new width.
+    primary_lines: Option<usize>,
     /// See `Screen::follow_console`.
     console: bool,
     /// SGR mouse reports in pixels, mode 1016.
@@ -454,6 +456,7 @@ impl<V: Vt> Screen for Emulator<V> {
             let spots = if alt { Vec::new() } else { self.spots() };
             self.text().before_reflow(&spots)
         });
+        let cursor = self.vt.cursor().1;
         self.vt.resize(size)?;
         if let Some(rows) = rows {
             let spots = self.text().after_reflow(rows);
@@ -466,6 +469,8 @@ impl<V: Vt> Screen for Emulator<V> {
             }
         }
         if alt {
+            // Rows at the top go only as far as the cursor needs it.
+            self.shift(cursor - self.vt.cursor().1, 0);
             return Ok(());
         }
         if self.console {
@@ -626,6 +631,7 @@ impl<V: Vt> Emulator<V> {
             progress: String::new(),
             keyboards: Default::default(),
             primary: None,
+            primary_lines: None,
             console: false,
             pixel_mouse: false,
             may_switch_columns: false,
@@ -1453,6 +1459,34 @@ pub(crate) mod tests {
                         assert_eq!(shown.trim_end(), rows.join("\n"), "{what}");
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn a_console_host_keeps_long_lines_above_a_full_screen_program() {
+        for &engine in ENGINES {
+            for (cols, height) in [(10, 16), (10, 6), (40, 10), (40, 16)] {
+                let what = format!("{engine:?} {cols}x{height}");
+                let (mut screen, _) = engine.open(Size(20, 10)).unwrap();
+                screen.follow_console();
+                let mut rows: Vec<_> = (1..=8).map(|i| format!("{i} {}", "x".repeat(28))).collect();
+                rows.extend((1..=9).map(|i| format!("row {i}")));
+                rows.push("$ ".into());
+                screen.advance(rows.join("\r\n").as_bytes());
+                screen.advance(b"\x1b[?1049h\x1b[HTUI");
+                screen.resize(Size(cols, height)).unwrap();
+                screen.advance(b"\x1b[?1049l");
+                // Only the last ten rows are in the console.
+                let top = rows.len() - usize::from(height).min(10);
+                screen.advance(&drawn(&rows[top..], height.into()));
+                let all = screen.transcript().unwrap().lines;
+                let all: Vec<_> = all.iter().map(|(_, text)| text.trim_end()).collect();
+                assert_eq!(
+                    all.join("\n").trim_end(),
+                    rows.join("\n").trim_end(),
+                    "{what}"
+                );
             }
         }
     }

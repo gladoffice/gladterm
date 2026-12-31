@@ -8,6 +8,7 @@ use super::{
     local_socket::{UnixListener, UnixStream},
     permission, text,
 };
+use gladterm_control::json;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -361,9 +362,17 @@ impl Drop for Task {
 struct Asked {
     form: bool,
     request: Value,
-    /// Half a character was replaced, here or in another one of the same
-    /// answer. Such a request can only be rejected.
+    /// Half a character was replaced in it. Such a request can only be rejected.
     damaged: bool,
+}
+
+/// The requests of one answer, and whether half a character was replaced in it.
+fn asked(form: bool, (open, damaged): (Data<Vec<Value>>, bool)) -> impl Iterator<Item = Asked> {
+    open.data.into_iter().map(move |request| Asked {
+        form,
+        damaged: damaged && request.to_string().contains(json::LOST),
+        request,
+    })
 }
 
 struct Loaded {
@@ -671,13 +680,9 @@ impl Observer {
             }
             for (form, name) in [(false, "permission"), (true, "form")] {
                 let path = format!("/api/session/{}/{name}", plain(other)?);
-                let (open, damaged): (Data<Vec<Value>>, _) = service.read(&path).await?;
-                let open = open.data.into_iter();
-                loaded.requests.extend(open.map(|request| Asked {
-                    form,
-                    request,
-                    damaged,
-                }));
+                loaded
+                    .requests
+                    .extend(asked(form, service.read(&path).await?));
             }
         }
         loaded.view = view;
@@ -1435,6 +1440,19 @@ mod tests {
                 Kind::Question(question) => !question.fields.is_empty(),
             });
         assert_eq!(open.collect::<Vec<_>>(), [true, true, false, false]);
+    }
+
+    #[test]
+    fn a_damaged_request_leaves_the_others_alone() {
+        let damaged = |answer: &str| {
+            let requests = asked(false, json::repair(answer.as_bytes()).unwrap());
+            requests.map(|asked| asked.damaged).collect::<Vec<_>>()
+        };
+        let answer =
+            r#"{"data":[{"resources":["ls"]},{"resources":["\ud83d"]},{"a":{"\udc00":1}}]}"#;
+        assert_eq!(damaged(answer), [false, true, true]);
+        // The agent itself can write this character.
+        assert_eq!(damaged(r#"{"data":[{"resources":["\ufffd"]}]}"#), [false]);
     }
 
     #[tokio::test]

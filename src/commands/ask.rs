@@ -94,14 +94,20 @@ impl Questions {
             })
     }
 
-    /// Take the open questions like this one, for a window of an earlier version.
+    /// Take an open question like this one, for a window of an earlier version.
     /// It says that the user has agreed, but not to which question. So the answer
-    /// counts only if all of them fit what runs now.
+    /// counts only if all of them fit what runs now. Otherwise none stays open.
     pub fn agreed(&self, question: &Question, now: Option<&Receiver>) -> Option<bool> {
         let mut open = self.open.borrow_mut();
-        open.extract_if(.., |(.., asked)| asked.question == *question)
-            .map(|(.., asked)| now.is_none_or(|now| asked.fits(now)))
-            .reduce(|all, fits| all && fits)
+        let first = open.iter().position(|(.., a)| a.question == *question)?;
+        let mut alike = open.iter().filter(|(.., a)| a.question == *question);
+        let fit = alike.all(|(.., asked)| now.is_none_or(|now| asked.fits(now)));
+        if fit {
+            open.remove(first);
+        } else {
+            open.retain(|(.., asked)| asked.question != *question);
+        }
+        Some(fit)
     }
 
     pub fn answer(&self, number: u64, reply: Reply) -> io::Result<()> {

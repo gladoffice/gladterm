@@ -1,7 +1,7 @@
 //! Change what Settings saved without its window, for commands. An open
 //! Settings window takes over the change and keeps its other unsaved edits.
 use super::{outside::values, *};
-use crate::tabs::Tabs;
+use crate::{tabs::Tabs, theme::Loaded};
 use anyhow::Result;
 use gladterm_control::commands::{Code, Failure};
 use serde_json::{Map, Value};
@@ -149,7 +149,7 @@ impl Tabs {
         // Another program can have changed the file just before. An open Settings
         // window must learn that apart from this change. If the file is unusable,
         // reading it below says so.
-        let _ = self.reload_preferences(w, cx);
+        let _ = self.reload_preferences(Preferences::read(), w, cx);
         let turn = Preferences::turn();
         let before = Preferences::saved_or(|| cx.global::<Preferences>().clone())?;
         let mut saved = Saved {
@@ -198,11 +198,12 @@ impl Tabs {
     /// next save reads the file again, so it never overwrites it unnoticed.
     pub(in crate::tabs) fn reload_preferences(
         &mut self,
+        read: Result<Option<Loaded>>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
         // An editor can remove the file just before it writes the new one.
-        let Some((mut options, problem, error)) = Preferences::read()? else {
+        let Some((mut options, problem, error)) = read? else {
             return Ok(());
         };
         let current = cx.global::<Preferences>().clone();

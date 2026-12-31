@@ -538,7 +538,7 @@ fn point_agents(dir: &Path) {
 
 /// The saved settings, what is wrong with their themes and with entries that
 /// were set aside.
-type Loaded = (Preferences, Option<String>, Option<anyhow::Error>);
+pub(crate) type Loaded = (Preferences, Option<String>, Option<anyhow::Error>);
 
 impl Preferences {
     pub const BACKGROUND_OPACITY: std::ops::RangeInclusive<u8> = 50..=100;

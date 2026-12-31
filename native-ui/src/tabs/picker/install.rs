@@ -3,6 +3,7 @@ use super::{Picker, SettingsWindow, page_button, plugins};
 use crate::i18n::{msg, tr};
 use crate::packages::{self, installer};
 use crate::speech::Spoken;
+use crate::theme::Preferences;
 use gpui::{
     Context, Div, FontWeight, ListHorizontalSizingBehavior, PathPromptOptions, Window, div,
     prelude::*, px, rgb, uniform_list,
@@ -370,7 +371,9 @@ impl SettingsWindow {
                 if let Err(e) = result {
                     picker.notice = Some(format!("{e:#}"));
                 } else if let Plan::Folder(folder) = plan {
-                    tabs.editor.forget_plugin(&folder.id);
+                    tabs.editor.follow(&|p: &mut Preferences| {
+                        p.forget_plugin(&folder.id);
+                    });
                 } else if let Plan::Adapter(plan) = plan {
                     let file = plan.dest.to_string_lossy();
                     let name = plan.dest.file_name().unwrap().to_string_lossy();

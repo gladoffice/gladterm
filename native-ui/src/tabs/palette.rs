@@ -60,7 +60,7 @@ pub(super) struct Bindings {
     keys: HashMap<Cmd, Vec<String>>,
     custom: HashSet<Cmd>,
     entries: Entries,
-    os: OperatingSystem,
+    pub(super) os: OperatingSystem,
     error: Option<String>,
 }
 
@@ -295,6 +295,15 @@ impl Bindings {
         Ok(crate::plugin_paths::config_dir()?.join("keys.json"))
     }
 
+    /// `None` without a file.
+    pub(super) fn saved(os: OperatingSystem) -> Result<Option<Self>> {
+        if Self::path()?.try_exists()? {
+            Self::read(os).map(Some)
+        } else {
+            Ok(None)
+        }
+    }
+
     fn read(os: OperatingSystem) -> Result<Self> {
         let entries = match fs::read(Self::path()?) {
             Ok(data) => serde_json::from_slice(&data).context(tr("Fix JSON in keys.json"))?,
@@ -510,11 +519,15 @@ impl Tabs {
 
     /// Use keys.json after another program changed it. Entries that cannot be
     /// used are refused unless they are the ones known from startup.
-    pub(super) fn reload_keys(&mut self, w: &Window, cx: &mut Context<Self>) -> Result<()> {
-        if !Bindings::path()?.try_exists()? {
+    pub(super) fn reload_keys(
+        &mut self,
+        read: Result<Option<Bindings>>,
+        w: &Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        let Some(mut keys) = read? else {
             return Ok(());
-        }
-        let mut keys = Bindings::read(self.keys.os)?;
+        };
         if keys.entries == self.keys.entries {
             return Ok(());
         }

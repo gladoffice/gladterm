@@ -721,9 +721,14 @@ impl Tabs {
         match action {
             Action::Run(cmd) => self.command(cmd, window, cx),
             Action::PluginOff(id) => {
-                if let Err(e) = self.turn_off_plugins(id.as_deref(), window, cx) {
-                    self.set_notice(Some(notice::Notice::message(e.to_string())), cx);
-                }
+                let off = self.turn_off_plugins(id, window, cx);
+                cx.spawn(async move |tabs, cx| {
+                    if let Err(e) = off.await {
+                        let notice = notice::Notice::message(e.to_string());
+                        let _ = tabs.update(cx, |tabs, cx| tabs.set_notice(Some(notice), cx));
+                    }
+                })
+                .detach();
             }
             Action::ChatPath(path, line, column) => {
                 self.open_chat_path(path, line, column, window, cx)

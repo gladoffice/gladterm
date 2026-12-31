@@ -416,11 +416,18 @@ impl Editor {
         Ok(())
     }
 
-    /// Follow an installation, which changed only this in the file.
-    pub(super) fn forget_plugin(&mut self, id: &str) {
-        self.options.forget_plugin(id);
+    /// Follow a change of the plugins that was saved without this window. Other
+    /// edits stay. The text of a JSON draft still has the old values, so Save
+    /// refuses the draft if it also changes them.
+    pub(super) fn follow(&mut self, edit: &impl Fn(&mut Preferences)) {
+        if self.source.as_ref().is_some_and(|source| source.is_draft()) {
+            let changed = ["enabled_plugins", "agent_permissions"];
+            self.reloaded.extend(changed.map(str::to_owned));
+            return;
+        }
+        edit(&mut self.options);
         if let Ok(opened) = &mut self.opened {
-            opened.forget_plugin(id);
+            edit(opened);
         }
     }
 

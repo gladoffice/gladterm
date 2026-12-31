@@ -1,13 +1,15 @@
 //! Apply settings files that an editor, agent or script changed to every
 //! window. hosts.json needs no reload because its readers open it when used.
-use super::{Tabs, settings_window::SettingsWindow};
+use super::{Tabs, palette::Bindings, settings_window::SettingsWindow};
 use crate::{
     agents::Kind,
     platform::files::{Inspect, MetadataExt, watch},
     plugin_paths::config_dir,
+    theme::{Loaded, Preferences},
 };
+use anyhow::Result;
 use futures_lite::future;
-use gpui::{App, prelude::*};
+use gpui::{App, AsyncApp, prelude::*};
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
@@ -105,7 +107,8 @@ pub(crate) fn watch_settings(mut shown: Option<String>, cx: &mut App) {
             let now = cx.background_spawn(async { stamps() }).await;
             if now != known {
                 known = now;
-                cx.update(|cx| apply(&mut shown, cx));
+                // Another save in this process can come between.
+                while !read_and_apply(&mut shown, cx).await {}
             }
         }
         // The files still apply to the next start.
@@ -116,9 +119,42 @@ pub(crate) fn watch_settings(mut shown: Option<String>, cx: &mut App) {
     .detach();
 }
 
+/// The files as they are now.
+struct Files {
+    preferences: Result<Option<Loaded>>,
+    keys: Result<Option<Bindings>>,
+    agents: [Result<()>; 2],
+}
+
+/// Read the files without letting a window wait for the disk. Returns whether
+/// the settings in use are still those from before.
+async fn read_and_apply(shown: &mut Option<String>, cx: &mut AsyncApp) -> bool {
+    let (before, os) = cx.update(|cx| {
+        let tabs = cx.windows().into_iter().find_map(|w| w.downcast::<Tabs>());
+        let os = tabs.and_then(|tabs| Some(tabs.read(cx).ok()?.keys.os));
+        (cx.global::<Preferences>().clone(), os)
+    });
+    let Some(os) = os else { return true };
+    let read = cx.background_spawn(async move {
+        Files {
+            preferences: Preferences::read(),
+            keys: Bindings::saved(os),
+            agents: [Kind::Tui.reload(), Kind::Acp.reload()],
+        }
+    });
+    let files = read.await;
+    cx.update(|cx| {
+        let same = *cx.global::<Preferences>() == before;
+        if same {
+            apply(files, shown, cx);
+        }
+        same
+    })
+}
+
 /// Own saves already match the values in use, so nothing happens for them.
 /// `shown` is the last problem, to report each one only once.
-fn apply(shown: &mut Option<String>, cx: &mut App) {
+fn apply(files: Files, shown: &mut Option<String>, cx: &mut App) {
     let windows: Vec<_> = cx.windows();
     let mut windows: Vec<_> = windows
         .iter()
@@ -130,11 +166,12 @@ fn apply(shown: &mut Option<String>, cx: &mut App) {
         return;
     };
     let _ = window.update(cx, |tabs, w, cx| {
+        let [tui, acp] = files.agents;
         let problems: Vec<_> = [
-            tabs.reload_preferences(w, cx),
-            tabs.reload_keys(w, cx),
-            Kind::Tui.reload(),
-            Kind::Acp.reload(),
+            tabs.reload_preferences(files.preferences, w, cx),
+            tabs.reload_keys(files.keys, w, cx),
+            tui,
+            acp,
         ]
         .into_iter()
         .filter_map(|result| Some(format!("{:#}", result.err()?)))

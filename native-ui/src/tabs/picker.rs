@@ -314,12 +314,12 @@ impl SettingsWindow {
                 }
                 anyhow::Ok(())
             });
-            let result = match found.await {
-                Ok(()) => main
-                    .update(cx, |tabs, w, cx| tabs.switch_plugin(&id, on, w, cx))
-                    .flatten(),
-                Err(e) => Err(e),
+            let result = async {
+                found.await?;
+                main.update(cx, |tabs, w, cx| tabs.switch_plugin(id, on, w, cx))?
+                    .await
             };
+            let result = result.await;
             let _ = this.update(cx, |settings, cx| {
                 if let Some(picker) = &mut settings.plugins {
                     picker.notice = result.err().map(|e| format!("{e:#}"));

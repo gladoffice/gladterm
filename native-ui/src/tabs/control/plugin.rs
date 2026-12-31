@@ -2,11 +2,12 @@
 use super::{Answer, Order};
 use crate::{
     dock_plugin::{self, PluginView, Row},
+    i18n::msg,
     packages,
     platform::files,
     plugin_paths,
     plugins::{self, Review},
-    tabs::{Quiet, Tabs, layout::Group},
+    tabs::{Quiet, Tabs, layout::Group, settings_window::SettingsWindow},
     theme::Preferences,
 };
 use anyhow::{Context as _, Result, anyhow};
@@ -285,8 +286,8 @@ impl Tabs {
                     ))
                     .into());
                 }
-                self.turn_off_plugins(name.as_deref(), w, cx)?;
-                Answer::now(Nothing)
+                let off = self.turn_off_plugins(name, w, cx);
+                Answer::later(cx.spawn(async move |_, _| off.await.map(|()| Nothing)), cx)
             }
             InWindow::Update { file, yes } => update(file, yes, order, w, cx),
             InWindow::Folder { kind, open } => {
@@ -332,41 +333,78 @@ impl Tabs {
         }
     }
 
+    /// Save a switch without letting the window wait for the disk. Two of them
+    /// keep their order, and quitting waits for them. The same edit then applies
+    /// to the settings in use and to an open Settings window. It can be there
+    /// already, because this window also watches the file.
+    fn change_plugins(
+        &mut self,
+        edit: impl Fn(&mut Preferences) + Send + 'static,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<()>> {
+        let in_use = cx.global::<Preferences>().clone();
+        let save = files::after_others(move || {
+            let saved = Preferences::change(&Preferences::path()?, in_use, &edit);
+            saved.map_err(|e| {
+                anyhow!(msg(
+                    "Check write access to gladterm/settings.json. {}",
+                    &[&format_args!("{e:#}")]
+                ))
+            })?;
+            anyhow::Ok(edit)
+        });
+        cx.spawn_in(w, async move |tabs, cx| {
+            let edit = save.await??;
+            tabs.update_in(cx, |tabs, w, cx| {
+                let mut options = cx.global::<Preferences>().clone();
+                edit(&mut options);
+                tabs.apply_preferences(options, w, cx);
+                if let Some(open) = SettingsWindow::find(cx) {
+                    // It can only fail if the window closed. Then it needs no update.
+                    let _ = open.update(cx, |settings, _, cx| {
+                        settings.editor.follow(&edit);
+                        cx.notify();
+                    });
+                }
+            })
+        })
+    }
+
     /// Without a name this turns off all of them. They also stop if the settings
     /// cannot be saved.
     pub(in crate::tabs) fn turn_off_plugins(
         &mut self,
-        name: Option<&str>,
+        name: Option<String>,
         w: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Result<()> {
-        packages::stop(name, cx);
-        self.change_saved(w, cx, |saved| {
-            let on = &mut saved.options.enabled_plugins;
-            on.retain(|other| name.is_some_and(|name| name != other));
-            Ok(())
-        })
+    ) -> Task<Result<()>> {
+        packages::stop(name.as_deref(), cx);
+        let edit = move |p: &mut Preferences| {
+            p.enabled_plugins
+                .retain(|other| name.as_ref().is_some_and(|name| name != other));
+        };
+        self.change_plugins(edit, w, cx)
     }
 
     pub(in crate::tabs) fn switch_plugin(
         &mut self,
-        name: &str,
+        name: String,
         on: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Result<()> {
+    ) -> Task<Result<()>> {
         if !on {
             return self.turn_off_plugins(Some(name), w, cx);
         }
-        self.change_saved(w, cx, |saved| {
-            let all = &mut saved.options.enabled_plugins;
-            if !all.iter().any(|other| other == name) {
-                all.push(name.into());
+        let edit = move |p: &mut Preferences| {
+            if !p.enabled_plugins.contains(&name) {
+                p.enabled_plugins.push(name.clone());
                 // Someone can have put another folder there meanwhile.
-                saved.options.forget_plugin(name);
+                p.forget_plugin(&name);
             }
-            Ok(())
-        })
+        };
+        self.change_plugins(edit, w, cx)
     }
 
     fn view(&self, name: &str) -> Result<&Entity<PluginView>, Failure> {

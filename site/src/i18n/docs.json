@@ -475,6 +475,20 @@
     "LANペアリング、ユーザー自身が管理するCloudflare Tunnel、SSHを比較します。制御ソケットの転送、リモートエージェントへの再接続、入力の操作権の引き渡し方法を説明します。",
     "LAN 페어링, 사용자가 관리하는 Cloudflare Tunnel 및 SSH를 비교하세요. 제어 소켓을 전달하고 원격 에이전트에 다시 연결하고 입력 제어권을 넘기는 방법을 알아보세요."
   ],
+  "Platforms and compatibility": [
+    "Plateformes et compatibilité",
+    "Plataformas y compatibilidad",
+    "平台与兼容性",
+    "プラットフォームと互換性",
+    "플랫폼 및 호환성"
+  ],
+  "See which systems GladTerm supports, what an update changes and which commands, settings and files scripts can rely on.": [
+    "Découvrez les systèmes pris en charge par GladTerm, ce qu’une mise à jour modifie et les commandes, paramètres et fichiers sur lesquels les scripts peuvent compter.",
+    "Consulta qué sistemas admite GladTerm, qué cambia una actualización y en qué comandos, ajustes y archivos pueden confiar los scripts.",
+    "了解GladTerm支持哪些系统、更新会改变什么，以及脚本可以依赖哪些命令、设置和文件。",
+    "GladTermが対応するシステム、更新で変わるもの、スクリプトが依存できるコマンド、設定、ファイルを確認できます。",
+    "GladTerm이 지원하는 시스템, 업데이트로 바뀌는 것, 스크립트가 의존할 수 있는 명령, 설정, 파일을 확인하세요."
+  ],
   "GladTerm MCP server": [
     "Serveur MCP de GladTerm",
     "Servidor MCP de GladTerm",

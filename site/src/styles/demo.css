@@ -1056,6 +1056,39 @@
   .messages > div {
     margin-bottom: auto;
   }
+  /* The agent is on the left and you are on the right. The name row is as wide as the
+     bubble, and the pointer can be anywhere beside it. */
+  .message:not(.work) {
+    display: grid;
+    grid-template-columns: fit-content(var(--bubble, 85%));
+  }
+  .message:has(.reply :is(figure, pre, table, ul)) {
+    grid-template-columns: var(--bubble, 85%);
+  }
+  .message > * {
+    min-width: 0;
+  }
+  .message.you {
+    justify-content: end;
+  }
+  .you [data-fold] {
+    order: 1;
+  }
+  .messages .you :is(.question, .source) {
+    margin-left: auto;
+  }
+  .you .source {
+    width: fit-content;
+    max-width: 100%;
+  }
+  /* The buttons keep their room, so that nothing moves. Touch screens always show them. */
+  @media (hover: hover) {
+    .message:not(:hover, :has(:focus-visible, [data-source][aria-pressed='true']))
+      .who
+      button:not([data-fold]) {
+      opacity: 0;
+    }
+  }
   .who {
     display: flex;
     align-items: center;
@@ -1752,6 +1785,7 @@
       margin: 0.5em;
     }
     .messages {
+      --bubble: 95%;
       padding: 0.4em 0.8em;
     }
     .ask {

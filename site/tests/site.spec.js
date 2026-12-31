@@ -601,7 +601,7 @@ test('answer the permission request in Chat and see the same session in Terminal
   await expect(chat.getByText('Read · src/city.rs')).toBeHidden();
   await calls.click();
   await expect(chat.getByText('Read · src/city.rs')).toBeVisible();
-  await chat.getByRole('button', { name: 'Source' }).click();
+  await chat.locator('.message.claude').getByRole('button', { name: 'Source' }).click();
   await expect(chat).toContainText('| Paris | 48.86 | 2.35 |');
   await chat.getByRole('button', { name: 'Preview' }).click();
 
@@ -1756,6 +1756,51 @@ test('answering the request reads its notification and changes later replies', a
   await draft.fill('Explain this file');
   await draft.press('Enter');
   await expect(reply).toContainText('1 lines. The file starts with:');
+});
+
+test('show messages on two sides and their buttons where they are needed', async ({ browser }) => {
+  for (const [width, hasTouch] of [
+    [1280, false],
+    [390, true],
+  ]) {
+    const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch, isMobile: hasTouch });
+    await page.goto('/#tour');
+    const area = await page.locator('.messages > div').boundingBox();
+    const mine = page.locator('.message.you');
+    const answer = page.locator('.message.claude');
+    const sides = async (message) => {
+      const box = await message.locator('.question, .reply').boundingBox();
+      return [box.x - area.x, area.x + area.width - box.x - box.width].map(Math.round);
+    };
+    const [before, after] = await sides(mine);
+    expect(after).toBe(0);
+    expect(before).toBeGreaterThan(10);
+    const [left, right] = await sides(answer);
+    expect(left).toBe(0);
+    expect(right).toBeGreaterThan(10);
+    for (const message of [mine, answer]) {
+      const copy = message.locator('[data-copy-message]');
+      if (hasTouch) {
+        await expect(copy).toHaveCSS('opacity', '1');
+        continue;
+      }
+      await page.mouse.move(0, 0);
+      await expect(copy).toHaveCSS('opacity', '0');
+      await message.hover();
+      await expect(copy).toHaveCSS('opacity', '1');
+      await page.mouse.move(0, 0);
+      await message.locator('[data-fold]').focus();
+      await page.keyboard.press('Tab');
+      await expect(message.locator('[data-source]')).toBeFocused();
+      await expect(copy).toHaveCSS('opacity', '1');
+      // The button that leads back stays while the source is shown.
+      await page.keyboard.press('Enter');
+      await expect(message.locator('.source')).toBeVisible();
+      await page.locator('#send').focus();
+      await expect(copy).toHaveCSS('opacity', '1');
+    }
+    await page.close();
+  }
 });
 
 test('find a message of the demo that is collapsed or shown as source', async ({ page }) => {

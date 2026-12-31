@@ -274,7 +274,9 @@ class Paired(unittest.TestCase):
     def test_refused_camera_names_the_permission(self):
         click("Scan QR code")
         refuse = device()(resourceIdMatches=".*:id/permission_deny_button")
-        assert refuse.click_exists(20)
+        assert refuse.wait(timeout=20)
+        # Android drops a tap before the first frame of this dialog.
+        assert refuse.click_gone()
         find("Allow camera access in Settings")
 
     def test_cancel(self):

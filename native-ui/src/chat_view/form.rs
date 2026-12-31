@@ -9,13 +9,14 @@ use crate::{
     Client, Foreground, Frame, Mode, Projection,
     button::SETTLE,
     chat::{
-        Chat, Harness,
+        CONVERSATION_CHANGED, Chat, Harness,
         answer::{self, CHANGED, Goal},
         form::{
             self, Action, Body, Change, Choice, Form, Kind, Own, Records, Request, TextRows, codex,
         },
     },
     context_menu::matches_shortcut,
+    feed::Review,
     i18n::{msg, shortcut, tr},
     platform::{
         files::{Inspect, open_no_follow},
@@ -1470,9 +1471,23 @@ async fn deliver(
     let mut typed: Option<String> = None;
     // Another dialog can be on screen between two looks at it.
     let other = |this: &mut Client| this.form().is_none_or(|view| view.dialog != dialog);
+    let mut strayed = 0;
     // Every option, letter group and tab takes one step.
     for _ in 0..64 {
         let seq = quiet(this, cx).await?;
+        // The same dialog can belong to another conversation by now. Claude Code
+        // can also be writing the file that tells, so look again.
+        let stale = this.read_with(cx, |this, _| this.stale(&target, &Review::Viewport(seq)));
+        if cx
+            .background_spawn(stale.map_err(|_| GONE.to_owned())?)
+            .await
+        {
+            strayed += 1;
+            if strayed == 4 {
+                return Err(CONVERSATION_CHANGED.into());
+            }
+            continue;
+        }
         // The dialog does not show the whole plan or request. Each of them can
         // change between two keys, so look right before every one.
         if let Some(plan) = &plan {

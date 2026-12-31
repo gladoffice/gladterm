@@ -1981,7 +1981,7 @@ impl Client {
 
     /// Whether the program went on since this review, by its files. They can be
     /// on a slow disk, so never call the result on the window thread.
-    fn stale(
+    pub(crate) fn stale(
         &self,
         target: &crate::Foreground,
         revision: &Review,

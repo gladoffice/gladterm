@@ -169,7 +169,7 @@ AI智能体也用同一套命令。智能体要读取其他终端、向其中输
 
 在**设置→智能体**中[选择+菜单显示的智能体](docs/agents.md#choose-and-change-agents)，修改名称、程序和参数，或添加自己的启动项，例如带`--model opus`的Claude Code。粘贴可选的SVG源码即可预览图标。在**ACP**标签页中，**检查适配器**会运行指定的程序并验证ACP握手，不创建对话。请只使用可信程序。
 
-Claude Code或Codex需要原生操作时，对话中会显示[**原始输入**](docs/agents.md#use-the-original-prompt-inside-chat)。点**显示输入区**即可回到草稿，随时可按**F6**切回完整终端。
+Claude Code或Codex需要原生操作时，对话中会显示[**原输入框**](docs/agents.md#use-the-original-prompt-inside-chat)。点**显示输入区**即可回到草稿，随时可按**F6**切回完整终端。
 
 在Claude Code对话中，输入`/mo`后按**Tab**在本地补全`/model`，再按**Enter**打开Claude的模型选择器。点击[终端建议](docs/agents.md#native-commands-in-chat)可查看原程序的完整候选列表。在Codex对话中，按**Tab**打开原生补全。点击**添加到对话**会把终端中可识别的单行草稿追加到对话草稿末尾并清空原稿，不会发送。以`!`开头的单行命令可能立即在Shell中执行。按**F6**回到对话。
 

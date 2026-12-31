@@ -112,8 +112,14 @@ private fun Screen(frame: Snapshot) {
         Box(Modifier.padding(12.dp).verticalScroll(rememberScrollState(), reverseScrolling = true)
             .horizontalScroll(rememberScrollState())) {
             SelectionContainer {
-                Text(frame.text, softWrap = false, fontFamily = FontFamily.Monospace,
-                    fontSize = 13.sp, lineHeight = 18.sp)
+                // A selection ends when its text changes. With one text for each row it
+                // survives output elsewhere, and copying still joins rows with line ends.
+                Column {
+                    for (row in frame.text.split('\n')) {
+                        Text(row, softWrap = false, fontFamily = FontFamily.Monospace,
+                            fontSize = 13.sp, lineHeight = 18.sp)
+                    }
+                }
             }
         }
     }

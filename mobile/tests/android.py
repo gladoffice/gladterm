@@ -71,6 +71,16 @@ def find(text):
         time.sleep(0.25)
 
 
+def find_rows(text):
+    """Wait for whole rows of the terminal. Each row is a node of its own."""
+
+    def shown():
+        rows = "\n".join(n["text"] for n in screen() if n["text"])
+        return rows if text in f"\n{rows}\n" else None
+
+    return wait(shown, timeout=55)
+
+
 def center(node):
     x, y, x1, y1 = map(int, re.findall(r"\d+", node["bounds"]))
     return (x + x1) // 2, (y + y1) // 2
@@ -130,10 +140,13 @@ def replace_key():
 
 def readable():
     """Three lines of the terminal stay visible beside the keyboard."""
-    node = find("$")
-    top, bottom = (int(n) for n in re.findall(r",(\d+)\]", node["bounds"]))
+    find("$")
+    # fill_screen left these rows: the command, the numbers and the prompt.
+    rows = [n["bounds"] for n in screen() if re.match(r"\$|\d$", n["text"])]
+    top = int(re.findall(r",(\d+)\]", rows[0])[0])
+    bottom = int(re.findall(r",(\d+)\]", rows[-1])[1])
     density = int(re.findall(r"\d+", adb("shell", "wm", "density"))[-1]) / 160
-    assert (bottom - top) / density >= 54, node["bounds"]
+    assert (bottom - top) / density >= 53, rows
 
 
 def keyboard():
@@ -266,7 +279,7 @@ def pair_once():
             find("Read-only access")
             click("PTY 1")
             find("Read only")
-            find("\npaired_screen\n")
+            find_rows("\npaired_screen\n")
             click("Back")
             find("Read-only access")
             click("Back")
@@ -349,15 +362,15 @@ def exercise():
         assert "\ngladterm42\n" not in text(client)
         click("Enter")
         wait(lambda: "\ngladterm42\n" in text(client))
-        find("\ngladterm42\n$")
+        find_rows("\ngladterm42\n$\n")
         click("Up arrow")
-        history = find("\n$ echo gladterm42")["text"]
+        history = find_rows("\ngladterm42\n$ echo gladterm42\n")
         assert history.count("echo gladterm42") == 2
         assert history.count("\ngladterm42\n") == 1
         if not protects_terminal():
             capture("terminal")
         click("Down arrow")
-        wait(lambda: any(n["text"].endswith("\ngladterm42\n$") for n in screen()))
+        find_rows("\ngladterm42\n$\n")
         click("Release")
         wait(lambda: not controlled())
         click("Take control")

@@ -439,7 +439,8 @@ impl Connection {
                 return Ok(reply);
             }
             if read == 0 || reply.len() >= MAX_REPLY {
-                return Err(io::Error::other(
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
                     "Connection closed before the reply finished.",
                 ));
             }

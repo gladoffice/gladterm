@@ -1137,12 +1137,12 @@ class Panes(unittest.TestCase):
             Path(SOCKET).unlink(missing_ok=True)
             with serve() as (_, replacement):
                 self.assertEqual(shell(replacement)["id"], 1)
-                child = new_terminal_window(wid, "Connection failed")
+                child = new_terminal_window(wid, "Could not start")
                 close_window(child)
                 wait("failed launch closed", lambda: visible_windows(wid) == [wid])
                 x("windowfocus", wid)
                 x("key", "ctrl+shift+t")
-                title(wid, "Connection failed")
+                title(wid, "Could not start")
                 sessions = replacement.call("list")["sessions"]
                 self.assertEqual(len(sessions), 1)
                 self.assertFalse(sessions[0]["controlled"])

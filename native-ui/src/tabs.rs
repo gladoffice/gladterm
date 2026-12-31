@@ -63,6 +63,7 @@ mod window_events;
 mod windows;
 mod workspace;
 use super::{Access, ChatView, Client, Grid, Mode, grid, plugins, wire};
+use crate::i18n::{msg, tr};
 use gpui::{App, Context, Entity, EventEmitter, ScrollHandle, Window, prelude::*};
 use panel::Panel;
 pub(crate) use reload::watch_settings;
@@ -928,12 +929,14 @@ impl Tabs {
                         let _ = reply.try_send(Err(control::failure(e.into())));
                         return this.finish_pending(None, window, cx);
                     }
-                    let panel = if let Some(host) = route.host() {
+                    if let Some(host) = route.host() {
                         return this.host_failed(host, e, window, cx);
-                    } else {
-                        Panel::Error(e.to_string())
+                    }
+                    let what = match resume {
+                        Some((id, _)) => msg("Cannot open {}", &[&msg("Session {}", &[&id])]),
+                        None => tr("Could not start").into(),
                     };
-                    this.finish_pending(Some(panel), window, cx);
+                    this.finish_pending(Some(Panel::failed(what, &e)), window, cx);
                 }
             });
         })
@@ -1059,9 +1062,14 @@ impl Tabs {
         } else {
             Access::Watch
         };
+        let failed = move |reason: String| match next {
+            Access::Control => Panel::Refused(tr("Could not take control").into(), reason),
+            // Letting go only fails without a connection.
+            Access::Watch => Panel::Error(reason),
+        };
         let reply = match view.change_access(next) {
             Ok(reply) => reply,
-            Err(e) => return self.present(Panel::Error(e), window, cx),
+            Err(e) => return self.present(failed(e), window, cx),
         };
         self.present(Panel::Busy, window, cx);
         cx.spawn_in(window, async move |this, cx| {
@@ -1072,7 +1080,7 @@ impl Tabs {
             let _ = this.update_in(cx, |tabs, window, cx| {
                 let answer = match result {
                     Ok(answer) => answer,
-                    Err(e) => return tabs.finish_pending(Some(Panel::Error(e)), window, cx),
+                    Err(e) => return tabs.finish_pending(Some(failed(e)), window, cx),
                 };
                 let Some(client) = page.upgrade() else {
                     return tabs.finish_pending(None, window, cx);

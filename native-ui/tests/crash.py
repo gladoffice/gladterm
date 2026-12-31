@@ -213,7 +213,8 @@ def exercise():
                 wait(
                     "stale picker refused",
                     lambda: (
-                        x("getwindowname", picker) == "GladTerm · Connection failed"
+                        x("getwindowname", picker)
+                        == f"GladTerm · Cannot open Session {sid}"
                     ),
                 )
                 x("type", "wrong session")

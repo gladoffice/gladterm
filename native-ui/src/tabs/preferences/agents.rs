@@ -301,7 +301,7 @@ impl Form {
         Ok(agent)
     }
 
-    fn report(&mut self, result: Result<String>) {
+    pub(super) fn report(&mut self, result: Result<String>) {
         self.error = result.is_err();
         self.notice = result.unwrap_or_else(|e| e.to_string());
     }

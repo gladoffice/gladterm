@@ -9,7 +9,6 @@ pub(in crate::tabs) struct Source {
     original: Option<String>,
     /// The revision of the field before any edit. Undo returns to it.
     opened: u64,
-    read_failed: bool,
 }
 
 impl Source {
@@ -203,12 +202,12 @@ impl SettingsWindow {
         }
         let editor = &mut self.editor;
         let independent = matches!(page, Page::Keys | Page::Hosts | Page::Acp);
-        let mut error = None;
         let text = if independent {
-            page.read_file(editor.kind).unwrap_or_else(|e| {
-                error = Some(e.to_string());
-                String::new()
-            })
+            match page.read_file(editor.kind) {
+                Ok(text) => text,
+                // An empty field would look like an empty file.
+                Err(e) => return self.unreadable_source(e, cx),
+            }
         } else {
             if let Err(e) = editor.sync(cx) {
                 editor.error = Some(e.to_string());
@@ -225,13 +224,22 @@ impl SettingsWindow {
         let original = independent.then(|| text.clone());
         let field = cx.new(|cx| Draft::code(text.into(), name.into(), focus.clone(), cx));
         editor.source = Some(Source {
-            read_failed: error.is_some(),
             original,
             opened: field.read(cx).revision(),
             field,
         });
-        editor.error = error;
+        editor.error = None;
         w.focus(&focus, cx);
+        cx.notify();
+    }
+
+    /// Say on the page of this file why its text cannot be shown.
+    fn unreadable_source(&mut self, error: anyhow::Error, cx: &mut Context<Self>) {
+        match (self.page, &mut self.editor.agents) {
+            (Page::Keys, _) => self.shortcuts.feedback = Some(Err(error.to_string())),
+            (Page::Acp, Some(form)) => form.report(Err(error)),
+            _ => self.hosts.error = Some(error.to_string()),
+        }
         cx.notify();
     }
 
@@ -240,9 +248,6 @@ impl SettingsWindow {
             return;
         }
         let source = self.editor.source.as_ref().unwrap();
-        if source.read_failed {
-            return;
-        }
         let text = source.field.read(cx).file().to_string();
         let kind = self.editor.kind;
         let name = self.page.source_name(kind);
@@ -300,8 +305,7 @@ impl SettingsWindow {
         let source = p.source.as_ref().unwrap();
         let draft = source.is_draft();
         if let Some(original) = &source.original {
-            if apply && !source.read_failed && original != &source.field.read(cx).file().to_string()
-            {
+            if apply && original != &source.field.read(cx).file().to_string() {
                 p.error = Some(tr("Save or discard your edits first.").into());
                 cx.notify();
                 return false;

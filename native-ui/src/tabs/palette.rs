@@ -657,7 +657,7 @@ pub(super) struct Palette {
     selected: usize,
     keyboard_cursor: bool,
     scroll: ScrollHandle,
-    feedback: Option<Result<Cmd, String>>,
+    pub(super) feedback: Option<Result<Cmd, String>>,
     disabled: HashMap<Cmd, &'static str>,
     /// Default keys that another action has, for the shortcuts page.
     taken: HashMap<Cmd, String>,

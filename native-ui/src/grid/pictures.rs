@@ -368,7 +368,7 @@ impl Grid {
         below: bool,
         still: bool,
         w: &mut Window,
-    ) -> anyhow::Result<Option<Duration>> {
+    ) -> Option<Duration> {
         let m = self.metrics;
         let mask = w.content_mask().bounds;
         let mut wake: Option<Duration> = None;
@@ -410,9 +410,11 @@ impl Grid {
                 );
                 (area.intersect(&bounds), full)
             };
-            w.paint_image(clip, full, Default::default(), data.clone(), 0, false)?;
+            // The graphics chip can refuse a long side. The text, the links and the
+            // cursor are still to be drawn, so leave only this picture out.
+            let _ = w.paint_image(clip, full, Default::default(), data.clone(), 0, false);
         }
-        Ok(wake)
+        wake
     }
 }
 

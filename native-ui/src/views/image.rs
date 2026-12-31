@@ -30,7 +30,7 @@ use exif::Tiff;
 use gpui::{
     AnyElement, App, Context, CursorStyle, DispatchPhase, Div, HitboxBehavior, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, RenderImage, ScrollEvent,
-    ScrollHandle, Size, Stateful, Task, Window, canvas, div, img, prelude::*, px,
+    ScrollHandle, Size, Stateful, Task, Window, canvas, div, prelude::*, px,
 };
 use image::{
     AnimationDecoder, DynamicImage, ExtendedColorType, Frame, ImageDecoder, ImageError,
@@ -184,6 +184,8 @@ pub(super) struct Viewport {
     playback: (usize, Playback),
     /// Waits for its next frame.
     alarm: Option<Task<()>>,
+    /// The picture that the graphics chip did not take, by its number.
+    refused: Option<usize>,
     pub(super) player: super::player::Player,
     /// The short video that the camera took around a Live Photo.
     pub(super) live: Option<Video>,
@@ -213,6 +215,7 @@ impl Default for Viewport {
             markdown: 0,
             playback: Default::default(),
             alarm: None,
+            refused: None,
             player: Default::default(),
             live: None,
             search: None,
@@ -623,17 +626,21 @@ impl Picture {
         {
             return views.live_photo(video, self, ui, cx);
         }
+        let failed = |error: &Failure| {
+            div()
+                .p_3()
+                .whitespace_normal()
+                .child(error.message())
+                .into_any_element()
+        };
         let picture = match &self.0 {
             Ok(picture) => picture,
-            Err(error) => {
-                return div()
-                    .p_3()
-                    .whitespace_normal()
-                    .child(error.message())
-                    .into_any_element();
-            }
+            Err(error) => return failed(error),
         };
         let (image, stale) = &picture.inked(ui.text);
+        if viewport.refused == Some(image.id.0) {
+            return failed(&Failure::TooLarge);
+        }
         if *stale {
             picture.change_ink(ui.text, cx);
         }
@@ -644,15 +651,6 @@ impl Picture {
             crate::button::disabled(tool_icon(EDIT, icon, ui))
                 .opacity(0.35)
                 .tooltip(crate::tabs::tip(not_editable()))
-        };
-        let shown = if image.frame_count() > 1 {
-            animated(image.clone(), picture.rounds, cx)
-        } else {
-            img(image.clone())
-                .absolute()
-                .object_fit(ObjectFit::Contain)
-                .size_full()
-                .into_any_element()
         };
         let facts = div()
             .flex()
@@ -667,7 +665,7 @@ impl Picture {
             div()
                 .absolute()
                 .size_full()
-                .child(shown)
+                .child(shown(image.clone(), picture.rounds, cx))
                 .children(live.map(|video| viewport.player.place(video)))
                 .child(hand(&viewport.scroll)),
             cx,
@@ -676,24 +674,35 @@ impl Picture {
     }
 }
 
-/// GPUI's own element draws the window at every refresh of the screen.
-fn animated(
+/// GPUI's own element draws the window at every refresh of the screen while an
+/// animation plays, and it only logs that a picture cannot be drawn.
+fn shown(
     image: Arc<RenderImage>,
     rounds: Option<NonZeroU32>,
     cx: &Context<Views>,
-) -> AnyElement {
-    let views = cx.entity();
-    let shown = image.clone();
+) -> impl IntoElement + use<> {
+    let (views, owner) = (cx.entity(), cx.entity());
+    let playing = image.clone();
     canvas(
-        move |_, w, cx| views.update(cx, |views, cx| views.viewport.play(&shown, rounds, w, cx)),
-        move |bounds, index, w, _| {
+        move |_, w, cx| views.update(cx, |views, cx| views.viewport.play(&playing, rounds, w, cx)),
+        move |bounds, index, w, cx| {
             let area = ObjectFit::Contain.get_bounds(bounds, image.size(index));
-            let _ = w.paint_image(bounds, area, Default::default(), image, index, false);
+            let id = image.id.0;
+            let drawn = w.paint_image(bounds, area, Default::default(), image, index, false);
+            if drawn.is_err() {
+                // Some graphics chips take shorter sides than MAX_SIDE. A view
+                // cannot ask for another drawing during this one.
+                cx.defer(move |cx| {
+                    owner.update(cx, |views, cx| {
+                        views.viewport.refused = Some(id);
+                        cx.notify();
+                    });
+                });
+            }
         },
     )
     .absolute()
     .size_full()
-    .into_any_element()
 }
 
 fn raster_format(bytes: &[u8]) -> Option<ImageFormat> {

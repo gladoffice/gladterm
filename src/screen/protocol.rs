@@ -386,7 +386,7 @@ impl<V: Vt> Emulator<V> {
                 let lines = self.primary_lines.take();
                 let line = match &top {
                     Some(top) => self.vt.find(top, bottom),
-                    None => lines.and_then(|lines| self.line_above_cursor(lines)),
+                    None => lines.and_then(|(lines, cols)| self.console_top(lines, cols)),
                 };
                 let back = back.clamp(0, self.vt.cursor().1);
                 // Without memory only the rows from the history are too many.
@@ -774,7 +774,7 @@ impl<V: Vt> Emulator<V> {
             }
         }
         if self.console && set && others.contains(&"1049") && !self.vt.alternate() {
-            self.primary_lines = Some(self.lines_to_cursor());
+            self.primary_lines = Some((self.lines_to_cursor(), self.vt.size().0));
         }
         let pixels = self.choose_pixels(&others, set);
         if others.len() == modes.split(';').count() {

@@ -1558,44 +1558,50 @@ test('Copy comes first and Quote is there only for selected text', async ({ page
   await demo.locator('.messages .question').first().selectText();
   await expect(quote).toBeVisible();
   await quote.click();
-  await expect(draft).toHaveValue(/^Before > Which cities [^]*Please add Lima\.\n$/);
+  await expect(draft).toHaveValue(/^Before > Which cities [^]*src\/main\.rs[^]*Please add Lima\.\n$/);
   await expect(draft).toBeFocused();
 });
 
-test('Zoom expands the session and restores the layout of the demo', async ({ page }) => {
+test('Zoom expands the session of a split and keeps Files in the demo', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/#tour');
   const demo = page.locator('#tour');
   const zoom = demo.locator('#demo-zoom');
   const add = demo.getByRole('button', { name: 'New pane' });
-  const panes = [demo.locator('.files'), demo.locator('.editor')];
-  const sizes = () => Promise.all(panes.map((pane) => pane.boundingBox()));
-  for (const card of ['chat', 'split']) {
-    await demo.locator('[data-show=' + card + ']').click();
-    const before = await sizes();
-    await zoom.click();
-    await expect(zoom).toHaveText('Restore');
-    for (const pane of panes) await expect(pane).toBeHidden();
-    const all = await demo.locator('.panes').boundingBox();
-    const session = await demo.locator('.running').boundingBox();
-    expect(session.width).toBeCloseTo(all.width, 0);
-    expect(session.height).toBeCloseTo(all.height, 0);
-    await zoom.press('Enter');
-    await expect(zoom).toHaveText('Zoom');
-    expect(await sizes()).toEqual(before);
-  }
-  // New pane only opens the sidebar, also from an expanded session.
-  await add.click();
-  for (const pane of panes) await expect(pane).toBeVisible();
-  await zoom.click();
-  await add.click();
-  for (const pane of panes) await expect(pane).toBeVisible();
-  await demo.getByLabel('Close Editor').click();
-  await demo.getByLabel('Close left pane').click();
+  const files = demo.locator('.files');
+  const editor = demo.locator('.editor');
+  const session = demo.locator('.running');
+  const sizes = () => Promise.all([files, editor, session].map((pane) => pane.boundingBox()));
+  // Files and Editor share the dock at first, so the tab has no split.
   await expect(zoom).toBeHidden();
+  await demo.locator('[data-show=split]').click();
+  const before = await sizes();
+  await zoom.click();
+  await expect(zoom).toHaveText('Restore');
+  await expect(editor).toBeHidden();
+  expect(await files.boundingBox()).toEqual(before[0]);
+  const expanded = await session.boundingBox();
+  expect(expanded.width).toBeCloseTo(before[2].width, 0);
+  expect(expanded.height).toBeCloseTo(before[0].height, 0);
+  // New pane only opens the sidebar and leaves the zoom.
   await add.click();
-  await expect(panes[0]).toBeVisible();
-  await expect(panes[1]).toBeHidden();
+  await expect(files).toBeVisible();
+  await demo.getByLabel('Close left pane').click();
+  await add.click();
+  await expect(files).toBeVisible();
+  await expect(editor).toBeHidden();
+  await zoom.press('Enter');
+  await expect(zoom).toHaveText('Zoom');
+  expect(await sizes()).toEqual(before);
+  // Another layout ends the zoom. Without Editor there is no split.
+  await zoom.click();
+  await demo.locator('[data-show=chat]').click();
+  await expect(editor).toBeVisible();
+  await expect(zoom).toBeHidden();
+  await demo.locator('[data-show=split]').click();
+  await expect(zoom).toHaveText('Zoom');
+  await demo.getByLabel('Close Editor').click();
+  await expect(zoom).toBeHidden();
 });
 
 test('Enter on Quote or an empty draft sends nothing', async ({ page }) => {

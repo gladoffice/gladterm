@@ -177,7 +177,7 @@ document.addEventListener('pointerdown', (e) => {
 function showPane(name) {
   if (name === 'running') filesOnly(false);
   else {
-    zoom(false);
+    if (name === 'editor') zoom(false);
     $('.' + name).hidden = false;
   }
   state.pane = name;
@@ -268,15 +268,16 @@ for (const b of all('[data-hide]'))
   };
 function split() {
   sidebar('files');
+  zoom(false);
   $('.editor').hidden = false;
 }
 // Like in the app, New pane adds the sidebar and changes nothing when it is there.
 click('demo-split', () => {
-  zoom(false);
   if ($('.files').hidden) sidebar('files');
 });
 const panes = $('.panes');
-// Zoom leaves only the session until Restore, another tab or a pane that opens.
+// Zoom gives the session the room of Editor above it. A dock like Files stays. It ends
+// with Restore, another tab or layout, or when Editor opens.
 function zoom(on) {
   panes.classList.toggle('zoomed', on);
   $('#demo-zoom').textContent = on ? messages.restore : messages.zoom;
@@ -543,6 +544,7 @@ function showDemo(key) {
   session(key === 'session' ? 'bash' : 'agent');
   const tools = key === 'split' || key === 'files';
   if (tools) split();
+  zoom(false);
   panes.classList.toggle('stacked', key === 'split');
   announceSizes();
   mode(key === 'chat' || key === 'files' ? 'chat' : 'terminal');
@@ -778,7 +780,10 @@ document.addEventListener('selectionchange', () => {
 });
 // A press on the button would clear the selection.
 $('#quote').onmousedown = (e) => e.preventDefault();
-click('quote', (e) => insertQuote(e, selected()));
+click('quote', (e) => {
+  const text = selected();
+  if (text) insertQuote(e, text);
+});
 click('copy', () => copyText($('#copy'), draft.value || all('.messages .source').at(-1).textContent));
 click('find-in-conversation', () =>
   choose(

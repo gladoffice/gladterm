@@ -207,9 +207,8 @@
   #demo-zoom {
     padding-inline: 0.7em;
   }
-  /* Nothing to expand without a pane beside the session. */
-  &:has(.files[hidden]):has(.editor[hidden]) #demo-zoom,
-  &:has(.files-only) #demo-zoom {
+  /* Only a split tab can zoom. Beside Files, Editor is in the dock. */
+  &:not(:has(.stacked .editor:not([hidden]))) #demo-zoom {
     display: none;
   }
   .modes {
@@ -434,11 +433,10 @@
   }
   /* Only at widths that show the button to restore the layout. */
   @media (min-width: 1021px) {
-    .panes.zoomed {
-      display: flex;
-      .files,
+    .panes.stacked.zoomed {
+      grid-template-rows: 0 0 minmax(0, 1fr);
       .editor,
-      .divider,
+      [data-resize='editor'],
       #move-pane {
         display: none;
       }
@@ -1237,6 +1235,11 @@
   }
   .link {
     white-space: normal;
+  }
+  /* Firefox and Safari leave buttons out of selected text. */
+  .messages [data-open] {
+    -webkit-user-select: text;
+    user-select: text;
   }
   .link > :first-child {
     display: inline;

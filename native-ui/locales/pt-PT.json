@@ -2041,5 +2041,6 @@
   "End your sessions and close GladTerm, then run this command in another terminal.": "Termine as suas sessões e feche o GladTerm; depois, execute este comando noutro terminal.",
   "Empty window": "Janela vazia",
   "Chat welcome page": "Página de boas-vindas da Conversa",
-  "Tab title": "Título do separador"
+  "Tab title": "Título do separador",
+  "Stored with Git LFS. Its lines cannot be compared here.": "Guardado com Git LFS. Não é possível comparar as linhas aqui."
 }

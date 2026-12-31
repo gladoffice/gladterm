@@ -2041,5 +2041,6 @@
   "End your sessions and close GladTerm, then run this command in another terminal.": "Încheie sesiunile și închide GladTerm, apoi rulează această comandă în alt terminal.",
   "Empty window": "Fereastră goală",
   "Chat welcome page": "Pagina de întâmpinare din Chat",
-  "Tab title": "Titlul filei"
+  "Tab title": "Titlul filei",
+  "Stored with Git LFS. Its lines cannot be compared here.": "Salvat cu Git LFS. Liniile nu pot fi comparate aici."
 }

@@ -105,7 +105,10 @@ impl Repo {
         let list = ["config", "-z", "--list", "--name-only", "--show-scope"];
         let list = read(command(&self.root).args(list))?;
         let mut fields = list.split('\0');
+        let mut partial = false;
         while let (Some(scope), Some(key)) = (fields.next(), fields.next()) {
+            partial |= key == "extensions.partialclone"
+                || key.starts_with("remote.") && key.ends_with(".promisor");
             if foreign_filter(scope, key, &[".smudge"]) {
                 return Err(unsupported());
             }
@@ -137,6 +140,14 @@ impl Repo {
                     .any(|b| b.name == branch.name && b.id == branch.id)
                 {
                     return Err(changed());
+                }
+                if partial {
+                    // Git removes files before it asks for contents that a partial
+                    // clone lacks, and nothing may download them here.
+                    let (new, old) = (format!("{}^{{tree}}", branch.id), "^HEAD^{tree}");
+                    let list = ["rev-list", "--quiet", "--objects", "--no-walk", &new, old];
+                    run(command(&self.root).args(list))
+                        .map_err(|e| format!("{} {e}", unsupported()))?;
                 }
                 cmd.args(["--", &branch.name]);
             }

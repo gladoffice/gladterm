@@ -2041,5 +2041,6 @@
   "End your sessions and close GladTerm, then run this command in another terminal.": "Akhiri sesi Anda dan tutup GladTerm, lalu jalankan perintah ini di terminal lain.",
   "Empty window": "Jendela kosong",
   "Chat welcome page": "Halaman sambutan Obrolan",
-  "Tab title": "Judul tab"
+  "Tab title": "Judul tab",
+  "Stored with Git LFS. Its lines cannot be compared here.": "Disimpan dengan Git LFS. Barisnya tidak dapat dibandingkan di sini."
 }

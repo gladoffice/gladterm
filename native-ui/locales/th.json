@@ -2041,5 +2041,6 @@
   "End your sessions and close GladTerm, then run this command in another terminal.": "จบเซสชันของคุณและปิด GladTerm จากนั้นรันคำสั่งนี้ในเทอร์มินัลอื่น",
   "Empty window": "หน้าต่างว่าง",
   "Chat welcome page": "หน้าต้อนรับของแชต",
-  "Tab title": "ชื่อเรื่องของแท็บ"
+  "Tab title": "ชื่อเรื่องของแท็บ",
+  "Stored with Git LFS. Its lines cannot be compared here.": "จัดเก็บด้วย Git LFS เปรียบเทียบบรรทัดที่นี่ไม่ได้"
 }

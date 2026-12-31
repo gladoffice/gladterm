@@ -2041,5 +2041,6 @@
   "End your sessions and close GladTerm, then run this command in another terminal.": "अपने सत्र समाप्त करें और GladTerm बंद करें, फिर किसी दूसरे टर्मिनल में यह कमांड चलाएँ।",
   "Empty window": "खाली विंडो",
   "Chat welcome page": "चैट का स्वागत पेज",
-  "Tab title": "टैब का शीर्षक"
+  "Tab title": "टैब का शीर्षक",
+  "Stored with Git LFS. Its lines cannot be compared here.": "Git LFS से सहेजी गई है। इसकी पंक्तियों की तुलना यहाँ नहीं की जा सकती।"
 }

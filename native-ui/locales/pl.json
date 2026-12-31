@@ -2041,5 +2041,6 @@
   "End your sessions and close GladTerm, then run this command in another terminal.": "Zakończ swoje sesje i zamknij GladTerm, a następnie uruchom to polecenie w innym terminalu.",
   "Empty window": "Puste okno",
   "Chat welcome page": "Strona powitalna Czatu",
-  "Tab title": "Tytuł karty"
+  "Tab title": "Tytuł karty",
+  "Stored with Git LFS. Its lines cannot be compared here.": "Zapisano za pomocą Git LFS. Wierszy nie można tutaj porównać."
 }

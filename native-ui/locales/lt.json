@@ -2041,5 +2041,6 @@
   "End your sessions and close GladTerm, then run this command in another terminal.": "Užbaikite savo seansus ir užverkite GladTerm, tada paleiskite šią komandą kitame terminale.",
   "Empty window": "Tuščias langas",
   "Chat welcome page": "Pokalbio pasveikinimo puslapis",
-  "Tab title": "Kortelės antraštė"
+  "Tab title": "Kortelės antraštė",
+  "Stored with Git LFS. Its lines cannot be compared here.": "Saugoma naudojant „Git LFS“. Eilučių čia palyginti negalima."
 }

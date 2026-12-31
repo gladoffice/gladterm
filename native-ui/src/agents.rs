@@ -497,11 +497,14 @@ impl Kind {
     /// Delete an agent of the user, or bring back a built-in one. That one stays
     /// on or off.
     pub fn remove(self, id: &str) -> Result<()> {
-        self.update(id, |current| {
-            let off = current.is_some_and(|agent| agent.off);
-            Ok(self.preset(id).map(|agent| Agent { off, ..agent }))
-        })?;
+        self.update(id, |current| Ok(self.without(id, current)))?;
         Ok(())
+    }
+
+    /// What `remove` leaves of this agent.
+    pub fn without(self, id: &str, current: Option<Agent>) -> Option<Agent> {
+        let off = current.is_some_and(|agent| agent.off);
+        self.preset(id).map(|agent| Agent { off, ..agent })
     }
 
     /// Show this agent in the New menu and the command palette, or leave it out.

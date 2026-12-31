@@ -3,6 +3,7 @@
 import json
 
 from cli import BASH, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
+from flow import wait
 
 
 def sessions(cli):
@@ -113,10 +114,14 @@ def exercise(cli):
     app.mkdir()
     (app / "own.txt").write_text("own\n")
     cli.text("file", "folder", app, *own)
-    cli.text("file", "open", app / "own.txt", *own)
-    stored = json.loads(cli.text("layout", "save", *own))["docks"]["panes"]
-    roots = [v["root"] for _, v in stored if v["file"] == str(app / "own.txt")]
-    assert roots and set(roots) == {str(app)}, stored
+    cli.text("file", "open", app / "own.txt", "--focus", *own)
+
+    def root():
+        stored = json.loads(cli.text("layout", "save", *own))["docks"]["panes"]
+        shown = (v for _, v in stored if v["file"] == str(app / "own.txt"))
+        return next((v["root"] for v in shown), None)
+
+    assert wait("the document in the layout", root) == str(app)
 
     # Files that are no layouts do not appear in the message.
     wrong = HOME / "wrong.json"

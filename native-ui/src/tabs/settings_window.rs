@@ -10,7 +10,7 @@ use super::{
     picker::Picker,
     preferences::{
         Editor,
-        catalog::{CATALOG, Icon, Widget},
+        catalog::{CATALOG, Icon, Section, Widget},
     },
     remote::{Host, Hosts},
     toolbar,
@@ -23,44 +23,26 @@ use crate::{
     theme::{Preferences, Theme},
 };
 use gladterm_control::Action as Cmd;
+pub(super) use gladterm_control::commands::settings::Page;
 use gpui::{
     App, Context, Div, FocusHandle, FontWeight, KeyDownEvent, Modifiers, MouseButton, Role, Window,
     WindowHandle, WindowOptions, div, prelude::*, px, rgb,
 };
 use std::{path::PathBuf, rc::Rc};
 
-#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(super) enum Page {
-    Appearance,
-    Fonts,
-    Terminal,
-    Acp,
-    Language,
-    Hosts,
-    Plugins,
-    Keys,
-    Search,
-    Tools,
-    Permissions,
-    About,
+/// The page that a command opens.
+fn page_of(cmd: Cmd) -> Option<Page> {
+    match cmd {
+        Cmd::Hosts => Some(Page::Hosts),
+        Cmd::Plugins => Some(Page::Plugins),
+        Cmd::Keys => Some(Page::Keys),
+        _ => None,
+    }
 }
 
-impl Page {
-    fn command(cmd: Cmd) -> Option<Self> {
-        match cmd {
-            Cmd::Hosts => Some(Self::Hosts),
-            Cmd::Plugins => Some(Self::Plugins),
-            Cmd::Keys => Some(Self::Keys),
-            _ => None,
-        }
-    }
-
-    fn label(self) -> &'static str {
-        &self.section().title
-    }
-    fn icon(self) -> Div {
-        match self.section().icon {
+impl Section {
+    fn icon(&self) -> Div {
+        match self.icon {
             Icon::Palette => crate::icon!("palette", 18.),
             Icon::Languages => crate::icon!("languages", 18.),
             Icon::Type => crate::icon!("type", 18.),
@@ -204,7 +186,7 @@ impl Tabs {
     }
 
     pub(super) fn open_settings(&mut self, cmd: Cmd, w: &mut Window, cx: &mut Context<Self>) {
-        drop(self.settings(Page::command(cmd), None, true, w, cx));
+        drop(self.settings(page_of(cmd), None, true, w, cx));
     }
 
     /// Without a page, the settings window keeps the last one. `activate` gives
@@ -499,7 +481,7 @@ impl SettingsWindow {
                 .get(usize::from((n - b'0' + 9) % 10))
                 .map(|p| p.id)
         } else {
-            self.keys.pressed(e).and_then(Page::command)
+            self.keys.pressed(e).and_then(page_of)
         };
         if let Some(page) = next {
             cx.stop_propagation();
@@ -611,7 +593,7 @@ impl Render for SettingsWindow {
                 bar.child(
                     action(
                         "source",
-                        self.page.source_name(self.editor.kind),
+                        super::preferences::source::source_name(self.page, self.editor.kind),
                         self.editor.source.is_some(),
                     )
                     .child(if self.page == Page::Plugins {
@@ -664,8 +646,8 @@ impl Render for SettingsWindow {
             if filtering && count == 0 {
                 continue;
             }
-            let label = tr(page.label());
-            let icon = page.icon();
+            let label = tr(&Section::of(page).title);
+            let icon = Section::of(page).icon();
             let active = !filtering && self.page == page && self.editor.source.is_none();
             nav = nav.child(
                 div()
@@ -733,7 +715,7 @@ impl Render for SettingsWindow {
                 let logo = self.wordmark.welcome(rect, panel, w, cx, None);
                 logo.h_auto().py_8()
             });
-            let section = self.page.section();
+            let section = Section::of(self.page);
             let card = card.when(self.help && section.editor().is_some(), |card| {
                 let id = section.fields().next().unwrap().0;
                 card.child(

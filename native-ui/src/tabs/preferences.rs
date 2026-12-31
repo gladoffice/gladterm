@@ -3,7 +3,7 @@
 mod agents;
 pub(super) use agents::{agent_program, check_agent};
 pub(super) mod catalog;
-use catalog::Widget;
+use catalog::{Section, Widget};
 mod colors;
 pub(crate) use colors::{Spectrum, Track};
 mod fonts;
@@ -12,7 +12,7 @@ mod language;
 mod saved;
 pub(in crate::tabs) use saved::Saved;
 pub(super) mod outside;
-mod source;
+pub(super) mod source;
 mod themes;
 
 use super::{
@@ -502,7 +502,7 @@ impl Editor {
     fn reset_page(&mut self, page: Page) {
         let defaults = serde_json::to_value(Preferences::default()).unwrap();
         let mut current = serde_json::to_value(&self.options).unwrap();
-        for (id, _) in page.section().fields() {
+        for (id, _) in Section::of(page).fields() {
             for key in id.spec().value.split_whitespace() {
                 current[key] = defaults[key].clone();
                 self.options.choose(key, false);
@@ -559,7 +559,7 @@ impl Editor {
             Page::Appearance => Control::Hex,
             _ => Control::Language,
         };
-        let mut order = page.section().tab_order();
+        let mut order = Section::of(page).tab_order();
         order.retain(|(id, _)| match id {
             Control::AgentPermissions => !self.options.agent_permissions.is_empty(),
             Control::ScreenshotReset => !self.options.screenshot_folder.is_empty(),
@@ -1199,7 +1199,7 @@ impl SettingsWindow {
                         | Page::Permissions
                         | Page::Tools
                         | Page::About => {
-                            p.cursor = page.section().tab_order().first().map(|&(id, _)| id);
+                            p.cursor = Section::of(page).tab_order().first().map(|&(id, _)| id);
                             w.focus(&focus, cx);
                         }
                         Page::Appearance => {
@@ -2389,7 +2389,7 @@ impl Editor {
                 .render(card, &self.installed, ui, cx);
         }
         let mut body = self.scroll_page().children(header);
-        let section = page.section();
+        let section = Section::of(page);
         for (i, group) in section.rows.iter().enumerate() {
             let content = if group.preview {
                 div()

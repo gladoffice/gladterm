@@ -124,6 +124,10 @@ impl Control {
 }
 
 impl Section {
+    pub(in crate::tabs) fn of(page: Page) -> &'static Self {
+        CATALOG.pages.iter().find(|p| p.id == page).unwrap()
+    }
+
     pub fn fields(&self) -> impl Iterator<Item = (Control, usize)> + '_ {
         self.rows
             .iter()
@@ -179,12 +183,6 @@ impl Section {
     }
 }
 
-impl Page {
-    pub(in crate::tabs) fn section(self) -> &'static Section {
-        CATALOG.pages.iter().find(|p| p.id == self).unwrap()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -202,7 +200,7 @@ mod tests {
     #[test]
     fn a_heading_covers_the_rows_up_to_the_next_divider() {
         let heading = |page: Page, control| {
-            let section = page.section();
+            let section = Section::of(page);
             let (_, row) = section.fields().find(|(id, _)| *id == control).unwrap();
             section.heading(row)
         };

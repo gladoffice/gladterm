@@ -11,7 +11,7 @@ use crate::{
             catalog::{CATALOG, Field, Widget},
             check_agent, outside,
         },
-        settings_window::{self, SettingsWindow},
+        settings_window::SettingsWindow,
     },
     theme::{
         Appearance, ClosePolicy, CursorShape, MinimumContrast, Preferences, TerminalEngine,
@@ -74,7 +74,7 @@ struct Entry {
 
 fn entries() -> impl Iterator<Item = Entry> {
     CATALOG.pages.iter().flat_map(|section| {
-        let page = page_name(section.id);
+        let page = section.id;
         section
             .fields()
             .filter(|(control, _)| elsewhere(*control).is_none())
@@ -88,24 +88,6 @@ fn entries() -> impl Iterator<Item = Entry> {
                 })
             })
     })
-}
-
-fn page_name(page: settings_window::Page) -> Page {
-    use settings_window::Page as From;
-    match page {
-        From::Appearance => Page::Appearance,
-        From::Language => Page::Language,
-        From::Fonts => Page::Fonts,
-        From::Acp => Page::Acp,
-        From::Hosts => Page::Hosts,
-        From::Plugins => Page::Plugins,
-        From::Keys => Page::Keys,
-        From::Terminal => Page::Terminal,
-        From::Search => Page::Search,
-        From::Tools => Page::Tools,
-        From::Permissions => Page::Permissions,
-        From::About => Page::About,
-    }
 }
 
 fn find(name: &str) -> Result<Entry, Failure> {
@@ -517,10 +499,6 @@ impl Tabs {
                 Answer::later(task, cx)
             }
             InWindow::Open { page } => {
-                let page = page.and_then(|page| {
-                    let mut pages = CATALOG.pages.iter().map(|section| section.id);
-                    pages.find(|id| page_name(*id) == page)
-                });
                 let opened = self.settings(page, None, order.focus, w, cx);
                 let task = cx.spawn_in(w, async move |_, cx| {
                     opened.recv().await??;

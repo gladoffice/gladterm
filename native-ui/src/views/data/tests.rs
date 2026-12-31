@@ -467,6 +467,44 @@ fn a_type_change_does_not_shift_the_files_after_it() {
 }
 
 #[test]
+fn a_file_in_git_lfs_is_not_compared_with_its_pointer() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let pointer = |id: u8| format!("{}v1\noid sha256:{id}\nsize 4\n", git::LFS_POINTER);
+    run_git(root, &["init", "-q"]);
+    // As after `git lfs install`, only the user's settings name the filter.
+    fs::write(root.join(".gitattributes"), "*.csv filter=lfs -text\n").unwrap();
+    for name in ["a.csv", "b.csv", "c.csv"] {
+        fs::write(root.join(name), pointer(1)).unwrap();
+    }
+    fs::write(root.join("zed"), "old\n").unwrap();
+    run_git(root, &["add", "--all"]);
+    run_git(root, &["commit", "-qm", "first"]);
+    fs::write(root.join("a.csv"), "1,2\n3,4\n").unwrap();
+    // Not downloaded, and gone.
+    fs::write(root.join("b.csv"), pointer(2)).unwrap();
+    fs::remove_file(root.join("c.csv")).unwrap();
+    fs::write(root.join("zed"), "new\n").unwrap();
+    let doc = load_view(root, None, View::Diff(None)).unwrap();
+    let has = |text: &str| doc.rows.iter().any(|row| row.text == text);
+    assert!(has(
+        "Stored with Git LFS. Its lines cannot be compared here."
+    ));
+    assert!(!has("+1,2") && has("+oid sha256:2") && has("+new"));
+    let files = &doc.patch.as_ref().unwrap().files;
+    let found: Vec<_> = files.iter().map(|f| (f.status, &*f.path)).collect();
+    let expected = [('M', "a.csv"), ('M', "b.csv"), ('D', "c.csv"), ('M', "zed")];
+    assert_eq!(found, expected);
+    for file in files {
+        assert!(
+            doc.rows[file.row]
+                .text
+                .ends_with(&format!("b/{}", file.path))
+        );
+    }
+}
+
+#[test]
 fn another_commit_of_a_submodule_is_a_change() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

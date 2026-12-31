@@ -613,6 +613,31 @@ pub(in crate::views) fn resolve(root: &Path, revision: &str) -> Result<String, S
     full_id(id).then(|| id.to_owned()).ok_or_else(unknown)
 }
 
+/// The start of what Git LFS keeps in the repository in place of a file.
+pub(in crate::views) const LFS_POINTER: &str = "version https://git-lfs.github.com/spec/";
+
+/// Without the filter of Git LFS, which never runs here, Git compares a file with
+/// its pointer. Say so in place of a patch that replaces every line. Like the text
+/// of Git around it, this stays in English.
+fn without_pointers(text: &str) -> String {
+    const FILE: &str = "\ndiff --git ";
+    let pointer = |line: &str, sign: char| {
+        line.strip_prefix(sign)
+            .is_some_and(|line| line.starts_with(LFS_POINTER))
+    };
+    let file = |patch: &str| match patch.split_once("\n@@ ") {
+        Some((head, hunk))
+            if hunk.lines().nth(1).is_some_and(|line| pointer(line, '-'))
+                && hunk.lines().any(|line| line.starts_with('+'))
+                && !hunk.lines().any(|line| pointer(line, '+')) =>
+        {
+            format!("{head}\nStored with Git LFS. Its lines cannot be compared here.")
+        }
+        _ => patch.to_owned(),
+    };
+    text.split(FILE).map(file).collect::<Vec<_>>().join(FILE)
+}
+
 fn patch(
     mut cmd: Command,
     root: &Path,
@@ -637,7 +662,11 @@ fn patch(
     .args(revisions)
     .arg("--")
     .args(pathspec(root, file));
-    let (text, truncated) = run(&mut cmd)?;
+    let (mut text, truncated) = run(&mut cmd)?;
+    // Only files on the disk have other contents than Git keeps.
+    if !commit && revisions.len() == 1 && text.contains(LFS_POINTER) {
+        text = without_pointers(&text);
+    }
     Ok(patch_document(root, &text, truncated, commit))
 }
 

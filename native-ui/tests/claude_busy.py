@@ -96,6 +96,18 @@ def new_chat(api, fixture, gate, edit):
         x("sleep", 0.5)
         run("agent", "message", "Name a river", "--session", 2)
         wait("message to the hidden tab", lambda: received("Name a river"))
+        # A hidden tab reads no reports. The message is no draft afterward.
+        x("key", "ctrl+Page_Down")
+        wait("Claude Chat shown again", lambda: chat_active() and answered())
+        x("sleep", 0.9)
+        paste("Name a lake")
+        x("sleep", 0.5, "key", "Return", "sleep", 0.05, "key", "ctrl+Page_Up")
+        wait("message before the tab changed", lambda: received("Name a lake"))
+        x("sleep", 17, "key", "ctrl+Page_Down")
+        wait("Claude Chat after a while", chat_active)
+        x("sleep", 1, "type", "new")
+        x("sleep", 0.3, "key", "ctrl+a", "ctrl+c")
+        wait("empty composer", lambda: clipboard() == "new")
         return
 
     send(first)

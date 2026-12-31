@@ -158,7 +158,7 @@ def exercise(api, daemon, wid, name, project, fixture):
 
 
 @contextmanager
-def local_agent(name, binary, *, approval=False, hold_reply=None):
+def local_agent(name, binary, *, approval=False, hold_reply=None, script=None):
     fixture, provider = {
         "codex": (codex_chat, codex_chat.Responses),
         "claude": (claude_chat, claude_chat.Provider),
@@ -166,6 +166,7 @@ def local_agent(name, binary, *, approval=False, hold_reply=None):
     control = HOME / f"gladterm-{os.getuid()}/control"
     with ThreadingHTTPServer(("127.0.0.1", 0), provider) as server:
         server.hold_reply = hold_reply
+        server.script = script
         env, project = fixture.environment(HOME, server.server_port, binary)
         if name == "claude" and approval:
             (HOME / ".claude").mkdir(exist_ok=True)

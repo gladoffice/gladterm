@@ -20,6 +20,9 @@
 4 native-ui/tests/run.sh native-ui/tests/managed_shell.py claude target/agents/claude --approval
 5 native-ui/tests/run.sh native-ui/tests/direct_chat.py claude target/agents/claude
 5 native-ui/tests/run.sh native-ui/tests/remote_chat.py claude target/agents/claude
+85 native-ui/tests/run.sh native-ui/tests/long_agents.py claude target/agents/claude
+120 native-ui/tests/run.sh native-ui/tests/long_agents.py claude target/agents/claude --direct
+100 native-ui/tests/run.sh native-ui/tests/long_agents.py codex target/agents/codex
 2 native-ui/tests/run.sh native-ui/tests/remote_agents.py codex target/agents/codex
 4 env GLADTERM_CLAUDE=target/agents/claude native-ui/tests/run.sh native-ui/tests/agent_workspaces.py
 8 native-ui/tests/run.sh native-ui/tests/opencode_chat.py

@@ -66,8 +66,12 @@ class Responses(BaseHTTPRequestHandler):
             )
             self.wfile.flush()
 
+        script = getattr(self.server, "script", None)
+        # The text of a reply or its parts, or a tool with its input.
+        step = script(str(body["input"][-1])) if script else None
         text = (
-            RESPONSE
+            step
+            or RESPONSE
             or f"## A separate conversation\n\nThis reply belongs to **Codex**.\n\n- One input field\n- Reply {n}"
         )
         rid = f"resp_{n}"
@@ -75,22 +79,27 @@ class Responses(BaseHTTPRequestHandler):
             "response.created",
             response={"id": rid, "status": "in_progress", "output": []},
         )
-        if "Request fixture write" in inputs[-1] and not getattr(
-            self.server, "requested", False
+        if (
+            not script
+            and "Request fixture write" in inputs[-1]
+            and not getattr(self.server, "requested", False)
         ):
             self.server.requested = True
+            step = (
+                "exec_command",
+                {
+                    "cmd": "touch approval-fixture.txt",
+                    "sandbox_permissions": "require_escalated",
+                    "justification": "Request fixture write?",
+                },
+            )
+        if isinstance(step, tuple):
             tool = {
                 "type": "function_call",
-                "id": "fc_test",
-                "call_id": "call_fixture",
-                "name": "exec_command",
-                "arguments": json.dumps(
-                    {
-                        "cmd": "touch approval-fixture.txt",
-                        "sandbox_permissions": "require_escalated",
-                        "justification": "Request fixture write?",
-                    }
-                ),
+                "id": f"fc_{n}",
+                "call_id": f"call_{n}",
+                "name": step[0],
+                "arguments": json.dumps(step[1]),
                 "status": "completed",
             }
             event("response.output_item.done", output_index=0, item=tool)
@@ -114,13 +123,17 @@ class Responses(BaseHTTPRequestHandler):
             content_index=0,
             part={"type": "output_text", "text": "", "annotations": []},
         )
-        event(
-            "response.output_text.delta",
-            item_id=msg["id"],
-            output_index=0,
-            content_index=0,
-            delta=text,
-        )
+        parts = [text] if isinstance(text, str) else text
+        text = ""
+        for part in parts:
+            text += part
+            event(
+                "response.output_text.delta",
+                item_id=msg["id"],
+                output_index=0,
+                content_index=0,
+                delta=part,
+            )
         msg.update(
             status="completed",
             content=[{"type": "output_text", "text": text, "annotations": []}],

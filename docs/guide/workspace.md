@@ -241,7 +241,7 @@ You can drag files and folders out of a Files pane to the same places. Over a Fi
 
 #### Change the terminal directory
 
-At a local shell prompt, right-click a folder, or open **Folder actions** for the root folder, and choose **Change terminal directory**. New default Bash and Zsh tabs change directories immediately through a shell key binding. Text at the prompt stays unsubmitted. Both shells refresh the prompt immediately. The displayed directory follows your shell prompt settings.
+At a local shell prompt, right-click a folder, or open **Folder actions** for the root folder, and choose **Change terminal directory**. Without a [startup script](../startup.md#marks-of-prompts-and-commands), new default Bash and Zsh tabs change directories immediately through a shell key binding. Text at the prompt stays unsubmitted. Both shells refresh the prompt immediately. The displayed directory follows your shell prompt settings.
 
 If you see paste review in an older or custom shell, start with an empty prompt, check the destination, confirm the paste and press **Enter**. Alternatively, open a new default tab for one-click changes.
 

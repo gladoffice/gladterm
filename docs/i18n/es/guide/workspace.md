@@ -241,7 +241,7 @@ También puedes arrastrar archivos y carpetas desde un panel de Archivos hasta e
 
 #### Cambiar el directorio de la terminal
 
-Con el shell local en el prompt, haz clic derecho en una carpeta, o abre **Acciones de carpeta** para la carpeta raíz, y elige **Cambiar directorio de la terminal**. Las pestañas nuevas que usan Bash o Zsh con la configuración predeterminada cambian de directorio inmediatamente mediante un atajo del shell. El texto que haya en el prompt no se envía. Ambos shells actualizan el prompt al instante. El directorio que se muestra depende de la configuración de tu prompt.
+Con el shell local en el prompt, haz clic derecho en una carpeta, o abre **Acciones de carpeta** para la carpeta raíz, y elige **Cambiar directorio de la terminal**. Sin un [script de inicio](../startup.md#marks-of-prompts-and-commands), las pestañas nuevas que usan Bash o Zsh con la configuración predeterminada cambian de directorio inmediatamente mediante un atajo del shell. El texto que haya en el prompt no se envía. Ambos shells actualizan el prompt al instante. El directorio que se muestra depende de la configuración de tu prompt.
 
 Si un shell antiguo o personalizado te pide revisar el pegado, empieza con el prompt vacío, comprueba el destino, confirma el pegado y pulsa **Intro**. Otra opción es abrir una pestaña nueva con la configuración predeterminada para cambiar de directorio con un solo clic.
 

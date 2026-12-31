@@ -22,7 +22,7 @@ def sentences(path, functions):
 
 def main():
     host = sentences("src/bin/gladterm/mobile.rs", "reject")
-    core = sentences("mobile/core/src/lib.rs", "disconnected|failed")
+    core = sentences("mobile/core/src/lib.rs", "disconnected|failed|unanswered")
     assert all(text.isascii() for text in host)
     messages = host | core
 

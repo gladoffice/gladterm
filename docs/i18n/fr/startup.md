@@ -14,7 +14,7 @@ Les nouveaux onglets Bash et Zsh de l’application de bureau marquent les invit
 - **Points d’entrée perdus.** Avec Bash 5.1 ou ultérieur, les marqueurs survivent à `source ~/.bashrc`, à moins que `PROMPT_COMMAND` ne soit exporté. Si une commande retire le point d’entrée, elle reste considérée comme active jusqu’à ce que vous saisissiez la suivante. L’onglet fonctionne ensuite comme sans marqueurs.
 - **Powerlevel10k** reconstruit son invite en dernier, de sorte que le marqueur de fin d’invite manque. Le suivi des codes de retour fonctionne. Pour obtenir tous les marqueurs, définissez `POWERLEVEL9K_TERM_SHELL_INTEGRATION=true` dans `.p10k.zsh`.
 - **Fish 4** marque lui-même ses commandes. Zsh 5.10, encore en développement, le fait sans le code de retour. GladTerm remplace ces marqueurs par les siens. Si vous désactivez le réglage, ceux de Zsh restent.
-- **Aucun marqueur** n’apparaît avec Bash avant 4.4 (par exemple le 3.2 de macOS), avec un `PS1` en lecture seule, dans les shells via SSH, dans un shell lancé dans un autre shell et après des commandes explicites comme `gladterm open -- bash`.
+- **Aucun marqueur** n’apparaît avec Bash avant 4.4 (par exemple le 3.2 de macOS), avec un `PS1` en lecture seule, dans les shells via SSH, dans un shell lancé dans un autre shell, après des commandes explicites comme `gladterm open -- bash`, ni dans aucun onglet tant qu’un `startup.lua` ou `GLADTERM_STARTUP_EXEC` est utilisé. Un tel script désactive aussi les [raccourcis du shell](agents.md#bash-and-zsh-shortcuts), et [**Changer de dossier dans le terminal**](guide/workspace.md#change-the-terminal-directory) vous fait vérifier une commande `cd`.
 
 ## Script Lua
 

@@ -210,7 +210,7 @@ See [extension points](docs/extensions/README.md) for Chat hooks, dock views and
 
 ### Run a script for each new terminal
 
-On the service host, save this as `~/.config/gladterm/startup.lua`. On Windows, use `%APPDATA%\gladterm\startup.lua`. An absolute `XDG_CONFIG_HOME` replaces the first folder. The script runs once per new PTY. Switching views or tabs and reconnecting leave the program running. Without the file, the program starts directly.
+On the service host, save this as `~/.config/gladterm/startup.lua`. On Windows, use `%APPDATA%\gladterm\startup.lua`. An absolute `XDG_CONFIG_HOME` replaces the first folder. The script runs once per new PTY. Switching views or tabs and reconnecting leave the program running. Without the file, the program starts directly. With it, new tabs have [no prompt marks and shell shortcuts](docs/startup.md#marks-of-prompts-and-commands).
 
 ```lua
 env.EDITOR = "vim"

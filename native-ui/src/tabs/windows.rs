@@ -22,7 +22,6 @@ pub(super) enum Open {
 /// A new window. `pane` is the selected pane of what moved there.
 pub(super) struct Desktop {
     pub window: WindowHandle<Tabs>,
-    #[allow(dead_code)]
     pub pane: Option<u64>,
 }
 

@@ -14,7 +14,7 @@ Las pestañas nuevas de Bash y Zsh del escritorio marcan los prompts y los coman
 - **Pérdida de hooks.** En Bash 5.1 o posterior, las marcas sobreviven a `source ~/.bashrc`, salvo si se exporta `PROMPT_COMMAND`. Si un comando elimina el hook, dicho comando se considera en ejecución hasta que introduzcas el siguiente. A partir de entonces, la pestaña funciona como si no tuviera marcas.
 - **Powerlevel10k** reconstruye su prompt en último lugar, por lo que falta la marca al final del prompt. Los códigos de salida funcionan. Para disponer de todas las marcas, define `POWERLEVEL9K_TERM_SHELL_INTEGRATION=true` en `.p10k.zsh`.
 - **Fish 4** marca sus comandos por sí mismo. Zsh 5.10, aún en desarrollo, también lo hace pero sin el código de salida. GladTerm sustituye estas marcas por las suyas. Si desactivas el ajuste, las de Zsh se mantienen.
-- **No aparecen marcas** en versiones de Bash anteriores a la 4.4 (como la 3.2 de macOS), con una variable `PS1` de solo lectura, en shells a través de SSH, en shells abiertos dentro de otro shell o después de comandos explícitos como `gladterm open -- bash`.
+- **No aparecen marcas** en versiones de Bash anteriores a la 4.4 (como la 3.2 de macOS), con una variable `PS1` de solo lectura, en shells a través de SSH, en shells abiertos dentro de otro shell, después de comandos explícitos como `gladterm open -- bash` ni en ninguna pestaña mientras se use un `startup.lua` o `GLADTERM_STARTUP_EXEC`. Un script así también desactiva los [atajos del shell](agents.md#bash-and-zsh-shortcuts), y [**Cambiar directorio de la terminal**](guide/workspace.md#change-the-terminal-directory) te pide revisar un comando `cd`.
 
 ## Script de Lua
 

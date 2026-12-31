@@ -23,9 +23,9 @@ Use the release binaries for [GladTerm](../README.md) and its [native client](..
 native-ui/tests/run.sh bench/window_pss.py
 ```
 
-The test uses a temporary home and private X display. For each workload it starts one product at a time in a fresh window, samples one tab, opens 19 more with Ctrl+Shift+T, then samples again. Each sample follows four seconds of settling time. Both windows measured 940×866 pixels with the tab bar visible and a 100×40 terminal per tab. The WezTerm configuration adjusts font size, line height and padding to match the GladTerm window.
+The test uses a temporary home and private X display. For each workload it starts one product at a time in a fresh window, samples one tab, opens 19 more with Ctrl+Shift+T, then samples again. Each sample follows four seconds of settling time. Both windows measured 940×866 pixels with the tab bar visible and a 100×40 terminal per tab. Since then, the default fonts and bars of GladTerm changed and with them the grid. The driver now takes the grid of the first GladTerm window and gives WezTerm the same one in a window of the same size. The WezTerm configuration adjusts font size, line height and padding for that.
 
-Each Bash shell starts at a plain prompt or prints 1,039 numbered lines of 96 ASCII characters before the prompt. That leaves 39 output lines on screen and 1,000 in scrollback. After each sample the driver checks the dimensions and reads back the lines and prompt from every tab using GladTerm's transcript and WezTerm's `cli get-text`.
+Each Bash shell starts at a plain prompt or prints numbered lines of 96 ASCII characters before the prompt. Their number leaves 1,000 lines in scrollback for any number of rows. In this run it was 1,039, with 39 of them on screen. After each sample the driver checks the dimensions and reads back the lines and prompt from every tab using GladTerm's transcript and WezTerm's `cli get-text`.
 
 ## Scope
 

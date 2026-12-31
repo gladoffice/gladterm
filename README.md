@@ -223,7 +223,7 @@ You can also compile a [Rust startup program](examples/startup.rs) and set `GLAD
 
 In [Sessions](docs/guide/workspace.md#find-and-organize-sessions), press **Ctrl+F** to search, **G** to group by project or **F2** to rename a session. Press **Space** to mark rows, then **Alt+A** to attach the available ones. With a local Chat draft, choose **Keep draft & detach** to resume editing in the same window.
 
-Local `gladterm`, `open`, `codex`, `claude` and `run` start the service on demand. Programs inherit the service's launch environment. Local `gladterm open` starts in your current directory. Use `gladterm open --cd ~/project` to pick another. After `cd`, new tabs, splits and program windows inherit the shell’s current directory.
+Local `gladterm`, `open`, `codex`, `claude` and `run` start the service on demand. Programs inherit the service's launch environment, except the variables of other terminals. Local `gladterm open` starts in your current directory. Use `gladterm open --cd ~/project` to pick another. After `cd`, new tabs, splits and program windows inherit the shell’s current directory.
 
 In **Settings → Terminal → Startup**, choose whether to restore the previous layout, remember the window size and position, or open Sessions and Files by default. **Reset layout** keeps one terminal and leaves the other sessions running.
 

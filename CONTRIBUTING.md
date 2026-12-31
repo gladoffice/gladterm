@@ -44,10 +44,14 @@ The desktop paths below are relative to [native-ui/src/](native-ui/src/). Run a 
 | WinGet, Scoop, AUR, Snap, Homebrew, apt and dnf | [templates](packaging/), [channel files](scripts/channels.py), [repositories](scripts/linux_repository.sh) | Workflow [Package channels](.github/workflows/channels.yml), [guide](docs/packaging.md#package-channels) |
 | Terminal rendering, selection, screenshots | [screen model](src/screen.rs), `grid.rs`, `grid/{layout,selection,capture}.rs`, `context_menu.rs` | `grid.py`, `selection.py`, `ime_paste.py`, `tools.py` |
 | Windows, tabs, docks and restore | `tabs.rs`, `tabs/{docks,cross_window,workspace,close}.rs` | `panes.py`, `dock_splits.py`, `tool_shortcuts.py`, `last_window.py` |
-| Chat launch, live events and display | `tabs/launcher.rs`, `agent.rs`, `chat.rs`, `worker/rich/markdown.rs`, `worker/links.rs`, `chat_view.rs` | `chat_table.py`, `chat_links.py`, [CLI fixtures](native-ui/README.md#agent-sessions) |
+| Chat launch, live events and display | `tabs/launcher.rs`, `agent.rs`, `chat.rs`, `worker/rich/markdown.rs`, `worker/links.rs`, `chat_view.rs` | `chat_table.py`, `chat_links.py`, `chat_recovery.py`, [CLI fixtures](native-ui/README.md#agent-sessions) |
 | Terminal, file and conversation search | `tabs/find.rs`, `tabs/project.rs`, `project_search.rs`, `file_index/manager.rs`, `history.rs`, `history/index.rs`, `history/opencode.rs`, `history/antigravity.rs` | `search_scope.py`, `search_memory.py`, `project_location.py`, `file_index.py`, `history_search.py` |
-| Files, Editor and Git | `views/{directory,edit,git}.rs`, `views/edit/segment.rs`, `editor/fold.rs`, `editor/fold/rules.rs` | `file_moves.py`, `file_drag_out.py`, `file_segments.py`, `file_folds.py`, `git_source.py` |
+| Files, Editor and Git | `views/{directory,edit,git}.rs`, `views/follow.rs` and `views/git/follow.rs` for changes on disk, `views/edit/segment.rs`, `editor/fold.rs`, `editor/fold/rules.rs` | `file_edit.py`, `file_moves.py`, `file_drag_out.py`, `file_segments.py`, `file_folds.py`, `git_source.py`, `cli_git.py`, `markdown_preview.py` |
 | Commands `gladterm GROUP COMMAND` and permissions of agents | [definitions](control/src/commands/), [rules](control/src/permission.rs), [service](src/commands/), [window](native-ui/src/tabs/control/), [reference](docs/commands.md) | `cargo test --manifest-path control/Cargo.toml`, `cli_*.py` |
+| Trust boundaries | [promises with their code and tests](docs/security-review.md#promises-to-test) | `tests/run.sh tests.test_hostile`, `cli_permission.py`, `resume_agents.py` |
+| Screen readers | `speech.rs` | `screen_reader.py`, also with `--chat`, and `orca_speech.py` with a real Orca |
+| Pairing and phone apps | [sharing](src/bin/gladterm/share.rs), [requests of a device](src/bin/gladterm/mobile.rs), [transport](pair/), [apps](mobile/) | `pair.py`, [phone tests](mobile/README.md#run-the-tests) |
+| Speed, memory and long runs | [drivers and results](bench/) | [A day of use](bench/day.md), [100 GB of conversations](bench/conversations.md) |
 | Settings, keyboard actions and translations | [form layout](native-ui/settings.json), `theme.rs`, `tabs/preferences/catalog.rs`, [actions](control/src/lib.rs), [catalogs](native-ui/locales/) | `preferences.py`, `settings_search.py`, `language.py` |
 | Update notices | `update.rs`, `tabs/updates.rs`, `platform/install.rs` | `updates.py`, [all package formats](.github/workflows/updates.yml) |
 | Website and published guides | [site development](site/README.md), [guide sources](docs/guide/), [Chromium tests](site/tests/) | From `site/`, run `bun run build` then `bun run test` |
@@ -104,9 +108,12 @@ Some checks still need a person or a special machine:
 - [remote_agents.py](native-ui/tests/remote_agents.py) runs only with Codex, as Claude Code calls its service before the menu that this test needs.
 - [opencode_children.py](tests/opencode_children.py) was written for OpenCode 2.0.32 and fails with the pinned 2.6.7, where the parent finishes before its subagent asks for permission.
 - [bash_resize.py](native-ui/tests/bash_resize.py) fails with the Bash 5.3.9 of Ubuntu 26.04, which sends extra backspaces after a resize.
+- [work_day.py](native-ui/tests/work_day.py) compares files on disk through a day with Files, Editor and Git, and takes too much time and space for every push. [chat_sessions.py](native-ui/tests/chat_sessions.py) uses Chat of the real Claude Code or Codex in a random order that a seed repeats. [orca_speech.py](native-ui/tests/orca_speech.py) needs Orca. Run them by hand after larger changes to these parts.
 - [chat_capture.py](native-ui/tests/chat_capture.py) records new prompt samples and checks nothing.
 - Alacritty runs only in the unit tests of the service and once in the [Linux packages](tests/linux-preview.sh). For the other tests set `GLADTERM_ENGINE=alacritty`. A `terminal_engine` in the settings of a test takes precedence, and windows always send one. A build without `--features ghostty` has only Alacritty. The `--scale` and `--measure` modes measure time and memory, which vary too much on shared runners.
 - Real accounts, cloud models, a real graphics card and a daily desktop session stay manual.
+
+The [mobile workflow](.github/workflows/ios.yml) builds both phone apps and tests them in an emulator and a simulator, for pull requests that change them or pairing, and when you start it by hand.
 
 The [website workflow](.github/workflows/site.yml) builds the site and runs its Chromium tests after a push that changes the site, the documentation or a README file.
 

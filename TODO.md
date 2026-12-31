@@ -43,8 +43,8 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 ## After alpha
 
-- [ ] Try the index of conversations with real transcripts on macOS and Windows, and with more than 100 GB on Linux.
-- [ ] Verify LAN pairing, revocation and a user-provided Cloudflare Tunnel on separate physical devices.
+- [ ] Try the index of conversations with real transcripts on macOS and Windows, and with more than 100 GB on Linux. A [benchmark](bench/conversations.md) with made-up transcripts is ready for the last one.
+- [ ] Verify LAN pairing, revocation and a user-provided Cloudflare Tunnel on separate physical devices. The [test with network namespaces](mobile/README.md#run-the-tests) covers separate hosts on one computer.
 - [ ] Finish the macOS port on Intel and Apple silicon and test it on real Macs, including macOS 11 and Apple silicon. Sign and notarize the DMG and offer it through Homebrew Cask.
 - [ ] Verify that an installed alpha.1 reports the next published release and shows the right update steps for each package format.
 - [x] Try the marks of prompts and commands with the development version of Zsh 5.10 and on macOS. The [tests of Zsh](tests/test_shell_marks.py) pass with both.
@@ -83,7 +83,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Test [slow mounts, heavy redraws, long histories and an interrupted journal rotation](tests/test_stress.py) without stalls in unrelated sessions.
 - [x] Test remote reconnection, observer promotion, custom sockets, workspace restoration and mixed hosts [under concurrent use](native-ui/tests/mixed_hosts.py). `terminal send` and `agent message` are refused while a client on another device controls the terminal, also when it takes over from a running script. A window does not pass `terminal send`, `agent message` or `agent draft` on to a terminal of another host.
 - [x] Exercise plugin [failures, upgrade and removal during active work](native-ui/tests/plugin_packages.py), also in two windows and two processes. Verify [long Chat sessions, partial events and approvals](native-ui/tests/long_agents.py) with Claude Code 2.1.357 and Codex 0.179.0.
-- [ ] For any included mobile preview, test rotation, keyboard resizing, CJK composition, changed prompts during touch, cancellation and reconnection on real devices.
+- [ ] For any included mobile preview, test rotation, keyboard resizing, CJK composition, changed prompts during touch, cancellation and reconnection on real devices. The [emulator and simulator tests](mobile/README.md#run-the-tests) cover these without real keyboards, networks and touch screens. Follow the [steps for a phone](mobile/README.md#check-on-a-phone).
 
 ## Before the first stable release
 
@@ -94,5 +94,5 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Resolve outstanding data loss, unintended input, accessibility and stability blockers. Revisit the independent review after changes to trust boundaries.
 - [x] Document [supported platforms, updates and the promises for 1.0.0](docs/compatibility.md): command line, automation, configuration, plugins and the daemon protocol. Reserve `1.0.0` for a stable public contract.
 - [x] Verify backup, upgrade and rollback on Linux between dev.8, alpha.1 and the beta, including older clients and retained sessions. [upgrade.py](tests/upgrade.py) repeats it for alpha.1 and later.
-- [ ] Exercise clean installs and long daily-use sessions on real computers. The [workflows](docs/packaging.md#which-systems-the-workflows-cover) cover containers and hosted runners.
+- [ ] Exercise clean installs and long daily-use sessions on real computers. The [workflows](docs/packaging.md#which-systems-the-workflows-cover) cover containers and hosted runners. A [driver](bench/day.md) packs a day of use into about an hour.
 - [ ] Rebuild and verify the artifacts of the stable release in CI. Check signatures, provenance, dependencies, third-party notices, published checksums, user documentation and the process for reporting regressions. All 16 packages of 1.0.0-alpha.1 passed, but the ones for macOS and Windows have no developer signature.

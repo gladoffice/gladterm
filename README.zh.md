@@ -223,7 +223,7 @@ print("Starting " .. argv[1])
 
 在[会话列表](docs/guide/workspace.md#find-and-organize-sessions)中按**Ctrl+F**搜索，按**G**按项目分组，按**F2**重命名会话。按**空格**勾选，再按**Alt+A**连接其中可用的会话。关闭带有草稿的本地对话标签页时，可选择**保留草稿并分离**，稍后在同一窗口重新连接并继续编辑。
 
-在本机运行`gladterm`或使用`open`、`codex`、`claude`、`run`新建会话时，会按需启动服务。程序继承服务启动时的环境。本机`gladterm open`默认使用当前目录，可用`gladterm open --cd ~/project`另选目录。在Shell中执行`cd`后，新建标签页、分屏和程序窗口都会沿用切换后的目录。
+在本机运行`gladterm`或使用`open`、`codex`、`claude`、`run`新建会话时，会按需启动服务。程序继承服务启动时的环境，但不包括其他终端设置的变量。本机`gladterm open`默认使用当前目录，可用`gladterm open --cd ~/project`另选目录。在Shell中执行`cd`后，新建标签页、分屏和程序窗口都会沿用切换后的目录。
 
 在**设置→终端→启动**中，可以分别选择是否恢复上次布局、记住窗口大小和位置，以及默认显示会话和文件。**恢复默认布局**会保留一个终端，其他会话继续在后台运行。
 

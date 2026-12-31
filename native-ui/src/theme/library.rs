@@ -429,7 +429,8 @@ impl Library {
             let e = e?;
             let name = e.file_name();
             if let Some(stem) = name.to_str().and_then(|s| s.strip_suffix(SUFFIX))
-                && e.file_type()?.is_file()
+                // Follow links, as the windows do.
+                && e.path().is_file()
                 && let Ok(f) = Family::read(&e.path())
                 && stem == f.name
             {
@@ -897,6 +898,39 @@ mod tests {
         lib.write(dir)?;
         lib.retire(dir)?;
         assert_eq!(files(), 1);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_theme_stays_in_use() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let elsewhere = tempfile::tempdir()?;
+        let theme = Family {
+            name: "Mine".into(),
+            ..builtin("sky").unwrap().clone()
+        };
+        let file = elsewhere.path().join("mine.json");
+        theme.write(&file, false)?;
+        let link = path(dir.path(), "user:Mine")?;
+        std::os::unix::fs::symlink(&file, &link)?;
+        // Reading a link to a device or a folder must not stop the list.
+        std::os::unix::fs::symlink("/dev/zero", path(dir.path(), "user:Device")?)?;
+        std::os::unix::fs::symlink(dir.path(), path(dir.path(), "user:Folder")?)?;
+
+        let mut lib = Library::load_from(dir.path())?;
+        assert_eq!(lib.users, [("user:Mine".to_owned(), theme)]);
+        let mut p = Preferences::default();
+        p.select_family(Layer::Ui, "user:Mine", &lib)?;
+        assert!(!lib.modified(&p, Layer::Ui));
+        lib.stage(&mut p);
+        assert_eq!(p.id(Layer::Ui), "user:Mine");
+        assert!(!lib.changed());
+
+        // Deleting it removes the link only.
+        lib.remove(&mut p, "user:Mine")?;
+        lib.retire(dir.path())?;
+        assert!(!link.is_symlink() && file.exists());
         Ok(())
     }
 

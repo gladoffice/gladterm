@@ -761,11 +761,14 @@ def exercise(cli):
     listed = cli.json("permission", "list")
     assert listed["caller"]["agent"] is None
     assert listed["saved"] == [{"agent": "codex", "level": "layout"}]
+    session = {"session": claude.session, "agent": "claude", "level": "layout"}
+    assert listed["sessions"] == [session]
     # "Always" ends with its entry in Settings, without another command.
     rules(permissions=[])
     for command in (service, window):
         assert ask(codex, "Deny", *command)[0] == DENIED
     cli.text("permission", "revoke")
+    assert cli.json("permission", "list")["sessions"] == []
     assert ask(claude, "Deny", *window)[0] == DENIED
 
     whole_command(cli, claude)

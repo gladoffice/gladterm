@@ -77,7 +77,7 @@ What you can allow also depends on what you see and what runs:
 - **Allow once** for a terminal counts only while the same program runs there as at the time of the question. If GladTerm cannot tell, it refuses. Only a command that a shell without [marks](startup.md#marks-of-prompts-and-commands) runs by itself can stay unnoticed.
 - For a [button of a plugin](worker.md#buttons-that-run-a-command), the question names the plugin. **Allow for this session** is missing then, and input to an open terminal offers only **Allow once** and **Deny**.
 
-Change the rules or remove an **Always allow** in [Settings → CLI permissions](guide/configuration.md#cli-permissions). For the answers that last for a session, use the command line:
+Change the rules or remove an **Always allow** in [Settings → CLI permissions](guide/configuration.md#cli-permissions). For the answers that last for a session, use the command line. Below the rules, `permission list` names each session with such an answer, its agent and the level:
 
 ```sh
 gladterm permission list

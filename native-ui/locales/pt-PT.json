@@ -1389,6 +1389,7 @@
   "The archive has too many names to list them here. You can extract it.": "O arquivo comprimido tem demasiados nomes para os listar aqui. Pode extraí-lo.",
   "The disk is full. Free some space and try again.": "O disco está cheio. Liberte espaço e tente novamente.",
   "The file is not an archive that GladTerm knows.": "O ficheiro não é um arquivo comprimido que o GladTerm reconheça.",
+  "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.": "As respostas para uma sessão não estão nesta lista. Utilize gladterm permission list para as ver e gladterm permission revoke para as revogar.",
   "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.": "Estas regras aplicam-se aos agentes que utilizam a linha de comandos do GladTerm. Evitam erros, mas um programa executado com o seu utilizador pode contorná-las. Só o utilizador pode responder a um pedido de aprovação de outro agente.",
   "Toggle ignored files": "Alternar ficheiros ignorados",
   "Tools & Notifications": "Ferramentas e notificações",

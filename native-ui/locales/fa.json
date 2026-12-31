@@ -1389,6 +1389,7 @@
   "The archive has too many names to list them here. You can extract it.": "نام‌های این بایگانی بیشتر از آن است که اینجا فهرست شود. می‌توانید آن را استخراج کنید.",
   "The disk is full. Free some space and try again.": "دیسک پر است. مقداری فضا آزاد کنید و دوباره تلاش کنید.",
   "The file is not an archive that GladTerm knows.": "این پرونده بایگانی‌ای نیست که GladTerm بشناسد.",
+  "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.": "پاسخ‌های مربوط به یک نشست در این فهرست نیستند. برای دیدن آن‌ها از gladterm permission list و برای پس گرفتنشان از gladterm permission revoke استفاده کنید.",
   "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.": "این قواعد برای عامل‌هایی است که از خط فرمان GladTerm استفاده می‌کنند. جلوی اشتباه را می‌گیرند، اما برنامه‌ای که با کاربر شما اجرا می‌شود می‌تواند آن‌ها را دور بزند. فقط شما می‌توانید به درخواست تأیید عامل دیگر پاسخ دهید.",
   "Toggle ignored files": "تغییر وضعیت پرونده‌های نادیده‌گرفته‌شده",
   "Tools & Notifications": "ابزارها و اعلان‌ها",

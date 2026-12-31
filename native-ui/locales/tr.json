@@ -1389,6 +1389,7 @@
   "The archive has too many names to list them here. You can extract it.": "Arşivde burada listelenemeyecek kadar çok ad var. Arşivi çıkarabilirsiniz.",
   "The disk is full. Free some space and try again.": "Disk dolu. Biraz yer açıp yeniden deneyin.",
   "The file is not an archive that GladTerm knows.": "Dosya, GladTerm’in tanıdığı bir arşiv değil.",
+  "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.": "Bir oturum için verilen yanıtlar bu listede yer almaz. Görmek için gladterm permission list, geri almak için gladterm permission revoke kullanın.",
   "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.": "Bu kurallar GladTerm komut satırını kullanan aracılar için geçerlidir. Hataları önler, ancak kullanıcınız olarak çalışan bir program bunları aşabilir. Başka bir aracının onay isteğini yalnızca siz yanıtlayabilirsiniz.",
   "Toggle ignored files": "Yok sayılan dosyaları aç veya kapat",
   "Tools & Notifications": "Araçlar ve bildirimler",

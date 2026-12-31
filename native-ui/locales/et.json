@@ -1389,6 +1389,7 @@
   "The archive has too many names to list them here. You can extract it.": "Arhiivis on siin loetlemiseks liiga palju nimesid. Saad selle lahti pakkida.",
   "The disk is full. Free some space and try again.": "Ketas on täis. Vabasta ruumi ja proovi uuesti.",
   "The file is not an archive that GladTerm knows.": "Fail ei ole GladTermile tuntud arhiiv.",
+  "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.": "Ühe seansi kohta antud vastuseid selles loendis ei ole. Nende vaatamiseks kasuta käsku gladterm permission list ja tagasivõtmiseks käsku gladterm permission revoke.",
   "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.": "Need reeglid kehtivad agentidele, kes kasutavad GladTermi käsurida. Need hoiavad ära vigu, kuid sinu kasutajana töötav programm saab neist mööda minna. Teise agendi kinnitustaotlusele saad vastata ainult sina.",
   "Toggle ignored files": "Lülita eiratavad failid sisse või välja",
   "Tools & Notifications": "Tööriistad ja teavitused",

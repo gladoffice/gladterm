@@ -33,6 +33,7 @@ impl Server {
                         .collect(),
                     caller,
                     saved: policy.saved,
+                    sessions: self.questions.sessions(),
                 })
             }
             InService::Revoke { session } => {

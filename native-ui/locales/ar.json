@@ -1389,6 +1389,7 @@
   "The archive has too many names to list them here. You can extract it.": "يحتوي الأرشيف على أسماء أكثر من أن تُعرض هنا. يمكنك استخراجه.",
   "The disk is full. Free some space and try again.": "القرص ممتلئ. أفرغ بعض المساحة وحاول مرة أخرى.",
   "The file is not an archive that GladTerm knows.": "الملف ليس أرشيفًا يعرفه GladTerm.",
+  "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.": "لا تتضمن هذه القائمة الإجابات الخاصة بجلسة. استخدم gladterm permission list لعرضها وgladterm permission revoke لسحبها.",
   "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.": "تسري هذه القواعد على الوكلاء الذين يستخدمون سطر أوامر GladTerm. وهي تمنع الأخطاء، لكن يمكن لبرنامج يعمل بحساب المستخدم الخاص بك تجاوزها. أنت وحدك من يمكنه الرد على طلب موافقة من وكيل آخر.",
   "Toggle ignored files": "تبديل الملفات المتجاهلة",
   "Tools & Notifications": "الأدوات والإشعارات",

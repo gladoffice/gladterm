@@ -1389,6 +1389,7 @@
   "The archive has too many names to list them here. You can extract it.": "Arkivet har for mange navn til å vise dem her. Du kan pakke det ut.",
   "The disk is full. Free some space and try again.": "Disken er full. Frigjør plass og prøv igjen.",
   "The file is not an archive that GladTerm knows.": "Filen er ikke et arkiv som GladTerm kjenner.",
+  "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.": "Svar for en økt er ikke i denne listen. Bruk gladterm permission list for å se dem og gladterm permission revoke for å trekke dem tilbake.",
   "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.": "Disse reglene gjelder agenter som bruker kommandolinjen til GladTerm. De hindrer feil, men et program som kjører som brukeren din, kan omgå dem. Bare du kan svare på en annen agents forespørsel om godkjenning.",
   "Toggle ignored files": "Slå ignorerte filer av eller på",
   "Tools & Notifications": "Verktøy og varsler",

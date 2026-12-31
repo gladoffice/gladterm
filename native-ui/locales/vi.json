@@ -1389,6 +1389,7 @@
   "The archive has too many names to list them here. You can extract it.": "Gói lưu trữ có quá nhiều tên để liệt kê tại đây. Bạn có thể giải nén nó.",
   "The disk is full. Free some space and try again.": "Đĩa đã đầy. Hãy giải phóng dung lượng rồi thử lại.",
   "The file is not an archive that GladTerm knows.": "Tệp này không phải gói lưu trữ mà GladTerm nhận biết.",
+  "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.": "Các câu trả lời cho một phiên không có trong danh sách này. Dùng gladterm permission list để xem và gladterm permission revoke để thu hồi.",
   "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.": "Các quy tắc này áp dụng cho tác nhân dùng dòng lệnh GladTerm. Chúng ngăn sai sót, nhưng một chương trình chạy bằng người dùng của bạn có thể vượt qua. Chỉ bạn mới có thể trả lời yêu cầu phê duyệt của tác nhân khác.",
   "Toggle ignored files": "Bật/tắt tệp bị bỏ qua",
   "Tools & Notifications": "Công cụ & Thông báo",

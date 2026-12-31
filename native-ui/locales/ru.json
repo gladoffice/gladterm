@@ -1389,6 +1389,7 @@
   "The archive has too many names to list them here. You can extract it.": "В архиве слишком много имён, чтобы перечислить их здесь. Его можно извлечь.",
   "The disk is full. Free some space and try again.": "Диск заполнен. Освободите место и повторите попытку.",
   "The file is not an archive that GladTerm knows.": "Этот файл не является архивом, известным GladTerm.",
+  "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.": "Ответов для одного сеанса в этом списке нет. Чтобы увидеть их, используйте gladterm permission list, а чтобы отозвать — gladterm permission revoke.",
   "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.": "Эти правила действуют для агентов, которые используют командную строку GladTerm. Они предотвращают ошибки, но программа, запущенная от вашего имени, может их обойти. Только вы можете ответить на запрос подтверждения другого агента.",
   "Toggle ignored files": "Переключить игнорируемые файлы",
   "Tools & Notifications": "Инструменты и уведомления",

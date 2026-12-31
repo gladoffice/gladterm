@@ -1389,6 +1389,7 @@
   "The archive has too many names to list them here. You can extract it.": "আর্কাইভে এত বেশি নাম আছে যে এখানে তালিকা দেখানো যাচ্ছে না। আপনি এটি এক্সট্রাক্ট করতে পারেন।",
   "The disk is full. Free some space and try again.": "ডিস্ক ভরে গেছে। কিছু জায়গা খালি করে আবার চেষ্টা করুন।",
   "The file is not an archive that GladTerm knows.": "ফাইলটি GladTerm-এর পরিচিত কোনো আর্কাইভ নয়।",
+  "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.": "কোনো সেশনের জন্য দেওয়া উত্তর এই তালিকায় নেই। সেগুলো দেখতে gladterm permission list এবং ফিরিয়ে নিতে gladterm permission revoke ব্যবহার করুন।",
   "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.": "এই নিয়মগুলো GladTerm-এর কমান্ড লাইন ব্যবহারকারী এজেন্টদের জন্য। এগুলো ভুল ঠেকায়, কিন্তু আপনার ব্যবহারকারী হিসেবে চলা কোনো প্রোগ্রাম এগুলো এড়িয়ে যেতে পারে। অন্য এজেন্টের অনুমোদনের অনুরোধের উত্তর শুধু আপনিই দিতে পারেন।",
   "Toggle ignored files": "উপেক্ষিত ফাইল টগল করুন",
   "Tools & Notifications": "টুল ও বিজ্ঞপ্তি",

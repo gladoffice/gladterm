@@ -1389,6 +1389,7 @@
   "The archive has too many names to list them here. You can extract it.": "Το συμπιεσμένο αρχείο έχει πάρα πολλά ονόματα για να εμφανιστούν εδώ. Μπορείτε να το αποσυμπιέσετε.",
   "The disk is full. Free some space and try again.": "Ο δίσκος είναι γεμάτος. Ελευθερώστε χώρο και δοκιμάστε ξανά.",
   "The file is not an archive that GladTerm knows.": "Το αρχείο δεν είναι συμπιεσμένο αρχείο που γνωρίζει το GladTerm.",
+  "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.": "Οι απαντήσεις για μία συνεδρία δεν περιλαμβάνονται σε αυτή τη λίστα. Χρησιμοποιήστε gladterm permission list για να τις δείτε και gladterm permission revoke για να τις ανακαλέσετε.",
   "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.": "Αυτοί οι κανόνες ισχύουν για πράκτορες που χρησιμοποιούν τη γραμμή εντολών του GladTerm. Αποτρέπουν λάθη, αλλά ένα πρόγραμμα που εκτελείται με τον χρήστη σας μπορεί να τους παρακάμψει. Μόνο εσείς μπορείτε να απαντήσετε σε αίτημα έγκρισης άλλου πράκτορα.",
   "Toggle ignored files": "Εναλλαγή αρχείων που αγνοούνται",
   "Tools & Notifications": "Εργαλεία και ειδοποιήσεις",

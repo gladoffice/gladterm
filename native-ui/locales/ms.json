@@ -1389,6 +1389,7 @@
   "The archive has too many names to list them here. You can extract it.": "Arkib mempunyai terlalu banyak nama untuk disenaraikan di sini. Anda boleh mengekstraknya.",
   "The disk is full. Free some space and try again.": "Cakera penuh. Kosongkan sedikit ruang dan cuba lagi.",
   "The file is not an archive that GladTerm knows.": "Fail ini bukan arkib yang dikenali GladTerm.",
+  "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.": "Jawapan untuk satu sesi tiada dalam senarai ini. Gunakan gladterm permission list untuk melihatnya dan gladterm permission revoke untuk menarik baliknya.",
   "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.": "Peraturan ini terpakai kepada ejen yang menggunakan baris perintah GladTerm. Peraturan ini mencegah kesilapan, tetapi program yang berjalan sebagai pengguna anda boleh memintasnya. Hanya anda boleh menjawab permintaan kelulusan ejen lain.",
   "Toggle ignored files": "Togol fail yang diabaikan",
   "Tools & Notifications": "Alatan & Pemberitahuan",

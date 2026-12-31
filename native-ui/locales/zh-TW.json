@@ -1389,6 +1389,7 @@
   "The archive has too many names to list them here. You can extract it.": "壓縮包內檔案過多，無法在此列出，但仍可解壓。",
   "The disk is full. Free some space and try again.": "磁碟空間不足。請清理空間後重試。",
   "The file is not an archive that GladTerm knows.": "GladTerm不支援此檔案格式。",
+  "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.": "此列表不包含僅對某個會話有效的答覆。可用gladterm permission list檢視，用gladterm permission revoke撤回。",
   "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.": "這些規則適用於使用GladTerm命令列的智慧體。它們可以防止誤操作，但以你的使用者身份執行的程式能夠繞過它們。其他智慧體的審批請求只能由你本人答覆。",
   "Toggle ignored files": "切換已忽略的檔案",
   "Tools & Notifications": "工具與通知",

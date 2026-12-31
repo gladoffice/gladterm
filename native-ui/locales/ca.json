@@ -1389,6 +1389,7 @@
   "The archive has too many names to list them here. You can extract it.": "L’arxiu comprimit té massa noms per llistar-los aquí. Pots extreure’l.",
   "The disk is full. Free some space and try again.": "El disc és ple. Allibera espai i torna-ho a provar.",
   "The file is not an archive that GladTerm knows.": "El fitxer no és un arxiu comprimit que GladTerm conegui.",
+  "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.": "Les respostes per a una sessió no són en aquesta llista. Fes servir gladterm permission list per veure-les i gladterm permission revoke per retirar-les.",
   "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.": "Aquestes regles s’apliquen als agents que utilitzen la línia d’ordres de GladTerm. Eviten errors, però un programa que s’executa amb el teu usuari les pot eludir. Només tu pots respondre una sol·licitud d’aprovació d’un altre agent.",
   "Toggle ignored files": "Commuta els fitxers ignorats",
   "Tools & Notifications": "Eines i notificacions",

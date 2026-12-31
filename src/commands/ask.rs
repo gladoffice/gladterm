@@ -5,7 +5,7 @@ use crate::{
     session::Receiver,
 };
 use gladterm_control::{
-    commands::Call,
+    commands::{Call, permission::SessionPermission},
     permission::{Caller, Level, Question, Reply},
 };
 use serde::Deserialize;
@@ -122,6 +122,21 @@ impl Questions {
             .iter()
             .filter(|(allowed, _)| allowed == caller)
             .map(|(_, level)| *level)
+            .collect()
+    }
+
+    /// All answers that last for a session, so that the user can find them.
+    pub fn sessions(&self) -> Vec<SessionPermission> {
+        self.lasting
+            .borrow()
+            .iter()
+            .filter_map(|(caller, level)| {
+                Some(SessionPermission {
+                    session: caller.session?,
+                    agent: caller.agent.clone()?,
+                    level: *level,
+                })
+            })
             .collect()
     }
 
@@ -305,6 +320,11 @@ mod tests {
         let number = questions.open(self::asked(&asked));
         questions.answer(number, Reply::Session).unwrap();
         assert_eq!(questions.granted(&asked.caller), [Level::Read]);
+        let sessions = questions.sessions();
+        assert_eq!(sessions.len(), 1);
+        assert_eq!(sessions[0].session, 1);
+        assert_eq!(sessions[0].agent, "claude");
+        assert_eq!(sessions[0].level, Level::Read);
         assert!(
             questions
                 .granted(&question(2, Level::Read).caller)
@@ -332,5 +352,6 @@ mod tests {
             .unwrap();
         questions.revoke(None);
         assert!(questions.granted(&asked.caller).is_empty());
+        assert!(questions.sessions().is_empty());
     }
 }

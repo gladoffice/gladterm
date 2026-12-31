@@ -1389,6 +1389,7 @@
   "The archive has too many names to list them here. You can extract it.": "이름이 너무 많아 여기에 모두 나열할 수 없습니다. 압축은 풀 수 있습니다.",
   "The disk is full. Free some space and try again.": "디스크가 가득 찼습니다. 공간을 확보한 후 다시 시도하세요.",
   "The file is not an archive that GladTerm knows.": "GladTerm에서 지원하는 압축 파일이 아닙니다.",
+  "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.": "세션에만 적용되는 답변은 이 목록에 없습니다. 확인하려면 gladterm permission list, 취소하려면 gladterm permission revoke 명령을 사용하세요.",
   "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.": "이 규칙은 GladTerm 명령줄을 사용하는 에이전트에 적용됩니다. 실수를 막아 주지만, 사용자 계정으로 실행되는 프로그램은 우회할 수 있습니다. 다른 에이전트의 승인 요청에는 사용자만 답할 수 있습니다.",
   "Toggle ignored files": "무시된 파일 전환",
   "Tools & Notifications": "도구 및 알림",

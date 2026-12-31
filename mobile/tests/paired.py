@@ -242,6 +242,12 @@ class Paired(unittest.TestCase):
             turn("left", 1)
             capture("tall landscape")
 
+    def test_refused_camera_names_the_permission(self):
+        click("Scan QR code")
+        refuse = device()(resourceIdMatches=".*:id/permission_deny_button")
+        assert refuse.click_exists(20)
+        find("Allow camera access in Settings")
+
     def test_cancel(self):
         click("Paste invitation")
         find("Invitation link")

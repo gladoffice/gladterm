@@ -978,7 +978,9 @@ impl Client {
                 div()
                     .id(("form-title", view.page))
                     .role(Role::Heading)
-                    .aria_label(heading)
+                    .aria_label(heading.clone())
+                    // VoiceOver is only told of a node with a value.
+                    .aria_value(heading)
                     .announced(if form.kind == Kind::Permission {
                         Live::Assertive
                     } else {

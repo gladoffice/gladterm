@@ -1228,10 +1228,10 @@ impl Find {
                         .id("unavailable-sources")
                         .text_color(rgb(ui.warning))
                         .text_size(crate::theme::ui_text(cx))
-                        .child(msg(
+                        .child(crate::speech::news(msg(
                             "{} unavailable · F5 to retry",
                             &[&self.unavailable.len()],
-                        ))
+                        )))
                         .tooltip(super::tip(
                             self.unavailable
                                 .iter()

@@ -558,6 +558,7 @@ impl Tabs {
 
 impl Render for Tabs {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::speech::listen(window);
         if std::mem::take(&mut self.arriving) {
             // GPUI runs the tasks of a view in the last window that read it
             // while drawing. Read hidden panes too, or theirs would stop when

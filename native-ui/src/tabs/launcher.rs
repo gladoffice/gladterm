@@ -701,12 +701,11 @@ impl Tabs {
                 .when(!installed.agents.is_empty() && local, |s| {
                     s.child(extras.children(crate::scrollbar::vertical(&self.launcher.scroll, cx)))
                 })
-                .children(
-                    installed
-                        .error
-                        .clone()
-                        .map(|e| div().text_color(rgb(ui.error)).child(e)),
-                )
+                .children(installed.error.clone().map(|e| {
+                    div()
+                        .text_color(rgb(ui.error))
+                        .child(crate::speech::news(e))
+                }))
         };
         let popup = popup.child(divider());
         popup

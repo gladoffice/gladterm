@@ -968,6 +968,7 @@ impl ChildWindow for SearchWindow {
 
 impl Render for SearchWindow {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::speech::listen(w);
         let root = Self::root(&self.focus, cx).line_height(px(22.));
         let root = self
             .with_input_menu(root, cx)

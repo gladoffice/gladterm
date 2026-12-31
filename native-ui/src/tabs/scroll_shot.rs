@@ -2,7 +2,6 @@
 //! join what passes by into one tall picture. The user scrolls. GladTerm never
 //! sends input to another program.
 use super::{Tabs, preferences::button, toolbar};
-use crate::speech::Spoken;
 use crate::{
     i18n::tr,
     platform::{
@@ -16,7 +15,6 @@ use crate::{
 use anyhow::{Context as _, Result};
 use async_channel::{Receiver, Sender};
 use futures_lite::future;
-use gpui::accesskit::Live;
 use gpui::{
     AnyWindowHandle, AsyncWindowContext, Bounds, Context, CursorStyle, FocusHandle, FontWeight,
     KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit,
@@ -492,6 +490,7 @@ impl AreaWindow {
 
 impl Render for AreaWindow {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::speech::listen(w);
         self.drag.resume(w, cx, |page| &mut page.drag);
         let theme = *Theme::get(cx);
         let ui = theme.ui();
@@ -592,11 +591,8 @@ impl Render for AreaWindow {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .id("hint")
                     .text_color(rgb(ui.muted))
-                    .role(Role::Status)
-                    .announced(Live::Polite)
-                    .child(crate::speech::text(tr(hint))),
+                    .child(crate::speech::news(tr(hint))),
             )
             .child(action("Cancel").on_click(|_, w, _| w.remove_window()))
             .when(!self.source_is_window, |footer| {

@@ -1,5 +1,6 @@
 """Read terminal text, hidden input and Chat through AT-SPI on a private D-Bus and X display."""
 
+import hashlib
 import os
 import re
 import subprocess as sp
@@ -36,19 +37,21 @@ AGENT = (
     + f"""
 import time
 send(id=read()["id"], result={{"sessionId": "active"}})
-turn = read()
-for text in {REPLY!r}:
-    send(method="session/update", params={{"sessionId": "active", "update": {{
-        "sessionUpdate": "agent_message_chunk",
-        "content": {{"type": "text", "text": text}}
-    }}}})
-    time.sleep(0.1)
-send(id=9, method="session/request_permission", params={{"sessionId": "active",
-    "toolCall": {{"toolCallId": "t", "rawInput": {{"command": "make check"}}}},
-    "options": [{{"optionId": "a", "name": "Allow once", "kind": "allow_once"}},
-        {{"optionId": "r", "name": "Reject", "kind": "reject_once"}}]}})
-assert read()["result"]["outcome"]["optionId"] == "r"
-send(id=turn["id"], result={{"stopReason": "end_turn"}})
+for request in (9, 10):
+    turn = read()
+    for text in {REPLY!r}:
+        send(method="session/update", params={{"sessionId": "active", "update": {{
+            "sessionUpdate": "agent_message_chunk",
+            "content": {{"type": "text", "text": text}}
+        }}}})
+        time.sleep(0.1)
+    send(id=request, method="session/request_permission", params={{
+        "sessionId": "active",
+        "toolCall": {{"toolCallId": f"t{{request}}", "rawInput": {{"command": "make check"}}}},
+        "options": [{{"optionId": "a", "name": "Allow once", "kind": "allow_once"}},
+            {{"optionId": "r", "name": "Reject", "kind": "reject_once"}}]}})
+    assert read()["result"]["outcome"]["optionId"] == "r"
+    send(id=turn["id"], result={{"stopReason": "end_turn"}})
 read()
 """
 )
@@ -139,6 +142,11 @@ def place(node):
     node.clear_cache()
     attributes = Atspi.Accessible.get_attributes(node) or {}
     return attributes.get("posinset"), attributes.get("setsize")
+
+
+def heard(events, text):
+    """Wait until the reader was told exactly this."""
+    wait(text, lambda: drain() or text in [value for _, value in events])
 
 
 def terminal():
@@ -287,6 +295,23 @@ def launcher():
     wait("focus back in the terminal", lambda: focused(terminal()))
 
 
+def tools():
+    """The reader hears the row of the Tools menu that the arrow keys select."""
+    wait("terminal", lambda: (node := terminal()) and focused(node))
+    with recording("object:announcement") as events:
+        for key, name in (
+            ("ctrl+shift+j", "Screenshot"),
+            ("Down", "Pick a color"),
+            ("Up", "Screenshot"),
+            ("Right", "Select an area"),
+        ):
+            x("key", key)
+            heard(events, name)
+            events.clear()
+    x("key", "Escape", "Escape")
+    wait("menu closed", lambda: find(Atspi.Role.MENU, "Tools") is None)
+
+
 def paste_review():
     """The reader hears the selected answer, which stands outside of the terminal."""
     wait("terminal", terminal)
@@ -414,6 +439,9 @@ def settings():
     press("Tab", "Refresh")
     x("key", "Tab")
     wait("focus on automatic updates", check_box)
+    with recording("object:announcement") as events:
+        x("key", "alt+r")
+        heard(events, "Inputs and filters were reset.")
     x("key", "ctrl+7")
     wait("Plugins", lambda: find(Atspi.Role.BUTTON, "Install / update…"))
     press("Tab", "Install / update…")
@@ -436,6 +464,20 @@ def settings():
     wait("focus on the next one", lambda: pressed_by_enter() not in (None, first))
     x("key", "Return")
     wait("focus on its name", lambda: pressed_by_enter() is None)
+    x("key", "Escape")
+    return_to_main(main)
+
+
+def refusal():
+    """The reader hears why the palette does not run a command."""
+    main = x("getwindowfocus")
+    x("key", "ctrl+shift+p")
+    settings_window(main, "GladTerm · Command palette")
+    x("type", "permission.focus")
+    wait("command", lambda: find(Atspi.Role.LIST_ITEM, "Go to permission question"))
+    with recording("object:announcement") as events:
+        x("key", "Return")
+        heard(events, "No agent is asking for permission.")
     x("key", "Escape")
     return_to_main(main)
 
@@ -518,6 +560,16 @@ def files():
         wait(name, lambda name=name: focused(find(Atspi.Role.TREE_ITEM, name)))
     row = find(Atspi.Role.TREE_ITEM, "one.txt")
     assert place(row) == ("1", "2"), place(row)
+    # The button beside a checksum says its value.
+    x("key", "Menu")
+    wait("menu", lambda: find(Atspi.Role.MENU_ITEM, "Checksums…")).do_action(0)
+    copy = "Copy · SHA-256"
+    button = wait("checksum", lambda: find(Atspi.Role.BUTTON, copy))
+    value = button.get_description()
+    assert value == hashlib.sha256(b"one.txt").hexdigest(), value
+    x("key", "Escape")
+    wait("closed", lambda: find(Atspi.Role.BUTTON, copy) is None)
+    wait("Files again", lambda: focused(find(Atspi.Role.TREE_ITEM, "one.txt")))
     # The path keeps the keyboard while Down moves through the menu below it.
     x("key", "ctrl+l")
     wait("menu of folders", lambda: find(Atspi.Role.MENU_ITEM))
@@ -529,6 +581,9 @@ def files():
             "the row that was read",
             lambda: find(Atspi.Role.MENU_ITEM, events[-1][1]),
         )
+    # Orca drops events that follow each other quickly, except those of an alert.
+    line = find(Atspi.Role.NOTIFICATION, events[-1][1])
+    assert line, "The row is no alert"
     # Out of the menu, the path and Files.
     x("key", "Escape", "Escape", "Escape")
     wait("terminal", lambda: focused(terminal()))
@@ -590,6 +645,9 @@ def chat():
         assert not any("word1 " in value for value in said[:-1]), said
         # The document stayed the same object for all these updates.
         assert find(Atspi.Role.HEADING, "You") == own
+        # The tab says what its dot shows.
+        tab = find(Atspi.Role.PAGE_TAB)
+        wait("state", lambda: "Needs approval" in tab.get_description())
         # Nothing moves the keyboard to the card but the command.
         assert pressed_by_enter() is None
         x("key", "ctrl+alt+g")
@@ -623,6 +681,46 @@ def chat():
     wait("focus in the menu", lambda: focused(item))
     x("key", "Escape")
     wait("menu closed", lambda: find(Atspi.Role.MENU_ITEM, "Copy") is None)
+    away(entry)
+
+
+def away(entry):
+    """A question waits in silence while the user is in another window."""
+    question = "Tool permission requested"
+    main = x("getwindowfocus")
+    Atspi.Component.grab_focus(entry)
+    wait("focus on the composer", lambda: focused(entry))
+    x("type", "again")
+    wait("second draft", lambda: text(entry) == "again")
+    with recording("object:announcement") as events:
+
+        def asked():
+            return [value for _, value in events].count(question)
+
+        x("key", "Return")
+        wait("sent", lambda: text(entry) == "")
+        x("key", "ctrl+comma")
+        settings_window(main, "GladTerm · Settings")
+        wait("card", lambda: find(Atspi.Role.ALERT, question), timeout=30)
+        settled()
+        assert asked() == 0, events
+        x("key", "Escape")
+        return_to_main(main)
+        wait("question", lambda: drain() or asked())
+        settled()
+        assert asked() == 1, events
+        # It is not read again after the next visit.
+        x("key", "ctrl+comma")
+        settings_window(main, "GladTerm · Settings")
+        settled()
+        x("key", "Escape")
+        return_to_main(main)
+        settled()
+        assert asked() == 1, events
+    x("key", "ctrl+alt+g")
+    wait("focus on Reject", lambda: pressed_by_enter() == "Reject")
+    x("key", "Return")
+    wait("answered", lambda: find(Atspi.Role.ALERT, question) is None)
 
 
 if __name__ == "__main__":
@@ -641,6 +739,7 @@ if __name__ == "__main__":
                     hidden_input()
                     menu()
                     launcher()
+                    tools()
                     hidden_tab()
                     saved()
                 with window(1):
@@ -651,6 +750,7 @@ if __name__ == "__main__":
                 with local_service(), window(cli=CLI[:1]):
                     unsaved()
                     settings()
+                    refusal()
                     notifications()
                 # Pasting asks first with an input method other than Fcitx.
                 os.environ["XMODIFIERS"] = "@im=none-here"

@@ -9,6 +9,7 @@ use crate::{
     context_menu::{Flyout, MENU_MARGIN, Panel, heading_to, menu_row, popup},
     i18n::tr,
     platform::{files::Place, portal},
+    speech::Spoken,
     theme::{Preferences, Theme, ui_width},
 };
 use gladterm_control::Action as Cmd;
@@ -563,6 +564,8 @@ impl Tabs {
         for (i, row) in rows.iter().enumerate() {
             let open = menu.open.get(level) == Some(&i);
             let mark = row.view.and_then(|id| self.view_mark(id, cx));
+            // A reader cannot follow the focus into a deferred popup.
+            let current = menu.level == level && menu.cursor[level] == Some(i);
             let item = menu_row(
                 row.label.clone(),
                 row.shortcut.clone().into(),
@@ -575,8 +578,9 @@ impl Tabs {
             .id(("tool", i))
             .role(Role::MenuItem)
             .aria_label(row.label.clone())
+            .said_when(current, row.label.clone())
             .when_some(row.note, |s, note| {
-                s.child(
+                s.aria_description(tr(note)).child(
                     div()
                         .flex_none()
                         .text_size(crate::theme::ui_text(cx) * 0.85)

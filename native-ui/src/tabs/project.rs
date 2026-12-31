@@ -1503,7 +1503,7 @@ impl Search {
                         .truncate()
                         .tooltip(super::tip(self.root.display().to_string()))
                         .text_color(rgb(ui.link))
-                        .child(self.root.display().to_string()),
+                        .child(crate::speech::text(self.root.display().to_string())),
                 )
                 .child(
                     div()

@@ -482,12 +482,21 @@ impl Tabs {
         } else {
             None
         };
+        // A reader hears what the dot and the line below the title show.
+        let about: Vec<_> = [
+            alert.map(|state| super::activity_badge(state, theme.ui()).0),
+            mark.map(|_| tr(color_name(group.color))),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
         div()
             .id(("session", id))
             .role(Role::Tab)
             .aria_label(title.clone())
             .aria_selected(selected)
             .aria_position_in_set(index)
+            .when(!about.is_empty(), |s| s.aria_description(about.join(" · ")))
             .map(|s| target_tab(s, select.clone(), window, cx))
             .when(self.view_menu.is_none(), |s| {
                 let title = title.clone();
@@ -522,7 +531,7 @@ impl Tabs {
             .text_color(rgb(surface.ink(0xb4c6de)))
             .bg(rgb(surface.0))
             .when_some(mark, |s, mark| {
-                s.aria_description(tr(color_name(group.color))).child(
+                s.child(
                     div()
                         .absolute()
                         .bottom_0()

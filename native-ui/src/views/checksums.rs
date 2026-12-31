@@ -766,6 +766,7 @@ impl Tool {
                     let label = tr(if copied { "Copied" } else { "Copy" });
                     let name = format!("{label} · {}", one.name());
                     self.icon_button(("copy", place), name, label, ui)
+                        .aria_description(value.clone())
                         .child(if copied {
                             crate::icon!("check", 14.)
                         } else {
@@ -1191,7 +1192,11 @@ impl Tool {
             .flex_none()
             .gap_1()
             .text_color(rgb(ui.muted))
-            .children(lines.into_iter().map(|line| div().child(line)))
+            .children(
+                lines
+                    .into_iter()
+                    .map(|line| div().child(crate::speech::text(line))),
+            )
     }
 
     fn contents(&self, cx: &Context<Self>) -> AnyElement {

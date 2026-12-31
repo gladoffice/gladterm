@@ -77,7 +77,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Support [indentation-based code folding](docs/guide/editing.md#fold-code-in-the-file-editor) without an LSP. Verify nested blocks, navigation, selection and editing in [the desktop test](native-ui/tests/file_folds.py).
 - [x] Fold Markdown headings and fenced code, fold all blocks or to a level, and keep folds through undo and reloads. Verify it in [the desktop test](native-ui/tests/file_folds.py).
 - [x] Load large UTF-8 files [one page at a time](docs/guide/large-files.md) and [save edits without changing other pages](native-ui/tests/file_segments.py).
-- [ ] Have a person use GladTerm with Orca on a real desktop. Check the announcements during updates and that no hidden or sensitive content is read.
+- [ ] Have a person use GladTerm with Orca on a real desktop. Follow the [trial of 20 minutes](docs/screen-reader-trial.md), which also covers VoiceOver and NVDA. Check the announcements during updates and that no hidden or sensitive content is read.
 - [x] Make session management and project navigation distinct and discoverable. Verify local and remote file scope, nested projects and Git views in [the scope test](native-ui/tests/navigation_scope.py) and [the project test](native-ui/tests/project_line.py).
 - [ ] Repeat the [50- and 100-tab benchmarks](bench/desktop.md) on an idle host with a hardware GPU. Measure input latency, CPU, RSS and GPU use with active, hidden and idle terminals.
 - [x] Test [slow mounts, heavy redraws, long histories and an interrupted journal rotation](tests/test_stress.py) without stalls in unrelated sessions.

@@ -118,19 +118,20 @@ pub(crate) struct Package {
 
 pub(crate) type Found = (String, Result<Package, String>);
 
-/// The folders below `plugins/`, on or off, with what is wrong with them.
-pub(crate) fn discover() -> io::Result<Vec<Found>> {
-    list(&plugin_paths::directory()?)
+/// The folders below `plugins/`, on or off, with what is wrong with them. Each ID
+/// in `on` is there too, because its folder can be gone.
+pub(crate) fn discover(on: &[String]) -> io::Result<Vec<Found>> {
+    list(&plugin_paths::directory()?, on)
 }
 
-fn list(directory: &Path) -> io::Result<Vec<Found>> {
+fn list(directory: &Path, on: &[String]) -> io::Result<Vec<Found>> {
     let entries = match fs::read_dir(directory) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
+        Ok(entries) => Some(entries),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(e) => return Err(e),
     };
-    let mut found = Vec::new();
-    for entry in entries {
+    let mut found: Vec<Found> = Vec::new();
+    for entry in entries.into_iter().flatten() {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().into_owned();
         // Chat adapters are files. An editor or Git can keep a hidden folder here.
@@ -139,6 +140,11 @@ fn list(directory: &Path) -> io::Result<Vec<Found>> {
         }
         let package = open(directory, &name);
         found.push((name, package));
+    }
+    for id in on {
+        if !found.iter().any(|(name, _)| name == id) {
+            found.push((id.clone(), open(directory, id)));
+        }
     }
     found.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(found)
@@ -438,14 +444,18 @@ mod tests {
     #[test]
     fn folders_are_listed_without_running_them() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(list(&dir.path().join("missing")).unwrap().is_empty());
+        let missing = dir.path().join("missing");
+        assert!(list(&missing, &[]).unwrap().is_empty());
+        // One that is on stays in the list, so that someone can turn it off.
+        let found = list(&missing, &["cat".into()]).unwrap();
+        assert!(matches!(&found[..], [(id, Err(_))] if id == "cat"));
         let folder = package(dir.path(), GOOD);
         fs::create_dir(folder.join("img")).unwrap();
         fs::write(folder.join("img/a.png"), "").unwrap();
         fs::create_dir(dir.path().join(".git")).unwrap();
         fs::create_dir(dir.path().join("bad name")).unwrap();
         fs::write(dir.path().join("length.chat.lua"), "").unwrap();
-        let found = list(dir.path()).unwrap();
+        let found = list(dir.path(), &[]).unwrap();
         let names: Vec<_> = found.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(names, ["bad name", "cat"]);
         assert!(found[0].1.is_err());

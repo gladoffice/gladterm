@@ -352,12 +352,13 @@ impl SettingsWindow {
         };
         let plan = current.preview.take().unwrap().plan;
         cx.notify();
+        let on = cx.global::<Preferences>().enabled_plugins.clone();
         let work = cx.background_spawn(async move {
             let result = match &plan {
                 Plan::Adapter(p) => p.save(),
                 Plan::Folder(p) => p.save(),
             };
-            let packages = packages::discover().unwrap_or_default();
+            let packages = packages::discover(&on).unwrap_or_default();
             (plan, result, plugins::installed(), packages)
         });
         cx.spawn(async move |tabs, cx| {

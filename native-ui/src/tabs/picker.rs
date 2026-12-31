@@ -404,7 +404,9 @@ impl SettingsWindow {
     }
 
     pub(super) fn pick_plugins(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let found = cx.background_spawn(async { (plugins::installed(), packages::discover()) });
+        let on = cx.global::<Preferences>().enabled_plugins.clone();
+        let found =
+            cx.background_spawn(async move { (plugins::installed(), packages::discover(&on)) });
         self.plugin_load = Some(cx.spawn_in(window, async move |this, cx| {
             let (files, packages) = found.await;
             // Both lists are in the same folder.

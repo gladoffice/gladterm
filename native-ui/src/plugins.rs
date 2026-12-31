@@ -225,7 +225,7 @@ pub fn command(args: &[String]) -> Result<()> {
             for (kind, path) in installed()? {
                 println!("{}\t{path}", kind.label());
             }
-            for (_, package) in crate::packages::discover()? {
+            for (_, package) in crate::packages::discover(&[])? {
                 if let Ok(package) = package {
                     println!("Plugin\t{}", package.folder.display());
                 }

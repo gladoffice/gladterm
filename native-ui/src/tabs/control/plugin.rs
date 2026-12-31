@@ -96,11 +96,15 @@ impl Running {
         }
         // GladTerm alpha.1 refuses the whole list for a kind that it does not know.
         let mut folders = Vec::new();
-        for (id, package) in packages::discover()? {
+        let on: Vec<_> = self.packages.keys().cloned().collect();
+        for (id, package) in packages::discover(&on)? {
             use packages::State;
             let (state, error) = match self.packages.get(&id) {
                 None | Some(State::Off) => ("off", package.err()),
-                Some(State::Waiting) => ("installed", None),
+                Some(State::Waiting) => match package.err() {
+                    None => ("installed", None),
+                    error => ("failed", error),
+                },
                 Some(State::Running) => ("running", None),
                 Some(State::Failed(error)) => ("failed", Some(error.clone())),
             };

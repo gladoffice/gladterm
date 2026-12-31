@@ -382,7 +382,10 @@ mod tests {
         let mut names: Vec<_> = names.filter(|name| name != ".lock").collect();
         names.sort_unstable();
         assert_eq!(names, [".cat.previous", "cat"]);
-        assert_eq!(crate::packages::list(&dir).unwrap().len(), 1);
+        assert_eq!(
+            crate::packages::list(&dir, &["cat".into()]).unwrap().len(),
+            1
+        );
     }
 
     #[test]

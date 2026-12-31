@@ -347,9 +347,17 @@ def exercise(api):
         press("Add tab. Runs: gladterm tab new", Atspi.Role.BUTTON)
         wait("a terminal", terminal_active)
         wait("its tab", lambda: mine("tab-content"))
-        cli.text("plugin", "off", "parts")
+        # Settings can turn it off without its folder. Then it can come back.
+        away = HOME / "away" / "parts"
+        away.parent.mkdir()
+        parts.rename(away)
+        refused = cli.result("plugin", "install", away)
+        assert row() and refused.returncode and "Turn off" in refused.stderr
+        switch("parts")
         wait("nothing of it", lambda: not mine("tab-content"))
         assert enabled() == [] and STATE.exists()
+        cli.text("plugin", "install", away)
+        assert row()["state"] == "off"
         cli.text("plugin", "remove", "parts")
         assert not STATE.exists()
 

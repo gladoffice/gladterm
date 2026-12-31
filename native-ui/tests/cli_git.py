@@ -147,22 +147,25 @@ def follows_other_programs(cli):
         )
 
     changed("a.txt")
-    # The selected line moves with its file. It goes when that file changes.
-    b = ROOT / "b.txt"
-    b.write_text("chosen\n")
-    git("add", "b.txt")
-    changed("a.txt", "b.txt")
+    git("reset", "--hard")
+    changed()
+    # The selected line moves with its file. It goes when that file changes. Only new
+    # files with one line: the patch has to fit, because a scrolled one stays as it is.
+    chosen = ROOT / "2.txt"
+    chosen.write_text("chosen\n")
+    git("add", "2.txt")
+    changed("2.txt")
     keys("End")
     (ROOT / "0.txt").write_text("first\n")
     git("add", "0.txt")
-    changed("0.txt", "a.txt", "b.txt")
+    changed("0.txt", "2.txt")
     set_clipboard("nothing")
     keys("Return")
     wait("copied the selected line", lambda: "chosen" in clipboard())
-    b.write_text("other\n")
+    chosen.write_text("other\n")
     (ROOT / "1.txt").write_text("second\n")
-    git("add", "b.txt", "1.txt")
-    changed("0.txt", "1.txt", "a.txt", "b.txt")
+    git("add", "1.txt", "2.txt")
+    changed("0.txt", "1.txt", "2.txt")
     set_clipboard("nothing")
     keys("Return")
     sleep(0.5)

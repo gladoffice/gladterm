@@ -37,8 +37,82 @@ def slow_pdf():
     return out + table + end
 
 
+def follows_other_programs(cli):
+    """An agent rewrites the open file while no Files view is there to tell."""
+    folder = ROOT / "one/two"
+    folder.mkdir(parents=True)
+    file, other = folder / "agent.txt", ROOT / "other.txt"
+    file.write_text("one\n")
+    other.write_text("other\n")
+    before = cli.active()
+    for path in (other, file):
+        cli.json("file", "open", path, "--keep")
+    cli.json("editor", "show", file, "--focus")
+    cli.text("pane", "focus", "--pane", before)
+    views = cli.json("dock", "list")["views"]
+    assert not [v for v in views if v["name"].startswith("files")], views
+
+    # Neither shows nor checks anything by itself.
+    def document():
+        documents = cli.json("editor", "list")["documents"]
+        return next(d for d in documents if d["path"] == str(file))
+
+    def replace(text):
+        new = file.with_suffix(".new")
+        new.write_text(text)
+        new.replace(file)
+
+    lines = wait("loaded file", lambda: document()["lines"])
+    file.write_text("one\ntwo\n")
+    wait("written in place", lambda: document()["lines"] == lines + 1)
+    replace("one\ntwo\nthree\n")
+    wait("replaced", lambda: document()["lines"] == lines + 2)
+    file.unlink()
+    sleep(1.5)
+    assert document()["lines"] == lines + 2, "a missing file took its text away"
+    file.write_text("back\n")
+    wait("the file came back", lambda: document()["lines"] == lines)
+
+    # As when another branch has no such folders, but in slow steps.
+    for text, size in ("a\nb\n", 1), ("a\n", 0):
+        shutil.rmtree(folder.parent)
+        for missing in (folder.parent, folder):
+            sleep(1)
+            missing.mkdir()
+        sleep(1)
+        file.write_text(text)
+        wait("the folders came back", lambda n=size: document()["lines"] == lines + n)
+
+    # Unsaved edits stay, and so does what the agent wrote.
+    cli.json("editor", "insert", "mine\n", "--end", "--file", file)
+    replace("agent\n")
+    sleep(1.5)
+    assert document()["unsaved"] and document()["lines"] == lines + 1
+    cli.result("editor", "save", file)
+    assert document()["unsaved"] and file.read_text() == "agent\n"
+    cli.json("editor", "revert", file, "--discard")
+    wait("the text of the agent", lambda: document()["lines"] == lines)
+
+    # Behind another view it reads nothing and catches up when it returns.
+    views = cli.json("dock", "list")["views"]
+    (pane,) = [v for v in views if v["name"].startswith("editor")]
+    git = cli.json("dock", "new", "git", "--to", pane["place"])
+    assert not document()["visible"]
+    file.write_text("1\n2\n3\n")
+    sleep(1.5)
+    assert document()["lines"] == lines, "a hidden Editor read the file"
+    cli.json("dock", "show", pane["name"])
+    wait("caught up", lambda: document()["lines"] == lines + 2)
+    cli.text("dock", "hide", git["name"])
+    for path in (file, other):
+        cli.text("editor", "close", path)
+    other.unlink()
+    shutil.rmtree(folder.parent)
+
+
 def exercise(cli):
     ROOT.mkdir()
+    follows_other_programs(cli)
     a, b = ROOT / "a.txt", ROOT / "b.md"
     a.write_text("one two\nthree one\nfour\n")
     b.write_text("# Title\n\ntext\n")

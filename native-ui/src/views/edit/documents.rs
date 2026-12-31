@@ -9,10 +9,12 @@ use super::{
 };
 use crate::{
     i18n::tr,
-    platform::process,
+    platform::{files::watch::Changes, process},
     theme::UiColors,
     views::{
-        CloseDocument, View, display_path, document_name, filename, icons, image, media, tip,
+        CloseDocument, View, display_path, document_name, filename,
+        follow::{Follower, LONG_PAUSE, Step, project},
+        icons, image, media, tip,
         transfer::relocated,
     },
 };
@@ -24,6 +26,35 @@ use std::{
     sync::Arc,
 };
 
+/// The folders from the project down to the file. Switching branches can take away
+/// several of them.
+fn folders(top: &Path, file: &Path) -> HashSet<PathBuf> {
+    let Some(folder) = file.parent() else {
+        return HashSet::new();
+    };
+    let inside = !top.as_os_str().is_empty() && folder.starts_with(top);
+    let top = if inside { top } else { folder };
+    let mut folders = project(top);
+    let between = folder.ancestors().take_while(|dir| *dir != top);
+    folders.extend(between.map(Path::to_owned));
+    folders
+}
+
+#[test]
+fn a_file_is_followed_from_the_top_of_its_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    let [a, b] = ["a", "a/b"].map(|name| top.join(name));
+    let file = b.join("text");
+    // The folders need not exist.
+    let all = HashSet::from([top.to_owned(), a, b.clone()]);
+    assert_eq!(folders(top, &file), all);
+    std::fs::create_dir_all(&b).unwrap();
+    for other in ["", "/elsewhere"] {
+        assert_eq!(folders(Path::new(other), &file), HashSet::from([b.clone()]));
+    }
+}
+
 #[derive(Default)]
 pub(in crate::views) struct Documents {
     pub(in crate::views) root: PathBuf,
@@ -33,6 +64,7 @@ pub(in crate::views) struct Documents {
     scroll: ScrollHandle,
     location: Option<(usize, data::Column)>,
     pub(super) check: Option<gpui::Task<()>>,
+    follower: Option<Follower>,
     // The file changed again while `check` was running.
     recheck: bool,
     closed: Vec<(PathBuf, PathBuf)>,
@@ -299,6 +331,39 @@ impl Views {
             });
             let _ = this.update(cx, Self::finish_check);
         }));
+    }
+
+    /// Files may be closed or show other folders while a program writes the file.
+    pub(in crate::views) fn follow_document(&mut self, cx: &mut Context<Self>) {
+        let file = self.file.clone().filter(|_| self.visible);
+        let place = file.map(|file| (self.documents.root.clone(), file));
+        let follower = &mut self.documents.follower;
+        Follower::set(follower, place, folders, Self::check_file, cx);
+    }
+
+    fn check_file(&mut self, changes: &Changes, _: bool, cx: &mut Context<Self>) -> Step {
+        let Some(file) = self.file.clone() else {
+            return Step::Done;
+        };
+        let folder = file
+            .parent()
+            .is_some_and(|dir| changes.directories.contains(dir));
+        if !folder && !changes.metadata.contains(&file) {
+            return Step::Done;
+        }
+        // Without the file, its text stays. It may only have moved.
+        let find = async move { file.symlink_metadata().is_ok().then_some(file) };
+        let found = cx.background_spawn(find);
+        let check = cx.spawn(async move |this, cx| {
+            if let Some(file) = found.await {
+                let _ = this.update(cx, |v, cx| {
+                    if v.file.as_ref() == Some(&file) {
+                        v.check_document_change(cx);
+                    }
+                });
+            }
+        });
+        Step::Check(check, LONG_PAUSE)
     }
 
     pub(super) fn finish_check(&mut self, cx: &mut Context<Self>) {
@@ -677,6 +742,7 @@ impl Views {
             self.file = Some(path.clone());
             crate::views::recent_files::remember(&path);
             self.restore_file_address(cx);
+            self.follow_document(cx);
         } else if let Some(tab) = self.documents.others.iter_mut().find(|p| p.focus == *focus) {
             tab.root = root;
             tab.path = Some(path);

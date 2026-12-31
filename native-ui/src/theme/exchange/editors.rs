@@ -274,7 +274,7 @@ pub fn write_vscode(name: &str, modes: &[Parts; 2]) -> Result<Vec<u8>> {
         let theme = vscode_theme(&label, light, parts);
         files.insert(path, serde_json::to_string_pretty(&theme)?);
     }
-    vsix(name, json!({ "themes": themes }), &files)
+    vsix(name, "colors", json!({ "themes": themes }), &files)
 }
 
 pub fn zed(file: &Value) -> Vec<Half> {

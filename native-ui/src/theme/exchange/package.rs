@@ -136,14 +136,24 @@ impl Package {
 }
 
 /// Write an extension that VS Code can install with "Install from VSIX".
-pub fn vsix(name: &str, contributes: Value, files: &BTreeMap<String, String>) -> Result<Vec<u8>> {
+/// `kind` keeps the colors and the icons of one name apart.
+pub fn vsix(
+    name: &str,
+    kind: &str,
+    contributes: Value,
+    files: &BTreeMap<String, String>,
+) -> Result<Vec<u8>> {
     let id: String = name
         .to_ascii_lowercase()
         .split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join("-");
-    let id = if id.is_empty() { "theme".into() } else { id };
+    let id = if id.is_empty() { "theme" } else { &id };
+    // An installed extension replaces another one with its ID. The ID cannot
+    // hold every name, so tell similar names apart by their hash.
+    let hash = blake3::hash(name.as_bytes()).to_hex();
+    let id = format!("{id}-{kind}-{}", &hash[..8]);
     let title = name
         .replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -203,10 +213,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn each_name_and_kind_has_its_own_extension_id() {
+        let id = |name: &str, kind: &str| {
+            let file = tempfile::NamedTempFile::new().unwrap();
+            fs::write(
+                &file,
+                vsix(name, kind, Value::Null, &BTreeMap::new()).unwrap(),
+            )
+            .unwrap();
+            let (_, manifest) = open(file.path()).unwrap().json("", "package.json").unwrap();
+            manifest["name"].as_str().unwrap().to_owned()
+        };
+        let colors = id("Catppuccin", "colors");
+        assert!(colors.starts_with("catppuccin-colors-"));
+        assert_eq!(colors, id("Catppuccin", "colors"));
+        let ids = [
+            colors,
+            id("Catppuccin", "icons"),
+            id("夜", "colors"),
+            id("朝", "colors"),
+        ];
+        assert_eq!(
+            ids.iter().collect::<std::collections::BTreeSet<_>>().len(),
+            4
+        );
+        let valid = |c: char| c.is_ascii_alphanumeric() || c == '-';
+        assert!(ids.iter().all(|id| id.chars().all(valid)));
+    }
+
+    #[test]
     fn repeated_reads_of_one_file_have_a_limit() {
         let file = tempfile::NamedTempFile::new().unwrap();
         let icons = BTreeMap::from([("a.svg".to_owned(), " ".repeat(FILE_LIMIT as usize))]);
-        fs::write(&file, vsix("A", Value::Null, &icons).unwrap()).unwrap();
+        fs::write(&file, vsix("A", "icons", Value::Null, &icons).unwrap()).unwrap();
         let package = open(file.path()).unwrap();
         let reads = (0..100).filter(|_| package.read("", "a.svg").is_ok());
         assert_eq!(reads.count() as u64, TOTAL_LIMIT / FILE_LIMIT);

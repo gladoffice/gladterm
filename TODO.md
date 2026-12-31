@@ -99,7 +99,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 ## Before the first stable release
 
-- [ ] Accept or fix the five rarer findings that the [reviews](docs/reviews.md) list as known and left.
+- [x] Accept or fix the five rarer findings that the [reviews](docs/reviews.md) list as known and left. All five are accepted for the reasons given there.
 - [ ] Sign the Windows programs and publish the installers through [WinGet](docs/packaging.md#winget).
 - [x] Check flags, color emoji and one-column symbols such as ⏺ and ✻ in the terminal and Chat on Windows. GladTerm names the bundled Noto Color Emoji there because Segoe UI Emoji has no flags.
 - [x] Check keycaps such as 1️⃣, joined people and the flag of England. All systems draw each as one emoji. Without its emoji mark, macOS draws a keycap as text. The test `emoji_sequences_are_joined` runs on every system.

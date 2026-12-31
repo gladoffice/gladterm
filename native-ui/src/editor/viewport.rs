@@ -1,24 +1,27 @@
 //! Only shape the blocks near the viewport. Block boundaries are derived
 //! from the rope, so inserting a line does not rebuild a document-wide map.
-use super::{Buffer, Draft, code, fold::Fold};
+use super::{Buffer, Draft, Text, code, fold::Fold};
 use crate::views::mark_directions;
 use crop::{Rope, RopeSlice};
 use gpui::{
     AnyElement, Bounds, Context, ElementInputHandler, Font, ListAlignment, ListOffset, ListState,
-    Pixels, Point, TextLayout, TextRun, Window, canvas, div, fill, list, prelude::*, px, rgb, size,
+    Pixels, Point, TextLayout, TextRun, Window, WrappedLine, canvas, div, fill, list, prelude::*,
+    px, rgb, size,
 };
 use std::{
     cell::{Cell, RefCell},
+    cmp::Ordering,
     ops::Range,
     rc::Rc,
 };
-use unicode_segmentation::UnicodeSegmentation;
 
 #[cfg(test)]
 const INLINE: usize = 64 * 1024;
 const BLOCK: usize = 2048;
 // On either side of the line numbers and text.
 const PADDING: f32 = 12.;
+// A sum of coordinates can end just before the character that it belongs to.
+const ROUNDING: Pixels = px(0.1);
 
 fn count(text: RopeSlice) -> usize {
     text.byte_len().div_ceil(BLOCK).max(1)
@@ -145,49 +148,73 @@ impl Regions {
         bytes.start + boundary(part, block)..bytes.start + boundary(part, block + 1)
     }
 
-    /// Move to the next visible line without a layout. `row` is the start of
-    /// the caret's display row. Lines split across blocks move by one block.
-    fn step(&self, buf: &Buffer, row: usize, up: bool) -> usize {
+    /// The bytes of a line in the layout block of a position.
+    fn part(&self, buf: &Buffer, at: usize) -> Range<usize> {
         let text = buf.text.file();
-        let head = buf.head;
-        let block = self.range(text, self.item(text, head));
-        let line = buf.whole_line(head);
-        let row = row.max(block.start);
-        let hidden = |at| buf.folds.iter().find(|f| f.hides(at, text.byte_len()));
-        let target = if up {
-            let mut at = block.start.max(line.start);
+        let block = self.range(text, self.item(text, at));
+        let line = buf.whole_line(at);
+        line.start.max(block.start)..line.end.min(block.end)
+    }
+
+    /// The part of a line above or below that of the caret, without folded ones.
+    /// Nothing is above the start, below the end or below a fold at the end.
+    fn step(&self, buf: &Buffer, up: bool) -> Range<usize> {
+        let len = buf.text.len();
+        let hidden = |at| buf.folds.iter().find(|f| f.hides(at, len));
+        let part = self.part(buf, buf.head);
+        if up {
+            let mut at = part.start;
             while at > 0
                 && let Some(fold) = hidden(at - 1)
             {
                 at = fold.hidden.start;
             }
             if at == 0 {
-                return 0;
+                return 0..0;
             }
-            let start = buf.whole_line(at - 1).start;
-            start.max(self.range(text, self.item(text, at - 1)).start)
+            self.part(buf, at - 1)
         } else {
-            let mut at = block.end.min(line.end);
+            let mut at = part.end;
             while let Some(fold) = hidden(at) {
-                if fold.hidden.end == text.byte_len() {
-                    return head;
+                if fold.hidden.end == len {
+                    return buf.head..buf.head;
                 }
                 at = fold.hidden.end;
             }
-            at
-        };
-        let end = buf
-            .whole_line(target)
-            .end
-            .min(self.range(text, self.item(text, target)).end);
-        let column = text.byte_slice(row..head).graphemes().count();
-        let line = text.byte_slice(target..end).to_string();
-        let line = line.trim_end_matches(['\r', '\n']);
-        target
-            + line
-                .grapheme_indices(true)
-                .nth(column)
-                .map_or(line.len(), |(i, _)| i)
+            at..self.part(buf, at).end
+        }
+    }
+}
+
+/// Where Up or Down leads from `head`. `index` is the closest place in the row
+/// that it enters. `row` tells how the row that shows a place lies to that one.
+/// The end of a wrapped row and the start of the next one are the same byte, and
+/// the caret shows in only one of the two. A long line goes on in the next block
+/// in the same way. Only the ends of the text stop a step.
+fn land(
+    text: &Text,
+    head: usize,
+    up: bool,
+    index: usize,
+    row: impl Fn(usize) -> Option<Ordering>,
+) -> usize {
+    let near = match row(index) {
+        Some(Ordering::Less) => text.next(index),
+        Some(Ordering::Greater) => text.previous(index),
+        _ => index,
+    };
+    let index = if row(near) == Some(Ordering::Equal) {
+        near
+    } else if up {
+        near.min(index)
+    } else {
+        // No caret shows in a row with a single character.
+        near.max(index)
+    };
+    if up {
+        index.min(text.previous(head))
+    } else {
+        index.max(text.next(head))
     }
 }
 
@@ -372,15 +399,20 @@ impl Draft {
         }
     }
 
-    /// The caret position one display row up or down. GPUI paints only blocks
-    /// inside the view, so there is no layout past its edge or around a caret
-    /// that was scrolled away.
-    pub(super) fn vertical(&self, up: bool, window: &Window) -> Option<usize> {
+    /// The caret position one display row up or down and its wanted distance
+    /// from the left edge. GPUI paints only blocks inside the view, so there is no
+    /// layout past its edge or around a caret that was scrolled away.
+    pub(super) fn vertical(&self, up: bool, window: &Window) -> Option<(usize, Pixels)> {
+        let head = self.buffer.head;
         if let Some(stage) = &self.stage {
-            return Some(stage.glyphs.as_ref()?.step(self.buffer.head, up));
+            return Some(stage.glyphs.as_ref()?.step(head, up, self.wanted));
         }
-        let caret = self.position(self.buffer.head);
+        let mut wanted = self.wanted;
+        let caret = self.position(head);
         if let Some((mut point, height)) = caret {
+            let left = self.layout_at(point)?.1.bounds().left();
+            let x = *wanted.get_or_insert(point.x - left);
+            point.x = left + x + ROUNDING;
             point.y += height * if up { -0.5 } else { 1.5 };
             if self.viewport.as_ref().is_none_or(|view| {
                 view.frames.borrow().iter().any(|f| {
@@ -388,51 +420,106 @@ impl Draft {
                     (bounds.top()..bounds.bottom()).contains(&point.y)
                 })
             }) {
-                return self.hit(point);
+                let index = self.hit(point)?;
+                let (base, _, len) = self.layout_at(point)?;
+                let text = &self.buffer.text;
+                let row = |at| {
+                    let goes_on = at == base + len
+                        && at < text.len()
+                        && !matches!(text.byte(at), b'\r' | b'\n');
+                    if goes_on {
+                        return Some(Ordering::Greater);
+                    }
+                    let (top, height) = self.position(at)?;
+                    Some(if top.y + height <= point.y {
+                        Ordering::Less
+                    } else if top.y > point.y {
+                        Ordering::Greater
+                    } else {
+                        Ordering::Equal
+                    })
+                };
+                return Some((land(text, head, up, index, row), x));
             }
         }
-        let view = self.viewport.as_ref()?;
-        let line = self.buffer.whole_line(self.buffer.head).start;
-        let row = caret
-            .and_then(|(mut point, height)| {
-                point.y += height * 0.5;
-                point.x = self.layout_at(point)?.1.bounds().left();
-                self.hit(point)
-            })
-            .map_or(line, |row| row.clamp(line, self.buffer.head));
-        let mut index = view.regions.step(&self.buffer, row, up);
-        if up
-            && row > 0
-            && let Some((point, _)) = caret
-            && let Some(above) = self.wrapped_above(point, window)
-        {
-            index = above;
-        }
+        let (index, x) = self.vertical_unpainted(up, wanted, window)?;
         if let Some((_, height)) = caret
-            && index != self.buffer.head
+            && index != head
         {
             // Bring one row of the next block into view instead of a new page.
-            view.rows.scroll_by(if up { -height } else { height });
+            let rows = &self.viewport.as_ref()?.rows;
+            rows.scroll_by(if up { -height } else { height });
         }
-        Some(index)
+        Some((index, x))
     }
 
-    /// Up from the first row of a block enters the last row of a wrapped line
-    /// that has no layout yet. Shape only that line to find the position.
-    fn wrapped_above(&self, caret: Point<Pixels>, window: &Window) -> Option<usize> {
+    /// The same as `vertical` where no layout is. Shape only the lines around the
+    /// step. A caret in a painted block leaves its line, since a block is painted
+    /// as a whole.
+    fn vertical_unpainted(
+        &self,
+        up: bool,
+        wanted: Option<Pixels>,
+        window: &Window,
+    ) -> Option<(usize, Pixels)> {
+        let view = self.viewport.as_ref()?;
+        let (head, height) = (self.buffer.head, view.style.line);
+        let mut x = wanted.unwrap_or_default();
+        let mut within = None;
+        // The end of a painted block can belong to the next one.
+        let text = self.buffer.text.file();
+        let block = view.regions.range(text, view.regions.item(text, head));
+        if wanted.is_none() || !view.frames.borrow().iter().any(|f| f.base == block.start) {
+            let part = view.regions.part(&self.buffer, head);
+            let line = self.shape(part.clone(), window)?;
+            let at = line
+                .position_for_index(head - part.start, height)
+                .unwrap_or_default();
+            x = wanted.unwrap_or(at.x);
+            let row = (at.y / height).round() as usize;
+            let next = if up {
+                row.checked_sub(1)
+            } else {
+                Some(row + 1).filter(|row| *row <= line.wrap_boundaries().len())
+            };
+            within = next.map(|row| (part, line, row));
+        }
+        let (part, line, row) = if let Some(within) = within {
+            within
+        } else {
+            let part = view.regions.step(&self.buffer, up);
+            if part == (head..head) {
+                return Some((head, x));
+            }
+            let line = self.shape(part.clone(), window)?;
+            let row = if up { line.wrap_boundaries().len() } else { 0 };
+            (part, line, row)
+        };
+        let point = gpui::point(x + ROUNDING, height * (row as f32 + 0.5));
+        let index = line.index_for_position(point, height).unwrap_or_else(|i| i);
+        let text = &self.buffer.text;
+        let index = self.caret_boundary(text.floor_char_boundary(part.start + index));
+        let row = |at: usize| {
+            if at == part.end && at < text.len() && !part.is_empty() {
+                return Some(Ordering::Greater);
+            }
+            let top = line.position_for_index(at.checked_sub(part.start)?, height)?;
+            Some(((top.y / height).round() as usize).cmp(&row))
+        };
+        Some((land(text, head, up, index, row), x))
+    }
+
+    /// Lay out a part of a line as a block does.
+    fn shape(&self, part: Range<usize>, window: &Window) -> Option<WrappedLine> {
         let view = self.viewport.as_ref()?;
         let style = &view.style;
-        if style.nowrap {
-            return None;
-        }
-        let text = self.buffer.text.file();
-        // Column zero gives the start of the line.
-        let start = view.regions.step(&self.buffer, self.buffer.head, true);
-        let block = view.regions.range(text, view.regions.item(text, start));
-        let end = self.buffer.whole_line(start).end.min(block.end);
-        let line = text.byte_slice(start..end).to_string();
+        let width = if style.nowrap {
+            None
+        } else {
+            Some(view.column(style.gutter)?)
+        };
+        let line = self.buffer.text.slice(part);
         let line = mark_directions(line.trim_end_matches(['\r', '\n'])).into_owned();
-        let bounds = self.layout_at(caret)?.1.bounds();
         let run = TextRun {
             len: line.len(),
             font: style.face.clone(),
@@ -441,21 +528,11 @@ impl Draft {
             underline: None,
             strikethrough: None,
         };
-        let width = Some(bounds.size.width);
         let lines = window
             .text_system()
             .shape_text(line.into(), style.font, &[run], width, None)
             .ok()?;
-        let line = lines.first()?;
-        let row = line.wrap_boundaries().len();
-        if row == 0 {
-            return None;
-        }
-        let point = gpui::point(caret.x - bounds.left(), style.line * (row as f32 + 0.5));
-        let index = line
-            .closest_index_for_position(point, style.line)
-            .unwrap_or_else(|i| i);
-        Some(self.caret_boundary(self.buffer.text.floor_char_boundary(start + index)))
+        lines.into_iter().next()
     }
 
     /// The lines around the caret for a screen reader. The range moves in steps,
@@ -517,6 +594,7 @@ impl Draft {
             view.rows.remeasure();
             view.width.set(px(0.));
             view.style = style.clone();
+            self.wanted = None;
         }
         let rows = view.rows.clone();
         let reveal = std::mem::take(&mut self.reveal);
@@ -799,7 +877,6 @@ impl Draft {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Text;
     use super::*;
 
     #[test]
@@ -917,7 +994,7 @@ mod tests {
     }
 
     #[test]
-    fn moving_past_unpainted_blocks_keeps_the_column_and_skips_folds() {
+    fn moving_past_unpainted_blocks_visits_every_line_and_skips_folds() {
         let source: String = (0..300).map(|i| format!("第{i:03}行 value\r\n")).collect();
         let mut b = Buffer {
             text: Text::File(Rope::from(source.as_str())),
@@ -926,10 +1003,9 @@ mod tests {
         let mut regions = Regions::default();
         regions.rebuild(b.text.file(), &b.folds);
         let step = |b: &mut Buffer, regions: &Regions, up| {
-            b.head = regions.step(b, b.whole_line(b.head).start, up);
+            b.head = regions.step(b, up).start;
         };
-        let at = |b: &Buffer, line| b.text.line_start(line).unwrap() + "第00".len();
-        b.head = at(&b, 0);
+        let at = |b: &Buffer, line| b.text.line_start(line).unwrap();
         for line in 1..=250 {
             step(&mut b, &regions, false);
             assert_eq!(b.head, at(&b, line));
@@ -965,6 +1041,55 @@ mod tests {
         assert_eq!(b.head, BLOCK);
         step(&mut b, &regions, true);
         assert_eq!(b.head, 0);
+    }
+
+    #[test]
+    fn every_step_in_a_long_wrapped_line_makes_progress() {
+        // At these widths the last row of a block has one character or only the
+        // space that each block adds.
+        for columns in [30, 64, 89, 128] {
+            let len = 3 * BLOCK;
+            let text = Text::File(Rope::from("x".repeat(len).as_str()));
+            let rows = BLOCK / columns + 1;
+            let shown = |at: usize| {
+                let block = (at / BLOCK).min(2);
+                block * rows + (at - block * BLOCK).saturating_sub(1) / columns
+            };
+            let step = |head: usize, up: bool, column: usize| {
+                let from = shown(head);
+                let target = if up {
+                    from.checked_sub(1)
+                } else {
+                    Some(from + 1)
+                };
+                let Some(target) = target.filter(|row| *row < 3 * rows) else {
+                    return land(&text, head, up, if up { 0 } else { len }, |_| {
+                        Some(Ordering::Equal)
+                    });
+                };
+                let base = target / rows * BLOCK;
+                let index = base + (target % rows * columns + column.min(columns)).min(BLOCK);
+                land(&text, head, up, index, |at| {
+                    if at == base + BLOCK && at < len {
+                        return Some(Ordering::Greater);
+                    }
+                    Some(shown(at).cmp(&target))
+                })
+            };
+            for column in [0, 1, 5, columns] {
+                for (up, mut head, end) in [(false, 0, len), (true, len, 0)] {
+                    let mut steps = 0;
+                    while head != end {
+                        let next = step(head, up, column);
+                        assert!(if up { next < head } else { next > head });
+                        head = next;
+                        steps += 1;
+                    }
+                    assert!((3 * rows - 6..3 * rows + 6).contains(&steps), "{steps}");
+                    assert_eq!(step(head, up, column), end);
+                }
+            }
+        }
     }
 
     #[test]

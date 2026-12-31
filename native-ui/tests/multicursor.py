@@ -42,6 +42,17 @@ class MultiCursor(ProjectDesktop):
             wait("two carets, then one", lambda: self.source.read_text() == expected)
             click(380, 380)
 
+    def test_up_keeps_the_column_of_the_newest_caret(self):
+        self.source.write_text("fn demo() {}\n\ncat cat cat\n")
+        with self.project_window():
+            self.open_source()
+            keys("ctrl+Home", "End")
+            x("mousemove", 800, 196, "keydown", "Alt_L", "click", 1, "keyup", "Alt_L")
+            keys("Up", "Up", "x", "ctrl+s")
+            expected = "fn demo() {x}\n\ncat cat cat\n"
+            wait("one letter", lambda: self.source.read_text() == expected)
+            click(380, 380)
+
     def test_control_moves_selects_and_deletes_by_word(self):
         self.source.write_text("fn demo() {}\ncat 我们使用 cat\n")
         with self.project_window():

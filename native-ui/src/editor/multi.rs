@@ -184,6 +184,7 @@ impl Draft {
 
     pub(super) fn selection_changed(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.buffer.history.typing = None;
+        self.wanted = None;
         self.reveal = true;
         window.notify_text_selection_changed(&self.focus);
         cx.notify();

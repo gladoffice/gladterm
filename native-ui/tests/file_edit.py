@@ -1130,6 +1130,68 @@ class FileEdit(ProjectDesktop):
             current(41)
             click(380, 380)
 
+    def test_up_and_down_keep_the_column_over_shorter_lines(self):
+        lines = ["fn greeting() {}", "", "// 中文", "ab", "// column"]
+        self.source.write_text("\n".join(lines))
+
+        def typed(row, column):
+            """Type a letter at the caret, take it back and compare."""
+            line = lines[row]
+            changed = [*lines]
+            changed[row] = f"{line[:column]}x{line[column:]}"
+            keys("x")
+            check_draft("\n".join(changed))
+            keys("ctrl+z")
+
+        start = ["ctrl+Home", *["Right"] * 8]
+        with self.project_window():
+            self.edit_code()
+            keys(*start, *["Down"] * 4)
+            typed(4, 8)
+            keys(*["Up"] * 4)
+            typed(0, 8)
+            # The first and the last line keep it too.
+            keys(*start, "Up", *["Down"] * 5, *["Up"] * 4)
+            typed(0, 8)
+            keys(*start, *["shift+Down"] * 4, "ctrl+c")
+            selected = "\n".join(lines)[8:-1]
+            wait("selection", lambda: clipboard() == selected)
+            # Another motion and a click start from where the caret is.
+            keys(*start, "Down", "End", "Down", "Down", "Down")
+            typed(4, 0)
+            keys(*start, "Down")
+            click(850, 175)
+            keys("Down", "Down", "Down")
+            typed(4, 0)
+            click(380, 380)
+
+    def test_up_and_down_keep_the_column_in_blocks_that_are_not_painted(self):
+        lines = ["fn greeting() {}"]
+        lines += [f"// line {n:03} of 300" if n % 2 == 0 else "" for n in range(1, 300)]
+        text = "\n".join(lines)
+        self.source.write_text(text)
+
+        def typed(row):
+            keys("x")
+            at = len("\n".join(lines[:row])) + (row > 0) + 8
+            check_draft(f"{text[:at]}x{text[at:]}")
+            keys("ctrl+z")
+
+        with self.project_window():
+            self.edit_code()
+            keys("ctrl+Home", *["Right"] * 8)
+            for _ in range(6):
+                x("key", "--delay", 25, *["Down"] * 40)
+            typed(240)
+            for _ in range(5):
+                x("key", "--delay", 25, *["Up"] * 40)
+            typed(40)
+            # The caret is out of view, and the next line is empty.
+            x("mousemove", 760, 400, "click", "--repeat", 60, "--delay", 10, 5)
+            keys("Down", "Down")
+            typed(42)
+            click(380, 380)
+
     def test_typing_in_a_lower_layout_block_keeps_the_first_line(self):
         lines = [f"let a{i:04} = 1;" for i in range(600)]
         self.source.write_text("\n".join(lines))
@@ -1185,13 +1247,39 @@ class FileEdit(ProjectDesktop):
 
         with self.project_window():
             self.edit_code()
-            keys("ctrl+Home", *["Right"] * 5)
-            press("Down", 40)
-            before = current()
-            press("Down", 200)
-            self.assertNotEqual(current(), before)
-            press("Up", 200)
-            self.assertEqual(current(), before)
+            # A caret at the left edge must not stay in one row.
+            for column in (5, 0):
+                keys("ctrl+Home", *["Right"] * column)
+                press("Down", 40)
+                before = current()
+                press("Down", 200)
+                self.assertNotEqual(current(), before)
+                press("Up", 200)
+                self.assertEqual(current(), before)
+            # A line of three layout blocks. The last row of a block has one
+            # character, then only the space that each block adds.
+            self.source.write_text("fn greeting() {}\n" + "x" * 400 + "\nend")
+
+            def ends_with(line):
+                keys("ctrl+End")
+                return current() == line
+
+            wait("new text", lambda: ends_with("end"))
+            keys("ctrl+Home", "Down", "shift+Down", "ctrl+c")
+            wait("one row", lambda: set(clipboard()) == {"x"})
+            columns = len(clipboard()) - 1
+            for rest in (1, 0):
+                # Two bytes in one column change the length of a block in columns.
+                wide = (2048 - rest) % columns
+                block = "é" * wide + "x" * (2048 - 2 * wide)
+                self.source.write_text(f"fn greeting() {{}}\n{block * 3}\nend {rest}")
+                wait("long line", lambda r=rest: ends_with(f"end {r}"))
+                for column in (0, 5):
+                    keys("ctrl+Home", *["Right"] * column)
+                    press("Down", 320)
+                    self.assertEqual(current(), f"end {rest}")
+                    press("Up", 320)
+                    self.assertEqual(current(), "fn greeting() {}\n")
             click(380, 380)
 
     def test_external_change_keeps_the_line_and_a_deleted_file_returns(self):

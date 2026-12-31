@@ -260,19 +260,20 @@ impl Stage for Written {
         self.rows[row.min(self.rows.len() - 1)].hit(p.x)
     }
 
-    fn step(&self, index: usize, up: bool) -> usize {
+    fn step(&self, index: usize, up: bool, wanted: Option<Pixels>) -> (usize, Pixels) {
         let row = self.row(index);
-        let x = self.rows[row].caret(index);
+        let x = wanted.map_or_else(|| self.rows[row].caret(index), f32::from);
         let next = if up {
             row.checked_sub(1)
         } else {
             Some(row + 1)
         };
-        match next.map(|row| self.rows.get(row)) {
+        let index = match next.map(|row| self.rows.get(row)) {
             None => 0,
             Some(None) => self.rows[row].end(),
             Some(Some(row)) => row.hit(x),
-        }
+        };
+        (index, px(x))
     }
 
     fn areas(&self, range: Range<usize>) -> Vec<Bounds<Pixels>> {

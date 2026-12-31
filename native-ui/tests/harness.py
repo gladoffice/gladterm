@@ -83,6 +83,12 @@ end
         x("key", "Return")
         time.sleep(0.35)
         check_draft("first\nsecond")
+        # An empty line does not change the column of Up.
+        x("type", "abcd")
+        x("key", "shift+Return", "shift+Return")
+        x("type", "abcd")
+        x("key", "Up", "Up", "x")
+        check_draft("abcdx\n\nabcd")
         assert "characters" not in raw()
         x("type", "private")
         x("key", "Return")

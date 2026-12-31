@@ -94,7 +94,11 @@ class Provider(BaseHTTPRequestHandler):
         event("message_start", message=msg)
         read = "Read fixture file" in str(data["messages"])
         tool = "Read" if read else "Write"
-        if (
+        step = None
+        if script := getattr(self.server, "script", None):
+            # The text of a reply or its parts, or a tool with its input.
+            step = script(inputs[-1])
+        elif (
             (read or "Request fixture write" in str(data["messages"]))
             and any(t.get("name") == tool for t in data.get("tools", []))
             and not getattr(self.server, "requested", False)
@@ -103,12 +107,15 @@ class Provider(BaseHTTPRequestHandler):
             args = {"file_path": str(Path.home() / "demo" / "approval-fixture.txt")}
             if not read:
                 args["content"] = "fixture"
+            step = tool, args
+        if isinstance(step, tuple):
+            tool, args = step
             event(
                 "content_block_start",
                 index=0,
                 content_block={
                     "type": "tool_use",
-                    "id": "toolu_fixture",
+                    "id": f"toolu_{len(inputs)}",
                     "name": tool,
                     "input": {},
                 },
@@ -135,11 +142,13 @@ class Provider(BaseHTTPRequestHandler):
         answer = SUGGESTION if getattr(self.server, "suggestions", False) else RESPONSE
         if read:
             answer = "Finished reading the fixture."
-        event(
-            "content_block_delta",
-            index=0,
-            delta={"type": "text_delta", "text": answer},
-        )
+        answer = step or answer
+        for part in [answer] if isinstance(answer, str) else answer:
+            event(
+                "content_block_delta",
+                index=0,
+                delta={"type": "text_delta", "text": part},
+            )
         event("content_block_stop", index=0)
         event(
             "message_delta",

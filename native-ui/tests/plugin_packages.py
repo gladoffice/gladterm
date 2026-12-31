@@ -2,6 +2,7 @@
 that runs commands, and a plugin next to an approval.
 
 It also prints the processor time of the window with a still and a moving picture.
+With --work a plugin fails, changes and disappears while the agent works.
 """
 
 import json
@@ -9,6 +10,8 @@ import os
 import re
 import shutil
 import signal
+import subprocess as sp
+import sys
 from pathlib import Path
 from time import monotonic, sleep
 
@@ -120,6 +123,18 @@ def named(name, *roles):
         # The tree changed. The next poll sees the new one.
         pass
     return None
+
+
+def texts(pattern):
+    """All names in all windows that have this form."""
+    while GLib.MainContext.default().iteration(False):
+        pass
+    try:
+        names = [node.get_name() or "" for node in descendants(Atspi.get_desktop(0))]
+    except GLib.Error:
+        # The tree changed. The next poll sees the new one.
+        return []
+    return [name for name in names if re.fullmatch(pattern, name)]
 
 
 def press(name, *roles):
@@ -317,6 +332,243 @@ def tools(cli, wid, switch, leave_settings, ask):
     wait("Chat", chat_active)
 
 
+# Its version is in every picture. GladTerm starts ten calls a second, so eight
+# presses take most of a second. FAULT runs in a call while the agent works.
+BUSY = """
+local pressed = 0
+
+local function spin(limit)
+    for i = 1, limit do local s = ("x"):rep(100) end
+end
+
+function on(event)
+    if event.kind == "click" then
+        pressed = pressed + 1
+        spin(4000)
+        PRESSED
+    end
+end
+
+function view(ctx)
+    if ctx.status == "working" then FAULT end
+    return {kind = "row", gap = 6, children = {
+        {kind = "text", text = "VERSION in " .. ctx.place .. " after " .. pressed},
+        {kind = "button", id = "more", text = "More " .. ctx.place},
+    }}
+end
+"""
+FAULTS = {
+    "error": "error('broken while it works')",
+    "loop": "while true do end",
+    "memory": "local t = {} while true do t[#t + 1] = ('x'):rep(100000) .. #t end",
+    "recursion": "local function f() return 1 + f() end return f()",
+    "tree": """local t = {} for i = 1, 100000 do t[i] = {kind = "text", text = "x"} end
+        return {kind = "column", children = t}""",
+    "text": "return {kind = 'text', text = ('x'):rep(4000000)}",
+    "budget": "spin(60000)",
+}
+
+
+def work_goes_on(cli, api, wid, work, log, switch, leave_settings, report):
+    """Plugins that fail, change and disappear next to an agent that works."""
+    folder = PLUGINS / "busy"
+    folder.mkdir()
+    (folder / "plugin.toml").write_text(
+        'id = "busy"\nname = "Busy"\nversion = "1"\napi = 0\nrefresh = 1\n'
+        'places = ["composer", "status", "dock", "tab", "strip"]\n'
+        'events = ["agent.status", "pane.focused"]\n'
+    )
+    main = folder / "main.lua"
+
+    def code(version, fault="", pressed=""):
+        text = BUSY.replace("VERSION", version).replace("FAULT", fault)
+        return text.replace("PRESSED", pressed)
+
+    def state(command=cli):
+        folders = command.json("plugin", "status")["folders"]
+        return next((s for s in folders if s["name"] == "busy"), {"state": None})
+
+    def workers():
+        names = []
+        for task in Path(f"/proc/{cli.window}/task").glob("*/comm"):
+            try:
+                names.append(task.read_text().strip())
+            except FileNotFoundError:
+                pass  # The thread ended after glob.
+        # The one of Chat has the same name.
+        return names.count("gladterm-plugin") - 1
+
+    said = 0
+
+    def agent_goes_on():
+        """A new message of the agent appears, and the draft takes text."""
+        nonlocal said
+        said += 1
+        block = {"type": "text", "text": f"Still working {said}"}
+        row = {"type": "assistant", "message": {"content": [block]}}
+        with log.open("a") as file:
+            file.write(json.dumps(row) + "\n")
+        wait("the message", lambda: named(f"Still working {said}"))
+        x("type", str(said % 10))
+        check_draft("Draft " + "".join(str(n % 10) for n in range(1, said + 1)))
+        x("key", "End")
+
+    main.write_text(code("One"))
+    switch("Busy")
+    wait("Busy saved", lambda: "busy" in SETTINGS.read_text())
+    leave_settings()
+    wait("above the message", lambda: named("One in composer after 0"))
+    cli.text("plugin", "open", "busy")
+    wait("the dock", lambda: named("One in dock after 0"))
+    click(400, 750)
+    x("type", "Draft ")
+    report("busy")
+    agent_goes_on()
+    wait("one worker", lambda: workers() == 1)
+
+    for fault, body in FAULTS.items():
+        main.write_text(code("Bad", body))
+        cli.text("plugin", "reload", "busy")
+        began = monotonic()
+        slowest = 0
+        while state()["state"] != "failed":
+            assert monotonic() - began < 20, fault
+            asked = monotonic()
+            cli.json("pane", "list")
+            slowest = max(slowest, monotonic() - asked)
+        print(f"{fault}: stopped after {monotonic() - began:.1f} s, ", end="")
+        print(f"slowest answer of the window {slowest:.2f} s")
+        wait("the reason in the dock", lambda: named("The plugin stopped."))
+        capture(f"plugin-work-{fault}")
+        agent_goes_on()
+        wait("no worker", lambda: not workers())
+
+    def presses():
+        """How often the button counted, for each version in the dock."""
+        found = texts(r"\w+ in dock after \d+")
+        if found:
+            version, *_, count = found[0].split()
+            return version, int(count)
+        return None
+
+    def more(times=1):
+        button = wait("More", lambda: named("More dock", Atspi.Role.BUTTON))
+        for _ in range(times):
+            button.do_action(0)
+
+    # The user reloads it with the button in the dock, and a press fails.
+    main.write_text(code("One", pressed="error('broken press')"))
+    press("Reload", Atspi.Role.BUTTON)
+    wait("back", lambda: presses() == ("One", 0))
+    more(3)
+    wait("failed press", lambda: state()["state"] == "failed")
+    assert "broken press" in state()["error"], state()
+    agent_goes_on()
+
+    # An update arrives while presses wait. The new version has none of them.
+    main.write_text(code("One"))
+    cli.text("plugin", "reload", "busy")
+    wait("back", lambda: presses() == ("One", 0))
+    source = HOME / "next/busy"
+    shutil.copytree(folder, source)
+    (source / "main.lua").write_text(code("Two"))
+
+    def install(meanwhile):
+        """Review the source in Settings and replace the installed copy."""
+        sp.run(
+            ["xclip", "-selection", "clipboard", "-i"],
+            input=str(source).encode(),
+            check=True,
+        )
+        x("windowfocus", "--sync", wid, "key", "ctrl+shift+x")
+        wait("Paste path", lambda: named("Paste path", Atspi.Role.BUTTON)).do_action(0)
+        update = wait("Update", lambda: named("Update", Atspi.Role.BUTTON))
+        meanwhile()
+        update.do_action(0)
+        wait("the list again", lambda: named("Paste path", Atspi.Role.BUTTON))
+        # The new version is there before the list.
+        x("windowfocus", "--sync", settings_window(wid, "GladTerm · Plugins"), "key", "Escape")
+        wait("Settings closed", lambda: not named("Paste path"))
+        x("windowfocus", "--sync", wid)
+
+    # Most of the eight presses still wait then.
+    install(lambda: more(8))
+    wait("version two", lambda: (presses() or ("",))[0] == "Two")
+    sleep(1)
+    assert presses() == ("Two", 0)
+    more()
+    wait("a press of version two", lambda: presses() == ("Two", 1))
+    agent_goes_on()
+    wait("one worker", lambda: workers() == 1)
+
+    # Its folder disappears without a word. The view keeps its code until a reload.
+    folder.rename(HOME / "away")
+    more()
+    wait("still there", lambda: presses() == ("Two", 2))
+    cli.text("plugin", "reload", "busy")
+    wait("the reason in the dock", lambda: named("The plugin stopped."))
+    capture("plugin-work-gone")
+    agent_goes_on()
+    (HOME / "away").rename(folder)
+    press("Reload", Atspi.Role.BUTTON)
+    wait("back", lambda: presses() == ("Two", 0))
+
+    # Two windows of this process share it. A second process runs its own.
+    cli.json("window", "new", "--window", cli.window)
+    child = next(
+        w["window"]
+        for w in cli.json("window", "list")["windows"]
+        if w["window"] != cli.window
+    )
+    cli.text("plugin", "open", "busy", "--window", child)
+
+    def pictures():
+        """What each dock shows now."""
+        return sorted(texts(r"\w+ in dock after \d+"))
+
+    wait("two docks", lambda: pictures() == ["Two in dock after 0"] * 2)
+    assert workers() == 1
+    more()
+    wait("both count", lambda: pictures() == ["Two in dock after 1"] * 2)
+    with window(cli=[APP, "open", "--", *BASH]) as wid2:
+        other = Cli(api, wid2)
+        assert other.window != cli.window
+        here = ("--window", other.window)
+        other.text("plugin", "open", "busy", *here)
+        wait(
+            "a dock of its own",
+            lambda: (
+                pictures() == ["Two in dock after 0"] + ["Two in dock after 1"] * 2
+            ),
+        )
+        capture("plugin-work-two")
+        # An update reaches the other process with its own reload.
+        (source / "main.lua").write_text(code("Three"))
+        install(lambda: None)
+        wait(
+            "both versions",
+            lambda: (
+                pictures()
+                == ["Three in dock after 0", "Three in dock after 0", "Two in dock after 0"]
+            ),
+        )
+        other.text("plugin", "reload", "busy", *here)
+        wait("the new one", lambda: pictures() == ["Three in dock after 0"] * 3)
+        # Off in one is off in both. Only then the folder can go.
+        assert cli.result("plugin", "remove", "busy").returncode and folder.exists()
+        more(4)
+        cli.text("plugin", "off", "busy", "--window", cli.window)
+        wait("off everywhere", lambda: not pictures())
+        wait("no worker", lambda: not workers())
+        cli.text("plugin", "remove", "busy")
+        assert not folder.exists()
+        assert not list(PLUGINS.glob(".busy*"))
+        assert len(texts("This plugin is off.")) == 3
+        capture("plugin-work-removed")
+    x("windowfocus", "--sync", wid)
+    agent_goes_on()
+
+
 def exercise(api):
     keep_sessions()
     work = HOME / "plugins-test"
@@ -417,6 +669,10 @@ def exercise(api):
         wait("Chat offered for it", terminal_selected)
         click(CHAT_X, 26)
         wait("Chat", chat_active)
+
+        if sys.argv[1:] == ["--work"]:
+            work_goes_on(cli, api, wid, work, log, switch, leave_settings, report)
+            return
 
         # A new folder does nothing until its switch is on.
         assert state("blob") == state("hostile") == "off"

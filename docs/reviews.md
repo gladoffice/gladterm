@@ -26,6 +26,19 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-31 · First build and window tests of the merged changes
+
+| | |
+|---|---|
+| Code read | The changes after `f848319f` up to `7ca408b4`, with the callers of each |
+| Models | Claude Opus 5.6 wrote them. Another agent of the same model reviewed them. |
+| Not reviewed | `2f9ee723` follows a suggestion of that review and was not read again. The later test repair was not reviewed. |
+| Found by running | Five errors of the compiler, and three defects that reading had missed: a session file with a space in its path asked for a click before an agent continued, of two equal commands allowed at once the second was refused, and Alt+A right after the search opened unchecked the only known session. All were fixed. |
+| Findings | None. The reviewer suggested to allow a space only in the path of `--session`, which `2f9ee723` does. |
+| Run on Linux | Clippy and 1,440 unit tests of the desktop at `2f9ee723`. Of 204 groups of window and service tests, 171 passed at first. Most of the others were mistakes in tests that had never run, or a busy computer. After repairs they passed by themselves, but the whole list did not run again on the last commit. |
+| Measured once each | 120 KB pasted over SSH at 60 KB/s arrived in 1.8 seconds with compression. Without it, they took 8 seconds and the host was lost. |
+| Not run | Four groups need programs that this computer lacks. macOS and Windows follow on GitHub. `scroll_select` misses the last scroll on a busy computer, because the test stops the picture too early. |
+
 ### 2026-12-31 · Whole paths before the beta
 
 | | |

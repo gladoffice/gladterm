@@ -1,7 +1,7 @@
 //! Visible rows are not PTY coordinates. A header has no selectable text, and
 //! a collapsed section contributes no body rows to selection, copy or quote.
 use crate::worker::rich::{Gutter, Line};
-use gladterm_plugin::{ActivityState, Block, Section, SectionKind};
+use gladterm_plugin::{Block, Section, SectionKind};
 use std::rc::Rc;
 
 #[derive(Clone, Copy)]
@@ -16,20 +16,11 @@ pub(super) enum Row {
 #[derive(Default, Clone)]
 pub(super) struct Layout {
     pub sections: Vec<Section>,
-    pub activities: Activities,
     /// Lines of the first message that are missing above its first row.
     pub hidden: usize,
     views: Vec<View>,
     lines: Rc<[Line]>,
     rows: Vec<Row>,
-}
-
-#[derive(Clone, Copy, Default)]
-pub(super) struct Activities {
-    pub total: usize,
-    pub finished: usize,
-    pub issues: usize,
-    pub any_finished_open: bool,
 }
 
 fn same_view(before: &Section, after: &Section) -> bool {
@@ -170,7 +161,6 @@ impl Layout {
 
     fn build(&mut self, len: usize) {
         self.rows.clear();
-        self.activities = Activities::default();
         if self.sections.is_empty() {
             return;
         }
@@ -183,18 +173,6 @@ impl Layout {
             self.rows.push(Row::Header(index));
             next = s.start + s.count;
             let view = self.views[index];
-            if let SectionKind::Activity { state } = s.kind {
-                let summary = &mut self.activities;
-                summary.total += 1;
-                match state {
-                    ActivityState::Finished => {
-                        summary.finished += 1;
-                        summary.any_finished_open |= !view.folded;
-                    }
-                    ActivityState::Failed | ActivityState::Attention => summary.issues += 1,
-                    _ => {}
-                }
-            }
             if !view.folded {
                 for block in s.start..next {
                     if view.alternate
@@ -400,7 +378,7 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gladterm_plugin::SectionKind;
+    use gladterm_plugin::{ActivityState, SectionKind};
 
     #[test]
     fn copying_code_includes_every_line_of_a_diff() {

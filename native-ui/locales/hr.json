@@ -2044,5 +2044,6 @@
   "Chat welcome page": "Stranica dobrodošlice Razgovora",
   "Tab title": "Naslov kartice",
   "Stored with Git LFS. Its lines cannot be compared here.": "Spremljeno pomoću Git LFS-a. Retke nije moguće usporediti ovdje.",
-  "Connection {}   ·   {}": "Connection {}   ·   {}"
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

@@ -2044,5 +2044,6 @@
   "Chat welcome page": "চ্যাটের স্বাগত পৃষ্ঠা",
   "Tab title": "ট্যাবের শিরোনাম",
   "Stored with Git LFS. Its lines cannot be compared here.": "Git LFS দিয়ে সংরক্ষিত। এর লাইনগুলো এখানে তুলনা করা যাবে না।",
-  "Connection {}   ·   {}": "Connection {}   ·   {}"
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

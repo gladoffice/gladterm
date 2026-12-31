@@ -2044,5 +2044,6 @@
   "Chat welcome page": "Σελίδα καλωσορίσματος της Συνομιλίας",
   "Tab title": "Τίτλος καρτέλας",
   "Stored with Git LFS. Its lines cannot be compared here.": "Αποθηκεύεται με το Git LFS. Δεν είναι δυνατή η σύγκριση των γραμμών του εδώ.",
-  "Connection {}   ·   {}": "Connection {}   ·   {}"
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

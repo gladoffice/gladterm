@@ -12,8 +12,8 @@ use futures_lite::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
 };
 use gpui::{
-    App, ClipboardItem, Context, Entity, KeyDownEvent, MouseButton, Render, Task, Window, div,
-    prelude::*, px, rgb,
+    App, ClickEvent, ClipboardItem, Context, Entity, KeyDownEvent, MouseButton, Render, Task,
+    Window, div, prelude::*, px, rgb,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -22,6 +22,9 @@ use std::{
     process::{ChildStdin, ChildStdout, Stdio},
     time::Duration,
 };
+
+/// The host says so while a terminal still works on its output.
+const BUSY: &str = "This terminal is busy with its output. Try again.";
 
 #[derive(Deserialize)]
 struct Entry {
@@ -43,7 +46,7 @@ struct Frame {
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Reply {
-    Error(#[allow(dead_code)] String),
+    Error(String),
     Result(Option<Content>),
 }
 
@@ -110,6 +113,24 @@ impl Unsent {
     }
 }
 
+/// The screen and the text at the press of Send text or Enter, for the mouse and
+/// for the keyboard. Both can be down at once.
+#[derive(Default)]
+struct Presses([Option<(u64, String)>; 2]);
+
+impl Presses {
+    fn start(&mut self, keyboard: bool, press: Option<(u64, String)>) {
+        self.0[usize::from(keyboard)] = press;
+    }
+
+    /// The screen that a release answers. The host refuses an old one. There is
+    /// none without a press of its own or after a change of the text.
+    fn finish(&mut self, keyboard: bool, text: &str) -> Option<u64> {
+        let (revision, pressed) = self.0[usize::from(keyboard)].take()?;
+        (pressed == text).then_some(revision)
+    }
+}
+
 pub struct Device {
     unsent: Unsent,
     /// Counts the connections of this page.
@@ -121,10 +142,7 @@ pub struct Device {
     writable: bool,
     pending: bool,
     draft: Entity<Draft>,
-    /// The screen and the text at the press of Send text or Enter. The release can
-    /// follow another one, which the user did not mean. The host refuses the old
-    /// screen.
-    pressed: Option<(u64, String)>,
+    presses: Presses,
     /// The text of an input that the host has not answered, empty for a key.
     unconfirmed: Option<String>,
     notice: Option<&'static str>,
@@ -149,7 +167,7 @@ impl Device {
                 field.focus = field.focus.tab_stop(true);
                 field
             }),
-            pressed: None,
+            presses: Presses::default(),
             unconfirmed: None,
             notice: None,
         }
@@ -317,8 +335,9 @@ impl Device {
             self.take_back(cx);
         }
         match reply {
-            Reply::Error(_) => {
+            Reply::Error(reason) => {
                 self.notice = Some(match request["op"].as_str() {
+                    _ if reason == BUSY => BUSY,
                     Some("claim") => "Release control on the host and try again.",
                     Some("poll") => "Session closed",
                     _ => "Review the latest screen before trying again.",
@@ -418,27 +437,28 @@ impl Render for Device {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _, _, cx| {
-                        this.pressed = Some((revision, this.typed(cx).to_owned()));
+                        let press = (revision, this.typed(cx).to_owned());
+                        this.presses.start(false, Some(press));
                     }),
                 )
                 .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, cx| {
                     let k = &e.keystroke;
                     let presses = matches!(k.key.as_str(), "enter" | "space");
-                    if presses && !k.modifiers.modified() && !e.is_held {
-                        this.pressed = Some((revision, this.typed(cx).to_owned()));
+                    if !e.is_held {
+                        let press = (presses && !k.modifiers.modified())
+                            .then(|| (revision, this.typed(cx).to_owned()));
+                        this.presses.start(true, press);
                     }
                 }))
                 .when(!self.pending, |b| {
-                    b.on_click(cx.listener(move |this, _, _, cx| {
-                        let (revision, text) = this
-                            .pressed
-                            .take()
-                            .unwrap_or_else(|| (revision, this.typed(cx).to_owned()));
-                        if text != this.typed(cx) {
+                    b.on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+                        let keyboard = matches!(e, ClickEvent::Keyboard(_));
+                        let text = this.typed(cx).to_owned();
+                        let Some(revision) = this.presses.finish(keyboard, &text) else {
                             this.notice = Some("Review the latest screen before trying again.");
                             cx.notify();
                             return;
-                        }
+                        };
                         let mut request = request.clone();
                         request["revision"] = revision.into();
                         this.request(request, cx);
@@ -611,6 +631,23 @@ mod tests {
         }
         assert!(read("sessions", r#"{"result":null}"#).is_err());
         assert!(read("poll", sessions).is_err());
+    }
+
+    #[test]
+    fn a_release_answers_only_the_screen_of_its_own_press() {
+        let press = |revision, text: &str| Some((revision, text.to_owned()));
+        let mut presses = Presses::default();
+        presses.start(false, press(4, ""));
+        presses.start(true, press(4, ""));
+        assert_eq!(presses.finish(true, ""), Some(4));
+        // The mouse is still down while the next prompt appears.
+        assert_eq!(presses.finish(false, ""), Some(4));
+        assert_eq!(presses.finish(false, ""), None);
+        presses.start(false, press(5, "\u{e9}"));
+        assert_eq!(presses.finish(false, "e\u{301}"), None);
+        presses.start(true, press(5, "a"));
+        presses.start(true, None);
+        assert_eq!(presses.finish(true, "a"), None);
     }
 
     #[test]

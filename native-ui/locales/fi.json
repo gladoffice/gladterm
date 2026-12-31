@@ -2044,5 +2044,6 @@
   "Chat welcome page": "Keskustelun aloitussivu",
   "Tab title": "Välilehden otsikko",
   "Stored with Git LFS. Its lines cannot be compared here.": "Tallennettu Git LFS:llä. Rivejä ei voi verrata tässä.",
-  "Connection {}   ·   {}": "Connection {}   ·   {}"
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

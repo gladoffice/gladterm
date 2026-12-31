@@ -2044,5 +2044,6 @@
   "Chat welcome page": "对话欢迎页",
   "Tab title": "标签页标题",
   "Stored with Git LFS. Its lines cannot be compared here.": "使用Git LFS存储。无法在此比较各行。",
-  "Connection {}   ·   {}": "Connection {}   ·   {}"
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

@@ -2044,5 +2044,6 @@
   "Chat welcome page": "채팅 시작 페이지",
   "Tab title": "탭 제목",
   "Stored with Git LFS. Its lines cannot be compared here.": "Git LFS로 저장되었습니다. 여기에서는 줄을 비교할 수 없습니다.",
-  "Connection {}   ·   {}": "Connection {}   ·   {}"
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

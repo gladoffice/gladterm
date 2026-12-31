@@ -2044,5 +2044,6 @@
   "Chat welcome page": "Вітальна сторінка чату",
   "Tab title": "Заголовок вкладки",
   "Stored with Git LFS. Its lines cannot be compared here.": "Зберігається в Git LFS. Порівняти рядки тут неможливо.",
-  "Connection {}   ·   {}": "Connection {}   ·   {}"
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

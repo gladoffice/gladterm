@@ -2044,5 +2044,6 @@
   "Chat welcome page": "Página de boas-vindas da Conversa",
   "Tab title": "Título do separador",
   "Stored with Git LFS. Its lines cannot be compared here.": "Guardado com Git LFS. Não é possível comparar as linhas aqui.",
-  "Connection {}   ·   {}": "Connection {}   ·   {}"
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

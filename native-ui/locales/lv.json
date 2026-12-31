@@ -2044,5 +2044,6 @@
   "Chat welcome page": "Tērzēšanas sveiciena lapa",
   "Tab title": "Cilnes virsraksts",
   "Stored with Git LFS. Its lines cannot be compared here.": "Saglabāts ar Git LFS. Rindas šeit nevar salīdzināt.",
-  "Connection {}   ·   {}": "Connection {}   ·   {}"
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

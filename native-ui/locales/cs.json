@@ -2044,5 +2044,6 @@
   "Chat welcome page": "Uvítací stránka Chatu",
   "Tab title": "Název karty",
   "Stored with Git LFS. Its lines cannot be compared here.": "Uloženo pomocí Git LFS. Řádky zde nelze porovnat.",
-  "Connection {}   ·   {}": "Connection {}   ·   {}"
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

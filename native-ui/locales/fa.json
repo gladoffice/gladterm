@@ -2044,5 +2044,6 @@
   "Chat welcome page": "صفحهٔ خوشامدگویی گفتگو",
   "Tab title": "عنوان زبانه",
   "Stored with Git LFS. Its lines cannot be compared here.": "با Git LFS ذخیره شده است. سطرهای آن را نمی‌توان اینجا مقایسه کرد.",
-  "Connection {}   ·   {}": "Connection {}   ·   {}"
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

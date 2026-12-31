@@ -1278,6 +1278,7 @@ impl X11Client {
                     .log_err();
             }
             Event::FocusIn(event) => {
+                zz(&format!("X FocusIn window={} mode={:?} detail={:?} had={:?} known={}", event.event, event.mode, event.detail, self.0.borrow().keyboard_focused_window, self.get_window(event.event).is_some()));
                 let window = self.get_window(event.event)?;
                 window.set_active(true);
                 let mut state = self.0.borrow_mut();
@@ -1289,6 +1290,7 @@ impl X11Client {
                 self.enable_ime();
             }
             Event::FocusOut(event) => {
+                zz(&format!("X FocusOut window={} mode={:?} detail={:?} had={:?} known={}", event.event, event.mode, event.detail, self.0.borrow().keyboard_focused_window, self.get_window(event.event).is_some()));
                 let window = self.get_window(event.event)?;
                 window.set_active(false);
                 let mut state = self.0.borrow_mut();
@@ -1363,6 +1365,7 @@ impl X11Client {
                 }
             }
             Event::KeyPress(event) => {
+                zz(&format!("X KeyPress window={} known={}", event.event, self.get_window(event.event).is_some()));
                 let window = self.get_window(event.event)?;
                 let mut state = self.0.borrow_mut();
 
@@ -1470,6 +1473,7 @@ impl X11Client {
                 window.handle_input(PlatformInput::KeyUp(gpui::KeyUpEvent { keystroke }));
             }
             Event::XinputButtonPress(event) => {
+                zz(&format!("X Button window={} detail={} at={},{}", event.event, event.detail, event.event_x >> 16, event.event_y >> 16));
                 let window = self.get_window(event.event)?;
                 let mut state = self.0.borrow_mut();
 
@@ -3601,5 +3605,14 @@ mod tests {
 
         // Assert pressing space while on the Czech layout still types a space.
         assert_eq!(key_event_state.key_get_utf8(space), " ");
+    }
+}
+
+fn zz(text: &str) {
+    use std::io::Write;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() % 10_000_000;
+    let path = format!("/tmp/gladterm-trace-{}", std::process::id());
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{now} {text}");
     }
 }

@@ -1548,3 +1548,12 @@ impl Client {
         }
     }
 }
+
+pub(crate) fn zz(text: &str) {
+    use std::io::Write;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() % 10_000_000;
+    let path = format!("/tmp/gladterm-trace-{}", std::process::id());
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{now} {text}");
+    }
+}

@@ -451,6 +451,7 @@ impl Tabs {
             if !stays {
                 lost |= menu.focus.is_focused(w);
                 self.view_menu = None;
+                super::zz(&format!("follow_tabs lost={lost} {}", std::backtrace::Backtrace::force_capture()));
             }
         }
         if lost {

@@ -1215,6 +1215,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        super::zz(&format!("show_content composing={}", self.tool_composing(cx)));
         if self.tool_composing(cx) {
             return;
         }
@@ -1238,6 +1239,7 @@ impl Tabs {
 
     pub(super) fn dismiss_menu(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(menu) = self.view_menu.take() {
+            super::zz(&format!("dismiss_menu {}", std::backtrace::Backtrace::force_capture()));
             if let Content::Popup(popup) = &menu.content {
                 self.popup_dismissed(popup, w);
             }

@@ -630,6 +630,11 @@ impl Render for Tabs {
             .capture_any_mouse_up(cx.listener(Self::end_drag))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::end_drag));
         let root = self.with_input_menu(root, cx);
+        {
+            let f = window.focused(cx);
+            let who = if f.is_none() { "none".into() } else if f.as_ref() == Some(&self.nowhere) { "nowhere".into() } else if f.as_ref() == Some(&self.panel_focus) { "panel".into() } else if self.view_menu.as_ref().is_some_and(|m| f.as_ref() == Some(&m.focus)) { "menu".into() } else { self.pages.iter().find(|(_, p)| f.as_ref() == Some(&p.read(cx).focus)).map_or("other".to_string(), |(k, _)| format!("page {k}")) };
+            super::zz(&format!("render menu={} panel={} typing={} active={} focus={who}", self.view_menu.is_some(), self.panel.is_some(), self.search.typing(), window.is_window_active()));
+        }
         let toolbar = self.toolbar(window, cx);
         let mut root = root
             .when(

@@ -18,6 +18,7 @@ from flow import (
     ROOT,
     capture,
     chat_active,
+    chat_in_rows,
     click,
     count,
     keep_sessions,
@@ -382,5 +383,6 @@ if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
     keep_sessions()
+    chat_in_rows()
     with serve() as (_, api):
         exercise(api)

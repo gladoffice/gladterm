@@ -44,7 +44,7 @@ def sample(family, size):
         fonts = panel()
         fonts.save(ROOT / f"native-ui/target/fonts-ui-{size}-{family}.png")
         if size == 20:
-            x("key", "ctrl+5", "sleep", 0.3)
+            x("key", "ctrl+6", "sleep", 0.3)
             panel().save(ROOT / "native-ui/target/language-ui-large.png")
         return {
             "Settings title": settings.crop((10, 108, 390, 154)),

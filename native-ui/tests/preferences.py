@@ -47,7 +47,7 @@ def note_wraps(wid):
         return sum(b and not a for a, b in zip([False, *text], text))
 
     settings(wid)
-    x("key", "ctrl+0", "ctrl+Tab")  # Tools & Notifications, CLI permissions
+    x("key", "ctrl+0", *["ctrl+Tab"] * 2)  # Tools & Notifications, CLI permissions
     # The title, None and at least two lines of the note.
     wait("wrapped note", lambda: lines() >= 4)
     screen().save(ROOT / "native-ui/target/settings-permissions.png")
@@ -78,7 +78,7 @@ def keyboard_only(wid):
     settings(wid, accent)
     x("key", "Tab", "ctrl+c")
     wait("Tab enters at Hex", lambda: clipboard() == classic.hexadecimal(accent))
-    x("key", "ctrl+5", "Return", "Return")  # Language, English
+    x("key", "ctrl+6", "Return", "Return")  # Language, English
     x("key", "Tab", "Right")  # CJK form
     x("key", "Tab", "space")  # Chinese punctuation
     x("key", "Tab", "space", "Tab", "space", "Tab", "space")  # CJK spacing
@@ -102,7 +102,7 @@ def keyboard_only(wid):
     x("key", "alt+7", *(["Tab"] * 6), "Right", "Tab", "space")  # Status bar
     x("key", "alt+8", *(["Tab"] * 6), "Left", "Tab")  # Chat statusline
     x("key", "Tab", "Left")  # Reading width
-    x("key", "Tab", "Tab")  # Messages on two sides, Editor wrap
+    x("key", "Tab")  # Editor wrap
     x("key", "Tab", "Tab", "Tab", "Return")  # Reset, Cancel, Save
     title(wid, "Session 1")
     saved = json.loads(config.read_bytes())
@@ -130,7 +130,7 @@ def keyboard_only(wid):
 
     x("key", "ctrl+comma")
     title(wid, "Settings")
-    x("key", "ctrl+5", *(["Tab"] * 6), "Return", "ctrl+s")
+    x("key", "ctrl+6", *(["Tab"] * 6), "Return", "ctrl+s")
     title(wid, "Session 1")
     assert json.loads(config.read_bytes()) == saved | {
         "language": "en",
@@ -354,8 +354,8 @@ def exercise(api):
         send("answer")
         wait("Chat send", lambda: "6 characters" in visible(chat()))
         wait(
-            "full-width user message",
-            lambda: count((62, 50, 83), (30, 120, 65, 350)) > 900,
+            "user message on the right",
+            lambda: count((62, 50, 83), (840, 120, 916, 350)) > 900,
         )
         screen().save(ROOT / "native-ui/target/settings-chat.png")
         settings(wid, (197, 165, 255))
@@ -374,7 +374,7 @@ def exercise(api):
         child = title(wid, "Settings")
         x("windowmove", child, 0, 0, "windowsize", child, 680, 410)
         # The last section scrolls into view above Reset all.
-        x("key", "ctrl+0", *["ctrl+Tab"] * 2)
+        x("key", "ctrl+0", *["ctrl+Tab"] * 3)
         wait("last section", lambda: count(ORCHID_SELECTED, (8, 75, 160, 355)) > 800)
         x("key", "ctrl+2", "ctrl+c")
         wait(

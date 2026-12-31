@@ -32,7 +32,7 @@ def settings(wid, acp=True):
     wait("terminal", terminal_active)
     keys("ctrl+comma")
     title(wid, "Settings")
-    keys("ctrl+4")
+    keys("ctrl+5")
     sleep(0.6)
     if acp:
         keys("alt+2")
@@ -55,7 +55,7 @@ def exercise(api, wid, command):
     keys("ctrl+3", "Tab", "Tab", "space", "ctrl+s")
     sleep(0.4)
     title(wid, "Settings")
-    keys("ctrl+4")
+    keys("ctrl+5")
     keys("ctrl+n")  # Keep the edited form instead of starting another.
     sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"empty", check=True)
     keys("ctrl+a")

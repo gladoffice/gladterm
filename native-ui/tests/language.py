@@ -112,7 +112,7 @@ def rtl_notice():
 
     with window(1) as wid:
         open_settings(wid)
-        x("key", "ctrl+5")
+        x("key", "ctrl+6")
         wait("Language page", language_page)
         assert not warning()
 
@@ -157,7 +157,7 @@ def first_language():
     with window(1) as wid:
         title(wid, "Sitzung 1")
         open_settings(wid)
-        x("key", "ctrl+5", *(["Tab"] * 6), "Return", "ctrl+s")
+        x("key", "ctrl+6", *(["Tab"] * 6), "Return", "ctrl+s")
         title(wid, "Session 1")
         assert json.loads(config.read_text())["language"] == "en"
 

@@ -45,7 +45,7 @@ def exercise():
         image = screen()
         first, last = rows[0], rows[-1]
         # The last cell ends on the third line of its row.
-        drag(37, first - 7, 902, last + 15)
+        drag(37, first - 7, 768, last + 15)
         keys("ctrl+c")
         body = "\n".join(
             "\t".join(cell.strip() for cell in line.split("|")[1:-1]).replace(
@@ -65,7 +65,7 @@ def exercise():
         # Shift+click selects from the last click, and opens no link.
         click(37, first - 7)
         x("keydown", "shift")
-        click(902, last + 15)
+        click(768, last + 15)
         x("keyup", "shift")
         keys("ctrl+c")
         wait("copy between two clicks", lambda: clipboard() == body)

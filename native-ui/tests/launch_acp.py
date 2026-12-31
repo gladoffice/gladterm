@@ -110,7 +110,7 @@ def exercise(api, wid):
     if "--agy" in sys.argv:
         x("key", "ctrl+comma")
         title(wid, "Settings")
-        x("key", "ctrl+4")
+        x("key", "ctrl+5")
         x("sleep", 0.6, "key", "alt+2")
         wait("Antigravity in ACP settings", lambda: colored_mark((226, 100, 262, 760)))
         # The switch of the row is between the list and the first field.

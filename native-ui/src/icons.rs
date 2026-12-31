@@ -103,149 +103,103 @@ mod brands {
     use gpui::{Image, ImageFormat, img};
     use std::sync::{Arc, LazyLock};
 
-    static CLAUDE: LazyLock<Arc<Image>> = LazyLock::new(|| {
-        Arc::new(Image::from_bytes(
-            ImageFormat::Svg,
-            include_bytes!("../../assets/harness/claude-code.svg").to_vec(),
-        ))
-    });
-    static CODEX: LazyLock<Arc<Image>> = LazyLock::new(|| {
-        Arc::new(Image::from_bytes(
-            ImageFormat::Svg,
-            include_bytes!("../../assets/harness/codex.svg").to_vec(),
-        ))
-    });
-
-    static OPENCODE: LazyLock<Arc<Image>> = LazyLock::new(|| {
-        Arc::new(Image::from_bytes(
-            ImageFormat::Svg,
-            include_bytes!("../../assets/harness/opencode.svg").to_vec(),
-        ))
-    });
-
     pub fn agent_mark(name: &str, size: f32) -> Option<Div> {
-        match name {
-            "opencode" => Some(
-                div()
-                    .flex_none()
-                    .size(px(size))
-                    .rounded(px(3.))
-                    .bg(rgb(0x171717))
-                    .child(
-                        img(OPENCODE.clone())
-                            .object_fit(gpui::ObjectFit::Contain)
-                            .size_full()
-                            .aspect_square(),
-                    ),
-            ),
-            "claude-agent-acp" => Some(Harness::Claude.mark(size)),
-            "codex-acp" => Some(Harness::Codex.mark(size)),
-            _ => Harness::lookup(name).map(|h| h.mark(size)).or_else(|| {
-                let icon = acp_icon(name)?;
-                // Many of these marks are plain black, so they need a tile on dark themes.
-                let tile = match name {
-                    "agy" => None,
-                    "copilot" => Some(0x18202d),
-                    _ => Some(0xf5f7fa),
-                };
-                Some(
-                    div()
-                        .flex_none()
-                        .size(px(size))
-                        .when_some(tile, |d, color| d.rounded(px(3.)).bg(rgb(color)).p(px(1.)))
-                        .child(
-                            img(icon)
-                                .object_fit(gpui::ObjectFit::Contain)
-                                .size_full()
-                                .aspect_square(),
-                        ),
-                )
-            }),
-        }
+        let icon = icon(name)?;
+        let tile = match name {
+            "claude" | "claude-agent-acp" | "codex" | "codex-acp" | "agy" => None,
+            "opencode" => Some((0x171717, 0.)),
+            "copilot" => Some((0x18202d, 1.)),
+            // Many of these marks are plain black, so they need a tile on dark themes.
+            _ => Some((0xf5f7fa, 1.)),
+        };
+        Some(
+            div()
+                .flex_none()
+                .size(px(size))
+                .when_some(tile, |d, (color, padding)| {
+                    d.rounded(px(3.)).bg(rgb(color)).p(px(padding))
+                })
+                .child(
+                    img(icon)
+                        .object_fit(gpui::ObjectFit::Contain)
+                        .size_full()
+                        .aspect_square(),
+                ),
+        )
     }
 
     pub fn has_mark(name: &str) -> bool {
-        matches!(name, "opencode" | "claude-agent-acp" | "codex-acp")
-            || Harness::lookup(name).is_some()
-            || acp_icon(name).is_some()
+        icon(name).is_some()
     }
 
     // Executable names can differ from the registry IDs used for the SVG files.
-    fn acp_icon(program: &str) -> Option<Arc<Image>> {
+    fn icon(program: &str) -> Option<Arc<Image>> {
         macro_rules! icon {
             ($id:literal) => {{
                 static ICON: LazyLock<Arc<Image>> = LazyLock::new(|| {
-                    let bytes = include_bytes!(concat!("../../assets/harness/acp/", $id, ".svg"));
+                    let bytes = include_bytes!(concat!("../../assets/harness/", $id, ".svg"));
                     Arc::new(Image::from_bytes(ImageFormat::Svg, bytes.to_vec()))
                 });
                 ICON.clone()
             }};
         }
         Some(match program {
-            "amp-acp" | "amp" => icon!("amp-acp"),
-            "agy" => icon!("antigravity-acp"),
-            "auggie" => icon!("auggie"),
-            "autohand" => icon!("autohand"),
-            "bob" => icon!("bob"),
-            "cline" => icon!("cline"),
-            "codebuddy" => icon!("codebuddy-code"),
-            "cortex" => icon!("cortex-code"),
-            "corust-agent-acp" => icon!("corust-agent"),
-            "crow-cli" => icon!("crow-cli"),
-            "cursor-agent" => icon!("cursor"),
-            "dsh" => icon!("deepseek"),
-            "deepagents-acp" => icon!("deepagents"),
-            "devin" => icon!("devin"),
-            "dimcode" => icon!("dimcode"),
-            "dirac" => icon!("dirac"),
-            "droid" => icon!("factory-droid"),
-            "fast-agent-acp" => icon!("fast-agent"),
-            "freehand" => icon!("freehand"),
-            "gemini" => icon!("gemini"),
-            "copilot" => icon!("github-copilot-cli"),
-            "duo-linux-x64" => icon!("gitlab-duo"),
-            "glm-acp-agent" => icon!("glm-acp-agent"),
-            "goose" => icon!("goose"),
-            "grok" => icon!("grok-build"),
-            "harn" => icon!("harn"),
-            "hermes" => icon!("hermes"),
-            "junie" => icon!("junie"),
-            "kilo" => icon!("kilo"),
-            "kimchi" => icon!("kimchi"),
-            "kimi" => icon!("kimi-code"),
-            "kiro-cli" => icon!("kiro"),
-            "letta" => icon!("letta"),
-            "maki" => icon!("maki"),
-            "code-acp" => icon!("minimax-code"),
-            "minion-code" => icon!("minion-code"),
-            "vibe-acp" => icon!("mistral-vibe"),
-            "muse" => icon!("muse-code"),
-            "nova" => icon!("nova"),
-            "pi" | "pi-acp" => icon!("pi-acp"),
-            "pool-linux-amd64" => icon!("poolside"),
-            "qodercli" => icon!("qoder"),
-            "qwen" => icon!("qwen-code"),
-            "sigit-linux-amd64" => icon!("sigit"),
-            "stakpak" => icon!("stakpak"),
-            "vtcode" => icon!("vtcode"),
+            "claude" | "claude-agent-acp" => icon!("claude-code"),
+            "codex" | "codex-acp" => icon!("codex"),
+            "opencode" => icon!("opencode"),
+            "amp-acp" | "amp" => icon!("acp/amp-acp"),
+            "agy" => icon!("acp/antigravity-acp"),
+            "auggie" => icon!("acp/auggie"),
+            "autohand" => icon!("acp/autohand"),
+            "bob" => icon!("acp/bob"),
+            "cline" => icon!("acp/cline"),
+            "codebuddy" => icon!("acp/codebuddy-code"),
+            "cortex" => icon!("acp/cortex-code"),
+            "corust-agent-acp" => icon!("acp/corust-agent"),
+            "crow-cli" => icon!("acp/crow-cli"),
+            "cursor-agent" => icon!("acp/cursor"),
+            "dsh" => icon!("acp/deepseek"),
+            "deepagents-acp" => icon!("acp/deepagents"),
+            "devin" => icon!("acp/devin"),
+            "dimcode" => icon!("acp/dimcode"),
+            "dirac" => icon!("acp/dirac"),
+            "droid" => icon!("acp/factory-droid"),
+            "fast-agent-acp" => icon!("acp/fast-agent"),
+            "freehand" => icon!("acp/freehand"),
+            "gemini" => icon!("acp/gemini"),
+            "copilot" => icon!("acp/github-copilot-cli"),
+            "duo-linux-x64" => icon!("acp/gitlab-duo"),
+            "glm-acp-agent" => icon!("acp/glm-acp-agent"),
+            "goose" => icon!("acp/goose"),
+            "grok" => icon!("acp/grok-build"),
+            "harn" => icon!("acp/harn"),
+            "hermes" => icon!("acp/hermes"),
+            "junie" => icon!("acp/junie"),
+            "kilo" => icon!("acp/kilo"),
+            "kimchi" => icon!("acp/kimchi"),
+            "kimi" => icon!("acp/kimi-code"),
+            "kiro-cli" => icon!("acp/kiro"),
+            "letta" => icon!("acp/letta"),
+            "maki" => icon!("acp/maki"),
+            "code-acp" => icon!("acp/minimax-code"),
+            "minion-code" => icon!("acp/minion-code"),
+            "vibe-acp" => icon!("acp/mistral-vibe"),
+            "muse" => icon!("acp/muse-code"),
+            "nova" => icon!("acp/nova"),
+            "pi" | "pi-acp" => icon!("acp/pi-acp"),
+            "pool-linux-amd64" => icon!("acp/poolside"),
+            "qodercli" => icon!("acp/qoder"),
+            "qwen" => icon!("acp/qwen-code"),
+            "sigit-linux-amd64" => icon!("acp/sigit"),
+            "stakpak" => icon!("acp/stakpak"),
+            "vtcode" => icon!("acp/vtcode"),
             _ => return None,
         })
     }
 
     impl Harness {
         pub fn mark(self, size: f32) -> Div {
-            let handle = match self {
-                Self::Claude => CLAUDE.clone(),
-                Self::Codex => CODEX.clone(),
-                Self::OpenCode => return agent_mark("opencode", size).unwrap(),
-                Self::Agy => acp_icon(self.program()).unwrap(),
-            };
-            div().flex_none().size(px(size)).child(
-                img(handle)
-                    .object_fit(gpui::ObjectFit::Contain)
-                    .size_full()
-                    .aspect_square(),
-            )
+            agent_mark(self.program(), size).expect("every harness has a logo")
         }
     }
 }

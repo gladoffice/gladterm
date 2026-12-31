@@ -2,7 +2,7 @@
 use crate::{
     fonts::Face,
     i18n::{Language, tr, translate},
-    platform::text::copied,
+    platform::{input::is_command, text::copied},
 };
 use gpui::{
     App, Bounds, ClipboardEntry, ClipboardItem, Context, Edges, ElementInputHandler,
@@ -720,7 +720,7 @@ impl Draft {
         let extend = k.modifiers.shift;
         let shortcut = gpui::Modifiers::secondary_key(cx);
         let motion = motion::of(k, cfg!(target_os = "macos"));
-        match (k.modifiers.secondary(cx), key) {
+        match (is_command(event, cx), key) {
             _ if let Some((motion, delete)) = motion => {
                 if delete {
                     self.delete(motion, cx);
@@ -735,7 +735,6 @@ impl Draft {
             }
             (true, _)
                 if self.code.is_some()
-                    && !event.prefer_character_input
                     && ((key == "/" && k.modifiers == shortcut)
                         || (k.key_char.as_deref() == Some("/")
                             && k.modifiers == (shortcut | gpui::Modifiers::shift()))) =>

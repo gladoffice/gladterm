@@ -11,6 +11,7 @@ use crate::{
     chat_view::Draft,
     fonts::Face,
     i18n::tr,
+    platform::input::types_with_alt_gr,
     theme::{Preferences, Theme, ui_text},
 };
 use gpui::{
@@ -434,6 +435,10 @@ impl Dialog {
                 self.remove_key(w, cx);
             } else if plain && k.key == "backspace" {
                 self.change_keys(Some(Change::Reset), w, cx);
+            } else if types_with_alt_gr(e) {
+                // As a shortcut this key would never arrive.
+                self.error = Some(tr("Use Ctrl or Alt with a key.").into());
+                cx.notify();
             } else {
                 let new = k.unparse(*os);
                 let change = match keys.get(*selected) {

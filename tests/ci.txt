@@ -212,3 +212,4 @@
 20 native-ui/tests/run.sh native-ui/tests/search_memory.py
 32 native-ui/tests/run.sh native-ui/tests/search_slow.py
 45 native-ui/tests/run.sh native-ui/tests/bars.py
+45 native-ui/tests/run.sh native-ui/tests/plugin_parts.py

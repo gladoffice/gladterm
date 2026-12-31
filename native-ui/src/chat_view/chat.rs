@@ -837,7 +837,7 @@ impl Client {
         let signal = Color(color);
         let detail = tr(detail);
         let chip = theme.chat.mix(signal, 13);
-        let ui = theme.ui();
+        let ui = theme.ui_on(theme.chat);
         // Background and text of a label in this bar.
         let tint = |ink: u32, dark: (u32, u32)| {
             if theme.chat.is_light() {

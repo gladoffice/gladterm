@@ -230,9 +230,11 @@ impl Hosts {
     pub(super) fn focus_socket(&self, w: &mut Window, cx: &mut Context<SettingsWindow>) {
         w.focus(&self.socket.read(cx).focus.clone(), cx);
     }
-    pub(super) fn reveal(&mut self, i: usize) {
-        self.highlighted = Some(i);
-        self.scroll.scroll_to_item(i + 1);
+    pub(super) fn reveal(&mut self, target: &str) {
+        self.highlighted = self.profiles.iter().position(|host| host.target == target);
+        if let Some(i) = self.highlighted {
+            self.scroll.scroll_to_item(i + 1);
+        }
     }
     pub(super) fn focus(&self, w: &mut Window, cx: &mut Context<SettingsWindow>) {
         let socket = &self.socket.read(cx).focus;
@@ -376,7 +378,11 @@ impl Hosts {
             let edit = host.clone();
             content = content.child(
                 div()
-                    .id(("ssh-host", i))
+                    // The list can change between the press and the release of a button.
+                    .id(gpui::SharedString::from(format!(
+                        "ssh-host-{}",
+                        host.target
+                    )))
                     .when(self.highlighted == Some(i), |r| r.bg(rgb(ui.selected)))
                     .flex_none()
                     .flex()

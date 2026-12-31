@@ -49,9 +49,9 @@ fi
 [[ $message == *'Move GladTerm to Applications first'* ]]
 plutil -lint "$app/Contents/Info.plist"
 # What macOS shows when a program in a terminal asks for one of these.
-for access in AppleEvents AudioCapture BluetoothAlways Calendars CalendarsFullAccess Camera \
-    Contacts LocalNetwork Location Microphone Motion PhotoLibrary Reminders RemindersFullAccess \
-    SpeechRecognition SystemAdministration; do
+for access in AppleEvents AudioCapture BluetoothAlways Calendars CalendarsFullAccess \
+    CalendarsWriteOnlyAccess Camera Contacts LocalNetwork Location Microphone Motion \
+    PhotoLibrary Reminders RemindersFullAccess SpeechRecognition SystemAdministration; do
     text=$(plutil -extract "NS${access}UsageDescription" raw "$app/Contents/Info.plist")
     [[ $text == 'A program running in GladTerm wants to '*. ]]
 done

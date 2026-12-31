@@ -1,6 +1,7 @@
 """Look at another process of this user on Linux or macOS."""
 
 import os
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -17,6 +18,16 @@ def alive(pid):
     except ProcessLookupError:
         return False
     return True
+
+
+def listens(path):
+    """Whether a service accepts connections. Its socket file exists a bit earlier."""
+    with socket.socket(socket.AF_UNIX) as client:
+        try:
+            client.connect(path)
+        except (FileNotFoundError, ConnectionRefusedError):
+            return False
+        return True
 
 
 def terminal(pid):

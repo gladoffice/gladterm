@@ -17,7 +17,7 @@ import time
 import unittest
 from pathlib import Path
 
-from tests.processes import LINUX, PATH, alive, terminal
+from tests.processes import LINUX, PATH, alive, listens, terminal
 from ui.wire import Connection
 
 
@@ -51,7 +51,7 @@ class DaemonTests(unittest.TestCase):
         cls.addClassCleanup(cls.server.wait, timeout=15)
         cls.addClassCleanup(cls.server.terminate)
         deadline = time.monotonic() + 15
-        while not Path(cls.path).is_socket():
+        while not listens(cls.path):
             if cls.server.poll() is not None or time.monotonic() > deadline:
                 raise RuntimeError("gladtermd did not start")
             time.sleep(0.01)

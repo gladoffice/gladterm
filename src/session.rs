@@ -88,7 +88,7 @@ pub fn touch(program: &OsStr, cwd: Option<&Path>) -> io::Result<()> {
 /// Variables of other terminals. The first command can come from one, and its
 /// service would hand them on. Programs then expect that terminal, and tmux
 /// refuses to start.
-const FOREIGN: [&str; 29] = [
+const FOREIGN: [&str; 31] = [
     "TERM_PROGRAM",
     "TERM_PROGRAM_VERSION",
     "TERM_SESSION_ID",
@@ -105,6 +105,7 @@ const FOREIGN: [&str; 29] = [
     "VTE_VERSION",
     "KONSOLE_VERSION",
     "KITTY_INSTALLATION_DIR",
+    "KITTY_LISTEN_ON",
     "KITTY_PID",
     "KITTY_WINDOW_ID",
     "ALACRITTY_LOG",
@@ -112,6 +113,7 @@ const FOREIGN: [&str; 29] = [
     "ALACRITTY_WINDOW_ID",
     "WEZTERM_EXECUTABLE",
     "WEZTERM_PANE",
+    "WEZTERM_UNIX_SOCKET",
     "GHOSTTY_RESOURCES_DIR",
     "ITERM_SESSION_ID",
     "LC_TERMINAL",

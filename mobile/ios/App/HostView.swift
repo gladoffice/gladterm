@@ -59,7 +59,7 @@ struct HostView: View {
             } else {
                 Spacer()
                 if session.busy { Text("session.connecting") }
-                else if case .share = destination, session.accepted {
+                else if case .share = destination, !session.retry {
                     Text("pair.retry")
                     Button("hosts.back", action: close).buttonStyle(PrimaryAction())
                 } else {
@@ -86,6 +86,7 @@ struct HostView: View {
             if phase == .background { session.disconnect() }
         }
         .announces(session.notice)
+        .announces(session.retry ? String(localized: "pair.waiting") : nil)
     }
 
     private func sessions(_ catalog: Catalog) -> some View {

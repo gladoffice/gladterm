@@ -14,6 +14,26 @@ final class PairingTests: XCTestCase {
         XCTAssertFalse(app.buttons["pairConnect"].isEnabled)
     }
 
+    func testUnusedInvitationCanBeTriedAgain() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)"]
+        app.launch()
+        app.buttons["joinShare"].tap()
+        let field = app.secureTextFields["invitation"]
+        field.tap()
+        // A valid code for ws://127.0.0.1:1/, where nothing listens.
+        field.typeText("gladterm://pair/d3M6Ly8xMjcuMC4wLjE6MS8#" + String(repeating: "A", count: 43))
+        app.buttons["pairConnect"].tap()
+        func text(_ part: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
+        }
+        XCTAssertTrue(app.buttons["Reconnect"].waitForExistence(timeout: 20))
+        app.buttons["Reconnect"].tap()
+        XCTAssertTrue(app.buttons["Reconnect"].waitForExistence(timeout: 20))
+        XCTAssertTrue(text("local network access").exists)
+        XCTAssertFalse(text("scan a new code").exists)
+    }
+
     func testBackgroundClearsUnsubmittedInvitationAfterRotation() {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)"]

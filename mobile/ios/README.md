@@ -25,6 +25,7 @@ The private key stays in [Keychain](https://developer.apple.com/documentation/se
 Add the [workflow](../../.github/workflows/ios.yml) to the repository's default branch. In Actions, select **GladTerm iOS → Run workflow** and leave `ad_hoc` unchecked. The job uses Xcode on a [macOS 26 runner](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md). It generates the project with XcodeGen and runs the UI tests in the simulator. Pull requests that change the iOS app or shared core also run this job without signing credentials.
 
 - `testInvalidInvitationShowsRecoveryInEnglish` submits an invalid invitation and checks that the app clears it and explains how to continue.
+- `testUnusedInvitationCanBeTriedAgain` uses a valid code that no computer answers and checks that the app offers the same code again.
 - `testBackgroundClearsUnsubmittedInvitationAfterRotation` rotates with a partial code and checks that backgrounding the app clears it.
 - `testRestrictedAuthorizationAndDeviceKeySurviveRelaunch` switches access modes in Simplified Chinese, copies the authorization line and verifies that the same device key opens in read-only mode after relaunch.
 - `testReplacingDeviceKeyNeedsConfirmation` cancels and then confirms a key replacement. It checks that only the confirmed key changes and survives a relaunch.

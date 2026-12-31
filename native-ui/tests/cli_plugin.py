@@ -7,6 +7,7 @@ from shutil import copy
 from accessibility import Atspi, GLib, accessibility_bus, descendants
 from cli import DENIED, FAILED, HOME, MISSING, ROOT, USAGE, Agent, main
 from cli_permission import answer, button
+from editor_presses import center
 from flow import return_to_main, settings_window, terminal_active, wait, x
 
 CONFIG = HOME / ".config/gladterm"
@@ -98,7 +99,18 @@ def changed_outside(cli):
     wait("second save", lambda: "/run/entered2" in hosts.read_text())
     wait("reason again", lambda: shows("Finish the current operation"))
     x("windowfocus", "--sync", main_window, "key", "Escape", "sleep", 0.3)
-    x("windowfocus", "--sync", settings, "key", "Escape")
+    x("windowfocus", "--sync", settings)
+
+    # A press on a host does not count for the address that it gets meanwhile.
+    # A changed host goes to the end of the list, so keep one that stays in place.
+    cli.text("host", "remove", "entered")
+    wait("one host", lambda: not shows("Forget", 2))
+    forget = wait("Forget", lambda: (node := button("Forget")) and center(node))
+    x("mousemove", *forget, "mousedown", 1, "sleep", 0.2)
+    cli.text("host", "set", "lab", "--socket", "/run/other")
+    x("sleep", 0.3, "mouseup", 1, "sleep", 0.3)
+    assert json.loads(hosts.read_text()) == [{"target": "lab", "socket": "/run/other"}]
+    x("key", "Escape")
     return_to_main(main_window)
     hosts.unlink()
 

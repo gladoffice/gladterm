@@ -406,10 +406,10 @@ impl Hosts {
             let edit = host.clone();
             content = content.child(
                 div()
-                    // The list can change between the press and the release of a button.
+                    // A host can change between the press and the release of a button.
                     .id(gpui::SharedString::from(format!(
-                        "ssh-host-{}",
-                        host.target
+                        "ssh-host-{} {}",
+                        host.target, host.socket
                     )))
                     .when(self.highlighted == Some(i), |r| r.bg(rgb(ui.selected)))
                     .flex_none()

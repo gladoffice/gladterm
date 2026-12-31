@@ -7,7 +7,7 @@ from cli import BASH, HOME, main
 from cli_host import SSH
 from crash import serve
 from editor import keys
-from flow import SOCKET, at_rest, capture, click, wait, x
+from flow import SOCKET, at_rest, capture, click, screen, wait, x
 
 WORK = HOME.resolve() / "work"
 MISSING = "This folder is not in a Git repository"
@@ -92,6 +92,16 @@ def exercise(cli):
     wait("outside Git", lambda: MISSING in (view()["notice"] or ""))
     assert view()["folder"] == str(plain) and view()["files"] == []
     capture("navigation-plain")
+
+    def tree():
+        return screen().crop((0, 170, 200, 480)).tobytes()
+
+    x("sleep", 0.6)
+    empty = tree()
+    plain.rmdir()
+    wait("Files reports it", lambda: tree() != empty)
+    plain.mkdir()
+    wait("Files lists the folder again", lambda: tree() == empty)
     plain.rmdir()
     refresh()
     wait("deleted folder", lambda: "Cannot list" in (view()["notice"] or ""))
@@ -126,12 +136,37 @@ def exercise(cli):
         x("sleep", 1.2)
         files = cli.json("file", "views")["views"][0]
         assert (files["folder"], files["notice"]) == (home, None), "stays quietly"
-        # Closed before anybody used it, Files returns to the same folder.
+
+        def files_at(folder, follow):
+            def ready():
+                views = cli.json("file", "views")["views"]
+                return views and (views[0]["folder"], views[0]["follow"]) == (
+                    str(folder),
+                    follow,
+                )
+
+            wait(f"Files {follow} in {folder}", ready)
+
+        def reopen():
+            cli.text("dock", "hide", "files")
+            wait("Files closed", lambda: not cli.json("file", "views")["views"])
+            keys("ctrl+shift+b")
+
+        # Closed before anybody used it, Files returns to the same folder and
+        # still goes along with the last local terminal.
+        reopen()
+        files_at(home, "active")
+        for folder in (WORK, home):
+            cd = f"cd {folder}"
+            cli.text("terminal", "send", cd, "--enter", "--session", 1)
+            files_at(folder, "active")
+            wait("Git too", lambda folder=folder: view()["folder"] == str(folder))
+        # The same for a pane that only commands opened and moved.
         cli.text("dock", "hide", "files")
-        wait("Files closed", lambda: not cli.json("file", "views")["views"])
-        keys("ctrl+shift+b")
-        files = wait("Files again", lambda: cli.json("file", "views")["views"])[0]
-        assert (files["folder"], files["follow"]) == (home, "active"), files
+        cli.text("dock", "show", "files")
+        cli.text("file", "folder", shop)
+        reopen()
+        files_at(shop, "fixed")
         cli.text("file", "folder", shop)
         shown(shop)
         cli.text("file", "follow", "active")

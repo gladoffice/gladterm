@@ -473,6 +473,8 @@ impl Views {
         }
         if self.tree.is_empty() {
             let text = match self.dirs.get(&self.root) {
+                // The notice above tells about the missing folder.
+                Some(dir) if dir.message.is_some() && self.notice.is_some() => "",
                 Some(dir) if dir.complete => dir.message.as_deref().unwrap_or_else(|| {
                     if !self.filter_text().is_empty() {
                         tr("No matching names.")

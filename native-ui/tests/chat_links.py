@@ -75,17 +75,17 @@ def exercise():
             y for y in range(180, 610) if image.getpixel((400, y)) == (32, 44, 60)
         ]
         y = (header[0] + header[-1]) // 2
-        icon = image.crop((882, header[0], 903, header[-1] + 1)).getchannel("G")
+        icon = image.crop((874, header[0], 895, header[-1] + 1)).getchannel("G")
         _, top, _, bottom = icon.point(lambda v: 255 if v > 115 else 0).getbbox()
         assert abs(top - (icon.height - bottom)) <= 2, (top, icon.height - bottom)
-        click(892, y)
+        click(884, y)
         wait("copy code without fence", lambda: clipboard() == CODE)
-        click(272, 254)
+        click(280, 270)
         wait("copy displayed URL", lambda: clipboard() == URL)
-        click(148, 289)
+        click(156, 305)
         wait("copy reference including position", lambda: clipboard() == REFERENCE)
         opened = home / "browser"
-        drag(52, 253, 176, 253)
+        drag(60, 269, 184, 269)
         keys("ctrl+c")
         wait("copied part of the URL", lambda: "example" in clipboard())
         # The menu of the selection opens and works by keyboard.
@@ -100,10 +100,10 @@ def exercise():
         keys("ctrl+a", "ctrl+c")
         wait("quoted text", lambda: clipboard() == f"> {selected}\n")
         keys("BackSpace")
-        click(78, 253)
+        click(86, 269)
         wait("default browser received the URL", opened.is_file)
         assert opened.read_text().strip() == URL
-        click(55, 324)
+        click(63, 341)
         wait(
             "directory in Files only",
             lambda: count(classic.CONTROL, (10, 91, 190, 112)) > 700,
@@ -121,7 +121,7 @@ def exercise():
         keys("Escape")  # The folder menu of the path covers the links.
         # Open the file by keyboard: past the buttons of the header and the URL.
         # The held key types nothing into the file.
-        click(700, 289)
+        click(700, 305)
         keys(*["Tab"] * 7)
         xdo("keydown", "Return", "sleep", 1.5, "keyup", "Return")
         editor_at_right()
@@ -364,7 +364,7 @@ def by_keyboard():
 
         # So do Quote in the menu of a selection and the one below the draft.
         quote = "> tps://example.test"
-        drag(52, 253, 176, 253)
+        drag(60, 269, 184, 269)
         xdo("key", "Menu", "Down", "Down", "Return", "Return")
         sleep(0.6)
         xdo("key", "ctrl+a", "ctrl+c")
@@ -378,7 +378,7 @@ def by_keyboard():
         until("quote of the selection", lambda: clipboard().count(quote) == 2)
         # From the end of a line to the start of the next there is no text.
         draft = clipboard()
-        drag(700, 289, 29, 323)
+        drag(700, 305, 37, 339)
         to_stop("Quote")
         xdo("key", "Return")
         sleep(0.5)

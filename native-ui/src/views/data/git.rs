@@ -161,6 +161,8 @@ fn git_base(root: &Path) -> Command {
     #[cfg(test)]
     if std::env::var_os("GLADTERM_TEST_OTHER_OWNER").is_some() {
         cmd.env("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1");
+        // The system can trust every folder, as on the computers of GitHub.
+        cmd.env("GIT_CONFIG_SYSTEM", process::NULL_DEVICE);
     }
     cmd
 }

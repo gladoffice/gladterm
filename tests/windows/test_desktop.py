@@ -596,7 +596,8 @@ class Desktop(unittest.TestCase):
         path = self.work / "unsaved.txt"
         path.write_text("old\n")
         self.cli("file", "open", path, "--window", main)
-        self.cli("editor", "insert", "new", "--line", 1, "--file", path)
+        here = ("--file", path, "--window", main)
+        self.cli("editor", "insert", "new", "--line", 1, *here)
         self.assertFalse(may_end())
         self.picture("sign-out")
         decide(False)
@@ -623,7 +624,7 @@ class Desktop(unittest.TestCase):
         self.assertEqual(desktops(), both)
 
         # Discarding counts for the sign-out that asked, not for ever.
-        self.cli("editor", "insert", "more", "--line", 1, "--file", path)
+        self.cli("editor", "insert", "more", "--line", 1, *here)
         self.assertFalse(may_end())
         decide(False)
         self.focus()

@@ -265,7 +265,7 @@ def select_heading(heading_y):
 
 
 def markdown_source(top):
-    click(828, top - 169)  # Source
+    click(828, top - 177)  # Source
 
     def preview_button():
         # Switching to source changes the height of the last reply.
@@ -285,7 +285,7 @@ def markdown_source(top):
         "source selection keeps Markdown",
         lambda: clipboard() == RESPONSE.splitlines()[0],
     )
-    click(828, first - 14)  # Visible center of the Preview button.
+    click(828, first - 22)  # Visible center of the Preview button.
     wait(
         "syntax highlighting restored",
         lambda: screen().getpixel((706, top + 8)) == (32, 44, 60),
@@ -504,14 +504,14 @@ if __name__ == "__main__":
                     # for the Markdown delimiter between them.
                     x(
                         "mousemove",
-                        28,
+                        37,
                         top + 132,
                         "mousedown",
                         1,
                         "sleep",
                         0.1,
                         "mousemove",
-                        911,
+                        902,
                         top + 164,
                         "sleep",
                         0.1,
@@ -523,7 +523,7 @@ if __name__ == "__main__":
                         "table header and first row",
                         lambda: clipboard() == "Component\tState\nPTY\tConnected",
                     )
-                    click(859, top - 169)
+                    click(859, top - 177)
                     wait(
                         "whole message keeps Markdown",
                         lambda: "| **PTY** | Connected |" in clipboard(),

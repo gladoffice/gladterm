@@ -746,12 +746,22 @@ fn replace_by(
 
 /// Put a finished file in the place of one that may be open.
 pub fn publish(file: tempfile::NamedTempFile, target: &Path) -> io::Result<()> {
+    publish_if(file, target, || Ok(()))
+}
+
+/// The same after a check, which runs right before each attempt.
+pub fn publish_if(
+    file: tempfile::NamedTempFile,
+    target: &Path,
+    mut check: impl FnMut() -> io::Result<()>,
+) -> io::Result<()> {
     let mut staged = file.into_temp_path();
     let name = wide(&*staged);
     // SAFETY: the path ends with zero.
     system(unsafe { SetFileAttributesW(PCWSTR(name.as_ptr()), FILE_ATTRIBUTE_NORMAL) })?;
     // Another program that reads the old file can also deny its replacement.
     retry_after(&[ERROR_SHARING_VIOLATION, ERROR_ACCESS_DENIED], || {
+        check()?;
         fs::rename(&*staged, target)
     })?;
     // The staged name is free now, as above.
@@ -1213,6 +1223,7 @@ fn copy_link(source: &Path, destination: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write as _;
     use windows::Win32::Foundation::ERROR_NOT_SUPPORTED;
 
     static RUN: AtomicBool = AtomicBool::new(false);
@@ -1389,6 +1400,33 @@ mod tests {
         assert_eq!(fs::read(&path)?, b"new");
         assert_eq!(fs::read(root.path().join("file:note"))?, b"kept");
         assert_eq!(root.path().read_dir()?.count(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn a_change_between_two_attempts_to_publish_stays() -> io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let path = root.path().join("file");
+        fs::write(&path, "old")?;
+        // An editor that lets nobody replace the file while it saves.
+        let mut editor = File::options()
+            .write(true)
+            .share_mode(FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0)
+            .open(&path)?;
+        let staged = tempfile::NamedTempFile::new_in(root.path())?;
+        let mut attempts = 0;
+        publish_if(staged, &path, || {
+            attempts += 1;
+            if fs::read(&path)? != b"old" {
+                return Err(io::Error::other("changed"));
+            }
+            if attempts == 2 {
+                editor.write_all(b"new")?;
+            }
+            Ok(())
+        })
+        .unwrap_err();
+        assert_eq!((attempts, fs::read(&path)?), (3, b"new".to_vec()));
         Ok(())
     }
 

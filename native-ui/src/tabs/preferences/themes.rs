@@ -585,7 +585,7 @@ impl SettingsWindow {
         d.wanted = Arc::new(());
         let wanted = Arc::downgrade(&d.wanted);
         let publish = move |path: &Path, bytes: Vec<u8>| {
-            crate::theme::write_if(path, &bytes, replace, || wanted.strong_count() > 0)
+            crate::theme::write_if(path, &bytes, replace, || Ok(wanted.strong_count() > 0))
                 .map(|()| Transfer::Exported)
         };
         // A folder that hangs keeps this thread and none of the shared ones.

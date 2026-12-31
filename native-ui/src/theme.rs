@@ -18,7 +18,7 @@ use serde_json::{Map, Value};
 use std::{
     collections::BTreeMap,
     fs,
-    io::Write,
+    io::{self, Write},
     path::{Path, PathBuf},
     sync::{Mutex, MutexGuard},
 };
@@ -40,8 +40,13 @@ impl Turn {
     fn write(&self, settings: &Preferences) -> Result<()> {
         let mut same = true;
         let written = write_if(&self.path, settings.to_json()?.as_bytes(), true, || {
-            same = fs::read(&self.path).ok() == self.before;
-            same
+            // On Windows a program can deny reading for a moment.
+            let now = match fs::read(&self.path) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                now => now.ok(),
+            };
+            same = now == self.before;
+            Ok(same)
         });
         ensure!(same, busy());
         written
@@ -529,15 +534,16 @@ pub fn ui_width(cx: &App, width: f32) -> gpui::Pixels {
 
 /// Write a whole file or nothing. A link stays, and its file changes.
 pub(crate) fn write(path: &Path, bytes: &[u8], replace: bool) -> Result<()> {
-    write_if(path, bytes, replace, || true)
+    write_if(path, bytes, replace, || Ok(true))
 }
 
-/// The disk can be slow, so ask again right before the file appears.
+/// The disk can be slow, so ask again right before the file appears, each time if
+/// that takes several attempts.
 pub(crate) fn write_if(
     path: &Path,
     bytes: &[u8],
     replace: bool,
-    wanted: impl FnOnce() -> bool,
+    mut wanted: impl FnMut() -> io::Result<bool>,
 ) -> Result<()> {
     let linked;
     let path = if path.is_symlink() {
@@ -552,10 +558,14 @@ pub(crate) fn write_if(
         anyhow::bail!(msg("Check permissions for {}", &[&path.display()]));
     }
     let file = Preferences::stage(path, bytes)?;
-    anyhow::ensure!(wanted(), "Canceled.");
+    let mut check = || match wanted()? {
+        true => Ok(()),
+        false => Err(io::Error::other("Canceled.")),
+    };
     if replace {
-        crate::platform::files::publish(file, path)?;
+        crate::platform::files::publish_if(file, path, check)?;
     } else {
+        check()?;
         file.persist_noclobber(path)?;
     }
     Ok(())

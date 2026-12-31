@@ -174,6 +174,16 @@ fn only_a_missing_full_sync_allows_the_plain_one() {
 
 /// Put a finished file in the place of one that may be open.
 pub fn publish(file: tempfile::NamedTempFile, target: &Path) -> io::Result<()> {
+    publish_if(file, target, || Ok(()))
+}
+
+/// The same after a check, which runs right before it.
+pub fn publish_if(
+    file: tempfile::NamedTempFile,
+    target: &Path,
+    mut check: impl FnMut() -> io::Result<()>,
+) -> io::Result<()> {
+    check()?;
     file.persist(target)?;
     Ok(())
 }

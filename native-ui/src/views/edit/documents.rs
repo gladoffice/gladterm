@@ -708,7 +708,7 @@ impl Views {
             self.close_parked(i, cx);
         } else {
             self.select_buffer(focus, cx);
-            if self.current_protected(cx) && self.last_document_view() {
+            if self.current_protected(cx) && self.last_document_view(cx) {
                 cx.emit(CloseDocument);
                 return;
             }

@@ -60,7 +60,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 - [x] Prepare [every package channel](docs/packaging.md#package-channels): WinGet, Scoop, AUR, Snap, apt and dnf. All of them install, update and remove 1.0.0-alpha.1 on GitHub's runners. Flatpak and Flathub are not planned.
 - [ ] Submit GladTerm to WinGet, Scoop, AUR and the Snap Store and set up packages.gladterm.com. The Snap Store reviews classic confinement by hand and needs the account of a maintainer.
-- [ ] Extend [Claude Code and Codex replay](docs/chat-adapters.md#replay-claude-code-and-codex) beyond drafts, approval and rejection. Track missing or duplicate turns, text and tool accuracy, and status transitions by CLI version. Fail on any false permission to send or approve.
+- [x] Extend [Claude Code and Codex replay](docs/chat-adapters.md#replay-claude-code-and-codex) beyond drafts, approval and rejection. Track missing or duplicate turns, text and tool accuracy, and status transitions by CLI version. Fail on any false permission to send or approve. The [comparison with the real program](docs/chat-adapters.md#compare-with-the-real-program) passes with Claude Code 2.1.357 and Codex 0.179.0 on Linux.
 - [x] Start the 16 terminal agents that nobody had tried with their real program. All 16 started on GitHub's runners, and 11 took a turn with a test model.
 - [ ] Test Amp, Cursor, Devin, Droid and Kiro after login. Check a turn, the status and the options that [Settings warns about](native-ui/src/agents/options.rs).
 - [ ] Have a person use GladTerm with VoiceOver on a real Mac.

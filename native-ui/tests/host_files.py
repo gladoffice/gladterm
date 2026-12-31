@@ -19,7 +19,7 @@ from time import sleep
 import gi
 from accessibility import accessibility_bus
 from crash import shell, window
-from editor import clipboard
+from editor import clipboard, set_clipboard
 from flow import (
     CLI,
     SOCKET,
@@ -31,7 +31,7 @@ from flow import (
     x,
 )
 from hosts import local_service
-from screen_reader import everything, find, focused
+from screen_reader import everything, find, focused, text
 
 from tests.processes import wait_for_service
 from tests.ssh_tunnel import isolated_server
@@ -42,8 +42,11 @@ from gi.repository import Atspi
 HOME = Path.home()
 SHOP = HOME / "shop/app"
 HOST = HOME / "host-shop/app"
-LINE = Atspi.Role.LIST_ITEM
+ENTRY = Atspi.Role.ENTRY
 ROW, BUTTON = Atspi.Role.TREE_ITEM, Atspi.Role.BUTTON
+# About 1.3 MiB.
+LINES = 120_000
+GBK = ("中文编码的文本\n" * 20).encode("gbk")
 # By name, xdotool adds a modifier.
 F5 = "71"
 UNKNOWN = b'{"error":"unknown variant `files`, expected one of `spawn`"}\n'
@@ -77,8 +80,9 @@ class Front:
                     if self.mode == "old":
                         client.sendall(UNKNOWN)
                         continue
-                if line.startswith(b'{"op":"list","path"'):
-                    while self.mode == "slow" and not self.left(client):
+                held = {"slow": b'{"op":"list","path"', "start": b'"most":4194304}'}
+                if held.get(self.mode, b"no") in line:
+                    while self.mode and not self.left(client):
                         sleep(0.02)
                 service.sendall(line)
             service.shutdown(socket.SHUT_RDWR)
@@ -138,8 +142,93 @@ def show(wid):
     title(wid, "Session 1 · workstation")
 
 
-def press(name):
-    assert wait(name, lambda: find(BUTTON, name)).do_action(0), name
+def document():
+    return find(ENTRY, "Editor")
+
+
+def shown():
+    """The text around the caret."""
+    node = document()
+    return text(node) if node else ""
+
+
+def in_text():
+    return focused(document())
+
+
+def copied(*keys):
+    """What the keys copy."""
+    set_clipboard("nothing yet")
+    x("key", *keys)
+    wait("copy", lambda: clipboard() != "nothing yet")
+    return clipboard()
+
+
+def try_to_edit(name):
+    """Every way to change a text must leave it alone."""
+    row(name).do_action(0)
+    whole = (HOST / name).read_text()
+    wait("small text", lambda: shown() == whole)
+    x("key", "Tab", "ctrl+Home", "Down", "shift+End")
+    wait("the text has the keyboard", in_text)
+
+    def selection():
+        part = Atspi.Text.get_selection(document(), 0)
+        return part.start_offset, part.end_offset
+
+    second = whole.splitlines()[1]
+    start = whole.index(second)
+    wait("a selected line", lambda: selection() == (start, start + len(second)))
+    area = document().get_component_iface().get_extents(Atspi.CoordType.SCREEN)
+    left, top = area.x + 80, area.y + 20
+
+    def same(way):
+        sleep(0.15)
+        assert shown() == whole, way
+
+    ways = {
+        "typing": ["type", "abc"],
+        "an accent": ["key", "dead_acute", "e"],
+        "Return": ["key", "Return"],
+        "BackSpace": ["key", "BackSpace"],
+        "Delete": ["key", "Delete"],
+        "a word": ["key", "ctrl+BackSpace", "ctrl+Delete"],
+        "undo": ["key", "ctrl+z"],
+        "redo": ["key", "ctrl+shift+z", "ctrl+y"],
+        "comment": ["key", "ctrl+slash"],
+        "indent": ["key", "ctrl+bracketright", "ctrl+bracketleft"],
+        "paste": ["key", "ctrl+v"],
+    }
+    set_clipboard("from the clipboard\n")
+    for way, keys in ways.items():
+        x(*keys)
+        same(way)
+        assert selection() == (start, start + len(second)), way
+    # These only move the caret.
+    x("key", "alt+Up", "alt+Down", "alt+shift+Down")
+    same("moved lines")
+    # Cut only copies.
+    x("key", "ctrl+Home", "Down", "shift+End")
+    assert copied("ctrl+x") == second
+    same("cut")
+    # Several cursors.
+    x("keydown", "alt", "mousemove", left, top, "click", 1, "keyup", "alt")
+    x("type", "abc")
+    x("key", "BackSpace", "ctrl+v", "ctrl+slash", "ctrl+z")
+    same("several cursors")
+    x("key", "Escape")
+    # The menu has only what works here.
+    x("mousemove", left, top, "click", 3)
+    wait("menu", lambda: "Select all" in everything())
+    assert "Paste" not in everything() and "Cut" not in everything()
+    x("key", "Escape")
+    wait("no menu", lambda: "Select all" not in everything())
+    assert copied("ctrl+a", "ctrl+c") == whole
+    assert (HOST / name).read_text() == whole
+
+
+def press(name, role=BUTTON):
+    assert wait(name, lambda: find(role, name)).do_action(0), name
 
 
 def look(name, wid):
@@ -200,18 +289,61 @@ def exercise(front, accept, ssh_pid):
             shows("Choose a regular file.")
             # A file that cannot be read leaves the last one on screen.
             assert "No preview for files on a host yet." in everything()
+            try_to_edit("small.py")
+            x("key", "Escape")
+
+            # The start comes first, and Escape stops the rest.
+            front.mode = "start"
             row("long.txt").do_action(0)
-            wait("long text", lambda: find(LINE, "line 1"))
-            assert find(LINE, "line 400") is None
-            x("key", "Tab", "End")
-            wait("last line", lambda: focused(find(LINE, "line 400")))
-            x("key", "Prior")
-            wait("a page up", lambda: not find(LINE, "line 400") or not focused(find(LINE, "line 400")))
-            x("key", "Home")
-            wait("first line", lambda: focused(find(LINE, "line 1")))
+            shows("Partial preview")
+            wait("the start", lambda: "\nline 40\n" in shown())
+            x("key", "Escape")
+            wait("stopped", lambda: helpers() == 0)
+            x("key", "Tab", "ctrl+f")
+            x("type", "line 90000")
+            x("key", "Return")
+            shows("Not in the part that is shown.")
+            x("key", "Escape", "Escape")
+            front.mode = None
+            row("long.txt").do_action(0)
+            wait("all of it", lambda: "Partial preview" not in everything())
+            wait("no helper", lambda: helpers() == 0)
+            x("key", "Tab", "ctrl+f")
+            wait("the Find bar", lambda: focused(find(ENTRY, "Find")))
+            x("type", "line 90000")
+            x("key", "Return")
+            wait("a place far down", lambda: "\nline 90000\n" in shown())
             capture("host-files-text")
             x("key", "Escape")
+            wait("the text again", in_text)
+            assert copied("ctrl+c") == "line 90000"
+            assert copied("ctrl+End", "shift+Up", "ctrl+c") == f"line {LINES}\n"
+            x("key", "Prior")
+            wait("a page up", lambda: copied("ctrl+c") != "\n")
+            # The same file again leaves the place alone.
+            place = Atspi.Text.get_caret_offset(document())
+            x("key", F5)
+            sleep(0.5)
+            wait("read again", lambda: helpers() == 0)
+            assert Atspi.Text.get_caret_offset(document()) == place and in_text()
+            x("key", "Escape")
             wait("the tree", lambda: focused(find(ROW, "long.txt")))
+
+            # Another encoding needs nothing from the host.
+            row("gbk.txt").do_action(0)
+            wait("GBK", lambda: "中文编码" in shown())
+            asked = front.files
+            press("Change Encoding")
+            press("UTF-16BE", Atspi.Role.TOGGLE_BUTTON)
+            wrong = GBK.decode("utf-16-be")
+            wait("wrong text", lambda: shown() == wrong)
+            press("Change Encoding")
+            press("UTF-8", Atspi.Role.TOGGLE_BUTTON)
+            shows("Cannot decode as UTF-8.")
+            assert shown() == wrong
+            assert front.files == asked
+            x("key", F5)
+            wait("GBK again", lambda: "中文编码" in shown())
             # Nothing runs on the host while nobody asks.
             wait("no helper", lambda: helpers() == 0)
 
@@ -346,7 +478,10 @@ def main():
     (SHOP / "src").mkdir(parents=True)
     (SHOP / "src/main.rs").write_text("the text of this computer\n")
     host = app("app", "the text of the host")
-    (host / "long.txt").write_text("".join(f"line {i}\n" for i in range(1, 401)))
+    long = "".join(f"line {i}\n" for i in range(1, LINES + 1))
+    (host / "long.txt").write_text(long)
+    (host / "small.py").write_text("def one():\n    return 'one two'\n\n\none()\n")
+    (host / "gbk.txt").write_bytes(GBK)
     (host / "only-here").touch()
     (host / "photo.png").write_bytes(b"\x89PNG\r\n\x1a\n" + bytes(4088))
     os.mkfifo(host / "pipe")

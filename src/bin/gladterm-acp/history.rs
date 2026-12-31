@@ -2,6 +2,7 @@
 //! can stream historical events before its response. Buffer displayable text
 //! separately until the agent confirms success, without advancing live turns.
 use super::{Agent, Event, Log, Result, diagnostic, status};
+use gladterm_control::json::LOST;
 use serde_json::{Value, json};
 use std::collections::{HashSet, VecDeque};
 use std::io::{self, Write};
@@ -30,7 +31,8 @@ impl Agent {
                 }
                 let id = row["sessionId"]
                     .as_str()
-                    .filter(|id| !id.trim().is_empty() && !id.chars().any(char::is_control))
+                    .filter(|id| !id.trim().is_empty())
+                    .filter(|id| !id.contains(|c: char| c.is_control() || c == LOST))
                     .ok_or("Invalid ACP session ID. Check the agent version.")?;
                 let field = |key: &str| diagnostic(row[key].as_str().unwrap_or_default());
                 let title = field("title");
@@ -51,6 +53,7 @@ impl Agent {
             }
             let cursor = page["nextCursor"]
                 .as_str()
+                .filter(|cursor| !cursor.contains(LOST))
                 .ok_or("Invalid ACP cursor. Check the agent version.")?;
             if !cursors.insert(cursor.to_owned()) {
                 return Err(

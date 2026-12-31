@@ -682,8 +682,36 @@ read()
         )
         self.assertEqual(rows[3]["data"]["line"], "make")
         self.assertEqual(rows[4]["data"]["status"], "completed")
+        self.assertTrue(rows[3]["data"]["started"])
+        self.assertNotIn("started", rows[4]["data"])
         self.assertEqual(self.command("prompt", after=1, text="next"), "Accepted")
         self.wait("finished", "max_tokens")
+
+    def test_half_a_character_in_a_request_leaves_only_the_rejection(self):
+        self.start_agent(
+            RPC
+            + """
+send(id=read()["id"], result={"sessionId":"active"})
+prompt = read()
+send(id=9, method="session/request_permission", params={"sessionId":"active",
+    "toolCall":{"toolCallId":"a","rawInput":{"command":"echo \\ud83d"}},
+    "options":[{"optionId":"yes","kind":"allow_once","name":"Allow once"},
+        {"optionId":"no","kind":"reject_once","name":"Reject"}]})
+answer = read()
+assert answer["id"] == 9 and answer["result"]["outcome"] == {"outcome":"cancelled"}
+send(id=prompt["id"], result={"stopReason":"end_turn"})
+read()
+"""
+        )
+        self.wait("ready")
+        self.assertEqual(self.command("prompt", after=0, text="start"), "Accepted")
+        self.wait("permission", 1)
+        review = self.command("inspect", key=1)["Review"]
+        self.assertFalse(review["allowed"])
+        self.assertIn("Cannot safely display", review["detail"])
+        self.assertIn("Rejected", self.command("decide", key=1, allow=True))
+        self.assertEqual(self.command("decide", key=1, allow=False), "Accepted")
+        self.wait("finished", "end_turn")
 
     def test_background_children_can_finish_between_or_during_later_turns(self):
         self.start_agent(LIFECYCLE_AGENT)

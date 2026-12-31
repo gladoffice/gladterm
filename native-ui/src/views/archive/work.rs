@@ -263,7 +263,15 @@ impl Work {
             // 7-Zip opens the files by their names.
             unchanged()?;
             let name = name.file_name().unwrap();
-            let path = publish(&output, pinned, folder, name, false, allowed)?;
+            let path = publish(
+                &output,
+                pinned,
+                folder,
+                name,
+                false,
+                &HashSet::new(),
+                allowed,
+            )?;
             Ok(Done {
                 paths: vec![path],
                 removed: LeftOut::default(),
@@ -325,17 +333,27 @@ fn staged<T>(
     .map_err(|e| cannot_write(folder, e))?
 }
 
-/// Give `from` a free name in the folder.
+/// How a disk that ignores case compares names.
+fn folded(name: &OsStr) -> String {
+    name.to_string_lossy().to_lowercase()
+}
+
+/// Give `from` a free name in the folder. A number never makes one of the
+/// `reserved` names, which other entries of the archive still need.
 fn publish(
     from: &Path,
     pinned: &Path,
     folder: &Path,
     name: &OsStr,
     is_dir: bool,
+    reserved: &HashSet<String>,
     allowed: Allowed,
 ) -> Result<PathBuf, Failure> {
     for n in 1..1000 {
         let path = numbered(&folder.join(name), is_dir, "", n);
+        if n > 1 && reserved.contains(&folded(path.file_name().unwrap())) {
+            continue;
+        }
         allowed(&path).map_err(Failure::Refused)?;
         match files::rename_new(from, &pinned.join(path.file_name().unwrap())) {
             Ok(()) => return Ok(path),
@@ -447,7 +465,7 @@ fn extract(
         removed.outside.extend(outside);
         removed.outside.sort();
         if to.is_none() {
-            let path = publish(&root, pinned, folder, &name, true, allowed)?;
+            let path = publish(&root, pinned, folder, &name, true, &HashSet::new(), allowed)?;
             return Ok(Done {
                 paths: vec![path],
                 removed,
@@ -490,8 +508,10 @@ fn extract(
         }
         stop_if(canceled)?;
         let mut paths: Vec<PathBuf> = Vec::new();
+        let reserved = items.iter().map(|(name, _)| folded(name)).collect();
         for (name, is_dir) in &items {
-            match publish(&contents.join(name), pinned, folder, name, *is_dir, allowed) {
+            let from = contents.join(name);
+            match publish(&from, pinned, folder, name, *is_dir, &reserved, allowed) {
                 Ok(path) => paths.push(path),
                 Err(error) => return Err(partly(error, &paths)),
             }
@@ -897,6 +917,28 @@ mod tests {
                 assert_eq!(names(&to).len(), 4);
             }
         }
+    }
+
+    #[test]
+    fn a_numbered_name_never_takes_that_of_another_entry() {
+        let members = [("a", "first"), ("a 2", "second")];
+        let (_dir, root, _done) = unpack(&members, &[("link", "a 2")]);
+        let to = root.join("to");
+        fs::create_dir(&to).unwrap();
+        fs::write(to.join("a"), "old").unwrap();
+        let done = run(&Work::Extract {
+            seen: Arc::default(),
+            archive: root.join("foo.zip"),
+            to: Some(to.clone()),
+            password: None,
+        });
+        assert!(done.unwrap().removed.outside.is_empty());
+        assert_eq!(names(&to), ["a", "a 2", "a 3", "link"]);
+        let text = |name| fs::read_to_string(to.join(name)).unwrap();
+        assert_eq!(
+            ["a", "a 2", "a 3", "link"].map(text),
+            ["old", "second", "first", "second"]
+        );
     }
 
     #[test]

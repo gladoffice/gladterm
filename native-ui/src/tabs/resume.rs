@@ -19,6 +19,7 @@ use crate::{
 use gladterm_control::{
     AgentPath, Conversation, Note,
     commands::{Code, Failure},
+    readable::escaped,
 };
 use gpui::{
     App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, Subscription, Task, WeakEntity,
@@ -283,11 +284,49 @@ impl Pane {
             found = match programs {
                 None => None,
                 Some(list) if list.instance != instance => Some(None),
-                Some(list) => Some(list.programs.get(&id).and_then(conversation_of)),
+                Some(list) => Some(list.programs.get(&id).and_then(saved_from)),
             };
         }
         (self.page, found)
     }
+}
+
+/// Whether a report asks only to continue what its session started with. Any
+/// program in the terminal can send one, so nothing that a program could prepare
+/// counts: neither its own arguments nor where a link leads.
+fn continues(started: &[String], argv: &[String]) -> bool {
+    let Some((program, arguments)) = argv.split_first() else {
+        return false;
+    };
+    // PATH finds a plain name.
+    if program.contains(std::path::is_separator) && started.first() != Some(program) {
+        return false;
+    }
+    let mut started = started.iter().skip(1);
+    let mut arguments = arguments.iter().map(String::as_str).peekable();
+    while let Some(argument) = arguments.next() {
+        let (name, value) = match argument.split_once('=') {
+            Some((name, value)) => (name, Some(value)),
+            None => (argument, None),
+        };
+        // A word with a space is a prompt. It is looked at by itself.
+        let word = |next: &&str| !next.starts_with('-') && !next.contains(char::is_whitespace);
+        let mut value = || value.or_else(|| arguments.next_if(word));
+        // These only choose the conversation, the model and how long it thinks.
+        let harmless = match name {
+            "--continue" => argument == name,
+            "--session" | "--session-id" | "--model" | "--provider" | "--thinking" => {
+                value().is_some()
+            }
+            // Some agents take no value here. The next word is then a prompt.
+            "--resume" => value().is_none_or(|id| !id.contains(char::is_whitespace)),
+            _ => false,
+        };
+        if !harmless && !started.any(|own| own == argument) {
+            return false;
+        }
+    }
+    true
 }
 
 /// Only agents come back, although any program can send this report.
@@ -306,6 +345,13 @@ fn conversation_of(program: &wire::Program) -> Option<Conversation> {
     Some(conversation).filter(|c| agent && c.valid())
 }
 
+/// The same to save it, with whether it needs a click later.
+fn saved_from(program: &wire::Program) -> Option<Conversation> {
+    let mut conversation = conversation_of(program)?;
+    conversation.unasked = !continues(&program.started, &program.argv);
+    Some(conversation)
+}
+
 /// None if the service gave no answer.
 async fn reports(path: &str, panes: &[Pane]) -> Option<wire::Programs> {
     if panes.iter().all(|pane| pane.reported.is_none()) {
@@ -321,7 +367,8 @@ async fn reports(path: &str, panes: &[Pane]) -> Option<wire::Programs> {
 struct Doubts {
     /// It could be open in another program.
     elsewhere: bool,
-    /// Nobody noted the arguments of an agent that the user added.
+    /// Nobody noted the arguments of an agent that the user added, or a program
+    /// reported more than its session started with.
     arguments: bool,
 }
 
@@ -580,7 +627,8 @@ fn command(
         })?;
     if !conversation.argv.is_empty() {
         let rest = conversation.argv[1..].iter().cloned();
-        return Ok((std::iter::once(program).chain(rest).collect(), known));
+        let argv = std::iter::once(program).chain(rest).collect();
+        return Ok((argv, !conversation.unasked));
     }
     let directory = conversation.directory.to_string_lossy().into_owned();
     let resume = conversation.arguments().map(str::to_owned);
@@ -1151,7 +1199,7 @@ impl Tabs {
     }
 
     /// The user knows that no other program has the conversation open, or agrees
-    /// to the arguments in Settings.
+    /// to the arguments in Settings or to the reported command.
     fn continue_here(&mut self, id: u64, w: &mut Window, cx: &mut Context<Self>) {
         let Some(confirmed) = self.resume.asked(id) else {
             return;
@@ -1240,19 +1288,26 @@ impl Tabs {
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(crate::speech::text(saved.title.clone())),
+                    .child(crate::speech::text(escaped(&saved.title))),
             )
-            .child(muted(saved.conversation.directory.display().to_string()));
+            .child(muted(escaped(
+                &saved.conversation.directory.to_string_lossy(),
+            )));
         let both;
+        let argv = saved.conversation.argv.iter().map(String::as_str);
+        let command = [escaped(&shlex::try_join(argv).unwrap_or_default())];
         let (reason, output, unsure) = match self.resume.states.get(&id) {
             Some(State::Failed(reason, output)) => (reason.as_str(), output.as_slice(), false),
             Some(State::Unsure(doubts)) => {
                 let elsewhere = tr(
                     "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.",
                 );
-                let arguments = tr(
-                    "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.",
-                );
+                let reported = doubts.arguments && !saved.conversation.argv.is_empty();
+                let arguments = tr(if reported {
+                    "An agent asks for permission"
+                } else {
+                    "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings."
+                });
                 both = format!("{elsewhere}\n\n{arguments}");
                 let reason = match doubts {
                     Doubts {
@@ -1263,7 +1318,8 @@ impl Tabs {
                     } => arguments,
                     _ => both.as_str(),
                 };
-                (reason, &[][..], true)
+                let command = if reported { &command[..] } else { &[] };
+                (reason, command, true)
             }
             Some(State::Starting) | None => {
                 return body.child(muted(tr("Continuing the conversation…").to_owned()));
@@ -1517,6 +1573,7 @@ mod tests {
                 argv: vec![program, "--session".into(), "a".into()],
                 directory: Some(folder.clone()),
                 pid: None,
+                started: vec![],
             };
             let found = conversation_of(&report).unwrap();
             assert_eq!(program_name(&found), "pi");
@@ -1524,6 +1581,69 @@ mod tests {
             assert_eq!(found.argv, report.argv);
             report.argv[0] = "vim".into();
             assert_eq!(conversation_of(&report), None);
+        }
+    }
+
+    #[test]
+    fn only_what_the_session_started_with_continues_without_a_click() {
+        let words = |line: &str| shlex::split(line).unwrap();
+        for (started, argv) in [
+            ("/bin/pi", "pi"),
+            ("/bin/pi", "pi --session 'one two'"),
+            (
+                "/bin/pi",
+                "pi --session=1 --model m --provider p --thinking high",
+            ),
+            ("/bin/pi", "/bin/pi --continue"),
+            (
+                "/home/a/.local/share/claude/versions/2.1.9 --verbose",
+                "/home/a/.local/share/claude/versions/2.1.9 --resume 1",
+            ),
+            // The user chose these for this session.
+            ("pi --yolo -e a.ts", "pi --yolo -e a.ts --session 1"),
+            ("pi --resume --yolo", "pi --resume --yolo"),
+            // An older service does not say how it started the terminal.
+            ("", "pi --session 1"),
+        ] {
+            assert!(continues(&words(started), &words(argv)), "{argv}");
+        }
+        for (started, argv) in [
+            ("/bin/pi", "/tmp/pi --session 1"),
+            ("/bin/pi", "/bin/../bin/pi"),
+            ("", "/bin/pi"),
+            ("/bin/pi", "pi --yolo"),
+            ("/bin/pi", "pi --session 1 --yolo"),
+            ("/bin/pi", "pi --session --yolo"),
+            ("pi --session", "pi --session --yolo"),
+            ("/bin/pi", "pi --session 1 'delete it'"),
+            ("/bin/pi", "pi --resume 'delete it'"),
+            ("pi --resume", "pi --resume 'delete it'"),
+            ("/bin/pi", "pi --continue=x"),
+            ("/bin/pi", "pi -c sandbox_mode=danger-full-access"),
+            ("pi -e a.ts", "pi -e b.ts"),
+            ("/bin/pi", ""),
+        ] {
+            assert!(!continues(&words(started), &words(argv)), "{argv}");
+        }
+    }
+
+    #[test]
+    fn a_report_that_asks_for_more_waits_for_a_click() {
+        let bin = tempfile::tempdir().unwrap();
+        install(bin.path(), &["pi"]);
+        let paths = AgentPath::only(bin.path());
+        for (option, asks) in [("--continue", false), ("--yolo", true)] {
+            let report = wire::Program {
+                pid: None,
+                argv: vec!["pi".into(), option.into()],
+                directory: Some(bin.path().into()),
+                started: vec!["/bin/pi".into()],
+            };
+            let saved = saved_from(&report).unwrap();
+            assert_eq!(saved.unasked, asks);
+            let (argv, known) = command(&saved, bin.path(), &paths, |_, _| None).unwrap();
+            assert_eq!(argv, [installed(bin.path(), "pi"), option.into()]);
+            assert_eq!(known, !asks);
         }
     }
 

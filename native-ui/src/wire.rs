@@ -917,6 +917,9 @@ pub struct Program {
     pub pid: Option<u32>,
     pub argv: Vec<String>,
     pub directory: Option<PathBuf>,
+    /// How the service started the terminal. Older ones do not say it.
+    #[serde(default)]
+    pub started: Vec<String>,
 }
 
 #[derive(Default, Deserialize)]

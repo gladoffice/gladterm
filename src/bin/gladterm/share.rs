@@ -1,6 +1,10 @@
 //! One foreground share per desktop panel. Only the restricted phone protocol
 //! crosses this connection. The daemon itself never listens on a network port.
-use super::{Result, alarm::alarm, mobile::Bridge};
+use super::{
+    Result,
+    alarm::{alarm, clock},
+    mobile::Bridge,
+};
 use gladterm_pair::{Invitation, Stream};
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
@@ -13,6 +17,8 @@ use std::{
 
 /// How many devices may prove at the same time that they know the key.
 const HANDSHAKES: usize = 32;
+/// Seconds until an invitation without a device ends.
+const LIFETIME: u32 = 120;
 
 /// A device that has not proven yet that it knows the key.
 struct Guest {
@@ -111,6 +117,10 @@ fn first_peer(listener: TcpListener, invitation: Invitation) -> io::Result<Strea
     }
 }
 
+fn expired(start: Duration, now: Duration) -> bool {
+    now.saturating_sub(start) >= Duration::from_secs(LIFETIME.into())
+}
+
 fn is_near(ip: IpAddr) -> bool {
     matches!(ip, IpAddr::V4(ip) if ip.is_private() || ip.is_link_local() || ip.is_loopback())
 }
@@ -129,12 +139,17 @@ pub(super) fn host(socket: &Path, args: &[String]) -> Result<()> {
     });
     // This dedicated helper has no other timers. Bound the total invitation
     // lifetime, including incomplete connection attempts.
-    alarm(120);
+    alarm(LIFETIME);
+    let start = clock();
     writeln!(io::stdout(), "{}", invitation.code())?;
     io::stdout().flush()?;
     let mut peer = BufReader::new(first_peer(listener, invitation)?);
     if line(&mut peer, 16)? != b"mobile\n" {
         return Err("Update both devices.".into());
+    }
+    // The alarm stood still while the computer slept.
+    if expired(start, clock()) {
+        return Err("Code expired. Create a new one and scan within two minutes.".into());
     }
     // Cancel our one-use timer after the authenticated greeting.
     alarm(0);
@@ -177,6 +192,14 @@ mod tests {
         assert_eq!(crowding(&[phone, a, b, a]), 1);
         assert_eq!(crowding(&[b, phone, a, b, a]), 0);
         assert_eq!(crowding(&[phone, a, b]), 0);
+    }
+
+    #[test]
+    fn an_invitation_ends_after_two_minutes() {
+        let start = Duration::from_secs(1000);
+        for (later, ends) in [(0, false), (119, false), (120, true), (9000, true)] {
+            assert_eq!(expired(start, start + Duration::from_secs(later)), ends);
+        }
     }
 
     #[test]

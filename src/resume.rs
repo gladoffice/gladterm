@@ -29,6 +29,8 @@ pub struct Program {
     pub pid: Option<u32>,
     pub argv: Vec<String>,
     pub directory: Option<PathBuf>,
+    /// How this service started the terminal. No report changes it.
+    pub started: Vec<String>,
 }
 
 struct Record {
@@ -50,6 +52,7 @@ struct Word {
 pub struct Programs {
     token: String,
     root: u32,
+    started: Vec<String>,
     serial: u64,
     words: BTreeMap<u32, Word>,
 }
@@ -144,6 +147,7 @@ fn action(signed: &str, fields: &[(&str, &str)]) -> Option<Action> {
                 pid: None,
                 argv,
                 directory,
+                started: Vec::new(),
             }))
         }
         _ => None,
@@ -177,9 +181,10 @@ fn lineage(pid: u32, root: u32) -> Option<(Identity, Vec<Identity>)> {
 }
 
 impl Programs {
-    pub fn open(&mut self, token: String, root: u32) {
+    pub fn open(&mut self, token: String, root: u32, started: &[String]) {
         self.token = token;
         self.root = root;
+        self.started = started.to_vec();
     }
 
     /// The text between `OSC 7577 ;` and its terminator.
@@ -247,6 +252,7 @@ impl Programs {
         self.choose(process::identity).map(|record| {
             let mut program = record.program.clone();
             program.pid = Some(record.owner.pid);
+            program.started.clone_from(&self.started);
             if program.directory.is_none() {
                 program.directory = process::directory(record.owner.pid);
             }
@@ -297,7 +303,7 @@ mod tests {
 
     fn open() -> Programs {
         let mut programs = Programs::default();
-        programs.open(DEMO.into(), 1);
+        programs.open(DEMO.into(), 1, &[]);
         programs
     }
 
@@ -359,6 +365,7 @@ mod tests {
             pid: None,
             argv: vec!["b".into(), ",".into(), String::new()],
             directory: None,
+            started: vec![],
         };
         let expected = Some(Action::Set(program));
         assert_eq!(action("argv=Yg,LA==,:later=abc:need=argv"), expected);

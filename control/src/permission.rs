@@ -138,7 +138,8 @@ pub struct Verdict {
     pub receiver: Option<(u32, String)>,
 }
 
-/// What the user has to decide. The service writes it, never the caller.
+/// What the user has to decide. The service finds the caller. The call comes from
+/// the caller: the service checks that its command exists and has this level.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Question {
     pub caller: Caller,

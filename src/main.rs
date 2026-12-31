@@ -237,7 +237,8 @@ enum Request {
 }
 
 fn valid_label(text: &str) -> bool {
-    !text.trim().is_empty() && text.len() <= 128 && !text.contains(char::is_control)
+    let hides = |c: char| c.is_control() || gladterm_control::readable::reorders(c);
+    !text.trim().is_empty() && text.len() <= 128 && !text.contains(hides)
 }
 
 #[derive(Default)]
@@ -594,6 +595,9 @@ impl Server {
                         return Err(io::Error::other("Only a GladTerm window can approve."));
                     }
                     query.pid = peer_pid(peer)?;
+                    // The user sees both in the question.
+                    let least = query.call.least_level().map_err(io::Error::other)?;
+                    query.level = query.level.max(least);
                 }
                 // For a launcher that comes again after an answer.
                 let approved = self.questions.approved(&query.call);

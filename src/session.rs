@@ -371,7 +371,8 @@ impl Session {
         )?;
         let pty = Rc::new(pty);
         if let Some(token) = token {
-            screen.programs().open(token, child.id().unwrap());
+            let started = crate::agents::started(argv);
+            screen.programs().open(token, child.id().unwrap(), started);
         }
         let s = Rc::new(Self {
             pid: child.id().unwrap(),

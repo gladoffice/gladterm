@@ -241,3 +241,32 @@ impl Client {
         Some(bar)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::web_url;
+
+    #[test]
+    fn only_plain_web_addresses_reach_the_browser() {
+        for uri in ["https://example.test/a?b=c#d", "http://127.0.0.1:8080/"] {
+            assert_eq!(web_url(uri).unwrap().as_str(), uri);
+        }
+        for uri in [
+            "",
+            "--help",
+            "/etc/passwd",
+            "//example.test/",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "data:text/html,text",
+            "ssh://example.test/",
+            "other-app://run?command=ls",
+            "https://",
+            // The part before the @ looks like the host.
+            "https://trusted.test@example.test/",
+            "https://:secret@example.test/",
+        ] {
+            assert!(web_url(uri).is_none(), "{uri}");
+        }
+    }
+}

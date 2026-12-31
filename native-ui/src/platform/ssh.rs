@@ -40,8 +40,9 @@ impl Forward {
         })
     }
 
-    /// The ssh of Windows cannot make a socket file. Any program on this
-    /// computer could open a port, so choose an address that nobody guesses.
+    /// The ssh of Windows cannot make a socket file. A random address avoids
+    /// others in use. It keeps nobody out: every user of this computer can list
+    /// and open it, as `docs/windows.md` says.
     #[cfg(windows)]
     pub fn new() -> io::Result<Self> {
         let [a, b, c, d, e] = gladterm_control::random()?;

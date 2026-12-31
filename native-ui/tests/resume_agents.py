@@ -23,6 +23,7 @@ from tests.test_daemon import visible
 
 CALLS = HOME / "calls"
 HOLD = HOME / "hold"
+OTHER = HOME / "other"
 LISTED = HOME / ".claude/sessions"
 SAVED = HOME / ".local/state/gladterm/last-window.json"
 SETTINGS = HOME / ".config/gladterm/settings.json"
@@ -83,6 +84,9 @@ PI = f"""#!/usr/bin/python3
 import base64, hashlib, json, os, sys, time
 def report(argument, when, token):
     argv = ["pi", "--session", argument]
+    if os.path.exists({str(OTHER)!r}):
+        with open({str(OTHER)!r}) as other:
+            argv = json.load(other)
     argv = ",".join(base64.b64encode(arg.encode()).decode() for arg in argv)
     body = f"pid={{os.getpid()}}:time={{int(when)}}:argv={{argv}}"
     mac = hashlib.sha256(f"{{body}}:{{token}}".encode()).hexdigest()
@@ -90,6 +94,9 @@ def report(argument, when, token):
 token = os.environ["OSC7577_TOKEN"]
 with open({str(CALLS)!r}, "a") as calls:
     print(json.dumps(["pi", os.getcwd(), sys.argv[1:], token]), file=calls)
+# A tool that the agent runs has its token and can report too.
+if os.path.exists({str(OTHER)!r}) and os.fork():
+    os.wait()
 valid = report({SESSION!r}, time.time(), token)
 with open({str(HOME / "recorded")!r}, "w") as file:
     file.write(valid)
@@ -387,7 +394,9 @@ def reported(project):
 
         def programs():
             found = api.call("programs")["programs"]
-            assert all(report.pop("pid") for report in found.values())
+            for report in found.values():
+                assert report.pop("pid")
+                assert report.pop("started")[0] == str(BIN / "pi")
             return found
 
         def spawn(*argv):
@@ -434,6 +443,52 @@ def reported(project):
         wait("saved again", lambda: agents() == [expected])
 
 
+def other_reports(project):
+    """A report of more than the session started with waits for a click."""
+    own, copy = BIN / "pi", project / "pi"
+    copy.write_text(PI)
+    copy.chmod(0o755)
+    session = ["--session", "a"]
+    for options, argv, asks in (
+        ([], ["pi", *session], False),
+        ([], [str(own), *session], False),
+        (["--yolo"], ["pi", "--yolo", *session], False),
+        ([], ["pi", "--yolo", *session], True),
+        ([], [str(copy), *session], True),
+    ):
+        SAVED.unlink()
+        CALLS.write_text("")
+        OTHER.write_text(json.dumps(argv))
+        expected = {
+            "agent": "program",
+            "argv": argv,
+            "directory": str(project),
+            "launcher": False,
+        } | ({"unasked": True} if asks else {})
+        with service() as (daemon, api):
+            start = [str(CLI[0]), "--internal-agent", str(own), *options]
+            api.call("spawn", argv=start, cwd=str(project), cols=100, rows=40)
+            with window(cli=[CLI[0], "attach", "1"]) as wid:
+                title(wid, "Session 1")
+                wait("saved report", lambda e=expected: agents() == [e], timeout=40)
+                os.kill(int(x("getwindowpid", wid)), signal.SIGKILL)
+            daemon.kill()
+        CALLS.write_text("")
+        with service() as (_, api), window(cli=[CLI[0]]) as wid:
+            if asks:
+                title(wid, "Resume pi · project")
+                stays([])
+                capture("resume-reported")
+                assert not api.call("list")["sessions"]
+            else:
+                wait("resumed Pi", calls)
+                assert calls()[0][2] == argv[1:]
+                wait("reported again", lambda: api.call("programs")["programs"])
+            close_window(wid)
+            wait("saved again", lambda e=expected: agents() == [e])
+    OTHER.unlink()
+
+
 def main():
     BIN.mkdir(parents=True)
     for name, source in ("claude", CLAUDE), ("codex", CODEX), ("pi", PI):
@@ -448,6 +503,7 @@ def main():
     restart(project, missing)
     disabled()
     reported(project)
+    other_reports(project)
     print("continued agent conversations after a restart")
 
 

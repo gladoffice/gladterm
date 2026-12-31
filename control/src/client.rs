@@ -304,7 +304,32 @@ fn window_dir() -> io::Result<PathBuf> {
     Ok(windows)
 }
 
+/// Refuse a folder that another account made first. Without XDG_RUNTIME_DIR it is
+/// in /tmp on Linux.
+#[cfg(unix)]
+fn check_own_folder(socket: &Path) -> io::Result<()> {
+    let Some(folder) = socket.parent().filter(|folder| {
+        // Any other folder is the choice of the user.
+        runtime_dir().is_ok_and(|own| own == *folder)
+    }) else {
+        return Ok(());
+    };
+    // A link could lead to another folder a moment later.
+    if folder.symlink_metadata()?.is_dir() && platform::is_private(folder)? {
+        return Ok(());
+    }
+    Err(io::Error::new(
+        ErrorKind::PermissionDenied,
+        format!(
+            "Use a private runtime directory owned by you (mode 0700): {}",
+            folder.display()
+        ),
+    ))
+}
+
 pub fn stream(path: &Path) -> io::Result<UnixStream> {
+    #[cfg(unix)]
+    check_own_folder(path)?;
     platform::connect(path).map_err(|e| platform::connect_error(path, e))
 }
 

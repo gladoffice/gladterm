@@ -1,60 +1,12 @@
 //! Keep RPC ids and option ids in the agent process boundary. The UI can
 //! select only one-time outcomes on a currently outstanding request.
 use super::{Review, Value, json};
+use gladterm_control::readable::{readable, reorders};
 use serde::Deserialize;
 
 /// As many characters as our own permission question shows. The command is in
 /// the details twice: in lines to read, and exact in the full request.
 const LONGEST: usize = 2 * 20_000 + 4_000;
-/// More spaces in a row than any indentation needs could push text away.
-const SPACES: usize = 32;
-
-/// Show line breaks as they are and everything else that has no shape as an
-/// escape. Only a break before a blank line is an escape too, so that no gap
-/// can hide what follows it.
-fn readable(text: &str) -> String {
-    let empty = |c: char| c.is_control() || c.is_whitespace() || invisible(c);
-    let mut shown = String::new();
-    for (i, line) in text.split('\n').enumerate() {
-        if i > 0 {
-            shown.push_str(if line.chars().all(empty) { "\\n" } else { "\n" });
-        }
-        let mut spaces = 0;
-        for c in line.chars() {
-            if !empty(c) {
-                spaces = 0;
-            }
-            match c {
-                ' ' => {
-                    spaces += 1;
-                    shown.push_str(if spaces > SPACES { "\\x20" } else { " " });
-                }
-                // The caller refuses the whole request.
-                _ if reorders(c) => shown.push(c),
-                _ if invisible(c) => shown.extend(c.escape_unicode()),
-                _ if empty(c) => shown.extend(c.escape_debug()),
-                _ => shown.push(c),
-            }
-        }
-    }
-    shown
-}
-
-/// Characters that change the order in which the others appear.
-fn reorders(c: char) -> bool {
-    matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{200e}' | '\u{200f}')
-}
-
-/// What Unicode calls Default_Ignorable_Code_Point, and other characters that
-/// draw a blank or nothing. Emoji with a variation selector show it as well.
-fn invisible(c: char) -> bool {
-    matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}'
-        | '\u{17b4}' | '\u{17b5}' | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}'
-        | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{2800}' | '\u{3164}'
-        | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{ffa0}' | '\u{fff0}'..='\u{fffb}'
-        | '\u{13441}' | '\u{13442}' | '\u{16fe4}' | '\u{1bca0}'..='\u{1bca3}'
-        | '\u{1d159}' | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}')
-}
 
 #[derive(Deserialize)]
 struct OptionEntry {
@@ -224,7 +176,7 @@ mod tests {
             let shown = review(&format!("true{gap}\n{spaces}rm x\r\u{1b}[2K"));
             let shown = command(&shown);
             assert_eq!(shown.lines().count(), 2, "{shown}");
-            assert!(shown.lines().last().unwrap().matches(' ').count() <= SPACES + 1);
+            assert!(shown.lines().last().unwrap().matches(' ').count() <= 33);
             assert!(shown.ends_with("rm x\\r\\u{1b}[2K"), "{shown}");
         }
     }

@@ -10,7 +10,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Add [contributing instructions](CONTRIBUTING.md), issue forms, a pull request template, a [security policy](SECURITY.md) and [third-party notices](NOTICE.md).
 - [x] Run [Linux CI](.github/workflows/ci.yml) from a clean GitHub checkout.
 - [x] Test Linux installation in an isolated account, launch a shell, upgrade with a live session, remove the installation without losing data and reinstall the previous build.
-- [x] Review the [security boundaries](SECURITY.md#trust-boundaries) internally against Linux tests for control ownership, sharing, mobile input, automation, clipboard access, plugins and private files.
+- [x] Review the [security boundaries](SECURITY.md#trust-boundaries) internally against Linux tests for control ownership, sharing, mobile input, automation, clipboard access, plugins and private files. The [guide for the outside review](docs/security-review.md#promises-to-test) lists each promise with its code and test.
 - [x] Enable [private vulnerability reporting](https://github.com/gladoffice/gladterm/security/advisories/new) and verify the public entry point and sign-in requirement.
 - [x] Review the final alpha artifacts for private material. The [archive check](scripts/check_archive.py) verifies the package inventory, executable architecture, local build paths and embedded launcher and file artwork.
 - [x] Include dependency license texts, source information and credits in the local preview. Check for local builder paths.

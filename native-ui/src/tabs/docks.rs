@@ -742,8 +742,7 @@ impl Tabs {
         };
         self.docks.reopen = snapshot.panes.into_iter().collect();
         for pane in self.docks.reopen.values_mut() {
-            // Only Files has a look. Git follows it.
-            if pane.look.is_some() && pane.root == saved {
+            if pane.root == saved {
                 pane.root.clone_from(&self.docks.project);
             }
         }

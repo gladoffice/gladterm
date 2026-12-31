@@ -577,6 +577,22 @@ impl From<StoredDock> for SavedDock {
     }
 }
 
+/// Asking a server that is away would stop all windows.
+fn real_place(folder: &Path) -> Option<PathBuf> {
+    let near = !files::slow(folder);
+    near.then(|| files::canonicalize(folder).ok()).flatten()
+}
+
+impl SavedPane {
+    fn relocate(&mut self, from: &Path, to: &Path) {
+        for path in std::iter::once(&mut self.root).chain(&mut self.file) {
+            if let Some(now) = relocated(path, (from, Some(to))) {
+                *path = now;
+            }
+        }
+    }
+}
+
 impl Snapshot {
     pub(super) fn has_tools(&self) -> bool {
         self.slots.iter().any(|slot| !slot.items.is_empty())
@@ -628,21 +644,18 @@ impl Snapshot {
     }
 
     /// The project folder can be a link by now, and file operations refuse one.
-    /// Name it and everything in it by its real place. Asking a server that is
-    /// away would stop all windows.
+    /// Name it and everything in it by its real place. The same goes for the
+    /// folder of a view, which can be a link of its own.
     fn follow_link(&mut self) {
-        if files::slow(&self.root) {
-            return;
+        if let Some(real) = real_place(&self.root) {
+            let saved = std::mem::replace(&mut self.root, real);
+            for (_, pane) in &mut self.panes {
+                pane.relocate(&saved, &self.root);
+            }
         }
-        let Ok(real) = files::canonicalize(&self.root) else {
-            return;
-        };
-        let saved = std::mem::replace(&mut self.root, real);
         for (_, pane) in &mut self.panes {
-            for path in std::iter::once(&mut pane.root).chain(&mut pane.file) {
-                if let Some(now) = relocated(path, (&saved, Some(&self.root))) {
-                    *path = now;
-                }
+            if let Some(real) = real_place(&pane.root) {
+                pane.relocate(&pane.root.clone(), &real);
             }
         }
     }
@@ -1834,11 +1847,16 @@ mod tests {
         let pane =
             |root: &Path, file: &Path| serde_json::json!({"root":root,"file":file,"editor":null});
         let elsewhere = home.join("other");
+        // A folder below the project moved on its own.
+        let (app, moved_app) = (real.join("app"), home.join("moved-app"));
+        std::fs::create_dir(&moved_app).unwrap();
+        std::os::unix::fs::symlink(&moved_app, &app).unwrap();
         let mut snapshot: Snapshot = serde_json::from_value(serde_json::json!({
             "slots":[slot,slot,slot],"root":saved,"file":null,"panes":[
                 [5, pane(&saved, &saved.join("src/a.rs"))],
                 [6, pane(&saved.join("src"), &saved.join("src/b.rs"))],
-                [7, pane(&elsewhere, &elsewhere.join("c.rs"))]
+                [7, pane(&elsewhere, &elsewhere.join("c.rs"))],
+                [8, pane(&saved.join("app"), &saved.join("app/src/d.rs"))]
             ]
         }))
         .unwrap();
@@ -1852,6 +1870,7 @@ mod tests {
             (real.clone(), real.join("src/a.rs")),
             (real.join("src"), real.join("src/b.rs")),
             (elsewhere.clone(), elsewhere.join("c.rs")),
+            (moved_app.clone(), moved_app.join("src/d.rs")),
         ];
         assert_eq!(places, expected);
     }

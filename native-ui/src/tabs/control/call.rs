@@ -307,8 +307,10 @@ async fn answered(
     cx: &mut AsyncWindowContext,
 ) -> Result<(), Failure> {
     let reply = match ask(tabs, service, number, cx).await? {
-        Choice::Once => permission::Reply::Once,
-        _ => permission::Reply::Session,
+        Choice::Session => permission::Reply::Session,
+        // "Always" is only in the settings, where the user can take it back. If
+        // they could not be saved, it counts for this command.
+        _ => permission::Reply::Once,
     };
     let answer = wire::answer(service, number, reply).await;
     answer.map_err(Failure::before)

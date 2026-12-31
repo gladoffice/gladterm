@@ -54,7 +54,7 @@ Your own commands need no permission. If GladTerm recognizes an agent such as Cl
 **Ask** shows a question in the window with the agent, the terminal and the command. Read the command and click an answer:
 
 - **Allow once** permits this command only.
-- **Allow for this session** and **Always allow** cover every command of that level from this agent.
+- **Allow for this session** and **Always allow** cover every command of that level from this agent. **Always allow** is saved in Settings and lasts until you remove it there. If GladTerm cannot save it, a message says so, and the answer counts only for this command and those of the same kind that already wait.
 - **Deny** refuses the command.
 
 For the level Manage, the question offers only **Allow once** and **Deny**. The question does not take the keyboard, so typing cannot answer it. To answer without the mouse, press **Ctrl+Alt+G**. The question then has the keyboard with **Deny** selected:

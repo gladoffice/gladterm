@@ -973,6 +973,7 @@ impl SettingsWindow {
     /// Whether nothing is edited that has a Save of its own: an agent or the
     /// JSON of a separate file. If something is, this shows it with the reason.
     pub(super) fn may_close(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.editor.error = None;
         let source = self.editor.source.as_ref();
         let source = source.is_some_and(|s| !s.is_draft()) && !self.leave_source(true, w, cx);
         let form = self.editor.agents.as_ref();
@@ -996,7 +997,8 @@ impl SettingsWindow {
         } else if !source && self.page == Page::Hosts && !self.filtering(cx) {
             self.hosts.error = reason;
         } else if source || elsewhere {
-            self.editor.error = reason;
+            // Invalid JSON in the way has already given its own reason.
+            self.editor.error = self.editor.error.take().or(reason);
         } else if let Some(form) = &mut self.editor.agents {
             form.can_leave(cx);
         }

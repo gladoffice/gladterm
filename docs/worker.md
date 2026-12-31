@@ -216,7 +216,7 @@ function on(event)
 end
 ```
 
-`saved.set(value)` takes text, a number, a boolean or a table, up to 64 KiB as JSON and 16 levels, and `nil` deletes it. A table is either a list without gaps or has text as keys. `saved.get()` returns the last value or `nil`. Use both inside of `view` and `on`. GladTerm writes the value after each call that did not fail, into a file that only you can read. It is `~/.local/state/gladterm/plugins/ID.json` or below `XDG_STATE_HOME`, and `%LOCALAPPDATA%\gladterm\plugins\ID.json` on Windows. Do not keep passwords there.
+`saved.set(value)` takes text, a number, a boolean or a table, up to 64 KiB as JSON and 16 levels, and `nil` deletes it. A table is either a list without gaps or has text as keys. `saved.get()` returns the last value or `nil`. Use both inside of `view` and `on`. GladTerm writes the value after each call that did not fail, into a file that only you can read. It is `~/.local/state/gladterm/plugins/ID.json` or below `XDG_STATE_HOME`, and `%LOCALAPPDATA%\gladterm\plugins\ID.json` on Windows. A capital letter of the ID is `+` and the small letter there, so the file of `Cat` is `+cat.json`. Do not keep passwords there.
 
 The value survives updates, failed installations and turning the plugin off. `gladterm plugin remove ID` deletes it. With several desktops the last one to write wins. If the file is damaged or cannot be read, the plugin stops with the reason when it uses the value, and the file stays as it is. Repair or delete it and choose **Reload**. A plugin that defines its own global `saved` keeps that one.
 

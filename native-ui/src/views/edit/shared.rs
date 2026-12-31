@@ -1,6 +1,8 @@
 //! A document has one disk baseline and at most one write in flight. Its GPUI
 //! views retain their own focus, viewport, selection, find bar and composition.
-use super::{Buffer, Draft, Edit, HexEditor, Inspection, Source, Views, data, navigate};
+use super::{
+    Buffer, Draft, Edit, HexEditor, Inspection, Source, Views, data, navigate, picture::peers_idle,
+};
 use crate::views::{
     View, editor_views, filename,
     image::{ImageEditor, Opened},
@@ -407,11 +409,16 @@ impl Views {
     }
 
     pub(super) fn reload_document(&mut self, view: View, cx: &mut Context<Self>) {
-        if let Some(edit) = self.editor_mut() {
-            edit.document.emit(Update::Reload(view), cx);
-        } else {
-            self.load_page(view, cx);
+        // It would end a crop or size that waits in another Editor.
+        let idle = self.file.as_deref().map(|path| peers_idle(path, cx));
+        let Some(edit) = self.editor_mut() else {
+            return self.load_page(view, cx);
+        };
+        if let Some(Err(message)) = idle {
+            edit.error = Some(message);
+            return cx.notify();
         }
+        edit.document.emit(Update::Reload(view), cx);
     }
 
     /// Whether no other view keeps all of the edits. Each has its own crop or size.

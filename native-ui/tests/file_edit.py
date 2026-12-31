@@ -66,9 +66,9 @@ def toolbar():
     return screen().crop((887, 91, 934, 115))
 
 
-def error_message():
+def error_message(area=(589, 840, 922, 862)):
     # Error text replaces the dark status strip at the bottom of the editor.
-    colors = screen().crop((589, 840, 922, 862)).getcolors(10000)
+    colors = screen().crop(area).getcolors(10000)
     return sum(n for n, (r, _, b) in colors if r > 240 and r - b > 60) > 10
 
 

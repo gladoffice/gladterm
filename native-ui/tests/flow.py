@@ -18,6 +18,11 @@ from PIL import ImageChops, ImageFilter, ImageGrab
 from tests.processes import wait_for_service
 from ui.wire import Connection
 
+# Tests write to the home folder, type and use the clipboard. Every one of them
+# imports this file before it does anything.
+if os.environ.get("GLADTERM_NATIVE_TEST") != "1":
+    raise SystemExit("Run via native-ui/tests/run.sh")
+
 ROOT = Path.cwd()
 SOCKET = str(Path.home() / "control")
 
@@ -28,7 +33,6 @@ TERMINAL_X = 795
 
 def keep_sessions(profile=None):
     """Use the noninteractive detach policy for tests that reconnect existing PTYs."""
-    assert os.environ["GLADTERM_NATIVE_TEST"] == "1"
     directory = profile or Path.home() / ".config/gladterm"
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "settings.json").write_text(
@@ -303,9 +307,7 @@ def count(color, bounds):
 def area(color, bounds):
     """The inside of all that has this color, without thin lines and text."""
     bands = zip(screen().crop(bounds).split(), color, strict=True)
-    red, green, blue = (
-        band.point(lambda v, c=c: 255 * (v == c)) for band, c in bands
-    )
+    red, green, blue = (band.point(lambda v, c=c: 255 * (v == c)) for band, c in bands)
     same = ImageChops.darker(ImageChops.darker(red, green), blue)
     if box := same.filter(ImageFilter.MinFilter(9)).getbbox():
         left, top = bounds[:2]
@@ -462,8 +464,6 @@ def forget_searches():
 class Desktop(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        if os.getenv("GLADTERM_NATIVE_TEST") != "1":
-            raise RuntimeError("Run via native-ui/tests/run.sh in an isolated desktop")
         home = Path.home()
         shutil.copy(ROOT / "tests/guide.txt", home / "guide")
         cls.daemon = sp.Popen(

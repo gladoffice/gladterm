@@ -242,10 +242,14 @@ impl ImageEditor {
     }
 
     pub(in crate::views) fn follow(&mut self, other: &Entity<Self>, cx: &mut Context<Self>) {
+        let size = self.history.now().size;
         self.history = other.read(cx).history.clone();
         // The same place can have another object now.
         self.selection = None;
+        // A crop or size that waits still fits a picture of the same size.
+        let panel = self.panel.take();
         self.stop();
+        self.panel = panel.filter(|_| self.history.now().size == size);
         self.typing = None;
         self.changed(cx);
     }

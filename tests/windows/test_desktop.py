@@ -2,7 +2,8 @@
 
 Build both release programs first. Everything runs from a copy with folders of
 its own. The test moves the mouse, types and uses the clipboard, so run it on a
-computer that nobody uses. Pictures go to target/desktop-pictures.
+computer that nobody uses. GLADTERM_DISPOSABLE=1 says that this is one. Pictures
+of the whole screen go to target/desktop-pictures.
 """
 
 import ctypes
@@ -16,6 +17,7 @@ import unittest
 from ctypes import wintypes
 from pathlib import Path
 
+import rights
 from PIL import Image, ImageGrab
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -186,6 +188,7 @@ def area(window):
     return rect.left, rect.top, rect.right, rect.bottom
 
 
+@unittest.skipUnless(rights.DISPOSABLE, "uses the mouse, the keys and the clipboard")
 class Desktop(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -555,8 +558,11 @@ class Desktop(unittest.TestCase):
         self.picture("git")
 
     def test_unsaved_text_stops_a_sign_out(self):
+        own = next(pid for h, pid, _ in windows() if h == self.window)
+
         def desktops():
-            return {h for h, _, kind in windows() if kind == "Zed::Window"}
+            # Other programs have windows of this class too.
+            return {h for h, p, kind in windows() if (p, kind) == (own, "Zed::Window")}
 
         def may_end(flags=0):
             """Windows asks every window and goes on only if all of them agree."""

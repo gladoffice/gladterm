@@ -605,14 +605,13 @@ mod tests {
         assert!(last.contains(&format!("{replies} ")), "{last}");
         // Without a question nothing runs.
         plugin.worker.view(here(), context("last"));
-        loop {
+        // One call can be running and one more can wait.
+        assert!((0..3).any(|_| {
             let Reply::View { tree, .. } = plugin.reply() else {
                 panic!("no view");
             };
-            if format!("{:?}", tree.unwrap()).contains("last") {
-                break;
-            }
-        }
+            format!("{:?}", tree.unwrap()).contains("last")
+        }));
         thread::sleep(PAUSE * 3);
         assert!(plugin.replies.is_empty());
     }

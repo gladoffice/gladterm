@@ -366,7 +366,8 @@ pub(super) struct Resume {
     states: HashMap<u64, State>,
     /// The file can name agents, so save on when the last one has ended.
     saves: bool,
-    /// Whoever saves the layout for good holds a copy. Regular saves wait.
+    /// Whoever saves the layout for good holds a copy. Regular looks at the
+    /// agents and saves wait.
     pub(super) pause: Rc<()>,
     timer: Option<Task<()>>,
     window: Option<WindowId>,
@@ -386,8 +387,11 @@ impl Resume {
                 };
                 let found = cx.background_spawn(look(path, checks)).await;
                 let snapshot = this.update_in(cx, |tabs, w, cx| {
+                    if Rc::strong_count(&tabs.resume.pause) > 1 {
+                        return Ok(None);
+                    }
                     learn(found, false, cx);
-                    if !tabs.settled() || Rc::strong_count(&tabs.resume.pause) > 1 {
+                    if !tabs.settled() {
                         return Ok(None);
                     }
                     tabs.resume.saves = true;

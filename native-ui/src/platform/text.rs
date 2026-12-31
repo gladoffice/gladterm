@@ -417,6 +417,35 @@ pub(crate) mod tests {
         assert!(near(line.x_for_index(start), compact.x_for_index(start)));
     }
 
+    /// Such lines came from their right end, and lost a number before the first letter.
+    #[test]
+    fn wrapped_text_from_right_to_left_keeps_all_its_words() {
+        let text = "125 פריטים. הפעלה 1 תמשיך לפעול ברקע. אפשר להתחבר אליה שוב (Ctrl+Shift+O)";
+        let run = TextRun {
+            len: text.len(),
+            font: fonts::Face::Interface.font(&Default::default()),
+            ..Default::default()
+        };
+        let width = px(150.);
+        let lines = system()
+            .shape_text(text.into(), px(14.), &[run], Some(width), None)
+            .unwrap();
+        let line = &lines[0];
+        let glyphs = || line.runs().iter().flat_map(|run| &run.glyphs);
+        for digit in 0..3 {
+            assert!(glyphs().any(|glyph| glyph.index == digit), "{digit}");
+        }
+        let mut starts = vec![px(0.)];
+        for end in line.wrap_boundaries() {
+            starts.push(line.runs()[end.run_ix].glyphs[end.glyph_ix].position.x);
+        }
+        starts.push(line.unwrapped_layout.width);
+        assert!(starts.len() > 3);
+        for row in starts.windows(2) {
+            assert!(row[0] < row[1] && row[1] - row[0] <= width, "{starts:?}");
+        }
+    }
+
     // On macOS the name gives no font of its own, and 1️⃣ is one picture without it.
     #[cfg(not(target_os = "macos"))]
     #[test]

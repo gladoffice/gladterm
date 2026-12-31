@@ -147,6 +147,38 @@ def rtl_notice():
         return_to_main(wid)
 
 
+def long_labels():
+    """In a narrow window long labels leave room for what is beside them."""
+    config = Path.home() / ".config/gladterm/settings.json"
+    before = config.read_text()
+    for language, page, what, seen in (
+        # The font samples go below the switches and the next row stays near.
+        (
+            "el",
+            "2",
+            "chat width below the samples",
+            lambda: count(classic.SELECTED, (498, 408, 620, 434)) > 1500,
+        ),
+        # The title of the preview does not cover the SVG field.
+        (
+            "ru",
+            "4",
+            "SVG field beside the preview",
+            lambda: count(classic.UI["input"], (485, 375, 550, 440)) > 3000,
+        ),
+    ):
+        config.write_text(json.dumps(json.loads(before) | {"language": language}))
+        with window(1) as wid:
+            child = open_settings(wid)
+            x("windowmove", child, 0, 0, "windowsize", child, 700, 1090)
+            x("key", f"ctrl+{page}")
+            wait(what, seen)
+            screen().save(ROOT / f"native-ui/target/settings-narrow-{language}.png")
+            x("key", "Escape")
+            return_to_main(wid)
+    config.write_text(before)
+
+
 def first_language():
     config = Path.home() / ".config/gladterm/settings.json"
     with patch.dict(os.environ, LC_MESSAGES="de_AT.UTF-8"), window(1) as wid:
@@ -166,6 +198,7 @@ def exercise(api):
     shell(api)
     first_language()
     rtl_notice()
+    long_labels()
     choose(api, "fr", "fra", 2, "CN", "cn")
     choose(api, "zh-CN", "简体中文", 3, "台湾", "tw")
     choose(api, "zh-TW", "Traditional Chinese", 4, "香港", "hk")

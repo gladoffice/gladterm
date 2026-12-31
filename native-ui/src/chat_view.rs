@@ -29,6 +29,7 @@ use crate::{
 };
 pub(crate) use editor::{
     Column, Draft, Folding, Found, PictureRefused, Snapshot, Stage, TextEdit, near_column,
+    splits_operator,
 };
 use gpui::{
     App, Bounds, Context, Div, Entity, FocusHandle, FontWeight, HighlightStyle, ListAlignment,

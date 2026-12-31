@@ -754,7 +754,13 @@ impl CosmicTextSystemState {
             &mut self.scratch,
             f32::from(font_size),
             None, // We do our own wrapping
-            cosmic_text::Wrap::None,
+            // Without wrapping, cosmic-text 0.19 drops a number before the first letter
+            // from right to left. With no width, both give one line.
+            if line.rtl {
+                cosmic_text::Wrap::Word
+            } else {
+                cosmic_text::Wrap::None
+            },
             Ellipsize::None,
             None,
             &mut layout_lines,
@@ -762,7 +768,7 @@ impl CosmicTextSystemState {
             cosmic_text::Hinting::Disabled,
         );
 
-        let Some(layout) = layout_lines.first() else {
+        let Some(layout) = layout_lines.first_mut() else {
             return LineLayout {
                 font_size,
                 width: Pixels::ZERO,
@@ -772,6 +778,11 @@ impl CosmicTextSystemState {
                 len: text.len(),
             };
         };
+
+        // GPUI wraps from the left end, and these lines start with their rightmost glyph.
+        if line.rtl {
+            layout.glyphs.sort_by(|a, b| a.x.total_cmp(&b.x));
+        }
 
         let missing_glyphs = self.missing_glyph_sink.as_ref().map(|_| {
             self.missing_glyphs(

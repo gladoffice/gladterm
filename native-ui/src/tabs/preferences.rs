@@ -2435,7 +2435,8 @@ impl Editor {
                         line.child(
                             div()
                                 .flex_1()
-                                .min_w_0()
+                                // Beside long labels it moves to the next line.
+                                .min_w(px(200.))
                                 .pl_3()
                                 .flex()
                                 .flex_wrap()

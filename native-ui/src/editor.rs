@@ -49,6 +49,7 @@ use motion::Motion;
 pub(crate) use stage::Stage;
 use storage::Text;
 use suggestions::Suggestions;
+pub(crate) use wrap::splits_operator;
 
 /// The user pasted a picture. A draft holds text only.
 pub(crate) struct PictureRefused;

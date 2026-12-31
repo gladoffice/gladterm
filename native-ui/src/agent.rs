@@ -665,6 +665,9 @@ impl EventLog {
         self.show_plans();
         self.note_times();
         if let Some(hooks) = &self.hooks {
+            // Nobody says when the text that an ACP agent writes after its turn
+            // is complete. A hook gets all of it each time.
+            let over = self.live.is_some() && self.conversation.idle;
             // One projection per changed message and batch, including replay.
             // Raw deltas still assemble against the untouched original body.
             for entry in &mut self.entries {
@@ -679,7 +682,7 @@ impl EventLog {
                     *display = Some(hooks.apply(
                         body.clone(),
                         "before_message_display",
-                        next.is_none(),
+                        over || next.is_none(),
                         self.initial,
                     )?);
                 }
@@ -1612,6 +1615,42 @@ mod tests {
             Some("example/test")
         );
         assert_eq!(reader.conversation.prompts, 1);
+    }
+
+    #[test]
+    fn an_acp_agent_can_go_on_after_its_turn_without_looking_busy() {
+        let text = |text: &str| json!({"event":"text","data":{"id":"m","text":text}});
+        let tool = |status: &str| json!({"event":"tool","data":{"id":"a","title":"execute","status":status}});
+        for (reason, status) in [("end_turn", "Ready"), ("cancelled", "Interrupted")] {
+            let mut reader = EventLog {
+                live: Some(Live::default()),
+                ..Default::default()
+            };
+            let late = [text("Build "), text("done"), tool("in_progress")];
+            for row in [
+                json!({"event":"ready"}),
+                json!({"event":"submitted"}),
+                tool("pending"),
+                text("Started"),
+                json!({"event":"finished","data":reason}),
+            ]
+            .into_iter()
+            .chain(late)
+            {
+                reader.update(vec![row]).unwrap();
+            }
+            assert_eq!(replies(&reader), ["Started", "Build done"]);
+            assert_eq!(reader.conversation.status, status);
+            assert!(reader.conversation.idle);
+            assert!(!reader.live.as_ref().unwrap().running);
+            // The next turn starts a paragraph of its own.
+            reader.update(vec![text("More")]).unwrap();
+            let next = vec![json!({"event":"submitted"}), text("Next")];
+            let screen = reader.update(next).unwrap();
+            assert_eq!(replies(&reader), ["Started", "Build done", "More", "Next"]);
+            assert_eq!(reader.conversation.status, "Writing");
+            assert!(screen.readonly);
+        }
     }
 
     #[test]

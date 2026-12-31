@@ -571,6 +571,9 @@ impl EventLog {
     pub(super) fn live_event(&mut self, event: super::super::acp::Event) -> Result<(), String> {
         use super::super::acp::Event as Wire;
         self.source = Some(Source::Acp);
+        // An agent can write and call tools after its turn. That starts no new
+        // one, and nothing would end it.
+        let quiet = self.conversation.idle.then_some(self.status);
         match event {
             Wire::Ready => {
                 // session/load may have replayed replies before startup finished.
@@ -579,12 +582,13 @@ impl EventLog {
             }
             Wire::Status(info) => self.live.as_mut().unwrap().metrics = Some(info.into()),
             Wire::Submitted => {
+                self.complete_chunk();
                 self.reset_turn().running = true;
                 self.apply(Event::Submitted { text: None })?;
             }
             Wire::Text { id, text } => {
                 self.chunk(&id, &text);
-                self.status = "Writing";
+                self.status = quiet.unwrap_or("Writing");
             }
             Wire::Tool {
                 id,
@@ -597,7 +601,7 @@ impl EventLog {
                     self.describe(vec![(id.clone(), calls::Detail::acp(&line))]);
                 }
                 self.tool(&id, title.as_deref(), status.as_deref());
-                self.status = "Tool running";
+                self.status = quiet.unwrap_or("Tool running");
             }
             Wire::Permission(key) => self.apply(Event::Permission {
                 id: key.to_string(),

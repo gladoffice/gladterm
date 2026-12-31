@@ -11,6 +11,9 @@ ANDROID = ROOT / "mobile/android/app/src/main/res"
 IOS = ROOT / "mobile/ios/App"
 WINDOWS = ROOT / "packaging/windows"
 
+# Where a phrase of OpenCC gives the wrong term: its result and the right one.
+TERMS = {"區域性測光": "局部測光"}
+
 # Resource identifiers and markup are ASCII. OpenCC only changes text in Chinese.
 PAIRS = {
     "desktop": [(DESKTOP / "zh-CN.json", DESKTOP / "zh-TW.json")],
@@ -43,6 +46,8 @@ def generate(src, dest, check):
         raise SystemExit(
             "Install upstream OpenCC 1.4.1 with the Taiwan phrase dictionaries."
         )
+    for wrong, right in TERMS.items():
+        catalog = catalog.replace(wrong, right)
     if dest.exists() and dest.read_text(encoding="utf-8") == catalog:
         return
     if check:

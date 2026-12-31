@@ -1707,7 +1707,7 @@
   "Queued": "У черзі",
   "Summary": "Підсумок",
   "File icon theme": "Тема значків файлів",
-  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Виберіть значки для файлів і папок у панелях «Файли» та «Редактор». Теми можна імпортувати з розширень VS Code.",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Виберіть значки для файлів і тек у панелях «Файли» та «Редактор». Теми можна імпортувати з розширень VS Code.",
   "Import / export": "Імпорт / експорт",
   "Save to keep the imported icons.": "Збережіть зміни, щоб залишити імпортовані значки.",
   "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "Виберіть файл .gladicons, файл .vsix для VS Code або package.json із теки розширення.",

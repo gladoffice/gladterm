@@ -19,6 +19,7 @@ from tests.test_daemon import visible
 SAVED = Path.home() / ".local/state/gladterm/last-window.json"
 SETTINGS = Path.home() / ".config/gladterm/settings.json"
 REAL, LINK, GONE = (Path.home() / name for name in ("real", "link", "gone"))
+EDITOR = 900
 waiting = []
 
 
@@ -100,7 +101,14 @@ def save_root(root):
     """Let the next window start in this folder, as if it was saved there."""
     layout = json.loads(SAVED.read_text())
     layout["docks"]["root"] = str(root)
-    for _, pane in layout["docks"]["panes"]:
+    panes = layout["docks"]["panes"]
+    if root == LINK:
+        # An Editor at the right shows a file directly in the project.
+        editor = {"Tool": ["Editor", EDITOR]}
+        layout["docks"]["slots"][1].update(items=[editor], selected=editor)
+        panes[:] = [pane for pane in panes if pane[0] != EDITOR]
+        panes.append([EDITOR, {"file": str(root / "notes.txt"), "editor": None}])
+    for _, pane in panes:
         pane["root"] = str(root)
     SAVED.write_text(json.dumps(layout))
 
@@ -127,7 +135,17 @@ def opens_without_its_project(api):
 def check_roots(expected):
     docks = json.loads(SAVED.read_text())["docks"]
     roots = [docks["root"], *(pane["root"] for _, pane in docks["panes"])]
-    assert len(roots) > 1 and set(roots) == {str(expected)}, roots
+    assert set(roots) == {str(expected)}, roots
+    # Git is there too, hidden behind Files.
+    left = docks["slots"][0]
+    kinds = {
+        item["Tool"][0]: item["Tool"][1] for item in left["items"] if "Tool" in item
+    }
+    panes = dict(docks["panes"])
+    assert {kinds["Files"], kinds["Git"]} <= panes.keys(), docks
+    assert left["selected"] == {"Tool": ["Files", kinds["Files"]]}, left
+    if expected == REAL:
+        assert panes[EDITOR]["file"] == str(REAL / "notes.txt"), panes
 
 
 def opens_moved_projects():
@@ -146,6 +164,7 @@ def opens_moved_projects():
 def main():
     keep_sessions()
     REAL.mkdir()
+    (REAL / "notes.txt").write_text("notes\n")
     LINK.symlink_to(REAL)
     with serve():
         opens_without_fonts()

@@ -77,6 +77,9 @@ const messages = {
   projectStartReply: t(
     'Cargo runs main() in src/main.rs. It creates three cities and prints their coordinates. Open src/city.rs to see how City stores each location.',
   ),
+  projectStartReplyWithLima: t(
+    'Cargo runs main() in src/main.rs. It creates four cities and prints their coordinates. Open src/city.rs to see how City stores each location.',
+  ),
   fallbackReply: t(
     'This demo works offline. Try “Explain this file” or “How does this project start?”',
   ),
@@ -98,6 +101,8 @@ const messages = {
   restoreWindow: t('Restore demo window'),
   minimizeWindow: t('Minimize demo window'),
   zoom: t('Zoom'),
+  restore: t('Restore'),
+  fontSize: t('Font size'),
   settings: t('Demo settings'),
   switchColors: t('Switch light and dark colors'),
   wordWrap: t('Word wrap'),
@@ -149,6 +154,9 @@ const messages = {
   findInFile: t('Find in {path}'),
   mainFileDescription: t(
     'The main function loops over Paris, Tokyo and Oslo and prints each city’s latitude and longitude.',
+  ),
+  mainFileDescriptionWithLima: t(
+    'The main function loops over Paris, Tokyo, Oslo and Lima and prints each city’s latitude and longitude.',
   ),
   cityFileDescription: t(
     'City stores a name and a pair of coordinates. City::new builds each entry used in main.rs.',
@@ -273,7 +281,7 @@ const previews = [
             </Button>
           </div>
         </div>
-        <Button label={t('Show or hide split panes')} icon={PanelLeft} size={19} id="demo-split" />
+        <Button label={t('New pane')} icon={PanelLeft} size={19} id="demo-split" />
         <Button label={messages.search} icon={Search} size={19} id="demo-search" />
         <Button
           label={messages.tools}
@@ -488,6 +496,7 @@ const previews = [
               autocapitalize="off"
               autocomplete="off"
               spellcheck="false"
+              readonly
               aria-label={t('Demo editor')}
             ></textarea>
           </div>
@@ -590,13 +599,14 @@ const previews = [
                 {t('Terminal suggestions')} <span>Tab</span>
               </button>
               <textarea
+                dir="auto"
                 aria-label={t('Chat message')}
                 placeholder={messages.explainFile}
                 rows="2"
               ></textarea>
               <div class="compose-tools">
-                <Button label={t('Quote')} icon={Quote} size={15} id="quote" />
                 <Button label={messages.copy} icon={Copy} size={15} id="copy" />
+                <Button label={t('Quote')} icon={Quote} size={15} id="quote" hidden />
                 <small>{messages.waiting}</small>
                 <span class="space"></span>
                 <button id="send">

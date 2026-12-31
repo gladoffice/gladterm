@@ -207,6 +207,10 @@
   #demo-zoom {
     padding-inline: 0.7em;
   }
+  /* Only a split tab can zoom. Beside Files, Editor is in the dock. */
+  &:not(:has(.stacked .editor:not([hidden]))) #demo-zoom {
+    display: none;
+  }
   .modes {
     background: var(--paper);
     padding: 3px;
@@ -341,16 +345,16 @@
     background: var(--accent);
   }
   /* Keep each divider beside the edge it moves: session, | files, | editor. */
-  .panes.reverse .running {
+  .panes.reverse:not(.files-only) .running {
     order: -3;
   }
-  .panes.reverse [data-resize='files'] {
+  .panes.reverse:not(.files-only) [data-resize='files'] {
     order: -2;
   }
-  .panes.reverse .files {
+  .panes.reverse:not(.files-only) .files {
     order: -1;
   }
-  .panes.reverse .editor {
+  .panes.reverse:not(.files-only) .editor {
     order: 1;
   }
   /* Editor above the session, with Files beside both. */
@@ -426,6 +430,17 @@
   }
   .panes:has(.files[hidden]):has(.editor[hidden]) #move-pane {
     display: none;
+  }
+  /* Only at widths that show the button to restore the layout. */
+  @media (min-width: 1021px) {
+    .panes.stacked.zoomed {
+      grid-template-rows: 0 0 minmax(0, 1fr);
+      .editor,
+      [data-resize='editor'],
+      #move-pane {
+        display: none;
+      }
+    }
   }
   .pane-head {
     height: 2.45em;
@@ -1099,9 +1114,22 @@
   }
   .messages .question {
     margin: 0 0 0.3em;
-    padding: 0.55em 1.1em;
-    border-radius: 10px;
     background: light-dark(#dfe2e7, #34363a);
+  }
+  /* A bubble is as wide as its text. Code and tables take all the room. */
+  .messages :is(.question, .reply) {
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 0 0.3em;
+    padding: 0.7em 1.4em;
+    border-radius: 12px;
+  }
+  .messages .reply:has(figure, pre, table, ul) {
+    width: auto;
+    padding-inline: 0.6em;
+  }
+  .messages .reply:has(figure, pre, table, ul) > :not(figure, pre, table) {
+    margin-inline: 0.8em;
   }
   .question p {
     margin: 0;
@@ -1114,8 +1142,7 @@
     white-space: normal;
   }
   .messages .reply {
-    margin: 0;
-    padding: 0 0.85em 0.3em;
+    background: light-dark(#e6e7e9, #272727);
     line-height: 1.56;
   }
   .messages .source {
@@ -1220,6 +1247,11 @@
   }
   .link {
     white-space: normal;
+  }
+  /* Firefox and Safari leave buttons out of selected text. */
+  .messages [data-open] {
+    -webkit-user-select: text;
+    user-select: text;
   }
   .link > :first-child {
     display: inline;
@@ -1598,11 +1630,6 @@
       width: 8px;
       height: 8px;
       border-radius: 50%;
-    }
-    &:not(.unread) b {
-      font-weight: normal;
-    }
-    &.unread > i {
       background: #ffbb65;
       box-shadow: 0 0 0 1px light-dark(#8a5300, #ffbb65);
     }

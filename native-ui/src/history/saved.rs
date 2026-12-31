@@ -3,7 +3,8 @@
 use super::*;
 use gladterm_control::Conversation;
 
-/// Enough for the first records, which name the folder.
+/// The first records name the folder. The first one past this is the last to
+/// read for it.
 const HEAD: u64 = 1024 * 1024;
 
 pub struct Saved {
@@ -18,12 +19,20 @@ impl Saved {
         let (agent, id, directory) = match source.agent {
             Agent::Claude => {
                 let id = source.file.file_stem()?.to_str()?.to_owned();
-                let directory = BufReader::new(source.file().ok()?.take(HEAD))
-                    .split(b'\n')
-                    .map_while(Result::ok)
-                    .filter_map(|line| serde_json::from_slice::<Value>(&line).ok())
-                    .find_map(|row| row["cwd"].as_str().map(PathBuf::from))?;
-                (source.agent.program().to_owned(), id, directory)
+                let mut directory = None;
+                let mut start = 0;
+                let never = AtomicBool::new(false);
+                // The first message can hold several megabytes of pictures.
+                let visit = |next, line: Option<&[u8]>| {
+                    directory = line
+                        .and_then(|line| serde_json::from_slice::<Value>(line).ok())
+                        .and_then(|row| row["cwd"].as_str().map(PathBuf::from));
+                    let more = directory.is_none() && start < HEAD;
+                    start = next;
+                    more
+                };
+                source.open().ok()?.newer(0, &never, visit).ok()?;
+                (source.agent.program().to_owned(), id, directory?)
             }
             Agent::Codex => {
                 let header = codex_header(&mut source.open().ok()?).ok()?;

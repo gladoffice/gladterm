@@ -365,6 +365,38 @@ fn a_folder_is_found_through_links_and_parents_and_as_recorded() {
 }
 
 #[test]
+fn a_conversation_that_starts_with_pictures_is_known() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let mode = json!({"type":"permission-mode","permissionMode":"default"});
+    let said = |bytes: usize| {
+        json!({"type":"user","message":{"content":[
+            {"type":"image","source":{"type":"base64","data":"A".repeat(bytes)}},
+            {"type":"text","text":"What is this?"}]},"cwd":home})
+    };
+    let large = 2 * 1024 * 1024;
+    for (name, rows) in [
+        ("first", vec![said(large)]),
+        ("second", vec![mode.clone(), said(large)]),
+        // Nobody reads the first row, but the next one has the folder too.
+        ("huge", vec![said(RECORD_LIMIT), said(1)]),
+        // The folder is too far away to read all this for it.
+        (
+            "late",
+            vec![mode.clone(), json!("A".repeat(large)), mode, said(1)],
+        ),
+    ] {
+        let id = "11111111-0000-4000-8000-000000000000";
+        log(home, &format!(".claude/projects/demo/{id}.jsonl"), &rows);
+        let never = AtomicBool::new(false);
+        let found = saved::find_in(&homes(home), &[id], &never);
+        let folders: Vec<_> = found.iter().map(|s| &*s.conversation.directory).collect();
+        let known = (name != "late").then_some(home);
+        assert_eq!(folders, Vec::from_iter(known), "{name}");
+    }
+}
+
+#[test]
 fn escaped_queries_match_every_json_spelling() {
     let home = tempfile::tempdir().unwrap();
     let file = home.path().join(".claude/projects/p/a.jsonl");

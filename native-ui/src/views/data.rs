@@ -630,9 +630,7 @@ pub fn inspection(source: &Source) -> Option<Inspection> {
         return None;
     }
     match &source.text {
-        Some(text) if image::is_svg(&text.chunks().take(4).collect::<String>()) => {
-            Some(Inspection::Image(image::from_svg(text)))
-        }
+        Some(text) if image::holds_svg(text) => Some(Inspection::Image(image::from_svg(text))),
         // The preview looks at the same bytes, where a byte order mark counts.
         Some(_)
             if inspection::mime(

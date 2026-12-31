@@ -737,6 +737,17 @@ pub(super) fn is_svg(text: &str) -> bool {
     }
 }
 
+/// `is_svg` for an open text. The start is enough, unless a long comment or document
+/// type can hide the drawing. Only then copy the whole text.
+pub(super) fn holds_svg(text: &crop::Rope) -> bool {
+    let start: String = text.chunks().take(4).collect();
+    let head = start.trim_start_matches('\u{feff}').trim_start();
+    is_svg(head)
+        || (head.starts_with("<?") || head.starts_with("<!"))
+            && (start.len() + 1..=SVG_LIMIT).contains(&text.byte_len())
+            && is_svg(&text.to_string())
+}
+
 /// What follows a document type. Illustrator defines entities inside its brackets.
 fn after_doctype(mut rest: &str) -> Option<&str> {
     let mut inside = false;
@@ -1589,7 +1600,10 @@ mod tests {
         let prefixed = r#"<!DOCTYPE svg><svg:svg xmlns:svg="http://www.w3.org/2000/svg" width="2" height="3"/>"#;
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("drawing.svg");
-        for text in [&*drawing, prefixed] {
+        let comment = format!("<!--{}-->{prefixed}", " long".repeat(4000));
+        let entities = "<!ENTITY a 'b'>".repeat(1500);
+        let long = drawing.replacen("<!ENTITY", &format!("{entities}<!ENTITY"), 1);
+        for text in [&*drawing, prefixed, &comment, &long] {
             assert!(is_svg(text), "{text}");
             fs::write(&path, text).unwrap();
             // Editor, the thumbnail and Properties agree.

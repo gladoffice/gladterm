@@ -67,7 +67,7 @@ GladTerm cannot detect a password prompt on Windows, inside SSH, tmux or a progr
 
 Hover over the wrench at the right of the tabs, or click it, and point at **Screenshot**. Press **Ctrl+Shift+J** to open the same menu from the keyboard. The arrow keys move through it, **→** or **Enter** opens a submenu, **←** goes back and **Esc** closes one level at a time.
 
-- **Select an area** (**Ctrl+Shift+S**) opens the screenshot dialog of your desktop, where you choose any part of any monitor. GladTerm moves the result to your screenshot folder, so the copy that desktops such as GNOME save in their own folder goes away. Canceling saves nothing. This needs `xdg-desktop-portal` with a backend for your desktop.
+- **Select an area** (**Ctrl+Shift+S**) opens the screenshot dialog of your desktop, where you choose any part of any monitor. GladTerm moves the result to your screenshot folder, so the copy that desktops such as GNOME save in their own folder goes away. Canceling saves nothing. On Linux, this needs `xdg-desktop-portal` with a backend for your desktop. On Windows, press **Win+Shift+S** instead.
 - **All scrollback** lists every open view that can save its whole content, the current one first. A terminal includes the oldest retained row through the live screen, up to 4,000 history rows plus the screen. A tab in the background is saved without switching to it. If output changes during export, wait for the command to finish and try again. A full-screen program using the alternate screen has its own grid without the shell's history.
 - **Scroll select** is experimental. It [joins a page of any application](#join-a-long-page-with-scroll-select) while you scroll.
 
@@ -102,7 +102,7 @@ The desktop needs the ScreenCast portal and PipeWire. On Debian and Ubuntu, inst
 
 ## Pick a color
 
-Choose **Pick a color** in the Tools menu, then click any point on your screens. GladTerm copies the color as `#rrggbb` and shows it in a notice. This uses the same desktop service as **Select an area**.
+Choose **Pick a color** in the Tools menu, then click any point on your screens. GladTerm copies the color as `#rrggbb` and shows it in a notice. This uses the same desktop service as **Select an area** and is not available on Windows.
 
 ## Scroll and find
 
@@ -154,7 +154,7 @@ Programs can show pictures between the text of a terminal. This needs no setting
 - **Unicode placeholders** let Kitty pictures work inside tmux. Allow them with `set -g allow-passthrough on` in tmux.
 - **iTerm2** inline pictures work as PNG, also those of the current `imgcat`.
 
-Pictures stay when you close the window and open the session again. They disappear with their rows from the scrollback. Copying text next to a picture leaves the picture out.
+Pictures stay when you close the window and open the session again. They disappear with their rows from the scrollback. If you change the width while a full-screen program such as Vim runs, the pictures and prompt marks from before it are gone when it ends. Copying text next to a picture leaves the picture out.
 
 Each terminal keeps up to 64 pictures with 8 million pixels and 6 MiB in total. All frames of an animation count. The oldest pictures go first. A larger picture is not shown. All animations of a terminal together can paint about 33 million pixels. A program that needs more gets an error and can send the picture again. Programs cannot make GladTerm read a picture from a file or shared memory.
 
@@ -187,4 +187,4 @@ Click **Tasks** above the message box to see the full Claude Code or Codex check
 
 When you scroll up or switch tabs, **New messages** marks the first arrival and **Latest** shows the count. In Chat, press **Alt+Shift+Page Up** or **Alt+Shift+Page Down** (Option instead of Alt on macOS) to jump to your previous or next message.
 
-In Chat, **Enter** sends when enabled and **Shift+Enter** adds a line. With Claude Code, Codex and Antigravity, **Esc** twice [stops the turn and **Shift+Tab** changes the mode](../agents.md#stop-a-turn-or-change-the-mode-in-chat). See [agent setup](../agents.md) and [extensions](../extensions/README.md).
+In Chat, **Enter** sends when enabled and **Shift+Enter** adds a line. You can also write to Codex while it works. Chat shows the message as **Queued** for as long as Codex lists it. With Claude Code, Codex and Antigravity, **Esc** twice [stops the turn and **Shift+Tab** changes the mode](../agents.md#stop-a-turn-or-change-the-mode-in-chat). See [agent setup](../agents.md) and [extensions](../extensions/README.md).

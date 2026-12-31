@@ -59,13 +59,17 @@ struct HostView: View {
             } else {
                 Spacer()
                 if session.busy { Text("session.connecting") }
-                else if case .share = destination {
+                else if case .share = destination, session.accepted {
                     Text("pair.retry")
                     Button("hosts.back", action: close).buttonStyle(PrimaryAction())
                 } else {
                     Button("session.reconnect") { session.connect(destination) }.buttonStyle(PrimaryAction())
-                    Text("session.reconnect.hint")
-                        .foregroundColor(.secondary).font(.footnote)
+                    // iOS can refuse the first connection while it still asks.
+                    if case .share = destination { Text("pair.waiting") }
+                    else {
+                        Text("session.reconnect.hint")
+                            .foregroundColor(.secondary).font(.footnote)
+                    }
                 }
                 Spacer()
             }

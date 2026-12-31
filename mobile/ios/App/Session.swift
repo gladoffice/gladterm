@@ -41,6 +41,8 @@ final class Session: ObservableObject {
     @Published private(set) var catalog: Catalog?
     @Published private(set) var terminal: (id: UInt64, screen: Snapshot)?
     @Published private(set) var busy = false
+    // The host has used up the invitation.
+    @Published private(set) var accepted = false
     @Published var notice: String?
     @Published var draft = ""
 
@@ -59,7 +61,10 @@ final class Session: ObservableObject {
 
     func connect(_ target: Destination) {
         link = Link()
-        perform({ try await $0.open(target) }) { self.catalog = $0 }
+        perform({ try await $0.open(target) }) {
+            self.catalog = $0
+            self.accepted = true
+        }
     }
 
     func sessions() { list(notice: nil) }

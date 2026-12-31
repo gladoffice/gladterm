@@ -63,26 +63,28 @@ fn vscode_merge(
     Ok(())
 }
 
-/// `light` is the mode the extension declares.
+/// `light` is the mode the extension declares, if there is one.
 pub fn vscode(
     package: Option<&Package>,
     base: &str,
     theme: &Value,
     name: &str,
-    light: bool,
+    light: Option<bool>,
 ) -> Result<Half> {
-    let light = match theme["type"].as_str() {
-        Some(kind) => matches!(kind, "light" | "hcLight"),
-        None => light,
-    };
     let (mut colors, mut tokens) = (Map::new(), Vec::new());
     vscode_merge(package, base, theme, 0, &mut colors, &mut tokens)?;
+    let over = |key: &str, under| color(colors.get(key)?.as_str()?, under);
+    let light = match theme["type"].as_str() {
+        Some(kind) => matches!(kind, "light" | "hcLight"),
+        None => {
+            light.unwrap_or_else(|| over("editor.background", BLACK).is_some_and(Color::is_light))
+        }
+    };
     let (default_bg, default_fg, ansi) = if light {
         (WHITE, Color(0x3b3b3b), VSCODE_LIGHT)
     } else {
         (Color(0x1e1e1e), Color(0xcccccc), VSCODE_DARK)
     };
-    let over = |key: &str, under| color(colors.get(key)?.as_str()?, under);
     let background = over("editor.background", default_bg).unwrap_or(default_bg);
     let get = |key: &str| over(key, background);
     let mut rules = Rules::default();
@@ -111,7 +113,10 @@ pub fn vscode(
             Slot::Foreground => return get("terminal.foreground").or(Some(foreground)),
             Slot::Cursor => "terminalCursor.foreground".to_owned(),
             Slot::CursorText => "terminalCursor.background".to_owned(),
-            Slot::Selection => "terminal.selectionBackground".to_owned(),
+            Slot::Selection => {
+                let own = over("terminal.selectionBackground", under);
+                return own.or(over("editor.selectionBackground", under));
+            }
             Slot::SelectedText => "terminal.selectionForeground".to_owned(),
             Slot::Ansi(i) => {
                 return over(&ansi_key(i), under).or(Some(Color(ansi[i])));
@@ -171,7 +176,13 @@ pub fn vscode_themes(package: &Package) -> Result<Vec<Half>> {
         }
         let (base, theme) = package.json("", path)?;
         let light = matches!(style, "vs" | "hc-light");
-        Ok(vec![vscode(Some(package), &base, &theme, name, light)?])
+        Ok(vec![vscode(
+            Some(package),
+            &base,
+            &theme,
+            name,
+            Some(light),
+        )?])
     };
     let mut halves = Vec::new();
     let mut error = None;
@@ -646,6 +657,29 @@ mod tests {
                 assert_eq!(read.ansi, wanted.ansi, "{id}");
             }
         }
+    }
+
+    #[test]
+    fn vscode_defaults_follow_the_background_and_the_editor_selection() {
+        let read = |theme: Value, light| {
+            let half = vscode(None, "", &theme, "a", light).unwrap();
+            half.parts.terminal.unwrap()
+        };
+        let theme = |background: &str| {
+            json!({ "colors": {
+                "editor.background": background, "editor.selectionBackground": "#336699",
+            } })
+        };
+        let light = read(theme("#ffffff"), None);
+        assert_eq!(light.ansi[3], Color(VSCODE_LIGHT[3]));
+        assert_eq!(light.selection, Color(0x336699));
+        assert_eq!(read(theme("#101010"), None).ansi[3], Color(VSCODE_DARK[3]));
+        // What the extension or the theme declares comes first.
+        let declared = read(theme("#ffffff"), Some(false));
+        assert_eq!(declared.ansi[3], Color(VSCODE_DARK[3]));
+        let mut own = theme("#ffffff");
+        own["colors"]["terminal.selectionBackground"] = "#abcdef".into();
+        assert_eq!(read(own, None).selection, Color(0xabcdef));
     }
 
     #[test]

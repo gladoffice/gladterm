@@ -116,7 +116,7 @@ impl Closed {
         }
     }
 
-    /// Whether everything is on this computer, and whether agents start.
+    /// Whether everything is on this computer, and whether agents or plugins start.
     pub fn traits(&self, copy: bool) -> (bool, bool) {
         let mut local = true;
         let mut agent = false;
@@ -130,7 +130,10 @@ impl Closed {
                         terminal.conversation.lock().unwrap().is_some()
                     };
                 }
-                Part::View(item, _) => agent |= matches!(item, Item::Agent(..)),
+                // Showing a plugin can start it.
+                Part::View(item, _) => {
+                    agent |= matches!(item, Item::Agent(..) | Item::Plugin(_));
+                }
             }
         }
         (local, agent)
@@ -1062,6 +1065,15 @@ mod tests {
         let moved = closed.take();
         assert!(moved.len() == 9 && moved.iter().all(|tab| tab.moved));
         assert!(closed.is_empty());
+    }
+
+    #[test]
+    fn a_plugin_needs_the_permission_of_an_agent() {
+        let mut tab = tab(&[1]);
+        assert_eq!(tab.traits(false), (true, false));
+        let plugin = Item::Plugin("custom".into());
+        tab.parts.push((2, Part::View(plugin, None)));
+        assert_eq!(tab.traits(false), (true, true));
     }
 
     #[test]

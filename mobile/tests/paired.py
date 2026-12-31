@@ -6,6 +6,7 @@ keyboard in ime/ marks and commits text as a Chinese input method does.
 
 import re
 import shlex
+import signal
 import socket
 import time
 import unittest
@@ -46,6 +47,16 @@ def share(path):
         start, secret = code.split("#")
         endpoint = urlsafe_b64decode(urlsplit(start).path.lstrip("/") + "==")
         yield process, reachable(urlsplit(endpoint.decode()).port, secret)
+
+
+@contextmanager
+def paused(process):
+    """Hold back the replies of the computer, as a slow network does."""
+    process.send_signal(signal.SIGSTOP)
+    try:
+        yield
+    finally:
+        process.send_signal(signal.SIGCONT)
 
 
 def shell(command):
@@ -181,12 +192,14 @@ class Paired(unittest.TestCase):
             self.assertEqual(self.text().count("你好"), 2)
 
     def test_send_types_the_visible_text_and_keeps_the_keyboard(self):
-        with share(self.path) as (_, code):
+        with share(self.path) as (process, code):
             self.control(code)
             self.edit()
             ime(commit="echo ")
             hidden = ime(compose="中")
-            click("Send")
+            with paused(process):
+                click("Send")
+                time.sleep(1)
             wait(lambda: "echo 中" in self.text())
             wait(lambda: draft() != "echo 中")
             # The keyboard starts a new composition, not a second copy of the old one.
@@ -194,8 +207,13 @@ class Paired(unittest.TestCase):
             wait(lambda: draft() == "文")
             click("Send")
             wait(lambda: "echo 中文" in self.text())
-            click("Left arrow")
+            wait(lambda: draft() != "文")
+            with paused(process):
+                click("Left arrow")
+                ime(commit="later")
+                time.sleep(1)
             time.sleep(1)
+            self.assertEqual(draft(), "later")
             assert keyboard()
             self.assertEqual(ime(), hidden, "Sending closed the keyboard")
 

@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -129,7 +130,6 @@ private fun Controls(page: Page.Terminal, model: Controller, draft: MutableState
             onValueChange = { input = it },
             isError = !valid,
             modifier = Modifier.weight(1f),
-            readOnly = model.busy,
             singleLine = true,
             label = { Text(stringResource(R.string.single_line)) },
             shape = RoundedCornerShape(14.dp),
@@ -139,7 +139,15 @@ private fun Controls(page: Page.Terminal, model: Controller, draft: MutableState
         // A new frame disposes the pressed button and cancels its gesture.
         // Never replace the editor itself when the terminal redraws.
         key(page.screen.revision, input.text) {
-            Button(onClick = { model.send(page, input.text) { input = TextFieldValue() } },
+            val text = input.text
+            // The field stays editable, or the keyboard would close. Keep later typing.
+            val sent = {
+                if (input.text.startsWith(text)) {
+                    val rest = input.text.removePrefix(text)
+                    input = TextFieldValue(rest, TextRange(rest.length))
+                }
+            }
+            Button(onClick = { model.send(page, text, sent) },
                 enabled = input.text.isNotEmpty() && valid && !model.busy, shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.heightIn(min = 52.dp)) { Text(stringResource(R.string.send)) }
         }

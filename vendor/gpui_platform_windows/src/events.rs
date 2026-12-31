@@ -117,7 +117,9 @@ impl WindowsWindowInner {
                 Some(crate::session_end::query(handle, self.handle, lparam))
             }
             WM_ENDSESSION => {
-                crate::session_end::decided(wparam.0 != 0);
+                if let Some(platform) = self.platform.upgrade() {
+                    platform.session_decided(wparam.0 != 0);
+                }
                 Some(0)
             }
             WM_DESTROY => self.handle_destroy_msg(),

@@ -1217,6 +1217,14 @@ impl WindowsPlatformInner {
         handles.find(|handle| unsafe { IsWindowVisible(*handle) }.as_bool())
     }
 
+    /// GladTerm: tell the application through a window that is still open.
+    pub(crate) fn session_decided(&self, ends: bool) {
+        let window = self
+            .first_visible_window()
+            .and_then(|hwnd| self.window_from_hwnd(hwnd));
+        crate::session_end::decided(ends, window.map(|window| window.handle));
+    }
+
     fn translate_accelerator(&self, msg: &MSG) -> bool {
         if msg.message != WM_KEYDOWN && msg.message != WM_SYSKEYDOWN {
             return false;
@@ -1260,7 +1268,7 @@ impl WindowsPlatformInner {
             WM_QUERYENDSESSION => Some(1),
             WM_ENDSESSION => {
                 // GladTerm: the visible window that refused may not hear of this.
-                crate::session_end::decided(wparam.0 != 0);
+                self.session_decided(wparam.0 != 0);
                 if wparam.0 != 0 {
                     self.handle_end_session()
                 } else {

@@ -33,7 +33,7 @@ type Handler = Box<dyn Fn(AnyWindowHandle, SessionEvent) -> SessionAnswer>;
 thread_local! {
     static HANDLER: OnceCell<Handler> = const { OnceCell::new() };
     /// The window that answered last.
-    static ANSWERED: Cell<Option<(HWND, AnyWindowHandle)>> = const { Cell::new(None) };
+    static ANSWERED: Cell<Option<HWND>> = const { Cell::new(None) };
 }
 
 /// Call this once on the main thread.
@@ -51,7 +51,7 @@ fn send(window: AnyWindowHandle, event: SessionEvent) -> SessionAnswer {
 /// Answer `WM_QUERYENDSESSION`.
 pub(crate) fn query(hwnd: HWND, window: AnyWindowHandle, lparam: LPARAM) -> isize {
     take_answer();
-    ANSWERED.set(Some((hwnd, window)));
+    ANSWERED.set(Some(hwnd));
     // Nobody can refuse this.
     if lparam.0 as u32 & ENDSESSION_CRITICAL != 0 {
         return 1;
@@ -71,18 +71,22 @@ pub(crate) fn query(hwnd: HWND, window: AnyWindowHandle, lparam: LPARAM) -> isiz
 
 /// Handle `WM_ENDSESSION`. Every window gets it, and the first one is enough.
 /// After a refusal the user has either gone back or ends the session all the same.
-pub(crate) fn decided(ends: bool) {
-    if let Some(window) = take_answer()
+/// The window that answered can be gone by now, so the caller names an open one.
+pub(crate) fn decided(ends: bool, window: Option<AnyWindowHandle>) {
+    if take_answer()
         && ends
+        && let Some(window) = window
     {
         send(window, SessionEvent::Ends);
     }
 }
 
 /// Forget the last answer and withdraw its reason.
-fn take_answer() -> Option<AnyWindowHandle> {
-    let (hwnd, window) = ANSWERED.take()?;
+fn take_answer() -> bool {
+    let Some(hwnd) = ANSWERED.take() else {
+        return false;
+    };
     // SAFETY: a window that is gone, or had no reason, is only an error.
     let _ = unsafe { ShutdownBlockReasonDestroy(hwnd) };
-    Some(window)
+    true
 }

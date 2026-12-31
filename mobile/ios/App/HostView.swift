@@ -151,10 +151,19 @@ struct HostView: View {
                     Button("session.takeControl") { session.update { try $0.claim() } }
                 }
             }.font(.subheadline).buttonStyle(.bordered).disabled(session.busy)
-            ScrollView([.horizontal, .vertical]) {
-                Text(verbatim: frame.text)
-                    .font(.system(.footnote, design: .monospaced))
-                    .textSelection(.enabled).fixedSize().padding(10)
+            ScrollViewReader { reader in
+                // The prompt is at the end. Show it first and above the keyboard.
+                let showEnd = {
+                    DispatchQueue.main.async { reader.scrollTo("screen", anchor: .bottomLeading) }
+                }
+                ScrollView([.horizontal, .vertical]) {
+                    Text(verbatim: frame.text)
+                        .font(.system(.footnote, design: .monospaced))
+                        .textSelection(.enabled).fixedSize().padding(10).id("screen")
+                }
+                .onAppear(perform: showEnd)
+                .onChange(of: height) { _ in showEnd() }
+                .onChange(of: frame.controlled) { _ in showEnd() }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))

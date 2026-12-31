@@ -1,5 +1,6 @@
 package dev.gladterm.mobile
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -47,12 +48,15 @@ fun ColumnScope.Terminal(page: Page.Terminal, model: Controller) {
     val footer = remember(draft) {
         movableContentOf<Page.Terminal> { current -> Footer(current, model, draft) }
     }
+    // Both layouts share the position, so it survives rotation.
+    val vertical = rememberScrollState()
+    val horizontal = rememberScrollState()
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         if (shortScreen()) {
             // Keep the terminal visible beside the keyboard and controls.
             Row(Modifier.fillMaxSize().padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Screen(frame, Modifier.weight(1f).fillMaxHeight())
+                Screen(frame, vertical, horizontal, Modifier.weight(1f).fillMaxHeight())
                 Column(Modifier.width(300.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
                     footer(page)
                     Status(page)
@@ -62,7 +66,7 @@ fun ColumnScope.Terminal(page: Page.Terminal, model: Controller) {
             val maxControlsHeight = maxHeight * 0.78f
             Column {
                 Status(page)
-                Screen(frame, Modifier.weight(1f).fillMaxWidth())
+                Screen(frame, vertical, horizontal, Modifier.weight(1f).fillMaxWidth())
                 Column(Modifier.heightIn(max = maxControlsHeight).verticalScroll(rememberScrollState())) {
                     footer(page)
                 }
@@ -86,10 +90,11 @@ private fun Status(page: Page.Terminal) {
 }
 
 @Composable
-private fun Screen(frame: Snapshot, modifier: Modifier) {
+private fun Screen(frame: Snapshot, vertical: ScrollState, horizontal: ScrollState, modifier: Modifier) {
     Surface(modifier, shape = RoundedCornerShape(14.dp),
         color = Color(0xFF070E18), contentColor = Color(0xFFD8E6FA)) {
-        Box(Modifier.padding(12.dp).verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState())) {
+        // Measured from the end: the prompt shows first and stays above the keyboard.
+        Box(Modifier.padding(12.dp).verticalScroll(vertical, reverseScrolling = true).horizontalScroll(horizontal)) {
             SelectionContainer {
                 Text(frame.text, softWrap = false, fontFamily = FontFamily.Monospace,
                     fontSize = 13.sp, lineHeight = 18.sp)

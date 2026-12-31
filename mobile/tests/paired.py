@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 from android import (
     APP,
     adb,
+    capture,
     center,
     changed_prompt,
     click,
@@ -222,6 +223,24 @@ class Paired(unittest.TestCase):
             paste(code)
             find("Control allowed")
             changed_prompt(self.path, self.client)
+
+    def test_a_tall_screen_shows_its_end(self):
+        """One text node holds all rows, so only the pictures show which are visible."""
+        program = "for i in {1..44}; do echo row $i; done; read -p 'Last row? '"
+        argv = ["bash", "-c", program]
+        tall = self.client.call("spawn", argv=argv, cols=80, rows=45)["id"]
+        with share(self.path) as (_, code):
+            paste(code)
+            click(f"PTY {tall}")
+            find("Last row?")
+            capture("tall watched")
+            click("Take control")
+            find("In control")
+            self.edit()
+            time.sleep(1)
+            capture("tall keyboard")
+            turn("left", 1)
+            capture("tall landscape")
 
     def test_cancel(self):
         click("Paste invitation")

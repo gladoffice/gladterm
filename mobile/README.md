@@ -21,7 +21,7 @@ See [pairing and Cloudflare Tunnel](../docs/remote.md#pair-without-ssh) for cont
    ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
    ```
 
-5. Tap a session to open it in read-only mode. The phone checks for screen changes about every half second. Drag to see the rest of the screen and long-press to copy.
+5. Tap a session to open it in read-only mode. The phone checks for screen changes about every half second. The end of the screen shows first. Drag to see the rest and long-press to copy.
 
 ## Find and control a running agent
 

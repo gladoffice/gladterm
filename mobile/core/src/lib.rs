@@ -5,7 +5,7 @@ use russh::{
     ChannelStream, Preferred, client,
     keys::{Algorithm, HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKeyOrCertificate},
 };
-use serde::{Deserialize, de::DeserializeOwned};
+use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
     borrow::Cow,
@@ -112,11 +112,19 @@ pub enum TerminalKey {
 
 #[derive(uniffi::Record, Deserialize)]
 pub struct Snapshot {
+    /// Without the empty rows at its end, because the apps show the end first.
+    #[serde(deserialize_with = "trimmed")]
     pub text: String,
     pub revision: u64,
     pub offset: u32,
     pub controlled: bool,
     pub exit: Option<String>,
+}
+
+fn trimmed<'de, D: Deserializer<'de>>(text: D) -> std::result::Result<String, D::Error> {
+    let mut text = String::deserialize(text)?;
+    text.truncate(text.trim_end_matches('\n').len());
+    Ok(text)
 }
 
 /// The host applies the same rule. An empty draft is valid but cannot be sent.
@@ -833,12 +841,12 @@ mod tests {
         let phone = paired(|mut host| {
             host.read_line(&mut String::new()).unwrap();
             thread::sleep(Duration::from_secs(12));
-            let screen = json!({"text":"ready","revision":1,"offset":0,"controlled":false});
+            let screen = json!({"text":"\nready\n\n","revision":1,"offset":0,"controlled":false});
             let reply = json!({ "result": screen });
             host.get_mut()
                 .write_all(format!("{reply}\n").as_bytes())
                 .unwrap();
         });
-        assert_eq!(phone.watch(1).unwrap().text, "ready");
+        assert_eq!(phone.watch(1).unwrap().text, "\nready");
     }
 }

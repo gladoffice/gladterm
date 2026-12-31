@@ -316,7 +316,7 @@ def exercise():
         if not protects_terminal():
             capture("terminal")
         click("Down arrow")
-        find("\ngladterm42\n$\n")
+        wait(lambda: any(n["text"].endswith("\ngladterm42\n$") for n in screen()))
         click("Release")
         wait(lambda: not controlled())
         click("Take control")

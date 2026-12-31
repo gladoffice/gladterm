@@ -28,9 +28,11 @@ from android import (
     paste,
     readable,
     screen,
+    settled,
     turn,
+    wait,
 )
-from host import ROOT, daemon, fill_screen, invitation, text, wait
+from host import ROOT, daemon, fill_screen, invitation, text
 from PIL import Image
 
 IME = "dev.gladterm.ime"
@@ -89,8 +91,20 @@ def ime(**command):
     return int(result[2])
 
 
+def field():
+    return next(n for n in screen() if n["class"].endswith("EditText"))
+
+
 def draft():
-    return next(n["text"] for n in screen() if n["class"].endswith("EditText"))
+    return field()["text"]
+
+
+@contextmanager
+def keyboard_moves_the_field():
+    """Android reports a keyboard up to a second before the app makes room for it."""
+    before = field()["bounds"]
+    yield
+    wait(lambda: field()["bounds"] != before)
 
 
 def shown(text):
@@ -137,8 +151,9 @@ class Paired(unittest.TestCase):
         assert self.controlled()
 
     def edit(self):
-        device()(className="android.widget.EditText").click()
-        wait(keyboard)
+        with keyboard_moves_the_field():
+            device()(className="android.widget.EditText").click()
+            wait(keyboard)
 
     def lost(self, code):
         """Nothing typed is left, and the old invitation is worth nothing."""
@@ -178,8 +193,9 @@ class Paired(unittest.TestCase):
             ime(commit="你好")
             wait(lambda: draft() == "echo 你好")
             # The first Back closes only the keyboard.
-            adb("shell", "input", "keyevent", "KEYCODE_BACK")
-            wait(lambda: not keyboard())
+            with keyboard_moves_the_field():
+                adb("shell", "input", "keyevent", "KEYCODE_BACK")
+                wait(lambda: not keyboard())
             find("In control")
             self.assertEqual(draft(), "echo 你好")
             click("Send")
@@ -253,18 +269,18 @@ class Paired(unittest.TestCase):
             click(f"PTY {busy}")
             click("Take control")
             find("In control")
-            device().long_click(*center(find("selectable")), duration=1)
+            device().long_click(*center(settled("selectable")), duration=1)
             copy = device()(text="Copy")
             assert copy.wait(timeout=5)
             time.sleep(3)
             assert copy.exists, "Other rows ended the selection"
             copy.click()
-            device()(className="android.widget.EditText").click()
+            self.edit()
             adb("shell", "input", "keyevent", "KEYCODE_PASTE")
             wait(lambda: "selectable" in draft())
 
     def bright(self, name):
-        node = find("Last row?")
+        node = settled("Last row?")
         box = tuple(int(n) for n in re.findall(r"\d+", node["bounds"]))
         capture(name)
         with Image.open(ART / f"{name}.png") as picture:
@@ -303,7 +319,7 @@ class Paired(unittest.TestCase):
         with share(self.path) as (_, code):
             self.control(code)
             before = self.text()
-            x, y = center(find("Enter"))
+            x, y = center(settled("Enter"))
             device().touch.down(x, y).move(x, y - 600).up(x, y - 600)
             time.sleep(1.5)
             self.assertEqual(self.text(), before)

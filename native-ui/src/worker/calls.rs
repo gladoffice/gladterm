@@ -492,7 +492,7 @@ impl Totals {
     pub fn title(&self) -> String {
         let [commands, reads, edits, searches, agents, others] = self.counts;
         let mut parts = Vec::new();
-        let mut part = |n: usize, text: String| {
+        let mut part = |(n, text): (usize, String)| {
             if n > 0 {
                 parts.push(if parts.is_empty() {
                     text
@@ -503,83 +503,19 @@ impl Totals {
                 });
             }
         };
-        let n = commands;
-        part(
-            n,
-            msg(
-                if n == 1 {
-                    "Ran {} command"
-                } else {
-                    "Ran {} commands"
-                },
-                &[&n],
-            ),
-        );
-        let n = reads;
-        part(
-            n,
-            msg(
-                if n == 1 {
-                    "Read {} file"
-                } else {
-                    "Read {} files"
-                },
-                &[&n],
-            ),
-        );
-        let n = edits;
-        part(
-            n,
-            msg(
-                if n == 1 {
-                    "Edited {} file"
-                } else {
-                    "Edited {} files"
-                },
-                &[&n],
-            ),
-        );
-        part(
+        let count =
+            |n: usize, one: &str, many: &str| (n, msg(if n == 1 { one } else { many }, &[&n]));
+        part(count(commands, "Ran {} command", "Ran {} commands"));
+        part(count(reads, "Read {} file", "Read {} files"));
+        part(count(edits, "Edited {} file", "Edited {} files"));
+        part((
             self.added + self.removed,
             format!("+{} −{}", self.added, self.removed),
-        );
-        let n = searches;
-        part(
-            n,
-            msg(
-                if n == 1 {
-                    "Searched {} time"
-                } else {
-                    "Searched {} times"
-                },
-                &[&n],
-            ),
-        );
-        let n = agents;
-        part(
-            n,
-            msg(
-                if n == 1 {
-                    "Launched {} agent"
-                } else {
-                    "Launched {} agents"
-                },
-                &[&n],
-            ),
-        );
-        let n = others;
-        part(
-            n,
-            msg(
-                if n == 1 {
-                    "Used {} tool"
-                } else {
-                    "Used {} tools"
-                },
-                &[&n],
-            ),
-        );
-        part(self.failed, msg("{} failed", &[&self.failed]));
+        ));
+        part(count(searches, "Searched {} time", "Searched {} times"));
+        part(count(agents, "Launched {} agent", "Launched {} agents"));
+        part(count(others, "Used {} tool", "Used {} tools"));
+        part((self.failed, msg("{} failed", &[&self.failed])));
         parts.join(tr(", "))
     }
 }
@@ -720,5 +656,17 @@ mod tests {
         let declined = Detail::codex(&json!({"added":9,"failed":true}));
         edits.add("fileChange", Some(&declined), true);
         assert_eq!(edits.title(), "Edited 3 files, +3 −1, 1 failed");
+        let all = Totals {
+            counts: [1, 2, 1, 2, 1, 2],
+            added: 3,
+            removed: 1,
+            calls: 9,
+            failed: 1,
+        };
+        assert_eq!(
+            all.title(),
+            "Ran 1 command, read 2 files, edited 1 file, +3 −1, searched 2 times, \
+             launched 1 agent, used 2 tools, 1 failed"
+        );
     }
 }

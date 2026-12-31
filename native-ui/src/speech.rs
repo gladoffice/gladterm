@@ -111,8 +111,13 @@ fn announce(tree: &mut A11ySubtreeBuilder, live: Live) {
         Told::Now => tree.parent_node().set_live(live),
         Told::NotYet => {}
         Told::Later => {
-            let mut line = Node::new(Role::Label);
-            line.set_value(text);
+            let linux = cfg!(target_os = "linux");
+            let mut line = Node::new(if linux { Role::Alert } else { Role::Label });
+            if linux {
+                line.set_label(text);
+            } else {
+                line.set_value(text);
+            }
             line.set_live(live);
             tree.push_child(id, line);
         }
@@ -134,14 +139,17 @@ pub fn text(text: impl Into<SharedString>) -> gpui::Text {
     gpui::Text::new((place(), text.clone()).into(), text)
 }
 
-/// A sentence for readers only, read when it appears or changes.
+/// A sentence for readers only, read when it appears or changes. Orca drops an
+/// event that follows another of its kind within 0.1 s, such as the row where a
+/// held arrow key stops, but never one of an alert.
 pub fn said(text: impl Into<SharedString>, live: Live) -> Stateful<Div> {
-    div()
-        .id("said")
-        .absolute()
-        .size(px(1.))
-        .spoken(text)
-        .announced(live)
+    let line = div().id("said").absolute().size(px(1.));
+    let line = if cfg!(target_os = "linux") {
+        line.role(Role::Alert).aria_label(text)
+    } else {
+        line.spoken(text)
+    };
+    line.announced(live)
 }
 
 /// Text that is also read once when it appears or changes, such as an error.
@@ -688,16 +696,9 @@ impl Speech {
     }
 
     /// A line that is announced and otherwise takes no room.
-    pub fn announcement(&self) -> Option<Stateful<Div>> {
+    pub fn announcement(&self) -> Option<impl IntoElement + use<>> {
         let (id, text) = self.said.as_ref()?;
-        Some(
-            div()
-                .id(("announcement", *id))
-                .absolute()
-                .size(px(1.))
-                .spoken(text.clone())
-                .announced(Live::Polite),
-        )
+        Some(said(text.clone(), Live::Polite).id(("announcement", *id)))
     }
 }
 

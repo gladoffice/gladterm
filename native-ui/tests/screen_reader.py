@@ -531,6 +531,9 @@ def files():
             "the row that was read",
             lambda: find(Atspi.Role.MENU_ITEM, events[-1][1]),
         )
+    # Orca drops events that follow each other quickly, except those of an alert.
+    line = find(Atspi.Role.NOTIFICATION, events[-1][1])
+    assert line, "The row is no alert"
     # Out of the menu, the path and Files.
     x("key", "Escape", "Escape", "Escape")
     wait("terminal", lambda: focused(terminal()))

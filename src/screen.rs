@@ -311,7 +311,6 @@ struct Emulator<V: Vt> {
     /// Top row of the primary screen when the alternate screen opened. A new
     /// width replaces that row.
     primary: Option<V::Mark>,
-    hidden: output::Hidden,
     /// See `Screen::follow_console`.
     console: bool,
     /// SGR mouse reports in pixels, mode 1016.
@@ -459,8 +458,7 @@ impl<V: Vt> Screen for Emulator<V> {
         if let Some(rows) = rows {
             let spots = self.text().after_reflow(rows);
             if alt {
-                self.primary = None;
-                self.hidden.resize(size.0, self.vt.mode(7))
+                self.primary = None
             } else {
                 self.move_spots(spots);
                 // From here on the rows only scroll.
@@ -628,7 +626,6 @@ impl<V: Vt> Emulator<V> {
             progress: String::new(),
             keyboards: Default::default(),
             primary: None,
-            hidden: Default::default(),
             console: false,
             pixel_mouse: false,
             may_switch_columns: false,

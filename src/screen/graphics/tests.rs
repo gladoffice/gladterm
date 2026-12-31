@@ -305,16 +305,12 @@ fn prompts_and_pictures_stay_with_their_text_in_a_new_width() {
             assert!(top.lines[0][0].1.starts_with("$ first"));
             screen.scroll(i32::MIN);
         }
-        // Also behind a full-screen program.
+        // Nobody knows the rows behind a full-screen program.
         screen.advance(b"\x1b[?1049h");
         screen.resize(Size(60, 24)).unwrap();
         screen.advance(b"\x1b[?1049l");
         let now = frame(&mut screen);
-        let starts = |y: i32| &now.lines[y as usize][0].1[..1];
-        assert_eq!(now.terminal.prompts.len(), 2);
-        assert_eq!(starts(now.terminal.prompts[1]), "$");
-        let places: Vec<_> = now.terminal.images.iter().map(|i| starts(i.y)).collect();
-        assert_eq!(places, ["w", "f", "y"]);
+        assert!(now.terminal.prompts.is_empty() && now.terminal.images.is_empty());
     }
 }
 
@@ -341,39 +337,6 @@ fn prompts_and_pictures_stay_when_a_smaller_screen_cuts_a_menu() {
             starts(now.terminal.images[0].y).starts_with("word"),
             "{engine:?}"
         );
-    }
-}
-
-#[test]
-fn a_lost_picture_behind_a_full_screen_program_takes_no_other_with_it() {
-    for &engine in ENGINES {
-        let picture = |id| kitty(&format!("a=T,C=1,q=2,i={id}"), 1, 1);
-        let run = |before: &str, during: &str, size| {
-            let (mut screen, _) = open(engine, 80, 24);
-            screen.advance(b"\x1b]133;A\x07$ first\r\n");
-            screen.advance(format!("{}one\r\n{}two\r\n", picture(1), picture(2)).as_bytes());
-            screen.advance(format!("{before}\x1b[?1049h\x1b[H{during}").as_bytes());
-            screen.resize(size).unwrap();
-            screen.advance(b"\x1b[?1049l");
-            let terminal = frame(&mut screen).terminal;
-            let images: Vec<_> = terminal.images.iter().map(|i| i.y).collect();
-            (terminal.prompts, images)
-        };
-        let all = (vec![0], vec![1, 2]);
-        assert_eq!(run("", "", Size(40, 20)), all);
-        // Another program inside changes no screen with this.
-        assert_eq!(run("", "\x1b[?47h", Size(40, 20)), all);
-        // The program takes the number of a picture.
-        assert_eq!(run("", &picture(1), Size(40, 20)), (vec![0], vec![2]));
-        // The last row goes, and with it its picture.
-        let below = format!("\x1b[24H{}\x1b[18H", picture(3));
-        assert_eq!(run(&below, "", Size(40, 20)), all);
-        // Text below the cursor can go, too, and then no line is certain.
-        let menu = format!("{}\x1b[6A", "\r\nmenu".repeat(6));
-        assert_eq!(run(&menu, "", Size(40, 6)), (vec![], vec![]));
-        // Too far up to look for.
-        let far = "\r\n".repeat(1001);
-        assert!(run(&far, "", Size(40, 20)).0.is_empty());
     }
 }
 

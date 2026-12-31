@@ -132,32 +132,6 @@ pub(super) struct Reflow {
 /// A line of the screen and a new column.
 pub(super) type Moved = (i32, Option<usize>);
 
-/// Prompts and pictures of the shell while a full-screen program hides them, by
-/// their line on the screen and column. All others are lost in a new width.
-#[derive(Default)]
-pub(super) struct Hidden {
-    cols: u16,
-    /// Lines between them and the one with the cursor, and the rows of these.
-    spots: HashMap<(i32, usize), (usize, usize)>,
-}
-
-impl Hidden {
-    /// How many rows above the cursor to look at when a program starts.
-    const REACH: u64 = 1000;
-
-    /// The screen gets this width. `wraps` is false if the engine cuts rows then.
-    pub(super) fn resize(&mut self, cols: u16, wraps: bool) {
-        // A wide character can leave the last cell of each row empty.
-        let parts = match cols {
-            2.. if wraps => usize::from(self.cols.div_ceil(cols - 1)),
-            _ => usize::MAX,
-        };
-        // The history could have lost the start of the others.
-        self.spots
-            .retain(|_, (_, rows)| rows.saturating_mul(parts) <= super::HISTORY_LIMIT);
-    }
-}
-
 /// The text and the marks of a terminal, whichever engine draws it.
 pub struct View<'a> {
     pub(super) grid: &'a dyn Grid,
@@ -569,62 +543,6 @@ impl View<'_> {
     fn end(&self, wanted: bool) -> u64 {
         let last = wanted.then(|| self.last()).flatten();
         last.unwrap_or(0).max(self.cursor().0)
-    }
-
-    /// Call this before a program hides the shell. The cursor comes back with the
-    /// shell, so lines count from there. Only a cursor below all text stays in its
-    /// line in every size.
-    pub(super) fn hide(&self, spots: Vec<(i32, usize)>) -> Hidden {
-        let cols = self.grid.size().0;
-        let mut hidden = Hidden {
-            cols,
-            ..Hidden::default()
-        };
-        let cursor = self.cursor().0;
-        let mut below = false;
-        let rows = self.line(cursor) + 1..self.grid.size().1.into();
-        self.grid.rows(rows, &mut |_, row| {
-            below = !row.cells.iter().all(Glyph::is_blank);
-            !below
-        });
-        if spots.is_empty() || below {
-            return hidden;
-        }
-        let from = self.first().max(cursor.saturating_sub(Hidden::REACH));
-        let starts: Vec<u64> = (from..=cursor).filter(|row| self.starts(*row)).collect();
-        for spot in spots {
-            let row = self.top().saturating_add_signed(spot.0.into());
-            // Those on a later row of a line are rare.
-            if let Ok(i) = starts.binary_search(&row) {
-                let place = (starts.len() - 1 - i, (cursor - row + 1) as usize);
-                hidden.spots.insert(spot, place);
-            }
-        }
-        hidden
-    }
-
-    /// Find them again when the program has ended.
-    pub(super) fn show(&self, spots: Vec<(i32, usize)>, hidden: &Hidden) -> Vec<Option<Moved>> {
-        let most = hidden.spots.values().map(|(lines, _)| lines + 1).max();
-        let starts: Vec<u64> = (self.first()..=self.cursor().0)
-            .rev()
-            .filter(|row| self.starts(*row))
-            .take(most.unwrap_or(0))
-            .collect();
-        let mut wrapped = HashMap::new();
-        spots
-            .into_iter()
-            .map(|spot| {
-                let (lines, _) = hidden.spots.get(&spot)?;
-                let start = *starts.get(*lines)?;
-                let above = wrapped
-                    .entry(start)
-                    .or_insert_with(|| self.cells_above(start));
-                // The column can lie to the right of a narrower screen.
-                let row = above.partition_point(|count| *count <= spot.1) - 1;
-                Some((self.line(start + row as u64), Some(spot.1 - above[row])))
-            })
-            .collect()
     }
 
     /// Before a new width replaces every row, count the lines between the last

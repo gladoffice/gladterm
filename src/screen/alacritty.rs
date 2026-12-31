@@ -491,7 +491,6 @@ impl Vt for Alacritty {
     fn mode(&self, number: u16) -> bool {
         self.vt.mode().contains(match number {
             1 => M::APP_CURSOR,
-            7 => M::LINE_WRAP,
             25 => M::SHOW_CURSOR,
             1000 => M::MOUSE_REPORT_CLICK,
             1002 => M::MOUSE_DRAG,

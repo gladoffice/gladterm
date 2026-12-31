@@ -136,7 +136,7 @@ pub(super) fn git_text(marks: &Marks) -> String {
     for (set, word) in [
         (marks.conflict, "Conflict"),
         (marks.added, "Added"),
-        (marks.modified, "Modified"),
+        (marks.modified, "Has changes"),
         (marks.deleted > 0, "Deleted"),
     ] {
         if set {

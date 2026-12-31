@@ -181,7 +181,7 @@ catalog! {
         End "scroll.end" "Scroll to bottom" "Return to the live terminal." ["shift-end"];
         FontUp "font.increase" "Increase font size" "Enlarge the active terminal grid." ["ctrl-=","ctrl-shift-+"];
         FontDown "font.decrease" "Decrease font size" "Reduce the active terminal grid." ["ctrl--"];
-        FontReset "font.reset" "Reset font size" "Use the configured terminal size." ["ctrl-0"];
+        FontReset "font.reset" "Reset font size" "Use the configured terminal font size." ["ctrl-0"];
     }
     "Tools" => {
         Tools "tools.open" "Tools" "Open the Tools menu with screenshots and a color picker." ["ctrl-shift-j"];

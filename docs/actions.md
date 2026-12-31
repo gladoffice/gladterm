@@ -109,7 +109,7 @@ The keys are those of Linux. [GladTerm on macOS](macos.md#keyboard) lists the ke
 | `scroll.end` | shift-end | **Scroll to bottom** Return to the live terminal. |
 | `font.increase` | ctrl-=, ctrl-shift-+ | **Increase font size** Enlarge the active terminal grid. |
 | `font.decrease` | ctrl-- | **Decrease font size** Reduce the active terminal grid. |
-| `font.reset` | ctrl-0 | **Reset font size** Use the configured terminal size. |
+| `font.reset` | ctrl-0 | **Reset font size** Use the configured terminal font size. |
 
 ## Tools
 

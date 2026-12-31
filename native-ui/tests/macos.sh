@@ -124,9 +124,11 @@ finish() {
     screencapture -x "$out/last.png" || true
     cp "$work/desktop.log" "$out/" || true
     if [[ ${desktop:-} ]]; then kill "$desktop" 2>/dev/null || true; fi
+    kill ${freezer:-} 2>/dev/null || true
     looks || true
     for id in $("${gt[@]}" list 2>/dev/null | cut -d' ' -f1); do "${gt[@]}" close "$id"; done
     "${gt[@]}" stop 2>/dev/null || true
+    if [[ -e $work/state.dmg ]]; then hdiutil detach -quiet -force "$work/disk" || true; fi
     rm -rf "$work"
     exit "$status"
 }
@@ -539,6 +541,164 @@ quit "$desktop"
 sleep 1
 press 36 # Keep the sessions.
 wait_for gone "$desktop"
+
+# The next windows keep their layout on a small disk.
+usual=("${gt[@]}")
+gt=(env -i XDG_STATE_HOME="$work/disk" "${usual[@]:2}")
+mkdir "$work/disk"
+hdiutil create -quiet -size 40m -fs HFS+J -volname state "$work/state.dmg"
+hdiutil attach -quiet -nobrowse -mountpoint "$work/disk" "$work/state.dmg"
+layout=$work/disk/gladterm/last-window.json
+
+# A program that uses the pixel mouse and sends notifications. It writes what
+# the test puts into a pipe and keeps everything that it receives.
+mkfifo "$work/home/commands"
+cat > "$work/home/bin/program" <<'PL'
+#!/usr/bin/perl
+use strict; use warnings;
+system "stty raw -echo";
+$| = 1;
+open my $commands, "+<", "$ENV{HOME}/commands" or die $!;
+open my $received, ">", "$ENV{HOME}/received" or die $!;
+while (1) {
+    my $ready = "";
+    vec($ready, fileno $_, 1) = 1 for *STDIN, $commands;
+    select $ready, undef, undef, undef;
+    if (vec $ready, fileno STDIN, 1) {
+        sysread STDIN, my $data, 65536 or last;
+        syswrite $received, $data;
+    }
+    if (vec $ready, fileno $commands, 1) {
+        sysread $commands, my $data, 65536;
+        last if $data eq "end";
+        syswrite STDOUT, $data;
+    }
+}
+system "stty sane";
+PL
+chmod +x "$work/home/bin/program"
+received=$work/home/received
+# Opened for both ways, so that a missing reader cannot block the test.
+send() { printf "$1" 1<> "$work/home/commands"; }
+got() { grep -qF -- "$1" "$received"; }
+clicks() { [[ $(LC_ALL=C grep -o '<0;[0-9]*;[0-9]*m' "$received" | wc -l) -eq $1 ]]; }
+start 'Fifth start'
+wait_for shows 'project %'
+keys 'keystroke "program"'
+press 36
+wait_for test -e "$received"
+send '\033]99;i=q:p=?;\033\\'
+wait_for got 'i=q:p=?;a='
+# The same places as cells and as pixels. The first three are in one or two cells.
+places=('400 300' '402 300' '404 303' '250 450')
+clicked=0
+for mode in 1006 1016; do
+    send "\\033[?1000h\\033[?${mode}h"
+    sleep 1
+    for place in "${places[@]}"; do
+        mouse inside $place
+        wait_for clicks "$((++clicked))"
+    done
+done
+perl -0777 -ne '
+    my @at;
+    while (/\e\[<0;(\d+);(\d+)M\e\[<0;(\d+);(\d+)m/g) {
+        die "Released elsewhere\n" if $1 != $3 || $2 != $4;
+        push @at, [$1, $2];
+    }
+    print "Mouse: ", join(" ", map "$_->[0],$_->[1]", @at), "\n";
+    die "Expected 8 clicks\n" if @at != 8;
+    for (0 .. 3) {
+        my ($cell, $pixel) = @at[$_, $_ + 4];
+        die "Pixel and cell differ\n" if int(($pixel->[0] - 1) / 9) + 1 != $cell->[0]
+            || int(($pixel->[1] - 1) / 19) + 1 != $cell->[1];
+    }
+    my ($one, $two, $three) = @at[4 .. 6];
+    die "No positions inside a cell\n" if $two->[0] <= $one->[0] || $three->[0] <= $two->[0]
+        || $three->[0] - $one->[0] >= 9 || $three->[1] <= $one->[1];
+' "$received" | tee -a "$out/times.txt" || fail 'The pixel mouse reports other places than the cells'
+send '\033[?1000l\033[?1016l'
+# A critical notification stays in the list while its terminal is in front.
+listed() { grep -qF -- "$1" < <("${gt[@]}" notification list 2>/dev/null); }
+unlisted() { ! listed "$1"; }
+send '\033]99;i=1:d=0:c=1:u=2;Mac test\033\\\033]99;i=1:p=body;two of 40\033\\'
+wait_for listed 'Mac test'
+wait_for listed 'two of 40'
+picture notification
+send '\033]99;i=1:c=1:u=2;Newer\033\\'
+wait_for listed Newer
+if listed 'Mac test'; then fail 'The newer notification did not replace the older one'; fi
+"${gt[@]}" notification clear
+wait_for got 'i=1:p=close;'
+send '\033]99;i=2:u=2;Taken back\033\\'
+wait_for listed 'Taken back'
+send '\033]99;i=2:p=close;\033\\'
+wait_for unlisted 'Taken back'
+send end
+
+# A logout ends while the disk with the layout is full or never answers. The
+# runner cannot log out, so the window gets the request of a logout.
+log_out() {
+    began=$(now)
+    quit "$desktop" logo
+    wait_for "${@:2}"
+    echo "Logout, $1: $(($(now) - began)) ms" | tee -a "$out/times.txt"
+}
+log_out 'disk with space' gone "$desktop"
+wait_for test -s "$layout"
+cp "$layout" "$work/layout.json"
+start 'Sixth start'
+wait_for windows 1
+keys 'keystroke "t" using command down'
+wait_for shows 'project %'
+filled=0
+for size in 1048576 4096; do
+    while dd if=/dev/zero of="$work/disk/fill$((++filled))" bs="$size" count=1 2> /dev/null; do :; done
+done
+df -k "$work/disk"
+keys 'keystroke "echo full$((40+2))"'
+press 36
+wait_for shows full42
+log_out 'full disk' gone "$desktop"
+cat "$work/desktop.log"
+grep -q 'Cannot save the window layout' "$work/desktop.log" || fail 'The disk was not full'
+cmp "$layout" "$work/layout.json" || fail 'A full disk damaged the layout'
+
+rm "$work/disk"/fill*
+start 'Seventh start'
+wait_for windows 1
+wait_for shows '%'
+# Every change on the disk waits until this program ends.
+perl -e '
+    $| = 1;
+    open my $file, "<", shift or die $!;
+    fcntl $file, 53, 0 or die "F_FREEZE_FS: $!"; # Not in the Fcntl module.
+    print "frozen\n";
+    sleep 120;' "$layout" > "$work/frozen" &
+freezer=$!
+wait_for grep -q frozen "$work/frozen"
+touch "$work/disk/probe" &
+probe=$!
+sleep 1
+if gone "$probe"; then fail 'The disk still answers'; fi
+keys 'keystroke "echo waits$((40+2))"'
+press 36
+wait_for shows waits42
+log_out 'disk that hangs' grep -q 'Cannot save the window layout' "$work/desktop.log"
+wait_for windows 0
+if gone "$desktop"; then
+    echo 'The program ended before the disk answered.'
+else
+    # The system keeps a process until its last call to the disk returns.
+    ps -o pid,stat,command -p "$desktop" || true
+fi | tee -a "$out/times.txt"
+picture hanging
+kill "$freezer"
+wait_for gone "$desktop"
+wait "$probe" || true
+cat "$work/desktop.log"
+perl -MJSON::PP -0777 -ne 'decode_json $_' "$layout" || fail 'A disk that hangs damaged the layout'
+gt=("${usual[@]}")
 
 # Start as the Finder does, without a locale or a terminal.
 if [[ $app ]]; then

@@ -865,6 +865,8 @@
   "Light": "Açık",
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Arka planında zor okunan metni açar veya koyulaştırır. Sayılar karşıtlık oranlarıdır. Kopyalanan metin ve programların gördüğü ekran değişmez.",
   "Limit the width of long replies.": "Uzun yanıtların genişliğini sınırlayın.",
+  "Messages on two sides": "İki tarafta iletiler",
+  "Show your messages in Chat on the right and replies on the left.": "Sohbette iletilerinizi sağda, yanıtları solda gösterin.",
   "Line number": "Satır numarası",
   "Line numbers, search and edits apply to this page only.": "Satır numaraları, arama ve düzenleme yalnızca bu sayfa için geçerlidir.",
   "Lines to scroll per wheel step.": "Tekerlek adımı başına kaydırılacak satır sayısı.",

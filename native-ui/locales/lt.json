@@ -865,6 +865,8 @@
   "Light": "Šviesi",
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Pašviesina arba patamsina fone sunkiai įskaitomą tekstą. Skaičiai yra kontrasto santykiai. Nukopijuotas tekstas ir programų matomas ekranas nesikeičia.",
   "Limit the width of long replies.": "Apribokite ilgų atsakymų plotį.",
+  "Messages on two sides": "Žinutės dviejose pusėse",
+  "Show your messages in Chat on the right and replies on the left.": "Rodykite savo žinutes pokalbyje dešinėje, o atsakymus – kairėje.",
   "Line number": "Eilutės numeris",
   "Line numbers, search and edits apply to this page only.": "Eilučių numeriai, paieška ir redagavimas taikomi tik šiam puslapiui.",
   "Lines to scroll per wheel step.": "Eilučių skaičius vienai ratuko padalai.",

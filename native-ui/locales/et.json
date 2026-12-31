@@ -865,6 +865,8 @@
   "Light": "Hele",
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Muuda taustal raskesti loetav tekst heledamaks või tumedamaks. Arvud on kontrastisuhted. Kopeeritud tekst ja programmidele nähtav ekraan ei muutu.",
   "Limit the width of long replies.": "Piira pikkade vastuste laiust.",
+  "Messages on two sides": "Sõnumid kahel pool",
+  "Show your messages in Chat on the right and replies on the left.": "Kuva vestluses sinu sõnumid paremal ja vastused vasakul.",
   "Line number": "Reanumber",
   "Line numbers, search and edits apply to this page only.": "Reanumbrid, otsing ja muutmine kehtivad ainult sellel lehel.",
   "Lines to scroll per wheel step.": "Ridade arv kerimisratta sammu kohta.",

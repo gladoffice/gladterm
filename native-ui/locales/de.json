@@ -865,6 +865,8 @@
   "Light": "Hell",
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Text aufhellen oder abdunkeln, der auf seinem Hintergrund schwer lesbar ist. Die Zahlen sind Kontrastverhältnisse. Kopierter Text und der Bildschirm, den Programme sehen, bleiben unverändert.",
   "Limit the width of long replies.": "Breite langer Antworten begrenzen.",
+  "Messages on two sides": "Nachrichten auf zwei Seiten",
+  "Show your messages in Chat on the right and replies on the left.": "Deine Nachrichten im Chat rechts und Antworten links anzeigen.",
   "Line number": "Zeilennummer",
   "Line numbers, search and edits apply to this page only.": "Zeilennummern, Suche und Änderungen gelten nur für diese Seite.",
   "Lines to scroll per wheel step.": "Zeilen pro Mausradschritt.",

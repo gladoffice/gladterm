@@ -865,6 +865,8 @@
   "Light": "Licht",
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Maak tekst die slecht leesbaar is op zijn achtergrond lichter of donkerder. De getallen zijn contrastverhoudingen. Gekopieerde tekst en het scherm dat programma’s zien, blijven ongewijzigd.",
   "Limit the width of long replies.": "Beperk de breedte van lange antwoorden.",
+  "Messages on two sides": "Berichten aan twee kanten",
+  "Show your messages in Chat on the right and replies on the left.": "Toon je berichten in de chat rechts en antwoorden links.",
   "Line number": "Regelnummer",
   "Line numbers, search and edits apply to this page only.": "Regelnummers, zoeken en bewerken zijn beperkt tot deze pagina.",
   "Lines to scroll per wheel step.": "Regels per stap van het muiswiel.",

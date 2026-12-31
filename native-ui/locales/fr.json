@@ -865,6 +865,8 @@
   "Light": "Clair",
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Éclaircit ou assombrit le texte difficile à lire sur son arrière-plan. Les nombres sont des rapports de contraste. Le texte copié et l’écran que voient les programmes restent inchangés.",
   "Limit the width of long replies.": "Limitez la largeur des réponses longues.",
+  "Messages on two sides": "Messages des deux côtés",
+  "Show your messages in Chat on the right and replies on the left.": "Affichez vos messages dans le chat à droite et les réponses à gauche.",
   "Line number": "Numéro de ligne",
   "Line numbers, search and edits apply to this page only.": "Les numéros de ligne, la recherche et la modification se limitent à cette page.",
   "Lines to scroll per wheel step.": "Lignes par cran de molette.",

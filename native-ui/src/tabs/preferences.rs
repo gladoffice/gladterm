@@ -154,6 +154,7 @@ pub(super) enum Control {
     BarLigatures,
     StatusLigatures,
     Width,
+    Sides,
     Cjk,
     EditorCjkColumns,
     AutoSpacing,
@@ -241,6 +242,7 @@ impl Control {
             Self::CheckUpdates => &mut p.check_updates,
             Self::Scrollbars => &mut p.vertical_scrollbars,
             Self::Width => &mut p.full_width,
+            Self::Sides => &mut p.chat_sides,
             Self::Wrap => &mut p.editor_wrap,
             _ => return None,
         })
@@ -718,7 +720,8 @@ impl super::Tabs {
             || old.chat_fallbacks != options.chat_fallbacks
             || old.font_fallbacks != options.font_fallbacks
             || old.chat_size != options.chat_size
-            || old.full_width != options.full_width;
+            || old.full_width != options.full_width
+            || old.chat_sides != options.chat_sides;
         let icons = old.file_icons != options.file_icons;
         let theme = old.paint != options.paint
             || old.appearance != options.appearance
@@ -1687,13 +1690,19 @@ impl Editor {
                 .bg(rgb(t.chat.0))
                 .child(
                     div()
-                        .rounded_md()
-                        .px_2()
-                        .py(px(3.))
-                        .truncate()
-                        .bg(rgb(t.message.0))
-                        .text_color(rgb(t.message.ink(0xe4efff)))
-                        .child(tr("Review changes")),
+                        .flex()
+                        .when(self.options.chat_sides, |s| s.justify_end())
+                        .child(
+                            div()
+                                .min_w_0()
+                                .rounded_xl()
+                                .px_3()
+                                .py(px(3.))
+                                .truncate()
+                                .bg(rgb(t.message.0))
+                                .text_color(rgb(t.message.ink(0xe4efff)))
+                                .child(tr("Review changes")),
+                        ),
                 )
                 .child(
                     div().mt_1().p_1().rounded_md().bg(rgb(t.composer.0)).child(

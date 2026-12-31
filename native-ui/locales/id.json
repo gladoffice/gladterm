@@ -865,6 +865,8 @@
   "Light": "Terang",
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Cerahkan atau gelapkan teks yang sulit dibaca pada latar belakangnya. Angkanya adalah rasio kontras. Teks yang disalin dan layar yang dilihat program tidak berubah.",
   "Limit the width of long replies.": "Batasi lebar balasan yang panjang.",
+  "Messages on two sides": "Pesan di dua sisi",
+  "Show your messages in Chat on the right and replies on the left.": "Tampilkan pesan Anda di Obrolan di kanan dan balasan di kiri.",
   "Line number": "Nomor baris",
   "Line numbers, search and edits apply to this page only.": "Nomor baris, pencarian, dan pengeditan hanya berlaku untuk halaman ini.",
   "Lines to scroll per wheel step.": "Jumlah baris per langkah roda gulir.",

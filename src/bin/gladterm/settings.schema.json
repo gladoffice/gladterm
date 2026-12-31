@@ -356,6 +356,12 @@
       "description": "Limit the width of long replies. true is Full width, false is Reading width.",
       "default": true
     },
+    "chat_sides": {
+      "type": "boolean",
+      "title": "Messages on two sides",
+      "description": "Show your messages in Chat on the right and replies on the left.",
+      "default": false
+    },
     "editor_wrap": {
       "type": "boolean",
       "title": "Wrap lines in text editor",

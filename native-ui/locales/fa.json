@@ -865,6 +865,8 @@
   "Light": "روشن",
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "متنی را که خواندنش روی پس‌زمینه دشوار است روشن‌تر یا تیره‌تر می‌کند. عددها نسبت کنتراست هستند. متن کپی‌شده و صفحه‌ای که برنامه‌ها می‌بینند تغییر نمی‌کند.",
   "Limit the width of long replies.": "عرض پاسخ‌های بلند را محدود کنید.",
+  "Messages on two sides": "پیام‌ها در دو طرف",
+  "Show your messages in Chat on the right and replies on the left.": "پیام‌های خود را در گفتگو در سمت راست و پاسخ‌ها را در سمت چپ نشان دهید.",
   "Line number": "شمارهٔ سطر",
   "Line numbers, search and edits apply to this page only.": "شمارهٔ سطرها، جستجو و ویرایش فقط به همین صفحه محدود می‌شوند.",
   "Lines to scroll per wheel step.": "تعداد سطرها در هر گام چرخ پیمایش.",

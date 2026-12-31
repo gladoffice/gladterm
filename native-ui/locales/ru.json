@@ -865,6 +865,8 @@
   "Light": "Светлый",
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Осветляет или затемняет текст, который трудно читать на его фоне. Числа — это коэффициенты контраста. Скопированный текст и экран, который видят программы, не меняются.",
   "Limit the width of long replies.": "Ограничьте ширину длинных ответов.",
+  "Messages on two sides": "Сообщения по обе стороны",
+  "Show your messages in Chat on the right and replies on the left.": "Показывайте свои сообщения в чате справа, а ответы — слева.",
   "Line number": "Номер строки",
   "Line numbers, search and edits apply to this page only.": "Нумерация строк, поиск и редактирование ограничены этой страницей.",
   "Lines to scroll per wheel step.": "Число строк за шаг колеса мыши.",

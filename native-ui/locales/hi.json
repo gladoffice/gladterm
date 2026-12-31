@@ -865,6 +865,8 @@
   "Light": "हल्का",
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "पृष्ठभूमि पर मुश्किल से पढ़े जाने वाले टेक्स्ट को हल्का या गहरा करें। संख्याएँ कंट्रास्ट अनुपात हैं। कॉपी किया गया टेक्स्ट और प्रोग्रामों को दिखने वाली स्क्रीन नहीं बदलती।",
   "Limit the width of long replies.": "लंबे जवाबों की चौड़ाई सीमित करें।",
+  "Messages on two sides": "दोनों ओर संदेश",
+  "Show your messages in Chat on the right and replies on the left.": "चैट में अपने संदेश दाईं ओर और जवाब बाईं ओर दिखाएँ।",
   "Line number": "पंक्ति संख्या",
   "Line numbers, search and edits apply to this page only.": "पंक्ति संख्या, खोज और संपादन केवल इस पृष्ठ पर लागू होते हैं।",
   "Lines to scroll per wheel step.": "स्क्रॉल व्हील के हर चरण में स्क्रॉल होने वाली पंक्तियाँ।",

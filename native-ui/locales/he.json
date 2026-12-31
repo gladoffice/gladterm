@@ -865,6 +865,8 @@
   "Light": "בהיר",
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "הבהרה או הכהיה של טקסט שקשה לקרוא על הרקע שלו. המספרים הם יחסי ניגודיות. הטקסט המועתק והמסך שהתוכניות רואות אינם משתנים.",
   "Limit the width of long replies.": "הגבלת רוחב תשובות ארוכות.",
+  "Messages on two sides": "הודעות בשני צדדים",
+  "Show your messages in Chat on the right and replies on the left.": "הצגת ההודעות שלך בצ׳אט מימין והתשובות משמאל.",
   "Line number": "מספר שורה",
   "Line numbers, search and edits apply to this page only.": "מספור השורות, החיפוש והעריכה חלים רק על העמוד הזה.",
   "Lines to scroll per wheel step.": "מספר שורות לכל צעד של גלגלת הגלילה.",

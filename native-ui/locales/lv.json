@@ -865,6 +865,8 @@
   "Light": "Gaišs",
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Padara gaišāku vai tumšāku tekstu, kas uz sava fona ir grūti salasāms. Skaitļi ir kontrasta attiecības. Nokopētais teksts un programmām redzamais ekrāns nemainās.",
   "Limit the width of long replies.": "Ierobežojiet garu atbilžu platumu.",
+  "Messages on two sides": "Ziņas abās pusēs",
+  "Show your messages in Chat on the right and replies on the left.": "Rādiet savas ziņas tērzēšanā pa labi, bet atbildes pa kreisi.",
   "Line number": "Rindas numurs",
   "Line numbers, search and edits apply to this page only.": "Rindu numuri, meklēšana un rediģēšana attiecas tikai uz šo lapu.",
   "Lines to scroll per wheel step.": "Rindu skaits vienā ritentiņa solī.",

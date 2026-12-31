@@ -865,6 +865,8 @@
   "Light": "สว่าง",
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "ปรับข้อความที่อ่านยากบนพื้นหลังให้สว่างขึ้นหรือเข้มขึ้น ตัวเลขคืออัตราส่วนคอนทราสต์ ข้อความที่คัดลอกและหน้าจอที่โปรแกรมเห็นจะไม่เปลี่ยนแปลง",
   "Limit the width of long replies.": "จำกัดความกว้างของคำตอบยาว",
+  "Messages on two sides": "ข้อความสองฝั่ง",
+  "Show your messages in Chat on the right and replies on the left.": "แสดงข้อความของคุณในแชตทางด้านขวาและคำตอบทางด้านซ้าย",
   "Line number": "หมายเลขบรรทัด",
   "Line numbers, search and edits apply to this page only.": "เลขบรรทัด การค้นหา และการแก้ไขมีผลเฉพาะในหน้านี้",
   "Lines to scroll per wheel step.": "จำนวนบรรทัดที่เลื่อนต่อหนึ่งจังหวะของล้อเมาส์",

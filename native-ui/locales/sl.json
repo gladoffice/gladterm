@@ -865,6 +865,8 @@
   "Light": "Svetlo",
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Posvetli ali potemni besedilo, ki je na svojem ozadju težko berljivo. Številke so kontrastna razmerja. Kopirano besedilo in zaslon, ki ga vidijo programi, se ne spremenita.",
   "Limit the width of long replies.": "Omeji širino dolgih odgovorov.",
+  "Messages on two sides": "Sporočila na dveh straneh",
+  "Show your messages in Chat on the right and replies on the left.": "Prikaži svoja sporočila v klepetu na desni, odgovore pa na levi.",
   "Line number": "Številka vrstice",
   "Line numbers, search and edits apply to this page only.": "Številke vrstic, iskanje in urejanje veljajo samo za to stran.",
   "Lines to scroll per wheel step.": "Vrstice na korak koleščka.",

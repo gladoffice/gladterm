@@ -164,6 +164,11 @@ impl Theme {
         self.tab.mix(self.background, 30)
     }
 
+    /// The bubble of a reply in Chat.
+    pub fn reply(&self) -> Color {
+        self.chat.mix(self.foreground, 7)
+    }
+
     pub fn ui(&self) -> UiColors {
         self.ui_on(self.status)
     }
@@ -331,6 +336,8 @@ pub struct Preferences {
     pub status_size: u8,
     pub status_ligatures: bool,
     pub full_width: bool,
+    /// Your messages stand on the right and replies on the left.
+    pub chat_sides: bool,
     pub editor_wrap: bool,
     pub cursor_shape: CursorShape,
     pub always_blink: bool,
@@ -452,6 +459,7 @@ impl Default for Preferences {
             status_ligatures: true,
             status_size: DEFAULT_FONT_SIZE,
             full_width: true,
+            chat_sides: false,
             editor_wrap: true,
             cursor_shape: CursorShape::SolidBlock,
             always_blink: false,

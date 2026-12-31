@@ -865,6 +865,8 @@
   "Light": "Φωτεινό",
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Ανοίγει ή σκουραίνει το κείμενο που διαβάζεται δύσκολα στο φόντο του. Οι αριθμοί είναι λόγοι αντίθεσης. Το αντιγραμμένο κείμενο και η οθόνη που βλέπουν τα προγράμματα δεν αλλάζουν.",
   "Limit the width of long replies.": "Περιορίστε το πλάτος των μεγάλων απαντήσεων.",
+  "Messages on two sides": "Μηνύματα σε δύο πλευρές",
+  "Show your messages in Chat on the right and replies on the left.": "Εμφανίστε τα μηνύματά σας στη Συνομιλία δεξιά και τις απαντήσεις αριστερά.",
   "Line number": "Αριθμός γραμμής",
   "Line numbers, search and edits apply to this page only.": "Η αρίθμηση γραμμών, η αναζήτηση και η επεξεργασία αφορούν μόνο αυτή τη σελίδα.",
   "Lines to scroll per wheel step.": "Γραμμές ανά βήμα του τροχού κύλισης.",

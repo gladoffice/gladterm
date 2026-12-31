@@ -865,6 +865,8 @@
   "Light": "Luminos",
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Deschide sau închide la culoare textul greu de citit pe fundalul său. Numerele sunt rapoarte de contrast. Textul copiat și ecranul văzut de programe nu se schimbă.",
   "Limit the width of long replies.": "Limitează lățimea răspunsurilor lungi.",
+  "Messages on two sides": "Mesaje pe două părți",
+  "Show your messages in Chat on the right and replies on the left.": "Afișează mesajele tale din chat în dreapta și răspunsurile în stânga.",
   "Line number": "Numărul liniei",
   "Line numbers, search and edits apply to this page only.": "Numerotarea rândurilor, căutarea și editarea se aplică doar acestei pagini.",
   "Lines to scroll per wheel step.": "Rânduri derulate la un pas al rotiței.",

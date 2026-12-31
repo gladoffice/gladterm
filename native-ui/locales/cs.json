@@ -865,6 +865,8 @@
   "Light": "Světlý",
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Zesvětlí nebo ztmaví text, který je na svém pozadí špatně čitelný. Čísla jsou kontrastní poměry. Zkopírovaný text a obrazovka, kterou vidí programy, se nemění.",
   "Limit the width of long replies.": "Omezte šířku dlouhých odpovědí.",
+  "Messages on two sides": "Zprávy na dvou stranách",
+  "Show your messages in Chat on the right and replies on the left.": "Zobrazte své zprávy v chatu vpravo a odpovědi vlevo.",
   "Line number": "Číslo řádku",
   "Line numbers, search and edits apply to this page only.": "Čísla řádků, hledání a úpravy platí jen pro tuto stránku.",
   "Lines to scroll per wheel step.": "Řádky na jeden krok kolečka.",

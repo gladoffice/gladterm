@@ -1010,10 +1010,11 @@ impl Tabs {
         let access = client.view.access;
         let route = client.route.clone();
         let instance = client.view.instance.clone();
+        let secret = client.view.secret;
         self.present(Panel::Busy, window, cx);
         let join = cx.background_spawn(async move {
             route.ensure().await?;
-            wire::Session::connect(route.path(), id, access, Some(&instance)).await
+            wire::Session::reconnect(route.path(), id, access, &instance, secret).await
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = join.await;

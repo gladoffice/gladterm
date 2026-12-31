@@ -2112,6 +2112,42 @@ os.write(1,b"received "+first+second)
             self.wait_for("read ok", exited=True)
             controller, probe = probe, controller
 
+    def test_only_the_same_view_replaces_its_own_lost_connection(self):
+        self.spawn("print('ready',flush=True);print('read',input())")
+        self.wait_for("ready")
+        old, other, new = (Connection(self.path) for _ in range(3))
+        for client in (old, other, new):
+            self.addCleanup(client.close)
+        secret = list(range(16))
+        old.call("claim", id=self.sid, secret=secret)
+        # Neither another view nor a desktop or phone without a secret gets it.
+        for wrong in ({"secret": [0] * 16}, {"secret": None}, {}):
+            with self.assertRaisesRegex(ValueError, "already controlled"):
+                other.call("claim", id=self.sid, **wrong)
+        self.assertNotIn("secret", json.dumps(other.call("list", agents=True)))
+        # The service has not noticed that the old connection is dead.
+        new.call("claim", id=self.sid, secret=secret)
+        with self.assertRaisesRegex(ValueError, "already controlled"):
+            old.call("input", id=self.sid, data=list(b"late\r"))
+        # Its end does not take control from the new one.
+        old.close()
+        with self.assertRaisesRegex(ValueError, "already controlled"):
+            other.call("claim", id=self.sid)
+        new.call("input", id=self.sid, data=list(b"right\r"))
+        self.wait_for("read right", exited=True)
+
+    def test_a_controller_without_a_secret_is_never_replaced(self):
+        self.spawn("print('ready',flush=True);input()")
+        self.wait_for("ready")
+        owner, other = Connection(self.path), Connection(self.path)
+        self.addCleanup(owner.close)
+        self.addCleanup(other.close)
+        owner.call("claim", id=self.sid)
+        for secret in (None, [0] * 16):
+            with self.assertRaisesRegex(ValueError, "already controlled"):
+                other.call("claim", id=self.sid, secret=secret)
+        owner.call("input", id=self.sid, data=list(b"ok\r"))
+
     def test_only_the_controller_takes_copied_text_once(self):
         self.spawn(
             r"print('\x1b]52;c;aGk=\x07ready', flush=True); input()",

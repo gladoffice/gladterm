@@ -38,7 +38,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Trust boundaries | Two reviewers read them as attackers, first the program and then the fixes. The rules now in force are in the [guide for the outside review](security-review.md). A fix that could not hold was dropped instead of extended. |
 | Fresh look | About 750 lines without a use were removed. Four first attempts, for following files, the Markdown preview, screen readers and Chat, had defects and were planned again as a whole instead of patched. |
 | Translations | About 500 interface texts in the 41 catalogs were corrected. Three other readers compared them with the old ones. Five had become worse and were changed again. Nobody who speaks these languages has checked them. |
-| Known and left | Compressed Codex conversations that cannot be unpacked are tried again by every search. A phone terminal that is not full can move while someone reads higher up. |
+| Known and left | Compressed Codex conversations that cannot be unpacked are tried again by every search. A phone terminal that is not full can move while someone reads higher up. After a change of network, a remote tab that was closed instead of reconnected with F5 can only watch until the SSH server of the host drops the dead connection. |
 | Not tried | Assistive technology with a person, real phones, a shared Windows computer |
 
 ### 2026-12-31 · Clicks in the frame before a change

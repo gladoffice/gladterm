@@ -1,0 +1,1 @@
+view.host_files = Shows files of the host to the person at the window. A command there would read another computer for an agent. terminal send reaches the shell of the host.

@@ -113,6 +113,15 @@ def save_root(root):
     SAVED.write_text(json.dumps(layout))
 
 
+def hide_git():
+    """Put Git behind Files in the left dock."""
+    layout = json.loads(SAVED.read_text())
+    left, _, bottom = layout["docks"]["slots"]
+    left["items"] += bottom["items"]
+    bottom.update(items=[], selected=None)
+    SAVED.write_text(json.dumps(layout))
+
+
 def opens_without_its_project(api):
     """A network folder that does not answer keeps no terminal from working."""
     with dead_mount(Path.home() / "share") as share:
@@ -177,11 +186,14 @@ def main():
         opens_without_its_project(api)
         with window() as wid:
             title(wid, "Session 1")
+            x("key", "ctrl+shift+g")
+            sleep(1)
             x("key", "ctrl+shift+b")
             sleep(1)
             close_window(wid)
             wait("saved", docked)
         assert docked()
+        hide_git()
         opens_moved_projects()
     with serve():
         slow_service()

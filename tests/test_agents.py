@@ -260,7 +260,9 @@ class AgentStatusTests(unittest.TestCase):
 
     def test_a_report_does_not_hide_a_question_from_the_input_guard(self):
         sid = self.spawn_qwen()
-        send = "terminal", "send", "--session", sid, "y", "--enter"
+        # The connection of the test controls the terminal, so only --shared
+        # leads to the guard.
+        send = "terminal", "send", "--session", sid, "y", "--enter", "--shared"
         report = "\\033]7501;state={}\\007"
         for state in ("working", "idle"):
             self.show(sid, report.format(state) + QUESTION)

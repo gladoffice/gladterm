@@ -10,7 +10,7 @@ import signal
 import subprocess as sp
 import sys
 import threading
-from contextlib import closing, contextmanager
+from contextlib import contextmanager
 from pathlib import Path
 from time import monotonic as now
 from time import sleep, time

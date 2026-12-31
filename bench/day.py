@@ -6,7 +6,6 @@ same state. The last record has the growth per hour after the first quarter.
 """
 
 import argparse
-import json
 import os
 import random
 import subprocess as sp

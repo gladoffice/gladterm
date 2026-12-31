@@ -78,6 +78,8 @@ PYTHONPATH=$PWD python3 mobile/tests/host.py
     --language python --no-format --out-dir target/debug)
 PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" python3 mobile/tests/connection.py
 PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" python3 mobile/tests/pair.py
+# Give a host, a phone and a laptop a network namespace each. This needs no root.
+PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" unshare -Urn python3 mobile/tests/pair.py --lan
 # Leave the real invitation open for two minutes and check that it expires.
 PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" python3 mobile/tests/pair.py --expiry
 ```
@@ -96,11 +98,20 @@ echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
 PATH="${ANDROID_HOME:-$HOME/Android/Sdk}/platform-tools:$PATH" PYTHONPATH=$PWD uv run --with uiautomator2==3.12.0 python mobile/tests/android.py
 ```
 
+The [test of a paired phone](tests/paired.py) uses an API 36 image and the network of the emulator, so airplane mode really cuts the connection. Its [keyboard](tests/ime/Keyboard.java) marks and commits text as a Chinese input method does. The test covers composition during rotation and with keyboards of several heights, a prompt that changes under a finger, canceling, airplane mode, the background and revocation. It shows nothing about real keyboards, Wi-Fi or touch screens.
+
+```bash
+mobile/tests/ime/build.sh
+PYTHONPATH=$PWD uv run --with uiautomator2==3.12.0 python mobile/tests/paired.py
+```
+
 The [app language test](tests/languages.py) needs an API 33 or newer disposable emulator named `gladterm-test` with the debug APK installed. It exercises the public key permission switch in French and both Chinese locales, then resets the app language. Run this from the same environment as the Android test.
 
 ```bash
 PYTHONPATH=$PWD uv run --with uiautomator2==3.12.0 python mobile/tests/languages.py
 ```
+
+The [mobile workflow](../.github/workflows/ios.yml) runs all of these tests on GitHub and keeps the APK, the pictures and the log of the emulator for three days. Its iOS job also pairs the simulator with a service on the runner.
 
 ### Check on a phone
 

@@ -29,6 +29,7 @@ Add the [workflow](../../.github/workflows/ios.yml) to the repository's default 
 - `testRestrictedAuthorizationAndDeviceKeySurviveRelaunch` switches access modes in Simplified Chinese, copies the authorization line and verifies that the same device key opens in read-only mode after relaunch.
 - `testReplacingDeviceKeyNeedsConfirmation` cancels and then confirms a key replacement. It checks that only the confirmed key changes and survives a relaunch.
 - `testDeniedCameraOffersSettings` denies camera access and checks that the Settings button appears.
+- `testPairedTerminal` runs in a separate step with [a real service](Tests/simulator.py). It pairs, holds **Enter** while the prompt changes, rotates with Chinese text in the field, sends it and checks that revocation disconnects the app. The text arrives without marked characters.
 - `testHostFormShowsValidationInFrench` opens the host form in French and checks the guidance shown after submitting it with missing fields.
 
 After a successful run, download the `GladTerm-iOS` artifact. Use `GladTerm-simulator.zip` with the iOS Simulator on Apple silicon and `GladTerm-unsigned.zip` to inspect the device build. Neither archive installs directly on an iPhone.

@@ -237,6 +237,14 @@ fn iterm_pictures_have_the_size_that_a_program_asks_for() {
             assert_eq!((image.x, image.cols), (35, 5), "{size}");
             assert_eq!(image.view().area[2..], area, "{size}");
         }
+        // 20 pixels need two rows, but only one after the picture shrinks.
+        let (mut screen, _) = open(engine, 40, 10);
+        let size = "width=10;height=20px;preserveAspectRatio=0";
+        screen.advance(format!("\x1b[35G\x1b]1337;File=inline=1;{size}:{png}\x07").as_bytes());
+        let now = frame(&mut screen);
+        let image = &now.terminal.images[0];
+        assert_eq!((image.cols, image.rows), (6, 1));
+        assert_eq!(now.cursor.unwrap().1, 0);
     }
 }
 

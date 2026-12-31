@@ -20,6 +20,7 @@ use gladterm_control::Note;
 use journal::{Journal, Kind};
 use serde_json::{Value, json};
 use std::{
+    collections::HashSet,
     env, io,
     path::{Path, PathBuf},
     time::Duration,
@@ -291,11 +292,18 @@ fn project(thread: &str, message: &Value) -> Option<Value> {
             json!({"text":activity::clip(text, 2 * LINE)})
         }
         "error" => json!({}),
+        "warning" | "guardianWarning" => {
+            // Codex itself shows no line for a request that it approved.
+            let text = p["message"].as_str().filter(|text| {
+                method == "warning" || !text.starts_with("Automatic approval review approved (")
+            })?;
+            json!({"item":"warning","text":activity::clip(text, 2 * LINE)})
+        }
         _ => return None,
     };
     // Older desktops skip an item they do not know, but no other event.
     event["event"] = match method {
-        "turn/plan/updated" => "item/completed",
+        "turn/plan/updated" | "warning" | "guardianWarning" => "item/completed",
         // A question waits for the user just like a request for approval.
         "item/tool/requestUserInput" | "mcpServer/elicitation/request" => {
             "item/permissions/requestApproval"
@@ -305,6 +313,34 @@ fn project(thread: &str, message: &Value) -> Option<Value> {
     .into();
     event["threadId"] = thread.into();
     Some(event)
+}
+
+/// What earlier events say about a warning.
+#[derive(Default)]
+struct Warnings {
+    turn: Option<Value>,
+    models: HashSet<String>,
+}
+
+impl Warnings {
+    /// Codex names no turn for a warning, but every reader needs one for an
+    /// item. Before the first turn there is no place to show it.
+    fn complete(&mut self, mut event: Value) -> Option<Value> {
+        if event["item"] == "warning" {
+            // Codex repeats this one in each turn and shows it once.
+            let text = event["text"].as_str().unwrap_or_default();
+            let turn = self.turn.clone()?;
+            if text.starts_with("Model metadata for `") && !self.models.insert(text.to_owned()) {
+                return None;
+            }
+            event["turnId"] = turn;
+        } else if event["turnId"].is_string()
+            && (self.turn.is_none() || event["event"] == "turn/started")
+        {
+            self.turn = Some(event["turnId"].clone());
+        }
+        Some(event)
+    }
 }
 
 fn conversation(id: &str, info: &Value) -> Result<bool> {
@@ -325,6 +361,7 @@ async fn follow(
     let mut thread: Option<String> = None;
     // Chat follows one thread. After a switch only the note goes on.
     let mut changed = false;
+    let mut warnings = Warnings::default();
     loop {
         let msg = match read(&mut ws).await {
             Err(_) if changed => return Ok(()),
@@ -377,7 +414,7 @@ async fn follow(
             log.send(
                 &json!({"event":"observer/ready","threadId":id,"status":joined["status"]["type"]}),
             )?;
-        } else if let Some(event) = project(id, &msg) {
+        } else if let Some(event) = project(id, &msg).and_then(|event| warnings.complete(event)) {
             // The event tells Chat to look here.
             requests.note(&msg);
             log.send(&event)?;
@@ -410,8 +447,13 @@ mod tests {
 
     #[test]
     fn every_message_records_the_replayed_journal() {
+        let mut last = (PathBuf::new(), Warnings::default());
         replay::check("codex", |log, message| {
-            if let Some(event) = project("t", message) {
+            if last.0 != log {
+                last = (log.to_owned(), Warnings::default());
+            }
+            let event = project("t", message).and_then(|event| last.1.complete(event));
+            if let Some(event) = event {
                 Log::open(log).unwrap().send(&event).unwrap();
             }
         });

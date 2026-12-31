@@ -25,7 +25,7 @@ impl Saved {
                 // The first message can hold several megabytes of pictures.
                 let visit = |next, line: Option<&[u8]>| {
                     directory = line
-                        .and_then(|line| serde_json::from_slice::<Value>(line).ok())
+                        .and_then(|line| gladterm_control::json::parse::<Value>(line).ok())
                         .and_then(|row| row["cwd"].as_str().map(PathBuf::from));
                     let more = directory.is_none() && start < HEAD;
                     start = next;

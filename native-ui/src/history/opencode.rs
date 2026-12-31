@@ -114,7 +114,8 @@ impl Session {
         let Some(last) = self.rows[..self.place(end)].last() else {
             return Ok(false);
         };
-        let row = serde_json::from_slice::<Value>(&self.record(last.number)?).unwrap_or_default();
+        let row =
+            gladterm_control::json::parse::<Value>(&self.record(last.number)?).unwrap_or_default();
         Ok(row["type"] == "assistant" && row["data"]["time"]["completed"].is_null())
     }
 

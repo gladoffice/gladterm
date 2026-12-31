@@ -300,7 +300,7 @@ fn codex_latest(files: &[PathBuf]) -> Option<Option<String>> {
         BufReader::new(file.take(HEADER))
             .read_until(b'\n', &mut line)
             .ok()?;
-        let row: serde_json::Value = serde_json::from_slice(&line).ok()?;
+        let row: serde_json::Value = gladterm_control::json::parse(&line).ok()?;
         if row["type"] != "session_meta" || row["payload"]["id"] != id {
             return None;
         }

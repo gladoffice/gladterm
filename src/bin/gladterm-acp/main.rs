@@ -126,7 +126,7 @@ async fn read_line(
         }
         .into());
     }
-    let value = serde_json::from_slice(buf)?;
+    let value = gladterm_control::json::parse(buf)?;
     buf.clear();
     Ok(value)
 }
@@ -396,6 +396,10 @@ impl Agent {
                 println!(
                     "Child permission request canceled. Run the task in the foreground to review it."
                 );
+            } else if params["sessionId"] == self.session && self.phase == Phase::Idle {
+                println!(
+                    "Permission request after the turn canceled. Send a message to continue the task."
+                );
             }
             return self.write(permission::outcome(rpc, None)).await;
         }
@@ -436,7 +440,11 @@ impl Agent {
         if let Some(status) = self.status.updated(u) {
             return self.report(status);
         }
-        if self.phase == Phase::Idle {
+        // An agent can go on by itself after a turn, for example to report a
+        // background command. The turn is over all the same, so the calls in
+        // this part are not counted as running. Child activity stays out.
+        let idle = self.phase == Phase::Idle;
+        if idle && status::from_child(u) {
             return Ok(());
         }
         let child = status::projected_child(u, &self.session);
@@ -459,7 +467,9 @@ impl Agent {
                 let phase = u["status"].as_str().or_else(|| {
                     (kind == "tool_call" && u["status"].is_null()).then_some("pending")
                 });
-                self.observe(child, phase.map(|value| (id, value)))?;
+                if !idle {
+                    self.observe(child, phase.map(|value| (id, value)))?;
+                }
                 let line = self.activity.describe(id, u);
                 self.log.append(Event::Tool {
                     id: id.into(),
@@ -757,6 +767,16 @@ async fn main() -> ExitCode {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[tokio::test]
+    async fn half_a_character_does_not_end_the_session() {
+        let lines = "{\"method\":\"session/update\",\"params\":{\"rawOutput\":\"a\\ud83d\"}}\n{\n";
+        let mut input = lines.as_bytes();
+        let mut buf = Vec::new();
+        let frame = read_line(&mut input, &mut buf, MAX_FRAME).await.unwrap();
+        assert_eq!(frame["params"]["rawOutput"], "a\u{fffd}");
+        assert!(read_line(&mut input, &mut buf, MAX_FRAME).await.is_err());
+    }
 
     #[test]
     fn sign_in_advice_never_replaces_another_error() {

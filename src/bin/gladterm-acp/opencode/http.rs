@@ -102,7 +102,7 @@ impl Service {
         let bytes = timeout(PATIENCE, self.send("GET", path, None))
             .await
             .map_err(|_| "OpenCode did not answer in time.")??;
-        Ok(serde_json::from_slice(&bytes)?)
+        Ok(gladterm_control::json::parse(&bytes)?)
     }
 
     /// Every change is sent once. An error other than `Status` leaves open
@@ -324,7 +324,7 @@ impl Events {
                 }
                 // Other lines are comments that keep the connection open.
                 if let Some(data) = line.strip_prefix(b"data:") {
-                    return Ok(Some(serde_json::from_slice(data)?));
+                    return Ok(Some(gladterm_control::json::parse(data)?));
                 }
                 continue;
             }
@@ -431,11 +431,14 @@ mod tests {
         let service = answers(&[
             "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n6\r\ndata: \r\n",
             "8\r\n{\"n\":1}\n\r\n1\r\n\n\r\n",
+            // JavaScript can cut a text inside a character.
+            "15\r\ndata: {\"n\":\"\\ud83d\"}\n\r\n",
             "b\r\n: keep\n\ndat\r\nb\r\na: {\"n\":2}\n\r\n0\r\n\r\n",
         ])
         .await;
         let mut events = service.events("/").await.unwrap();
         assert_eq!(events.next().await.unwrap().unwrap()["n"], 1);
+        assert_eq!(events.next().await.unwrap().unwrap()["n"], "\u{fffd}");
         assert_eq!(events.next().await.unwrap().unwrap()["n"], 2);
         assert!(events.next().await.is_err());
     }

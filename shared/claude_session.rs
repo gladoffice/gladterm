@@ -8,10 +8,14 @@ const LEFT: usize = 64;
 #[derive(Debug, PartialEq)]
 pub enum Row {
     Own,
-    /// The first row after `/resume` or `/clear`.
+    /// The first row after `/resume`, `/clear` or `/branch`.
     Switched,
     /// A late hook of a conversation that is no longer on screen.
     Late,
+    /// `/fork` or `/background` started a copy in the background. Terminal may
+    /// show it now, or a list of agents. Only a Chat that notices this in
+    /// another way can go on. An older one stops at this row.
+    Copy,
 }
 
 #[derive(Clone, Default)]
@@ -29,6 +33,9 @@ impl Sessions {
     /// None for a conversation that did not follow from the one on screen, such
     /// as that of a second program, whose start has no source.
     pub fn follow(&mut self, row: &Value) -> Option<Row> {
+        if row["copy"] == true {
+            return Some(Row::Copy);
+        }
         let id = row["session_id"].as_str().filter(|id| !id.is_empty())?;
         let Some(now) = &mut self.now else {
             self.now = Some(id.into());
@@ -49,6 +56,7 @@ impl Sessions {
 }
 
 /// Whether a session with this source can follow another one in one process.
+/// A copy in the background also reports `fork`. The launcher marks it instead.
 pub fn switches(source: &str) -> bool {
-    matches!(source, "resume" | "clear")
+    matches!(source, "resume" | "clear" | "fork")
 }

@@ -253,6 +253,8 @@ pub(super) struct EventLog {
     pub(super) edits: std::collections::HashMap<usize, String>,
     // The conversations that Claude showed in this process.
     sessions: claude_session::Sessions,
+    /// The Claude Code on this computer that writes the journal.
+    pub(super) group: Option<u32>,
     turn: Option<String>,
     // The Codex turn is over.
     ended: bool,
@@ -370,6 +372,7 @@ impl EventLog {
             details: std::mem::take(&mut self.details),
             tasks: std::mem::take(&mut self.tasks),
             expected: self.expected,
+            group: self.group,
             pages: self.pages,
             serial: self.serial,
             conversation: Conversation {
@@ -665,6 +668,9 @@ impl EventLog {
         self.show_plans();
         self.note_times();
         if let Some(hooks) = &self.hooks {
+            // Nobody says when the text that an ACP agent writes after its turn
+            // is complete. A hook gets all of it each time.
+            let over = self.live.is_some() && self.conversation.idle;
             // One projection per changed message and batch, including replay.
             // Raw deltas still assemble against the untouched original body.
             for entry in &mut self.entries {
@@ -679,7 +685,7 @@ impl EventLog {
                     *display = Some(hooks.apply(
                         body.clone(),
                         "before_message_display",
-                        next.is_none(),
+                        over || next.is_none(),
                         self.initial,
                     )?);
                 }
@@ -1612,6 +1618,42 @@ mod tests {
             Some("example/test")
         );
         assert_eq!(reader.conversation.prompts, 1);
+    }
+
+    #[test]
+    fn an_acp_agent_can_go_on_after_its_turn_without_looking_busy() {
+        let text = |text: &str| json!({"event":"text","data":{"id":"m","text":text}});
+        let tool = |status: &str| json!({"event":"tool","data":{"id":"a","title":"execute","status":status}});
+        for (reason, status) in [("end_turn", "Ready"), ("cancelled", "Interrupted")] {
+            let mut reader = EventLog {
+                live: Some(Live::default()),
+                ..Default::default()
+            };
+            let late = [text("Build "), text("done"), tool("in_progress")];
+            for row in [
+                json!({"event":"ready"}),
+                json!({"event":"submitted"}),
+                tool("pending"),
+                text("Started"),
+                json!({"event":"finished","data":reason}),
+            ]
+            .into_iter()
+            .chain(late)
+            {
+                reader.update(vec![row]).unwrap();
+            }
+            assert_eq!(replies(&reader), ["Started", "Build done"]);
+            assert_eq!(reader.conversation.status, status);
+            assert!(reader.conversation.idle);
+            assert!(!reader.live.as_ref().unwrap().running);
+            // The next turn starts a paragraph of its own.
+            reader.update(vec![text("More")]).unwrap();
+            let next = vec![json!({"event":"submitted"}), text("Next")];
+            let screen = reader.update(next).unwrap();
+            assert_eq!(replies(&reader), ["Started", "Build done", "More", "Next"]);
+            assert_eq!(reader.conversation.status, "Writing");
+            assert!(screen.readonly);
+        }
     }
 
     #[test]
@@ -2764,7 +2806,13 @@ mod tests {
         assert_eq!(reader.held().session, "one");
         reader.update(vec![row("two", "interrupt")]).unwrap();
         assert!(!reader.conversation.left(meant));
-        assert!(reader.update(vec![row("three", "ready")]).is_err());
+        // `/branch` goes on in the same program. An unknown one has no source.
+        let mut branch = row("branch", "ready");
+        branch["source"] = "fork".into();
+        reader.update(vec![branch]).unwrap();
+        assert_eq!(reader.held().session, "branch");
+        let copy = reader.update(vec![row("three", "ready")]);
+        assert!(copy.is_err_and(|e| e.starts_with("Another Claude Code")));
         let mut late = EventLog::default();
         late.resume(&json!({"event":"checkpoint","prompts":2,"left":["two"]}))
             .unwrap();
@@ -2773,6 +2821,58 @@ mod tests {
         // A rolled journal names the same conversation.
         assert!(!late.conversation.left(meant));
         assert!(!late.conversation.idle);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn chat_goes_on_beside_a_copy_only_if_the_program_can_be_watched() {
+        use crate::platform::transcript::HOME;
+        let row = |id: &str, event: &str| json!({"event":event,"session_id":id});
+        let mut copy = row("copy", "ready");
+        copy["copy"] = true.into();
+        let home = tempfile::tempdir().unwrap();
+        let me = std::process::id();
+        let stat = std::fs::read_to_string("/proc/self/stat").unwrap();
+        let start = stat.rsplit_once(')').unwrap().1.split_whitespace().nth(19);
+        let info = json!({"pid":me,"procStart":start,"sessionId":"f00",
+            "cwd":"/work","status":"idle"})
+        .to_string();
+        std::fs::create_dir(home.path().join("sessions")).unwrap();
+        HOME.set(Some(home.path().into()));
+        for (group, file, goes_on) in [
+            // Over SSH nobody notices what Terminal shows after `/background`.
+            (None, None, false),
+            // The program in front has no session file.
+            (Some(me), None, false),
+            (Some(me), Some(info.as_str()), true),
+            // Claude Code is writing it.
+            (Some(me), Some(&info[..20]), true),
+        ] {
+            if let Some(text) = file {
+                let path = home.path().join(format!("sessions/{me}.json"));
+                std::fs::write(path, text).unwrap();
+            }
+            let mut reader = EventLog {
+                group,
+                ..Default::default()
+            };
+            reader.expect(Source::Claude);
+            let read = reader.update(vec![row("one", "submitted"), copy.clone()]);
+            if goes_on {
+                assert!(read.is_ok());
+                assert_eq!(reader.held().session, "one");
+                assert_eq!(reader.conversation.status, "Thinking");
+            } else {
+                assert!(read.is_err_and(|e| e.starts_with("Another Claude Code")));
+            }
+            // The journal repeats the row after a checkpoint.
+            reader
+                .resume(&json!({"event":"checkpoint","prompts":2}))
+                .unwrap();
+            let read = reader.update(vec![copy.clone(), row("one", "submitted")]);
+            assert_eq!(read.is_ok(), goes_on);
+        }
+        HOME.set(None);
     }
 
     #[test]

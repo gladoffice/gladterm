@@ -74,7 +74,7 @@ fn starts_alone(source: &Source) -> bool {
         .file()
         .and_then(|file| BufReader::new(file.take(HEAD)).read_until(b'\n', &mut line))
         .ok()
-        .and_then(|_| serde_json::from_slice::<Value>(&line).ok())
+        .and_then(|_| gladterm_control::json::parse::<Value>(&line).ok())
         .is_some_and(|row| row["type"] == "SYSTEM_MESSAGE")
 }
 

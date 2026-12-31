@@ -169,6 +169,7 @@ To compare versions, stock CLIs ran the same script against a loopback test serv
 | Approval, rejection, questions | Yes, with the question and answer | Yes. A question blocks sending. Chat shows it only as a [form](agents.md#answer-questions-and-permission-requests-in-chat) while it is open. |
 | Plans | Full plan below the call | Checklist and proposed plan |
 | Failed requests | Error of the program | Error of the program. Retries stay **Working**. |
+| Warnings of Codex | — | One line for each that Codex adds to its conversation once a turn has started, such as a refusal by its automatic review |
 | Compaction | Yes | Yes |
 | Subagents and background tasks | One line for each result. Stopping a subagent also ends its request. | Start of each agent |
 | Pictures and long output | Name of the call. Output stays in the program. | Same |

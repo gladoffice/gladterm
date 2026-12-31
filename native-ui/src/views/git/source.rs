@@ -304,7 +304,7 @@ impl Views {
 
     /// Load the changes once more without a word, and exchange them only if they
     /// differ. Behind an open patch or list of branches they follow on Back, and only
-    /// the name of the branch changes at once.
+    /// another branch shows at once.
     pub(super) fn check_source(&mut self, outside: bool, cx: &mut Context<Self>) -> Step {
         let Some(source) = &mut self.git_panel.source else {
             return Step::Done;
@@ -322,7 +322,7 @@ impl Views {
                 let (branch, root) = job.await;
                 let _ = this.update(cx, |v, cx| {
                     if v.root == root {
-                        v.set_head(branch, cx);
+                        v.follow_branch(branch, cx);
                     }
                 });
             });
@@ -355,11 +355,25 @@ impl Views {
                 } else {
                     source.install(new);
                 }
-                v.set_head(Some(branch), cx);
+                v.follow_branch(Some(branch), cx);
                 cx.notify();
             });
         });
         Step::Check(check, if outside { LONG_PAUSE } else { PAUSE })
+    }
+
+    /// Show the current branch. An open list marks it too, so it loads again if it
+    /// has another one.
+    fn follow_branch(&mut self, branch: Option<String>, cx: &mut Context<Self>) {
+        let source = self.git_panel.source.as_ref();
+        let listed = source.filter(|source| source.branches.is_some());
+        let repo = listed.and_then(|source| source.repo.as_ref());
+        let old =
+            branch.is_some() && repo.is_some_and(|repo| branch.as_ref() != Some(&repo.branch));
+        self.set_head(branch, cx);
+        if old {
+            self.reload_source(true, cx);
+        }
     }
 
     /// Load the changes and show their list.

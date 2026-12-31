@@ -18,11 +18,11 @@ use crate::platform::{
 };
 use gladterm_control::commands;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     ffi::{OsStr, OsString},
     fs,
     io::{self, ErrorKind, Read as _},
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
     sync::{
         Arc, OnceLock,
         atomic::{AtomicBool, Ordering},
@@ -336,16 +336,25 @@ fn publish(
 ) -> Result<PathBuf, Failure> {
     for n in 1..1000 {
         let path = numbered(&folder.join(name), is_dir, "", n);
-        allowed(&path).map_err(Failure::Refused)?;
-        match files::rename_new(from, &pinned.join(path.file_name().unwrap())) {
-            Ok(()) => return Ok(path),
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(cannot_write(folder, e)),
+        if place(from, pinned, &path, allowed)? {
+            return Ok(path);
         }
     }
-    Err(Failure::Message(
-        tr("That name is taken. Choose a different folder.").into(),
-    ))
+    Err(name_taken())
+}
+
+/// Returns false if the name is taken.
+fn place(from: &Path, pinned: &Path, path: &Path, allowed: Allowed) -> Result<bool, Failure> {
+    allowed(path).map_err(Failure::Refused)?;
+    match files::rename_new(from, &pinned.join(path.file_name().unwrap())) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(false),
+        Err(e) => Err(cannot_write(path.parent().unwrap(), e)),
+    }
+}
+
+fn name_taken() -> Failure {
+    Failure::Message(tr("That name is taken. Choose a different folder.").into())
 }
 
 fn extract(
@@ -454,45 +463,48 @@ fn extract(
             });
         }
         // Without what was left out. Another entry can have the name of that.
-        let mut items = items().map_err(broken)?;
-        // Links by the first name on their way.
-        let mut links = HashMap::<_, Vec<_>>::new();
-        for (name, _) in &items {
-            if let Ok(target) = fs::read_link(contents.join(name)) {
-                let mut parts = target.components();
-                if let Some(first) = parts.find(|part| *part != Component::CurDir) {
-                    let first = first.as_os_str().to_owned();
-                    links.entry(first).or_default().push(name.clone());
-                }
-            }
-        }
-        // These get another name. A link to one would lead to the older entry.
-        let mut taken: Vec<_> = items
-            .iter()
-            .map(|(name, _)| name.clone())
-            .filter(|name| pinned.join(name).symlink_metadata().is_ok())
-            .collect();
-        let mut left_out = HashSet::new();
-        while let Some(name) = taken.pop() {
-            for link in links.remove(&name).unwrap_or_default() {
-                left_out.insert(link.clone());
-                taken.push(link);
-            }
-        }
-        items.retain(|(name, _)| !left_out.contains(name));
-        removed
-            .outside
-            .extend(left_out.into_iter().map(PathBuf::from));
-        removed.outside.sort();
-        items.sort();
-        for (name, _) in &items {
+        let mut found = items().map_err(broken)?;
+        found.sort();
+        for (name, _) in &found {
             allowed(&folder.join(name)).map_err(Failure::Refused)?;
         }
+        // An entry whose name is taken gets its number here already. A link to it
+        // leads to nothing then, wherever it is and whatever the disk compares.
+        let mut old_names = HashMap::new();
+        let free = |path: PathBuf| path.symlink_metadata().is_err();
+        for (name, is_dir) in found {
+            if free(pinned.join(&name)) {
+                continue;
+            }
+            let new = (2..)
+                .map(|n| numbered(Path::new(&name), is_dir, "", n))
+                .filter(|new| free(contents.join(new)))
+                .take(1000)
+                .find(|new| free(pinned.join(new)))
+                .ok_or_else(name_taken)?;
+            files::rename_new(&contents.join(&name), &contents.join(&new)).map_err(broken)?;
+            old_names.insert(new, name);
+        }
+        let left_out = staging::remove_links_to(&contents, pinned).map_err(broken)?;
+        removed.outside.extend(left_out.into_iter().map(|path| {
+            let top = path.iter().next().map(Path::new);
+            match top.and_then(|top| Some((top, old_names.get(top)?))) {
+                Some((top, old)) if top == path => old.into(),
+                Some((top, old)) => Path::new(old).join(path.strip_prefix(top).unwrap()),
+                None => path,
+            }
+        }));
+        removed.outside.sort();
+        let mut items = items().map_err(broken)?;
+        items.sort();
         stop_if(canceled)?;
         let mut paths: Vec<PathBuf> = Vec::new();
-        for (name, is_dir) in &items {
-            match publish(&contents.join(name), pinned, folder, name, *is_dir, allowed) {
-                Ok(path) => paths.push(path),
+        for (name, _) in &items {
+            let path = folder.join(name);
+            // Another name now could be the one that a link leads to.
+            match place(&contents.join(name), pinned, &path, allowed) {
+                Ok(true) => paths.push(path),
+                Ok(false) => return Err(partly(name_taken(), &paths)),
                 Err(error) => return Err(partly(error, &paths)),
             }
         }
@@ -899,6 +911,73 @@ mod tests {
         }
     }
 
+    /// Extract these beside an older `a`.
+    fn beside_a(
+        members: &[(&str, &str)],
+        links: &[(&str, &str)],
+    ) -> (tempfile::TempDir, PathBuf, Done) {
+        let (dir, root, _done) = unpack(members, links);
+        let to = root.join("to");
+        fs::create_dir(&to).unwrap();
+        fs::write(to.join("a"), "old").unwrap();
+        let done = run(&Work::Extract {
+            seen: Arc::default(),
+            archive: root.join("foo.zip"),
+            to: Some(to.clone()),
+            password: None,
+        });
+        (dir, to, done.unwrap())
+    }
+
+    #[test]
+    fn a_numbered_name_never_takes_that_of_another_entry() {
+        let members = [("a", "first"), ("a 2", "second")];
+        let (_dir, to, done) = beside_a(&members, &[("link", "a 2")]);
+        assert!(done.removed.outside.is_empty());
+        assert_eq!(names(&to), ["a", "a 2", "a 3", "link"]);
+        let text = |name| fs::read_to_string(to.join(name)).unwrap();
+        assert_eq!(
+            ["a", "a 2", "a 3", "link"].map(text),
+            ["old", "second", "first", "second"]
+        );
+        let many: Vec<_> = (2..1100).map(|n| format!("a {n}")).collect();
+        let mut members = vec![("a", "first")];
+        members.extend(many.iter().map(|name| (&**name, "")));
+        let (_dir, to, _) = beside_a(&members, &[]);
+        assert_eq!(fs::read_to_string(to.join("a 1100")).unwrap(), "first");
+    }
+
+    #[test]
+    fn no_link_anywhere_leads_to_an_older_entry() {
+        let members = [("a", "new"), ("dir/ok", "ok"), ("dir/sub/x", "")];
+        let links = [
+            ("dir/link", "../a"),
+            ("dir/next", "link"),
+            ("dir/good", "ok"),
+            ("dir/sub/far", "../../dir/next"),
+            ("top", "dir/../a"),
+            ("upper", "A"),
+        ];
+        let (_dir, to, done) = beside_a(&members, &links);
+        let mut outside = ["dir/link", "dir/next", "dir/sub/far", "top"]
+            .map(PathBuf::from)
+            .to_vec();
+        // The disk decides whether this is the same name.
+        if to.join("A").exists() {
+            outside.push("upper".into());
+        }
+        assert_eq!(done.removed.outside, outside);
+        assert_eq!(names(&to.join("dir")), ["good", "ok", "sub"]);
+        assert_eq!(fs::read_to_string(to.join("a 2")).unwrap(), "new");
+        // A folder that gets a number keeps the links that stay in it.
+        let members = [("a/x", "new"), ("b", "")];
+        let links = [("a/good", "x"), ("a/link", "../a/x"), ("deep", "a/x")];
+        let (_dir, to, done) = beside_a(&members, &links);
+        assert_eq!(done.removed.outside, ["a/link", "deep"].map(PathBuf::from));
+        assert_eq!(names(&to.join("a 2")), ["good", "x"]);
+        assert_eq!(names(&to), ["a", "a 2", "b"]);
+    }
+
     #[test]
     fn missing_messages_do_not_hide_behind_forged_ones() {
         const LIMIT: usize = 1 << 20;
@@ -1262,6 +1341,42 @@ mod tests {
         assert_eq!(fs::read_to_string(to.join("a")).unwrap(), "theirs");
         let text = error.text().unwrap();
         assert!(text.contains(&display_path(&to.join("a"))), "{text}");
+    }
+
+    #[test]
+    fn a_name_taken_at_the_end_never_becomes_that_of_another_entry() {
+        let members = [("a", "first"), ("a 2", "second")];
+        let (_dir, root, _done) = unpack(&members, &[("link", "a 2")]);
+        for (late, placed) in [("a", vec![]), ("a 2", vec!["a"])] {
+            let to = root.join(format!("to {late}"));
+            fs::create_dir(&to).unwrap();
+            let work = Work::Extract {
+                seen: Arc::default(),
+                archive: root.join("foo.zip"),
+                to: Some(to.clone()),
+                password: None,
+            };
+            let seen = std::cell::Cell::new(0);
+            let error = work.run(&AtomicBool::new(false), &|path| {
+                if path.ends_with(late) {
+                    seen.set(seen.get() + 1);
+                    // The first question comes before the names are chosen.
+                    if seen.get() == 2 {
+                        fs::write(path, "theirs").unwrap();
+                    }
+                }
+                Ok(())
+            });
+            let text = error.unwrap_err().text().unwrap();
+            assert!(text.contains("That name is taken"), "{text}");
+            let mut all = placed.clone();
+            all.push(late);
+            assert_eq!(names(&to), all);
+            assert_eq!(fs::read_to_string(to.join(late)).unwrap(), "theirs");
+            for name in placed {
+                assert!(text.contains(&display_path(&to.join(name))), "{text}");
+            }
+        }
     }
 
     #[test]

@@ -20,11 +20,11 @@ from builtin_views import (
 from cli import Cli
 from crash import title, window
 from editor import check_draft, check_kept_draft, clipboard, keys
-from file_edit import paste, toolbar
+from file_edit import error_message, paste, toolbar
 from file_previews import dominant
 from flow import child_window, click, count, drag, editor_at_right, screen, wait, x
 from hosts import local_service
-from image_edit import BASE, PANE, PENCIL, RECTANGLE, RED, bounds
+from image_edit import BASE, CROP, PANE, PENCIL, RECTANGLE, RED, bounds
 from launch_menu import hover_panes, stack_editor_on_files
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
@@ -323,6 +323,71 @@ class SharedEditor(ProjectDesktop):
             keys("ctrl+s")
             wait("both saved", lambda: not tools() and bounds(left))
             self.assertIn(RED, dict(map(reversed, Image.open(file).getcolors())))
+            click(380, 380)
+
+    def test_a_crop_stays_while_the_other_view_reloads_and_draws(self):
+        file = self.source.with_name("a.png")
+        Image.new("RGB", (240, 160), BASE).save(file)
+        original = file.read_bytes()
+        left = (45, 300, 255, 800)
+        with self.project_window():
+            open_row(58, 1)
+            wait("picture on the right", bounds)
+            self.open_left(file, lambda: bounds(left))
+            bottom = (5, 822, 250, 862)
+            click(*PENCIL)
+            wait("editing tools", lambda: count(RED, (586, 170, 612, 200)) > 40)
+            x0, y0, x1, y1 = wait("picture below the tools", bounds)
+            click(*CROP)
+            drag(x0 + 40, y0 + 40, x1 - 40, y1 - 40)
+            self.assertFalse(error_message(bottom))
+            click(204, 110)  # Refresh
+            wait("notice below the preview", lambda: error_message(bottom))
+            capture_view("image-preview-notice")
+            click(228, 770)  # Edit
+            wait("tools on the left", lambda: count(RED, (5, 140, 40, 290)) > 40)
+            wait("no notice", lambda: not error_message(bottom))
+            click(204, 110)  # Refresh
+            wait("notice on the left", lambda: error_message(bottom))
+            drag(100, 450, 160, 490)
+            wait("line on the right", lambda: count(RED, PANE) > 100)
+            capture_view("image-edit-shared-crop")
+            click(890, 186)  # Apply the crop
+            keys("ctrl+s")
+            wait("saved", lambda: file.read_bytes() != original)
+            with Image.open(file) as image:
+                self.assertLess(image.width, 200)
+                self.assertGreater(image.width, 100)
+                self.assertIn(
+                    RED, dict(map(reversed, image.convert("RGB").getcolors()))
+                )
+            click(380, 380)
+
+    def test_two_crops_of_one_picture_are_two_questions(self):
+        file = self.source.with_name("a.png")
+        Image.new("RGB", (240, 160), BASE).save(file)
+        left = (45, 300, 255, 800)
+        with self.project_window() as wid:
+            open_row(58, 1)
+            wait("picture on the right", bounds)
+            self.open_left(file, lambda: bounds(left))
+            click(*PENCIL)
+            wait("tools on the right", lambda: count(RED, (586, 170, 612, 200)) > 40)
+            click(228, 814)  # Edit
+            wait("tools on the left", lambda: count(RED, (5, 140, 40, 290)) > 40)
+            x0, y0, x1, y1 = wait("picture below the tools", bounds)
+            click(*CROP)
+            drag(x0 + 40, y0 + 40, x1 - 40, y1 - 40)
+            click(172, 152)  # Crop
+            drag(60, 480, 180, 560)
+            capture_view("image-edit-two-crops")
+            close_window(wid)
+            for _ in range(2):
+                title(wid, "Unsaved changes")
+                keys("Left", "Return")  # Don't save
+                x("sleep", 0.5)
+            title(wid, "Close window")
+            keys("Escape")
             click(380, 380)
 
     def test_a_saved_large_picture_is_read_again_in_the_other_view(self):

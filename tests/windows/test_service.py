@@ -653,6 +653,7 @@ class Service(unittest.TestCase):
             with self.subTest(engine=engine):
                 self.check_sizes(engine, 5, [(120, 24)], fill=True)
 
+    @unittest.skipUnless(rights.DISPOSABLE, "changes the variables of the account")
     def test_new_sessions_get_the_variables_that_changed_since_the_start(self):
         def user(name, value):
             subprocess.run(
@@ -672,24 +673,29 @@ class Service(unittest.TestCase):
                 capture_output=True,
             )
 
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+        access = winreg.KEY_READ | winreg.KEY_SET_VALUE
+        key = self.enterContext(
+            winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, access)
+        )
+
+        def keep(name):
+            """Restore the value with its type, or that there was none."""
             try:
-                path = winreg.QueryValueEx(key, "Path")[0]
+                value, kind = winreg.QueryValueEx(key, name)
             except FileNotFoundError:
-                path = ""
+                self.addCleanup(winreg.DeleteValue, key, name)
+                return ""
+            self.addCleanup(winreg.SetValueEx, key, name, 0, kind, value)
+            return value
+
         tools = self.home / "installed 工具"
         tools.mkdir()
         (tools / "fresh-tool.cmd").write_text("@echo fresh %GLADTERM_TEST_NEW% %USERNAME%\n")
         refused = self.run_cli("terminal", "new", "--", "fresh-tool")
         self.assertNotEqual(refused.returncode, 0)
-        self.addCleanup(user, "Path", path)
+        path = keep("Path")
         user("Path", f"{path};{tools}" if path else str(tools))
-        self.addCleanup(
-            subprocess.run,
-            ["reg", "delete", r"HKCU\Environment", "/v", "GLADTERM_TEST_NEW", "/f"],
-            check=False,
-            capture_output=True,
-        )
+        keep("GLADTERM_TEST_NEW")
         # The registry of this account can name another user than its programs
         # see. Only variables that changed replace those of the service.
         user("GLADTERM_TEST_NEW", "%USERPROFILE%")

@@ -242,10 +242,14 @@ impl ImageEditor {
     }
 
     pub(in crate::views) fn follow(&mut self, other: &Entity<Self>, cx: &mut Context<Self>) {
+        let size = self.history.now().size;
         self.history = other.read(cx).history.clone();
         // The same place can have another object now.
         self.selection = None;
+        // A crop or size that waits still fits a picture of the same size.
+        let panel = self.panel.take();
         self.stop();
+        self.panel = panel.filter(|_| self.history.now().size == size);
         self.typing = None;
         self.changed(cx);
     }
@@ -616,6 +620,18 @@ impl ImageEditor {
                 (area.size.width > 0 && area.size.height > 0).then_some(Change::Crop(area))
             }
             Panel::Resize(form) => form.size(cx).map(Change::Resize),
+        }
+    }
+
+    /// Tells an open crop or resize from another one, also if it cannot be applied.
+    pub(in crate::views) fn plan(&self, cx: &App) -> String {
+        match &self.panel {
+            Some(Panel::Crop(area)) => format!("{area:?}"),
+            Some(Panel::Resize(form)) => {
+                let texts = form.fields.each_ref().map(|field| field.read(cx).text());
+                format!("{texts:?}")
+            }
+            None => String::new(),
         }
     }
 

@@ -13,7 +13,7 @@ from time import sleep
 
 from cli import APP, HOME, main
 from crash import serve
-from flow import SOCKET, paste, wait, x
+from flow import SOCKET, set_clipboard, wait, x
 
 from tests.ssh_tunnel import isolated_server
 from tests.test_daemon import visible
@@ -81,7 +81,8 @@ def exercise(cli):
         with sp.Popen([APP, *attach]) as opening, accept():
             assert opening.wait(30) == 0
             wait("remote tab", lambda: "workstation" in x("getwindowname", cli.wid))
-            paste(text)
+            set_clipboard(text)
+            x("key", "ctrl+shift+v")
             got = HOME / "got"
             wait("whole paste", got.exists, timeout=20)
             assert got.read_text() == text

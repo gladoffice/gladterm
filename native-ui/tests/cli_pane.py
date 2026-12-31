@@ -386,8 +386,16 @@ class SlowEnd(socketserver.StreamRequestHandler):
             Thread(target=answer, daemon=True).start()
             with suppress(OSError):
                 for request in self.rfile:
+                    asks = json.loads(request)
+                    # Only a window may ask about the commands from before the
+                    # catalog, and the service sees the relay instead of it.
+                    if asks.get("call", {}).get("command", "").startswith("cli "):
+                        caller = {"session": None, "agent": None}
+                        verdict = {"caller": caller, "decision": "allow"}
+                        self.wfile.write(json.dumps(verdict).encode() + b"\n")
+                        return
                     if (
-                        json.loads(request)["op"] == self.server.hold
+                        asks["op"] == self.server.hold
                         and not self.server.asked.is_set()
                     ):
                         self.server.asked.set()

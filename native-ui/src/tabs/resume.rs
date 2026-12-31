@@ -309,9 +309,9 @@ fn continues(started: &[String], argv: &[String]) -> bool {
             Some((name, value)) => (name, Some(value)),
             None => (argument, None),
         };
-        // Some agents take no value after --resume. A word with a space is then a
-        // prompt, which is looked at by itself.
-        let prompt = |next: &str| name == "--resume" && next.contains(char::is_whitespace);
+        // Only the file of a session can have a space. After another option, such
+        // a word can be a prompt, which is looked at by itself.
+        let prompt = |next: &str| name != "--session" && next.contains(char::is_whitespace);
         let word = |next: &&str| !next.starts_with('-') && !prompt(next);
         let mut value = || value.or_else(|| arguments.next_if(word));
         // These only choose the conversation, the model and how long it thinks.
@@ -1647,6 +1647,7 @@ mod tests {
             ("/bin/pi", "pi --session --yolo"),
             ("pi --session", "pi --session --yolo"),
             ("/bin/pi", "pi --session 1 'delete it'"),
+            ("/bin/pi", "pi --thinking 'delete it'"),
             ("/bin/pi", "pi --resume 'delete it'"),
             ("pi --resume", "pi --resume 'delete it'"),
             ("/bin/pi", "pi --continue=x"),

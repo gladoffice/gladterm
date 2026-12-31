@@ -26,6 +26,15 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-31 · A click on a desktop notification
+
+| | |
+|---|---|
+| Change | `b5c42718`. On Wayland a click selected the right tab, but the window stayed behind other programs. GladTerm now uses the activation token that the desktop sends with the click. |
+| Models | Claude Opus 5.6 wrote it. Another Claude Opus 5.6 read it with all paths from the click to the window and found no problem. |
+| Checked | A virtual pointer clicked the notification in a headless GNOME Shell 50.1. The previous build stayed behind. The new one came to the front, also when it was minimized. Unit tests, clippy and `cli_notification` passed. |
+| Not checked | KDE and other Wayland desktops. |
+
 ### 2026-12-31 · Do the new tests prove their repairs
 
 | | |

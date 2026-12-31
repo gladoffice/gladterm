@@ -81,6 +81,22 @@ def changed_outside(cli):
         {"target": "entered", "socket": "/run/entered"},
     ]
     wait("reason", lambda: shows("Finish the current operation"))
+
+    # Another desktop changes the host while its form is open. The first save
+    # shows that and writes nothing.
+    x("windowfocus", "--sync", settings)
+    x("type", "2")
+    x("windowfocus", "--sync", main_window)
+    changed = json.dumps([lab, {"target": "entered", "socket": "/run/elsewhere"}])
+    hosts.write_text(changed)
+    x("windowfocus", "--sync", settings)
+    x("sleep", 0.5)  # The list follows, and the form stays.
+    x("key", "Return")
+    wait("refused save", lambda: shows("This host changed or was removed"))
+    assert hosts.read_text() == changed
+    x("key", "Return")
+    wait("second save", lambda: "/run/entered2" in hosts.read_text())
+    wait("reason again", lambda: shows("Finish the current operation"))
     x("windowfocus", "--sync", main_window, "key", "Escape", "sleep", 0.3)
     x("windowfocus", "--sync", settings, "key", "Escape")
     return_to_main(main_window)

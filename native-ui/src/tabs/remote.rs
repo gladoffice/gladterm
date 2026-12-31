@@ -124,6 +124,8 @@ pub(super) struct Hosts {
     highlighted: Option<usize>,
     target: Entity<Draft>,
     socket: Entity<Draft>,
+    /// What the form held before the user changed it.
+    opened: Option<Host>,
     /// Why the saved hosts cannot be read.
     unread: Option<String>,
     reading: Option<Task<()>>,
@@ -153,6 +155,7 @@ impl Hosts {
                 crate::platform::local::suggested_remote_socket(),
                 "/absolute/path/to/control",
             ),
+            opened: None,
             error: None,
         }
     }
@@ -196,6 +199,7 @@ impl Hosts {
             .update(cx, |draft, cx| draft.set_text(host.target.clone(), cx));
         self.socket
             .update(cx, |draft, cx| draft.set_text(host.socket.clone(), cx));
+        self.opened = Some(host.clone());
         self.error = None;
     }
 
@@ -652,7 +656,19 @@ impl SettingsWindow {
                         "Another window still uses the old socket of this host. Disconnect the host there first.",
                     )));
                 }
+                if let Some(opened) = &hosts.opened
+                    && opened.target == host.target
+                {
+                    let list = saved()?;
+                    if let Err(changed) = check_profile(&list, opened) {
+                        // The list shows the change now, so the next save counts.
+                        hosts.opened = None;
+                        hosts.refresh(list, cx);
+                        return Err(changed);
+                    }
+                }
                 hosts.refresh(update_profile(&host, false)?, cx);
+                hosts.opened = Some(host.clone());
             }
             existing.map_or_else(|| Route::new(host), Ok)
         };

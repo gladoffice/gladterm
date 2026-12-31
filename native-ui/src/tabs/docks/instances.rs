@@ -713,17 +713,20 @@ impl Tabs {
     pub(in crate::tabs) fn visible_views(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.sync_board(cx);
         let tools: std::collections::HashSet<_> = self.items().cloned().collect();
-        let files = tools
+        let lead = self.existing(Kind::Files);
+        let files = lead.is_some();
+        if let Some(lead) = lead {
+            // Its folder is also kept if it closes before anybody used it.
+            if !self.docks.recent.contains(&lead) {
+                self.docks.recent.insert(0, lead);
+            }
+        } else if let Some(view) = self
+            .docks
+            .recent
             .iter()
-            .any(|i| matches!(i, Item::Builtin(Kind::Files, _)));
-        if !files
-            && let Some(view) = self
-                .docks
-                .recent
-                .iter()
-                .rev()
-                .find(|i| matches!(i, Item::Builtin(Kind::Files, _)))
-                .and_then(|i| self.docks.panes.get(i))
+            .rev()
+            .find(|i| matches!(i, Item::Builtin(Kind::Files, _)))
+            .and_then(|i| self.docks.panes.get(i))
         {
             let v = view.view.read(cx);
             self.docks.closed_tree = Some((v.root().to_owned(), v.expanded_folders()));

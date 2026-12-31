@@ -280,6 +280,32 @@ fn prompts_and_pictures_stay_with_their_text_in_a_new_width() {
 }
 
 #[test]
+fn prompts_and_pictures_stay_when_a_smaller_screen_cuts_a_menu() {
+    for &engine in ENGINES {
+        let (mut screen, _) = open(engine, 80, 24);
+        screen.advance(("x".repeat(60) + "\r\n").repeat(30).as_bytes());
+        screen.advance(format!("word{}\r\n", kitty("a=T,C=1,q=2", 1, 1)).as_bytes());
+        screen.advance(b"\x1b]133;A\x07$ command");
+        // The menu ends in the last row, and the cursor goes back to the prompt.
+        screen.advance(format!("{}\x1b[6A\x1b[10G", "\r\nmenu".repeat(6)).as_bytes());
+        let last = screen.text().place().last;
+        screen.text().give(last);
+        screen.resize(Size(40, 20)).unwrap();
+        let now = frame(&mut screen);
+        let starts = |y: i32| now.lines[y as usize][0].1.as_str();
+        assert_eq!(now.terminal.prompts.len(), 1, "{engine:?}");
+        assert!(
+            starts(now.terminal.prompts[0]).starts_with("$ command"),
+            "{engine:?}"
+        );
+        assert!(
+            starts(now.terminal.images[0].y).starts_with("word"),
+            "{engine:?}"
+        );
+    }
+}
+
+#[test]
 fn unused_sixel_pictures_are_freed_with_the_scrollback() {
     unused_pictures::<crate::screen::Alacritty>();
     #[cfg(feature = "ghostty")]

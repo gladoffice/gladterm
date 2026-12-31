@@ -564,16 +564,17 @@ impl View<'_> {
     /// one and the rows that somebody still needs. `spots` are more of them, as
     /// lines of the screen with a column.
     pub(super) fn before_reflow(&mut self, spots: &[(i32, usize)]) -> Reflow {
+        let (first, top, bottom) = (self.first(), self.top(), self.bottom());
         let mut rows = Vec::new();
+        // A shorter screen can have dropped rows below the cursor.
         self.facts
             .marks
-            .rows(|row, column| rows.push((*row, column.copied())));
-        let top = self.top();
+            .rows(|row, column| rows.push(((*row).min(bottom + 1), column.copied())));
         rows.extend(spots.iter().map(|(line, column)| {
             let row = top.saturating_add_signed((*line).into());
-            (row, Some(*column))
+            (if row > bottom { 0 } else { row }, Some(*column))
         }));
-        let (first, bottom, end) = (self.first(), self.bottom(), self.end(!rows.is_empty()));
+        let end = self.end(!rows.is_empty());
         let known = |row: &u64| *row >= first && !self.grid.alternate();
         let rows_known = rows.iter().map(|(row, _)| *row).filter(known);
         let lowest = rows_known.clone().min().unwrap_or(end).min(end);

@@ -434,10 +434,16 @@ impl<V: Vt> Screen for Emulator<V> {
     }
 
     fn resize(&mut self, size: Size) -> io::Result<()> {
-        let history = self.vt.history();
-        let cols = self.vt.size().0;
+        let Size(cols, rows) = self.vt.size();
         let reflow = cols != size.0;
         let alt = self.vt.alternate();
+        let lines = (self.console && !alt && reflow).then(|| self.lines_to_cursor());
+        if reflow && !alt && rows != size.1 {
+            // A shorter screen drops rows below the cursor. A new width counts
+            // lines from the last one, so that one must stay.
+            self.resize(Size(cols, size.1))?;
+        }
+        let history = self.vt.history();
         if size.0 < cols && !alt && self.graphics.has_sixel() {
             // A narrower screen wraps long rows. Cut pictures at the edge instead.
             self.vt.crop(size.0.into());
@@ -447,7 +453,6 @@ impl<V: Vt> Screen for Emulator<V> {
             let spots = if alt { Vec::new() } else { self.spots() };
             self.text().before_reflow(&spots)
         });
-        let lines = (self.console && !alt && reflow).then(|| self.lines_to_cursor());
         self.vt.resize(size)?;
         if self.console && !alt {
             let line = match lines {

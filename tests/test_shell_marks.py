@@ -5,6 +5,7 @@ import pty
 import re
 import select
 import shutil
+import subprocess
 import tempfile
 import time
 import unittest
@@ -12,6 +13,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MARK = re.compile(rb"\x1b\]133;([^\a\x1b]*)\a")
+# Zsh 5.10 marks everything itself and ends its marks in another way.
+NATIVE = re.compile(rb"\x1b\]133;[^\a\x1b]*\x1b\\")
 KEY = re.compile(rb";gladterm=([0-9a-f]{32})\a")
 BASH = [
     "/bin/bash",
@@ -158,14 +161,20 @@ class Zsh(Shell):
         first = self.zsh("PS1='P> '\n", end)
         self.assertEqual(MARK.findall(first), [b"A", b"B"])
         out = self.run_line("(print o; exit 3)", end)
+        self.assertIsNone(NATIVE.search(first + out))
         self.assertIn(b"\x1b]133;C\ao\r\n", out)
         self.assertEqual(MARK.findall(out), [b"C", b"D;3", b"A", b"B"])
         self.assertEqual(MARK.findall(self.run_line("", end)), [b"A", b"B"])
 
     def test_the_setting_turns_marks_off(self):
         out = self.zsh("PS1='P> '\n", b"P> ", GLADTERM_SHELL_MARKS="0")
-        out += self.run_line("print -r -- done.", b"\ndone.")
+        out += self.run_line("print -r -- done.", b"done.\r\n")
         self.assertEqual(MARK.findall(out), [])
+        # Those of Zsh stay.
+        zsh = [shutil.which("zsh"), "-fc", "print $ZSH_VERSION"]
+        version = re.findall(r"\d+", subprocess.check_output(zsh, text=True))
+        native = [int(number) for number in version[:3]] >= [5, 9, 999]
+        self.assertEqual(bool(NATIVE.search(out)), native)
 
     def test_hooks_of_the_user_see_the_same_state(self):
         end = b"P> \x1b]133;B\a"

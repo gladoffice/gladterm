@@ -8,7 +8,7 @@ from threading import Barrier
 
 from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from flow import return_to_main, settings_window, title, visible_windows, wait, x
-from PIL import ImageGrab
+from PIL import ImageGrab, ImageStat
 
 CONFIG = HOME / ".config/gladterm"
 FILE = CONFIG / "settings.json"
@@ -177,6 +177,32 @@ def open_window(cli):
     return_to_main(window)
 
 
+def search_window(cli):
+    """An open search gets a new look although nothing happens in it."""
+    window = cli.wid
+    x("mousemove", 1250, 990)
+    x("key", "ctrl+shift+f")
+    search = settings_window(window)
+    place = x("getwindowgeometry", "--shell", search).splitlines()
+    place = {key: int(value) for key, value in (line.split("=") for line in place)}
+    left, top = place["X"], place["Y"]
+    box = (left, top, left + place["WIDTH"], top + place["HEIGHT"])
+    # The caret of a search with the keyboard would draw it again.
+    x("windowfocus", "--sync", window, "sleep", 0.5)
+
+    def brightness():
+        picture = ImageGrab.grab(xdisplay=os.environ["DISPLAY"], bbox=box)
+        return ImageStat.Stat(picture.convert("L")).mean[0]
+
+    assert brightness() < 100
+    cli.text("settings", "set", "appearance=light")
+    wait("light search window", lambda: brightness() > 180, timeout=5)
+    cli.text("settings", "reset", "appearance")
+    wait("dark search window", lambda: brightness() < 100, timeout=5)
+    x("windowfocus", "--sync", search, "key", "Escape")
+    return_to_main(window)
+
+
 def fonts(cli):
     mono = cli.json("settings", "fonts", "--monospace")["fonts"]
     names = {font["name"] for font in mono}
@@ -328,6 +354,7 @@ def exercise(cli):
     change(cli)
     files(cli)
     open_window(cli)
+    search_window(cli)
     fonts(cli)
     agents(cli)
     concurrent_agents(cli)

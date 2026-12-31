@@ -719,9 +719,9 @@ impl super::Tabs {
         let background = (old.window_background() != options.window_background())
             .then(|| options.window_background());
         set_language(options.language);
-        if language {
-            cx.refresh_windows();
-        }
+        // Search and other small windows show the colors, fonts and texts, too.
+        // This happens once for each save, never while a value is dragged.
+        cx.refresh_windows();
         #[cfg(target_os = "macos")]
         if language {
             crate::platform::menu::translate(cx);

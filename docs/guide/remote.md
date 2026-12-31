@@ -38,8 +38,11 @@ Local and remote tabs can share a window. Check the SSH destination in the tab t
 
 **Files on the host** shows the project of an SSH terminal without a mount. It is read-only. Choose it in the menu of the terminal's tab or in the command palette (**Ctrl+Shift+P**). Its title names the host.
 
-- Select a folder to open it, or a file to read its start, up to 256 KiB. Only text has a preview. **Ctrl+C** copies the path on the host.
-- **Tab** moves the keyboard into the text and back. There, the arrow keys, **Page Up**, **Page Down**, **Home** and **End** move, and **Ctrl+C** copies the shown text. **Esc** first stops what still loads, then leaves the text and then closes it.
+- Select a folder to open it, or a file to read it. In the list, **Ctrl+C** copies the path on the host.
+- A text up to 4 MiB is shown in full. Its start appears first, and the bar at the bottom says how much of the rest is here. Of a longer text you see the first 256 KiB, marked as a partial preview. Files other than text have no preview.
+- The text has colors, line numbers and folding like in Editor, but nothing changes it: typing, pasting and cutting leave it alone. **Tab** moves the keyboard into the text and back. **Ctrl+C** copies what you selected. **Ctrl+F** finds text and **F3** goes to the next match. If the characters are wrong, choose another encoding above the text. **F5** goes back to the detected one.
+- **Esc** first stops what still loads, then closes the Find bar, leaves the text and closes it.
+- A file that arrives over a slow line can delay typed characters a little. **Esc** or closing the view stops it.
 - **Parent folder** or **Backspace** leaves the project. Links are shown but never followed, so that nothing leads out of the open folder unnoticed.
 - The list does not follow changes. Press **F5** to read it again. A hidden view loads nothing and reads again when you return to it. After a drop, what you have read stays, and **F5** also connects again.
 - If another folder takes the place of the open one, the view says that the folder no longer exists. **F5** opens the new one.

@@ -110,19 +110,18 @@ class Service(unittest.TestCase):
         return answer
 
 
-class Helpers(Service):
-    def test_a_helper_for_files_ends_with_a_killed_service(self):
+    def open_files(self):
+        """A window that stays connected, and the process ID of its helper."""
         window = self.connect()
         window.call("files")
         window.call("open", folder=str(self.home))
+        rows = subprocess.check_output(["ps", "-Ao", "pid=,ppid=,args="], text=True)
+        rows = [row.split(None, 2) for row in rows.splitlines()]
+        own = [row for row in rows if "--internal-files" in row[-1]]
+        [helper] = [pid for pid, up, _ in own if up == str(self.server.pid)]
+        return helper
 
-        def helpers():
-            rows = subprocess.check_output(["ps", "-Ao", "pid=,ppid=,args="], text=True)
-            rows = [row.split(None, 2) for row in rows.splitlines()]
-            own = [row for row in rows if "--internal-files" in row[-1]]
-            return {pid for pid, parent, _ in own if parent == str(self.server.pid)}
-
-        [helper] = helpers()
+    def check_end_with_service(self, helper):
         self.server.kill()
         self.server.wait()
 
@@ -134,6 +133,11 @@ class Helpers(Service):
 
         # The connection of the window is still open.
         self.until("the end of the helper", ended)
+
+
+class Helpers(Service):
+    def test_a_helper_for_files_ends_with_a_killed_service(self):
+        self.check_end_with_service(self.open_files())
 
 
 @unittest.skipUnless(LINUX, "FUSE")
@@ -230,9 +234,12 @@ class DeadMounts(Service):
             service.parent.mkdir()
             shutil.copy(DAEMON, service)
             program = service.with_name("gladterm")
+            program.symlink_to(Path(DAEMON).resolve().with_name("gladterm"))
+            self.start(service)
+            helper = self.open_files()
+            program.unlink()
             program.write_text(f"#!{share.path}/project/program\n")
             program.chmod(0o755)
-            self.start(service)
             self.typist = self.connect()
             self.other = self.spawn("/bin/cat")
             share.dead = True
@@ -244,6 +251,12 @@ class DeadMounts(Service):
             share.revive()
             self.assertIn("No such file", str(answer(5)))
             self.check_other()
+            # A start that waits must not keep another helper alive.
+            share.dead = True
+            share.waiting.clear()
+            self.later("files")
+            self.assertTrue(share.waiting.wait(5))
+            self.check_end_with_service(helper)
 
     def test_agent_command_with_a_path_in_a_dead_folder(self):
         script = self.home / "claude"

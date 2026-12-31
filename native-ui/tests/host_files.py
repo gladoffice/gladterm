@@ -96,7 +96,7 @@ class Front:
 
 def helpers():
     rows = sp.check_output(["ps", "-Ao", "args="], text=True).splitlines()
-    return sum(row.endswith("--internal-files") for row in rows)
+    return sum("/gladterm --internal-files " in row for row in rows)
 
 
 def shows(text):
@@ -272,8 +272,15 @@ def exercise(front, accept, ssh_pid):
             row("main.rs").do_action(0)
             shows("the text of the host")
             # Another project takes the place of this one.
+            x("key", "ctrl+shift+b")
+            wait("hidden", lambda: find(ROW, "only-here") is None)
             HOST.rename(HOST.parent / "old")
             app("app", "the text of another project")
+            # Only the user can accept it, not the return of the view.
+            x("key", "ctrl+shift+w")
+            row("only-here")
+            shows(f"The folder {SHOP} no longer exists.")
+            shows("the text of the host")
             row("main.rs").do_action(0)
             shows(f"The folder {SHOP} no longer exists.")
             assert "the text of another project" not in everything()

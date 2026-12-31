@@ -29,7 +29,8 @@ use std::{
     },
 };
 
-/// Enough for the names of some 100,000 files.
+/// Rarely the limit: 7-Zip has only the 5 seconds of `PATIENCE` for a list. After
+/// that the names stay as they are.
 const MAX_LIST: usize = 64 * 1024 * 1024;
 
 #[derive(Clone)]

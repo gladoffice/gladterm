@@ -11,7 +11,7 @@ use encoding_rs::{
 use std::{
     collections::HashSet,
     ffi::{OsStr, OsString},
-    fs::{self, DirEntry},
+    fs::{self, DirEntry, File},
     io::{self, ErrorKind},
     path::{Path, PathBuf},
 };
@@ -126,6 +126,7 @@ impl Names {
     /// Give everything in a folder its readable name. What cannot have it keeps
     /// the old one.
     pub fn rename(&self, folder: &Path) -> io::Result<()> {
+        let modified = folder.metadata()?.modified()?;
         for entry in entries(folder)? {
             let (path, kind) = (entry.path(), entry.file_type()?);
             if kind.is_dir() {
@@ -142,6 +143,8 @@ impl Names {
                 place(&path, kind.is_dir(), &folder.join(name))?;
             }
         }
+        // The date in the archive, not that of the new names.
+        let _ = File::open(folder).and_then(|folder| folder.set_modified(modified));
         Ok(())
     }
 }
@@ -206,7 +209,11 @@ fn place(from: &Path, is_dir: bool, to: &Path) -> io::Result<()> {
                 let is_dir = entry.file_type()?.is_dir();
                 place(&entry.path(), is_dir, &path.join(entry.file_name()))?;
             }
-            return fs::remove_dir(from);
+            return match fs::remove_dir(from) {
+                // A name inside was too long to move.
+                Err(e) if e.kind() == ErrorKind::DirectoryNotEmpty => Ok(()),
+                other => other,
+            };
         }
         n += 1;
     }

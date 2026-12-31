@@ -133,6 +133,9 @@ pub struct Conversation {
     pub asked: bool,
     pub idle: bool,
     pub session: Option<SessionKey>,
+    /// Claude Code started a copy of a conversation, so `session` can be one
+    /// that Terminal no longer shows.
+    pub copied: bool,
     /// Which view of the OpenCode TUI this is, or 0. Commands name it. Its home
     /// screen has no session, only this number.
     pub view: usize,
@@ -198,6 +201,13 @@ impl Conversation {
     /// Before the first event there was none to leave.
     pub fn left(&self, meant: Option<SessionKey>) -> bool {
         meant.is_some() && meant != self.session
+    }
+
+    /// The conversation that the session file of Claude Code has to name for
+    /// each write. None if no copy started, because its hooks tell enough then.
+    pub fn named(&self) -> Option<SessionKey> {
+        self.copied
+            .then(|| self.session.unwrap_or(SessionKey::FIRST))
     }
 
     /// Changes with every turn that starts.
@@ -378,6 +388,7 @@ impl EventLog {
             conversation: Conversation {
                 prompts,
                 notices: self.conversation.notices,
+                copied: self.conversation.copied,
                 ..Default::default()
             },
             ..Default::default()
@@ -2862,6 +2873,7 @@ mod tests {
                 assert!(read.is_ok());
                 assert_eq!(reader.held().session, "one");
                 assert_eq!(reader.conversation.status, "Thinking");
+                assert_eq!(reader.conversation.named(), reader.conversation.session);
             } else {
                 assert!(read.is_err_and(|e| e.starts_with("Another Claude Code")));
             }
@@ -2871,6 +2883,14 @@ mod tests {
                 .unwrap();
             let read = reader.update(vec![copy.clone(), row("one", "submitted")]);
             assert_eq!(read.is_ok(), goes_on);
+            if goes_on {
+                // `/branch` stays in the program, whose file names it then.
+                let mut branch = row("two", "ready");
+                branch["source"] = "fork".into();
+                reader.update(vec![branch]).unwrap();
+                let two = Some(SessionKey::new("two"));
+                assert_eq!(reader.conversation.named(), two);
+            }
         }
         HOME.set(None);
     }

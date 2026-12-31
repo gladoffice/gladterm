@@ -654,6 +654,7 @@ impl Tabs {
                 ))
                 .into());
             };
+            let group = agent.target().map(|target| target.group);
             let find = async move {
                 let known = conversation(&agent, &socket).map(|conversation| {
                     let saved = transcript(&agent, &conversation);
@@ -667,7 +668,7 @@ impl Tabs {
                 saved
             } else if let Some(events) = log {
                 let (path, reader) = events.clone();
-                let log = Log::open(path, reader, cx.background_executor()).await?;
+                let log = Log::open(path, reader, group, cx.background_executor()).await?;
                 let mut held = log.held().await?;
                 if let Some(page) = page {
                     page.read_with(cx, |page, _| {

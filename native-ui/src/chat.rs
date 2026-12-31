@@ -1752,6 +1752,7 @@ impl Client {
             review,
             true,
             self.local(),
+            self.chat.as_ref().and_then(|chat| chat.state.named()),
         );
         let rx = match write {
             Ok(rx) => rx,
@@ -1986,9 +1987,10 @@ impl Client {
         let log = log.map(std::path::Path::to_owned);
         let claude = self.local() && target.program == "claude";
         let group = claude.then_some(target.group);
+        let named = self.chat.as_ref().and_then(|chat| chat.state.named());
         let revision = revision.clone();
         async move {
-            group.is_some_and(Claude::strays)
+            group.is_some_and(|group| Claude::strays(group, named))
                 || match revision {
                     Review::Log(r) => log.is_some_and(|log| !r.matches(&log)),
                     Review::Transcript(t) => !t.current(),
@@ -2186,6 +2188,7 @@ impl Client {
                     .map_or(revision.clone(), Review::Thread),
                 false,
                 self.local(),
+                chat.state.named(),
             )
         } else {
             self.write_prompt(data, target, revision)

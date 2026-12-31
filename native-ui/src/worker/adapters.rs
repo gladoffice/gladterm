@@ -77,7 +77,10 @@ impl EventLog {
                 Some(Row::Late) if r["agent"].is_string() => return self.claude(name, &r),
                 Some(Row::Late) => return Ok(()),
                 Some(Row::Own) => {}
-                Some(Row::Copy) if self.group.is_some_and(Claude::known) => return Ok(()),
+                Some(Row::Copy) if self.group.is_some_and(Claude::known) => {
+                    self.conversation.copied = true;
+                    return Ok(());
+                }
                 // It may be on screen, but nothing shows that it follows.
                 Some(Row::Copy) | None => {
                     return Err(tr("Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.").into());

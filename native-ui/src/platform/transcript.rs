@@ -298,10 +298,6 @@ pub(crate) struct Calls {
 }
 
 impl Calls {
-    pub fn group(&self) -> u32 {
-        self.group
-    }
-
     pub fn new(group: u32) -> Self {
         Self {
             group,
@@ -773,26 +769,31 @@ impl Claude {
         Some(claude)
     }
 
-    /// Whether this Claude Code names its conversation, so that `Queue::parked`
-    /// and `strays` can notice when it moves to the background.
+    /// Whether this Claude Code names its conversation, so that Chat can go on
+    /// beside a copy. `Queue::parked` and `strays` then watch the program.
     pub fn known(group: u32) -> bool {
         !matches!(Self::advertised(group), Ok(None))
     }
 
-    /// Whether a message typed now can reach a conversation that Chat does not
-    /// show.
-    pub fn strays(group: u32) -> bool {
+    /// Whether something typed now can reach a conversation that Chat does not
+    /// show. `named` is the one in Chat if a copy started, see
+    /// `Conversation::named`. The hooks then no longer tell what Terminal shows,
+    /// so the session file of this process has to name it.
+    pub fn strays(group: u32, named: Option<SessionKey>) -> bool {
         // Every write asks this. Looking for the log, as `advertised` does, could
         // read every project folder.
         let look = |home: PathBuf| match Self::advert(&home, group) {
             Ok(None) => None,
-            Ok(Some((info, ..))) => Some(info.parked_job_id.is_some()),
+            Ok(Some((info, ..))) => {
+                let now = SessionKey::new(&info.session_id);
+                Some(info.parked_job_id.is_some() || named.is_some_and(|key| key != now))
+            }
             Err(_) => Some(true),
         };
         let usual = claude_home().and_then(look);
         usual
             .or_else(|| own_home(group).and_then(look))
-            .unwrap_or(false)
+            .unwrap_or(named.is_some())
     }
 
     /// Whether the process shows this conversation right now, without a dialog
@@ -1460,12 +1461,20 @@ mod tests {
         // After /resume opened a background session here.
         HOME.replace(Some(home.path().into()));
         std::fs::write(&file, info.to_string()).unwrap();
-        assert!(!Claude::strays(me));
+        assert!(!Claude::strays(me, None));
+        // Beside a copy only this conversation takes a message.
+        let named = |id: &str| Some(SessionKey::new(id));
+        assert!(!Claude::strays(me, named("f00")));
+        assert!(Claude::strays(me, named("b00")));
+        std::fs::write(&file, "{}").unwrap();
+        assert!(!Claude::strays(me, None) && Claude::strays(me, named("f00")));
+        std::fs::remove_file(&file).unwrap();
+        assert!(!Claude::strays(me, None) && Claude::strays(me, named("f00")));
         let mut parked = info;
         parked["parkedJobId"] = "0a1b2c3d".into();
         std::fs::write(&file, parked.to_string()).unwrap();
         assert!(find().unwrap().unwrap().0.parked);
-        assert!(Claude::strays(me));
+        assert!(Claude::strays(me, None) && Claude::strays(me, named("f00")));
         HOME.take();
     }
 
@@ -1814,13 +1823,13 @@ mod tests {
         list(own.path(), pid, "b2");
         assert!(!first.shown_by(pid));
         // A background conversation belongs to no log that Chat knows.
-        assert!(!Claude::strays(pid));
+        assert!(!Claude::strays(pid, None));
         let file = own.path().join(format!("sessions/{pid}.json"));
         let known = std::fs::read_to_string(&file).unwrap();
         let mut parked: serde_json::Value = serde_json::from_str(&known).unwrap();
         parked["parkedJobId"] = "0a1b2c3d".into();
         std::fs::write(&file, parked.to_string()).unwrap();
-        assert!(Claude::strays(pid));
+        assert!(Claude::strays(pid, None));
         std::fs::write(&file, &known).unwrap();
         let second = Claude::locate(pid).unwrap();
         assert!(second.id() == "b2" && second.shown_by(pid));

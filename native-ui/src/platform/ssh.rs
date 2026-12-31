@@ -125,7 +125,9 @@ impl Forward {
             "-NT",
             "-oBatchMode=yes",
             "-oStrictHostKeyChecking=yes",
-            "-oExitOnForwardFailure=yes",
+            // The user's own forwards for this host can fail, for example because
+            // another ssh has the port. `ensure` waits for ours.
+            "-oExitOnForwardFailure=no",
             "-oConnectTimeout=8",
             "-oServerAliveInterval=8",
             "-oServerAliveCountMax=2",

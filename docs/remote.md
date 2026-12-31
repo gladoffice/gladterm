@@ -58,7 +58,7 @@ Unlike LAN mode, the helper binds only to IPv4 loopback on port 7676. Traffic on
    printf '%s/gladterm-%s/control\n' "${XDG_RUNTIME_DIR:-$(getconf DARWIN_USER_DIR)}" "$(id -u)"
    ```
 
-2. On B, run `ssh user@host` to verify the host fingerprint. Set up key-based login that works without a prompt. For a custom port, identity file, IPv6 address, or jump host, define an alias in `~/.ssh/config`. The SSH server on A must allow [StreamLocal forwarding](https://man.openbsd.org/sshd_config.5#AllowStreamLocalForwarding).
+2. On B, run `ssh user@host` to verify the host fingerprint. Set up key-based login that works without a prompt. For a custom port, identity file, IPv6 address, or jump host, define an alias in `~/.ssh/config`. If the alias has its own `LocalForward` or `RemoteForward`, GladTerm sets them up too and connects even if they fail. While GladTerm holds such a port, your own `ssh` for this alias prints a warning about it. The SSH server on A must allow [StreamLocal forwarding](https://man.openbsd.org/sshd_config.5#AllowStreamLocalForwarding).
 3. In GladTerm on B, press **Ctrl+Shift+H** or click the logo and select **Hosts** in Settings. This works from an empty window too. When Sessions already shows an SSH destination, you can also click **Hosts** beside it. Enter a trusted SSH alias or `user@host`. Enter A's socket path in the second field. Check the suggested path carefully because it uses B's user ID. Click **Save & connect**.
 4. **Sessions** lists the sessions on the selected host. Select a row and press **Enter** to attach or **W** to watch in read-only mode. If someone already controls the session, it opens read-only by default. **New shell** starts a session on that host. On the first connection, GladTerm won't install software on the host or restart the daemon.
 5. You can keep local and SSH tabs in the same window. Remote tabs and the window title show the SSH destination. Press **Ctrl+Alt+P** to search by destination while **All** is checked, **Ctrl+Shift+T** to open a tab on the current host, or **Ctrl+Shift+O** to list its sessions, in a dock or a tab. If you then switch to a tab on another computer, the list stays and offers **Show** with the name of that computer. To return to the local list, open **Hosts** and click **Sessions** next to **This computer**. If you launched GladTerm with `--socket`, this row points to the original socket and is labeled **Startup socket**.
@@ -105,7 +105,7 @@ On B, start [local Unix socket forwarding with OpenSSH](https://man.openbsd.org/
 ```bash
 local_dir=$(mktemp -d)
 printf '%s\n' "$local_dir/host"
-ssh -NT -o ExitOnForwardFailure=yes -L "$local_dir/host:/tmp/host-dir/control" user@host
+ssh -NT -L "$local_dir/host:/tmp/host-dir/control" user@host
 ```
 
 Open another terminal on B and set `sock` to the path printed on B. Run `list` first to check that the tunnel reaches the daemon. A local socket can exist even if the remote end is unreachable. The server must allow [StreamLocal forwarding](https://man.openbsd.org/sshd_config.5#AllowStreamLocalForwarding). If the server blocks it, contact the host administrator.

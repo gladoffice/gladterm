@@ -33,6 +33,19 @@ pub fn readable(text: &str) -> String {
     shown
 }
 
+/// The same for a place that cannot refuse a text.
+pub fn escaped(text: &str) -> String {
+    let mut shown = String::new();
+    for c in readable(text).chars() {
+        if reorders(c) {
+            shown.extend(c.escape_unicode());
+        } else {
+            shown.push(c);
+        }
+    }
+    shown
+}
+
 /// Characters that change the order in which the others appear.
 pub fn reorders(c: char) -> bool {
     matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{200e}' | '\u{200f}')
@@ -63,5 +76,6 @@ mod tests {
         assert_eq!(readable("a\u{3164}b\u{ffa0}"), "a\\u{3164}b\\u{ffa0}");
         assert_eq!(readable("a\n\u{3164}\nb"), "a\\n\\u{3164}\nb");
         assert!(readable("a\u{202e}b").contains(reorders));
+        assert_eq!(escaped("a\u{202e}b c"), "a\\u{202e}b c");
     }
 }

@@ -250,17 +250,22 @@ fn basename(path: &str) -> &str {
     name.strip_suffix(".exe").unwrap_or(name)
 }
 
+/// The program that a terminal starts, with its arguments.
+pub fn started(argv: &[String]) -> &[String] {
+    match argv {
+        // The + menu starts agents through our own program.
+        [_, flag, program @ ..] if flag == "--internal-agent" => program,
+        _ => argv,
+    }
+}
+
 /// Whether a new terminal gets a token for OSC 7577. Codex hides its program,
 /// folder and files from us as soon as it finds one, which breaks Chat. So no
 /// shell gets a token either, because somebody can start Codex in it.
 pub fn may_report(argv: &[String]) -> bool {
-    // The + menu starts agents through our own program.
-    let program = match argv {
-        [_, flag, program, ..] if flag == "--internal-agent" => program,
-        [program, ..] => program,
-        [] => return false,
-    };
-    named(basename(program)).is_some_and(|agent| agent.id != "codex")
+    let program = started(argv).first();
+    let agent = program.and_then(|program| named(basename(program)));
+    agent.is_some_and(|agent| agent.id != "codex")
 }
 
 /// Recognize an agent by its executable, or by the script that Node.js, Bun,

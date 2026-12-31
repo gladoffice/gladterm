@@ -44,7 +44,8 @@ pub struct Conversation {
     /// command.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub entry: String,
-    /// The arguments of that entry skipped permission prompts.
+    /// The arguments of that entry skipped permission prompts. A `program` with
+    /// this reported more than its session started with, so only a click runs it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unasked: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]

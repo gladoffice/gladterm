@@ -6,7 +6,7 @@
   border-top: 1px solid var(--line);
   align-items: start;
 }
-.documentation aside {
+.documentation nav {
   position: sticky;
   top: 24px;
   max-height: calc(100dvh - 60px);
@@ -16,21 +16,21 @@
   padding-right: 8px;
   color: var(--muted);
 }
-.documentation aside h2 {
+.documentation nav h2 {
   color: var(--ink);
   font-size: 15px;
   letter-spacing: -0.02em;
   margin: 0 0 7px;
 }
-.documentation aside a {
+.documentation nav a {
   display: flex;
   align-items: center;
   padding: 6px 8px;
   line-height: 1.35;
   border-radius: 6px;
 }
-.documentation aside a:hover,
-.documentation aside a[aria-current] {
+.documentation nav a:hover,
+.documentation nav a[aria-current] {
   background: var(--active);
   color: var(--blue);
 }
@@ -67,6 +67,10 @@
 .find kbd {
   font: 13px var(--mono);
   color: var(--muted);
+}
+.found {
+  position: absolute;
+  clip-path: inset(50%);
 }
 #results {
   margin: 16px 0;
@@ -220,7 +224,7 @@ article blockquote {
     display: block;
     padding: 18px 0 60px;
   }
-  .documentation aside {
+  .documentation nav {
     position: static;
     padding: 0;
     margin-bottom: 22px;

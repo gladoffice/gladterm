@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "»Ustvari« naredi seznam vseh datotek, tudi tistih v mapah. Shranite ga poleg njih, da jih pozneje preverite.",
   "Different": "Drugačna",
   "Different. This is not the same file.": "Drugačna. To ni ista datoteka.",
+  "Everything in this folder is hidden.": "Vse v tej mapi je skrito.",
   "Filters in use: {}": "Filtri v uporabi: {}",
   "Clear filters": "Počisti filtre",
   "Clear scrollback": "Počisti zgodovino izpisa",

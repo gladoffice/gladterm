@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "「作成」では、フォルダー内のものも含むすべてのファイルの一覧を作成します。ファイルと同じ場所に保存すれば、後で検証できます。",
   "Different": "不一致",
   "Different. This is not the same file.": "不一致です。同じファイルではありません。",
+  "Everything in this folder is hidden.": "このフォルダーの項目はすべて非表示です。",
   "Filters in use: {}": "使用中のフィルター：{}",
   "Clear filters": "フィルターをクリア",
   "Clear scrollback": "スクロール履歴を消去",

@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "Crea genera una llista de tots els fitxers, també dels que hi ha dins de carpetes. Desa-la al costat d’ells per verificar-los més tard.",
   "Different": "Diferent",
   "Different. This is not the same file.": "Diferent. Aquest no és el mateix fitxer.",
+  "Everything in this folder is hidden.": "Tot el contingut d’aquesta carpeta està amagat.",
   "Filters in use: {}": "Filtres en ús: {}",
   "Clear filters": "Esborra els filtres",
   "Clear scrollback": "Esborra l’historial de desplaçament",

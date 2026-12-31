@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "Creează face o listă cu toate fișierele, inclusiv cele din dosare. Salveaz-o lângă ele pentru a le verifica mai târziu.",
   "Different": "Diferit",
   "Different. This is not the same file.": "Diferit. Nu este același fișier.",
+  "Everything in this folder is hidden.": "Tot ce se află în acest dosar este ascuns.",
   "Filters in use: {}": "Filtre folosite: {}",
   "Clear filters": "Șterge filtrele",
   "Clear scrollback": "Golește istoricul derulării",

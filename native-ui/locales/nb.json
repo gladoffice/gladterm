@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "«Opprett» lager en liste over alle filer, også de i mapper. Lagre den ved siden av dem, så du kan bekrefte dem senere.",
   "Different": "Forskjellig",
   "Different. This is not the same file.": "Forskjellig. Dette er ikke den samme filen.",
+  "Everything in this folder is hidden.": "Alt i denne mappen er skjult.",
   "Filters in use: {}": "Filtre i bruk: {}",
   "Clear filters": "Tøm filtre",
   "Clear scrollback": "Tøm rullehistorikken",

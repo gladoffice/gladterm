@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "‘만들기’는 폴더 안의 파일을 포함한 모든 파일의 목록을 만듭니다. 나중에 검증할 수 있도록 파일 옆에 저장하세요.",
   "Different": "불일치",
   "Different. This is not the same file.": "일치하지 않습니다. 같은 파일이 아닙니다.",
+  "Everything in this folder is hidden.": "이 폴더의 모든 항목이 숨겨져 있습니다.",
   "Filters in use: {}": "사용 중인 필터: {}",
   "Clear filters": "필터 지우기",
   "Clear scrollback": "스크롤 기록 지우기",

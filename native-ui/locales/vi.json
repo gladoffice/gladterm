@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "“Tạo” sẽ lập danh sách mọi tệp, kể cả tệp trong thư mục. Lưu danh sách bên cạnh các tệp để sau này xác minh.",
   "Different": "Không khớp",
   "Different. This is not the same file.": "Không khớp. Đây không phải cùng một tệp.",
+  "Everything in this folder is hidden.": "Mọi thứ trong thư mục này đều bị ẩn.",
   "Filters in use: {}": "Bộ lọc đang dùng: {}",
   "Clear filters": "Xóa bộ lọc",
   "Clear scrollback": "Xóa lịch sử đầu ra",

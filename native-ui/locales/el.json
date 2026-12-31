@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "Η «Δημιουργία» φτιάχνει μια λίστα όλων των αρχείων, και όσων βρίσκονται σε φακέλους. Αποθηκεύστε τη δίπλα τους για να τα επαληθεύσετε αργότερα.",
   "Different": "Διαφορετικό",
   "Different. This is not the same file.": "Διαφορετικό. Δεν είναι το ίδιο αρχείο.",
+  "Everything in this folder is hidden.": "Όλα σε αυτόν τον φάκελο είναι κρυφά.",
   "Filters in use: {}": "Φίλτρα σε χρήση: {}",
   "Clear filters": "Εκκαθάριση φίλτρων",
   "Clear scrollback": "Εκκαθάριση ιστορικού κύλισης",

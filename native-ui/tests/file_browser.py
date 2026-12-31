@@ -778,6 +778,28 @@ class FileBrowser(ProjectDesktop):
             wait("later change in the replacement", lambda: file_visible(2))
             click(370, 340)
 
+    @unittest.skipIf(os.geteuid() == 0, "root may read every folder")
+    def test_an_unreadable_folder_closes_together_with_its_error(self):
+        locked = Path.cwd() / "vault"
+        locked.mkdir()
+        locked.chmod(0)
+        self.addCleanup(locked.chmod, 0o700)
+
+        def error():
+            # Between the four rows and the bar at the bottom.
+            return text_at((10, 300, 240, 810))
+
+        with self.project_window():
+            wait("folder listed", lambda: file_visible(3))
+            self.assertFalse(error())
+            click(142, file_row(3))
+            wait("reason below the tree", error)
+            capture_view("unreadable-folder")
+            x("sleep", 0.6)  # Not a double click.
+            click(142, file_row(3))
+            wait("no reason for a closed folder", lambda: not error())
+            click(370, 340)
+
     def test_refresh_reloads_directory_after_external_change(self):
         with self.project_window():
             new = Path.cwd() / "extra.rs"

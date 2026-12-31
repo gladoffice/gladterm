@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "„Loo“ koostab loendi kõigist failidest, ka kaustades olevatest. Salvesta see nende kõrvale, et neid hiljem kinnitada.",
   "Different": "Erinev",
   "Different. This is not the same file.": "Erinev. See pole sama fail.",
+  "Everything in this folder is hidden.": "Kõik selles kaustas on peidetud.",
   "Filters in use: {}": "Kasutusel filtrid: {}",
   "Clear filters": "Tühjenda filtrid",
   "Clear scrollback": "Tühjenda kerimisajalugu",

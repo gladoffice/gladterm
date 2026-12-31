@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "«Создать» составляет список всех файлов, в том числе из папок. Сохраните его рядом с ними, чтобы потом их проверить.",
   "Different": "Отличается",
   "Different. This is not the same file.": "Отличается. Это не тот же файл.",
+  "Everything in this folder is hidden.": "Всё содержимое этой папки скрыто.",
   "Filters in use: {}": "Используемые фильтры: {}",
   "Clear filters": "Сбросить фильтры",
   "Clear scrollback": "Очистить буфер прокрутки",

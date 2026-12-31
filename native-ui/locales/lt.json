@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "„Sukurti“ sudaro visų failų, taip pat ir esančių aplankuose, sąrašą. Įrašykite jį šalia jų, kad vėliau galėtumėte juos patikrinti.",
   "Different": "Skiriasi",
   "Different. This is not the same file.": "Skiriasi. Tai ne tas pats failas.",
+  "Everything in this folder is hidden.": "Viskas šiame aplanke paslėpta.",
   "Filters in use: {}": "Naudojami filtrai: {}",
   "Clear filters": "Išvalyti filtrus",
   "Clear scrollback": "Išvalyti slinkimo istoriją",

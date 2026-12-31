@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "”Skapa” gör en lista över alla filer, även dem i mappar. Spara den bredvid dem så att du kan verifiera dem senare.",
   "Different": "Annorlunda",
   "Different. This is not the same file.": "Annorlunda. Det här är inte samma fil.",
+  "Everything in this folder is hidden.": "Allt i den här mappen är dolt.",
   "Filters in use: {}": "Filter som används: {}",
   "Clear filters": "Rensa filter",
   "Clear scrollback": "Rensa rullningshistoriken",

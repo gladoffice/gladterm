@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "„Създаване“ прави списък на всички файлове, също и на тези в папки. Запазете го до тях, за да ги проверите по-късно.",
   "Different": "Различен",
   "Different. This is not the same file.": "Различен. Това не е същият файл.",
+  "Everything in this folder is hidden.": "Всичко в тази папка е скрито.",
   "Filters in use: {}": "Използвани филтри: {}",
   "Clear filters": "Изчистване на филтрите",
   "Clear scrollback": "Изчистване на буфера за превъртане",

@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "“बनाएँ” सभी फ़ाइलों की सूची बनाता है, फ़ोल्डरों के अंदर वाली फ़ाइलों की भी। बाद में सत्यापन के लिए इसे उन फ़ाइलों के साथ सहेजें।",
   "Different": "अलग",
   "Different. This is not the same file.": "अलग है। यह वही फ़ाइल नहीं है।",
+  "Everything in this folder is hidden.": "इस फ़ोल्डर में सब कुछ छिपा है।",
   "Filters in use: {}": "इस्तेमाल में फ़िल्टर: {}",
   "Clear filters": "फ़िल्टर हटाएँ",
   "Clear scrollback": "स्क्रॉल इतिहास साफ़ करें",

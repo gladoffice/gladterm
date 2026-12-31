@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "“Buat” menyusun daftar semua berkas, termasuk yang ada di dalam folder. Simpan daftar di samping berkas tersebut untuk memverifikasinya nanti.",
   "Different": "Berbeda",
   "Different. This is not the same file.": "Berbeda. Ini bukan berkas yang sama.",
+  "Everything in this folder is hidden.": "Semua isi folder ini tersembunyi.",
   "Filters in use: {}": "Filter yang digunakan: {}",
   "Clear filters": "Hapus filter",
   "Clear scrollback": "Hapus riwayat gulir",

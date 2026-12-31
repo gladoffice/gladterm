@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "“তৈরি করুন” সব ফাইলের তালিকা বানায়, ফোল্ডারের ভেতরের ফাইলগুলোরও। পরে যাচাই করতে তালিকাটি ফাইলগুলোর পাশে সংরক্ষণ করুন।",
   "Different": "ভিন্ন",
   "Different. This is not the same file.": "ভিন্ন। এটি একই ফাইল নয়।",
+  "Everything in this folder is hidden.": "এই ফোল্ডারের সবকিছু লুকানো আছে।",
   "Filters in use: {}": "ব্যবহৃত ফিল্টার: {}",
   "Clear filters": "ফিল্টারগুলো মুছুন",
   "Clear scrollback": "স্ক্রলের ইতিহাস সাফ করুন",

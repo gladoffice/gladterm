@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "Aanmaken maakt een lijst van alle bestanden, ook van die in mappen. Sla de lijst naast de bestanden op om ze later te verifiëren.",
   "Different": "Verschillend",
   "Different. This is not the same file.": "Verschillend. Dit is niet hetzelfde bestand.",
+  "Everything in this folder is hidden.": "Alles in deze map is verborgen.",
   "Filters in use: {}": "Filters in gebruik: {}",
   "Clear filters": "Filters wissen",
   "Clear scrollback": "Scrollgeschiedenis wissen",

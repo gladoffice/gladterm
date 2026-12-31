@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "“Izveidot” sastāda visu datņu sarakstu, arī mapēs esošo. Saglabājiet to blakus datnēm, lai tās vēlāk pārbaudītu.",
   "Different": "Atšķiras",
   "Different. This is not the same file.": "Atšķiras. Šī nav tā pati datne.",
+  "Everything in this folder is hidden.": "Viss šajā mapē ir paslēpts.",
   "Filters in use: {}": "Izmantotie filtri: {}",
   "Clear filters": "Notīrīt filtrus",
   "Clear scrollback": "Notīrīt ritināšanas vēsturi",

@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "”Luo” tekee luettelon kaikista tiedostoista, myös kansioissa olevista. Tallenna se niiden viereen, niin voit varmentaa ne myöhemmin.",
   "Different": "Erilainen",
   "Different. This is not the same file.": "Erilainen. Tämä ei ole sama tiedosto.",
+  "Everything in this folder is hidden.": "Kaikki tässä kansiossa on piilotettu.",
   "Filters in use: {}": "Käytössä olevat suodattimet: {}",
   "Clear filters": "Tyhjennä suodattimet",
   "Clear scrollback": "Tyhjennä vierityshistoria",

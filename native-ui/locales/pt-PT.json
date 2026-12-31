@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "Criar gera uma lista de todos os ficheiros, incluindo os que estão em pastas. Guarde-a junto deles para os verificar mais tarde.",
   "Different": "Diferente",
   "Different. This is not the same file.": "Diferente. Este não é o mesmo ficheiro.",
+  "Everything in this folder is hidden.": "Tudo nesta pasta está oculto.",
   "Filters in use: {}": "Filtros em utilização: {}",
   "Clear filters": "Limpar filtros",
   "Clear scrollback": "Limpar histórico de deslocamento",

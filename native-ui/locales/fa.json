@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "«ایجاد» فهرستی از همهٔ پرونده‌ها، از جمله پرونده‌های داخل پوشه‌ها، می‌سازد. آن را کنار پرونده‌ها ذخیره کنید تا بعداً تأییدشان کنید.",
   "Different": "متفاوت",
   "Different. This is not the same file.": "متفاوت است. این همان پرونده نیست.",
+  "Everything in this folder is hidden.": "همه‌چیز در این پوشه پنهان است.",
   "Filters in use: {}": "پالایه‌های در حال استفاده: {}",
   "Clear filters": "پاک کردن پالایه‌ها",
   "Clear scrollback": "پاک کردن تاریخچهٔ پیمایش",

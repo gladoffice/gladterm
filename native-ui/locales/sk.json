@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "„Vytvoriť“ zostaví zoznam všetkých súborov, aj tých v priečinkoch. Uložte ho vedľa nich, aby ste ich mohli neskôr overiť.",
   "Different": "Líši sa",
   "Different. This is not the same file.": "Líši sa. Nie je to ten istý súbor.",
+  "Everything in this folder is hidden.": "Všetko v tomto priečinku je skryté.",
   "Filters in use: {}": "Použité filtre: {}",
   "Clear filters": "Vymazať filtre",
   "Clear scrollback": "Vymazať históriu výstupu",

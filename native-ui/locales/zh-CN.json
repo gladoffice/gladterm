@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "“新建”会为所有文件（包括文件夹中的文件）生成列表。将列表保存在这些文件旁边，以便日后验证。",
   "Different": "不一致",
   "Different. This is not the same file.": "不一致。这不是同一个文件。",
+  "Everything in this folder is hidden.": "此文件夹中的内容均已隐藏。",
   "Filters in use: {}": "正在使用的筛选：{}",
   "Clear filters": "清除筛选",
   "Clear scrollback": "清空滚动历史",

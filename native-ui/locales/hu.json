@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "A „Létrehozás” listát készít az összes fájlról, a mappákban lévőkről is. Mentse mellé, hogy később ellenőrizni tudja őket.",
   "Different": "Eltérő",
   "Different. This is not the same file.": "Eltérő. Ez nem ugyanaz a fájl.",
+  "Everything in this folder is hidden.": "Ebben a mappában minden rejtett.",
   "Filters in use: {}": "Használt szűrők: {}",
   "Clear filters": "Szűrők törlése",
   "Clear scrollback": "Görgetési előzmények törlése",

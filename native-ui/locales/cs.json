@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "„Vytvořit“ sestaví seznam všech souborů, i těch ve složkách. Uložte ho vedle nich, abyste je mohli později ověřit.",
   "Different": "Liší se",
   "Different. This is not the same file.": "Liší se. Není to stejný soubor.",
+  "Everything in this folder is hidden.": "Vše v této složce je skryté.",
   "Filters in use: {}": "Použité filtry: {}",
   "Clear filters": "Vymazat filtry",
   "Clear scrollback": "Vymazat historii výstupu",

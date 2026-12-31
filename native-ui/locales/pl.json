@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "„Utwórz” tworzy listę wszystkich plików, także tych w folderach. Zapisz ją obok nich, aby później je zweryfikować.",
   "Different": "Różni się",
   "Different. This is not the same file.": "Różni się. To nie jest ten sam plik.",
+  "Everything in this folder is hidden.": "Wszystko w tym folderze jest ukryte.",
   "Filters in use: {}": "Używane filtry: {}",
   "Clear filters": "Wyczyść filtry",
   "Clear scrollback": "Wyczyść bufor przewijania",

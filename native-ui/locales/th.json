@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "“สร้าง” จะทำรายการของไฟล์ทั้งหมด รวมถึงไฟล์ในโฟลเดอร์ บันทึกไว้ข้างไฟล์เหล่านั้นเพื่อยืนยันในภายหลัง",
   "Different": "ไม่ตรงกัน",
   "Different. This is not the same file.": "ไม่ตรงกัน นี่ไม่ใช่ไฟล์เดียวกัน",
+  "Everything in this folder is hidden.": "ทุกรายการในโฟลเดอร์นี้ถูกซ่อนอยู่",
   "Filters in use: {}": "ตัวกรองที่ใช้อยู่: {}",
   "Clear filters": "ล้างตัวกรอง",
   "Clear scrollback": "ล้างประวัติเอาต์พุต",

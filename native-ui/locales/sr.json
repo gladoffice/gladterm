@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "„Направи“ прави списак свих датотека, и оних у фасциклама. Сачувајте га поред њих да бисте их касније проверили.",
   "Different": "Различито",
   "Different. This is not the same file.": "Различито. Ово није иста датотека.",
+  "Everything in this folder is hidden.": "Све у овој фасцикли је скривено.",
   "Filters in use: {}": "Филтери у употреби: {}",
   "Clear filters": "Обриши филтере",
   "Clear scrollback": "Очисти претходни излаз",

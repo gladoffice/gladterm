@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "“Oluştur”, klasörlerdekiler dahil tüm dosyaların listesini yapar. Dosyaları daha sonra doğrulamak için listeyi onların yanına kaydedin.",
   "Different": "Farklı",
   "Different. This is not the same file.": "Farklı. Bu aynı dosya değil.",
+  "Everything in this folder is hidden.": "Bu klasördeki her şey gizli.",
   "Filters in use: {}": "Kullanılan filtreler: {}",
   "Clear filters": "Filtreleri temizle",
   "Clear scrollback": "Kaydırma geçmişini temizle",

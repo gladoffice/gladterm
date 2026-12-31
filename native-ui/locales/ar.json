@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "ينشئ «إنشاء» قائمة بجميع الملفات، بما فيها الموجودة داخل المجلدات. احفظها بجانبها للتحقق منها لاحقًا.",
   "Different": "مختلف",
   "Different. This is not the same file.": "مختلف. هذا ليس الملف نفسه.",
+  "Everything in this folder is hidden.": "كل ما في هذا المجلد مخفي.",
   "Filters in use: {}": "عوامل التصفية المستخدمة: {}",
   "Clear filters": "مسح عوامل التصفية",
   "Clear scrollback": "مسح سجل تمرير الطرفية",

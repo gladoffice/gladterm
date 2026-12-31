@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "Crea genera un elenco di tutti i file, anche di quelli nelle cartelle. Salvalo accanto a essi per verificarli in seguito.",
   "Different": "Diverso",
   "Different. This is not the same file.": "Diverso. Non è lo stesso file.",
+  "Everything in this folder is hidden.": "Tutto il contenuto di questa cartella è nascosto.",
   "Filters in use: {}": "Filtri in uso: {}",
   "Clear filters": "Cancella filtri",
   "Clear scrollback": "Cancella cronologia di scorrimento",

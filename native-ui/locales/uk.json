@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "«Створити» складає список усіх файлів, зокрема й тих, що в теках. Збережіть його поруч із ними, щоб потім їх перевірити.",
   "Different": "Відрізняється",
   "Different. This is not the same file.": "Відрізняється. Це не той самий файл.",
+  "Everything in this folder is hidden.": "Усе в цій теці приховано.",
   "Filters in use: {}": "Застосовані фільтри: {}",
   "Clear filters": "Очистити фільтри",
   "Clear scrollback": "Очистити буфер прокручування",

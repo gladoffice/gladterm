@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "„Izradi” izrađuje popis svih datoteka, i onih u mapama. Spremite ga pokraj njih da biste ih kasnije provjerili.",
   "Different": "Različito",
   "Different. This is not the same file.": "Različito. Ovo nije ista datoteka.",
+  "Everything in this folder is hidden.": "Sve u ovoj mapi je skriveno.",
   "Filters in use: {}": "Filtri u upotrebi: {}",
   "Clear filters": "Očisti filtre",
   "Clear scrollback": "Očisti prethodni ispis",

@@ -266,6 +266,7 @@
   "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.": "Créer établit une liste de tous les fichiers, y compris ceux des dossiers. Enregistrez-la à côté d’eux pour les vérifier plus tard.",
   "Different": "Différent",
   "Different. This is not the same file.": "Différent. Ce n’est pas le même fichier.",
+  "Everything in this folder is hidden.": "Tout le contenu de ce dossier est masqué.",
   "Filters in use: {}": "Filtres utilisés : {}",
   "Clear filters": "Effacer les filtres",
   "Clear scrollback": "Effacer l’historique du terminal",

@@ -790,20 +790,28 @@ impl Claude {
     /// `Conversation::named`. The hooks then no longer tell what Terminal shows,
     /// so the session file of this process has to name it.
     pub fn strays(group: u32, named: Option<SessionKey>) -> bool {
+        Self::elsewhere(group, named).unwrap_or(named.is_some())
+    }
+
+    /// Whether the session file names another conversation than the one in which
+    /// a dialog came. Without the file, the hooks have to tell.
+    pub fn left(group: u32, asked_in: SessionKey) -> bool {
+        Self::elsewhere(group, Some(asked_in)).unwrap_or(false)
+    }
+
+    fn elsewhere(group: u32, shown: Option<SessionKey>) -> Option<bool> {
         // Every write asks this. Looking for the log, as `advertised` does, could
         // read every project folder.
         let look = |home: PathBuf| match Self::advert(&home, group) {
             Ok(None) => None,
             Ok(Some((info, ..))) => {
                 let now = SessionKey::new(&info.session_id);
-                Some(info.parked_job_id.is_some() || named.is_some_and(|key| key != now))
+                Some(info.parked_job_id.is_some() || shown.is_some_and(|key| key != now))
             }
             Err(_) => Some(true),
         };
         let usual = claude_home().and_then(look);
-        usual
-            .or_else(|| own_home(group).and_then(look))
-            .unwrap_or(named.is_some())
+        usual.or_else(|| own_home(group).and_then(look))
     }
 
     /// Whether the process shows this conversation right now, without a dialog
@@ -1476,6 +1484,8 @@ mod tests {
         let named = |id: &str| Some(SessionKey::new(id));
         assert!(!Claude::strays(me, named("f00")));
         assert!(Claude::strays(me, named("b00")));
+        let left = |id| Claude::left(me, SessionKey::new(id));
+        assert!(!left("f00") && left("b00"));
         std::fs::write(&file, "{}").unwrap();
         assert!(!Claude::strays(me, None) && Claude::strays(me, named("f00")));
         let mut queue = Queue::default();

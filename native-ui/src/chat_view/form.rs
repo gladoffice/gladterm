@@ -28,6 +28,7 @@ use crate::{
     theme::{Theme, UiColors},
     views::{MarkdownEvent, MarkdownPreview},
     worker::{
+        SessionKey,
         profile::{Detector, Profile},
         rich::Gutter,
     },
@@ -143,6 +144,8 @@ pub(crate) struct FormView {
     page: usize,
     /// Tells dialogs apart. No answer goes on after another one was shown.
     dialog: usize,
+    /// The conversation in Chat when the dialog came.
+    session: Option<SessionKey>,
 }
 
 impl Picks {
@@ -220,6 +223,7 @@ impl FormView {
             rows,
             page: 0,
             dialog: 0,
+            session: None,
             form: form.clone(),
         };
         view.show(form, cx);
@@ -529,6 +533,20 @@ impl Client {
         {
             next = None;
         }
+        if let Some(view) = chat.form.as_deref_mut()
+            && view.session != chat.state.session
+        {
+            // The same dialog in another conversation asks something else.
+            if view.session.is_some() {
+                view.dialog += 1;
+                view.kept.clear();
+                view.picks = Picks::of(&view.form);
+                view.fill(cx);
+                view.since = Instant::now();
+                cx.notify();
+            }
+            view.session = chat.state.session;
+        }
         match (chat.form.as_deref_mut(), next) {
             (None, None) => {}
             // The dialog can be drawn in parts between two keys.
@@ -576,7 +594,9 @@ impl Client {
                 if !rows.admit(&form) {
                     return;
                 }
-                chat.form = Some(Box::new(FormView::new(form, rows, cx)));
+                let mut view = FormView::new(form, rows, cx);
+                view.session = chat.state.session;
+                chat.form = Some(Box::new(view));
                 self.read_plan(cx);
                 cx.notify();
             }
@@ -792,15 +812,15 @@ impl Client {
         if view.sending.is_some() {
             return;
         }
-        let (form, dialog) = (view.form.clone(), view.dialog);
+        let shown = (view.form.clone(), view.dialog, view.session);
         let plan = view
             .plan
             .as_ref()
-            .filter(|_| goal != Goal::Cancel && form.request.is_none())
+            .filter(|_| goal != Goal::Cancel && view.form.request.is_none())
             .map(|plan| (plan.path.clone(), plan.text.clone()));
         view.confirming = !matches!(goal, Goal::Tab(_));
         view.sending = Some(cx.spawn_in(w, async move |this, cx| {
-            let result = deliver(&this, (form, dialog), goal, plan, source, target, cx).await;
+            let result = deliver(&this, shown, goal, plan, source, target, cx).await;
             let _ = this.update_in(cx, |this, w, cx| this.finish_form(result, w, cx));
         }));
         cx.notify();
@@ -1458,7 +1478,7 @@ fn approve_label(hint: &str) -> String {
 /// result stops here. Nothing is ever sent twice.
 async fn deliver(
     this: &WeakEntity<Client>,
-    (mut form, dialog): (Form, usize),
+    (mut form, dialog, session): (Form, usize, Option<SessionKey>),
     goal: Goal,
     plan: Option<(PathBuf, String)>,
     source: Option<Source>,
@@ -1477,7 +1497,9 @@ async fn deliver(
         let seq = quiet(this, cx).await?;
         // The same dialog can belong to another conversation by now. Claude Code
         // can also be writing the file that tells, so look again.
-        let stale = this.read_with(cx, |this, _| this.stale(&target, &Review::Viewport(seq)));
+        let stale = this.read_with(cx, |this, _| {
+            this.stale(&target, &Review::Viewport(seq), session)
+        });
         if cx
             .background_spawn(stale.map_err(|_| GONE.to_owned())?)
             .await

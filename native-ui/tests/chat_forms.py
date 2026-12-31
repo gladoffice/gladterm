@@ -883,7 +883,7 @@ def exercise(api):
         ask("one")
         before = len(notes("key"))
         x("key", "Down", "Return")
-        report("waiting", "input needed", parkedJobId="0a1b2c3d")
+        report("waiting", "input needed", sessionId="b00")
         x("key", "Return")
         x("sleep", "1.5")
         assert notes("key")[before:] == [] and notes("done") == answers

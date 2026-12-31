@@ -6,7 +6,7 @@ from pathlib import Path
 
 import classic
 from crash import serve, shell, window
-from editor import clipboard
+from editor import clipboard, set_clipboard
 from flow import click, count, return_to_main, screen, wait, x
 from tab_titles import paste
 from workspace import title
@@ -120,6 +120,7 @@ def exercise(api):
             )
             paste(invalid)
             x("key", "ctrl+s")
+            set_clipboard("not copied")
             wait(
                 name + " keeps the refused text",
                 lambda expected=invalid: copy_json() == expected,

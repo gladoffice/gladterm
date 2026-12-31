@@ -1026,6 +1026,12 @@ impl Chat {
                 || shown.starts_with("[Pasted "))
     }
 
+    /// The terminal gets or has a message that no report confirmed yet. That
+    /// ends in time, at the latest after `REPORT`.
+    pub fn unreported(&self) -> bool {
+        self.sending && (self.write.is_some() || self.overdue.is_some())
+    }
+
     /// The task belongs to the window that sent the message, so its page must
     /// stay there until the reply arrives.
     pub fn awaiting_reply(&self) -> bool {
@@ -1037,6 +1043,13 @@ impl Chat {
     pub fn leave_pty_chat(&mut self) -> Option<String> {
         // A key that was not written yet is given up.
         self.pressing = None;
+        // The user can edit there what Codex gave back.
+        if matches!(self.harness.detector, Detector::Native(Harness::Codex))
+            && matches!(self.state.status, "Interrupted" | "Failed")
+            && !self.sending
+        {
+            self.sent.retain(|s| s.index < self.state.prompts);
+        }
         // The first message to OpenCode was typed, also if it has a session by now.
         let direct = self.pending.is_some() && self.harness.sends_directly(&self.state);
         if !self.sending || self.harness.is_acp() || direct {
@@ -1408,13 +1421,6 @@ impl Client {
         chat.overdue = chat.sending.then(|| {
             cx.spawn(async move |this, cx| {
                 async_io::Timer::after(REPORT).await;
-                // A hidden tab reads no reports. It gets them when it is shown.
-                while matches!(
-                    this.read_with(cx, |this, _| matches!(this.mode, Mode::Sleeping)),
-                    Ok(true)
-                ) {
-                    async_io::Timer::after(REPORT).await;
-                }
                 let _ = this.update(cx, |this, cx| {
                     let chat = this.chat.as_mut().unwrap();
                     if chat.sending && chat.pending.is_none() {

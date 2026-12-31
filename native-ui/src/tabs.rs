@@ -1518,6 +1518,25 @@ impl Client {
         })
     }
 
+    /// Hide the tab. Chat first learns what became of a message on its way.
+    fn rest(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let unreported = self.chat.as_ref().is_some_and(|chat| chat.unreported());
+        if !matches!(self.mode, Mode::Chat(_)) || !unreported {
+            return self.hide(window, cx);
+        }
+        self.blur(cx);
+        self.area = None;
+        cx.spawn_in(window, async move |this, cx| {
+            async_io::Timer::after(std::time::Duration::from_millis(250)).await;
+            let _ = this.update_in(cx, |page, window, cx| {
+                if page.area.is_none() {
+                    page.rest(window, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
     fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.blur(cx);
         self.area = None;

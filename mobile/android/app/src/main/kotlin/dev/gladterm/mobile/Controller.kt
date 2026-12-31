@@ -106,6 +106,7 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         val reason = when (error) {
             is MobileException.Disconnected -> error.reason
             is MobileException.Rejected -> error.reason
+            is MobileException.Unanswered -> error.reason
         }
         val sentence = reason.substringBefore('\n')
         val known = ENGLISH_MESSAGES.find { english.getString(it) == sentence } ?: return reason

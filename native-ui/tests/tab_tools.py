@@ -39,6 +39,8 @@ def panes_and_views(cli):
     """Closed panes and docked views return to their places, in order with tabs."""
 
     def reopen():
+        # The window ignores keys until the pane from before is ready.
+        x("sleep", 0.5)
         x("key", "ctrl+alt+shift+t")
 
     def docks():
@@ -79,15 +81,17 @@ def panes_and_views(cli):
     for name in names:
         with open(name, "w") as out:
             out.write("on disk\n")
+    ready = "terminal", "wait", "--text", "$ ", "--timeout", 10, "--pane"
     (home,) = tabs()[0]
-    cli.text("terminal", "wait", "--text", "$ ", "--pane", home, "--timeout", 10)
+    cli.text(*ready, home)
     cli.text("terminal", "run", f"cd {folder}", "--pane", home)
     nothing()
     # Files and Sessions share a stack. Editor stands beside them.
     cli.json("dock", "show", "files")
-    cli.json("dock", "show", "sessions")
     cli.json("file", "follow", "active")
     wait("folder of the terminal", lambda: files() == (str(folder), "active"))
+    # Files stops following behind Sessions.
+    cli.json("dock", "show", "sessions")
     for name in names:
         cli.json("file", "open", name, "--keep", "--focus")
     cli.json("editor", "show", names[0], "--focus")
@@ -101,6 +105,7 @@ def panes_and_views(cli):
     kept = cli.json(*split)
     down = ("pane", "split", "down", "--pane", kept["pane"], "--directory", folder)
     ended = cli.json(*down)
+    cli.text(*ready, ended["pane"])
     cli.text("terminal", "run", "echo once >> count", "--pane", ended["pane"])
     wait("command", (folder / "count").exists)
     cli.text("pane", "focus", "--pane", home)

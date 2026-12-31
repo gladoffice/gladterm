@@ -18,11 +18,11 @@ use crate::platform::{
 };
 use gladterm_control::commands;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     ffi::{OsStr, OsString},
     fs,
     io::{self, ErrorKind, Read as _},
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
     sync::{
         Arc, OnceLock,
         atomic::{AtomicBool, Ordering},
@@ -263,15 +263,7 @@ impl Work {
             // 7-Zip opens the files by their names.
             unchanged()?;
             let name = name.file_name().unwrap();
-            let path = publish(
-                &output,
-                pinned,
-                folder,
-                name,
-                false,
-                &HashSet::new(),
-                allowed,
-            )?;
+            let path = publish(&output, pinned, folder, name, false, allowed)?;
             Ok(Done {
                 paths: vec![path],
                 removed: LeftOut::default(),
@@ -333,27 +325,17 @@ fn staged<T>(
     .map_err(|e| cannot_write(folder, e))?
 }
 
-/// How a disk that ignores case compares names.
-fn folded(name: &OsStr) -> String {
-    name.to_string_lossy().to_lowercase()
-}
-
-/// Give `from` a free name in the folder. A number never makes one of the
-/// `reserved` names, which other entries of the archive still need.
+/// Give `from` a free name in the folder.
 fn publish(
     from: &Path,
     pinned: &Path,
     folder: &Path,
     name: &OsStr,
     is_dir: bool,
-    reserved: &HashSet<String>,
     allowed: Allowed,
 ) -> Result<PathBuf, Failure> {
     for n in 1..1000 {
         let path = numbered(&folder.join(name), is_dir, "", n);
-        if n > 1 && reserved.contains(&folded(path.file_name().unwrap())) {
-            continue;
-        }
         allowed(&path).map_err(Failure::Refused)?;
         match files::rename_new(from, &pinned.join(path.file_name().unwrap())) {
             Ok(()) => return Ok(path),
@@ -361,9 +343,11 @@ fn publish(
             Err(e) => return Err(cannot_write(folder, e)),
         }
     }
-    Err(Failure::Message(
-        tr("That name is taken. Choose a different folder.").into(),
-    ))
+    Err(name_taken())
+}
+
+fn name_taken() -> Failure {
+    Failure::Message(tr("That name is taken. Choose a different folder.").into())
 }
 
 fn extract(
@@ -465,53 +449,51 @@ fn extract(
         removed.outside.extend(outside);
         removed.outside.sort();
         if to.is_none() {
-            let path = publish(&root, pinned, folder, &name, true, &HashSet::new(), allowed)?;
+            let path = publish(&root, pinned, folder, &name, true, allowed)?;
             return Ok(Done {
                 paths: vec![path],
                 removed,
             });
         }
         // Without what was left out. Another entry can have the name of that.
-        let mut items = items().map_err(broken)?;
-        // Links by the first name on their way.
-        let mut links = HashMap::<_, Vec<_>>::new();
-        for (name, _) in &items {
-            if let Ok(target) = fs::read_link(contents.join(name)) {
-                let mut parts = target.components();
-                if let Some(first) = parts.find(|part| *part != Component::CurDir) {
-                    let first = first.as_os_str().to_owned();
-                    links.entry(first).or_default().push(name.clone());
-                }
-            }
-        }
-        // These get another name. A link to one would lead to the older entry.
-        let mut taken: Vec<_> = items
-            .iter()
-            .map(|(name, _)| name.clone())
-            .filter(|name| pinned.join(name).symlink_metadata().is_ok())
-            .collect();
-        let mut left_out = HashSet::new();
-        while let Some(name) = taken.pop() {
-            for link in links.remove(&name).unwrap_or_default() {
-                left_out.insert(link.clone());
-                taken.push(link);
-            }
-        }
-        items.retain(|(name, _)| !left_out.contains(name));
-        removed
-            .outside
-            .extend(left_out.into_iter().map(PathBuf::from));
-        removed.outside.sort();
-        items.sort();
-        for (name, _) in &items {
+        let mut found = items().map_err(broken)?;
+        found.sort();
+        for (name, _) in &found {
             allowed(&folder.join(name)).map_err(Failure::Refused)?;
         }
+        // An entry whose name is taken gets its number here already. A link to it
+        // leads to nothing then, wherever it is and whatever the disk compares.
+        let mut old_names = HashMap::new();
+        let free = |path: PathBuf| path.symlink_metadata().is_err();
+        for (name, is_dir) in found {
+            if free(pinned.join(&name)) {
+                continue;
+            }
+            let new = (2..)
+                .map(|n| numbered(Path::new(&name), is_dir, "", n))
+                .filter(|new| free(contents.join(new)))
+                .take(1000)
+                .find(|new| free(pinned.join(new)))
+                .ok_or_else(name_taken)?;
+            files::rename_new(&contents.join(&name), &contents.join(&new)).map_err(broken)?;
+            old_names.insert(new, name);
+        }
+        let left_out = staging::remove_links_to(&contents, pinned).map_err(broken)?;
+        removed.outside.extend(left_out.into_iter().map(|path| {
+            let top = path.iter().next().map(Path::new);
+            match top.and_then(|top| Some((top, old_names.get(top)?))) {
+                Some((top, old)) if top == path => old.into(),
+                Some((top, old)) => Path::new(old).join(path.strip_prefix(top).unwrap()),
+                None => path,
+            }
+        }));
+        removed.outside.sort();
+        let mut items = items().map_err(broken)?;
+        items.sort();
         stop_if(canceled)?;
         let mut paths: Vec<PathBuf> = Vec::new();
-        let reserved = items.iter().map(|(name, _)| folded(name)).collect();
         for (name, is_dir) in &items {
-            let from = contents.join(name);
-            match publish(&from, pinned, folder, name, *is_dir, &reserved, allowed) {
+            match publish(&contents.join(name), pinned, folder, name, *is_dir, allowed) {
                 Ok(path) => paths.push(path),
                 Err(error) => return Err(partly(error, &paths)),
             }
@@ -919,10 +901,12 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_numbered_name_never_takes_that_of_another_entry() {
-        let members = [("a", "first"), ("a 2", "second")];
-        let (_dir, root, _done) = unpack(&members, &[("link", "a 2")]);
+    /// Extract these beside an older `a`.
+    fn beside_a(
+        members: &[(&str, &str)],
+        links: &[(&str, &str)],
+    ) -> (tempfile::TempDir, PathBuf, Done) {
+        let (dir, root, _done) = unpack(members, links);
         let to = root.join("to");
         fs::create_dir(&to).unwrap();
         fs::write(to.join("a"), "old").unwrap();
@@ -932,13 +916,56 @@ mod tests {
             to: Some(to.clone()),
             password: None,
         });
-        assert!(done.unwrap().removed.outside.is_empty());
+        (dir, to, done.unwrap())
+    }
+
+    #[test]
+    fn a_numbered_name_never_takes_that_of_another_entry() {
+        let members = [("a", "first"), ("a 2", "second")];
+        let (_dir, to, done) = beside_a(&members, &[("link", "a 2")]);
+        assert!(done.removed.outside.is_empty());
         assert_eq!(names(&to), ["a", "a 2", "a 3", "link"]);
         let text = |name| fs::read_to_string(to.join(name)).unwrap();
         assert_eq!(
             ["a", "a 2", "a 3", "link"].map(text),
             ["old", "second", "first", "second"]
         );
+        let many: Vec<_> = (2..1100).map(|n| format!("a {n}")).collect();
+        let mut members = vec![("a", "first")];
+        members.extend(many.iter().map(|name| (&**name, "")));
+        let (_dir, to, _) = beside_a(&members, &[]);
+        assert_eq!(fs::read_to_string(to.join("a 1100")).unwrap(), "first");
+    }
+
+    #[test]
+    fn no_link_anywhere_leads_to_an_older_entry() {
+        let members = [("a", "new"), ("dir/ok", "ok"), ("dir/sub/x", "")];
+        let links = [
+            ("dir/link", "../a"),
+            ("dir/next", "link"),
+            ("dir/good", "ok"),
+            ("dir/sub/far", "../../dir/next"),
+            ("top", "dir/../a"),
+            ("upper", "A"),
+        ];
+        let (_dir, to, done) = beside_a(&members, &links);
+        let mut outside = ["dir/link", "dir/next", "dir/sub/far", "top"]
+            .map(PathBuf::from)
+            .to_vec();
+        // The disk decides whether this is the same name.
+        if to.join("A").exists() {
+            outside.push("upper".into());
+        }
+        assert_eq!(done.removed.outside, outside);
+        assert_eq!(names(&to.join("dir")), ["good", "ok", "sub"]);
+        assert_eq!(fs::read_to_string(to.join("a 2")).unwrap(), "new");
+        // A folder that gets a number keeps the links that stay in it.
+        let members = [("a/x", "new"), ("b", "")];
+        let links = [("a/good", "x"), ("a/link", "../a/x"), ("deep", "a/x")];
+        let (_dir, to, done) = beside_a(&members, &links);
+        assert_eq!(done.removed.outside, ["a/link", "deep"].map(PathBuf::from));
+        assert_eq!(names(&to.join("a 2")), ["good", "x"]);
+        assert_eq!(names(&to), ["a", "a 2", "b"]);
     }
 
     #[test]

@@ -5,7 +5,7 @@ use super::raw;
 use super::{Ignored, walk};
 use crate::platform::files::{self, MetadataExt as _};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs, io,
     path::{Component, Path, PathBuf},
 };
@@ -169,6 +169,53 @@ pub fn remove_dangling(root: &Path, links: &[PathBuf]) -> io::Result<Vec<PathBuf
         }
     }
     Ok(removed)
+}
+
+/// Remove links whose way leads to nothing here but to an entry of `older`, the
+/// folder where all this goes, and the links to those.
+pub fn remove_links_to(root: &Path, older: &Path) -> io::Result<HashSet<PathBuf>> {
+    let real = files::canonicalize(root)?;
+    let mut removed = HashSet::new();
+    loop {
+        let before = removed.len();
+        walk(root, |path, info, _| {
+            if info.is_symlink()
+                && let Some(missing) = missing(path)?
+                && let Ok(name) = missing.strip_prefix(&real)
+                && (removed.contains(name)
+                    || name.components().count() == 1
+                        && older.join(name).symlink_metadata().is_ok())
+            {
+                remove_link(path, info)?;
+                removed.insert(path.strip_prefix(root).unwrap().to_owned());
+            }
+            Ok(true)
+        })?;
+        if removed.len() == before {
+            return Ok(removed);
+        }
+    }
+}
+
+/// The first place on the way of a link where nothing is. Another link on the way
+/// that leads to nothing has a place of its own.
+fn missing(link: &Path) -> io::Result<Option<PathBuf>> {
+    let mut at = link.parent().unwrap().to_owned();
+    for part in fs::read_link(link)?.components() {
+        let Ok(folder) = files::canonicalize(&at) else {
+            return Ok(None);
+        };
+        // Windows does not understand `..` in such a path.
+        at = match part {
+            Component::CurDir => folder,
+            Component::ParentDir => folder.parent().unwrap_or(&folder).to_owned(),
+            part => folder.join(part),
+        };
+        if at.symlink_metadata().is_err() {
+            return Ok(Some(at));
+        }
+    }
+    Ok(None)
 }
 
 /// What an archive contains but its folder does not.

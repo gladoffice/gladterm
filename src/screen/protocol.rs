@@ -621,6 +621,9 @@ impl<V: Vt> Emulator<V> {
             }
             // A VT220 with SIXEL and ANSI colors.
             b"c" | b"0c" => self.replies.push(b"\x1b[?62;4;22c"),
+            // Emacs asks for the background color only from version 242 on, and
+            // Ghostty would say 0. This is what Alacritty says.
+            b">c" | b">0c" => self.replies.push(b"\x1b[>0;2600;1c"),
             b"16t" => self
                 .replies
                 .push(format!("\x1b[6;{};{}t", CELL.1, CELL.0).as_bytes()),
@@ -1339,6 +1342,16 @@ mod tests {
             );
             screen.advance(b"\x1b_Ga=d,d=I,i=2\x1b\\");
             assert!(screen.frame(2, None).unwrap().terminal.images.is_empty());
+        }
+    }
+
+    #[test]
+    fn both_engines_report_the_same_version() {
+        for &engine in ENGINES {
+            let (mut screen, replies) = engine.open(Size(20, 4)).unwrap();
+            screen.advance(b"\x1b[>c\x1b[>0c");
+            let answers = Vec::from(replies.queue.take());
+            assert_eq!(answers, b"\x1b[>0;2600;1c".repeat(2), "{engine:?}");
         }
     }
 

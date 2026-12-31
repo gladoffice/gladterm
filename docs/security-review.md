@@ -10,6 +10,20 @@ This page helps an independent reviewer to start quickly. It describes the curre
 
 GladTerm has no accounts, no telemetry and no crash reporter. Errors go to standard error of the process. The desktop contacts GitHub for the [update check](guide/README.md#update-notices), and every other connection starts with an action of the user.
 
+## Scope
+
+The review for 1.0.0 covers what the [release checklist](../TODO.md#before-the-first-stable-release) names: control of sessions, remote and mobile access, automation, the clipboard, plugins, logs and permissions. Both programs of a normal installation belong to it, the service `gladtermd` and the desktop `gladterm-ui`, with the launcher `gladterm`, its helpers for agents and the phone apps. Linux comes first. macOS and Windows use the same code above `src/pty/`, `src/process/`, `control/src/platform/` and `native-ui/src/platform/`.
+
+The following is outside: the agents and shells that run in a terminal, OpenSSH, Cloudflare, the system's own services, and the experiments in `research/` and `bench/`. Bundled programs such as 7-Zip and FFmpeg matter for how GladTerm starts and limits them.
+
+## How the boundaries are built
+
+- **One service per user.** `gladtermd` owns every PTY and listens only on a Unix socket in a folder that must be private. It never opens a network port. Whoever reaches the socket is the user. The operating system decides that, and there is no password.
+- **One controller per session.** Each connection is a client. Control belongs to the connection and ends with it. Others can watch. A client that sent `watch` cannot change anything until it asks for control.
+- **Remote access uses the same socket or a smaller protocol.** A desktop reaches another computer through OpenSSH, which forwards the whole socket. A phone or paired desktop gets the few requests of `src/bin/gladterm/mobile.rs`, which never passes a request on as it came. A foreground helper listens for a pairing and ends with the panel.
+- **Permissions of agents are judged in one place.** `authorize` in `src/commands.rs` finds the caller by its processes, not by what it says about itself. The desktop shows the question. Only a process with the name of the desktop can answer. This stops mistakes, not a hostile program of the same user.
+- **Output is data.** The service parses it and sends finished cells to the windows. A reply to the program goes into its input queue, which has a limit. Copying, links and notifications are requests that the desktop checks again.
+
 ## Trust boundaries
 
 | Side | Trusted with | Must not be able to |
@@ -24,6 +38,44 @@ GladTerm has no accounts, no telemetry and no crash reporter. Errors go to stand
 | GitHub releases for the update check | A version number and notes shown as plain text | Install or start anything |
 
 A hostile program that runs as the same user is **not** a boundary. It can read the socket, imitate the desktop and change the settings. The [permissions of agents](cli.md#permissions-of-agents) say the same. Installed plugins, startup scripts and custom agents run with the rights of the user by design, although Lua hooks for Chat and docked views run with a small set of functions.
+
+## Promises to test
+
+Each line is a promise of the user documentation, with the code that keeps it. Python tests without a folder are in `native-ui/tests/`.
+
+| Promise | Kept by | Checked by |
+|---|---|---|
+| The service refuses a folder that others can enter | `serve` in `src/main.rs`, `is_private` in `control/src/platform/` | `tests.test_hostile` |
+| Only one client types, and nobody takes control from another | `control` and `owns_control` in `src/session.rs` | `tests.test_daemon`, `tests.test_hostile` |
+| A review of the screen counts only for that screen and program | `input` in `src/session.rs` | `tests.test_daemon` |
+| A read-only device reads. A device in control sends one reviewed line or a named key. | `src/bin/gladterm/mobile.rs` | `tests.test_hostile`, `mobile/tests/connection.py` |
+| An invitation holds for two minutes, serves the first device with the key and ends with **Stop sharing** | `src/bin/gladterm/share.rs`, `pair/src/lib.rs` | `tests.test_hostile`, `pair/tests/share.rs`, `pair.py` |
+| An agent needs an answer of the user for another terminal and cannot give it | `authorize` in `src/commands.rs`, `src/commands/ask.rs`, `control/src/permission.rs` | `tests.test_hostile`, `cli_permission.py` |
+| Nobody types into a terminal whose agent waits for an approval | `unasked` in `src/commands/terminal.rs` | `cli_agent.py`, unit tests in `control/` |
+| MCP reads no text or titles, and changes only the layout of the chosen window | `src/bin/gladterm/mcp.rs` | `automation.py` |
+| No program reads the clipboard. Only the focused pane replaces it, if the setting allows it. | `copy_request` in `src/screen/protocol.rs`, `accept_copy` in `native-ui/src/grid/selection.rs` | `tests.test_hostile`, `tests.test_daemon`, `primary.py` |
+| Output cannot press a key or read a file through a picture | `src/screen/protocol.rs`, `src/screen/graphics.rs` | `tests.test_hostile`, `src/screen/fuzz.rs` |
+| Links open only after a click. The browser gets only web addresses without a user name or password. | `native-ui/src/grid/hints.rs`, `native-ui/src/views/markdown.rs` | `terminal_locations.py`, `chat_links.py`, `markdown_preview.py`, unit tests in `native-ui/src/grid/hints.rs` |
+| Only a report with the token of its own terminal can offer a command to resume, and only a known agent runs again | `src/resume.rs`, `native-ui/src/tabs/resume.rs` | `tests.test_hostile`, `resume_agents.py` |
+| Journals of Chat and the search index are private to the user | `Events` in `src/session.rs`, `native-ui/src/history/index.rs` | `tests.test_hostile`, unit tests in `native-ui/src/history/` |
+| A plugin in a folder runs only the version that the user reviewed | `native-ui/src/packages/` | `plugin_packages.py` |
+| An archive writes only inside its target | `native-ui/src/platform/archive/staging.rs` | `archives.py` |
+| The update check installs and starts nothing | `native-ui/src/update.rs` | `updates.py` |
+
+## Accepted limits
+
+These are known and documented. A report about one of them is useful if it shows more harm than this list.
+
+- **Programs of the same user.** They can use the socket without the permission levels, name themselves like the desktop, edit the settings and read journals. A process that leaves its terminal and its environment counts as the user.
+- **Ending a session.** The `close` request of the service works while another client has control, so that a person can always clean up. A paired device has no such request.
+- **SSH.** A forwarded socket gives the whole service, not a part of it.
+- **Pairing.** The first device with the invitation gets in. A picture of the QR code is enough. With a tunnel, Cloudflare sees addresses and times, but no content. The service is reachable for attempts, so others can disturb a pairing.
+- **Clipboard.** Programs in the focused pane may replace it by default. Remote programs can too.
+- **Replies.** Terminal protocols ask for some echoes. An identifier in OSC 99 comes back, limited to 128 letters, digits and `_-+.`, and so do the numbers of pictures. None of them contains a line break.
+- **Logs.** The journals of Chat contain prompts and replies as plain text while the session exists.
+- **Lua.** Hooks have limits for memory and instructions. A single call of a built-in function cannot be interrupted.
+- **Previews.** Helpers run with limits for time and memory, without a sandbox of the system. Parsers for pictures, fonts and Markdown run inside the desktop.
+- **Packages.** The Windows programs are not signed yet.
 
 ## Entry points
 
@@ -55,7 +107,7 @@ Paths in the third column are relative to the repository root.
 
 ## Run a private instance
 
-Use a disposable account or virtual machine for hostile input. Build as described in [Contributing](../CONTRIBUTING.md#run-a-local-build), or use the programs of a published package. Then follow [Isolate a development build](guide/README.md#isolate-a-development-build), with every private directory in one place.
+Use a disposable account or virtual machine for hostile input. Build as described in [Contributing](../CONTRIBUTING.md#run-a-local-build) with `cargo build --release --locked` and `./native-ui/build.sh`, or use the programs of a published package. The tests of the service need only the first of the two. Then follow [Isolate a development build](guide/README.md#isolate-a-development-build), with every private directory in one place.
 
 ```bash
 export HOME=$(mktemp -d)
@@ -75,6 +127,7 @@ Run a daemon test with `tests/run.sh tests.NAME` and a desktop test with `native
 
 | Area | Tests |
 |---|---|
+| Hostile clients, devices, agents and output against a private service | `tests.test_hostile` |
 | Sessions, control, replies, screen limits | `tests.test_daemon`, `tests.test_grid` |
 | Window sockets and permissions | `tests.test_window`, `cli_permission.py`, unit tests in `control/` |
 | Terminal protocols, clipboard, paste | `protocols.py`, `ime_paste.py`, `selection.py`, unit tests in `src/screen/` |
@@ -94,7 +147,7 @@ Run a daemon test with `tests/run.sh tests.NAME` and a desktop test with `native
 
 These places carry the most risk or have the least independent attention.
 
-1. **The parser and its replies.** `src/screen/fuzz.rs` only tries a small number of short random streams. Use a coverage-guided fuzzer on `src/screen/` with long OSC strings, pictures and synchronized updates. Every reply enters the input queue of a program. Check that no reply contains text that the output chose.
+1. **The parser and its replies.** `src/screen/fuzz.rs` only tries a small number of short random streams. Use a coverage-guided fuzzer on `src/screen/` with long OSC strings, pictures and synchronized updates. Every reply enters the input queue of a program. Check that no reply contains text that the output chose, except for the [identifiers](#accepted-limits) of the protocols.
 2. **Observer and controller.** Look for a request that changes a session without control, and for races between `claim`, `watch`, a disconnect and a paste review.
 3. **Read-only pairing and the restricted SSH line.** Compare the requests that the bridge in `src/bin/gladterm/mobile.rs` lets through with everything the service accepts.
 4. **A hostile SSH host.** Send the desktop malformed frames, pictures, transcripts and events. Check the memory a host can make it use.

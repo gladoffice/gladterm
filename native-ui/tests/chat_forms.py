@@ -871,6 +871,7 @@ def exercise(api):
         wait("folder of the plan", lambda: folders() == [str(harbor.resolve())])
         assert notes("done") == answers
         sp.run([APP, "dock", "hide", "left"], check=True, timeout=30)
+        at_rest()
         close()
 
         # Without its file a plan stays in the original prompt.

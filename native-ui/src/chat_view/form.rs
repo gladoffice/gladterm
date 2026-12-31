@@ -541,11 +541,11 @@ impl Client {
             // The same dialog in another conversation asks something else. No
             // click or key that began before may answer it.
             view.dialog += 1;
-            view.page += 1;
             view.kept.clear();
-            view.picks = Picks::of(&view.form);
-            view.fill(cx);
+            view.picks.touched = false;
             view.since = Instant::now();
+            view.show(view.form.clone(), cx);
+            self.read_plan(cx);
             self.blur_form(w, cx);
             cx.notify();
         }

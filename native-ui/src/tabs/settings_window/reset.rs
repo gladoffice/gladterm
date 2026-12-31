@@ -106,10 +106,13 @@ impl Tabs {
             ))
         })?;
         if let Err(e) = self.change_keys(Bindings::reset, cx) {
-            if let Some(bytes) = previous {
-                crate::theme::write(&path, &bytes, true)?;
-            } else {
-                fs::remove_file(&path)?;
+            // An editor can have saved something newer meanwhile.
+            let written = defaults.to_json()?;
+            let ours = || fs::read(&path).map(|now| now == written.as_bytes());
+            match previous {
+                _ if !ours()? => {}
+                Some(bytes) => crate::theme::write_if(&path, &bytes, true, ours)?,
+                None => fs::remove_file(&path)?,
             }
             return Err(e);
         }

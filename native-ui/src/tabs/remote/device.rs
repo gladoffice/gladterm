@@ -400,7 +400,9 @@ impl Render for Device {
                     cx.listener(move |this, _, _, _| this.pressed = Some(revision)),
                 )
                 .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, _| {
-                    if !e.is_held {
+                    let k = &e.keystroke;
+                    let presses = matches!(k.key.as_str(), "enter" | "space");
+                    if presses && !k.modifiers.modified() && !e.is_held {
                         this.pressed = Some(revision);
                     }
                 }))

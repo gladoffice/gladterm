@@ -10,7 +10,7 @@ Open **Git** with **Ctrl+Shift+G** and choose **Source Control**. Check the fold
 | Changes | The index and the saved file on disk | **Stage file** stages the entire saved file, including a deletion. |
 | Untracked files | An empty file and the new file | **Stage file** adds just this file to the index. |
 
-A file can appear in both **Staged changes** and **Changes**. Select each entry to see which lines will be committed and which will stay on disk. Switch between unified and side-by-side views in the patch footer. Choose **Back** to return to the list. If you save a file while a patch is open, the list reloads when you go back.
+A file can appear in both **Staged changes** and **Changes**. Select each entry to see which lines will be committed and which will stay on disk. **Stage file** then replaces the staged version with the saved file, and **Unstage file** discards it. If it has lines that are not in the saved file, copy them from the patch first. Switch between unified and side-by-side views in the patch footer. Choose **Back** to return to the list. If you save a file while a patch is open, the list reloads when you go back.
 
 1. Save any open edits you want to include. Click the plus next to each file to stage it. Click the minus to unstage a file.
 2. Review **Staged changes**. Enter a commit message and choose **Commit staged**. Check the repository and message again before confirming. The commit includes the entire index. Closing Git asks before it discards a message. GladTerm leaves unstaged edits and untracked files alone and never pushes the commit.

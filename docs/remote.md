@@ -121,9 +121,9 @@ sock=/tmp/client-dir/host
 
 **Restore the original tab.** First check that the daemon and your program are still running on A. Stop the old tunnel and set up forwarding again at the same local path on B. If SSH exited unexpectedly and left a socket behind, remove it only after confirming the old tunnel has stopped and the path belongs to the temporary forward you created on B. **Never delete the daemon socket on A.**
 
-Return to the disconnected tab and press **F5** or click **Reconnect**. Input stays paused on the controlling tab. Check the screen, then follow the instructions in the footer to resume typing. Press **F6** to reopen your local draft. Keystrokes and pastes you already sent may have taken effect. The client won't resend them.
+Return to the disconnected tab and press **F5** or click **Reconnect**. Input stays paused on the controlling tab. Check the screen, then follow the instructions in the footer to resume typing. Keystrokes and pastes you already sent may have taken effect. The client won't resend them.
 
-If someone else has taken control, wait for them to release it and try again. If the daemon has restarted, GladTerm refuses to reattach even if the session ID matches. If you chose a new private directory on B, copy your draft out of the old window and run `list` and `attach` with the new path. Once the tunnel stops, clean up only the temporary directories you created.
+If someone else has taken control, wait for them to release it and try again. If the daemon has restarted, GladTerm refuses to reattach even if the session ID matches. If you chose a new private directory on B, run `list` and `attach` with the new path. Once the tunnel stops, clean up only the temporary directories you created.
 
 ## Typing over slow connections
 
@@ -141,7 +141,7 @@ Control a session in GPUI on A, then run this command on B. You can also click *
 ./gladterm --socket "$sock" attach 1 --watch
 ```
 
-1. The read-only window on B shows **Watching**. You can select and copy text. The grid follows the controller's scroll position and dimensions. If the screen doesn't fit, reduce the local font size or enlarge the window. Press **F6** to read. Draft editing and pasting are disabled. The window sends no keystrokes, mouse reports, focus events, or resize events to the PTY.
+1. The read-only window on B shows **Watching**. You can select and copy text. The grid follows the controller's scroll position and dimensions. If the screen doesn't fit, reduce the local font size or enlarge the window. Pasting is disabled. The window sends no keystrokes, mouse reports, focus events, or resize events to the PTY.
 2. On A, press **Ctrl+Shift+O** and choose **Release** for Session 1. A keeps watching. Only this tab gives up control. Input already submitted may still take effect.
 3. On B, review the screen and click **Take control**. If someone still has control, press **Esc** to keep watching. GladTerm doesn't queue requests or force a takeover. When the new controller enters the grid, it may resize the PTY and trigger a TUI redraw. To hand control back to A, repeat the steps with the roles reversed.
 

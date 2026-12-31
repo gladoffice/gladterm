@@ -177,6 +177,8 @@ gladterm terminal new --wait --close -- make test     # its own session, needs n
 gladterm terminal key ctrl-c --session 3
 ```
 
+`--close` deletes the session and its history, even if the answer has only the last lines of a long output. Leave it out if you need all of the output.
+
 To type something and wait for the reaction, pass on the `position` of the answer. Then nothing in between is lost. The line of the cursor does not count, because the typed text appears there. After `wait --text` and `--regex`, the position is behind the line that matched, so the same match does not count again. For a program that goes on in such a line, pass on the position minus 1.
 
 ```sh
@@ -335,7 +337,7 @@ gladterm theme import ~/Downloads/dracula.itermcolors --for terminal
 gladterm icons import icons.vsix --theme "Magenta"
 ```
 
-- **Settings.** The commands check values like the Settings window and save the same file. If one value is wrong, nothing changes. Most changes apply at once in every window of the process. `applies` in the JSON says `next_start` for the others. `settings import` leaves alone what the file does not contain. `settings reset --all` also resets shortcuts and removes saved permissions of agents.
+- **Settings.** The commands check values like the Settings window and save the same file. If one value is wrong, nothing changes. Most changes apply at once in every window of the process. `applies` in the JSON says `next_start` for the others. `settings import` leaves alone what the file does not contain. `settings reset --all` also resets shortcuts and the view of Files, removes saved permissions of agents and turns off plugins in folders. `settings export` contains none of these, so an import cannot bring them back. Save shortcuts with `shortcut export`.
 - **Guides and schemas.** `gladterm guide settings` prints the guide of the installed version, and `gladterm guide` lists the other topics. `settings schema` and `shortcut schema` print a JSON Schema for editors. None of them needs a window.
 - **Open Settings window.** It keeps its unsaved edits. A command refuses to change a setting that you are editing there. Close the window before `settings reset --all`. Commands for themes and icons stop with exit code 5 while it has unsaved edits of themes.
 - **Agents.** `settings agents` and `settings set-agent` manage the [agents that Chat starts](acp-agents.md#custom-acp-launchers). With `--tui` they manage the [programs that start in a terminal](agents.md#choose-and-change-agents). `--off` hides an agent in the **+** menu. The list shows `***` for arguments that look like secrets.
@@ -588,7 +590,7 @@ gladterm wait 5 --until ready,approval --timeout 600
 | 0 | The session reached a state. |
 | 1 | Invalid arguments or no connection to the service. |
 | 2 | The timeout passed. |
-| 3 | The session is closed or unknown, or it exited while you waited for something else. |
+| 3 | The session is closed or unknown, or it exited while you waited for something else. Also if the agent ended, left the foreground or was replaced about five seconds ago, unless you also wait for `exited`. |
 | 4 | No status for five seconds, for example because the program is not a known agent or shows nothing the rules know. This check is off when you also wait for `exited`. |
 
 `gladterm agent wait` does the same for a pane or the calling terminal.
@@ -608,7 +610,7 @@ The command asks the service twice a second and costs nothing while nobody waits
 | `gladterm run NAME --acp --list-sessions [TEXT] [--cd DIR] [-- ARG ...]` | List saved conversations in a directory without a PTY. Optional text filters displayed titles and IDs, ignoring case. |
 | `gladterm run NAME --acp --resume ID [--cd DIR] [--detach] [-- ARG ...]` | [Continue a saved ACP conversation](agents.md#continuing-a-saved-acp-conversation) by agent session ID. |
 | `gladterm plugin list` | Show installed plugins. |
-| `gladterm plugin install [--native] FILE` | Install a trusted file as it is when the command starts. Use `--native` for a native executable. Review existing copies before updating. |
+| `gladterm plugin install NAME.chat.lua` | Install a trusted [Chat adapter](extensions/chat.md) as it is when the command starts. Review existing copies before updating. |
 | `gladterm plugin install FOLDER` | Install a [plugin in a folder](worker.md#plugins-in-folders-experimental). It stays off. |
 | `gladterm plugin remove NAME` | Remove the installed filename including its extension, such as `length.chat.lua`, or the ID of a plugin in a folder that is off. |
 | `gladterm plugin replay NAME EVENTS.jsonl` | Preview an installed Chat adapter with local records offline. |

@@ -44,7 +44,7 @@ gladterm list --details
 gladterm list --json
 ```
 
-`gladterm terminal new --wait -- make test` runs one program in a session of its own and returns its output and exit code. See [Terminals](cli.md#terminals) for typing and waiting.
+`gladterm terminal new --wait -- make test` runs one program in a session of its own and prints its output and exit code. The command itself also succeeds if the program fails, so a script should read `.finished.exit_code` with `--json`. See [Terminals](cli.md#terminals) for typing and waiting.
 
 To act when an agent needs you, wait for its [status](cli.md#wait-for-a-status). This never sends input. To follow many changes, use [`gladterm events`](cli.md#events).
 
@@ -132,6 +132,6 @@ Each request uses a short-lived Unix connection to a [window handler](../native-
 
 ## Current limits
 
-Layout scripts run to completion. The persistent window callback can only return labels. No command answers the approval request of an agent or types into the draft of a Chat. Creating files and copying paths are left to the shell. A sequence of requests can interleave with user input. Refresh identifiers before acting on an old selection. See [the WezTerm porting guide](wezterm.md) for individual mappings and gaps.
+Layout scripts run to completion. The persistent window callback can only return labels. No command answers the approval request of an agent. `gladterm agent draft` fills the message box of a Chat and [never sends it](cli.md#agents). `gladterm editor save-as` creates a file from a document without a name or an edited picture. Creating other files and copying paths are left to the shell. A sequence of requests can interleave with user input. Refresh identifiers before acting on an old selection. See [the WezTerm porting guide](wezterm.md) for individual mappings and gaps.
 
 [The window integration test](../native-ui/tests/automation.py) exercises the real CLI, Lua, stdio MCP and two desktop windows. Run it from a built checkout on Linux with `native-ui/tests/run.sh native-ui/tests/automation.py`. Use `native-ui/tests/run.sh native-ui/tests/window_events.py` to exercise focus changes, live labels, reloads and recovery from a looping script.

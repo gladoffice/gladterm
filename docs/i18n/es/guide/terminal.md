@@ -57,7 +57,7 @@ GladTerm describe su ventana a Orca en Linux, VoiceOver en macOS y NVDA o Narrad
 - En Archivos, Git, las listas de búsqueda y configuración y los menús, las teclas de dirección leen la fila que seleccionan, incluso cuando un campo de texto situado encima mantiene el foco del teclado.
 - Las listas, los menús y el árbol de Archivos dicen la posición de una fila y cuántas filas hay.
 - El editor hexadecimal ofrece cada fila de bytes, y las teclas de dirección leen el byte seleccionado. La vista previa de un archivo Markdown ofrece sus títulos y su texto. Los enlaces de ese texto requieren el ratón.
-- Las preguntas, los errores y los avisos se leen una vez cuando aparecen. Un cuadro de diálogo ofrece todo su texto. La pregunta de un agente dirigida a GladTerm indica el atajo que lleva el teclado hasta ella.
+- Las preguntas, los errores y los avisos se leen una vez cuando aparecen. Un cuadro de diálogo ofrece todo su texto. La pregunta de un agente dirigida a GladTerm indica el atajo que lleva el foco del teclado hasta ella.
 - Las pestañas y paneles que no puedes ver no ofrecen contenido. Una ventana no anuncia nada mientras estás en otra. Una pregunta que espera en ella se lee cuando vuelves. Los avisos y errores que aparecieron mientras no estabas se leen también entonces.
 - Cada pestaña indica si su agente está trabajando, te espera, ha fallado o ha terminado.
 
@@ -67,8 +67,8 @@ GladTerm no puede detectar un prompt de contraseña en Windows, dentro de SSH, t
 
 Sitúa el puntero sobre la llave inglesa a la derecha de las pestañas o haz clic en ella y señala **Captura de pantalla**. Pulsa **Ctrl+Shift+J** para abrir el mismo menú con el teclado. Las teclas de dirección permiten moverte por él, **→** o **Intro** abren un submenú, **←** retrocede y **Esc** cierra un nivel cada vez.
 
-- **Seleccionar un área** (**Ctrl+Shift+S**) abre el cuadro de diálogo de captura de pantalla de tu escritorio, donde puedes elegir cualquier parte de cualquier monitor. GladTerm mueve el resultado a tu carpeta de capturas, de modo que desaparece la copia que escritorios como GNOME guardan en su propia carpeta. Si cancelas, no se guarda nada. Esto requiere `xdg-desktop-portal` con una implementación para tu escritorio.
-- **Todas las líneas de la terminal** enumera todas las vistas abiertas que pueden guardar todo su contenido, primero la actual. Una terminal incluye desde la fila más antigua conservada hasta la pantalla en directo, con un máximo de 4.000 filas de historial más la pantalla. Las pestañas en segundo plano se guardan sin cambiar a ellas. Si la salida cambia durante la exportación, espera a que el comando termine e inténtalo de nuevo. Un programa a pantalla completa que usa la pantalla alternativa tiene su propia cuadrícula, sin el historial de la shell.
+- **Seleccionar un área** (**Ctrl+Shift+S**) abre el cuadro de diálogo de captura de pantalla de tu escritorio, donde puedes elegir cualquier parte de cualquier monitor. GladTerm mueve el resultado a tu carpeta de capturas, de modo que desaparece la copia que escritorios como GNOME guardan en su propia carpeta. Si cancelas, no se guarda nada. En Linux, esto requiere `xdg-desktop-portal` con una implementación para tu escritorio. En Windows, pulsa **Win+Shift+S** en su lugar.
+- **Todo el contenido** enumera todas las vistas abiertas que pueden guardar todo su contenido, primero la actual. Una terminal incluye desde la fila más antigua conservada hasta la pantalla en directo, con un máximo de 4.000 filas de historial más la pantalla. Las pestañas en segundo plano se guardan sin cambiar a ellas. Si la salida cambia durante la exportación, espera a que el comando termine e inténtalo de nuevo. Un programa a pantalla completa que usa la pantalla alternativa tiene su propia cuadrícula, sin el historial de la shell.
 - **Captura con desplazamiento** es una función experimental que [une una página de cualquier aplicación](#join-a-long-page-with-scroll-select) mientras te desplazas.
 
 Asigna **Capturar la vista completa** (`screenshot.all`) en los atajos de teclado para guardar directamente la vista actual.
@@ -79,7 +79,7 @@ Exportar el historial requiere un servicio de sesiones compatible con las captur
 
 ### Guardar un archivo o una diferencia en su totalidad
 
-**Todas las líneas de la terminal** también enumera los archivos de texto abiertos y las diferencias de Git, y guarda cada uno como una imagen alta.
+**Todo el contenido** también enumera los archivos de texto abiertos y las diferencias de Git, y guarda cada uno como una imagen alta.
 
 - **Editor** guarda el texto completo, incluidas las ediciones sin guardar y las líneas plegadas, con los números de línea, las marcas de Git y el tema y la fuente actuales. Las líneas se ajustan como en el panel. Con **Ajustar líneas** desactivado, la imagen crece hasta 2.400 píxeles de texto y solo ajusta las líneas más largas. Si seleccionas texto, solo se guardan las líneas seleccionadas, siempre completas.
 - **Git** guarda la diferencia abierta, unificada o en paralelo. Una diferencia que la vista solo muestra parcialmente termina con una nota.
@@ -102,7 +102,7 @@ El escritorio necesita el portal ScreenCast y PipeWire. En Debian y Ubuntu, inst
 
 ## Elegir un color
 
-Elige **Elegir un color** en el menú Herramientas y haz clic en cualquier punto de tus pantallas. GladTerm copia el color como `#rrggbb` y lo muestra en un aviso. Esta función utiliza el mismo servicio de escritorio que **Seleccionar un área**.
+Elige **Elegir un color** en el menú Herramientas y haz clic en cualquier punto de tus pantallas. GladTerm copia el color como `#rrggbb` y lo muestra en un aviso. Esta función utiliza el mismo servicio de escritorio que **Seleccionar un área** y no está disponible en Windows.
 
 ## Desplazarse y buscar
 
@@ -154,7 +154,7 @@ Los programas pueden mostrar imágenes entre el texto de una terminal. No se req
 - **Unicode placeholders** permiten que las imágenes de Kitty funcionen dentro de tmux. Permítelos con `set -g allow-passthrough on` en tmux.
 - Las imágenes en línea de **iTerm2** funcionan como PNG, también las del `imgcat` actual.
 
-Las imágenes permanecen al cerrar la ventana y abrir de nuevo la sesión. Desaparecen del historial junto con sus filas. Al copiar texto junto a una imagen, se omite la imagen.
+Las imágenes permanecen al cerrar la ventana y abrir de nuevo la sesión. Desaparecen del historial junto con sus filas. Si cambias el ancho mientras se ejecuta un programa a pantalla completa como Vim, las imágenes y las marcas de indicador anteriores habrán desaparecido cuando termine. Al copiar texto junto a una imagen, se omite la imagen.
 
 Cada terminal conserva hasta 64 imágenes, con 8 millones de píxeles y 6 MiB en total. Cuentan todos los fotogramas de una animación. Las imágenes más antiguas se eliminan primero. Las imágenes demasiado grandes no se muestran. Todas las animaciones de una terminal juntas pueden dibujar unos 33 millones de píxeles. Los programas que necesitan más reciben un error y pueden enviar la imagen de nuevo. Los programas no pueden hacer que GladTerm lea una imagen de un archivo o de la memoria compartida.
 
@@ -187,4 +187,4 @@ Haz clic en **Tareas** encima del cuadro de mensaje para ver la lista de verific
 
 Cuando te desplazas hacia arriba o cambias de pestaña, **Mensajes nuevos** marca la primera llegada y **Más reciente** muestra el recuento. En el chat, pulsa **Alt+Shift+Page Up** o **Alt+Shift+Page Down** (Option en lugar de Alt en macOS) para ir a tu mensaje anterior o siguiente.
 
-En el chat, **Intro** envía el mensaje si está habilitada la acción de envío y **Shift+Enter** añade una línea. Con Claude Code, Codex y Antigravity, pulsar dos veces **Esc** [detiene el turno y **Shift+Tab** cambia el modo](../agents.md#stop-a-turn-or-change-the-mode-in-chat). Consulta la [configuración de agentes](../agents.md) y las [extensiones](../extensions/README.md).
+En el chat, **Intro** envía el mensaje si está habilitada la acción de envío y **Shift+Enter** añade una línea. También puedes escribir a Codex mientras trabaja. El chat muestra el mensaje como **En cola** mientras Codex lo tenga en su lista. Con Claude Code, Codex y Antigravity, pulsar dos veces **Esc** [detiene el turno y **Shift+Tab** cambia el modo](../agents.md#stop-a-turn-or-change-the-mode-in-chat). Consulta la [configuración de agentes](../agents.md) y las [extensiones](../extensions/README.md).

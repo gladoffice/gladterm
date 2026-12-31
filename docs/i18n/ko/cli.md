@@ -177,6 +177,8 @@ gladterm terminal new --wait --close -- make test     # its own session, needs n
 gladterm terminal key ctrl-c --session 3
 ```
 
+`--close`는 응답에 긴 출력의 마지막 몇 줄만 있더라도 세션과 그 기록을 삭제합니다. 전체 출력이 필요하면 사용하지 마세요.
+
 무언가를 입력하고 반응을 기다리려면 응답의 `position` 값을 다음 명령에 전달하세요. 그러면 그 사이에 나온 내용을 놓치지 않습니다. 커서가 있는 줄은 입력한 텍스트가 거기에 나타나므로 일치 대상에서 제외합니다. `wait --text`와 `--regex` 뒤의 위치는 일치한 줄 다음이므로 같은 일치를 다시 세지 않습니다. 프로그램이 그런 줄에 이어서 출력한다면 위치에서 1을 뺀 값을 전달하세요.
 
 ```sh
@@ -335,7 +337,7 @@ gladterm theme import ~/Downloads/dracula.itermcolors --for terminal
 gladterm icons import icons.vsix --theme "Magenta"
 ```
 
-- **설정.** 명령은 설정 창과 같은 방식으로 값을 확인하며 동일한 파일을 저장합니다. 값 하나라도 잘못되면 아무것도 변경하지 않습니다. 대부분의 변경 사항은 프로세스의 모든 창에 즉시 적용됩니다. 나머지는 JSON의 `applies`에 `next_start`로 표시합니다. `settings import`는 파일에 없는 설정을 그대로 둡니다. `settings reset --all`은 단축키도 초기화하고 에이전트에 저장된 권한을 제거합니다.
+- **설정.** 명령은 설정 창과 같은 방식으로 값을 확인하며 동일한 파일을 저장합니다. 값 하나라도 잘못되면 아무것도 변경하지 않습니다. 대부분의 변경 사항은 프로세스의 모든 창에 즉시 적용됩니다. 나머지는 JSON의 `applies`에 `next_start`로 표시합니다. `settings import`는 파일에 없는 설정을 그대로 둡니다. `settings reset --all`은 단축키와 파일 보기 설정도 초기화하고, 에이전트에 저장된 권한을 제거하며, 폴더 플러그인을 끕니다. `settings export`에는 이 중 어느 것도 포함되지 않으므로 가져오기로 되돌릴 수 없습니다. 단축키는 `shortcut export`로 저장하세요.
 - **가이드 및 스키마.** `gladterm guide settings`는 설치된 버전의 가이드를 출력하며 `gladterm guide`는 나머지 주제를 나열합니다. `settings schema`와 `shortcut schema`는 편집기용 JSON Schema를 출력합니다. 어느 명령에도 창이 필요 없습니다.
 - **열려 있는 설정 창.** 저장하지 않은 편집 내용은 그대로 유지됩니다. 설정 창에서 편집 중인 설정을 명령으로 변경하려 하면 거부합니다. `settings reset --all` 전에 창을 닫으세요. 테마 및 아이콘 명령은 설정 창에서 테마를 편집하고 저장하지 않은 상태라면 종료 코드 5로 중단합니다.
 - **에이전트.** `settings agents`와 `settings set-agent`는 [채팅에서 시작하는 에이전트](acp-agents.md#custom-acp-launchers)를 관리합니다. `--tui`를 지정하면 [터미널에서 시작하는 프로그램](agents.md#choose-and-change-agents)을 관리합니다. `--off`는 **+** 메뉴에서 에이전트를 숨깁니다. 목록에서 비밀 정보로 보이는 인수는 `***`로 표시합니다.
@@ -588,7 +590,7 @@ gladterm wait 5 --until ready,approval --timeout 600
 | 0 | 세션이 지정 상태 중 하나에 도달했습니다. |
 | 1 | 인수가 유효하지 않거나 서비스에 연결되지 않았습니다. |
 | 2 | 제한 시간을 초과했습니다. |
-| 3 | 세션이 닫혔거나 알 수 없거나, 다른 상태를 기다리는 도중에 종료되었습니다. |
+| 3 | 세션이 닫혔거나 알 수 없거나, 다른 상태를 기다리는 도중에 종료되었습니다. 에이전트가 약 5초 전에 종료되었거나, 포그라운드에서 벗어났거나, 교체된 경우도 마찬가지입니다(`exited`도 함께 기다리는 경우는 제외). |
 | 4 | 5초 동안 상태를 알 수 없었습니다. 예를 들어 알려진 에이전트가 아니거나 규칙에서 파악할 수 있는 내용이 표시되지 않는 경우입니다. `exited`도 함께 기다리는 경우에는 이 검사가 비활성화됩니다. |
 
 `gladterm agent wait`는 창 영역이나 명령을 호출한 터미널에 대해 같은 작업을 합니다.
@@ -608,7 +610,7 @@ gladterm wait 5 --until ready,approval --timeout 600
 | `gladterm run NAME --acp --list-sessions [TEXT] [--cd DIR] [-- ARG ...]` | PTY 없이 디렉터리에 저장된 대화를 나열합니다. 선택적 텍스트로 표시된 제목과 ID를 대소문자 구분 없이 필터링합니다. |
 | `gladterm run NAME --acp --resume ID [--cd DIR] [--detach] [-- ARG ...]` | 에이전트 세션 ID로 [저장된 ACP 대화 이어가기](agents.md#continuing-a-saved-acp-conversation). |
 | `gladterm plugin list` | 설치된 플러그인을 표시합니다. |
-| `gladterm plugin install [--native] FILE` | 명령 시작 당시의 상태 그대로 신뢰하는 파일을 설치합니다. 네이티브 실행 파일에는 `--native`를 사용하세요. 업데이트하기 전에 기존 파일을 검토하세요. |
+| `gladterm plugin install NAME.chat.lua` | 신뢰하는 [채팅 어댑터](extensions/chat.md)를 명령 시작 당시의 상태 그대로 설치합니다. 업데이트하기 전에 기존 파일을 검토하세요. |
 | `gladterm plugin install FOLDER` | [폴더 플러그인](worker.md#plugins-in-folders-experimental)을 설치합니다. 꺼진 상태로 유지됩니다. |
 | `gladterm plugin remove NAME` | `length.chat.lua`처럼 확장명을 포함한 설치된 파일 이름으로, 또는 꺼져 있는 폴더 플러그인의 ID로 제거합니다. |
 | `gladterm plugin replay NAME EVENTS.jsonl` | 로컬 기록을 사용해 설치된 채팅 어댑터를 오프라인으로 미리 봅니다. |

@@ -32,7 +32,8 @@ pub(super) struct Graphics {
     shown: VecDeque<Spot>,
     /// Kitty calls these virtual placements. Text decides where they appear.
     patterns: VecDeque<Pattern>,
-    partial: Option<(String, Vec<u8>)>,
+    /// A Kitty picture whose last part has not come.
+    pub partial: Option<(String, Vec<u8>)>,
     /// An iTerm2 picture whose last part has not come.
     pub parts: Option<(String, Vec<u8>)>,
     /// DECSDM. SIXEL pictures start at the top left and never scroll.
@@ -262,7 +263,8 @@ impl Fit {
         let full = if cols == 0 { aw } else { wide };
         let (cols, rows, aw, ah) = if room > 0. && full > room {
             let scale = room / full;
-            let rows = (f64::from(rows) * scale).ceil() as u32;
+            // Rounding errors must not add a row.
+            let rows = (tall * scale / ch - 1e-9).ceil() as u32;
             (args.num("room"), rows, aw * scale, ah * scale)
         } else {
             (cols, rows, aw, ah)
@@ -313,13 +315,13 @@ fn cut(tile: &Tile, picture: &Picture, area: [f64; 4]) -> Option<View> {
 }
 
 impl Graphics {
-    pub fn scroll(&mut self, alt: bool, shift: i32, history: usize) {
+    pub fn scroll(&mut self, alt: bool, shift: i32, history: usize, rows: i32) {
         self.shown.retain_mut(|p| {
             if p.alt != alt {
                 return true;
             }
             p.view.y -= shift;
-            p.view.y + p.view.rows as i32 > -(history as i32)
+            p.view.y < rows && p.view.y + p.view.rows as i32 > -(history as i32)
         });
         self.collect();
     }

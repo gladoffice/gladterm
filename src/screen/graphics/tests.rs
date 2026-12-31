@@ -185,6 +185,14 @@ fn pictures_in_parts<V: Vt>() {
     assert!(vt.compact_if_idle(1) && vt.graphics.parts.is_none());
     assert_eq!(shown(&mut vt, &format!("{cut}{start}{parts}{end}")), [3]);
 
+    // An unfinished Kitty picture takes nothing from the next one of iTerm2.
+    let mut vt = emulator::<V>();
+    let kitty = "\x1b_Ga=T,f=24,s=1,v=1,c=9,q=2,m=1;AAAA\x1b\\";
+    vt.advance(kitty.as_bytes());
+    assert!(!vt.compact_if_idle(1) && vt.graphics.partial.is_some());
+    assert!(vt.compact_if_idle(1) && vt.graphics.partial.is_none());
+    assert_eq!(shown(&mut vt, &format!("{kitty}{start}{parts}{end}")), [3]);
+
     // All parts together have the limit of one picture.
     let mut vt = emulator::<V>();
     vt.advance(start.as_bytes());
@@ -237,6 +245,20 @@ fn iterm_pictures_have_the_size_that_a_program_asks_for() {
             assert_eq!((image.x, image.cols), (35, 5), "{size}");
             assert_eq!(image.view().area[2..], area, "{size}");
         }
+        // 20 pixels need two rows, but only one after the picture shrinks.
+        let (mut screen, _) = open(engine, 40, 10);
+        let size = "width=10;height=20px;preserveAspectRatio=0";
+        screen.advance(format!("\x1b[35G\x1b]1337;File=inline=1;{size}:{png}\x07").as_bytes());
+        let now = frame(&mut screen);
+        let image = &now.terminal.images[0];
+        assert_eq!((image.cols, image.rows), (6, 1));
+        assert_eq!(now.cursor.unwrap().1, 0);
+        // 17 rows shrink to exactly three, whatever the rounding.
+        let (mut screen, _) = open(engine, 40, 10);
+        let size = "width=17;height=17";
+        screen.advance(format!("\x1b[38G\x1b]1337;File=inline=1;{size}:{png}\x07").as_bytes());
+        let image = &frame(&mut screen).terminal.images[0];
+        assert_eq!((image.cols, image.rows), (3, 3));
     }
 }
 
@@ -315,6 +337,23 @@ fn prompts_and_pictures_stay_when_a_smaller_screen_cuts_a_menu() {
             starts(now.terminal.images[0].y).starts_with("word"),
             "{engine:?}"
         );
+    }
+}
+
+#[test]
+fn prompts_and_pictures_leave_with_the_rows_that_a_shorter_screen_cuts() {
+    for &engine in ENGINES {
+        let (mut screen, _) = open(engine, 20, 10);
+        let picture = kitty("a=T,C=1,q=2", 1, 1);
+        screen.advance(format!("\x1b]133;A\x07$ {picture}\x1b[8H").as_bytes());
+        screen.advance(format!("\x1b]133;A\x07$ {picture}\x1b[H").as_bytes());
+        for rows in [4, 10] {
+            screen.resize(Size(20, rows)).unwrap();
+            let now = frame(&mut screen).terminal;
+            assert_eq!(now.prompts, [0], "{engine:?} {rows}");
+            let places: Vec<_> = now.images.iter().map(|i| (i.x, i.y)).collect();
+            assert_eq!(places, [(2, 0)], "{engine:?} {rows}");
+        }
     }
 }
 

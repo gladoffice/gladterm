@@ -219,15 +219,17 @@ fn cut_character(data: &[u8]) -> usize {
 }
 
 impl<V: Vt> Emulator<V> {
+    /// Move the marks and pictures of this screen up. Those without a row are gone.
     pub(super) fn shift(&mut self, delta: i32, history: usize) {
         let alt = self.vt.alternate();
+        let rows = i32::from(self.vt.size().1);
         if !alt {
             self.facts.info.prompts.retain_mut(|y| {
                 *y -= delta;
-                *y >= -(history as i32)
+                (-(history as i32)..rows).contains(y)
             });
         }
-        self.graphics.scroll(alt, delta, history)
+        self.graphics.scroll(alt, delta, history, rows)
     }
 
     // Rows that moved up without staying in the history have left it. An engine
@@ -257,8 +259,8 @@ impl<V: Vt> Emulator<V> {
         self.graphics.move_spots(spots)
     }
 
-    // Move the marks of the primary screen after a new height or a full-screen
-    // program. Its old top row still exists unless the width changed behind one.
+    // Move the marks of the primary screen after a new size or a full-screen
+    // program. The row `top` still exists unless the width changed behind one.
     pub(super) fn follow(&mut self, history: usize, top: Option<V::Mark>) {
         let depth = self.vt.history();
         let bottom = i32::from(self.vt.size().1) - 1;
@@ -382,8 +384,9 @@ impl<V: Vt> Emulator<V> {
                 let back = history as i32 - self.vt.history() as i32;
                 let bottom = i32::from(self.vt.size().1) - 1;
                 let line = top.as_ref().and_then(|top| self.vt.find(top, bottom));
+                let back = back.clamp(0, self.vt.cursor().1);
                 // Without memory only the rows from the history are too many.
-                let _ = self.keep_top(line.unwrap_or(back.max(0)));
+                let _ = self.keep_top(line.unwrap_or(back));
             }
             if top.is_none() {
                 // A new width moved these by an unknown number of rows.
@@ -785,6 +788,8 @@ impl<V: Vt> Emulator<V> {
     }
 
     fn inline_picture(&mut self, args: &str, data: &[u8]) {
+        // A Kitty picture that a program left unfinished must not take this data.
+        self.graphics.partial = None;
         let room = self.columns() - self.vt.cursor().0;
         self.graphic(&format!("{args},room={room}"), data)
     }

@@ -390,7 +390,8 @@ impl<V: Vt> Screen for Emulator<V> {
             return false;
         }
         // A program that ended in between never sends the rest of a picture.
-        let freed = self.graphics.parts.take().is_some() | self.sweep_idle(seq);
+        let parts = self.graphics.parts.take().is_some() | self.graphics.partial.take().is_some();
+        let freed = parts | self.sweep_idle(seq);
         self.vt.compact() || freed
     }
 
@@ -443,19 +444,35 @@ impl<V: Vt> Screen for Emulator<V> {
             // lines from the last one, so that one must stay.
             self.resize(Size(cols, size.1))?;
         }
-        let history = self.vt.history();
+        let mut history = self.vt.history();
         if size.0 < cols && !alt && self.graphics.has_sixel() {
             // A narrower screen wraps long rows. Cut pictures at the edge instead.
             self.vt.crop(size.0.into());
         }
-        let top = (!reflow).then(|| self.vt.mark(0));
+        let mut top = (!reflow).then(|| self.vt.mark(0));
         let rows = reflow.then(|| {
             let spots = if alt { Vec::new() } else { self.spots() };
             self.text().before_reflow(&spots)
         });
         self.vt.resize(size)?;
-        if self.console && !alt {
+        if let Some(rows) = rows {
+            let spots = self.text().after_reflow(rows);
+            if alt {
+                self.primary = None
+            } else {
+                self.move_spots(spots);
+                // From here on the rows only scroll.
+                (history, top) = (self.vt.history(), Some(self.vt.mark(0)));
+            }
+        }
+        if alt {
+            return Ok(());
+        }
+        if self.console {
             let line = match lines {
+                // The console has only the end of this line and draws it at the
+                // top. A wider row there would also hold what came before.
+                Some(0) if size.0 > cols => Some(self.line_below_cursor()),
                 Some(lines) => self.line_above_cursor(lines),
                 None => {
                     let bottom = i32::from(size.1) - 1;
@@ -464,16 +481,7 @@ impl<V: Vt> Screen for Emulator<V> {
             };
             self.keep_top(line.unwrap_or(0))?;
         }
-        if let Some(rows) = rows {
-            let spots = self.text().after_reflow(rows);
-            if alt {
-                self.primary = None
-            } else {
-                self.move_spots(spots)
-            }
-        } else if !alt {
-            self.follow(history, top)
-        }
+        self.follow(history, top);
         Ok(())
     }
     fn follow_console(&mut self) {
@@ -645,6 +653,14 @@ impl<V: Vt> Emulator<V> {
             .nth(lines.checked_sub(1)?)
     }
 
+    /// The row after the line with the cursor, which can be below the screen.
+    fn line_below_cursor(&self) -> i32 {
+        let rows = i32::from(self.vt.size().1);
+        let mut rest = self.vt.cursor().1..rows;
+        rest.find(|&row| !self.vt.wraps(row))
+            .map_or(rows, |row| row + 1)
+    }
+
     /// The console host leaves its top row in place and has empty rows below.
     /// Engines fill a taller screen from the history instead. The console host
     /// would then draw over those rows, and they would be lost. `line` is where
@@ -653,7 +669,7 @@ impl<V: Vt> Emulator<V> {
         let Size(cols, rows) = self.vt.size();
         let cursor = self.vt.cursor().1;
         if line > 0 {
-            self.vt.raise(line.min(cursor) as u16);
+            self.vt.raise(line as u16);
         } else {
             let below = i32::from(rows) - 1 - cursor;
             let back = (-line).min(below) as u16;
@@ -1486,6 +1502,39 @@ pub(crate) mod tests {
                         "{engine:?} {count} {cols}x{height}"
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn a_console_host_keeps_what_is_above_a_line_that_fills_the_screen() {
+        for &engine in ENGINES {
+            for (cols, height) in [(40, 2), (40, 5), (15, 2), (30, 1)] {
+                let what = format!("{engine:?} {cols}x{height}");
+                let (mut screen, _) = engine.open(Size(10, 2)).unwrap();
+                screen.follow_console();
+                let line = "0123456789abcdefghijklmnopqrs";
+                screen.advance(format!("\x1b]133;A\x07previous\r\n{line}").as_bytes());
+                screen.text().give(1);
+                // The console has only the last two rows, and joins them.
+                let rest = &line[10..];
+                screen.resize(Size(cols, height)).unwrap();
+                let position = screen.text().after(1);
+                let end = rest.len() as u16;
+                let (y, x) = (end / cols + 1, end % cols + 1);
+                let empty = "\r\n\x1b[K".repeat((height - y).into());
+                let drawn = format!("\x1b[H{rest}\x1b[K{empty}\x1b[{y};{x}H!");
+                screen.advance(drawn.as_bytes());
+                let all = screen.transcript().unwrap().lines;
+                let all: Vec<_> = all.iter().map(|(_, text)| text.trim_end()).collect();
+                let shown = all.join("\n");
+                let expected = format!("previous\n{line}\n{rest}!");
+                assert_eq!(shown.trim_end(), expected, "{what}");
+                // Marks and positions go with their rows.
+                let frame = screen.frame(1, None).unwrap();
+                let history = frame.history as i32;
+                assert_eq!(frame.terminal.prompts, [-history], "{what}");
+                assert_eq!(position, (screen.text().place().first, false), "{what}");
             }
         }
     }

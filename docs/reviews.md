@@ -35,7 +35,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Findings | 3 P0 and about 80 P1, most of them also in 1.0.0-alpha.1. All came from reading. The P0 could lose typed text: with AltGr on Windows, when Windows signs out, and when Settings closed with an edited agent or JSON file. Some P1 are wrong statements in the guides. |
 | Outcome | Nearly all were fixed. Two fixes were dropped. One for network folders repeated a check in 32 files, and a growing pool of background threads replaced it. One for the edges of small pictures would have left seams between tiles in a terminal. |
 | Merged whole | Four new readers looked for contradictions between about 30 branches. The parts for windows, the service and Chat are done. They found three compile errors, which were fixed, and no wrong behavior. |
-| Known and left | The edge of a small picture can fade or take the color of a picture beside it. |
+| Known and left | The edge of a small picture can fade or take the color of a picture beside it. A jump to a prompt that starts in the middle of a row can land one or more rows too high after the window got narrower. |
 | Not tried | At the time of this entry most of it was not built or run. |
 
 ### 2026-12-31 · Plugins that replace parts of the window

@@ -482,7 +482,7 @@ impl Vt for Ghostty {
         let feeds = "\n".repeat(rows.into());
         // A new size has removed the margins.
         self.erase(&format!("\x1b[{};1H{feeds}", self.size().1));
-        self.move_to((x, y - i32::from(rows)));
+        self.move_to((x, (y - i32::from(rows)).max(0)));
     }
 
     fn scroll(&mut self, delta: i32) {

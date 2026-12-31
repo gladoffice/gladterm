@@ -27,7 +27,7 @@ Si le fichier contient une erreur, les fenêtres conservent les valeurs utilisé
 
 Les fichiers peuvent être des liens. Sous Linux, une modification du fichier cible s’applique elle aussi immédiatement. Sous macOS et Windows, elle s’applique au prochain changement dans le dossier des paramètres.
 
-Une fenêtre de paramètres ouverte prend en compte la modification et conserve vos autres modifications non enregistrées. Si vous avez modifié le même paramètre dans cette fenêtre, votre modification reste en place, un message signale le changement du fichier et **Enregistrer** ne l’écrase pas. Copiez ce dont vous avez besoin et rouvrez les paramètres. Sur la page Agents, enregistrez ou abandonnez vos modifications d’agents avant d’enregistrer une autre page. Si l’agent a changé sur le disque, copiez vos modifications et rouvrez le formulaire avant d’enregistrer.
+Une fenêtre de paramètres ouverte prend en compte la modification et conserve vos autres modifications non enregistrées. Si vous avez modifié le même paramètre dans cette fenêtre, votre modification reste en place, un message signale le changement du fichier et **Enregistrer** ne l’écrase pas. Copiez ce dont vous avez besoin et rouvrez les paramètres. Sur les pages Agents et Hôtes, enregistrez ou abandonnez vos modifications avant d’enregistrer une autre page ou de fermer les paramètres. Si l’agent a changé sur le disque, copiez vos modifications et rouvrez le formulaire avant d’enregistrer.
 
 ## Laisser un agent modifier GladTerm
 

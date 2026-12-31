@@ -27,7 +27,7 @@ Si el archivo contiene un error, las ventanas conservan los valores en uso y una
 
 Los archivos pueden ser enlaces. En Linux, los cambios en el archivo enlazado también se aplican al instante. En macOS y Windows, se aplican con el siguiente cambio en la carpeta de configuración.
 
-Si hay una ventana de Ajustes abierta, incorpora el cambio y conserva los demás cambios que aún no hayas guardado. Si has modificado el mismo ajuste allí, se conserva tu edición, aparece un aviso de que ha cambiado el archivo y **Guardar** no lo sobrescribe. Copia lo que necesites y vuelve a abrir Ajustes. En la página Agentes, guarda o descarta tus cambios de agentes antes de guardar otra página. Si el agente cambió en el disco, copia tus cambios y vuelve a abrir el formulario antes de guardar.
+Si hay una ventana de Ajustes abierta, incorpora el cambio y conserva los demás cambios que aún no hayas guardado. Si has modificado el mismo ajuste allí, se conserva tu edición, aparece un aviso de que ha cambiado el archivo y **Guardar** no lo sobrescribe. Copia lo que necesites y vuelve a abrir Ajustes. En las páginas Agentes y Hosts, guarda o descarta tus cambios antes de guardar otra página o de cerrar Ajustes. Si el agente cambió en el disco, copia tus cambios y vuelve a abrir el formulario antes de guardar.
 
 ## Deja que un agente cambie GladTerm
 

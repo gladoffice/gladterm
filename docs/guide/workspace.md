@@ -295,11 +295,13 @@ Right-click an archive and choose **Extract**. Editor has the same three buttons
 
 An encrypted archive asks for its password, and again after a wrong one.
 
+A ZIP file from an older program, or from Chinese or Japanese Windows, often does not say how its names are written. On Linux and macOS, GladTerm then finds the encoding from all these names together, such as GBK or Shift_JIS, and shows and extracts readable names. A few short names can lead to a wrong guess. The files are complete then too, only their names are not readable. A name that has no meaning in the encoding stays as it is. On Windows, 7-Zip uses the encoding of the system.
+
 To make an archive, select files and folders, right-click them and choose **Compress…**. Type a name and choose **ZIP**, **7z**, **tar.gz**, **tar.xz** or **tar.zst**. The new archive goes beside the entries, or into the folder that contains all of them. A ZIP or 7z archive can have a password. Both use AES-256, which the Windows Explorer cannot open in a ZIP archive. ZIP archives always show the names inside. For 7z, **Hide file names** encrypts them too. A ZIP password has up to 99 letters, digits and symbols of a US keyboard. **tar.zst** appears if `zstd` is installed.
 
 **Fast**, **Normal** and **Smallest** choose between a quick result and a small file, for every format. Smallest can take many times longer than Normal. For 7z and tar.xz, Smallest needs up to about 700 MB of memory. Normal can use up to 60% of the memory of a computer with many processors.
 
-Nothing is ever overwritten. If a name is taken, the new entry gets a number, as in `name 2.ext`. The strip above the tree shows the work and has **Cancel**. The result appears only when it is complete. After an error or **Cancel**, nothing stays behind. If GladTerm itself is killed, a hidden folder named `.gladterm-archive-` with some more characters can remain. You can delete it.
+Nothing is ever overwritten. If a name is taken, the new entry gets a number, as in `name 2.ext`. If two files inside a ZIP, 7z or RAR archive have the same name, both arrive, the later one as `name_1.ext`. On macOS and Windows this includes names that differ only in upper and lower case, such as `README` and `readme`. In a tar archive, a later file replaces an earlier one of the same name, on macOS and Windows also if only the case differs, because that is how tar stores updates. The strip above the tree shows the work and has **Cancel**. The result appears only when it is complete. After an error or **Cancel**, nothing stays behind. If GladTerm itself is killed, a hidden folder named `.gladterm-archive-` with some more characters can remain. You can delete it.
 
 GladTerm treats every archive as untrusted:
 

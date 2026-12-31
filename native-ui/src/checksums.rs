@@ -402,6 +402,8 @@ pub fn of_file(path: &Path, wanted: &[Algorithm], read: &AtomicU64) -> io::Resul
             Ok::<_, io::Error>(work.into_iter().map(|work| work.join().unwrap()).collect())
         })?
     };
+    // Files in /proc have contents but say that they are empty.
+    let more = (&file).read(&mut [0])? > 0;
     // Another file can have this name now.
     let now = files::link_info(path)?;
     if (now.dev(), now.ino(), now.len()) != (info.dev(), info.ino(), info.len())
@@ -410,6 +412,9 @@ pub fn of_file(path: &Path, wanted: &[Algorithm], read: &AtomicU64) -> io::Resul
         return Err(io::Error::other(tr(
             "The file changed while it was read. Calculate it again.",
         )));
+    }
+    if more {
+        return Err(io::Error::other(tr("Choose a regular file.")));
     }
     Ok(values)
 }
@@ -509,6 +514,14 @@ mod tests {
         assert_eq!(values[13], "LWPNACQDBZRYXW3VHJVCJ64QBZNGHOHHHZWCLNQ");
         assert_eq!(values[14], "00000000");
         assert_eq!(values[18], "ef46db3751d8e999");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_file_with_more_than_its_size_has_no_values() {
+        let path = Path::new("/proc/version");
+        assert_eq!(path.metadata().unwrap().len(), 0);
+        assert!(of_file(path, &[Algorithm::Sha256], &AtomicU64::new(0)).is_err());
     }
 
     #[test]

@@ -1,5 +1,7 @@
 //! A private folder beside the destination. Nothing leaves it before it is
 //! complete and checked.
+#[cfg(unix)]
+use super::raw;
 use super::{Ignored, walk};
 use crate::platform::files::{self, MetadataExt as _};
 use std::{
@@ -42,22 +44,27 @@ impl Drop for Staging {
     }
 }
 
-/// Let this user read and change every folder.
+/// Let this user read and change every folder. Returns whether a name inside is
+/// not UTF-8.
 #[cfg(unix)]
-pub fn unlock(root: &Path) -> io::Result<()> {
+pub fn unlock(root: &Path) -> io::Result<bool> {
     use std::os::unix::fs::PermissionsExt;
+    let mut other = false;
     walk(root, |path, info, _| {
         let mode = info.permissions().mode();
         if info.is_dir() && mode & 0o700 != 0o700 {
             fs::set_permissions(path, fs::Permissions::from_mode(mode | 0o700))?;
         }
+        let name = path.file_name().unwrap_or_default();
+        other |= str::from_utf8(&raw(name.as_encoded_bytes())).is_err();
         Ok(true)
-    })
+    })?;
+    Ok(other)
 }
 
 #[cfg(windows)]
-pub fn unlock(_: &Path) -> io::Result<()> {
-    Ok(())
+pub fn unlock(_: &Path) -> io::Result<bool> {
+    Ok(false)
 }
 
 /// Whether a link `depth` folders below the root leads to a place inside. Only

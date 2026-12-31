@@ -16,6 +16,10 @@ READY = HOME / "ready"
 WEZ_CONFIG = HOME / "wezterm.lua"
 PROG = '{"/bin/bash", "--noprofile", "--rcfile", os.getenv("HOME") .. "/init", "-i"}'
 TABS = 20
+SIZE = "940x866"
+TAB_BAR = 26  # In WezTerm at this font size.
+# The first GladTerm window decides, and WezTerm gets the same grid.
+grid = []
 TEXT = " abcdefghijklmnopqrstuvwxyz0123456789" * 2 + " abcdefghijklmnopq"
 
 
@@ -38,6 +42,20 @@ def gladterm():
 
 @contextmanager
 def wezterm():
+    cols, rows = grid
+    # Cells of 8x18 pixels as in GladTerm, and the same window around them.
+    left, top = 940 - 8 * cols, 866 - TAB_BAR - 18 * rows
+    WEZ_CONFIG.write_text(
+        f"""local wezterm = require 'wezterm'
+return {{
+    front_end='OpenGL', enable_wayland=false, check_for_updates=false,
+    font=wezterm.font('DejaVu Sans Mono'), font_size=10.5, line_height=1.06,
+    window_padding={{left={left // 2}, right={left - left // 2}, top={top // 2}, bottom={top - top // 2}}},
+    initial_cols={cols}, initial_rows={rows}, scrollback_lines=1000,
+    default_prog={PROG}
+}}
+"""
+    )
     with (
         process(
             "wezterm-gui",
@@ -59,7 +77,8 @@ def verify_gladterm(shells, expected):
         for session in info["sessions"]:
             sid = session["id"]
             frame = api.poll(sid)
-            assert (frame["cols"], frame["rows"]) == (100, 40)
+            grid[:] = grid or [frame["cols"], frame["rows"]]
+            assert [frame["cols"], frame["rows"]] == grid
             result = api.call(op="transcript", instance=info["instance"], id=sid)
             assert [text.rstrip() for _, text in result["lines"] if text] == expected
 
@@ -80,7 +99,7 @@ def verify_wezterm(shells, expected):
     assert len({p["window_id"] for p in panes}) == 1
     for pane in panes:
         size = pane["size"]
-        assert (size["cols"], size["rows"]) == (100, 40)
+        assert [size["cols"], size["rows"]] == grid
         text = cli("get-text", "--pane-id", str(pane["pane_id"]), "--start-line=-1000")
         assert text.rstrip().splitlines() == expected
 
@@ -88,7 +107,7 @@ def verify_wezterm(shells, expected):
 def sample(win, gui, daemon, tabs, lines):
     sleep(4)
     geometry = xdo("getwindowgeometry", win).split()[-1]
-    assert geometry == "940x866", geometry
+    assert geometry == SIZE, geometry
     shells = {int(pid) for pid in READY.read_text().split()}
     children = {
         int(pid)
@@ -122,18 +141,9 @@ def main():
     config = HOME / ".config/gladterm"
     config.mkdir(parents=True)
     (config / "startup.lua").write_text(f"argv = {PROG}\n")
-    WEZ_CONFIG.write_text(
-        """local wezterm = require 'wezterm'
-return {
-    front_end='OpenGL', enable_wayland=false, check_for_updates=false,
-    font=wezterm.font('DejaVu Sans Mono'), font_size=11.25, line_height=1.06,
-    window_padding={left=20, right=20, top=36, bottom=37},
-    initial_cols=100, initial_rows=40, scrollback_lines=1000,
-    default_prog="""
-        + PROG
-        + "\n}\n"
-    )
-    for lines in (0, 1039):
+    for scrollback in (0, 1000):
+        # The last line of the screen has the prompt. The grid is known by then.
+        lines = scrollback and scrollback + grid[1] - 1
         output = f"printf '%04d{TEXT}\\n' {{1..{lines}}}\n" if lines else ""
         (HOME / "init").write_text(
             output

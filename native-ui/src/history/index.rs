@@ -12,6 +12,7 @@ use crate::{
         process,
     },
 };
+use serde_json::json;
 use std::{
     collections::HashSet,
     ffi::OsString,
@@ -22,10 +23,10 @@ use std::{
 };
 
 /// Another version can recognize other messages. The number is also in VERSION.
-const MAGIC: &[u8] = concat!("GladTerm messages 3 ", env!("CARGO_PKG_VERSION"), "\n").as_bytes();
+const MAGIC: &[u8] = concat!("GladTerm messages 4 ", env!("CARGO_PKG_VERSION"), "\n").as_bytes();
 /// Windows of two versions can be open at once. Each has a folder of its own,
 /// or both would delete what the other one just wrote.
-pub(super) const VERSION: &str = concat!("3-", env!("CARGO_PKG_VERSION"));
+pub(super) const VERSION: &str = concat!("4-", env!("CARGO_PKG_VERSION"));
 /// How long the folder of another version stays after its last change.
 const UNUSED: Duration = Duration::from_secs(7 * 24 * 3600);
 /// Older messages of a transcript with more text are read from it as before.
@@ -110,6 +111,9 @@ pub(super) struct Rows {
     pub range: Range<u64>,
     /// The hash of the transcript up to the end of the range.
     digest: u64,
+    /// What a compressed Codex transcript says about itself, or null. Only
+    /// unpacking it would tell this again.
+    pub head: Value,
     /// The newest one first.
     records: Vec<u8>,
 }
@@ -344,6 +348,7 @@ impl Index {
         };
         let range = number()?..number()?;
         let (ends_then, digest) = (number()?, number()?);
+        let head = serde_json::from_slice(take_bytes(&mut header)?).ok()?;
         let now = Stamp::of(log).ok()?;
         let same = now.length == stamp.length && now.time == stamp.time;
         // The last message in a database can change without a new one.
@@ -361,6 +366,7 @@ impl Index {
         Some(Rows {
             range,
             digest,
+            head,
             records: data,
         })
     }
@@ -476,6 +482,10 @@ impl Builder {
             }
         }
         rows.digest = new;
+        if source.packed() {
+            let head = codex_header(log).ok()?;
+            rows.head = json!({"id": head["id"], "cwd": head["cwd"], "source": head["source"]});
+        }
         let ends = ends(log, rows.range.end).ok()?;
         Some((stamp, rows, ends))
     }
@@ -490,7 +500,10 @@ impl Builder {
     ) -> io::Result<()> {
         let path = source.path();
         let target = self.index.dir.join(name(&path));
-        self.saved.retain(|saved| saved.path != target);
+        // Comparing the parts of the paths takes far longer, and this runs for
+        // each of up to tens of thousands of transcripts.
+        self.saved
+            .retain(|saved| saved.path.as_os_str() != target.as_os_str());
         if !self.make_room(modified, rows.records.len() as u64) {
             // Remember that this one is read directly, or every search would
             // lead to another build.
@@ -510,6 +523,7 @@ impl Builder {
         ] {
             header.extend(number.to_le_bytes());
         }
+        put_bytes(&mut header, rows.head.to_string().as_bytes());
         let mut start = MAGIC.to_vec();
         start.extend(hash(&(header.as_slice(), rows.records.as_slice())).to_le_bytes());
         put_bytes(&mut start, &header);
@@ -673,6 +687,7 @@ fn build(agent: Agent, log: &mut Log, range: Range<u64>) -> Option<Rows> {
     let mut rows = Rows {
         range: range.clone(),
         digest: 0,
+        head: Value::Null,
         records: vec![],
     };
     // A broken record only matters between an edit and its prompt. A newer part

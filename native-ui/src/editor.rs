@@ -529,6 +529,13 @@ impl Draft {
         self.changed(cx);
     }
 
+    /// Insert text that starts on a line of its own.
+    pub fn insert_line(&mut self, text: &str, cx: &mut Context<Self>) {
+        let start = self.buffer.selection().start;
+        let inside = start > 0 && self.buffer.text.byte(start - 1) != b'\n';
+        self.insert(&format!("{}{text}", if inside { "\n" } else { "" }), cx);
+    }
+
     fn one_line(&self) -> bool {
         self.single_line && !self.keep_breaks
     }

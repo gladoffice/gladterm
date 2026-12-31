@@ -358,8 +358,7 @@ def by_keyboard():
         xdo("key", "Return", "Return")
         sleep(0.6)
         xdo("key", "ctrl+a", "ctrl+c")
-        until("quote in the draft", lambda: "> show links" in clipboard())
-        assert "my draft" in clipboard()
+        until("quote in the draft", lambda: "my draft\n> show links" in clipboard())
         picture("quote")
 
         # So do Quote in the menu of a selection and the one below the draft.

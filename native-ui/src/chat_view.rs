@@ -1107,7 +1107,7 @@ impl ChatView {
         self.editor.update(cx, |draft, cx| {
             draft.reset(cx);
             window.focus(&draft.focus, cx);
-            draft.insert(&quote, cx);
+            draft.insert_line(&quote, cx);
             window.notify_text_input_changed(&draft.focus);
         });
         self.quoted = window.last_input_was_keyboard().then(Instant::now);

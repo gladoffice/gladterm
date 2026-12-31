@@ -28,10 +28,10 @@ Open **Settings → Agents** and choose **ACP**, or press **Ctrl+,**, **Ctrl+4**
 
 | Field | Example | Behavior |
 |---|---|---|
-| ID | `my-agent` | Use the foreground CLI command name to get the Chat action in Terminal. A blank new ID uses the executable filename. The ID of a preset cannot be changed. |
+| ID | `my-agent` | Use the foreground CLI command name to get the Chat action in Terminal. A blank new ID uses the executable filename, on Windows without the extension. The ID of a preset cannot be changed. |
 | Name | `My Agent` | Appears in the New menu, tab and Chat. |
 | File path | `/opt/My Agent/bin/my-agent` | Enter the executable name or absolute path without quotes. |
-| argv | `serve --stdio --profile 'Local work'` | Use quotes for arguments containing spaces. No shell is invoked. Variables, globs and pipes are literal. Use the agent's own authentication configuration. Arguments appear in tooltips and are saved as plain text. |
+| argv | `serve --stdio --profile 'Local work'` | Use quotes for arguments containing spaces. On Windows a backslash is an ordinary character, except directly before a double quote. No shell is invoked. Variables, globs and pipes are literal. Use the agent's own authentication configuration. Arguments appear in tooltips and are saved as plain text. |
 | SVG | `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="teal"/></svg>` | Paste optional vector artwork up to 256 KiB. Check the preview. External files and embedded raster images are disabled. |
 
 **Check adapter** or **Ctrl+Enter** requests ACP v1 initialization only, with a 90-second timeout. It does not create a session or send a prompt. A successful response does not test login or model access. **Save** or **Ctrl+S** makes the launcher available in all windows. **Discard** drops unsaved changes to the form. Press **Esc** to return to Settings. Hover over **+** and click the logo to start a new conversation. If the agent also has a terminal program, right-click the logo and choose the entry that ends in **ACP**. An override changes only the ACP command. The **TUI** tab has the terminal program.

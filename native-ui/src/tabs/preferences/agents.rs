@@ -4,9 +4,9 @@ use crate::{
     button::reach,
 };
 use anyhow::{Result, bail, ensure};
-use gladterm_control::AgentPath;
+use gladterm_control::{AgentPath, program_stem};
 use gpui::{Image, SharedString, Task, img};
-use std::{collections::HashSet, sync::Arc};
+use std::{borrow::Cow, collections::HashSet, sync::Arc};
 
 /// The programs of agents that were found, and the search for them.
 #[derive(Default)]
@@ -60,9 +60,55 @@ pub(super) struct Form {
     scroll: gpui::ScrollHandle,
 }
 
+/// The arguments in a line of text, quoted as in a shell. On Windows a backslash
+/// is an ordinary character, except directly before a double quote.
+fn split(line: &str, windows: bool) -> Option<Vec<String>> {
+    if !windows {
+        return shlex::split(line);
+    }
+    let mut text = String::new();
+    let mut quote = None;
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        text.push(c);
+        if c == '\\' && quote != Some('\'') {
+            let mut count = 1;
+            while let Some(c) = chars.next_if_eq(&'\\') {
+                text.push(c);
+                count += 1;
+            }
+            if chars.peek() != Some(&'"') {
+                text.extend(std::iter::repeat_n('\\', count));
+            } else if count % 2 == 1 {
+                // This quote is escaped, so it opens and closes nothing.
+                text.extend(chars.next());
+            }
+        } else if quote == Some(c) {
+            quote = None;
+        } else if quote.is_none() && matches!(c, '"' | '\'') {
+            quote = Some(c);
+        }
+    }
+    shlex::split(&text)
+}
+
+/// The text that `split` reads as these arguments.
+fn join(args: &[String], windows: bool) -> String {
+    let words = args.iter().map(|arg| {
+        if windows && arg.contains('\\') {
+            // `shlex` would escape each backslash. Single quotes keep them.
+            Ok(format!("'{}'", arg.replace('\'', r#"'"'"'"#)).into())
+        } else {
+            shlex::try_quote(arg)
+        }
+    });
+    let words: Result<Vec<Cow<str>>, _> = words.collect();
+    words.unwrap_or_default().join(" ")
+}
+
 /// The texts of the fields for an agent.
 fn texts(agent: &Agent) -> [String; 5] {
-    let args = shlex::try_join(agent.args.iter().map(String::as_str)).unwrap_or_default();
+    let args = join(&agent.args, cfg!(windows));
     let texts = [
         &agent.id,
         &agent.name,
@@ -225,7 +271,7 @@ impl Form {
     fn agent(&self, cx: &App) -> Result<Agent> {
         let [id, name, program, args, svg] = self.values(cx);
         let id = if id.is_empty() {
-            program.rsplit('/').next().unwrap_or_default().into()
+            program_stem(&program, cfg!(windows))
         } else {
             id
         };
@@ -240,7 +286,7 @@ impl Form {
             id,
             tr("That name is taken. Choose a different name.")
         );
-        let args = shlex::split(&args)
+        let args = split(&args, cfg!(windows))
             .ok_or_else(|| anyhow::anyhow!("argv · {}", tr("Invalid pattern")))?;
         let mut agent = Agent {
             id,
@@ -267,7 +313,7 @@ impl Form {
         let agent = Agent {
             id: text(id),
             program: text(program),
-            args: shlex::split(&text(args)).unwrap_or_default(),
+            args: split(&text(args), cfg!(windows)).unwrap_or_default(),
             ..Default::default()
         };
         agent.notes(self.kind)
@@ -992,5 +1038,58 @@ impl SettingsWindow {
             _ => return false,
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{join, split};
+
+    #[test]
+    fn arguments_keep_their_backslashes_on_windows() {
+        for (line, args) in [
+            (
+                r"--add-dir C:\Users\me\work 'C:\a b'",
+                &["--add-dir", r"C:\Users\me\work", r"C:\a b"][..],
+            ),
+            (
+                r#""C:\a b\c" \\host\share\ x"#,
+                &[r"C:\a b\c", r"\\host\share\", "x"],
+            ),
+            (r#""\\host\a b\\""#, &[r"\\host\a b\"]),
+            // As in every Windows command line.
+            (
+                r#"-c model=\"o3\" "say \"it's\"""#,
+                &["-c", r#"model="o3""#, r#"say "it's""#],
+            ),
+        ] {
+            assert_eq!(split(line, true).unwrap(), args, "{line}");
+        }
+        // The last quote is escaped. An error is better than a wrong path.
+        assert_eq!(split(r#""C:\a b\""#, true), None);
+        assert_eq!(split(r"a\ b C:\d", false).unwrap(), ["a b", "C:d"]);
+    }
+
+    #[test]
+    fn the_text_of_arguments_reads_back_the_same() {
+        let args = [
+            "",
+            "plain",
+            "a b",
+            r"C:\a\b",
+            r"C:\a b\",
+            r"\\host\it's",
+            r#"\"'\'"#,
+            r#"it's "$x""#,
+            "陈",
+            "#",
+            "~",
+        ]
+        .map(str::to_owned);
+        for windows in [false, true] {
+            assert_eq!(split(&join(&args, windows), windows).unwrap(), args);
+        }
+        // Nobody has to read doubled backslashes.
+        assert_eq!(join(&args[3..4], true), r"'C:\a\b'");
     }
 }

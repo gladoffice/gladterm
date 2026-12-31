@@ -152,6 +152,23 @@ final class Session: ObservableObject {
         }
     }
 
+    // A host closes a paired connection that is silent for 30 seconds.
+    func refreshList() async {
+        while !Task.isCancelled {
+            do {
+                try await Task.sleep(nanoseconds: 10_000_000_000)
+                guard let link, terminal == nil else { return }
+                if busy { continue }
+                let result = try await link.run { try $0.sessions() }
+                if !Task.isCancelled, !busy, self.link === link, terminal == nil { catalog = result }
+            } catch {
+                guard !Task.isCancelled, terminal == nil, catalog != nil else { return }
+                pollFailed(error)
+                return
+            }
+        }
+    }
+
     func monitor(_ id: UInt64) async {
         while !Task.isCancelled {
             do {

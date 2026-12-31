@@ -272,6 +272,14 @@ class Paired(unittest.TestCase):
             assert not shown("unsent")
             self.assertEqual(self.text().strip(), "$")
 
+    def test_waiting_on_the_list(self):
+        with share(self.path) as (_, code):
+            paste(code)
+            find("Control allowed")
+            time.sleep(35)
+            click("PTY 1")
+            find("Read only")
+
     def test_background(self):
         with share(self.path) as (process, code):
             self.control(code)

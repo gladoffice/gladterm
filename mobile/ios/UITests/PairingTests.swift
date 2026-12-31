@@ -124,6 +124,8 @@ final class PairingTests: XCTestCase {
         code.typeText(String(decoding: invitation, as: UTF8.self))
         app.buttons["pairConnect"].tap()
         expect("Control allowed")
+        // The host closes a connection that is silent for 30 seconds.
+        sleep(35)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'PTY 1'")).firstMatch.tap()
         expect("Ready")
         app.buttons["Take control"].tap()

@@ -49,6 +49,7 @@ struct HostView: View {
                 .task(id: id) { await session.monitor(id) }
             } else if let catalog = session.catalog {
                 sessions(catalog).disabled(session.busy)
+                    .task { await session.refreshList() }
             } else {
                 Spacer()
                 if session.busy { Text("session.connecting") }

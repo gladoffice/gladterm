@@ -34,9 +34,9 @@ record! {
         pub levels: Vec<LevelInfo>,
         /// Permissions for good: agent, level
         pub saved: Vec<Saved>,
-        /// Permissions until a session ends, of all agents: session, agent, level
-        #[serde(default)]
-        pub sessions: Vec<SessionPermission>,
+        /// Permissions until a session ends, of all agents: session, agent, level.
+        /// Null from a service older than this program
+        pub sessions: Option<Vec<SessionPermission>>,
     }
 }
 
@@ -59,7 +59,11 @@ impl Reply for PermissionList {
             ["LEVEL", "RULE", "THIS SESSION", "ALWAYS"],
             self.levels.iter().map(row),
         );
-        if !self.sessions.is_empty() {
+        let Some(sessions) = &self.sessions else {
+            return text
+                + "\n\nThe running service is older and does not list the permissions of sessions.";
+        };
+        if !sessions.is_empty() {
             let row = |allowed: &SessionPermission| {
                 [
                     allowed.session.to_string(),
@@ -68,7 +72,7 @@ impl Reply for PermissionList {
                 ]
             };
             text += "\n\n";
-            text += &table(["SESSION", "AGENT", "LEVEL"], self.sessions.iter().map(row));
+            text += &table(["SESSION", "AGENT", "LEVEL"], sessions.iter().map(row));
         }
         text
     }
@@ -107,12 +111,14 @@ mod tests {
             "saved": [],
         });
         let mut list: PermissionList = serde_json::from_value(old).unwrap();
-        assert!(!list.text().contains("SESSION  AGENT"));
-        list.sessions.push(SessionPermission {
+        assert!(list.text().ends_with("does not list the permissions of sessions."));
+        list.sessions = Some(Vec::new());
+        assert!(!list.text().contains("older") && !list.text().contains("AGENT"));
+        list.sessions = Some(vec![SessionPermission {
             session: 4,
             agent: "claude".into(),
             level: Level::Read,
-        });
+        }]);
         let text = list.text();
         assert!(
             text.ends_with("\n\nSESSION  AGENT   LEVEL\n4        claude  read"),

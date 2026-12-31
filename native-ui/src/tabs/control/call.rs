@@ -347,12 +347,13 @@ async fn ask(
             Failure::denied("Too many questions wait for the user already. Ask for less at once.")
         })?;
     let _turn = turn.await;
-    // The answer to an earlier question can cover this one.
-    if let Some(choice) = tabs
+    // The answer to an earlier question can cover this one. What lasts is stored
+    // already. Storing it again would bring back what the user revoked meanwhile.
+    if tabs
         .update(cx, |tabs, _| tabs.questions.settled(&question, since))
         .map_err(failure)?
     {
-        return Ok(choice);
+        return Ok(Choice::Once);
     }
     let answer = tabs
         .update_in(cx, |tabs, w, cx| {

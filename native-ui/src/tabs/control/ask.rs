@@ -164,7 +164,7 @@ pub(in crate::tabs) struct Questions {
     /// Every question that waits or shows holds a copy.
     tickets: Rc<()>,
     /// Answers that also count for the questions behind them.
-    settled: Vec<(Instant, Caller, Level, Choice)>,
+    settled: Vec<(Instant, Caller, Level)>,
     /// When a card with the keyboard went away by itself. The next keys were
     /// still meant for it and not for the terminal.
     gone: Option<Instant>,
@@ -214,17 +214,12 @@ impl Questions {
         })
     }
 
-    /// The answer for this session or for always that came after `since`.
-    pub(super) fn settled(&self, question: &Question, since: Instant) -> Option<Choice> {
-        self.settled
-            .iter()
-            .find(|(at, caller, level, _)| {
-                question.can_last()
-                    && *at >= since
-                    && *caller == question.caller
-                    && *level == question.level
+    /// Whether an answer for this session or for always came after `since`.
+    pub(super) fn settled(&self, question: &Question, since: Instant) -> bool {
+        question.can_last()
+            && self.settled.iter().any(|(at, caller, level)| {
+                *at >= since && *caller == question.caller && *level == question.level
             })
-            .map(|(.., choice)| *choice)
     }
 
     fn settle(&mut self, question: &Question, choice: Choice) {
@@ -232,7 +227,7 @@ impl Questions {
             .retain(|(at, ..)| at.elapsed() < ANSWER_LIMIT * WAITING);
         if matches!(choice, Choice::Session | Choice::Always) {
             let (caller, level) = (question.caller.clone(), question.level);
-            self.settled.push((Instant::now(), caller, level, choice));
+            self.settled.push((Instant::now(), caller, level));
         }
     }
 }
@@ -1053,8 +1048,8 @@ mod tests {
         let mut questions = Questions::default();
         let since = Instant::now();
         questions.settle(&question(None), Always);
-        assert_eq!(questions.settled(&question(None), since), Some(Always));
-        assert_eq!(questions.settled(&question(Some(2)), since), None);
+        assert!(questions.settled(&question(None), since));
+        assert!(!questions.settled(&question(Some(2)), since));
         // The whole text and the terminal are in the question.
         let mut call = question(None).call;
         call.args.insert("text".into(), "y\nrm -r x".into());
@@ -1083,11 +1078,11 @@ mod tests {
         let since = Instant::now();
         questions.settle(&question(Level::Read), Choice::Once);
         questions.settle(&question(Level::Read), Choice::Deny);
-        assert!(questions.settled(&question(Level::Read), since).is_none());
+        assert!(!questions.settled(&question(Level::Read), since));
         questions.settle(&question(Level::Read), Choice::Session);
-        assert!(questions.settled(&question(Level::Read), since).is_some());
-        assert!(questions.settled(&question(Level::Input), since).is_none());
+        assert!(questions.settled(&question(Level::Read), since));
+        assert!(!questions.settled(&question(Level::Input), since));
         let later = Instant::now() + 2 * SETTLE;
-        assert!(questions.settled(&question(Level::Read), later).is_none());
+        assert!(!questions.settled(&question(Level::Read), later));
     }
 }

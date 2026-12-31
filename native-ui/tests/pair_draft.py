@@ -13,7 +13,7 @@ from time import sleep
 import classic
 from crash import shell, window
 from editor import clipboard, set_clipboard
-from flow import CLI, click, screen, wait, x
+from flow import CLI, click, double_click, screen, wait, x
 from hosts import local_service
 
 from pair import ACTION_ROW, open_hosts
@@ -105,8 +105,7 @@ def exercise(api):
             set_clipboard("-")
             click(*copy)
             lines.append(wait("copied line", lambda: clipboard().strip("-")))
-            click(*discard)
-            sleep(0.5)
+            double_click(*discard)  # The next line comes under the pointer.
         assert lines == ["one", " two"], lines
         assert not unsent()
 

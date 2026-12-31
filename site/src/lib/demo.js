@@ -691,6 +691,8 @@ thread.addEventListener('click', (e) => {
     button.setAttribute('aria-expanded', String(open));
     message.lastElementChild.hidden = !open;
   } else if (raw != null) {
+    const folded = message.querySelector('[data-fold][aria-expanded=false]');
+    if (folded) folded.click();
     source.hidden = !toggle(button);
     label(button, source.hidden ? messages.source : messages.preview);
     source.previousElementSibling.hidden = !source.hidden;
@@ -808,6 +810,8 @@ click('find-in-conversation', () =>
           (message.hidden ? message.nextElementSibling : message).scrollIntoView({
             block: 'nearest',
           });
+          // The start of a long message can still be out of view.
+          fold.scrollIntoView({ block: 'nearest' });
         },
       ]),
   ),

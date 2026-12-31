@@ -1778,10 +1778,14 @@ test('show messages on two sides and their buttons where they are needed', async
     const [left, right] = await sides(answer);
     expect(left).toBe(0);
     expect(right).toBeGreaterThan(10);
+    // This message has a table, so its bubble is as wide as one can be.
+    expect(1 - right / area.width).toBeCloseTo(hasTouch ? 0.95 : 0.85, 2);
     for (const message of [mine, answer]) {
       const copy = message.locator('[data-copy-message]');
       if (hasTouch) {
         await expect(copy).toHaveCSS('opacity', '1');
+        await message.locator('[data-source]').tap();
+        await expect(message.locator('.source')).toBeVisible();
         continue;
       }
       await page.mouse.move(0, 0);
@@ -1817,7 +1821,10 @@ test('find a message of the demo that is collapsed or shown as source', async ({
   await expect(message.locator('.reply')).toBeHidden();
   await find();
   await expect(message.locator('.reply')).toBeInViewport();
+  // Source opens a collapsed message.
+  await message.locator('[data-fold]').click();
   await message.getByRole('button', { name: 'Source' }).click();
+  await expect(message.locator('.source')).toBeVisible();
   await demo.locator('.messages > div').evaluate((el) => (el.style.paddingBottom = '2000px'));
   await find();
   await expect(message.locator('.source')).toBeInViewport();

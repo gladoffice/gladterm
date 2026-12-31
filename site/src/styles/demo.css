@@ -1081,8 +1081,8 @@
     width: fit-content;
     max-width: 100%;
   }
-  /* The buttons keep their room, so that nothing moves. Touch screens always show them. */
-  @media (hover: hover) {
+  /* The buttons keep their room, so that nothing moves. With a touch screen they always show. */
+  @media (hover: hover) and (not (any-pointer: coarse)) {
     .message:not(:hover, :has(:focus-visible, [data-source][aria-pressed='true']))
       .who
       button:not([data-fold]) {

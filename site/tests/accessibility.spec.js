@@ -10,6 +10,8 @@ const kinds = [
   ['/', click('[data-mode=terminal]')],
   ['/', click('[data-show=session]')],
   ['/', click('#demo-notifications')],
+  // The demo has its own switch and starts dark.
+  ['/', click('#demo-colors')],
   [
     '/',
     async (page) => {
@@ -56,32 +58,44 @@ for (const [colorScheme, width] of [
 
 test('tab through the home page, see where the focus is and leave the demo', async ({ page }) => {
   await page.goto('/');
-  // Returns what is wrong with the focused element, or nothing at the end of the page.
+  // Returns the focused element and what is wrong with it, or nothing at the end of the page.
+  // `marked` tells whether the element before it looked different while it had the focus.
   const inspect = () =>
     page.evaluate(() => {
       const el = document.activeElement;
-      if (el === document.body) return null;
       // Text fields and radio buttons of the demo show the focus on the frame around them.
-      const shown = [el, el.parentElement].some((x) => {
-        const { outlineStyle, outlineWidth, borderTopColor } = getComputedStyle(x);
-        return (outlineStyle !== 'none' && outlineWidth !== '0px') ||
-          (x !== el && x.matches(':focus-within') && borderTopColor !== getComputedStyle(x.parentElement).borderTopColor);
-      });
+      const look = (x) =>
+        [x, x.parentElement]
+          .map(getComputedStyle)
+          .map((s) => [s.outlineStyle === 'none' || s.outline, s.borderColor, s.boxShadow].join())
+          .join();
+      const { last } = window;
+      const marked = !last || look(last.el) !== last.look;
+      window.last = el === document.body ? null : { el, look: look(el) };
+      if (!window.last) return { marked, end: true };
       const { x, y, width, height } = el.getBoundingClientRect();
       const top = document.elementFromPoint(x + width / 2, y + height / 2);
       const covered = !top || !(el.contains(top) || top.contains(el) || top.closest('label')?.contains(el));
       return {
         name: el.id || el.getAttribute('aria-label') || el.textContent.trim().slice(0, 40),
         demo: !!el.closest('.screen'),
-        problem: !shown || covered || !width || !height || !el.checkVisibility() || !!el.closest('[aria-hidden=true]'),
+        marked,
+        problem:
+          covered ||
+          !width ||
+          !height ||
+          !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ||
+          !!el.closest('[aria-hidden=true]'),
       };
     });
   async function walk(key) {
     const stops = [];
+    await page.evaluate(() => (window.last = null));
     for (let i = 0; i < 300; i++) {
       await page.keyboard.press(key);
       const stop = await inspect();
-      if (!stop) return stops;
+      if (!stop.marked) stops.at(-1).problem = 'no visible focus';
+      if (stop.end) return stops;
       stops.push(stop);
     }
     throw new Error(key + ' never leaves the page');
@@ -147,6 +161,14 @@ test('use the overlays, answers and suggestion of the demo from the keyboard', a
   await page.keyboard.type('Which cities');
   await press('Enter');
   await expect(demo.locator('.message').first().locator('[data-fold]')).toBeFocused();
+  // The heading of a message that is longer than the pane.
+  await demo.locator('.messages').evaluate((el) => (el.scrollTop = 0));
+  await page.locator('#find-in-conversation').press('Enter');
+  await page.keyboard.type('Three cities so far');
+  await press('Enter');
+  const heading = demo.locator('.message', { has: page.locator('table') }).locator('[data-fold]');
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport({ ratio: 0.9 });
 });
 
 test('keep the Chat search in reach at 320 px with large text', async ({ page }) => {

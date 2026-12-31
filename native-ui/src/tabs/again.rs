@@ -328,10 +328,15 @@ impl Tabs {
         copyable
     }
 
-    /// A view of a script in one file. Opening something again never runs one. The
-    /// view of a package only shows what runs already.
-    fn runs_script(&self, item: &Item) -> bool {
-        matches!(item, Item::Plugin(name) if self.docks.plugins.contains_key(name))
+    /// Whether a view opens again. A script in one file would run again, and
+    /// Sessions of another host would show this computer.
+    fn returns(&self, item: &Item) -> bool {
+        let sessions = self.sessions.view.as_ref();
+        match item {
+            Item::Plugin(name) => !self.docks.plugins.contains_key(name),
+            Item::Sessions(_) => sessions.is_none_or(|s| s.route.host() == self.primary.host()),
+            _ => true,
+        }
     }
 
     /// A tab for a copy, or what closes of it.
@@ -351,7 +356,7 @@ impl Tabs {
             }
             if let Some(item) = self.tools.get(&key) {
                 let plugin = matches!(item, Item::Plugin(_));
-                if !plugin || closing.is_some() && !self.runs_script(item) {
+                if closing.map_or(!plugin, |_| self.returns(item)) {
                     let saved = self.docks.saved_view(item, cx);
                     parts.push((key, Part::View(item.clone(), saved)));
                 }
@@ -407,7 +412,7 @@ impl Tabs {
 
     /// Call this before the user closes a view in a dock.
     pub(super) fn remember_docked(&mut self, side: Side, item: &Item, cx: &App) {
-        if self.runs_script(item) {
+        if !self.returns(item) {
             return;
         }
         let dock = self.docks.slots[side as usize].clone();

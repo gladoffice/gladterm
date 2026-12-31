@@ -26,6 +26,15 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-31 · Five plugins and one from the guide
+
+| | |
+|---|---|
+| Change | `4466b33a` shows the mark of an agent without a logo in a light Chat. `f35c5e7e` gives a long list of plugins the free room and a scroll bar. `4072bf18` completes the guide for authors. `c7640af0` and `0d92d473` repair a benchmark and a test. |
+| Models | Claude Opus 5.6 wrote them. Another instance of Claude Opus 5.6 read them and found no problem. |
+| Checked | Five plugins and one written from the guide went through installation, use, restart, update and removal in a real window, one at a time and all together. Both new checks fail with the build before. |
+| Known | A press of a screen reader on a plugin switch that is scrolled out of view did nothing. The cause is not known. |
+
 ### 2026-12-31 · A click on a desktop notification
 
 | | |

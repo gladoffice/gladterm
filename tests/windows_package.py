@@ -242,8 +242,16 @@ def test_other_service(package):
 OPEN_WITH = r"Software\Classes\Applications\gladterm-start.exe"
 
 
+def check_7zip(package):
+    with zipfile.ZipFile(package.archive) as archive:
+        for name in ("7z.exe", "7z.dll"):
+            assert (APP / name).read_bytes() == archive.read(f"{package.name}/{name}")
+    subprocess.run([APP / "7z.exe", "i"], stdout=subprocess.DEVNULL, check=True)
+
+
 def test_install(package):
     package.install()
+    check_7zip(package)
     for name in FILES:
         assert (APP / name).is_file(), name
     assert SHORTCUT.is_file()
@@ -416,6 +424,7 @@ def test_previous(package, previous):
         assert ffmpeg.exists() == (sessions == "end")
         assert settings.read_text() == text, settings.read_text()
         if sessions == "keep":
+            check_7zip(package)
             # The new programs work with the service of the earlier build.
             assert running() == listed
             close_desktop()

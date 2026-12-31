@@ -784,6 +784,11 @@ impl<V: Vt> Emulator<V> {
         }
     }
 
+    fn inline_picture(&mut self, args: &str, data: &[u8]) {
+        let room = self.columns() - self.vt.cursor().0;
+        self.graphic(&format!("{args},room={room}"), data)
+    }
+
     /// Programs save the title before they set their own. Returns whether this
     /// was such a command.
     fn title_stack(&mut self, text: &str) -> bool {
@@ -1049,7 +1054,7 @@ impl<V: Vt> Emulator<V> {
             "1337" if value.starts_with("File=")=>{
                 let Some((header,data))=value[5..].split_once(':') else{return};
                 let Some(args)=inline_file(header,self.vt.size()) else{return};
-                self.graphic(&args,one_line(data).as_bytes());
+                self.inline_picture(&args,one_line(data).as_bytes());
             }
             // The same in pieces that fit through tmux.
             "1337" if value.starts_with("MultipartFile=")=>{
@@ -1057,7 +1062,7 @@ impl<V: Vt> Emulator<V> {
             }
             "1337" if value.starts_with("FilePart=")=>self.graphics.append(&value[9..]),
             "1337" if value=="FileEnd"=>{
-                if let Some((args,data))=self.graphics.parts.take(){self.graphic(&args,&data)}
+                if let Some((args,data))=self.graphics.parts.take(){self.inline_picture(&args,&data)}
             }
             "52"=>self.copy_request(value),
             // A program can save many copies of its title.

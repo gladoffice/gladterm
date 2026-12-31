@@ -257,6 +257,16 @@ impl Fit {
             }
             _ => (wide, tall),
         };
+        // iTerm2 shrinks what is wider than the columns left on the line.
+        let room = f64::from(args.num("room")) * cw;
+        let full = if cols == 0 { aw } else { wide };
+        let (cols, rows, aw, ah) = if room > 0. && full > room {
+            let scale = room / full;
+            let rows = (f64::from(rows) * scale).ceil() as u32;
+            (args.num("room"), rows, aw * scale, ah * scale)
+        } else {
+            (cols, rows, aw, ah)
+        };
         let cells = |given: u32, pixels: f64, cell: f64| match given {
             0 => ((pixels / cell).ceil() as usize).clamp(1, 4096),
             n => n as usize,

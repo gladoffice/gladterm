@@ -225,6 +225,18 @@ fn iterm_pictures_have_the_size_that_a_program_asks_for() {
             let near = |a: f32, b: f32| (a - b).abs() < 0.01;
             assert!(near(width, area[0]) && near(height, area[1]), "{size}");
         }
+        // Five columns are left. Kitty pictures are cut there instead.
+        for (size, area) in [
+            ("width=auto", [5., 1.]),
+            ("width=10;height=4", [5., 1.]),
+            ("width=10;height=4;preserveAspectRatio=0", [5., 2.]),
+        ] {
+            let (mut screen, _) = open(engine, 40, 10);
+            screen.advance(format!("\x1b[36G\x1b]1337;File=inline=1;{size}:{png}\x07").as_bytes());
+            let image = &frame(&mut screen).terminal.images[0];
+            assert_eq!((image.x, image.cols), (35, 5), "{size}");
+            assert_eq!(image.view().area[2..], area, "{size}");
+        }
     }
 }
 

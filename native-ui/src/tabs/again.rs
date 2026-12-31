@@ -652,7 +652,10 @@ impl Tabs {
             }
             if let Place::Dock(old, size) = &tab.place {
                 let side = old.side();
-                self.docks.slots[side as usize].put_back(item.clone(), old, *size);
+                let dock = &mut self.docks.slots[side as usize];
+                dock.put_back(item.clone(), old, *size);
+                let size = dock.size;
+                self.set_dock_size(side, size, w);
             }
             self.open_tool(item, w, cx);
         }

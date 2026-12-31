@@ -28,6 +28,7 @@ from flow import (
 )
 from launch_menu import hover_plus
 
+from tests.processes import wait_for_service
 from ui.wire import Connection
 
 sys.path.append(str(ROOT / "research/codex-live"))
@@ -433,7 +434,7 @@ if __name__ == "__main__":
     os.environ["PATH"] = f"{env['PATH']}:{os.environ['PATH']}"
     with sp.Popen([CLI[0], "serve"], env=env, cwd=home) as daemon:
         try:
-            wait("server", control.is_socket)
+            wait_for_service(daemon, control)
             with closing(Connection(str(control))) as api:
                 exercise(api)
             print(

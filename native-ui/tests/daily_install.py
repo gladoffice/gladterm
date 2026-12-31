@@ -12,6 +12,8 @@ from flow import ROOT, keep_sessions, wait, x
 from sessions import close_window
 from workspace import send, title
 
+from tests.processes import wait_for_service
+
 
 def exercise():
     home = Path.home()
@@ -47,7 +49,7 @@ def exercise():
         daemon = stack.enter_context(sp.Popen([client, "serve"], cwd=home))
         stack.callback(daemon.terminate)
         socket = home / f"{client.name}-{os.getuid()}/control"
-        wait("private profile socket", socket.is_socket)
+        wait_for_service(daemon, socket)
         wid = stack.enter_context(window(cli=[client]))
         title(wid, f"Session 1 · {name}")
         wait("profile prompt", lambda: f"{name}>" in run(client, "cli", "get-text"))

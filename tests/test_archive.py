@@ -101,7 +101,7 @@ class Install(unittest.TestCase):
     def test_a_foreign_record_deletes_nothing(self):
         self.install(self.archive)
         record = self.installed / "installed.sha256"
-        header = record.read_text().splitlines()[0]
+        original = record.read_text()
         inside, outside = self.installed / "notes", self.installed.parent / "notes"
         lines = ""
         (self.installed / "linked").symlink_to(self.installed.parent)
@@ -121,9 +121,10 @@ class Install(unittest.TestCase):
             self.assertEqual(record.read_text(), lines)
         # Even our own record reaches only the files of GladTerm.
         for args in ((), ("--uninstall",)):
-            record.write_text(f"{header}\n{lines}")
+            record.write_text(original + lines)
             self.run_script(self.archive, *args)
             self.assertTrue(inside.exists() and outside.exists())
+        self.assertFalse((self.installed / "gladterm").exists())
 
     def test_an_installation_without_a_record(self):
         self.install(self.archive)
@@ -133,6 +134,52 @@ class Install(unittest.TestCase):
             (self.installed / name).write_text("unknown")
         self.assertNotEqual(self.run_script(self.archive, "--uninstall").returncode, 0)
         self.assertEqual(sorted(p.name for p in self.installed.iterdir()), names)
+
+    def test_going_back_to_an_installer_without_a_record(self):
+        links = [
+            self.home / ".local/bin/gladterm",
+            self.home / ".local/share/applications/gladterm.desktop",
+            self.home / ".local/share/icons/hicolor/scalable/apps/gladterm.svg",
+        ]
+        record = self.installed / "installed.sha256"
+        program = self.installed / "gladtermd"
+
+        # 1.0.0-alpha.1 removes its links and files, but not the record or the
+        # notices that it does not know.
+        def uninstall_alpha():
+            for link in links:
+                link.unlink()
+            for file in [p for p in self.installed.rglob("*") if p.is_file()]:
+                if file not in (record, self.installed / "SYMBOLS-LICENSE"):
+                    file.unlink()
+            for folder in ("ui", "plugins", "gladterm-zsh"):
+                if (self.installed / folder).exists():
+                    (self.installed / folder).rmdir()
+
+        for args in ((), ("--uninstall",)):
+            self.install(self.checkout)
+            uninstall_alpha()
+            # A program that somebody put there since then stays.
+            program.write_text("mine")
+            result = self.run_script(self.archive, *args)
+            self.assertIn("Cannot replace unmanaged", result.stderr)
+            self.assertEqual(program.read_text(), "mine")
+            program.unlink()
+            self.install(self.archive, *args)
+            self.assertEqual(program.exists(), not args)
+        self.assertFalse(self.installed.exists())
+
+        # Its programs over ours. The record does not know them.
+        self.install(self.archive)
+        program.write_text("alpha.1")
+        before = sorted(self.home.rglob("*"))
+        result = self.run_script(self.archive, "--uninstall")
+        self.assertIn(f"Nothing was removed, because {program}", result.stderr)
+        self.assertEqual(sorted(self.home.rglob("*")), before)
+        self.install(self.archive)
+        self.assertEqual(program.read_text(), "")
+        self.install(self.archive, "--uninstall")
+        self.assertFalse(self.installed.exists())
 
     def test_a_checkout_and_an_archive_replace_each_other(self):
         def names(root):

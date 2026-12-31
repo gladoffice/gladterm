@@ -9,7 +9,7 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
-from tests.processes import LINUX, PATH
+from tests.processes import LINUX, PATH, wait_for_service
 from tests.test_daemon import visible
 from ui.wire import Connection
 
@@ -39,11 +39,7 @@ class StartupTests(unittest.TestCase):
         )
         self.addCleanup(daemon.wait, timeout=15)
         self.addCleanup(daemon.terminate)
-        deadline = time.monotonic() + 15
-        while not self.socket.is_socket():
-            self.assertIsNone(daemon.poll())
-            self.assertLess(time.monotonic(), deadline, "gladtermd startup")
-            time.sleep(0.01)
+        wait_for_service(daemon, self.socket)
 
     def open(self, *command):
         return int(

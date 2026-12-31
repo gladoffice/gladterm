@@ -23,6 +23,7 @@ from flow import (
     x,
 )
 
+from tests.processes import wait_for_service
 from tests.test_daemon import visible as screen_text
 
 
@@ -39,7 +40,7 @@ def serve():
         cwd=Path.home(),
     ) as child:
         try:
-            wait("private daemon", Path(SOCKET).is_socket)
+            wait_for_service(child, SOCKET)
             with closing(Connection(SOCKET)) as api:
                 yield child, api
         finally:

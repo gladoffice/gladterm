@@ -83,15 +83,33 @@ ours() {
     sum=$(sha256sum < "$dir/$1")
     grep -Fxq -- "${sum%% *}  $1" <<< "$recorded"
 }
+# The first program file that is not the recorded one. The installer of
+# 1.0.0-alpha.1 replaces them and leaves the record as it was.
+changed() {
+    local file
+    for file in "${own[@]}"; do
+        if [[ -e $dir/$file || -L $dir/$file ]] && ! ours "$file"; then
+            printf '%s\n' "$file"
+            return
+        fi
+    done
+}
 check_link "$cli" gladterm
 check_link "$desktop" gladterm.desktop
 check_link "$icon" gladterm.svg
 if [[ -e $dir || -L $dir ]]; then
-    [[ -d $dir && ! -L $dir && ! -L $dir/ui && ! -L $dir/plugins && ! -L $dir/gladterm-zsh && -L $cli ]] \
+    [[ -d $dir && ! -L $dir && ! -L $dir/ui && ! -L $dir/plugins && ! -L $dir/gladterm-zsh ]] \
         || die "Cannot replace unmanaged $dir."
+    # The uninstaller of 1.0.0-alpha.1 leaves only the record and some notices.
+    [[ -L $cli || ( -f $record && -z $(changed) ) ]] || die "Cannot replace unmanaged $dir."
 fi
 
 if (( $# )); then
+    if [[ -f $record ]]; then
+        file=$(changed)
+        # Without its links, the rest would block every later installation.
+        [[ -z $file ]] || die "Nothing was removed, because $dir/$file has changed since the installation. An older installer can do that. Run this installer without --uninstall to replace it, then uninstall again."
+    fi
     rm -f -- "$cli" "$desktop" "$icon"
     for file in "${own[@]}" "${shared[@]}"; do
         if ours "$file"; then rm -- "$dir/$file"; fi
@@ -167,7 +185,7 @@ ln -sfnT -- "$dir/gladterm.svg" "$icon"
 ln -sfnT -- "$dir/gladterm.desktop" "$desktop"
 if [[ -d $dir ]]; then
     # Rename each file over its previous version, never truncate a live executable.
-    mkdir -p -- "$dir/gladterm-zsh" "$dir/plugins"
+    mkdir -p -- "$dir/gladterm-zsh" "$dir/plugins" "$dir/ui"
     for file in "${staged[@]}"; do
         if [[ " ${shared[*]} " == *" $file "* && -e $dir/$file ]] &&
             ! ours "$file" && ! cmp -s "$stage/$file" "$dir/$file"; then

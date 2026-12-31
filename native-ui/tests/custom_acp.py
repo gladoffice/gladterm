@@ -16,6 +16,7 @@ from tab_titles import paste
 from workspace import send, title
 
 from tests.opencode_acp import ready
+from tests.processes import wait_for_service
 from tests.test_acp import STATUS_AGENT
 
 config = HOME / ".config/gladterm/acp.json"
@@ -192,7 +193,7 @@ if __name__ == "__main__":
     control = HOME / f"gladterm-{os.getuid()}/control"
     with sp.Popen([APP, "serve"], cwd=HOME) as daemon:
         try:
-            wait("private service", control.is_socket)
+            wait_for_service(daemon, control)
             with (
                 closing(Connection(str(control))) as api,
                 window(cli=[APP, "open", "--cd", HOME, "--", *BASH]) as wid,

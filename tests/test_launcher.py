@@ -19,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
 from pathlib import Path
 
-from tests.processes import LINUX, PATH, alive, descriptors, directory
+from tests.processes import LINUX, PATH, alive, descriptors, directory, wait_for_service
 from tests.test_daemon import visible
 from ui.wire import Connection
 
@@ -208,11 +208,7 @@ class LauncherTests(unittest.TestCase):
         )
         self.addCleanup(daemon.wait, timeout=15)
         self.addCleanup(daemon.terminate)
-        deadline = time.monotonic() + 15
-        while not self.socket.is_socket():
-            self.assertIsNone(daemon.poll())
-            self.assertLess(time.monotonic(), deadline, "gladtermd startup")
-            time.sleep(0.01)
+        wait_for_service(daemon, self.socket)
         return daemon
 
     def cli(self, *args, check=True, cwd=None):

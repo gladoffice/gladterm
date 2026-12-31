@@ -10,6 +10,8 @@ from shlex import quote
 from crash import window
 from flow import ROOT, Connection, keep_sessions, wait, x
 
+from tests.processes import wait_for_service
+
 APP = ROOT / "gladterm"
 HOME = Path.home()
 BASH = ["/bin/bash", "--noprofile", "--norc", "-i"]
@@ -136,7 +138,7 @@ def main(exercise, keep=True, start=(APP,)):
         [APP, "serve", "--engine", env["GLADTERM_ENGINE"]], cwd=HOME, env=env
     ) as daemon:
         try:
-            wait("private service", control.is_socket)
+            wait_for_service(daemon, control)
             with closing(Connection(str(control))) as api:
                 shell = api.call("spawn", argv=BASH, cwd=str(HOME), cols=80, rows=24)
                 with window(shell["id"], cli=start) as wid:

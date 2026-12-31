@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from tests.agents import model
+from tests.processes import wait_for_service
 from ui.wire import Connection
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -410,10 +411,7 @@ class Trial:
             env=self.env,
         )
         path = self.home / f"run/gladterm-{os.getuid()}/control"
-        for _ in range(100):
-            if path.is_socket():
-                break
-            time.sleep(0.1)
+        wait_for_service(self.daemon, path)
         self.control = Connection(str(path))
         self.control.socket.settimeout(30)
 

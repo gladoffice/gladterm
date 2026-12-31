@@ -15,6 +15,7 @@ from flow import ROOT, Connection, count, screen, wait, x
 from workspace import title
 
 from tests import opencode_acp
+from tests.processes import wait_for_service
 
 OUT = ROOT / "native-ui/target"
 
@@ -103,7 +104,7 @@ def main():
         os.environ["PATH"] = f"{env['PATH']}:{os.environ['PATH']}"
         with sp.Popen([APP, "serve"], env=env, cwd=HOME) as daemon:
             try:
-                wait("private service", control.is_socket)
+                wait_for_service(daemon, control)
                 with (
                     closing(Connection(str(control))) as api,
                     window(

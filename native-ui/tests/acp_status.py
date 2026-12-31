@@ -21,6 +21,7 @@ from flow import (
 from workspace import send
 
 from tests.opencode_acp import ready
+from tests.processes import wait_for_service
 from tests.test_acp import STATUS_AGENT
 
 
@@ -120,7 +121,7 @@ if __name__ == "__main__":
     project.mkdir()
     with sp.Popen([CLI[0], "serve"], cwd=home) as daemon:
         try:
-            wait("service", (home / f"gladterm-{os.getuid()}/control").is_socket)
+            wait_for_service(daemon, home / f"gladterm-{os.getuid()}/control")
             exercise(project)
         except Exception:
             screen().save(ROOT / "native-ui/target/failed-acp-status.png")

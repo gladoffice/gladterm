@@ -29,6 +29,7 @@ from flow import (
 from hosts import local_service
 from sessions import close_window
 
+from tests.processes import wait_for_service
 from tests.ssh_tunnel import isolated_server
 from tests.test_daemon import visible
 
@@ -48,7 +49,7 @@ def managed(harness, binary, socket):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         with sp.Popen([*cli, "serve"], env=env, cwd=home) as daemon:
             try:
-                wait("remote daemon", socket.is_socket)
+                wait_for_service(daemon, socket)
                 sid = sp.check_output(
                     [*cli, harness, "--cd", project, "--detach"], env=env, timeout=10
                 )

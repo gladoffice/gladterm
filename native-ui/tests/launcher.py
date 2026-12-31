@@ -13,6 +13,7 @@ from editor import check_draft
 from flow import CLI, Connection, click, count, drag, keep_sessions, screen, wait, x
 from sessions import close_window
 
+from tests.processes import wait_for_service
 from tests.test_daemon import visible
 
 
@@ -46,7 +47,7 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
         title("Connection failed")
         with sp.Popen([*cli, "serve"], cwd=home) as server:
             try:
-                wait("private service", socket.is_socket)
+                wait_for_service(server, socket)
                 with closing(Connection(str(socket))) as api:
 
                     def sessions():

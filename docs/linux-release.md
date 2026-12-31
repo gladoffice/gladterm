@@ -206,7 +206,7 @@ For a per-user install, run the uninstaller from the extracted directory or chec
 
 This removes the installed application, menu entry and icon. Configuration, plugins and saved layouts remain. If the installer reports extra files in its install directory, inspect and move the files you want to keep before continuing.
 
-For rollback, run `./scripts/install.sh` from the saved **previous** directory. Installing old files directly over a newer build can leave helpers that the old uninstaller does not recognize. Keep the newer configuration and state separately. Launch `~/.local/bin/gladterm open` and check a new shell.
+For rollback, run `./scripts/install.sh` from the saved **previous** directory. Installing old files directly over a newer build can leave files that the old uninstaller does not recognize. If the installer of 1.0.0-alpha.1 then stops with `Cannot replace unmanaged`, run the newer `./scripts/install.sh --uninstall` once. If the newer uninstaller reports that a file has changed, install the newer build again and then uninstall it. Keep the newer configuration and state separately. Launch `~/.local/bin/gladterm open` and check a new shell.
 
 **dev.8 and earlier do not open a window with settings that a newer version saved.** A change in Settings, another view in Files or **Remember my choice** is enough. Restore your copy of the configuration directory before you open the older version. Without a copy, move the file into a new folder, and the older version starts with its defaults:
 

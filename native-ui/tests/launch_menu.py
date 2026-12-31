@@ -24,6 +24,7 @@ from flow import (
 )
 from workspace import send, title
 
+from tests.processes import wait_for_service
 from tests.test_daemon import visible
 
 
@@ -196,7 +197,7 @@ def main():
     socket = HOME / f"gladterm-{os.getuid()}/control"
     with sp.Popen([APP, "serve"], cwd=HOME, env=env) as daemon:
         try:
-            wait("private service", socket.is_socket)
+            wait_for_service(daemon, socket)
             with (
                 closing(Connection(str(socket))) as api,
                 window(cli=[APP, "open", "--cd", HOME, "--", *BASH]) as wid,

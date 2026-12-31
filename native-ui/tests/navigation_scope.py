@@ -126,6 +126,12 @@ def exercise(cli):
         x("sleep", 1.2)
         files = cli.json("file", "views")["views"][0]
         assert (files["folder"], files["notice"]) == (home, None), "stays quietly"
+        # Closed before anybody used it, Files returns to the same folder.
+        cli.text("dock", "hide", "files")
+        wait("Files closed", lambda: not cli.json("file", "views")["views"])
+        keys("ctrl+shift+b")
+        files = wait("Files again", lambda: cli.json("file", "views")["views"])[0]
+        assert (files["folder"], files["follow"]) == (home, "active"), files
         cli.text("file", "folder", shop)
         shown(shop)
         cli.text("file", "follow", "active")

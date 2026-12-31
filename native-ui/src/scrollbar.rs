@@ -10,6 +10,18 @@ use gpui::{
 };
 use std::{cell::Cell, rc::Rc};
 
+/// How many notches a wheel turned that reports lines. A notch has three. macOS
+/// (`mac`) reports the speed instead, as little as a tenth of a line for a slow
+/// notch, so each report counts as at least one.
+pub fn notches(lines: f32, mac: bool) -> f32 {
+    let notches = lines / 3.;
+    if mac && lines != 0. {
+        notches.signum() * notches.abs().max(1.)
+    } else {
+        notches
+    }
+}
+
 /// Whole steps up, or down if negative, for a wheel that does not scroll. A notch
 /// is one step. A touchpad and a finer wheel send many small movements, which add
 /// up in `rest`.
@@ -17,14 +29,12 @@ pub fn wheel_steps(rest: &mut f32, delta: ScrollDelta) -> i32 {
     let moved = match delta {
         ScrollDelta::Pixels(p) => f32::from(p.y) / 32.,
         // A notch has as many lines as somebody chose on Windows, up to billions
-        // for a whole screen, and on macOS they depend on the speed.
-        ScrollDelta::Lines(p)
-            if cfg!(target_os = "macos") && p.y != 0. || cfg!(windows) && p.y.abs() >= 1. =>
-        {
-            p.y.signum()
-        }
-        // On Linux it has three, and several can arrive as one.
-        ScrollDelta::Lines(p) => p.y / 3.,
+        // for a whole screen.
+        ScrollDelta::Lines(p) if cfg!(windows) && p.y.abs() >= 1. => p.y.signum(),
+        // A fast turn on macOS is still one step.
+        ScrollDelta::Lines(p) if cfg!(target_os = "macos") => notches(p.y, true).clamp(-1., 1.),
+        // On Linux several notches can arrive as one.
+        ScrollDelta::Lines(p) => notches(p.y, false),
     };
     if moved.abs() > 0.99 {
         // A full step ignores what a touchpad left. X11 can report a little less.
@@ -35,6 +45,21 @@ pub fn wheel_steps(rest: &mut f32, delta: ScrollDelta) -> i32 {
     let steps = rest.trunc();
     *rest -= steps;
     steps as i32
+}
+
+#[test]
+fn a_slow_notch_on_macos_counts_as_a_whole_one() {
+    for (lines, mac, other) in [
+        (0., 0., 0.),
+        (0.1, 1., 0.1 / 3.),
+        (-0.1, -1., -0.1 / 3.),
+        (1., 1., 1. / 3.),
+        (3., 1., 1.),
+        (-12., -4., -4.),
+    ] {
+        assert_eq!(notches(lines, true), mac);
+        assert_eq!(notches(lines, false), other);
+    }
 }
 
 #[test]

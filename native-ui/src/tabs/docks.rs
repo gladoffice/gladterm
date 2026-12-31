@@ -19,6 +19,7 @@ use super::{
 use crate::{
     dock_plugin::PluginView,
     i18n::tr,
+    platform::files,
     views::{Cd, CloseDocument, Kind, ReturnFocus, Views},
 };
 use gpui::{Context, Div, Entity, MouseButton, Window, div, prelude::*, px, rgb};
@@ -731,9 +732,20 @@ impl Tabs {
     pub(super) fn restore_docks(&mut self, snapshot: Snapshot, cx: &mut Context<Self>) {
         crate::views::project::restore_recent(snapshot.recent, cx);
         self.docks.chosen = snapshot.chosen;
-        self.docks.project =
-            crate::platform::files::canonicalize(&snapshot.root).unwrap_or(snapshot.root);
+        // The folder can be a link by now, and file operations refuse one. Asking
+        // a server that is away would stop all windows.
+        let saved = snapshot.root;
+        self.docks.project = if files::slow(&saved) {
+            saved.clone()
+        } else {
+            files::canonicalize(&saved).unwrap_or_else(|_| saved.clone())
+        };
         self.docks.reopen = snapshot.panes.into_iter().collect();
+        for pane in self.docks.reopen.values_mut() {
+            if pane.root == saved {
+                pane.root.clone_from(&self.docks.project);
+            }
+        }
         if let Some(file) = snapshot.file {
             self.docks.reopen.insert(
                 Kind::Editor as u64 + 1,

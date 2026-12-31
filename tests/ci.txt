@@ -93,7 +93,7 @@
 5 native-ui/tests/run.sh native-ui/tests/end_all.py
 6 native-ui/tests/run.sh native-ui/tests/launcher.py
 9 native-ui/tests/run.sh native-ui/tests/startup.py
-16 native-ui/tests/run.sh native-ui/tests/slow_start.py
+24 native-ui/tests/run.sh native-ui/tests/slow_start.py
 7 native-ui/tests/run.sh native-ui/tests/launch_menu.py
 12 native-ui/tests/run.sh native-ui/tests/keyboard.py
 2 native-ui/tests/run.sh native-ui/tests/launch_acp.py

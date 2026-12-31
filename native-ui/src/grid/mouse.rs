@@ -1,6 +1,7 @@
 //! Mouse coordinates are zero-based in the grid, one-based on the wire. Mode 1016
 //! counts pixels instead of cells.
 use super::{Cell, Frame, Metrics};
+use crate::scrollbar::notches;
 use gpui::{Modifiers, MouseButton, ScrollDelta};
 
 pub(super) fn button(button: MouseButton) -> Option<u8> {
@@ -80,11 +81,12 @@ impl Wheel {
             }
             ScrollDelta::Lines(p) => {
                 let y = if shift && p.y == 0. { p.x } else { p.y };
-                // A wheel notch is three lines in GPUI. A program that asked for
-                // the mouse gets one event for it. One that did not, such as
-                // `less`, gets an arrow key for every line.
+                // A program that asked for the mouse gets one event for a notch.
+                // One that did not, such as `less`, gets an arrow key for every
+                // line.
                 let multiplier = if target == Target::Mouse { 1. } else { lines };
-                (p.x / 3., y / 3. * multiplier)
+                let notches = |lines| notches(lines, cfg!(target_os = "macos"));
+                (notches(p.x), notches(y) * multiplier)
             }
         };
         if target == Target::Mouse {
@@ -164,5 +166,13 @@ mod tests {
         let notch = || ScrollDelta::Lines(point(0., 3.));
         assert_eq!(step(Target::Arrows, notch(), false), (0, 6));
         assert_eq!(step(Target::Mouse, notch(), false), (0, 1));
+        // A slow notch is a whole one only on macOS.
+        let mac = i32::from(cfg!(target_os = "macos"));
+        let slow = |y| ScrollDelta::Lines(point(0., y));
+        assert_eq!(step(Target::Mouse, slow(0.1), false), (0, mac));
+        assert_eq!(step(Target::Mouse, slow(-0.1), false), (0, -mac));
+        assert_eq!(step(Target::Mouse, slow(0.), false), (0, 0));
+        assert_eq!(step(Target::History, slow(0.1), false), (0, 6 * mac));
+        assert_eq!(step(Target::Arrows, slow(-0.1), false), (0, -6 * mac));
     }
 }

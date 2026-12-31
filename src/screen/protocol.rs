@@ -380,7 +380,7 @@ impl<V: Vt> Emulator<V> {
             self.graphics.leave_alternate();
             self.facts.info.prompts = std::mem::take(&mut self.facts.hidden_prompts);
             let (mut history, top) = (self.facts.hidden, self.primary.take());
-            let behind = self.behind.take();
+            let hidden = std::mem::take(&mut self.hidden);
             if self.console {
                 let back = history as i32 - self.vt.history() as i32;
                 let bottom = i32::from(self.vt.size().1) - 1;
@@ -390,10 +390,10 @@ impl<V: Vt> Emulator<V> {
                 let _ = self.keep_top(line.unwrap_or(back));
             }
             if top.is_none() {
-                // A new width has moved these. A picture can be gone since then.
-                let behind = behind.filter(|lines| lines.len() == self.spots().len());
-                let spots = behind.map(|lines| self.text().find_spots(lines));
-                self.move_spots(spots.unwrap_or_default());
+                // A new width has moved these.
+                let spots = self.spots();
+                let spots = self.text().show(spots, &hidden);
+                self.move_spots(spots);
                 history = self.vt.history();
             }
             self.follow(history, top);
@@ -771,16 +771,18 @@ impl<V: Vt> Emulator<V> {
                 _ => others.push(mode),
             }
         }
-        if others.iter().any(|mode| matches!(*mode, "47" | "1047")) {
-            // These leave the cursor of the program behind, and lines count from it.
-            self.behind = None;
-        } else if set && others.contains(&"1049") && !self.vt.alternate() {
-            let spots = self.spots();
+        // These do not bring the cursor of the shell back.
+        let bare = others.iter().any(|mode| matches!(*mode, "47" | "1047"));
+        let mut hidden = Default::default();
+        if self.vt.alternate() {
+            if bare {
+                hidden = std::mem::take(&mut self.hidden)
+            }
+        } else if set && !bare && !self.console && others.contains(&"1049") {
             // The console of Windows draws its screen again in its own way.
-            self.behind = (!self.console && !spots.is_empty()).then(|| {
-                self.turn.work += self.vt.history();
-                self.text().count_spots(&spots)
-            });
+            let spots = self.spots();
+            self.turn.work += self.area();
+            self.hidden = self.text().hide(spots);
         }
         let pixels = self.choose_pixels(&others, set);
         if others.len() == modes.split(';').count() {
@@ -788,6 +790,10 @@ impl<V: Vt> Emulator<V> {
         } else if !others.is_empty() {
             let end = if set { 'h' } else { 'l' };
             self.ansi(format!("\x1b[?{}{end}", others.join(";")).as_bytes())
+        }
+        if bare && self.vt.alternate() {
+            // Nothing has changed.
+            self.hidden = hidden
         }
         if columns {
             // DECCOLM. The window decides about the width, but a program that

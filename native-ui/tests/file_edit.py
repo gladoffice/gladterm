@@ -20,7 +20,6 @@ from builtin_views import (
     src_folder,
     text_at,
 )
-from cli_editor import slow_pdf
 from crash import title
 from editor import check_draft, check_kept_draft, clipboard, keys, set_clipboard
 from flow import (
@@ -37,6 +36,25 @@ from flow import (
     x,
 )
 from PIL import Image
+
+
+def slow_pdf(layers=30):
+    """A page with so many clear layers that drawing it takes seconds."""
+    drawing = b"/G gs 0.5 0.2 0.1 rg\n" + b"0 0 600 800 re f\n" * layers
+    page = b"/MediaBox[0 0 600 800]/Resources<</ExtGState<</G<</ca .5>>>>>>"
+    objects = [
+        b"<</Type/Catalog/Pages 2 0 R>>",
+        b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        b"<</Type/Page/Parent 2 0 R/Contents 4 0 R%s>>" % page,
+        b"<</Length %d>>stream\n%s\nendstream" % (len(drawing), drawing),
+    ]
+    out, places = b"%PDF-1.4\n", b""
+    for number, text in enumerate(objects, 1):
+        places += b"%010d 00000 n \n" % len(out)
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, text)
+    table = b"xref\n0 5\n0000000000 65535 f \n%s" % places
+    end = b"trailer<</Size 5/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n" % len(out)
+    return out + table + end
 
 
 def tabbed_hex():

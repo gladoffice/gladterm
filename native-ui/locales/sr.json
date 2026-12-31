@@ -2051,8 +2051,10 @@
   "The folder on {} does not respond.": "The folder on {} does not respond.",
   "No preview for files on a host yet.": "No preview for files on a host yet.",
   "Links are not followed here.": "Links are not followed here.",
-  "{} names are not shown.": "{} names are not shown.",
   "Too many folders are open on this host. Close one and try again.": "Too many folders are open on this host. Close one and try again.",
   "The gladterm command is missing on this host.": "The gladterm command is missing on this host.",
-  "Files on {}": "Files on {}"
+  "Files on {}": "Files on {}",
+  "Some names are not shown.": "Some names are not shown.",
+  "Files on a Windows host are not supported yet.": "Files on a Windows host are not supported yet.",
+  "The folder of this terminal is unknown. Change to another folder there and try again.": "The folder of this terminal is unknown. Change to another folder there and try again."
 }

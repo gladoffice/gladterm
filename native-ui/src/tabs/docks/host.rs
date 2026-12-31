@@ -4,6 +4,11 @@ use gpui::{Context, Window, prelude::*};
 use std::sync::Arc;
 
 impl Tabs {
+    pub(in crate::tabs) fn view_of_host(&self, host: &str) -> Option<&Item> {
+        let shows = |item: &&Item| matches!(item, Item::Host(_, name) if **name == *host);
+        self.items().find(shows)
+    }
+
     /// Show the project of the terminal in front. A window has one such view for
     /// each host.
     pub(in crate::tabs) fn files_on_host(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -15,18 +20,18 @@ impl Tabs {
         let Some(host) = route.host().map(|host| Arc::<str>::from(&*host.target)) else {
             return;
         };
-        let known = |item: &&Item| matches!(item, Item::Host(_, name) if *name == host);
-        let known = self.items().find(known).cloned();
-        let item = match known {
+        let item = match self.view_of_host(&host).cloned() {
             Some(item) => item,
             None => {
                 let item = Item::Host(0, host.clone()).fresh();
-                let view = cx.new(|cx| HostView::new(route, host, cx));
+                let view = cx.new(|cx| HostView::new(route.clone(), host, cx));
                 self.docks.hosts.insert(item.id(), view);
                 item
             }
         };
-        self.docks.hosts[&item.id()].update(cx, |view, cx| view.show_session(instance, id, cx));
+        self.docks.hosts[&item.id()].update(cx, |view, cx| {
+            view.show_session(route, instance, id, cx);
+        });
         self.open_tool(item, w, cx);
     }
 }

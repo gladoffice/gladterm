@@ -407,6 +407,7 @@ impl Tabs {
             self.sessions.release();
         }
         let selected = self.groups.get(self.group).map(|group| group.selected);
+        let detached = keys.len();
         for item in files {
             self.docks.forget(&item);
             match self.docks.edge(&item) {
@@ -429,7 +430,7 @@ impl Tabs {
             .filter(|(_, page)| lost(page, &host, cx).is_some())
             .count();
         Ok(HostClosed {
-            detached: keys.len(),
+            detached,
             remaining,
             host,
         })

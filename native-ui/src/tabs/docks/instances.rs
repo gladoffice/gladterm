@@ -758,6 +758,12 @@ impl Tabs {
             let shown = visible.contains(&item);
             pane.view.update(cx, |v, cx| v.set_visible(shown, cx));
         }
+        for (id, view) in &self.docks.hosts {
+            let shown = visible
+                .iter()
+                .any(|v| matches!(v, Item::Host(i, _) if i == id));
+            view.update(cx, |v, cx| v.set_visible(shown, cx));
+        }
         self.sync_folder_sources(cx);
     }
 }

@@ -58,9 +58,28 @@ impl HostPath {
     }
 }
 
+/// A folder as a helper has found it. Another folder can take its place under
+/// the same path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Root {
+    pub folder: HostFolder,
+    id: [u64; 2],
+}
+
+#[cfg(test)]
+impl Root {
+    pub fn example() -> Self {
+        Self {
+            folder: HostFolder("/s".into()),
+            id: [1, 2],
+        }
+    }
+}
+
 pub struct Listing {
     pub entries: Vec<Entry>,
-    pub left_out: usize,
+    /// Whether the folder has more names.
+    pub left_out: bool,
 }
 
 /// The start of a file, or nothing but its size.
@@ -68,7 +87,6 @@ pub struct Start {
     pub size: u64,
     pub bytes: Vec<u8>,
     pub partial: bool,
-    pub changed: bool,
 }
 
 /// One connection and one helper on the host. Both end when this drops. Errors
@@ -80,8 +98,8 @@ fn invalid() -> io::Error {
 }
 
 impl Files {
-    /// Also returns the folder without links in its path.
-    pub async fn open(socket: &str, folder: &HostFolder) -> io::Result<(Self, HostFolder)> {
+    /// Also returns the folder that is there now, without links in its path.
+    pub async fn open(socket: &str, folder: &HostFolder) -> io::Result<(Self, Root)> {
         #[derive(Serialize)]
         struct Hello {
             op: &'static str,
@@ -95,8 +113,11 @@ impl Files {
         let _: Ready = files.ask(&Hello { op: "files" }).await?;
         let folder = folder.0.to_string();
         let opened: Opened = files.ask(&Request::Open { folder }).await?;
-        let folder = HostFolder::new(&opened.root).ok_or_else(invalid)?;
-        Ok((files, folder))
+        let root = Root {
+            folder: HostFolder::new(&opened.root).ok_or_else(invalid)?,
+            id: opened.id,
+        };
+        Ok((files, root))
     }
 
     async fn ask<T: DeserializeOwned>(&mut self, request: &impl Serialize) -> io::Result<T> {
@@ -146,7 +167,6 @@ impl Files {
             return Ok(Start {
                 size,
                 partial: (bytes.len() as u64) < size,
-                changed: part.changed,
                 bytes,
             });
         }

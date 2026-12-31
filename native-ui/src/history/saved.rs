@@ -21,7 +21,7 @@ impl Saved {
                 let directory = BufReader::new(source.file().ok()?.take(HEAD))
                     .split(b'\n')
                     .map_while(Result::ok)
-                    .filter_map(|line| serde_json::from_slice::<Value>(&line).ok())
+                    .filter_map(|line| gladterm_control::json::parse::<Value>(&line).ok())
                     .find_map(|row| row["cwd"].as_str().map(PathBuf::from))?;
                 (source.agent.program().to_owned(), id, directory)
             }

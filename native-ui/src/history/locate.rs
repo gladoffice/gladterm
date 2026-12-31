@@ -40,7 +40,7 @@ pub fn locate(session: &str, at: Option<u64>) -> io::Result<Hit> {
 
 pub(super) fn read(source: &Source, session: &str, at: Option<u64>) -> io::Result<Hit> {
     let hit = |at, bytes: &[u8]| {
-        let row = serde_json::from_slice::<Value>(bytes).ok()?;
+        let row = gladterm_control::json::parse::<Value>(bytes).ok()?;
         let (role, text) = message(source.agent, &row)?;
         let timestamp = timestamp(source.agent, &row);
         let folder = source.folders().first();

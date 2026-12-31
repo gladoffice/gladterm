@@ -595,7 +595,8 @@ fn collect(
 
 /// The payload of the first record, or null.
 fn codex_header(log: &mut Log) -> io::Result<Value> {
-    let mut header = serde_json::from_slice::<Value>(&log.record(0, None)?).unwrap_or_default();
+    let mut header =
+        gladterm_control::json::parse::<Value>(&log.record(0, None)?).unwrap_or_default();
     Ok(if header["type"] == "session_meta" {
         header["payload"].take()
     } else {
@@ -675,7 +676,7 @@ fn scan(
         if !pending && !target.candidate(line) {
             return true;
         }
-        let Ok(row) = serde_json::from_str::<Value>(line) else {
+        let Ok(row) = gladterm_control::json::parse::<Value>(bytes) else {
             pending = false;
             return true;
         };
@@ -838,7 +839,7 @@ fn fingerprint(bytes: &[u8]) -> u64 {
 fn read_message(log: &mut Log, agent: Agent, hit: &Hit) -> io::Result<String> {
     let bytes = log.record(hit.at, Some(hit.length))?;
     if fingerprint(&bytes) == hit.fingerprint
-        && let Ok(row) = serde_json::from_slice(&bytes)
+        && let Ok(row) = gladterm_control::json::parse(&bytes)
         && let Some((_, text)) = message(agent, &row)
     {
         return Ok(text);

@@ -133,7 +133,7 @@ impl QueueBookmark {
         let mut reader = BufReader::new(file.take(len));
         let mut buf = String::new();
         while reader.read_line(&mut buf).ok()? != 0 && buf.ends_with('\n') {
-            let row: serde_json::Value = serde_json::from_str(&buf).ok()?;
+            let row: serde_json::Value = gladterm_control::json::parse(buf.as_bytes()).ok()?;
             buf.clear();
             if row["type"] == "user" {
                 // Calls go on while the message waits.
@@ -292,7 +292,7 @@ fn tail(
     while reader.read_until(b'\n', &mut line)? != 0 && line.ends_with(b"\n") {
         *offset += line.len() as u64;
         if std::str::from_utf8(&line).is_ok_and(|s| s.contains(text))
-            && let Ok(row) = serde_json::from_slice(&line)
+            && let Ok(row) = gladterm_control::json::parse(&line)
         {
             each(row);
         }
@@ -490,7 +490,7 @@ fn rows(
         *offset += buf.len() as u64;
         // A process that was killed can leave half a row, to which the next
         // one appends. The original programs skip such a row too.
-        let row = serde_json::from_slice(&buf).unwrap_or(serde_json::Value::Null);
+        let row = gladterm_control::json::parse(&buf).unwrap_or(serde_json::Value::Null);
         each(&row, *offset);
         buf.clear();
     }
@@ -1141,6 +1141,15 @@ mod tests {
         assert_eq!(offset, first.len() as u64);
         add("\"}\n{\"n\":2}\n");
         assert_eq!(read(&mut offset), [serde_json::json!({"n":2})]);
+    }
+
+    #[test]
+    fn half_a_character_does_not_hide_a_reply() {
+        let row = r#"{"type":"assistant","uuid":"a","message":{"role":"assistant","content":[{"type":"text","text":"Done \ud83d"}]}}"#;
+        let batches = replay_bytes([format!("{row}\n")].iter());
+        assert!(batches[0].0.iter().any(|event| {
+            matches!(event, Event::Message { text, .. } if text == "Done \u{fffd}")
+        }));
     }
 
     #[test]

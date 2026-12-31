@@ -37,7 +37,7 @@ pub(super) fn any(agent: Agent, row: &Value, mut wanted: impl FnMut(&str) -> boo
             }
             let args = item["arguments"]
                 .as_str()
-                .and_then(|s| serde_json::from_str::<Value>(s).ok());
+                .and_then(|s| gladterm_control::json::parse::<Value>(s.as_bytes()).ok());
             let input = args.as_ref().unwrap_or(&item["input"]);
             let name = item["name"].as_str();
             if name == Some("apply_patch") {

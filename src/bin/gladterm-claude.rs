@@ -14,7 +14,7 @@ mod replay;
 #[path = "../../shared/claude_summary.rs"]
 mod summary;
 
-use gladterm_control::{Note, exec, file::private};
+use gladterm_control::{Note, exec, file::private, json::parse};
 use journal::{Journal, Kind, claude_session::switches};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -273,7 +273,7 @@ fn summaries(log: &Path, transcript: &Path) -> Result<Vec<Value>> {
         let mut line = Vec::new();
         while reader.read_until(b'\n', &mut line)? != 0 && line.ends_with(b"\n") {
             offset += line.len() as u64;
-            if let Ok(row) = serde_json::from_slice::<Value>(&line)
+            if let Ok(row) = parse::<Value>(&line)
                 && let Some(text) = summary::text(&row)
                 && let Some(id) = row["uuid"].as_str()
             {
@@ -330,40 +330,11 @@ fn remember(log: &Path, hook: &Hook) {
     }
 }
 
-/// Claude can cut a text inside a character, which leaves half of a UTF-16
-/// pair. Replace such halves, because no Rust string can hold them.
-fn mend(json: &[u8]) -> Vec<u8> {
-    let unit = |at: usize| {
-        let digits = json.get(at..at + 6)?.strip_prefix(b"\\u")?;
-        u16::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()
-    };
-    let mut out = Vec::with_capacity(json.len());
-    let mut at = 0;
-    while at < json.len() {
-        let len = match unit(at) {
-            Some(0xd800..0xdc00) if matches!(unit(at + 6), Some(0xdc00..0xe000)) => 12,
-            Some(0xd800..0xe000) => {
-                out.extend_from_slice(b"\\ufffd");
-                at += 6;
-                continue;
-            }
-            // Step over an escaped backslash as a whole.
-            _ if json[at] == b'\\' => 2,
-            _ => 1,
-        };
-        let end = (at + len).min(json.len());
-        out.extend_from_slice(&json[at..end]);
-        at = end;
-    }
-    out
-}
-
 fn record(path: &Path, pid: Option<&str>, mut input: impl Read) -> Result<()> {
     let mut log = Journal::open(path)?;
     let mut json = Vec::new();
     input.read_to_end(&mut json)?;
-    let mut hook =
-        serde_json::from_slice::<Hook>(&json).or_else(|_| serde_json::from_slice(&mend(&json)));
+    let mut hook = parse::<Hook>(&json);
     let same = same_process(path, pid);
     if let Ok(hook) = &mut hook {
         // Without a source, Chat follows no other conversation. A copy in the

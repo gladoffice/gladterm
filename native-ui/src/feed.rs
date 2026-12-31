@@ -993,7 +993,7 @@ mod log {
             .split_inclusive(|b| *b == b'\n')
             .map(|record| {
                 *line += 1;
-                let row: serde_json::Value = serde_json::from_slice(record)
+                let row: serde_json::Value = gladterm_control::json::parse(record)
                     .with_context(|| format!("Check event log line {line}"))?;
                 ensure!(
                     row.is_object(),

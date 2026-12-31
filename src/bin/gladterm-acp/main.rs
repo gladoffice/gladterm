@@ -126,7 +126,7 @@ async fn read_line(
         }
         .into());
     }
-    let value = serde_json::from_slice(buf)?;
+    let value = gladterm_control::json::parse(buf)?;
     buf.clear();
     Ok(value)
 }
@@ -757,6 +757,16 @@ async fn main() -> ExitCode {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[tokio::test]
+    async fn half_a_character_does_not_end_the_session() {
+        let lines = "{\"method\":\"session/update\",\"params\":{\"rawOutput\":\"a\\ud83d\"}}\n{\n";
+        let mut input = lines.as_bytes();
+        let mut buf = Vec::new();
+        let frame = read_line(&mut input, &mut buf, MAX_FRAME).await.unwrap();
+        assert_eq!(frame["params"]["rawOutput"], "a\u{fffd}");
+        assert!(read_line(&mut input, &mut buf, MAX_FRAME).await.is_err());
+    }
 
     #[test]
     fn sign_in_advice_never_replaces_another_error() {

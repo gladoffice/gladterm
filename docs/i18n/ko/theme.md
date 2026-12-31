@@ -216,7 +216,7 @@ GladTerm은 가져온 파일의 형식을 감지합니다.
 }
 ```
 
-`appearance`를 `"dark"` 또는 `"light"`로 설정합니다. 사용 가능한 ID와 전체 색상 정의는 [builtins.json](../native-ui/src/theme/builtins.json)에 있습니다. 각 항목은 ID와 버전 1 테마 객체를 연결합니다. 독립 파일에는 객체만 포함됩니다. 예를 들어 다음 내용을 `settings.json` 옆에 `themes/Ink.gladtheme.json`으로 저장한 후 `color_scheme`을 `"user:Ink"`로 설정합니다. **사용자 지정** 테마의 ID는 `"custom:interface"`, `"custom:terminal"`, `"custom:editor"`입니다. 파일은 `themes/custom-interface.json` 등의 이름을 사용합니다. 시작할 때 사용자 지정 테마를 읽을 수 없으면 GladTerm은 기본 색을 사용하고 터미널 위에 이유를 표시하되 설정값은 유지합니다. 파일을 복원하거나 수정하면 열린 창에 적용됩니다.
+`appearance`를 `"dark"` 또는 `"light"`로 설정합니다. 사용 가능한 ID와 전체 색상 정의는 [builtins.json](../native-ui/src/theme/builtins.json)에 있습니다. 각 항목은 ID와 버전 1 테마 객체를 연결합니다. 독립 파일에는 객체만 포함됩니다. 예를 들어 다음 내용을 `settings.json` 옆에 `themes/Ink.gladtheme.json`으로 저장한 후 `color_scheme`을 `"user:Ink"`로 설정합니다. **사용자 지정** 테마의 ID는 `"custom:interface"`, `"custom:terminal"`, `"custom:editor"`입니다. 파일은 `themes/custom-interface.json` 등의 이름을 사용합니다. 시작할 때 사용자 지정 테마를 읽을 수 없으면 GladTerm은 기본 색을 사용하고 터미널 위에 이유를 표시하되 설정값은 유지합니다. 파일을 복원하거나 수정하면 열린 창에 적용됩니다. 테마 파일은 링크여도 됩니다. 설정에서 해당 테마를 삭제하면 링크만 제거됩니다.
 
 ```json
 {

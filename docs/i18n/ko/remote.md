@@ -166,7 +166,7 @@ A에서 GPUI로 세션을 제어한 다음 B에서 이 명령을 실행합니다
 ```bash
 native-ui/tests/run.sh native-ui/tests/pair.py
 PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" python3 mobile/tests/pair.py
-# Simulate two devices on a private LAN (Linux, Python 3.12+, util-linux and iproute2).
+# Simulate a host, a phone and a laptop on a private LAN (Linux, Python 3.12+, util-linux and iproute2).
 PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" unshare -Urn /usr/bin/python3 mobile/tests/pair.py --lan
 cargo test --locked --manifest-path pair/Cargo.toml
 ```

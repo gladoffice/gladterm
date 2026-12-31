@@ -216,7 +216,7 @@ GladTerm会识别导入文件的格式：
 }
 ```
 
-将`appearance`设置为`"dark"`或`"light"`。可用的ID及完整的颜色定义见[builtins.json](../native-ui/src/theme/builtins.json)。每个条目包含一个ID及其对应的版本1主题对象。独立文件只包含这个对象。例如，可以将以下内容保存为`settings.json`同级目录下的`themes/Ink.gladtheme.json`，然后将`color_scheme`设置为`"user:Ink"`。**自定义**主题的ID分别为`"custom:interface"`、`"custom:terminal"`和`"custom:editor"`。这些主题的文件为`themes/custom-interface.json`及同类文件。如果GladTerm在启动时无法读取自定义主题，就会使用默认颜色，在终端上方说明原因，但仍会保留你的设置。请恢复或修复该文件，随后已打开的窗口就会应用它。
+将`appearance`设置为`"dark"`或`"light"`。可用的ID及完整的颜色定义见[builtins.json](../native-ui/src/theme/builtins.json)。每个条目包含一个ID及其对应的版本1主题对象。独立文件只包含这个对象。例如，可以将以下内容保存为`settings.json`同级目录下的`themes/Ink.gladtheme.json`，然后将`color_scheme`设置为`"user:Ink"`。**自定义**主题的ID分别为`"custom:interface"`、`"custom:terminal"`和`"custom:editor"`。这些主题的文件为`themes/custom-interface.json`及同类文件。如果GladTerm在启动时无法读取自定义主题，就会使用默认颜色，在终端上方说明原因，但仍会保留你的设置。请恢复或修复该文件，随后已打开的窗口就会应用它。主题文件也可以是链接。在设置中删除该主题只会移除链接。
 
 ```json
 {

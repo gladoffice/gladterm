@@ -216,7 +216,7 @@ GladTermはインポート時にファイル形式を判別します。
 }
 ```
 
-`appearance`には`"dark"`または`"light"`を指定します。利用できるIDとすべての色の定義は[builtins.json](../native-ui/src/theme/builtins.json)にあります。各項目はIDとバージョン1のテーマオブジェクトの組で、単独のテーマファイルにはオブジェクトだけを格納します。たとえば次の内容を`settings.json`と同じディレクトリの`themes/Ink.gladtheme.json`に保存し、`color_scheme`を`"user:Ink"`に設定します。**カスタム**テーマのIDは`"custom:interface"`、`"custom:terminal"`、`"custom:editor"`で、ファイル名は配色なら`themes/custom-interface.json`、他のテーマも同じ規則です。起動時にカスタムテーマを読み込めない場合は、既定の色を使い、端末に重ねて理由を表示します。設定は保持されます。ファイルを復元または修正すると、開いているウィンドウに反映されます。
+`appearance`には`"dark"`または`"light"`を指定します。利用できるIDとすべての色の定義は[builtins.json](../native-ui/src/theme/builtins.json)にあります。各項目はIDとバージョン1のテーマオブジェクトの組で、単独のテーマファイルにはオブジェクトだけを格納します。たとえば次の内容を`settings.json`と同じディレクトリの`themes/Ink.gladtheme.json`に保存し、`color_scheme`を`"user:Ink"`に設定します。**カスタム**テーマのIDは`"custom:interface"`、`"custom:terminal"`、`"custom:editor"`で、ファイル名は配色なら`themes/custom-interface.json`、他のテーマも同じ規則です。起動時にカスタムテーマを読み込めない場合は、既定の色を使い、端末に重ねて理由を表示します。設定は保持されます。ファイルを復元または修正すると、開いているウィンドウに反映されます。テーマファイルはリンクでもかまいません。設定でそのテーマを削除すると、削除されるのはリンクだけです。
 
 ```json
 {

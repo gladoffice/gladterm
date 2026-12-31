@@ -38,7 +38,6 @@ class Service(unittest.TestCase):
         self.path = home.name + "/gladterm.sock"
         self.addCleanup(self.stop)
         self.start()
-        self.until("the service", lambda: Path(self.path).is_socket())
 
     def start(self):
         env = {"HOME": str(self.home), "PATH": PATH, "LANG": "C.UTF-8"}
@@ -49,6 +48,13 @@ class Service(unittest.TestCase):
             env=env,
             stderr=subprocess.DEVNULL,
         )
+        self.until("the service", self.listens)
+
+    def listens(self):
+        # The socket file appears a moment before it takes connections.
+        with contextlib.suppress(OSError):
+            Connection(self.path).close()
+            return True
 
     def stop(self):
         if self.server.poll() is None:
@@ -466,7 +472,6 @@ class Journals(Service):
         self.stop()
         Path(self.path).unlink()  # Clients do this before they start a service.
         self.start()
-        self.until("the new service", lambda: Path(self.path).is_socket())
         chat = self.call("spawn", argv=["/bin/cat"], events="claude", cols=80, rows=8)
         key = {name: chat[name] for name in ("instance", "id")}
         self.check_keys(chat["id"], "again")

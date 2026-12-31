@@ -39,9 +39,10 @@ struct LinkTest {
     let owned = try app.claim()
     precondition(owned.controlled)
     try app.send(text: "echo Swift手机", revision: owned.revision)
-    func wait(_ text: String) throws -> Snapshot {
+    func wait(_ text: String, atEnd: Bool = false) throws -> Snapshot {
       for _ in 0..<50 {
-        if let frame = try app.poll(), frame.text.contains(text) { return frame }
+        if let frame = try app.poll(),
+          atEnd ? frame.text.hasSuffix(text) : frame.text.contains(text) { return frame }
         usleep(100_000)
       }
       fatalError("terminal output not received")
@@ -52,7 +53,7 @@ struct LinkTest {
     try app.press(key: .up, revision: done.revision)
     let history = try wait("\n$ echo Swift手机")
     try app.press(key: .down, revision: history.revision)
-    _ = try wait("\nSwift手机\n$\n")
+    _ = try wait("\nSwift手机\n$", atEnd: true)
     let released = try app.release()
     precondition(!released.controlled)
     print("Swift input, history and release OK")

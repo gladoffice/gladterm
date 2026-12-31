@@ -13,14 +13,18 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.nio.charset.CharacterCodingException
@@ -31,32 +35,48 @@ import uniffi.gladterm_mobile.validDraft
 @Composable
 fun ColumnScope.Terminal(page: Page.Terminal, model: Controller) {
     val frame = page.screen
+    // A paired connection ends with the screen and needs a new code. Stay awake.
+    val view = LocalView.current
+    val awake = page.host == null && frame.exit == null
+    DisposableEffect(view, awake) {
+        view.keepScreenOn = awake
+        onDispose { view.keepScreenOn = false }
+    }
     val typing = frame.controlled && frame.exit == null && frame.offset == 0u
     // A draft survives rotation, but never disconnect, release, or activity recreation.
     val draft = remember(typing) { mutableStateOf(TextFieldValue()) }
-    // Move the existing editor, including focus, selection and marked text.
-    val footer = remember(draft) {
-        movableContentOf<Page.Terminal> { current -> Footer(current, model, draft) }
-    }
-    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-        if (shortScreen()) {
+    val short = shortScreen()
+    // Rotation only places these parts differently. An editor that moves to another
+    // parent loses its focus, which closes the keyboard and ends a composition.
+    Layout(content = {
+        Screen(frame)
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Footer(page, model, draft)
+            if (short) Status(page)
+        }
+        if (!short) Status(page)
+    }, modifier = Modifier.weight(1f).fillMaxWidth()) { parts, area ->
+        val width = area.maxWidth
+        val height = area.maxHeight
+        if (short) {
             // Keep the terminal visible beside the keyboard and controls.
-            Row(Modifier.fillMaxSize().padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Screen(frame, Modifier.weight(1f).fillMaxHeight())
-                Column(Modifier.width(300.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                    footer(page)
-                    Status(page)
-                }
+            val side = 300.dp.roundToPx()
+            val bottom = (height - 8.dp.roundToPx()).coerceAtLeast(0)
+            val screen = parts[0].measure(Constraints.fixed(width - side - 12.dp.roundToPx(), bottom))
+            val controls = parts[1].measure(Constraints(side, side, 0, bottom))
+            layout(width, height) {
+                screen.place(0, 0)
+                controls.place(width - side, 0)
             }
         } else {
-            val maxControlsHeight = maxHeight * 0.78f
-            Column {
-                Status(page)
-                Screen(frame, Modifier.weight(1f).fillMaxWidth())
-                Column(Modifier.heightIn(max = maxControlsHeight).verticalScroll(rememberScrollState())) {
-                    footer(page)
-                }
+            val status = parts[2].measure(Constraints.fixedWidth(width))
+            val controls = parts[1].measure(Constraints(width, width, 0, (height * 0.78f).toInt()))
+            val rest = (height - status.height - controls.height).coerceAtLeast(0)
+            val screen = parts[0].measure(Constraints.fixed(width, rest))
+            layout(width, height) {
+                status.place(0, 0)
+                screen.place(0, status.height)
+                controls.place(0, status.height + rest)
             }
         }
     }
@@ -77,10 +97,12 @@ private fun Status(page: Page.Terminal) {
 }
 
 @Composable
-private fun Screen(frame: Snapshot, modifier: Modifier) {
-    Surface(modifier, shape = RoundedCornerShape(14.dp),
+private fun Screen(frame: Snapshot) {
+    Surface(shape = RoundedCornerShape(14.dp),
         color = Color(0xFF070E18), contentColor = Color(0xFFD8E6FA)) {
-        Box(Modifier.padding(12.dp).verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState())) {
+        // Measured from the end: the prompt shows first and stays above the keyboard.
+        Box(Modifier.padding(12.dp).verticalScroll(rememberScrollState(), reverseScrolling = true)
+            .horizontalScroll(rememberScrollState())) {
             SelectionContainer {
                 Text(frame.text, softWrap = false, fontFamily = FontFamily.Monospace,
                     fontSize = 13.sp, lineHeight = 18.sp)
@@ -129,7 +151,6 @@ private fun Controls(page: Page.Terminal, model: Controller, draft: MutableState
             onValueChange = { input = it },
             isError = !valid,
             modifier = Modifier.weight(1f),
-            readOnly = model.busy,
             singleLine = true,
             label = { Text(stringResource(R.string.single_line)) },
             shape = RoundedCornerShape(14.dp),
@@ -139,14 +160,23 @@ private fun Controls(page: Page.Terminal, model: Controller, draft: MutableState
         // A new frame disposes the pressed button and cancels its gesture.
         // Never replace the editor itself when the terminal redraws.
         key(page.screen.revision, input.text) {
-            Button(onClick = { model.send(page, input.text) { input = TextFieldValue() } },
+            // The field stays editable, or the keyboard would close. Take the text out
+            // so it cannot be sent twice. Put it back only if the host refuses it.
+            Button(onClick = {
+                if (!model.busy) {
+                    val text = input.text
+                    input = TextFieldValue()
+                    model.send(page, text) {
+                        val all = text + input.text
+                        input = TextFieldValue(all, TextRange(all.length))
+                    }
+                }
+            },
                 enabled = input.text.isNotEmpty() && valid && !model.busy, shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.heightIn(min = 52.dp)) { Text(stringResource(R.string.send)) }
         }
     }
-    key(page.screen.revision) {
-        Keys(page, model, input.text.isEmpty())
-    }
+    Keys(page, model, input.text.isEmpty())
     val hint = when {
         !valid -> R.string.invalid_input
         input.text.isNotEmpty() -> R.string.draft_hint
@@ -158,30 +188,35 @@ private fun Controls(page: Page.Terminal, model: Controller, draft: MutableState
 @Composable
 private fun Keys(page: Page.Terminal, model: Controller, allowEnter: Boolean) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((key, icon, name) in listOf(
+        for ((code, icon, name) in listOf(
             Triple(TerminalKey.LEFT, R.drawable.arrow_left, R.string.key_left),
             Triple(TerminalKey.UP, R.drawable.arrow_up, R.string.key_up),
             Triple(TerminalKey.DOWN, R.drawable.arrow_down, R.string.key_down),
             Triple(TerminalKey.RIGHT, R.drawable.arrow_right, R.string.key_right),
             Triple(TerminalKey.TAB, R.drawable.arrow_right_to_line, R.string.key_tab)
         )) {
-            FilledTonalButton(onClick = { model.press(page, key) }, enabled = !model.busy,
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.primary),
-                contentPadding = PaddingValues(2.dp)) {
-                Icon(painterResource(icon), stringResource(name), Modifier.size(20.dp))
+            key(page.screen.revision) {
+                FilledTonalButton(onClick = { model.press(page, code) }, enabled = !model.busy,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.primary),
+                    contentPadding = PaddingValues(2.dp)) {
+                    Icon(painterResource(icon), stringResource(name), Modifier.size(20.dp))
+                }
             }
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((key, label) in listOf(TerminalKey.ESCAPE to R.string.key_escape,
+        for ((code, label) in listOf(TerminalKey.ESCAPE to R.string.key_escape,
             TerminalKey.INTERRUPT to R.string.key_interrupt, TerminalKey.ENTER to R.string.key_enter)) {
-            OutlinedButton(onClick = { model.press(page, key) },
-                enabled = !model.busy && (key != TerminalKey.ENTER || allowEnter),
-                modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) {
-                Text(stringResource(label), fontFamily = FontFamily.Monospace)
+            // Ctrl+C answers no prompt, so a new frame does not cancel its tap.
+            key(if (code == TerminalKey.INTERRUPT) null else page.screen.revision) {
+                OutlinedButton(onClick = { model.press(page, code) },
+                    enabled = !model.busy && (code != TerminalKey.ENTER || allowEnter),
+                    modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) {
+                    Text(stringResource(label), fontFamily = FontFamily.Monospace)
+                }
             }
         }
     }

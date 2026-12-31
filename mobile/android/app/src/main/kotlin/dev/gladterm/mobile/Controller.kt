@@ -135,7 +135,7 @@ class Controller(private val scope: CoroutineScope, context: Context) {
             } finally {
                 if (isActive) {
                     busy = false
-                    if (page is Page.Terminal && poll?.isActive != true) startPolling()
+                    if (page is Page.Terminal || page is Page.Sessions) startPolling()
                 }
             }
         }
@@ -154,13 +154,23 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         }
     }
 
+    private suspend fun list(current: Page.Sessions) {
+        page = current.copy(catalog = remote { sessions() })
+    }
+
     private fun startPolling() {
+        poll?.cancel()
         poll = scope.launch {
             try {
                 while (isActive) {
-                    delay(500)
+                    // A host closes a paired connection that is silent for 30 seconds.
+                    delay(if (page is Page.Sessions) 10_000L else 500L)
                     request.withLock {
-                        update(page as? Page.Terminal ?: return@launch)
+                        when (val current = page) {
+                            is Page.Terminal -> update(current)
+                            is Page.Sessions -> list(current)
+                            else -> return@launch
+                        }
                     }
                 }
             } catch (e: MobileException) {
@@ -229,15 +239,19 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         page = current.copy(screen = remote { live() })
     }
 
-    fun send(current: Page.Terminal, text: String, sent: () -> Unit) =
-        write(current, sent) { send(text, current.screen.revision) }
+    fun send(current: Page.Terminal, text: String, refused: () -> Unit) =
+        write(current, refused) { send(text, current.screen.revision) }
 
     fun press(current: Page.Terminal, key: TerminalKey) =
         write(current) { press(key, current.screen.revision) }
 
-    private fun write(current: Page.Terminal, sent: () -> Unit = {}, input: Mobile.() -> Unit) = action {
-        remote(input)
-        sent()
+    private fun write(current: Page.Terminal, refused: () -> Unit = {}, input: Mobile.() -> Unit) = action {
+        try {
+            remote(input)
+        } catch (e: MobileException.Rejected) {
+            refused()
+            throw e
+        }
         update(current)
     }
 
@@ -247,7 +261,7 @@ class Controller(private val scope: CoroutineScope, context: Context) {
             action {
                 page = Page.Sessions(current.host, remote { sessions() })
             }
-        } else if (!busy || current is Page.Connecting || current is Page.Add) {
+        } else if (!busy || current is Page.Connecting || current is Page.Add || current is Page.Sessions) {
             disconnect()
             page = Page.Home
             notice = ""

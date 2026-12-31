@@ -9,6 +9,12 @@ struct HostView: View {
     let destination: Destination
     let close: () -> Void
 
+    // A paired connection ends with the screen and needs a new code. Stay awake.
+    private var awake: Bool {
+        guard case .share = destination, let terminal = session.terminal else { return false }
+        return terminal.screen.exit == nil
+    }
+
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 12) {
@@ -44,21 +50,26 @@ struct HostView: View {
             }
             if let (id, frame) = session.terminal {
                 GeometryReader { area in
-                    monitor(frame, height: area.size.height)
+                    monitor(frame, size: area.size)
                 }
                 .task(id: id) { await session.monitor(id) }
             } else if let catalog = session.catalog {
                 sessions(catalog).disabled(session.busy)
+                    .task { await session.refreshList() }
             } else {
                 Spacer()
                 if session.busy { Text("session.connecting") }
-                else if case .share = destination {
+                else if case .share = destination, !session.retry {
                     Text("pair.retry")
                     Button("hosts.back", action: close).buttonStyle(PrimaryAction())
                 } else {
                     Button("session.reconnect") { session.connect(destination) }.buttonStyle(PrimaryAction())
-                    Text("session.reconnect.hint")
-                        .foregroundColor(.secondary).font(.footnote)
+                    // iOS can refuse the first connection while it still asks.
+                    if case .share = destination { Text("pair.waiting") }
+                    else {
+                        Text("session.reconnect.hint")
+                            .foregroundColor(.secondary).font(.footnote)
+                    }
                 }
                 Spacer()
             }
@@ -66,11 +77,16 @@ struct HostView: View {
         .padding(.horizontal, 12).padding(.bottom, 8)
         .background(Color.canvas.ignoresSafeArea())
         .onAppear { session.connect(destination) }
-        .onDisappear { session.disconnect() }
+        .onDisappear {
+            session.disconnect()
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+        .onChange(of: awake) { UIApplication.shared.isIdleTimerDisabled = $0 }
         .onChange(of: phase) { phase in
             if phase == .background { session.disconnect() }
         }
         .announces(session.notice)
+        .announces(session.retry ? String(localized: "pair.waiting") : nil)
     }
 
     private func sessions(_ catalog: Catalog) -> some View {
@@ -126,7 +142,7 @@ struct HostView: View {
         }
     }
 
-    private func monitor(_ frame: Snapshot, height: CGFloat) -> some View {
+    private func monitor(_ frame: Snapshot, size: CGSize) -> some View {
         VStack(spacing: 10) {
             HStack {
                 Label(LocalizedStringKey(frame.controlled ? "session.inControl" : "access.readOnly"),
@@ -140,10 +156,22 @@ struct HostView: View {
                     Button("session.takeControl") { session.update { try $0.claim() } }
                 }
             }.font(.subheadline).buttonStyle(.bordered).disabled(session.busy)
-            ScrollView([.horizontal, .vertical]) {
-                Text(verbatim: frame.text)
-                    .font(.system(.footnote, design: .monospaced))
-                    .textSelection(.enabled).fixedSize().padding(10)
+            ScrollViewReader { reader in
+                // The prompt is at the end. Show it first and above the keyboard.
+                let showEnd = {
+                    DispatchQueue.main.async { reader.scrollTo("screen", anchor: .bottomLeading) }
+                }
+                ScrollView([.horizontal, .vertical]) {
+                    Text(verbatim: frame.text)
+                        .font(.system(.footnote, design: .monospaced))
+                        .textSelection(.enabled).fixedSize().padding(10).id("screen")
+                }
+                .onAppear(perform: showEnd)
+                // Not for every new height: a notice must not move what someone reads.
+                .onChange(of: size.width) { _ in showEnd() }
+                .onReceive(NotificationCenter.default.publisher(
+                    for: UIResponder.keyboardDidShowNotification)) { _ in showEnd() }
+                .onChange(of: frame.controlled) { _ in showEnd() }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
@@ -158,7 +186,7 @@ struct HostView: View {
             } else if frame.controlled, frame.exit == nil {
                 // Keep one editor through rotation and keyboard resizing.
                 ScrollView { input(frame.revision) }
-                    .frame(maxHeight: min(controlsHeight, height * 0.50))
+                    .frame(maxHeight: min(controlsHeight, size.height * 0.50))
             }
         }
     }
@@ -198,7 +226,8 @@ struct HostView: View {
                 Button("input.tab") { session.press(.tab, revision: revision) }
             }.buttonStyle(.bordered).disabled(session.busy).id(revision)
             HStack {
-                Button("input.escape") { session.press(.escape, revision: revision) }
+                Button("input.escape") { session.press(.escape, revision: revision) }.id(revision)
+                // Ctrl+C answers no prompt, so a new frame does not cancel its tap.
                 Button("input.interrupt") { session.press(.interrupt, revision: revision) }
                 Spacer()
                 Button {
@@ -207,8 +236,8 @@ struct HostView: View {
                     }
                 } label: {
                     Label("input.enter", image: "corner-down-left")
-                }.disabled(!session.draft.isEmpty)
-            }.buttonStyle(.bordered).disabled(session.busy).id(revision)
+                }.disabled(!session.draft.isEmpty).id(revision)
+            }.buttonStyle(.bordered).disabled(session.busy)
         }
     }
 

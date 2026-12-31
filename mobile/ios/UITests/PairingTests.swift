@@ -14,6 +14,26 @@ final class PairingTests: XCTestCase {
         XCTAssertFalse(app.buttons["pairConnect"].isEnabled)
     }
 
+    func testUnusedInvitationCanBeTriedAgain() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)"]
+        app.launch()
+        app.buttons["joinShare"].tap()
+        let field = app.secureTextFields["invitation"]
+        field.tap()
+        // A valid code for ws://127.0.0.1:1/, where nothing listens.
+        field.typeText("gladterm://pair/d3M6Ly8xMjcuMC4wLjE6MS8#" + String(repeating: "A", count: 43))
+        app.buttons["pairConnect"].tap()
+        func text(_ part: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
+        }
+        XCTAssertTrue(app.buttons["Reconnect"].waitForExistence(timeout: 20))
+        app.buttons["Reconnect"].tap()
+        XCTAssertTrue(app.buttons["Reconnect"].waitForExistence(timeout: 20))
+        XCTAssertTrue(text("local network access").exists)
+        XCTAssertFalse(text("scan a new code").exists)
+    }
+
     func testBackgroundClearsUnsubmittedInvitationAfterRotation() {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)"]
@@ -98,6 +118,60 @@ final class PairingTests: XCTestCase {
         XCTAssertTrue(prompt.waitForExistence(timeout: 10))
         prompt.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["openSettings"].waitForExistence(timeout: 5))
+    }
+
+    func testPairedTerminal() throws {
+        guard let pipe = ProcessInfo.processInfo.environment["INVITATION"] else {
+            throw XCTSkip("Run it with mobile/ios/Tests/simulator.py")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)"]
+        app.launch()
+        defer { XCUIDevice.shared.orientation = .portrait }
+        func text(_ part: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
+        }
+        func expect(_ part: String, line: UInt = #line) {
+            XCTAssertTrue(text(part).waitForExistence(timeout: 20), part, line: line)
+        }
+
+        app.buttons["joinShare"].tap()
+        let code = app.secureTextFields["invitation"]
+        code.tap()
+        // The computer creates the invitation now. It lasts only two minutes.
+        let invitation = try XCTUnwrap(FileHandle(forReadingAtPath: pipe)).readDataToEndOfFile()
+        code.typeText(String(decoding: invitation, as: UTF8.self))
+        app.buttons["pairConnect"].tap()
+        expect("Control allowed")
+        // The host closes a connection that is silent for 30 seconds.
+        sleep(35)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'PTY 1'")).firstMatch.tap()
+        expect("Ready")
+        app.buttons["Take control"].tap()
+        expect("In control")
+
+        // The question changes while a finger holds Enter. Only the next tap may answer.
+        app.buttons["Tab"].tap()
+        expect("First?")
+        XCTAssertFalse(text("Second?").exists)
+        app.buttons["Enter"].press(forDuration: 25)
+        expect("Second?")
+        XCTAssertFalse(text("received").waitForExistence(timeout: 2))
+        app.buttons["Esc"].tap()
+        expect("received 1b")
+
+        let draft = app.textFields.firstMatch
+        draft.tap()
+        draft.typeText("你好")
+        for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
+            XCUIDevice.shared.orientation = orientation
+            XCTAssertEqual(draft.value as? String, "你好")
+            XCTAssertFalse(app.buttons["Enter"].isEnabled)
+        }
+        app.buttons["Send"].tap()
+        // The computer revokes the share as soon as it has this text.
+        expect("Open sharing on your computer")
     }
 
     func testHostFormShowsValidationInFrench() {

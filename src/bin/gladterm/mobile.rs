@@ -112,15 +112,17 @@ impl Bridge {
         )
     }
 
-    fn send(&mut self, screen: Screen, revision: u64, data: &str) -> Result<Value> {
-        if !screen.live || revision != screen.seq {
+    fn send(&mut self, screen: Screen, revision: Option<u64>, data: &str) -> Result<Value> {
+        if !screen.live || revision.is_some_and(|revision| revision != screen.seq) {
             return Ok(reject(
                 "Return to the live screen and check the latest output before sending.",
             ));
         }
-        let reply = self.call(
-            json!({"op":"input","id":screen.id,"data":data.as_bytes(),"expected":revision}),
-        )?;
+        let mut packet = json!({"op":"input","id":screen.id,"data":data.as_bytes()});
+        if let Some(revision) = revision {
+            packet["expected"] = json!(revision);
+        }
+        let reply = self.call(packet)?;
         if reply["ok"] != true {
             return Ok(reject(
                 "The screen changed or the terminal cannot accept input. Check it and try again.",
@@ -204,7 +206,7 @@ impl Bridge {
                         "Enter one line of up to 4095 bytes. Press Enter separately.",
                     ));
                 }
-                self.send(s, revision, &text)
+                self.send(s, Some(revision), &text)
             }
             (Request::Press { key, revision }, Some(s)) => {
                 let bytes = match key.as_str() {
@@ -226,7 +228,9 @@ impl Bridge {
                         ));
                     }
                 };
-                self.send(s, revision, bytes)
+                // Ctrl+C answers no prompt. It must also reach a program that never
+                // stops drawing.
+                self.send(s, (key != "interrupt").then_some(revision), bytes)
             }
         }
     }

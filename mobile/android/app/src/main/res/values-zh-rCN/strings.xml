@@ -3,6 +3,7 @@
     <string name="pair_hint">扫描电脑上GladTerm显示的二维码。请仅使用来自可信电脑的二维码。</string>
     <string name="scan_code">扫描二维码</string>
     <string name="pair_prompt">将GladTerm二维码置于取景框中央</string>
+    <string name="pair_camera">请在设置中允许访问相机，或粘贴配对码。</string>
     <string name="paste_invite">粘贴配对码</string>
     <string name="pair_link">配对码</string>
     <string name="pair_again">请在电脑上重新生成配对码。每个配对码仅能使用一次。</string>

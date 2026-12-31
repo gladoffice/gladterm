@@ -92,6 +92,7 @@
 "pair.settings" = "Open Settings";
 "pair.invalid" = "Use a GladTerm sharing code from your computer.";
 "pair.once" = "One-time connection";
+"pair.waiting" = "This iPhone may still be waiting for your answer about local network access. Allow it, then tap Reconnect. The code works for two minutes, until a device uses it.";
 "pair.retry" = "Open sharing on your computer and scan a new code to reconnect.";
 
 "This session is no longer available. Go back and refresh the session list." = "This session is no longer available. Go back and refresh the session list.";

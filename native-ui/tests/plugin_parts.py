@@ -388,6 +388,16 @@ def exercise(api):
         cli.text("plugin", "remove", "parts")
         assert not STATE.exists()
 
+        # A long list has all the room and shows that it goes on.
+        for n in range(9):
+            folder(f"More{n}", ["tab-content"], SECOND)
+        x("key", "ctrl+shift+x")
+        settings_window(wid)
+        wait("the list", lambda: named("More8", *SWITCHES))
+        bar = (926, 210, 934, 680)
+        wait("its scroll bar", lambda: len(screen().crop(bar).getcolors()) > 1)
+        capture("plugin-long-list")
+
 
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":

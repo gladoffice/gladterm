@@ -18,6 +18,7 @@ use std::path::Path;
 pub(super) struct Picker {
     pub(super) files: Vec<(Kind, String)>,
     packages: Vec<Found>,
+    packages_scroll: ScrollHandle,
 
     cursor: usize,
     scroll: ScrollHandle,
@@ -75,6 +76,7 @@ impl Picker {
         Self {
             files,
             packages,
+            packages_scroll: ScrollHandle::new(),
             cursor: 0,
             notice: None,
             unlisted,
@@ -170,6 +172,7 @@ impl Picker {
         )
         .when(!self.packages.is_empty(), |card| {
             card.child(self.packages(ui, cx))
+                .children(crate::scrollbar::vertical(&self.packages_scroll, cx))
         })
         .child(rows)
         .children(crate::scrollbar::vertical(&self.scroll, cx))
@@ -213,12 +216,17 @@ impl Picker {
         };
         div()
             .id("package-list")
+            .map(crate::tabs::settings_window::scroll_gutter)
             .flex()
             .flex_col()
-            .flex_none()
+            .min_h_0()
             .gap_2()
-            .max_h(gpui::relative(0.6))
+            // The adapters below need the rest.
+            .when(!self.files.is_empty(), |s| {
+                s.flex_none().max_h(gpui::relative(0.6))
+            })
             .overflow_y_scroll()
+            .track_scroll(&self.packages_scroll)
             .text_size(crate::theme::ui_text(cx))
             .child(
                 div()

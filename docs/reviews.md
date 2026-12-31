@@ -26,6 +26,15 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-31 · Clicks in the frame before a change
+
+| | |
+|---|---|
+| Code read | `5b549f50`, `dffbe35c` and an attempt between them that was dropped |
+| Models | Claude Opus 5.6 wrote the changes. Codex `gpt-6.3-astra` reviewed the first and the dropped attempt. It also read the final fixes and found one minor point: after a click just beside **Don’t save**, a second one on it within 0.4 seconds is ignored. That was left. |
+| Reproduced | A click just after a terminal opened could hit the invisible panel that had waited for it. The keyboard was then lost until the next click, 11 times in 160 tries. After the fix it was 0 in 160. A double click on **Don’t save** also discarded the next document. |
+| Known and left | GPUI sends a click to the last drawn frame. For a few milliseconds a click can still hit a tab, pane or menu that is gone or has moved. The reviews listed ten such places from reading. Fixing each would spread checks everywhere. Drawing a changed window before it handles a click would solve all of them and needs its own change with tests on every system. |
+
 ### 2026-12-30 · All areas before the beta
 
 | | |

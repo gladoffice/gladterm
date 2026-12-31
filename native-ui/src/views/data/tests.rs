@@ -417,6 +417,44 @@ fn a_type_change_does_not_shift_the_files_after_it() {
     }
 }
 
+#[test]
+fn another_commit_of_a_submodule_is_a_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let inner = root.join("module");
+    fs::create_dir(&inner).unwrap();
+    run_git(root, &["init", "-q"]);
+    run_git(root, &["config", "diff.submodule", "log"]);
+    run_git(&inner, &["init", "-q"]);
+    let update = |text: &str| {
+        run_git(&inner, &["commit", "-qm", text, "--allow-empty"]);
+        fs::write(root.join("zed"), text).unwrap();
+    };
+    update("one");
+    run_git(root, &["add", "--all"]);
+    run_git(root, &["commit", "-qm", "one"]);
+    update("two");
+    let check = |view: View| {
+        let doc = load_view(root, None, view).unwrap();
+        let files = doc.patch.unwrap().files;
+        assert_eq!(files.len(), 2);
+        for (file, name) in files.iter().zip(["module", "zed"]) {
+            assert_eq!((file.status, &*file.path), ('M', name));
+            assert!(doc.rows[file.row].text.ends_with(&format!("b/{name}")));
+        }
+    };
+    check(View::Diff(None));
+    run_git(root, &["commit", "-qam", "two"]);
+    let history = load_view(root, None, View::History).unwrap().rows;
+    let id = |row: usize| history[row].commit.clone().unwrap();
+    check(View::Diff(Some(id(0))));
+    check(View::Compare(id(1), id(0)));
+    // Files in the submodule are not changes of this repository.
+    fs::write(inner.join("untracked"), "").unwrap();
+    let doc = load_view(root, None, View::Diff(None)).unwrap();
+    assert!(doc.patch.unwrap().files.is_empty());
+}
+
 // Git for Windows does not know these years.
 #[cfg(unix)]
 #[test]

@@ -571,7 +571,9 @@ fn patch(
         "--patch",
         "--find-renames=50%",
         "-l200",
-        "--ignore-submodules=all",
+        // Only which commit of a submodule belongs here, not the files in it.
+        "--ignore-submodules=dirty",
+        "--submodule=short",
     ])
     .args(revisions)
     .arg("--")

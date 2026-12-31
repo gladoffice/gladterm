@@ -11,6 +11,10 @@ from time import sleep
 from crash import serve, window
 from flow import SOCKET, keep_sessions, title, wait, x
 from sessions import close_window
+from workspace import send
+
+from tests.dead_mount import dead_mount
+from tests.test_daemon import visible
 
 SAVED = Path.home() / ".local/state/gladterm/last-window.json"
 SETTINGS = Path.home() / ".config/gladterm/settings.json"
@@ -91,19 +95,72 @@ def opens_slowly(session="1"):
         wait("saved again", lambda: SAVED.is_file() and docked())
 
 
+def save_root(root):
+    """Let the next window start in this folder, as if it was saved there."""
+    layout = json.loads(SAVED.read_text())
+    layout["docks"]["root"] = str(root)
+    for _, pane in layout["docks"]["panes"]:
+        pane["root"] = str(root)
+    SAVED.write_text(json.dumps(layout))
+
+
+def opens_without_its_project(api):
+    """A network folder that does not answer keeps no terminal from working."""
+    with dead_mount(Path.home() / "share") as share:
+        save_root(Path(share.path) / "project")
+        share.dead = True
+        with window() as wid:
+            try:
+                wait("the question about the project", share.waiting.is_set)
+                title(wid, "Session 1")
+                send("echo $((8*9))")
+                wait(
+                    "the terminal",
+                    lambda: (
+                        "\n72\n" in visible(api.call("poll", id=1, after=0, wait=0))
+                    ),
+                )
+            finally:
+                share.revive()
+
+
+def opens_moved_projects():
+    """A missing folder stays. One that is a link now becomes the real one."""
+    real, link, gone = (Path.home() / name for name in ("real", "link", "gone"))
+    real.mkdir()
+    link.symlink_to(real)
+    for saved, expected in (gone, gone), (link, real):
+        save_root(saved)
+        with window() as wid:
+            title(wid, "Session 1")
+            sleep(1)
+            SAVED.unlink()
+            close_window(wid)
+            wait("saved again", SAVED.is_file)
+        docks = json.loads(SAVED.read_text())["docks"]
+        roots = [docks["root"], *(pane["root"] for _, pane in docks["panes"])]
+        assert len(roots) > 1 and set(roots) == {str(expected)}, roots
+
+
 def main():
     keep_sessions()
     with serve():
         opens_without_fonts()
         SAVED.unlink(missing_ok=True)
-    with serve():
+    with serve() as (_, api):
+        with window() as wid:
+            title(wid, "Session 1")
+            close_window(wid)
+            wait("saved", SAVED.is_file)
+        opens_without_its_project(api)
         with window() as wid:
             title(wid, "Session 1")
             x("key", "ctrl+shift+b")
             sleep(1)
             close_window(wid)
-            wait("saved", SAVED.is_file)
+            wait("saved", docked)
         assert docked()
+        opens_moved_projects()
     with serve():
         slow_service()
         opens_slowly()

@@ -731,8 +731,8 @@ impl Tabs {
     pub(super) fn restore_docks(&mut self, snapshot: Snapshot, cx: &mut Context<Self>) {
         crate::views::project::restore_recent(snapshot.recent, cx);
         self.docks.chosen = snapshot.chosen;
-        self.docks.project =
-            crate::platform::files::canonicalize(&snapshot.root).unwrap_or(snapshot.root);
+        self.docks.project.clone_from(&snapshot.root);
+        self.resolve_project(snapshot.root, cx);
         self.docks.reopen = snapshot.panes.into_iter().collect();
         if let Some(file) = snapshot.file {
             self.docks.reopen.insert(
@@ -771,6 +771,35 @@ impl Tabs {
             slot.tools = saved.tools;
             slot.editor = saved.editor;
         }
+    }
+
+    /// The saved folder can be a link by now, and file operations refuse one.
+    /// A network folder may never answer, so nothing waits for this.
+    fn resolve_project(&self, saved: PathBuf, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let path = saved.clone();
+            let real =
+                cx.background_spawn(async move { crate::platform::files::canonicalize(&path) });
+            let Some(real) = real.await.ok().filter(|real| *real != saved) else {
+                return;
+            };
+            let _ = this.update(cx, |tabs, cx| {
+                if tabs.docks.project == saved {
+                    tabs.docks.project.clone_from(&real);
+                }
+                // Git and new views take the folder from Files.
+                for (item, pane) in &tabs.docks.panes {
+                    if matches!(item, Item::Builtin(Kind::Files, _)) {
+                        pane.view.update(cx, |v, cx| {
+                            if v.follow == crate::views::Follow::Fixed && v.root() == saved {
+                                v.follow_files(real.clone(), cx);
+                            }
+                        });
+                    }
+                }
+            });
+        })
+        .detach();
     }
 
     pub(super) fn files_folder(&self, cx: &gpui::App) -> Option<crate::views::Follow> {

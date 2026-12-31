@@ -167,7 +167,7 @@ impl QueueBookmark {
 #[derive(Default)]
 pub(crate) struct Queue {
     log: PathBuf,
-    offset: u64,
+    offset: Option<u64>,
     items: Vec<String>,
     home: Option<PathBuf>,
     /// The program shows a conversation that Chat does not know.
@@ -229,8 +229,8 @@ impl Queue {
     }
 
     fn read(&mut self) -> Result<()> {
-        if files::link_info(&self.log)?.len() < self.offset {
-            self.offset = 0;
+        if self.offset > Some(files::link_info(&self.log)?.len()) {
+            self.offset = None;
             self.items.clear();
         }
         let log = self.log.clone();
@@ -269,15 +269,15 @@ impl Queue {
 /// large, so no other row is parsed.
 fn tail(
     log: &Path,
-    offset: &mut u64,
+    offset: &mut Option<u64>,
     text: &str,
     mut each: impl FnMut(serde_json::Value),
 ) -> Result<()> {
     let file = open_no_follow(log)?;
     let info = file.info()?;
     ensure!(info.is_file());
-    if info.len() < *offset {
-        *offset = 0;
+    if *offset > Some(info.len()) {
+        *offset = None;
     }
     scan(file, info.len(), offset, |line, _| {
         if let Some(line) = line
@@ -294,7 +294,7 @@ fn tail(
 pub(crate) struct Calls {
     group: u32,
     log: PathBuf,
-    offset: u64,
+    offset: Option<u64>,
 }
 
 impl Calls {
@@ -306,7 +306,7 @@ impl Calls {
         Self {
             group,
             log: PathBuf::new(),
-            offset: 0,
+            offset: None,
         }
     }
 
@@ -314,7 +314,7 @@ impl Calls {
         let log = Claude::locate(self.group).context("No Claude session")?.log;
         if self.log != log {
             self.log = log;
-            self.offset = 0;
+            self.offset = None;
         }
         self.follow()
     }
@@ -339,7 +339,8 @@ pub(crate) type Batch = (Vec<Event>, Vec<(String, calls::Detail)>, Vec<String>);
 /// What was already read of a transcript.
 #[derive(Default)]
 pub(crate) struct Reader {
-    offset: u64,
+    /// None before the first look, which can also find nothing yet.
+    offset: Option<u64>,
     /// The calls of Claude Code without a result.
     open: Vec<String>,
     calls: agy::Calls,
@@ -425,7 +426,7 @@ impl Session {
     /// Whether a message can be sent before the turn ends.
     pub fn can_queue(&self, reader: &Reader) -> bool {
         match self {
-            Self::Claude(claude) => claude.can_queue(reader.offset),
+            Self::Claude(claude) => claude.can_queue(reader.offset.unwrap_or(0)),
             // Nothing but the screen would show a waiting message.
             Self::Agy(_) => false,
         }
@@ -473,26 +474,29 @@ fn skip_row(reader: &mut impl BufRead) -> Result<Option<u64>> {
 }
 
 /// Read the rows that are complete before `end` and were not read yet. None
-/// stands for rows that are left out. Never hold more than one window.
+/// stands for rows that are left out. Never hold more than one window. Without
+/// an offset this is the first look.
 fn scan(
     mut file: std::fs::File,
     end: u64,
-    offset: &mut u64,
+    offset: &mut Option<u64>,
     mut each: impl FnMut(Option<&[u8]>, u64),
 ) -> Result<()> {
-    let mut start = *offset;
-    if start == 0 || end - start > GAP {
-        start = start.max(end.saturating_sub(WINDOW));
+    let mut at = offset.unwrap_or(0);
+    let mut start = at;
+    if offset.is_none() || end - at > GAP {
+        start = at.max(end.saturating_sub(WINDOW));
     }
     file.seek(SeekFrom::Start(start))?;
     let mut reader = BufReader::new(file.take(end - start));
-    if start > *offset {
+    if start > at {
         let Some(cut) = skip_row(&mut reader)? else {
             return Ok(());
         };
-        *offset = start + cut;
-        each(None, *offset);
+        at = start + cut;
+        each(None, at);
     }
+    *offset = Some(at);
     let mut row = Vec::new();
     loop {
         row.clear();
@@ -505,8 +509,9 @@ fn scan(
             };
             len += rest;
         }
-        *offset += len;
-        each(whole.then_some(&row[..]), *offset);
+        at += len;
+        *offset = Some(at);
+        each(whole.then_some(&row[..]), at);
     }
 }
 
@@ -515,12 +520,12 @@ fn scan(
 fn rows(
     log: &Path,
     end: u64,
-    offset: &mut u64,
+    offset: &mut Option<u64>,
     mut each: impl FnMut(Option<&serde_json::Value>, u64),
 ) -> Result<()> {
     let file = open_no_follow(log)?;
     ensure!(
-        file.info()?.is_file() && end >= *offset,
+        file.info()?.is_file() && Some(end) >= *offset,
         "Conversation changed. Check the latest message before sending."
     );
     scan(file, end, offset, |row, offset| {
@@ -597,7 +602,7 @@ fn read_plan(folder: &Path, session: &str, shown: &str) -> Option<(PathBuf, Stri
 /// The tool calls without a result in one transcript, as far as it was read.
 #[derive(Default)]
 struct OpenCalls {
-    offset: u64,
+    offset: Option<u64>,
     calls: Vec<Call>,
 }
 
@@ -655,7 +660,8 @@ impl Pending {
             };
             let seen = self.open.entry(log.clone()).or_default();
             // Results can be in the part that is gone or too long to read.
-            if len.checked_sub(seen.offset).is_none_or(|new| new > WINDOW) {
+            let read = seen.offset.unwrap_or(0);
+            if len.checked_sub(read).is_none_or(|new| new > WINDOW) {
                 *seen = OpenCalls::default();
             }
             let open = &mut seen.calls;
@@ -963,7 +969,7 @@ impl Claude {
         self.dialog().is_none() && self.revision.is_none_or(|r| r.bytes == offset)
     }
 
-    pub fn events(&self, offset: &mut u64, open: &mut Vec<String>) -> Result<Batch> {
+    pub fn events(&self, offset: &mut Option<u64>, open: &mut Vec<String>) -> Result<Batch> {
         let mut events = Vec::new();
         let mut details = Vec::new();
         let mut queued = Vec::new();
@@ -1001,9 +1007,12 @@ impl Claude {
                     }
                 }
             })?;
+        } else {
+            // All that a new conversation gets from now on is new.
+            offset.get_or_insert(0);
         }
         events.push(
-            if self.idle() && self.revision.is_none_or(|r| r.bytes == *offset) {
+            if self.idle() && self.revision.is_none_or(|r| Some(r.bytes) == *offset) {
                 Event::Idle
             } else {
                 Event::Busy
@@ -1106,7 +1115,7 @@ fn visible_message(row: &serde_json::Value) -> Option<(&str, String, bool)> {
 
 /// Read what a transcript has behind `offset`, for tests of Chat.
 #[cfg(test)]
-pub(crate) fn read_log(log: &Path, offset: &mut u64) -> Result<Batch> {
+pub(crate) fn read_log(log: &Path, offset: &mut Option<u64>) -> Result<Batch> {
     let stamp = Revision::new(&log.metadata()?);
     let claude = Claude {
         session: log.into(),
@@ -1136,7 +1145,7 @@ pub(crate) fn replay_bytes(chunks: impl Iterator<Item = impl AsRef<[u8]>>) -> Ve
     let home = tempfile::tempdir().unwrap();
     let log = home.path().join("f00.jsonl");
     let mut file = std::fs::File::create(&log).unwrap();
-    let mut offset = 0;
+    let mut offset = None;
     chunks
         .map(|bytes| {
             file.write_all(bytes.as_ref()).unwrap();
@@ -1175,8 +1184,8 @@ mod tests {
         let mut file = tempfile::NamedTempFile::new().unwrap();
         let first = "{\"n\":1}\n";
         file.write_all(first.as_bytes()).unwrap();
-        let mut offset = 0;
-        let read = |offset: &mut u64| {
+        let mut offset = None;
+        let read = |offset: &mut Option<u64>| {
             let end = file.as_file().metadata().unwrap().len();
             let mut found = Vec::new();
             rows(file.path(), end, offset, |row, _| found.push(row.cloned())).unwrap();
@@ -1191,7 +1200,7 @@ mod tests {
         add(&"a".repeat(WINDOW as usize + 9));
         assert!(read(&mut offset).is_empty());
         // The start of the row is not lost, although nobody can read it whole.
-        assert_eq!(offset, first.len() as u64);
+        assert_eq!(offset, Some(first.len() as u64));
         add("\"}\n{\"n\":2}\n");
         let row = |n: u64| Some(serde_json::json!({"n":n}));
         assert_eq!(read(&mut offset), [None, row(2)]);
@@ -1200,7 +1209,7 @@ mod tests {
         add(&format!("{{\"n\":3}}\n{picture}{{\"n\":4}}\n"));
         assert_eq!(read(&mut offset), [row(3), None, row(4)]);
         // The first look and one after a very long time start near the end.
-        assert_eq!(read(&mut 0), [None, row(4)]);
+        assert_eq!(read(&mut None), [None, row(4)]);
         for _ in 0..8 {
             add(&picture);
         }
@@ -1219,31 +1228,45 @@ mod tests {
         let picture = serde_json::json!({"type":"user","message":{"role":"user","content":[
             {"type":"tool_result","tool_use_id":"b","content":"a".repeat(WINDOW as usize)}]}});
         let text = assistant(serde_json::json!({"type":"text","text":"I look at it"}));
-        std::fs::write(&log, format!("{}\n", call("a"))).unwrap();
-        let (mut offset, mut open) = (0, Vec::new());
-        let mut look = || {
-            let stamp = Revision::new(&log.metadata().unwrap());
-            let claude = Claude {
-                session: log.clone(),
-                stamp,
-                log: log.clone(),
-                revision: Some(stamp),
-                status: "idle".into(),
-                waiting_for: String::new(),
-                parked: false,
+        let first = format!("{}\n", call("a"));
+        // A new conversation has no transcript yet, or an empty one.
+        for (before, calls) in [
+            (Some(first.as_str()), &["a", "b"][..]),
+            (Some(""), &["b"][..]),
+            (None, &["b"][..]),
+        ] {
+            let _ = std::fs::remove_file(&log);
+            if let Some(before) = before {
+                std::fs::write(&log, before).unwrap();
+            }
+            let (mut offset, mut open) = (None, Vec::new());
+            let mut look = || {
+                let revision = log.metadata().ok().map(|info| Revision::new(&info));
+                let claude = Claude {
+                    session: home.path().into(),
+                    stamp: Revision::new(&home.path().metadata().unwrap()),
+                    log: log.clone(),
+                    revision,
+                    status: "idle".into(),
+                    waiting_for: String::new(),
+                    parked: false,
+                };
+                claude.events(&mut offset, &mut open).unwrap().0
             };
-            claude.events(&mut offset, &mut open).unwrap().0
-        };
-        look();
-        let mut file = File::options().append(true).open(&log).unwrap();
-        writeln!(file, "{text}\n{}\n{picture}", call("b")).unwrap();
-        let events = look();
-        let said =
-            |event: &Event| matches!(event, Event::Message { text, .. } if text == "I look at it");
-        assert!(events.iter().any(said));
-        for wanted in ["a", "b"] {
-            let ends = |event: &Event| matches!(event, Event::Tool { id, phase, .. } if id == wanted && phase == "PostToolUse");
-            assert!(events.iter().any(ends), "{wanted}");
+            look();
+            let mut file = File::options()
+                .create(true)
+                .append(true)
+                .open(&log)
+                .unwrap();
+            writeln!(file, "{text}\n{}\n{picture}", call("b")).unwrap();
+            let events = look();
+            let said = |event: &Event| matches!(event, Event::Message { text, .. } if text == "I look at it");
+            assert!(events.iter().any(said), "{before:?}");
+            for wanted in calls {
+                let ends = |event: &Event| matches!(event, Event::Tool { id, phase, .. } if id == wanted && phase == "PostToolUse");
+                assert!(events.iter().any(ends), "{wanted}");
+            }
         }
     }
 
@@ -1643,7 +1666,7 @@ mod tests {
         let mut follow = Calls {
             group: 0,
             log: log.clone(),
-            offset: 0,
+            offset: None,
         };
         let request = serde_json::json!({"type":"assistant","message":{"content":[
             {"type":"tool_use","id":"a","name":"Bash","input":{"description":"Build"}}]}});
@@ -1862,10 +1885,10 @@ mod tests {
                 waiting_for: String::new(),
                 parked: false,
             };
-            let mut offset = 0;
+            let mut offset = None;
             let (events, ..) = claude.events(&mut offset, &mut Vec::new()).unwrap();
             assert_eq!(matches!(events[..], [Event::Idle]), free, "{status}");
-            assert_eq!(claude.can_queue(offset), accepts, "{status}");
+            assert_eq!(claude.can_queue(offset.unwrap()), accepts, "{status}");
         }
     }
 

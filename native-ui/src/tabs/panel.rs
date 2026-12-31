@@ -415,7 +415,7 @@ impl Tabs {
         drafts.count() + self.kept_drafts.len()
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     pub(super) fn has_unsaved(&self, cx: &gpui::App) -> bool {
         // All windows go at once, so none keeps a document of another one.
         crate::views::editor_views(cx)

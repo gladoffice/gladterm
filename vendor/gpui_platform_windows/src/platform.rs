@@ -1,3 +1,4 @@
+// Modified by GladTerm to ask before the user signs out. See NOTICE.md.
 use std::{
     cell::{Cell, RefCell},
     ffi::{OsStr, OsString},
@@ -1208,6 +1209,14 @@ impl WindowsPlatformInner {
             .and_then(|window| window_from_hwnd(window.as_raw()))
     }
 
+    /// GladTerm: the oldest window that people can see, also when it is minimized.
+    pub(crate) fn first_visible_window(&self) -> Option<HWND> {
+        let windows = self.raw_window_handles.upgrade()?;
+        let windows = windows.read();
+        let mut handles = windows.iter().map(TrackedWindow::as_raw);
+        handles.find(|handle| unsafe { IsWindowVisible(*handle) }.as_bool())
+    }
+
     fn translate_accelerator(&self, msg: &MSG) -> bool {
         if msg.message != WM_KEYDOWN && msg.message != WM_SYSKEYDOWN {
             return false;
@@ -1249,7 +1258,15 @@ impl WindowsPlatformInner {
             WM_POWERBROADCAST => self.handle_power_broadcast(wparam, lparam),
             WM_DISPLAYCHANGE => self.handle_display_change(handle),
             WM_QUERYENDSESSION => Some(1),
-            WM_ENDSESSION if wparam.0 != 0 => self.handle_end_session(),
+            WM_ENDSESSION => {
+                // GladTerm: the visible window that refused may not hear of this.
+                crate::session_end::decided(wparam.0 != 0);
+                if wparam.0 != 0 {
+                    self.handle_end_session()
+                } else {
+                    Some(0)
+                }
+            }
             _ => None,
         };
         if let Some(result) = handled {

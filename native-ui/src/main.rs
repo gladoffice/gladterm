@@ -1323,6 +1323,8 @@ fn run() -> Result<()> {
         platform::menu::install(cx, Tabs::settings_from_menu, Tabs::quit, Tabs::may_quit);
         #[cfg(target_os = "macos")]
         platform::menu::on_reopen(cx, open_main);
+        #[cfg(windows)]
+        platform::session_end::install(cx, Tabs::session_ends);
         update::start(cx);
         tabs::watch_settings(notices[0].clone(), cx);
         if files {

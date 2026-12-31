@@ -43,6 +43,7 @@ Callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
 CTRL, SHIFT, ENTER, ESCAPE, LCTRL, RALT = 0x11, 0x10, 0x0D, 0x1B, 0xA2, 0xA5
 WM_CLOSE, WM_NCHITTEST, WM_INPUTLANGCHANGEREQUEST = 0x10, 0x84, 0x50
+WM_QUERYENDSESSION, WM_ENDSESSION = 0x11, 0x16
 HTMAXBUTTON, HTTOP = 9, 12
 
 
@@ -219,6 +220,7 @@ class Desktop(unittest.TestCase):
         } | {
             "XDG_RUNTIME_DIR": str(cls.home / "run"),
             "XDG_CONFIG_HOME": str(cls.home / "config"),
+            "XDG_STATE_HOME": str(cls.home / "state"),
             "GLADTERM_GPU": "1",
         }
         before = {handle for handle, _, _ in windows()}
@@ -551,6 +553,42 @@ class Desktop(unittest.TestCase):
         self.picture("editor")
         self.cli("dock", "new", "git")
         self.picture("git")
+
+    def test_unsaved_text_stops_a_sign_out(self):
+        def may_end():
+            """Windows asks every window and goes on only if all of them agree."""
+            handles = [h for h, _, kind in windows() if kind == "Zed::Window"]
+            answers = [user.SendMessageW(h, WM_QUERYENDSESSION, 0, 0) for h in handles]
+            return all(answers)
+
+        def go_back():
+            user.SendMessageW(self.window, WM_ENDSESSION, 0, 0)
+
+        saved = self.home.rglob("last-window.json")
+        before = {path: path.stat().st_mtime_ns for path in saved}
+        self.assertTrue(may_end())
+        go_back()
+        after = {p: p.stat().st_mtime_ns for p in self.home.rglob("last-window.json")}
+        self.assertTrue(after)
+        self.assertNotEqual(before, after)
+
+        path = self.work / "unsaved.txt"
+        path.write_text("old\n")
+        self.cli("file", "open", path)
+        self.cli("editor", "insert", "new", "--line", 1, "--file", path)
+        self.assertFalse(may_end())
+        self.picture("sign-out")
+        go_back()
+        self.assertTrue(user.IsWindow(self.window))
+        self.assertEqual(path.read_text(), "old\n")
+        # Cancel the question, save the text and ask again.
+        self.focus()
+        press(ESCAPE)
+        time.sleep(0.5)
+        self.cli("editor", "save", "--file", path)
+        self.assertIn("new", path.read_text())
+        self.assertTrue(may_end())
+        go_back()
 
     def test_a_restarted_window_keeps_its_session(self):
         sid = self.terminal()

@@ -153,7 +153,7 @@ gladterm list
 gladterm stop
 ```
 
-`stop` refuses while sessions exist. Restarting or signing out ends the service and its terminals.
+`stop` refuses while sessions exist. Restarting or signing out ends the service and its terminals. If a file, a draft or Settings has unsaved changes, Windows first shows that GladTerm still has them. Go back to answer the questions, then sign out again. If you sign out anyway, the changes are lost.
 
 ## Where files are
 

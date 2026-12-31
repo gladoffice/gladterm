@@ -13,6 +13,7 @@ mod events;
 mod graphics;
 mod keyboard;
 mod platform;
+mod session_end;
 mod system_notifications;
 mod system_settings;
 mod util;
@@ -41,5 +42,7 @@ pub use direct_write::DirectWriteTextSystem;
 /// Added by GladTerm for a test of the desktop, since nothing runs the tests of this crate.
 pub use drag_source::file_list;
 pub use platform::WindowsPlatform;
+/// Added by GladTerm to ask about unsaved work before the user signs out.
+pub use session_end::{SessionAnswer, before_session_ends};
 
 pub(crate) use windows::Win32::Foundation::HWND;

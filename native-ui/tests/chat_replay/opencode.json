@@ -29,7 +29,7 @@
   {"in": {"type": "session.execution.succeeded", "data": {"sessionID": "ses_a"}}, "idle": true}
  ],
  "chat": [
-  "You: Fix it. 第二行",
+  "You: Fix it.\n第二行",
   "OpenCode: 先看看。",
   "Work: Ran 1 command, edited 1 file, +2 −1",
   "OpenCode: Done."

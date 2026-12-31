@@ -653,7 +653,7 @@ impl Client {
                 } else if s.id.starts_with("user-")
                     && !self.chat.as_ref().unwrap().knows(&s.id, &text)
                 {
-                    // The view can put its lines on one.
+                    // The view can cut a long one.
                     Wanted::Prompt {
                         id: s.id.clone(),
                         shown: text.clone(),

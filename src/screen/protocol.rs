@@ -383,7 +383,11 @@ impl<V: Vt> Emulator<V> {
             if self.console {
                 let back = history as i32 - self.vt.history() as i32;
                 let bottom = i32::from(self.vt.size().1) - 1;
-                let line = top.as_ref().and_then(|top| self.vt.find(top, bottom));
+                let lines = self.primary_lines.take();
+                let line = match &top {
+                    Some(top) => self.vt.find(top, bottom),
+                    None => lines.and_then(|(lines, cols)| self.console_top(lines, cols)),
+                };
                 let back = back.clamp(0, self.vt.cursor().1);
                 // Without memory only the rows from the history are too many.
                 let _ = self.keep_top(line.unwrap_or(back));
@@ -768,6 +772,9 @@ impl<V: Vt> Emulator<V> {
                 "2031" => self.follow_scheme(set),
                 _ => others.push(mode),
             }
+        }
+        if self.console && set && others.contains(&"1049") && !self.vt.alternate() {
+            self.primary_lines = Some((self.lines_to_cursor(), self.vt.size().0));
         }
         let pixels = self.choose_pixels(&others, set);
         if others.len() == modes.split(';').count() {

@@ -278,6 +278,39 @@ fn fragments(block: &Block, marks: &[(Range<usize>, Ink)]) -> Vec<(Range<usize>,
     result
 }
 
+/// The rows that hold the fragments of a paragraph. Links split its text into
+/// elements beside each other, where a line break has no effect. So each line
+/// with a link gets a row of its own. Lines without one stay together.
+fn link_rows(
+    text: &str,
+    fragments: Vec<(Range<usize>, Fragment)>,
+) -> Vec<Vec<(Range<usize>, Fragment)>> {
+    let mut rows = vec![vec![]];
+    let single = fragments.len() == 1;
+    for (range, part) in fragments {
+        let start = range.start;
+        let breaks = &text[range.clone()];
+        let ends = breaks.find('\n').zip(breaks.rfind('\n'));
+        let Some((first, last)) = ends.filter(|_| part == Fragment::Text && !single) else {
+            rows.last_mut().unwrap().push((range, part));
+            continue;
+        };
+        if first > 0 {
+            let line = (start..start + first, Fragment::Text);
+            rows.last_mut().unwrap().push(line);
+        }
+        if first < last {
+            rows.push(vec![(start + first + 1..start + last, Fragment::Text)]);
+        }
+        rows.push(vec![]);
+        if start + last + 1 < range.end {
+            let line = (start + last + 1..range.end, Fragment::Text);
+            rows.last_mut().unwrap().push(line);
+        }
+    }
+    rows
+}
+
 fn paragraph(style: &str, prefs: &crate::theme::Preferences) -> Div {
     let code = matches!(style, "added" | "removed" | "code");
     let face = if code {
@@ -1344,6 +1377,7 @@ impl ChatView {
         row: usize,
         speaking: Option<usize>,
         chat: Option<&crate::chat::Profile>,
+        bubbles: &chat::Widths,
         window: &Window,
         cx: &Context<Client>,
     ) -> gpui::AnyElement {
@@ -1368,7 +1402,7 @@ impl ChatView {
                     s.spoken(block.text.replace('\t', " · "))
                 });
             return self
-                .bubble(index, section.unwrap(), table, window, cx)
+                .bubble(index, section.unwrap(), table, bubbles, window, cx)
                 .into_any();
         }
         let theme = crate::theme::Theme::get(cx);
@@ -1392,55 +1426,65 @@ impl ChatView {
         let prose =
             section.is_some_and(|i| chat.is_some() && self.is_prose(index, i, style, gutter));
         let mut spans = Vec::new();
-        for (range, part) in fragments(block, marks) {
-            let selected = self
-                .selection
-                .as_ref()
-                .map_or(0..0, |s| s.within(row, range.clone()));
-            if let Fragment::Marker(marker) = part {
-                let ui = theme.ui();
-                let slot = div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .w(px(22.))
-                    .h(px(20.))
-                    .when(!selected.is_empty(), |s| s.bg(rgb(0x346490)));
-                line = line.child(match marker {
-                    Marker::Bullet => {
-                        slot.child(crate::icon!("circle-fill", 5.).text_color(rgb(ui.muted)))
-                    }
-                    Marker::Task(done) => slot.child(crate::icons::checkbox(done, ui)),
-                    Marker::Quote => slot.child(div().w(px(3.)).h_full().bg(rgb(ui.accent))),
-                });
-                continue;
-            }
-            let code = matches!(style, "code" | "added" | "removed");
-            // A link shows an address or a path.
-            let prose = prose && matches!(part, Fragment::Text);
-            let family = prose.then_some(prefs.chat_family.as_str());
-            let styled = paint::fragment(
-                &block.text,
-                range.clone(),
-                marks,
-                selected,
-                light,
-                code,
-                family,
-            );
-            spans.push((range.start, styled.layout().clone()));
-            let text = div()
-                .flex_none()
-                .max_w_full()
-                .whitespace_normal()
-                .when(prose, |s| s.font_features(crate::fonts::Face::prose(prefs)))
-                .child(styled);
-            line = if matches!(part, Fragment::Link(_)) {
-                self.link(row, line, text, range, light, cx)
+        let rows = link_rows(&block.text, fragments(block, marks));
+        let several = rows.len() > 1;
+        for parts in rows {
+            let mut place = if several {
+                div().w_full().flex().flex_wrap().items_center()
             } else {
-                line.child(text)
+                std::mem::replace(&mut line, div())
             };
+            for (range, part) in parts {
+                let selected = self
+                    .selection
+                    .as_ref()
+                    .map_or(0..0, |s| s.within(row, range.clone()));
+                if let Fragment::Marker(marker) = part {
+                    let ui = theme.ui();
+                    let slot = div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .w(px(22.))
+                        .h(px(20.))
+                        .when(!selected.is_empty(), |s| s.bg(rgb(0x346490)));
+                    place = place.child(match marker {
+                        Marker::Bullet => {
+                            slot.child(crate::icon!("circle-fill", 5.).text_color(rgb(ui.muted)))
+                        }
+                        Marker::Task(done) => slot.child(crate::icons::checkbox(done, ui)),
+                        Marker::Quote => slot.child(div().w(px(3.)).h_full().bg(rgb(ui.accent))),
+                    });
+                    continue;
+                }
+                let code = matches!(style, "code" | "added" | "removed");
+                // A link shows an address or a path.
+                let prose = prose && matches!(part, Fragment::Text);
+                let family = prose.then_some(prefs.chat_family.as_str());
+                let styled = paint::fragment(
+                    &block.text,
+                    range.clone(),
+                    marks,
+                    selected,
+                    light,
+                    code,
+                    family,
+                );
+                spans.push((range.start, styled.layout().clone()));
+                let text = div()
+                    .flex_none()
+                    .max_w_full()
+                    .whitespace_normal()
+                    .when(prose, |s| s.font_features(crate::fonts::Face::prose(prefs)))
+                    .child(styled);
+                place = if matches!(part, Fragment::Link(_)) {
+                    self.link(row, place, text, range, light, cx)
+                } else {
+                    place.child(text)
+                };
+            }
+            line = if several { line.child(place) } else { place };
         }
         if chat.is_some() && style == "label" && self.layout.code_below(index) > 0 {
             // List rows measure their own box, excluding any outer margin.
@@ -1450,7 +1494,7 @@ impl ChatView {
                 .child(self.code_header(row, index, line, cx));
         }
         if let Some(section) = section.filter(|_| chat.is_some()) {
-            line = self.bubble(index, section, line, window, cx);
+            line = self.bubble(index, section, line, bubbles, window, cx);
         }
         let line = self.selectable(Source::Message(row, self.layout.clone()), line, spans, cx);
         let line =
@@ -1482,6 +1526,7 @@ impl ChatView {
         // Scrolling brings back what Chat holds. The button is for the rest,
         // and for messages so short that nothing scrolls.
         let still = self.rows.is_following_tail() || !self.scrolls();
+        let bubbles = chat::Widths::default();
         div()
             // GPUI retains a press by element ID until release. A replacement
             // document can reuse every row and button index. For a screen
@@ -1515,6 +1560,7 @@ impl ChatView {
                                 row,
                                 window.is_a11y_active().then_some(top),
                                 chat.map(|chat| &chat.harness),
+                                &bubbles,
                                 window,
                                 cx,
                             )
@@ -1971,6 +2017,7 @@ mod tests {
                 (9..11, Fragment::Link(1))
             ]
         );
+        assert_eq!(link_rows(&blocks[0].text, pieces).len(), 1);
         let selected = Selection {
             head: (0, 3),
             anchor: (1, 3),
@@ -1979,5 +2026,36 @@ mod tests {
             selected.text(&blocks, &Layout::default(), None),
             "🙂abcd\n后"
         );
+    }
+
+    #[test]
+    fn a_line_with_a_link_has_a_row_of_its_own() {
+        let rows = |text: &str, links: &[(usize, usize)]| {
+            let copy = |&(a, b): &(usize, usize)| gladterm_plugin::Link::Copy(a, b);
+            let block = Block {
+                text: text.into(),
+                style: "body".into(),
+                links: links.iter().map(copy).collect(),
+            };
+            let rows = link_rows(text, fragments(&block, &[]));
+            let texts = |row: Vec<(Range<usize>, Fragment)>| {
+                let texts = row.into_iter().map(|(range, _)| text[range].to_owned());
+                texts.collect::<Vec<_>>()
+            };
+            rows.into_iter().map(texts).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            rows("看 a.rs\nb.rs", &[(2, 6), (7, 11)]),
+            [vec!["看 ", "a.rs"], vec!["b.rs"]]
+        );
+        assert_eq!(
+            rows("a.rs\none\n\ntwo\nb.rs", &[(0, 4), (14, 18)]),
+            [["a.rs"], ["one\n\ntwo"], ["b.rs"]]
+        );
+        assert_eq!(
+            rows("a.rs\n\nb.rs", &[(0, 4), (6, 10)]),
+            [["a.rs"], [""], ["b.rs"]]
+        );
+        assert_eq!(rows("one\ntwo", &[]), [["one\ntwo"]]);
     }
 }

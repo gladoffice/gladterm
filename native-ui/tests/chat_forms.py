@@ -394,7 +394,7 @@ def exercise(api):
         target = api.call("foreground", id=1).get("target")
         return target and target["program"] == "claude" and target["group"]
 
-    def report(status, waiting=None):
+    def report(status, waiting=None, **more):
         row = {
             "pid": pid,
             "procStart": start,
@@ -405,7 +405,7 @@ def exercise(api):
         if waiting:
             row["waitingFor"] = waiting
         new = home / "status"
-        new.write_text(json.dumps(row))
+        new.write_text(json.dumps(row | more))
         new.replace(claude / "sessions" / f"{pid}.json")
 
     def form():
@@ -871,12 +871,51 @@ def exercise(api):
         wait("folder of the plan", lambda: folders() == [str(harbor.resolve())])
         assert notes("done") == answers
         sp.run([APP, "dock", "hide", "left"], check=True, timeout=30)
+        at_rest()
         close()
 
         # Without its file a plan stays in the original prompt.
         plan.unlink()
         no_form("plan", "permission prompt")
         assert notes("done") == answers
+        close()
+
+        # A click and the keyboard do not go over to another conversation.
+        other = project / "b00.jsonl"
+        row = {"type": "user", "message": {"content": "Another one\n" * 6}}
+        other.write_text(json.dumps(row) + "\n")
+        ask("tabs")
+        step("\r", "1", "Return")
+        step("\r", "2", "Return")
+        before = len(notes("key"))
+        x("mousemove", 879, 678, "mousedown", 1)
+        above = (0, 110, 940, 510)
+        shown = screen().crop(above).tobytes()
+        report("waiting", "input needed", sessionId="b00")
+        wait("the other one", lambda: screen().crop(above).tobytes() != shown)
+        at_rest()
+        x("mouseup", 1)
+        x("key", "Return")
+        stays("no key for the other one", lambda: notes("key")[before:] == [])
+        close()
+
+        # Without its file nobody can tell which conversation this is.
+        ask("one")
+        x("key", "Down", "Return")
+        (claude / "sessions" / f"{pid}.json").unlink()
+        x("key", "Return")
+        x("sleep", "1.5")
+        assert notes("key")[before:] == [] and notes("done") == answers
+        close()
+
+        # An answer never reaches another conversation with the same dialog.
+        ask("one")
+        before = len(notes("key"))
+        x("key", "Down", "Return")
+        report("waiting", "input needed", sessionId="b00")
+        x("key", "Return")
+        x("sleep", "1.5")
+        assert notes("key")[before:] == [] and notes("done") == answers
 
 
 if __name__ == "__main__":

@@ -311,6 +311,8 @@ struct Emulator<V: Vt> {
     /// Top row of the primary screen when the alternate screen opened. A new
     /// width replaces that row.
     primary: Option<V::Mark>,
+    /// How a console finds that row in a new width, see `console_top`.
+    primary_lines: Option<(usize, u16)>,
     /// See `Screen::follow_console`.
     console: bool,
     /// SGR mouse reports in pixels, mode 1016.
@@ -454,6 +456,7 @@ impl<V: Vt> Screen for Emulator<V> {
             let spots = if alt { Vec::new() } else { self.spots() };
             self.text().before_reflow(&spots)
         });
+        let cursor = self.vt.cursor().1;
         self.vt.resize(size)?;
         if let Some(rows) = rows {
             let spots = self.text().after_reflow(rows);
@@ -466,14 +469,13 @@ impl<V: Vt> Screen for Emulator<V> {
             }
         }
         if alt {
+            // Rows at the top go only as far as the cursor needs it.
+            self.shift(cursor - self.vt.cursor().1, 0);
             return Ok(());
         }
         if self.console {
             let line = match lines {
-                // The console has only the end of this line and draws it at the
-                // top. A wider row there would also hold what came before.
-                Some(0) if size.0 > cols => Some(self.line_below_cursor()),
-                Some(lines) => self.line_above_cursor(lines),
+                Some(lines) => self.console_top(lines, cols),
                 None => {
                     let bottom = i32::from(size.1) - 1;
                     top.as_ref().and_then(|top| self.vt.find(top, bottom))
@@ -626,6 +628,7 @@ impl<V: Vt> Emulator<V> {
             progress: String::new(),
             keyboards: Default::default(),
             primary: None,
+            primary_lines: None,
             console: false,
             pixel_mouse: false,
             may_switch_columns: false,
@@ -643,6 +646,17 @@ impl<V: Vt> Emulator<V> {
     fn lines_to_cursor(&self) -> usize {
         let rows = 0..=self.vt.cursor().1;
         rows.filter(|&row| self.starts_line(row)).count()
+    }
+
+    /// The top row of a console after a new width. `lines` is what
+    /// `lines_to_cursor` counted when the screen had `cols` columns.
+    fn console_top(&self, lines: usize, cols: u16) -> Option<i32> {
+        if lines == 0 && self.vt.size().0 > cols {
+            // The console has only the end of this line and draws it at the
+            // top. A wider row there would also hold what came before.
+            return Some(self.line_below_cursor());
+        }
+        self.line_above_cursor(lines)
     }
 
     /// Where the first of so many lines up to the cursor starts.
@@ -1458,6 +1472,34 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_console_host_keeps_long_lines_above_a_full_screen_program() {
+        for &engine in ENGINES {
+            for (cols, height) in [(10, 16), (10, 6), (40, 10), (40, 16)] {
+                let what = format!("{engine:?} {cols}x{height}");
+                let (mut screen, _) = engine.open(Size(20, 10)).unwrap();
+                screen.follow_console();
+                let mut rows: Vec<_> = (1..=8).map(|i| format!("{i} {}", "x".repeat(28))).collect();
+                rows.extend((1..=9).map(|i| format!("row {i}")));
+                rows.push("$ ".into());
+                screen.advance(rows.join("\r\n").as_bytes());
+                screen.advance(b"\x1b[?1049h\x1b[HTUI");
+                screen.resize(Size(cols, height)).unwrap();
+                screen.advance(b"\x1b[?1049l");
+                // Only the last ten rows are in the console.
+                let top = rows.len() - usize::from(height).min(10);
+                screen.advance(&drawn(&rows[top..], height.into()));
+                let all = screen.transcript().unwrap().lines;
+                let all: Vec<_> = all.iter().map(|(_, text)| text.trim_end()).collect();
+                assert_eq!(
+                    all.join("\n").trim_end(),
+                    rows.join("\n").trim_end(),
+                    "{what}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_console_host_wraps_its_rows_again() {
         // The rows of a console: the number of the line and the part in the row.
         fn wrapped(lines: &[String], cols: usize) -> Vec<(usize, String)> {
@@ -1508,9 +1550,13 @@ pub(crate) mod tests {
 
     #[test]
     fn a_console_host_keeps_what_is_above_a_line_that_fills_the_screen() {
-        for &engine in ENGINES {
-            for (cols, height) in [(40, 2), (40, 5), (15, 2), (30, 1)] {
-                let what = format!("{engine:?} {cols}x{height}");
+        let sizes = [(40, 2), (40, 5), (15, 2), (30, 1)];
+        let engines = ENGINES
+            .iter()
+            .flat_map(|&engine| [(engine, false), (engine, true)]);
+        for (engine, full_screen) in engines {
+            for (cols, height) in sizes {
+                let what = format!("{engine:?} {full_screen} {cols}x{height}");
                 let (mut screen, _) = engine.open(Size(10, 2)).unwrap();
                 screen.follow_console();
                 let line = "0123456789abcdefghijklmnopqrs";
@@ -1518,7 +1564,13 @@ pub(crate) mod tests {
                 screen.text().give(1);
                 // The console has only the last two rows, and joins them.
                 let rest = &line[10..];
+                if full_screen {
+                    screen.advance(b"\x1b[?1049h\x1b[Hmenu");
+                }
                 screen.resize(Size(cols, height)).unwrap();
+                if full_screen {
+                    screen.advance(b"\x1b[?1049l");
+                }
                 let position = screen.text().after(1);
                 let end = rest.len() as u16;
                 let (y, x) = (end / cols + 1, end % cols + 1);
@@ -1530,6 +1582,10 @@ pub(crate) mod tests {
                 let shown = all.join("\n");
                 let expected = format!("previous\n{line}\n{rest}!");
                 assert_eq!(shown.trim_end(), expected, "{what}");
+                if full_screen {
+                    // A new width behind such a program forgets the marks.
+                    continue;
+                }
                 // Marks and positions go with their rows.
                 let frame = screen.frame(1, None).unwrap();
                 let history = frame.history as i32;

@@ -106,6 +106,13 @@ fn line(text: &str) -> String {
     text.replace(char::is_control, " ")
 }
 
+/// The path and the changes of a file. Changes without a path stay in the full
+/// request.
+fn patch(file: &Value) -> Option<(&str, &str)> {
+    let path = file["file"].as_str().filter(|path| !path.trim().is_empty());
+    Some((path?, file["patch"].as_str()?))
+}
+
 /// A permission request with everything that it allows. Nothing is shortened.
 pub fn review(key: u64, request: &Value, child: bool) -> Review {
     let mut fields = Vec::new();
@@ -123,20 +130,20 @@ pub fn review(key: u64, request: &Value, child: bool) -> Review {
     if !["shell", "edit", "read"].contains(&action) {
         add("Action", action);
     }
+    let files = request["metadata"]["files"].as_array();
+    // The path and the changes of a file belong together, so they stand together.
+    let patches: Vec<_> = files.into_iter().flatten().filter_map(patch).collect();
     for resource in &resources {
-        add(label, resource);
+        if !patches.iter().any(|(path, _)| path == resource) {
+            add(label, resource);
+        }
     }
     if let Some(message) = request["message"].as_str() {
         add("Reason", message);
     }
-    for file in request["metadata"]["files"]
-        .as_array()
-        .into_iter()
-        .flatten()
-    {
-        if let Some(patch) = file["patch"].as_str() {
-            add("Changes", patch);
-        }
+    for (path, patch) in patches {
+        add("File", path);
+        add("Changes", patch);
     }
     let mut full = request.clone();
     if let Some(full) = full.as_object_mut() {
@@ -153,8 +160,8 @@ pub fn review(key: u64, request: &Value, child: bool) -> Review {
         .into_iter()
         .flatten()
     {
-        if let Some(file) = file.as_object_mut()
-            && file.get("patch").is_some_and(Value::is_string)
+        if patch(file).is_some()
+            && let Some(file) = file.as_object_mut()
         {
             file.remove("patch");
         }
@@ -323,10 +330,27 @@ mod tests {
         // What has no field of its own stays in the full request.
         let odd = json!({"action": "edit", "resources": ["a.txt"], "source": {"note": "s1"},
             "metadata": {"files": [{"patch": "+b"}, {"patch": {"text": "+c"}}]}});
-        let shown = review(4, &odd, false);
-        assert_eq!(shown.fields[1], ("Changes".into(), "+b".into()));
-        let full = &shown.fields[2].1;
-        assert!(full.contains("+c") && full.contains("s1") && !full.contains("+b"));
+        let full = &review(4, &odd, false).fields[1].1;
+        assert!(["+b", "+c", "s1"].iter().all(|text| full.contains(text)));
+        // Changes stand below the file that they belong to.
+        let shown = |files: Value| {
+            let edit = json!({"action": "edit", "resources": ["a.txt", "b.txt"],
+                "metadata": {"files": files}});
+            let mut fields = review(5, &edit, false).fields;
+            fields.pop();
+            fields
+        };
+        let field = |name: &str, text: &str| (name.to_owned(), text.to_owned());
+        let (a, b) = (field("File", "a.txt"), field("File", "b.txt"));
+        let patch = field("Changes", "+x");
+        assert_eq!(
+            shown(json!([{"file": "a.txt", "patch": "+x"}, {"file": "b.txt"}])),
+            [b.clone(), a.clone(), patch.clone()]
+        );
+        assert_eq!(
+            shown(json!([{"file": "a.txt"}, {"file": "b.txt", "patch": "+x"}])),
+            [a, b, patch]
+        );
         // Nothing can be allowed that the panel cannot show.
         for request in [
             json!({"action": "shell", "resources": []}),

@@ -1657,6 +1657,13 @@ mod tests {
             assert_eq!((agreed(), agreed()), (Some(false), None));
             questions.open(asked(&now));
             assert_eq!((agreed(), agreed()), (Some(true), None));
+            // Two equal commands at the same time have an answer each.
+            questions.open(asked(&now));
+            questions.open(asked(&now));
+            assert_eq!(
+                (agreed(), agreed(), agreed()),
+                (Some(true), Some(true), None)
+            );
 
             signal(&now).await.unwrap();
             while s.exit.borrow().is_none() {

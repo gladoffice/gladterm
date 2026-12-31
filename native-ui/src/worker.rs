@@ -124,13 +124,17 @@ fn validate_layout(screen: &Screen) -> Result<(), String> {
 fn validate(document: &Screen, pages: usize) -> Result<(), String> {
     let blocks = &document.blocks;
     validate_layout(document)?;
-    // Listed calls have their own limit. See EventLog::trim.
-    let mut calls = vec![false; blocks.len()];
-    for section in &document.sections {
-        if section.id.starts_with(calls::ID) {
-            calls[section.start..section.start + section.count].fill(true);
+    let within = |id: &str| {
+        let mut found = vec![false; blocks.len()];
+        for section in document.sections.iter().filter(|s| s.id.starts_with(id)) {
+            found[section.start..section.start + section.count].fill(true);
         }
-    }
+        found
+    };
+    // Listed calls have their own limit. See EventLog::trim.
+    let calls = within(calls::ID);
+    // A prompt is one paragraph with the lines of the user.
+    let prompts = within("user-");
     let mut height = Height::default();
     for (block, _) in blocks.iter().zip(&calls).filter(|(_, call)| !**call) {
         height.add(&block.text);
@@ -140,14 +144,15 @@ fn validate(document: &Screen, pages: usize) -> Result<(), String> {
     }
     let mut size = 0;
     let mut buttons = 0;
-    for (block, call) in blocks.iter().zip(calls) {
+    for ((block, call), prompt) in blocks.iter().zip(calls).zip(prompts) {
         let n = block.text.chars().count();
         if !call {
             size += n;
         }
         if size > 65536 * pages
             || call && n > calls::LINE
-            || block.text.contains(['\0', '\r', '\n', '\u{2029}'])
+            || block.text.contains(['\0', '\r', '\u{2029}'])
+            || !prompt && block.text.contains('\n')
             || !rules::valid_style(&block.style)
         {
             return Err("Invalid plugin paragraph, style or document size".into());

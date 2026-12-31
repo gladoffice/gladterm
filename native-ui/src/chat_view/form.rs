@@ -9,13 +9,14 @@ use crate::{
     Client, Foreground, Frame, Mode, Projection,
     button::SETTLE,
     chat::{
-        Chat, Harness,
+        CONVERSATION_CHANGED, Chat, Harness,
         answer::{self, CHANGED, Goal},
         form::{
             self, Action, Body, Change, Choice, Form, Kind, Own, Records, Request, TextRows, codex,
         },
     },
     context_menu::matches_shortcut,
+    feed::Review,
     i18n::{msg, shortcut, tr},
     platform::{
         files::{Inspect, open_no_follow},
@@ -27,6 +28,7 @@ use crate::{
     theme::{Theme, UiColors},
     views::{MarkdownEvent, MarkdownPreview},
     worker::{
+        SessionKey,
         profile::{Detector, Profile},
         rich::Gutter,
     },
@@ -142,6 +144,8 @@ pub(crate) struct FormView {
     page: usize,
     /// Tells dialogs apart. No answer goes on after another one was shown.
     dialog: usize,
+    /// The conversation in Chat when the dialog came.
+    session: Option<SessionKey>,
 }
 
 impl Picks {
@@ -219,6 +223,7 @@ impl FormView {
             rows,
             page: 0,
             dialog: 0,
+            session: None,
             form: form.clone(),
         };
         view.show(form, cx);
@@ -528,6 +533,25 @@ impl Client {
         {
             next = None;
         }
+        let session = chat.state.session;
+        if let Some(view) = chat.form.as_deref_mut()
+            && std::mem::replace(&mut view.session, session)
+                .is_some_and(|asked_in| Some(asked_in) != session)
+        {
+            // The same dialog in another conversation asks something else. No
+            // click or key that began before may answer it.
+            view.dialog += 1;
+            view.kept.clear();
+            view.picks.touched = false;
+            view.since = Instant::now();
+            view.show(view.form.clone(), cx);
+            self.read_plan(cx);
+            self.blur_form(w, cx);
+            cx.notify();
+        }
+        let Some(chat) = self.chat.as_mut() else {
+            return;
+        };
         match (chat.form.as_deref_mut(), next) {
             (None, None) => {}
             // The dialog can be drawn in parts between two keys.
@@ -575,7 +599,9 @@ impl Client {
                 if !rows.admit(&form) {
                     return;
                 }
-                chat.form = Some(Box::new(FormView::new(form, rows, cx)));
+                let mut view = FormView::new(form, rows, cx);
+                view.session = chat.state.session;
+                chat.form = Some(Box::new(view));
                 self.read_plan(cx);
                 cx.notify();
             }
@@ -791,15 +817,15 @@ impl Client {
         if view.sending.is_some() {
             return;
         }
-        let (form, dialog) = (view.form.clone(), view.dialog);
+        let shown = (view.form.clone(), view.dialog, view.session);
         let plan = view
             .plan
             .as_ref()
-            .filter(|_| goal != Goal::Cancel && form.request.is_none())
+            .filter(|_| goal != Goal::Cancel && view.form.request.is_none())
             .map(|plan| (plan.path.clone(), plan.text.clone()));
         view.confirming = !matches!(goal, Goal::Tab(_));
         view.sending = Some(cx.spawn_in(w, async move |this, cx| {
-            let result = deliver(&this, (form, dialog), goal, plan, source, target, cx).await;
+            let result = deliver(&this, shown, goal, plan, source, target, cx).await;
             let _ = this.update_in(cx, |this, w, cx| this.finish_form(result, w, cx));
         }));
         cx.notify();
@@ -1457,7 +1483,7 @@ fn approve_label(hint: &str) -> String {
 /// result stops here. Nothing is ever sent twice.
 async fn deliver(
     this: &WeakEntity<Client>,
-    (mut form, dialog): (Form, usize),
+    (mut form, dialog, session): (Form, usize, Option<SessionKey>),
     goal: Goal,
     plan: Option<(PathBuf, String)>,
     source: Option<Source>,
@@ -1470,9 +1496,25 @@ async fn deliver(
     let mut typed: Option<String> = None;
     // Another dialog can be on screen between two looks at it.
     let other = |this: &mut Client| this.form().is_none_or(|view| view.dialog != dialog);
+    let mut strayed = 0;
     // Every option, letter group and tab takes one step.
     for _ in 0..64 {
         let seq = quiet(this, cx).await?;
+        // The same dialog can belong to another conversation by now. Claude Code
+        // can also be writing the file that tells, so look again.
+        let stale = this.read_with(cx, |this, _| {
+            this.stale(&target, &Review::Viewport(seq), session)
+        });
+        if cx
+            .background_spawn(stale.map_err(|_| GONE.to_owned())?)
+            .await
+        {
+            strayed += 1;
+            if strayed == 4 {
+                return Err(CONVERSATION_CHANGED.into());
+            }
+            continue;
+        }
         // The dialog does not show the whole plan or request. Each of them can
         // change between two keys, so look right before every one.
         if let Some(plan) = &plan {

@@ -84,10 +84,11 @@ pub(crate) enum Wanted {
     Prompt { id: String, shown: String },
 }
 
-/// A prompt in the view. One typed in the terminal has no size limit.
-fn prompt_line(full: &str) -> String {
+/// A prompt in the view with its lines. One typed in the terminal has no size limit.
+fn prompt_text(full: &str) -> String {
     let shown = &full[..full.floor_char_boundary(MAX_TEXT)];
-    let mut text = shown.replace(['\n', '\r', '\0', '\u{2029}'], " ");
+    let mut text = shown.replace("\r\n", "\n");
+    text = text.replace(['\r', '\u{2029}'], "\n").replace('\0', " ");
     if shown.len() < full.len() {
         text.push_str(" …");
     }
@@ -847,7 +848,7 @@ impl EventLog {
                 },
                 (Wanted::Prompt { id, shown }, Entry::User(n, text))
                     if *id == format!("user-{n}")
-                        && text.as_ref().is_none_or(|text| *shown == prompt_line(text)) =>
+                        && text.as_ref().is_none_or(|text| *shown == prompt_text(text)) =>
                 {
                     // Nobody knows more of one that came without its text.
                     text.as_ref().unwrap_or(shown)
@@ -1134,7 +1135,7 @@ impl EventLog {
                             "Sent from terminal"
                         })
                     });
-                    screen.blocks.push(paragraph(prompt_line(full), "body"));
+                    screen.blocks.push(paragraph(prompt_text(full), "body"));
                 }
                 Entry::Message {
                     serial,
@@ -1295,10 +1296,10 @@ mod tests {
         };
         log.render().unwrap();
         assert_eq!(log.conversation.partial, None);
-        assert_eq!(log.whole(&prompt("user-0", "a b")).unwrap(), "a\nb");
+        assert_eq!(log.whole(&prompt("user-0", "a\nb")).unwrap(), "a\nb");
         // A replay can give the number to another prompt.
         assert_eq!(log.whole(&prompt("user-0", "a")), None);
-        assert_eq!(log.whole(&prompt("user-1", "a b")), None);
+        assert_eq!(log.whole(&prompt("user-1", "a\nb")), None);
         log.entries.push(Entry::User(1, None));
         let unknown = log.whole(&prompt("user-1", "Sent from terminal"));
         assert_eq!(unknown.unwrap(), "Sent from terminal");
@@ -1425,6 +1426,24 @@ mod tests {
         assert!(screen.readonly && reader.conversation.permission);
         assert!(!screen.blocks.last().unwrap().links.is_empty());
         super::super::validate(&screen, 1).unwrap();
+    }
+
+    #[test]
+    fn a_prompt_from_a_transcript_keeps_its_lines() {
+        let mut reader = EventLog::default();
+        let text = "src/one.rs\r\n\rsrc/two.rs\nsrc/three.rs";
+        let submitted = vec![Event::Submitted {
+            text: Some(text.into()),
+        }];
+        let direct = super::super::Direct::Transcript(submitted, vec![]);
+        let mut screen = reader.direct(direct).unwrap();
+        super::super::validate(&screen, 1).unwrap();
+        let block = &screen.blocks[0];
+        assert_eq!(block.text, "src/one.rs\n\nsrc/two.rs\nsrc/three.rs");
+        assert_eq!(block.links.len(), 3);
+        // Any other paragraph stays one line.
+        screen.sections[0].id = "message-0".into();
+        assert!(super::super::validate(&screen, 1).is_err());
     }
 
     #[test]

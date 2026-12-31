@@ -161,6 +161,10 @@ pub(super) fn surface(section: &Section, theme: &Theme) -> Color {
     }
 }
 
+/// The widths of the messages in one pass of drawing. Each row asks for that of
+/// its whole message.
+pub(super) type Widths = std::cell::RefCell<std::collections::HashMap<usize, Option<gpui::Pixels>>>;
+
 impl ChatView {
     /// Draw one row of a message as a part of its bubble. Rows are separate in the
     /// list, so each one finds the same width and only the outer ones are round.
@@ -169,6 +173,7 @@ impl ChatView {
         index: usize,
         section: usize,
         line: impl IntoElement,
+        widths: &Widths,
         window: &Window,
         cx: &App,
     ) -> Div {
@@ -178,7 +183,10 @@ impl ChatView {
         }
         let prefs = cx.global::<Preferences>();
         let sides = prefs.chat_sides;
-        let width = self.short_width(section, window, prefs);
+        let width = *widths
+            .borrow_mut()
+            .entry(section)
+            .or_insert_with(|| self.short_width(section, window, prefs));
         let last = index + 1 == s.start + s.count;
         div()
             .w_full()
@@ -240,15 +248,19 @@ impl ChatView {
             };
             let size = px(f32::from(prefs.chat_size));
             let system = window.text_system();
+            let links = super::buttons::links(block, false);
+            let mut start = 0;
             // A message of the user is one block with all of its lines.
-            let lines = block.text.split('\n').map(|text| {
+            for text in block.text.split('\n') {
                 let len = text.len();
                 let run = gpui::TextRun { len, ..run.clone() };
-                system.layout_line(text, size, &[run], None).width
-            });
-            let text = lines.fold(px(0.), gpui::Pixels::max);
-            // Each link has a button to copy it.
-            widest = widest.max(text + px(30.) * block.links.len() as f32);
+                let text = system.layout_line(text, size, &[run], None).width;
+                // Each link has a button to copy it.
+                let line = start..=start + len;
+                let buttons = links.iter().filter(|link| line.contains(&link.start));
+                widest = widest.max(text + px(30.) * buttons.count() as f32);
+                start += len + 1;
+            }
         }
         // The padding of the row and of the bubble, and room for rounding.
         Some(widest.ceil() + px(24. + 16. + 2.))

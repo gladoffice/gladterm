@@ -1947,7 +1947,7 @@ impl Client {
             return;
         };
         const KEPT: &str = "Draft kept in Chat. Check Terminal with F6 before continuing.";
-        let stale = cx.background_spawn(self.stale(target, revision));
+        let stale = cx.background_spawn(self.stale(target, revision, None));
         let (target, revision) = (target.clone(), revision.clone());
         let original = original.to_owned();
         if let Mode::Chat(Projection::Events { checking, .. }) = &mut self.mode {
@@ -1980,25 +1980,31 @@ impl Client {
     }
 
     /// Whether the program went on since this review, by its files. They can be
-    /// on a slow disk, so never call the result on the window thread.
-    fn stale(
+    /// on a slow disk, so never call the result on the window thread. `asked_in` is
+    /// the conversation of a dialog, which looks the same in another one.
+    pub(crate) fn stale(
         &self,
         target: &crate::Foreground,
         revision: &Review,
+        asked_in: Option<SessionKey>,
     ) -> impl Future<Output = bool> + Send + use<> {
         let log = self.feed.as_ref().and_then(crate::feed::Source::local_path);
         let log = log.map(std::path::Path::to_owned);
         let claude = self.local() && target.program == "claude";
         let group = claude.then_some(target.group);
         let named = self.chat.as_ref().and_then(|chat| chat.state.named());
+        // Without hooks only the session file can tell, so it has to be there.
+        let named = named.or(asked_in.filter(|_| self.direct_group().is_some()));
         let revision = revision.clone();
         async move {
-            group.is_some_and(|group| Claude::strays(group, named))
-                || match revision {
-                    Review::Log(r) => log.is_some_and(|log| !r.matches(&log)),
-                    Review::Transcript(t) => !t.current(),
-                    Review::Viewport(_) | Review::Thread(_) => false,
-                }
+            group.is_some_and(|group| {
+                Claude::strays(group, named)
+                    || asked_in.is_some_and(|session| Claude::left(group, session))
+            }) || match revision {
+                Review::Log(r) => log.is_some_and(|log| !r.matches(&log)),
+                Review::Transcript(t) => !t.current(),
+                Review::Viewport(_) | Review::Thread(_) => false,
+            }
         }
     }
 
@@ -2090,7 +2096,7 @@ impl Client {
                 && self.feed.as_ref().is_some_and(|f| f.local_path().is_some());
             if logged && message.intent != Intent::Message {
                 // A refused command returns to Terminal, so look before.
-                let stale = cx.background_spawn(self.stale(target, revision));
+                let stale = cx.background_spawn(self.stale(target, revision, None));
                 return self.send_after(
                     stale,
                     message,
@@ -2120,7 +2126,7 @@ impl Client {
             let mark = cx.background_spawn(async move { QueueBookmark::capture(group) });
             return self.send_after(mark, message, window, cx, Self::write_checked);
         }
-        let stale = cx.background_spawn(self.stale(target, revision));
+        let stale = cx.background_spawn(self.stale(target, revision, None));
         let seen = revision.clone();
         self.send_after(
             stale,

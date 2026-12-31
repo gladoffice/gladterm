@@ -58,7 +58,8 @@ GladTerm décrit sa fenêtre à Orca sous Linux, à VoiceOver sous macOS et à N
 - Les listes, les menus et l’arborescence de Fichiers indiquent la position d’une ligne et le nombre de lignes.
 - L’éditeur hexadécimal propose chaque rangée d’octets, et les touches fléchées lisent l’octet sélectionné. L’aperçu d’un fichier Markdown propose ses titres et son texte. Les liens de ce texte nécessitent la souris.
 - Les questions, les erreurs et les avis sont lus une fois à leur apparition. Un dialogue propose tout son texte. La question d’un agent destinée à GladTerm nomme le raccourci qui y déplace le clavier.
-- Les onglets et volets invisibles ne fournissent rien.
+- Les onglets et volets invisibles ne fournissent rien. Une fenêtre n’annonce rien pendant que vous êtes dans une autre. Une question qui y attend est lue à votre retour. Les avis et les erreurs apparus pendant votre absence sont alors lus aussi.
+- Un onglet indique si son agent travaille, vous attend, a échoué ou a terminé.
 
 GladTerm ne peut pas détecter une invite de mot de passe sous Windows, à l’intérieur de SSH, de tmux ou d’un programme qui lit les touches individuellement, comme `sudo` lorsqu’il affiche des astérisques. GladTerm ne communique aucun caractère que le programme n’affiche pas, mais le texte autour de l’invite reste lisible. Un lecteur d’écran qui prononce lui-même les touches, comme NVDA ou VoiceOver, peut toujours prononcer ce que vous y tapez. Désactivez d’abord son écho clavier. Un service de sessions datant d’avant une mise à niveau ne signale aucune saisie masquée tant que vous ne l’avez pas [redémarré](../linux-release.md#switch-the-daemon).
 
@@ -105,7 +106,7 @@ Choisissez **Choisir une couleur** dans le menu Outils, puis cliquez sur n’imp
 
 ## Défiler et rechercher
 
-Associez des raccourcis à `scroll.line_up` et `scroll.line_down` dans Raccourcis clavier pour vous déplacer ligne par ligne. Sur l’écran normal, utilisez la molette, **Shift+PageUp** ou **Shift+PageDown**. **Shift+Home** accède à la ligne conservée la plus ancienne et **Shift+End** revient à la sortie en direct. La saisie ramène également à la sortie en direct. Les programmes plein écran utilisant l’écran alternatif reçoivent eux-mêmes les touches de défilement.
+Associez des raccourcis à `scroll.line_up` et `scroll.line_down` dans Raccourcis clavier pour vous déplacer ligne par ligne. Sur l’écran normal, utilisez la molette, **Shift+PageUp** ou **Shift+PageDown**. **Shift+Home** accède à la ligne conservée la plus ancienne et **Shift+End** revient à la sortie en direct. La saisie ramène également à la sortie en direct. **Ctrl+Shift+Up** et **Ctrl+Shift+Down** passent à l’invite précédente et suivante. Les nouveaux onglets Bash et Zsh [marquent leurs invites](../startup.md#marks-of-prompts-and-commands). Ces deux raccourcis ne figurent pas dans Raccourcis clavier et ne peuvent pas être modifiés. Les programmes plein écran utilisant l’écran alternatif reçoivent eux-mêmes les touches de défilement.
 
 Cliquez sur la loupe ou appuyez sur **Ctrl+Shift+F** ou **Ctrl+Alt+P** pour rechercher. La recherche s’ouvre dans sa propre fenêtre, une par fenêtre principale. Déplacez-la sur le côté pour garder les terminaux visibles. Réduire la fenêtre principale ne la ferme pas. Survolez la loupe pour choisir directement une section. Dans la fenêtre de recherche, **Ctrl+Tab** parcourt **Terminal**, [Fichier](workspace.md#search-a-project), [Conversations avec l’IA](../agents.md#search-saved-conversations), **Commandes** et **Aide**. Le texte saisi pour la recherche reste affiché lorsque vous passez de l’une des trois premières sections à une autre. Le **×** d’un champ l’efface, et **Ctrl+Z** rétablit le texte.
 

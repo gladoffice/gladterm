@@ -126,6 +126,8 @@ Les commandes suivantes ne sont pas disponibles. Les menus et la palette de comm
 - La pipette de couleurs du bureau et la sélection primaire.
 - `--env` pour un nouveau volet. Définissez la variable dans le shell.
 
+Fichiers et Git exécutent Git dans le dossier que vous ouvrez. N’ouvrez que des dossiers auxquels vous faites confiance.
+
 GladTerm utilise le client OpenSSH de Windows pour les hôtes distants. Celui-ci ne peut pas transférer la connexion vers un socket privé : le tunnel utilise donc une adresse et un port aléatoires accessibles uniquement depuis cet ordinateur. Les programmes des autres utilisateurs connectés au même ordinateur pourraient y accéder tant que la fenêtre est ouverte. N’utilisez pas les hôtes distants sur un ordinateur que d’autres personnes utilisent en même temps que vous.
 
 ## Shells

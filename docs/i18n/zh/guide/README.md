@@ -27,7 +27,7 @@ GladTerm在Linux、macOS或Windows主机上的终端会话中运行你的Shell�
 3. 点击右上方的“**×**”并选择**保持运行**。在原终端中运行`gladterm list --details`。列表中应该还能看到这两个会话。
 4. 运行`gladterm`。两个Shell应重新并排打开。要结束某个Shell，请在其中输入`exit`。会话移除前，GladTerm会一直保留它最后一屏的内容。
 
-服务按需启动，并继承启动环境，包括`SHELL`和`PATH`。如果未设置`SHELL`，则退回使用`/bin/sh`。Windows[优先选择PowerShell](../windows.md#shells)。会话只有在服务持续运行时才会保留。注销可能导致用户进程停止，重启电脑则会结束这些进程。之后，受支持的智能体可以[继续原来的对话](../agents.md#continuing-after-a-restart)。
+服务按需启动，并继承启动环境，包括`SHELL`和`PATH`。其他终端的变量（如`TMUX`和`TERM_PROGRAM`）不会传给会话。如果确实需要设置这类变量，请使用[`startup.lua`](../startup.md)或Shell的启动文件。如果未设置`SHELL`，则退回使用`/bin/sh`。Windows[优先选择PowerShell](../windows.md#shells)。会话只有在服务持续运行时才会保留。注销可能导致用户进程停止，重启电脑则会结束这些进程。之后，受支持的智能体可以[继续原来的对话](../agents.md#continuing-after-a-restart)。
 
 如需运行特定程序，请将其命令放在`--`之后，例如`gladterm open -- top`。要在不打开桌面窗口的情况下启动Shell，请使用`gladterm open --detach`，之后再通过会话列表连接。
 

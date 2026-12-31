@@ -102,9 +102,9 @@ cp -i plugins/opencode/index.js "$config/plugins/opencode/"
 
 使用`./gladterm claude`或`./gladterm codex`。在本地标签页中，悬停在加号（**+**）上[选择目标位置](../guide/workspace.md#launch-a-tab-or-split)，然后点击**Claude Code**或**Codex**。快捷键**Ctrl+Shift+A**和**Ctrl+Shift+D**分别在新标签页启动这些智能体。这些启动方式会基于来源标签页的当前目录创建独立的PTY。要明确指定目录，可在命令行传入`--cd DIR`。服务必须能在自己的PATH中找到原CLI。请在原界面中完成设置、信任和登录。主机识别出已经就绪的空提示符后，对话视图可自动打开。
 
-- **Claude Code**使用每个会话独立的临时`--settings`命令钩子。要获得助手内容，需要`MessageDisplay`以及运行钩子的权限。[观察器](../../src/bin/gladterm-claude.rs)写入选定事件，跳过子智能体记录。`UserPromptSubmit`标记表示程序已经接收消息，并不表明模型已经完成处理。对话视图会将[命令](../agents.md#native-commands-in-chat)转发给原CLI，并在需要交互式选择时显示终端。请在那里处理权限和取消操作。
+- **Claude Code**使用每个会话独立的临时`--settings`命令钩子。要获得助手内容，需要`MessageDisplay`以及运行钩子的权限。[观察器](../../src/bin/gladterm-claude.rs)写入选定事件，跳过子智能体记录。`UserPromptSubmit`标记表示程序已经接收消息，并不表明模型已经完成处理。对话视图会将[命令](../agents.md#native-commands-in-chat)转发给原CLI，并在需要交互式选择时显示终端。请在[对话中的表单](../agents.md#answer-questions-and-permission-requests-in-chat)或原程序中回答问题和权限请求。也可以在对话中[停止当前轮次](../agents.md#stop-a-turn-or-change-the-mode-in-chat)。
 - **Codex**使用每个会话独立的私有app-server和观察器。原可执行文件必须支持`app-server --listen`和`--remote`使用的Unix套接字。[适配器](../../native-ui/src/worker/adapters.rs)追踪一段主对话。切换对话、连接断开或意外的事件次序都可能中断对话视图的同步显示。对话发生变化时，请新开一个受管理的会话。区分占位文本和实际草稿时，可能需要淡色样式信息，而旧服务可能缺少此信息。
-- **提交**需要事件源已就绪、前台身份正确，并满足针对各应用实时网格、光标、样式及括号粘贴模式的检查。普通消息按**回车**或点击**发送**发送，按**Shift+Enter**换行。最多可使用64KiB。对话视图会先移除末尾换行和不可见字符，但保留表情符号和图标字体符号。主机在写入之前再次检查冲突。请在原TUI中决定是否授权。更改版本、主题或模式可能暂停发送。
+- **提交**需要事件源已就绪、前台身份正确，并满足针对各应用实时网格、光标、样式及括号粘贴模式的检查。普通消息按**回车**或点击**发送**发送，按**Shift+Enter**换行。最多可使用64KiB。对话视图会先移除末尾换行和不可见字符，但保留表情符号和图标字体符号。主机在写入之前再次检查冲突。对话视图绝不会自行答复批准请求。请在它的表单或原TUI中决定。更改版本、主题或模式可能暂停发送。
 - **草稿冲突**。如果主机能够读取一行可见文本，且光标在行尾，**终端里有草稿**会提供**添加到对话**选项。它会先在本地追加可见的文本，再请求在核实过的终端中按一次**Ctrl+U**。如果原内容仍未清除，发送前请用**在终端编辑**检查并清除。多行或折叠的文本、附件及隐藏的值可能无法重建。
 - **生命周期**。使用`--detach`取得ID，再通过`./gladterm attach ID`连接。
 

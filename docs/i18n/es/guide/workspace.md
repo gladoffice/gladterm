@@ -364,7 +364,7 @@ Usa **Arriba** y **Abajo** para seleccionar una entrada sin abrirla. **Derecha**
 
 Haz clic derecho en un solo archivo en **Archivos** o en el texto en el **Editor** y elige **Conversaciones relacionadas**. También puedes pulsar **Alt+H** en cualquiera de las dos vistas. En la lista **Cambios en los archivos** de Git, haz clic en el robot que aparece junto a una ruta.
 
-GladTerm busca en los historiales locales de Claude Code y Codex solicitudes de edición que tuvieran esa ruta como destino. Selecciona un resultado para leer la instrucción original. Una llamada a una herramienta puede fallar o denegarse, así que una coincidencia por sí sola no indica quién cambió un archivo o creó un commit. Esta búsqueda no inicia ningún agente.
+GladTerm busca en los historiales locales de Claude Code, Codex, OpenCode y Antigravity solicitudes de edición que tuvieran esa ruta como destino. Selecciona un resultado para leer la instrucción original. Una llamada a una herramienta puede fallar o denegarse, así que una coincidencia por sí sola no indica quién cambió un archivo o creó un commit. Esta búsqueda no inicia ningún agente.
 
 #### Elegir un editor para un árbol de archivos
 
@@ -459,6 +459,8 @@ Haz clic en un número de línea para seleccionar toda la línea del archivo, in
 
 La línea actual se resalta incluso si está vacía o se ajusta al ancho en varios renglones. Haz clic derecho en el texto del editor para deshacer, rehacer, cortar, copiar, pegar, seleccionar todo, buscar, ir a una línea o guardar.
 
+**Re Pág** y **Av Pág** desplazan el texto y el cursor una pantalla. Mantén **Shift** para seleccionar hasta allí. **Arriba** y **Abajo** conservan la columna al pasar por líneas más cortas.
+
 **Tab** añade sangría e **Intro** aplica la sangría actual a la línea siguiente. En la barra de estado situada debajo del texto encontrarás estos controles.
 
 | Control | Cómo usarlo |
@@ -483,7 +485,7 @@ Una línea al pie de cada visor resume los datos del archivo; por ejemplo, `4032
 
 #### Leer Markdown
 
-Abre un archivo `.md`, `.markdown`, `.mdown` o `.mkd` y haz clic en **Vista previa** en la barra de dirección para leerlo como un documento. Haz clic en **Código** para editar el código fuente. Cada documento se abre en Código y recuerda su propia elección hasta que lo cierras. La vista previa se actualiza tanto con los cambios sin guardar como con los cambios en el disco.
+Abre un archivo `.md`, `.markdown`, `.mdown` o `.mkd` y haz clic en **Vista previa** en la barra de dirección para leerlo como un documento. Haz clic en **Código** para editar el código fuente. Cada documento se abre en Código y recuerda su propia elección hasta que lo cierras. La vista previa se actualiza tanto con los cambios sin guardar como con los cambios en el disco. Una imagen nueva o modificada aparece mientras su carpeta está abierta en Archivos.
 
 La vista previa admite GitHub Flavored Markdown: tablas, listas de tareas, alertas, notas al pie, nombres de emojis, código resaltado con un botón para copiar y el HTML habitual de los archivos README, como las imágenes centradas y `<details>`. Representa `$…$`, `$$…$$` y los bloques `math` como fórmulas, y los bloques `mermaid` como diagramas. Si alguno tiene un error, se muestra su código fuente junto con el motivo.
 
@@ -497,7 +499,7 @@ La vista previa nunca usa la red. Una imagen alojada en la web aparece como un e
 
 #### Inspeccionar bytes e imágenes
 
-- **Hexadecimal** conserva la longitud del archivo. Haz clic en un byte o desplázate con las flechas. Escribe dos dígitos hexadecimales para sobrescribirlo y avanzar al siguiente. Por ejemplo, escribe `41` para el carácter ASCII `A`. **Shift+arrow** amplía la selección y **Ctrl+C** copia los datos en hexadecimal. **Ctrl+Z** deshace una edición y **Ctrl+Shift+Z** la rehace.
+- **Hexadecimal** conserva la longitud del archivo. Haz clic en un byte o desplázate con las flechas, **Re Pág** y **Av Pág**. Escribe dos dígitos hexadecimales para sobrescribirlo y avanzar al siguiente. Por ejemplo, escribe `41` para el carácter ASCII `A`. Mantén **Shift** con estas teclas para ampliar la selección. **Ctrl+C** copia los datos en hexadecimal. **Ctrl+Z** deshace una edición y **Ctrl+Shift+Z** la rehace.
 - **Imagen** muestra en el panel una imagen entera en formato PNG, JPEG, GIF, WebP, BMP, ICO, TIFF o SVG, o una [foto HEIC](#preview-other-formats). Usa **Ctrl+wheel** o los botones de zoom para cambiar la escala. Arrastra una imagen ampliada para moverla o usa la rueda y **Shift+wheel**. **1:1** muestra el tamaño original: un píxel de pantalla por cada píxel de la imagen. **Ajustar al ancho** ocupa todo el ancho. En este modo, la imagen completa se muestra empezando por arriba, para que puedas desplazarte si es muy alta. **Ajustar al panel** recupera el ajuste predeterminado. Los GIF y WebP animados se reproducen en la ventana activa si está desactivada la reducción de movimiento. Elige **Texto** para ver el código fuente de un SVG o **Hexadecimal** para ver los bytes de una imagen de mapa de bits. Guarda o descarta las ediciones antes de volver a la vista previa. El lápiz abre el [editor de imágenes](#edit-a-picture).
 - La vista previa de mapas de bits admite hasta 32 MiB en disco, 8192 píxeles por lado, 2048 fotogramas y un total de 128 MiB de fotogramas decodificados. La vista previa de SVG admite hasta 4 MiB y omite las imágenes incrustadas y enlazadas.
 
@@ -583,7 +585,7 @@ Los fotogramas se decodifican con el tamaño al que los ves, hasta 1920 × 1080 
 
 #### Guardar sin perder el trabajo
 
-**Si el archivo cambia en otro programa.** Cuando vuelves a un documento o Archivos detecta un cambio en una carpeta supervisada, el Editor comprueba el archivo y, si no tiene cambios locales, vuelve a cargarlo. Aunque el texto cambie, conserva la línea, la columna y la posición de desplazamiento, pero se borra el historial de deshacer. Si otro programa cambia un archivo para el que tienes ediciones sin guardar, cópialas en un lugar seguro antes de descartarlas. Compara la versión que se ha vuelto a cargar y aplica de nuevo los cambios que quieras conservar. Al guardar, se comprueban el archivo original y su contenido antes de sustituirlo, pero otro programa aún podría escribir en él entre la comprobación y la sustitución. Evita que dos programas escriban en el archivo a la vez.
+**Si el archivo cambia en otro programa.** Mientras el Editor está visible, sigue el archivo que muestra, esté Archivos abierto o no. Los demás documentos los comprueba cuando vuelves a ellos. El Editor vuelve a cargar el archivo si no tiene cambios locales. Aunque el texto cambie, conserva la línea, la columna y la posición de desplazamiento, pero se borra el historial de deshacer. Si otro programa cambia un archivo para el que tienes ediciones sin guardar, cópialas en un lugar seguro antes de descartarlas. Compara la versión que se ha vuelto a cargar y aplica de nuevo los cambios que quieras conservar. Al guardar, se comprueban el archivo original y su contenido antes de sustituirlo, pero otro programa aún podría escribir en él entre la comprobación y la sustitución. Evita que dos programas escriban en el archivo a la vez.
 
 **Si el archivo se ha movido o eliminado,** Guardar no puede volver a crearlo. Pulsa **Ctrl+A** y **Ctrl+C** para copiar el texto y pégalo en un archivo nuevo. Si otro programa aparta el archivo anterior como copia de seguridad al guardar, el documento conserva su nombre original.
 
@@ -627,7 +629,7 @@ Antes de [preparar cambios o hacer un commit](git.md), comprueba la ruta y la ra
 1. En **Historial**, elige **Proyecto** para la carpeta que se muestra en Archivos o **Archivo** para el archivo seleccionado allí. Desplázate hacia abajo para cargar los commits anteriores en grupos de 200. El gráfico sigue las ramas locales, las ramas de seguimiento remoto, las etiquetas y HEAD. Las horas se muestran en tu zona horaria. Pasa el puntero por un commit para ver todas sus etiquetas. Los nodos huecos indican fusiones. Si se necesitan más de ocho carriles, la lista pasa a mostrar puntos sencillos.
 2. Haz clic en un commit para leer su parche. Encima aparecen su ID completo, sus commits padre, las personas que intervinieron, las fechas con su zona horaria y el mensaje. Si esos datos son largos, puedes desplazarte para leerlos. Se muestran hasta 200 líneas. Haz clic en un campo o en una línea del mensaje para copiarlo. Alterna entre **Proyecto** y **Archivo** para conservar la misma revisión cambiando el alcance. Los commits de fusión se comparan con su primer padre. Haz clic en una línea del parche para copiarla, o en el ID abreviado del commit en la barra de herramientas para copiar el ID completo.
 3. Elige **Cambios en los archivos** en el pie del panel para explorar los archivos del parche debajo de los mismos datos del commit. Haz clic en un nombre de archivo para saltar a su sección. Usa el botón de dos columnas del pie para comparar las líneas antiguas y nuevas una junto a la otra. El botón de dos filas vuelve al parche unificado. **Historial** vuelve a la posición anterior en la lista.
-4. Elige **Árbol de trabajo** para comparar con HEAD los archivos bajo seguimiento, incluidos los cambios preparados y los que aún no lo están. Los archivos sin seguimiento quedan excluidos. Elige **Actualizar** después de editar archivos o hacer un commit.
+4. Elige **Árbol de trabajo** para comparar con HEAD los archivos bajo seguimiento, incluidos los cambios preparados y los que aún no lo están. Los archivos sin seguimiento quedan excluidos. El panel [sigue por sí solo la mayoría de los cambios](git.md#use-git-with-the-keyboard).
 
 Elige **Control de versiones** para [preparar un archivo o un fragmento, gestionar ramas o crear un commit con los cambios preparados](git.md). Elige **Historial por línea** para ver quién modificó por última vez una línea de un archivo bajo seguimiento. También funciona con el primer commit.
 

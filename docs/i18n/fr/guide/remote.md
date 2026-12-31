@@ -2,7 +2,9 @@
 
 [Guide](README.md) · [Transfert de session](workspace.md#reattach-and-restore) · [Dépannage](troubleshooting.md)
 
-L’**hôte** exécute le service, le moteur du terminal, le shell et les programmes. L’**application de bureau** dessine la fenêtre et gère le presse-papiers, les méthodes de saisie, les adaptateurs de chat et les brouillons locaux. Les deux peuvent s’exécuter sur le même ordinateur. Pour un accès distant depuis l’application de bureau, utilisez la même version de GladTerm sur deux ordinateurs Linux de confiance. L’hôte peut fonctionner sans interface graphique.
+L’**hôte** exécute le service, le moteur du terminal, le shell et les programmes. L’**application de bureau** dessine la fenêtre et gère le presse-papiers, les méthodes de saisie, les adaptateurs de chat et les brouillons locaux. Les deux peuvent s’exécuter sur le même ordinateur. Pour un accès distant depuis l’application de bureau, utilisez la même version de GladTerm sur deux ordinateurs de confiance. L’hôte peut fonctionner sans interface graphique.
+
+L’hôte doit être sous Linux ou macOS. L’application de bureau peut fonctionner sous Linux, macOS ou Windows. Nos tests automatisés connectent une application de bureau Linux à un hôte Linux. Sous macOS, ils démarrent le service via SSH, mais la fenêtre s’exécute sur le même Mac. Ils ne couvrent pas une connexion SSH depuis une application de bureau macOS ou Windows, ni depuis un autre ordinateur vers un hôte macOS. Avant de vous connecter depuis Windows, lisez ce qui concerne les [ordinateurs partagés](../windows.md#desktop). Sur un hôte Mac, un service que vous démarrez via SSH [ne peut pas utiliser le trousseau de session](../macos.md#limitations).
 
 **Considérez le socket de contrôle comme un accès à votre shell.** Quiconque le détient peut lire les écrans, lancer des programmes et supprimer des sessions, même celles contrôlées par quelqu’un d’autre. Gardez le socket et tout point de terminaison de transfert dans des répertoires privés. Utilisez votre propre compte de confiance via SSH.
 

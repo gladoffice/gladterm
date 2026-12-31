@@ -80,7 +80,7 @@ Abre **Importar / exportar** para utilizar un tema de otra aplicación o compart
 
 ## Terminal
 
-Abre **Terminal** con **Ctrl+3**. **Líneas por paso de rueda** establece el número de líneas que se desplazan por cada paso de la rueda en el historial de la terminal (1–20; predeterminado: 3). **Clic derecho para copiar o pegar** está desactivado de forma predeterminada. Activa esta opción para copiar el texto seleccionado y quitar la selección con un clic derecho, y pegarlo con otro. **Shift+right-click** siempre abre el menú. Las aplicaciones que reciben eventos del ratón tienen prioridad para recibir los clics derechos normales.
+Abre **Terminal** con **Ctrl+3**. **Líneas por paso de rueda** establece el número de líneas que se desplazan por cada paso de la rueda en el historial de la terminal y en los programas a pantalla completa sin compatibilidad con el ratón, como `less` (1–20; predeterminado: 3). **Clic derecho para copiar o pegar** está desactivado de forma predeterminada. Activa esta opción para copiar el texto seleccionado y quitar la selección con un clic derecho, y pegarlo con otro. **Shift+right-click** siempre abre el menú. Las aplicaciones que reciben eventos del ratón tienen prioridad para recibir los clics derechos normales.
 
 ## Idioma
 
@@ -105,7 +105,7 @@ Cada función tipográfica tiene tres campos de fuente, un control de **Tamaño 
 - Una fuente elegida por ti tiene prioridad sobre la familia regional. Por ejemplo, una segunda fuente japonesa puede proporcionar **门** incluso cuando se ha seleccionado **CN**.
 - En Linux, una fuente de reserva que ya está en uso también proporciona el siguiente carácter ausente si lo contiene, incluso si una fuente anterior de la lista lo tiene.
 - En la terminal, los símbolos de una columna, como ⏺ y ✻, proceden de Symbols Nerd Font Mono o de la JuliaMono incluida antes que de la familia regional. Los emoji y las banderas utilizan primero la fuente en color. Un símbolo que aún es más ancho que sus celdas se reduce para que quepa.
-- Los bordes de los segmentos del prompt, como las flechas de Powerline, provienen de JetBrains Mono o JuliaMono cuando la fuente de la terminal no los tiene.
+- La terminal dibuja ella misma los segmentos del prompt, como las flechas de Powerline, sea cual sea la fuente que elijas. Unos pocos bordes poco comunes que no dibuja provienen de JetBrains Mono o JuliaMono cuando la fuente de la terminal no los tiene.
 - Los iconos con códigos de caracteres privados se toman de la fuente Symbols, a no ser que una fuente monoespaciada tenga los suyos propios.
 
 Al elegir una función tipográfica también se selecciona el ejemplo correspondiente. Haz clic en otra pestaña de vista previa para comparar el resultado sin cambiar los controles de fuente abiertos. La muestra junto a **Ligaduras** contiene `4!=9`, otros operadores y una combinación de sistemas de escritura. Cambia una fuente o el orden de las fuentes de reserva para comparar los caracteres en la función seleccionada.

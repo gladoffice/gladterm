@@ -1,6 +1,6 @@
 //! Arrange views for the command line. It names each view, checks what the
 //! mouse cannot do and then uses the same moves as a drag.
-use super::{Axis, Change, Close, Context, Dock, Item, Kind, Rect, Side, Tabs, Tile, Window};
+use super::{Axis, Close, Context, Dock, Item, Kind, Rect, Side, Tabs, Tile, Window};
 use crate::tabs::{pane_drag::Source, surface::Drag};
 use anyhow::{Result, bail, ensure};
 use gladterm_control::commands::{
@@ -465,8 +465,8 @@ impl Tabs {
         );
         for item in items {
             if let Some(side) = self.docks.edge(item) {
-                let index = self.docks.slots[side as usize].index(item) as usize;
-                self.change_dock(Change::Close(side, index), w, cx);
+                // Hiding leaves the list of what was closed last alone.
+                self.remove_docked(side, item, w, cx);
             } else if let Some(key) = self.tool_id(item) {
                 self.request_close(Close::Pane(key), w, cx);
             }

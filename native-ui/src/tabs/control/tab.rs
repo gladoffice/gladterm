@@ -332,7 +332,7 @@ impl Tabs {
             InWindow::Reopen {} => {
                 // Skip the tabs of other hosts. Only a person reopens those.
                 let id = order.reopen.ok_or_else(|| {
-                    if self.closed.is_empty() {
+                    if !self.closed.has_tabs() {
                         Failure::missing("This window has no closed tab to reopen.")
                     } else {
                         elsewhere()
@@ -353,7 +353,7 @@ impl Tabs {
     ) -> Result<Answer> {
         let copy = |tabs: &Self, pane, cx: &App| {
             let index = tabs.tab_with(pane).ok_or_else(gone)?;
-            tabs.describe_tab(index, cx)
+            tabs.describe_tab(index, None, cx)
                 .ok_or_else(|| Failure::missing(crate::tabs::again::NO_COPY))
         };
         let check = move |tabs: &Self, cx: &App| -> Result<bool> {
@@ -399,7 +399,7 @@ impl Tabs {
                 );
                 match again {
                     Again::Copy(pane) => tabs.duplicate_tab(copy(tabs, pane, cx)?, w, cx),
-                    Again::Closed(id) => tabs.reopen_tab(Some(id), w, cx),
+                    Again::Closed(id) => tabs.reopen_tab(id, w, cx),
                 }
             })??;
             let key = work.await?;

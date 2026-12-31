@@ -295,7 +295,7 @@ impl Tabs {
             }
             NewTab | Claude | Codex | OpenCode if page.is_none() => return None,
             ReopenTab => {
-                return self.closed.is_empty().then_some("No closed tab to reopen");
+                return self.closed.is_empty().then_some("Nothing to reopen");
             }
             _ => {}
         }
@@ -405,8 +405,9 @@ impl Tabs {
             TabColor => self.color_menu(w, cx),
             DuplicateTab => self.show_duplicate(i, w, cx),
             ReopenTab => {
-                let work = self.reopen_tab(None, w, cx);
-                self.show_when_open(work, w, cx);
+                if let Err(e) = self.reopen_closed(None, w, cx) {
+                    self.present(super::Panel::ViewError(e.to_string()), w, cx);
+                }
             }
             Next => self.select_view(self.groups[(i + 1) % n].selected, w, cx),
             Previous => self.select_view(self.groups[(i + n - 1) % n].selected, w, cx),

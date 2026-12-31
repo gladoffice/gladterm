@@ -377,21 +377,53 @@ pub fn slow(path: &Path) -> bool {
 
 /// Whether a path leads to a mount that can wait, by the table of `mount_points`.
 pub fn on_slow_mount(mounts: &[(PathBuf, bool)], path: &Path) -> bool {
+    slow_place(mounts, path).is_some()
+}
+
+/// The path without links and `..`, also if its end is gone. Nothing past a
+/// mount that can wait is touched, so links there stay.
+pub fn resolve(path: &Path) -> PathBuf {
+    resolve_with(&system::mount_points(), path)
+}
+
+fn resolve_with(mounts: &[(PathBuf, bool)], path: &Path) -> PathBuf {
+    if let Some(place) = slow_place(mounts, path) {
+        // Only the mount knows where `..` after a link leads.
+        let unknown = place.components().any(|part| part == Component::ParentDir);
+        return if unknown { path.to_owned() } else { place };
+    }
+    let known = path.ancestors().find_map(|start| {
+        let real = canonicalize(start).ok()?;
+        Some((real, path.strip_prefix(start).ok()?))
+    });
+    let Some((mut real, rest)) = known else {
+        return path.to_owned();
+    };
+    for part in rest.components() {
+        if part == Component::ParentDir {
+            real.pop();
+        } else {
+            real.push(part);
+        }
+    }
+    real
+}
+
+/// Where a path reaches a mount that can wait, without the links before it.
+fn slow_place(mounts: &[(PathBuf, bool)], path: &Path) -> Option<PathBuf> {
     // Follow links by hand, so that nothing touches a slow folder.
     let mut real = PathBuf::new();
     let mut rest = path.to_owned();
     let mut links = 0;
     loop {
         let mut parts = rest.components();
-        let Some(part) = parts.next() else {
-            return false;
-        };
+        let part = parts.next()?;
         // A server can be away.
         if matches!(part, Component::Prefix(prefix) if matches!(
             prefix.kind(),
             Prefix::UNC(..) | Prefix::VerbatimUNC(..)
         )) {
-            return true;
+            return Some(rest);
         }
         let after = parts.as_path().to_owned();
         if part == Component::ParentDir {
@@ -404,12 +436,12 @@ pub fn on_slow_mount(mounts: &[(PathBuf, bool)], path: &Path) -> bool {
                 .filter(|(point, _)| next.starts_with(point))
                 .max_by_key(|(point, _)| point.components().count());
             if mount.is_some_and(|(_, slow)| *slow) {
-                return true;
+                return Some(next.join(after));
             }
             if let Ok(target) = fs::read_link(&next) {
                 links += 1;
                 if links > 40 {
-                    return true;
+                    return Some(next.join(after));
                 }
                 rest = target.join(after);
                 continue;
@@ -755,6 +787,28 @@ mod tests {
             ("twice/b", false),
         ] {
             assert_eq!(on_slow_mount(&mounts, &root.join(name)), slow, "{name}");
+        }
+        // The name of a slow place is known without asking there.
+        let resolved = |name| resolve_with(&mounts, &root.join(name));
+        assert_eq!(resolved("link/b"), root.join("net work/a/b"));
+        // Here b can be a link to another folder.
+        assert_eq!(resolved("link/b/.."), root.join("link/b/.."));
+        Ok(())
+    }
+
+    #[test]
+    fn a_path_resolves_also_without_its_end() -> io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let root = root.path().canonicalize()?;
+        fs::create_dir_all(root.join("real/sub"))?;
+        std::os::unix::fs::symlink("real/sub", root.join("link"))?;
+        for (name, real) in [
+            ("link", "real/sub"),
+            ("link/..", "real"),
+            ("link/gone/file", "real/sub/gone/file"),
+            ("link/gone/../file", "real/sub/file"),
+        ] {
+            assert_eq!(resolve(&root.join(name)), root.join(real), "{name}");
         }
         Ok(())
     }

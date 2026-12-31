@@ -1,13 +1,14 @@
 //! Match tool metadata only. Never resolve a recorded path on disk or treat
 //! shell command text as evidence that a specific file was edited.
-use super::{Agent, Path, Value, antigravity, opencode};
+use super::{Agent, Path, PathBuf, Value, antigravity, opencode};
 
-pub(super) fn references(agent: Agent, row: &Value, cwd: Option<&Path>, file: &Path) -> bool {
+/// Whether the record asks to edit the file with one of these paths.
+pub(super) fn references(agent: Agent, row: &Value, cwd: Option<&Path>, files: &[PathBuf]) -> bool {
     let cwd = match agent {
         Agent::Claude => row["cwd"].as_str().map(Path::new),
         _ => cwd,
     };
-    any(agent, row, |path| matches_path(cwd, path, file))
+    any(agent, row, |path| matches_path(cwd, path, files))
 }
 
 /// Whether a path that the record asks to edit is wanted.
@@ -90,11 +91,11 @@ fn edit_path<'a>(name: Option<&str>, input: &'a Value) -> Option<&'a str> {
     }
 }
 
-fn matches_path(cwd: Option<&Path>, path: &str, file: &Path) -> bool {
+fn matches_path(cwd: Option<&Path>, path: &str, files: &[PathBuf]) -> bool {
     let path = Path::new(path);
     if path.is_absolute() {
-        path == file
+        files.iter().any(|file| path == file)
     } else {
-        cwd.is_some_and(|cwd| cwd.join(path) == file)
+        cwd.is_some_and(|cwd| files.contains(&cwd.join(path)))
     }
 }

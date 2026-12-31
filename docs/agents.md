@@ -509,7 +509,7 @@ The search covers the histories of Claude Code, Codex, OpenCode and Antigravity 
 
 Press **Ctrl+Alt+A** to open **AI conversations**. Enter part of a prompt or reply. Searches match literal text without regard to case, including text inside words, paths and CJK sentences. Toggle **Match case** with **Alt+C**, **Whole word** with **Alt+W** and **Regex** with **Alt+R**.
 
-- Click the button below the query or press **Alt+Down** to choose what to search: **All** local projects, the **Current conversation** while the active tab shows one in Chat, or a folder from the [same menu as in Files](guide/workspace.md#change-the-project-of-files-and-git). Results include conversations from subfolders.
+- Click the button below the query or press **Alt+Down** to choose what to search: **All** local projects, the **Current conversation** while the active tab shows one in Chat, or a folder from the [same menu as in Files](guide/workspace.md#change-the-project-of-files-and-git). Results include conversations from subfolders. The folder can be a link or contain `..`. Links inside network folders are not followed.
 - With **All** or the **Current conversation**, the button takes the place of the path. Choose the checked row again to return to the last folder, or press **Ctrl+L** to enter a path.
 - **Alt+A** switches between **All** and the last folder. The next search [remembers](guide/terminal.md#what-search-remembers) your choice and the filters.
 - The newest messages come first, across all agents and sessions. Results of older files can still arrive below and between them. The row that you selected stays selected. If there are more than 2,000 results, the list keeps the newest.
@@ -529,6 +529,8 @@ The desktop reads these files on demand.
 | Codex, also compressed as `.jsonl.zst` | `~/.codex/sessions` and `~/.codex/archived_sessions` | `CODEX_HOME` |
 | OpenCode 2 | `~/.local/share/opencode/opencode.db` | `XDG_DATA_HOME` |
 | Antigravity | `~/.gemini/antigravity-cli/brain`, with titles and folders from `conversation_summaries.db` | |
+
+The folders in this table can be links, for example to a larger disk. Links inside them are skipped.
 
 GladTerm opens the two databases read-only for short moments and never creates files next to them. It reads no accounts or credentials from OpenCode's database. If another version changed the format or the database is busy, the search says so and still shows the results of the other agents.
 

@@ -10,7 +10,7 @@ from acp_fixture import chat, desktop, typing
 from cli import APP, FAILED, HOME, Cli, main
 from closing import click_end, review_ready
 from editor import check_kept_draft, keys
-from flow import settings_window, title, wait, x
+from flow import return_to_main, settings_window, title, visible_windows, wait, x
 from sessions import close_window
 from workspace import send
 
@@ -39,6 +39,7 @@ def exercise(cli):
     shared_document(cli)
     host_form(cli)
     settings_edits(cli)
+    settings_close(cli)
     last_window(cli)
 
 
@@ -131,6 +132,47 @@ def settings_edits(cli):
     settings_window(cli.wid, "GladTerm · Hosts")
     check_kept_draft("unfinished")
     x("key", "Escape")
+
+
+def settings_close(cli):
+    """Settings itself does not close with an edited agent or JSON file."""
+    here = ("--window", cli.window)
+
+    def settings(page):
+        cli.text("settings", "open", page, *here)
+        name = "Keyboard shortcuts" if page == "keys" else "Settings"
+        return settings_window(cli.wid, f"GladTerm · {name}")
+
+    def stays(child, text):
+        x("sleep", 0.5)
+        assert child in visible_windows(cli.wid)
+        x("windowfocus", "--sync", child)
+        check_kept_draft(text)
+
+    child = settings("acp")
+    x("type", "unfinished")
+    x("key", "Escape")
+    stays(child, "unfinished")
+    close_window(child)
+    stays(child, "unfinished")
+    # From another page, this returns to the form.
+    settings("keys")
+    x("key", "Escape")
+    stays(child, "unfinished")
+    x("mousemove", 262, 725, "click", 1, "sleep", 0.3)  # Discard
+    x("key", "Escape")
+    return_to_main(cli.wid)
+
+    child = settings("keys")
+    x("mousemove", 804, 131, "click", 1, "sleep", 0.5)
+    x("key", "ctrl+a")
+    x("type", "unfinished")
+    close_window(child)
+    stays(child, "unfinished")
+    x("key", "Escape", "sleep", 0.3)  # Discard the JSON only.
+    assert child in visible_windows(cli.wid)
+    close_window(child)
+    return_to_main(cli.wid)
 
 
 def last_window(cli):

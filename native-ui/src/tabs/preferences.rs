@@ -970,6 +970,24 @@ impl SettingsWindow {
         }
     }
 
+    /// Whether nothing is edited that has a Save of its own: an agent or the
+    /// JSON of a separate file. If something is, this shows it with the reason.
+    pub(super) fn may_close(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
+        let source = self.editor.source.as_ref();
+        if source.is_some_and(|source| !source.is_draft()) && !self.leave_source(true, w, cx) {
+            return false;
+        }
+        let form = self.editor.agents.as_ref();
+        if !form.is_some_and(|form| form.edited(cx)) {
+            return true;
+        }
+        if self.page != Page::Acp || self.filtering(cx) {
+            self.select(Page::Acp, w, cx);
+        }
+        let form = self.editor.agents.as_mut();
+        form.is_none_or(|form| form.can_leave(cx))
+    }
+
     pub(super) fn finish_preferences(
         &mut self,
         save: bool,
@@ -981,15 +999,10 @@ impl SettingsWindow {
             return;
         }
         if save {
-            if p.agents.as_ref().is_some_and(|form| form.edited(cx)) {
-                p.error = Some(format!(
-                    "{} · {}",
-                    tr("Agents"),
-                    tr("Save or discard your edits first.")
-                ));
-                cx.notify();
+            if !self.may_close(w, cx) {
                 return;
             }
+            let p = &mut self.editor;
             p.picker.close();
             if let Err(e) = p.read_edits(cx).and_then(|_| {
                 let turn = Preferences::turn();

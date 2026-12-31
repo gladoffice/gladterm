@@ -15,7 +15,7 @@ Configuration lives in `~/.config/gladterm/`. An absolute `XDG_CONFIG_HOME` chan
 | Agents, ACP tab | `acp.json` |
 | Plugins | `plugins/` |
 
-The code button opens the current page’s JSON. In Keyboard shortcuts, Hosts and Agents, **Ctrl+S** validates and saves that file, then returns to the form. **Esc** discards the JSON edits. Save or cancel before changing pages. The folder button on Plugins opens the installed adapters in your file manager. The page also has a switch for each [plugin in a folder](../worker.md#plugins-in-folders-experimental). A new one is off. `enabled_plugins` in `settings.json` lists the folders that are on.
+The code button opens the current page’s JSON. In Keyboard shortcuts, Hosts and Agents, **Ctrl+S** validates and saves that file, then returns to the form. **Esc** discards the JSON edits. Save or cancel before changing pages or closing Settings. The folder button on Plugins opens the installed adapters in your file manager. The page also has a switch for each [plugin in a folder](../worker.md#plugins-in-folders-experimental). A new one is off. `enabled_plugins` in `settings.json` lists the folders that are on.
 
 The last window layout lives separately in `~/.local/state/gladterm/last-window.json` or under `XDG_STATE_HOME`. On Windows, look in `%LOCALAPPDATA%\gladterm\`. See [the workspace guide](workspace.md) for what reopens. The [last inputs of the search window](terminal.md#what-search-remembers) are in `search.json` in the same folder.
 

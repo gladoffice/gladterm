@@ -1,6 +1,7 @@
 //! Confirm live window layout changes separately from resetting saved preferences.
 use super::{
     super::{
+        child_window,
         dialog::{Dialog, Outcome, Prompt},
         palette::Bindings,
     },
@@ -66,7 +67,8 @@ impl SettingsWindow {
         self.main
             .update(cx, |tabs, w, cx| tabs.reset_settings(w, cx))??;
         self.sync_keys(cx);
-        self.close(w, cx);
+        // The question said that this discards all edits.
+        child_window::close(self.main, w, cx);
         Ok(())
     }
 }

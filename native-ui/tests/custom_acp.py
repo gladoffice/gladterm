@@ -105,6 +105,8 @@ def exercise(api, wid, command):
     assert json.loads(config.read_text()) == [changed]
     keys("ctrl+a", "ctrl+c")
     wait("agent edit kept", lambda: clipboard() == "Edited name")
+    paste("Orchid")  # Settings does not close with an edited agent.
+    sleep(0.65)
     keys("Escape")
     config.write_text(json.dumps([entry]))
     wait("original arguments", lambda: arguments() == entry["args"])

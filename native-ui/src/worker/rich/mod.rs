@@ -305,5 +305,24 @@ impl Painter {
     }
 }
 
+/// Format a prompt like a reply. The document has it as the user wrote it.
+pub fn preview(text: &str) -> std::rc::Rc<[(Block, Line)]> {
+    let text = &text[..text.floor_char_boundary(super::MAX_TEXT)];
+    let blocks: Vec<_> = text
+        .lines()
+        .map(|line| super::paragraph(line.into(), "body"))
+        .collect();
+    let mut lines = Vec::new();
+    let mut painter = Painter::default();
+    let doc = Screen {
+        blocks,
+        ..Screen::default()
+    };
+    painter.prose(&doc, 0..doc.blocks.len(), &mut lines);
+    lines.resize_with(doc.blocks.len(), Line::default);
+    markdown::tables(&doc.blocks, &mut lines);
+    doc.blocks.into_iter().zip(lines).collect()
+}
+
 #[cfg(test)]
 mod tests;

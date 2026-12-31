@@ -35,6 +35,7 @@ pub(super) enum Page {
     Appearance,
     Fonts,
     Terminal,
+    Chat,
     Acp,
     Language,
     Hosts,
@@ -68,6 +69,7 @@ impl Page {
             Icon::Server => crate::icon!("server", 18.),
             Icon::Plug => crate::icon!("plug", 18.),
             Icon::Terminal => crate::icon!("terminal", 18.),
+            Icon::Message => crate::icon!("message-square", 18.),
             Icon::Search => {
                 crate::icons::symbol("search", include_bytes!("../../../assets/search.svg"), 18.)
             }
@@ -423,6 +425,7 @@ impl SettingsWindow {
             Page::Appearance
             | Page::Language
             | Page::Terminal
+            | Page::Chat
             | Page::Tools
             | Page::Permissions
             | Page::Plugins

@@ -607,6 +607,8 @@ pub struct ChatView {
     revealing: bool,
     /// Where the last frame drew the current button or message, if it did.
     spot: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// The message under the pointer. Its buttons show.
+    hovered: Option<usize>,
     /// When a key put a quote into the draft. Enter does not send it at once.
     pub(crate) quoted: Option<Instant>,
     /// A command filled the draft after the last press on Send.
@@ -662,6 +664,7 @@ impl ChatView {
             followed: false,
             revealing: false,
             spot: Rc::default(),
+            hovered: None,
             quoted: None,
             refilled: false,
             editor: cx.new(|cx| Draft::new(cx)),
@@ -1361,7 +1364,7 @@ impl ChatView {
         gutter.is_none()
             && chat::is_spoken(s)
             && !s.id.starts_with("user-")
-            && !self.layout.alternate(section)
+            && !self.layout.raw(section)
             && match style {
                 "body" | "title" => true,
                 // The name of a file can stand above its code.
@@ -1381,7 +1384,9 @@ impl ChatView {
         cx: &Context<Client>,
     ) -> gpui::AnyElement {
         let (index, section) = match self.layout.row(row) {
-            Row::Header(i) => return self.message_header(row, i, chat.unwrap(), cx),
+            Row::Header(i) => {
+                return self.message_header(row, i, chat.unwrap(), bubbles, window, cx);
+            }
             Row::Text { block, section } => (block, section),
         };
         let block = self.layout.visible(&self.blocks, row).unwrap();
@@ -1401,7 +1406,7 @@ impl ChatView {
                     s.spoken(block.text.replace('\t', " · "))
                 });
             return self
-                .bubble(index, section.unwrap(), table, bubbles, window, cx)
+                .bubble(row, section.unwrap(), table, bubbles, window, cx)
                 .into_any();
         }
         let theme = crate::theme::Theme::get(cx);
@@ -1411,7 +1416,7 @@ impl ChatView {
             && if chat.is_some() {
                 let section = section.unwrap();
                 chat::surface(&self.layout.sections[section], theme).is_light()
-                    && !self.layout.alternate(section)
+                    && !self.layout.raw(section)
             } else {
                 section.is_none() && style != "accent" && theme.background.is_light()
             };
@@ -1493,7 +1498,7 @@ impl ChatView {
                 .child(self.code_header(row, index, line, cx));
         }
         if let Some(section) = section.filter(|_| chat.is_some()) {
-            line = self.bubble(index, section, line, bubbles, window, cx);
+            line = self.bubble(row, section, line, bubbles, window, cx);
         }
         let line = self.selectable(Source::Message(row, self.layout.clone()), line, spans, cx);
         let line =
@@ -1512,10 +1517,11 @@ impl ChatView {
     }
 
     /// `speaking` while assistive technology is active, `menu` if an open menu
-    /// has the keys of the document.
+    /// has the keys of the document. `room` is what the margins leave.
     fn scroller(
         &self,
         margin: Pixels,
+        room: Pixels,
         speaking: bool,
         menu: bool,
         cx: &Context<Client>,
@@ -1525,7 +1531,10 @@ impl ChatView {
         // Scrolling brings back what Chat holds. The button is for the rest,
         // and for messages so short that nothing scrolls.
         let still = self.rows.is_following_tail() || !self.scrolls();
-        let bubbles = chat::Widths::default();
+        let bubbles = chat::Widths {
+            room,
+            bubbles: Default::default(),
+        };
         div()
             // GPUI retains a press by element ID until release. A replacement
             // document can reuse every row and button index. For a screen

@@ -44,6 +44,7 @@ pub enum Icon {
     Plug,
     Keyboard,
     Terminal,
+    Message,
     Search,
     Wrench,
     Shield,

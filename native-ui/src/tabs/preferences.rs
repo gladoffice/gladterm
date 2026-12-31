@@ -154,7 +154,11 @@ pub(super) enum Control {
     BarLigatures,
     StatusLigatures,
     Width,
-    Sides,
+    ChatDisabled,
+    ChatHideStatus,
+    ChatButtons,
+    ChatOneSide,
+    ChatWideBubbles,
     Cjk,
     EditorCjkColumns,
     AutoSpacing,
@@ -242,7 +246,11 @@ impl Control {
             Self::CheckUpdates => &mut p.check_updates,
             Self::Scrollbars => &mut p.vertical_scrollbars,
             Self::Width => &mut p.full_width,
-            Self::Sides => &mut p.chat_sides,
+            Self::ChatDisabled => &mut p.chat_disabled,
+            Self::ChatHideStatus => &mut p.chat_hide_status,
+            Self::ChatButtons => &mut p.chat_buttons,
+            Self::ChatOneSide => &mut p.chat_one_side,
+            Self::ChatWideBubbles => &mut p.chat_wide_bubbles,
             Self::Wrap => &mut p.editor_wrap,
             _ => return None,
         })
@@ -721,7 +729,8 @@ impl super::Tabs {
             || old.font_fallbacks != options.font_fallbacks
             || old.chat_size != options.chat_size
             || old.full_width != options.full_width
-            || old.chat_sides != options.chat_sides;
+            || old.chat_one_side != options.chat_one_side
+            || old.chat_wide_bubbles != options.chat_wide_bubbles;
         let icons = old.file_icons != options.file_icons;
         let theme = old.paint != options.paint
             || old.appearance != options.appearance
@@ -937,6 +946,7 @@ impl SettingsWindow {
             Page::Appearance
                 | Page::Language
                 | Page::Terminal
+                | Page::Chat
                 | Page::Permissions
                 | Page::Tools
                 | Page::Fonts
@@ -957,6 +967,7 @@ impl SettingsWindow {
         p.cursor = None;
         match page {
             Page::Language => p.cursor = Some(Control::Language),
+            Page::Chat => p.preview = Preview::Chat,
             Page::Fonts => p.focus_field(Control::Font, w, cx),
             Page::Acp => {
                 if p.agents.is_some() {
@@ -1196,6 +1207,7 @@ impl SettingsWindow {
                     match page {
                         Page::Language
                         | Page::Terminal
+                        | Page::Chat
                         | Page::Permissions
                         | Page::Tools
                         | Page::About => {
@@ -1691,9 +1703,10 @@ impl Editor {
                 .child(
                     div()
                         .flex()
-                        .when(self.options.chat_sides, |s| s.justify_end())
+                        .when(!self.options.chat_one_side, |s| s.justify_end())
                         .child(
                             div()
+                                .when(self.options.chat_wide_bubbles, |s| s.flex_1())
                                 .min_w_0()
                                 .rounded_xl()
                                 .px_3()

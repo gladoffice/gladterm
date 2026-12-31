@@ -21,7 +21,7 @@
         { "items": ["font"] },
         { "items": ["terminal_size", "editor_size", "interface_size", "pane_size", "chat_size", "input_size", "bar_size", "status_size", "terminal_ligatures", "editor_ligatures", "interface_ligatures", "pane_ligatures", "chat_ligatures", "input_ligatures", "bar_ligatures", "status_ligatures"], "spread": true, "wrap": true, "top": 8 },
         { "divider": true },
-        { "items": ["width", "sides", "wrap"], "spread": true, "wrap": true, "top": 8 },
+        { "items": ["width", "wrap"], "spread": true, "wrap": true, "top": 8 },
         { "preview": true, "top": 8 }
       ]
     },
@@ -57,6 +57,17 @@
         { "divider": true, "top": 10 },
         { "heading": "Misc", "top": 4 },
         { "items": ["program_copy", "shell_marks"], "wrap": true, "top": 8 }
+      ]
+    },
+    {
+      "id": "chat", "title": "Chat mode", "icon": "message",
+      "rows": [
+        { "items": ["chat_disabled"] },
+        { "items": ["chat_hide_status"], "top": 8 },
+        { "items": ["chat_buttons"], "top": 8 },
+        { "items": ["chat_one_side"], "top": 8 },
+        { "items": ["chat_wide_bubbles"], "top": 8 },
+        { "preview": true, "top": 12 }
       ]
     },
     { "id": "acp", "title": "Agents", "icon": "bot", "rows": [{ "items": ["agents"] }] },
@@ -356,9 +367,25 @@
       "title": "Chat width", "description": "Limit the width of long replies.",
       "type": "choice", "value": "full_width", "options": ["Reading width", "Full width"], "keywords": "reading 阅读宽度"
     },
-    "sides": {
-      "title": "Messages on two sides", "description": "Show your messages in Chat on the right and replies on the left.",
-      "type": "toggle", "value": "chat_sides", "keywords": "chat bubble bubbles align left right message 气泡 对话 左右 聊天"
+    "chat_disabled": {
+      "title": "Disable Chat mode", "description": "Agents run only in their terminal, and Chat reads no conversations. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.",
+      "type": "toggle", "value": "chat_disabled", "keywords": "turn off terminal only f6 switch agent 关闭 禁用 聊天 对话 终端"
+    },
+    "chat_hide_status": {
+      "title": "Hide status lines", "description": "Hide what an agent shows below the message field, such as the model and the usage.",
+      "type": "toggle", "value": "chat_hide_status", "keywords": "statusline footer model tokens usage 状态栏 状态行 隐藏"
+    },
+    "chat_buttons": {
+      "title": "Always show message buttons", "description": "Otherwise Copy, Quote and the Markdown button appear when the pointer is over a message.",
+      "type": "toggle", "value": "chat_buttons", "keywords": "copy quote markdown source preview hover 复制 引用 按钮 悬停"
+    },
+    "chat_one_side": {
+      "title": "Messages on one side", "description": "Show your messages on the left, like the replies.",
+      "type": "toggle", "value": "chat_one_side", "keywords": "chat two sides left right align bubble 气泡 左右 一侧 单侧"
+    },
+    "chat_wide_bubbles": {
+      "title": "Full-width bubbles", "description": "Short messages also take the whole width of the chat.",
+      "type": "toggle", "value": "chat_wide_bubbles", "keywords": "chat width wide bubble stretch 气泡 宽度 全宽"
     },
     "cjk": {
       "title": "CJK form", "description": "Glyph lookup order: primary font → second font → third font → regional Source Han Sans → system fallback. If an earlier font has the glyph, changing the region may have no effect.",

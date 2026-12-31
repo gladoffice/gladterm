@@ -1,5 +1,8 @@
 //! Keep the bytes across both the launcher's permission question and Settings review.
-use super::{MANIFEST, Package, inspect, open, open_file, portable, read, saved, valid_id};
+use super::{
+    MANIFEST, Package, file_names, inspect, open, open_file, portable, read, real_folder, saved,
+    valid_id,
+};
 use crate::{i18n::tr, platform::files, plugin_paths, theme::Preferences};
 use anyhow::{Context, Result, anyhow, ensure};
 use gladterm_control::permission::Saved;
@@ -74,17 +77,16 @@ pub(crate) struct Review {
     pub next: Contents,
 }
 
-fn contents(folder: PathBuf, id: &str) -> Result<Contents> {
-    let package = inspect(folder, id).map_err(anyhow::Error::msg)?;
+fn contents(folder: &Path, files: Vec<String>) -> Result<Contents> {
     let mut total = 0;
     let mut data = BTreeMap::new();
-    for name in package.files {
+    for name in files {
         let limit = match name.as_str() {
             "plugin.toml" => MANIFEST,
             "main.lua" => 256 << 10,
             _ => 1 << 20,
         };
-        let bytes = read(&package.folder, &name, limit).map_err(anyhow::Error::msg)?;
+        let bytes = read(folder, &name, limit).map_err(anyhow::Error::msg)?;
         total += bytes.len();
         ensure!(total <= 16 << 20, tr("Reduce this plugin to 16 MiB."));
         data.insert(name, bytes);
@@ -92,14 +94,21 @@ fn contents(folder: PathBuf, id: &str) -> Result<Contents> {
     Ok(data)
 }
 
-fn installed(dest: &Path, id: &str) -> Result<Option<Contents>> {
-    match dest.symlink_metadata() {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        result => {
-            result?;
-            contents(dest.into(), id).map(Some)
-        }
+fn exists(folder: &Path) -> Result<bool> {
+    match folder.symlink_metadata() {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        _ => real_folder(folder)
+            .map(|()| true)
+            .map_err(anyhow::Error::msg),
     }
+}
+
+/// An update can replace a copy that does not work or is for another `api`.
+fn installed(dest: &Path) -> Result<Option<Contents>> {
+    if !exists(dest)? {
+        return Ok(None);
+    }
+    contents(dest, file_names(dest).map_err(anyhow::Error::msg)?).map(Some)
 }
 
 fn lock(dir: &Path) -> Result<fs::File> {
@@ -147,7 +156,8 @@ impl Review {
         portable(&id).map_err(anyhow::Error::msg)?;
         let dest = dir.join(&id);
         // Strip a trailing slash before checking for a link at the root.
-        let next = contents(folder.with_file_name(&id), &id)?;
+        let package = inspect(folder.with_file_name(&id), &id).map_err(anyhow::Error::msg)?;
+        let next = contents(&package.folder, package.files)?;
         // Compile only. Top-level Lua must not run during review.
         let lua = std::str::from_utf8(&next["main.lua"]).context(tr("Choose a UTF-8 plugin."))?;
         mlua::Lua::new()
@@ -160,7 +170,7 @@ impl Review {
                     &[&e]
                 ))
             })?;
-        let previous = installed(&dest, &id)?;
+        let previous = installed(&dest)?;
         ensure!(
             previous.as_ref() != Some(&next),
             crate::i18n::msg("{} is already up to date.", &[&id])
@@ -193,10 +203,10 @@ impl Review {
         let changed =
             tr("The installed file changed. Choose it again to review the latest changes.");
         ensure!(
-            contents(stage.path().into(), &self.id)? == self.next,
+            installed(stage.path())?.as_ref() == Some(&self.next),
             changed
         );
-        ensure!(installed(&self.dest, &self.id)? == self.previous, changed);
+        ensure!(installed(&self.dest)? == self.previous, changed);
         // Before the new files are there, so that they never have the answers.
         let answers = forget(settings, &self.id)?;
         let result = self.replace(stage, dir);
@@ -209,7 +219,7 @@ impl Review {
     /// Only the old files get their answers back. The new ones can still be in
     /// their place after a failure. Losing the answers is harmless.
     fn put_back(&self, settings: &Path, answers: &[Saved]) {
-        if installed(&self.dest, &self.id).is_ok_and(|now| now == self.previous) {
+        if installed(&self.dest).is_ok_and(|now| now == self.previous) {
             let _ = Preferences::change(settings, Preferences::default(), |p| {
                 answers.iter().for_each(|saved| p.allow(saved));
             });
@@ -223,7 +233,7 @@ impl Review {
             return Ok(());
         }
         let backup = dir.join(format!(".{}.previous", self.id));
-        let replace = installed(&backup, &self.id)?.is_some();
+        let replace = exists(&backup)?;
         files::exchange_dirs(stage.path(), &self.dest).context(tr(
             "Cannot swap plugin folders here. Check file system support and permissions.",
         ))?;
@@ -270,13 +280,14 @@ pub(crate) fn remove(id: &str) -> Result<()> {
 fn remove_from(dir: &Path, settings: &Path, state: &Path, id: &str) -> Result<()> {
     let _guard = lock(dir)?;
     require_off(settings, id)?;
-    let package = open(dir, id).map_err(anyhow::Error::msg)?;
+    let current = dir.join(id);
+    real_folder(&current).map_err(anyhow::Error::msg)?;
     let backup = dir.join(format!(".{id}.previous"));
-    let replaced = installed(&backup, id)?.is_some();
+    let replaced = exists(&backup)?;
     // Windows moves no folder with an open file in it. This comes first, so that
     // a failure changes nothing. Deleting could stop halfway.
     let gone = tempfile::tempdir_in(dir)?;
-    fs::rename(package.folder, gone.path().join("current"))?;
+    fs::rename(current, gone.path().join("current"))?;
     forget(settings, id)?;
     if replaced {
         fs::rename(backup, gone.path().join("previous"))?;
@@ -372,6 +383,40 @@ mod tests {
         names.sort_unstable();
         assert_eq!(names, [".cat.previous", "cat"]);
         assert_eq!(crate::packages::list(&dir).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_copy_that_does_not_work_can_be_replaced_and_removed() {
+        let (root, folder) = example();
+        let dir = root.path().join("plugins");
+        let settings = root.path().join("settings.json");
+        let state = root.path().join("state.json");
+        let publish = |lua: &str| {
+            fs::write(folder.join("main.lua"), lua).unwrap();
+            let review = Review::open(folder.display().to_string(), &dir).unwrap();
+            review.publish(&settings).unwrap();
+        };
+        let (current, backup) = (dir.join("cat"), dir.join(".cat.previous"));
+        let read = |folder: &Path| fs::read_to_string(folder.join("main.lua")).unwrap();
+        publish("return 1");
+        fs::write(current.join("plugin.toml"), "api = 1").unwrap();
+        publish("return 2");
+        assert_eq!(
+            (read(&current), read(&backup)),
+            ("return 2".into(), "return 1".into())
+        );
+        // The last version is the broken one now.
+        publish("return 3");
+        assert_eq!(
+            (read(&current), read(&backup)),
+            ("return 3".into(), "return 2".into())
+        );
+        for folder in [&current, &backup] {
+            fs::write(folder.join("plugin.toml"), "[").unwrap();
+            fs::remove_file(folder.join("main.lua")).unwrap();
+        }
+        remove_from(&dir, &settings, &state, "cat").unwrap();
+        assert!(!current.exists() && !backup.exists());
     }
 
     fn answer(agent: &str) -> Saved {
@@ -492,7 +537,7 @@ mod tests {
         let state = root.path().join("state.json");
         let review = || Review::open(folder.display().to_string(), &dir).unwrap();
         let backup = dir.join(".cat.previous");
-        let now = |folder: &Path| installed(folder, "cat").unwrap();
+        let now = |folder: &Path| installed(folder).unwrap();
         let names = || {
             let names = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name());
             let mut names: Vec<_> = names.filter(|name| name != ".lock").collect();

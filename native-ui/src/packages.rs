@@ -153,15 +153,26 @@ fn open(directory: &Path, id: &str) -> Result<Package, String> {
     inspect(directory.join(id), id)
 }
 
-fn inspect(folder: PathBuf, id: &str) -> Result<Package, String> {
+fn real_folder(folder: &Path) -> Result<(), String> {
     let kind = folder.symlink_metadata().map_err(|e| e.to_string())?;
     if !kind.is_dir() {
         return Err("Use a folder, not a link".into());
     }
+    Ok(())
+}
+
+/// The files of any copy, whatever its manifest says.
+fn file_names(folder: &Path) -> Result<Vec<String>, String> {
+    real_folder(folder)?;
     let mut files = Vec::new();
     let mut folders = FILES;
-    walk(&folder, "", FOLDERS, &mut folders, &mut files)?;
+    walk(folder, "", FOLDERS, &mut folders, &mut files)?;
     files.sort_unstable();
+    Ok(files)
+}
+
+fn inspect(folder: PathBuf, id: &str) -> Result<Package, String> {
+    let files = file_names(&folder)?;
     for needed in ["plugin.toml", "main.lua"] {
         if !files.iter().any(|file| file == needed) {
             return Err(format!("{needed} is missing"));

@@ -1468,7 +1468,7 @@
   "This folder is not in a Git repository. Choose another folder.": "Aquesta carpeta no és en cap repositori Git. Tria una altra carpeta.",
   "This is too large for one picture. Select fewer lines, or wrap long lines.": "Això és massa gran per a una sola imatge. Selecciona menys línies o ajusta les línies llargues.",
   "This item changed. Refresh Files and select it again.": "L’element ha canviat. Actualitza Fitxers i torna’l a seleccionar.",
-  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.": "Això restableix totes les preferències i dreceres de teclat. Es conservaran els amfitrions, els agents ACP personalitzats, els connectors instal·lats i les sessions.",
+  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.": "Això restableix totes les preferències i dreceres de teclat. Es conservaran els amfitrions, els agents ACP personalitzats, els connectors instal·lats i les sessions. Els connectors es desactivaran.",
   "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost.": "S’aturaran els programes en execució i s’eliminarà per a tothom tot l’historial seleccionat, incloses les sessions finalitzades. Es podria perdre la feina no desada.",
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "S’aturarà el programa i s’eliminarà per a tothom el seu historial del terminal. Es podria perdre la feina no desada.",
   "This type of diagram is not supported.": "Aquest tipus de diagrama no és compatible.",

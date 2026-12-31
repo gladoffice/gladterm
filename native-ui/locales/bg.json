@@ -1468,7 +1468,7 @@
   "This folder is not in a Git repository. Choose another folder.": "Тази папка не е в Git хранилище. Изберете друга папка.",
   "This is too large for one picture. Select fewer lines, or wrap long lines.": "Съдържанието е твърде голямо за едно изображение. Изберете по-малко редове или пренесете дългите редове.",
   "This item changed. Refresh Files and select it again.": "Елементът е променен. Опреснете „Файлове“ и го изберете отново.",
-  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.": "Това ще нулира всички предпочитания и клавишни комбинации. Хостовете, персонализираните ACP агенти, инсталираните приставки и сесиите ще се запазят.",
+  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.": "Това ще нулира всички предпочитания и клавишни комбинации. Хостовете, персонализираните ACP агенти, инсталираните приставки и сесиите ще се запазят. Приставките ще бъдат изключени.",
   "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost.": "Работещите програми ще бъдат спрени и цялата избрана история, включително приключилите сесии, ще бъде изтрита за всички. Незапазената работа може да се загуби.",
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Програмата ще бъде спряна и историята ѝ в терминала ще бъде изтрита за всички. Незапазената работа може да се загуби.",
   "This type of diagram is not supported.": "Този тип диаграма не се поддържа.",

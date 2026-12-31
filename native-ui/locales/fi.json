@@ -1468,7 +1468,7 @@
   "This folder is not in a Git repository. Choose another folder.": "Tämä kansio ei ole Git-tietovarastossa. Valitse toinen kansio.",
   "This is too large for one picture. Select fewer lines, or wrap long lines.": "Tämä on liian suuri yhteen kuvaan. Valitse vähemmän rivejä tai rivitä pitkät rivit.",
   "This item changed. Refresh Files and select it again.": "Kohde muuttui. Päivitä Tiedostot ja valitse se uudelleen.",
-  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.": "Tämä palauttaa kaikkien asetusten ja pikanäppäinten oletusarvot. Palvelimet, mukautetut ACP-agentit, asennetut lisäosat ja istunnot säilyvät.",
+  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.": "Tämä palauttaa kaikkien asetusten ja pikanäppäinten oletusarvot. Palvelimet, mukautetut ACP-agentit, asennetut lisäosat ja istunnot säilyvät. Lisäosat poistetaan käytöstä.",
   "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost.": "Toiminto pysäyttää käynnissä olevat ohjelmat ja poistaa kaikilta käyttäjiltä koko valitun historian, myös päättyneiden istuntojen tiedot. Tallentamaton työ voi hävitä.",
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Toiminto pysäyttää ohjelman ja poistaa sen päätehistorian kaikilta käyttäjiltä. Tallentamaton työ voi hävitä.",
   "This type of diagram is not supported.": "Tätä kaaviotyyppiä ei tueta.",

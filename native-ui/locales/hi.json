@@ -1468,7 +1468,7 @@
   "This folder is not in a Git repository. Choose another folder.": "यह फ़ोल्डर किसी Git रिपॉज़िटरी में नहीं है। दूसरा फ़ोल्डर चुनें।",
   "This is too large for one picture. Select fewer lines, or wrap long lines.": "यह एक तस्वीर के लिए बहुत बड़ा है। कम पंक्तियाँ चुनें या लंबी पंक्तियों को रैप करें।",
   "This item changed. Refresh Files and select it again.": "यह आइटम बदल गया। फ़ाइलें रीफ़्रेश करके इसे फिर चुनें।",
-  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.": "इससे सभी प्राथमिकताएँ और कीबोर्ड शॉर्टकट रीसेट हो जाएँगे। होस्ट, कस्टम ACP एजेंट, इंस्टॉल किए गए प्लगइन और सत्र बने रहेंगे।",
+  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.": "इससे सभी प्राथमिकताएँ और कीबोर्ड शॉर्टकट रीसेट हो जाएँगे। होस्ट, कस्टम ACP एजेंट, इंस्टॉल किए गए प्लगइन और सत्र बने रहेंगे। प्लगइन बंद कर दिए जाएँगे।",
   "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost.": "इससे चल रहे प्रोग्राम रुकेंगे और चुना गया पूरा इतिहास, समाप्त सत्रों समेत, सभी के लिए मिट जाएगा। बिना सहेजा काम खो सकता है।",
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "इससे प्रोग्राम रुक जाएगा और उसका टर्मिनल इतिहास सभी के लिए मिट जाएगा। बिना सहेजा काम खो सकता है।",
   "This type of diagram is not supported.": "इस प्रकार का आरेख समर्थित नहीं है।",

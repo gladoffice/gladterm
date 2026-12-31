@@ -1468,7 +1468,7 @@
   "This folder is not in a Git repository. Choose another folder.": "Denne mappe er ikke i et Git-repositorium. Vælg en anden mappe.",
   "This is too large for one picture. Select fewer lines, or wrap long lines.": "Dette er for stort til ét billede. Vælg færre linjer, eller ombryd lange linjer.",
   "This item changed. Refresh Files and select it again.": "Elementet er ændret. Opdater Filer, og vælg det igen.",
-  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.": "Dette nulstiller alle indstillinger og tastaturgenveje. Værter, brugerdefinerede ACP-agenter, installerede plugins og sessioner bevares.",
+  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.": "Dette nulstiller alle indstillinger og tastaturgenveje. Værter, brugerdefinerede ACP-agenter, installerede plugins og sessioner bevares. Plugins slås fra.",
   "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost.": "Dette stopper kørende programmer og sletter al valgt historik, også afsluttede sessioner, for alle. Ikke-gemt arbejde kan gå tabt.",
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Dette stopper programmet og sletter dets terminalhistorik for alle. Ikke-gemt arbejde kan gå tabt.",
   "This type of diagram is not supported.": "Denne type diagram understøttes ikke.",

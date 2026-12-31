@@ -1468,7 +1468,7 @@
   "This folder is not in a Git repository. Choose another folder.": "Ez a mappa nem Git-tárolóban van. Válasszon másik mappát.",
   "This is too large for one picture. Select fewer lines, or wrap long lines.": "Ez túl nagy egyetlen képhez. Jelöljön ki kevesebb sort, vagy tördelje a hosszú sorokat.",
   "This item changed. Refresh Files and select it again.": "Az elem megváltozott. Frissítse a Fájlok nézetet, és jelölje ki újra.",
-  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.": "Ezzel minden beállítás és billentyűparancs visszaáll az alapértékre. A gazdagépek, az egyéni ACP-ügynökök, a telepített bővítmények és a munkamenetek megmaradnak.",
+  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.": "Ezzel minden beállítás és billentyűparancs visszaáll az alapértékre. A gazdagépek, az egyéni ACP-ügynökök, a telepített bővítmények és a munkamenetek megmaradnak. A bővítmények kikapcsolódnak.",
   "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost.": "Leállítja a futó programokat, és mindenkinél törli a kijelölt előzményeket, a befejezett munkamenetekkel együtt. A nem mentett munka elveszhet.",
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Leállítja a programot, és mindenki számára törli a terminálelőzményeit. A nem mentett munka elveszhet.",
   "This type of diagram is not supported.": "Ez a diagramtípus nem támogatott.",

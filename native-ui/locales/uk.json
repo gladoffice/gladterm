@@ -1468,7 +1468,7 @@
   "This folder is not in a Git repository. Choose another folder.": "Ця тека не входить до репозиторію Git. Виберіть іншу теку.",
   "This is too large for one picture. Select fewer lines, or wrap long lines.": "Вміст завеликий для одного зображення. Виділіть менше рядків або перенесіть довгі рядки.",
   "This item changed. Refresh Files and select it again.": "Об’єкт змінився. Оновіть «Файли» й виберіть його знову.",
-  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.": "Усі налаштування та сполучення клавіш буде скинуто. Вузли, власні агенти ACP, установлені додатки й сеанси буде збережено.",
+  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.": "Усі налаштування та сполучення клавіш буде скинуто. Вузли, власні агенти ACP, установлені додатки й сеанси буде збережено. Додатки буде вимкнено.",
   "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost.": "Запущені програми буде зупинено, а всю вибрану історію, включно із завершеними сеансами, вилучено для всіх. Незбережені дані може бути втрачено.",
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Програму буде зупинено, а її історію термінала вилучено для всіх. Незбережені дані може бути втрачено.",
   "This type of diagram is not supported.": "Цей тип діаграм не підтримується.",

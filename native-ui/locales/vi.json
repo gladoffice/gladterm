@@ -1468,7 +1468,7 @@
   "This folder is not in a Git repository. Choose another folder.": "Thư mục này không nằm trong kho Git. Hãy chọn thư mục khác.",
   "This is too large for one picture. Select fewer lines, or wrap long lines.": "Nội dung quá lớn cho một ảnh. Hãy chọn ít dòng hơn hoặc ngắt các dòng dài.",
   "This item changed. Refresh Files and select it again.": "Mục này đã thay đổi. Hãy làm mới mục Tệp rồi chọn lại.",
-  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.": "Thao tác này đặt lại mọi tùy chọn và phím tắt. Máy chủ, tác nhân ACP tùy chỉnh, phần bổ trợ đã cài đặt và phiên sẽ được giữ lại.",
+  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.": "Thao tác này đặt lại mọi tùy chọn và phím tắt. Máy chủ, tác nhân ACP tùy chỉnh, phần bổ trợ đã cài đặt và phiên sẽ được giữ lại. Các phần bổ trợ sẽ bị tắt.",
   "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost.": "Thao tác này dừng các chương trình đang chạy và xóa toàn bộ lịch sử đã chọn, kể cả các phiên đã kết thúc, đối với mọi người. Công việc chưa lưu có thể bị mất.",
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Thao tác này dừng chương trình và xóa lịch sử terminal của nó đối với mọi người. Công việc chưa lưu có thể bị mất.",
   "This type of diagram is not supported.": "Loại sơ đồ này không được hỗ trợ.",

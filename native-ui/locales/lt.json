@@ -1468,7 +1468,7 @@
   "This folder is not in a Git repository. Choose another folder.": "Šis aplankas nėra Git saugykloje. Pasirinkite kitą aplanką.",
   "This is too large for one picture. Select fewer lines, or wrap long lines.": "Turinys per didelis vienam paveikslui. Pažymėkite mažiau eilučių arba laužykite ilgas eilutes.",
   "This item changed. Refresh Files and select it again.": "Elementas pasikeitė. Atnaujinkite failų rodinį ir pasirinkite jį iš naujo.",
-  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.": "Bus atkurtos pradinės visų nuostatų ir sparčiųjų klavišų reikšmės. Serveriai, pasirinktiniai ACP agentai, įdiegti papildiniai ir seansai išliks.",
+  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.": "Bus atkurtos pradinės visų nuostatų ir sparčiųjų klavišų reikšmės. Serveriai, pasirinktiniai ACP agentai, įdiegti papildiniai ir seansai išliks. Papildiniai bus išjungti.",
   "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost.": "Bus sustabdytos veikiančios programos ir visiems naudotojams pašalinta visa pažymėta istorija, įskaitant baigtus seansus. Neįrašytas darbas gali būti prarastas.",
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Programa bus sustabdyta, o jos terminalo istorija pašalinta visiems naudotojams. Neįrašytas darbas gali būti prarastas.",
   "This type of diagram is not supported.": "Šio tipo diagrama nepalaikoma.",

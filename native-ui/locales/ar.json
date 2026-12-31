@@ -1468,7 +1468,7 @@
   "This folder is not in a Git repository. Choose another folder.": "هذا المجلد ليس ضمن مستودع Git. اختر مجلدًا آخر.",
   "This is too large for one picture. Select fewer lines, or wrap long lines.": "المحتوى أكبر من أن تتسع له صورة واحدة. حدّد أسطرًا أقل أو فعّل التفاف الأسطر الطويلة.",
   "This item changed. Refresh Files and select it again.": "تغيّر العنصر. حدّث «الملفات» وحدّده مجددًا.",
-  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.": "سيؤدي هذا إلى إعادة ضبط كل التفضيلات واختصارات لوحة المفاتيح. سيُحتفظ بالمضيفين ووكلاء ACP المخصصين والإضافات المثبتة والجلسات.",
+  "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.": "سيؤدي هذا إلى إعادة ضبط كل التفضيلات واختصارات لوحة المفاتيح. سيُحتفظ بالمضيفين ووكلاء ACP المخصصين والإضافات المثبتة والجلسات. ستُوقَف الإضافات.",
   "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost.": "ستتوقف البرامج الجارية ويُحذف كل السجل المحدد لدى الجميع، بما فيه الجلسات المنتهية. قد يُفقد العمل غير المحفوظ.",
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "سيتوقف البرنامج ويُحذف سجل طرفيته لدى الجميع. قد يُفقد العمل غير المحفوظ.",
   "This type of diagram is not supported.": "هذا النوع من المخططات غير مدعوم.",

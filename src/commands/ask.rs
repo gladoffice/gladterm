@@ -209,13 +209,20 @@ impl Questions {
         self.driven.borrow().get(&session).cloned()
     }
 
-    /// Take the single permissions for this command.
+    /// Take the single permissions for this command. Of several equal ones, take
+    /// only one. The others are for the same command that runs once more.
     pub fn approved(&self, call: &Call) -> Vec<Asked> {
         let mut once = self.once.borrow_mut();
         once.retain(|(since, _)| since.elapsed() < KEEP);
-        once.extract_if(.., |(_, asked)| asked.question.call == *call)
-            .map(|(_, asked)| asked)
-            .collect()
+        let mut taken = Vec::new();
+        once.retain(|(_, asked)| {
+            let take = asked.question.call == *call && !taken.contains(asked);
+            if take {
+                taken.push(asked.clone());
+            }
+            !take
+        });
+        taken
     }
 
     pub fn keep(&self, approved: Vec<Asked>) {
@@ -268,6 +275,14 @@ mod tests {
         other.focus = true;
         assert!(questions.approved(&other).is_empty());
         assert_eq!(questions.approved(&asked.call), [self::asked(&asked)]);
+        assert!(questions.approved(&asked.call).is_empty());
+        // Two equal commands at the same time have an answer each.
+        for _ in 0..2 {
+            let number = questions.open(self::asked(&asked));
+            questions.answer(number, Reply::Once).unwrap();
+        }
+        assert_eq!(questions.approved(&asked.call).len(), 1);
+        assert_eq!(questions.approved(&asked.call).len(), 1);
         assert!(questions.approved(&asked.call).is_empty());
     }
 

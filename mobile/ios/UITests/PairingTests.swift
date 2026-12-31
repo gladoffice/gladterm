@@ -47,7 +47,8 @@ final class PairingTests: XCTestCase {
         let connect = app.buttons["pairConnect"]
         XCTAssertTrue(connect.isEnabled)
         XCUIDevice.shared.press(.home)
-        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5)
+        // A slow simulator needed almost 5 seconds even in a run that passed.
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 20)
                       || app.state == .runningBackgroundSuspended)
         app.activate()
         XCTAssertTrue(field.waitForExistence(timeout: 5))

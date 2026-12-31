@@ -388,7 +388,7 @@ The icon before the path shows this. Click it to open the [folder menu](#change-
 
 Open the menu again to see newly started sessions. Following a session only reads its working directory. It leaves the shell detached or under its existing controller. **Change terminal directory** still targets the selected terminal in the Files window.
 
-While Files is visible, it checks the working directory of the program in the foreground once a second. It follows Claude Code or Codex when the agent itself changes directories, but not a command that the agent runs in another directory. Terminal output never sets a local path. SSH and custom sockets cannot supply a local directory. Use the remote shell to browse remote files. Follow only trusted projects, particularly with Git views open. Open editor documents keep their own paths when Files changes folders.
+While Files is visible, it checks the working directory of the program in the foreground once a second. It follows Claude Code or Codex when the agent itself changes directories, but not a command that the agent runs in another directory. Terminal output never sets a local path. SSH and custom sockets cannot supply a local directory. For an SSH terminal, use [Files on the host](remote.md#look-at-files-on-the-host). Follow only trusted projects, particularly with Git views open. Open editor documents keep their own paths when Files changes folders.
 
 ### Search a project
 

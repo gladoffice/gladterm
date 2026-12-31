@@ -30,13 +30,24 @@ The host needs Linux or macOS. The desktop can run on Linux, macOS or Windows. O
 Local and remote tabs can share a window. Check the SSH destination in the tab title before typing. **Ctrl+Shift+T** opens a shell on the active host. **Ctrl+Shift+O** lists that host's sessions. To go back, open Hosts and choose **Sessions** next to **This computer** or **Startup socket**.
 
 - In Watch, the controller sets the grid size and scroll position. You can copy text. Ask the controller to **Release**, then choose **Take control**. A change of controller can resize and redraw a TUI. A watch tab leaves other sessions and new shells independent.
-- Shells use host paths. Files, Editor, Git and unsent Chat drafts stay on the desktop. To work with remote files, [mount a project on the desktop](#open-a-mounted-remote-folder). For [structured Chat](../remote.md#pick-up-a-running-claude-code-or-codex-session), start a managed Claude Code or Codex session on the host and use the desktop host picker.
+- Shells use host paths. Files, Editor, Git and unsent Chat drafts stay on the desktop. To read a file of the host, [look at it there](#look-at-files-on-the-host). To work with remote files, [mount a project on the desktop](#open-a-mounted-remote-folder). For [structured Chat](../remote.md#pick-up-a-running-claude-code-or-codex-session), start a managed Claude Code or Codex session on the host and use the desktop host picker.
 - A window shares its SSH connection across tabs for that destination. Detaching the last tab releases the tunnel. After a drop, use **F5** or **Reconnect** in the disconnected pane. Inspect the screen before resuming. Queued input is never replayed.
 - `hosts.json` in the [desktop configuration directory](configuration.md) stores destinations and socket paths. OpenSSH handles keys and trust. **Forget** removes the profile and leaves active connections running. Disconnect that host in every window before changing its socket.
 
+## Look at files on the host
+
+**Files on the host** shows the project of an SSH terminal without a mount. It is read-only. Choose it in the menu of the terminal's tab or in the command palette (**Ctrl+Shift+P**). Its title names the host.
+
+- Select a folder to open it, or a file to read its start, up to 256 KiB. Only text has a preview. **Ctrl+C** copies the path on the host.
+- **Parent folder** or **Backspace** leaves the project. Links are shown but never followed, so that nothing leads out of the open folder unnoticed.
+- The list does not follow changes. Press **F5** to read it again. After a drop, **F5** also connects again.
+- A folder shows at most 10,000 names. If the disk of the host does not answer within ten seconds, the view says so. Terminals keep working.
+- The host needs a GladTerm that has this feature, and its service must have started with it. Otherwise the view asks you to update. The host cannot be a Windows computer.
+- A window has one such view for each host and does not restore it. Closing the last terminal of the host leaves the view, and the view keeps the SSH connection. Phones and [paired devices](../remote.md#pair-without-ssh) cannot read files.
+
 ## Open a mounted remote folder
 
-Files can open an existing **SSHFS** mount or a **GVfs SFTP** folder exposed as a Linux path. Your desktop manages authentication and access. Opening a remote terminal alone grants no file access through Files. The remote computer needs an SFTP server and can run without GladTerm.
+Files can open an existing **SSHFS** mount or a **GVfs SFTP** folder exposed as a Linux path. Your desktop manages authentication and access. The mount is separate from [Files on the host](#look-at-files-on-the-host), which needs none. The remote computer needs an SFTP server and can run without GladTerm.
 
 1. In GNOME Files, connect to `sftp://myhost/` and open your project. Alternatively, with SSHFS installed, mount a trusted project in an empty local folder. Replace the alias and remote path. This example starts read-only.
 

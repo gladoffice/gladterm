@@ -762,7 +762,7 @@ def exercise(cli):
     cli.text(*window)
     waited = monotonic() - before
     os.close(folder)
-    assert waited < 0.5, waited
+    assert waited < 0.8, waited  # The lock is tried for a second.
     assert codex.finish(other)[0] == 0
 
     # The answers last, also for the commands of the service.

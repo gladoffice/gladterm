@@ -475,6 +475,7 @@ impl<V: Vt> Emulator<V> {
                         self.facts.hidden = 0;
                         self.facts.hidden_prompts.clear();
                         self.pixel_mouse = false;
+                        self.may_switch_columns = false;
                         self.scheme = None;
                         self.progress.clear();
                         self.titles.clear();
@@ -689,8 +690,8 @@ impl<V: Vt> Emulator<V> {
             self.graphics.mode(mode, Some(set));
             match mode {
                 "2026" => self.deadline = set.then(|| Instant::now() + UPDATE),
-                "3" => columns = true,
-                "40" => {}
+                "3" => columns |= self.may_switch_columns,
+                "40" => self.may_switch_columns = set,
                 _ if FOREIGN.contains(&mode.as_bytes()) => {}
                 "2031" => self.follow_scheme(set),
                 _ => others.push(mode),
@@ -704,8 +705,9 @@ impl<V: Vt> Emulator<V> {
             self.ansi(format!("\x1b[?{}{end}", others.join(";")).as_bytes())
         }
         if columns {
-            // DECCOLM. The window decides about the width, but programs also use
-            // this to clear the screen.
+            // DECCOLM. The window decides about the width, but a program that
+            // switched also expects a clear screen. Without mode 40 this does
+            // nothing, as in xterm: `tput init` always sends it.
             self.ansi(b"\x1b[r\x1b[H\x1b[J")
         }
         if pixels {
@@ -1752,7 +1754,12 @@ mod tests {
                     screen.advance(b"\x1b[18t\x1b[999C\x1b[6n\x1b[Hnew");
                     let frame = screen.frame(1, None).unwrap();
                     assert_eq!((frame.cols, frame.rows), (30, 4));
-                    assert_eq!(screen.look().text, "new", "{enable:?} {switch:?}");
+                    let kept = if enable.is_empty() {
+                        "new\ntext"
+                    } else {
+                        "new"
+                    };
+                    assert_eq!(screen.look().text, kept, "{enable:?} {switch:?}");
                     let answers = replies.queue.borrow_mut().split_off(0);
                     let answers = Vec::from(answers);
                     assert_eq!(answers, b"\x1b[8;4;30t\x1b[1;30R");

@@ -149,7 +149,7 @@ impl Files {
         wanted: impl Fn(&[u8]) -> bool,
     ) -> io::Result<Start> {
         let path = path.0.clone();
-        let File { size } = self.ask(&Request::Read { path }).await?;
+        let File { size } = self.ask(&Request::Read { path, most: START }).await?;
         let mut bytes = Vec::new();
         loop {
             let part: Part = self.ask(&Request::Next).await?;

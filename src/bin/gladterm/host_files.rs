@@ -3,13 +3,13 @@
 //! not answer stops only this process. See [`gladterm_control::files`].
 use super::Result;
 use gladterm_control::files::{
-    Entry, File as Found, Kind, Opened, PAGE, PART, Page, Part, Request, SHOWN, START,
+    Entry, File as Found, Kind, MOST, Opened, PAGE, PART, Page, Part, Request, SHOWN,
 };
 use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags, Stat, fstat, openat, statat};
 use serde::Serialize;
 use std::{
     fs::File,
-    io::{self, BufRead, BufReader, Read, Write},
+    io::{self, BufRead, BufReader, Cursor, Read, Write},
     os::{
         fd::{AsFd, OwnedFd},
         unix::{net::UnixStream, process::parent_id},
@@ -150,11 +150,11 @@ fn unchanged(before: &Stat, now: &Stat) -> bool {
 }
 
 /// What is left of the start of a file.
-struct Reading(Vec<u8>);
+struct Reading(Cursor<Vec<u8>>);
 
 impl Reading {
     /// Also returns the size of the file.
-    fn new(folder: &OwnedFd, name: &str) -> io::Result<(u64, Self)> {
+    fn new(folder: &OwnedFd, name: &str, most: usize) -> io::Result<(u64, Self)> {
         let look = || statat(folder, name, AtFlags::SYMLINK_NOFOLLOW);
         // Opening a device can already do something.
         match FileType::from_raw_mode(look()?.st_mode as _) {
@@ -168,11 +168,11 @@ impl Reading {
             return Err(io::Error::other(IRREGULAR));
         }
         let mut bytes = Vec::new();
-        file.take(START as u64).read_to_end(&mut bytes)?;
+        file.take(most.min(MOST) as u64).read_to_end(&mut bytes)?;
         if !look().is_ok_and(|now| unchanged(&start, &now)) {
             return Err(io::Error::other(CHANGED));
         }
-        Ok((start.st_size as u64, Self(bytes)))
+        Ok((start.st_size as u64, Self(Cursor::new(bytes))))
     }
 }
 
@@ -221,23 +221,22 @@ impl Host {
                 line(&page)
             }
             Request::More => line(&self.listing.as_mut().ok_or_else(early)?.page()),
-            Request::Read { path } => {
+            Request::Read { path, most } => {
                 let names = names(&path)?;
                 self.reading = None;
                 let (name, folders) = names.split_last().unwrap();
-                let (size, reading) = Reading::new(&descend(root, folders)?, name)?;
+                let (size, reading) = Reading::new(&descend(root, folders)?, name, most)?;
                 self.reading = Some(reading);
                 line(&Found { size })
             }
             Request::Next => {
                 let mut reading = self.reading.take().ok_or_else(early)?;
-                let bytes = reading.0.split_off(PART.min(reading.0.len()));
-                let part = std::mem::replace(&mut reading.0, bytes);
-                let end = reading.0.is_empty();
+                let mut part = Vec::with_capacity(PART);
+                let bytes = (&mut reading.0).take(PART as u64).read_to_end(&mut part)?;
+                let end = reading.0.position() == reading.0.get_ref().len() as u64;
                 if !end {
                     self.reading = Some(reading);
                 }
-                let bytes = part.len();
                 let mut reply = line(&Part { bytes, end })?;
                 reply.extend(part);
                 Ok(reply)
@@ -397,14 +396,17 @@ mod tests {
         symlink(&outside, window.project().join("folder")).unwrap();
         symlink(outside.join("secret"), window.project().join("file")).unwrap();
         for path in ["folder/secret", "file"] {
-            assert_eq!(window.refused(json!({"op":"read", "path":path})), LINK);
+            assert_eq!(
+                window.refused(json!({"op":"read", "path":path, "most":9})),
+                LINK
+            );
         }
         assert_eq!(window.refused(json!({"op":"list", "path":"folder"})), LINK);
         for path in ["../outside", "/etc", "real/../../outside"] {
             window.refused(json!({"op":"list", "path":path}));
-            window.refused(json!({"op":"read", "path":format!("{path}/secret")}));
+            window.refused(json!({"op":"read", "path":format!("{path}/secret"), "most":9}));
         }
-        window.refused(json!({"op":"read", "path":""}));
+        window.refused(json!({"op":"read", "path":"", "most":9}));
         // Another folder can take the place of the open one, but not its role.
         fs::rename(window.project(), window.1.path().join("moved")).unwrap();
         symlink(&outside, window.project()).unwrap();
@@ -474,7 +476,7 @@ mod tests {
         let mut project = Window::connect();
         project.ask(json!({"op":"open", "folder":window.project()}));
         let inside = project.ask(json!({"op":"list", "path":"private/open"}));
-        let read = project.ask(json!({"op":"read", "path":"private/open/file"}));
+        let read = project.ask(json!({"op":"read", "path":"private/open/file", "most":9}));
         let closed = project.ask(json!({"op":"list", "path":"private"}));
         // Root may read it all the same.
         let readable = fs::read_dir(&private).is_ok();
@@ -524,11 +526,11 @@ mod tests {
         let list = window.ask(json!({"op":"list", "path":""}));
         assert_eq!(list["entries"][0]["kind"], "other");
         assert_eq!(
-            window.refused(json!({"op":"read", "path":"pipe"})),
+            window.refused(json!({"op":"read", "path":"pipe", "most":9})),
             IRREGULAR
         );
         assert_eq!(
-            window.refused(json!({"op":"read", "path":"pipe"})),
+            window.refused(json!({"op":"read", "path":"pipe", "most":9})),
             IRREGULAR
         );
     }
@@ -559,13 +561,24 @@ mod tests {
     fn a_file_comes_in_parts_up_to_a_limit() {
         let mut window = Window::new();
         let path = window.project().join("log");
-        fs::write(&path, vec![b'x'; START + 1]).unwrap();
-        let read = json!({"op":"read", "path":"log"});
-        assert_eq!(window.ask(read.clone())["size"], START + 1);
-        for i in 1..=START / PART {
+        let most = 4 * PART;
+        fs::write(&path, vec![b'x'; MOST + 1]).unwrap();
+        window.ask(json!({"op":"read", "path":"log", "most":MOST + 1}));
+        let mut sum = 0;
+        loop {
+            let (part, bytes) = window.next();
+            sum += bytes.len();
+            if part["end"] == true {
+                break;
+            }
+        }
+        assert_eq!(sum, MOST);
+        let read = json!({"op":"read", "path":"log", "most":most});
+        assert_eq!(window.ask(read.clone())["size"], MOST + 1);
+        for i in 1..=4 {
             let (part, bytes) = window.next();
             assert_eq!(bytes, vec![b'x'; PART]);
-            assert_eq!(part["end"], i == START / PART);
+            assert_eq!(part["end"], i == 4);
         }
         window.refused(json!({"op":"next"}));
         // All parts are from the moment of the request.
@@ -575,7 +588,10 @@ mod tests {
         assert_eq!(window.next().1, vec![b'1'; PART]);
         assert_eq!(window.next().1, b"2");
         fs::write(&path, "").unwrap();
-        assert_eq!(window.ask(json!({"op":"read", "path":"log"}))["size"], 0);
+        assert_eq!(
+            window.ask(json!({"op":"read", "path":"log", "most":most}))["size"],
+            0
+        );
         assert_eq!(window.next().0, json!({"bytes":0, "end":true}));
     }
 

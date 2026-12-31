@@ -5,8 +5,10 @@ use serde::{Deserialize, Serialize};
 
 /// The answer to one `Next`. Typed characters share the line with it.
 pub const PART: usize = 32 * 1024;
-/// Only the start of a file is sent.
+/// What a window asks for first.
 pub const START: usize = 256 * 1024;
+/// No more of a file is sent.
+pub const MOST: usize = 8 * 1024 * 1024;
 /// Entries in one answer, and in all answers for one folder.
 pub const PAGE: usize = 500;
 pub const SHOWN: usize = 10_000;
@@ -20,9 +22,9 @@ pub enum Request {
     List { path: String },
     /// The next page of that list.
     More,
-    /// Read the start of a regular file inside, at once, so that its parts belong
-    /// together.
-    Read { path: String },
+    /// Read the first `most` bytes of a regular file inside, at once, so that its
+    /// parts belong together.
+    Read { path: String, most: usize },
     /// Its next part.
     Next,
 }

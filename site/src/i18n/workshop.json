@@ -331,12 +331,12 @@
     "さらに多くのファイル形式のプレビュー",
     "더 많은 파일 형식 미리 보기"
   ],
-  "Also open HEIC photos, fonts, sounds and Office files. PDF needs Poppler, Office files need LibreOffice.": [
-    "Ouvrez aussi des photos HEIC, des polices, des sons et des documents Office. Les PDF nécessitent Poppler, les documents Office nécessitent LibreOffice.",
-    "Abre también fotos HEIC, fuentes, archivos de audio y documentos de Office. Para ver PDF necesitas Poppler; para archivos de Office, LibreOffice.",
-    "还可以打开HEIC照片、字体、音频和Office文件。PDF需要Poppler，Office文件需要LibreOffice。",
-    "HEIC画像、フォント、音声、Officeファイルも開けます。PDFにはPoppler、OfficeファイルにはLibreOfficeが必要です。",
-    "HEIC 사진, 글꼴, 사운드 및 Office 파일도 열 수 있습니다. PDF에는 Poppler, Office 파일에는 LibreOffice가 필요합니다."
+  "Also open HEIC photos, fonts, sounds and Office files. PDF needs Poppler, Office files need LibreOffice and Poppler.": [
+    "Ouvrez aussi des photos HEIC, des polices, des sons et des documents Office. Les PDF nécessitent Poppler, les documents Office nécessitent LibreOffice et Poppler.",
+    "Abre también fotos HEIC, fuentes, archivos de audio y documentos de Office. Para ver PDF necesitas Poppler; para archivos de Office, LibreOffice y Poppler.",
+    "还可以打开HEIC照片、字体、音频和Office文件。PDF需要Poppler，Office文件需要LibreOffice和Poppler。",
+    "HEIC画像、フォント、音声、Officeファイルも開けます。PDFにはPoppler、OfficeファイルにはLibreOfficeとPopplerが必要です。",
+    "HEIC 사진, 글꼴, 사운드 및 Office 파일도 열 수 있습니다. PDF에는 Poppler, Office 파일에는 LibreOffice와 Poppler가 필요합니다."
   ],
   "Unpack, compress and inspect": [
     "Décompresser, compresser et examiner",

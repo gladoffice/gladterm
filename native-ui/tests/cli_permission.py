@@ -5,12 +5,12 @@ import json
 import os
 import re
 from pathlib import Path
-from time import sleep
+from time import monotonic, sleep
 
 import classic
 from accessibility import Atspi, GLib, accessibility_bus, descendants
 from cli import APP, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
-from flow import ROOT, capture, click, screen, wait, x
+from flow import ROOT, capture, click, screen, title, wait, x
 from history_search import transcript
 from PIL import Image
 
@@ -358,6 +358,13 @@ def older_commands(cli, agent, pane):
     read = "get-text", "--pane-id", pane
     # The name that a program chose never stands before the real number.
     cli.text("terminal", "rename", "--pane", pane, "Session (PTY) 99")
+    # The window learns the name when it lists the sessions.
+    x("key", "ctrl+shift+o")
+    title(cli.wid, "Sessions")
+    x("key", "Escape")
+    wait(
+        "Sessions closed", lambda: x("getwindowname", cli.wid) != "GladTerm · Sessions"
+    )
     base = agent.start("cli", "--window", cli.window, *read)
     wait("read permission", asked)
     # A reader hears the terminal that the command reads, and how to answer.
@@ -751,8 +758,11 @@ def exercise(cli):
     fcntl.flock(folder, fcntl.LOCK_EX)
     answer("Always allow")
     assert "codex" not in (config / "settings.json").read_text()
-    os.close(folder)
+    before = monotonic()
     cli.text(*window)
+    waited = monotonic() - before
+    os.close(folder)
+    assert waited < 0.5, waited
     assert codex.finish(other)[0] == 0
 
     # The answers last, also for the commands of the service.

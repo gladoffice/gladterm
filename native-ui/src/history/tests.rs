@@ -32,7 +32,7 @@ fn query(text: &str) -> Query {
     }
 }
 
-fn target<'a>(text: &str, root: Option<&'a Path>) -> Target<'a> {
+fn target(text: &str, root: Option<&Path>) -> Target {
     Target::text(&query(text), root, false).unwrap()
 }
 
@@ -305,15 +305,63 @@ fn related_files_show_one_prompt_per_edit_turn_without_tool_output_or_filename_m
             json!({"type":"response_item","payload":{"type":"custom_tool_call","name":"apply_patch","input":"*** Begin Patch\n*** Update File: src/old.rs\n*** Move to: src/target.rs\n+private\n*** End Patch"}}),
         ],
     );
-    let hits = lookup(home, Target::Related(Path::new("/work/src/target.rs")));
+    let hits = lookup(home, Target::related(Path::new("/work/src/target.rs")));
     let mut results: Vec<_> = hits.iter().map(|hit| read(hit).unwrap()).collect();
     results.sort();
     assert_eq!(results, ["Implement the selector", "Rename this file"]);
-    assert!(lookup(home, Target::Related(Path::new("/another/src/target.rs"))).is_empty());
+    assert!(lookup(home, Target::related(Path::new("/another/src/target.rs"))).is_empty());
     assert_eq!(
-        lookup(home, Target::Related(Path::new("/work/src/old.rs"))).len(),
+        lookup(home, Target::related(Path::new("/work/src/old.rs"))).len(),
         1
     );
+}
+
+#[test]
+fn a_folder_is_found_through_links_and_parents_and_as_recorded() {
+    let home = tempfile::tempdir().unwrap();
+    let home = &files::canonicalize(home.path()).unwrap();
+    let (real, link) = (home.join("real"), home.join("link"));
+    fs::create_dir_all(real.join("sub")).unwrap();
+    files::symlink(&real, &link).unwrap();
+    let resolved = "11111111-0000-4000-8000-000000000000";
+    let typed = "22222222-0000-4000-8000-000000000000";
+    let edited = |id: &str, folder: &Path| {
+        let path = format!(".claude/projects/demo/{id}.jsonl");
+        let edit = json!({"type":"tool_use","name":"Edit","input":{"file_path":"a.rs"}});
+        log(
+            home,
+            &path,
+            &[
+                json!({"type":"user","cwd":folder,"sessionId":id,"message":{"content":"needle"}}),
+                json!({"type":"assistant","cwd":folder,"message":{"content":[edit]}}),
+            ],
+        );
+    };
+    edited(resolved, &real.join("sub"));
+    edited(typed, &link.join("sub"));
+    edited("33333333-0000-4000-8000-000000000000", &home.join("other"));
+    let found = |root: &Path| {
+        let never = AtomicBool::new(false);
+        let sessions =
+            |hits: Vec<Hit>| -> Vec<String> { hits.into_iter().map(|hit| hit.session).collect() };
+        let searched = sessions(find(home, "needle", Some(root)));
+        let related = sessions(lookup(home, Target::related(&root.join("a.rs"))));
+        let (listed, _) = saved::list_in(&homes(home), Some(root), &never);
+        let listed: Vec<_> = listed.map(|saved| saved.conversation.id).collect();
+        [searched, listed, related].map(|mut ids| {
+            ids.sort();
+            ids
+        })
+    };
+    // The edited file no longer exists.
+    assert_eq!(found(&link.join("sub")), [[resolved, typed]; 3]);
+    assert_eq!(found(&real.join("sub")), [[resolved]; 3]);
+    let parent = real.join("sub").join("..").join("sub");
+    assert_eq!(found(&parent), [[resolved]; 3]);
+    let [searched, listed, _] = found(&link);
+    assert_eq!([searched, listed], [[resolved, typed]; 2]);
+    let [searched, listed, _] = found(&real.join("sub").join(".."));
+    assert_eq!([searched, listed], [[resolved]; 2]);
 }
 
 #[test]
@@ -1090,7 +1138,7 @@ fn an_index_gives_the_same_results_through_every_change_of_a_transcript() {
             }
         }
         let file = Path::new("/work/p1/src/窗.rs");
-        found.push(same_with_index(home, &Target::Related(file)).0.len());
+        found.push(same_with_index(home, &Target::related(file)).0.len());
         found
     };
     let append = |text: &str| {
@@ -1289,7 +1337,7 @@ fn an_edit_after_the_indexed_part_leads_to_its_prompt() {
     ];
     let name = ".claude/projects/demo/s.jsonl";
     log(home, name, &rows);
-    let target = Target::Related(Path::new("/work/a.rs"));
+    let target = Target::related(Path::new("/work/a.rs"));
     assert_eq!(same_with_index(home, &target).0.len(), 0);
     rows.push(
         json!({"type":"assistant","cwd":"/work","message":{"content":[
@@ -1722,7 +1770,7 @@ fn finds_prompts_and_replies_of_opencode() {
     assert!(newest(home, "word", only(Agent::Codex), 9).0.is_empty());
 
     // An edit leads to the prompt before it.
-    let related = |path: &str| texts(lookup(home, Target::Related(Path::new(path))));
+    let related = |path: &str| texts(lookup(home, Target::related(Path::new(path))));
     assert_eq!(related("/work/project/src/a.rs"), ["修复窗口 word"]);
     assert_eq!(related("/work/project/src/b.rs"), ["修复窗口 word"]);
     assert!(related("/work/project/src/c.rs").is_empty());
@@ -2050,7 +2098,7 @@ fn finds_prompts_and_replies_of_antigravity() {
             assert_eq!(hits[0].cwd.as_deref(), Some(Path::new("/work/one place")));
         }
         assert!(find(home, "word", Some(Path::new("/work/three"))).is_empty());
-        let related = |path: &str| lookup(home, Target::Related(Path::new(path)));
+        let related = |path: &str| lookup(home, Target::related(Path::new(path)));
         let prompt = read(&related("/work/two/a.rs")[0]).unwrap();
         assert_eq!(prompt, "修复窗口 word");
         assert!(related("/work/two/b.rs").is_empty());

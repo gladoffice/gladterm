@@ -75,31 +75,36 @@ impl Saved {
     }
 }
 
-fn all(agent: Option<Agent>, cancelled: &AtomicBool) -> (Vec<Source>, Option<Problem>) {
+/// The most recently changed conversations first, read one at a time. Also
+/// tells why those of an agent are missing.
+pub fn list(
+    agent: Option<Agent>,
+    root: Option<&Path>,
+    cancelled: &AtomicBool,
+) -> (impl Iterator<Item = Saved> + use<>, Option<Problem>) {
     let homes = Homes::new();
     let homes = match agent {
         Some(agent) => homes.only(agent),
         None => homes,
     };
-    let mut report = Report::default();
-    (sources(&homes, cancelled, &mut report), report.problem)
+    list_in(&homes, root, cancelled)
 }
 
-/// The most recently changed conversations first, read one at a time. Also
-/// tells why those of an agent are missing.
-pub fn list<'a>(
-    agent: Option<Agent>,
-    root: Option<&'a Path>,
+pub(super) fn list_in(
+    homes: &Homes,
+    root: Option<&Path>,
     cancelled: &AtomicBool,
-) -> (impl Iterator<Item = Saved> + use<'a>, Option<Problem>) {
-    let (sources, problem) = all(agent, cancelled);
-    let list = sources
+) -> (impl Iterator<Item = Saved> + use<>, Option<Problem>) {
+    let mut report = Report::default();
+    let roots = root.map(places);
+    let list = sources(homes, cancelled, &mut report)
         .into_iter()
         .filter_map(|source| Saved::new(&source))
         .filter(move |saved| {
-            root.is_none_or(|root| saved.conversation.directory.starts_with(root))
+            let folder = &saved.conversation.directory;
+            roots.as_ref().is_none_or(|roots| within(folder, roots))
         });
-    (list, problem)
+    (list, report.problem)
 }
 
 /// The messages in this transcript of Antigravity.
@@ -116,11 +121,14 @@ pub fn antigravity(log: &Path) -> Option<Transcript> {
 
 /// Find conversations by their exact IDs with one look at the folders.
 pub fn find(ids: &[&str], cancelled: &AtomicBool) -> Vec<Saved> {
+    find_in(&Homes::new(), ids, cancelled)
+}
+
+pub(super) fn find_in(homes: &Homes, ids: &[&str], cancelled: &AtomicBool) -> Vec<Saved> {
     if ids.is_empty() {
         return vec![];
     }
-    all(None, cancelled)
-        .0
+    sources(homes, cancelled, &mut Report::default())
         .into_iter()
         .filter(|source| {
             // Codex puts the date in front of the ID.

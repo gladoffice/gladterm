@@ -298,25 +298,43 @@ pub fn related_file(
     cancelled: &AtomicBool,
     emit: impl FnMut(Hit) -> bool,
 ) -> Report {
-    Target::Related(file).search(limit, cancelled, emit)
+    Target::related(file).search(limit, cancelled, emit)
 }
 
-enum Target<'a> {
+/// How agents can have recorded a folder or file: as given and without links.
+/// This asks the disk, so call it once for a search and only on a worker.
+fn places(path: &Path) -> Vec<PathBuf> {
+    let mut places = vec![path.to_owned(), files::resolve(path)];
+    places.dedup();
+    places
+}
+
+fn within(folder: &Path, roots: &[PathBuf]) -> bool {
+    roots.iter().any(|root| folder.starts_with(root))
+}
+
+enum Target {
     Text {
         regex: Regex,
         // The query as JSON may write it. None parses every record.
         raw: Option<Regex>,
-        root: Option<&'a Path>,
+        /// The `places` of the folder. None searches all of them.
+        roots: Option<Vec<PathBuf>>,
         /// Search one known session, whoever started it.
         session: bool,
         lines: bool,
         filter: Filter,
     },
-    Related(&'a Path),
+    /// The `places` of the file.
+    Related(Vec<PathBuf>),
 }
 
-impl<'a> Target<'a> {
-    fn text(query: &Query, root: Option<&'a Path>, session: bool) -> Result<Self, regex::Error> {
+impl Target {
+    fn related(file: &Path) -> Self {
+        Self::Related(places(file))
+    }
+
+    fn text(query: &Query, root: Option<&Path>, session: bool) -> Result<Self, regex::Error> {
         // A line break in a message can also join two JSON strings.
         let raw = if query.regex || query.text.contains(|c| c < ' ') {
             None
@@ -328,7 +346,7 @@ impl<'a> Target<'a> {
         Ok(Self::Text {
             regex: query.pattern()?,
             raw,
-            root,
+            roots: root.map(places),
             session,
             // Only a whole message can contain a query with a line break.
             lines: (session || query.text.is_empty()) && !query.text.contains('\n'),
@@ -425,10 +443,10 @@ impl<'a> Target<'a> {
     fn candidate(&self, line: &str) -> bool {
         let found = match self {
             Self::Text { raw, .. } => raw.as_ref().is_none_or(|raw| raw.is_match(line)),
-            Self::Related(path) => path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|name| {
+            Self::Related(paths) => paths
+                .iter()
+                .filter_map(|path| path.file_name()?.to_str())
+                .any(|name| {
                     name.chars().any(|c| c < ' ' || matches!(c, '"' | '\\')) || line.contains(name)
                 }),
         };
@@ -441,8 +459,8 @@ impl<'a> Target<'a> {
     fn includes(&self, folders: &[PathBuf]) -> bool {
         match self {
             Self::Text {
-                root: Some(root), ..
-            } => folders.iter().any(|folder| folder.starts_with(root)),
+                roots: Some(roots), ..
+            } => folders.iter().any(|folder| within(folder, roots)),
             _ => true,
         }
     }

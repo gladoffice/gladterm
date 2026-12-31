@@ -146,12 +146,13 @@ impl Rows {
                     role.is_some_and(|role| filter.takes(role))
                         && !target.excerpts(record.text).is_empty()
                 }
-                Target::Related(path) => {
+                Target::Related(paths) => {
                     let edit = record.kind == Kind::Edit
-                        && path
-                            .file_name()
-                            .and_then(|name| name.to_str())
-                            .is_none_or(|name| record.text.contains(name));
+                        && paths.iter().any(|path| {
+                            path.file_name()
+                                .and_then(|name| name.to_str())
+                                .is_none_or(|name| record.text.contains(name))
+                        });
                     let found = pending || edit;
                     pending = match record.kind {
                         Kind::User | Kind::Broken | Kind::Oversized => false,

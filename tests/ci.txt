@@ -71,7 +71,7 @@
 3 native-ui/tests/run.sh native-ui/tests/cli_icons.py
 3 native-ui/tests/run.sh native-ui/tests/cli_shortcut.py
 3 native-ui/tests/run.sh native-ui/tests/cli_plugin.py
-35 native-ui/tests/run.sh native-ui/tests/cli_host.py
+55 native-ui/tests/run.sh native-ui/tests/cli_host.py
 3 native-ui/tests/run.sh native-ui/tests/cli_update.py
 77 native-ui/tests/run.sh native-ui/tests/cli_permission.py
 3 native-ui/tests/run.sh native-ui/tests/cli_skill.py

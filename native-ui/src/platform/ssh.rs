@@ -78,7 +78,9 @@ impl Forward {
             return Err(e);
         }
         let mut process = self.start(target, socket)?;
-        let deadline = Instant::now() + Duration::from_secs(12);
+        // ssh itself gives up on a network that does not answer. The rest is for a
+        // person whom the agent or the security key asks.
+        let deadline = Instant::now() + Duration::from_secs(60);
         loop {
             if process.0.try_wait()?.is_some() {
                 return Err(io::Error::other(crate::i18n::msg(

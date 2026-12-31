@@ -32,19 +32,23 @@ HOSTS = HOME / ".config/gladterm/hosts.json"
 SETTINGS = HOME / ".config/gladterm/settings.json"
 
 SSH_PID, SLOW, LISTS = HOME / "ssh-pid", HOME / "slow", HOME / "lists"
-HELD = HOME / "held"
+HELD, ASKS = HOME / "held", HOME / "asks"
 
 # Takes the arguments of the real client and forwards the socket locally. It
 # notes the questions for a list, and holds them up while the file `slow` exists.
-# With the file `held`, the host never learns that a connection is gone.
+# With the file `held`, the host never learns that a connection is gone. While
+# the file `asks` exists, the key waits for its user.
 SSH = f"""#!/usr/bin/python3 -I
 import os, socket, sys, threading, time
 if sys.argv[-1] == "broken":
     sys.exit(255)
 open({str(SSH_PID)!r}, "w").write(str(os.getpid()))
 """
-SSH += f"SLOW, LISTS, HELD = {str(SLOW)!r}, {str(LISTS)!r}, {str(HELD)!r}"
+SSH += f"SLOW, LISTS, HELD = {str(SLOW)!r}, {str(LISTS)!r}, {str(HELD)!r}\n"
+SSH += f"ASKS = {str(ASKS)!r}"
 SSH += """
+while os.path.exists(ASKS):
+    time.sleep(0.05)
 local, remote = sys.argv[sys.argv.index("-L") + 1].split(":")
 def copy(source, target):
     while data := source.recv(65536):
@@ -106,6 +110,7 @@ def exercise(cli):
         sessions_tab(cli, remote)
         hosts(cli, remote)
         network(cli, remote)
+        slow_answer(cli, remote)
         connections(cli, remote)
     with serve() as (_, remote):
         replaced_service(cli, remote)
@@ -170,6 +175,35 @@ def network(cli, remote):
     cli.text("host", "remove", "lab")
     wait("released", lambda: not controlled())
     remote.call("close", id=shell)
+    cli.text("pane", "focus", "--pane", active)
+
+
+def slow_answer(cli, remote):
+    """The key asks its user, who takes a while or gives up."""
+    active = cli.active()
+    cli.text("host", "add", "lab", "--socket", SOCKET)
+    ASKS.touch()
+    with sp.Popen([APP, "host", "open", "lab", "--focus", "--", *BASH]) as opening:
+        sleep(14)
+        ASKS.unlink()
+        assert opening.wait(30) == 0
+    wait("remote tab selected", lambda: "lab" in x("getwindowname", cli.wid))
+
+    lose_connection()
+    wait("lost", lambda: state(cli) == "lost")
+    ASKS.touch()
+    SSH_PID.write_text("")
+    x("key", "F5")
+    process = Path("/proc", wait("ssh asks", SSH_PID.read_text))
+    x("key", "Escape")
+    wait("ssh canceled", lambda: not process.exists())
+    assert state(cli) == "lost"
+    ASKS.unlink()
+    x("key", "F5")
+    wait("connected", lambda: state(cli) == "connected")
+    cli.text("host", "disconnect", "lab")
+    cli.text("host", "remove", "lab")
+    remote.call("close", id=max(s["id"] for s in remote.call("list")["sessions"]))
     cli.text("pane", "focus", "--pane", active)
 
 

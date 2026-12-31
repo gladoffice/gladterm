@@ -1390,6 +1390,7 @@
   "The archive has too many names to list them here. You can extract it.": "Az archívumban túl sok név van ahhoz, hogy itt felsorolhatók legyenek. Kicsomagolhatja.",
   "The disk is full. Free some space and try again.": "A lemez megtelt. Szabadítson fel helyet, és próbálja újra.",
   "The file is not an archive that GladTerm knows.": "A fájl nem a GladTerm által ismert archívum.",
+  "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.": "Az egy munkamenetre szóló válaszok nem szerepelnek ebben a listában. Megtekintésükhöz használja a gladterm permission list, visszavonásukhoz a gladterm permission revoke parancsot.",
   "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.": "Ezek a szabályok a GladTerm parancssorát használó ügynökökre vonatkoznak. Megelőzik a hibákat, de az Ön felhasználójaként futó program megkerülheti őket. Más ügynök jóváhagyási kérésére csak Ön válaszolhat.",
   "Toggle ignored files": "Mellőzött fájlok ki- és bekapcsolása",
   "Tools & Notifications": "Eszközök és értesítések",

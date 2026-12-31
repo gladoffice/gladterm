@@ -307,8 +307,10 @@ async fn answered(
     cx: &mut AsyncWindowContext,
 ) -> Result<(), Failure> {
     let reply = match ask(tabs, service, number, cx).await? {
-        Choice::Once => permission::Reply::Once,
-        _ => permission::Reply::Session,
+        Choice::Session => permission::Reply::Session,
+        // "Always" is only in the settings, where the user can take it back. If
+        // they could not be saved, it counts for this command.
+        _ => permission::Reply::Once,
     };
     let answer = wire::answer(service, number, reply).await;
     answer.map_err(Failure::before)
@@ -345,12 +347,13 @@ async fn ask(
             Failure::denied("Too many questions wait for the user already. Ask for less at once.")
         })?;
     let _turn = turn.await;
-    // The answer to an earlier question can cover this one.
-    if let Some(choice) = tabs
+    // The answer to an earlier question can cover this one. What lasts is stored
+    // already. Storing it again would bring back what the user revoked meanwhile.
+    if tabs
         .update(cx, |tabs, _| tabs.questions.settled(&question, since))
         .map_err(failure)?
     {
-        return Ok(choice);
+        return Ok(Choice::Once);
     }
     let answer = tabs
         .update_in(cx, |tabs, w, cx| {

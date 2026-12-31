@@ -54,7 +54,7 @@ Your own commands need no permission. If GladTerm recognizes an agent such as Cl
 **Ask** shows a question in the window with the agent, the terminal and the command. Read the command and click an answer:
 
 - **Allow once** permits this command only.
-- **Allow for this session** and **Always allow** cover every command of that level from this agent.
+- **Allow for this session** and **Always allow** cover every command of that level from this agent. **Always allow** is saved in Settings and lasts until you remove it there. If GladTerm cannot save it, a message says so, and the answer counts only for this command and those of the same kind that already wait.
 - **Deny** refuses the command.
 
 For the level Manage, the question offers only **Allow once** and **Deny**. The question does not take the keyboard, so typing cannot answer it. To answer without the mouse, press **Ctrl+Alt+G**. The question then has the keyboard with **Deny** selected:
@@ -67,7 +67,7 @@ For the level Manage, the question offers only **Allow once** and **Deny**. The 
 A command fails without your answer in these cases:
 
 - Nobody answers within a minute, or no window is open. The second case fails immediately. Both give exit code 5.
-- 16 questions are waiting in the window already. They appear one at a time.
+- 16 questions are waiting in the window already. They appear one at a time, and the minute for an answer starts when a question appears.
 - The command has more than 20,000 characters. GladTerm refuses it without a question, because nobody could review it.
 
 What you can allow also depends on what you see and what runs:
@@ -77,7 +77,7 @@ What you can allow also depends on what you see and what runs:
 - **Allow once** for a terminal counts only while the same program runs there as at the time of the question. If GladTerm cannot tell, it refuses. Only a command that a shell without [marks](startup.md#marks-of-prompts-and-commands) runs by itself can stay unnoticed.
 - For a [button of a plugin](worker.md#buttons-that-run-a-command), the question names the plugin. **Allow for this session** is missing then, and input to an open terminal offers only **Allow once** and **Deny**.
 
-Change the rules or remove an **Always allow** in [Settings → CLI permissions](guide/configuration.md#cli-permissions). For the answers that last for a session, use the command line:
+Change the rules or remove an **Always allow** in [Settings → CLI permissions](guide/configuration.md#cli-permissions). For the answers that last for a session, use the command line. Below the rules, `permission list` names each session with such an answer, its agent and the level:
 
 ```sh
 gladterm permission list

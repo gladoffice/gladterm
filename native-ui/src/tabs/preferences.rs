@@ -2144,6 +2144,9 @@ impl Editor {
                     })
             }))
             .child(help_text(cx, ui).whitespace_normal().child(crate::speech::text(tr(
+                "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.",
+            ))))
+            .child(help_text(cx, ui).whitespace_normal().child(crate::speech::text(tr(
                 "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.",
             ))))
     }

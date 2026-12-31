@@ -1390,6 +1390,7 @@
   "The archive has too many names to list them here. You can extract it.": "Arhiva ima previše naziva da bi se ovdje prikazali. Možete je raspakirati.",
   "The disk is full. Free some space and try again.": "Disk je pun. Oslobodite prostor i pokušajte ponovno.",
   "The file is not an archive that GladTerm knows.": "Datoteka nije arhiva koju GladTerm poznaje.",
+  "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.": "Odgovori za jednu sesiju nisu na ovom popisu. Za prikaz upotrijebite gladterm permission list, a za opoziv gladterm permission revoke.",
   "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.": "Ova pravila vrijede za agente koji koriste naredbeni redak GladTerma. Sprječavaju pogreške, ali ih program koji radi pod vašim korisnikom može zaobići. Samo vi možete odgovoriti na zahtjev za odobrenje drugog agenta.",
   "Toggle ignored files": "Prikaži ili sakrij zanemarene datoteke",
   "Tools & Notifications": "Alati i obavijesti",

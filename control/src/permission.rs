@@ -12,6 +12,10 @@ use std::{
 /// A question without an answer ends after this time and counts as denied.
 pub const ANSWER_LIMIT: Duration = Duration::from_secs(60);
 
+/// More questions than this at once are refused in a window, so that no program
+/// can keep the user busy. They appear one after the other.
+pub const WAITING: u32 = 16;
+
 /// In ascending order of harm.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

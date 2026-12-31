@@ -1390,6 +1390,7 @@
   "The archive has too many names to list them here. You can extract it.": "ไฟล์เก็บถาวรมีชื่อมากเกินกว่าจะแสดงที่นี่ คุณยังแตกไฟล์ได้",
   "The disk is full. Free some space and try again.": "ดิสก์เต็ม โปรดเพิ่มพื้นที่ว่างแล้วลองอีกครั้ง",
   "The file is not an archive that GladTerm knows.": "ไฟล์นี้ไม่ใช่ไฟล์เก็บถาวรที่ GladTerm รู้จัก",
+  "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.": "คำตอบสำหรับเซสชันเดียวไม่อยู่ในรายการนี้ ใช้ gladterm permission list เพื่อดู และใช้ gladterm permission revoke เพื่อเพิกถอน",
   "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.": "กฎเหล่านี้ใช้กับเอเจนต์ที่ใช้บรรทัดคำสั่งของ GladTerm ช่วยป้องกันข้อผิดพลาด แต่โปรแกรมที่ทำงานในฐานะผู้ใช้ของคุณสามารถเลี่ยงได้ มีเพียงคุณเท่านั้นที่ตอบคำขออนุมัติของเอเจนต์อื่นได้",
   "Toggle ignored files": "สลับไฟล์ที่ถูกละเว้น",
   "Tools & Notifications": "เครื่องมือและการแจ้งเตือน",

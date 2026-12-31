@@ -1390,6 +1390,7 @@
   "The archive has too many names to list them here. You can extract it.": "Arhiva are prea multe nume pentru a fi listate aici. O poți extrage.",
   "The disk is full. Free some space and try again.": "Discul este plin. Eliberează spațiu și încearcă din nou.",
   "The file is not an archive that GladTerm knows.": "Fișierul nu este o arhivă recunoscută de GladTerm.",
+  "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.": "Răspunsurile pentru o sesiune nu sunt în această listă. Folosește gladterm permission list pentru a le vedea și gladterm permission revoke pentru a le retrage.",
   "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.": "Aceste reguli se aplică agenților care folosesc linia de comandă GladTerm. Ele previn greșelile, dar un program care rulează ca utilizatorul tău le poate ocoli. Doar tu poți răspunde la cererea de aprobare a altui agent.",
   "Toggle ignored files": "Comută fișierele ignorate",
   "Tools & Notifications": "Instrumente și notificări",

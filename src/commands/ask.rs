@@ -5,8 +5,8 @@ use crate::{
     session::Receiver,
 };
 use gladterm_control::{
-    commands::Call,
-    permission::{Caller, Level, Question, Reply},
+    commands::{Call, permission::SessionPermission},
+    permission::{ANSWER_LIMIT, Caller, Level, Question, Reply, WAITING},
 };
 use serde::Deserialize;
 use std::{
@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Longer than a window waits for the user.
+/// An answer for once that no command used ends after this time.
 const KEEP: Duration = Duration::from_secs(300);
 
 /// Nobody answers this many. The oldest expire first.
@@ -68,7 +68,8 @@ impl Questions {
         );
         self.last.set(Some(number));
         let mut open = self.open.borrow_mut();
-        open.retain(|(_, since, _)| since.elapsed() < KEEP);
+        // The last question in a full window waits for all the others first.
+        open.retain(|(_, since, _)| since.elapsed() < ANSWER_LIMIT * (WAITING + 1));
         if open.len() >= MOST {
             open.remove(0);
         }
@@ -122,6 +123,21 @@ impl Questions {
             .iter()
             .filter(|(allowed, _)| allowed == caller)
             .map(|(_, level)| *level)
+            .collect()
+    }
+
+    /// All answers that last for a session, so that the user can find them.
+    pub fn sessions(&self) -> Vec<SessionPermission> {
+        self.lasting
+            .borrow()
+            .iter()
+            .filter_map(|(caller, level)| {
+                Some(SessionPermission {
+                    session: caller.session?,
+                    agent: caller.agent.clone()?,
+                    level: *level,
+                })
+            })
             .collect()
     }
 
@@ -252,6 +268,22 @@ mod tests {
     }
 
     #[test]
+    fn a_question_stays_open_until_its_turn_ends() {
+        let questions = Questions::default();
+        let asked = asked(&question(1, Level::Input));
+        let number = questions.open(asked.clone());
+        let wait = |time| {
+            // Some systems count from their start and have no earlier time.
+            let since = Instant::now().checked_sub(time)?;
+            questions.open.borrow_mut()[0].1 = since;
+            questions.open(asked.clone());
+            Some(questions.get(number).is_ok())
+        };
+        assert_ne!(wait(ANSWER_LIMIT * WAITING), Some(false));
+        assert_ne!(wait(ANSWER_LIMIT * (WAITING + 1)), Some(true));
+    }
+
+    #[test]
     fn terminals_that_an_agent_uses_count_as_the_agent() {
         let questions = Questions::default();
         let mut asked = question(1, Level::Input);
@@ -305,6 +337,11 @@ mod tests {
         let number = questions.open(self::asked(&asked));
         questions.answer(number, Reply::Session).unwrap();
         assert_eq!(questions.granted(&asked.caller), [Level::Read]);
+        let sessions = questions.sessions();
+        assert_eq!(sessions.len(), 1);
+        assert_eq!(sessions[0].session, 1);
+        assert_eq!(sessions[0].agent, "claude");
+        assert_eq!(sessions[0].level, Level::Read);
         assert!(
             questions
                 .granted(&question(2, Level::Read).caller)
@@ -332,5 +369,6 @@ mod tests {
             .unwrap();
         questions.revoke(None);
         assert!(questions.granted(&asked.caller).is_empty());
+        assert!(questions.sessions().is_empty());
     }
 }

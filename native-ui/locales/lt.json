@@ -1390,6 +1390,7 @@
   "The archive has too many names to list them here. You can extract it.": "Archyve per daug pavadinimų, kad juos būtų galima čia išvardyti. Galite jį išskleisti.",
   "The disk is full. Free some space and try again.": "Diskas pilnas. Atlaisvinkite vietos ir bandykite dar kartą.",
   "The file is not an archive that GladTerm knows.": "Failas nėra GladTerm atpažįstamas archyvas.",
+  "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.": "Vienam seansui skirtų atsakymų šiame sąraše nėra. Norėdami juos peržiūrėti, naudokite gladterm permission list, o norėdami atšaukti – gladterm permission revoke.",
   "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.": "Šios taisyklės taikomos agentams, naudojantiems GladTerm komandų eilutę. Jos apsaugo nuo klaidų, bet jūsų naudotojo teisėmis veikianti programa gali jas apeiti. Tik jūs galite atsakyti į kito agento patvirtinimo prašymą.",
   "Toggle ignored files": "Perjungti ignoruojamus failus",
   "Tools & Notifications": "Įrankiai ir pranešimai",

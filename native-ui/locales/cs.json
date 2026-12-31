@@ -1390,6 +1390,7 @@
   "The archive has too many names to list them here. You can extract it.": "Archiv obsahuje příliš mnoho názvů na to, aby se zde vypsaly. Můžete ho rozbalit.",
   "The disk is full. Free some space and try again.": "Disk je plný. Uvolněte místo a zkuste to znovu.",
   "The file is not an archive that GladTerm knows.": "Soubor není archiv, který by GladTerm znal.",
+  "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.": "Odpovědi pro jednu relaci v tomto seznamu nejsou. Zobrazíte je pomocí gladterm permission list a odvoláte pomocí gladterm permission revoke.",
   "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.": "Tato pravidla platí pro agenty, kteří používají příkazový řádek GladTerm. Brání chybám, ale program běžící pod vaším uživatelem je může obejít. Na žádost o schválení jiného agenta můžete odpovědět jen vy.",
   "Toggle ignored files": "Přepnout ignorované soubory",
   "Tools & Notifications": "Nástroje a oznámení",

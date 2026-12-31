@@ -15,9 +15,6 @@ pub(super) fn collect(
     report: &mut Report,
 ) {
     let root = home.join("brain");
-    if root.is_symlink() {
-        return;
-    }
     let entries = match fs::read_dir(&root) {
         Ok(entries) => entries,
         Err(error) => {

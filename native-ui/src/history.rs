@@ -245,7 +245,9 @@ impl Source {
     }
 
     fn file(&self) -> io::Result<fs::File> {
-        files::with_project_file(&self.root, &self.file, |path| {
+        // The user can keep the whole folder elsewhere and leave a link.
+        let root = files::canonicalize(&self.root)?;
+        files::with_project_file(&root, &self.file, |path| {
             let file = files::open_no_follow(path)?;
             if !file.metadata()?.is_file() {
                 return Err(io::ErrorKind::InvalidInput.into());
@@ -560,7 +562,8 @@ fn collect(
             return;
         }
         let dir = root.join(&relative);
-        if dir.is_symlink() {
+        // Only the top folder can be a link.
+        if depth > 0 && dir.is_symlink() {
             continue;
         }
         let entries = match fs::read_dir(dir) {

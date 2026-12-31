@@ -397,6 +397,57 @@ fn a_conversation_that_starts_with_pictures_is_known() {
 }
 
 #[test]
+fn a_history_folder_can_be_a_link() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let id = "11111111-0000-4000-8000-000000000000";
+    let brain = format!("brain/{id}/.system_generated/logs/transcript_full.jsonl");
+    log(
+        home,
+        "disk/projects/demo/session.jsonl",
+        &[json!({"type":"user","message":{"content":"needle"}})],
+    );
+    log(
+        home,
+        "disk/sessions/2026/01/03/rollout-one.jsonl",
+        &[
+            json!({"type":"session_meta","payload":{"id":"one","cwd":"/work"}}),
+            json!({"type":"response_item","payload":{"type":"message","role":"user",
+                "content":[{"type":"input_text","text":"needle"}]}}),
+        ],
+    );
+    log(
+        home,
+        &format!("disk/{brain}"),
+        &[json!({"source":"USER_EXPLICIT","type":"USER_INPUT","content":"needle"})],
+    );
+    // Codex keeps the names beside the link.
+    log(
+        home,
+        ".codex/session_index.jsonl",
+        &[json!({"id":"one","thread_name":"A name"})],
+    );
+    for (folder, name) in [
+        (".claude", "projects"),
+        (".codex", "sessions"),
+        (".gemini/antigravity-cli", "brain"),
+    ] {
+        fs::create_dir_all(home.join(folder)).unwrap();
+        files::symlink(home.join("disk").join(name), home.join(folder).join(name)).unwrap();
+    }
+    let hits = find(home, "needle", None);
+    let mut agents: Vec<_> = hits.iter().map(|hit| &*hit.agent).collect();
+    agents.sort();
+    assert_eq!(agents, ["Antigravity", "Claude Code", "Codex"]);
+    assert!(hits.iter().all(|hit| read(hit).unwrap() == "needle"));
+    let codex = hits.iter().find(|hit| hit.agent == "Codex").unwrap();
+    let never = AtomicBool::new(false);
+    let (reader, _) = Reader::open(codex, None, &never).unwrap();
+    let info = reader.info(&never).unwrap();
+    assert_eq!(info.title.as_deref(), Some("A name"));
+}
+
+#[test]
 fn escaped_queries_match_every_json_spelling() {
     let home = tempfile::tempdir().unwrap();
     let file = home.path().join(".claude/projects/p/a.jsonl");

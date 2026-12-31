@@ -10,11 +10,11 @@ use std::{
     io,
     mem::MaybeUninit,
     sync::{
-        Arc, OnceLock, Weak,
+        Arc,
         atomic::{AtomicIsize, AtomicUsize, Ordering::Relaxed},
     },
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use gpui::{
@@ -30,140 +30,92 @@ struct TimerAfter {
 pub(crate) struct LinuxDispatcher {
     main_sender: PriorityQueueCalloopSender<RunnableVariant>,
     timer_sender: Sender<TimerAfter>,
-    background: Arc<Pool<RunnableVariant>>,
+    background: Pool<RunnableVariant>,
     main_thread_id: thread::ThreadId,
 }
 
 const MIN_THREADS: usize = 2;
 /// Added threads count too. macOS has a similar limit.
 const MAX_THREADS: usize = 64;
-/// How long work waits while no thread takes any, before another one starts.
+/// How often to look whether threads take any of the waiting work.
 const STALL: Duration = Duration::from_millis(100);
-/// How long all work finds a free thread before the added ones end.
-const SPARE: Duration = Duration::from_secs(10);
 
 /// Added by GladTerm. The threads for background work. A call can hang for as long
 /// as a network folder does not answer. When that holds all threads, the terminals
-/// wait too, so `watch` adds more. While work moves on, it adds none.
+/// wait too, so `watch` adds more. While work moves on, it adds none. Threads stay
+/// until the program ends, because their end would kill children such as `ssh`.
 struct Pool<T> {
-    /// `None` asks one thread to end.
-    sender: PriorityQueueSender<Option<T>>,
+    sender: PriorityQueueSender<T>,
     load: Arc<Load>,
-    watcher: OnceLock<thread::Thread>,
+    watcher: thread::Thread,
 }
 
+#[derive(Default)]
 struct Load {
     /// Threads that wait for work, minus work that waits for a thread.
     free: AtomicIsize,
     /// Counts up with everything that a thread takes.
     taken: AtomicUsize,
     threads: AtomicUsize,
-    least: usize,
 }
 
 impl<T: Send + 'static> Pool<T> {
-    fn new(least: usize, run: fn(T)) -> Arc<Self> {
+    fn new(threads: usize, run: fn(T)) -> Self {
         let (sender, receiver) = PriorityQueueReceiver::new();
-        let load = Arc::new(Load {
-            free: AtomicIsize::new(0),
-            taken: AtomicUsize::new(0),
-            threads: AtomicUsize::new(0),
-            least,
-        });
-        for _ in 0..least {
+        let load = Arc::new(Load::default());
+        for _ in 0..threads {
             start(&receiver, &load, run).unwrap();
         }
-        let pool = Arc::new(Self {
-            sender,
-            load: load.clone(),
-            watcher: OnceLock::new(),
-        });
-        let weak = Arc::downgrade(&pool);
+        let own = load.clone();
         let watcher = thread::Builder::new()
             .name("Pool".to_owned())
-            .spawn(move || watch(&weak, &receiver, &load, run))
+            .spawn(move || watch(&receiver, &own, run))
             .unwrap();
-        let _ = pool.watcher.set(watcher.thread().clone());
-        pool
+        Self {
+            sender,
+            load,
+            watcher: watcher.thread().clone(),
+        }
     }
 
-    fn send(&self, priority: Priority, work: Option<T>) {
+    fn send(&self, priority: Priority, work: T) {
         self.sender
             .send(priority, work)
             .unwrap_or_else(|_| panic!("blocking sender returned without value"));
-        // Exactly the work without a free thread wakes the watcher. If that comes
-        // early, its next `park` returns at once.
-        if self.load.free.fetch_sub(1, Relaxed) <= 0
-            && let Some(watcher) = self.watcher.get()
-        {
-            watcher.unpark();
+        // Only work without a free thread wakes the watcher. If that comes early,
+        // its next `park` returns at once.
+        if self.load.free.fetch_sub(1, Relaxed) <= 0 {
+            self.watcher.unpark();
         }
-    }
-}
-
-impl<T> Drop for Pool<T> {
-    fn drop(&mut self) {
-        // The watcher finds the pool gone and ends.
-        if let Some(watcher) = self.watcher.get() {
-            watcher.unpark();
-        }
-    }
-}
-
-impl Load {
-    /// Whether this thread can end. On Linux that would kill its children that
-    /// asked for a signal at the end of their parent, such as a running `ssh`.
-    fn end(&self) -> bool {
-        std::fs::read("/proc/thread-self/children").is_ok_and(|children| children.is_empty())
-            && self
-                .threads
-                .fetch_update(Relaxed, Relaxed, |n| (n > self.least).then(|| n - 1))
-                .is_ok()
     }
 }
 
 fn start<T: Send + 'static>(
-    receiver: &PriorityQueueReceiver<Option<T>>,
+    receiver: &PriorityQueueReceiver<T>,
     load: &Arc<Load>,
     run: fn(T),
 ) -> io::Result<()> {
     let (mut receiver, own) = (receiver.clone(), load.clone());
-    let i = load.threads.fetch_add(1, Relaxed);
-    let started = thread::Builder::new()
+    let i = load.threads.load(Relaxed);
+    thread::Builder::new()
         .name(format!("Worker-{i}"))
         .spawn(move || {
             loop {
                 own.free.fetch_add(1, Relaxed);
                 let Ok(work) = receiver.pop() else { return };
                 own.taken.fetch_add(1, Relaxed);
-                match work {
-                    Some(work) => run(work),
-                    None if own.end() => return,
-                    None => {}
-                }
+                run(work);
             }
-        });
-    if started.is_err() {
-        load.threads.fetch_sub(1, Relaxed);
-    }
-    started.map(drop)
+        })?;
+    load.threads.fetch_add(1, Relaxed);
+    Ok(())
 }
 
 /// Sleep until work finds no free thread. Then look every `STALL` until it does.
-fn watch<T: Send + 'static>(
-    pool: &Weak<Pool<T>>,
-    receiver: &PriorityQueueReceiver<Option<T>>,
-    load: &Arc<Load>,
-    run: fn(T),
-) {
+/// A new thread takes work itself, so the next one starts after two looks.
+fn watch<T: Send + 'static>(receiver: &PriorityQueueReceiver<T>, load: &Arc<Load>, run: fn(T)) {
     loop {
-        let since = Instant::now();
-        if load.threads.load(Relaxed) > load.least {
-            thread::park_timeout(SPARE);
-        } else {
-            thread::park();
-        }
-        let spare = since.elapsed() >= SPARE;
+        thread::park();
         while load.free.load(Relaxed) < 0 {
             let taken = load.taken.load(Relaxed);
             thread::sleep(STALL);
@@ -172,14 +124,6 @@ fn watch<T: Send + 'static>(
                 && load.threads.load(Relaxed) < MAX_THREADS
             {
                 start(receiver, load, run).log_err();
-            }
-        }
-        let Some(pool) = pool.upgrade() else { return };
-        if spare {
-            let added = load.threads.load(Relaxed) - load.least;
-            let free = load.free.load(Relaxed).max(0) as usize;
-            for _ in 0..added.min(free) {
-                pool.send(Priority::Low, None);
             }
         }
     }
@@ -254,7 +198,7 @@ impl PlatformDispatcher for LinuxDispatcher {
     }
 
     fn dispatch(&self, runnable: RunnableVariant, priority: Priority) {
-        self.background.send(priority, Some(runnable));
+        self.background.send(priority, runnable);
     }
 
     fn dispatch_on_main_thread(&self, runnable: RunnableVariant, priority: Priority) {
@@ -451,23 +395,24 @@ impl<T> calloop::EventSource for PriorityQueueCalloopReceiver<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Instant;
 
     type Work = Box<dyn FnOnce() + Send>;
 
     fn wait(what: &str, done: impl Fn() -> bool) {
         let since = Instant::now();
         while !done() {
-            assert!(since.elapsed() < 3 * SPARE, "{what}");
+            assert!(since.elapsed() < Duration::from_secs(40), "{what}");
             thread::sleep(Duration::from_millis(10));
         }
     }
 
     #[test]
-    fn hanging_work_gets_more_threads_for_a_while() {
+    fn hanging_work_gets_more_threads() {
         let pool = Pool::new(2, |work: Work| work());
         let threads = || pool.load.threads.load(Relaxed);
         let done = Arc::new(AtomicUsize::new(0));
-        let send = |work: Work| pool.send(Priority::Medium, Some(work));
+        let send = |work: Work| pool.send(Priority::Medium, work);
         let count = || {
             let done = done.clone();
             Box::new(move || {
@@ -502,11 +447,11 @@ mod tests {
         });
         assert!(threads() > 5);
 
-        // All calls return, and only the first threads stay.
-        drop(answer);
-        wait("the added threads to end", || threads() == 2);
+        // A free thread is still there after a quiet time.
+        thread::sleep(Duration::from_secs(1));
         send(count());
-        wait("work afterwards", || done.load(Relaxed) == 1002);
+        wait("work after a quiet time", || done.load(Relaxed) == 1002);
+        drop(answer);
     }
 
     #[test]
@@ -521,7 +466,7 @@ mod tests {
                 let _ = hang.lock().unwrap().recv();
                 done.fetch_add(1, Relaxed);
             };
-            pool.send(Priority::Medium, Some(Box::new(work)));
+            pool.send(Priority::Medium, Box::new(work));
         }
         wait("all threads", || {
             pool.load.threads.load(Relaxed) == MAX_THREADS
@@ -532,10 +477,10 @@ mod tests {
         drop(answer);
         wait("all work", || done.load(Relaxed) == MAX_THREADS + 6);
 
-        // Closing the pool ends its threads.
-        let load = Arc::downgrade(&pool.load);
+        // Closing the pool ends its workers. The watcher stays asleep.
+        let load = pool.load.clone();
         drop(pool);
-        wait("the end", || load.strong_count() == 0);
+        wait("the end", || Arc::strong_count(&load) == 2);
     }
 
     #[test]

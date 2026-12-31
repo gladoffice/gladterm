@@ -216,7 +216,7 @@ function on(event)
 end
 ```
 
-`saved.set(value)` admite texto, un número, un booleano o una tabla, hasta 64 KiB como JSON y 16 niveles, y `nil` lo elimina. Una tabla es una lista sin huecos o tiene texto como claves. `saved.get()` devuelve el último valor o `nil`. Usa ambos dentro de `view` y `on`. GladTerm escribe el valor después de cada llamada que no haya fallado, en un archivo que solo tú puedes leer. Es `~/.local/state/gladterm/plugins/ID.json` o bajo `XDG_STATE_HOME`, y `%LOCALAPPDATA%\gladterm\plugins\ID.json` en Windows. No guardes contraseñas ahí.
+`saved.set(value)` admite texto, un número, un booleano o una tabla, hasta 64 KiB como JSON y 16 niveles, y `nil` lo elimina. Una tabla es una lista sin huecos o tiene texto como claves. `saved.get()` devuelve el último valor o `nil`. Usa ambos dentro de `view` y `on`. GladTerm escribe el valor después de cada llamada que no haya fallado, en un archivo que solo tú puedes leer. Es `~/.local/state/gladterm/plugins/ID.json` o bajo `XDG_STATE_HOME`, y `%LOCALAPPDATA%\gladterm\plugins\ID.json` en Windows. Ahí, una letra mayúscula del ID se escribe como `+` y la minúscula, así que el archivo de `Cat` es `+cat.json`. No guardes contraseñas ahí.
 
 El valor sobrevive a las actualizaciones, a las instalaciones fallidas y a la desactivación del complemento. `gladterm plugin remove ID` lo elimina. Con varios escritorios, gana el último que escribe. Si el archivo está dañado o no se puede leer, el complemento se detiene indicando el motivo cuando usa el valor, y el archivo se queda como está. Repáralo o elimínalo y elige **Recargar**. Un complemento que defina su propia variable global `saved` conserva la suya.
 

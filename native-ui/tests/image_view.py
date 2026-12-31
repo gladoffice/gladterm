@@ -58,6 +58,11 @@ class ImageView(ProjectDesktop):
             open_default()
             wait("default app error above the file", error)
             capture_view("open-default-failed")
+            opened.unlink()
+            gio.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/opened"\n')
+            open_default()
+            wait("second default app request", opened.exists)
+            wait("no error after it opened", lambda: not error())
             click(380, 380)
 
     def test_scroll_tall_image_and_fit_it_back_in_the_pane(self):

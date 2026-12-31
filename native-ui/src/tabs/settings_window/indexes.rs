@@ -64,14 +64,7 @@ impl Indexes {
                     Err(error) => Some(error),
                 };
                 if let Some(error) = error.filter(|e| e.kind() != std::io::ErrorKind::Interrupted) {
-                    use std::io::ErrorKind;
-                    let advice = match error.kind() {
-                        ErrorKind::InvalidInput
-                        | ErrorKind::NotFound
-                        | ErrorKind::NotADirectory => tr("Enter a local folder path."),
-                        _ => tr("Check your state directory permissions and available space."),
-                    };
-                    state.error = Some(format!("{advice} {error}"));
+                    state.error = Some(manager::explain(&error));
                 }
                 cx.notify();
             });

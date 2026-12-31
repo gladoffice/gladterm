@@ -6,11 +6,31 @@ import subprocess as sp
 from pathlib import Path
 
 import classic
+from accessibility import accessibility_bus, descendants
 from crash import serve, shell, window
 from editor import keys
 from file_index import find, open_scope
 from flow import count, paste, return_to_main, title, wait
 from settings_files import wait_for_form
+
+import gi  # isort: skip
+
+gi.require_version("Atspi", "2.0")
+from gi.repository import Atspi, GLib
+
+
+def spoken(text):
+    """Whether a screen reader finds this text in a window."""
+    while GLib.MainContext.default().iteration(False):
+        pass
+    try:
+        nodes = descendants(Atspi.get_desktop(0))
+        return any(text in (node.get_name() or "") for node in nodes)
+    except GLib.Error as error:
+        # A page can change while the tree is read.
+        if error.domain != "atspi_error":
+            raise
+        return False
 
 
 def exercise():
@@ -88,6 +108,17 @@ def exercise():
                 "selected content index",
                 lambda: count(classic.SELECTED, (220, 400, 932, 680)) > 5000,
             )
+            # Each refusal says its own reason and does not blame the state directory.
+            link = home / "link"
+            link.symlink_to(root)
+            for folder, reason in (
+                (excluded, f"{excluded} is excluded. Remove it from Excluded folders"),
+                (link, "Choose the folder itself, not a link to it."),
+            ):
+                paste(str(folder))
+                keys("alt+1", "alt+b")
+                wait(reason, lambda reason=reason: spoken(reason))
+                assert not spoken("Check your state directory")
             keys("Escape")
             return_to_main(wid)
             open_scope(wid, root)
@@ -112,4 +143,10 @@ def exercise():
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise SystemExit("Run via native-ui/tests/run.sh on a private display")
-    exercise()
+    bus = accessibility_bus()
+    Atspi.init()
+    try:
+        exercise()
+    finally:
+        Atspi.exit()
+        bus.down()

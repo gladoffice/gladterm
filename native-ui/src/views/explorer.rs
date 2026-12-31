@@ -481,6 +481,8 @@ impl Views {
                     } else if self.notice.is_some() {
                         // An error above can be about another folder.
                         ""
+                    } else if !dir.contents.entries.is_empty() {
+                        tr("Everything in this folder is hidden.")
                     } else {
                         tr("This folder is empty.")
                     }
@@ -535,7 +537,13 @@ impl Views {
             pane = pane.child(self.pointer(cx));
         }
         pane = pane.children(crate::scrollbar::vertical(&self.tree_scroll, cx));
-        if let Some(error) = self.dirs.values().find_map(|dir| dir.message.as_deref()) {
+        // Always the same one if several folders in view have an error.
+        let nested = self.look.mode != Mode::Icons;
+        let failed = self.dirs.iter().filter(|(path, dir)| {
+            dir.message.is_some() && (nested || **path == self.root) && !self.hides(path)
+        });
+        let first = failed.min_by_key(|(path, _)| *path);
+        if let Some(error) = first.and_then(|(_, dir)| dir.message.as_deref()) {
             pane = pane.child(notice(ui, error));
         }
         pane = pane.children(self.root_strip(ui, cx));

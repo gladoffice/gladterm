@@ -413,14 +413,10 @@ impl Views {
     fn choose(&mut self, item: Entry, cx: &mut Context<Self>) {
         if item.is_dir {
             self.selection = Some(item.path.clone());
-            if self
-                .dirs
-                .get(&item.path)
-                .is_none_or(|dir| dir.message.is_some())
-            {
-                self.expand(item.path, cx);
-            } else {
+            if self.dirs.contains_key(&item.path) {
                 self.close_folder(&item.path, cx);
+            } else {
+                self.expand(item.path, cx);
             }
         } else {
             self.request_file(item.path, Open::Preview, None, cx);

@@ -88,7 +88,7 @@
 3 native-ui/tests/run.sh native-ui/tests/workspace.py --failures
 4 native-ui/tests/run.sh native-ui/tests/workspace.py --handoff
 1 native-ui/tests/run.sh native-ui/tests/session_order.py
-3 native-ui/tests/run.sh native-ui/tests/sessions.py
+7 native-ui/tests/run.sh native-ui/tests/sessions.py
 2 native-ui/tests/run.sh native-ui/tests/session_end.py
 5 native-ui/tests/run.sh native-ui/tests/end_all.py
 6 native-ui/tests/run.sh native-ui/tests/launcher.py

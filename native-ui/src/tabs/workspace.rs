@@ -695,7 +695,8 @@ impl Tabs {
                     }
                     Err(e) => {
                         this.display_sessions();
-                        return this.present(Panel::Error(e.to_string()), window, cx);
+                        let socket = e.kind() != io::ErrorKind::Other;
+                        return this.present(Panel::Error(e.to_string(), socket), window, cx);
                     }
                 };
                 if cx.global::<Preferences>().restore_windows {

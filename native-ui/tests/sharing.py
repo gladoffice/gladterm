@@ -63,7 +63,7 @@ def exercise(api):
             sleep(0.25)
             at_rest()
             take_control()
-            title(viewer, "Connection failed")
+            title(viewer, "Could not take control")
             x("key", "Escape")
             title(viewer, "Watching 1")
             focus(owner)

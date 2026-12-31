@@ -75,13 +75,18 @@ def exercise(daemon, api):
         # The list can become stale before Enter. Only the server may grant control.
         other.call("claim", id=1)
         x("key", "Up", "Return")
-        title("Connection failed")
+        # The connection is fine, so only the reason shows, without Retry list.
+        title("Cannot open Session 1")
         before = raw(2)
-        # Space and Enter press Retry list. One Escape leaves it while the
-        # service does not answer.
         x("type", "do-not-execute")
+        x("key", "Escape")
+        title("Sessions")
         daemon.send_signal(signal.SIGSTOP)
         try:
+            x("key", "Return")
+            title("Connection failed")
+            # Space and Enter press Retry list. One Escape leaves it while the
+            # service does not answer.
             x("key", "Return")
             title("Connecting")
             x("key", "Escape")

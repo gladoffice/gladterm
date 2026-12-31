@@ -51,7 +51,7 @@ def exercise():
 
                 # The old row is not this tab, although both are session 1.
                 click(150, wait("old session still listed", selected_row))
-                title(wid, "Connection failed")
+                title(wid, "Cannot open Session 1")
                 x("type", "never-sent")
                 # The keyboard returns to the list, then to the tab.
                 x("key", "Escape")

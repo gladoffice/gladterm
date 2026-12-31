@@ -209,34 +209,32 @@ struct HostView: View {
                         field = $0.object as? UITextField
                         sendAsTyped(field)
                     }
-                // Replacing only the buttons cancels a held touch on a new prompt.
-                Button("input.send") {
+                fresh(revision) {
                     // Ignore the tap while an input method still composes the text.
                     if field?.markedTextRange == nil { session.sendDraft(revision: revision) }
-                }
+                } label: { Text("input.send") }
                     .buttonStyle(.borderedProminent).foregroundColor(.canvas)
                     .disabled(session.busy || !valid || session.draft.isEmpty)
-                    .id(revision)
             }
             HStack {
                 arrow(.left, "arrow-left", "input.left", revision)
                 arrow(.up, "arrow-up", "input.up", revision)
                 arrow(.down, "arrow-down", "input.down", revision)
                 arrow(.right, "arrow-right", "input.right", revision)
-                Button("input.tab") { session.press(.tab, revision: revision) }
-            }.buttonStyle(.bordered).disabled(session.busy).id(revision)
+                fresh(revision) { session.press(.tab, revision: revision) } label: { Text("input.tab") }
+            }.buttonStyle(.bordered).disabled(session.busy)
             HStack {
-                Button("input.escape") { session.press(.escape, revision: revision) }.id(revision)
+                fresh(revision) { session.press(.escape, revision: revision) } label: { Text("input.escape") }
                 // Ctrl+C answers no prompt, so a new frame does not cancel its tap.
                 Button("input.interrupt") { session.press(.interrupt, revision: revision) }
                 Spacer()
-                Button {
+                fresh(revision) {
                     if field?.markedTextRange == nil && session.draft.isEmpty {
                         session.press(.enter, revision: revision)
                     }
                 } label: {
                     Label("input.enter", image: "corner-down-left")
-                }.disabled(!session.draft.isEmpty).id(revision)
+                }.disabled(!session.draft.isEmpty)
             }.buttonStyle(.bordered).disabled(session.busy)
         }
     }
@@ -252,8 +250,17 @@ struct HostView: View {
 
     private func arrow(_ key: TerminalKey, _ image: String, _ label: LocalizedStringKey,
                        _ revision: UInt64) -> some View {
-        Button { session.press(key, revision: revision) } label: {
+        fresh(revision) { session.press(key, revision: revision) } label: {
             Image(image).frame(maxWidth: .infinity)
         }.accessibilityLabel(Text(label))
+    }
+
+    /// A button for one screen. The next screen replaces it, which cancels a held touch.
+    /// VoiceOver keeps its place, because the element around the button stays.
+    private func fresh<Content: View>(_ revision: UInt64, action: @escaping () -> Void,
+                                      @ViewBuilder label: () -> Content) -> some View {
+        HStack { Button(action: action, label: label).id(revision) }
+            .accessibilityElement(children: .combine)
+            .accessibilityAction(.default, action)
     }
 }

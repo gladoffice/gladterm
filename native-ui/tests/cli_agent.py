@@ -633,7 +633,7 @@ def refuse(cli):
 def older_text(cli, project):
     """The older command for text has the same guard, also for the user."""
     agent = start(cli, "start", "claude", "--cwd", project, "--focus")
-    cli.text(*agent.on("view", "terminal"))
+    cli.text(*agent.on("view", "terminal", "--focus"))
     cli.text("pane", "focus", "--pane", agent.pane)
     send = "cli", "--window", cli.window, "send-text", "--pane-id", agent.pane, "1"
     cli.text(*agent.on("message", "ask"))

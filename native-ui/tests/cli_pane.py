@@ -11,6 +11,7 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from shutil import copyfileobj
 from threading import Event, Thread
+from time import sleep
 
 from cli import APP, BASH, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from cli_events import listen

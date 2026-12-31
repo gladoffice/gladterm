@@ -151,6 +151,7 @@ def follows_other_programs(cli):
     changed()
     # The selected line moves with its file. It goes when that file changes. Only new
     # files with one line: the patch has to fit, because a scrolled one stays as it is.
+    cli.json("dock", "resize", "bottom", "--size", 400)
     chosen = ROOT / "2.txt"
     chosen.write_text("chosen\n")
     git("add", "2.txt")

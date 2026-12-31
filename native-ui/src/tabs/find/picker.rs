@@ -51,7 +51,9 @@ impl Find {
                 source.checked ^= true;
             }
         } else {
-            let checked = !self.all_checked();
+            // Right after opening, the detached sessions are not known yet. So
+            // without the list, one known session does not count as all.
+            let checked = !self.all_checked() || !self.every && self.picker.is_none();
             for source in &mut self.sources {
                 source.checked = checked;
             }

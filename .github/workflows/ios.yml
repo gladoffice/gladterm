@@ -43,6 +43,10 @@ jobs:
             "PYTHONPATH=$PWD:$PWD/mobile/core/target/debug" >> "$GITHUB_ENV"
           printf '%s\n' "$JAVA_HOME_21_X64/bin" "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           export JAVA_HOME=$JAVA_HOME_21_X64
+          # avdmanager and the emulator look in different folders by default.
+          export ANDROID_AVD_HOME=$RUNNER_TEMP/avd
+          mkdir "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           sdk=$ANDROID_HOME/cmdline-tools/latest/bin
           (yes || true) | "$sdk/sdkmanager" --licenses > /dev/null
           "$sdk/sdkmanager" emulator platform-tools 'build-tools;36.0.0' 'platforms;android-36' \
@@ -77,6 +81,8 @@ jobs:
           nohup "$ANDROID_HOME/emulator/emulator" -avd gladterm-test -port 5582 -memory 3072 \
             -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
             > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          sleep 15
+          kill -0 $! || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
           # shellcheck disable=SC2016 # The device expands this.
           timeout 600 adb -s emulator-5582 wait-for-device shell \
             'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done'

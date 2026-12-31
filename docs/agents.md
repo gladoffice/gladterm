@@ -11,7 +11,14 @@ In a fresh local shell, run the program normally. The original interface appears
 
 The desktop looks at the local foreground process and known interpreter scripts. Arbitrary wrappers and remote process names may be unavailable. For a recognized native Claude Code or Codex process, switching views never starts another program. **Chat** is on the left and **Terminal** is on the right. Other ACP programs and ACP conversations have no such switch.
 
-If the shell bypassed startup integration, opening Chat checks the local foreground job again. For Claude Code, GladTerm matches the PID and process start time against the CLI's session metadata and reads recent user and assistant messages from that session's JSONL transcript. If its shell set another `CLAUDE_CONFIG_DIR`, GladTerm reads that folder instead. Chat also shows commands that Claude Code runs itself and what they printed, such as `/context`. It follows `/clear` and `/resume` to the new conversation and keeps your draft. `/skills`, `/cost` and other panels leave nothing in the transcript, so they appear only in the original screen. If `/resume` or the list of agents opens a background session in this terminal, Claude Code does not say which one it shows. GladTerm notices this only on this computer, not over SSH. Chat then closes instead of sending your message to a conversation that you do not see. Continue in Terminal. Chat reads up to the last 4 MiB of the transcript when it opens. Chat and local history search include follow-ups that Claude accepts between tool calls. They skip pending queue entries, background notifications and messages from other agents. A shared Codex server can hold unrelated threads. Without a verified event source, Chat shows only the current terminal viewport and cannot reconstruct off-screen history or display structured tool events. Use **F6** for decisions and to check delivery. Sending still requires a matching foreground program and an empty native prompt. The terminal service checks the foreground process group and screen revision before writing.
+Chat also opens for a `claude` that is already running without this integration, for example after `command claude`. It shows the recent messages, follows `/clear` and `/resume` to the new conversation and keeps your draft. If Chat closes, continue in Terminal. Use **F6** for decisions and to check delivery.
+
+- **What appears.** Your messages and those of Claude, from up to the last 4 MiB of the transcript. Chat also shows commands that Claude Code runs itself and what they printed, such as `/context`. `/skills`, `/cost` and other panels leave nothing in the transcript, so they appear only in the original screen.
+- **Follow-ups.** Chat and local history search include follow-ups that Claude accepts between tool calls. They skip pending queue entries, background notifications and messages from other agents.
+- **Background sessions.** If `/resume` or the list of agents opens a background session in this terminal, Claude Code does not say which one it shows. Chat then closes instead of sending your message to a conversation that you do not see. GladTerm notices this only on this computer, not over SSH.
+- **Without events.** A shared Codex server can hold unrelated threads. Without a verified event source, Chat shows only the current terminal viewport and cannot reconstruct off-screen history or display structured tool events.
+
+**How it works.** Opening Chat checks the local foreground job again. GladTerm matches the PID and process start time against the session metadata of Claude Code and reads that session's JSONL transcript. If its shell set another `CLAUDE_CONFIG_DIR`, GladTerm reads that folder instead. Sending still requires a matching foreground program and an empty native prompt. The terminal service checks the foreground process group and screen revision before writing.
 
 ### Antigravity in its terminal
 
@@ -58,7 +65,7 @@ Commands keep their meaning. `gladterm agent start NAME` and `--agent NAME` use 
 - **Show or hide.** Every installed agent is in the **+** menu and the command palette until you turn its switch off. With TUI and ACP on, both share one icon. A hidden agent still works by its name, for example with `gladterm agent start`. Its running sessions, saved tabs and shortcuts stay, as do Chat and status when you type its command in a shell.
 - **Change.** Select an agent to edit its name, program, arguments or logo. **Edited** marks it in the list. GladTerm saves only what differs, so the rest follows later versions. **Reset** brings back the built-in entry and leaves its switch alone.
 - **Add your own.** **Create** adds another entry, for example **Claude Opus** with the program `claude` and the arguments `--model opus`. GladTerm recognizes a program by its file name. If it is one of the [22 agents with screen rules](#status-of-agents-without-events), the entry has the same Chat and status. Any other program is only a terminal. **Remove** deletes your entry.
-- **Arguments.** They apply when you start the agent from GladTerm. Options for the model, permissions and similar settings also apply when it [continues that conversation after a restart](#continuing-after-a-restart). GladTerm sets `--settings` of Claude Code and `--remote` of Codex itself for Chat, so the form refuses them. It warns about options with which this agent runs commands without asking, such as `--yolo` of Codex or `--always-approve` of Grok. Only options confirmed for the agent's terminal interface count, so an agent that you added yourself gets no warning. OpenCode has Chat only with `--auto`, `--continue`, `--session`, `--prompt` and a folder.
+- **Arguments.** They apply when you start the agent from GladTerm. Options for the model, permissions and similar settings also apply when it [continues that conversation after a restart](#continuing-after-a-restart). GladTerm sets `--settings` of Claude Code and `--remote` of Codex itself for Chat, so the form refuses them. It warns about options with which this agent runs commands without asking, such as `--yolo` of Codex or `--always-approve` of Grok. Only options confirmed for the agent's terminal interface count, so a program that GladTerm does not know gets no warning. An entry that you added yourself gets it if its program is a known one, such as `claude`. OpenCode has Chat only with `--auto`, `--continue`, `--session`, `--prompt` and a folder.
 
 **Ctrl+Shift+A** opens Claude Code in a new tab and **Ctrl+Shift+D** opens Codex. Press **Ctrl+PageUp** to return to the original tab. These agent launchers require a local session and are unavailable with an explicit `--socket`.
 
@@ -183,7 +190,20 @@ When Claude Code or Codex asks a question, wants a plan approved or requests a p
 
 Choices stay in the form until you confirm them. GladTerm then moves the original dialog key by key and checks after each key that the screen shows the expected change. If it does not, GladTerm stops, explains why and shows the original prompt. It never repeats a key. Your choices also stay while you look at Terminal, another tab or the original prompt, until the dialog ends. With several questions, a click on a tab moves the original dialog to that question, and the last page lists your answers before you submit them. If you changed an answer and did not confirm it, GladTerm names the question instead of submitting. After Claude continues, a card in the conversation shows each question with your answer. Codex has no page with all answers. **Submit** on its last question sends them.
 
-A permission request shows the whole command, change, address or tool call with the reason and remarks of the program. GladTerm compares the dialog on the screen with what the program recorded about the pending call. Every character must agree, or the original prompt appears instead. In a Claude Code file change, `...` marks lines that Claude Code does not show between changes or at either end of an overwritten file. The original prompt appears if the dialog leaves out a required part of the change, if a tool call has fields that the dialog does not mention, or if the text contains characters that a terminal hides. Nothing is chosen in advance. The choices keep the words of the program, including shortcuts that only work in its own dialog. A warning marks each choice that allows more than this one time. In Claude Code, text under **No** tells Claude what to do instead. Codex has no such field. After **No** it waits for your next message. For Codex, the form also names the working directory, which its dialog leaves out. If Claude counts several waiting requests, the form shows the place of this one, such as **1/3**. More requests do not disturb your answer. A narrow window can hide the place of a subagent's request. The original prompt appears then, and the form returns with your text when the window is wide again. The original prompt also appears if two pending calls are equal and Claude shows no place. A call that Claude never finished no longer counts once you send your next message.
+A permission request shows the whole command, change, address or tool call with the reason and remarks of the program. If GladTerm cannot match it exactly to the screen, you see the original prompt instead. Nothing is chosen in advance, and a warning marks each choice that allows more than this one time. The choices keep the words of the program, including shortcuts that only work in its own dialog.
+
+- **No.** In Claude Code, text under **No** tells Claude what to do instead. Codex has no such field. After **No** it waits for your next message.
+- **Several requests.** If Claude counts several waiting requests, the form shows the place of this one, such as **1/3**. More requests do not disturb your answer.
+- **Changes.** In a Claude Code file change, `...` marks lines that Claude Code does not show between changes or at either end of an overwritten file.
+- **Working directory.** For Codex, the form also names the working directory, which its dialog leaves out.
+
+GladTerm compares the dialog on the screen with what the program recorded about the pending call, and every character must agree. The original prompt also appears in these cases:
+
+- The dialog leaves out a required part of the change.
+- A tool call has fields that the dialog does not mention.
+- The text contains characters that a terminal hides.
+- A narrow window hides the place of a subagent's request. The form returns with your text when the window is wide again.
+- Two pending calls are equal and Claude shows no place. A call that Claude never finished no longer counts once you send your next message.
 
 In a form of Antigravity, options that allow more than this one call have the color of a warning. To write your own answer to its question or to change a command, use the original prompt. Canceling an approval chooses its last option, **No**.
 
@@ -341,7 +361,7 @@ sid=$(./gladterm claude --cd ~/project --detach)
 
 1. Choose a theme, sign in, and confirm trust in the original CLI. The local controller window automatically opens Chat when it detects an empty prompt line. **F6** switches between Chat and the original screen of the same process. Running `command claude` directly skips these hooks.
 2. Click **Send** or press **Enter** to submit a regular message. Use **Shift+Enter** for a line break, **Quote** to quote a reply or selection, and **Copy code** to copy code. **Ctrl+Shift+E** collapses or expands the input box. While it is collapsed, typed text goes nowhere, and the status bar says how to open it. Use [native commands](#native-commands-in-chat) for the model picker and shell mode. Answer approvals and questions in the [form](#answer-questions-and-permission-requests-in-chat). Return to the original screen for a dialog without a form. To cancel, [stop the turn](#stop-a-turn-or-change-the-mode-in-chat) in Chat.
-3. Choose **Keep running** when closing the window, then reattach from the session list or with `./gladterm attach ID`. The local controller window automatically selects **Session events**. To end the session and remove its temporary settings and event file, confirm the ID with `./gladterm list` and run `./gladterm close ID`. A regular `./gladterm open -- claude` starts without GladTerm hooks.
+3. Choose **Keep running** when closing the window, then reattach from the session list or with `./gladterm attach ID`. The local controller window opens Chat again when it detects an empty prompt line. To end the session and remove its temporary settings and event file, confirm the ID with `./gladterm list` and run `./gladterm close ID`. A regular `./gladterm open -- claude` starts without GladTerm hooks.
 
 ### Stop a turn or change the mode in Chat
 
@@ -367,7 +387,18 @@ Claude Code and Codex share the same GPUI message list, editor, and status area.
 
 When Claude Code offers a dim suggestion in its empty prompt, Chat shows the text in the empty composer. Press **Tab** or **Right**, or click **Terminal suggestions**, to copy it into a local draft. Review or edit it before pressing **Enter**. Typing your own message ignores the suggestion. Chat never submits the suggestion on its own. If the original input is ambiguous, check **Adapter → Sending** or press **F6** to inspect the prompt.
 
-Claude Code can accept a follow-up while a reply is in progress. Press **Enter** to send it to the original CLI, which controls when it runs. GladTerm requires the foreground Claude process, an empty live prompt and bracketed paste. Claude replaces its prompt with the dialog while a permission request waits, so Chat accepts messages again soon after you answer, even if the approved tool is still running. A status label in the upper border of the prompt is fine. Press F6 to check any text already on the original screen. Right before writing, GladTerm reads a fresh frame and requires an empty prompt, so animations and a changing status line do not matter. The service writes only if that frame and the foreground program are still current. If it refuses, nothing was sent, and Chat checks everything again for up to three seconds. A write with an unknown result is never repeated. GladTerm sends one bracketed paste followed by Enter. Before sending, Chat turns tabs and no-break spaces into ordinary spaces and removes trailing newlines, color codes and other invisible characters. Emoji and icon-font symbols stay in the message. The draft shows the cleaned text. Drafts can contain up to 64 KiB. For a regular message in a managed session, it clears an unchanged draft only after receiving `UserPromptSubmit`. This confirms that the program received the submission. For direct sessions such as `claude --resume`, Chat also recognizes an exact match in Claude's live queue. Model processing may still be pending. If the program reports nothing within 15 seconds, for example because one of its hooks refused the message, the wait ends and the draft stays. Press F6 to check before you risk sending a duplicate.
+To send a follow-up while Claude works, press **Enter**. Claude decides when it reads the message. The draft stays until Claude reports the message. If no report comes within 15 seconds, for example because one of its hooks refused the message, the wait ends. Press **F6** and look before you send again, or you risk a duplicate.
+
+- **During a permission request.** Claude replaces its prompt with the dialog, so Chat accepts messages again soon after you answer, even if the approved tool is still running.
+- **Text in the original prompt.** Chat sends only while that prompt is empty. Press **F6** to check any text there. A status label in the upper border of the prompt is fine.
+- **Cleaned text.** Before sending, Chat turns tabs and no-break spaces into ordinary spaces and removes trailing newlines, color codes and other invisible characters. Emoji and icon-font symbols stay. The draft shows the cleaned text.
+- **Length.** Drafts can contain up to 64 KiB.
+
+**How it works.** GladTerm requires the foreground Claude process, an empty live prompt and bracketed paste.
+
+- Right before writing, GladTerm reads a fresh frame and checks the prompt again, so animations and a changing status line do not matter. The service writes only if that frame and the foreground program are still current. It sends one bracketed paste followed by Enter.
+- If the service refuses, nothing was sent, and Chat checks everything again for up to three seconds. A write with an unknown result is never repeated.
+- In a managed session, `UserPromptSubmit` confirms a regular message. In a local session, an exact match in Claude's live queue does too, also for direct sessions such as `claude --resume`. Chat then clears an unchanged draft. Both confirm that the program received the message. Model processing may still be pending.
 
 In a local session, Chat lists prompts that Claude has not read yet as **Queued**, including those typed in the original terminal. The short progress updates that Claude shows while it works become part of [the line for its tool calls](#follow-what-the-agent-is-doing). Chat reads both from the session transcript. Private reasoning is never shown.
 
@@ -387,7 +418,34 @@ Missing display fragments can leave gaps in a reply. Once Claude reports that th
 
 **Data and permissions**
 
-The [Rust launcher](../src/bin/gladterm-claude.rs) uses [`--settings`](https://code.claude.com/docs/en/cli-reference) to load command hooks for this session, leaving personal and project settings untouched. Each hook invocation writes only filtered JSONL and returns no content or approval decision to Claude Code. Records contain submission markers, assistant replies, the progress updates shown in the original screen, the one-line summary of a finished background task, the error of a failed request, tool names, call IDs, phases, batches, and session IDs. In a local session, Chat uses the call ID to read the description, command or path of a call, the number of changed lines and the first line of an error from the transcript that Claude Code keeps. It holds these shortened lines in memory and never writes them to the event file. The current tab keeps the last 32 prompts sent from Chat in memory for display. Prompts sent from the original screen or before reconnection appear as placeholders. Only the most recent part of long conversations appears in Chat. Press F6 for the full original screen. Subagent messages and tool activity are skipped. Only their permission requests appear, with the tool name and subagent ID. After a subagent asks, GladTerm records its batch completion or stop event to settle the request. These markers omit tool arguments and results. After an upgrade, update the service, launcher and desktop together. An older desktop shows these records as part of the parent conversation. GladTerm omits user prompt fields, tool arguments, execution results, and approval details, although assistant text can still contain that information.
+For Chat, GladTerm saves an event file on the computer that runs the session, until the session is removed. It leaves out your prompts and what tools receive and return.
+
+Saved in the event file:
+
+- markers for submitted messages, without their text
+- assistant replies and the progress updates shown in the original screen
+- the one-line summary of a finished background task
+- the error of a failed request
+- tool names, call IDs, phases, batches and session IDs
+- for a subagent, only its permission requests with the tool name and subagent ID, and the batch completion or stop event that settles them
+
+Never saved there:
+
+- user prompt fields
+- tool arguments and execution results
+- approval details
+- messages and other tool activity of subagents
+
+Assistant text can still contain that information.
+
+Chat keeps some more in memory only:
+
+- In a local session, it uses the call ID to read the description, command or path of a call, the number of changed lines and the first line of an error from the transcript that Claude Code keeps. It shortens these lines and never writes them to the event file.
+- The current tab keeps the last 32 prompts sent from Chat for display. Prompts sent from the original screen or before reconnection appear as placeholders.
+
+Only the most recent part of long conversations appears in Chat. Press F6 for the full original screen.
+
+**How it works.** The [Rust launcher](../src/bin/gladterm-claude.rs) uses [`--settings`](https://code.claude.com/docs/en/cli-reference) to load command hooks for this session, leaving personal and project settings untouched. Each hook invocation writes only filtered JSONL and returns no content or approval decision to Claude Code. After an upgrade, update the service, launcher and desktop together. An older desktop shows the records of subagents as part of the parent conversation.
 
 **What gets saved**
 
@@ -410,7 +468,8 @@ Chat and the TUI of OpenCode 2 show the same conversation. Click **OpenCode** in
 
 **Without Chat.** OpenCode then starts unchanged:
 
-- with `--standalone`, `--server`, a folder or an option that GladTerm does not know
+- with `--standalone`, `--server`, a subcommand or an option that GladTerm does not know
+- if you type a folder as the first argument in a shell, as in `opencode ~/project`. A folder in the arguments of [Settings → Agents](#choose-and-change-agents) keeps Chat.
 - if GladTerm cannot read or merge the plugins in `cli.json` or in your own `OPENCODE_CLI_CONFIG_CONTENT`, for example a path with `~` or a substitution
 - if you have settings of OpenCode 1 but no `cli.json` yet. Version 2 creates it when it starts.
 - with `command opencode`, in Fish, PowerShell or another shell, or if `opencode` is your own alias or function

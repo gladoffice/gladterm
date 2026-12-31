@@ -21,7 +21,13 @@ cp -i plugins/chat-hooks/20-language.lua "$dir/"
 
 Return to a managed Chat and press **F5**. Type `你好`, a space, and `private@example.com`, then press Enter. The draft should now read `请用中文回答。` on the first line and `你好 [email]` on the next. Review it and send it again. The hooks block prompts containing `PRIVATE:`. To disable them, move the scripts out of the directory and press F5 in each open Chat. The [email example](../plugins/chat-hooks/10-privacy.lua) replaces one specific email address. The [language example](../plugins/chat-hooks/20-language.lua) checks for a common range of Han characters and may mistake Japanese text or code for Chinese.
 
-Regular `.lua` files in this directory run in filename order. Each script receives the previous script's output as its input. Each has a separate Lua state on the current Chat's worker thread. Reloading recreates the states and leaving the view releases them. The entry point is `function handle(event)`. The value of `event.harness` is `claude`, `codex`, or the filename of a third-party Chat adapter with the `.chat.lua` suffix removed. [ACP mode](agents.md#two-way-acp) uses the NAME specified at launch. Both modes use the same hooks for a given name. Draft-only Chat has no send action.
+Regular `.lua` files in this directory run in filename order. Each script receives the previous script's output as its input. Each has a separate Lua state on the current Chat's worker thread. Reloading recreates the states and leaving the view releases them. The entry point is `function handle(event)`. The value of `event.harness` names the agent:
+
+- `claude`, `codex`, `opencode` or `agy` (Antigravity) in the built-in Chat of these programs
+- the filename without `.chat.lua` for a Chat adapter
+- the NAME specified at launch for [ACP mode](agents.md#two-way-acp), for example `claude-agent-acp`. From the **+** menu it is the ID of the entry, which is the executable name for a built-in one.
+
+The same name can stand for both modes: OpenCode is `opencode` in its terminal and over ACP. A hook that protects private text should not check `event.harness` at all, because a list of names misses every agent that you add later. Draft-only Chat has no send action.
 
 | event.kind | event.text | When the hook runs |
 | --- | --- | --- |

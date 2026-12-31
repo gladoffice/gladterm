@@ -11,8 +11,8 @@ use crate::{
 };
 use gladterm_control::commands::host::Pairing;
 use gpui::{
-    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, Window, div, prelude::*, px,
-    rgb,
+    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, Task, Window, div, prelude::*,
+    px, rgb,
 };
 use std::{fs, io, path::PathBuf, process::Child};
 pub(super) use tunnel::Host;
@@ -126,6 +126,7 @@ pub(super) struct Hosts {
     socket: Entity<Draft>,
     /// Why the saved hosts cannot be read.
     unread: Option<String>,
+    reading: Option<Task<()>>,
     pub(super) error: Option<String>,
 }
 
@@ -143,6 +144,7 @@ impl Hosts {
         Self {
             profiles,
             unread,
+            reading: None,
             scroll: Default::default(),
             highlighted: None,
             pairing: None,
@@ -162,10 +164,18 @@ impl Hosts {
         }
     }
 
-    /// Show hosts.json as it is now. What the user entered stays.
+    /// Show hosts.json as it is now without letting the window wait for the disk.
     pub(super) fn read_again(&mut self, cx: &mut Context<SettingsWindow>) {
+        let read = cx.background_spawn(async { Self::read() });
+        self.reading = Some(cx.spawn(async move |settings, cx| {
+            let (list, unread) = read.await;
+            let _ = settings.update(cx, |settings, cx| settings.hosts.show(list, unread, cx));
+        }));
+    }
+
+    /// What the user entered stays, also what came while the file was read.
+    fn show(&mut self, list: Vec<Host>, unread: Option<String>, cx: &mut Context<SettingsWindow>) {
         let entered = self.unsaved(cx);
-        let (list, unread) = Self::read();
         if list != self.profiles {
             self.refresh(list);
         }
@@ -190,8 +200,9 @@ impl Hosts {
         self.error = None;
     }
 
-    /// Follow a change that a command made in the saved list.
+    /// Follow a change of the saved list. A read that began before is out of date.
     pub(super) fn refresh(&mut self, list: Vec<Host>) {
+        self.reading = None;
         self.highlighted = None;
         self.profiles = list;
         self.unread = None;

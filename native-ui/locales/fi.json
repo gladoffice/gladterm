@@ -2043,5 +2043,6 @@
   "Empty window": "Tyhjä ikkuna",
   "Chat welcome page": "Keskustelun aloitussivu",
   "Tab title": "Välilehden otsikko",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Tallennettu Git LFS:llä. Rivejä ei voi verrata tässä."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Tallennettu Git LFS:llä. Rivejä ei voi verrata tässä.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}"
 }

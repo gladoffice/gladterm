@@ -2043,5 +2043,6 @@
   "Empty window": "پنجرهٔ خالی",
   "Chat welcome page": "صفحهٔ خوشامدگویی گفتگو",
   "Tab title": "عنوان زبانه",
-  "Stored with Git LFS. Its lines cannot be compared here.": "با Git LFS ذخیره شده است. سطرهای آن را نمی‌توان اینجا مقایسه کرد."
+  "Stored with Git LFS. Its lines cannot be compared here.": "با Git LFS ذخیره شده است. سطرهای آن را نمی‌توان اینجا مقایسه کرد.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}"
 }

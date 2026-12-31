@@ -2043,5 +2043,6 @@
   "Empty window": "Ventana vacía",
   "Chat welcome page": "Página de bienvenida del Chat",
   "Tab title": "Título de la pestaña",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Se guarda con Git LFS. Sus líneas no se pueden comparar aquí."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Se guarda con Git LFS. Sus líneas no se pueden comparar aquí.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}"
 }

@@ -2043,5 +2043,6 @@
   "Empty window": "หน้าต่างว่าง",
   "Chat welcome page": "หน้าต้อนรับของแชต",
   "Tab title": "ชื่อเรื่องของแท็บ",
-  "Stored with Git LFS. Its lines cannot be compared here.": "จัดเก็บด้วย Git LFS เปรียบเทียบบรรทัดที่นี่ไม่ได้"
+  "Stored with Git LFS. Its lines cannot be compared here.": "จัดเก็บด้วย Git LFS เปรียบเทียบบรรทัดที่นี่ไม่ได้",
+  "Connection {}   ·   {}": "Connection {}   ·   {}"
 }

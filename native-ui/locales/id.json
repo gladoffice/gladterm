@@ -2043,5 +2043,6 @@
   "Empty window": "Jendela kosong",
   "Chat welcome page": "Halaman sambutan Obrolan",
   "Tab title": "Judul tab",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Disimpan dengan Git LFS. Barisnya tidak dapat dibandingkan di sini."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Disimpan dengan Git LFS. Barisnya tidak dapat dibandingkan di sini.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}"
 }

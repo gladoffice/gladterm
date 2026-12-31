@@ -2043,5 +2043,6 @@
   "Empty window": "חלון ריק",
   "Chat welcome page": "דף הפתיחה של הצ׳אט",
   "Tab title": "כותרת הלשונית",
-  "Stored with Git LFS. Its lines cannot be compared here.": "נשמר באמצעות Git LFS. אי אפשר להשוות כאן את השורות שלו."
+  "Stored with Git LFS. Its lines cannot be compared here.": "נשמר באמצעות Git LFS. אי אפשר להשוות כאן את השורות שלו.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}"
 }

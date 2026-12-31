@@ -2043,5 +2043,6 @@
   "Empty window": "空のウィンドウ",
   "Chat welcome page": "チャットのようこそページ",
   "Tab title": "タブのタイトル",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Git LFSで保存されています。ここでは行を比較できません。"
+  "Stored with Git LFS. Its lines cannot be compared here.": "Git LFSで保存されています。ここでは行を比較できません。",
+  "Connection {}   ·   {}": "Connection {}   ·   {}"
 }

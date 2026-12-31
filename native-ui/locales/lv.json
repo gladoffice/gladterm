@@ -2043,5 +2043,6 @@
   "Empty window": "Tukšs logs",
   "Chat welcome page": "Tērzēšanas sveiciena lapa",
   "Tab title": "Cilnes virsraksts",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Saglabāts ar Git LFS. Rindas šeit nevar salīdzināt."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Saglabāts ar Git LFS. Rindas šeit nevar salīdzināt.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}"
 }

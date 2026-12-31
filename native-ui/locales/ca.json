@@ -2043,5 +2043,6 @@
   "Empty window": "Finestra buida",
   "Chat welcome page": "Pàgina de benvinguda del Xat",
   "Tab title": "Títol de la pestanya",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Desat amb Git LFS. Les seves línies no es poden comparar aquí."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Desat amb Git LFS. Les seves línies no es poden comparar aquí.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}"
 }

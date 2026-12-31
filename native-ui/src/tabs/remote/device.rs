@@ -87,15 +87,24 @@ async fn exchange(
     Reply::read(request["op"].as_str().unwrap_or_default(), &bytes)
 }
 
-/// Lines that the user typed for a session of the other computer before the
-/// session or the connection ended, and whether one could have arrived there.
+/// A line that the user typed for a session of the other computer before the
+/// session or the connection ended.
+#[derive(Debug, PartialEq)]
+struct Line {
+    /// Session numbers repeat on the next computer.
+    connection: usize,
+    session: u64,
+    text: String,
+    /// Whether it could have arrived there.
+    uncertain: bool,
+}
+
 #[derive(Default)]
-struct Unsent(Vec<(u64, String, bool)>);
+struct Unsent(Vec<Line>);
 
 impl Unsent {
-    fn keep(&mut self, session: u64, text: &str, uncertain: bool) {
-        let line = (session, text.to_owned(), uncertain);
-        if !text.is_empty() && !self.0.contains(&line) {
+    fn keep(&mut self, line: Line) {
+        if !line.text.is_empty() && !self.0.contains(&line) {
             self.0.push(line);
         }
     }
@@ -103,6 +112,8 @@ impl Unsent {
 
 pub struct Device {
     unsent: Unsent,
+    /// Counts the connections of this page.
+    number: usize,
     /// The session on the screen, or the last one.
     session: u64,
     connection: Option<(async_channel::Sender<Value>, Task<()>)>,
@@ -110,9 +121,10 @@ pub struct Device {
     writable: bool,
     pending: bool,
     draft: Entity<Draft>,
-    /// The screen at the press of Send text or Enter. The release can follow a
-    /// newer screen, which the user did not mean. The host refuses the old one.
-    pressed: Option<u64>,
+    /// The screen and the text at the press of Send text or Enter. The release can
+    /// follow another one, which the user did not mean. The host refuses the old
+    /// screen.
+    pressed: Option<(u64, String)>,
     /// The text of an input that the host has not answered, empty for a key.
     unconfirmed: Option<String>,
     notice: Option<&'static str>,
@@ -122,6 +134,7 @@ impl Device {
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
             unsent: Unsent::default(),
+            number: 0,
             session: 0,
             connection: None,
             content: None,
@@ -146,11 +159,8 @@ impl Device {
     pub fn end(&mut self, notice: Option<&'static str>, cx: &mut Context<Self>) {
         let unconfirmed = self.unconfirmed.take();
         // A line of its own, as what was typed since has certainly not been sent.
-        self.unsent.keep(
-            self.session,
-            unconfirmed.as_deref().unwrap_or_default(),
-            true,
-        );
+        self.unsent
+            .keep(self.line(unconfirmed.as_deref().unwrap_or_default(), true));
         self.notice = if unconfirmed.is_some() {
             Some(
                 "Connection ended before the other computer confirmed your last input. Check the terminal there before you repeat it.",
@@ -197,10 +207,19 @@ impl Device {
         self.draft.read(cx).text()
     }
 
+    fn line(&self, text: &str, uncertain: bool) -> Line {
+        Line {
+            connection: self.number,
+            session: self.session,
+            text: text.to_owned(),
+            uncertain,
+        }
+    }
+
     /// A line belongs to its session. Never leave it in the field for another one.
     fn set_aside(&mut self, cx: &mut Context<Self>) {
         self.unsent
-            .keep(self.session, self.draft.read(cx).text(), false);
+            .keep(self.line(self.draft.read(cx).text(), false));
         self.draft
             .update(cx, |draft, cx| draft.set_text(String::new(), cx));
     }
@@ -280,6 +299,7 @@ impl Device {
                 });
             }
         });
+        self.number += 1;
         self.connection = Some((sender, task));
         self.notice = Some("Connecting…");
         cx.notify();
@@ -397,18 +417,28 @@ impl Render for Device {
             button(label, label.into())
                 .on_mouse_down(
                     MouseButton::Left,
-                    cx.listener(move |this, _, _, _| this.pressed = Some(revision)),
+                    cx.listener(move |this, _, _, cx| {
+                        this.pressed = Some((revision, this.typed(cx).to_owned()));
+                    }),
                 )
-                .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, _| {
+                .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, cx| {
                     let k = &e.keystroke;
                     let presses = matches!(k.key.as_str(), "enter" | "space");
                     if presses && !k.modifiers.modified() && !e.is_held {
-                        this.pressed = Some(revision);
+                        this.pressed = Some((revision, this.typed(cx).to_owned()));
                     }
                 }))
                 .when(!self.pending, |b| {
                     b.on_click(cx.listener(move |this, _, _, cx| {
-                        let revision = this.pressed.take().unwrap_or(revision);
+                        let (revision, text) = this
+                            .pressed
+                            .take()
+                            .unwrap_or_else(|| (revision, this.typed(cx).to_owned()));
+                        if text != this.typed(cx) {
+                            this.notice = Some("Review the latest screen before trying again.");
+                            cx.notify();
+                            return;
+                        }
                         let mut request = request.clone();
                         request["revision"] = revision.into();
                         this.request(request, cx);
@@ -429,10 +459,13 @@ impl Render for Device {
                     .on_click(cx.listener(|this, _, _, cx| this.end(None, cx))),
             );
         }
-        for (i, (session, line, uncertain)) in self.unsent.0.iter().enumerate() {
-            let text = line.clone();
-            let title = crate::tabs::session_title(*session);
-            let state = if *uncertain {
+        for (i, line) in self.unsent.0.iter().enumerate() {
+            let text = line.text.clone();
+            let mut title = crate::tabs::session_title(line.session);
+            if line.connection != self.number {
+                title = msg("Connection {}   ·   {}", &[&line.connection, &title]);
+            }
+            let state = if line.uncertain {
                 msg("Delivery unknown   ·   {}", &[&title])
             } else {
                 msg("Not sent   ·   {}", &[&title])
@@ -443,7 +476,7 @@ impl Render for Device {
                     .items_center()
                     .gap_2()
                     .child(state)
-                    .child(div().flex_1().min_w_0().truncate().child(line.clone()))
+                    .child(div().flex_1().min_w_0().truncate().child(text.clone()))
                     .child(
                         button("Copy", ("copy-unsent", i).into())
                             .aria_description(title.clone())
@@ -582,14 +615,26 @@ mod tests {
 
     #[test]
     fn a_line_stays_with_its_session_until_the_user_discards_it() {
+        let line = |connection, session, text: &str, uncertain| Line {
+            connection,
+            session,
+            text: text.to_owned(),
+            uncertain,
+        };
         let mut unsent = Unsent::default();
-        unsent.keep(3, "make", false);
-        unsent.keep(3, "", false);
-        unsent.keep(4, "make", true);
-        unsent.keep(3, "make", false);
+        unsent.keep(line(1, 3, "make", false));
+        unsent.keep(line(1, 3, "", false));
+        unsent.keep(line(1, 4, "make", true));
+        unsent.keep(line(1, 3, "make", false));
+        // The same number and text on the next computer is another line.
+        unsent.keep(line(2, 3, "make", false));
         assert_eq!(
             unsent.0,
-            [(3, "make".to_owned(), false), (4, "make".to_owned(), true)]
+            [
+                line(1, 3, "make", false),
+                line(1, 4, "make", true),
+                line(2, 3, "make", false)
+            ]
         );
     }
 }

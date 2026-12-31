@@ -2043,5 +2043,6 @@
   "Empty window": "Janela vazia",
   "Chat welcome page": "Página de boas-vindas da Conversa",
   "Tab title": "Título do separador",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Guardado com Git LFS. Não é possível comparar as linhas aqui."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Guardado com Git LFS. Não é possível comparar as linhas aqui.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}"
 }

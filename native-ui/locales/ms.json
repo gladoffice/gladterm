@@ -2043,5 +2043,6 @@
   "Empty window": "Tetingkap kosong",
   "Chat welcome page": "Halaman alu-aluan Sembang",
   "Tab title": "Tajuk tab",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Disimpan dengan Git LFS. Barisnya tidak dapat dibandingkan di sini."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Disimpan dengan Git LFS. Barisnya tidak dapat dibandingkan di sini.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}"
 }

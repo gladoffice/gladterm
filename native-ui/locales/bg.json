@@ -2043,5 +2043,6 @@
   "Empty window": "Празен прозорец",
   "Chat welcome page": "Начална страница на чата",
   "Tab title": "Заглавие на раздела",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Съхранява се с Git LFS. Редовете му не могат да се сравнят тук."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Съхранява се с Git LFS. Редовете му не могат да се сравнят тук.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}"
 }

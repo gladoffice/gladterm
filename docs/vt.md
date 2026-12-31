@@ -83,6 +83,7 @@ Ghostty gives each half of a flag two columns. The Rust layer hands it the priva
 | Topic | Alacritty | Ghostty |
 |---|---|---|
 | Emoji of several characters, after a program sets mode 2027 | the width of each character, like `wcwidth` | 2 columns |
+| Emoji selector after a digit, `#` or `*`, as in keycaps | kept | dropped |
 | Cursor after IL and DL | keeps its column | first column |
 | Erasing with a wrap pending | keeps the wrap or the last character | erases and forgets the wrap |
 | Tab, IND and RI with a wrap pending | wraps later | stays on the row |

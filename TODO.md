@@ -88,7 +88,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 - [ ] Sign the Windows programs and publish the installers through [WinGet](docs/packaging.md#winget).
 - [x] Check flags, color emoji and one-column symbols such as ⏺ and ✻ in the terminal and Chat on Windows. GladTerm names the bundled Noto Color Emoji there because Segoe UI Emoji has no flags.
-- [ ] Join emoji sequences on Windows. Joined emoji leave a gap, the flag of England is a black flag and keycaps lose their key.
+- [ ] Check keycaps such as 1️⃣ on macOS. Linux and Windows draw them, joined people and the flag of England as one emoji. The test `emoji_sequences_are_joined` runs on every system.
 - [ ] Have an independent third party review session control, remote and mobile consent, automation, clipboard access, plugins, logs and permissions. Review the findings and verify fixes with the reviewer.
 - [ ] Resolve outstanding data loss, unintended input, accessibility and stability blockers. Revisit the independent review after changes to trust boundaries.
 - [x] Document [supported platforms, updates and the promises for 1.0.0](docs/compatibility.md): command line, automation, configuration, plugins and the daemon protocol. Reserve `1.0.0` for a stable public contract.

@@ -149,6 +149,51 @@ fn unused_pictures<V: Vt>() {
 }
 
 #[test]
+fn prompts_and_pictures_stay_with_their_text_in_a_new_width() {
+    for &engine in ENGINES {
+        let (mut screen, _) = open(engine, 80, 24);
+        screen.advance(b"\x1b]133;A\x07$ first\r\n");
+        screen.advance(("x".repeat(60) + "\r\n").repeat(100).as_bytes());
+        screen.advance(b"\x1b]133;A\x07$ second\r\n");
+        let picture = kitty("a=T,C=1,q=2", 1, 1);
+        // Beside a word, far to its right, and behind a line that will wrap.
+        screen.advance(format!("word{picture}\r\n").as_bytes());
+        screen.advance(format!("far\x1b[61G{picture}\r\n").as_bytes());
+        screen.advance(format!("{}{picture}\r\n1\r\n2\r\n3\r\n", "y".repeat(50)).as_bytes());
+        for (cols, last) in [
+            (40, (10, "y")),
+            (30, (20, "y")),
+            (100, (50, "y")),
+            (80, (50, "y")),
+        ] {
+            screen.resize(Size(cols, 24)).unwrap();
+            let now = frame(&mut screen);
+            let starts = |y: i32| now.lines[y as usize][0].1.as_str();
+            let prompts = &now.terminal.prompts;
+            assert_eq!(prompts.len(), 2, "{engine:?} {cols}");
+            assert!(
+                starts(prompts[1]).starts_with("$ second"),
+                "{engine:?} {cols}"
+            );
+            let images = &now.terminal.images;
+            let places: Vec<_> = images.iter().map(|i| (i.x, &starts(i.y)[..1])).collect();
+            assert_eq!(places, [(4, "w"), (60, "f"), last], "{engine:?} {cols}");
+            screen.scroll(i32::MAX);
+            let top = frame(&mut screen);
+            assert_eq!(top.terminal.prompts[0], 0, "{engine:?} {cols}");
+            assert!(top.lines[0][0].1.starts_with("$ first"));
+            screen.scroll(i32::MIN);
+        }
+        // Nobody knows the rows behind a full-screen program.
+        screen.advance(b"\x1b[?1049h");
+        screen.resize(Size(60, 24)).unwrap();
+        screen.advance(b"\x1b[?1049l");
+        let now = frame(&mut screen);
+        assert!(now.terminal.prompts.is_empty() && now.terminal.images.is_empty());
+    }
+}
+
+#[test]
 fn unused_sixel_pictures_are_freed_with_the_scrollback() {
     unused_pictures::<crate::screen::Alacritty>();
     #[cfg(feature = "ghostty")]

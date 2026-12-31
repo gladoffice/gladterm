@@ -1,7 +1,7 @@
 use super::{
     CHANGES, Change, Copied, Emulator, HISTORY_LIMIT, Screen, Size, TURN, UPDATE, graphics,
     notices::Effect,
-    reports,
+    output, reports,
     vt::{Vt, moves_down},
 };
 use crate::{
@@ -197,8 +197,27 @@ impl<V: Vt> Emulator<V> {
         self.facts.evicted = self.facts.evicted.saturating_add_signed(left);
     }
 
-    // Move the marks of the primary screen after a resize. Its old top row
-    // still exists unless a new width replaced every row.
+    /// Line and column of the prompts and pictures on the primary screen.
+    pub(super) fn spots(&self) -> Vec<(i32, usize)> {
+        let prompts = self.facts.info.prompts.iter().map(|y| (*y, 0));
+        prompts.chain(self.graphics.spots()).collect()
+    }
+
+    /// Put them where they are in a new width. Those without a row are gone.
+    pub(super) fn move_spots(&mut self, spots: Vec<Option<output::Moved>>) {
+        let mut spots = spots.into_iter();
+        let prompts = &mut self.facts.info.prompts;
+        prompts.retain_mut(|y| {
+            let spot = spots.next().flatten();
+            spot.map(|(now, _)| *y = now).is_some()
+        });
+        // Two can meet in one row of a wider screen.
+        prompts.dedup();
+        self.graphics.move_spots(spots)
+    }
+
+    // Move the marks of the primary screen after a new height or a full-screen
+    // program. Its old top row still exists unless the width changed behind one.
     pub(super) fn follow(&mut self, history: usize, top: Option<V::Mark>) {
         let depth = self.vt.history();
         let bottom = i32::from(self.vt.size().1) - 1;
@@ -325,7 +344,7 @@ impl<V: Vt> Emulator<V> {
                 // Without memory only the rows from the history are too many.
                 let _ = self.keep_top(line.unwrap_or(back.max(0)));
             }
-            if top.is_none() && self.vt.history() == HISTORY_LIMIT {
+            if top.is_none() {
                 // A new width moved these by an unknown number of rows.
                 self.facts.info.prompts.clear();
                 self.graphics.clear(false, false);
@@ -1524,9 +1543,9 @@ mod tests {
                     assert!(!marked.is_empty());
                     assert_eq!(marked, prompts);
                 }
-                // Reflowing a full history leaves no way to find the rows again.
+                // A new width leaves no way to find the hidden rows again.
                 let frame = run(true, &[Size(30, 24)]);
-                assert_eq!(frame.terminal.prompts.is_empty(), full);
+                assert!(frame.terminal.prompts.is_empty());
             }
         }
     }

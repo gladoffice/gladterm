@@ -442,7 +442,10 @@ impl<V: Vt> Screen for Emulator<V> {
             self.vt.crop(size.0.into());
         }
         let top = (!reflow).then(|| self.vt.mark(0));
-        let rows = reflow.then(|| self.text().before_reflow());
+        let rows = reflow.then(|| {
+            let spots = if alt { Vec::new() } else { self.spots() };
+            self.text().before_reflow(&spots)
+        });
         let lines = (self.console && !alt && reflow).then(|| self.lines_to_cursor());
         self.vt.resize(size)?;
         if self.console && !alt {
@@ -455,13 +458,15 @@ impl<V: Vt> Screen for Emulator<V> {
             };
             self.keep_top(line.unwrap_or(0))?;
         }
-        if !alt {
-            self.follow(history, top)
-        } else if reflow {
-            self.primary = None
-        }
         if let Some(rows) = rows {
-            self.text().after_reflow(rows)
+            let spots = self.text().after_reflow(rows);
+            if alt {
+                self.primary = None
+            } else {
+                self.move_spots(spots)
+            }
+        } else if !alt {
+            self.follow(history, top)
         }
         Ok(())
     }

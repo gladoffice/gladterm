@@ -5,7 +5,7 @@ mod animation;
 pub(crate) mod cells;
 
 use super::{
-    Emulator, Size,
+    Emulator, Size, output,
     protocol::STEP,
     vt::{Strip, Vt},
 };
@@ -293,6 +293,27 @@ impl Graphics {
             }
             p.view.y -= shift;
             p.view.y + p.view.rows as i32 > -(history as i32)
+        });
+        self.collect();
+    }
+
+    pub fn spots(&self) -> impl Iterator<Item = (i32, usize)> {
+        let shown = self.shown.iter().filter(|p| !p.alt);
+        shown.map(|p| (p.view.y, p.view.x))
+    }
+
+    /// The new places of `spots`, in the same order.
+    pub fn move_spots(&mut self, mut spots: impl Iterator<Item = Option<output::Moved>>) {
+        self.shown.retain_mut(|p| {
+            if p.alt {
+                return true;
+            }
+            let Some((y, x)) = spots.next().flatten() else {
+                return false;
+            };
+            p.view.y = y;
+            p.view.x = x.unwrap_or(p.view.x);
+            true
         });
         self.collect();
     }

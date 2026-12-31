@@ -129,6 +129,9 @@ pub(super) struct Reflow {
     counts: Vec<(i64, usize)>,
 }
 
+/// A line of the screen and a new column.
+pub(super) type Moved = (i32, Option<usize>);
+
 /// The text and the marks of a terminal, whichever engine draws it.
 pub struct View<'a> {
     pub(super) grid: &'a dyn Grid,
@@ -201,7 +204,8 @@ impl View<'_> {
         cells
     }
 
-    /// The opposite, for a line that starts in this row.
+    /// The opposite, for a line that starts in this row. The column can lie to
+    /// the right of a narrower screen.
     fn cell(&self, start: u64, cells: usize) -> At {
         let mut at = (start, cells);
         if self.wraps(start) {
@@ -213,7 +217,7 @@ impl View<'_> {
                 more
             });
         }
-        (at.0, at.1.min(self.grid.size().0.into()))
+        at
     }
 
     /// The text from here to the end of the line.
@@ -557,12 +561,18 @@ impl View<'_> {
     }
 
     /// Before a new width replaces every row, count the lines between the last
-    /// one and the rows that somebody still needs.
-    pub(super) fn before_reflow(&mut self) -> Reflow {
+    /// one and the rows that somebody still needs. `spots` are more of them, as
+    /// lines of the screen with a column.
+    pub(super) fn before_reflow(&mut self, spots: &[(i32, usize)]) -> Reflow {
         let mut rows = Vec::new();
         self.facts
             .marks
             .rows(|row, column| rows.push((*row, column.copied())));
+        let top = self.top();
+        rows.extend(spots.iter().map(|(line, column)| {
+            let row = top.saturating_add_signed((*line).into());
+            (row, Some(*column))
+        }));
         let (first, bottom, end) = (self.first(), self.bottom(), self.end(!rows.is_empty()));
         let known = |row: &u64| *row >= first && !self.grid.alternate();
         let rows_known = rows.iter().map(|(row, _)| *row).filter(known);
@@ -583,7 +593,9 @@ impl View<'_> {
         Reflow { bottom, counts }
     }
 
-    pub(super) fn after_reflow(&mut self, old: Reflow) {
+    /// Returns the new places of the spots. Some are lost, and some keep their
+    /// column.
+    pub(super) fn after_reflow(&mut self, old: Reflow) -> Vec<Option<Moved>> {
         self.renumber(old.bottom);
         let (first, bottom) = (self.first(), self.bottom());
         let end = self.end(!old.counts.is_empty());
@@ -621,13 +633,17 @@ impl View<'_> {
             })
             .collect();
         let mut places = places.into_iter();
+        let edge = usize::from(self.grid.size().0);
         self.facts.marks.rows(|row, column| {
             let (now, cell) = places.next().unwrap_or_default();
             *row = now;
             if let (Some(column), Some(cell)) = (column, cell) {
-                *column = cell
+                *column = cell.min(edge)
             }
         });
+        let spots: Vec<_> = places
+            .map(|(row, cell)| (row > 0).then(|| (self.line(row), cell)))
+            .collect();
         // The rows behind a full-screen program are unknown. Whoever waits has
         // seen them, so go on at the screen instead of searching all again.
         if self.grid.alternate() {
@@ -639,6 +655,7 @@ impl View<'_> {
                 cell.set(seen);
             }
         }
+        spots
     }
 }
 

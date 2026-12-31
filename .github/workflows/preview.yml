@@ -258,9 +258,13 @@ jobs:
             gh release download "$tag"
             sha256sum -c "${others[@]/%/.sha256}"
             for file in "${packages[@]}"; do
+              # The provenance has the lines of sha256sum, so that no package can
+              # have the name of another.
               gh attestation verify "$file" --repo "$GH_REPO" \
                 --signer-workflow "$GH_REPO/.github/workflows/preview.yml" \
-                --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+                --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners \
+                --format json --jq '.[].verificationResult.statement.subject[] | "\(.digest.sha256)  \(.name)"' |
+                grep -Fx "$(sha256sum "$file")"
             done
             exit 0
           fi

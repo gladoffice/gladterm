@@ -15,8 +15,8 @@ case "$*" in
     'run list '*) echo 1 ;;
     'release view --json tagName '*) echo "$LATEST" ;;
     'release view '*) cat "$PUBLISHED" ;;
-    'release download '*) cp "$DIST"/* . ;;
-    'attestation verify '*) exit "$UNVERIFIED" ;;
+    'release download '*) cp "$DIST"/* .; eval "$CHANGE" ;;
+    'attestation verify '*) (cd "$DIST" && sha256sum -- *.*) ;;
 esac
 """
 
@@ -59,7 +59,7 @@ class Publish(unittest.TestCase):
         ]
         return packages, others
 
-    def publish(self, version, latest, published="", unverified=0):
+    def publish(self, version, latest, published="", change=""):
         """Return the exit code and how gh was asked to create the release."""
         run = Path(tempfile.mkdtemp(dir=self.temp))
         dist = run / "dist"
@@ -80,7 +80,7 @@ class Publish(unittest.TestCase):
                 "DIST": str(dist),
                 "LATEST": latest,
                 "PUBLISHED": str(run / "assets"),
-                "UNVERIFIED": str(unverified),
+                "CHANGE": change,
                 "PHASE": "Beta",
                 "NEWS": "- News.",
                 "NOTARIZED": "false",
@@ -133,9 +133,14 @@ class Publish(unittest.TestCase):
         self.assertEqual((done.returncode, created), (0, []), done.stderr)
         verified = {c.split()[2] for c in calls if c.startswith("attestation")}
         self.assertEqual(verified, set(packages + others))
-        done, created, _ = self.publish(version, "", "\n".join(complete), 1)
-        self.assertNotEqual(done.returncode, 0)
-        self.assertEqual(created, [])
+        x64, arm64 = (n for n in packages if n.endswith(".tar.gz"))
+        for change in (f"echo > {x64}", f"mv {x64} x; mv {arm64} {x64}; mv x {arm64}"):
+            with self.subTest(change):
+                done, created, _ = self.publish(
+                    version, "", "\n".join(complete), change
+                )
+                self.assertNotEqual(done.returncode, 0)
+                self.assertEqual(created, [])
 
 
 if __name__ == "__main__":

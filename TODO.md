@@ -69,7 +69,8 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Check a macOS logout with a full disk and with a state folder that hangs.
 - [ ] Sign in to Claude Code or gh on a real Mac whose service was started over SSH. Check folder links and SSHFS names there too.
 - [ ] Try the exchange of plugin folders on Windows.
-- [ ] Try OSC 99 notifications and the pixel mouse over a real SSH connection and on macOS. Check the pixel mouse in splits and with fractional scaling.
+- [x] Try OSC 99 notifications and the pixel mouse [over a real SSH connection](native-ui/tests/mixed_hosts.py), with two hosts side by side in a split and at the scales 1, 1.25 and 1.5 on X11.
+- [ ] Try OSC 99 notifications and the pixel mouse on macOS.
 - [x] Compare the speed of plain text output [before and after the picture protocols](bench/daemon.md#plain-output-before-and-after-the-picture-protocols). The service shows no clear change.
 - [x] Name Kitty's `rowcolumn-diacritics.txt` in [NOTICE.md](NOTICE.md#dependency-inventory).
 - [x] Support [Files multi-selection](native-ui/tests/file_moves.py) across folders with shared actions, mixed permissions, the total size of selected files and conflict checks before moving entries.
@@ -79,7 +80,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Have a person use GladTerm with Orca on a real desktop. Check the announcements during updates and that no hidden or sensitive content is read.
 - [ ] Make session management and project navigation distinct and discoverable. Verify local and remote file scope, nested projects and Git views.
 - [ ] Repeat the [50- and 100-tab benchmarks](bench/desktop.md) on an idle host with a hardware GPU. Measure input latency, CPU, RSS and GPU use with active, hidden and idle terminals. Test slow mounts, heavy redraws, long histories and interrupted journal rotation without stalls in unrelated sessions.
-- [ ] Test remote reconnection, observer promotion, custom sockets, workspace restoration and mixed hosts under concurrent use. Verify explicit ownership before every automated write.
+- [x] Test remote reconnection, observer promotion, custom sockets, workspace restoration and mixed hosts [under concurrent use](native-ui/tests/mixed_hosts.py). Verify explicit ownership before every automated write.
 - [ ] Exercise plugin failures, upgrade and removal during active work. Verify long Chat sessions, partial events and approvals with supported harness versions.
 - [ ] For any included mobile preview, test rotation, keyboard resizing, CJK composition, changed prompts during touch, cancellation and reconnection on real devices.
 

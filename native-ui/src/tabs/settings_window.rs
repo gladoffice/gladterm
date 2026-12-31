@@ -465,6 +465,20 @@ impl SettingsWindow {
         if self.page == Page::Keys && !self.shortcuts.can_navigate(cx) {
             return self.shortcut_key(e, w, cx);
         }
+        if let Some(key @ ("i" | "s")) = keys::alt_key(e)
+            && !crate::platform::input::types_character(e, cx)
+        {
+            if !e.is_held {
+                if key == "i" && self.editor.source.is_none() {
+                    self.help ^= true;
+                    cx.notify();
+                } else if key == "s" && self.page != Page::Search {
+                    self.toggle_source(w, cx);
+                }
+            }
+            cx.stop_propagation();
+            return;
+        }
         if self.editor.source.is_some() {
             if self.editor.composing(cx) {
                 return;
@@ -585,8 +599,8 @@ impl Render for SettingsWindow {
             .aria_label(tr("Settings"))
             .capture_key_down(cx.listener(Self::key));
         let root = self.follow_drag(root, w, cx);
-        let action = |id: &'static str, label: &'static str, selected: bool| {
-            child_window::action(id, label, cx).when(selected, |s| {
+        let action = |id: &'static str, label: &'static str, keys, selected: bool| {
+            child_window::action(id, label, shortcut(keys), cx).when(selected, |s| {
                 s.bg(rgb(ui.selected)).text_color(rgb(ui.link))
             })
         };
@@ -599,7 +613,7 @@ impl Render for SettingsWindow {
             )
             .when(self.editor.source.is_none(), |bar| {
                 bar.child(
-                    action("help", tr("Help"), self.help)
+                    action("help", tr("Help"), "Alt+I", self.help)
                         .child(crate::icon!("info", 18.))
                         .on_click(cx.listener(|s, _, _, cx| {
                             s.help = !s.help;
@@ -612,6 +626,7 @@ impl Render for SettingsWindow {
                     action(
                         "source",
                         self.page.source_name(self.editor.kind),
+                        "Alt+S",
                         self.editor.source.is_some(),
                     )
                     .child(if self.page == Page::Plugins {

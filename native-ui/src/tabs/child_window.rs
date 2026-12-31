@@ -3,7 +3,10 @@
 //! because GPUI runs the callbacks of a view in the window that drew it last.
 use super::{Tabs, board::withdraw_group, toolbar};
 use crate::{
-    platform::window::{TitleDrag, hover_end, with_own_title_bar},
+    platform::{
+        shortcuts::words,
+        window::{TitleDrag, hover_end, with_own_title_bar},
+    },
     theme::{Preferences, Theme, ui_text},
 };
 use gpui::{
@@ -94,11 +97,17 @@ impl Render for Leaving {
 }
 
 /// A button in the title bar.
-pub(super) fn action(id: &'static str, label: &'static str, cx: &App) -> Stateful<Div> {
+pub(super) fn action(
+    id: &'static str,
+    label: &'static str,
+    keys: &'static str,
+    cx: &App,
+) -> Stateful<Div> {
     let theme = Theme::get(cx);
     let ui = theme.ui_on(theme.toolbar);
     crate::button::button(id, label)
-        .tooltip(toolbar::tip(label))
+        .aria_keyshortcuts(words(keys))
+        .tooltip(toolbar::tip(format!("{label} ({keys})")))
         .flex()
         .flex_none()
         .items_center()

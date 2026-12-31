@@ -178,6 +178,19 @@ def exercise(api):
         wait(name, lambda name=name: find(Atspi.Role.LINK, name))
     for name in ("New terminal", "Show sidebar"):
         assert not find(Atspi.Role.BUTTON, name), name
+    # The two buttons in the title bar have keys.
+    about = (
+        "GladTerm · Visit the homepage, read the documentation "
+        "or check for new releases."
+    )
+    x("key", "alt+i")
+    wait("help", lambda: find(Atspi.Role.LABEL, about))
+    x("key", "alt+i")
+    wait("no help", lambda: not find(Atspi.Role.LABEL, about))
+    x("key", "alt+s")
+    wait("JSON", lambda: not find(Atspi.Role.LINK, "Homepage"))
+    x("key", "alt+s")
+    wait("the page again", lambda: find(Atspi.Role.LINK, "Homepage"))
     activate("Plugins", Atspi.Role.PAGE_TAB)
     title("Plugins")
     wait(

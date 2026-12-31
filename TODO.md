@@ -47,7 +47,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Verify LAN pairing, revocation and a user-provided Cloudflare Tunnel on separate physical devices.
 - [ ] Finish the macOS port on Intel and Apple silicon and test it on real Macs, including macOS 11 and Apple silicon. Sign and notarize the DMG and offer it through Homebrew Cask.
 - [ ] Verify that an installed alpha.1 reports the next published release and shows the right update steps for each package format.
-- [ ] Try the marks of prompts and commands with Zsh 5.10 and on macOS.
+- [x] Try the marks of prompts and commands with the development version of Zsh 5.10 and on macOS. The [tests of Zsh](tests/test_shell_marks.py) pass with both.
 - [ ] Test Windows 10, a real SSH host and a screen reader such as NVDA on Windows.
 - [x] Let `gladterm tab reopen` [open an older local tab](docs/guide/workspace.md#reopen-a-closed-tab) when the tab closed last belongs to another host. The shortcut still reopens the last tab of any host.
 - [x] Run the [desktop test for hosts](native-ui/tests/hosts.py) in CI with [a private SSH server](tests/ssh_tunnel.py). It covers the SSH connection of a closed and reopened tab.

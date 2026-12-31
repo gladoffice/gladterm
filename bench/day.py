@@ -131,7 +131,6 @@ class Day:
         sp.run([*git, "commit", "-qm", "Start"], check=True)
         for name, text in (("painter.py", PAINTER), ("logger.py", LOGGER)):
             (HOME / name).write_text(text)
-        cli_agent.install()
         cli_agent.save_old(WORK)
         programs = [["/usr/bin/python3", HOME / "painter.py", n] for n in range(8)]
         programs += [["/usr/bin/python3", HOME / "logger.py", n] for n in range(3)]
@@ -142,7 +141,7 @@ class Day:
     def agent(self):
         agent = cli_agent.start(self.cli, "start", "claude", "--cwd", WORK, "--message", "hello")
         self.cli.text(*agent.on("wait", "--timeout", 30))
-        self.cli.text(*agent.on("view", "chat"))
+        self.cli.text(*agent.on("view", "chat", "--focus"))
         return agent
 
     # What a person does. Each part leaves everything as it was.
@@ -158,7 +157,7 @@ class Day:
         tab = self.cli.json("tab", "new", "--", *BASH)
         pane = self.cli.json("pane", "split", "right", "--tab", tab["tab"], "--", *BASH)["pane"]
         self.cli.json("pane", "split", "down", "--pane", pane, "--", "/bin/sh", "-c", "seq 5000; exec cat")
-        self.cli.text("pane", "zoom", "--pane", pane)
+        self.cli.text("pane", "zoom", "--focus", "--pane", pane)
         self.cli.text("tab", "close", "--end", "--pane", pane)
 
     def reopen(self):
@@ -185,14 +184,13 @@ class Day:
         self.cli.text("editor", "set", WORK / "docs/plan.md", "--preview", "on")
         sleep(0.3)
         self.cli.text("editor", "close", WORK / "docs/plan.md")
-        self.cli.text("dock", "hide", "right")
 
     def chat(self):
         for agent in self.agents:
             text = "long answer " + "word **bold** `code` " * self.random.randint(5, 200)
             self.cli.text(*agent.on("message", text, "--wait", "--timeout", 30))
-            self.cli.text(*agent.on("view", "terminal"))
-            self.cli.text(*agent.on("view", "chat"))
+            self.cli.text(*agent.on("view", "terminal", "--focus"))
+            self.cli.text(*agent.on("view", "chat", "--focus"))
 
     def new_agent(self):
         agent = self.agents.pop(0)
@@ -254,7 +252,9 @@ class Day:
         self.cli.text("tab", "focus", "--tab", 1)
         self.cli.text("window", "focus")
         x("type", f"seq {self.random.randint(100, 9000)} | tail -n 3")
-        x("key", "Return", "ctrl+shift+p", "sleep", 0.3, "Escape")
+        x("key", "Return", "ctrl+shift+p")
+        sleep(0.3)
+        x("key", "Escape")
 
     def round(self):
         self.rounds += 1
@@ -344,4 +344,7 @@ if __name__ == "__main__":
     temporary = HOME / "tmp"
     temporary.mkdir()
     os.environ["TMPDIR"] = str(temporary)
+    # Never reach an agent that is installed on this computer.
+    os.environ["PATH"] = f"{cli_agent.BIN}:{os.environ['PATH']}"
+    cli_agent.install()
     main(lambda cli: exercise(cli, options))

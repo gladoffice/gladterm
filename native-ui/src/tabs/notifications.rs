@@ -340,9 +340,10 @@ impl Tabs {
         let path = about.and_then(|about| Some(shown_path(about.path.as_ref()?, about.local)));
         let lines = match about {
             Some(about) => {
-                let name = about.name.as_deref();
+                // Under the bell a number alone does not say what it counts.
+                let name = about.name.as_ref().unwrap_or(&about.program);
                 session_line::lines(
-                    line(session_line::name(name, about.number, cx), time),
+                    line(session_line::name(Some(name), about.number, cx), time),
                     line(
                         second,
                         muted(session_line::path(path.clone().unwrap_or_default())),

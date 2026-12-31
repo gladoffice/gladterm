@@ -163,20 +163,18 @@ pub(crate) fn byte_size(bytes: u64) -> String {
 }
 
 /// Whether an open document has to read its file again. Without the file, it keeps
-/// what it shows. The file may only have moved, or a program writes it again.
+/// what it shows. The file may only have moved, a program writes it again, or its
+/// folder or network is away.
 pub(super) fn changed_on_disk(old: &Metadata, root: &Path, path: &Path) -> bool {
     let Ok(relative) = relative_file(root, path) else {
         return true;
     };
-    match files::with_project_file(root, relative, files::link_info) {
-        Ok(now) => {
-            now.dev() != old.dev()
-                || now.ino() != old.ino()
-                || now.len() != old.len()
-                || now.modified().ok() != old.modified().ok()
-        }
-        Err(error) => error.kind() != io::ErrorKind::NotFound,
-    }
+    files::with_project_file(root, relative, files::link_info).is_ok_and(|now| {
+        now.dev() != old.dev()
+            || now.ino() != old.ino()
+            || now.len() != old.len()
+            || now.modified().ok() != old.modified().ok()
+    })
 }
 
 /// What an open document should do after its file was reported as changed.

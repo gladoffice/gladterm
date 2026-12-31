@@ -952,6 +952,32 @@ fn a_touched_file_keeps_its_document_and_a_changed_page_stays_in_place() {
 }
 
 #[test]
+fn a_document_stays_while_its_folder_is_something_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let (folder, away) = (root.join("notes"), root.join("away"));
+    let path = folder.join("a.txt");
+    fs::create_dir(&folder).unwrap();
+    fs::write(&path, "one").unwrap();
+    let doc = load_view(root, Some(&path), View::Code).unwrap();
+    let source = doc.source.unwrap();
+    let kept = || matches!(reread(&source, root, &path, false), Reread::Same);
+    fs::rename(&folder, &away).unwrap();
+    fs::write(&folder, "a file").unwrap();
+    assert!(kept());
+    fs::remove_file(&folder).unwrap();
+    fs::write(away.join("a.txt"), "other").unwrap();
+    #[cfg(unix)]
+    {
+        symlink(&away, &folder).unwrap();
+        assert!(kept());
+        fs::remove_file(&folder).unwrap();
+    }
+    fs::rename(&away, &folder).unwrap();
+    assert!(!kept());
+}
+
+#[test]
 fn a_changed_file_keeps_the_chosen_encoding_while_it_still_fits() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

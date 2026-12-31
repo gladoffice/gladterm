@@ -50,6 +50,7 @@ mod stats;
 mod summary;
 mod thumbnails;
 mod transfer;
+pub(crate) use transfer::relocated;
 
 use crate::{
     i18n::{msg, tr},

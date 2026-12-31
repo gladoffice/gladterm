@@ -75,7 +75,7 @@ impl Clip {
 pub(super) type Relocation<'a> = (&'a Path, Option<&'a Path>);
 
 /// Where a path at or below a moved entry went. None is outside or in the Trash.
-pub(super) fn relocated(path: &Path, (from, to): Relocation<'_>) -> Option<PathBuf> {
+pub(crate) fn relocated(path: &Path, (from, to): Relocation<'_>) -> Option<PathBuf> {
     let (suffix, to) = (path.strip_prefix(from).ok()?, to?);
     Some(if suffix.as_os_str().is_empty() {
         to.to_owned()

@@ -44,7 +44,7 @@ use windows_sys::{
             BY_HANDLE_FILE_INFORMATION, CreateDirectoryW, FILE_ATTRIBUTE_REPARSE_POINT,
             FILE_ATTRIBUTE_TAG_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
             FILE_READ_ATTRIBUTES, FileAttributeTagInfo, GetFileInformationByHandle,
-            GetFileInformationByHandleEx, GetShortPathNameW,
+            GetFileInformationByHandleEx,
         },
         System::{
             Console::{CTRL_BREAK_EVENT, CTRL_C_EVENT, SetConsoleCtrlHandler},
@@ -759,18 +759,6 @@ pub fn peer_pid(socket: &impl AsRawSocket) -> io::Result<u32> {
 }
 
 // Programs
-
-/// The 8.3 name of an existing file, if its drive has them.
-pub fn short_path(path: &Path) -> Option<PathBuf> {
-    let path = wide(path).ok()?;
-    let mut short = [0u16; 1024];
-    // SAFETY: the system writes at most the given number of characters.
-    let len = unsafe { GetShortPathNameW(path.as_ptr(), short.as_mut_ptr(), short.len() as u32) };
-    let short = short
-        .get(..len as usize)
-        .filter(|short| !short.is_empty())?;
-    Some(OsString::from_wide(short).into())
-}
 
 /// The file name of a program in an installation.
 pub fn program_name(name: &str) -> String {

@@ -29,7 +29,7 @@ pub use platform::{
 #[cfg(windows)]
 pub use platform::{
     add_folders, batch, find_program, ignore_interrupts, keep_handles, program_command, program_in,
-    refuse_elevated, short_path, thread_time, user_variables,
+    refuse_elevated, thread_time, user_variables,
 };
 
 /// A window that starts its successor keeps plugins in folders off with this

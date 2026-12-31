@@ -261,17 +261,25 @@ pub(crate) fn install(path: String) -> Result<()> {
 }
 
 pub(crate) fn remove(id: &str) -> Result<()> {
-    let (dir, settings) = (plugin_paths::directory()?, Preferences::path()?);
-    let _guard = lock(&dir)?;
-    require_off(&settings, id)?;
-    let package = open(&dir, id).map_err(anyhow::Error::msg)?;
-    forget(&settings, id)?;
+    remove_from(&plugin_paths::directory()?, &Preferences::path()?, id)?;
+    println!("Removed {id}.");
+    Ok(())
+}
+
+fn remove_from(dir: &Path, settings: &Path, id: &str) -> Result<()> {
+    let _guard = lock(dir)?;
+    require_off(settings, id)?;
+    let package = open(dir, id).map_err(anyhow::Error::msg)?;
+    forget(settings, id)?;
+    // Windows moves no folder with an open file in it. Deleting would stop there
+    // and leave half of a plugin that nothing can remove any more.
+    let gone = tempfile::tempdir_in(dir)?;
     let backup = dir.join(format!(".{id}.previous"));
     if installed(&backup, id)?.is_some() {
-        fs::remove_dir_all(backup)?;
+        fs::rename(backup, gone.path().join("previous"))?;
     }
-    fs::remove_dir_all(package.folder)?;
-    println!("Removed {id}.");
+    fs::rename(package.folder, gone.path().join(id))?;
+    gone.close()?;
     Ok(())
 }
 
@@ -463,6 +471,108 @@ mod tests {
         }
         assert!(review().is_err());
         assert!(!dir.exists());
+    }
+
+    /// Another program can read a file of the installed plugin at any moment.
+    #[cfg(windows)]
+    #[test]
+    fn an_open_file_leaves_a_whole_plugin() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows::Win32::Storage::FileSystem::{
+            FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        };
+        let (root, folder) = example();
+        fs::create_dir(folder.join("images")).unwrap();
+        fs::write(folder.join("images/cat.png"), "first").unwrap();
+        let dir = root.path().join("plugins");
+        let settings = root.path().join("settings.json");
+        let review = || Review::open(folder.display().to_string(), &dir).unwrap();
+        let backup = dir.join(".cat.previous");
+        let now = |folder: &Path| installed(folder, "cat").unwrap();
+        let names = || {
+            let names = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name());
+            let mut names: Vec<_> = names.filter(|name| name != ".lock").collect();
+            names.sort_unstable();
+            names
+        };
+        review().publish(&settings).unwrap();
+        let first = now(&dir.join("cat"));
+        let allow = |p: &mut Preferences| p.allow(&answer("plugin:cat"));
+        Preferences::change(&settings, Preferences::default(), allow).unwrap();
+        fs::write(folder.join("images/cat.png"), "second").unwrap();
+        let update = review();
+        let hold = |share: u32| {
+            let mut file = fs::File::options();
+            file.read(true).share_mode(share);
+            file.open(dir.join("cat/images/cat.png")).unwrap()
+        };
+
+        // This one lets nobody move or delete the file.
+        let held = hold(FILE_SHARE_READ.0);
+        let error = update.publish(&settings).unwrap_err();
+        println!("update: {error:?}");
+        assert_eq!(now(&dir.join("cat")), first);
+        assert_eq!(answers(&settings), [answer("plugin:cat")]);
+        assert_eq!(names(), ["cat"]);
+        let error = remove_from(&dir, &settings, "cat").unwrap_err();
+        println!("removal: {error:?}");
+        assert_eq!(now(&dir.join("cat")), first);
+        assert_eq!(names(), ["cat"]);
+        drop(held);
+
+        // Most programs share more. Either version is fine, but only as a whole.
+        let held = hold((FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE).0);
+        let result = update.publish(&settings);
+        println!("update of a shared file: {result:?}");
+        if result.is_err() {
+            assert_eq!(now(&dir.join("cat")), first);
+            assert_eq!(names(), ["cat"]);
+            drop(held);
+            update.publish(&settings).unwrap();
+        }
+        assert_eq!(now(&dir.join("cat")).as_ref(), Some(&update.next));
+        assert_eq!(now(&backup), first);
+        assert_eq!(names(), [".cat.previous", "cat"]);
+
+        // The last version is in use, so it cannot give up its place.
+        let held = fs::File::options()
+            .read(true)
+            .share_mode(FILE_SHARE_READ.0)
+            .open(backup.join("main.lua"))
+            .unwrap();
+        fs::write(folder.join("main.lua"), "return 3").unwrap();
+        let third = review();
+        assert!(third.publish(&settings).is_err());
+        assert_eq!(now(&dir.join("cat")).as_ref(), Some(&update.next));
+        assert_eq!(now(&backup), first);
+        assert_eq!(names(), [".cat.previous", "cat"]);
+        drop(held);
+        third.publish(&settings).unwrap();
+        remove_from(&dir, &settings, "cat").unwrap();
+        assert!(names().is_empty());
+    }
+
+    #[test]
+    fn removal_takes_the_last_version_with_it() {
+        let (root, folder) = example();
+        let dir = root.path().join("plugins");
+        let settings = root.path().join("settings.json");
+        let review = || Review::open(folder.display().to_string(), &dir).unwrap();
+        review().publish(&settings).unwrap();
+        fs::write(folder.join("main.lua"), "return 2").unwrap();
+        review().publish(&settings).unwrap();
+        let switch = |on: &[&str]| {
+            let on = on.iter().map(|id| (*id).to_owned()).collect();
+            let change = |p: &mut Preferences| p.enabled_plugins = on;
+            Preferences::change(&settings, Preferences::default(), change).unwrap();
+        };
+        switch(&["cat"]);
+        assert!(remove_from(&dir, &settings, "cat").is_err());
+        assert!(dir.join("cat/main.lua").exists());
+        switch(&[]);
+        remove_from(&dir, &settings, "cat").unwrap();
+        let names = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name());
+        assert_eq!(names.filter(|name| name != ".lock").count(), 0);
     }
 
     #[cfg(unix)]

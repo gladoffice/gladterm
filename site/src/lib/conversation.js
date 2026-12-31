@@ -107,7 +107,7 @@ export function markup(source, t) {
   const link = (text) => {
     const [path, line = 1] = text.replace('@', '').split(':');
     const target = text.startsWith('http')
-      ? `<a href="${text}" target="_blank" rel="noopener">${text}</a>`
+      ? `<a href="${text}" target="_blank" rel="noopener nofollow">${text}</a>`
       : `<button data-open="${path}" data-line="${line}">${text}</button>`;
     return `<span class="link">${target}${copy(text, t('Copy'))}</span>`;
   };

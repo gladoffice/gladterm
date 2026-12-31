@@ -71,7 +71,7 @@ const windows = [
   </div>
   <div class="packages">
     <PackageTable system="Linux" {locale} {columns} {packages}>
-      <Image src={tux} width={30} height={36} alt="" />
+      <Image src={tux} width={30} height={36} densities={[2]} alt="" />
     </PackageTable>
     <PackageTable system="macOS" {locale} columns={macs} packages={[['.dmg', t('Early preview, unsigned')]]}>
       <Icon icon={Laptop} size={28} />

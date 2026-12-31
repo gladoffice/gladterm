@@ -28,7 +28,6 @@ const publisher = {
   name: 'GladTerm contributors',
   url: absolute('/'),
   logo: absolute('/icon-512.png'),
-  sameAs: repo,
 };
 const site = {
   '@type': 'WebSite',
@@ -73,7 +72,7 @@ const pageNode = {
         '@type': 'TechArticle',
         headline: page.title,
         description: page.description,
-        inLanguage: page.lang,
+        inLanguage: locale,
         author: { '@id': publisher['@id'] },
         publisher: { '@id': publisher['@id'] },
         articleSection: page.group,
@@ -96,7 +95,12 @@ const pageNode = {
 };
 const graph = {
   '@context': 'https://schema.org',
-  '@graph': isDoc ? [publisher, site, pageNode] : [publisher, site, software, pageNode],
+  // An untranslated guide is a copy. The English page describes it.
+  '@graph': !isDoc
+    ? [publisher, site, software, pageNode]
+    : page.lang === locale
+      ? [publisher, site, pageNode]
+      : [publisher, site],
 };
 ---
 

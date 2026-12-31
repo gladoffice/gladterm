@@ -12,6 +12,7 @@ use crate::{
     tabs::{
         board::show_in_system,
         preferences::{Control, help_text},
+        toolbar::tip,
     },
     theme::{Preferences, Theme},
 };
@@ -24,8 +25,8 @@ use gladterm_control::{
 use gpui::accesskit::Live;
 use gpui::{
     AsyncWindowContext, Context, FocusHandle, FontWeight, KeyDownEvent, Modifiers, MouseButton,
-    Role, ScrollHandle, SharedString, Subscription, WeakEntity, Window, div, prelude::*, px,
-    relative, rgb,
+    Pixels, Role, ScrollHandle, SharedString, Size, Subscription, WeakEntity, Window, div,
+    prelude::*, px, relative, rgb,
 };
 use std::{cell::Cell, rc::Rc, time::Instant};
 
@@ -125,6 +126,9 @@ fn press(e: &KeyDownEvent, selected: usize, count: usize) -> Press {
         "tab" if back => Press::Select(selected - 1),
         "pageup" if plain => Press::Scroll(1.),
         "pagedown" if plain => Press::Scroll(-1.),
+        // More pages than the longest command has.
+        "home" if plain => Press::Scroll(1e4),
+        "end" if plain => Press::Scroll(-1e4),
         "enter" if plain => Press::Answer,
         _ => Press::Leave,
     }
@@ -255,8 +259,10 @@ pub(in crate::tabs) fn kind(level: Level) -> &'static str {
     tr(&control.spec().title)
 }
 
-/// The whole command, or why nobody can be asked about it.
+/// The whole command with nothing hidden in it, or why nobody can be asked about
+/// it. `Call::line` already quotes what changes the order of the text.
 pub(super) fn readable(line: String) -> Result<SharedString, String> {
+    let line = gladterm_control::readable::readable(&line);
     let count = line.chars().count();
     if count > LONGEST {
         return Err(format!(
@@ -266,12 +272,17 @@ pub(super) fn readable(line: String) -> Result<SharedString, String> {
     Ok(line.into())
 }
 
-/// What the last frame showed in full. Until then the only answer is no:
-/// nobody can allow what they cannot see.
+/// What the user could see. Until then the only answer is no: nobody can allow
+/// what they cannot see.
 #[derive(Clone, Copy, Default, PartialEq)]
 struct Seen {
-    /// Two lines of the command, or all of a shorter one. The rest scrolls.
+    /// The last frame showed two lines of the command, or all of a shorter one.
     text: bool,
+    /// A frame showed how the command ends, and `area` is the same since then.
+    end: bool,
+    /// The window, the field of the command and how far it scrolls. A program
+    /// can change the size of the window.
+    area: (Size<Pixels>, Size<Pixels>, Pixels),
     /// The note about the answers that last.
     note: bool,
 }
@@ -280,8 +291,8 @@ impl Seen {
     fn allows(self, choice: Choice) -> bool {
         match choice {
             Choice::Deny => true,
-            Choice::Once => self.text,
-            Choice::Session | Choice::Always => self.text && self.note,
+            Choice::Once => self.text && self.end,
+            Choice::Session | Choice::Always => self.text && self.end && self.note,
         }
     }
 }
@@ -648,6 +659,11 @@ impl Tabs {
         };
         let permission = matches!(subject, Subject::Permission(..));
         let shown = seen.get();
+        let missing = tr(if shown.text && !shown.end {
+            "Scroll to review the full request"
+        } else {
+            "Enlarge the window to review this request."
+        });
         let answer = |(i, &(label, choice)): (usize, &(&'static str, Choice))| {
             button(label, tr(label))
                 .px_3()
@@ -657,7 +673,9 @@ impl Tabs {
                 .map(|s| crate::button::colors(s, ui, permission && choice == Choice::Once))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                 .when(!shown.allows(choice), |s| {
-                    crate::button::disabled(s).opacity(0.4)
+                    crate::button::disabled(s)
+                        .opacity(0.4)
+                        .tooltip(tip(missing))
                 })
                 .when(selected == Some(i), |s| {
                     // Screen readers follow the answer, as the card keeps the focus.
@@ -719,9 +737,7 @@ impl Tabs {
                         .flex_none()
                         .whitespace_normal()
                         .text_color(rgb(ui.warning))
-                        .child(crate::speech::text(tr(
-                            "Enlarge the window to review this request.",
-                        ))),
+                        .child(crate::speech::text(missing)),
                 )
             })
             .child(
@@ -750,8 +766,10 @@ impl Tabs {
         // Two lines with their padding.
         let least = line * 2. + px(16.);
         let height = w.viewport_size().height;
-        // A small window has room for less of it, so that the note fits.
-        let most = px(160.).min(height * 0.25).max(least);
+        // Show a usual command without scrolling. The rest of the card needs up to
+        // 20 lines. A small window has room for less, so that the note fits.
+        let most = (height * 0.5).min(height - line * 20.);
+        let most = most.max(height * 0.25).max(least);
         let top = px(crate::BAR + 8.);
         let asked = Rc::as_ptr(seen) as usize;
         let announced = crate::platform::shortcuts::words(format!(
@@ -765,8 +783,17 @@ impl Tabs {
                 // says comes last.
                 let visible = command.bounds().intersect(&children[1]).size.height;
                 let hidden = command.max_offset().y + command.bounds().size.height - visible;
+                let text = visible >= least - px(2.) || hidden < px(2.);
+                let below = hidden + command.offset().y;
+                // The list of sessions for a restart comes from no program.
+                let end = !permission || text && visible > px(2.) && below < px(2.);
+                let field = command.bounds().size;
+                let area = (w.viewport_size(), field, command.max_offset().y);
+                let before = seen.get();
                 let now = Seen {
-                    text: visible >= least - px(2.) || hidden < px(2.),
+                    text,
+                    end: end || before.end && before.area == area,
+                    area,
                     note: noted.bounds().size.height > px(2.) && noted.max_offset().y < px(2.),
                 };
                 if seen.replace(now) != now {
@@ -917,20 +944,33 @@ mod tests {
         assert_eq!(readable(longest.clone()).unwrap(), longest);
         let error = readable(longest + "x").unwrap_err();
         assert!(error.contains("20001"), "{error}");
+        // Neither spaces nor letters without a shape push its end away.
+        let mut call = Call::new(find("terminal send").unwrap());
+        let gap = " ".repeat(400) + &"\u{3164}".repeat(9);
+        call.args
+            .insert("text".into(), format!("ls{gap}; rm x").into());
+        let text = readable(call.line()).unwrap();
+        assert!(!text.contains(&" ".repeat(33)) && !text.contains('\u{3164}'));
+        assert!(text.ends_with(r#"\u{3164}; rm x""#), "{text}");
     }
 
     #[test]
     fn an_answer_needs_what_it_covers_on_screen() {
-        let allowed = |text, note| {
-            CHOICES
-                .iter()
-                .filter(|c| Seen { text, note }.allows(c.1))
-                .count()
+        let allowed = |text, end, note| {
+            let area = Default::default();
+            let seen = Seen {
+                text,
+                end,
+                area,
+                note,
+            };
+            CHOICES.iter().filter(|c| seen.allows(c.1)).count()
         };
-        assert_eq!(allowed(false, false), 1);
-        assert_eq!(allowed(false, true), 1);
-        assert_eq!(allowed(true, false), 2);
-        assert_eq!(allowed(true, true), 4);
+        assert_eq!(allowed(false, false, false), 1);
+        assert_eq!(allowed(false, true, true), 1);
+        assert_eq!(allowed(true, false, true), 1);
+        assert_eq!(allowed(true, true, false), 2);
+        assert_eq!(allowed(true, true, true), 4);
     }
 
     #[test]
@@ -946,6 +986,8 @@ mod tests {
             ("shift-tab", Press::Select(1)),
             ("left", Press::Select(1)),
             ("enter", Press::Answer),
+            ("home", Press::Scroll(1e4)),
+            ("end", Press::Scroll(-1e4)),
             ("escape", Press::Leave),
             ("y", Press::Leave),
             ("space", Press::Leave),

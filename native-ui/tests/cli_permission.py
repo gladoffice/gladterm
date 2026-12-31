@@ -53,6 +53,11 @@ def ask(agent, reply, *command):
     return agent.finish(base)
 
 
+def read_on():
+    """Scroll the command to its end with the keyboard and leave the question."""
+    x("key", "ctrl+alt+g", "End", "sleep", 0.5, "key", "Escape", "sleep", 0.5)
+
+
 def keyboard(cli, agent, pane):
     """Only the shortcut gives the question the keyboard."""
 
@@ -189,17 +194,66 @@ def whole_command(cli, agent):
     x("key", "Escape")
 
 
+def end_of_a_command(cli, agent):
+    """Nobody can allow a command before its end was on the screen."""
+
+    def allow():
+        sleep(1)
+        assert button("Allow once").do_action(0)
+        sleep(1)
+
+    def spoken(text):
+        return any(
+            text in (node.get_name() or "")
+            for node in descendants(Atspi.get_desktop(0))
+        )
+
+    words = " ".join(f"word{i}" for i in range(1000))
+    base = agent.start("terminal", "new", "--json", "--", "/bin/echo", words)
+    wait("question", asked)
+    allow()
+    assert asked() and spoken("Scroll to review the full request")
+    capture("permission-scroll")
+    read_on()
+    assert not spoken("Scroll to review the full request")
+    # Reading the start again changes nothing.
+    x("key", "ctrl+alt+g", "Home", "sleep", 0.5, "key", "Escape")
+    sleep(1)
+    assert not spoken("Scroll to review the full request")
+    # In a window of another size the end is somewhere else.
+    before = cli.json("window", "get", "--window", cli.window)
+    resize(cli, before["width"] - 80, before["height"] - 80)
+    allow()
+    assert asked() and spoken("Scroll to review the full request")
+    resize(cli, before["width"], before["height"])
+    allow()
+    assert asked() and spoken("Scroll to review the full request")
+    read_on()
+    allow()
+    code, out, err = agent.finish(base)
+    assert code == 0 and json.loads(out), err
+
+    # Blanks are visible.
+    text = "true" + " " * 2000 + "\u3164" * 9 + "; echo end"
+    base = agent.start("terminal", "new", "--json", "--", "/bin/echo", text)
+    wait("question", asked)
+    assert spoken(r"\x20\x20") and spoken(r"\u{3164}; echo end")
+    answer("Deny")
+    assert agent.finish(base)[0] == DENIED
+
+
+def resize(cli, width, height):
+    cli.text("window", "resize", "--width", width, "--height", height)
+
+    def ready():
+        state = cli.json("window", "get", "--window", cli.window)
+        return (state["width"], state["height"]) == (width, height)
+
+    wait("window size", ready)
+
+
 def small_window(cli, agent):
     """Nobody can allow a command that the smallest window does not show."""
-
-    def resize(width, height):
-        cli.text("window", "resize", "--width", width, "--height", height)
-
-        def ready():
-            state = cli.json("window", "get", "--window", cli.window)
-            return (state["width"], state["height"]) == (width, height)
-
-        wait("window size", ready)
 
     def allow():
         """The middle of the filled button, if all of it is in the window."""
@@ -233,7 +287,7 @@ def small_window(cli, agent):
         return agent.start("terminal", "new", "--json", "--", "/bin/echo", long)
 
     before = cli.json("window", "get", "--window", cli.window)
-    resize(540, 360)
+    resize(cli, 540, 360)
     # The card is wider with a larger font, so its field starts further left.
     for size, left in ((14, 67), (24, 36)):
         cli.text("settings", "set", f"ui_size={size}")
@@ -241,6 +295,8 @@ def small_window(cli, agent):
         # color until the pointer moves to another place in the window.
         x("mousemove", 5, 200)
         base = ask_long()
+        wait("question", asked)
+        read_on()
         place = wait("a visible answer", allow)
         capture(f"permission-small-{size}")
         assert command_height(left, place[1]) >= 2 * size
@@ -268,7 +324,8 @@ def small_window(cli, agent):
     assert not Path(f"{base}.code").exists()
     x("key", "Escape")
     # A larger window shows the command, and the same answer counts.
-    resize(900, 800)
+    resize(cli, 900, 800)
+    read_on()
     sleep(1)
     once = wait("Allow once again", lambda: button(names["Allow once"]))
     assert once.do_action(0)
@@ -276,7 +333,7 @@ def small_window(cli, agent):
     assert code == 0 and json.loads(out), err
 
     # Deny needs no space.
-    resize(540, 360)
+    resize(cli, 540, 360)
     base = ask_long()
     deny = wait("Deny", lambda: button(names["Deny"]))
     sleep(1)
@@ -284,7 +341,7 @@ def small_window(cli, agent):
     assert agent.finish(base)[0] == DENIED
     cli.text("settings", "reset", "ui_size")
     cli.text("settings", "set", "language=en")
-    resize(before["width"], before["height"])
+    resize(cli, before["width"], before["height"])
 
 
 def older_commands(cli, agent, pane):
@@ -703,6 +760,7 @@ def exercise(cli):
     assert ask(claude, "Deny", *window)[0] == DENIED
 
     whole_command(cli, claude)
+    end_of_a_command(cli, claude)
     small_window(cli, claude)
     keyboard(cli, claude, active)
     x("type", "echo typed")

@@ -337,7 +337,7 @@ impl Tabs {
     /// keep their order, and quitting waits for them. The same edit then applies
     /// to the settings in use and to an open Settings window. It can be there
     /// already, because this window also watches the file.
-    fn change_plugins(
+    pub(in crate::tabs) fn change_plugins(
         &mut self,
         edit: impl Fn(&mut Preferences) + Send + 'static,
         w: &mut Window,

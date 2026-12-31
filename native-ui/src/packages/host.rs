@@ -1217,16 +1217,38 @@ fn area(place: Place, id: String) -> Stateful<Div> {
         })
 }
 
-/// The plugin for this part, unless it stopped. Of several the user turned on
-/// the last one last. While one loads, nobody knows yet what it replaces.
-fn replacing(part: Place, cx: &App) -> Option<&Plugin> {
-    let plugins = &cx.try_global::<Packages>()?.0.read(cx).plugins;
+/// The plugin for this part among those that are on. `choice` is what the user
+/// chose in Settings. Without a choice it is the last one turned on.
+fn owning<'a>(plugins: &'a [Plugin], part: Place, choice: Option<&str>) -> Option<&'a Plugin> {
+    if choice == Some("") {
+        return None;
+    }
+    let is_chosen = |plugin: &Plugin| choice == Some(plugin.id.as_str());
+    // While one loads, nobody knows yet what it replaces.
     let replaces = |plugin: &&Plugin| match &plugin.package {
         Some(package) => package.replaces.contains(&part),
-        None => plugin.stopped.is_none(),
+        None => plugin.stopped.is_none() || is_chosen(plugin),
     };
-    let plugin = plugins.iter().rfind(replaces)?;
-    plugin.stopped.is_none().then_some(plugin)
+    let chosen = plugins
+        .iter()
+        .find(|plugin| is_chosen(plugin) && replaces(plugin));
+    chosen.or_else(|| plugins.iter().rfind(replaces))
+}
+
+fn owner(part: Place, cx: &App) -> Option<&Plugin> {
+    let plugins = &cx.try_global::<Packages>()?.0.read(cx).plugins;
+    let choice = cx.global::<Preferences>().plugin_parts.get(part.name());
+    owning(plugins, part, choice.map(String::as_str))
+}
+
+/// Whether this plugin has the part, also while it cannot draw it.
+pub(crate) fn owns(id: &str, part: Place, cx: &App) -> bool {
+    owner(part, cx).is_some_and(|plugin| plugin.id == id)
+}
+
+/// The plugin that can draw this part. If it stopped, GladTerm does.
+fn replacing(part: Place, cx: &App) -> Option<&Plugin> {
+    owner(part, cx).filter(|plugin| plugin.stopped.is_none())
 }
 
 /// The plugin that this view shows in this part now.
@@ -2004,6 +2026,42 @@ mod tests {
         run.ask(slot, input("ready"), late);
         run.withdrawn(1);
         assert!(!run.is_late(late + PATIENCE));
+    }
+
+    #[test]
+    fn the_choice_of_the_user_decides_before_the_order() {
+        let part = Place::TabContent;
+        let named = |id: &str, replaces| {
+            let mut plugin = plugin(vec![], AnyWeakEntity::new_invalid(), None);
+            plugin.id = id.into();
+            plugin.package.as_mut().unwrap().replaces = replaces;
+            plugin
+        };
+        let mut plugins = vec![
+            named("one", vec![part]),
+            named("two", vec![part]),
+            named("other", vec![]),
+        ];
+        let owner = |plugins: &[Plugin], choice| {
+            owning(plugins, part, choice).map(|plugin| plugin.id.clone())
+        };
+        assert_eq!(owner(&plugins, None).unwrap(), "two");
+        assert_eq!(owner(&plugins, Some("one")).unwrap(), "one");
+        assert_eq!(owner(&plugins, Some("")), None);
+        // These are off or do not replace it.
+        for gone in ["gone", "other"] {
+            assert_eq!(owner(&plugins, Some(gone)).unwrap(), "two");
+        }
+        // It stopped and keeps its part.
+        plugins[1].stopped = Some("no".into());
+        assert_eq!(owner(&plugins, None).unwrap(), "two");
+        // The last one still loads, or its folder cannot be read.
+        plugins[2].package = None;
+        assert_eq!(owner(&plugins, None).unwrap(), "other");
+        assert_eq!(owner(&plugins, Some("one")).unwrap(), "one");
+        plugins[2].stopped = Some("no".into());
+        assert_eq!(owner(&plugins, None).unwrap(), "two");
+        assert_eq!(owner(&plugins, Some("other")).unwrap(), "other");
     }
 
     #[test]

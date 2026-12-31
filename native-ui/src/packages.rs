@@ -9,8 +9,8 @@ mod tree;
 mod worker;
 pub(crate) use host::{
     Ended, Seen, State, above_message, allowed, badge, composer, corner, dock, docked, drew,
-    enabled, install, installed, offers_tab, part, reload, replacer, revision, state, stop, strip,
-    strip_height, sync, tab, toolbar,
+    enabled, install, installed, offers_tab, owns, part, reload, replacer, revision, state, stop,
+    strip, strip_height, sync, tab, toolbar,
 };
 pub(crate) use host::{Tips, tips};
 

@@ -105,16 +105,22 @@ def exercise(api):
             rows = cli.json("plugin", "status")["folders"]
             return next(row for row in rows if row["name"] == name)
 
+        def saved(name, default):
+            known = json.loads(SETTINGS.read_text()) if SETTINGS.exists() else {}
+            return known.get(name, default)
+
         def enabled():
-            saved = json.loads(SETTINGS.read_text()) if SETTINGS.exists() else {}
-            return saved.get("enabled_plugins", [])
+            return saved("enabled_plugins", [])
+
+        def chosen():
+            return saved("plugin_parts", {})
 
         def switch(name):
-            before = enabled()
+            before = enabled(), chosen()
             x("key", "ctrl+shift+x")
             assert wait(name, lambda: named(name, *SWITCHES)).do_action(0)
-            wait(f"{name} saved", lambda: enabled() != before)
-            capture(f"plugin-switch-{name.lower()}")
+            wait(f"{name} saved", lambda: (enabled(), chosen()) != before)
+            capture("-".join(["plugin-switch", *name.lower().replace(":", "").split()]))
             x("windowfocus", "--sync", settings_window(wid), "key", "Escape")
             return_to_main(wid)
 
@@ -188,6 +194,16 @@ def exercise(api):
         switch("Second")
         wait("the second", lambda: named("Second tab"))
         assert not mine("tab-content") and mine("status-content")
+
+        # The user can give it to the other one, to GladTerm and back.
+        switch("Parts: Tab title")
+        wait("the first", lambda: mine("tab-content"))
+        assert not named("Second tab") and chosen() == {"tab-content": "parts"}
+        switch("Parts: Tab title")
+        wait("own tab", lambda: not mine("tab-content"))
+        assert not named("Second tab") and chosen() == {"tab-content": ""}
+        switch("Second: Tab title")
+        wait("the second again", lambda: named("Second tab"))
         (second / "main.lua").write_text("function view() error('no') end")
         cli.text("plugin", "reload", "second")
         wait("stopped", lambda: row("second")["state"] == "failed")

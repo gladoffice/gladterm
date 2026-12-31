@@ -167,10 +167,9 @@ impl Hosts {
                 field
             })
         };
-        let (profiles, unread) = Self::read();
-        Self {
-            profiles,
-            unread,
+        let mut hosts = Self {
+            profiles: vec![],
+            unread: None,
             reading: None,
             scroll: Default::default(),
             highlighted: None,
@@ -182,7 +181,9 @@ impl Hosts {
             ),
             opened: Known::default(),
             error: None,
-        }
+        };
+        hosts.read_again(cx);
+        hosts
     }
 
     fn read() -> (Vec<Host>, Option<String>) {

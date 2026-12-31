@@ -127,6 +127,16 @@ def changed_outside(cli):
     return_to_main(main_window)
     hosts.unlink()
 
+    # Settings also opens while the disk with the hosts does not answer.
+    os.mkfifo(hosts)
+    cli.text("settings", "open", "appearance", "--focus")
+    settings_window(main_window)
+    cli.json("pane", "list")
+    hosts.write_text(json.dumps([lab]))
+    hosts.unlink()
+    x("key", "Escape")
+    return_to_main(main_window)
+
 
 def exercise(cli):
     def script(name):

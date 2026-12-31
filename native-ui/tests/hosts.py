@@ -202,6 +202,7 @@ def exercise(local, remote, accept, unknown=None):
             wait("tunnel of the reopened tab ends", lambda: not path.parent.exists())
         x("key", "ctrl+shift+h")
         title("Hosts")
+        sleep(0.5)  # The saved hosts follow when they are read.
         x("type", "unfinished-host")
         click(873, 321)  # Connect to the saved host while editing another.
 
@@ -263,6 +264,7 @@ def exercise(local, remote, accept, unknown=None):
             _, next_path = forward()
             x("key", "ctrl+shift+h")
             title("Hosts")
+            sleep(0.5)
             click(740, 321)
             wait("profile forgotten", lambda: not profile())
             x("key", "Escape")

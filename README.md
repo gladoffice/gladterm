@@ -163,7 +163,7 @@ Sign in with the original CLI first. Google Antigravity uses the `agy` executabl
 
 In a local tab, hover over **+** or use a shortcut to open Chat in the terminal’s current working directory. Your existing program and draft stay in their pane.
 
-Hover over **+** to see the installed agents. A click starts the original program in a terminal for the [22 agents that GladTerm recognizes on screen](docs/agents.md#status-of-agents-without-events). Other agents open in Chat over [ACP](docs/acp-agents.md). Right-click an agent to choose a way to open it, for example **OpenCode TUI** or **OpenCode ACP**. GladTerm looks for agents on the desktop PATH, in `~/.local/bin` and in the default Node.js installation managed by NVM, without running them. Reopen the menu after installing an agent.
+Hover over **+** to see the installed agents. A click starts the original program in a terminal for the [22 agents that GladTerm recognizes on screen](docs/agents.md#status-of-agents-without-events). Other agents open in Chat over [ACP](docs/acp-agents.md). Right-click an agent to choose a way to open it, for example **OpenCode TUI** or **OpenCode ACP**. GladTerm looks for agents on the desktop PATH, in `~/.local/bin`, in the default Node.js installation managed by NVM and in [other usual folders](docs/acp-agents.md), without running them. Reopen the menu after installing an agent.
 
 [Sessions](docs/guide/workspace.md#sessions-and-notifications) shows whether an agent works, waits for you or is ready, also for [22 agents started in a plain shell](docs/agents.md#status-of-agents-without-events). Use [`gladterm wait`](docs/cli.md#wait-for-a-status) to wait for a status in a script.
 

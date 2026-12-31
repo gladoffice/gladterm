@@ -163,7 +163,7 @@ AI智能体也用同一套命令。智能体要读取其他终端、向其中输
 
 在本地标签页中，将鼠标悬停在＋上选择程序，或用快捷键打开对话。新会话沿用终端的当前工作目录，原程序和草稿留在原窗格。
 
-将鼠标悬停在**+**上可查看已安装的智能体。对于GladTerm[能从屏幕识别的22种智能体](docs/agents.md#status-of-agents-without-events)，点击会在终端中启动原版程序。其他智能体通过[ACP](docs/acp-agents.md)在对话中打开。右键点击智能体，可选择打开方式，例如**OpenCode TUI**或**OpenCode ACP**。GladTerm会在桌面环境的PATH、`~/.local/bin`和NVM管理的默认Node.js安装目录中查找智能体，不会运行它们。安装智能体后请重新打开菜单。
+将鼠标悬停在**+**上可查看已安装的智能体。对于GladTerm[能从屏幕识别的22种智能体](docs/agents.md#status-of-agents-without-events)，点击会在终端中启动原版程序。其他智能体通过[ACP](docs/acp-agents.md)在对话中打开。右键点击智能体，可选择打开方式，例如**OpenCode TUI**或**OpenCode ACP**。GladTerm会在桌面环境的PATH、`~/.local/bin`、NVM管理的默认Node.js安装目录和[其他常用目录](docs/acp-agents.md)中查找智能体，不会运行它们。安装智能体后请重新打开菜单。
 
 [会话列表](docs/guide/workspace.md#sessions-and-notifications)会显示智能体是在工作、等你处理还是已就绪，[直接在普通终端中启动的22种智能体](docs/agents.md#status-of-agents-without-events)也能识别。脚本可以用[`gladterm wait`](docs/cli.md#wait-for-a-status)等待某个状态。
 

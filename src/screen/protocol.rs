@@ -590,7 +590,7 @@ impl<V: Vt> Emulator<V> {
         match &data[2..] {
             b">4;1m" => self.facts.info.modify_keys = 1,
             b">4;2m" => self.facts.info.modify_keys = 2,
-            b">4m" | b">4;0m" | b">4n" => self.facts.info.modify_keys = 0,
+            b">4m" | b">4;m" | b">4;0m" | b">4n" => self.facts.info.modify_keys = 0,
             b"?4m" => self
                 .replies
                 .push(format!("\x1b[>4;{}m", self.facts.info.modify_keys).as_bytes()),
@@ -1339,6 +1339,22 @@ mod tests {
             );
             screen.advance(b"\x1b_Ga=d,d=I,i=2\x1b\\");
             assert!(screen.frame(2, None).unwrap().terminal.images.is_empty());
+        }
+    }
+
+    #[test]
+    fn every_way_to_turn_off_modify_other_keys_counts() {
+        for &engine in ENGINES {
+            // Vim leaves out the zero.
+            for off in ["\x1b[>4;m", "\x1b[>4;0m", "\x1b[>4m", "\x1b[>4n"] {
+                let (mut screen, _) = engine.open(Size(20, 4)).unwrap();
+                let mut level = |bytes: &str| {
+                    screen.advance(bytes.as_bytes());
+                    screen.frame(1, None).unwrap().terminal.modify_keys
+                };
+                assert_eq!(level("\x1b[>4;2m"), 2);
+                assert_eq!(level(off), 0, "{engine:?} {off:?}");
+            }
         }
     }
 

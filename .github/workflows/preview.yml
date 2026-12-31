@@ -346,6 +346,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=${GITHUB_REF_NAME#v}
+          path="repos/$GITHUB_REPOSITORY/contents/packaging/linux.json"
+          # Read this first. GitHub refuses the update if the file changes after it.
+          base=$(gh api "$path?ref=main" --jq .sha)
           latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
           if [[ $latest != "$GITHUB_REF_NAME" ]]; then
             echo "The latest release is $latest. The installers stay as they are."
@@ -362,14 +365,11 @@ jobs:
                 error("The release has no checksum of \($name).");
             {version: $version, sha256: {x86_64: sha256("x86_64"), aarch64: sha256("aarch64")}}
           ' <<< "$release" > "$RUNNER_TEMP/linux.json"
-          path="repos/$GITHUB_REPOSITORY/contents/packaging/linux.json"
           # A previous attempt can succeed even if its response was lost.
           if gh api -H "Accept: application/vnd.github.raw+json" "$path?ref=main" |
             cmp -s - "$RUNNER_TEMP/linux.json"; then
             exit 0
           fi
-          # An older tag cannot overwrite a newer release's pins.
-          base=$(gh api "$path?ref=$GITHUB_SHA" --jq .sha)
           message=$(cat <<MESSAGE
           Point Linux installers at $GITHUB_REF_NAME
 

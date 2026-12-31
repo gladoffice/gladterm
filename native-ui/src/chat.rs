@@ -818,8 +818,8 @@ pub(crate) struct Chat {
     pub starting: Option<Task<()>>,
     /// A request was just logged. Its dialog may not be on screen yet.
     pub asking: Option<Task<()>>,
-    /// The screen when the last request was reported.
-    asked_at: Option<u64>,
+    /// The screen when the last request was reported. None for those in an old log.
+    pub asked_at: Option<u64>,
     /// The user asked this agent to exit.
     pub exiting: bool,
     // Absolute prompt numbers survive journal rotation. User text stays in this tab.
@@ -1321,7 +1321,6 @@ impl Client {
         }
         if state.asked {
             chat.forget_records();
-            chat.asked_at = Some(self.frame.seq);
             chat.asking = Some(cx.spawn(async move |this, cx| {
                 async_io::Timer::after(Duration::from_secs(1)).await;
                 let _ = this.update(cx, |this, cx| {

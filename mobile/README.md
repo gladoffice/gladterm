@@ -112,7 +112,7 @@ The [app language test](tests/languages.py) needs an API 33 or newer disposable 
 PYTHONPATH=$PWD uv run --with uiautomator2==3.12.0 python mobile/tests/languages.py
 ```
 
-The [mobile workflow](../.github/workflows/ios.yml) runs all of these tests on GitHub and keeps the APK, the pictures and the log of the emulator for three days. Its iOS job also pairs the simulator with a service on the runner.
+The [mobile workflow](../.github/workflows/ios.yml) runs all of these tests on GitHub and keeps the APK, the pictures and the log of the emulator for three days. Its iOS job also pairs the simulator with a service on the runner. If a test fails there, the job keeps the results with screenshots for three days.
 
 ### Check on a phone
 

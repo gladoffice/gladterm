@@ -107,6 +107,17 @@ def exercise(cli):
     spare = next(p["pane"] for p in listed if p["active"])
     cli.text("tab", "close", "--keep", "--pane", spare, *own)
 
+    # A layout keeps the folder that Files showed when it opened the document,
+    # because that folder can become a link of its own later.
+    app = HOME.resolve() / "app"
+    app.mkdir()
+    (app / "own.txt").write_text("own\n")
+    cli.text("file", "folder", app, *own)
+    cli.text("file", "open", app / "own.txt", *own)
+    stored = json.loads(cli.text("layout", "save", *own))["docks"]["panes"]
+    roots = [v["root"] for _, v in stored if v["file"] == str(app / "own.txt")]
+    assert roots and set(roots) == {str(app)}, stored
+
     # Files that are no layouts do not appear in the message.
     wrong = HOME / "wrong.json"
     wrong.write_text('{"token":"secret"}')

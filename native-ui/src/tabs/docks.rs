@@ -715,7 +715,7 @@ impl Docks {
 
     fn saved_pane(&self, kind: Kind, v: &Views) -> SavedPane {
         SavedPane {
-            root: v.root().to_owned(),
+            root: v.file_root().to_owned(),
             file: v.file().map(PathBuf::from),
             editor: (kind == Kind::Files)
                 .then_some(v.editor_target)

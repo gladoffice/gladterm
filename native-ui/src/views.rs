@@ -440,6 +440,15 @@ impl Views {
         &self.root
     }
 
+    /// The folder that the shown file was opened from.
+    pub(crate) fn file_root(&self) -> &Path {
+        if self.kind == Kind::Editor && self.file.is_some() {
+            &self.documents.root
+        } else {
+            &self.root
+        }
+    }
+
     pub(crate) fn restore_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         // Files may have followed a different terminal since this tab opened.
         let root = path

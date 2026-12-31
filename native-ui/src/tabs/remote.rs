@@ -236,7 +236,8 @@ impl Hosts {
     /// that began before is out of date.
     pub(super) fn refresh(&mut self, list: Vec<Host>, cx: &mut Context<SettingsWindow>) {
         self.reading = None;
-        let entered = self.unsaved(cx);
+        // Not what the user entered to join a host. That is no part of this form.
+        let entered = self.composing(cx) || self.edited(cx);
         self.highlighted = None;
         self.profiles = list;
         self.unread = None;
@@ -327,11 +328,14 @@ impl Hosts {
         new_host(target, socket, &suggested, &self.profiles)
     }
 
-    /// Whether leaving would lose something the user entered.
+    /// Whether leaving would lose something the user entered. The SSH form must be
+    /// settled before the other two take its place.
     pub(super) fn unsaved(&self, cx: &App) -> bool {
-        self.composing(cx)
-            || self.edited(cx)
-            || matches!(&self.pairing, Some(Mode::Join(view)) if view.read(cx).unsent(cx))
+        match &self.pairing {
+            Some(Mode::Join(view)) => view.read(cx).unsent(cx),
+            Some(Mode::Share(_)) => false,
+            None => self.composing(cx) || self.edited(cx),
+        }
     }
 
     /// What the forms hold, to notice another edit.

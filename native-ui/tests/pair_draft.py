@@ -8,18 +8,20 @@ import signal
 import subprocess as sp
 from contextlib import contextmanager
 from itertools import groupby
+from pathlib import Path
 from time import sleep
 
 import classic
 from crash import shell, window
 from editor import clipboard, set_clipboard
-from flow import CLI, click, double_click, screen, wait, x
+from flow import CLI, click, count, double_click, screen, wait, x
 from hosts import local_service
 
 from pair import ACTION_ROW, open_hosts
 from tests.test_daemon import visible
 
 FIELD, SEND = (500, 508), (269, 549)
+EDIT = (790, 330)
 
 
 @contextmanager
@@ -73,7 +75,12 @@ def exercise(api):
         x("key", "ctrl+a", "ctrl+c", "End", "sleep", 0.3)
         return clipboard()
 
-    open_hosts(host, 1)
+    # The form of a saved host is open behind Join with code.
+    hosts = Path.home() / ".config/gladterm/hosts.json"
+    hosts.write_text('[{"target": "lab", "socket": "/run/lab"}]')
+    settings = open_hosts(host, 1)
+    sleep(0.5)
+    click(*EDIT)
     click(462, ACTION_ROW)
     with control(api) as share:
         # The answer to a text confirms nothing that was typed after it.
@@ -99,6 +106,11 @@ def exercise(api):
         x("type", " two")
         share.kill()
         wait("released", lambda: not controlled(api))
+        # Another desktop removes the host. Its form is not on screen, so it must
+        # not keep the user here once the lines below are settled.
+        hosts.write_text("[]")
+        x("windowfocus", "--sync", host, "sleep", 0.3)
+        x("windowfocus", "--sync", settings, "sleep", 0.5)
         lines = []
         for _ in range(2):
             copy, discard = wait("a line that was not sent", unsent)
@@ -108,6 +120,12 @@ def exercise(api):
             double_click(*discard)  # The next line comes under the pointer.
         assert lines == ["one", " two"], lines
         assert not unsent()
+        x("key", "Escape")
+        wait(
+            "the hosts again",
+            lambda: count(classic.CONTROL, (228, 216, 510, 241)) > 4500,
+        )
+        click(462, ACTION_ROW)
 
     # The next connection never finds them in its field, as it can be another
     # computer. Another page of Settings ends it.

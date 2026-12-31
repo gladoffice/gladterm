@@ -334,12 +334,18 @@ fn history_follows_merge_tracks_across_pages_and_picks_the_first_parent_diff() {
             .starts_with("diff --git ")
     );
     assert!(patch.rows.iter().any(|row| row.text == "+word"));
-    let next = git::next_page(root, None, history.next.unwrap()).unwrap();
+    let cursor = history.next.unwrap();
+    let next = git::next_page(root, None, cursor.clone()).unwrap();
     assert_eq!(next.rows.len(), 3);
     let graph = next.history.unwrap();
     assert_eq!(graph.graph[0].incoming, 3);
     assert_eq!(graph.graph[2].parents, 0);
     assert!(graph.next.is_none());
+
+    // A new commit moves the page break, which is no damage.
+    run_git(root, &["commit", "--allow-empty", "-qm", "new"]);
+    let changed = tr("The repository changed. Refresh and review your changes.");
+    assert_eq!(git::next_page(root, None, cursor).unwrap_err(), changed);
 }
 
 #[test]

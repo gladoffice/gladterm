@@ -287,6 +287,29 @@ def interrupt(path, client):
         wait(lambda: "stopped" in text(client, session["id"]))
 
 
+def return_to_bottom(path, client):
+    """The live screen of a program that never stops drawing is one tap away."""
+    program = "seq 40; while :; do date +%N; sleep .05; done"
+    session = client.call("spawn", argv=["bash", "-c", program], cols=44, rows=12)
+    # A time has nine digits. The numbers before it are in the history now.
+    wait(lambda: len(text(client, session["id"]).split("\n")[0]) == 9)
+    # The desktop scrolls up. Only a connection that ends gives control back.
+    with closing(Connection(str(path))) as desktop:
+        desktop.call("scroll", id=session["id"], delta=5)
+    with bridge(path, "--control") as writer:
+        rpc(writer, "watch", id=session["id"])
+        assert "error" in rpc(writer, "live"), "Scrolled without control"
+        old = wait(lambda: rpc(writer, "claim").get("result"))
+        assert old["offset"] > 0
+        assert "error" in rpc(writer, "press", key="interrupt", revision=1)
+        time.sleep(0.5)
+        live = rpc(writer, "live")["result"]
+        assert live["offset"] == 0 and live["revision"] > old["revision"]
+        # A key for the earlier view never reaches the live screen.
+        assert "error" in rpc(writer, "press", key="enter", revision=old["revision"])
+        assert "error" in rpc(writer, "send", text="x", revision=old["revision"])
+
+
 def exercise():
     with daemon() as (path, client):
 
@@ -350,6 +373,7 @@ def exercise():
             assert "Awaiting choice" in rpc(reader, "watch", id=agent)["result"]["text"]
         navigation(path, client)
         interrupt(path, client)
+        return_to_bottom(path, client)
         print(
             "Read-only, handoff, stale Enter, Bash 42, raw keys and both cursor modes OK"
         )

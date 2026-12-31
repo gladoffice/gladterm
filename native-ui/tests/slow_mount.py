@@ -34,7 +34,7 @@ def exercise(cli):
         """`cat` repeats a line, the window draws it and a local file is saved."""
         nonlocal words
         words += 1
-        word = f"word{words}" * 6
+        word = f"word{words}" * 4  # It fits in a row beside both docks.
         cli.text("pane", "focus", "--pane", terminal)
         sleep(0.3)
         before = screen()

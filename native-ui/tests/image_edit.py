@@ -465,7 +465,8 @@ class ImageEdit(ProjectDesktop):
             changed.save(new, "PNG")
             new.replace(self.file)
             wait("notice of the change", error_message)
-            self.assertFalse(self.closed(), "the picture was loaded again")
+            # The new picture is all MARK. The crop dims the old one.
+            self.assertEqual(count(MARK, PANE), 0, "the picture was loaded again")
             click(924, 69)  # Close the Editor
             title(wid, "Unsaved changes")
             keys("Escape")

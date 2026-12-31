@@ -627,10 +627,10 @@ impl<V: Vt> Emulator<V> {
                 let alt = self.vt.alternate();
                 let history = data[2] == b'3';
                 self.graphics.clear(alt, history);
-                if !alt {
-                    self.facts.info.prompts.retain(|y| (*y >= 0) == history)
-                }
                 if history {
+                    if !alt {
+                        self.facts.info.prompts.retain(|y| *y >= 0)
+                    }
                     let top = self.text().top();
                     self.ansi(data);
                     self.text().keep_numbers(top);
@@ -639,7 +639,9 @@ impl<V: Vt> Emulator<V> {
                     self.ansi(data)
                 } else {
                     let cursor = self.vt.cursor();
+                    // Prompts move to the history with their text.
                     self.ansi(V::CLEAR);
+                    self.facts.info.prompts.retain(|y| *y < 0);
                     if self.vt.cursor() != cursor {
                         self.vt.move_to(cursor)
                     }
@@ -1484,6 +1486,29 @@ mod tests {
             assert!(screen.sync_deadline().is_none());
             screen.advance(b"");
             assert_eq!(screen.frame(1, None).unwrap().terminal.prompts, [-2]);
+        }
+    }
+
+    #[test]
+    fn a_cleared_screen_keeps_its_prompts_in_the_history() {
+        for &engine in ENGINES {
+            let (mut screen, _) = engine.open(Size(20, 10)).unwrap();
+            for i in 0..3 {
+                screen.advance(format!("\x1b]133;A\x07$ {i}\r\nout\r\n").as_bytes());
+            }
+            // Ctrl+L in Bash.
+            screen.advance(b"\x1b[H\x1b[2J\x1b]133;A\x07$ new");
+            assert_eq!(
+                screen.frame(1, None).unwrap().terminal.prompts.last(),
+                Some(&0)
+            );
+            screen.scroll(i32::MAX);
+            let frame = screen.frame(1, None).unwrap();
+            let shown = |y: &i32| frame.lines[*y as usize][0].1.clone();
+            let prompts: Vec<_> = frame.terminal.prompts.iter().map(shown).collect();
+            assert_eq!(prompts, ["$ 0", "$ 1", "$ 2", "$ new"], "{engine:?}");
+            screen.advance(b"\x1b[3J");
+            assert_eq!(screen.frame(1, None).unwrap().terminal.prompts, [0]);
         }
     }
 

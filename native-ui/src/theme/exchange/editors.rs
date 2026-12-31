@@ -63,26 +63,28 @@ fn vscode_merge(
     Ok(())
 }
 
-/// `light` is the mode the extension declares.
+/// `light` is the mode the extension declares, if there is one.
 pub fn vscode(
     package: Option<&Package>,
     base: &str,
     theme: &Value,
     name: &str,
-    light: bool,
+    light: Option<bool>,
 ) -> Result<Half> {
-    let light = match theme["type"].as_str() {
-        Some(kind) => matches!(kind, "light" | "hcLight"),
-        None => light,
-    };
     let (mut colors, mut tokens) = (Map::new(), Vec::new());
     vscode_merge(package, base, theme, 0, &mut colors, &mut tokens)?;
+    let over = |key: &str, under| color(colors.get(key)?.as_str()?, under);
+    let light = match theme["type"].as_str() {
+        Some(kind) => matches!(kind, "light" | "hcLight"),
+        None => {
+            light.unwrap_or_else(|| over("editor.background", BLACK).is_some_and(Color::is_light))
+        }
+    };
     let (default_bg, default_fg, ansi) = if light {
         (WHITE, Color(0x3b3b3b), VSCODE_LIGHT)
     } else {
         (Color(0x1e1e1e), Color(0xcccccc), VSCODE_DARK)
     };
-    let over = |key: &str, under| color(colors.get(key)?.as_str()?, under);
     let background = over("editor.background", default_bg).unwrap_or(default_bg);
     let get = |key: &str| over(key, background);
     let mut rules = Rules::default();
@@ -111,7 +113,10 @@ pub fn vscode(
             Slot::Foreground => return get("terminal.foreground").or(Some(foreground)),
             Slot::Cursor => "terminalCursor.foreground".to_owned(),
             Slot::CursorText => "terminalCursor.background".to_owned(),
-            Slot::Selection => "terminal.selectionBackground".to_owned(),
+            Slot::Selection => {
+                let own = over("terminal.selectionBackground", under);
+                return own.or(over("editor.selectionBackground", under));
+            }
             Slot::SelectedText => "terminal.selectionForeground".to_owned(),
             Slot::Ansi(i) => {
                 return over(&ansi_key(i), under).or(Some(Color(ansi[i])));
@@ -171,7 +176,13 @@ pub fn vscode_themes(package: &Package) -> Result<Vec<Half>> {
         }
         let (base, theme) = package.json("", path)?;
         let light = matches!(style, "vs" | "hc-light");
-        Ok(vec![vscode(Some(package), &base, &theme, name, light)?])
+        Ok(vec![vscode(
+            Some(package),
+            &base,
+            &theme,
+            name,
+            Some(light),
+        )?])
     };
     let mut halves = Vec::new();
     let mut error = None;
@@ -274,7 +285,7 @@ pub fn write_vscode(name: &str, modes: &[Parts; 2]) -> Result<Vec<u8>> {
         let theme = vscode_theme(&label, light, parts);
         files.insert(path, serde_json::to_string_pretty(&theme)?);
     }
-    vsix(name, json!({ "themes": themes }), &files)
+    vsix(name, "colors", json!({ "themes": themes }), &files)
 }
 
 pub fn zed(file: &Value) -> Vec<Half> {
@@ -426,26 +437,54 @@ pub fn textmate(text: &str, name: &str) -> Result<Vec<Half>> {
     Ok(scoped(name, get, keys, textmate_rules(root)))
 }
 
+/// Split at spaces outside parentheses.
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    let mut depth = 0;
+    text.split(move |c| {
+        match c {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            _ => {}
+        }
+        depth == 0 && c == ' '
+    })
+    .filter(|word| !word.is_empty())
+}
+
+/// The opacity that `alpha(0.5)` or `a(0.5)` sets.
+fn alpha(word: &str) -> Option<f32> {
+    let value = word
+        .strip_prefix("alpha(")
+        .or_else(|| word.strip_prefix("a("))?;
+    let value: f32 = value.strip_suffix(')')?.trim().parse().ok()?;
+    Some(value.clamp(0., 1.))
+}
+
 /// Sublime Text adds variables and color functions.
 pub fn sublime(file: &Value, name: &str) -> Vec<Half> {
     let resolve = |value: &Value| {
         let mut text = value.as_str()?.trim();
-        for _ in 0..8 {
-            // Adjusted colors keep their base color.
-            text = text.strip_prefix("color(").map_or(text, str::trim);
-            let Some(rest) = text.strip_prefix("var(") else {
+        let mut opacity = None;
+        for _ in 0..16 {
+            if let Some(rest) = text.strip_prefix("color(") {
+                // Other adjustments than the opacity keep the base color.
+                let mut words = words(rest.strip_suffix(')')?);
+                text = words.next()?;
+                opacity = opacity.or_else(|| words.find_map(alpha));
+            } else if let Some(rest) = text.strip_prefix("var(") {
+                text = file["variables"][rest.split(')').next()?.trim()]
+                    .as_str()?
+                    .trim();
+            } else {
                 break;
-            };
-            text = file["variables"][rest.split(')').next()?.trim()]
-                .as_str()?
-                .trim();
+            }
         }
-        // Keep one color out of a longer expression.
-        let end = match text.find('(') {
-            Some(_) => text.find(')').map(|i| i + 1),
-            None => text.find([' ', ')']),
+        let Some(opacity) = opacity else {
+            return Some(text.to_owned());
         };
-        Some(text[..end.unwrap_or(text.len())].to_owned())
+        let base = String::from(color(text, BLACK)?);
+        // Rounded up, because reading it back rounds down to a percentage.
+        Some(format!("{base}{:02x}", (opacity * 255.).ceil() as u8))
     };
     let rules = file["rules"].as_array().into_iter().flatten();
     let rules = rules.filter_map(|rule| {
@@ -495,6 +534,33 @@ fn scoped(
     vec![Half::new(name, parts)]
 }
 
+/// What a scheme inherits from Default or Darcula, the parents that all
+/// JetBrains IDEs have. The values are in their DefaultColorSchemesManager.xml.
+fn jetbrains_parent(scheme: &str, name: &str) -> Option<Color> {
+    let (default, darcula) = match name {
+        "CARET_COLOR" => (Some(0x000000), Some(0xbbbbbb)),
+        "CARET_ROW_COLOR" => (Some(0xfffae3), Some(0x323232)),
+        "SELECTION_BACKGROUND" => (Some(0x5974ab), Some(0x214283)),
+        "SELECTION_FOREGROUND" => (Some(0xffffff), None),
+        "LINE_NUMBERS_COLOR" => (Some(0x999999), Some(0x606366)),
+        "LINE_NUMBER_ON_CARET_ROW_COLOR" => (None, Some(0xa4a3a3)),
+        "DEFAULT_KEYWORD" => (Some(0x000080), Some(0xcc7832)),
+        "DEFAULT_FUNCTION_DECLARATION" => (None, Some(0xffc66d)),
+        "DEFAULT_CLASS_REFERENCE" => (None, Some(0x769aa5)),
+        "DEFAULT_STRING" => (Some(0x008000), Some(0x6a8759)),
+        "DEFAULT_NUMBER" => (Some(0x0000ff), Some(0x6897bb)),
+        "DEFAULT_LINE_COMMENT" => (Some(0x808080), Some(0x808080)),
+        "DEFAULT_INSTANCE_FIELD" => (Some(0x660e7a), Some(0x9876aa)),
+        _ => return None,
+    };
+    match scheme {
+        "Default" => default,
+        "Darcula" => darcula,
+        _ => None,
+    }
+    .map(Color)
+}
+
 pub fn jetbrains(text: &str, name: &str) -> Result<Vec<Half>> {
     let document = plist::parse(text)?;
     let scheme = document.root_element();
@@ -508,8 +574,8 @@ pub fn jetbrains(text: &str, name: &str) -> Result<Vec<Half>> {
     // The files drop leading zeros. An empty value turns a color off.
     let hex =
         |text: &str, under| (!text.is_empty()).then(|| color(&format!("{text:0>6}"), under))?;
-    let dark = scheme.attribute("parent_scheme") == Some("Darcula");
-    let (default_bg, default_fg) = if dark {
+    let parent = scheme.attribute("parent_scheme").unwrap_or_default();
+    let (default_bg, default_fg) = if parent == "Darcula" {
         (Color(0x2b2b2b), Color(0xa9b7c6))
     } else {
         (WHITE, BLACK)
@@ -522,7 +588,10 @@ pub fn jetbrains(text: &str, name: &str) -> Result<Vec<Half>> {
     };
     let background = attribute("TEXT", "BACKGROUND").unwrap_or(default_bg);
     let foreground = attribute("TEXT", "FOREGROUND").unwrap_or(default_fg);
-    let get = |name: &str| hex(option("colors", name)?.attribute("value")?, background);
+    let get = |name: &str| match option("colors", name) {
+        Some(own) => hex(own.attribute("value")?, background),
+        None => jetbrains_parent(parent, name),
+    };
     let frame = Frame {
         cursor: get("CARET_COLOR"),
         selection: get("SELECTION_BACKGROUND"),
@@ -541,7 +610,11 @@ pub fn jetbrains(text: &str, name: &str) -> Result<Vec<Half>> {
             "comment" => &["DEFAULT_LINE_COMMENT", "DEFAULT_BLOCK_COMMENT"],
             _ => &["DEFAULT_INSTANCE_FIELD", "DEFAULT_ATTRIBUTE"],
         };
-        names.iter().find_map(|name| attribute(name, "FOREGROUND"))
+        let own = names.iter().find_map(|name| attribute(name, "FOREGROUND"));
+        own.or_else(|| {
+            let mut inherited = names.iter().filter(|n| option("attributes", n).is_none());
+            inherited.find_map(|name| jetbrains_parent(parent, name))
+        })
     };
     let parts = Parts {
         editor: Some(code(background, foreground, frame, ink)),
@@ -587,6 +660,51 @@ mod tests {
     }
 
     #[test]
+    fn vscode_defaults_follow_the_background_and_the_editor_selection() {
+        let read = |theme: Value, light| {
+            let half = vscode(None, "", &theme, "a", light).unwrap();
+            half.parts.terminal.unwrap()
+        };
+        let theme = |background: &str| {
+            json!({ "colors": {
+                "editor.background": background, "editor.selectionBackground": "#336699",
+            } })
+        };
+        let light = read(theme("#ffffff"), None);
+        assert_eq!(light.ansi[3], Color(VSCODE_LIGHT[3]));
+        assert_eq!(light.selection, Color(0x336699));
+        assert_eq!(read(theme("#101010"), None).ansi[3], Color(VSCODE_DARK[3]));
+        // What the extension or the theme declares comes first.
+        let declared = read(theme("#ffffff"), Some(false));
+        assert_eq!(declared.ansi[3], Color(VSCODE_DARK[3]));
+        let mut own = theme("#ffffff");
+        own["colors"]["terminal.selectionBackground"] = "#abcdef".into();
+        assert_eq!(read(own, None).selection, Color(0xabcdef));
+    }
+
+    #[test]
+    fn sublime_opacity_blends_over_the_background() {
+        // The form of Catppuccin Mocha.
+        let file = json!({
+            "variables": { "text": "#cdd6f4", "overlay1": "#7f849c", "base": "#1e1e2e" },
+            "globals": {
+                "background": "var(base)", "foreground": "var(text)",
+                "line_highlight": "color(var(text) alpha(0.07))",
+                "selection": "color(var(overlay1) alpha(0.4))",
+                "caret": "color(#fff alpha(0.5))",
+                "gutter_foreground": "color(hsl(0, 100%, 50%) blend(#000 50%) a(0.2))",
+            },
+        });
+        let editor = sublime(&file, "a").remove(0).parts.editor.unwrap();
+        let base = Color(0x1e1e2e);
+        assert_eq!(editor.foreground, Color(0xcdd6f4));
+        assert_eq!(editor.current_line, base.mix(editor.foreground, 7));
+        assert_eq!(editor.selection, base.mix(Color(0x7f849c), 40));
+        assert_eq!(editor.cursor, base.mix(WHITE, 50));
+        assert_eq!(editor.line_number, base.mix(Color(0xff0000), 20));
+    }
+
+    #[test]
     fn sublime_variables_and_jetbrains_short_colors() {
         let file = json!({
             "variables": { "blue": "hsl(210, 50%, 60%)", "link": "var(blue)", "bg": "#102030" },
@@ -596,7 +714,7 @@ mod tests {
         let half = sublime(&file, "a").remove(0);
         let editor = half.parts.editor.unwrap();
         assert_eq!(editor.background, Color(0x102030));
-        assert_eq!(editor.cursor, Color(0x6699cc));
+        assert_eq!(editor.cursor, Color(0x102030).mix(Color(0x6699cc), 50));
         assert_eq!(editor.syntax.keyword, Color(0x6699cc));
         assert_eq!(editor.syntax.string, Color(0xeeeeee));
 
@@ -611,5 +729,32 @@ mod tests {
         assert_eq!(editor.cursor, Color(0x0000ff));
         assert!(editor.current_line.is_light());
         assert_eq!(editor.syntax.keyword, Color(0x008000));
+    }
+
+    #[test]
+    fn jetbrains_colors_come_from_a_known_parent() {
+        let read = |parent: &str| {
+            let text = format!(
+                r#"<scheme name="B" parent_scheme="{parent}"><colors>
+                <option name="CARET_COLOR" value="ff0000"/>
+                <option name="CARET_ROW_COLOR" value=""/></colors><attributes>
+                <option name="DEFAULT_STRING"><value/></option></attributes></scheme>"#
+            );
+            let half = jetbrains(&text, "a").unwrap().remove(0);
+            half.parts.editor.unwrap()
+        };
+        let editor = read("Darcula");
+        assert_eq!(editor.syntax.keyword, Color(0xcc7832));
+        assert_eq!(editor.syntax.function, Color(0xffc66d));
+        assert_eq!(editor.selection, Color(0x214283));
+        // The file wins, also where it turns a color off.
+        assert_eq!(editor.cursor, Color(0xff0000));
+        assert_eq!(editor.syntax.string, editor.foreground);
+        let mixed = editor.background.mix(editor.foreground, 7);
+        assert_eq!(editor.current_line, mixed);
+
+        assert_eq!(read("Default").syntax.keyword, Color(0x000080));
+        let unknown = read("Mine");
+        assert_eq!(unknown.syntax.keyword, unknown.foreground);
     }
 }

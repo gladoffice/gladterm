@@ -1,6 +1,6 @@
 //! File icon themes. A theme is sorted text, so a lookup is a binary search
 //! over borrowed lines. Nothing is parsed or copied when the app starts.
-use super::library::{check_name, user_id};
+use super::library::{check_name, same_file, storable, user_id};
 use crate::i18n::{msg, tr};
 use anyhow::{Context, Result, ensure};
 use resvg::usvg;
@@ -305,13 +305,15 @@ impl Library {
         self.reader(id)()
     }
 
+    /// A free name that the disk can hold.
     pub fn unique(&self, name: &str) -> String {
+        let name = storable(name);
         // An unsaved deletion still has its file.
         let taken = |name: &str| {
-            self.list().any(|(_, other)| other == name)
-                || self.original.iter().any(|other| other == name)
+            self.list().any(|(_, other)| same_file(other, name))
+                || self.original.iter().any(|other| same_file(other, name))
         };
-        std::iter::once(name.to_owned())
+        std::iter::once(name.clone())
             .chain((2..).map(|i| format!("{name} ({i})")))
             .find(|name| !taken(name))
             .unwrap()
@@ -449,6 +451,20 @@ mod tests {
         assert!(made.unwrap().success());
         assert!(Set::read(&path).is_err());
         assert_eq!(hash_of(&path), None);
+    }
+
+    #[test]
+    fn names_that_share_a_file_or_that_the_disk_refuses_are_not_free() {
+        let set = |name: &str| Set::builtin(BUILTINS[3].1).renamed(name);
+        let mut library = Library::default();
+        library.add(set("Ink")).unwrap();
+        assert_eq!(library.unique("Ink"), "Ink (2)");
+        let ignores_case = cfg!(any(windows, target_os = "macos"));
+        assert_eq!(library.add(set("ink")).is_err(), ignores_case);
+        // An import chooses a name that Save can write.
+        let id = library.import(&set("Night: 2"), None).unwrap();
+        let free = ["user:Night: 2", "user:Night- 2"][usize::from(cfg!(windows))];
+        assert_eq!(id, free);
     }
 
     #[test]

@@ -216,16 +216,26 @@ pub(super) fn check_name(name: &str) -> Result<()> {
     );
     Ok(())
 }
+/// Windows and macOS usually keep one file for names that differ only in case.
+const IGNORES_CASE: bool = cfg!(any(windows, target_os = "macos"));
+
+/// Whether two themes would share a file.
+pub(super) fn same_file(a: &str, b: &str) -> bool {
+    a == b || IGNORES_CASE && a.to_lowercase() == b.to_lowercase()
+}
+/// Replace what a file name cannot hold on this system.
+pub(super) fn storable(name: &str) -> String {
+    name.replace(
+        |c: char| cfg!(windows) && matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|'),
+        "-",
+    )
+}
 /// Make a valid file name from a name another app allows.
 pub(super) fn clean_name(name: &str) -> String {
-    let name: String = name
+    let name: String = storable(name)
         .chars()
         .filter(|c| !c.is_control())
-        .map(|c| match c {
-            '/' | '\\' => '-',
-            ':' | '*' | '?' | '"' | '<' | '>' | '|' if cfg!(windows) => '-',
-            c => c,
-        })
+        .map(|c| if matches!(c, '/' | '\\') { '-' } else { c })
         .take(60)
         .collect();
     let name = name.trim_start_matches('.').trim();
@@ -457,11 +467,21 @@ impl Library {
             .chain(&self.users)
             .filter(move |(id, f)| fits(id, f, l))
     }
+    /// A free name that the disk can hold.
     pub fn unique(&self, name: &str) -> String {
-        let mut label = name.to_owned();
+        let name = storable(name);
+        let mut label = name.clone();
         let mut i = 2;
-        while self.get(&user_id(&label)).is_some()
-            || BUILTINS.iter().any(|(_, f)| f.name == label)
+        while BUILTINS
+            .iter()
+            .chain(&self.users)
+            .any(|(_, f)| same_file(&f.name, &label))
+            // An unsaved deletion still has its file. Only a theme with
+            // exactly its name replaces it.
+            || self
+                .original
+                .iter()
+                .any(|(_, f)| f.name != label && same_file(&f.name, &label))
             || Layer::ALL.iter().any(|l| l.custom_name() == label)
             // Settings shows the custom themes with this name.
             || ["Custom", tr("Custom")].contains(&label.as_str())
@@ -1018,6 +1038,35 @@ mod tests {
             let name = l.custom_name().to_owned();
             assert!(lib.save_copy(&mut p, l, name).is_err());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn names_that_share_a_file_or_that_the_disk_refuses_are_not_free() -> Result<()> {
+        let theme = |name: &str| Family {
+            name: name.into(),
+            ..builtin("sky").unwrap().clone()
+        };
+        let dir = tempfile::tempdir()?;
+        let mut p = Preferences::default();
+        let mut lib = Library::default();
+        let ink = lib.add(theme("Ink"))?;
+        assert_eq!(lib.unique("Ink"), "Ink (2)");
+        let other = if IGNORES_CASE { "ink (2)" } else { "ink" };
+        assert_eq!(lib.unique("ink"), other);
+        assert_eq!(lib.add(theme("ink")).is_err(), IGNORES_CASE);
+        lib.add(theme(&lib.unique("INK")))?;
+        lib.write(dir.path())?;
+        // The file stays until the next save.
+        let mut lib = Library::load_from(dir.path())?;
+        lib.remove(&mut p, &ink)?;
+        assert_eq!(lib.unique("Ink"), "Ink");
+        assert_eq!(lib.unique("iNK") == "iNK", !IGNORES_CASE);
+
+        let name = "Night: 2";
+        let free = if cfg!(windows) { "Night- 2" } else { name };
+        assert_eq!(lib.unique(name), free);
+        assert_eq!(lib.add(theme(name)).is_err(), free != name);
         Ok(())
     }
 

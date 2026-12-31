@@ -59,6 +59,7 @@ GladTerm detects the format of an imported file:
 - Many files hold only dark or only light colors. GladTerm fills that mode and keeps your current colors in the other. If a file has a light and a dark version of a theme, GladTerm imports them as a pair. If it has several themes, choose one.
 - Terminal formats hold one mode. Export writes the mode shown in Settings.
 - The editor has seven syntax colors. Other apps have more, so GladTerm uses the closest match. It blends transparent colors into the background.
+- A JetBrains scheme holds only what differs from its parent. GladTerm adds the colors of the parents **Default** and **Darcula**. With any other parent, colors that the file leaves out follow the text and background colors. If those are missing too, they are black and white.
 - **Always use scheme background** also covers imported themes. Turn it off to see the background of the theme.
 - GladTerm reads only colors. It never runs code from an extension. Check the license of a theme before you share it.
 

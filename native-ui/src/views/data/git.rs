@@ -634,22 +634,53 @@ pub(in crate::views) fn resolve(root: &Path, revision: &str) -> Result<String, S
     full_id(id).then(|| id.to_owned()).ok_or_else(unknown)
 }
 
-/// The start of what Git LFS keeps in the repository in place of a file.
-pub(in crate::views) const LFS_POINTER: &str = "version https://git-lfs.github.com/spec/";
+/// The first line of what Git LFS keeps in the repository in place of a file.
+pub(in crate::views) const LFS_POINTER: &str = "version https://git-lfs.github.com/spec/v1";
+
+/// Whether these lines are a whole pointer of Git LFS: the version, any
+/// extensions, the ID and the size. Other text can start with the same line.
+pub(in crate::views) fn is_pointer(lines: &[&str]) -> bool {
+    let [LFS_POINTER, extensions @ .., id, size] = lines else {
+        return false;
+    };
+    let hash = |text: &str| {
+        let id = text.strip_prefix("sha256:");
+        id.is_some_and(|id| id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+    };
+    let extension = |line: &&str| {
+        let parts = line.split_once(' ');
+        parts.is_some_and(|(name, id)| name.starts_with("ext-") && hash(id))
+    };
+    extensions.iter().all(extension)
+        && id.strip_prefix("oid ").is_some_and(hash)
+        && size
+            .strip_prefix("size ")
+            .is_some_and(|size| size.parse::<u64>().is_ok())
+}
 
 /// Without the filter of Git LFS, which never runs here, Git compares a file with
 /// its pointer. Say so in place of a patch that replaces every line.
 fn without_pointers(text: &str) -> String {
     const FILE: &str = "\ndiff --git ";
-    let pointer = |line: &str, sign: char| {
-        line.strip_prefix(sign)
-            .is_some_and(|line| line.starts_with(LFS_POINTER))
+    // The patch removes all lines of a pointer and keeps none. Those of any other
+    // text, and further hunks, would be here too.
+    let pointer = |hunk: &str| {
+        let lines = hunk.lines().skip(1);
+        let old: Option<Vec<_>> = lines
+            .filter(|line| !line.starts_with(['+', '\\']))
+            .map(|line| line.strip_prefix('-'))
+            .collect();
+        old.is_some_and(|old| is_pointer(&old))
+    };
+    let added = |line: &str| {
+        line.strip_prefix('+')
+            .map(|line| line.starts_with(LFS_POINTER))
     };
     let file = |patch: &str| match patch.split_once("\n@@ ") {
         Some((head, hunk))
-            if hunk.lines().nth(1).is_some_and(|line| pointer(line, '-'))
-                && hunk.lines().any(|line| line.starts_with('+'))
-                && !hunk.lines().any(|line| pointer(line, '+')) =>
+            if pointer(hunk)
+                && hunk.lines().any(|line| added(line).is_some())
+                && !hunk.lines().any(|line| added(line) == Some(true)) =>
         {
             let note = tr("Stored with Git LFS. Its lines cannot be compared here.");
             format!("{head}\n{note}")

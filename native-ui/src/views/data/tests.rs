@@ -485,7 +485,7 @@ fn a_type_change_does_not_shift_the_files_after_it() {
 fn a_file_in_git_lfs_is_not_compared_with_its_pointer() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let pointer = |id: u8| format!("{}v1\noid sha256:{id}\nsize 4\n", git::LFS_POINTER);
+    let pointer = |id: u8| format!("{}\noid sha256:{id:064}\nsize 4\n", git::LFS_POINTER);
     run_git(root, &["init", "-q"]);
     // As after `git lfs install`, only the user's settings name the filter.
     fs::write(root.join(".gitattributes"), "*.csv filter=lfs -text\n").unwrap();
@@ -505,7 +505,8 @@ fn a_file_in_git_lfs_is_not_compared_with_its_pointer() {
     assert!(has(tr(
         "Stored with Git LFS. Its lines cannot be compared here."
     )));
-    assert!(!has("+1,2") && has("+oid sha256:2") && has("+new"));
+    let other = format!("+oid sha256:{:064}", 2);
+    assert!(!has("+1,2") && has(&other) && has("+new"));
     let files = &doc.patch.as_ref().unwrap().files;
     let found: Vec<_> = files.iter().map(|f| (f.status, &*f.path)).collect();
     let expected = [('M', "a.csv"), ('M', "b.csv"), ('D', "c.csv"), ('M', "zed")];
@@ -516,6 +517,43 @@ fn a_file_in_git_lfs_is_not_compared_with_its_pointer() {
                 .text
                 .ends_with(&format!("b/{}", file.path))
         );
+    }
+}
+
+#[test]
+fn only_a_whole_pointer_of_git_lfs_hides_a_comparison() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let id = "0".repeat(64);
+    let version = git::LFS_POINTER;
+    let pointer = format!("{version}\noid sha256:{id}\nsize 4\n");
+    let extended = format!("{version}\next-0-x sha256:{id}\noid sha256:{id}\nsize 4\n");
+    let long = format!("{pointer}one\ntwo\n");
+    let short = pointer.replace(&id, "1");
+    let notes = format!("{version}\none\ntwo\n");
+    let files = [
+        ("extended", &extended, true),
+        ("long", &long, false),
+        ("notes", &notes, false),
+        ("pointer", &pointer, true),
+        ("short", &short, false),
+    ];
+    run_git(root, &["init", "-q"]);
+    for (name, text, _) in files {
+        fs::write(root.join(name), text).unwrap();
+    }
+    run_git(root, &["add", "--all"]);
+    run_git(root, &["commit", "-qm", "first"]);
+    for (name, text, _) in files {
+        let rest = text.strip_prefix(&pointer).unwrap_or_default();
+        let rest = if name == "notes" { "one\ntwo\n" } else { rest };
+        fs::write(root.join(name), format!("{rest}new {name}\n")).unwrap();
+    }
+    let doc = load_view(root, None, View::Diff(None)).unwrap();
+    for (name, _, hidden) in files {
+        let added = format!("+new {name}");
+        let shown = doc.rows.iter().any(|row| row.text == *added);
+        assert_eq!(shown, !hidden, "{name}");
     }
 }
 

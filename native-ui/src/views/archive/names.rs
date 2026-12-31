@@ -124,13 +124,36 @@ impl Names {
     }
 
     /// Give everything in a folder its readable name. What cannot have it keeps
-    /// the old one.
-    pub fn rename(&self, folder: &Path) -> io::Result<()> {
+    /// the old one. If two entries get the same name, one gets a number, and
+    /// links with that name could lead to the wrong one. Returns those links,
+    /// which are left out.
+    pub fn rename(&self, root: &Path) -> io::Result<Vec<PathBuf>> {
+        let (mut shared, mut unclear) = (HashSet::new(), Vec::new());
+        self.rename_in(root, &mut shared)?;
+        if shared.is_empty() {
+            return Ok(unclear);
+        }
+        archive::walk(root, |path, info, _| {
+            if info.is_symlink()
+                && fs::read_link(path)?
+                    .iter()
+                    .any(|part| shared.contains(part))
+            {
+                fs::remove_file(path)?;
+                unclear.push(path.strip_prefix(root).unwrap().to_owned());
+            }
+            Ok(true)
+        })?;
+        Ok(unclear)
+    }
+
+    /// Adds the names that more than one entry wanted.
+    fn rename_in(&self, folder: &Path, shared: &mut HashSet<OsString>) -> io::Result<()> {
         let modified = folder.metadata()?.modified()?;
         for entry in entries(folder)? {
             let (path, kind) = (entry.path(), entry.file_type()?);
             if kind.is_dir() {
-                self.rename(&path)?;
+                self.rename_in(&path, shared)?;
             } else if kind.is_symlink() {
                 let target = fs::read_link(&path)?;
                 let new = self.path(&target);
@@ -140,7 +163,7 @@ impl Names {
                 }
             }
             if let Some(name) = self.part(&entry.file_name()) {
-                place(&path, kind.is_dir(), &folder.join(name))?;
+                place(&path, kind.is_dir(), &folder.join(name), shared)?;
             }
         }
         // The date in the archive, not that of the new names.
@@ -193,8 +216,9 @@ fn entries(folder: &Path) -> io::Result<Vec<DirEntry>> {
 }
 
 /// Move something to a name that can be taken. Folders of one name become one,
-/// because programs mark only some of the names inside.
-fn place(from: &Path, is_dir: bool, to: &Path) -> io::Result<()> {
+/// because programs mark only some of the names inside. Anything else gets a
+/// number, and its name goes to `shared`.
+fn place(from: &Path, is_dir: bool, to: &Path, shared: &mut HashSet<OsString>) -> io::Result<()> {
     let mut n = 1;
     loop {
         let path = numbered(to, is_dir, "", n);
@@ -207,7 +231,7 @@ fn place(from: &Path, is_dir: bool, to: &Path) -> io::Result<()> {
         if n == 1 && is_dir && path.symlink_metadata()?.is_dir() {
             for entry in entries(from)? {
                 let is_dir = entry.file_type()?.is_dir();
-                place(&entry.path(), is_dir, &path.join(entry.file_name()))?;
+                place(&entry.path(), is_dir, &path.join(entry.file_name()), shared)?;
             }
             return match fs::remove_dir(from) {
                 // A name inside was too long to move.
@@ -215,6 +239,7 @@ fn place(from: &Path, is_dir: bool, to: &Path) -> io::Result<()> {
                 other => other,
             };
         }
+        shared.extend(to.file_name().map(OsStr::to_owned));
         n += 1;
     }
 }
@@ -226,10 +251,14 @@ mod tests {
     use encoding_rs::{GBK, SHIFT_JIS};
     use std::sync::{Arc, atomic::AtomicBool};
 
-    /// A ZIP file of Windows. The mark comes after the name.
+    /// A ZIP file of Windows. The mark comes after the name. A text such as
+    /// `-> name` makes a link, as on Linux.
     fn zip(members: &[(&[u8], bool, &str)]) -> Vec<u8> {
         let (mut zip, mut index) = (Vec::new(), Vec::new());
         for (name, marked, text) in members {
+            let target = text.strip_prefix("-> ");
+            let text = target.unwrap_or(text);
+            let (system, mode) = target.map_or((0, 0), |_| (3, 0o120777_u32));
             let mut fields = Vec::new();
             // Version, flags, method, time and a date in 1980.
             for value in [20_u16, u16::from(*marked) << 11, 0, 0, 0x21] {
@@ -240,9 +269,11 @@ mod tests {
                 fields.extend(value.to_le_bytes());
             }
             fields.extend((name.len() as u32).to_le_bytes());
-            index.extend(b"PK\x01\x02\x14\0");
+            index.extend(b"PK\x01\x02\x14");
+            index.push(system);
             index.extend(&fields);
-            index.extend([0; 10]);
+            index.extend([0; 6]);
+            index.extend((mode << 16).to_le_bytes());
             index.extend((zip.len() as u32).to_le_bytes());
             index.extend(*name);
             zip.extend(b"PK\x03\x04");
@@ -395,6 +426,43 @@ mod tests {
         // An archive with one folder of its own name gives that folder.
         let (_, found) = both("项目.zip", &members[..5]);
         assert!(found.iter().any(|(name, _)| name == "计划.txt"));
+    }
+
+    #[test]
+    fn a_link_to_a_name_that_two_files_get_is_left_out() {
+        let old = |name| GBK.encode(name).0.into_owned();
+        let (note, plan) = (old("项目/说明文档"), old("项目/会议记录"));
+        let (first, second) = (old("项目/快捷方式"), old("项目/其他链接"));
+        let members: [(&[u8], bool, &str); 6] = [
+            ("项目/plan".as_bytes(), true, "marked"),
+            (&old("项目/plan"), false, "old"),
+            (&note, false, "note"),
+            (&plan, false, "minutes"),
+            // In the folder with the old name this was the old one.
+            (&first, false, "-> plan"),
+            (&second, false, "-> note"),
+        ];
+        let dir = files::tempdir().unwrap();
+        let root = files::canonicalize(dir.path()).unwrap();
+        let archive = root.join("all.zip");
+        fs::write(&archive, zip(&members)).unwrap();
+        let work = work::Work::Extract {
+            seen: Arc::default(),
+            archive,
+            to: Some(root.clone()),
+            password: None,
+        };
+        let done = work.run(&AtomicBool::new(false), &|_| Ok(())).unwrap();
+        assert_eq!(done.removed.outside, [PathBuf::from("项目/快捷方式")]);
+        let folder = root.join("项目");
+        let text = |name: &str| fs::read_to_string(folder.join(name)).unwrap();
+        assert_eq!(
+            (text("plan"), text("plan 2")),
+            ("marked".into(), "old".into())
+        );
+        assert!(folder.join("快捷方式").symlink_metadata().is_err());
+        let other = fs::read_link(folder.join("其他链接")).unwrap();
+        assert_eq!(other, Path::new("note"));
     }
 
     #[test]

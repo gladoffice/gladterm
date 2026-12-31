@@ -94,13 +94,27 @@ fn contents(folder: &Path, files: Vec<String>) -> Result<Contents> {
     Ok(data)
 }
 
-fn exists(folder: &Path) -> Result<bool> {
-    match folder.symlink_metadata() {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
-        _ => real_folder(folder)
-            .map(|()| true)
-            .map_err(anyhow::Error::msg),
+/// Whether an entry is stored with exactly this name. On a disk that ignores case
+/// the path of `cat` also leads to `Cat`, which is another plugin.
+fn stored(path: &Path) -> io::Result<bool> {
+    let entries = match fs::read_dir(path.parent().unwrap()) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+        entries => entries?,
+    };
+    for entry in entries {
+        if Some(&*entry?.file_name()) == path.file_name() {
+            return Ok(true);
+        }
     }
+    Ok(false)
+}
+
+fn exists(folder: &Path) -> Result<bool> {
+    if !stored(folder)? {
+        return Ok(false);
+    }
+    real_folder(folder).map_err(anyhow::Error::msg)?;
+    Ok(true)
 }
 
 /// An update can replace a copy that does not work or is for another `api`.
@@ -287,22 +301,45 @@ fn remove_from(dir: &Path, settings: &Path, state: &Path, id: &str) -> Result<bo
     let installed = exists(&current)?;
     let backup = dir.join(format!(".{id}.previous"));
     let replaced = exists(&backup)?;
-    if !installed && !replaced && !state.exists() {
+    let has_state = stored(state)?;
+    if !installed && !replaced && !has_state {
         return Ok(false);
     }
-    // Windows moves no folder with an open file in it. This comes first, so that
-    // a failure changes nothing. Deleting could stop halfway.
+    // Windows moves no folder with an open file in it, and deleting could stop
+    // halfway. So both versions move and the settings change before
+    // anything is deleted. An error of the deletion names what is left.
     let gone = tempfile::tempdir_in(dir)?;
-    if installed {
-        fs::rename(current, gone.path().join("current"))?;
-    }
-    forget(settings, id)?;
-    if replaced {
-        fs::rename(backup, gone.path().join("previous"))?;
+    let mut moved = Vec::new();
+    let mut set_aside = || -> Result<()> {
+        for (there, from, name) in [
+            (installed, &current, "current"),
+            (replaced, &backup, "previous"),
+        ] {
+            if there {
+                let to = gone.path().join(name);
+                fs::rename(from, &to)?;
+                moved.push((from, to));
+            }
+        }
+        forget(settings, id)?;
+        Ok(())
+    };
+    if let Err(error) = set_aside() {
+        let mut stuck = None;
+        for (from, to) in moved {
+            stuck = fs::rename(to, from).err().or(stuck);
+        }
+        if let Some(stuck) = stuck {
+            let kept = gone.keep();
+            return Err(anyhow!("{error:#}: {stuck} ({})", kept.display()));
+        }
+        return Err(error);
     }
     gone.close()?;
     // An installation keeps it, so that no failure there can lose it.
-    saved::forget(state).with_context(|| state.display().to_string())?;
+    if has_state {
+        saved::forget(state).with_context(|| state.display().to_string())?;
+    }
     Ok(true)
 }
 
@@ -619,8 +656,90 @@ mod tests {
         assert_eq!(answers(&settings), [answer("plugin:cat")]);
         assert_eq!(names(), [".cat.previous", "cat"]);
         drop(held);
+        let held = fs::File::options()
+            .read(true)
+            .share_mode(FILE_SHARE_READ.0)
+            .open(backup.join("main.lua"))
+            .unwrap();
+        assert!(remove_from(&dir, &settings, &state, "cat").is_err());
+        assert_eq!(now(&dir.join("cat")).as_ref(), Some(&third.next));
+        assert_eq!(now(&backup).as_ref(), Some(&update.next));
+        assert_eq!(answers(&settings), [answer("plugin:cat")]);
+        assert_eq!(names(), [".cat.previous", "cat"]);
+        drop(held);
         remove_from(&dir, &settings, &state, "cat").unwrap();
         assert!(names().is_empty() && answers(&settings).is_empty());
+    }
+
+    /// Linux moves a folder to another one only if its owner may write to it.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_removal_that_fails_puts_the_plugin_back() {
+        use std::os::unix::fs::PermissionsExt;
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let (root, folder) = example();
+        let dir = root.path().join("plugins");
+        let settings = root.path().join("settings.json");
+        let state = root.path().join("state.json");
+        fs::write(&state, "1").unwrap();
+        for lua in ["return 1", "return 2"] {
+            fs::write(folder.join("main.lua"), lua).unwrap();
+            let review = Review::open(folder.display().to_string(), &dir).unwrap();
+            review.publish(&settings).unwrap();
+        }
+        let allow = |p: &mut Preferences| p.allow(&answer("plugin:cat"));
+        Preferences::change(&settings, Preferences::default(), allow).unwrap();
+        let (current, backup) = (dir.join("cat"), dir.join(".cat.previous"));
+        let both = || [&current, &backup].map(|folder| installed(folder).unwrap());
+        let before = both();
+        let mode = |mode| fs::set_permissions(&backup, fs::Permissions::from_mode(mode)).unwrap();
+        mode(0o555);
+        let result = remove_from(&dir, &settings, &state, "cat");
+        mode(0o755);
+        assert!(result.is_err());
+        assert_eq!(both(), before);
+        assert!(before.iter().all(Option::is_some) && state.exists());
+        assert_eq!(answers(&settings), [answer("plugin:cat")]);
+        assert!(remove_from(&dir, &settings, &state, "cat").unwrap());
+        assert!(!current.exists() && !backup.exists() && !state.exists());
+    }
+
+    /// The disks of macOS and Windows find `Cat` by the name `cat`.
+    #[test]
+    fn another_spelling_is_another_plugin() {
+        let (root, folder) = example();
+        let dir = root.path().join("plugins");
+        let settings = root.path().join("settings.json");
+        let (state, other) = (root.path().join("Cat.json"), root.path().join("cat.json"));
+        fs::write(&state, "1").unwrap();
+        let manifest = fs::read_to_string(folder.join("plugin.toml")).unwrap();
+        let upper = root.path().join("upper/Cat");
+        fs::create_dir_all(&upper).unwrap();
+        for lua in ["return 1", "return 2"] {
+            fs::write(upper.join("main.lua"), lua).unwrap();
+            fs::write(
+                upper.join("plugin.toml"),
+                manifest.replace("id='cat'", "id='Cat'"),
+            )
+            .unwrap();
+            let review = Review::open(upper.display().to_string(), &dir).unwrap();
+            review.publish(&settings).unwrap();
+        }
+        let switch = |p: &mut Preferences| p.enabled_plugins = vec!["Cat".into()];
+        Preferences::change(&settings, Preferences::default(), switch).unwrap();
+        let both = || ["Cat", ".Cat.previous"].map(|name| installed(&dir.join(name)).unwrap());
+        let before = both();
+        assert!(before.iter().all(Option::is_some));
+        assert!(!remove_from(&dir, &settings, &other, "cat").unwrap());
+        let review = Review::open(folder.display().to_string(), &dir).unwrap();
+        assert!(review.previous.is_none());
+        // Only a disk that keeps both names has a place for it.
+        let same = dir.join("cat").exists();
+        assert_eq!(review.publish(&settings).is_err(), same);
+        assert_eq!(both(), before);
+        assert!(state.exists());
     }
 
     #[test]

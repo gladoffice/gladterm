@@ -6,7 +6,7 @@ use super::super::{
     display_path, filename, inspection, msg,
     navigation::named_path,
     tr,
-    transfer::{numbered, pinned},
+    transfer::{self, numbered, pinned},
 };
 use super::names::Names;
 use crate::platform::{
@@ -401,10 +401,11 @@ fn extract(
             // Without a list the names stay as they are.
             let list = archive::list(&file, kind, MAX_LIST).unwrap_or_default();
             if let Some(names) = Names::of(&archive::raw(&list)) {
-                names.rename(&contents).map_err(broken)?;
+                let unclear = names.rename(&contents).map_err(broken)?;
                 for path in made.iter_mut().chain(&mut outside) {
                     *path = names.path(path);
                 }
+                outside.extend(unclear);
             }
         }
         let items = || {
@@ -415,12 +416,12 @@ fn extract(
                 })
                 .collect::<io::Result<Vec<_>>>()
         };
-        let mut items = items().map_err(broken)?;
-        if items.is_empty() && outside.is_empty() {
+        let found = items().map_err(broken)?;
+        if found.is_empty() && outside.is_empty() {
             return Err(Failure::Message(tr("This archive is empty.").into()));
         }
         let name = stem(path.file_name().unwrap_or_default());
-        let own = to.is_none() && items == [(name.clone(), true)];
+        let own = to.is_none() && found == [(name.clone(), true)];
         let root = if own {
             contents.join(&name)
         } else {
@@ -452,8 +453,8 @@ fn extract(
                 removed,
             });
         }
-        let gone: HashSet<_> = removed.all().map(PathBuf::as_path).collect();
-        items.retain(|(name, _)| !gone.contains(Path::new(name)));
+        // Without what was left out. Another entry can have the name of that.
+        let mut items = items().map_err(broken)?;
         // Links by the first name on their way.
         let mut links = HashMap::<_, Vec<_>>::new();
         for (name, _) in &items {
@@ -484,23 +485,33 @@ fn extract(
             .extend(left_out.into_iter().map(PathBuf::from));
         removed.outside.sort();
         items.sort();
+        for (name, _) in &items {
+            allowed(&folder.join(name)).map_err(Failure::Refused)?;
+        }
         stop_if(canceled)?;
         let mut paths: Vec<PathBuf> = Vec::new();
         for (name, is_dir) in &items {
             match publish(&contents.join(name), pinned, folder, name, *is_dir, allowed) {
                 Ok(path) => paths.push(path),
-                Err(error) => {
-                    // They go with the private folder.
-                    for (path, (name, _)) in paths.iter().zip(&items) {
-                        let placed = pinned.join(path.file_name().unwrap());
-                        let _ = files::rename_new(&placed, &contents.join(name));
-                    }
-                    return Err(error);
-                }
+                Err(error) => return Err(partly(error, &paths)),
             }
         }
         Ok(Done { paths, removed })
     })
+}
+
+/// Entries in their place stay there, because other programs can already use or
+/// replace them. The error names them.
+fn partly(mut error: Failure, paths: &[PathBuf]) -> Failure {
+    if let Failure::Refused(commands::Failure { message, .. }) | Failure::Message(message) =
+        &mut error
+        && !paths.is_empty()
+    {
+        let names = paths.iter().map(|path| display_path(path)).collect();
+        message.push(' ');
+        message.push_str(&msg("Extracted to {}", &[&transfer::some(names)]));
+    }
+    error
 }
 
 fn stop_if(canceled: &AtomicBool) -> Result<(), Failure> {
@@ -1214,6 +1225,43 @@ mod tests {
         }
         assert_eq!(names(&root), ["a", "first.zip"]);
         assert!(look(&root.join("gone.zip")).is_err());
+    }
+
+    #[test]
+    fn a_failure_at_the_end_deletes_nothing_that_is_in_its_place() {
+        let (_dir, root, _done) = unpack(&[("a", "new"), ("b", ""), ("c", "")], &[]);
+        let to = root.join("to");
+        fs::create_dir(&to).unwrap();
+        let extract = |allowed: Allowed| {
+            let work = Work::Extract {
+                seen: Arc::default(),
+                archive: root.join("foo.zip"),
+                to: Some(to.clone()),
+                password: None,
+            };
+            work.run(&AtomicBool::new(false), allowed).unwrap_err()
+        };
+        let check = |path: &Path, refused: bool| {
+            if refused && path.ends_with("b") {
+                return Err(commands::Failure::denied("no"));
+            }
+            Ok(())
+        };
+        // Known before the first one gets its place.
+        extract(&|path| check(path, true));
+        assert_eq!(names(&to), Vec::<String>::new());
+        // Another program saves the first entry before the second one fails.
+        let error = extract(&|path| {
+            let placed = to.join("a").exists();
+            if placed {
+                fs::write(to.join("a"), "theirs").unwrap();
+            }
+            check(path, placed)
+        });
+        assert_eq!(names(&to), ["a"]);
+        assert_eq!(fs::read_to_string(to.join("a")).unwrap(), "theirs");
+        let text = error.text().unwrap();
+        assert!(text.contains(&display_path(&to.join("a"))), "{text}");
     }
 
     #[test]

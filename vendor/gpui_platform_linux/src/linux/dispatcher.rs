@@ -1,3 +1,4 @@
+// Modified by GladTerm. More background threads start while all of them hang. See NOTICE.md.
 use calloop::{
     EventLoop, PostAction,
     channel::{self, Sender},
@@ -5,7 +6,16 @@ use calloop::{
 };
 use gpui_util::ResultExt;
 
-use std::{mem::MaybeUninit, thread, time::Duration};
+use std::{
+    io,
+    mem::MaybeUninit,
+    sync::{
+        Arc, OnceLock, Weak,
+        atomic::{AtomicIsize, AtomicUsize, Ordering::Relaxed},
+    },
+    thread,
+    time::{Duration, Instant},
+};
 
 use gpui::{
     PlatformDispatcher, Priority, PriorityQueueReceiver, PriorityQueueSender, RunnableVariant,
@@ -20,39 +30,175 @@ struct TimerAfter {
 pub(crate) struct LinuxDispatcher {
     main_sender: PriorityQueueCalloopSender<RunnableVariant>,
     timer_sender: Sender<TimerAfter>,
-    background_sender: PriorityQueueSender<RunnableVariant>,
-    _background_threads: Vec<thread::JoinHandle<()>>,
+    background: Arc<Pool<RunnableVariant>>,
     main_thread_id: thread::ThreadId,
 }
 
 const MIN_THREADS: usize = 2;
+/// Added threads count too. macOS has a similar limit.
+const MAX_THREADS: usize = 64;
+/// How long work waits while no thread takes any, before another one starts.
+const STALL: Duration = Duration::from_millis(100);
+/// How long all work finds a free thread before the added ones end.
+const SPARE: Duration = Duration::from_secs(10);
+
+/// Added by GladTerm. The threads for background work. A call can hang for as long
+/// as a network folder does not answer. When that holds all threads, the terminals
+/// wait too, so `watch` adds more. While work moves on, it adds none.
+struct Pool<T> {
+    /// `None` asks one thread to end.
+    sender: PriorityQueueSender<Option<T>>,
+    load: Arc<Load>,
+    watcher: OnceLock<thread::Thread>,
+}
+
+struct Load {
+    /// Threads that wait for work, minus work that waits for a thread.
+    free: AtomicIsize,
+    /// Counts up with everything that a thread takes.
+    taken: AtomicUsize,
+    threads: AtomicUsize,
+    least: usize,
+}
+
+impl<T: Send + 'static> Pool<T> {
+    fn new(least: usize, run: fn(T)) -> Arc<Self> {
+        let (sender, receiver) = PriorityQueueReceiver::new();
+        let load = Arc::new(Load {
+            free: AtomicIsize::new(0),
+            taken: AtomicUsize::new(0),
+            threads: AtomicUsize::new(0),
+            least,
+        });
+        for _ in 0..least {
+            start(&receiver, &load, run).unwrap();
+        }
+        let pool = Arc::new(Self {
+            sender,
+            load: load.clone(),
+            watcher: OnceLock::new(),
+        });
+        let weak = Arc::downgrade(&pool);
+        let watcher = thread::Builder::new()
+            .name("Pool".to_owned())
+            .spawn(move || watch(&weak, &receiver, &load, run))
+            .unwrap();
+        let _ = pool.watcher.set(watcher.thread().clone());
+        pool
+    }
+
+    fn send(&self, priority: Priority, work: Option<T>) {
+        self.sender
+            .send(priority, work)
+            .unwrap_or_else(|_| panic!("blocking sender returned without value"));
+        // Exactly the work without a free thread wakes the watcher. If that comes
+        // early, its next `park` returns at once.
+        if self.load.free.fetch_sub(1, Relaxed) <= 0
+            && let Some(watcher) = self.watcher.get()
+        {
+            watcher.unpark();
+        }
+    }
+}
+
+impl<T> Drop for Pool<T> {
+    fn drop(&mut self) {
+        // The watcher finds the pool gone and ends.
+        if let Some(watcher) = self.watcher.get() {
+            watcher.unpark();
+        }
+    }
+}
+
+impl Load {
+    /// Whether this thread can end. On Linux that would kill its children that
+    /// asked for a signal at the end of their parent, such as a running `ssh`.
+    fn end(&self) -> bool {
+        std::fs::read("/proc/thread-self/children").is_ok_and(|children| children.is_empty())
+            && self
+                .threads
+                .fetch_update(Relaxed, Relaxed, |n| (n > self.least).then(|| n - 1))
+                .is_ok()
+    }
+}
+
+fn start<T: Send + 'static>(
+    receiver: &PriorityQueueReceiver<Option<T>>,
+    load: &Arc<Load>,
+    run: fn(T),
+) -> io::Result<()> {
+    let (mut receiver, own) = (receiver.clone(), load.clone());
+    let i = load.threads.fetch_add(1, Relaxed);
+    let started = thread::Builder::new()
+        .name(format!("Worker-{i}"))
+        .spawn(move || {
+            loop {
+                own.free.fetch_add(1, Relaxed);
+                let Ok(work) = receiver.pop() else { return };
+                own.taken.fetch_add(1, Relaxed);
+                match work {
+                    Some(work) => run(work),
+                    None if own.end() => return,
+                    None => {}
+                }
+            }
+        });
+    if started.is_err() {
+        load.threads.fetch_sub(1, Relaxed);
+    }
+    started.map(drop)
+}
+
+/// Sleep until work finds no free thread. Then look every `STALL` until it does.
+fn watch<T: Send + 'static>(
+    pool: &Weak<Pool<T>>,
+    receiver: &PriorityQueueReceiver<Option<T>>,
+    load: &Arc<Load>,
+    run: fn(T),
+) {
+    loop {
+        let since = Instant::now();
+        if load.threads.load(Relaxed) > load.least {
+            thread::park_timeout(SPARE);
+        } else {
+            thread::park();
+        }
+        let spare = since.elapsed() >= SPARE;
+        while load.free.load(Relaxed) < 0 {
+            let taken = load.taken.load(Relaxed);
+            thread::sleep(STALL);
+            if load.free.load(Relaxed) < 0
+                && load.taken.load(Relaxed) == taken
+                && load.threads.load(Relaxed) < MAX_THREADS
+            {
+                start(receiver, load, run).log_err();
+            }
+        }
+        let Some(pool) = pool.upgrade() else { return };
+        if spare {
+            let added = load.threads.load(Relaxed) - load.least;
+            let free = load.free.load(Relaxed).max(0) as usize;
+            for _ in 0..added.min(free) {
+                pool.send(Priority::Low, None);
+            }
+        }
+    }
+}
 
 impl LinuxDispatcher {
     pub fn new(main_sender: PriorityQueueCalloopSender<RunnableVariant>) -> Self {
-        let (background_sender, background_receiver) = PriorityQueueReceiver::new();
         let thread_count =
             std::thread::available_parallelism().map_or(MIN_THREADS, |i| i.get().max(MIN_THREADS));
-
-        let mut background_threads = (0..thread_count)
-            .map(|i| {
-                let receiver: PriorityQueueReceiver<RunnableVariant> = background_receiver.clone();
-                std::thread::Builder::new()
-                    .name(format!("Worker-{i}"))
-                    .spawn(move || {
-                        for runnable in receiver.iter() {
-                            let location = runnable.metadata().location;
-                            let spawned = runnable.metadata().spawned;
-                            profiler::update_running_task(spawned, location);
-                            runnable.run();
-                            profiler::save_task_timing();
-                        }
-                    })
-                    .unwrap()
-            })
-            .collect::<Vec<_>>();
+        let background = Pool::new(thread_count, |runnable: RunnableVariant| {
+            let location = runnable.metadata().location;
+            let spawned = runnable.metadata().spawned;
+            profiler::update_running_task(spawned, location);
+            runnable.run();
+            profiler::save_task_timing();
+        });
 
         let (timer_sender, timer_channel) = calloop::channel::channel::<TimerAfter>();
-        let timer_thread = std::thread::Builder::new()
+        std::thread::Builder::new()
             .name("Timer".to_owned())
             .spawn(move || {
                 let mut event_loop: EventLoop<()> =
@@ -93,13 +239,10 @@ impl LinuxDispatcher {
             })
             .unwrap();
 
-        background_threads.push(timer_thread);
-
         Self {
             main_sender,
             timer_sender,
-            background_sender,
-            _background_threads: background_threads,
+            background,
             main_thread_id: thread::current().id(),
         }
     }
@@ -111,9 +254,7 @@ impl PlatformDispatcher for LinuxDispatcher {
     }
 
     fn dispatch(&self, runnable: RunnableVariant, priority: Priority) {
-        self.background_sender
-            .send(priority, runnable)
-            .unwrap_or_else(|_| panic!("blocking sender returned without value"));
+        self.background.send(priority, Some(runnable));
     }
 
     fn dispatch_on_main_thread(&self, runnable: RunnableVariant, priority: Priority) {
@@ -310,6 +451,92 @@ impl<T> calloop::EventSource for PriorityQueueCalloopReceiver<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    type Work = Box<dyn FnOnce() + Send>;
+
+    fn wait(what: &str, done: impl Fn() -> bool) {
+        let since = Instant::now();
+        while !done() {
+            assert!(since.elapsed() < 3 * SPARE, "{what}");
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn hanging_work_gets_more_threads_for_a_while() {
+        let pool = Pool::new(2, |work: Work| work());
+        let threads = || pool.load.threads.load(Relaxed);
+        let done = Arc::new(AtomicUsize::new(0));
+        let send = |work: Work| pool.send(Priority::Medium, Some(work));
+        let count = || {
+            let done = done.clone();
+            Box::new(move || {
+                done.fetch_add(1, Relaxed);
+            })
+        };
+
+        // Work that moves on needs no more threads, however much of it waits.
+        for _ in 0..1000 {
+            let count = count();
+            send(Box::new(move || {
+                thread::sleep(Duration::from_millis(2));
+                count();
+            }));
+        }
+        wait("the burst", || done.load(Relaxed) == 1000);
+        // A busy computer can stop both threads for a moment.
+        assert!(threads() < 5, "{}", threads());
+
+        // Nobody sends anything after the last one.
+        let (answer, hang) = std::sync::mpsc::channel::<()>();
+        let hang = Arc::new(std::sync::Mutex::new(hang));
+        for _ in 0..5 {
+            let hang = hang.clone();
+            send(Box::new(move || {
+                let _ = hang.lock().unwrap().recv();
+            }));
+        }
+        send(count());
+        wait("work beside five hanging calls", || {
+            done.load(Relaxed) == 1001
+        });
+        assert!(threads() > 5);
+
+        // All calls return, and only the first threads stay.
+        drop(answer);
+        wait("the added threads to end", || threads() == 2);
+        send(count());
+        wait("work afterwards", || done.load(Relaxed) == 1002);
+    }
+
+    #[test]
+    fn hanging_work_stops_at_the_limit_and_loses_nothing() {
+        let pool = Pool::new(2, |work: Work| work());
+        let done = Arc::new(AtomicUsize::new(0));
+        let (answer, hang) = std::sync::mpsc::channel::<()>();
+        let hang = Arc::new(std::sync::Mutex::new(hang));
+        for _ in 0..MAX_THREADS + 6 {
+            let (hang, done) = (hang.clone(), done.clone());
+            let work = move || {
+                let _ = hang.lock().unwrap().recv();
+                done.fetch_add(1, Relaxed);
+            };
+            pool.send(Priority::Medium, Some(Box::new(work)));
+        }
+        wait("all threads", || {
+            pool.load.threads.load(Relaxed) == MAX_THREADS
+        });
+        thread::sleep(3 * STALL);
+        assert_eq!(pool.load.threads.load(Relaxed), MAX_THREADS);
+        assert_eq!(done.load(Relaxed), 0);
+        drop(answer);
+        wait("all work", || done.load(Relaxed) == MAX_THREADS + 6);
+
+        // Closing the pool ends its threads.
+        let load = Arc::downgrade(&pool.load);
+        drop(pool);
+        wait("the end", || load.strong_count() == 0);
+    }
 
     #[test]
     fn calloop_works() {

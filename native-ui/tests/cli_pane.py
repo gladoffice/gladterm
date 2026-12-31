@@ -495,9 +495,19 @@ def waiting(cli, first):
             return cli.json("editor", "show", "--untitled")["column"]
 
         tab = cli.json("tab", "new", "--focus", "--", *BASH)
+        full = size(cli, tab["pane"])[0]
         cli.json("dock", "new", "editor", "--to", "right")
         width = cli.json("window", "get")["width"]
-        wait("new prompt", lambda: "$" in cli.text("cli", "get-text"))
+        wait("room for the dock", lambda: size(cli, tab["pane"])[0] < full)
+
+        # Bash draws its prompt again for the new width, and a paste needs a
+        # screen that stays as it was.
+        def quiet():
+            seq = cli.api.call("poll", id=tab["session"], after=0, wait=0)["seq"]
+            later = cli.api.call("poll", id=tab["session"], after=seq, wait=700)
+            return later["seq"] == seq and "$" in cli.text("cli", "get-text")
+
+        wait("quiet prompt", quiet)
         relay.hold = "input"
         relay.asked.clear()
         relay.go.clear()

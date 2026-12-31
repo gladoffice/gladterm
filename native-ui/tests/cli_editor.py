@@ -123,14 +123,15 @@ def follows_other_programs(cli, files):
 
 def exercise(cli):
     ROOT.mkdir()
+    # Later an Editor stays, with an empty document after the last one closed.
+    assert cli.json("editor", "list")["documents"] == []
+    cli.fails(MISSING, "editor", "goto", 1)
     follows_other_programs(cli, files=False)
     follows_other_programs(cli, files=True)
     a, b = ROOT / "a.txt", ROOT / "b.md"
     a.write_text("one two\nthree one\nfour\n")
     b.write_text("# Title\n\ntext\n")
     before = cli.active()
-    assert cli.json("editor", "list")["documents"] == []
-    cli.fails(MISSING, "editor", "goto", 1)
 
     # Text without a name. It gets one, and an existing file stays as it is.
     assert cli.json("editor", "show", "--focus")["path"] is None

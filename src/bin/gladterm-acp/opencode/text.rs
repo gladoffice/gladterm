@@ -146,8 +146,9 @@ pub fn review(key: u64, request: &Value, child: bool) -> Review {
         }
     }
     // The changes are above.
-    for file in full["metadata"]["files"]
-        .as_array_mut()
+    for file in full
+        .pointer_mut("/metadata/files")
+        .and_then(Value::as_array_mut)
         .into_iter()
         .flatten()
     {
@@ -302,6 +303,10 @@ mod tests {
         assert!(shown.can_allow && shown.detail.is_empty());
         assert_eq!(shown.fields[0], ("Command".into(), "echo a\necho b".into()));
         assert!(shown.fields[1].1.contains("echo *") && !shown.fields[1].1.contains("per_1"));
+        // The full request shows only what the service sent.
+        assert!(!shown.fields[1].1.contains("metadata"));
+        let odd = json!({"action": "shell", "resources": ["ls"], "metadata": "note"});
+        assert!(review(3, &odd, false).fields[1].1.contains("note"));
         let edit = json!({"action": "edit", "resources": ["a.txt"],
             "metadata": {"files": [{"file": "a.txt", "patch": "@@ -1 +1 @@\n-a\n+b"}]}});
         let shown = review(4, &edit, true);

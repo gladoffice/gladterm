@@ -20,7 +20,7 @@ def show(line):
 show("Ready")
 os.read(0, 1)
 show("First?")
-time.sleep(8)
+time.sleep(20)
 show("Second?")
 show("received " + os.read(0, 1).hex())
 show("text " + os.read(0, 99).decode())

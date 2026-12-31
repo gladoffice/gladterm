@@ -135,7 +135,7 @@ final class PairingTests: XCTestCase {
         app.buttons["Tab"].tap()
         expect("First?")
         XCTAssertFalse(text("Second?").exists)
-        app.buttons["Enter"].press(forDuration: 10)
+        app.buttons["Enter"].press(forDuration: 25)
         expect("Second?")
         XCTAssertFalse(text("received").waitForExistence(timeout: 2))
         app.buttons["Esc"].tap()

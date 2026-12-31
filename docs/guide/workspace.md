@@ -299,7 +299,7 @@ To make an archive, select files and folders, right-click them and choose **Comp
 
 **Fast**, **Normal** and **Smallest** choose between a quick result and a small file, for every format. Smallest can take many times longer than Normal. For 7z and tar.xz, Smallest needs up to about 700 MB of memory. Normal can use up to 60% of the memory of a computer with many processors.
 
-Nothing is ever overwritten. If a name is taken, the new entry gets a number, as in `name 2.ext`. The strip above the tree shows the work and has **Cancel**. The result appears only when it is complete. After an error or **Cancel**, nothing stays behind. If GladTerm itself is killed, a hidden folder named `.gladterm-archive-` with some more characters can remain. You can delete it.
+Nothing is ever overwritten. If a name is taken, the new entry gets a number, as in `name 2.ext`. If two files inside a ZIP, 7z or RAR archive have the same name, both arrive, the later one as `name_1.ext`. On macOS and Windows this includes names that differ only in upper and lower case, such as `README` and `readme`. In a tar archive, a later file replaces an earlier one of the same name, because that is how tar stores updates. The strip above the tree shows the work and has **Cancel**. The result appears only when it is complete. After an error or **Cancel**, nothing stays behind. If GladTerm itself is killed, a hidden folder named `.gladterm-archive-` with some more characters can remain. You can delete it.
 
 GladTerm treats every archive as untrusted:
 

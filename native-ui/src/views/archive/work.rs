@@ -955,6 +955,45 @@ mod tests {
         }
     }
 
+    #[test]
+    fn files_whose_names_meet_all_arrive() {
+        let dir = files::tempdir().unwrap();
+        let root = files::canonicalize(dir.path()).unwrap();
+        let extract = |name: &str, bytes: Vec<u8>| {
+            fs::write(root.join(name), bytes).unwrap();
+            let done = run(&Work::Extract {
+                seen: Arc::default(),
+                archive: root.join(name),
+                to: None,
+                password: None,
+            });
+            done.unwrap().paths.remove(0)
+        };
+        let texts = |folder: &Path| {
+            let names = names(folder).into_iter();
+            let read = |name| fs::read_to_string(folder.join(name)).unwrap();
+            let mut texts: Vec<_> = names.map(read).collect();
+            texts.sort();
+            texts
+        };
+        let file = |name, text| (name, Some(0o100644), text);
+        let same = extract(
+            "same.zip",
+            stored(&[file("a", "first"), file("a", "second")]),
+        );
+        assert_eq!(names(&same), ["a", "a_1"]);
+        assert_eq!(texts(&same), ["first", "second"]);
+        let case = [file("README", "first"), file("readme", "second")];
+        let case = extract("case.zip", stored(&case));
+        assert_eq!(texts(&case), ["first", "second"]);
+        // In a tar the later one is a newer version.
+        for seven in [false, true] {
+            archive::ONLY_SEVEN_ZIP.set(seven);
+            let tar = extract("same.tar", tar(&[("a", ""), ("a", "")]));
+            assert_eq!(names(&tar), ["a"]);
+        }
+    }
+
     fn crc(bytes: &[u8]) -> u32 {
         !bytes.iter().fold(!0, |crc, byte| {
             (0..8).fold(crc ^ u32::from(*byte), |crc, _| {

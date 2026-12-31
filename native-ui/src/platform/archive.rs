@@ -246,7 +246,12 @@ pub fn extract(
             cmd.arg("-snz");
         }
         if kind == Kind::Tar {
+            // A later member of the same name is a newer version of the file.
             cmd.arg("-ttar");
+        } else {
+            // Two names can be the same one here, such as README and readme. The
+            // later file gets a number.
+            cmd.arg("-aou");
         }
         let path = if unpacks { "../tar".as_ref() } else { path };
         cmd.arg("--").arg(path).stdin(Stdio::null());

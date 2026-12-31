@@ -161,6 +161,12 @@ pub(super) fn has_marks(mut data: &[u8]) -> bool {
 /// 2048 would also write to a shell long after the program that set them is gone.
 const FOREIGN: [&[u8]; 5] = [b"1015", b"2033", b"2048", b"5522", b"9001"];
 
+/// Base64 without its line breaks. The `base64` command of Linux adds one every
+/// 76 characters, and scripts print its output as it is.
+fn one_line(data: &str) -> String {
+    data.split_ascii_whitespace().collect()
+}
+
 /// How many bytes at the end belong to a character that is not complete.
 fn cut_character(data: &[u8]) -> usize {
     let tail = &data[data.len().saturating_sub(3)..];
@@ -475,6 +481,7 @@ impl<V: Vt> Emulator<V> {
                         self.facts.hidden = 0;
                         self.facts.hidden_prompts.clear();
                         self.pixel_mouse = false;
+                        self.may_switch_columns = false;
                         self.scheme = None;
                         self.progress.clear();
                         self.titles.clear();
@@ -590,7 +597,7 @@ impl<V: Vt> Emulator<V> {
         match &data[2..] {
             b">4;1m" => self.facts.info.modify_keys = 1,
             b">4;2m" => self.facts.info.modify_keys = 2,
-            b">4m" | b">4;0m" | b">4n" => self.facts.info.modify_keys = 0,
+            b">4m" | b">4;m" | b">4;0m" | b">4n" => self.facts.info.modify_keys = 0,
             b"?4m" => self
                 .replies
                 .push(format!("\x1b[>4;{}m", self.facts.info.modify_keys).as_bytes()),
@@ -621,6 +628,9 @@ impl<V: Vt> Emulator<V> {
             }
             // A VT220 with SIXEL and ANSI colors.
             b"c" | b"0c" => self.replies.push(b"\x1b[?62;4;22c"),
+            // Emacs asks for the background color only from version 242 on, and
+            // Ghostty would say 0. This is what Alacritty says.
+            b">c" | b">0c" => self.replies.push(b"\x1b[>0;2600;1c"),
             b"16t" => self
                 .replies
                 .push(format!("\x1b[6;{};{}t", CELL.1, CELL.0).as_bytes()),
@@ -686,8 +696,8 @@ impl<V: Vt> Emulator<V> {
             self.graphics.mode(mode, Some(set));
             match mode {
                 "2026" => self.deadline = set.then(|| Instant::now() + UPDATE),
-                "3" => columns = true,
-                "40" => {}
+                "3" => columns |= self.may_switch_columns,
+                "40" => self.may_switch_columns = set,
                 _ if FOREIGN.contains(&mode.as_bytes()) => {}
                 "2031" => self.follow_scheme(set),
                 _ => others.push(mode),
@@ -701,8 +711,9 @@ impl<V: Vt> Emulator<V> {
             self.ansi(format!("\x1b[?{}{end}", others.join(";")).as_bytes())
         }
         if columns {
-            // DECCOLM. The window decides about the width, but programs also use
-            // this to clear the screen.
+            // DECCOLM. The window decides about the width, but a program that
+            // switched also expects a clear screen. Without mode 40 this does
+            // nothing, as in xterm: `tput init` always sends it.
             self.ansi(b"\x1b[r\x1b[H\x1b[J")
         }
         if pixels {
@@ -856,7 +867,7 @@ impl<V: Vt> Emulator<V> {
         if primary && !target.contains(['p', 's']) {
             return;
         }
-        if let Ok(bytes) = BASE64_STANDARD.decode(data)
+        if let Ok(bytes) = BASE64_STANDARD.decode(one_line(data))
             && let Ok(text) = String::from_utf8(bytes)
             && !text.is_empty()
         {
@@ -981,7 +992,7 @@ impl<V: Vt> Emulator<V> {
                         match name {"width"=>args.push_str(&format!(",c={n}")),"height"=>args.push_str(&format!(",r={n}")),_=>{}}
                     }
                 }
-                self.graphic(&args,data.as_bytes());
+                self.graphic(&args,one_line(data).as_bytes());
             }
             "52"=>self.copy_request(value),
             // A program can save many copies of its title.
@@ -1152,6 +1163,23 @@ mod tests {
             let latest = screen.take_copy().unwrap();
             assert!(latest.primary && latest.text == "second");
             assert_eq!(copies(&mut screen), 4);
+        }
+    }
+
+    #[test]
+    fn base64_can_have_line_breaks() {
+        use base64::prelude::{BASE64_STANDARD, Engine as _};
+        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01".to_vec();
+        png.resize(64, 0);
+        let png = BASE64_STANDARD.encode(png);
+        let (start, end) = png.split_at(76);
+        for &engine in ENGINES {
+            let (mut screen, _) = engine.open(Size(20, 4)).unwrap();
+            screen.advance(b"\x1b]52;c;aGVs\r\nbG8=\r\n\x07");
+            assert_eq!(screen.take_copy().unwrap().text, "hello");
+            let picture = format!("\x1b]1337;File=inline=1:{start}\r\n{end}\r\n\x07");
+            screen.advance(picture.as_bytes());
+            assert_eq!(screen.frame(1, None).unwrap().terminal.images.len(), 1);
         }
     }
 
@@ -1339,6 +1367,32 @@ mod tests {
             );
             screen.advance(b"\x1b_Ga=d,d=I,i=2\x1b\\");
             assert!(screen.frame(2, None).unwrap().terminal.images.is_empty());
+        }
+    }
+
+    #[test]
+    fn both_engines_report_the_same_version() {
+        for &engine in ENGINES {
+            let (mut screen, replies) = engine.open(Size(20, 4)).unwrap();
+            screen.advance(b"\x1b[>c\x1b[>0c");
+            let answers = Vec::from(replies.queue.take());
+            assert_eq!(answers, b"\x1b[>0;2600;1c".repeat(2), "{engine:?}");
+        }
+    }
+
+    #[test]
+    fn every_way_to_turn_off_modify_other_keys_counts() {
+        for &engine in ENGINES {
+            // Vim leaves out the zero.
+            for off in ["\x1b[>4;m", "\x1b[>4;0m", "\x1b[>4m", "\x1b[>4n"] {
+                let (mut screen, _) = engine.open(Size(20, 4)).unwrap();
+                let mut level = |bytes: &str| {
+                    screen.advance(bytes.as_bytes());
+                    screen.frame(1, None).unwrap().terminal.modify_keys
+                };
+                assert_eq!(level("\x1b[>4;2m"), 2);
+                assert_eq!(level(off), 0, "{engine:?} {off:?}");
+            }
         }
     }
 
@@ -1723,7 +1777,12 @@ mod tests {
                     screen.advance(b"\x1b[18t\x1b[999C\x1b[6n\x1b[Hnew");
                     let frame = screen.frame(1, None).unwrap();
                     assert_eq!((frame.cols, frame.rows), (30, 4));
-                    assert_eq!(screen.look().text, "new", "{enable:?} {switch:?}");
+                    let kept = if enable.is_empty() {
+                        "new\ntext"
+                    } else {
+                        "new"
+                    };
+                    assert_eq!(screen.look().text, kept, "{enable:?} {switch:?}");
                     let answers = replies.queue.borrow_mut().split_off(0);
                     let answers = Vec::from(answers);
                     assert_eq!(answers, b"\x1b[8;4;30t\x1b[1;30R");

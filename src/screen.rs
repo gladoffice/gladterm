@@ -315,6 +315,8 @@ struct Emulator<V: Vt> {
     console: bool,
     /// SGR mouse reports in pixels, mode 1016.
     pixel_mouse: bool,
+    /// Mode 40, which programs set before they switch between 80 and 132 columns.
+    may_switch_columns: bool,
     /// Mode 2031.
     scheme: Option<scheme::Listener>,
     /// Set by a shell of GladTerm. Then only marks with this key count.
@@ -607,6 +609,7 @@ impl<V: Vt> Emulator<V> {
             primary: None,
             console: false,
             pixel_mouse: false,
+            may_switch_columns: false,
             scheme: None,
             mark_key: None,
             sampled_seq: 0,

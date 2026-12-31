@@ -80,7 +80,7 @@ Open **Import / export** to use a theme from another app or share one:
 
 ## Terminal
 
-Open **Terminal** with **Ctrl+3**. **Wheel lines** sets the number of lines per wheel step in terminal history (1–20, default 3). **Right-click to copy or paste** is off by default. Enable it to copy and clear the selection with one right-click, then paste with another. **Shift+right-click** always opens the menu. Applications using mouse reporting receive ordinary right-clicks first.
+Open **Terminal** with **Ctrl+3**. **Wheel lines** sets the number of lines per wheel step in terminal history and in full-screen programs without mouse support, such as `less` (1–20, default 3). **Right-click to copy or paste** is off by default. Enable it to copy and clear the selection with one right-click, then paste with another. **Shift+right-click** always opens the menu. Applications using mouse reporting receive ordinary right-clicks first.
 
 ## Language
 

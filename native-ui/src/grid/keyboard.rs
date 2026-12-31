@@ -50,6 +50,16 @@ impl Frame {
     pub(super) fn enhanced(&self, k: &Keystroke, event: Event) -> Option<Vec<u8>> {
         key(k).enhanced(self.input_modes(), event)
     }
+
+    /// GPUI leaves out Shift for a symbol such as `>`, but modifyOtherKeys
+    /// reports it. Only the window knows whether it is held: some keyboards have
+    /// a key for `>` or `!` alone.
+    pub(super) fn with_shift(&self, k: &Keystroke, held: Modifiers) -> Keystroke {
+        let mut k = k.clone();
+        let modes = self.input_modes();
+        k.modifiers.shift |= held.shift && modes.keyboard == 0 && modes.modify_keys != 0;
+        k
+    }
 }
 
 #[cfg(test)]
@@ -145,6 +155,7 @@ impl Client {
         if crate::platform::input::system_key(k) {
             return;
         }
+        let k = &self.frame.with_shift(k, window.modifiers());
         if let Some(data) = self
             .frame
             .enhanced(

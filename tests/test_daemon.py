@@ -39,7 +39,14 @@ class DaemonTests(unittest.TestCase):
         cls.server = subprocess.Popen(
             [binary, "--engine", os.getenv("GLADTERM_ENGINE", "libghostty"), cls.path],
             cwd=home.name,
-            env={"HOME": home.name, "PATH": PATH, "LANG": "C.UTF-8"},
+            env={
+                "HOME": home.name,
+                "PATH": PATH,
+                "LANG": "C.UTF-8",
+                # As if someone started the service from another terminal.
+                "TMUX": "/nowhere,1,0",
+                "TERM_PROGRAM": "Other",
+            },
         )
         cls.addClassCleanup(cls.server.wait, timeout=15)
         cls.addClassCleanup(cls.server.terminate)
@@ -499,6 +506,14 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
                 screen = visible(self.wait_for("result:", exited=True))
                 self.assertIn("LASTcontinued", screen)
                 self.assertIn("result:0", screen)
+
+    def test_programs_do_not_see_the_terminal_that_started_the_service(self):
+        self.spawn(
+            "import os; print([os.getenv(n) for n in"
+            " ('LANG', 'TERM', 'TMUX', 'TERM_PROGRAM')])"
+        )
+        shown = visible(self.wait_for("]", exited=True))
+        self.assertIn("['C.UTF-8', 'xterm-256color', None, None]", shown)
 
     def run_inline(self, agent, before, after):
         """A shell that starts this script as an agent, and what it runs around it."""

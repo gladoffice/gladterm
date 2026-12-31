@@ -80,8 +80,10 @@ impl Wheel {
             }
             ScrollDelta::Lines(p) => {
                 let y = if shift && p.y == 0. { p.x } else { p.y };
-                let multiplier = if target == Target::History { lines } else { 1. };
-                // A wheel notch is three lines in GPUI but one event in a TUI.
+                // A wheel notch is three lines in GPUI. A program that asked for
+                // the mouse gets one event for it. One that did not, such as
+                // `less`, gets an arrow key for every line.
+                let multiplier = if target == Target::Mouse { 1. } else { lines };
                 (p.x / 3., y / 3. * multiplier)
             }
         };
@@ -159,5 +161,8 @@ mod tests {
             step(Target::History, ScrollDelta::Lines(point(-3., 0.)), true),
             (0, -6)
         );
+        let notch = || ScrollDelta::Lines(point(0., 3.));
+        assert_eq!(step(Target::Arrows, notch(), false), (0, 6));
+        assert_eq!(step(Target::Mouse, notch(), false), (0, 1));
     }
 }

@@ -115,7 +115,7 @@ impl Text {
         result
     }
 
-    /// DirectWrite takes a key from the text font and its frame from another one.
+    /// Fallback takes a key from the text font and its frame from another one.
     /// Give both to the emoji font, which has one picture for them.
     fn split_keycaps(&self, text: &str, runs: &[FontRun]) -> Vec<FontRun> {
         let mut result = Vec::with_capacity(runs.len() + 2);
@@ -302,7 +302,7 @@ impl PlatformTextSystem for Text {
         if !text.is_ascii() && text.contains(fonts::is_private) {
             shaped = self.split_icons(text, runs).into();
         }
-        if cfg!(windows) && text.contains(fonts::KEYCAP) {
+        if !text.is_ascii() && text.contains(fonts::KEYCAP) {
             shaped = self.split_keycaps(text, &shaped).into();
         }
         let mut line = self.inner.layout_line(text, size, &shaped);

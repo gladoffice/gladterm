@@ -172,6 +172,9 @@ pub(crate) struct Queue {
     home: Option<PathBuf>,
     /// The program shows a conversation that Chat does not know.
     pub parked: bool,
+    /// The program waits in a dialog that a hook may not report. It can ask for
+    /// the input of an MCP server or for access to the network.
+    pub dialog: bool,
 }
 
 impl Queue {
@@ -184,6 +187,11 @@ impl Queue {
     /// Read what the same look as that of Chat found.
     pub fn update(&mut self, found: Result<Option<&Claude>, ()>) -> Option<Vec<String>> {
         let before = self.visible();
+        if let Ok(found) = found {
+            self.dialog = found.is_some_and(|claude| {
+                matches!(claude.dialog(), Some(Dialog::Question | Dialog::Other))
+            });
+        }
         match found {
             Ok(Some(claude)) => {
                 let (idle, parked) = (claude.idle(), claude.parked);
@@ -191,6 +199,7 @@ impl Queue {
                     *self = Self {
                         log: claude.log.clone(),
                         home: claude.home().map(Into::into),
+                        dialog: self.dialog,
                         ..Default::default()
                     };
                 }
@@ -1358,6 +1367,25 @@ mod tests {
         let mut queue = Queue::default();
         queue.update(Ok(Some(&parked)));
         assert!(queue.parked);
+
+        // A hook reports each permission prompt.
+        let mut asking = claude.clone();
+        asking.status = "waiting".into();
+        for (what, dialog) in [
+            ("permission prompt", false),
+            ("input needed", true),
+            ("sandbox request", true),
+            ("worker request", true),
+            ("dialog open", true),
+        ] {
+            asking.waiting_for = what.into();
+            queue.update(Ok(Some(&asking)));
+            assert_eq!(queue.dialog, dialog, "{what}");
+            queue.update(Err(()));
+            assert_eq!(queue.dialog, dialog, "{what}");
+        }
+        queue.update(Ok(Some(&claude)));
+        assert!(!queue.dialog);
 
         let mut pending = Pending::default();
         assert_eq!(pending.look(found).len(), 1);

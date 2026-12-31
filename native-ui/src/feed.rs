@@ -541,6 +541,9 @@ impl Client {
         let local_claude = source.plugin == "claude" && source.local_path().is_some();
         let logged_claude = source.logged_claude();
         self.conversation.set_queue(Vec::new(), false);
+        if let Some(chat) = &mut self.chat {
+            chat.other_dialog = false;
+        }
         let group = target.as_ref().map(|t| t.group);
         let queue = group.filter(|_| local_claude).map(|group| {
             cx.spawn_in(window, async move |this, cx| {
@@ -559,6 +562,14 @@ impl Client {
                         });
                         break;
                     }
+                    let dialog = queue.dialog;
+                    let _ = this.update(cx, |page, cx| {
+                        if let Some(chat) = &mut page.chat
+                            && std::mem::replace(&mut chat.other_dialog, dialog) != dialog
+                        {
+                            cx.notify();
+                        }
+                    });
                     if let Some(items) = change
                         && this
                             .update(cx, |page, cx| page.receive_queue(items, cx))

@@ -639,8 +639,7 @@ impl Snapshot {
         };
         let saved = std::mem::replace(&mut self.root, real);
         for (_, pane) in &mut self.panes {
-            let files = pane.file.iter_mut().chain(&mut pane.files);
-            for path in std::iter::once(&mut pane.root).chain(files) {
+            for path in std::iter::once(&mut pane.root).chain(&mut pane.file) {
                 if let Some(now) = relocated(path, (&saved, Some(&self.root))) {
                     *path = now;
                 }

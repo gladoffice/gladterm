@@ -730,6 +730,7 @@ impl Tabs {
         if !files && let Some(pane) = before.and_then(|item| self.docks.panes.get(&item)) {
             self.docks.closed = Some(pane.closed(cx));
         }
+        self.closed.shown(&tools);
         self.docks.recent.retain(|i| tools.contains(i));
         self.docks
             .panes

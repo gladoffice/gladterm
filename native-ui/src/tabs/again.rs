@@ -199,6 +199,21 @@ impl ClosedTabs {
         }
     }
 
+    /// These views are open. What was known about them is out of date.
+    pub fn shown(&mut self, open: &HashSet<Item>) {
+        self.0.retain_mut(|tab| {
+            // A tab gets a new view, except of a plugin, which has only one.
+            let whole = tab.is_tab();
+            tab.parts.retain(|(_, part)| {
+                let Part::View(item, _) = part else {
+                    return true;
+                };
+                whole && !matches!(item, Item::Plugin(_)) || !open.contains(item)
+            });
+            !tab.parts.is_empty()
+        });
+    }
+
     /// Somebody attached this session. What was known about it is out of date.
     fn attached(&mut self, instance: &str, id: u64) {
         self.0.retain_mut(|tab| {
@@ -569,23 +584,6 @@ impl Tabs {
         Ok(self.open_again(tab, jobs, Some(beside), w, cx))
     }
 
-    /// Forget the views that are open again.
-    fn forget_open(&mut self) {
-        let mut closed = std::mem::take(&mut self.closed.0);
-        closed.retain_mut(|tab| {
-            // A tab gets a new view, except of a plugin, which has only one.
-            let whole = tab.is_tab();
-            tab.parts.retain(|(_, part)| {
-                let Part::View(item, _) = part else {
-                    return true;
-                };
-                whole && !matches!(item, Item::Plugin(_)) || !self.items().any(|v| v == item)
-            });
-            !tab.parts.is_empty()
-        });
-        self.closed.0 = closed;
-    }
-
     /// The tab with most of the panes of this tree.
     fn tab_like(&self, tree: &Tile) -> Option<usize> {
         let shared = |group: &Group| {
@@ -605,7 +603,6 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
-        self.forget_open();
         let mut found = self.closed.0.iter().rev();
         let tab = found.find(|tab| id.is_none_or(|id| tab.id == id));
         let tab = tab.ok_or_else(|| anyhow!(tr("Nothing to reopen")))?;
@@ -647,7 +644,6 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Task<Result<u64>>> {
-        self.forget_open();
         let tab = self.closed.remove(id);
         let tab = tab.ok_or_else(|| anyhow!(tr("Nothing to reopen")))?;
         let mut open = None;
@@ -1071,6 +1067,13 @@ mod tests {
     #[test]
     fn a_view_that_the_user_opened_again_leaves_the_list() {
         let mut closed = ClosedTabs::default();
+        let sessions = || Item::Sessions(0);
+        let mut mixed = view(sessions(), "/");
+        mixed.parts.push(tab(&[1]).parts.remove(0));
+        closed.add(vec![tab(&[2]), view(sessions(), "/"), mixed]);
+        closed.shown(&HashSet::from([sessions()]));
+        assert_eq!(ids(&closed), [[2], [1]]);
+        closed.0.clear();
         let files = |root| view(Item::Builtin(Kind::Files, 1), root);
         closed.add(vec![files("/work"), files("/work"), files("/other")]);
         closed.opened(Kind::Git, Path::new("/work"));

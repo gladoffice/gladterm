@@ -145,6 +145,21 @@ def panes_and_views(cli):
     assert files() == listed
     nothing()
 
+    # A view that opens again leaves the list at once and pushes out nothing.
+    close_view("files")
+    for _ in range(10):
+        cli.json("dock", "show", "sessions", "--focus")
+        x("key", "Escape")
+        wait("Sessions closed", lambda: "sessions" not in str(docks()))
+    cli.json("dock", "show", "sessions")
+    cli.text("dock", "hide", "sessions")
+    reopen()
+    wait("Files again", lambda: "files" in str(docks()))
+    nothing()
+    cli.json("tab", "new", "--tool", "sessions")
+    cli.text("dock", "hide", "sessions")
+    nothing()
+
     # Text that the user discarded stays away.
     cli.json("editor", "show", names[0], "--focus")
     x("type", "unsaved")

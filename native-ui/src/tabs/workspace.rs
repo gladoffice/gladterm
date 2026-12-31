@@ -379,7 +379,7 @@ impl Tabs {
             .or_else(|| self.pages.first())
             .map(|(id, _)| *id);
         self.check_reset(&keep.into_iter().collect(), cx)?;
-        self.keep_only(&keep.into_iter().collect(), w, cx);
+        self.keep_only(&keep.into_iter().collect(), true, w, cx);
         if sidebar {
             self.default_sidebar();
         }
@@ -417,7 +417,13 @@ impl Tabs {
     }
 
     /// Remove all views and the other terminals. Their sessions keep running.
-    fn keep_only(&mut self, keep: &HashSet<u64>, w: &mut Window, cx: &mut Context<Self>) {
+    fn keep_only(
+        &mut self,
+        keep: &HashSet<u64>,
+        remember: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let remove = self
             .pages
             .iter()
@@ -429,7 +435,9 @@ impl Tabs {
         self.input_menu = None;
         self.drag = None;
         self.zoomed = None;
-        self.remember_closed(&remove, cx);
+        if remember {
+            self.remember_closed(&remove, cx);
+        }
         self.docks = docks::Docks::new(self.docks.project.clone());
         self.remove_pages(&remove, w, cx);
     }

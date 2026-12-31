@@ -399,6 +399,10 @@ impl Views {
                 }
             }
         }
+        // Another program can write the file before our save of it ends.
+        if active && self.documents.recheck {
+            self.check_document_change(cx);
+        }
         cx.notify();
     }
 

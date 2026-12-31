@@ -18,15 +18,15 @@ DATA = Path(__file__).with_name("data")
 PLAYERS = ("pw-play", "paplay", "aplay")
 
 
-def slow_pdf():
+def slow_pdf(layers=30):
     """A page with so many clear layers that drawing it takes seconds."""
-    layers = b"/G gs 0.5 0.2 0.1 rg\n" + b"0 0 600 800 re f\n" * 30
+    drawing = b"/G gs 0.5 0.2 0.1 rg\n" + b"0 0 600 800 re f\n" * layers
     page = b"/MediaBox[0 0 600 800]/Resources<</ExtGState<</G<</ca .5>>>>>>"
     objects = [
         b"<</Type/Catalog/Pages 2 0 R>>",
         b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
         b"<</Type/Page/Parent 2 0 R/Contents 4 0 R%s>>" % page,
-        b"<</Length %d>>stream\n%s\nendstream" % (len(layers), layers),
+        b"<</Length %d>>stream\n%s\nendstream" % (len(drawing), drawing),
     ]
     out, places = b"%PDF-1.4\n", b""
     for number, text in enumerate(objects, 1):

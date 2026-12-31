@@ -97,8 +97,8 @@ pub(in crate::views) struct Documents {
     location: Option<(usize, data::Column)>,
     pub(super) check: Option<gpui::Task<()>>,
     follower: Option<Follower>,
-    // The file changed again while `check` was running.
-    recheck: bool,
+    // The file changed again while `check` was running or the document was saved.
+    pub(super) recheck: bool,
     closed: Vec<(PathBuf, PathBuf)>,
 }
 
@@ -291,8 +291,9 @@ impl Views {
         let Some(path) = self.file.clone() else {
             return;
         };
-        // Restarting would never finish a large file that keeps changing.
-        if self.documents.check.is_some() {
+        // Restarting would never finish a large file that keeps changing. After a
+        // save, `sync_document` comes back to this.
+        if self.documents.check.is_some() || self.current_saving() {
             self.documents.recheck = true;
             return;
         }
@@ -316,9 +317,6 @@ impl Views {
             }
             _ => return,
         };
-        if edit.document.saving.get() {
-            return;
-        }
         let edited = edit.dirty(cx);
         let source = edit.document.original.borrow().clone();
         let cancel = process::CancelOnDrop::default();
@@ -339,10 +337,12 @@ impl Views {
                 if let Some(preview) = &v.markdown {
                     preview.update(cx, |preview, cx| preview.renew(pictures, cx));
                 }
+                if v.current_saving() {
+                    v.documents.recheck = true;
+                    return;
+                }
                 let Some(edit) = v.editor_mut() else { return };
-                if !Arc::ptr_eq(&edit.document.original.borrow(), &source)
-                    || edit.document.saving.get()
-                {
+                if !Arc::ptr_eq(&edit.document.original.borrow(), &source) {
                     return;
                 }
                 match result {

@@ -26,13 +26,25 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-31 · Whole paths before the beta
+
+| | |
+|---|---|
+| Code read | The merged changes after `ba49acc2` with the older code on each path, up to `92660fa5` |
+| Models | Claude Opus 5.6 at medium effort. Each reader followed one question through all layers, such as lost work, a day of Git work, a remote session, the keyboard or an upgrade. Others wrote the fixes, and agents that had not written them reviewed each one. |
+| Findings | 3 P0 and about 80 P1, most of them also in 1.0.0-alpha.1. All came from reading. The P0 could lose typed text: with AltGr on Windows, when Windows signs out, and when Settings closed with an edited agent or JSON file. Some P1 are wrong statements in the guides. |
+| Outcome | Nearly all were fixed. Two fixes were dropped. One for network folders repeated a check in 32 files, and a growing pool of background threads replaced it. One for the edges of small pictures would have left seams between tiles in a terminal. |
+| Merged whole | Four new readers looked for contradictions between about 30 branches. The parts for windows, the service and Chat are done. They found three compile errors, which were fixed, and no wrong behavior. |
+| Known and left | The edge of a small picture can fade or take the color of a picture beside it. |
+| Not tried | At the time of this entry most of it was not built or run. |
+
 ### 2026-12-31 · Plugins that replace parts of the window
 
 | | |
 |---|---|
 | Code read | The changes after `ba49acc2` up to `4c8f3edb`: replaced parts, saved state, time, folder and branch for plugins, and drafts by a press |
 | Models | Claude Opus 5.6 wrote the code. Agents that had not written it reviewed it several times, at the end together with the plugin code from before. |
-| Not reviewed | The merge with the other changes of this day, the command in tooltips with visible blanks and the last test of a long draft |
+| Not reviewed | The command in tooltips with visible blanks and the last test of a long draft. The merge with the other changes of this day was reviewed after this entry. |
 | Findings | The last full reading found three P1. A draft without a question could be longer than the message box shows. A plugin with a damaged copy could be neither updated nor removed. A plugin that was on had no switch once its folder was gone. All came from reading. |
 | Outcome | All three were fixed. The reviewer read the fixes and asked for three corrections of the first one: the size of the pane and the font count, the room lost by wrapping counts, and an allowed draft may arrive while the keyboard is in the message box. |
 | Not tried | At the time of this entry nothing was built or run. |

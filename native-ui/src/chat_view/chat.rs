@@ -846,7 +846,7 @@ impl Client {
             .h(px(48.))
             .border_b_1()
             .border_color(rgb(theme.chat.mix(theme.foreground, 12).0))
-            .child(h.mark(21.))
+            .child(h.mark(21.).text_color(rgb(theme.chat.ink(0xe4efff))))
             .when(!compact, |row| {
                 row.child(
                     div()
@@ -1073,6 +1073,7 @@ impl Client {
                 .items_center()
                 .gap_3()
                 .when(pane.h > 440., |s| s.child(h.mark(if compact { 34. } else { 46. })))
+                .text_color(rgb(theme.chat.ink(0xe4efff)))
                 .child(
                     div()
                         .text_color(rgb(theme.chat.ink(0xf2f5fc)))

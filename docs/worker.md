@@ -108,6 +108,8 @@ GladTerm checks a temporary copy next to the destination and renames it into pla
 
 To turn a plugin off, use its switch, **Turn off this plugin** in the right-click menu of its areas (except the mouse-transparent Chat corner), or `gladterm plugin off blob`. **Turn off all plugins** in the command palette stops all of them. `gladterm --no-plugins` and `GLADTERM_NO_STARTUP=1` start the desktop without any.
 
+**Write your own.** Make the folder in the one that `gladterm plugin folder` prints and turn it on in **Plugins**. Run `gladterm plugin reload ID` after each change of its files. `gladterm plugin status` shows the error of a plugin that stopped.
+
 ### Files
 
 `plugins/ID/` contains `plugin.toml`, `main.lua` and the images. The ID is the name of the folder and has 1 to 32 ASCII letters, digits, hyphens or underscores.
@@ -130,7 +132,7 @@ Add `themes = ["colors/night.json"]` to offer theme files of the folder. Choose 
 | --- | --- |
 | `composer` | Above the message box of Chat, up to 96 pixels high. It disappears while the pane waits for an approval or an answer. |
 | `status` | The status bar of a pane. A narrow pane leaves it out. |
-| `dock` | A panel that you open from the command palette or with `gladterm plugin open ID`. It does not come back after a restart. |
+| `dock` | A panel that you open from the command palette or with `gladterm plugin open ID`. It does not come back after a restart, and **Restart window** asks you to close it first. |
 | `tab` | Beside the activity dot on a visible terminal tab. Each plugin gets at most 24 pixels of width. Narrow tabs omit it. |
 | `toolbar` | Beside the window status when the window is at least 1,050 pixels wide and there is space after the tab controls. Buttons join the keyboard order of the bar. |
 | `strip` | Below the grid of a terminal you control. Choose **Settings → Terminal → Plugin strip height** (24–96 pixels, default 48). Short panes omit it. |
@@ -191,7 +193,7 @@ Name the other events that the plugin wants in `plugin.toml`, such as `events = 
 
 | Event | Fields |
 | --- | --- |
-| `agent.status` | `session`, `agent`, `status`, `previous`. For every local session, with the words of `gladterm events` |
+| `agent.status` | `session`, `agent`, `status`, `previous`. For every local session, with the words of `gladterm events`. A finished turn reports `ready`, never `completed`, and `previous` is usually `working`. The service looks once a second, so a shorter turn can go unnoticed. |
 | `agent.tool` | `session`, `pane`, `agent` and `tool`, which is `nil` once the tool ended. Only for the agent of a place where the plugin is visible, and once for each such place |
 | `command.finished` | `session` and `exit_code`, if known. Needs the shell integration |
 | `pane.focused` | `pane` and `session`, which is `nil` for a tool or a remote terminal |
@@ -245,11 +247,11 @@ It has the form of `gladterm.command`: the name, a table with `pane`, `session`,
 
 | `kind` | Fields |
 | --- | --- |
-| `row`, `column` | `children`, `gap`, `align` (`start`, `center`, `end`) |
+| `row`, `column` | `children`, `gap` (up to 64), `align` (`start`, `center`, `end`) |
 | `text` | `text`, `style` (`body`, `heading`, `muted`, `code`), `color` |
 | `image` | `file`, `label`, `width`, `height` |
-| `icon` | `file` (SVG), `label`, `size`, `color` |
-| `button` | `id` or `run`, `text` or `icon` with `label` |
+| `icon` | `file` (SVG), `label`, `size` (8 to 96, default 16), `color` |
+| `button` | `id` or `run`, `text` or `icon` (an SVG file) with `label` |
 | `copy` | `text` |
 | `progress` | `value` from 0 to 1 |
 | `original` | None. Only in a [part that the plugin replaces](#replace-a-part-of-the-window) |

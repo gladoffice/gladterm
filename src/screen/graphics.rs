@@ -258,19 +258,24 @@ impl Fit {
             }
             _ => (wide, tall),
         };
+        // Rounding errors must not add a row.
+        let up = |cells: f64| (cells - 1e-9).ceil();
         // iTerm2 shrinks what is wider than the columns left on the line.
         let room = f64::from(args.num("room")) * cw;
         let full = if cols == 0 { aw } else { wide };
         let (cols, rows, aw, ah) = if room > 0. && full > room {
             let scale = room / full;
-            // Rounding errors must not add a row.
-            let rows = (tall * scale / ch - 1e-9).ceil() as u32;
-            (args.num("room"), rows, aw * scale, ah * scale)
+            (
+                args.num("room"),
+                up(tall * scale / ch) as u32,
+                aw * scale,
+                ah * scale,
+            )
         } else {
             (cols, rows, aw, ah)
         };
         let cells = |given: u32, pixels: f64, cell: f64| match given {
-            0 => ((pixels / cell).ceil() as usize).clamp(1, 4096),
+            0 => (up(pixels / cell) as usize).clamp(1, 4096),
             n => n as usize,
         };
         let (cols, rows) = (cells(cols, dx + aw, cw), cells(rows, dy + ah, ch));

@@ -267,6 +267,11 @@ fn iterm_pictures_arrive_in_parts() {
     pictures_in_parts::<crate::screen::Alacritty>();
     #[cfg(feature = "ghostty")]
     pictures_in_parts::<crate::ghostty::Ghostty>();
+        // The same without a height. 45 by 19 pixels are one row.
+        let (mut screen, _) = open(engine, 40, 10);
+        screen.advance(format!("\x1b[36G\x1b]1337;File=inline=1;width=9:{png}\x07").as_bytes());
+        let image = &frame(&mut screen).terminal.images[0];
+        assert_eq!((image.cols, image.rows), (5, 1));
 }
 
 #[test]

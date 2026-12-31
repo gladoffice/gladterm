@@ -298,9 +298,9 @@ enum Sender {
     Unknown,
 }
 
-/// `process` keeps the process and the conversation on screen. Hooks run at the
-/// same time, so whoever reads or changes it, or the note that depends on it,
-/// holds this lock.
+/// `process` keeps the process and the conversation on screen. Either can be
+/// unknown. Hooks run at the same time, so whoever reads or changes it, the note
+/// or the progress updates, which both depend on it, holds this lock.
 fn on_screen(log: &Path) -> io::Result<(File, String)> {
     let mut file = File::options();
     file.read(true).write(true).create(true).truncate(false);
@@ -313,57 +313,49 @@ fn on_screen(log: &Path) -> io::Result<(File, String)> {
 
 /// `/branch`, `/clear` and `/resume` go on in the process on screen. `/tui` and
 /// `/restart` can go on with that conversation in another one. `/fork` and
-/// `/background` start a copy that has neither and reports here too. An older
-/// Claude Code does not name its process, so only the conversation counts.
+/// `/background` start a copy that has neither and reports here too.
+///
+/// Only a start sets the conversation on screen, or the first prompt while it is
+/// unknown. A compaction and any other hook never do. An older Claude Code does
+/// not name its process, and an older launcher kept nothing.
 fn sender(
     log: &Path,
     pid: Option<&str>,
     screen: Option<&mut (File, String)>,
     hook: &Hook,
 ) -> Sender {
-    let start = hook.hook_event_name == "SessionStart";
-    let source = hook.source.as_deref();
-    let (file, known) = screen.map_or((None, ""), |(file, known)| (Some(file), &**known));
-    let first = known.is_empty() && fs::metadata(log).is_ok_and(|log| log.len() == 0);
     let pid = pid.unwrap_or_default();
-    let known = known.split_once('\n').or(first.then_some(("", "")));
-    // It can begin to name its process later, or stop.
-    let known = known.filter(|(process, _)| first || process.is_empty() == pid.is_empty());
-    let (Some(file), Some((process, session))) = (file, known) else {
-        return match source {
-            Some("fork") => Sender::Unknown,
-            _ => Sender::Own,
-        };
-    };
-    if !first && process != pid && session != hook.session_id {
+    let id = &*hook.session_id;
+    let known = screen.as_ref().map_or("", |(_, known)| known);
+    let first = known.is_empty() && fs::metadata(log).is_ok_and(|log| log.len() == 0);
+    let (process, now) = known.split_once('\n').unwrap_or_default();
+    let same = !pid.is_empty() && process == pid;
+    let another = !pid.is_empty() && !process.is_empty() && !same;
+    let child = hook.agent_id.as_deref().is_some_and(|id| !id.is_empty());
+    let (now, sender) = match (&*hook.hook_event_name, hook.source.as_deref()) {
         // A relaunch after a rewind to the start can have a new conversation.
-        return match source {
-            Some("startup" | "resume" | "clear") if start => Sender::Unknown,
-            _ => Sender::Copy,
-        };
-    }
-    let fork = source == Some("fork");
-    // Other hooks can be late and belong to an earlier process or conversation.
-    if first || start {
-        // Without a process this can also be a copy in the background. Then no
-        // conversation is known until the next start.
-        let session = if fork && pid.is_empty() {
-            ""
-        } else {
-            &hook.session_id
-        };
+        ("SessionStart", Some("startup" | "resume" | "clear")) if another && now != id => {
+            return Sender::Unknown;
+        }
+        _ if another && now != id => return Sender::Copy,
+        ("SessionStart", Some("fork")) if same => (id, Sender::Own),
+        // A launch with --fork-session replaces nothing.
+        ("SessionStart", Some("fork")) if first && !pid.is_empty() => (id, Sender::Unknown),
+        // This can be `/branch` or a copy.
+        ("SessionStart", Some("fork")) => ("", Sender::Unknown),
+        ("SessionStart", source) if source != Some("compact") => (id, Sender::Own),
+        ("UserPromptSubmit", _) if now.is_empty() && !child => (id, Sender::Own),
+        _ if now.is_empty() || now == id => return Sender::Own,
+        _ => return Sender::Late,
+    };
+    if let Some((file, _)) = screen {
+        let process = if now.is_empty() { "" } else { pid };
         let _ = file
             .set_len(0)
             .and_then(|()| file.rewind())
-            .and_then(|()| write!(file, "{pid}\n{session}"));
-    } else if !session.is_empty() && session != hook.session_id {
-        return Sender::Late;
+            .and_then(|()| write!(file, "{process}\n{now}"));
     }
-    // A launch with --fork-session replaces nothing.
-    if fork && (first || pid.is_empty()) {
-        return Sender::Unknown;
-    }
-    Sender::Own
+    sender
 }
 
 // The conversation a restored window continues. A new one has nothing to
@@ -392,9 +384,9 @@ fn record(path: &Path, pid: Option<&str>, mut input: impl Read) -> Result<()> {
     let mut json = Vec::new();
     input.read_to_end(&mut json)?;
     let mut hook = parse::<Hook>(&json);
+    // Held to the end, so that a late hook cannot change what comes after it.
+    let mut screen = on_screen(path).ok();
     if let Ok(hook) = &mut hook {
-        // Held until the note is written.
-        let mut screen = on_screen(path).ok();
         match sender(path, pid, screen.as_mut(), hook) {
             // The start of a copy is all that Chat has to know. This program
             // cannot tell `/fork` from `/background`, which leaves Terminal
@@ -824,16 +816,37 @@ mod tests {
         prompt(None, "one");
         assert_eq!(last(), json!({"event":"submitted","session_id":"one"}));
         assert_eq!(noted().as_deref(), Some("two"));
-        // This can be `/branch` or a copy. The next prompt tells.
+        // This can be `/branch` or a copy. The first prompt tells.
         start(None, "three", "fork");
         assert_eq!(last(), json!({"event":"ready","session_id":"three"}));
         assert_eq!(noted().as_deref(), Some("two"));
         prompt(None, "three");
+        prompt(None, "two");
         assert_eq!(noted().as_deref(), Some("three"));
-        // It can name its process from some time on.
-        start(Some("10"), "four", "resume");
-        assert_eq!(last(), ready("four", "resume"));
+        // A late compaction is no start.
+        start(None, "four", "clear");
+        start(None, "three", "compact");
+        prompt(None, "four");
         assert_eq!(noted().as_deref(), Some("four"));
+        // It can name its process from some time on, or stop.
+        for (pid, id) in [(Some("10"), "five"), (None, "six"), (Some("10"), "seven")] {
+            let old = noted().unwrap();
+            start(pid, id, "resume");
+            assert_eq!(last(), ready(id, "resume"));
+            prompt(pid, &old);
+            assert_eq!(noted().as_deref(), Some(id));
+        }
+
+        // A session of an older launcher goes on after an update.
+        begin();
+        fs::remove_file(dir.path().join("process")).unwrap();
+        let row = json!({"event":"submitted","session_id":"one"});
+        fs::write(&log, format!("{row}\n")).unwrap();
+        prompt(Some("10"), "one");
+        assert_eq!(noted().as_deref(), Some("one"));
+        start(Some("10"), "two", "resume");
+        prompt(Some("10"), "one");
+        assert_eq!(noted().as_deref(), Some("two"));
 
         begin();
         forget();

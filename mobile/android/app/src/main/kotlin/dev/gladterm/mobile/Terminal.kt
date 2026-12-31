@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.nativeKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
@@ -197,6 +198,10 @@ private fun Controls(page: Page.Terminal, model: Controller, draft: MutableState
     Hint(stringResource(hint), Modifier.padding(bottom = 8.dp))
 }
 
+// The keys that click a focused button.
+private val CLICK_KEYS = setOf(KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_SPACE)
+
 // A press must not outlive the screen it was meant for. Do not replace the button for
 // that: a screen reader would lose its place at every new frame. These two cancel a held
 // touch and a held key of a keyboard when SHOWN changes, and the button stays.
@@ -205,16 +210,16 @@ private fun Modifier.touchesFor(shown: Any?): Modifier {
     val current by rememberUpdatedState(shown)
     // A repeated key would count as a new press after that.
     return onPreviewKeyEvent {
-        val key = it.nativeKeyEvent
-        key.repeatCount > 0 && KeyEvent.isConfirmKey(key.keyCode)
+        it.nativeKeyEvent.repeatCount > 0 && it.nativeKeyEvent.keyCode in CLICK_KEYS
     }.pointerInput(Unit) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val pressed = current
             do {
-                // The button sees the event after this and drops a consumed one.
+                // The button sees the release after this and drops a consumed one.
+                // Movements stay, so that a drag still scrolls the controls.
                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                if (current != pressed) event.changes.forEach { it.consume() }
+                if (current != pressed) event.changes.forEach { if (it.changedToUp()) it.consume() }
             } while (event.changes.any { it.pressed })
         }
     }

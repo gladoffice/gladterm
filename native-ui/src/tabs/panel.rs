@@ -443,16 +443,6 @@ impl Tabs {
         drafts.count() + self.kept_drafts.len()
     }
 
-    #[cfg(target_os = "macos")]
-    pub(super) fn has_unsaved(&self, cx: &gpui::App) -> bool {
-        // All windows go at once, so none keeps a document of another one.
-        crate::views::editor_views(cx)
-            .iter()
-            .any(|view| view.read(cx).editor_protected(cx))
-            || self.drafts(cx) > 0
-            || self.commit_messages(self.items(), cx).is_some()
-    }
-
     fn close_after_questions(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if let Some((_, active)) = self.active_page()
             && active.read(cx).composing(cx)

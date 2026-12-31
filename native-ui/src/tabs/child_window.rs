@@ -41,6 +41,7 @@ pub(super) fn options(
     let desired = size(px(width + grow[0] * extra), px(height + grow[1] * extra));
     with_own_title_bar(WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(centered(desired, w, cx))),
+        display_id: crate::platform::window::screen(w, cx),
         app_id: gladterm_control::app_id().ok().map(Into::into),
         window_min_size: Some(size(px(min_width), px(min_height))),
         ..Default::default()

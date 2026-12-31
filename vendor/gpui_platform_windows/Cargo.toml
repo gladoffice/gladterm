@@ -184,6 +184,7 @@ features = [
     "Win32_System_Diagnostics_Debug",
     "Win32_System_Memory",
     "Win32_System_Performance",
+    "Win32_System_Shutdown",
     "Win32_System_StationsAndDesktops",
     "Win32_System_SystemInformation",
     "Win32_System_SystemServices",

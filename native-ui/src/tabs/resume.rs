@@ -857,7 +857,7 @@ impl Tabs {
 
     /// The same before a logout, which gives no window time to go on. Only one
     /// window of this program saves, together with the others.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     pub(super) fn learn_at_logout(cx: &mut App) {
         let windows = cx.windows();
         let mut windows = windows

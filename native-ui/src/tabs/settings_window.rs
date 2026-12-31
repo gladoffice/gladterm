@@ -163,30 +163,21 @@ impl Tabs {
     /// be lost, and keeps the layout.
     #[cfg(target_os = "macos")]
     pub(crate) fn may_quit(cx: &mut App, session_ends: bool) -> bool {
-        let windows = cx.windows();
-        let mut windows = windows.iter().filter_map(|w| w.downcast::<Self>());
-        if session_ends {
-            Self::learn_at_logout(cx);
+        let ready = if session_ends {
+            Self::stops_session(cx).is_none()
+        } else {
+            SettingsWindow::edited(cx).is_none()
+                && !(cx.windows().iter()).any(|w| w.downcast::<Self>().is_some())
+        };
+        if !ready {
+            cx.activate(true);
         }
-        // All windows together.
-        let until = std::time::Instant::now() + super::workspace::LOGOUT;
-        let ready = SettingsWindow::edited(cx).is_none();
-        if ready
-            && windows.all(|main| {
-                let ready = main.update(cx, |tabs, w, cx| {
-                    session_ends
-                        && !tabs.search_saving(cx)
-                        && !tabs.has_unsaved(cx)
-                        && tabs.save_at_logout(until, w, cx)
-                });
-                ready.unwrap_or(false)
-            })
-        {
-            return true;
+        match (session_ends, ready) {
+            (true, true) => Self::save_at_session_end(cx),
+            (false, false) => Self::quit(cx),
+            _ => {}
         }
-        cx.activate(true);
-        Self::quit(cx);
-        false
+        ready
     }
 
     pub(crate) fn desktop_closed(cx: &mut App, id: gpui::WindowId) {

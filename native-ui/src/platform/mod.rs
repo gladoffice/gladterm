@@ -29,6 +29,8 @@ pub mod preview;
 pub mod process;
 #[cfg_attr(not(target_os = "linux"), path = "screencast/missing.rs")]
 pub mod screencast;
+#[cfg(windows)]
+pub mod session_end;
 pub mod shortcuts;
 #[cfg_attr(target_os = "macos", path = "sound/macos.rs")]
 #[cfg_attr(windows, path = "sound/windows.rs")]

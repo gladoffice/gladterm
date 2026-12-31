@@ -35,7 +35,7 @@ pub(super) enum Going {
 }
 
 /// What nobody has answered for.
-fn open(work: Vec<Work>, agreed: &[Work]) -> Vec<Work> {
+pub(super) fn open(work: Vec<Work>, agreed: &[Work]) -> Vec<Work> {
     work.into_iter().filter(|w| !agreed.contains(w)).collect()
 }
 
@@ -54,7 +54,7 @@ impl Tabs {
         }
     }
 
-    fn going_editors(&self, going: &Going) -> Vec<Entity<Views>> {
+    pub(super) fn going_editors(&self, going: &Going) -> Vec<Entity<Views>> {
         let items = self.going_items(going).into_iter();
         items.filter_map(|item| self.editor(item)).collect()
     }
@@ -211,6 +211,16 @@ mod tests {
             let work = vec![agreed[0].clone(), new.clone()];
             assert_eq!(open(work, &agreed), [new]);
         }
+    }
+
+    #[test]
+    fn a_discarded_edit_says_nothing_about_another_page() {
+        // Saving allows another page, which counts its edits from the start.
+        let seen = Stamp::test(EntityId::from(1), 1);
+        let discarded = [Work::Document(seen.clone())];
+        assert!(open(discarded.to_vec(), &discarded).is_empty());
+        let edit = Work::Document(seen.on_another_page());
+        assert_eq!(open(vec![edit.clone()], &discarded), [edit]);
     }
 
     #[test]

@@ -467,12 +467,20 @@ impl SettingsWindow {
         }
         if let Some(key @ ("i" | "s")) = keys::alt_key(e)
             && !crate::platform::input::types_character(e, cx)
+            && !self.search.input.read(cx).composing()
+            // The user can have given the key to a page.
+            && self.keys.pressed(e).and_then(Page::command).is_none()
+            && if key == "i" {
+                self.editor.source.is_none()
+            } else {
+                self.page != Page::Search
+            }
         {
             if !e.is_held {
-                if key == "i" && self.editor.source.is_none() {
+                if key == "i" {
                     self.help ^= true;
                     cx.notify();
-                } else if key == "s" && self.page != Page::Search {
+                } else {
                     self.toggle_source(w, cx);
                 }
             }

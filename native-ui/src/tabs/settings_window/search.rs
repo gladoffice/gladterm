@@ -15,7 +15,7 @@ use gpui::{
 };
 
 pub(super) struct Search {
-    input: Entity<Draft>,
+    pub(super) input: Entity<Draft>,
     _subscription: Subscription,
 }
 

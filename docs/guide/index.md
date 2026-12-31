@@ -3,7 +3,7 @@
 Open **Settings → Search** (**Ctrl+9** in Settings) to choose which folders to index. GladTerm lists mounted local filesystems. It scans only folders you choose.
 
 1. Select a disk or partition, use **Add folder…** (**Alt+O**), or copy an absolute path and press **Ctrl+V**. Use **F5** to refresh the list after mounting a drive.
-2. Select **File names** (**Alt+1**) or **File contents** (**Alt+2**). The indexes are independent. Choose **Build index** (**Alt+B**). For a content index, check the folder and privacy warning and confirm with **Y** or decline with **Esc**.
+2. Select **File names** (**Alt+1**) or **File contents** (**Alt+2**). The indexes are independent. Choose **Build index** (**Alt+B**). For a content index, check the folder and privacy warning. Click **Build index**, or press **Tab** and **Enter**. **Esc** declines.
 3. To cover the whole computer, repeat for each local filesystem you want to search. Indexing `/` does not cross into a separate mount such as `/home`. A full disk can take a long time to scan.
 4. Press **Ctrl+Alt+F** to open **File**, then choose **All indexed folders** (**Alt+A**). A single query searches names across selected roots and text in folders with a content index. Choose **Search filenames only** (**Alt+1**) to skip text. A folder you added yourself is searched even if a parent folder’s ignore rules skip it. Select a result and press **Enter** to open it. **Ctrl+Shift+C** copies the path. To replace text, select a single folder and turn off **Search filenames only**.
 

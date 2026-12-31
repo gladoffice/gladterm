@@ -210,7 +210,7 @@ Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使�
 
 ### 为每个新终端运行脚本
 
-在运行服务的主机上，将以下内容保存为`~/.config/gladterm/startup.lua`。在Windows上保存为`%APPDATA%\gladterm\startup.lua`。若已设置绝对路径`XDG_CONFIG_HOME`，用它替换前面的目录。每个新PTY执行一次，切换视图、切换标签页或重新连接时，程序会继续运行，脚本不会重复执行。文件不存在时直接启动原程序。
+在运行服务的主机上，将以下内容保存为`~/.config/gladterm/startup.lua`。在Windows上保存为`%APPDATA%\gladterm\startup.lua`。若已设置绝对路径`XDG_CONFIG_HOME`，用它替换前面的目录。每个新PTY执行一次，切换视图、切换标签页或重新连接时，程序会继续运行，脚本不会重复执行。文件不存在时直接启动原程序。使用该文件时，新标签页[没有提示符标记和Shell快捷命令](docs/startup.md#marks-of-prompts-and-commands)。
 
 ```lua
 env.EDITOR = "vim"

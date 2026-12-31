@@ -14,7 +14,7 @@
 - **훅이 사라지는 경우.** Bash 5.1 이상에서는 `PROMPT_COMMAND`가 내보내기(export)되지 않았다면 `source ~/.bashrc`를 실행해도 표시가 유지됩니다. 명령이 훅을 제거하면 다음 명령을 입력할 때까지 그 명령이 실행 중인 것으로 간주됩니다. 이후에는 표시가 없는 것처럼 탭이 작동합니다.
 - **Powerlevel10k**는 프롬프트를 마지막에 다시 만들기 때문에 프롬프트 끝의 표시가 사라집니다. 종료 코드는 정상 작동합니다. 모든 표시를 사용하려면 `.p10k.zsh`에 `POWERLEVEL9K_TERM_SHELL_INTEGRATION=true`를 설정하세요.
 - **Fish 4**는 자체적으로 명령을 표시합니다. 개발 중인 Zsh 5.10도 자체 표시를 하지만 종료 코드는 포함하지 않습니다. GladTerm은 이런 표시를 자체 표시로 대체합니다. 설정을 끄면 Zsh의 표시는 그대로 남습니다.
-- Bash 4.4 미만(예: macOS의 3.2), 읽기 전용 `PS1`, SSH를 통한 셸, 다른 셸 안에서 실행한 셸 및 `gladterm open -- bash`처럼 명시적 명령으로 시작한 셸에서는 **표시가 나타나지 않습니다**.
+- Bash 4.4 미만(예: macOS의 3.2), 읽기 전용 `PS1`, SSH를 통한 셸, 다른 셸 안에서 실행한 셸, `gladterm open -- bash`처럼 명시적 명령으로 시작한 셸, 그리고 `startup.lua`나 `GLADTERM_STARTUP_EXEC`를 사용하는 동안의 모든 탭에서는 **표시가 나타나지 않습니다**. 이런 스크립트를 쓰면 [셸 단축 명령](agents.md#bash-and-zsh-shortcuts)도 꺼지고, [**터미널 디렉터리 변경**](guide/workspace.md#change-the-terminal-directory)은 `cd` 명령을 먼저 확인하도록 합니다.
 
 ## Lua 스크립트
 

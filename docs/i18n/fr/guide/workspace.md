@@ -241,7 +241,7 @@ Vous pouvez faire glisser des fichiers et des dossiers depuis un volet Fichiers 
 
 #### Changer de répertoire dans le terminal
 
-Lorsque le shell local affiche son invite, faites un clic droit sur un dossier, ou ouvrez **Actions du dossier** pour le dossier racine, et choisissez **Changer de dossier dans le terminal**. Les nouveaux onglets Bash et Zsh créés avec la configuration par défaut changent immédiatement de répertoire à l’aide d’un raccourci du shell. Le texte présent à l’invite n’est pas envoyé. Les deux shells actualisent aussitôt leur invite. Le répertoire affiché dépend des réglages de l’invite de votre shell.
+Lorsque le shell local affiche son invite, faites un clic droit sur un dossier, ou ouvrez **Actions du dossier** pour le dossier racine, et choisissez **Changer de dossier dans le terminal**. Sans [script de démarrage](../startup.md#marks-of-prompts-and-commands), les nouveaux onglets Bash et Zsh créés avec la configuration par défaut changent immédiatement de répertoire à l’aide d’un raccourci du shell. Le texte présent à l’invite n’est pas envoyé. Les deux shells actualisent aussitôt leur invite. Le répertoire affiché dépend des réglages de l’invite de votre shell.
 
 Si un ancien shell ou un shell personnalisé vous demande de vérifier le collage, partez d’une invite vide, vérifiez la destination, confirmez le collage et appuyez sur **Entrée**. Pour changer de répertoire en un clic, vous pouvez aussi ouvrir un nouvel onglet avec les réglages par défaut.
 

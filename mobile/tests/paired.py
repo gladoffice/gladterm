@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 from android import (
     APP,
+    ART,
     adb,
     capture,
     center,
@@ -29,6 +30,7 @@ from android import (
     screen,
 )
 from host import ROOT, daemon, fill_screen, invitation, text, wait
+from PIL import Image
 
 IME = "dev.gladterm.ime"
 
@@ -226,22 +228,30 @@ class Paired(unittest.TestCase):
             changed_prompt(self.path, self.client)
 
     def test_a_tall_screen_shows_its_end(self):
-        """One text node holds all rows, so only the pictures show which are visible."""
-        program = "for i in {1..44}; do echo row $i; done; read -p 'Last row? '"
+        """All rows are one text node, so look for the only row that is not empty."""
+        program = "for i in {1..44}; do echo; done; read -p 'Last row? '"
         argv = ["bash", "-c", program]
         tall = self.client.call("spawn", argv=argv, cols=80, rows=45)["id"]
         with share(self.path) as (_, code):
             paste(code)
             click(f"PTY {tall}")
-            find("Last row?")
-            capture("tall watched")
+            self.bright("tall watched")
             click("Take control")
             find("In control")
             self.edit()
             time.sleep(1)
-            capture("tall keyboard")
+            self.bright("tall keyboard")
             turn("left", 1)
-            capture("tall landscape")
+            assert keyboard()
+            self.bright("tall landscape")
+
+    def bright(self, name):
+        node = find("Last row?")
+        box = tuple(int(n) for n in re.findall(r"\d+", node["bounds"]))
+        capture(name)
+        with Image.open(ART / f"{name}.png") as picture:
+            darkest, brightest = picture.convert("L").crop(box).getextrema()
+        assert darkest < 60 and brightest > 150, f"{name} shows only empty rows"
 
     def test_refused_camera_names_the_permission(self):
         click("Scan QR code")
@@ -305,11 +315,19 @@ class Paired(unittest.TestCase):
             time.sleep(35)
             click("PTY 1")
             find("Read only")
-            timeout = ("shell", "settings", "put", "system", "screen_off_timeout")
-            self.addCleanup(adb, *timeout, 60000)
-            adb(*timeout, 15000)
+            self.setting("global", "stay_on_while_plugged_in", 0)
+            self.setting("system", "screen_off_timeout", 15000)
             time.sleep(25)
             assert shown("Read only"), "The screen went off"
+
+    def setting(self, table, name, value):
+        settings = ("shell", "settings")
+        old = adb(*settings, "get", table, name)
+        restore = (
+            ("delete", table, name) if old == "null" else ("put", table, name, old)
+        )
+        self.addCleanup(adb, *settings, *restore)
+        adb(*settings, "put", table, name, value)
 
     def test_background(self):
         with share(self.path) as (process, code):

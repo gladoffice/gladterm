@@ -7,7 +7,7 @@ use crate::{
 use std::{
     ffi::OsString,
     io,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::Mutex,
     time::Duration,
@@ -84,11 +84,11 @@ fn safe_settings() -> &'static str {
 #[cfg(windows)]
 fn safe_settings() -> &'static Path {
     use io::Write as _;
-    static FILE: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    static FILE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     let file = FILE.get_or_init(|| {
         let folder = gladterm_control::runtime_dir().ok()?;
         gladterm_control::private_dir(&folder).ok()?;
-        let mut cmd = Command::new("git");
+        let mut cmd = Command::new(program());
         gladterm_control::without_console(&mut cmd);
         cmd.current_dir(&folder)
             .env_clear()
@@ -112,8 +112,19 @@ fn safe_settings() -> &'static Path {
     file.as_deref().unwrap_or(Path::new(process::NULL_DEVICE))
 }
 
+/// Git from the folders where GladTerm looks for every program. Only absolute ones
+/// count, so a repository never brings its own.
+fn program() -> PathBuf {
+    let name = format!("git{}", std::env::consts::EXE_SUFFIX);
+    let found = gladterm_control::AgentPath::detect().find(&name);
+    // Without PATH, Unix looks in the folders of the system alone. Windows would
+    // look further, so name a file that cannot exist.
+    let missing = if cfg!(windows) { r"\\?\git.exe" } else { "git" };
+    found.unwrap_or_else(|| missing.into())
+}
+
 fn git_base(root: &Path) -> Command {
-    let mut cmd = Command::new("git");
+    let mut cmd = Command::new(program());
     gladterm_control::without_console(&mut cmd);
     cmd.current_dir(root).env_clear().envs(process::needed());
     cmd.env("GIT_CONFIG_NOSYSTEM", "1")
@@ -469,7 +480,7 @@ pub(in crate::views) struct Change {
     pub status: char,
     pub path: String,
     pub previous_path: Option<String>,
-    pub path_in_project: Option<std::path::PathBuf>,
+    pub path_in_project: Option<PathBuf>,
     pub row: usize,
 }
 
@@ -832,4 +843,40 @@ fn commit_dates_name_their_time_zone() {
         assert_eq!(utc(&format!("{time} {zone}")), format!("{time}{shown}"));
     }
     assert_eq!(utc(""), "");
+}
+
+#[cfg(unix)]
+#[test]
+fn git_comes_from_the_path_and_never_from_the_repository() {
+    use std::{fs, os::unix::fs::PermissionsExt};
+    if std::env::var_os("GLADTERM_TEST_GIT").is_some() {
+        let (answer, _) = run(&mut git_base(Path::new("."))).unwrap();
+        assert_eq!(answer, "own\n");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let (repo, bin) = (dir.path().join("repo"), dir.path().join("bin"));
+    for (folder, text) in [
+        (&repo, "foreign"),
+        (&repo.join("tools"), "foreign"),
+        (&bin, "own"),
+    ] {
+        fs::create_dir_all(folder).unwrap();
+        let program = folder.join("git");
+        fs::write(&program, format!("#!/bin/sh\necho {text}\n")).unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let status = Command::new(std::env::current_exe().unwrap())
+        .current_dir(&repo)
+        .env_clear()
+        // An empty entry means the current folder.
+        .env("PATH", format!(":.:tools:{}", bin.display()))
+        .env("GLADTERM_TEST_GIT", "1")
+        .args([
+            "--exact",
+            "views::data::git::git_comes_from_the_path_and_never_from_the_repository",
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success());
 }

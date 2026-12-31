@@ -589,6 +589,7 @@ class FileMoves(ProjectDesktop):
 
         config = Path.home() / ".config/user-dirs.dirs"
         source = Path("src").resolve()
+        config.parent.mkdir(exist_ok=True)
         config.write_text(f'XDG_DESKTOP_DIR="{source}"\n')
         self.addCleanup(config.unlink)
 

@@ -6,7 +6,7 @@ Partez des données fournies par votre programme. Un PTY ordinaire donne à Glad
 |---|---|---|
 | Définir l’environnement, la commande ou le répertoire de travail de chaque nouveau PTY | [Démarrage global](startup.md#global-startup), `startup.lua` ou un exécutable | Hôte du service, une fois par nouveau PTY |
 | Garder une liste de contrôle ou des extraits de commandes à côté du terminal | [Vue dans un panneau fixe](#dock-views), `views/NAME.lua` | Application de bureau, tant que la vue est ouverte |
-| Dessiner un compagnon, un badge ou un panneau qui suit l’agent | [Extension en dossier](../worker.md#plugins-in-folders-experimental), `plugins/ID/`, expérimentale | Application de bureau, tant qu’un de ses emplacements est visible |
+| Dessiner un compagnon, un badge ou un panneau qui suit l’agent, ou remplacer une partie de la fenêtre | [Extension en dossier](../worker.md#plugins-in-folders-experimental), `plugins/ID/`, expérimentale | Application de bureau, tant qu’un de ses emplacements est visible |
 | Afficher les messages structurés, les outils et les informations d’état avec un éditeur distinct | [Chat géré ou `NAME.chat.lua`](chat.md) | Lanceur local et application de bureau |
 | Vérifier les messages sortants ou transformer le Markdown de l’assistant | [Hooks du chat](chat.md#chat-hooks), `chat-hooks/*.lua` | Application de bureau, pour chaque chat ouvert |
 | Connecter directement un agent par son protocole | [ACP en direct](chat.md#live-acp) | Hôte ACP local et processus de l’agent |

@@ -6,7 +6,7 @@
 |---|---|---|
 | 모든 새 PTY의 환경, 명령, 작업 디렉터리 설정 | [전역 시작 설정](startup.md#global-startup), `startup.lua` 또는 실행 파일 | 서비스 호스트, 새 PTY마다 한 번 |
 | 터미널 옆에 체크리스트 또는 코드 조각 표시 | [도크 뷰](#dock-views), `views/NAME.lua` | 데스크톱 애플리케이션, 뷰가 열려 있는 동안 |
-| 에이전트를 따라 움직이는 캐릭터, 배지 또는 패널 그리기 | [폴더 플러그인](../worker.md#plugins-in-folders-experimental), `plugins/ID/`, 실험적 | 데스크톱, 표시 위치 중 하나가 보이는 동안 |
+| 에이전트를 따라 움직이는 캐릭터, 배지 또는 패널을 그리거나 창의 일부를 바꾸기 | [폴더 플러그인](../worker.md#plugins-in-folders-experimental), `plugins/ID/`, 실험적 | 데스크톱, 표시 위치 중 하나가 보이는 동안 |
 | 별도의 편집기를 사용하여 구조화된 메시지, 도구, 상태 표시 | [관리형 채팅 또는 `NAME.chat.lua`](chat.md) | 로컬 실행기 및 데스크톱 애플리케이션 |
 | 보낼 프롬프트 검토 또는 어시스턴트 Markdown 변환 | [채팅 훅](chat.md#chat-hooks), `chat-hooks/*.lua` | 데스크톱 애플리케이션, 열려 있는 각 채팅 |
 | 프로토콜을 지원하는 에이전트에 직접 연결 | [실시간 ACP](chat.md#live-acp) | 로컬 ACP 호스트 및 에이전트 프로세스 |

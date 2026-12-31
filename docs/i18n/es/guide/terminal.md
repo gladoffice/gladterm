@@ -152,7 +152,7 @@ Los programas pueden mostrar imágenes entre el texto de una terminal. No se req
 - **SIXEL** funciona con programas como `img2sixel`, `chafa` y `gnuplot`. Una imagen está asociada a sus filas. Se desplaza con ellas, y el texto posterior sustituye lo que cubre. Una ventana más estrecha la recorta en el borde.
 - **Kitty graphics** funciona con transferencias directas en RGB, RGBA y PNG. Las imágenes pueden tener varios fotogramas. Solo se animan las imágenes visibles, y ninguna lo hace si el sistema solicita reducir el movimiento.
 - **Unicode placeholders** permiten que las imágenes de Kitty funcionen dentro de tmux. Permítelos con `set -g allow-passthrough on` en tmux.
-- Las imágenes en línea de **iTerm2** funcionan como PNG.
+- Las imágenes en línea de **iTerm2** funcionan como PNG, también las del `imgcat` actual.
 
 Las imágenes permanecen al cerrar la ventana y abrir de nuevo la sesión. Desaparecen del historial junto con sus filas. Al copiar texto junto a una imagen, se omite la imagen.
 

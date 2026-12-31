@@ -143,7 +143,15 @@ end
 | `before_prompt_send` | `text` es el borrador que se envía. `initial = false` y `complete = true`. Los comandos nativos y las solicitudes de sugerencias de terminal también pasan por este hook. Una reescritura no puede introducir un prefijo de comando nuevo (`!` o `/`). Las demás reescrituras muestran un nuevo borrador para revisión. El siguiente envío vuelve a ejecutar toda la cadena, así que evita repetir prefijos. El chat de solo borrador no tiene acción de envío. |
 | `before_message_display` | `text` es el cuerpo acumulado de un mensaje del asistente que ha cambiado y se proporciona una vez por lote, antes de componer el Markdown. `initial` marca la lectura inicial y `complete` un mensaje terminado. Recargar vuelve a procesar el historial. |
 
-`event.harness` es `claude`, `codex`, el nombre de archivo del adaptador sin `.chat.lua` o el nombre del lanzador ACP en directo. Los nombres idénticos comparten hooks entre modos. Devuelve `{}` para conservar el texto, `{text = "..."}` para sustituirlo por hasta 64 KiB o `{block = "reason"}` para detener el procesamiento. Las claves desconocidas provocan un fallo. Los errores de envío conservan el borrador. Si hay errores de visualización, inspecciona la pantalla original con F6. Los hooks pueden ver el texto entrante y saliente. No pueden cambiar las herramientas, los permisos ni las comprobaciones de envío. El contenido de la pantalla, los archivos de eventos sin transformar y los primeros fragmentos del flujo aún pueden contener texto privado. [Implementación de hooks](../../native-ui/src/worker/hooks.rs)
+El valor de `event.harness` indica el agente:
+
+- `claude`, `codex`, `opencode` o `agy` (Antigravity) en el chat integrado de estos programas
+- el nombre de archivo sin `.chat.lua` para un adaptador de chat
+- el NAME especificado al iniciar para el [ACP en directo](#live-acp), por ejemplo `claude-agent-acp`. Desde el menú **+** es el ID de la entrada, que en una integrada es el nombre del ejecutable.
+
+Los nombres idénticos comparten hooks entre modos: OpenCode es `opencode` en su terminal y a través de ACP. Un hook que protege texto privado no debería comprobar `event.harness` en absoluto, porque una lista de nombres omite todos los agentes que añadas después.
+
+Devuelve `{}` para conservar el texto, `{text = "..."}` para sustituirlo por hasta 64 KiB o `{block = "reason"}` para detener el procesamiento. Las claves desconocidas provocan un fallo. Los errores de envío conservan el borrador. Si hay errores de visualización, inspecciona la pantalla original con F6. Los hooks pueden ver el texto entrante y saliente. No pueden cambiar las herramientas, los permisos ni las comprobaciones de envío. El contenido de la pantalla, los archivos de eventos sin transformar y los primeros fragmentos del flujo aún pueden contener texto privado. [Implementación de hooks](../../native-ui/src/worker/hooks.rs)
 
 ## ACP en directo
 

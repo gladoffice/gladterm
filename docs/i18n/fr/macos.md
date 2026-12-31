@@ -167,5 +167,5 @@ Avec Homebrew, exécutez plutôt `brew uninstall --cask gladterm`. Ajoutez `--za
 - Fichiers ne peut pas ouvrir les dossiers SFTP de GNOME. Montez plutôt un système de fichiers SSH.
 - macOS masque l’environnement de ses propres programmes. Les changements de dossier dans `/bin/zsh` nécessitent alors de recourir à une commande `cd` que vous devez vérifier.
 - Les aperçus de PDF nécessitent Poppler, comme sous Linux, par exemple depuis Homebrew. Les documents bureautiques nécessitent aussi LibreOffice dans **Applications**.
-- Lorsqu’on quitte l’application, elle demande quoi faire des documents et des brouillons non enregistrés. Cette demande arrête aussi une fermeture de session utilisateur ou un redémarrage. Choisissez de nouveau l’action après y avoir répondu.
+- Lorsqu’on quitte l’application, elle demande quoi faire des documents et des brouillons non enregistrés. Cette demande arrête aussi une fermeture de session utilisateur ou un redémarrage, tout comme une opération sur des fichiers en cours. Choisissez de nouveau l’action après y avoir répondu.
 - Par défaut, le texte que vous ajoutez à une image utilise la police Source Han Sans fournie pour le chinois, le japonais et le coréen. Son menu de polices omet les polices que seul CoreText peut dessiner, telles que PingFang dans les nouvelles versions de macOS.

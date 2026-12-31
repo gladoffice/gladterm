@@ -153,7 +153,7 @@ gladterm list
 gladterm stop
 ```
 
-`stop` se niega a actuar mientras existan sesiones. Reiniciar o cerrar la sesión de usuario termina el servicio y sus terminales.
+`stop` se niega a actuar mientras existan sesiones. Reiniciar o cerrar la sesión de usuario termina el servicio y sus terminales. Si un archivo, un borrador o los ajustes tienen cambios sin guardar, Windows muestra primero que GladTerm todavía los tiene. Una operación de archivos en curso hace lo mismo hasta que termina. Vuelve atrás para responder a las preguntas y cierra sesión de nuevo. Si cierras sesión de todos modos, los cambios se pierden. Un reinicio forzado, por ejemplo para una actualización nocturna, no pregunta a ningún programa, así que se pueden perder el texto sin guardar y la última disposición.
 
 ## Dónde están los archivos
 

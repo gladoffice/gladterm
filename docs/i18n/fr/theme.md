@@ -1,6 +1,6 @@
 # Apparence de GladTerm et paramètres du terminal
 
-Cliquez sur le logo ou appuyez sur **Ctrl+,** pour ouvrir la fenêtre des paramètres. **Ctrl+1** ouvre **Apparence**, **Ctrl+2** ouvre **Polices et disposition** et **Ctrl+5** ouvre **Langue**. Si la fenêtre est petite, faites défiler la page à la molette ou avec **Page Up** et **Page Down**. **Réinitialiser**, **Annuler** et **Enregistrer** restent visibles.
+Cliquez sur le logo ou appuyez sur **Ctrl+,** pour ouvrir la fenêtre des paramètres. **Ctrl+1** ouvre **Apparence**, **Ctrl+2** ouvre **Polices et disposition** et **Ctrl+6** ouvre **Langue**. Si la fenêtre est petite, faites défiler la page à la molette ou avec **Page Up** et **Page Down**. **Réinitialiser**, **Annuler** et **Enregistrer** restent visibles.
 
 Appuyez sur **Ctrl+F** pour rechercher dans toutes les pages en anglais ou dans la langue actuelle. Les résultats s’actualisent à mesure que vous tapez. Appuyez sur **Entrée** pour ouvrir le résultat le plus pertinent. **Esc** efface la recherche. Vous pouvez toujours utiliser **Ctrl+1** à **Ctrl+9** et **Ctrl+0** pour changer de page ou **Ctrl+S** pour enregistrer lorsque la zone de recherche a le focus. Le bouton d’information permet d’afficher ou de masquer les descriptions.
 
@@ -139,11 +139,21 @@ Faites un clic droit dans un champ de texte pour coller à l’endroit du pointe
 
 Sous **Largeur du chat**, **Pleine largeur** utilise par défaut l’intégralité du volet. **Largeur de lecture** centre les messages et la zone de rédaction dans une colonne d’une largeur maximale de 840 px. L’aperçu illustre le changement de marges.
 
-Le chat affiche vos messages et les réponses dans des bulles, les unes sous les autres. Activez **Messages des deux côtés** pour placer vos messages à droite et les réponses à gauche. Les appels d’outils, les avis et les approbations n’ont pas de bulle.
+## Mode chat
+
+Le chat affiche vos messages à droite et les réponses à gauche, chacun dans une bulle. Les appels d’outils, les avis et les approbations n’ont pas de bulle. **Paramètres → Mode chat** (**Ctrl+4**) propose les options suivantes, toutes désactivées par défaut :
+
+| Paramètre | Clé JSON | Effet |
+|---|---|---|
+| Désactiver le mode chat | `chat_disabled` | Les agents ne s’exécutent que dans leur terminal. Voir [Chat](guide/terminal.md#chat). |
+| Masquer les lignes d’état | `chat_hide_status` | Masque les lignes sous le champ de message, comme le modèle et la consommation. |
+| Toujours afficher les boutons | `chat_buttons` | Sinon, **Copier**, **Citer** et le bouton Markdown apparaissent quand le pointeur survole un message ou que le clavier est dessus. |
+| Messages d’un seul côté | `chat_one_side` | Affiche aussi vos messages à gauche. |
+| Bulles sur toute la largeur | `chat_wide_bubbles` | Les messages courts occupent aussi toute la largeur du chat. |
 
 ## Enregistrer ou annuler
 
-**Réinitialiser** prévisualise les valeurs par défaut de la page actuelle uniquement. La réinitialisation de Polices et disposition couvre les huit rôles, la largeur du chat, **Messages des deux côtés** et les retours automatiques à la ligne. Les couleurs et la langue restent inchangées. La réinitialisation de Langue sélectionne la langue du système et **Auto** pour la forme des caractères CJK. Cela désactive la ponctuation chinoise et l’alignement sur deux colonnes, et active les deux options d’espacement automatique. Cliquez sur **Enregistrer** ou appuyez sur **Ctrl+S** pour appliquer les modifications à toutes les fenêtres. Pour abandonner l’aperçu, cliquez sur **Annuler** ou sur le **×** du panneau, ou appuyez sur **Esc**.
+**Réinitialiser** prévisualise les valeurs par défaut de la page actuelle uniquement. La réinitialisation de Polices et disposition couvre les huit rôles, la largeur du chat et les retours automatiques à la ligne. Les couleurs et la langue restent inchangées. La réinitialisation de Langue sélectionne la langue du système et **Auto** pour la forme des caractères CJK. Cela désactive la ponctuation chinoise et l’alignement sur deux colonnes, et active les deux options d’espacement automatique. Cliquez sur **Enregistrer** ou appuyez sur **Ctrl+S** pour appliquer les modifications à toutes les fenêtres. Pour abandonner l’aperçu, cliquez sur **Annuler** ou sur le **×** du panneau, ou appuyez sur **Esc**.
 
 Choisissez **Tout réinitialiser** en bas de la barre latérale des paramètres ou appuyez sur **Alt+Shift+R**. La confirmation rétablit toutes les préférences et tous les raccourcis clavier, abandonne les modifications non enregistrées et conserve les hôtes, les agents modifiés et personnalisés, les extensions installées et les sessions. Les [extensions en dossier](worker.md#plugins-in-folders-experimental) sont désactivées et vous pouvez les réactiver. La boîte de dialogue sélectionne d’abord **Annuler**. Appuyez sur **Esc** pour annuler ou sur **Tab** puis **Entrée** pour confirmer.
 
@@ -151,7 +161,7 @@ Modifier la famille ou la taille de police du terminal réinitialise le zoom de 
 
 ## Modifier le fichier manuellement
 
-Cliquez sur le bouton de code dans Apparence, Polices et disposition, Terminal, Langue, Outils et notifications, Autorisations CLI ou À propos et mises à jour pour modifier les préférences actuelles en JSON brut. Cliquez à nouveau dessus pour valider et prévisualiser les modifications, ou appuyez sur **Ctrl+S** pour enregistrer. Les champs omis utilisent leurs valeurs par défaut. Un JSON invalide reste dans l’éditeur et ne modifie pas le fichier enregistré. Dans l’éditeur, **Esc** abandonne les modifications textuelles. Pour les autres pages, consultez les [fichiers de configuration](guide/configuration.md).
+Cliquez sur le bouton de code dans Apparence, Polices et disposition, Terminal, Mode chat, Langue, Outils et notifications, Autorisations CLI ou À propos et mises à jour pour modifier les préférences actuelles en JSON brut. Cliquez à nouveau dessus pour valider et prévisualiser les modifications, ou appuyez sur **Ctrl+S** pour enregistrer. Les champs omis utilisent leurs valeurs par défaut. Un JSON invalide reste dans l’éditeur et ne modifie pas le fichier enregistré. Dans l’éditeur, **Esc** abandonne les modifications textuelles. Pour les autres pages, consultez les [fichiers de configuration](guide/configuration.md).
 
 Pour utiliser un éditeur externe, modifiez `~/.config/gladterm/settings.json`. Si `XDG_CONFIG_HOME` est un chemin absolu, utilisez plutôt `$XDG_CONFIG_HOME/gladterm/settings.json`. N’incluez que les champs dont vous souhaitez remplacer la valeur. Les fenêtres ouvertes [appliquent le fichier](guide/configuration.md#changes-from-other-programs) immédiatement. Enregistrer depuis les paramètres écrit tous les champs. Si le fichier a changé ou n’a pas pu être lu depuis l’ouverture des paramètres, Enregistrer ne le modifie pas et conserve vos modifications dans le formulaire. Copiez ce dont vous avez besoin depuis la vue JSON, puis rouvrez les paramètres.
 

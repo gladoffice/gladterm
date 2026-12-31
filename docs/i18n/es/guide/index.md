@@ -1,6 +1,6 @@
 # Indexar los nombres y el contenido de los archivos
 
-Abre **Ajustes → Buscar** (**Ctrl+9** en Ajustes) para elegir qué carpetas indexar. GladTerm muestra los sistemas de archivos locales montados. Solo examina las carpetas que elijas.
+Abre **Ajustes → Buscar** (**Ctrl+0** en Ajustes) para elegir qué carpetas indexar. GladTerm muestra los sistemas de archivos locales montados. Solo examina las carpetas que elijas.
 
 1. Selecciona un disco o una partición, usa **Añadir carpeta…** (**Alt+O**), o copia una ruta absoluta y pulsa **Ctrl+V**. Usa **F5** para actualizar la lista después de montar una unidad.
 2. Selecciona **Nombres de archivo** (**Alt+1**) o **Contenido de archivos** (**Alt+2**). Los índices son independientes. Elige **Crear índice** (**Alt+B**). En el caso de un índice de contenido, comprueba la carpeta y el aviso de privacidad. Haz clic en **Crear índice**, o pulsa **Tab** y después **Enter**. **Esc** lo rechaza.

@@ -24,7 +24,7 @@ Para OpenCode, Claude Agent y Codex, utiliza los [comandos integrados](agents.md
 
 ## Lanzadores ACP personalizados
 
-Abre **Ajustes → Agentes** y elige **ACP**, o pulsa **Ctrl+,**, **Ctrl+4** y **Alt+2**. La lista empieza por los agentes instalados. Los preajustes de los demás programas aparecen en **No instalados**. El interruptor de cada agente permite [ocultarlo en el menú **+**](agents.md#choose-and-change-agents). Usa **Crear** para añadir otro comando, o selecciona un preajuste para sustituir su comando e imagen de marca. Configura únicamente programas de confianza. Al comprobar un adaptador, se ejecuta el ejecutable seleccionado con los permisos de tu cuenta.
+Abre **Ajustes → Agentes** y elige **ACP**, o pulsa **Ctrl+,**, **Ctrl+5** y **Alt+2**. La lista empieza por los agentes instalados. Los preajustes de los demás programas aparecen en **No instalados**. El interruptor de cada agente permite [ocultarlo en el menú **+**](agents.md#choose-and-change-agents). Usa **Crear** para añadir otro comando, o selecciona un preajuste para sustituir su comando e imagen de marca. Configura únicamente programas de confianza. Al comprobar un adaptador, se ejecuta el ejecutable seleccionado con los permisos de tu cuenta.
 
 | Campo | Ejemplo | Funcionamiento |
 |---|---|---|

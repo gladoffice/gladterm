@@ -102,9 +102,10 @@ ours() {
     sum=$(sha256sum < "$dir/$1")
     grep -Fxq -- "${sum%% *}  $1" <<< "$recorded"
 }
-# Whether another file of the user has the place of this staged one.
+# Whether another file or a link of the user has the place of this staged one.
 taken() {
-    [[ " ${shared[*]} " == *" $1 "* && -e $dir/$1 ]] && ! ours "$1" && ! cmp -s "$stage/$1" "$dir/$1"
+    [[ " ${shared[*]} " == *" $1 "* ]] || return 1
+    [[ -L $dir/$1 ]] || { [[ -e $dir/$1 ]] && ! ours "$1" && ! cmp -s "$stage/$1" "$dir/$1"; }
 }
 # The first program file that is not the recorded one. The installer of
 # 1.0.0-alpha.1 replaces them and leaves the record as it was.

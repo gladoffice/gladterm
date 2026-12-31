@@ -112,6 +112,20 @@ class Install(unittest.TestCase):
                 mine.unlink()
                 self.installed.rmdir()
 
+    def test_links_of_the_user_stay(self):
+        # One leads to the same build, the other to nothing.
+        self.install(self.archive)
+        same = self.home / "7zz"
+        same.write_text("ours")
+        targets = {"7zz": same, "ffmpeg": self.home / "missing"}
+        for name, target in targets.items():
+            (self.installed / name).unlink()
+            (self.installed / name).symlink_to(target)
+        self.install(self.archive)
+        for name, target in targets.items():
+            self.assertEqual((self.installed / name).readlink(), target)
+        self.assertEqual(same.read_text(), "ours")
+
     def test_a_foreign_record_deletes_nothing(self):
         self.install(self.archive)
         record = self.installed / "installed.sha256"

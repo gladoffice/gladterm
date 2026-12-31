@@ -2,8 +2,8 @@
 //! the reviewed index, never on a directory selected by the file browser.
 mod operations;
 use super::{
-    Document, check_filters, foreign_filter, git, git_base, home, patch_document, run, run_output,
-    tr, without_hooks,
+    Document, check_filters, foreign_filter, git, git_base, home, patch_document, process, run,
+    run_limited, run_output, tr, without_hooks,
 };
 use crate::platform::files::{self, MetadataExt};
 pub use operations::{Blame, Branch, Hunks, blame};
@@ -855,5 +855,47 @@ mod tests {
         run_git(&clone, &["rev-list", "--quiet", "--objects", "topic"]);
         switch().unwrap();
         assert!(clone.join("new").exists() && !clone.join("removed").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_sparse_partial_clone_can_lack_contents_of_its_own_branch() {
+        use crate::views::data::tests::run_git;
+        let dir = repository();
+        let root = dir.path();
+        fs::create_dir(root.join("far")).unwrap();
+        fs::write(root.join("far/text"), "far away").unwrap();
+        fs::write(root.join("removed"), "old").unwrap();
+        git_at(root, &["add", "far", "removed"]);
+        git_at(root, &["commit", "-qm", "base"]);
+        // The same contents move to a folder that is checked out.
+        git_at(root, &["switch", "-qc", "topic"]);
+        git_at(root, &["rm", "-q", "removed"]);
+        git_at(root, &["mv", "far/text", "near"]);
+        git_at(root, &["commit", "-qm", "topic"]);
+        git_at(root, &["switch", "-q", "main"]);
+        git_at(root, &["config", "uploadpack.allowFilter", "true"]);
+        git_at(root, &["config", "uploadpack.allowAnySHA1InWant", "true"]);
+
+        let copies = tempdir().unwrap();
+        let clone = copies.path().join("clone");
+        let url = format!("file://{}", root.display());
+        let args = [
+            "clone",
+            "-q",
+            "--filter=blob:none",
+            "--sparse",
+            &url,
+            "clone",
+        ];
+        run_git(copies.path(), &args);
+        run_git(&clone, &["branch", "-q", "topic", "origin/topic"]);
+        assert!(!clone.join("far").exists());
+        let repo = Repo::load(&clone).unwrap();
+        let mut branches = repo.branches().unwrap().into_iter();
+        let topic = branches.find(|b| b.name == "topic").unwrap();
+        assert!(repo.apply(&Action::Switch(topic)).is_err());
+        assert_eq!(fs::read_to_string(clone.join("removed")).unwrap(), "old");
+        assert_eq!(git_at(&clone, &["branch", "--show-current"]), "main\n");
     }
 }

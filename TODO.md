@@ -90,11 +90,11 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Try the real programs once with the beta candidate: Claude Code with `/fork` and `/tui` followed by a message from Chat, and **Ctrl+Z** in Codex and OpenCode.
 - [ ] Update an installed 1.0.0-alpha.1 to the beta once with each package format.
 - [ ] Before the tag: translate the release notes, build the preview packages by hand on `main` and see the website run pass. Follow the [release steps](docs/packaging.md).
-- [ ] Update the Homebrew tap by hand after the release.
+- [ ] Update the Homebrew tap by hand right after the release if the secret `HOMEBREW_TAP_KEY` is not set.
 
 ## Before the first stable release
 
-- [ ] Fix or accept the 14 rarer findings that the [reviews](docs/reviews.md) name as known and left.
+- [ ] Fix or accept the 13 rarer findings that the [reviews](docs/reviews.md) list as known and left.
 - [ ] Sign the Windows programs and publish the installers through [WinGet](docs/packaging.md#winget).
 - [x] Check flags, color emoji and one-column symbols such as ⏺ and ✻ in the terminal and Chat on Windows. GladTerm names the bundled Noto Color Emoji there because Segoe UI Emoji has no flags.
 - [x] Check keycaps such as 1️⃣, joined people and the flag of England. All systems draw each as one emoji. Without its emoji mark, macOS draws a keycap as text. The test `emoji_sequences_are_joined` runs on every system.

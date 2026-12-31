@@ -623,6 +623,11 @@ impl ImageEditor {
         }
     }
 
+    /// Tells an open crop or resize from another one.
+    pub(in crate::views) fn plan(&self, cx: &App) -> String {
+        format!("{:?}", self.planned(cx))
+    }
+
     /// Whether an open crop or resize would be lost now.
     pub(in crate::views) fn unapplied(&self, cx: &App) -> bool {
         let now = self.history.now().size;

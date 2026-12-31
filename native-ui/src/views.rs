@@ -760,12 +760,16 @@ impl Views {
             && let Some(preview) = page.inspection()
         {
             let content = preview.render(self, ui, cx);
+            let error = match page {
+                Page::Editor(edit) => edit.error_line(ui),
+                Page::Preview(_) => None,
+            };
             // The player gives the keyboard to its slider.
             if preview.in_player(self) {
-                return pane.child(content);
+                return pane.child(content).children(error);
             }
             let pane = pane.on_key_down(cx.listener(Self::photo_key));
-            return self.viewer(pane.child(content));
+            return self.viewer(pane.child(content).children(error));
         }
         if let Some(preview) = &self.markdown {
             return pane

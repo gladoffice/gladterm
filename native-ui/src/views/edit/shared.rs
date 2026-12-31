@@ -45,8 +45,9 @@ pub(super) enum Update {
 pub(crate) struct Stamp {
     document: EntityId,
     version: Version,
-    /// Text of an input method, or a crop or resize that is not applied.
-    unfinished: bool,
+    /// The Editor with text of an input method, or a crop or resize that is not
+    /// applied, and what that is now. Only this Editor has it.
+    unfinished: Option<(EntityId, String)>,
 }
 
 impl Stamp {
@@ -63,7 +64,7 @@ impl Stamp {
                 source,
                 revision,
             },
-            unfinished: false,
+            unfinished: None,
         }
     }
 
@@ -460,7 +461,13 @@ impl Views {
         Some(Stamp {
             document: edit.document.events.entity_id(),
             version: edit.version(cx),
-            unfinished: edit.composing(cx) || edit.unapplied(cx),
+            unfinished: (edit.composing(cx) || edit.unapplied(cx)).then(|| {
+                let plan = match &edit.buffer {
+                    Buffer::Image(editor) => editor.read(cx).plan(cx),
+                    _ => String::new(),
+                };
+                (edit.owner, plan)
+            }),
         })
     }
 }

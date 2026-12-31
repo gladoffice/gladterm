@@ -306,7 +306,8 @@ fn remove_from(dir: &Path, settings: &Path, state: &Path, id: &str) -> Result<bo
         return Ok(false);
     }
     // Windows moves no folder with an open file in it, and deleting could stop
-    // halfway. So nothing is deleted before everything that can fail is done.
+    // halfway. So both versions move and the settings change before
+    // anything is deleted. An error of the deletion names what is left.
     let gone = tempfile::tempdir_in(dir)?;
     let mut moved = Vec::new();
     let mut set_aside = || -> Result<()> {

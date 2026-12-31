@@ -309,8 +309,10 @@ fn continues(started: &[String], argv: &[String]) -> bool {
             Some((name, value)) => (name, Some(value)),
             None => (argument, None),
         };
-        // A word with a space is a prompt. It is looked at by itself.
-        let word = |next: &&str| !next.starts_with('-') && !next.contains(char::is_whitespace);
+        // Some agents take no value after --resume. A word with a space is then a
+        // prompt, which is looked at by itself.
+        let prompt = |next: &str| name == "--resume" && next.contains(char::is_whitespace);
+        let word = |next: &&str| !next.starts_with('-') && !prompt(next);
         let mut value = || value.or_else(|| arguments.next_if(word));
         // These only choose the conversation, the model and how long it thinks.
         let harmless = match name {
@@ -318,8 +320,7 @@ fn continues(started: &[String], argv: &[String]) -> bool {
             "--session" | "--session-id" | "--model" | "--provider" | "--thinking" => {
                 value().is_some()
             }
-            // Some agents take no value here. The next word is then a prompt.
-            "--resume" => value().is_none_or(|id| !id.contains(char::is_whitespace)),
+            "--resume" => value().is_none_or(|id| !prompt(id)),
             _ => false,
         };
         if !harmless && !started.any(|own| own == argument) {

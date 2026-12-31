@@ -15,6 +15,7 @@ from flow import (
     at_rest,
     capture,
     click,
+    count as count_color,
     keep_sessions,
     return_to_main,
     screen,
@@ -23,11 +24,12 @@ from flow import (
     wait,
     x,
 )
-from plugin_packages import DOT, PLUGINS, SETTINGS, look, named, press
+from plugin_packages import DOT, PLUGINS, SETTINGS, box, look, named, press
 from settings_files import copy_json
 
 from tests.test_acp import STATUS_AGENT
 
+INK = (8, 36, 57)
 # Where "PTY 1" is.
 BAR = (18, 842, 62, 862)
 PARTS = ("empty-window", "chat-welcome", "tab-content", "status-content")
@@ -323,6 +325,13 @@ def exercise(api):
         # What GladTerm drew stands below it. Chat itself has the name of the agent.
         assert named("Send a prompt here. Press F6 for the connection log.")
         capture("plugin-places-chat")
+        # An agent without a logo has a mark that is dark on a light window.
+        cli.text("theme", "mode", "light")
+        left, top, right, _ = box("Chat with Orchid ACP", Atspi.Role.LABEL)
+        for area in ((8, 52, 54, 98), (left, top - 60, right, top - 8)):
+            wait("a dark mark", lambda a=area: count_color(INK, a) > 40)
+        capture("plugin-places-chat-light")
+        cli.text("theme", "mode", "dark")
         drafts(cli, write, shell)
         write(GREEDY)
         wait("a loud tab", lambda: named("Loud tab-content"))

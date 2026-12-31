@@ -500,7 +500,10 @@ impl Builder {
     ) -> io::Result<()> {
         let path = source.path();
         let target = self.index.dir.join(name(&path));
-        self.saved.retain(|saved| saved.path != target);
+        // Comparing the parts of the paths takes far longer, and this runs for
+        // each of up to tens of thousands of transcripts.
+        self.saved
+            .retain(|saved| saved.path.as_os_str() != target.as_os_str());
         if !self.make_room(modified, rows.records.len() as u64) {
             // Remember that this one is read directly, or every search would
             // lead to another build.

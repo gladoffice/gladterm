@@ -98,10 +98,6 @@ class DeadMount:
         else:
             self._reply(unique, error=ENOSYS)
 
-    def callers(self):
-        """The threads that wait for an answer."""
-        return {struct.unpack_from("I", data, 32)[0] for data in self.unanswered}
-
     def revive(self):
         """Answer again, also what has waited."""
         self.dead = False

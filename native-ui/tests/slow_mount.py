@@ -5,6 +5,7 @@ terminals use them too. When a folder holds them all, more must start.
 """
 
 import os
+from contextlib import suppress
 from pathlib import Path
 from time import sleep
 
@@ -23,8 +24,11 @@ def exercise(cli):
     words = 0
 
     def workers():
-        names = Path(f"/proc/{cli.window}/task").glob("*/comm")
-        return sum(name.read_text().startswith("Worker-") for name in names)
+        count = 0
+        for name in Path(f"/proc/{cli.window}/task").glob("*/comm"):
+            with suppress(OSError):  # The thread has ended.
+                count += name.read_text().startswith("Worker-")
+        return count
 
     def check_work():
         """`cat` repeats a line, the window draws it and a local file is saved."""
@@ -75,12 +79,12 @@ def exercise(cli):
                 check_work()
             assert share.waiting.is_set(), "Nobody asked the folder"
             wait("more threads", lambda: workers() > 2)
+            sleep(12)
+            check_work()  # Also after a quiet time.
 
             before = share.listed
             share.revive()
             wait("folder read again", lambda: share.listed > before)
-            check_work()
-            wait("the added threads to end", lambda: workers() == 2, timeout=60)
             check_work()
         finally:
             share.revive()

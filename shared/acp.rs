@@ -140,6 +140,10 @@ pub enum Event {
         /// windows ignore it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         line: Option<String>,
+        /// This starts a call. In a later turn it is another one, even with
+        /// the same ID. Older helpers never say it, and older windows ignore it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        started: bool,
     },
     Permission(u64),
     Resolved(u64),

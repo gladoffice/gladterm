@@ -488,6 +488,7 @@ impl Agent {
                     title: status::kind(u).map(str::to_owned),
                     status: phase.map(str::to_owned),
                     line,
+                    started: kind == "tool_call",
                 })
             }
             Some("agent_message_chunk" | "plan" | "usage_update") if child.is_some() => {

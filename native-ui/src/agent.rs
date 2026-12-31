@@ -1702,6 +1702,58 @@ mod tests {
     }
 
     #[test]
+    fn an_acp_call_id_can_come_back_in_another_turn() {
+        let tool = |data: Value| json!({"event":"tool","data":data});
+        let lines = |started: bool| {
+            let mut reader = EventLog {
+                live: Some(Live::default()),
+                ..Default::default()
+            };
+            let start = |id: &str, line: &str| {
+                let mut data = json!({"id":id,"title":"execute","status":"pending","line":line});
+                if started {
+                    data["started"] = true.into();
+                }
+                tool(data)
+            };
+            let done = |id: &str| tool(json!({"id":id,"title":null,"status":"completed"}));
+            let screen = reader
+                .update(vec![
+                    json!({"event":"submitted"}),
+                    start("background", "serve"),
+                    json!({"event":"finished","data":"end_turn"}),
+                    start("a", "one"),
+                    json!({"event":"submitted"}),
+                    start("a", "two"),
+                    done("a"),
+                    // This one began in the turn before.
+                    done("background"),
+                ])
+                .unwrap();
+            let calls = screen.blocks.into_iter().map(|block| block.text);
+            calls
+                .filter(|text| text.starts_with("execute"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            lines(true),
+            [
+                "execute   ·   serve   ·   completed",
+                "execute   ·   one   ·   pending",
+                "execute   ·   two   ·   completed",
+            ]
+        );
+        // Records of an older helper look as before.
+        assert_eq!(
+            lines(false),
+            [
+                "execute   ·   serve   ·   completed",
+                "execute   ·   two   ·   completed",
+            ]
+        );
+    }
+
+    #[test]
     fn claude_chat_keeps_call_ids_even_when_edit_labels_match() {
         let mut reader = EventLog::default();
         reader.expect(Source::Claude);

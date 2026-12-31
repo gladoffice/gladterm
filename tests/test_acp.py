@@ -682,6 +682,8 @@ read()
         )
         self.assertEqual(rows[3]["data"]["line"], "make")
         self.assertEqual(rows[4]["data"]["status"], "completed")
+        self.assertTrue(rows[3]["data"]["started"])
+        self.assertNotIn("started", rows[4]["data"])
         self.assertEqual(self.command("prompt", after=1, text="next"), "Accepted")
         self.wait("finished", "max_tokens")
 

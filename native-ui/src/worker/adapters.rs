@@ -571,6 +571,23 @@ impl EventLog {
         Ok(())
     }
 
+    /// The key of a call of an ACP agent, which can use its ID again in another
+    /// turn. An update can still belong to a call of an earlier turn.
+    fn acp_call(&self, id: &str, started: bool) -> String {
+        let new = format!("{}:{id}", self.conversation.prompts);
+        if started {
+            return new;
+        }
+        let known = self.entries.iter().rev().find_map(|entry| match entry {
+            Entry::Tool { id: key, .. } => {
+                let (_, own) = key.split_once(':')?;
+                (own == id).then(|| key.clone())
+            }
+            _ => None,
+        });
+        known.unwrap_or(new)
+    }
+
     pub(super) fn live_event(&mut self, event: super::super::acp::Event) -> Result<(), String> {
         use super::super::acp::Event as Wire;
         self.source = Some(Source::Acp);
@@ -598,8 +615,10 @@ impl EventLog {
                 title,
                 status,
                 line,
+                started,
             } => {
                 self.complete_chunk();
+                let id = self.acp_call(&id, started);
                 if let Some(line) = line {
                     self.describe(vec![(id.clone(), calls::Detail::acp(&line))]);
                 }

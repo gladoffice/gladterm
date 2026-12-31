@@ -69,12 +69,16 @@ fn listen(args: &[String]) -> Result<(TcpListener, Invitation)> {
 /// Wait for the first device with the key. Silent connections hold up no
 /// other, however many there are. The invitation and the port are gone
 /// afterwards, and later proofs count for nothing.
-fn first_peer(listener: TcpListener, invitation: Invitation) -> io::Result<Stream> {
+fn first_peer(
+    listener: TcpListener,
+    invitation: Invitation,
+    expired: impl Fn() -> bool,
+) -> io::Result<Stream> {
     listener.set_nonblocking(true)?;
     let invitation = Arc::new(invitation);
     let (sender, proven) = mpsc::channel();
     let mut guests: Vec<Guest> = Vec::new();
-    loop {
+    while !expired() {
         use io::ErrorKind::{ConnectionAborted, ConnectionReset, WouldBlock};
         let mut wait = Duration::from_millis(20);
         guests.retain(|guest| !guest.proof.is_finished());
@@ -115,6 +119,7 @@ fn first_peer(listener: TcpListener, invitation: Invitation) -> io::Result<Strea
             return Ok(stream);
         }
     }
+    Err(io::ErrorKind::TimedOut.into())
 }
 
 fn expired(start: Duration, now: Duration) -> bool {
@@ -141,14 +146,15 @@ pub(super) fn host(socket: &Path, args: &[String]) -> Result<()> {
     // lifetime, including incomplete connection attempts.
     alarm(LIFETIME);
     let start = clock();
+    // The alarm stands still while the computer sleeps.
+    let expired = || expired(start, clock());
     writeln!(io::stdout(), "{}", invitation.code())?;
     io::stdout().flush()?;
-    let mut peer = BufReader::new(first_peer(listener, invitation)?);
+    let mut peer = BufReader::new(first_peer(listener, invitation, expired)?);
     if line(&mut peer, 16)? != b"mobile\n" {
         return Err("Update both devices.".into());
     }
-    // The alarm stood still while the computer slept.
-    if expired(start, clock()) {
+    if expired() {
         return Err("Code expired. Create a new one and scan within two minutes.".into());
     }
     // Cancel our one-use timer after the authenticated greeting.
@@ -203,6 +209,17 @@ mod tests {
     }
 
     #[test]
+    fn an_expired_invitation_closes_its_port_without_a_device() {
+        let (listener, invitation) = listen(&["--lan".into(), "127.0.0.1".into()]).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let start = Instant::now();
+        let expired = || start.elapsed() >= Duration::from_millis(100);
+        let result = first_peer(listener, invitation, expired);
+        assert_eq!(result.err().unwrap().kind(), io::ErrorKind::TimedOut);
+        assert!(TcpStream::connect(addr).is_err());
+    }
+
+    #[test]
     fn silent_connections_do_not_hold_up_a_device_with_the_key() {
         let (listener, invitation) = listen(&["--lan".into(), "127.0.0.1".into()]).unwrap();
         let addr = listener.local_addr().unwrap();
@@ -212,7 +229,7 @@ mod tests {
         let _silent: Vec<_> = (0..2 * HANDSHAKES)
             .map(|_| TcpStream::connect(addr).unwrap())
             .collect();
-        let host = thread::spawn(|| first_peer(listener, invitation));
+        let host = thread::spawn(|| first_peer(listener, invitation, || false));
         assert!(stranger.connect().is_err());
         let mut phone = phone.connect().unwrap();
         let mut host = host.join().unwrap().unwrap();

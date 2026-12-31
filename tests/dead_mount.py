@@ -13,7 +13,10 @@ import threading
 import time
 
 LOOKUP, FORGET, GETATTR, STATFS, INIT, INTERRUPT, BATCH_FORGET = 1, 2, 3, 17, 26, 36, 42
+OPENDIR, READDIR = 27, 28
 ENOENT, EIO, ENOSYS = 2, 5, 38
+# The folders by the number of the one above and their name.
+CHILDREN = {(1, b"project"): 2, (2, b"src"): 3}
 
 
 def _folder(node):
@@ -25,12 +28,13 @@ def _folder(node):
 
 
 class DeadMount:
-    """A folder with the empty folder `project` inside. See `dead`."""
+    """A folder with the folders `project/src` inside. See `dead`."""
 
     def __init__(self, path):
         self.path = path
         self.dead = False
         self.waiting = threading.Event()
+        self.listed = 0  # How often somebody has read `project`.
         self.unanswered = []
         ours, theirs = socket.socketpair()
         with ours, theirs:
@@ -70,19 +74,33 @@ class DeadMount:
             self._reply(unique, struct.pack("QII", 0, 0, 0) + _folder(1))
         elif (
             op == LOOKUP
-            and data[40:] != b"project\0"
-            and not (self.dead and node == 2)
+            and (child := CHILDREN.get((node, data[40:-1]))) is None
+            and not (self.dead and node > 1)
         ):
             self._reply(unique, error=ENOENT)
         elif self.dead:
             self.unanswered.append(data)
             self.waiting.set()
         elif op == LOOKUP:
-            self._reply(unique, struct.pack("4Q2I", 2, 0, 0, 0, 0, 0) + _folder(2))
+            self._reply(
+                unique, struct.pack("4Q2I", child, 0, 0, 0, 0, 0) + _folder(child)
+            )
         elif op == GETATTR:
             self._reply(unique, struct.pack("QII", 0, 0, 0) + _folder(node))
+        elif op == OPENDIR:
+            self._reply(unique, bytes(16))
+        elif op == READDIR:
+            (offset,) = struct.unpack_from("Q", data, 48)
+            entry = struct.pack("2Q2I8s", 3, 1, 3, 4, b"src")
+            first = node == 2 and offset == 0
+            self.listed += first
+            self._reply(unique, entry if first else b"")
         else:
             self._reply(unique, error=ENOSYS)
+
+    def callers(self):
+        """The threads that wait for an answer."""
+        return {struct.unpack_from("I", data, 32)[0] for data in self.unanswered}
 
     def revive(self):
         """Answer again, also what has waited."""

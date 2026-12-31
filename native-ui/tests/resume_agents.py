@@ -387,7 +387,6 @@ def disabled():
 
 def reported(project):
     """A program can say how to resume it. Printing its report again cannot."""
-    SETTINGS.write_text('{"close_tab":"keep","close_window":"keep"}')
     SAVED.unlink()
     CALLS.write_text("")
     argv = ["pi", "--session", SESSION]
@@ -463,18 +462,21 @@ def other_reports(project):
         SAVED.unlink()
         CALLS.write_text("")
         OTHER.write_text(json.dumps(argv))
-        expected = {
+        report = {
             "agent": "program",
             "argv": argv,
             "directory": str(project),
             "launcher": False,
-        } | ({"unasked": True} if asks else {})
+        }
+        expected = report | ({"unasked": True} if asks else {})
         with service() as (daemon, api):
             start = [str(CLI[0]), "--internal-agent", str(own), *options]
             api.call("spawn", argv=start, cwd=str(project), cols=100, rows=40)
             with window(cli=[CLI[0], "attach", "1"]) as wid:
                 title(wid, "Session 1")
-                wait("saved report", lambda e=expected: agents() == [e], timeout=40)
+                # The mark counts after the restart. An older GladTerm has none.
+                saves = [report], [report | {"unasked": True}]
+                wait("saved report", lambda s=saves: agents() in s, timeout=40)
                 os.kill(int(x("getwindowpid", wid)), signal.SIGKILL)
             daemon.kill()
         CALLS.write_text("")
@@ -518,11 +520,12 @@ def main():
     seed(project, missing)
     restart(project, missing)
     disabled()
-    reported(project)
+    SETTINGS.write_text('{"close_tab":"keep","close_window":"keep"}')
     bus = accessibility_bus()
     Atspi.init()
     try:
         other_reports(project)
+        reported(project)
     finally:
         Atspi.exit()
         bus.down()

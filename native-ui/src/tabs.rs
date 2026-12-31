@@ -712,7 +712,12 @@ impl Tabs {
         self.perform_action(action.clone(), window, cx);
     }
 
-    fn perform_action(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
+    fn perform_action(&mut self, mut action: Action, window: &mut Window, cx: &mut Context<Self>) {
+        // A second click can come from a frame that still shows a closed tab.
+        let here = |i: usize| (i < self.groups.len()).then_some(i);
+        if !action.follow(&here, &Default::default()) {
+            return;
+        }
         match action {
             Action::Run(cmd) => self.command(cmd, window, cx),
             Action::PluginOff(id) => {

@@ -1012,6 +1012,27 @@ class FileEdit(ProjectDesktop):
             check_draft(original)
             click(380, 380)
 
+    def test_double_click_discards_only_the_document_it_shows(self):
+        other = Path("src/second.rs")
+        other.write_text("fn old() {}")
+        with self.project_window() as wid:
+            self.edit_code()
+            paste("fn keep_me() {}")
+            open_row(58, 2)
+            wait("new document", lambda: text_at((625, 170, 745, 192)))
+            paste("fn discard_me() {}")
+            click(924, 69)
+            title(wid, "Unsaved changes")
+            wait("buttons", lambda: count(classic.ACCENT, (672, 440, 732, 510)) > 500)
+            x("mousemove", 610, 476, "click", "--repeat", 2, "--delay", 120, 1)
+            at_rest()
+            title(wid, "Unsaved changes")
+            keys("Return")
+            title(wid, f"Session {self.sid}")
+            self.assertEqual(self.source.read_text(), "fn keep_me() {}")
+            self.assertEqual(other.read_text(), "fn old() {}")
+            click(380, 380)
+
     def test_inactive_file_renamed_during_save_prompt_is_still_saved(self):
         other = Path("src/second.rs")
         other.write_text("fn old() {}")

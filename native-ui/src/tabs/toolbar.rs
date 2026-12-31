@@ -1046,6 +1046,9 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if index >= self.groups.len() {
+            return; // The old frame still shows a closed tab.
+        }
         let mut menu = Actions::new(position, vec![]);
         let shortcut = |cmd| {
             if index == self.group {

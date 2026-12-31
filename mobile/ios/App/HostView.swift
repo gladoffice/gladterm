@@ -9,6 +9,12 @@ struct HostView: View {
     let destination: Destination
     let close: () -> Void
 
+    // A paired connection ends with the screen and needs a new code. Stay awake.
+    private var awake: Bool {
+        guard case .share = destination, let terminal = session.terminal else { return false }
+        return terminal.screen.exit == nil
+    }
+
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 12) {
@@ -67,7 +73,11 @@ struct HostView: View {
         .padding(.horizontal, 12).padding(.bottom, 8)
         .background(Color.canvas.ignoresSafeArea())
         .onAppear { session.connect(destination) }
-        .onDisappear { session.disconnect() }
+        .onDisappear {
+            session.disconnect()
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+        .onChange(of: awake) { UIApplication.shared.isIdleTimerDisabled = $0 }
         .onChange(of: phase) { phase in
             if phase == .background { session.disconnect() }
         }

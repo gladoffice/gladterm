@@ -272,13 +272,18 @@ class Paired(unittest.TestCase):
             assert not shown("unsent")
             self.assertEqual(self.text().strip(), "$")
 
-    def test_waiting_on_the_list(self):
+    def test_waiting_without_a_touch(self):
         with share(self.path) as (_, code):
             paste(code)
             find("Control allowed")
             time.sleep(35)
             click("PTY 1")
             find("Read only")
+            timeout = ("shell", "settings", "put", "system", "screen_off_timeout")
+            self.addCleanup(adb, *timeout, 60000)
+            adb(*timeout, 15000)
+            time.sleep(25)
+            assert shown("Read only"), "The screen went off"
 
     def test_background(self):
         with share(self.path) as (process, code):

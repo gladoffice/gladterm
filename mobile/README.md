@@ -33,7 +33,7 @@ The session list shows the PTY, PID and foreground program or configured agent w
 4. If the screen changes while you hold a key or **Send**, lift your finger, read the new prompt and tap again only if you still want to send the input.
 5. Tap **Release** to let the desktop take control again. Leaving the session also releases control and discards any local draft.
 
-When the app moves to the background, it disconnects and discards unsent input. After a network interruption, reconnect, select the session, and take control again. The app never replays keystrokes. Input you already sent may have taken effect. If the phone takes control and then stops sending requests, a dedicated bridge process on the host times out after 30 seconds, exits, and releases control.
+When the app moves to the background, it disconnects and discards unsent input. After a network interruption, reconnect, select the session, and take control again. While a paired terminal is open, the screen stays on, because locking the phone also disconnects and a new connection needs a new code. The app never replays keystrokes. Input you already sent may have taken effect. If the phone takes control and then stops sending requests, a dedicated bridge process on the host times out after 30 seconds, exits, and releases control.
 
 ## Permissions and limits
 

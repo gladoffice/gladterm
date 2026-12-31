@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -32,6 +33,13 @@ import uniffi.gladterm_mobile.validDraft
 @Composable
 fun ColumnScope.Terminal(page: Page.Terminal, model: Controller) {
     val frame = page.screen
+    // A paired connection ends with the screen and needs a new code. Stay awake.
+    val view = LocalView.current
+    val awake = page.host == null && frame.exit == null
+    DisposableEffect(view, awake) {
+        view.keepScreenOn = awake
+        onDispose { view.keepScreenOn = false }
+    }
     val typing = frame.controlled && frame.exit == null && frame.offset == 0u
     // A draft survives rotation, but never disconnect, release, or activity recreation.
     val draft = remember(typing) { mutableStateOf(TextFieldValue()) }

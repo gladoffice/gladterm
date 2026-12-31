@@ -2,10 +2,13 @@
 //! eligible for automatic refresh. An explicit build is the only way to opt in
 //! a new location or start collecting content fingerprints.
 use super::{Stats, cancelled_or_continue, content, files};
-use crate::platform::{
-    disks,
-    files::{Inspect, MetadataExt},
-    process,
+use crate::{
+    i18n::{msg, tr},
+    platform::{
+        disks,
+        files::{Inspect, MetadataExt},
+        process,
+    },
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -137,8 +140,16 @@ fn normalize(path: &Path) -> io::Result<PathBuf> {
 }
 
 fn build(root: &Path, contents: bool, rules: &Policy, cancel: &AtomicBool) -> io::Result<()> {
-    if rules.excluded.iter().any(|path| root.starts_with(path)) {
-        return Err(io::ErrorKind::PermissionDenied.into());
+    if let Some(path) = rules.excluded.iter().find(|path| root.starts_with(path)) {
+        return Err(io::Error::other(msg(
+            "{} is excluded. Remove it from Excluded folders first.",
+            &[&path.display()],
+        )));
+    }
+    if super::sensitive(root) {
+        return Err(io::Error::other(tr(
+            "GladTerm does not index private or system folders.",
+        )));
     }
     if contents {
         content::build_excluding(root, &rules.excluded, cancel)?;
@@ -146,6 +157,18 @@ fn build(root: &Path, contents: bool, rules: &Policy, cancel: &AtomicBool) -> io
         super::build_excluding(root, &rules.excluded, cancel)?;
     }
     Ok(())
+}
+
+/// A failure as the user reads it. A refusal is `Other` and says itself what
+/// to do. The system only names the problem.
+pub(crate) fn explain(error: &io::Error) -> String {
+    use io::ErrorKind::{InvalidInput, NotADirectory, NotFound, Other};
+    let advice = match error.kind() {
+        Other => return error.to_string(),
+        InvalidInput | NotFound | NotADirectory => tr("Enter a local folder path."),
+        _ => tr("Check your state directory permissions and available space."),
+    };
+    format!("{advice} {error}")
 }
 
 fn delete(root: &Path, contents: bool) -> io::Result<()> {
@@ -226,7 +249,9 @@ pub(crate) fn apply(action: Action, cancelled: &AtomicBool) -> io::Result<Catalo
     match action {
         Action::Build(path, contents) => {
             if path.symlink_metadata()?.is_symlink() {
-                return Err(io::ErrorKind::PermissionDenied.into());
+                return Err(io::Error::other(tr(
+                    "Choose the folder itself, not a link to it.",
+                )));
             }
             build(&normalize(&path)?, contents, &rules, cancelled)?;
         }

@@ -267,10 +267,7 @@ impl Search {
                             p.refresh(true, cx);
                         }
                         Err(error) => {
-                            p.index_status = format!(
-                                "{} {error}",
-                                tr("Check your state directory permissions and available space.")
-                            );
+                            p.index_status = file_index::manager::explain(&error);
                         }
                     }
                     cx.notify();

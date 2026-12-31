@@ -60,7 +60,20 @@ fn exclusions_refresh_and_deletion() {
     .unwrap()
     .unwrap();
     assert_eq!(names, [Path::new("public.txt")]);
-    assert!(apply(Action::Build(hidden.clone(), true), &cancel).is_err());
+    let refusal = |path| explain(&apply(Action::Build(path, true), &cancel).unwrap_err());
+    let excluded = format!(
+        "{} is excluded. Remove it from Excluded folders first.",
+        hidden.display()
+    );
+    assert_eq!(refusal(hidden.clone()), excluded);
+    let link = "Choose the folder itself, not a link to it.";
+    assert_eq!(refusal(alias), link);
+    let keys = Path::new(&home).join(".ssh");
+    fs::create_dir(&keys).unwrap();
+    let private = "GladTerm does not index private or system folders.";
+    assert_eq!(refusal(keys), private);
+    let denied = explain(&io::ErrorKind::PermissionDenied.into());
+    assert!(denied.starts_with("Check your state directory permissions"));
     let restored = run(Action::Include(hidden));
     assert!(restored.excluded.is_empty());
     assert_eq!(restored.entries.len(), 2);

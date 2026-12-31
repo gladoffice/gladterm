@@ -125,13 +125,29 @@ fn installed(dest: &Path) -> Result<Option<Contents>> {
     contents(dest, file_names(dest).map_err(anyhow::Error::msg)?).map(Some)
 }
 
-fn lock(dir: &Path) -> Result<fs::File> {
+/// One update of the plugins at a time.
+pub(crate) struct Lock(fs::File);
+
+impl Lock {
+    pub(crate) fn new(dir: &Path) -> Result<Self> {
+        let file = files::lock_file(dir)?;
+        file.try_lock()
+            .context(tr("Another update is in progress. Try again."))?;
+        Ok(Self(file))
+    }
+}
+
+impl Drop for Lock {
+    /// A program that starts at this moment has a copy of the file until it runs.
+    /// Closing ours would leave the lock to that copy.
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+fn lock(dir: &Path) -> Result<Lock> {
     files::create_private_dir(dir)?;
-    let guard = files::lock_file(dir)?;
-    guard
-        .try_lock()
-        .context(tr("Another update is in progress. Try again."))?;
-    Ok(guard)
+    Lock::new(dir)
 }
 
 fn require_off(settings: &Path, id: &str) -> Result<()> {

@@ -1,4 +1,5 @@
 //! Local Chat adapters. Discovery never loads code, starts a process or reads the PTY.
+use crate::packages::installer::Lock;
 use crate::{
     i18n::{msg, tr},
     platform::files,
@@ -93,10 +94,7 @@ fn save(dest: &Path, mut src: impl Read, previous: Option<&str>) -> Result<()> {
     io::copy(&mut src, &mut tmp)?;
     if let Some(previous) = previous {
         // Serialize the compare-and-replace across local installer windows.
-        let guard = files::lock_file(&files::canonicalize(dir)?)?;
-        guard
-            .try_lock()
-            .context(tr("Another update is in progress. Try again."))?;
+        let _guard = Lock::new(&files::canonicalize(dir)?)?;
         ensure!(
             installed_text(dest)?.as_deref() == Some(previous),
             tr("The installed file changed. Choose it again to review the latest changes.")

@@ -304,12 +304,12 @@ class Desktop(unittest.TestCase):
             )
         return json.loads(done.stdout) if done.stdout.strip() else None
 
-    def picture(self, name):
+    def picture(self, name, *target):
         """The window as the program gives it, and the screen as people see it."""
         time.sleep(0.6)
         ImageGrab.grab(all_screens=True).save(PICTURES / f"{name}-screen.png")
         path = PICTURES / f"{name}.png"
-        self.cli("screenshot", "window", path, "--replace")
+        self.cli("screenshot", "window", path, "--replace", *target)
         return Image.open(path).convert("RGB")
 
     def scale(self):
@@ -599,7 +599,7 @@ class Desktop(unittest.TestCase):
         here = ("--file", path, "--window", main)
         self.cli("editor", "insert", "new", "--line", 1, *here)
         self.assertFalse(may_end())
-        self.picture("sign-out")
+        self.picture("sign-out", "--window", main)
         decide(False)
         self.assertEqual(desktops(), both)
         self.assertEqual(path.read_text(), "old\n")

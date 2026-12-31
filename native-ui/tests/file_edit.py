@@ -630,7 +630,7 @@ class FileEdit(ProjectDesktop):
             x("key", "ctrl+comma")
             title(wid, "Settings")
             appearance = (232, 404, 686, 483)
-            fonts = (232, 499, 805, 580)
+            fonts = (232, 544, 805, 625)
             default = classic.FUNCTION
             mocha = (137, 180, 250)
             wait(
@@ -656,7 +656,7 @@ class FileEdit(ProjectDesktop):
             )
             keys("ctrl+2", "alt+2")
             wait("Editor font in code example", lambda: count(mocha, fonts) > 1)
-            click(348, 484)
+            click(348, 529)
             wait(
                 "Chat without changing font role",
                 lambda: count(classic.COMPOSER, fonts) > 1000,

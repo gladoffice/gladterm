@@ -22,7 +22,7 @@ use std::{
     env,
     io::{BufRead, BufReader, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// What Claude Code writes about its interactive session.
@@ -170,6 +170,8 @@ pub(crate) struct Queue {
     offset: Option<u64>,
     items: Vec<String>,
     home: Option<PathBuf>,
+    /// Since when no session file names the conversation of the program.
+    missing: Option<Instant>,
     /// The program shows a conversation that Chat does not know.
     pub parked: bool,
     /// The program waits in a dialog that a hook may not report. It can ask for
@@ -184,9 +186,17 @@ impl Queue {
         self.update(found.as_ref().map(Option::as_ref).map_err(drop))
     }
 
+    /// Whether the session file is missing for longer than a message waits. The
+    /// program can go on in another process, which nobody watches.
+    pub fn lost(&self, now: Instant) -> bool {
+        self.missing
+            .is_some_and(|since| now.duration_since(since) > crate::chat::PATIENCE)
+    }
+
     /// Read what the same look as that of Chat found.
     pub fn update(&mut self, found: Result<Option<&Claude>, ()>) -> Option<Vec<String>> {
         let before = self.visible();
+        self.missing = matches!(found, Ok(None)).then(|| self.missing.unwrap_or_else(Instant::now));
         if let Ok(found) = found {
             self.dialog = found.is_some_and(|claude| {
                 matches!(claude.dialog(), Some(Dialog::Question | Dialog::Other))
@@ -1468,8 +1478,23 @@ mod tests {
         assert!(Claude::strays(me, named("b00")));
         std::fs::write(&file, "{}").unwrap();
         assert!(!Claude::strays(me, None) && Claude::strays(me, named("f00")));
+        let mut queue = Queue::default();
+        let later = || Instant::now() + 2 * crate::chat::PATIENCE;
+        std::fs::write(&file, info.to_string()).unwrap();
+        queue.poll(me);
+        assert!(!queue.lost(later()));
+        // `/tui` can go on in another process, whose file has another name.
         std::fs::remove_file(&file).unwrap();
         assert!(!Claude::strays(me, None) && Claude::strays(me, named("f00")));
+        queue.poll(me);
+        assert!(!queue.lost(Instant::now()) && queue.lost(later()));
+        // Another look does not start the wait again.
+        let since = queue.missing;
+        queue.poll(me);
+        assert_eq!(queue.missing, since);
+        std::fs::write(&file, info.to_string()).unwrap();
+        queue.poll(me);
+        assert!(!queue.lost(later()));
         let mut parked = info;
         parked["parkedJobId"] = "0a1b2c3d".into();
         std::fs::write(&file, parked.to_string()).unwrap();

@@ -562,6 +562,21 @@ impl Client {
                         });
                         break;
                     }
+                    // Beside a copy every write needs the file. Say so instead of
+                    // refusing each message.
+                    if queue.lost(Instant::now()) {
+                        let stopped = this.update_in(cx, |page, window, cx| {
+                            let stop = page.frame.exit.is_none()
+                                && page.chat.as_ref().is_some_and(|chat| chat.state.copied);
+                            if stop {
+                                page.pause(crate::chat::ANOTHER_CLAUDE, window, cx);
+                            }
+                            stop
+                        });
+                        if stopped.unwrap_or(true) {
+                            break;
+                        }
+                    }
                     let dialog = queue.dialog;
                     let _ = this.update(cx, |page, cx| {
                         if let Some(chat) = &mut page.chat

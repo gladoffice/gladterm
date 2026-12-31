@@ -19,7 +19,7 @@ use std::{
 
 pub(crate) const REVIEW: &str = "F6: review the permission request.";
 /// How long one press of Send keeps looking for a quiet moment.
-const PATIENCE: Duration = Duration::from_secs(3);
+pub(crate) const PATIENCE: Duration = Duration::from_secs(3);
 /// How long the program can take to report a message that was written.
 const REPORT: Duration = Duration::from_secs(15);
 
@@ -34,6 +34,9 @@ pub(crate) const UNCONFIRMED: &str = "Delivery unknown. Check the terminal befor
 
 pub(crate) const CONVERSATION_CHANGED: &str =
     "Conversation changed. Check the latest message before sending.";
+
+pub(crate) const ANOTHER_CLAUDE: &str =
+    "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.";
 
 const CLEAR_DRAFT: &str = "Clear the original draft in Terminal before sending from Chat.";
 

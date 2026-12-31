@@ -83,7 +83,7 @@ impl EventLog {
                 }
                 // It may be on screen, but nothing shows that it follows.
                 Some(Row::Copy) | None => {
-                    return Err(tr("Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.").into());
+                    return Err(tr(crate::chat::ANOTHER_CLAUDE).into());
                 }
             }
         }

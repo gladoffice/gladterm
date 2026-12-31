@@ -1332,7 +1332,22 @@ impl Render for Draft {
                         )
                     })
                     .child(cursor),
-            );
+            )
+            .when(clipped && !self.focus.is_focused(window), |s| {
+                s.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        // It stays at the edge while the text is scrolled.
+                        .left(-self.scroll.offset().x)
+                        .h_full()
+                        .pl_3()
+                        .flex()
+                        .items_center()
+                        .bg(rgb(theme.input.0))
+                        .child("…"),
+                )
+            });
         let extra = if let Some(shown) = self.secret {
             Some(if shown {
                 (tr("Hide password"), crate::icon!("eye-off", 14.))

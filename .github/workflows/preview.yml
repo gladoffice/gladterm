@@ -191,8 +191,12 @@ jobs:
     needs: [preview, macos, windows, attest]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # Two releases at once could both become the latest one.
+    concurrency:
+      group: publish-release
     permissions:
       actions: read
+      attestations: read
       contents: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -238,10 +242,41 @@ jobs:
             windows=x64 choose=
           fi
           sha256sum -c "${files[@]/%/.sha256}" "${others[@]/%/.sha256}"
-          # A previous attempt can succeed even if its response was lost.
+          packages=("${files[@]}" "${others[@]}")
+          assets=("${packages[@]}" "${others[@]/%/.sha256}")
+          # A previous attempt can succeed even if its response was lost. Accept
+          # exactly these files, and only from this commit.
           published=$(gh release view "$tag" --json isDraft,assets \
-            --jq 'select(.isDraft | not) | .assets | length' || true)
-          if [[ $published == $((${#files[@]} + 2 * ${#others[@]})) ]]; then exit 0; fi
+            --jq 'select(.isDraft | not) | .assets[] | "\(.name) \(.state)"' || true)
+          if [[ -n $published ]]; then
+            if [[ $(sort <<< "$published") != "$(printf '%s uploaded\n' "${assets[@]}" | sort)" ]]; then
+              printf 'The published release %s does not have the expected files:\n%s\n' "$tag" "$published" >&2
+              exit 1
+            fi
+            mkdir "$RUNNER_TEMP/published"
+            cd "$RUNNER_TEMP/published"
+            gh release download "$tag"
+            sha256sum -c "${others[@]/%/.sha256}"
+            for file in "${packages[@]}"; do
+              gh attestation verify "$file" --repo "$GH_REPO" \
+                --signer-workflow "$GH_REPO/.github/workflows/preview.yml" \
+                --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+            done
+            exit 0
+          fi
+          # GitHub features only a full release on the repository page, and GladTerm
+          # tells people about the latest one. So each version before 1.0.0 is a full
+          # release. An older one that finishes late does not become the latest.
+          latest=$(gh release view --json tagName --jq .tagName)
+          # sort puts a tilde before the end, as in 1.0.0~beta.1 and 1.0.0.
+          newest=$(printf '%s\n' "$latest" "$tag" | tr - '~' | sort -V | tail -n1 | tr '~' -)
+          if [[ $version == *-* && $version != 1.0.0-* ]]; then
+            kind=(--prerelease --latest=false)
+          elif [[ $newest == "$tag" ]]; then
+            kind=(--latest)
+          else
+            kind=(--latest=false)
+          fi
           if [[ $NOTARIZED == true ]]; then
             macos='**The macOS application is an early preview** for macOS 11 or later. It is signed and notarized by Apple. Read [how to install it, and its limitations]'
           else
@@ -294,10 +329,9 @@ jobs:
 
           [Installation, verification and removal](https://github.com/$GH_REPO/blob/$tag/docs/linux-release.md) · [Linux CI](https://github.com/$GH_REPO/actions/runs/$passed)
           NOTES
-          # GitHub features only a full release on the repository page.
-          gh release create "$tag" --verify-tag --latest \
+          gh release create "$tag" --verify-tag "${kind[@]}" \
             --title "GladTerm $tag" --notes-file "$RUNNER_TEMP/notes.md" \
-            "${files[@]}" "${others[@]}" "${others[@]/%/.sha256}"
+            "${assets[@]}"
 
   # A separate job can rerun alone after the release exists.
   installers:
@@ -312,6 +346,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=${GITHUB_REF_NAME#v}
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if [[ $latest != "$GITHUB_REF_NAME" ]]; then
+            echo "The latest release is $latest. The installers stay as they are."
+            exit 0
+          fi
           # Take the published files. If all jobs ran again after the release, their
           # new archives can differ and are not published.
           release=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets)

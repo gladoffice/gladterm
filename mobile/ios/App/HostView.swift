@@ -209,7 +209,8 @@ struct HostView: View {
                 Button("input.tab") { session.press(.tab, revision: revision) }
             }.buttonStyle(.bordered).disabled(session.busy).id(revision)
             HStack {
-                Button("input.escape") { session.press(.escape, revision: revision) }
+                Button("input.escape") { session.press(.escape, revision: revision) }.id(revision)
+                // Ctrl+C answers no prompt, so a new frame does not cancel its tap.
                 Button("input.interrupt") { session.press(.interrupt, revision: revision) }
                 Spacer()
                 Button {
@@ -218,8 +219,8 @@ struct HostView: View {
                     }
                 } label: {
                     Label("input.enter", image: "corner-down-left")
-                }.disabled(!session.draft.isEmpty)
-            }.buttonStyle(.bordered).disabled(session.busy).id(revision)
+                }.disabled(!session.draft.isEmpty).id(revision)
+            }.buttonStyle(.bordered).disabled(session.busy)
         }
     }
 

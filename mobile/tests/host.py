@@ -257,6 +257,19 @@ for _ in range(4):
             press(name, key)
 
 
+def interrupt(path, client):
+    """Ctrl+C stops a program that never stops drawing. Enter stays strict."""
+    program = "trap 'echo stopped; exec cat' INT; while :; do date +%N; sleep .05; done"
+    session = client.call("spawn", argv=["bash", "-c", program], cols=44, rows=12)
+    with bridge(path, "--control") as writer:
+        rpc(writer, "watch", id=session["id"])
+        old = rpc(writer, "claim")["result"]["revision"]
+        time.sleep(0.5)
+        assert "error" in rpc(writer, "press", key="enter", revision=old)
+        assert rpc(writer, "press", key="interrupt", revision=old) == {"result": None}
+        wait(lambda: "stopped" in text(client, session["id"]))
+
+
 def exercise():
     with daemon() as (path, client):
 
@@ -319,6 +332,7 @@ def exercise():
             assert "private" not in str(catalog)
             assert "Awaiting choice" in rpc(reader, "watch", id=agent)["result"]["text"]
         navigation(path, client)
+        interrupt(path, client)
         print(
             "Read-only, handoff, stale Enter, Bash 42, raw keys and both cursor modes OK"
         )

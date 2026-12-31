@@ -506,8 +506,14 @@ impl Mobile {
             )
         })
     }
+    /// Ctrl+C needs control but no current screen. It answers no prompt, and a
+    /// program that keeps drawing would never leave time for it.
     pub fn press(&self, key: TerminalKey, revision: u64) -> Result<()> {
         self.call(|link| {
+            let revision = match (&key, link.screen) {
+                (TerminalKey::Interrupt, Some((shown, _))) => shown,
+                _ => revision,
+            };
             link.input(
                 revision,
                 json!({"op":"press","key":key,"revision":revision}),
@@ -565,6 +571,29 @@ mod tests {
                 json!({"op":"poll"}),
                 json!({"op":"press","revision":5,"key":"escape"}),
             ]
+        );
+    }
+
+    #[test]
+    fn only_interrupt_reaches_a_program_that_keeps_drawing() {
+        let (phone, sent) = fixture(
+            b"\
+            {\"result\":{\"text\":\"1\",\"revision\":4,\"offset\":0,\"controlled\":true}}\n\
+            {\"result\":{\"text\":\"2\",\"revision\":5,\"offset\":0,\"controlled\":true}}\n\
+            {\"result\":null}\n\
+            {\"result\":{\"text\":\"2\",\"revision\":5,\"offset\":0,\"controlled\":false}}\n",
+        );
+        let old = phone.claim().unwrap().revision;
+        phone.poll().unwrap();
+        assert!(phone.press(TerminalKey::Escape, old).is_err());
+        phone.press(TerminalKey::Interrupt, old).unwrap();
+        phone.release().unwrap();
+        assert!(phone.press(TerminalKey::Interrupt, 5).is_err());
+        let sent = requests(&sent);
+        assert_eq!(sent.len(), 4);
+        assert_eq!(
+            sent[2],
+            json!({"op":"press","revision":5,"key":"interrupt"})
         );
     }
 

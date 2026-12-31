@@ -160,9 +160,7 @@ private fun Controls(page: Page.Terminal, model: Controller, draft: MutableState
                 modifier = Modifier.heightIn(min = 52.dp)) { Text(stringResource(R.string.send)) }
         }
     }
-    key(page.screen.revision) {
-        Keys(page, model, input.text.isEmpty())
-    }
+    Keys(page, model, input.text.isEmpty())
     val hint = when {
         !valid -> R.string.invalid_input
         input.text.isNotEmpty() -> R.string.draft_hint
@@ -174,30 +172,35 @@ private fun Controls(page: Page.Terminal, model: Controller, draft: MutableState
 @Composable
 private fun Keys(page: Page.Terminal, model: Controller, allowEnter: Boolean) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((key, icon, name) in listOf(
+        for ((code, icon, name) in listOf(
             Triple(TerminalKey.LEFT, R.drawable.arrow_left, R.string.key_left),
             Triple(TerminalKey.UP, R.drawable.arrow_up, R.string.key_up),
             Triple(TerminalKey.DOWN, R.drawable.arrow_down, R.string.key_down),
             Triple(TerminalKey.RIGHT, R.drawable.arrow_right, R.string.key_right),
             Triple(TerminalKey.TAB, R.drawable.arrow_right_to_line, R.string.key_tab)
         )) {
-            FilledTonalButton(onClick = { model.press(page, key) }, enabled = !model.busy,
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.primary),
-                contentPadding = PaddingValues(2.dp)) {
-                Icon(painterResource(icon), stringResource(name), Modifier.size(20.dp))
+            key(page.screen.revision) {
+                FilledTonalButton(onClick = { model.press(page, code) }, enabled = !model.busy,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.primary),
+                    contentPadding = PaddingValues(2.dp)) {
+                    Icon(painterResource(icon), stringResource(name), Modifier.size(20.dp))
+                }
             }
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((key, label) in listOf(TerminalKey.ESCAPE to R.string.key_escape,
+        for ((code, label) in listOf(TerminalKey.ESCAPE to R.string.key_escape,
             TerminalKey.INTERRUPT to R.string.key_interrupt, TerminalKey.ENTER to R.string.key_enter)) {
-            OutlinedButton(onClick = { model.press(page, key) },
-                enabled = !model.busy && (key != TerminalKey.ENTER || allowEnter),
-                modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) {
-                Text(stringResource(label), fontFamily = FontFamily.Monospace)
+            // Ctrl+C answers no prompt, so a new frame does not cancel its tap.
+            key(if (code == TerminalKey.INTERRUPT) null else page.screen.revision) {
+                OutlinedButton(onClick = { model.press(page, code) },
+                    enabled = !model.busy && (code != TerminalKey.ENTER || allowEnter),
+                    modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) {
+                    Text(stringResource(label), fontFamily = FontFamily.Monospace)
+                }
             }
         }
     }

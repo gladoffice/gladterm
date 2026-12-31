@@ -20,7 +20,7 @@ use crate::{
     dock_plugin::PluginView,
     i18n::tr,
     platform::files,
-    views::{Cd, CloseDocument, Kind, ReturnFocus, Views},
+    views::{Cd, CloseDocument, Kind, ReturnFocus, Views, relocated},
 };
 use gpui::{Context, Div, Entity, MouseButton, Window, div, prelude::*, px, rgb};
 use std::{
@@ -626,6 +626,26 @@ impl Snapshot {
             }
         }
     }
+
+    /// The project folder can be a link by now, and file operations refuse one.
+    /// Name it and everything in it by its real place. Asking a server that is
+    /// away would stop all windows.
+    fn follow_link(&mut self) {
+        if files::slow(&self.root) {
+            return;
+        }
+        let Ok(real) = files::canonicalize(&self.root) else {
+            return;
+        };
+        let saved = std::mem::replace(&mut self.root, real);
+        for (_, pane) in &mut self.panes {
+            for path in std::iter::once(&mut pane.root).chain(&mut pane.file) {
+                if let Some(now) = relocated(path, (&saved, Some(&self.root))) {
+                    *path = now;
+                }
+            }
+        }
+    }
 }
 
 impl Docks {
@@ -725,44 +745,27 @@ impl Docks {
 
 impl Tabs {
     /// Remember what the views of a layout showed, but leave the docks alone.
-    pub(super) fn remember_views(&mut self, snapshot: Snapshot) {
+    pub(super) fn remember_views(&mut self, mut snapshot: Snapshot) {
+        snapshot.follow_link();
         self.docks.reopen.extend(snapshot.panes);
     }
 
-    pub(super) fn restore_docks(&mut self, snapshot: Snapshot, cx: &mut Context<Self>) {
+    pub(super) fn restore_docks(&mut self, mut snapshot: Snapshot, cx: &mut Context<Self>) {
+        if let Some(file) = snapshot.file.take() {
+            let pane = SavedPane {
+                root: snapshot.root.clone(),
+                file: Some(file),
+                editor: None,
+                look: None,
+                files: vec![],
+            };
+            snapshot.panes.push((Kind::Editor as u64 + 1, pane));
+        }
+        snapshot.follow_link();
         crate::views::project::restore_recent(snapshot.recent, cx);
         self.docks.chosen = snapshot.chosen;
-        // The folder can be a link by now, and file operations refuse one. Asking
-        // a server that is away would stop all windows.
-        let saved = snapshot.root;
-        self.docks.project = if files::slow(&saved) {
-            saved.clone()
-        } else {
-            files::canonicalize(&saved).unwrap_or_else(|_| saved.clone())
-        };
+        self.docks.project = snapshot.root;
         self.docks.reopen = snapshot.panes.into_iter().collect();
-        if let Some(file) = snapshot.file {
-            self.docks.reopen.insert(
-                Kind::Editor as u64 + 1,
-                SavedPane {
-                    root: self.docks.project.clone(),
-                    file: Some(file),
-                    editor: None,
-                    look: None,
-                    files: vec![],
-                },
-            );
-        }
-        for pane in self.docks.reopen.values_mut() {
-            if pane.root == saved {
-                pane.root.clone_from(&self.docks.project);
-            }
-            if let Some(file) = &mut pane.file
-                && let Ok(inside) = file.strip_prefix(&saved)
-            {
-                *file = self.docks.project.join(inside);
-            }
-        }
         for (side, saved) in EDGES.into_iter().zip(snapshot.slots) {
             for item in saved.items {
                 if self.docks.edge(&item).is_none() {
@@ -1817,5 +1820,39 @@ mod tests {
         assert_eq!((right.size, right.usual_size()), (560., 460.));
         right.remove(&FILES);
         assert_eq!((right.size, right.tools), (560., None));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn views_of_a_project_that_became_a_link_open_in_its_real_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = files::canonicalize(dir.path()).unwrap();
+        let (saved, real) = (home.join("project"), home.join("moved"));
+        std::fs::create_dir(&real).unwrap();
+        std::os::unix::fs::symlink(&real, &saved).unwrap();
+        let slot = serde_json::json!({"size":252,"items":[],"selected":null});
+        let pane =
+            |root: &Path, file: &Path| serde_json::json!({"root":root,"file":file,"editor":null});
+        let elsewhere = home.join("other");
+        let mut snapshot: Snapshot = serde_json::from_value(serde_json::json!({
+            "slots":[slot,slot,slot],"root":saved,"file":null,"panes":[
+                [5, pane(&saved, &saved.join("src/a.rs"))],
+                [6, pane(&saved.join("src"), &saved.join("src/b.rs"))],
+                [7, pane(&elsewhere, &elsewhere.join("c.rs"))]
+            ]
+        }))
+        .unwrap();
+        snapshot.follow_link();
+        assert_eq!(snapshot.root, real);
+        let panes = snapshot.panes.iter();
+        let places: Vec<_> = panes
+            .map(|(_, pane)| (pane.root.clone(), pane.file.clone().unwrap()))
+            .collect();
+        let expected = [
+            (real.clone(), real.join("src/a.rs")),
+            (real.join("src"), real.join("src/b.rs")),
+            (elsewhere.clone(), elsewhere.join("c.rs")),
+        ];
+        assert_eq!(places, expected);
     }
 }

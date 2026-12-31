@@ -46,6 +46,7 @@ def edit(cli, file, window):
 def exercise(cli):
     WORK.mkdir()
     another_document(cli)
+    closed_document(cli)
     shared_document(cli)
     host_form(cli)
     settings_edits(cli)
@@ -69,6 +70,30 @@ def another_document(cli):
     keys("Return")
     wait("the file in the question saved", lambda: a.read_text() == "new\n")
     x("sleep", 0.3)
+    # Now it asks about the other one.
+    title(cli.wid, "Unsaved changes")
+    assert b.read_text() == "old\n"
+    keys("Escape")
+    assert cli.json("editor", "show", b, *here)["unsaved"]
+    cli.text("tab", "close", "--discard", "--pane", editor["pane"], *here)
+
+
+def closed_document(cli):
+    """Commands save and close the file in the question. Save writes no other one."""
+    here = ("--window", cli.window)
+    a, b = WORK / "gone.txt", WORK / "stays.txt"
+    for file in (a, b):
+        file.write_text("old\n")
+    editor = cli.json("tab", "new", "--tool", "editor", "--focus")
+    for file in (a, b):
+        edit(cli, file, cli.window)
+    cli.json("editor", "show", a, "--focus", *here)
+    keys("ctrl+shift+w")
+    title(cli.wid, "Unsaved changes")
+    cli.json("editor", "save", a, *here)
+    cli.text("editor", "close", a, *here)
+    keys("Return")
+    x("sleep", 0.5)
     # Now it asks about the other one.
     title(cli.wid, "Unsaved changes")
     assert b.read_text() == "old\n"

@@ -453,6 +453,41 @@ class ImageEdit(ProjectDesktop):
             self.assertLessEqual(max(abs(width - 120), abs(height - 80)), 1)
             click(380, 380)
 
+    def test_a_crop_that_is_not_applied_is_an_unsaved_change(self):
+        with self.project_window() as wid:
+            open_row(58, 1)
+            self.edit()
+            click(*CROP)
+            drag(*self.spot(60, 40), *self.spot(180, 120))
+            # Another program replaces the file. The crop stays.
+            changed = Image.new("RGB", (240, 160), MARK)
+            new = self.file.with_name("new.tmp")
+            changed.save(new, "PNG")
+            new.replace(self.file)
+            wait("notice of the change", error_message)
+            self.assertFalse(self.closed(), "the picture was loaded again")
+            click(924, 69)  # Close the Editor
+            title(wid, "Unsaved changes")
+            keys("Escape")
+            title(wid, f"Session {self.sid}")
+            click(924, 69)
+            title(wid, "Unsaved changes")
+            keys("Left", "Return")  # Don't save
+            title(wid, f"Session {self.sid}")
+            wait("closed", lambda: not bounds())
+            click(380, 380)
+
+    def test_an_open_crop_without_a_change_asks_nothing(self):
+        with self.project_window() as wid:
+            open_row(58, 1)
+            self.edit()
+            click(*CROP)
+            sleep(0.3)
+            click(924, 69)  # Close the Editor
+            wait("closed", lambda: not bounds())
+            title(wid, f"Session {self.sid}")
+            click(380, 380)
+
     def test_saving_takes_the_stroke_that_is_still_held(self):
         with self.project_window():
             open_row(58, 1)

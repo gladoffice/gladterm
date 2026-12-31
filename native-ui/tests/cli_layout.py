@@ -87,6 +87,24 @@ def exercise(cli):
     # The other shell only left the window.
     assert sessions(cli) == before
 
+    # The project folder became a link. An added Editor opens the real file.
+    real, link = HOME.resolve() / "real", HOME / "linked"
+    real.mkdir()
+    link.symlink_to(real)
+    note = real / "note.txt"
+    note.write_text("linked\n")
+    linked = json.loads(json.dumps(printed))
+    ((key, item),) = linked["tools"]
+    shows = {"root": str(link), "file": str(link / note.name), "editor": None}
+    linked["docks"] |= {"root": str(link), "panes": [[item["Tool"][1], shows]]}
+    linked["tabs"], linked["active"] = [], key
+    linked["groups"] = [g for g in linked["groups"] if g["selected"] == key]
+    file.write_text(json.dumps(linked))
+    cli.text("layout", "restore", "--file", file, "--here", "--focus", *own)
+    opened = cli.json("editor", "show", note, "--focus", *own)
+    assert opened["path"] == str(note) and opened["shows"] == "text", opened
+    cli.text("tab", "close", "--keep", "--pane", cli.active(), *own)
+
     # Files that are no layouts do not appear in the message.
     wrong = HOME / "wrong.json"
     wrong.write_text('{"token":"secret"}')

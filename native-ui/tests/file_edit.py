@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess as sp
 import unittest
 from pathlib import Path
@@ -19,6 +20,7 @@ from builtin_views import (
     src_folder,
     text_at,
 )
+from cli_editor import slow_pdf
 from crash import title
 from editor import check_draft, check_kept_draft, clipboard, keys, set_clipboard
 from flow import (
@@ -747,6 +749,33 @@ class FileEdit(ProjectDesktop):
             )
             check_hex("00 41 47 6C 61 64 21 21")
             self.done()
+
+    @unittest.skipUnless(
+        shutil.which("pdftoppm") and shutil.which("pdfinfo"), "Poppler"
+    )
+    def test_a_change_during_a_save_shows_after_it(self):
+        # The edit makes this a PDF. Drawing it keeps the save busy for seconds
+        # after the file is written.
+        pdf = slow_pdf(layers=90) + b"\x00\xff"
+        path = Path("src/a.bin").resolve()
+        path.write_bytes(pdf.replace(b"%PDF", b"%PDX", 1))
+        other = b"\x00other!!"
+        with self.project_window():
+            self.edit(1, hex_address)
+            keys("Right", "Right", "Right", "4", "6", "ctrl+s")
+            wait("file written", lambda: path.read_bytes() == pdf)
+            new = path.with_name("new.tmp")
+            new.write_bytes(other)
+            new.replace(path)
+
+            def reloaded():
+                keys("ctrl+Home", "shift+End", "ctrl+c")
+                x("sleep", 0.3)
+                return clipboard() == "00 6F 74 68 65 72 21 21"
+
+            wait("bytes of the other program", reloaded)
+            self.assertEqual(path.read_bytes(), other)
+            click(380, 380)
 
     def cancel_close_and_save(self, wid):
         title(wid, "Unsaved changes")

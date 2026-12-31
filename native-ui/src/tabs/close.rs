@@ -18,7 +18,7 @@ use crate::{
 };
 pub(super) use choice::Choice;
 use choice::Scope;
-pub(super) use end::all_ended;
+pub(super) use end::{Ending, all_ended};
 use gpui::{Context, Div, Entity, FontWeight, Subscription, Window, div, prelude::*, rgb};
 use std::collections::HashSet;
 
@@ -333,7 +333,7 @@ impl Tabs {
         }
         if matches!(target, Close::EndTab(_)) {
             self.learn_sessions(&keys, cx);
-            return self.present(Panel::EndTab(keys), w, cx);
+            return self.present(Panel::EndTab(Ending::tab(keys)), w, cx);
         }
         let drafts = self.unanswered_drafts(&Going::Panes(keys.clone()), cx);
         if drafts.is_empty() && matches!(target, Close::Detach(_)) {

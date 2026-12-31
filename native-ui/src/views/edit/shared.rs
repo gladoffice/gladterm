@@ -399,6 +399,10 @@ impl Views {
                 }
             }
         }
+        // Another program can write the file before our save of it ends.
+        if active && self.documents.recheck {
+            self.check_document_change(cx);
+        }
         cx.notify();
     }
 
@@ -410,12 +414,14 @@ impl Views {
         }
     }
 
-    pub(super) fn last_document_view(&self) -> bool {
+    /// Whether no other view keeps all of the edits. Each has its own crop or size.
+    pub(super) fn last_document_view(&self, cx: &App) -> bool {
         self.current_edit()
-            .is_none_or(|edit| edit.document.owners.borrow().len() == 1)
+            .is_none_or(|edit| edit.unapplied(cx) || edit.document.owners.borrow().len() == 1)
     }
 
-    /// Ask once per document, and only if every view of it is closing.
+    /// Ask once per document, and only if every view of it is closing. A crop or
+    /// size that is not applied is in one view alone.
     pub(crate) fn documents_to_confirm(
         &self,
         closing: &[Entity<Views>],
@@ -424,6 +430,9 @@ impl Views {
         let closing: Vec<_> = closing.iter().map(Entity::entity_id).collect();
         self.dirty_edits(cx)
             .filter_map(|(_, edit, focus)| {
+                if edit.unapplied(cx) {
+                    return Some(focus.clone());
+                }
                 let owners = edit.document.owners.borrow();
                 let asker = asker(&owners, &closing, |v| has_window(v, cx))?;
                 (asker == edit.owner).then(|| focus.clone())

@@ -423,10 +423,10 @@ impl Render for Device {
                     .child(
                         button("Discard", ("discard-unsent", i).into())
                             .aria_description(title)
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_click(crate::button::once(cx.listener(move |this, _, _, cx| {
                                 this.unsent.0.remove(i);
                                 cx.notify();
-                            })),
+                            }))),
                     ),
             );
         }

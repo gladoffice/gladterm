@@ -369,11 +369,11 @@ impl Hosts {
                         button("Forget")
                             .aria_description(host.target.clone())
                             .text_color(rgb(ui.error))
-                            .on_click(cx.listener(move |tabs, _, w, cx| {
+                            .on_click(crate::button::once(cx.listener(move |tabs, _, w, cx| {
                                 tabs.forget_host(&forget, cx);
                                 // The next host must not take a second press.
                                 w.focus(&tabs.focus, cx);
-                            })),
+                            }))),
                     )
                     .child(
                         button("Edit")

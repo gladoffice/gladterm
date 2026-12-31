@@ -50,8 +50,13 @@ function dismiss() {
   picker.hidden = true;
   if (opener?.isConnected) focus(opener);
 }
+// Pickers and questions open inside the window.
+function unminimize() {
+  if (screen.classList.contains('minimized')) $('#demo-min').click();
+}
 // A title makes it a small window with its own entries in place of a search.
 function choose(prompt, options, submit, title) {
+  unminimize();
   closing.hidden = true;
   if (picker.hidden) opener = document.activeElement;
   picker.hidden = false;
@@ -463,6 +468,7 @@ for (const b of all('[data-detach]'))
 const closing = $('.closing');
 let remembered;
 function askToClose(name) {
+  unminimize();
   session(name);
   picker.hidden = true;
   const number = '(PTY) ' + (name === 'agent' ? 1 : 2);
@@ -537,7 +543,7 @@ function restoreTabs() {
 }
 function showDemo(key) {
   if ($('.window').hidden) $('.restore button').click();
-  if (screen.classList.contains('minimized')) $('#demo-min').click();
+  unminimize();
   if (key === 'session') {
     if (!before) rememberTabs();
   } else restoreTabs();
@@ -644,13 +650,14 @@ for (const area of [request, $('.dialog')])
       else answerRequest(e.key === '1' ? 'yes' : 'no');
     } else if (area !== request && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
       e.preventDefault();
-      const current = area.querySelector('.current');
-      const next = area.querySelector('button:not(.current)');
-      current.classList.remove('current');
-      next.classList.add('current');
-      focus(next);
+      focus(area.querySelector('button:not(.current)'));
     }
   });
+
+// The arrow points at the answer that Enter gives.
+$('.dialog').addEventListener('focusin', (e) => {
+  for (const b of $('.dialog').querySelectorAll('button')) b.classList.toggle('current', b === e.target);
+});
 
 async function copyText(button, text) {
   try {
@@ -794,7 +801,9 @@ click('find-in-conversation', () =>
       .map((message) => [
         message.nextElementSibling.textContent,
         () => {
-          message.closest('.message').querySelector('[data-fold][aria-expanded=false]')?.click();
+          const fold = message.closest('.message').querySelector('[data-fold]');
+          if (fold.getAttribute('aria-expanded') === 'false') fold.click();
+          focus(fold);
           // Source takes the place of the message.
           (message.hidden ? message.nextElementSibling : message).scrollIntoView({
             block: 'nearest',
@@ -808,20 +817,27 @@ $('.ready').onclick = () =>
     [messages.showTerminal, () => mode('terminal')],
     [messages.tryQuestion, () => $('#suggest').click()],
   ]);
+// Tab takes the suggestion like in the app, but not when Tab brought the focus here.
+let tabbed = false,
+  passing = false;
+document.addEventListener('keydown', (e) => (tabbed = e.key === 'Tab'), true);
+document.addEventListener('pointerdown', () => (tabbed = passing = false), true);
+draft.onfocus = () => (passing = tabbed);
+draft.oninput = () => (passing = false);
 draft.onkeydown = (e) => {
   if (e.isComposing) return;
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
     if (!e.repeat && e.timeStamp - quoted > 400) send();
   }
-  if (e.key === 'Tab' && !draft.value && !e.shiftKey && !waiting()) {
+  if (e.key === 'Tab' && !draft.value && !e.shiftKey && !waiting() && !passing) {
     e.preventDefault();
     compose(suggestions[0]);
   }
 };
 
 function maximize() {
-  if (screen.classList.contains('minimized')) $('#demo-min').click();
+  unminimize();
   const full = screen.classList.toggle('maximized');
   label($('#demo-max'), full ? messages.restoreDown : messages.maximizeWindow);
   document.documentElement.classList.toggle('demo-full', full);
@@ -830,7 +846,7 @@ function maximize() {
     covered.inert = full;
 }
 function closeWindow() {
-  if (screen.classList.contains('minimized')) $('#demo-min').click();
+  unminimize();
   if (screen.classList.contains('maximized')) maximize();
   $('.window').hidden = true;
   setSleeping(true);

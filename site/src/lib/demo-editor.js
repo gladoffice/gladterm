@@ -199,19 +199,19 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
     const key = path(row);
     popup(row, e, [
       ...(isFolder(row) ? [] : [[messages.openInEditor, 'Enter', () => open(row)], null]),
-      [messages.copyPath, 'Ctrl+Shift+C', () => write('/home/demo/atlas/' + key)],
-      [messages.copyRelativePath, 'Ctrl+Alt+C', () => write(key)],
-      [messages.copyName, 'Alt+C', () => write(key.split('/').pop())],
+      [messages.copyPath, '', () => write('/home/demo/atlas/' + key)],
+      [messages.copyRelativePath, '', () => write(key)],
+      [messages.copyName, '', () => write(key.split('/').pop())],
       null,
       // A folder creates the file inside it, a file beside it.
-      [messages.newFile, 'Ctrl+N', () => createFile(isFolder(row) ? key : parent(key))],
+      [messages.newFile, '', () => createFile(isFolder(row) ? key : parent(key))],
       null,
-      [messages.properties, 'Alt+Enter', () => properties(row)],
+      [messages.properties, '', () => properties(row)],
     ]);
   };
   click('folder-actions', (e) =>
     popup(e.currentTarget, null, [
-      [messages.newFile, 'Ctrl+N', () => createFile(root)],
+      [messages.newFile, '', () => createFile(root)],
       [messages.copyTree, '', copyTree],
     ]),
   );
@@ -223,7 +223,7 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
         () => show({ view: name }),
       ]),
       null,
-      [messages.filterNames, 'Ctrl+F', () => choose(messages.findProjectFile, results())],
+      [messages.filterNames, '', () => choose(messages.findProjectFile, results())],
       [
         messages.showHidden,
         hiddenFiles,

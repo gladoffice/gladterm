@@ -311,7 +311,7 @@ footer .brand svg {
     forced-color-adjust: none;
     color: HighlightText !important;
   }
-  :is([aria-pressed='true'], [aria-current], .matched) {
+  :is([aria-pressed='true'], [aria-current], .matched, .matched a:is(:hover, :focus-visible)) {
     background: Highlight !important;
   }
   .github svg,

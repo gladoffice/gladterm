@@ -7,7 +7,7 @@ from pathlib import Path
 import classic
 from crash import serve, shell, window
 from editor import keys
-from flow import CLI, click, count, return_to_main, screen, title, wait, x
+from flow import CLI, click, count, return_to_main, screen, tab_menu, title, wait, x
 from sessions import close_window
 from workspace import palette, send
 
@@ -68,7 +68,7 @@ def grouped(api):
             "idle middle tab",
             lambda: api.call("foreground", id=4, check_idle=True)["idle_shell"],
         )
-        x("mousemove", 112, 28, "click", 3, "mousemove", 1200, 980)
+        tab_menu(112)
         keys("End", "Return")  # Close tabs to the right.
         title(wid, "Close tabs")
         wait("group warning", warning_visible)

@@ -3,23 +3,11 @@
 import os
 
 from cli import HOME, MISSING, USAGE, main
-from flow import capture, return_to_main, screen, title, wait, x
+from flow import capture, return_to_main, screen, tab_menu, title, wait, x
 from workspace import palette, send
 
 # The shades for a light and a dark tab.
 BLUE = {(0x25, 0x63, 0xEB), (0x60, 0xA5, 0xFA)}
-
-
-def tab_menu(left, *keys):
-    """Keys that come before the menu shows would go elsewhere."""
-
-    def shown():
-        return screen().crop((0, 60, 500, 500)).tobytes()
-
-    before = shown()
-    x("mousemove", left, 28, "click", 3, "mousemove", 1200, 980)
-    wait("menu of the tab", lambda: shown() != before)
-    x("key", "Home", *keys)
 
 
 def plugin_tab(cli):
@@ -36,7 +24,8 @@ def plugin_tab(cli):
     assert result.returncode and reason in result.stderr, result
 
     # Down skips both disabled actions (Duplicate and Reopen) and reaches Search.
-    tab_menu(260, "Down", "Down", "Return")
+    tab_menu(260)
+    x("key", "Home", "Down", "Down", "Return")
     title(cli.wid, "Find")
     x("key", "Escape")
     return_to_main(cli.wid)
@@ -72,7 +61,8 @@ def exercise(cli):
     # Color from the menu, the palette and the command line.
     x("mousemove", 1200, 980)
     before = blue()
-    tab_menu(112, "Down", "Right", "Home", *(["Down"] * 4), "Return")
+    tab_menu(112)
+    x("key", "Home", "Down", "Right", "Home", *(["Down"] * 4), "Return")
     wait("blue tab", lambda: tabs()[0]["color"] == "blue")
     wait("line on the tab", lambda: blue() > before + 100)
     palette(cli.wid, "tab.color", "Session 1")

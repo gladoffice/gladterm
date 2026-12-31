@@ -270,6 +270,19 @@ def at_rest(bounds=None):
     wait("picture at rest", same)
 
 
+def tab_menu(left):
+    """Open the menu of the tab here. Keys that come before it shows are lost."""
+
+    def shown():
+        return screen().crop((0, 60, 500, 500)).tobytes()
+
+    # The title of the window changes before its picture.
+    at_rest()
+    before = shown()
+    x("mousemove", left, 28, "click", 3, "mousemove", 1200, 980)
+    wait("menu of the tab", lambda: shown() != before)
+
+
 def colored_mark(rect):
     colors = screen().crop(rect).getcolors(2048)
     return sum(n for n, rgb in colors if max(rgb) - min(rgb) > 60) >= 2

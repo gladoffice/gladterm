@@ -14,7 +14,7 @@ from threading import Event, Thread
 
 from cli import APP, BASH, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from cli_events import listen
-from flow import wait, x
+from flow import tab_menu, wait, x
 
 from tests.test_daemon import visible
 
@@ -530,7 +530,7 @@ def waiting(cli, first):
             pending = pool.submit(cli.json, "tab", "new", "--focus", "--", *BASH)
             try:
                 assert relay.asked.wait(10)
-                tab_menu()
+                tab_menu(112)
             finally:
                 relay.go.set()
             made = pending.result()
@@ -548,10 +548,6 @@ def waiting(cli, first):
         x("key", "ctrl+shift+r")
         wait("dialog", renaming)
         x("type", "--delay", 20, "typed")
-
-    def tab_menu():
-        x("mousemove", 112, 28, "click", 3, "mousemove", 1200, 980)
-        x("sleep", 0.3)
 
     def output():
         return visible(cli.api.call("poll", id=session, after=0, wait=0)).strip()
@@ -597,7 +593,7 @@ def waiting(cli, first):
 
         # The menu still means the first pane's tab.
         made = cli.json("tab", "new", "--", *BASH)
-        close_during(made["pane"], tab_menu)
+        close_during(made["pane"], lambda: tab_menu(112))
         x("key", "Home", "Return")
         wait("name from the menu", renaming)
         x("key", "Escape")
@@ -609,7 +605,7 @@ def waiting(cli, first):
         close_during(made["pane"], rename_tab)
         parked(before)
         made = cli.json("tab", "new", "--position", 1, "--", *BASH)
-        close_during(made["pane"], tab_menu)
+        close_during(made["pane"], lambda: tab_menu(112))
         parked(before)
 
 

@@ -1143,6 +1143,13 @@ impl Tabs {
             .inset_0()
             .occlude()
             .track_focus(&self.panel_focus)
+            // A click can reach the last frame of a panel that is gone. It must
+            // not take the keyboard from the view that has it now.
+            .on_any_mouse_down(cx.listener(|tabs, _, w, _| {
+                if tabs.panel.is_none() {
+                    w.prevent_default();
+                }
+            }))
             .capture_key_down(cx.listener(Self::panel_key));
         if self.panel_delay.is_some() {
             return root;

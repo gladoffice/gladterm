@@ -4,7 +4,18 @@ import os
 from pathlib import Path
 
 from crash import serve, shell, window
-from flow import CLI, ROOT, count, keep_sessions, screen, take_control, wait, x
+from flow import (
+    CLI,
+    ROOT,
+    click,
+    count,
+    keep_sessions,
+    screen,
+    tab_menu,
+    take_control,
+    wait,
+    x,
+)
 from harness import plugin, ready
 from sessions import close_window
 from workspace import palette, send, title
@@ -13,9 +24,8 @@ from tests.test_daemon import visible
 
 
 def end_tab(wid, left, *up):
-    x("mousemove", left, 28, "click", 3, "mousemove", 1200, 980)
-    # The menu needs a moment before it takes keys.
-    x("sleep", 0.5, "key", "End", "Up", *up, "Return")
+    tab_menu(left)
+    x("key", "End", "Up", *up, "Return")
     title(wid, "End session")
 
 
@@ -34,6 +44,10 @@ def exercise(api, wid):
     palette(wid, "pane.split_right", "Session 3")
     before = pids()
     assert set(before) == {1, 2, 3}
+    # A click just before the new pane is drawn leaves it the keyboard.
+    click(700, 400)
+    send("echo $((6*8))")
+    wait("keys after an early click", lambda: "\n48\n" in output(3))
 
     end_tab(wid, 260)
     # Enter presses Cancel, which has the keyboard first.

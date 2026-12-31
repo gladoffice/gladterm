@@ -215,6 +215,7 @@ class Composer(unittest.TestCase):
             self.assertGreater(edge(image, 42, 417), edge(image, 42, 391) + 25)
             click(749, 359)
             wait("Copy code keeps the spaces", lambda: clipboard() == lines)
+            x("mousemove", 737, 270, "sleep", 0.5)
             click(737, 229)
             wait(
                 "Copy reply keeps both originals",

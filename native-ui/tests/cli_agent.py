@@ -131,6 +131,10 @@ with open(os.path.join(here, "received"), "wb", buffering=0) as received:
             draw()
         elif found := re.fullmatch(rb"\x1b\[200~(.*)\x1b\[201~\r", buffer, re.S):
             text, buffer = found[1].decode(), b""
+            if text == "silent":
+                continue
+            if text == "late":
+                time.sleep(6)
             hook("UserPromptSubmit")
             save("user", text)
             if text == "ask":
@@ -454,10 +458,16 @@ def disabled(cli, project):
     screen().save(ROOT / "native-ui/target/chat-disabled.png")
     assert view() == "terminal"
     assert agent.received() == b"", "F6 reached the agent"
+    before = len(cli.json("tab", "list")["tabs"])
+    refused = cli.result("cli", "chat", "claude")
+    assert refused.returncode and "chat_disabled" in refused.stderr, refused
+    assert len(cli.json("tab", "list")["tabs"]) == before
     # Messages still go to the agent.
     second = start(cli, "start", "claude", "--cwd", project, "--focus")
     cli.text(*second.on("message", "one"))
     cli.text(*second.on("wait", "--timeout", 20))
+    assert second.received() == paste("one")
+    assert "chat_disabled" in cli.fails(DENIED, *second.on("draft", "x"))
     x("sleep", 1)
     assert cli.text(*second.on("view")).strip() == "terminal"
     cli.text("settings", "set", "chat_disabled=false")

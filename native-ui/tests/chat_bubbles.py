@@ -7,7 +7,7 @@ from pathlib import Path
 import classic
 from automation import APP
 from crash import window
-from editor import clipboard
+from editor import clipboard, set_clipboard
 from flow import ROOT, click, screen, wait, x
 from hosts import local_service
 from workspace import send
@@ -159,7 +159,15 @@ def exercise(name):
             assert end > 900 if right else left < 30, (left, end)
     buttons(done, False, always, done[1] if wide else None)
     (_, copy, _), y = buttons(thanks, right, always)
-    hover(thanks)
+    if not always:
+        # The first tap of a finger only shows the buttons, the second one copies.
+        set_clipboard("before")
+        hover(thanks, False)
+        x("mousemove", copy, y, "click", 1)
+        x("sleep", 0.7)
+        assert clipboard() == "before", "a hidden button acted"
+    else:
+        hover(thanks)
     picture("hover")
     click(copy, y)
     wait(
@@ -188,6 +196,7 @@ def markdown():
     x("sleep", 0.5)
     [plain] = spans(classic.MESSAGE)
     [view, copy, _], y = buttons(plain, True, False)
+    hover(plain)
     click(view, y)
     wait("another height", lambda: spans(classic.MESSAGE)[0][2] != plain[2])
     x("sleep", 0.3)

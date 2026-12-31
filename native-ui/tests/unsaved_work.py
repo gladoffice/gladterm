@@ -125,7 +125,7 @@ def host_form(cli):
     settings_window(cli.wid, "GladTerm · Hosts")
     check_kept_draft("unfinished")
     assert "edits" in cli.fails(FAILED, "restart", "window", *here)
-    x("key", "Escape")
+    x("key", "ctrl+a", "BackSpace", "Escape")
     cli.text("window", "close", "--keep", "--window", other)
 
 
@@ -141,7 +141,13 @@ def settings_edits(cli):
     x("sleep", 0.5)
     settings_window(cli.wid, "GladTerm · Hosts")
     check_kept_draft("unfinished")
-    x("key", "Escape")
+    # Neither closing Settings nor a Save on another page takes the host along.
+    for leave in (["Escape"], ["ctrl+1", "sleep", 0.3, "key", "ctrl+s"]):
+        x("key", *leave, "sleep", 0.5)
+        settings_window(cli.wid, "GladTerm · Hosts")
+        check_kept_draft("unfinished")
+    x("key", "ctrl+a", "BackSpace", "Escape")
+    return_to_main(cli.wid)
 
 
 def settings_close(cli):

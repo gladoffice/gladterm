@@ -583,7 +583,7 @@ Pictures are decoded in the size that you see, up to 1920 × 1080 and 30 per sec
 
 #### Save safely
 
-**If the file changes elsewhere.** When you switch back to a document or Files detects a change in a watched folder, Editor checks the file and reloads it if it has no local edits. Changed text keeps your line, column and scroll position but clears undo history. If another program changes a file with unsaved edits, copy your edits somewhere safe before discarding them. Compare the reloaded version and reapply the changes you want. Save checks the original file and content before replacing the file, but another program can still write between the check and the replacement. Avoid simultaneous writers.
+**If the file changes elsewhere.** While Editor is visible, it follows the file it shows, whether Files is open or not. It checks other documents when you switch back to them. Editor reloads the file if it has no local edits. Changed text keeps your line, column and scroll position but clears undo history. If another program changes a file with unsaved edits, copy your edits somewhere safe before discarding them. Compare the reloaded version and reapply the changes you want. Save checks the original file and content before replacing the file, but another program can still write between the check and the replacement. Avoid simultaneous writers.
 
 **If the file was moved or deleted,** Save cannot recreate it. Press **Ctrl+A** and **Ctrl+C** to copy your text, then paste it into a new file. If a program moves the old file aside as a backup while saving, the document keeps its original name.
 

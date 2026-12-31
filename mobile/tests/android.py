@@ -58,17 +58,29 @@ def screen():
     return [n.attrib for n in nodes.iter("node") if n.get("package") == APP]
 
 
-def find(text):
+def find(text, exact=False):
     end = time.monotonic() + 55
     while True:
         nodes = screen()
         for item in nodes:
-            if text in item["text"] or text == item.get("content-desc"):
+            same = text in (item["text"], item.get("content-desc"))
+            if same or not exact and text in item["text"]:
                 return item
         if time.monotonic() > end:
             capture("error " + re.sub(r"\W+", " ", text).strip()[:40])
             raise AssertionError((text, [n["text"] for n in nodes]))
         time.sleep(0.25)
+
+
+def settled(text, exact=False):
+    """Find a node that no longer moves. Take the position of every touch from here."""
+    node = find(text, exact)
+    for _ in range(60):
+        time.sleep(0.3)
+        last, node = node, find(text, exact)
+        if node["bounds"] == last["bounds"]:
+            return node
+    raise AssertionError(f"{text} keeps moving")
 
 
 def find_rows(text):
@@ -91,7 +103,7 @@ def tap(node):
 
 
 def click(text):
-    tap(find(text))
+    tap(settled(text))
     print(text, flush=True)
 
 
@@ -249,7 +261,7 @@ for label in ("Enter", "Send"):
         find(f"Before {button}")
         if button == "Send":
             fill(0, "你好")
-        x, y = center(next(n for n in screen() if n["text"] == button))
+        x, y = center(settled(button, exact=True))
         device().touch.down(x, y)
         try:
             (path.parent / button).touch()
@@ -270,7 +282,7 @@ def paste(code):
     # Without an instance this would tap the field first. The keyboard would then
     # move the dialog away from the tap on Connect.
     device()(className="android.widget.EditText", instance=0).set_text(code)
-    tap(next(n for n in screen() if n["text"] == "Connect"))
+    tap(settled("Connect", exact=True))
 
 
 def pair_once():

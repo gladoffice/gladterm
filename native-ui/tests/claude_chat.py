@@ -96,6 +96,7 @@ class Provider(BaseHTTPRequestHandler):
         tool = "Read" if read else "Write"
         script = getattr(self.server, "script", None)
         if script is not None and data.get("tools"):
+            # The text can also come in parts.
             text, call = script(data["messages"])
             blocks = [{"type": "text", "text": text}] if text else []
             blocks += [{"type": "tool_use", **call}] if call else []
@@ -121,13 +122,16 @@ class Provider(BaseHTTPRequestHandler):
         for index, block in enumerate(blocks):
             if block["type"] == "text":
                 start = {"text": ""}
-                delta = {"type": "text_delta", "text": block["text"]}
+                text = block["text"]
+                parts = [text] if isinstance(text, str) else text
+                deltas = ({"type": "text_delta", "text": part} for part in parts)
             else:
                 start = {"input": {}}
                 text = json.dumps(block["input"])
-                delta = {"type": "input_json_delta", "partial_json": text}
+                deltas = [{"type": "input_json_delta", "partial_json": text}]
             event("content_block_start", index=index, content_block=block | start)
-            event("content_block_delta", index=index, delta=delta)
+            for delta in deltas:
+                event("content_block_delta", index=index, delta=delta)
             event("content_block_stop", index=index)
         used = blocks[-1]["type"] == "tool_use"
         event(

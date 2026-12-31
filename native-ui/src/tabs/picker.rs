@@ -162,7 +162,7 @@ impl Picker {
             div()
                 .text_size(crate::theme::ui_text(cx))
                 .text_color(rgb(ui.muted))
-                .child(note.to_owned()),
+                .child(crate::speech::text(note.to_owned())),
         )
         .child(
             div()
@@ -306,10 +306,23 @@ impl SettingsWindow {
         let main = self.main;
         // Saving also updates this window, which must not be in use then.
         cx.spawn(async move |this, cx| {
-            let result = main.update(cx, |tabs, w, cx| tabs.switch_plugin(&id, on, w, cx));
+            // The list can be older than the folder.
+            let name = id.clone();
+            let found = cx.background_spawn(async move {
+                if on {
+                    packages::installer::current(&name)?;
+                }
+                anyhow::Ok(())
+            });
+            let result = match found.await {
+                Ok(()) => main
+                    .update(cx, |tabs, w, cx| tabs.switch_plugin(&id, on, w, cx))
+                    .flatten(),
+                Err(e) => Err(e),
+            };
             let _ = this.update(cx, |settings, cx| {
                 if let Some(picker) = &mut settings.plugins {
-                    picker.notice = result.flatten().err().map(|e| format!("{e:#}"));
+                    picker.notice = result.err().map(|e| format!("{e:#}"));
                 }
                 cx.notify();
             });

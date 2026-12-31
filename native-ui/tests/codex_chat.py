@@ -78,6 +78,7 @@ class Responses(BaseHTTPRequestHandler):
         call = None
         script = getattr(self.server, "script", None)
         if script is not None and body.get("tools"):
+            # The text can also come in parts.
             text, call = script(body["input"])
         elif "Request fixture write" in inputs[-1] and not getattr(
             self.server, "requested", False
@@ -107,13 +108,17 @@ class Responses(BaseHTTPRequestHandler):
                 content_index=0,
                 part={"type": "output_text", "text": "", "annotations": []},
             )
-            event(
-                "response.output_text.delta",
-                item_id=msg["id"],
-                output_index=0,
-                content_index=0,
-                delta=text,
-            )
+            parts = [text] if isinstance(text, str) else text
+            text = ""
+            for part in parts:
+                text += part
+                event(
+                    "response.output_text.delta",
+                    item_id=msg["id"],
+                    output_index=0,
+                    content_index=0,
+                    delta=part,
+                )
             msg.update(
                 status="completed",
                 content=[{"type": "output_text", "text": text, "annotations": []}],

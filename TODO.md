@@ -67,7 +67,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Open a known file from a folder without the right to list it on macOS. Linux can, but macOS holds folders with the right to read them.
 - [ ] Check a macOS logout with a full disk and with a state folder that hangs.
 - [ ] Sign in to Claude Code or gh on a real Mac whose service was started over SSH. Check folder links and SSHFS names there too.
-- [ ] Try the exchange of plugin folders on Windows.
+- [ ] Try the exchange of plugin folders on Windows. [A test](native-ui/src/packages/installer.rs) keeps a file open during an update and a removal. It has to pass there.
 - [x] Try OSC 99 notifications and the pixel mouse [over a real SSH connection](native-ui/tests/mixed_hosts.py). The mouse was checked in a split of two hosts at the scales 1, 1.25 and 1.5 on X11, notifications at scale 1.
 - [ ] Try OSC 99 notifications and the pixel mouse on macOS.
 - [x] Compare the speed of plain text output [before and after the picture protocols](bench/daemon.md#plain-output-before-and-after-the-picture-protocols). The service shows no clear change.
@@ -81,7 +81,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Repeat the [50- and 100-tab benchmarks](bench/desktop.md) on an idle host with a hardware GPU. Measure input latency, CPU, RSS and GPU use with active, hidden and idle terminals.
 - [x] Test [slow mounts, heavy redraws, long histories and an interrupted journal rotation](tests/test_stress.py) without stalls in unrelated sessions.
 - [x] Test remote reconnection, observer promotion, custom sockets, workspace restoration and mixed hosts [under concurrent use](native-ui/tests/mixed_hosts.py). `terminal send` and `agent message` are refused while a client on another device controls the terminal, also when it takes over from a running script. A window does not pass `terminal send`, `agent message` or `agent draft` on to a terminal of another host.
-- [ ] Exercise plugin failures, upgrade and removal during active work. Verify long Chat sessions, partial events and approvals with supported harness versions.
+- [x] Exercise plugin [failures, upgrade and removal during active work](native-ui/tests/plugin_packages.py), also in two windows and two processes. Verify [long Chat sessions, partial events and approvals](native-ui/tests/long_agents.py) with Claude Code 2.1.357 and Codex 0.179.0.
 - [ ] For any included mobile preview, test rotation, keyboard resizing, CJK composition, changed prompts during touch, cancellation and reconnection on real devices.
 
 ## Before the first stable release

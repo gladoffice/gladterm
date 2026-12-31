@@ -65,7 +65,8 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Test Amp, Cursor, Devin, Droid and Kiro after login. Check a turn, the status and the options that [Settings warns about](native-ui/src/agents/options.rs).
 - [ ] Have a person use GladTerm with VoiceOver on a real Mac.
 - [x] Open a known file from a folder without the right to list it on macOS. The [test on Unix](native-ui/src/views/navigation.rs) passed on macOS 15. Versions 11 and 12 were not tried.
-- [ ] Check a macOS logout with a full disk and with a state folder that hangs.
+- [x] Check a macOS logout [with a full disk](native-ui/tests/macos.sh). It keeps the last good layout.
+- [ ] Check a macOS logout with a state folder that hangs.
 - [ ] Sign in to Claude Code or gh on a real Mac whose service was started over SSH. Check folder links and SSHFS names there too.
 - [x] Try the exchange of plugin folders on Windows. [A test](native-ui/src/packages/installer.rs) keeps a file open during an update and a removal. It passed there.
 - [x] Try OSC 99 notifications and the pixel mouse [over a real SSH connection](native-ui/tests/mixed_hosts.py). The mouse was checked in a split of two hosts at the scales 1, 1.25 and 1.5 on X11, notifications at scale 1.

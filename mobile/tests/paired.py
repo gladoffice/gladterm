@@ -155,10 +155,10 @@ class Paired(unittest.TestCase):
             device()(className="android.widget.EditText").click()
             wait(keyboard)
 
-    def lost(self, code):
-        """Nothing typed is left, and the old invitation is worth nothing."""
+    def lost(self, code, kept=True):
+        """The draft can only be copied, and the old invitation is worth nothing."""
         find("Disconnected")
-        assert not shown("unsent") and "unsent" not in self.text()
+        assert shown("unsent") is kept and "unsent" not in self.text()
         click("Back to pairing")
         paste(code)
         find("Could not connect")
@@ -357,10 +357,14 @@ class Paired(unittest.TestCase):
     def test_back_leaves_a_computer_that_does_not_answer(self):
         with share(self.path) as (process, code):
             self.control(code)
+            self.edit()
+            ime(commit="unsent")
             with paused(process):
                 click("Left arrow")
                 click("Back")
+                find("Not sent")
                 find("Sent input may have taken effect")
+                find("unsent")
             click("Back to pairing")
 
     def test_airplane_mode(self):
@@ -411,7 +415,7 @@ class Paired(unittest.TestCase):
             wait(lambda: not self.controlled(), timeout=24)
             process.wait(timeout=5)
             self.launch()
-            self.lost(code)
+            self.lost(code, kept=False)
 
     def test_revocation(self):
         with share(self.path) as (process, code):

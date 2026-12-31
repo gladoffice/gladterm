@@ -406,7 +406,11 @@ def exercise():
         fill(0, "unsent")
         children[-1].terminate()
         wait(lambda: not controlled())
+        find("Disconnected")
+        find("unsent")
         click("Reconnect")
+        find("Control allowed")
+        find("unsent")
         click("PTY 1")
         find("Read only")
         assert not controlled() and text(client).count("echo gladterm42") == 1

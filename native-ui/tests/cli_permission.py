@@ -363,7 +363,7 @@ def older_commands(cli, agent, pane):
     labels = [
         node.get_name()
         for node in descendants(Atspi.get_desktop(0))
-        if node.get_role_name() == "label"
+        if node.get_role_name() in ("label", "alert", "notification")
     ]
     assert "Terminal" in labels, labels
     target = re.compile(r"Terminal: Session \(PTY\) (?!99)\d+ · Session \(PTY\) 99\b")

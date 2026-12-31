@@ -50,6 +50,7 @@ def follows_other_programs(cli, files):
     cli.json("editor", "show", file, "--focus")
     cli.text("pane", "focus", "--pane", before)
     if files:
+        cli.json("dock", "show", "files")
         cli.json("file", "folder", folder)
         listed = lambda: cli.result("file", "entries", "--json").stdout
         wait("Files with the file", lambda: file.name in listed())

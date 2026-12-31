@@ -227,9 +227,7 @@ pub(crate) fn run_text(runs: &[crate::wire::Run]) -> String {
 fn shows(row: &str, message: &str) -> bool {
     let first = message.trim_start().lines().next().unwrap_or_default();
     !row.is_empty()
-        && (row == first.trim_end()
-            || row.chars().count() >= 8 && first.starts_with(row)
-            || row.starts_with("[Pasted "))
+        && (row == first.trim_end() || row.chars().count() >= 8 && first.starts_with(row))
 }
 
 /// The text of each row, without its place.
@@ -1037,7 +1035,8 @@ impl Chat {
         let Some(row) = prompt_row(frame, harness).and_then(|row| rows(frame).nth(row)) else {
             return false;
         };
-        shows(row.trim_start_matches(['❯', '›', '>']).trim(), &sent.text)
+        let shown = row.trim_start_matches(['❯', '›', '>']).trim();
+        shows(shown, &sent.text) || shown.starts_with("[Pasted ")
     }
 
     /// The terminal gets or has a message that no report confirmed yet. That

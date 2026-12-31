@@ -206,7 +206,10 @@ impl Chat {
             if listed || !sent.listed {
                 return true;
             }
-            back |= super::shows(shown, &sent.text);
+            // Codex shortens a long message. Another paste has another length.
+            let count = sent.text.chars().count();
+            back |= super::shows(shown, &sent.text)
+                || shown.starts_with(&format!("[Pasted Content {count} chars]"));
             !back
         });
         // A prompt of several rows hides the list from us, not from the user.
@@ -446,6 +449,15 @@ mod tests {
             left(&[screen(&two), working(), recalled.clone()]),
             [0, 1, 2]
         );
+        // A long text that the user pastes there is no message of Chat.
+        let pasted = prompt(working(), "[Pasted Content 5000 chars]");
+        assert_eq!(left(&[screen(&two), pasted.clone()]), [0, 1, 2]);
+        let mut lower = pasted;
+        lower.cursor = lower.cursor.map(|(x, y)| (x, y + 1));
+        assert_eq!(left(&[screen(&two), lower]), [0, 1, 2]);
+        // This has the length of the second message.
+        let long = prompt(screen(one), "[Pasted Content 27 chars]");
+        assert_eq!(left(&[screen(&two), long]), [0, 1]);
         // An interrupted turn gives back both. The cursor is in a later row.
         assert_eq!(left(&[screen(&two), recalled.clone()]), [0]);
         let mut lower = recalled;

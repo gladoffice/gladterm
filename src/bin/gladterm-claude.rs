@@ -292,21 +292,55 @@ fn summaries(log: &Path, transcript: &Path) -> Result<Vec<Value>> {
     Ok(found)
 }
 
-/// Whether this hook comes from the Claude Code of this terminal. `/branch`
-/// goes on in the same process, but `/fork` and `/background` start a copy in
-/// another one, which can report here too. None for the first hook and if
-/// Claude Code does not name its process.
-fn same_process(log: &Path, pid: Option<&str>) -> Option<bool> {
-    let pid = pid?;
+/// Which Claude Code a hook comes from.
+enum Sender {
+    /// The one in this terminal.
+    Own,
+    /// A copy in the background. Terminal does not show it.
+    Copy,
+    /// Chat may not follow it. If Chat knows another conversation, it stops.
+    Unknown,
+}
+
+/// `process` keeps the process and the conversation on screen. `/branch`,
+/// `/clear` and `/resume` go on in that process. `/tui` and `/restart` can go on
+/// with that conversation in another one. `/fork` and `/background` start a copy
+/// that has neither and reports here too.
+fn sender(log: &Path, pid: Option<&str>, hook: &Hook) -> Sender {
     let file = log.with_file_name("process");
-    if fs::metadata(log).ok()?.len() == 0 {
+    let start = hook.hook_event_name == "SessionStart";
+    let source = hook.source.as_deref();
+    let known = fs::read_to_string(&file).unwrap_or_default();
+    let first = known.is_empty() && fs::metadata(log).is_ok_and(|log| log.len() == 0);
+    let (Some(pid), Some((process, session))) =
+        (pid, known.split_once('\n').or(first.then_some(("", ""))))
+    else {
+        // Claude Code does not name its process, or did not at the start.
+        return match source {
+            Some("fork") => Sender::Unknown,
+            _ => Sender::Own,
+        };
+    };
+    if !first && process != pid && session != hook.session_id {
+        // A relaunch after a rewind to the start can have a new conversation.
+        return match source {
+            Some("startup" | "resume" | "clear") if start => Sender::Unknown,
+            _ => Sender::Copy,
+        };
+    }
+    // Other hooks can be late and belong to an earlier process or conversation.
+    if first || start {
         let mut new = File::options();
         new.write(true).create(true).truncate(true);
-        let mut new = private(&mut new).open(file).ok()?;
-        let _ = new.write_all(pid.as_bytes());
-        return None;
+        if let Ok(mut new) = private(&mut new).open(file) {
+            let _ = write!(new, "{pid}\n{}", hook.session_id);
+        }
     }
-    Some(fs::read_to_string(file).ok()? == pid)
+    // A launch with --fork-session replaces nothing.
+    if first && source == Some("fork") {
+        return Sender::Unknown;
+    }
+    Sender::Own
 }
 
 // The conversation a restored window continues. A new one has nothing to
@@ -335,16 +369,15 @@ fn record(path: &Path, pid: Option<&str>, mut input: impl Read) -> Result<()> {
     let mut json = Vec::new();
     input.read_to_end(&mut json)?;
     let mut hook = parse::<Hook>(&json);
-    let same = same_process(path, pid);
     if let Ok(hook) = &mut hook {
-        // Without a source, Chat follows no other conversation. A copy in the
-        // background can also start again with "resume".
-        let fork = hook.source.as_deref() == Some("fork");
-        if same == Some(false) || fork && same.is_none() {
-            hook.source = None;
-        }
-        if same != Some(false) && hook.agent_id.as_deref().is_none_or(str::is_empty) {
-            remember(path, hook);
+        match sender(path, pid, hook) {
+            Sender::Copy => return Ok(()),
+            // Without a source, Chat follows no other conversation.
+            Sender::Unknown => hook.source = None,
+            Sender::Own if hook.agent_id.as_deref().is_none_or(str::is_empty) => {
+                remember(path, hook);
+            }
+            Sender::Own => {}
         }
     }
     // Later batches of one message cannot follow a new progress update.
@@ -656,43 +689,78 @@ mod tests {
     }
 
     #[test]
-    fn only_a_branch_in_the_same_process_replaces_the_conversation() {
-        // The process of the second hook, and whether Chat can follow it.
-        for (second, follows) in [
-            (Some("10"), true),
-            (Some("11"), false),
-            // An older Claude Code does not name its process.
-            (None, false),
-        ] {
-            let dir = tempfile::tempdir().unwrap();
-            let log = dir.path().join("events.jsonl");
+    fn only_the_program_on_screen_replaces_the_conversation() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("events.jsonl");
+        let start = |pid: Option<&str>, id: &str, source: &str| {
+            let event = json!({"session_id":id,"hook_event_name":"SessionStart","source":source});
+            super::record(&log, pid, event.to_string().as_bytes()).unwrap();
+        };
+        let prompt = |pid: Option<&str>, id: &str| {
+            let event = json!({"session_id":id,"hook_event_name":"UserPromptSubmit"});
+            super::record(&log, pid, event.to_string().as_bytes()).unwrap();
+        };
+        let last = || {
+            let text = fs::read_to_string(&log).unwrap();
+            serde_json::from_str::<Value>(text.lines().last().unwrap()).unwrap()
+        };
+        let ready =
+            |id: &str, source: &str| json!({"event":"ready","session_id":id,"source":source});
+        let files = || {
+            ["events.jsonl", "conversation.json", "process"]
+                .map(|name| fs::read_to_string(dir.path().join(name)).unwrap())
+        };
+        let begin = || {
             File::create(&log).unwrap();
             let note = Note {
                 id: None,
                 directory: "/work".into(),
             };
             note.write(dir.path()).unwrap();
-            let hook = |pid: Option<&str>, id: &str, name: &str, source: &str| {
-                let event = json!({"session_id":id,"hook_event_name":name,"source":source});
-                super::record(&log, pid, event.to_string().as_bytes()).unwrap();
-                let text = fs::read_to_string(&log).unwrap();
-                serde_json::from_str::<Value>(text.lines().last().unwrap()).unwrap()
-            };
-            let first = second.and(Some("10"));
-            // A launch with --fork-session replaces nothing.
-            let start = hook(first, "one", "SessionStart", "fork");
-            assert_eq!(start, json!({"event":"ready","session_id":"one"}));
-            hook(first, "one", "UserPromptSubmit", "");
-            let copy = hook(second, "two", "SessionStart", "fork");
-            assert_eq!(copy["source"] == "fork", follows, "{second:?}");
-            if second.is_some() {
-                let again = hook(second, "two", "SessionStart", "resume");
-                assert_eq!(again["source"] == "resume", follows, "{second:?}");
-                hook(second, "two", "UserPromptSubmit", "");
-                let id = Note::read(dir.path()).unwrap().id;
-                assert_eq!(id.as_deref(), Some(if follows { "two" } else { "one" }));
-            }
-        }
+        };
+        let noted = || Note::read(dir.path()).unwrap().id;
+
+        begin();
+        start(Some("10"), "one", "startup");
+        prompt(Some("10"), "one");
+        // `/tui` and `/restart` go on in another process.
+        start(Some("11"), "one", "resume");
+        // A late hook of the earlier process changes nothing.
+        prompt(Some("10"), "one");
+        start(Some("11"), "two", "clear");
+        assert_eq!(last(), ready("two", "clear"));
+        prompt(Some("11"), "two");
+        assert_eq!(noted().as_deref(), Some("two"));
+        // `/fork` starts a copy in the background.
+        let before = files();
+        start(Some("12"), "three", "fork");
+        prompt(Some("12"), "three");
+        start(Some("12"), "three", "compact");
+        assert!(files() == before);
+        // `/branch` stays in the process.
+        start(Some("11"), "four", "fork");
+        assert_eq!(last(), ready("four", "fork"));
+        assert_eq!(noted().as_deref(), Some("four"));
+        // This can be a relaunch with an empty conversation. Chat stops.
+        start(Some("13"), "five", "startup");
+        assert_eq!(last(), json!({"event":"ready","session_id":"five"}));
+        assert_eq!(noted().as_deref(), Some("four"));
+
+        // An older Claude Code does not name its process.
+        begin();
+        start(None, "one", "startup");
+        start(None, "two", "resume");
+        assert_eq!(last(), ready("two", "resume"));
+        start(None, "three", "fork");
+        assert_eq!(last(), json!({"event":"ready","session_id":"three"}));
+
+        begin();
+        fs::write(dir.path().join("process"), "").unwrap();
+        start(Some("10"), "one", "fork");
+        assert_eq!(last(), json!({"event":"ready","session_id":"one"}));
+        assert_eq!(noted(), None);
+        start(Some("10"), "two", "fork");
+        assert_eq!(last(), ready("two", "fork"));
     }
 
     #[test]

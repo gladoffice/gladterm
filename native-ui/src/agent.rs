@@ -2803,7 +2803,7 @@ mod tests {
         assert_eq!(reader.held().session, "one");
         reader.update(vec![row("two", "interrupt")]).unwrap();
         assert!(!reader.conversation.left(meant));
-        // `/branch` goes on in the same program. A copy has no source.
+        // `/branch` goes on in the same program. An unknown one has no source.
         let mut branch = row("branch", "ready");
         branch["source"] = "fork".into();
         reader.update(vec![branch]).unwrap();

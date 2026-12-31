@@ -49,7 +49,7 @@ impl Sessions {
 }
 
 /// Whether a session with this source can follow another one in one process.
-/// The launcher removes `fork` from a copy that runs in a process of its own.
+/// The launcher leaves out a copy in the background, which also reports `fork`.
 pub fn switches(source: &str) -> bool {
     matches!(source, "resume" | "clear" | "fork")
 }

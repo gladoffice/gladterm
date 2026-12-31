@@ -8,6 +8,13 @@ use gpui::{
     InspectorElementId, LayoutId, Pixels, StyledText, Window, prelude::*, size,
 };
 
+/// Whether a break divides an operator, so that each row needs a shape of its own.
+/// Rows of text from right to left are not in the order of the text and stay whole.
+pub(crate) fn splits_operator(breaks: &[usize], byte: impl Fn(usize) -> Option<u8>) -> bool {
+    let mark = |at| byte(at).is_some_and(|byte| byte.is_ascii_punctuation());
+    breaks.is_sorted() && breaks.iter().any(|&at| at > 0 && mark(at - 1) && mark(at))
+}
+
 pub(super) fn text(styled: StyledText, base: usize, cx: &Context<Draft>) -> AnyElement {
     let prefs = cx.global::<crate::theme::Preferences>();
     if !prefs.editor_wrap || !prefs.editor_ligatures {
@@ -64,20 +71,16 @@ impl Element for WrappedCode {
         let source = draft.file();
         let mut breaks = Vec::new();
         let mut start = 0;
-        let mut split = false;
         for line in layout.line_layouts() {
             for at in line.wrap_boundaries() {
-                let index = start + line.runs()[at.run_ix].glyphs[at.glyph_ix].index;
-                breaks.push(index);
-                let byte = self.base + index;
-                split |= byte > 0
-                    && byte < source.byte_len()
-                    && source.byte(byte - 1).is_ascii_punctuation()
-                    && source.byte(byte).is_ascii_punctuation();
+                breaks.push(start + line.runs()[at.run_ix].glyphs[at.glyph_ix].index);
             }
             start += line.len() + 1;
         }
-        if !split {
+        if !splits_operator(&breaks, |at| {
+            let at = self.base + at;
+            (at < source.byte_len()).then(|| source.byte(at))
+        }) {
             return None;
         }
         let mut rows = draft

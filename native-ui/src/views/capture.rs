@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     capture::{Glyphs, Png, Scale, blend, color, fits},
-    chat_view::{Draft, Snapshot},
+    chat_view::{Draft, Snapshot, splits_operator},
     fonts::Face,
     i18n::tr,
     platform::{files::Place, text::Rasterizer},
@@ -362,11 +362,8 @@ impl Style {
             .iter()
             .map(|w| whole.runs()[w.run_ix].glyphs[w.glyph_ix].index)
             .collect();
-        let bytes = text.as_bytes();
-        let split = self.ligatures
-            && breaks
-                .iter()
-                .any(|&i| i > 0 && bytes[i - 1..=i].iter().all(u8::is_ascii_punctuation));
+        let split =
+            self.ligatures && splits_operator(&breaks, |at| text.as_bytes().get(at).copied());
         let parts = if split {
             // Like the editor, shape each row again if a break divides an operator.
             let starts = [0].into_iter().chain(breaks.iter().copied());
@@ -902,6 +899,17 @@ mod tests {
         same(3, 1);
         same(4, 2);
         assert_eq!(dir.path().read_dir().unwrap().count(), 2);
+    }
+
+    /// Its rows start at the left end, so their breaks run backward through the text.
+    #[test]
+    fn marks_after_a_hebrew_letter_wrap_without_a_shape_for_each_row() {
+        let style = style(&Preferences::default());
+        let system = WindowTextSystem::new(style.text.clone());
+        let text = format!("א{}", "!".repeat(60));
+        let line = style.shape(&system, &text, vec![], 0, px(120.)).unwrap();
+        assert_eq!(line.parts.len(), 1);
+        assert!(line.rows() > 3);
     }
 
     #[test]

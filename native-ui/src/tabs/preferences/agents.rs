@@ -602,9 +602,17 @@ impl Form {
                     Preview => div()
                         .flex()
                         .flex_col()
+                        .flex_none()
+                        .w(crate::theme::ui_width(cx, 130.))
                         .gap_2()
                         .items_center()
-                        .child(label(cx, ui, tr("Live preview")))
+                        .child(
+                            label(cx, ui, tr("Live preview"))
+                                .id("agent-preview-title")
+                                .max_w_full()
+                                .truncate()
+                                .tooltip(tip(tr("Live preview"))),
+                        )
                         .child(preview.take().unwrap()),
                     Id if let Some(id) = &self.selected => {
                         line = line.child(fixed(id));

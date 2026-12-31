@@ -92,6 +92,7 @@
 "pair.settings" = "開啟設定";
 "pair.invalid" = "請使用電腦上GladTerm生成的配對碼。";
 "pair.once" = "一次性連線";
+"pair.waiting" = "這臺iPhone可能仍在等待你回應本地網路訪問請求。請允許訪問，然後輕點“重新連線”。配對碼在兩分鐘內有效，直到有裝置使用它。";
 "pair.retry" = "請在電腦上重新開啟共享並掃描新碼。";
 
 "This session is no longer available. Go back and refresh the session list." = "會話已不可用，請返回並重新整理會話列表。";

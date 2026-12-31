@@ -3,6 +3,7 @@
     <string name="pair_hint">Scannez le code affiché dans GladTerm sur votre ordinateur. Utilisez uniquement un code provenant d’un ordinateur de confiance.</string>
     <string name="scan_code">Scanner le code QR</string>
     <string name="pair_prompt">Centrez le code QR de GladTerm dans le cadre</string>
+    <string name="pair_camera">Autorisez l’accès à l’appareil photo dans Paramètres ou collez le code.</string>
     <string name="paste_invite">Coller le code</string>
     <string name="pair_link">Code de connexion</string>
     <string name="pair_again">Générez un nouveau code sur l’ordinateur. Chaque code est à usage unique.</string>

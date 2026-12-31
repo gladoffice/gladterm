@@ -3,6 +3,7 @@
     <string name="pair_hint">掃描電腦上GladTerm顯示的二維碼。請僅使用來自可信電腦的二維碼。</string>
     <string name="scan_code">掃描二維碼</string>
     <string name="pair_prompt">將GladTerm二維碼置於取景框中央</string>
+    <string name="pair_camera">請在設定中允許訪問相機，或貼上配對碼。</string>
     <string name="paste_invite">貼上配對碼</string>
     <string name="pair_link">配對碼</string>
     <string name="pair_again">請在電腦上重新生成配對碼。每個配對碼僅能使用一次。</string>

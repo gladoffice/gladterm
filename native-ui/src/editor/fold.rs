@@ -346,6 +346,7 @@ impl Draft {
 
     pub(super) fn folds_changed(&mut self, cx: &mut Context<Self>) {
         self.buffer.history.typing = None;
+        self.wanted = None;
         if let Some(viewport) = &mut self.viewport {
             viewport.refold(&self.buffer, false);
         }

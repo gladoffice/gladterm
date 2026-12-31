@@ -272,6 +272,9 @@ pub(crate) struct Draft {
     /// The left button went down in this text. A file or tab that somebody
     /// drags over it selects nothing.
     pressed: bool,
+    /// How far from the left edge Up and Down look for the caret. A shorter row
+    /// does not change it. Everything else that moves the caret clears it.
+    wanted: Option<Pixels>,
     layout: Option<TextLayout>,
     viewport: Option<Box<viewport::Viewport>>,
     /// Set while something else draws the text.
@@ -389,6 +392,7 @@ impl Draft {
             viewport: None,
             stage: None,
             pressed: false,
+            wanted: None,
             top: None,
             last_caret: Rc::default(),
             scroll: ScrollHandle::new(),
@@ -480,6 +484,7 @@ impl Draft {
             code.refresh(&self.buffer.text, self.buffer.head, true, cx);
         }
         self.layout = None;
+        self.wanted = None;
         self.last_caret.set(None);
         cx.notify();
     }
@@ -547,6 +552,7 @@ impl Draft {
             self.refresh_commands(cx);
         }
         self.layout = None;
+        self.wanted = None;
         if let Some(viewport) = &mut self.viewport {
             viewport.edited(&self.buffer);
         }
@@ -588,6 +594,31 @@ impl Draft {
         self.buffer.head = index;
         self.suggestions.dismiss();
         self.selection_changed(window, cx);
+    }
+
+    fn move_rows(
+        &mut self,
+        up: bool,
+        rows: usize,
+        extend: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut target = None;
+        for _ in 0..rows {
+            let Some((index, wanted)) = self.vertical(up, window) else {
+                break;
+            };
+            target = Some(wanted);
+            self.wanted = target;
+            if std::mem::replace(&mut self.buffer.head, index) == index {
+                break;
+            }
+        }
+        if target.is_some() {
+            self.move_to(self.buffer.head, extend, window, cx);
+            self.wanted = target;
+        }
     }
 
     fn select_to(&mut self, p: Point<Pixels>, window: &Window, cx: &mut Context<Self>) {
@@ -747,9 +778,16 @@ impl Draft {
                 self.selection_changed(window, cx);
             }
             (false, "up" | "down") => {
-                if let Some(index) = self.vertical(key == "up", window) {
-                    self.move_to(index, extend, window, cx);
-                }
+                self.move_rows(key == "up", 1, extend, window, cx);
+            }
+            // Chat scrolls its messages with these keys.
+            (false, "pageup" | "pagedown")
+                if self.code.is_some()
+                    && !k.modifiers.control
+                    && !k.modifiers.alt
+                    && !k.modifiers.platform =>
+            {
+                self.move_page(key == "pageup", extend, window, cx);
             }
             _ => return, // Ordinary text comes exclusively through EntityInputHandler.
         }
@@ -795,6 +833,7 @@ impl EntityInputHandler for Draft {
         cx: &mut Context<Self>,
     ) {
         self.buffer.history.typing = None;
+        self.wanted = None;
         self.buffer.extra.clear();
         self.buffer
             .set_selection(self.buffer.text.bytes_for_utf16(range));

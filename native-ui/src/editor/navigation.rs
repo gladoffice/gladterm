@@ -254,6 +254,7 @@ impl Draft {
                 .unwrap_or(end),
         };
         self.buffer.history.typing = None;
+        self.wanted = None;
         self.buffer.extra.clear();
         self.buffer.head = self.caret_boundary(at);
         self.buffer.anchor = self.buffer.head;

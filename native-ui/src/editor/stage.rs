@@ -15,8 +15,9 @@ pub(crate) trait Stage {
     fn caret(&self, index: usize) -> Bounds<Pixels>;
     /// The closest place between two characters.
     fn hit(&self, p: Point<Pixels>) -> usize;
-    /// The caret one line up or down.
-    fn step(&self, index: usize, up: bool) -> usize;
+    /// The caret one line up or down and its wanted distance from the start of
+    /// the lines, which is that of `index` unless it is given.
+    fn step(&self, index: usize, up: bool, wanted: Option<Pixels>) -> (usize, Pixels);
     fn areas(&self, range: Range<usize>) -> Vec<Bounds<Pixels>>;
     fn underlines(&self, range: Range<usize>) -> Vec<Bounds<Pixels>>;
 }
@@ -102,6 +103,7 @@ impl Draft {
     /// Put the caret at a point of the window.
     pub(crate) fn point_at(&mut self, p: Point<Pixels>) {
         if let Some(index) = self.hit(p) {
+            self.wanted = None;
             self.buffer.set_selection(index..index);
         }
     }

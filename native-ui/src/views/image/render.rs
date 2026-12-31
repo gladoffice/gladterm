@@ -921,12 +921,19 @@ mod tests {
     #[test]
     fn up_and_down_keep_the_column_and_selections_cover_their_lines() {
         let written = written(&text("abcd\n\n中文字\nab", 0));
-        assert_eq!(written.step(4, false), 5);
-        assert_eq!(written.step(5, false), 6);
-        assert_eq!(written.step(4, true), 0);
+        let step = |index, up| written.step(index, up, None).0;
+        assert_eq!(step(4, false), 5);
+        assert_eq!(step(5, false), 6);
+        assert_eq!(step(4, true), 0);
         let last = "abcd\n\n中文字\n".len();
-        assert_eq!(written.step(last, false), last + 2);
-        assert!(written.step(last + 2, true) > 6);
+        assert_eq!(step(last, false), last + 2);
+        assert!(step(last + 2, true) > 6);
+        // An empty line in between does not change the column.
+        let (empty, wanted) = written.step(4, false, None);
+        let (below, wanted) = written.step(empty, false, Some(wanted));
+        assert_eq!((empty, below), (5, 12));
+        let (empty, wanted) = written.step(below, true, Some(wanted));
+        assert_eq!(written.step(empty, true, Some(wanted)).0, 4);
         let areas = written.areas(2..last + 1);
         assert_eq!(areas.len(), 3);
         assert_eq!(areas[0].left(), written.caret(2).left());

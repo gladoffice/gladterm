@@ -356,15 +356,33 @@ impl Preview {
         self.visible = visible;
     }
 
+    /// Find the pictures that differ from their files. The answer comes from the
+    /// background and goes to `renew`.
+    pub(super) fn changed_pictures(&self) -> impl FnOnce() -> Vec<assets::Key> + Send + use<> {
+        let pictures = self.assets.pictures().into_iter();
+        move || {
+            let changed = pictures.filter(|(key, stamp)| assets::stamp(key) != *stamp);
+            changed.map(|(key, _)| key).collect()
+        }
+    }
+
+    pub(super) fn renew(&mut self, changed: Vec<assets::Key>, cx: &mut Context<Self>) {
+        self.assets.renew(changed, cx);
+        self.draw(cx);
+    }
+
     /// Start the drawings that the last frame asked for.
     fn draw(&mut self, cx: &mut Context<Self>) {
-        while let Some(key) = self.assets.start() {
+        while let Some(key) = self.assets.start(cx) {
             let job = key.clone();
-            let drawing = cx.background_spawn(async move { assets::draw(&job) });
+            let drawing = cx.background_spawn(async move {
+                // A change during the drawing leaves an older stamp.
+                (assets::stamp(&job), assets::draw(&job))
+            });
             cx.spawn(async move |this, cx| {
-                let result = drawing.await;
+                let (stamp, result) = drawing.await;
                 let _ = this.update(cx, |this, cx| {
-                    this.assets.finish(key, result, cx);
+                    this.assets.finish(key, stamp, result, cx);
                     this.columns.clear();
                     this.list.remeasure_items(this.rendered.clone());
                     cx.notify();
@@ -832,6 +850,12 @@ impl Views {
         let preview = cx.new(|cx| Preview::new(focus, &path, root, text, source, start, cx));
         cx.subscribe(&preview, Self::markdown_event).detach();
         self.markdown = Some(preview);
+    }
+
+    /// Whether the visible preview has pictures, which can change on their own.
+    pub(super) fn previews_pictures(&self, cx: &App) -> bool {
+        let preview = self.markdown.as_ref();
+        preview.is_some_and(|preview| !preview.read(cx).assets.pictures().is_empty())
     }
 
     /// Release all drawings, but remember the place.

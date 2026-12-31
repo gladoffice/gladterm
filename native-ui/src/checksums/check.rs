@@ -191,7 +191,12 @@ pub fn read_list(path: &Path) -> io::Result<List> {
     }
     let mut bytes = Vec::new();
     file.take(LIST).read_to_end(&mut bytes)?;
-    let list = read(&String::from_utf8(bytes).map_err(|_| wrong())?, path);
+    // By its first bytes it can be UTF-16, which > writes in Windows PowerShell.
+    let (text, _, damaged) = encoding_rs::UTF_8.decode(&bytes);
+    if damaged {
+        return Err(wrong());
+    }
+    let list = read(&text, path);
     if list.lines.is_empty() {
         return Err(wrong());
     }
@@ -313,6 +318,20 @@ mod tests {
         let entries = vec![(file.clone(), entry)];
         save(&file, dir.path(), entries, &[Algorithm::Sha256], true).unwrap_err();
         assert_eq!(fs::read_to_string(file).unwrap(), "keep");
+    }
+
+    #[test]
+    fn a_list_of_windows_powershell_is_read() {
+        let dir = files::tempdir().unwrap();
+        let path = dir.path().join("list");
+        let text = format!("\u{feff}{}  项目.txt\r\n", "ab".repeat(32));
+        let bytes: Vec<_> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        fs::write(&path, bytes).unwrap();
+        let list = read_list(&path).unwrap();
+        assert_eq!(list.lines[0].name, "项目.txt");
+        assert!(list.unknown.is_empty());
+        fs::write(&path, b"abababab  \xcf\xee").unwrap();
+        assert!(read_list(&path).is_err());
     }
 
     #[test]

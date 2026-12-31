@@ -1555,7 +1555,14 @@ test('Copy comes first and Quote is there only for selected text', async ({ page
   await expect(demo.locator('.compose-tools button').first()).toHaveAccessibleName('Copy');
   await expect(quote).toBeHidden();
   await draft.fill('Before ');
-  await demo.locator('.messages .question').first().selectText();
+  // Select as a person does. selectText() would move the caret of the draft.
+  const question = demo.locator('.messages .question').first();
+  await question.scrollIntoViewIfNeeded();
+  const box = await question.boundingBox();
+  await page.mouse.move(box.x + 3, box.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 4, box.y + box.height - 8, { steps: 6 });
+  await page.mouse.up();
   await expect(quote).toBeVisible();
   await quote.click();
   await expect(draft).toHaveValue(/^Before > Which cities [^]*src\/main\.rs[^]*Please add Lima\.\n$/);

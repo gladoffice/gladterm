@@ -1114,9 +1114,22 @@
   }
   .messages .question {
     margin: 0 0 0.3em;
-    padding: 0.55em 1.1em;
-    border-radius: 10px;
     background: light-dark(#dfe2e7, #34363a);
+  }
+  /* A bubble is as wide as its text. Code and tables take all the room. */
+  .messages :is(.question, .reply) {
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 0 0.3em;
+    padding: 0.7em 1.4em;
+    border-radius: 12px;
+  }
+  .messages .reply:has(figure, pre, table, ul) {
+    width: auto;
+    padding-inline: 0.6em;
+  }
+  .messages .reply:has(figure, pre, table, ul) > :not(figure, pre, table) {
+    margin-inline: 0.8em;
   }
   .question p {
     margin: 0;
@@ -1129,8 +1142,7 @@
     white-space: normal;
   }
   .messages .reply {
-    margin: 0;
-    padding: 0 0.85em 0.3em;
+    background: light-dark(#e6e7e9, #272727);
     line-height: 1.56;
   }
   .messages .source {

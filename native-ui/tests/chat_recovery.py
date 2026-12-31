@@ -461,9 +461,12 @@ def background_command(api):
         dialog(False)
         report("a later status")
         wait("ready with an unknown status", ready)
-        dialog(True)
+        # Chat has to read the report before the prompt is back. Until then any
+        # screen could be from before the dialog.
         report("waiting")
         wait("not ready during another dialog", lambda: chat_active() and not ready())
+        dialog(True)
+        x("sleep", 0.5)
         # The empty prompt is back before the status changes, or without that.
         dialog(False)
         wait("ready with an old status", ready)

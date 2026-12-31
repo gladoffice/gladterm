@@ -426,26 +426,54 @@ pub fn textmate(text: &str, name: &str) -> Result<Vec<Half>> {
     Ok(scoped(name, get, keys, textmate_rules(root)))
 }
 
+/// Split at spaces outside parentheses.
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    let mut depth = 0;
+    text.split(move |c| {
+        match c {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            _ => {}
+        }
+        depth == 0 && c == ' '
+    })
+    .filter(|word| !word.is_empty())
+}
+
+/// The opacity that `alpha(0.5)` or `a(0.5)` sets.
+fn alpha(word: &str) -> Option<f32> {
+    let value = word
+        .strip_prefix("alpha(")
+        .or_else(|| word.strip_prefix("a("))?;
+    let value: f32 = value.strip_suffix(')')?.trim().parse().ok()?;
+    Some(value.clamp(0., 1.))
+}
+
 /// Sublime Text adds variables and color functions.
 pub fn sublime(file: &Value, name: &str) -> Vec<Half> {
     let resolve = |value: &Value| {
         let mut text = value.as_str()?.trim();
-        for _ in 0..8 {
-            // Adjusted colors keep their base color.
-            text = text.strip_prefix("color(").map_or(text, str::trim);
-            let Some(rest) = text.strip_prefix("var(") else {
+        let mut opacity = None;
+        for _ in 0..16 {
+            if let Some(rest) = text.strip_prefix("color(") {
+                // Other adjustments than the opacity keep the base color.
+                let mut words = words(rest.strip_suffix(')')?);
+                text = words.next()?;
+                opacity = opacity.or_else(|| words.find_map(alpha));
+            } else if let Some(rest) = text.strip_prefix("var(") {
+                text = file["variables"][rest.split(')').next()?.trim()]
+                    .as_str()?
+                    .trim();
+            } else {
                 break;
-            };
-            text = file["variables"][rest.split(')').next()?.trim()]
-                .as_str()?
-                .trim();
+            }
         }
-        // Keep one color out of a longer expression.
-        let end = match text.find('(') {
-            Some(_) => text.find(')').map(|i| i + 1),
-            None => text.find([' ', ')']),
+        let Some(opacity) = opacity else {
+            return Some(text.to_owned());
         };
-        Some(text[..end.unwrap_or(text.len())].to_owned())
+        let base = String::from(color(text, BLACK)?);
+        // Rounded up, because reading it back rounds down to a percentage.
+        Some(format!("{base}{:02x}", (opacity * 255.).ceil() as u8))
     };
     let rules = file["rules"].as_array().into_iter().flatten();
     let rules = rules.filter_map(|rule| {
@@ -587,6 +615,28 @@ mod tests {
     }
 
     #[test]
+    fn sublime_opacity_blends_over_the_background() {
+        // The form of Catppuccin Mocha.
+        let file = json!({
+            "variables": { "text": "#cdd6f4", "overlay1": "#7f849c", "base": "#1e1e2e" },
+            "globals": {
+                "background": "var(base)", "foreground": "var(text)",
+                "line_highlight": "color(var(text) alpha(0.07))",
+                "selection": "color(var(overlay1) alpha(0.4))",
+                "caret": "color(#fff alpha(0.5))",
+                "gutter_foreground": "color(hsl(0, 100%, 50%) blend(#000 50%) a(0.2))",
+            },
+        });
+        let editor = sublime(&file, "a").remove(0).parts.editor.unwrap();
+        let base = Color(0x1e1e2e);
+        assert_eq!(editor.foreground, Color(0xcdd6f4));
+        assert_eq!(editor.current_line, base.mix(editor.foreground, 7));
+        assert_eq!(editor.selection, base.mix(Color(0x7f849c), 40));
+        assert_eq!(editor.cursor, base.mix(WHITE, 50));
+        assert_eq!(editor.line_number, base.mix(Color(0xff0000), 20));
+    }
+
+    #[test]
     fn sublime_variables_and_jetbrains_short_colors() {
         let file = json!({
             "variables": { "blue": "hsl(210, 50%, 60%)", "link": "var(blue)", "bg": "#102030" },
@@ -596,7 +646,7 @@ mod tests {
         let half = sublime(&file, "a").remove(0);
         let editor = half.parts.editor.unwrap();
         assert_eq!(editor.background, Color(0x102030));
-        assert_eq!(editor.cursor, Color(0x6699cc));
+        assert_eq!(editor.cursor, Color(0x102030).mix(Color(0x6699cc), 50));
         assert_eq!(editor.syntax.keyword, Color(0x6699cc));
         assert_eq!(editor.syntax.string, Color(0xeeeeee));
 

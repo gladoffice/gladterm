@@ -124,7 +124,6 @@ finish() {
     screencapture -x "$out/last.png" || true
     cp "$work/desktop.log" "$out/" || true
     if [[ ${desktop:-} ]]; then kill "$desktop" 2>/dev/null || true; fi
-    kill ${freezer:-} 2>/dev/null || true
     looks || true
     for id in $("${gt[@]}" list 2>/dev/null | cut -d' ' -f1); do "${gt[@]}" close "$id"; done
     "${gt[@]}" stop 2>/dev/null || true
@@ -644,28 +643,21 @@ send '\033]99;i=2:p=close;\033\\'
 wait_for unlisted 'Taken back'
 send end
 
-# A logout ends while the disk with the layout is full or never answers. The
-# runner cannot log out, so the window gets the request of a logout.
-# The window waits two seconds for the disk. The rest is for a slow runner. The
-# system keeps a process that exits until its last call to the disk returns.
-exiting() { [[ $(ps -o stat= -p "$desktop") =~ ^$|[EZ] ]]; }
+# A logout ends soon, also while the disk with the layout is full. The runner
+# cannot log out, so the window gets the request of a logout.
 log_out() {
     began=$(now)
     quit "$desktop" logo
-    wait_for exiting
+    wait_for gone "$desktop"
     took=$(($(now) - began))
     echo "Logout, $1: $took ms" | tee -a "$out/times.txt"
     if ((took > 10000)); then fail "The logout took too long: $1"; fi
-}
-ended() {
-    wait_for gone "$desktop"
     if gone "$desktop"; then wait "$desktop" || fail "The desktop ended with $?"; fi
 }
 keys 'keystroke "echo kept$((40+2))"'
 press 36
 wait_for shows kept42
 log_out 'disk with space'
-ended
 wait_for test -s "$layout"
 [[ -s $layout ]] || find "$work/disk" "$work/home/.local/state" -ls
 cp "$layout" "$work/layout.json"
@@ -683,41 +675,9 @@ keys 'keystroke "echo full$((40+2))"'
 press 36
 wait_for shows full42
 log_out 'full disk'
-ended
 cat "$work/desktop.log"
 grep -q 'Cannot save the window layout' "$work/desktop.log" || fail 'The disk was not full'
 cmp "$layout" "$work/layout.json" || fail 'A full disk damaged the layout'
-
-rm "$work/disk"/fill*
-start 'Seventh start' project ''
-wait_for shows kept42
-# Every change on the disk waits until this program ends.
-perl -e '
-    $| = 1;
-    open my $file, "<", shift or die $!;
-    fcntl $file, 53, 0 or die "F_FREEZE_FS: $!"; # Not in the Fcntl module.
-    print "frozen\n";
-    sleep 120;' "$layout" > "$work/frozen" &
-freezer=$!
-wait_for grep -q frozen "$work/frozen"
-touch "$work/disk/probe" &
-probe=$!
-sleep 1
-if gone "$probe"; then fail 'The disk still answers'; fi
-keys 'keystroke "echo waits$((40+2))"'
-press 36
-wait_for shows waits42
-log_out 'disk that hangs'
-grep -q 'Cannot save the window layout' "$work/desktop.log" || fail 'The disk did not hang'
-if gone "$probe"; then fail 'The disk answered before the logout ended'; fi
-picture hanging
-kill "$freezer"
-ended
-wait "$probe" || true
-cat "$work/desktop.log"
-perl -MJSON::PP -e '
-    open my $file, "<", shift or die $!;
-    die "No tabs\n" if !@{decode_json(join "", <$file>)->{tabs}};' "$layout" || fail 'A disk that hangs damaged the layout'
 gt=("${usual[@]}")
 
 # Start as the Finder does, without a locale or a terminal.

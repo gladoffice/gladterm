@@ -28,6 +28,8 @@ from flow import (
 from sessions import close_window
 from workspace import send
 
+from tests.processes import listens
+
 # The test runner makes XDG_RUNTIME_DIR equal to its disposable HOME.
 RUNTIME = HOME / f"gladterm-{os.getuid()}"
 
@@ -183,7 +185,7 @@ if __name__ == "__main__":
     with process(
         APP, "serve", "--engine", os.environ["GLADTERM_ENGINE"], cwd=HOME
     ) as daemon:
-        wait("private service", control.is_socket)
+        wait("private service", lambda: listens(control))
         with closing(Connection(str(control))) as api:
             pids = {i: shell(api)["pid"] for i in (1, 2)}
             with window(1, cli=[APP]) as wid:

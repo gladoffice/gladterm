@@ -40,6 +40,7 @@ from selection import copied
 from sessions import close_window
 from workspace import palette, send, title, welcome
 
+from tests.processes import wait_for_service
 from tests.test_daemon import visible
 
 
@@ -88,7 +89,7 @@ class Panes(unittest.TestCase):
         )
         self.daemon = daemon
         self.addCleanup(daemon.terminate)
-        wait("private daemon", Path(SOCKET).is_socket)
+        wait_for_service(daemon, SOCKET)
         self.api = self.enterContext(closing(Connection(SOCKET)))
         shell(self.api)
 

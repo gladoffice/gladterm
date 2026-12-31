@@ -17,7 +17,7 @@ import time
 import unittest
 from pathlib import Path
 
-from tests.processes import LINUX, PATH, alive, listens, terminal
+from tests.processes import LINUX, PATH, alive, terminal, wait_for_service
 from ui.wire import Connection
 
 
@@ -50,11 +50,7 @@ class DaemonTests(unittest.TestCase):
         )
         cls.addClassCleanup(cls.server.wait, timeout=15)
         cls.addClassCleanup(cls.server.terminate)
-        deadline = time.monotonic() + 15
-        while not listens(cls.path):
-            if cls.server.poll() is not None or time.monotonic() > deadline:
-                raise RuntimeError("gladtermd did not start")
-            time.sleep(0.01)
+        wait_for_service(cls.server, cls.path)
 
     def connect(self, limit=10):
         client = socket.socket(socket.AF_UNIX)
@@ -669,11 +665,7 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
         )
         self.addCleanup(server.wait, timeout=15)
         self.addCleanup(server.kill)
-        deadline = time.monotonic() + 15
-        while not path.is_socket():
-            self.assertIsNone(server.poll())
-            self.assertLess(time.monotonic(), deadline)
-            time.sleep(0.01)
+        wait_for_service(server, path)
         agent = """
 import json, os, signal, socket
 with socket.socket(socket.AF_UNIX) as sock:

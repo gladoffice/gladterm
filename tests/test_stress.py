@@ -337,7 +337,7 @@ input()
             )
             self.addCleanup(following.wait)
             self.addCleanup(following.kill)
-            self.until("the next service", lambda: Path(self.path).is_socket())
+            self.until("the next service", self.listens)
             self.assertEqual(self.call("list")["sessions"], [])
         self.server.wait(3)
 

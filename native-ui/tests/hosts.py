@@ -29,6 +29,7 @@ from flow import (
 from flow import title as window_title
 from sessions import close_window
 
+from tests.processes import wait_for_service
 from tests.ssh_tunnel import isolated_server
 from tests.test_daemon import visible
 
@@ -38,7 +39,7 @@ def local_service():
     path = Path.home() / f"gladterm-{os.getuid()}/control"
     with sp.Popen([CLI[0], "serve"]) as child:
         try:
-            wait("local service", path.is_socket)
+            wait_for_service(child, path)
             with closing(Connection(str(path))) as local:
                 yield local
         finally:

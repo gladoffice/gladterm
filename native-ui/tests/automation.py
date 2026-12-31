@@ -21,6 +21,7 @@ from flow import (
 from sessions import close_window
 from workspace import send, title
 
+from tests.processes import wait_for_service
 from tests.test_daemon import visible
 
 APP = ROOT / "gladterm"
@@ -402,7 +403,7 @@ if __name__ == "__main__":
         [APP, "serve", "--engine", env["GLADTERM_ENGINE"]], cwd=HOME, env=env
     ) as daemon:
         try:
-            wait("private service", control.is_socket)
+            wait_for_service(daemon, control)
             with (
                 closing(Connection(str(control))) as api,
                 window(

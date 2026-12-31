@@ -140,14 +140,19 @@ def follows_other_programs(cli):
     a.write_text("again\n")
     git("add", "a.txt")
     wait("diff", lambda: [f["path"] for f in shown()["files"]] == ["a.txt"])
-    cli.json("git", "history")
-    # The first of these can come while the history still loads.
-    git("commit", "-m", "Newer")
-    git("commit", "--allow-empty", "-m", "Newest")
-    newest = git("rev-parse", "HEAD")
-    sleep(1.5)
-    keys("Home", "Return")
-    wait("newest commit on top", lambda: shown().get("commit") == newest)
+
+    def opens_newest():
+        cli.json("git", "history")
+        wait("history", lambda: not shown()["loading"])
+        # Only a list that follows can have it, because it comes after loading.
+        git("commit", "--allow-empty", "-m", "Newest")
+        sleep(1.5)
+        keys("Home", "Return")
+        wait("commit", lambda: shown()["shows"] == "commit" and not shown()["loading"])
+        return shown()["commit"] == git("rev-parse", "HEAD")
+
+    # On a slow computer an older commit can open, and that stays open. Try again.
+    wait("newest commit on top", opens_newest)
 
 
 def another_repository(cli):

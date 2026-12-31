@@ -28,6 +28,7 @@ from flow import (
     x,
 )
 
+from tests.processes import wait_for_service
 from ui.wire import Connection
 
 RESPONSE = """## A terminal with two views
@@ -379,7 +380,7 @@ if __name__ == "__main__":
 
     with sp.Popen([*CLI, "serve"], env=env, cwd=home) as proc:
         try:
-            wait("server", Path(SOCKET).is_socket)
+            wait_for_service(proc, SOCKET)
             sid = int(
                 sp.check_output([*CLI, "claude", "--cd", project, "--detach"], env=env)
             )

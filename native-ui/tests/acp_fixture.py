@@ -8,8 +8,9 @@ from pathlib import Path
 
 import classic
 from crash import window
-from flow import CLI, Connection, count, screen, terminal_active, wait
+from flow import CLI, Connection, count, screen, terminal_active
 
+from tests.processes import wait_for_service
 from tests.test_acp import STATUS_AGENT
 
 
@@ -37,7 +38,7 @@ def desktop(name, start=None):
     )
     with sp.Popen([CLI[0], "serve"], cwd=home, env=env) as daemon:
         try:
-            wait("service", control.is_socket)
+            wait_for_service(daemon, control)
             with (
                 closing(Connection(str(control))) as api,
                 window(cli=[CLI[0], *start]) as wid,

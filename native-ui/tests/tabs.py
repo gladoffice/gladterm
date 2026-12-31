@@ -20,6 +20,7 @@ from flow import (
     x,
 )
 
+from tests.processes import wait_for_service
 from tests.test_daemon import visible
 
 HOME = Path.home()
@@ -174,7 +175,7 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
         [*CLI, "serve", "--engine", os.environ["GLADTERM_ENGINE"]], cwd=HOME
     ) as server:
         try:
-            wait("private daemon", Path(SOCKET).is_socket)
+            wait_for_service(server, SOCKET)
             with closing(Connection(SOCKET)) as api, sp.Popen([*CLI, "open"]) as app:
                 try:
                     exercise(api, app)

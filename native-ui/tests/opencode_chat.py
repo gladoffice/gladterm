@@ -17,6 +17,7 @@ from workspace import send
 
 from tests import opencode_acp
 from tests.opencode_acp import action, copy_last_code, wait_ready
+from tests.processes import wait_for_service
 from tests.test_daemon import visible
 from ui.wire import Connection
 
@@ -215,7 +216,7 @@ def main():
         threading.Thread(target=provider.serve_forever, daemon=True).start()
         with sp.Popen([CLI[0], "serve"], cwd=home) as daemon:
             try:
-                wait("daemon", control.is_socket)
+                wait_for_service(daemon, control)
                 command = ["open", "--cd", project]
                 if not inline:
                     command = ["run", "opencode", "--native", "--cd", project]

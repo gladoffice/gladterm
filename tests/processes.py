@@ -4,6 +4,7 @@ import os
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 LINUX = sys.platform == "linux"
@@ -24,10 +25,18 @@ def listens(path):
     """Whether a service accepts connections. Its socket file exists a bit earlier."""
     with socket.socket(socket.AF_UNIX) as client:
         try:
-            client.connect(path)
+            client.connect(str(path))
         except (FileNotFoundError, ConnectionRefusedError):
             return False
         return True
+
+
+def wait_for_service(process, path):
+    deadline = time.monotonic() + 30
+    while not listens(path):
+        if process.poll() is not None or time.monotonic() > deadline:
+            raise RuntimeError(f"gladtermd did not start: {process.poll()}")
+        time.sleep(0.01)
 
 
 def terminal(pid):

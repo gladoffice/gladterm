@@ -12,7 +12,7 @@ import time
 import unittest
 from pathlib import Path
 
-from tests.processes import PATH
+from tests.processes import PATH, wait_for_service
 from ui.wire import Connection
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -77,7 +77,7 @@ class AgentStatusTests(unittest.TestCase):
         self.addCleanup(daemon.wait, timeout=15)
         self.addCleanup(daemon.terminate)
         path = self.home / f"gladterm-{os.getuid()}/control"
-        self.wait_until("the service", path.is_socket)
+        wait_for_service(daemon, path)
         self.control = Connection(str(path))
         self.addCleanup(self.control.close)
         self.qwen = self.home / "qwen"

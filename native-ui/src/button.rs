@@ -130,6 +130,20 @@ pub fn keyboard(w: &Window, cx: &App) -> Option<FocusHandle> {
         .or_else(|| w.focused(cx))
 }
 
+/// The click of a button that goes away with it, such as one in a row. What
+/// comes under the pointer next must not get the second half of a double click.
+pub fn once(
+    press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    move |e, w, cx| {
+        if e.click_count() < 2 {
+            press(e, w, cx);
+        } else {
+            cx.stop_propagation();
+        }
+    }
+}
+
 /// A button that stays in its place while it has nothing to do. Readers say so.
 /// Callers dim it and leave out the click.
 pub fn disabled(button: Stateful<Div>) -> Stateful<Div> {

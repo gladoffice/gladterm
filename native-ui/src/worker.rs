@@ -304,7 +304,8 @@ impl Worker {
                     } else {
                         None
                     };
-                    let mut agent = agent::EventLog { group, ..Default::default() };
+                    let mut agent = agent::EventLog::default();
+                    agent.group = group;
                     let mut first_projection = true;
                     let mut painter = rich::Painter::default();
                     if live { agent.live = Some(Live::default()); }

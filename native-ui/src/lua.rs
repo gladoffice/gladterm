@@ -177,7 +177,7 @@ mod chat_tests {
         "#
         );
         std::fs::write(file.path(), plugin).unwrap();
-        let (worker, rx) = Worker::start(file.path().to_str().unwrap()).unwrap();
+        let (worker, rx) = Worker::start(file.path().to_str().unwrap(), None).unwrap();
         worker.enqueue(Request {
             initial: true,
             records,

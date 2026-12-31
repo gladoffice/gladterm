@@ -2386,7 +2386,7 @@ fn mutate_reader_transcripts_and_index() {
                 return;
             };
             let _ = local_time(&timestamp(agent, &value));
-            let _ = edits::references(agent, &value, None, Path::new("x.rs"));
+            let _ = edits::references(agent, &value, None, &["x.rs".into()]);
             let found = message(agent, &value);
             if data == seed {
                 assert_eq!(found.as_ref().unwrap().1, "窗口");

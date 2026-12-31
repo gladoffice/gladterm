@@ -219,7 +219,7 @@ impl Client {
         cx.spawn(async move |this, cx| {
             let follow = async {
                 let harness = Harness::in_terminal(&source.plugin).context("Unknown agent")?;
-                let (mut worker, mut replies) = Worker::start(&source.plugin)?;
+                let (mut worker, mut replies) = Worker::start(&source.plugin, None)?;
                 let mut last: Option<Review> = None;
                 let mut reader = Reader::default();
                 let mut shown = pages.count;
@@ -310,7 +310,7 @@ impl Client {
                         (Some(t), Some(Review::Transcript(old))) if !old.same_session(&t) => {
                             // After /clear or /resume the program itself names the new
                             // one, so follow it from the start.
-                            (worker, replies) = Worker::start(&source.plugin)?;
+                            (worker, replies) = Worker::start(&source.plugin, None)?;
                             reader = Reader::default();
                             last = None;
                             Review::Transcript(t)
@@ -1145,7 +1145,7 @@ pub(crate) fn replay(adapter: &str, path: &Path) -> Result<()> {
         revision.is_some(),
         "End the last JSONL record with a newline."
     );
-    let (worker, rx) = Worker::start(adapter)?;
+    let (worker, rx) = Worker::start(adapter, None)?;
     worker
         .enqueue(Request {
             initial: true,

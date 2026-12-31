@@ -184,6 +184,13 @@ impl ClosedTabs {
         self.0.drain(..extra);
     }
 
+    /// Add those of another window by the time they closed.
+    pub fn merge(&mut self, closed: Vec<Closed>) {
+        self.0.extend(closed);
+        self.0.sort_by_key(|tab| tab.id);
+        self.add(vec![]);
+    }
+
     /// A new view goes on where the last one of its kind closed.
     pub fn opened(&mut self, kind: Kind, folder: &Path) {
         let same = |tab: &Closed| {
@@ -1112,6 +1119,15 @@ mod tests {
         let plugin = Item::Plugin("custom".into());
         tab.parts.push((2, Part::View(plugin, None)));
         assert_eq!(tab.traits(false), (true, true));
+    }
+
+    #[test]
+    fn tabs_of_another_window_are_in_the_order_of_closing() {
+        let mut closed = ClosedTabs::default();
+        closed.add((10..20).map(|id| tab(&[id])).collect());
+        closed.merge(vec![tab(&[5]), tab(&[15]), tab(&[30])]);
+        let order: Vec<_> = closed.0.iter().map(|tab| tab.id).collect();
+        assert_eq!(order, [12, 13, 14, 15, 15, 16, 17, 18, 19, 30]);
     }
 
     #[test]

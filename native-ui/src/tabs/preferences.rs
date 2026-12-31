@@ -974,18 +974,34 @@ impl SettingsWindow {
     /// JSON of a separate file. If something is, this shows it with the reason.
     pub(super) fn may_close(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
         let source = self.editor.source.as_ref();
-        if source.is_some_and(|source| !source.is_draft()) && !self.leave_source(true, w, cx) {
-            return false;
-        }
+        let source = source.is_some_and(|s| !s.is_draft()) && !self.leave_source(true, w, cx);
         let form = self.editor.agents.as_ref();
-        if !form.is_some_and(|form| form.edited(cx)) {
+        if !source && !form.is_some_and(|form| form.edited(cx)) {
             return true;
         }
-        if self.page != Page::Acp || self.filtering(cx) {
+        let elsewhere = |s: &Self, cx: &App| s.page != Page::Acp || s.filtering(cx);
+        if !source && elsewhere(self, cx) {
             self.select(Page::Acp, w, cx);
         }
-        let form = self.editor.agents.as_mut();
-        form.is_none_or(|form| form.can_leave(cx))
+        // A dialog or an input method can keep the user on another page.
+        let elsewhere = elsewhere(self, cx);
+        let reason = Some(tr("Save or discard your edits first.").to_owned());
+        if let Some(dialog) = &self.dialog {
+            dialog.update(cx, |dialog, cx| {
+                dialog.error = reason;
+                cx.notify();
+            });
+        } else if let Some(dialog) = &mut self.editor.dialog {
+            dialog.error = reason;
+        } else if !source && self.page == Page::Hosts && !self.filtering(cx) {
+            self.hosts.error = reason;
+        } else if source || elsewhere {
+            self.editor.error = reason;
+        } else if let Some(form) = &mut self.editor.agents {
+            form.can_leave(cx);
+        }
+        cx.notify();
+        false
     }
 
     pub(super) fn finish_preferences(

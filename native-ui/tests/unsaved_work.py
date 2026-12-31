@@ -6,11 +6,21 @@ import subprocess as sp
 from contextlib import contextmanager
 from pathlib import Path
 
+import classic
 from acp_fixture import chat, desktop, typing
 from cli import APP, FAILED, HOME, Cli, main
 from closing import click_end, review_ready
 from editor import check_kept_draft, keys
-from flow import return_to_main, settings_window, title, visible_windows, wait, x
+from flow import (
+    count,
+    return_to_main,
+    screen,
+    settings_window,
+    title,
+    visible_windows,
+    wait,
+    x,
+)
 from sessions import close_window
 from workspace import send
 
@@ -155,8 +165,16 @@ def settings_close(cli):
     stays(child, "unfinished")
     close_window(child)
     stays(child, "unfinished")
-    # From another page, this returns to the form.
+    # A dialog on another page shows the reason itself.
     settings("keys")
+    x("key", "alt+shift+r", "sleep", 0.4)
+    everything = (0, 0, *screen().size)
+    before = count(classic.RED, everything)
+    close_window(child)
+    wait("reason", lambda: count(classic.RED, everything) > before + 20)
+    assert child in visible_windows(cli.wid)
+    x("key", "Escape", "sleep", 0.3)
+    # Without one, this returns to the form.
     x("key", "Escape")
     stays(child, "unfinished")
     x("mousemove", 262, 725, "click", 1, "sleep", 0.3)  # Discard

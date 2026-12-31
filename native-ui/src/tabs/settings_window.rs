@@ -261,9 +261,13 @@ impl Tabs {
                     SettingsWindow::watch_focus(w, cx);
                     let settings = cx.weak_entity();
                     w.on_window_should_close(cx, move |w, cx| {
-                        settings
-                            .update(cx, |s, cx| s.may_close(w, cx))
-                            .unwrap_or(true)
+                        let may = settings.update(cx, |s, cx| s.may_close(w, cx));
+                        let may = may.unwrap_or(true);
+                        if !may {
+                            // It can be minimized or behind another window.
+                            w.activate_window();
+                        }
+                        may
                     });
                     let tabs = main.read(cx).unwrap();
                     let (keys, launchers) = (tabs.keys.clone(), tabs.launchers.clone());

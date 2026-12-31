@@ -196,7 +196,7 @@ pub(crate) struct Dialog {
     scroll: ScrollHandle,
     confirm: bool,
     busy: bool,
-    error: Option<String>,
+    pub(super) error: Option<String>,
 }
 
 impl Dialog {

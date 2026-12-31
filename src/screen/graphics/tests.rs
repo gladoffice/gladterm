@@ -253,6 +253,12 @@ fn iterm_pictures_have_the_size_that_a_program_asks_for() {
         let image = &now.terminal.images[0];
         assert_eq!((image.cols, image.rows), (6, 1));
         assert_eq!(now.cursor.unwrap().1, 0);
+        // 17 rows shrink to exactly three, whatever the rounding.
+        let (mut screen, _) = open(engine, 40, 10);
+        let size = "width=17;height=17";
+        screen.advance(format!("\x1b[38G\x1b]1337;File=inline=1;{size}:{png}\x07").as_bytes());
+        let image = &frame(&mut screen).terminal.images[0];
+        assert_eq!((image.cols, image.rows), (3, 3));
     }
 }
 

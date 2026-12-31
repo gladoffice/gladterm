@@ -263,7 +263,8 @@ impl Fit {
         let full = if cols == 0 { aw } else { wide };
         let (cols, rows, aw, ah) = if room > 0. && full > room {
             let scale = room / full;
-            let rows = (tall * scale / ch).ceil() as u32;
+            // Rounding errors must not add a row.
+            let rows = (tall * scale / ch - 1e-9).ceil() as u32;
             (args.num("room"), rows, aw * scale, ah * scale)
         } else {
             (cols, rows, aw, ah)

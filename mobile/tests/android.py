@@ -104,11 +104,14 @@ def fill(index, value):
 @contextmanager
 def loopback(host_port):
     # Keep the temporary sshd reachable even on images without a network route.
-    port = adb("reverse", "tcp:0", f"tcp:{host_port}")
+    # adb keeps one target for tcp:0. A second one makes its server abort when the
+    # phone uses the first, so name the port.
+    port = f"tcp:{host_port}"
+    adb("reverse", "--no-rebind", port, port)
     try:
-        yield port
+        yield str(host_port)
     finally:
-        adb("reverse", "--remove", f"tcp:{port}")
+        adb("reverse", "--remove", port)
 
 
 def secure():

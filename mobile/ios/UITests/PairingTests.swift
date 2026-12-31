@@ -101,9 +101,10 @@ final class PairingTests: XCTestCase {
     }
 
     func testPairedTerminal() throws {
-        guard let invitation = ProcessInfo.processInfo.environment["INVITATION"] else {
+        guard let pipe = ProcessInfo.processInfo.environment["INVITATION"] else {
             throw XCTSkip("Run it with mobile/ios/Tests/simulator.py")
         }
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)"]
         app.launch()
@@ -118,7 +119,9 @@ final class PairingTests: XCTestCase {
         app.buttons["joinShare"].tap()
         let code = app.secureTextFields["invitation"]
         code.tap()
-        code.typeText(invitation)
+        // The computer creates the invitation now. It lasts only two minutes.
+        let invitation = try XCTUnwrap(FileHandle(forReadingAtPath: pipe)).readDataToEndOfFile()
+        code.typeText(String(decoding: invitation, as: UTF8.self))
         app.buttons["pairConnect"].tap()
         expect("Control allowed")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'PTY 1'")).firstMatch.tap()

@@ -1,9 +1,10 @@
 """Pair the app in the simulator with a real service on this Mac.
 
-Run COMMAND, which starts testPairedTerminal, with an invitation. xcodebuild gives
-the variable TEST_RUNNER_INVITATION to the test as INVITATION.
+Run COMMAND, which starts testPairedTerminal. The test reads the invitation from the
+pipe in INVITATION. xcodebuild takes that from TEST_RUNNER_INVITATION.
 """
 
+import errno
 import os
 import subprocess as sp
 import sys
@@ -27,18 +28,33 @@ time.sleep(600)
 """
 
 
+def requested(pipe, test):
+    """Wait until the test reads the pipe. xcodebuild can need minutes to start it."""
+    while test.poll() is None:
+        try:
+            return os.open(pipe, os.O_WRONLY | os.O_NONBLOCK)
+        except OSError as error:
+            if error.errno != errno.ENXIO:
+                raise
+        time.sleep(0.5)
+    sys.exit("The test ended before it asked for an invitation")
+
+
 def exercise(command):
-    with (
-        daemon([sys.executable, "-I", "-c", PROGRAM]) as (path, client),
-        invitation(path, control=True) as (process, code),
-        sp.Popen(command, env={**os.environ, "TEST_RUNNER_INVITATION": code}) as test,
-    ):
-        revoked = False
-        while test.poll() is None:
-            if not revoked and "text 你好" in text(client):
+    with daemon([sys.executable, "-I", "-c", PROGRAM]) as (path, client):
+        pipe = path.parent / "invitation"
+        os.mkfifo(pipe)
+        env = {**os.environ, "TEST_RUNNER_INVITATION": str(pipe)}
+        with sp.Popen(command, env=env) as test:
+            reader = requested(pipe, test)
+            with invitation(path, control=True) as (process, code):
+                os.write(reader, code.encode())
+                os.close(reader)
+                while test.poll() is None and "text 你好" not in text(client):
+                    time.sleep(1)
+                revoked = test.poll() is None
                 process.stdin.close()
-                revoked = True
-            time.sleep(1)
+                test.wait()
     assert test.returncode == 0 and revoked
     print("Simulator pairing, held Enter, Chinese text, rotation and revocation OK")
 

@@ -251,7 +251,7 @@ pub async fn run(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<E
         std::future::pending::<()>().await
     };
     let status = tokio::select! {
-        status = tui.wait() => status?,
+        status = bound_child::wait(&mut tui) => status?,
         _ = hangup.recv() => return Ok(ExitCode::FAILURE),
         () = watch => unreachable!(),
     };

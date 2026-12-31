@@ -166,7 +166,7 @@ On X11, Fcitx5 can report when the input method is inactive. Hidden candidates o
 
 ## Chat
 
-Run `claude`, `codex` or `opencode` in a fresh default Bash or Zsh tab, then press **F6** to switch to Chat. The switch in the title bar always shows two views of the same conversation.
+Run `claude`, `codex` or `opencode` in a fresh default Bash or Zsh tab, then press **F6** to switch to Chat. The switch in the title bar always shows two views of the same conversation. **Ctrl+Z** does not suspend Codex or OpenCode in such a tab, because no shell could continue them.
 
 [OpenCode](../agents.md#opencode-in-chat) needs version 2. On Linux this also works for Antigravity (`agy`). Chat shows each of its answers when it is complete, and edits without a diff. See [Antigravity in its terminal](../agents.md#antigravity-in-its-terminal).
 

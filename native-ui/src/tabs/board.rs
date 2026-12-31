@@ -1505,6 +1505,10 @@ impl Tabs {
             activity: live.or(summary.map(|summary| summary.state)),
             certain: live.is_some() || summary.is_some_and(|summary| summary.certain),
             tool: chat.and_then(|chat| chat.state.tool).map(Kind::word),
+            folder: (client.chat.as_ref())
+                .and_then(|chat| chat.directory.clone())
+                .or_else(|| client.shown_folder()),
+            remote: client.route.host().is_some(),
         }
     }
 

@@ -22,6 +22,7 @@ use crate::{
     theme::{Preferences, Theme, UiColors},
     views::animation::{self, Playback},
 };
+use gladterm_control::permission::Rule;
 use gpui::{
     AccessibleAction, AnyElement, AnyWeakEntity, App, ClipboardItem, Context, Div, Entity,
     EntityId, FontWeight, Global, MouseButton, ObjectFit, RenderImage, Role, SharedString,
@@ -210,6 +211,10 @@ pub(crate) struct Seen {
     /// The agent reported this itself.
     pub certain: bool,
     pub tool: Option<&'static str>,
+    /// Its folder as far as the window knows it.
+    pub folder: Option<String>,
+    /// It runs on another computer.
+    pub remote: bool,
 }
 
 #[derive(Default)]
@@ -864,7 +869,13 @@ impl Host {
         let now = Instant::now();
         let (status, change) = shown.turn.word(seen.activity, now);
         let prefs = cx.global::<Preferences>();
-        let input = Input {
+        // `terminal list` and `git status` tell the same with that permission.
+        let told =
+            slot.0.is_part() && slot.0 != Place::EmptyWindow && prefs.agent_layout == Rule::Allow;
+        let folder = seen.folder.clone().filter(|_| told);
+        let branch = folder.as_ref().filter(|_| !seen.remote);
+        let branch = branch.and_then(|folder| crate::views::project::branch_of(folder, cx));
+        let mut input = Input {
             width: size.0.max(0.) as u32,
             height: size.1.max(0.) as u32,
             dark: !prefs.colors().status.is_light(),
@@ -875,12 +886,16 @@ impl Host {
             status,
             certain: seen.certain,
             tool: seen.tool.filter(|_| status == "working"),
+            folder,
+            branch,
+            refresh: false,
         };
         if let Some(event) = shown.tool(package, &input) {
             run.worker.hear(event);
         }
         let refresh = shown.refresh(now, interval);
         let asks = shown.ask(run.revision, &input) || refresh;
+        input.refresh = refresh;
         let times = [shown.refresh_at, change.map(|after| now + after)];
         let mut tree = shown.tree.clone();
         let mut others = vec![];
@@ -1368,7 +1383,7 @@ fn run(host: &Entity<Host>, id: &str, slot: Slot, command: &Command, w: &mut Win
         return;
     };
     let result = tabs.update(cx, |tabs, cx| {
-        tabs.run_for_plugin(id, command.call.clone(), ended, w, cx)
+        tabs.run_for_plugin(id, slot.1, command.call.clone(), ended, w, cx)
     });
     let (id, name) = (command.id.clone(), command.call.command.clone());
     // A result can be large, so the window does not measure it.
@@ -1665,6 +1680,9 @@ mod tests {
             status,
             certain: false,
             tool: None,
+            folder: None,
+            branch: None,
+            refresh: false,
         }
     }
 

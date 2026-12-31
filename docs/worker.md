@@ -167,12 +167,17 @@ The terminal grid, the message box, approvals and other questions, checks before
 | `status` | `ready`, `working`, `approval`, `blocked`, `completed` for five seconds after a turn, `failed`, `interrupted`, `running`, `exited`, `unavailable` or `unknown` |
 | `certain` | Whether the agent reported this status itself. Otherwise GladTerm read it from the screen. |
 | `tool` | The kind of the running tool, which is `command`, `read`, `edit`, `search`, `agent` or `other`, or `nil`. Only Chat knows it, and not for every agent. |
+| `folder`, `branch` | Only in `tab-content`, `status-content` and `chat-welcome`, and `nil` if unknown. See below. |
+| `time`, `offset` | The seconds since 1970 and what to add for the local time. Every event has them too. They tell when Lua is called. |
+| `refresh` | `true` if `refresh` in the manifest is why this call comes |
 
-A plugin never gets commands, paths, messages or the contents of a terminal.
+`folder` is the folder of the agent in Chat, and otherwise the one in the tooltip of the tab. For a shell that one is known once Sessions has listed it, and after `cd` it stays the same until Sessions looks again. `branch` is known only while a visible Files pane shows the same folder or watches the repository there, and never for a remote terminal. GladTerm looks up neither of them for a plugin. Both need the permission [layout](cli.md#permissions-of-agents), which also covers `terminal list` and `git status`. They are `nil` unless that setting is **Allow**, which is the default.
+
+Otherwise a plugin never gets commands, paths, messages or the contents of a terminal.
 
 `on(event)` is optional. A press on a button calls it with `kind = "click"` and the `id` of the button, but not with the pane. Every visible place is drawn again afterwards.
 
-All places and panes share one Lua state, so keep what belongs to a pane under its `ctx.pane`. Lua has `math`, `string`, `table` and `utf8`. It has no files, `require` or `pcall`, and no patterns, so `string.find` looks for plain text. It has no clock either. A call by `refresh` looks like any other one and comes only in the active window, so counting these calls measures time only roughly.
+All places and panes share one Lua state, so keep what belongs to a pane under its `ctx.pane`. Lua has `math`, `string`, `table` and `utf8`. It has no files, `require` or `pcall`, and no patterns, so `string.find` looks for plain text. To measure time, keep `time` and subtract it later. `refresh` calls come only in the active window, so do not count them.
 
 ### Events
 
@@ -213,6 +218,7 @@ A button with `run` instead of `on(event)` runs a [command of GladTerm](commands
 {kind = "button", text = "Split", run = {"pane split", side = "right"}}
 {kind = "button", text = "Read", id = "read", run = {"terminal read", {pane = 3}}}
 {kind = "button", text = "Notes", run = {"tab new", {focus = true}, directory = "/home/me/notes"}}
+{kind = "button", text = "Review", run = {"agent draft", text = "Review the uncommitted changes."}}
 {kind = "button", text = "Monitor", run = {"tab new", {focus = true}, argv = {"top"}}}
 ```
 
@@ -221,7 +227,7 @@ It has the form of `gladterm.command`: the name, a table with `pane`, `session`,
 - Only your own press runs it, with the mouse, the keyboard or a screen reader. Lua, an event and `gladterm plugin press` cannot. A held key counts once, when you release it. A press within 0.4 seconds after the command appeared or changed does not count, and neither does one on a view that still belongs to the pane you just left. The keyboard reaches the buttons in `toolbar`, see its place above.
 - The plugin is the caller, as `plugin:ID`, and not you. The [permissions of agents](cli.md#permissions-of-agents) apply to it: layout is allowed, and reading, input and managing ask. It cannot write into GladTerm's settings folder.
 - Input to an existing terminal asks every time, even if input is allowed in Settings. The question shows the whole text and the terminal. It is refused while an agent there waits for an approval.
-- For a prompt on the welcome page of Chat use `agent message`, which sends it after your answer. `agent draft` fails while the keyboard is in the message box, as it usually is there.
+- `agent draft` in a button inside of a Chat puts its text into the message box of that Chat, also in a new one. This needs no permission, because you see the text before you send it. GladTerm never sends it and never replaces text that is already there. With `replace`, for another pane or while something waits for an answer, it is a command like the others. To send a prompt after a question use `agent message`.
 - **Always allow** belongs to the ID and lasts until you update, remove or turn on the plugin. An answer to the question of an earlier version is not saved. If you edit the files of an enabled plugin yourself, it stays. You can also remove it in Settings.
 - Buttons cannot run `events`, `permission`, commands of the launcher such as `guide`, commands with a password, or anything outside of the catalog. A command has at most 1024 characters.
 - If the plugin stops, its open question disappears and GladTerm no longer waits for its command. What the command already did stays. A failure appears in the window, and `result` tells the plugin.

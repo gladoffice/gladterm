@@ -1,6 +1,6 @@
 //! The command of a button that a plugin drew. It takes the same way as a
 //! command from outside, but the service sees `plugin:ID` instead of the user.
-use super::{REFUSED, forward, older_service, run};
+use super::{REFUSED, failure, forward, older_service, run};
 use crate::{
     i18n::msg,
     packages::{self, Ended},
@@ -12,7 +12,7 @@ use gladterm_control::{
     commands::{Call, Code, Failure, Object, Place, Target},
     permission::{Caller, Verdict},
 };
-use gpui::{AsyncWindowContext, Context, Task, WeakEntity, Window, canvas, prelude::*};
+use gpui::{AsyncWindowContext, Context, EntityId, Task, WeakEntity, Window, canvas, prelude::*};
 use serde_json::Value;
 use std::io;
 
@@ -39,12 +39,34 @@ pub(super) fn older() -> Failure {
 }
 
 impl Tabs {
+    /// Put the text of `agent draft` into the Chat around the button. It needs no
+    /// question, because the user sees it there before sending it. It never takes
+    /// the place of another text. `None` if the command means anything else.
+    fn draft_here(
+        &self,
+        owner: EntityId,
+        call: &Call,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Result<Value, Failure>> {
+        let page = self.terminal_in(call.target.pane?)?.clone();
+        let text = call.args.get("text")?.as_str()?;
+        let replaces = call.args.get("replace").is_some_and(|value| *value == true);
+        let waits = self.waits(page.read(cx)) || page.read(cx).asks();
+        if call.command != "agent draft" || page.entity_id() != owner || replaces || waits {
+            return None;
+        }
+        let result = page.update(cx, |page, cx| page.put_draft(text, false, true, w, cx));
+        Some(result.map(|_| Value::Null).map_err(failure))
+    }
+
     /// Run the command of a button. Only call this for a click of the user. Like
     /// a launcher that somebody interrupts, a plugin that stops takes back its
     /// question and does not wait for the result.
     pub(crate) fn run_for_plugin(
         &mut self,
         id: &str,
+        owner: EntityId,
         mut call: Call,
         ended: Ended,
         w: &mut Window,
@@ -52,8 +74,14 @@ impl Tabs {
     ) -> Task<Result<Value, Failure>> {
         call.plugin = Some(id.to_owned());
         let id = id.to_owned();
+        let drafted = self.draft_here(owner, &call, w, cx);
         cx.spawn_in(w, async move |tabs, cx| {
-            let work = async { Some(answer(&tabs, call, cx).await) };
+            let work = async {
+                Some(match drafted {
+                    Some(result) => result,
+                    None => answer(&tabs, call, cx).await,
+                })
+            };
             let result = future::or(work, async {
                 let _ = ended.recv().await;
                 None

@@ -45,7 +45,7 @@ const MAX_DECODED: u64 = 16 * 1024 * 1024;
 /// A place in one window or pane.
 pub(super) type Slot = (Place, EntityId);
 
-/// What `view` gets. It never holds commands, paths or text of a program.
+/// What `view` gets. It never holds commands or text of a program.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Context {
     pub width: u32,
@@ -58,6 +58,10 @@ pub(super) struct Context {
     pub status: &'static str,
     pub certain: bool,
     pub tool: Option<&'static str>,
+    pub folder: Option<String>,
+    pub branch: Option<String>,
+    /// The manifest asked for this call.
+    pub refresh: bool,
 }
 
 /// A file of the package, ready to draw.
@@ -173,11 +177,14 @@ impl Worker {
 
     /// Ask for the view of a place. This replaces an older question that still
     /// waits, and otherwise returns that one more answer will come.
-    pub fn view(&self, slot: Slot, context: Context) -> bool {
+    pub fn view(&self, slot: Slot, mut context: Context) -> bool {
         let mut queue = self.0.queue.lock().unwrap();
         let before = queue.views.len();
         match queue.views.iter_mut().find(|(other, _)| *other == slot) {
-            Some((_, old)) => *old = context,
+            Some((_, old)) => {
+                context.refresh |= old.refresh;
+                *old = context;
+            }
             None => queue.views.push((slot, context)),
         }
         self.0.changed.notify_one();
@@ -311,7 +318,9 @@ fn run(
         let reply = match job {
             Job::Event(event) => {
                 if let Some(on) = &on {
-                    script.run::<()>(on, event.table(&script.lua)?)?;
+                    let event = event.table(&script.lua)?;
+                    set_time(&event)?;
+                    script.run::<()>(on, event)?;
                     saved.write()?;
                 }
                 budget.spend(busy() - start, Instant::now())?;
@@ -373,7 +382,18 @@ fn table(script: &Script, place: Place, context: &Context) -> Result<Table> {
     table.raw_set("status", context.status)?;
     table.raw_set("certain", context.certain)?;
     table.raw_set("tool", context.tool)?;
+    table.raw_set("folder", context.folder.as_deref())?;
+    table.raw_set("branch", context.branch.as_deref())?;
+    table.raw_set("refresh", context.refresh)?;
+    set_time(&table)?;
     Ok(table)
+}
+
+/// Lua has no clock of its own.
+fn set_time(table: &Table) -> Result<()> {
+    let now = jiff::Zoned::now();
+    table.raw_set("time", now.timestamp().as_second())?;
+    table.raw_set("offset", now.offset().seconds())
 }
 
 struct Files<'a> {
@@ -463,6 +483,9 @@ mod tests {
             status,
             certain: true,
             tool: None,
+            folder: None,
+            branch: None,
+            refresh: false,
         }
     }
 
@@ -618,6 +641,51 @@ mod tests {
             let text = format!("{:?}", tree.unwrap());
             assert!(text.contains(&format!("status {status} 200")), "{text}");
         }
+    }
+
+    #[test]
+    fn lua_hears_the_time_the_folder_and_a_refresh() {
+        let plugin = Plugin::start(
+            "local pressed
+            function on(event) pressed = event.time end
+            function view(ctx)
+                assert(math.abs(ctx.offset) < 86400 and ctx.time >= (pressed or 1700000000))
+                return {kind='text', text=(ctx.folder or 'none') .. ' ' .. (ctx.branch or 'none')
+                    .. ' ' .. tostring(ctx.refresh) .. ' ' .. type(pressed)}
+            end",
+            &[],
+        );
+        let see = |folder: Option<&str>, branch: Option<&str>, refresh| {
+            let context = Context {
+                folder: folder.map(Into::into),
+                branch: branch.map(Into::into),
+                refresh,
+                ..context("ready")
+            };
+            plugin.worker.view(here(), context);
+            let Reply::View { tree, .. } = plugin.reply() else {
+                panic!("No view");
+            };
+            format!("{:?}", tree.unwrap())
+        };
+        assert!(see(None, None, false).contains("none none false nil"));
+        plugin.worker.click("a");
+        assert!(matches!(plugin.reply(), Reply::Heard));
+        assert!(see(Some("/work"), Some("main"), true).contains("/work main true number"));
+    }
+
+    #[test]
+    fn a_newer_question_keeps_the_mark_of_a_refresh() {
+        let mailbox = Arc::<Mailbox>::default();
+        let worker = Worker(mailbox.clone());
+        let refresh = Context {
+            refresh: true,
+            ..context("ready")
+        };
+        assert!(worker.view(here(), refresh));
+        assert!(!worker.view(here(), context("working")));
+        let next = mailbox.next(&mut None);
+        assert!(matches!(next, Some(Job::View(_, c)) if c.refresh && c.status == "working"));
     }
 
     #[test]

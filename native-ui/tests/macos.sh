@@ -25,10 +25,12 @@ gt=(env -i HOME="$work/home" XDG_RUNTIME_DIR="$work/run" PATH=/usr/bin:/bin:/usr
 
 # One run on a Mac takes long, so go on after a failure to find others too.
 failures=0
+# A command that hangs must not stop the test for longer.
+limited() { perl -e 'alarm 20; exec @ARGV' "$@"; }
 fail() {
     echo "::error::$*"
-    "${gt[@]}" cli get-text || true
-    screencapture -x "$out/failure-$((failures + 1)).png" || true
+    limited "${gt[@]}" cli get-text || true
+    limited screencapture -x "$out/failure-$((failures + 1)).png" || true
     if ((++failures == 5)); then exit 1; fi
 }
 # Pictures to look at: a full window in dark, light and Chinese. They compare
@@ -135,18 +137,19 @@ finish() {
 trap finish EXIT
 
 wait_for() {
-    for _ in {1..600}; do
+    local end=$((SECONDS + 60))
+    while ((SECONDS < end)); do
         if "$@"; then return; fi
         sleep 0.05
     done
     cat "$work/desktop.log"
     fail "Timed out: $*"
 }
-shows() { grep -qF -- "$1" < <("${gt[@]}" cli get-text 2>/dev/null); }
+shows() { grep -qF -- "$1" < <(limited "${gt[@]}" cli get-text 2>/dev/null); }
 hides() { ! shows "$1"; }
 copied() { [[ $(pbpaste) == "$1" ]]; }
 panes() { [[ $("${gt[@]}" cli list 2>/dev/null | wc -l) -eq $1 ]]; }
-keys() { osascript -e "tell application \"System Events\" to $1"; }
+keys() { limited osascript -e "tell application \"System Events\" to $1"; }
 # The second argument is one key to hold, or a list in braces.
 press() {
     local held=${2:-}
@@ -691,22 +694,38 @@ cmp "$layout" "$work/layout.json" || fail 'A full disk damaged the layout'
 rm "$work/disk"/fill*
 start 'Seventh start' project ''
 wait_for shows kept42
-# Every change on the disk waits until this program ends.
+# Only the window needs the disk from here on.
+gt=("${usual[@]}")
+# Say how long a step takes while the disk hangs. After a slow one, show what the
+# window does and which processes wait in the system.
+in_time() {
+    local from took
+    from=$(now)
+    "$@" || true
+    took=$(($(now) - from))
+    echo "While the disk hangs, $*: $took ms" | tee -a "$out/times.txt"
+    if ((took > 10000)); then
+        ps -axo pid,stat,wchan,command | awk '$2 ~ /U/' || true
+        limited sample "$desktop" 2 -file "$out/waits-$((failures + 1)).txt" || true
+        fail "Waited too long: $*"
+    fi
+}
+# Every change on the disk waits until this program ends. The test ends it.
 perl -e '
     $| = 1;
     open my $file, "<", shift or die $!;
     fcntl $file, 53, 0 or die "F_FREEZE_FS: $!"; # Not in the Fcntl module.
     print "frozen\n";
-    sleep 120;' "$layout" > "$work/frozen" &
+    sleep 900;' "$layout" > "$work/frozen" &
 freezer=$!
 wait_for grep -q frozen "$work/frozen"
 touch "$work/disk/probe" &
 probe=$!
 sleep 1
 if gone "$probe"; then fail 'The disk still answers'; fi
-keys 'keystroke "echo waits$((40+2))"'
-press 36
-wait_for shows waits42
+in_time keys 'keystroke "echo waits$((40+2))"'
+in_time press 36
+in_time wait_for shows waits42
 log_out 'disk that hangs'
 grep -q 'Cannot save the window layout' "$work/desktop.log" || fail 'The disk did not hang'
 if gone "$probe"; then fail 'The disk answered before the logout ended'; fi
@@ -718,7 +737,6 @@ cat "$work/desktop.log"
 perl -MJSON::PP -e '
     open my $file, "<", shift or die $!;
     die "No tabs\n" if !@{decode_json(join "", <$file>)->{tabs}};' "$layout" || fail 'A disk that hangs damaged the layout'
-gt=("${usual[@]}")
 
 # Start as the Finder does, without a locale or a terminal.
 if [[ $app ]]; then

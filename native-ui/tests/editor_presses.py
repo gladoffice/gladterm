@@ -13,7 +13,7 @@ from image_edit import BASE, RED, bounds
 from PIL import Image
 
 gi.require_version("Atspi", "2.0")
-from gi.repository import Atspi
+from gi.repository import Atspi, GLib
 
 WORK = HOME / "work"
 # All of the window below its tabs.
@@ -21,7 +21,10 @@ PANES = (0, 90, 1000, 880)
 
 
 def center(node):
-    box = Atspi.Component.get_extents(node, Atspi.CoordType.SCREEN)
+    try:
+        box = Atspi.Component.get_extents(node, Atspi.CoordType.SCREEN)
+    except GLib.Error:
+        return None  # The window drew a new one meanwhile. Look again.
     return box.x + box.width // 2, box.y + box.height // 2
 
 

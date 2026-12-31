@@ -13,6 +13,12 @@ impl crate::Client {
     pub(super) fn sending(&self) -> bool {
         self.chat.as_ref().is_some_and(|chat| chat.awaiting_reply())
     }
+
+    /// Another window reads the log from the start. There a message without a
+    /// report would come back as a draft.
+    pub(super) fn unconfirmed(&self) -> bool {
+        self.sending() || self.chat.as_ref().is_some_and(|chat| chat.unreported())
+    }
 }
 
 impl Tabs {

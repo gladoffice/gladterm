@@ -223,6 +223,15 @@ pub(crate) fn run_text(runs: &[crate::wire::Run]) -> String {
     text
 }
 
+/// Whether the first row of a prompt can be the start of this message.
+fn shows(row: &str, message: &str) -> bool {
+    let first = message.trim_start().lines().next().unwrap_or_default();
+    !row.is_empty()
+        && (row == first.trim_end()
+            || row.chars().count() >= 8 && first.starts_with(row)
+            || row.starts_with("[Pasted "))
+}
+
 /// The text of each row, without its place.
 fn rows(f: &Frame) -> impl DoubleEndedIterator<Item = String> {
     f.lines.iter().map(|line| {
@@ -814,6 +823,8 @@ pub(crate) struct Chat {
     /// A form was just answered. The log does not say so yet.
     pub answered: Option<Task<()>>,
     pub retrying: bool,
+    /// Claude Code says that it waits in a dialog that a hook may not report.
+    pub other_dialog: bool,
     pub sending: bool,
     pub starting: Option<Task<()>>,
     /// A request was just logged. Its dialog may not be on screen yet.
@@ -890,6 +901,7 @@ impl Chat {
             lookup: Default::default(),
             answered: None,
             retrying: false,
+            other_dialog: false,
             sending: false,
             starting: None,
             asking: None,
@@ -937,6 +949,13 @@ impl Chat {
             _ => false,
         };
         self.state.permission && !answered
+    }
+
+    /// Claude Code waits in a dialog that is not in the log, such as one about a
+    /// setting or for an MCP server. Its status can be late, so the dialog must
+    /// still be in place of the prompt.
+    pub fn other_dialog(&self, frame: &Frame) -> bool {
+        self.other_dialog && !self.state.permission && self.harness.hides_prompt(frame)
     }
 
     /// A request or question is open, also before its form can be shown.
@@ -1018,18 +1037,7 @@ impl Chat {
         let Some(row) = prompt_row(frame, harness).and_then(|row| rows(frame).nth(row)) else {
             return false;
         };
-        let shown = row.trim_start_matches(['❯', '›', '>']).trim();
-        let first = sent
-            .text
-            .trim_start()
-            .lines()
-            .next()
-            .unwrap_or_default()
-            .trim_end();
-        !shown.is_empty()
-            && (shown == first
-                || shown.chars().count() >= 8 && first.starts_with(shown)
-                || shown.starts_with("[Pasted "))
+        shows(row.trim_start_matches(['❯', '›', '>']).trim(), &sent.text)
     }
 
     /// The terminal gets or has a message that no report confirmed yet. That
@@ -1141,6 +1149,7 @@ impl Chat {
             text,
             bookmark: None,
             withdrawn: false,
+            listed: false,
             opens: false,
             notices: self.state.notices,
         };
@@ -1261,8 +1270,13 @@ impl Client {
         if self.frame.exit.is_some() {
             return Some(crate::overview::State::Exited);
         }
-        self.in_chat()
-            .then(|| self.chat.as_ref().unwrap().state.activity())
+        self.in_chat().then(|| {
+            let chat = self.chat.as_ref().unwrap();
+            if chat.other_dialog(&self.frame) {
+                return crate::overview::State::Blocked;
+            }
+            chat.state.activity()
+        })
     }
 
     pub(crate) fn receive_chat(
@@ -2644,6 +2658,20 @@ pub(crate) mod tests {
         let mut codex = Chat::new("codex", None).unwrap();
         codex.state.permission = true;
         assert!(codex.permission_blocks(&prompt));
+    }
+
+    #[test]
+    fn a_dialog_without_a_hook_is_open_until_the_prompt_returns() {
+        let mut chat = Chat::new("claude", None).unwrap();
+        chat.state.status = "Thinking";
+        let mut dialog = idle();
+        dialog.lines[1] = vec![].into();
+        assert!(!chat.other_dialog(&dialog));
+        chat.other_dialog = true;
+        assert!(chat.other_dialog(&dialog) && !chat.other_dialog(&idle()));
+        // A request that the log knows has its own signs.
+        chat.state.permission = true;
+        assert!(!chat.other_dialog(&dialog));
     }
 
     #[test]

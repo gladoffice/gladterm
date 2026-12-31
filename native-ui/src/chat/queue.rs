@@ -12,6 +12,8 @@ pub(super) struct Sent {
     pub links: Vec<gladterm_plugin::Link>,
     pub bookmark: Option<QueueBookmark>,
     pub withdrawn: bool,
+    /// The last list of Codex that could be read shows it.
+    pub listed: bool,
     /// How many notices there were when it was sent.
     pub notices: usize,
     /// It opened the conversation.
@@ -171,6 +173,48 @@ impl Chat {
         });
     }
 
+    /// Remember which messages the list shows.
+    fn note_listed(&mut self, waiting: &[Option<usize>]) {
+        let logged = self.state.prompts;
+        let unlogged = self.sent.iter_mut().filter(|sent| sent.index >= logged);
+        for (sent, place) in unlogged.zip(waiting) {
+            sent.listed = place.is_some();
+        }
+    }
+
+    /// Nobody reads the log behind Terminal. A message that goes from the list
+    /// back into the prompt there must not give its text to what is sent instead.
+    /// An interrupted turn gives back all of them in one prompt.
+    fn forget_edited(&mut self, f: &Frame) {
+        if !self.codex() || self.unlogged().next().is_none() {
+            return;
+        }
+        let waiting = self.waiting(f);
+        let end = f.cursor.map_or(0, |(_, row)| row + 1);
+        let rows = super::rows(f).take(end);
+        let prompt = rows.filter(|row| row.starts_with('›')).last();
+        let shown = prompt.as_deref().unwrap_or_default();
+        let shown = shown.trim_start_matches('›').trim();
+        let mut places = waiting.iter().flatten();
+        let logged = self.state.prompts;
+        let mut back = false;
+        self.sent.retain(|sent| {
+            if sent.index < logged {
+                return true;
+            }
+            let listed = places.next().is_some_and(|place| place.is_some());
+            if listed || !sent.listed {
+                return true;
+            }
+            back |= super::shows(shown, &sent.text);
+            !back
+        });
+        // A prompt of several rows hides the list from us, not from the user.
+        if let Some(waiting) = self.waiting(f) {
+            self.note_listed(&waiting);
+        }
+    }
+
     /// The number that a message sent now will have in the log.
     pub(super) fn next_index(&self, f: &Frame) -> usize {
         let prompts = self.state.prompts;
@@ -203,17 +247,18 @@ impl Chat {
 impl Client {
     /// Codex lists a message that waits. That confirms it long before the log.
     pub(crate) fn sync_codex_queue(&mut self, cx: &mut Context<Self>) {
-        // Nobody reads the log behind Terminal.
-        if !self.in_chat() {
-            return;
-        }
+        let reads = self.in_chat();
         let Some(chat) = &mut self.chat else { return };
+        if !reads {
+            return chat.forget_edited(&self.frame);
+        }
         if !chat.codex() || chat.pending.is_some() {
             return;
         }
         let Some(waiting) = chat.waiting(&self.frame) else {
             return;
         };
+        chat.note_listed(&waiting);
         let mut done = None;
         if chat.sending && matches!(waiting.last(), Some(Some(_))) {
             chat.sending = false;
@@ -363,6 +408,49 @@ mod tests {
         assert_eq!(chat.leave_pty_chat(), None);
         assert_eq!(chat.sent.len(), 1);
         assert_eq!(chat.sent[0].text, "logged");
+    }
+
+    #[test]
+    fn a_message_edited_in_terminal_gives_its_text_to_no_other() {
+        let prompt = |mut screen: Frame, text: &'static str| {
+            let (_, y) = screen.cursor.unwrap();
+            let mut row = screen.lines[y].to_vec();
+            row[2].1 = text.into();
+            screen.lines[y] = row.into();
+            screen
+        };
+        let one = "• Queued follow-up inputs\n  ↳ the first message\n";
+        let two = format!("{one}  ↳ the second message\n");
+        let working = || screen("• Working");
+        // Which messages of Chat are left after these screens.
+        let left = |screens: &[Frame]| {
+            let mut chat = chat();
+            chat.remember(0, "logged".into());
+            chat.remember(1, "the first message".into());
+            chat.remember(2, "the second message\nand more".into());
+            for screen in screens {
+                chat.forget_edited(screen);
+            }
+            chat.sent.iter().map(|s| s.index).collect::<Vec<_>>()
+        };
+        let edit = prompt(screen(one), "the second message");
+        assert_eq!(left(&[screen(&two), edit]), [0, 1]);
+        // One with the same words still waits, or the user writes another.
+        for text in ["the first message", "another message"] {
+            assert_eq!(left(&[screen(&two), prompt(screen(&two), text)]), [0, 1, 2]);
+        }
+        // Codex took both. Up only recalls a message that it already has.
+        let recalled = prompt(working(), "the first message");
+        assert_eq!(left(std::slice::from_ref(&recalled)), [0, 1, 2]);
+        assert_eq!(
+            left(&[screen(&two), working(), recalled.clone()]),
+            [0, 1, 2]
+        );
+        // An interrupted turn gives back both. The cursor is in a later row.
+        assert_eq!(left(&[screen(&two), recalled.clone()]), [0]);
+        let mut lower = recalled;
+        lower.cursor = lower.cursor.map(|(x, y)| (x, y + 1));
+        assert_eq!(left(&[screen(&two), lower]), [0]);
     }
 
     #[test]

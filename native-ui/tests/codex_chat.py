@@ -130,7 +130,7 @@ class Responses(BaseHTTPRequestHandler):
                 "type": "function_call",
                 "id": f"fc_{call_id}",
                 "call_id": call_id,
-                "name": "exec_command",
+                "name": call.pop("name", "exec_command"),
                 "arguments": json.dumps(call),
                 "status": "completed",
             }
@@ -400,7 +400,7 @@ def exercise(api):
 def environment(home, port, binary):
     project = home / "example"
     project.mkdir()
-    (home / "bin").mkdir()
+    (home / "bin").mkdir(exist_ok=True)
     (home / "bin/codex").symlink_to(Path(binary).absolute())
     (home / ".codex").mkdir()
     (home / "instructions").write_text("Answer briefly.")

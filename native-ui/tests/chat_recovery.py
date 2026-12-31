@@ -484,6 +484,11 @@ def background_command(api):
         text = f"{DRAFT}\nand this line"
         sent = first + f"\x1b[200~{text}\x1b[201~\r".encode()
         wait("message sent", lambda: received.read_bytes() == sent)
+        # Another window would show it as a draft until Claude records it.
+        command = [APP, "pane", "move", "--new-window", "--focus"]
+        done = sp.run(command, check=False, capture_output=True, text=True, timeout=60)
+        assert done.returncode, done
+        assert "has received the message" in done.stderr, done
         # Claude Code records a paste between tags.
         tag = 'pasted_content id="0a1b"'
         text = f"<{tag}>\n{text}\n</{tag}>"

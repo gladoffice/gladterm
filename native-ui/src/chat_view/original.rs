@@ -59,6 +59,7 @@ impl Client {
             && self.chat.as_ref().is_some_and(|chat| {
                 chat.original.active
                     || chat.permission_blocks(&self.frame)
+                    || chat.other_dialog(&self.frame)
                     || (chat.state.idle
                         && !chat.sending
                         && chat.starting.is_none()

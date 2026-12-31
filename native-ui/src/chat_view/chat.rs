@@ -693,6 +693,8 @@ impl Client {
             })
         ) {
             "Checking message…"
+        } else if chat.other_dialog(&self.frame) {
+            "Check Terminal"
         } else if chat.sending {
             "Sending…"
         } else if h.draft_only() && (s.status.is_empty() || s.idle) {

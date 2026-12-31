@@ -78,7 +78,8 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Load large UTF-8 files [one page at a time](docs/guide/large-files.md) and [save edits without changing other pages](native-ui/tests/file_segments.py).
 - [ ] Have a person use GladTerm with Orca on a real desktop. Check the announcements during updates and that no hidden or sensitive content is read.
 - [ ] Make session management and project navigation distinct and discoverable. Verify local and remote file scope, nested projects and Git views.
-- [ ] Repeat the [50- and 100-tab benchmarks](bench/desktop.md) on an idle host with a hardware GPU. Measure input latency, CPU, RSS and GPU use with active, hidden and idle terminals. Test slow mounts, heavy redraws, long histories and interrupted journal rotation without stalls in unrelated sessions.
+- [ ] Repeat the [50- and 100-tab benchmarks](bench/desktop.md) on an idle host with a hardware GPU. Measure input latency, CPU, RSS and GPU use with active, hidden and idle terminals.
+- [x] Test [slow mounts, heavy redraws, long histories and an interrupted journal rotation](tests/test_stress.py) without stalls in unrelated sessions.
 - [ ] Test remote reconnection, observer promotion, custom sockets, workspace restoration and mixed hosts under concurrent use. Verify explicit ownership before every automated write.
 - [ ] Exercise plugin failures, upgrade and removal during active work. Verify long Chat sessions, partial events and approvals with supported harness versions.
 - [ ] For any included mobile preview, test rotation, keyboard resizing, CJK composition, changed prompts during touch, cancellation and reconnection on real devices.

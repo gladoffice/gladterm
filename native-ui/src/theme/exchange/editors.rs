@@ -523,6 +523,33 @@ fn scoped(
     vec![Half::new(name, parts)]
 }
 
+/// What a scheme inherits from Default or Darcula, the parents that all
+/// JetBrains IDEs have. The values are in their DefaultColorSchemesManager.xml.
+fn jetbrains_parent(scheme: &str, name: &str) -> Option<Color> {
+    let (default, darcula) = match name {
+        "CARET_COLOR" => (Some(0x000000), Some(0xbbbbbb)),
+        "CARET_ROW_COLOR" => (Some(0xfffae3), Some(0x323232)),
+        "SELECTION_BACKGROUND" => (Some(0x5974ab), Some(0x214283)),
+        "SELECTION_FOREGROUND" => (Some(0xffffff), None),
+        "LINE_NUMBERS_COLOR" => (Some(0x999999), Some(0x606366)),
+        "LINE_NUMBER_ON_CARET_ROW_COLOR" => (None, Some(0xa4a3a3)),
+        "DEFAULT_KEYWORD" => (Some(0x000080), Some(0xcc7832)),
+        "DEFAULT_FUNCTION_DECLARATION" => (None, Some(0xffc66d)),
+        "DEFAULT_CLASS_REFERENCE" => (None, Some(0x769aa5)),
+        "DEFAULT_STRING" => (Some(0x008000), Some(0x6a8759)),
+        "DEFAULT_NUMBER" => (Some(0x0000ff), Some(0x6897bb)),
+        "DEFAULT_LINE_COMMENT" => (Some(0x808080), Some(0x808080)),
+        "DEFAULT_INSTANCE_FIELD" => (Some(0x660e7a), Some(0x9876aa)),
+        _ => return None,
+    };
+    match scheme {
+        "Default" => default,
+        "Darcula" => darcula,
+        _ => None,
+    }
+    .map(Color)
+}
+
 pub fn jetbrains(text: &str, name: &str) -> Result<Vec<Half>> {
     let document = plist::parse(text)?;
     let scheme = document.root_element();
@@ -536,8 +563,8 @@ pub fn jetbrains(text: &str, name: &str) -> Result<Vec<Half>> {
     // The files drop leading zeros. An empty value turns a color off.
     let hex =
         |text: &str, under| (!text.is_empty()).then(|| color(&format!("{text:0>6}"), under))?;
-    let dark = scheme.attribute("parent_scheme") == Some("Darcula");
-    let (default_bg, default_fg) = if dark {
+    let parent = scheme.attribute("parent_scheme").unwrap_or_default();
+    let (default_bg, default_fg) = if parent == "Darcula" {
         (Color(0x2b2b2b), Color(0xa9b7c6))
     } else {
         (WHITE, BLACK)
@@ -550,7 +577,10 @@ pub fn jetbrains(text: &str, name: &str) -> Result<Vec<Half>> {
     };
     let background = attribute("TEXT", "BACKGROUND").unwrap_or(default_bg);
     let foreground = attribute("TEXT", "FOREGROUND").unwrap_or(default_fg);
-    let get = |name: &str| hex(option("colors", name)?.attribute("value")?, background);
+    let get = |name: &str| match option("colors", name) {
+        Some(own) => hex(own.attribute("value")?, background),
+        None => jetbrains_parent(parent, name),
+    };
     let frame = Frame {
         cursor: get("CARET_COLOR"),
         selection: get("SELECTION_BACKGROUND"),
@@ -569,7 +599,11 @@ pub fn jetbrains(text: &str, name: &str) -> Result<Vec<Half>> {
             "comment" => &["DEFAULT_LINE_COMMENT", "DEFAULT_BLOCK_COMMENT"],
             _ => &["DEFAULT_INSTANCE_FIELD", "DEFAULT_ATTRIBUTE"],
         };
-        names.iter().find_map(|name| attribute(name, "FOREGROUND"))
+        let own = names.iter().find_map(|name| attribute(name, "FOREGROUND"));
+        own.or_else(|| {
+            let mut inherited = names.iter().filter(|n| option("attributes", n).is_none());
+            inherited.find_map(|name| jetbrains_parent(parent, name))
+        })
     };
     let parts = Parts {
         editor: Some(code(background, foreground, frame, ink)),
@@ -661,5 +695,32 @@ mod tests {
         assert_eq!(editor.cursor, Color(0x0000ff));
         assert!(editor.current_line.is_light());
         assert_eq!(editor.syntax.keyword, Color(0x008000));
+    }
+
+    #[test]
+    fn jetbrains_colors_come_from_a_known_parent() {
+        let read = |parent: &str| {
+            let text = format!(
+                r#"<scheme name="B" parent_scheme="{parent}"><colors>
+                <option name="CARET_COLOR" value="ff0000"/>
+                <option name="CARET_ROW_COLOR" value=""/></colors><attributes>
+                <option name="DEFAULT_STRING"><value/></option></attributes></scheme>"#
+            );
+            let half = jetbrains(&text, "a").unwrap().remove(0);
+            half.parts.editor.unwrap()
+        };
+        let editor = read("Darcula");
+        assert_eq!(editor.syntax.keyword, Color(0xcc7832));
+        assert_eq!(editor.syntax.function, Color(0xffc66d));
+        assert_eq!(editor.selection, Color(0x214283));
+        // The file wins, also where it turns a color off.
+        assert_eq!(editor.cursor, Color(0xff0000));
+        assert_eq!(editor.syntax.string, editor.foreground);
+        let mixed = editor.background.mix(editor.foreground, 7);
+        assert_eq!(editor.current_line, mixed);
+
+        assert_eq!(read("Default").syntax.keyword, Color(0x000080));
+        let unknown = read("Mine");
+        assert_eq!(unknown.syntax.keyword, unknown.foreground);
     }
 }

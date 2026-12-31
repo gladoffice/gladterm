@@ -269,7 +269,9 @@ def main():
             print(everything())
             raise
         finally:
-            service.terminate()
+            # bwrap ends with the daemon, but not the other way around.
+            sp.run(["pkill", "-P", str(service.pid)], check=False)
+            service.wait(10)
     print("Files of an SSH host: tree, text, links, old and slow hosts, reconnect OK")
 
 

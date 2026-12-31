@@ -8,6 +8,7 @@ use super::super::{
     tr,
     transfer::{numbered, pinned},
 };
+use super::names::Names;
 use crate::platform::{
     archive::{
         self, Format, Kind, Level, Lock,
@@ -27,6 +28,9 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
 };
+
+/// Enough for the names of some 100,000 files.
+const MAX_LIST: usize = 64 * 1024 * 1024;
 
 #[derive(Clone)]
 pub(crate) enum Work {
@@ -367,7 +371,8 @@ fn extract(
     if !same_version(seen.get_or_init(|| info.clone()), &info) {
         return Err(changed(path));
     }
-    let kind = inspection::mime(&start).map(|mime| Kind::of(&file, mime));
+    let mime = inspection::mime(&start);
+    let kind = mime.map(|mime| Kind::of(&file, mime));
     let kind = kind.transpose().map_err(|e| cannot(e.into()))?.flatten();
     let kind = kind.ok_or_else(|| {
         let reason = tr("The file is not an archive that GladTerm knows.").to_owned();
@@ -384,12 +389,23 @@ fn extract(
             return Err(changed(path));
         }
         let broken = |e: io::Error| cannot(e.into());
-        staging::unlock(&contents).map_err(broken)?;
-        let Some((made, mut outside)) = staging::make_links(&contents, ignored).map_err(broken)?
+        let old_names = staging::unlock(&contents).map_err(broken)?;
+        let Some((mut made, mut outside)) =
+            staging::make_links(&contents, ignored).map_err(broken)?
         else {
             let reason = "Dangerous link".to_owned();
             return Err(cannot(archive::Failure::Helper(reason)));
         };
+        if old_names && mime == Some(super::ZIP) {
+            // Without a list the names stay as they are.
+            let list = archive::list(&file, kind, MAX_LIST).unwrap_or_default();
+            if let Some(names) = Names::of(&archive::raw(&list)) {
+                names.rename(&contents).map_err(broken)?;
+                for path in made.iter_mut().chain(&mut outside) {
+                    *path = names.path(path);
+                }
+            }
+        }
         let items = || {
             fs::read_dir(&contents)?
                 .map(|entry| {

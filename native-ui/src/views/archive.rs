@@ -1,5 +1,6 @@
 //! Read only the table of contents. Member names are display text, never filesystem paths.
 mod jobs;
+mod names;
 mod sum;
 mod table;
 mod work;
@@ -17,6 +18,7 @@ use std::{fs::File, io::ErrorKind};
 
 const MAX_OUTPUT: usize = 4 * 1024 * 1024;
 const ROWS: usize = 4096;
+const ZIP: &str = "application/zip";
 const WIDTH: usize = 1024;
 
 const NO_TAR: &str = "Install GNU tar to open tar archives.";
@@ -66,6 +68,8 @@ pub(super) fn list(file: &File, mime: &str) -> Result<Listing, String> {
         }
         _ => failed(),
     })?;
+    let readable = (mime == ZIP).then(|| names::readable(&bytes)).flatten();
+    let bytes = readable.unwrap_or(bytes);
     let text = String::from_utf8_lossy(&bytes);
     let records = text.split_terminator(if is_tar { "\n" } else { "\n\n" });
     let mut rows = Vec::new();

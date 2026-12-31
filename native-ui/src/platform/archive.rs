@@ -3,6 +3,7 @@
 //! on Windows, where it knows only the names of one language.
 use super::{files, preview, process};
 use std::{
+    borrow::Cow,
     collections::HashMap,
     env,
     ffi::OsStr,
@@ -156,6 +157,31 @@ pub fn list(file: &File, kind: Kind, max_bytes: usize) -> io::Result<Vec<u8>> {
     let quoting = "--quoting-style=escape";
     let args = ["--numeric-owner", quoting, "-tvf", preview::STDIN];
     preview::run(file, TAR, &args, max_bytes)
+}
+
+/// A name in a ZIP file, or a list of them, as the archive has it. 7-Zip keeps
+/// bytes that are not UTF-8. macOS allows no such names, so 7-Zip makes each of
+/// these bytes a private character there.
+pub fn raw(name: &[u8]) -> Cow<'_, [u8]> {
+    if BSD { unescape(name) } else { name.into() }
+}
+
+fn unescape(name: &[u8]) -> Cow<'_, [u8]> {
+    let escaped = |c: char| matches!(c, '\u{ef80}'..='\u{efff}');
+    match str::from_utf8(name) {
+        Ok(text) if text.contains(escaped) => {
+            let mut bytes = Vec::with_capacity(name.len());
+            for c in text.chars() {
+                if escaped(c) {
+                    bytes.push(c as u8);
+                } else {
+                    bytes.extend(c.encode_utf8(&mut [0; 4]).as_bytes());
+                }
+            }
+            bytes.into()
+        }
+        _ => name.into(),
+    }
 }
 
 /// The content of one compressed file, in a file without a name.
@@ -714,6 +740,18 @@ mod tests {
             unix_lines(text),
             b"Path = a\nSize = 1\n\nPath = b\nSize = 2\n\n"
         );
+    }
+
+    #[test]
+    fn private_characters_of_7_zip_are_bytes_again() {
+        let name = "a/\u{efcd}\u{efbc}é项.txt";
+        assert_eq!(
+            *unescape(name.as_bytes()),
+            *b"a/\xcd\xbc\xc3\xa9\xe9\xa1\xb9.txt"
+        );
+        for name in ["é项".as_bytes(), b"\xcd\xee"] {
+            assert_eq!(*unescape(name), *name);
+        }
     }
 
     #[test]

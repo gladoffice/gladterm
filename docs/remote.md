@@ -105,7 +105,7 @@ On B, start [local Unix socket forwarding with OpenSSH](https://man.openbsd.org/
 ```bash
 local_dir=$(mktemp -d)
 printf '%s\n' "$local_dir/host"
-ssh -NT -L "$local_dir/host:/tmp/host-dir/control" user@host
+ssh -NTC -L "$local_dir/host:/tmp/host-dir/control" user@host
 ```
 
 Open another terminal on B and set `sock` to the path printed on B. Run `list` first to check that the tunnel reaches the daemon. A local socket can exist even if the remote end is unreachable. The server must allow [StreamLocal forwarding](https://man.openbsd.org/sshd_config.5#AllowStreamLocalForwarding). If the server blocks it, contact the host administrator.
@@ -127,7 +127,7 @@ If someone else has taken control, wait for them to release it and try again. If
 
 ## Typing over slow connections
 
-After a pause, GladTerm sends the first input event on its own. It can group ordinary keys already waiting when the service accepts that event. A separate Enter travels only after acceptance of the preceding text. This can add a round trip on a slow link. A paste or an IME commit can contain multiple characters in a single event.
+After a pause, GladTerm sends the first input event on its own. It can group ordinary keys already waiting when the service accepts that event. A separate Enter travels only after acceptance of the preceding text. This can add a round trip on a slow link. A paste or an IME commit can contain multiple characters in a single event. The tunnel is compressed, so that a long paste arrives within the time limit of four seconds. For 128 KiB, that needs an upload of about 0.1 Mbit/s for ordinary text and 0.3 Mbit/s for encoded data. On a slower line, paste in parts.
 
 Detaching a tab closes its input queue immediately. If a timeout and a late reply arrive together, the timeout wins. Neither action can recall bytes already sent. After reconnecting, inspect the prompt and clear any partial command before continuing.
 
@@ -192,6 +192,7 @@ The [end-to-end test](../native-ui/tests/remote.py) uses an [isolated OpenSSH fi
 mkdir -p target/ssh-test
 (cd target/ssh-test && apt download openssh-server && dpkg-deb -x openssh-server_*.deb .)
 native-ui/tests/run.sh native-ui/tests/remote.py
+native-ui/tests/run.sh native-ui/tests/remote_slow.py
 native-ui/tests/run.sh native-ui/tests/remote_handoff.py
 native-ui/tests/run.sh native-ui/tests/sharing.py
 native-ui/tests/run.sh native-ui/tests/remote_agents.py "$(command -v claude)" "$(command -v codex)"
@@ -202,4 +203,4 @@ native-ui/tests/run.sh native-ui/tests/mixed_hosts.py --protocols
 native-ui/tests/run.sh native-ui/tests/workspace.py
 ```
 
-They cover hosts, reconnection to the same shell without replayed keystrokes, and handoff between two windows. The [test with mixed hosts](../native-ui/tests/mixed_hosts.py) uses two hosts and this computer at once from two windows and the command line, breaks and restores a connection, and checks that every write reaches only its own terminal. With `--protocols` it checks the pixel mouse in a split at three scales and OSC 99. The [agent handoff test](../native-ui/tests/remote_agents.py) stops before any choice is confirmed, so it covers no signed-in conversations. It does not cover mobile input either. The [structured Chat test](../native-ui/tests/remote_chat.py) runs the original CLI with a local model server. See the [desktop test commands](../native-ui/README.md) to run it with each CLI.
+They cover hosts, forwards of the user that fail, reconnection to the same shell without replayed keystrokes, a long paste over a slow upload, and handoff between two windows. The [test with mixed hosts](../native-ui/tests/mixed_hosts.py) uses two hosts and this computer at once from two windows and the command line, breaks and restores a connection, and checks that every write reaches only its own terminal. With `--protocols` it checks the pixel mouse in a split at three scales and OSC 99. The [agent handoff test](../native-ui/tests/remote_agents.py) stops before any choice is confirmed, so it covers no signed-in conversations. It does not cover mobile input either. The [structured Chat test](../native-ui/tests/remote_chat.py) runs the original CLI with a local model server. See the [desktop test commands](../native-ui/README.md) to run it with each CLI.

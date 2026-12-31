@@ -130,6 +130,9 @@ impl Forward {
             // The user's own forwards for this host can fail, for example because
             // another ssh has the port. `ensure` waits for ours.
             "-oExitOnForwardFailure=no",
+            // Input and screens are JSON. A pasted text takes almost four times its
+            // size without this, and a slow upload would exceed the time limits.
+            "-oCompression=yes",
             "-oConnectTimeout=8",
             "-oServerAliveInterval=8",
             "-oServerAliveCountMax=2",

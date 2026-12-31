@@ -179,6 +179,7 @@
 12 native-ui/tests/run.sh native-ui/tests/full_disk.py
 8 native-ui/tests/run.sh native-ui/tests/hosts.py
 15 native-ui/tests/run.sh native-ui/tests/remote.py
+20 native-ui/tests/run.sh native-ui/tests/remote_slow.py
 2 native-ui/tests/run.sh native-ui/tests/hosts.py --unknown-host
 25 native-ui/tests/run.sh native-ui/tests/mixed_hosts.py
 25 native-ui/tests/run.sh native-ui/tests/mixed_hosts.py --protocols

@@ -1,11 +1,11 @@
-//! Open a tab again: a copy beside it, or the last one that was closed. Sessions
-//! that still run are attached. Everything else is a new process. Never keep or
-//! repeat a command that somebody typed.
+//! Open a tab again: a copy beside it, or the last tab, pane or view that was
+//! closed. Sessions that still run are attached. Everything else is a new process.
+//! Never keep or repeat a command that somebody typed.
 use super::{
     Access, Mode, Panel, Route, Settings, Start, Tabs,
-    docks::{Item, SavedPane},
+    docks::{Dock, Item, SavedPane, Side},
     grid, launcher,
-    layout::Group,
+    layout::{Group, Tile},
     remote::Host,
     resume::{Sleeping, within},
     wire,
@@ -62,7 +62,18 @@ enum Part {
     View(Item, Option<SavedPane>),
 }
 
-/// A tab with all that is needed to open it again. Only in memory.
+/// Where it was.
+#[derive(Clone)]
+enum Place {
+    /// A tab of its own.
+    Tab,
+    /// In a tab that stayed, as the group shows.
+    Pane,
+    /// In this dock, which had this size without it.
+    Dock(Box<Dock>, f32),
+}
+
+/// What closed, with all that is needed to open it again. Only in memory.
 #[derive(Clone)]
 pub(super) struct Closed {
     /// Unique in this process, also after its window closed.
@@ -70,20 +81,29 @@ pub(super) struct Closed {
     index: usize,
     group: Group,
     parts: Vec<(u64, Part)>,
+    place: Place,
+    /// It comes from another window, where the keys meant other panes.
+    moved: bool,
     /// Closes once it is known what the agents showed at the end.
     looked: Option<async_channel::Receiver<()>>,
 }
 
 impl Closed {
-    fn new(index: usize, group: Group, parts: Vec<(u64, Part)>) -> Option<Self> {
+    fn new(index: usize, group: Group, parts: Vec<(u64, Part)>, place: Place) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(1);
-        (!parts.is_empty()).then(|| Self {
+        Self {
             id: NEXT.fetch_add(1, Ordering::Relaxed),
             index,
             group,
             parts,
+            place,
+            moved: false,
             looked: None,
-        })
+        }
+    }
+
+    fn is_tab(&self) -> bool {
+        matches!(self.place, Place::Tab)
     }
 
     /// Wait for the last look at the agents. It has a time limit of its own.
@@ -117,7 +137,7 @@ impl Closed {
     }
 }
 
-/// The last closed tabs of a window, the newest at the end. Never saved.
+/// What closed last in a window, the newest at the end. Never saved.
 #[derive(Default)]
 pub(super) struct ClosedTabs(Vec<Closed>);
 
@@ -126,28 +146,50 @@ impl ClosedTabs {
         self.0.is_empty()
     }
 
-    /// The tab closed last with everything on this computer. Commands reopen
-    /// only such tabs.
-    fn last_local(&self) -> Option<usize> {
-        self.0.iter().rposition(|tab| tab.traits(false).0)
+    pub fn has_tabs(&self) -> bool {
+        self.0.iter().any(Closed::is_tab)
     }
 
-    pub fn local(&self) -> Option<u64> {
-        self.last_local().map(|index| self.0[index].id)
+    /// What closed last with everything on this computer. Commands reopen only
+    /// that, and `tab reopen` only `tabs`.
+    pub fn local(&self, tabs: bool) -> Option<u64> {
+        let mut found = self.0.iter().rev();
+        let found = found.find(|tab| (!tabs || tab.is_tab()) && tab.traits(false).0);
+        found.map(|tab| tab.id)
     }
 
     pub fn get(&self, id: u64) -> Option<&Closed> {
         self.0.iter().find(|tab| tab.id == id)
     }
 
+    fn remove(&mut self, id: u64) -> Option<Closed> {
+        let index = self.0.iter().position(|tab| tab.id == id)?;
+        Some(self.0.remove(index))
+    }
+
+    /// The tabs, for another window. The rest had its place in this one.
     pub fn take(&mut self) -> Vec<Closed> {
-        std::mem::take(&mut self.0)
+        let mut closed = std::mem::take(&mut self.0);
+        closed.retain(Closed::is_tab);
+        closed.iter_mut().for_each(|tab| tab.moved = true);
+        closed
     }
 
     pub fn add(&mut self, closed: Vec<Closed>) {
         self.0.extend(closed);
         let extra = self.0.len().saturating_sub(LIMIT);
         self.0.drain(..extra);
+    }
+
+    /// A new view goes on where the last one of its kind closed.
+    pub fn opened(&mut self, kind: Kind, folder: &Path) {
+        let same = |tab: &Closed| {
+            matches!(&tab.parts[..], [(_, Part::View(Item::Builtin(k, _), Some(saved)))]
+                if *k == kind && saved.root == folder && saved.files.is_empty())
+        };
+        if let Some(i) = self.0.iter().rposition(|tab| !tab.is_tab() && same(tab)) {
+            self.0.remove(i);
+        }
     }
 
     /// A tab that could not open must not stand in front of the others.
@@ -268,13 +310,30 @@ impl Tabs {
         copyable
     }
 
-    pub(super) fn describe_tab(&self, index: usize, cx: &App) -> Option<Closed> {
+    /// A view of a script in one file. Opening something again never runs one. The
+    /// view of a package only shows what runs already.
+    fn runs_script(&self, item: &Item) -> bool {
+        matches!(item, Item::Plugin(name) if self.docks.plugins.contains_key(name))
+    }
+
+    /// A tab for a copy, or what closes of it.
+    pub(super) fn describe_tab(
+        &self,
+        index: usize,
+        closing: Option<&HashSet<u64>>,
+        cx: &App,
+    ) -> Option<Closed> {
         let group = self.groups.get(index)?.clone();
         let mut parts = Vec::new();
+        let mut place = Place::Tab;
         group.tree.for_each_pane(&mut |key| {
+            if closing.is_some_and(|keys| !keys.contains(&key)) {
+                place = Place::Pane;
+                return;
+            }
             if let Some(item) = self.tools.get(&key) {
-                // Opening a tab again never runs a plugin.
-                if !matches!(item, Item::Plugin(_)) {
+                let plugin = matches!(item, Item::Plugin(_));
+                if !plugin || closing.is_some() && !self.runs_script(item) {
                     let saved = self.docks.saved_view(item, cx);
                     parts.push((key, Part::View(item.clone(), saved)));
                 }
@@ -325,23 +384,29 @@ impl Tabs {
                 }),
             ));
         });
-        Closed::new(index, group, parts)
+        (!parts.is_empty()).then(|| Closed::new(index, group, parts, place))
     }
 
-    /// Call this before the panes with these keys close. It keeps the tabs that
-    /// close as a whole.
+    /// Call this before the user closes a view in a dock.
+    pub(super) fn remember_docked(&mut self, side: Side, item: &Item, cx: &App) {
+        if self.runs_script(item) {
+            return;
+        }
+        let dock = self.docks.slots[side as usize].clone();
+        let mut left = dock.clone();
+        left.remove(item);
+        let part = Part::View(item.clone(), self.docks.saved_view(item, cx));
+        let place = Place::Dock(Box::new(dock), left.size);
+        let closed = Closed::new(0, Group::new(0), vec![(0, part)], place);
+        self.closed.add(vec![closed]);
+    }
+
+    /// Call this before the panes with these keys close.
     pub(super) fn remember_closed(&mut self, keys: &HashSet<u64>, cx: &mut Context<Self>) {
         // The first of several tabs comes back first, so that all positions fit.
         let mut closed: Vec<_> = (0..self.groups.len())
             .rev()
-            .filter(|&index| {
-                let mut whole = true;
-                self.groups[index]
-                    .tree
-                    .for_each_pane(&mut |key| whole &= keys.contains(&key));
-                whole
-            })
-            .filter_map(|index| self.describe_tab(index, cx))
+            .filter_map(|index| self.describe_tab(index, Some(keys), cx))
             .collect();
         if !closed.is_empty() {
             self.learn_closed(keys, &mut closed, cx);
@@ -438,7 +503,7 @@ impl Tabs {
     }
 
     pub(super) fn show_duplicate(&mut self, index: usize, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some(tab) = self.describe_tab(index, cx) {
+        if let Some(tab) = self.describe_tab(index, None, cx) {
             let work = self.duplicate_tab(tab, w, cx);
             self.show_when_open(work, w, cx);
         }
@@ -504,20 +569,87 @@ impl Tabs {
         Ok(self.open_again(tab, jobs, Some(beside), w, cx))
     }
 
-    /// Bring back this closed tab, or the one that was closed last. The result is
-    /// its selected pane.
-    pub(super) fn reopen_tab(
+    /// Forget the views that are open again.
+    fn forget_open(&mut self) {
+        let mut closed = std::mem::take(&mut self.closed.0);
+        closed.retain_mut(|tab| {
+            // A tab gets a new view, except of a plugin, which has only one.
+            let whole = tab.is_tab();
+            tab.parts.retain(|(_, part)| {
+                let Part::View(item, _) = part else {
+                    return true;
+                };
+                whole && !matches!(item, Item::Plugin(_)) || !self.items().any(|v| v == item)
+            });
+            !tab.parts.is_empty()
+        });
+        self.closed.0 = closed;
+    }
+
+    /// The tab with most of the panes of this tree.
+    fn tab_like(&self, tree: &Tile) -> Option<usize> {
+        let shared = |group: &Group| {
+            let mut count = 0;
+            tree.for_each_pane(&mut |key| count += usize::from(group.tree.contains(key)));
+            count
+        };
+        let tabs = self.groups.iter().map(shared).enumerate();
+        let most = tabs.rev().max_by_key(|(_, count)| *count);
+        most.filter(|(_, count)| *count > 0).map(|(i, _)| i)
+    }
+
+    /// Bring back what was closed last, or the entry with this number, and show it.
+    pub(super) fn reopen_closed(
         &mut self,
         id: Option<u64>,
         w: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Result<Task<Result<u64>>> {
-        let index = match id {
-            Some(id) => self.closed.0.iter().position(|tab| tab.id == id),
-            None => self.closed.0.len().checked_sub(1),
+    ) -> Result<()> {
+        self.forget_open();
+        let mut found = self.closed.0.iter().rev();
+        let tab = found.find(|tab| id.is_none_or(|id| tab.id == id));
+        let tab = tab.ok_or_else(|| anyhow!(tr("Nothing to reopen")))?;
+        let docked =
+            |(_, part): &_| matches!(part, Part::View(item, _) if !matches!(item, Item::Agent(..)));
+        // Views whose tab is gone go to their usual dock.
+        let direct = match &tab.place {
+            Place::Tab => false,
+            Place::Pane => tab.parts.iter().all(docked) && self.tab_like(&tab.group.tree).is_none(),
+            Place::Dock(..) => true,
         };
-        let index = index.ok_or_else(|| anyhow!(tr("No closed tab to reopen")))?;
-        let tab = self.closed.0.remove(index);
+        let id = tab.id;
+        if !direct {
+            let work = self.reopen_tab(id, w, cx)?;
+            self.show_when_open(Ok(work), w, cx);
+            return Ok(());
+        }
+        let tab = self.closed.remove(id).unwrap();
+        for (_, part) in tab.parts {
+            let Part::View(item, saved) = part else {
+                continue;
+            };
+            if let Some(saved) = saved {
+                self.docks.reopen_view(&item, saved);
+            }
+            if let Place::Dock(old, size) = &tab.place {
+                let side = old.side();
+                self.docks.slots[side as usize].put_back(item.clone(), old, *size);
+            }
+            self.open_tool(item, w, cx);
+        }
+        Ok(())
+    }
+
+    /// Bring back this closed tab or pane. The result is its selected pane.
+    pub(super) fn reopen_tab(
+        &mut self,
+        id: u64,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Task<Result<u64>>> {
+        self.forget_open();
+        let tab = self.closed.remove(id);
+        let tab = tab.ok_or_else(|| anyhow!(tr("Nothing to reopen")))?;
         let mut open = None;
         let mut routes = Vec::new();
         let jobs: Result<Vec<_>> = tab
@@ -550,7 +682,7 @@ impl Tabs {
             let key = open.filter(|key| self.tab_with(*key).is_some());
             return key
                 .map(|key| Task::ready(Ok(key)))
-                .ok_or_else(|| anyhow!(tr("No closed tab to reopen")));
+                .ok_or_else(|| anyhow!(tr("Nothing to reopen")));
         }
         Ok(self.open_again(tab, jobs, None, w, cx))
     }
@@ -565,7 +697,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<Result<u64>> {
-        self.rename_views(&mut jobs);
+        self.rename_views(&mut jobs, beside.is_some());
         let resume = self.can_resume(cx);
         let work = cx.spawn_in(w, async move |this, cx| {
             let mut ready = Vec::new();
@@ -679,14 +811,13 @@ impl Tabs {
                 anyhow::Ok(())
             }
             .await;
-            let group = tab.group.clone();
-            let index = tab.index;
+            let closed = tab.clone();
             let result = match result {
                 Ok(()) => this.update_in(cx, |tabs, w, cx| {
                     let at = beside
                         .and_then(|key| tabs.tab_with(key))
-                        .map_or(index, |i| i + 1);
-                    tabs.insert_again(group, ready, at, w, cx)
+                        .map_or(closed.index, |i| i + 1);
+                    tabs.insert_again(closed, ready, at, beside.is_some(), w, cx)
                 }),
                 Err(e) => {
                     // A session can only end once nobody holds it.
@@ -705,13 +836,20 @@ impl Tabs {
         Self::settle(work, cx)
     }
 
-    /// The original views can still be open. Files keeps its choice of an editor.
-    fn rename_views(&self, jobs: &mut [(u64, Job)]) {
+    /// The original views can still be open. A view that returns keeps its name,
+    /// which others remember. Files keeps its choice of an editor.
+    fn rename_views(&self, jobs: &mut [(u64, Job)], copy: bool) {
         let mut names = HashMap::new();
         for (_, job) in &mut *jobs {
-            if let Job::View(item, _) = job {
+            if let Job::View(item, saved) = job {
+                if let Some(saved) = saved
+                    && copy
+                {
+                    saved.stay();
+                }
                 let new = match &*item {
                     Item::Agent(_, saved) => Item::agent((**saved).clone()),
+                    item if !copy && !self.items().any(|open| open == item) => item.clone(),
                     item => item.fresh(),
                 };
                 names.insert(std::mem::replace(item, new.clone()), new);
@@ -730,9 +868,10 @@ impl Tabs {
 
     fn insert_again(
         &mut self,
-        group: Group,
+        tab: Closed,
         ready: Vec<(u64, Ready)>,
         at: usize,
+        copy: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> u64 {
@@ -766,11 +905,43 @@ impl Tabs {
                 }
             }
         }
-        let mut group = group
+        let old = tab.group.tree.clone();
+        let mut group = tab
+            .group
             .retain(&mut keys.keys().copied().collect())
             .expect("a tab has at least one pane");
+        let home = match tab.place {
+            Place::Pane => self.tab_like(&old),
+            _ => None,
+        };
+        if let Some(home) = home {
+            let Group { tree, selected, .. } = &mut self.groups[home];
+            group.tree.for_each_pane(&mut |key| {
+                tree.put_back(key, &old);
+            });
+            keys.iter().for_each(|(old, new)| tree.swap(*old, *new));
+            // The caller brings it to the front.
+            tree.activate(*selected);
+        }
+        // Panes that closed before these find them under the new keys.
+        if !copy && !tab.moved {
+            let others = self.closed.0.iter_mut();
+            for other in others.filter(|other| matches!(other.place, Place::Pane)) {
+                keys.iter()
+                    .for_each(|(old, new)| other.group.tree.swap(*old, *new));
+            }
+        }
         group.remap(&keys);
         let key = group.selected;
+        if home.is_some() {
+            self.refresh_layout(w, cx);
+            self.update_window_events(w, cx);
+            return key;
+        }
+        if matches!(tab.place, Place::Pane) {
+            group.name = None;
+            group.color = Default::default();
+        }
         // A dialog, menu or drag that began meanwhile can refer to a position, and
         // so can an action that waits for the input method.
         let free = matches!(self.panel, None | Some(Panel::Busy))
@@ -855,7 +1026,19 @@ mod tests {
             index: 0,
             group: Group::new(ids[0]),
             parts: ids.iter().map(part).collect(),
+            place: Place::Tab,
+            moved: false,
             looked: None,
+        }
+    }
+
+    fn view(item: Item, root: &str) -> Closed {
+        let saved = json!({"root":root,"file":null,"editor":null});
+        let part = Part::View(item, Some(serde_json::from_value(saved).unwrap()));
+        Closed {
+            place: Place::Pane,
+            parts: vec![(0, part)],
+            ..tab(&[50])
         }
     }
 
@@ -865,8 +1048,36 @@ mod tests {
     }
 
     #[test]
-    fn a_tab_without_copyable_panes_cannot_reopen() {
-        assert!(Closed::new(0, Group::new(1), vec![]).is_none());
+    fn tabs_and_views_share_a_list_but_commands_see_only_tabs() {
+        let files = || view(Item::Builtin(Kind::Files, 1), "/work");
+        let mut closed = ClosedTabs::default();
+        closed.add(vec![files()]);
+        assert!(!closed.is_empty() && !closed.has_tabs());
+        assert_eq!((closed.local(true), closed.local(false)), (None, Some(50)));
+        closed.add(vec![tab(&[1]), files()]);
+        assert_eq!(
+            (closed.local(true), closed.local(false)),
+            (Some(1), Some(50))
+        );
+        closed.add((2..11).map(|id| tab(&[id])).collect());
+        assert_eq!(closed.0.len(), LIMIT);
+        assert_eq!(ids(&closed)[0], [0]);
+        // Only the tabs go to another window.
+        let moved = closed.take();
+        assert!(moved.len() == 9 && moved.iter().all(|tab| tab.moved));
+        assert!(closed.is_empty());
+    }
+
+    #[test]
+    fn a_view_that_the_user_opened_again_leaves_the_list() {
+        let mut closed = ClosedTabs::default();
+        let files = |root| view(Item::Builtin(Kind::Files, 1), root);
+        closed.add(vec![files("/work"), files("/work"), files("/other")]);
+        closed.opened(Kind::Git, Path::new("/work"));
+        assert_eq!(closed.0.len(), 3);
+        closed.opened(Kind::Files, Path::new("/work"));
+        closed.opened(Kind::Files, Path::new("/new"));
+        assert_eq!(closed.0.len(), 2);
     }
 
     #[test]
@@ -900,14 +1111,13 @@ mod tests {
         };
         let mut closed = ClosedTabs::default();
         closed.add(vec![remote(1)]);
-        assert!(closed.local().is_none());
+        assert!(closed.local(true).is_none());
         closed.add(vec![tab(&[3]), tab(&[4]), remote(5), remote(7)]);
-        assert_eq!(closed.last_local(), Some(2));
-        assert_eq!(closed.local(), Some(4));
+        assert_eq!(closed.local(true), Some(4));
         // A question about it goes on while another tab closes.
         closed.add(vec![tab(&[9])]);
         assert_eq!(closed.get(4).unwrap().parts[0].0, 4);
-        assert_eq!(closed.local(), Some(9));
+        assert_eq!(closed.local(true), Some(9));
     }
 
     #[test]

@@ -283,6 +283,59 @@ impl Tile {
             tabs.insert(position.min(tabs.len()), id);
         }
     }
+    /// Put `id` where it was in `old`, next to the panes that are still here.
+    /// Returns false if there are none.
+    pub fn put_back(&mut self, id: u64, old: &Self) -> bool {
+        match old {
+            Self::Pane(_) => false,
+            Self::Stack { tabs, .. } => {
+                let mut left = tabs.split(|tab| *tab == id);
+                let (before, after) = (left.next().unwrap(), left.next().unwrap_or_default());
+                let mut near = before.iter().rev().chain(after).copied();
+                let Some(near) = near.find(|tab| self.contains(*tab)) else {
+                    return false;
+                };
+                let at = self.members(near).iter().position(|tab| *tab == near);
+                let at = at.unwrap() + usize::from(before.contains(&near));
+                self.stack(near, id);
+                self.reorder(id, at);
+                true
+            }
+            Self::Split {
+                axis,
+                fraction,
+                panes,
+            } => {
+                let second = usize::from(panes[1].contains(id));
+                if self.put_back(id, &panes[second]) {
+                    return true;
+                }
+                let mut near = Vec::new();
+                panes[1 - second].for_each_pane(&mut |key| near.push(key));
+                near.retain(|key| self.contains(*key));
+                if near.is_empty() {
+                    return false;
+                }
+                let part = self.part_with(&near);
+                part.split_root(id, *axis, second == 0);
+                part.divide(*fraction);
+                true
+            }
+        }
+    }
+    /// The smallest part that holds all these panes.
+    fn part_with(&mut self, ids: &[u64]) -> &mut Self {
+        let inner = match self {
+            Self::Split { panes, .. } => panes
+                .iter()
+                .position(|part| ids.iter().all(|id| part.contains(*id))),
+            _ => None,
+        };
+        match (self, inner) {
+            (Self::Split { panes, .. }, Some(i)) => panes[i].part_with(ids),
+            (part, _) => part,
+        }
+    }
     /// Give the stack of `id` a share of the closest split. Returns false
     /// without a split.
     pub fn share(&mut self, id: u64, share: f32) -> bool {
@@ -597,6 +650,37 @@ mod tests {
             assert!(tree.remove(4));
             assert_eq!(serde_json::to_value(&tree).unwrap(), old);
         }
+    }
+
+    #[test]
+    fn a_closed_pane_returns_to_its_stack_or_split() {
+        let shape = |tree: &Tile| serde_json::to_value(tree).unwrap();
+        let mut old = Tile::Pane(1);
+        old.stack(1, 2);
+        old.stack(2, 3);
+        old.split(3, 4, Axis::Across, false);
+        old.split(4, 5, Axis::Down, true);
+        old.divide(0.3);
+        for id in 1..=5 {
+            let mut now = old.clone();
+            assert!(now.remove(id));
+            assert!(now.put_back(id, &old));
+            now.activate(3);
+            assert_eq!(shape(&now), shape(&old), "{id}");
+        }
+        // Both panes of a side closed. The first returns beside the rest.
+        let mut now = old.clone();
+        assert!(now.remove(4) && now.remove(5));
+        assert!(now.put_back(5, &old) && now.put_back(4, &old));
+        assert_eq!(shape(&now), shape(&old));
+        // Others came since. The place next to the old neighbors still exists.
+        let mut now = old.clone();
+        assert!(now.remove(2));
+        now.reorder(3, 0);
+        now.split(5, 6, Axis::Across, false);
+        assert!(now.put_back(2, &old));
+        assert_eq!(now.members(2), [3, 1, 2]);
+        assert!(!Tile::Pane(9).put_back(2, &old));
     }
 
     #[test]

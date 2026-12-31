@@ -17,7 +17,7 @@ The keys are those of Linux. [GladTerm on macOS](macos.md#keyboard) lists the ke
 | `tab.move_right` | ctrl-shift-pagedown | **Move tab right** Move this tab one position toward the end. |
 | `tab.color` |  | **Tab color** Mark this tab with a color. |
 | `tab.duplicate` |  | **Duplicate tab** Open new terminals with the same folders and layout next to this tab. |
-| `tab.reopen` | ctrl-alt-shift-t | **Reopen closed tab** Bring back the last tab closed in this window. |
+| `tab.reopen` | ctrl-alt-shift-t | **Reopen last closed** Bring back the tab, pane or view closed last in this window. |
 | `tab.close` |  | **Close tab** Close this tab and its panes using your session preferences. |
 | `tab.close_others` |  | **Close other tabs** Close all other tabs using your session preferences. |
 | `tab.close_right` |  | **Close tabs to the right** Close tabs to the right using your session preferences. |

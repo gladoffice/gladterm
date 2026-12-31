@@ -528,7 +528,8 @@ Open the tab that was closed last in this window.
 Tabs with a terminal on another host are skipped. Reopen those in the window.
 Sessions that still run come back. Others start a new shell in the same folder,
 and agents continue their saved conversation when the tab is shown, which needs
-the input permission. A window remembers its last 10 closed tabs until it closes.
+the input permission. Closed panes and views are skipped, too. A window
+remembers the last 10 closed tabs, panes and views until it closes.
 
 Options
   --window N               A window number from window list

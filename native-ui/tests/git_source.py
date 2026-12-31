@@ -366,6 +366,24 @@ class SourceControl(ProjectDesktop):
             wait("changes reloaded", self.list_ready)
             click(380, 380)
 
+    def test_an_open_list_marks_the_branch_that_another_program_chose(self):
+        git("branch", "topic")
+
+        def current(top):
+            return count(classic.SELECTED, (200, top, 700, top + 16)) > 7000
+
+        with self.project_window():
+            self.open_list()
+            click(309, 658)
+            wait(
+                "branch list",
+                lambda: count(classic.SELECTED, (820, 738, 934, 764)) > 500,
+            )
+            wait("main is marked", lambda: current(762) and not current(788))
+            git("switch", "-q", "topic")
+            wait("topic is marked", lambda: current(788) and not current(762))
+            click(380, 380)
+
     def test_blame_opens_the_commit_responsible_for_a_line(self):
         with self.project_window():
             open_row(142, 1)

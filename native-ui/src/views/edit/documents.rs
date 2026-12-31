@@ -322,21 +322,18 @@ impl Views {
         let cancel = process::CancelOnDrop::default();
         let flag = cancel.flag();
         let target = path.clone();
-        let pictures = self.markdown.as_ref();
-        let pictures = pictures.map(|preview| preview.read(cx).changed_pictures());
+        if let Some(preview) = &self.markdown {
+            preview.update(cx, |preview, cx| preview.check_pictures(cx));
+        }
         let job = cx.background_spawn(async move {
             let result =
                 process::cancelable(flag, || data::reread(&source, &root, &target, edited));
-            let pictures = pictures.map(|changed| changed()).unwrap_or_default();
-            (source, result, pictures)
+            (source, result)
         });
         self.documents.check = Some(cx.spawn(async move |this, cx| {
             let _cancel = cancel;
-            let (source, result, pictures) = job.await;
+            let (source, result) = job.await;
             let _ = this.update(cx, |v, cx| {
-                if let Some(preview) = &v.markdown {
-                    preview.update(cx, |preview, cx| preview.renew(pictures, cx));
-                }
                 if v.current_saving() {
                     v.documents.recheck = true;
                     return;

@@ -669,7 +669,7 @@ Pulsa **G** y elige un campo. Haz clic en el encabezado de un grupo para contrae
 - **Directorio** usa la ruta completa de la carpeta actual. Una vez que el programa termina, la sesión conserva la última carpeta que figuraba en la lista, incluso si pulsas **F5**. Si no había ninguna, se toma la carpeta en la que se inició la sesión. **Directorio desconocido** indica que el servicio no dispone de ninguna de las dos.
 - **Espacio de trabajo** usa el nombre asignado explícitamente al iniciar la sesión. Por ejemplo, `gladterm open --workspace Web --cd "$PWD"` coloca la nueva sesión en Web. Usa el mismo nombre en otro directorio para agrupar ambas sesiones. Las sesiones sin nombre de espacio aparecen en **Sin espacio de trabajo**.
 - **Categoría** separa los agentes reconocidos de las demás sesiones de terminal.
-- **Category & Agent** crea un grupo para las terminales y otro para cada agente. Primero aparecen las terminales y después los agentes en el orden del menú **+**: Claude Code, Codex, Antigravity, OpenCode y los demás. Un programa y su adaptador ACP comparten grupo.
+- **Categoría & Agente** crea un grupo para las terminales y otro para cada agente. Primero aparecen las terminales y después los agentes en el orden del menú **+**: Claude Code, Codex, Antigravity, OpenCode y los demás. Un programa y su adaptador ACP comparten grupo.
 - **Estado** agrupa las sesiones según la actividad que notifican, como **Trabajando** o **Requiere aprobación**. Cuando cambia su estado, una sesión puede pasar a otro grupo.
 
 ### Iniciar o encontrar un agente

@@ -669,7 +669,7 @@ Appuyez sur **G** et choisissez un champ. Cliquez sur un en-tête de groupe pour
 - **Dossier** utilise le chemin complet du dossier actuel. Une fois le programme terminé, la session conserve le dernier dossier connu de la liste, même avec **F5**. Si la liste n’en a jamais connu, c’est le dossier de lancement de la session qui compte. **Dossier inconnu** signifie que le service n’a ni l’un ni l’autre.
 - **Espace de travail** utilise le nom explicitement attribué au lancement. Par exemple, `gladterm open --workspace Web --cd "$PWD"` place la nouvelle session dans Web. Utilisez le même nom dans un autre répertoire pour regrouper les deux sessions. Celles sans nom d’espace de travail figurent sous **Sans espace de travail**.
 - **Catégorie** sépare les agents reconnus des autres sessions de terminal.
-- **Category & Agent** crée un groupe pour les terminaux et un pour chaque agent. Les terminaux viennent en premier, suivis des agents dans l’ordre du menu **+** : Claude Code, Codex, Antigravity, OpenCode, etc. Un programme et son adaptateur ACP partagent le même groupe.
+- **Catégorie & Agent** crée un groupe pour les terminaux et un pour chaque agent. Les terminaux viennent en premier, suivis des agents dans l’ordre du menu **+** : Claude Code, Codex, Antigravity, OpenCode, etc. Un programme et son adaptateur ACP partagent le même groupe.
 - **État** regroupe les sessions selon l’activité signalée, par exemple **En cours** ou **À approuver**. Une session peut changer de groupe à mesure que son état évolue.
 
 ### Démarrer ou trouver un agent

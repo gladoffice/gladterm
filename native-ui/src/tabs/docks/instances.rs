@@ -21,6 +21,7 @@ impl Item {
         match self {
             Self::Sessions(_) => Self::Sessions(id),
             Self::Builtin(k, _) => Self::Builtin(*k, id),
+            Self::Host(_, host) => Self::Host(id, host.clone()),
             _ => self.clone(),
         }
     }
@@ -31,7 +32,9 @@ impl Item {
 
     pub(in crate::tabs) fn id(&self) -> u64 {
         match self {
-            Self::Sessions(id) | Self::Builtin(_, id) | Self::Agent(id, _) => *id,
+            Self::Sessions(id) | Self::Builtin(_, id) | Self::Agent(id, _) | Self::Host(id, _) => {
+                *id
+            }
             _ => 0,
         }
     }
@@ -58,8 +61,8 @@ impl Item {
         match self {
             Self::Agent(_, saved) => Some(saved.caption()),
             Self::Builtin(kind, id) => instances::number(*kind, *id, cx).map(|n| n.to_string()),
-            // All plugins have the same icon.
-            Self::Plugin(..) => Some(self.title().to_owned()),
+            // All of them have the same icon.
+            Self::Plugin(..) | Self::Host(..) => Some(self.title().to_owned()),
             _ => None,
         }
     }

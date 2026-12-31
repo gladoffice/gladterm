@@ -1,5 +1,6 @@
 //! One pull reader and one ordered control stream per attached tab.
 //! Only the pull reader holds the delta base. Dropping the tab releases both.
+pub mod host;
 use crate::platform::{files, local, transcript::Claude};
 use crate::worker::SessionKey;
 use async_channel::{Receiver, Sender};

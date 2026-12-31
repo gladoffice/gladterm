@@ -2043,5 +2043,15 @@
   "Empty window": "빈 창",
   "Chat welcome page": "채팅 시작 페이지",
   "Tab title": "탭 제목",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Git LFS로 저장되었습니다. 여기에서는 줄을 비교할 수 없습니다."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Git LFS로 저장되었습니다. 여기에서는 줄을 비교할 수 없습니다.",
+  "Files on the host": "Files on the host",
+  "Browse the project of this SSH terminal on its host. Read only.": "Browse the project of this SSH terminal on its host. Read only.",
+  "Open a terminal on an SSH host first": "Open a terminal on an SSH host first",
+  "GladTerm on {} is too old to show files. Update it there and restart its service when your terminals allow it.": "GladTerm on {} is too old to show files. Update it there and restart its service when your terminals allow it.",
+  "The folder on {} does not respond.": "The folder on {} does not respond.",
+  "No preview for files on a host yet.": "No preview for files on a host yet.",
+  "Links are not followed here.": "Links are not followed here.",
+  "{} names are not shown.": "{} names are not shown.",
+  "Too many folders are open on this host. Close one and try again.": "Too many folders are open on this host. Close one and try again.",
+  "The gladterm command is missing on this host.": "The gladterm command is missing on this host."
 }

@@ -263,7 +263,7 @@ impl Tabs {
     pub(super) fn can_duplicate(&self, index: usize) -> bool {
         let mut copyable = false;
         self.groups[index].tree.for_each_pane(&mut |key| {
-            copyable |= !matches!(self.tools.get(&key), Some(Item::Plugin(_)));
+            copyable |= self.tools.get(&key).is_none_or(Item::returns);
         });
         copyable
     }
@@ -273,8 +273,7 @@ impl Tabs {
         let mut parts = Vec::new();
         group.tree.for_each_pane(&mut |key| {
             if let Some(item) = self.tools.get(&key) {
-                // Opening a tab again never runs a plugin.
-                if !matches!(item, Item::Plugin(_)) {
+                if item.returns() {
                     let saved = self.docks.saved_view(item, cx);
                     parts.push((key, Part::View(item.clone(), saved)));
                 }

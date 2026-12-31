@@ -19,6 +19,7 @@ mod find;
 mod follow;
 mod git;
 mod hex;
+pub(crate) mod host;
 pub(crate) mod icons;
 mod image;
 pub(crate) use image::{

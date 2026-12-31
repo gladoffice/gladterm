@@ -916,6 +916,39 @@ fn persist(
     })
 }
 
+/// Text without a file on this computer. It cannot be edited or saved.
+pub(super) struct Plain {
+    pub text: String,
+    rows: Vec<Row>,
+    /// Whether there is more than the rows show.
+    pub clipped: bool,
+}
+
+/// `None` if this is no text.
+pub(super) fn plain(bytes: &[u8], truncated: bool) -> Option<Plain> {
+    let (_, text) = Encoding::detect(bytes, truncated)?;
+    let doc = lines(&text, truncated);
+    Some(Plain {
+        text,
+        rows: doc.rows,
+        clipped: doc.truncated,
+    })
+}
+
+impl Plain {
+    pub fn rows(&self) -> usize {
+        self.rows.len()
+    }
+
+    pub fn row(&self, index: usize) -> Option<&str> {
+        self.rows.get(index).map(|row| row.text.as_str())
+    }
+
+    pub fn widest(&self) -> Option<usize> {
+        super::widest_row(&self.rows)
+    }
+}
+
 fn lines(text: &str, truncated: bool) -> Document {
     let mut doc = Document {
         truncated,

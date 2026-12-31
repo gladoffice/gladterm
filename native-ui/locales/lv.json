@@ -2043,5 +2043,15 @@
   "Empty window": "Tukšs logs",
   "Chat welcome page": "Tērzēšanas sveiciena lapa",
   "Tab title": "Cilnes virsraksts",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Saglabāts ar Git LFS. Rindas šeit nevar salīdzināt."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Saglabāts ar Git LFS. Rindas šeit nevar salīdzināt.",
+  "Files on the host": "Files on the host",
+  "Browse the project of this SSH terminal on its host. Read only.": "Browse the project of this SSH terminal on its host. Read only.",
+  "Open a terminal on an SSH host first": "Open a terminal on an SSH host first",
+  "GladTerm on {} is too old to show files. Update it there and restart its service when your terminals allow it.": "GladTerm on {} is too old to show files. Update it there and restart its service when your terminals allow it.",
+  "The folder on {} does not respond.": "The folder on {} does not respond.",
+  "No preview for files on a host yet.": "No preview for files on a host yet.",
+  "Links are not followed here.": "Links are not followed here.",
+  "{} names are not shown.": "{} names are not shown.",
+  "Too many folders are open on this host. Close one and try again.": "Too many folders are open on this host. Close one and try again.",
+  "The gladterm command is missing on this host.": "The gladterm command is missing on this host."
 }

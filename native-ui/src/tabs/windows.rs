@@ -440,6 +440,11 @@ impl Tabs {
             {
                 dest.docks.plugins.insert(name.clone(), view);
             }
+            if let Item::Host(id, _) = &item
+                && let Some(view) = self.docks.hosts.remove(id)
+            {
+                dest.docks.hosts.insert(*id, view);
+            }
             if matches!(item, Item::Sessions(_))
                 && (dest.docks.edge(&item).is_some() || dest.tool_id(&item).is_some())
             {

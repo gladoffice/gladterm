@@ -1,0 +1,32 @@
+//! The view of files on the host of an SSH session.
+use super::{HostView, Item, Tabs};
+use gpui::{Context, Window, prelude::*};
+use std::sync::Arc;
+
+impl Tabs {
+    /// Show the project of the terminal in front. A window has one such view for
+    /// each host.
+    pub(in crate::tabs) fn files_on_host(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some((_, page)) = self.active_page() else {
+            return;
+        };
+        let page = page.read(cx);
+        let (route, instance, id) = (page.route.clone(), page.view.instance.clone(), page.view.id);
+        let Some(host) = route.host().map(|host| Arc::<str>::from(&*host.target)) else {
+            return;
+        };
+        let known = |item: &&Item| matches!(item, Item::Host(_, name) if *name == host);
+        let known = self.items().find(known).cloned();
+        let item = match known {
+            Some(item) => item,
+            None => {
+                let item = Item::Host(0, host.clone()).fresh();
+                let view = cx.new(|cx| HostView::new(route, host, cx));
+                self.docks.hosts.insert(item.id(), view);
+                item
+            }
+        };
+        self.docks.hosts[&item.id()].update(cx, |view, cx| view.show_session(instance, id, cx));
+        self.open_tool(item, w, cx);
+    }
+}

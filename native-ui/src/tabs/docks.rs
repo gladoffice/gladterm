@@ -2,6 +2,7 @@
 //! it between edges.
 mod arrange;
 mod follow;
+mod host;
 mod incoming;
 mod instances;
 mod opening;
@@ -20,7 +21,7 @@ use crate::{
     dock_plugin::PluginView,
     i18n::tr,
     platform::files,
-    views::{Cd, CloseDocument, Kind, ReturnFocus, Views, relocated},
+    views::{Cd, CloseDocument, Kind, ReturnFocus, Views, host::HostView, relocated},
 };
 use gpui::{Context, Div, Entity, MouseButton, Window, div, prelude::*, px, rgb};
 use std::{
@@ -75,6 +76,9 @@ pub(super) enum Item {
     Builtin(Kind, u64),
     #[serde(skip)]
     Plugin(String),
+    /// Files on the host of an SSH session, with the destination.
+    #[serde(skip)]
+    Host(u64, std::sync::Arc<str>),
     /// A saved agent pane before its program starts again.
     #[serde(skip)]
     Agent(u64, std::sync::Arc<super::resume::Sleeping>),
@@ -122,12 +126,22 @@ impl Item {
             Self::Builtin(Kind::Git, _) => tr("Git"),
             Self::Sessions(_) => tr("Sessions"),
             Self::Plugin(name) => name,
+            Self::Host(_, host) => host,
             Self::Agent(_, saved) => &saved.title,
         }
     }
+
+    /// Whether a saved layout or a tab that opens again can have it. That never
+    /// runs a plugin or connects to a host.
+    pub(super) fn returns(&self) -> bool {
+        !matches!(self, Self::Plugin(_) | Self::Host(..))
+    }
+
     fn edge(&self) -> Side {
         match self {
-            Self::Sessions(_) | Self::Builtin(Kind::Files | Kind::Editor, _) => Side::Left,
+            Self::Sessions(_) | Self::Builtin(Kind::Files | Kind::Editor, _) | Self::Host(..) => {
+                Side::Left
+            }
             Self::Builtin(Kind::Git, _) => Side::Bottom,
             _ => Side::Right,
         }
@@ -433,6 +447,7 @@ pub(super) struct Docks {
     reopen: HashMap<u64, SavedPane>,
     pub(super) initial_folder: Option<crate::views::Follow>,
     pub(super) plugins: HashMap<String, Entity<PluginView>>,
+    pub(super) hosts: HashMap<u64, Entity<HostView>>,
 }
 
 impl Docks {
@@ -448,6 +463,16 @@ impl Docks {
             closed: None,
             initial_folder: None,
             plugins: HashMap::new(),
+            hosts: HashMap::new(),
+        }
+    }
+
+    /// End what a closed view runs.
+    pub(super) fn forget(&mut self, item: &Item) {
+        match item {
+            Item::Plugin(name) => _ = self.plugins.remove(name),
+            Item::Host(id, _) => _ = self.hosts.remove(id),
+            _ => {}
         }
     }
     pub(super) fn check_reset(&self, cx: &gpui::App) -> anyhow::Result<()> {
@@ -667,7 +692,7 @@ impl Docks {
                     items: dock.items.clone(),
                     group: dock.group.clone(),
                 };
-                local.retain(|v| !matches!(v, Item::Plugin(_)));
+                local.retain(Item::returns);
                 SavedDock {
                     size: local.size,
                     tools: local.tools,
@@ -1144,9 +1169,7 @@ impl Tabs {
         }) {
             return;
         }
-        if let Item::Plugin(name) = &view {
-            self.docks.plugins.remove(name);
-        }
+        self.docks.forget(&view);
         self.docks.slots[side as usize].remove(&view);
         self.show_dock(side, w, cx);
     }
@@ -1436,7 +1459,7 @@ impl Tabs {
         let theme = prefs.colors();
         let background = match item {
             Item::Sessions(_) => Some(theme.status),
-            Item::Builtin(..) => None,
+            Item::Builtin(..) | Item::Host(..) => None,
             Item::Plugin(_) | Item::Agent(..) => Some(theme.background),
         };
         let root = div()
@@ -1469,6 +1492,7 @@ impl Tabs {
                 }
             }),
             Item::Agent(id, saved) => body.child(self.render_sleeping(*id, saved, cx)),
+            Item::Host(id, _) => body.children(self.docks.hosts.get(id).cloned()),
             Item::Builtin(..) => body.child(
                 self.docks.panes[item]
                     .view
@@ -1494,6 +1518,16 @@ impl Tabs {
                     w.focus(&tabs.docks.panes[&clicked].focus, cx);
                 }
             }))
+            .when(matches!(item, Item::Host(..)), |root| {
+                root.on_key_down(cx.listener(|tabs, e: &gpui::KeyDownEvent, w, cx| {
+                    if e.keystroke.key == "escape" && tabs.panel.is_none() {
+                        tabs.show(w, cx);
+                        // Its repeats are not for the terminal.
+                        tabs.swallow_held = true;
+                        cx.stop_propagation();
+                    }
+                }))
+            })
             .child(body)
     }
 
@@ -1517,6 +1551,11 @@ impl Tabs {
                 self.swallow_held = true;
                 if let Some(focus) = self.docks.panes[item].view.read(cx).editor_focus() {
                     w.focus(&focus, cx);
+                }
+            }
+            Item::Host(id, _) => {
+                if let Some(view) = self.docks.hosts.get(id) {
+                    w.focus(&view.read(cx).focus.clone(), cx);
                 }
             }
             _ if self.tool_id(item).is_some() => w.focus(&self.panel_focus, cx),

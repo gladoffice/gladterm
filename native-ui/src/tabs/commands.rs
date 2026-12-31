@@ -348,9 +348,13 @@ impl Tabs {
             _ => {}
         }
         let Some(page) = page else {
-            return (cmd.is_grid() || cmd == Find).then_some("Return to Terminal first");
+            return (cmd.is_grid() || matches!(cmd, Find | HostFiles))
+                .then_some("Return to Terminal first");
         };
         match cmd {
+            HostFiles if page.route.host().is_none() => {
+                Some("Open a terminal on an SSH host first")
+            }
             ClearScrollback if page.view.watching() => {
                 Some("Watching only. Take control to type or scroll.")
             }
@@ -523,6 +527,7 @@ impl Tabs {
                 self.open_tool(self.builtin(kind), w, cx);
             }
             ChooseProject => self.show_projects(w, cx),
+            HostFiles => self.files_on_host(w, cx),
             Find => self.find(w, cx),
             Fold | Unfold | FoldAll | UnfoldAll | FoldLevel1 | FoldLevel2 | FoldLevel3 => {
                 if let Some((item, view)) = self.text_editor(cx) {

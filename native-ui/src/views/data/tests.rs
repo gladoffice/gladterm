@@ -502,9 +502,9 @@ fn a_file_in_git_lfs_is_not_compared_with_its_pointer() {
     fs::write(root.join("zed"), "new\n").unwrap();
     let doc = load_view(root, None, View::Diff(None)).unwrap();
     let has = |text: &str| doc.rows.iter().any(|row| row.text == text);
-    assert!(has(
+    assert!(has(tr(
         "Stored with Git LFS. Its lines cannot be compared here."
-    ));
+    )));
     assert!(!has("+1,2") && has("+oid sha256:2") && has("+new"));
     let files = &doc.patch.as_ref().unwrap().files;
     let found: Vec<_> = files.iter().map(|f| (f.status, &*f.path)).collect();

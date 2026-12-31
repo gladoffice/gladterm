@@ -2032,5 +2032,6 @@
   "End your sessions and close GladTerm, then run this command in another terminal.": "세션을 종료하고 GladTerm을 닫은 다음 다른 터미널에서 다음 명령을 실행하세요.",
   "Empty window": "빈 창",
   "Chat welcome page": "채팅 시작 페이지",
-  "Tab title": "탭 제목"
+  "Tab title": "탭 제목",
+  "Stored with Git LFS. Its lines cannot be compared here.": "Git LFS로 저장되었습니다. 여기에서는 줄을 비교할 수 없습니다."
 }

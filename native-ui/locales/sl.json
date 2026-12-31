@@ -2032,5 +2032,6 @@
   "End your sessions and close GladTerm, then run this command in another terminal.": "Končajte svoje seje in zaprite GladTerm, nato pa zaženite ta ukaz v drugem terminalu.",
   "Empty window": "Prazno okno",
   "Chat welcome page": "Pozdravna stran Klepeta",
-  "Tab title": "Naslov zavihka"
+  "Tab title": "Naslov zavihka",
+  "Stored with Git LFS. Its lines cannot be compared here.": "Shranjeno z Git LFS. Vrstic tukaj ni mogoče primerjati."
 }

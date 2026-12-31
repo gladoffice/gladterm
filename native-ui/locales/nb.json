@@ -2032,5 +2032,6 @@
   "End your sessions and close GladTerm, then run this command in another terminal.": "Avslutt øktene dine og lukk GladTerm, og kjør deretter denne kommandoen i en annen terminal.",
   "Empty window": "Tomt vindu",
   "Chat welcome page": "Velkomstside i Chat",
-  "Tab title": "Fanetittel"
+  "Tab title": "Fanetittel",
+  "Stored with Git LFS. Its lines cannot be compared here.": "Lagret med Git LFS. Linjene kan ikke sammenlignes her."
 }

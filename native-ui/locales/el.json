@@ -2032,5 +2032,6 @@
   "End your sessions and close GladTerm, then run this command in another terminal.": "Τερματίστε τις συνεδρίες σας και κλείστε το GladTerm και, στη συνέχεια, εκτελέστε αυτήν την εντολή σε άλλο τερματικό.",
   "Empty window": "Κενό παράθυρο",
   "Chat welcome page": "Σελίδα καλωσορίσματος της Συνομιλίας",
-  "Tab title": "Τίτλος καρτέλας"
+  "Tab title": "Τίτλος καρτέλας",
+  "Stored with Git LFS. Its lines cannot be compared here.": "Αποθηκεύεται με το Git LFS. Δεν είναι δυνατή η σύγκριση των γραμμών του εδώ."
 }

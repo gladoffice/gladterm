@@ -2032,5 +2032,6 @@
   "End your sessions and close GladTerm, then run this command in another terminal.": "Fejezze be a munkameneteit, és zárja be a GladTermet, majd futtassa ezt a parancsot egy másik terminálban.",
   "Empty window": "Üres ablak",
   "Chat welcome page": "Csevegés üdvözlőoldala",
-  "Tab title": "Lap címe"
+  "Tab title": "Lap címe",
+  "Stored with Git LFS. Its lines cannot be compared here.": "Git LFS-sel tárolva. A sorai itt nem hasonlíthatók össze."
 }

@@ -2032,5 +2032,6 @@
   "End your sessions and close GladTerm, then run this command in another terminal.": "Kết thúc các phiên của bạn và đóng GladTerm, sau đó chạy lệnh này trong một terminal khác.",
   "Empty window": "Cửa sổ trống",
   "Chat welcome page": "Trang chào mừng của Trò chuyện",
-  "Tab title": "Tiêu đề thẻ"
+  "Tab title": "Tiêu đề thẻ",
+  "Stored with Git LFS. Its lines cannot be compared here.": "Được lưu bằng Git LFS. Không thể so sánh các dòng ở đây."
 }

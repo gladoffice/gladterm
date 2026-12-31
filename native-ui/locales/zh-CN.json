@@ -2032,5 +2032,6 @@
   "End your sessions and close GladTerm, then run this command in another terminal.": "结束会话并关闭GladTerm，然后在其他终端中运行以下命令。",
   "Empty window": "空窗口",
   "Chat welcome page": "对话欢迎页",
-  "Tab title": "标签页标题"
+  "Tab title": "标签页标题",
+  "Stored with Git LFS. Its lines cannot be compared here.": "使用Git LFS存储。无法在此比较各行。"
 }

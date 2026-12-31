@@ -2032,5 +2032,6 @@
   "End your sessions and close GladTerm, then run this command in another terminal.": "Oturumlarınızı sonlandırın ve GladTerm’i kapatın, ardından bu komutu başka bir terminalde çalıştırın.",
   "Empty window": "Boş pencere",
   "Chat welcome page": "Sohbet karşılama sayfası",
-  "Tab title": "Sekme başlığı"
+  "Tab title": "Sekme başlığı",
+  "Stored with Git LFS. Its lines cannot be compared here.": "Git LFS ile kaydedildi. Satırları burada karşılaştırılamaz."
 }

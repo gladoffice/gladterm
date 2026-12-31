@@ -2032,5 +2032,6 @@
   "End your sessions and close GladTerm, then run this command in another terminal.": "Lõpeta oma seansid ja sulge GladTerm, seejärel käivita see käsk teises terminalis.",
   "Empty window": "Tühi aken",
   "Chat welcome page": "Vestluse tervitusleht",
-  "Tab title": "Kaardi pealkiri"
+  "Tab title": "Kaardi pealkiri",
+  "Stored with Git LFS. Its lines cannot be compared here.": "Salvestatud Git LFS-iga. Selle ridu ei saa siin võrrelda."
 }

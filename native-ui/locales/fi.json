@@ -2032,5 +2032,6 @@
   "End your sessions and close GladTerm, then run this command in another terminal.": "Lopeta istuntosi ja sulje GladTerm, ja suorita sitten tämä komento toisessa päätteessä.",
   "Empty window": "Tyhjä ikkuna",
   "Chat welcome page": "Keskustelun aloitussivu",
-  "Tab title": "Välilehden otsikko"
+  "Tab title": "Välilehden otsikko",
+  "Stored with Git LFS. Its lines cannot be compared here.": "Tallennettu Git LFS:llä. Rivejä ei voi verrata tässä."
 }

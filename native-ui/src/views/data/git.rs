@@ -638,8 +638,7 @@ pub(in crate::views) fn resolve(root: &Path, revision: &str) -> Result<String, S
 pub(in crate::views) const LFS_POINTER: &str = "version https://git-lfs.github.com/spec/";
 
 /// Without the filter of Git LFS, which never runs here, Git compares a file with
-/// its pointer. Say so in place of a patch that replaces every line. Like the text
-/// of Git around it, this stays in English.
+/// its pointer. Say so in place of a patch that replaces every line.
 fn without_pointers(text: &str) -> String {
     const FILE: &str = "\ndiff --git ";
     let pointer = |line: &str, sign: char| {
@@ -652,7 +651,8 @@ fn without_pointers(text: &str) -> String {
                 && hunk.lines().any(|line| line.starts_with('+'))
                 && !hunk.lines().any(|line| pointer(line, '+')) =>
         {
-            format!("{head}\nStored with Git LFS. Its lines cannot be compared here.")
+            let note = tr("Stored with Git LFS. Its lines cannot be compared here.");
+            format!("{head}\n{note}")
         }
         _ => patch.to_owned(),
     };

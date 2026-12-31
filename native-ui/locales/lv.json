@@ -2032,5 +2032,6 @@
   "End your sessions and close GladTerm, then run this command in another terminal.": "Beidziet savas sesijas un aizveriet GladTerm, pēc tam izpildiet šo komandu citā terminālī.",
   "Empty window": "Tukšs logs",
   "Chat welcome page": "Tērzēšanas sveiciena lapa",
-  "Tab title": "Cilnes virsraksts"
+  "Tab title": "Cilnes virsraksts",
+  "Stored with Git LFS. Its lines cannot be compared here.": "Saglabāts ar Git LFS. Rindas šeit nevar salīdzināt."
 }

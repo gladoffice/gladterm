@@ -2032,5 +2032,6 @@
   "End your sessions and close GladTerm, then run this command in another terminal.": "Završite svoje sesije i zatvorite GladTerm, a zatim pokrenite ovu naredbu u drugom terminalu.",
   "Empty window": "Prazan prozor",
   "Chat welcome page": "Stranica dobrodošlice Razgovora",
-  "Tab title": "Naslov kartice"
+  "Tab title": "Naslov kartice",
+  "Stored with Git LFS. Its lines cannot be compared here.": "Spremljeno pomoću Git LFS-a. Retke nije moguće usporediti ovdje."
 }

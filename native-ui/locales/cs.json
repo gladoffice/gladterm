@@ -2032,5 +2032,6 @@
   "End your sessions and close GladTerm, then run this command in another terminal.": "Ukončete své relace a zavřete GladTerm, potom spusťte tento příkaz v jiném terminálu.",
   "Empty window": "Prázdné okno",
   "Chat welcome page": "Uvítací stránka Chatu",
-  "Tab title": "Název karty"
+  "Tab title": "Název karty",
+  "Stored with Git LFS. Its lines cannot be compared here.": "Uloženo pomocí Git LFS. Řádky zde nelze porovnat."
 }

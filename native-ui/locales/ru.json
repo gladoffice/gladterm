@@ -2032,5 +2032,6 @@
   "End your sessions and close GladTerm, then run this command in another terminal.": "Завершите свои сеансы и закройте GladTerm, затем выполните эту команду в другом терминале.",
   "Empty window": "Пустое окно",
   "Chat welcome page": "Приветственная страница чата",
-  "Tab title": "Заголовок вкладки"
+  "Tab title": "Заголовок вкладки",
+  "Stored with Git LFS. Its lines cannot be compared here.": "Хранится в Git LFS. Сравнить строки здесь нельзя."
 }

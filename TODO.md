@@ -92,6 +92,11 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Before the tag: translate the release notes, build the preview packages by hand on `main` and see the website run pass. Follow the [release steps](docs/packaging.md).
 - [ ] Update the Homebrew tap by hand right after the release if the secret `HOMEBREW_TAP_KEY` is not set.
 
+## After beta
+
+- [ ] Let Files, Editor, Search and Git read the project of an SSH session on its host without a mount. Start read-only, then add saving that checks for conflicts.
+- [ ] Measure what stays of a shell prompt when the window is resized, with several versions of Bash and Zsh. Change something only if old lines remain.
+
 ## Before the first stable release
 
 - [ ] Accept or fix the five rarer findings that the [reviews](docs/reviews.md) list as known and left.

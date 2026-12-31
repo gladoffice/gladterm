@@ -749,7 +749,6 @@ impl CosmicTextSystemState {
             cosmic_text::Shaping::Advanced,
             4,
         );
-        let right_to_left = !text.is_ascii() && text.contains(is_right_to_left);
         let mut layout_lines = Vec::with_capacity(1);
         line.layout_to_buffer(
             &mut self.scratch,
@@ -757,7 +756,7 @@ impl CosmicTextSystemState {
             None, // We do our own wrapping
             // Without wrapping, cosmic-text 0.19 drops a number before the first letter
             // from right to left. With no width, both give one line.
-            if right_to_left {
+            if line.rtl {
                 cosmic_text::Wrap::Word
             } else {
                 cosmic_text::Wrap::None
@@ -781,7 +780,7 @@ impl CosmicTextSystemState {
         };
 
         // GPUI wraps from the left end, and these lines start with their rightmost glyph.
-        if right_to_left {
+        if line.rtl {
             layout.glyphs.sort_by(|a, b| a.x.total_cmp(&b.x));
         }
 
@@ -931,11 +930,6 @@ impl CosmicTextSystemState {
 #[inline(always)]
 fn is_paragraph_separator(character: char) -> bool {
     unicode_bidi::bidi_class(character) == unicode_bidi::BidiClass::B
-}
-
-/// A letter of Hebrew, Arabic or a related script.
-fn is_right_to_left(ch: char) -> bool {
-    matches!(ch, '\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{fefe}')
 }
 
 fn contains_paragraph_separator(text: &str) -> bool {

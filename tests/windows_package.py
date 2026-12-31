@@ -374,7 +374,13 @@ def test_previous(package, previous):
         # 1.0.0-alpha.1 deletes by wildcards and does not note its PATH entry.
         first = f"{previous.name}/ffmpeg.exe" in archive.namelist()
     ffmpeg = APP / "ffmpeg.exe"
-    mine = [ffmpeg, APP / "gladterm.exe.old-7", APP / "gladtermd.exe.old-backup"]
+    # Another build of one file of 7-Zip stays. Ours beside it goes at the end.
+    mine = [
+        ffmpeg,
+        APP / "7z.dll",
+        APP / "gladterm.exe.old-7",
+        APP / "gladtermd.exe.old-backup",
+    ]
     left = []
     if first:
         # The new name of our FFmpeg can be taken.
@@ -457,7 +463,10 @@ def test_uninstall(package):
     for file in settings:
         file.parent.mkdir(exist_ok=True)
         file.write_text("mine")
-    names = ("gladterm-ffmpeg.exe", "gladterm.exe.old-backup", "mine.old-1", "mine.txt")
+    names = (
+        *("7z.dll", "7z.exe", "gladterm-ffmpeg.exe"),
+        *("gladterm.exe.old-backup", "mine.old-1", "mine.txt"),
+    )
     mine = [APP / name for name in names]
     for file in mine:
         file.write_text("mine")
@@ -689,7 +698,7 @@ if __name__ == "__main__":
         help="folders with earlier packages",
     )
     args = parser.parse_args()
-    if APP.exists() or STATE.exists():
+    if any(place.exists() for place in (APP, STATE, ROAMING / "gladterm")):
         parser.error("GladTerm is installed here. Use a disposable computer.")
     args.pictures.mkdir(parents=True, exist_ok=True)
     package = Package(args.folder.resolve())

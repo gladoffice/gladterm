@@ -2028,5 +2028,8 @@
   "Command rejected": "Наредба је одбијена",
   "Review and update plugins, turn them on or off, or open a Chat adapter.": "Прегледајте и ажурирајте додатке, укључите их или искључите, или отворите адаптер за ћаскање.",
   "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "Услуга GladTerm-а покренута је изван радне површине, на пример преко SSH-а. Програми у њеним терминалима не могу да користе привезак кључева за пријаву, па може изгледати да су Claude Code или gh одјављени. Када ваше сесије могу да се заврше, поново покрените услугу у Подешавања → О апликацији и ажурирања.",
-  "End your sessions and close GladTerm, then run this command in another terminal.": "Завршите своје сесије и затворите GladTerm, а затим покрените ову наредбу у другом терминалу."
+  "End your sessions and close GladTerm, then run this command in another terminal.": "Завршите своје сесије и затворите GladTerm, а затим покрените ову наредбу у другом терминалу.",
+  "Empty window": "Празан прозор",
+  "Chat welcome page": "Страница добродошлице Ћаскања",
+  "Tab title": "Наслов картице"
 }

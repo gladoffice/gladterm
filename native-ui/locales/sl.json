@@ -2028,5 +2028,8 @@
   "Command rejected": "Ukaz zavrnjen",
   "Review and update plugins, turn them on or off, or open a Chat adapter.": "Preglejte in posodobite vtičnike, jih vklopite ali izklopite ali odprite prilagodilnik za klepet.",
   "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "Storitev GladTerm je bila zagnana zunaj namizja, na primer prek SSH. Programi v njenih terminalih ne morejo uporabljati prijavne verige ključev, zato se lahko zdi, da sta Claude Code ali gh odjavljena. Ko se vaše seje lahko končajo, znova zaženite storitev v Nastavitve → O programu in posodobitve.",
-  "End your sessions and close GladTerm, then run this command in another terminal.": "Končajte svoje seje in zaprite GladTerm, nato pa zaženite ta ukaz v drugem terminalu."
+  "End your sessions and close GladTerm, then run this command in another terminal.": "Končajte svoje seje in zaprite GladTerm, nato pa zaženite ta ukaz v drugem terminalu.",
+  "Empty window": "Prazno okno",
+  "Chat welcome page": "Pozdravna stran Klepeta",
+  "Tab title": "Naslov zavihka"
 }

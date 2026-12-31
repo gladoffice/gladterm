@@ -2028,5 +2028,8 @@
   "Command rejected": "הפקודה נדחתה",
   "Review and update plugins, turn them on or off, or open a Chat adapter.": "אפשר לבדוק ולעדכן תוספים, להפעיל או לכבות אותם, או לפתוח מתאם צ׳אט.",
   "The GladTerm service was started outside the desktop, for example over SSH. Programs in its terminals cannot use the login keychain, so Claude Code or gh may appear signed out. When your sessions can end, restart the service in Settings → About & updates.": "שירות GladTerm הופעל מחוץ לשולחן העבודה, לדוגמה דרך SSH. תוכניות במסופים שלו אינן יכולות להשתמש בצרור המפתחות של ההתחברות, ולכן ייתכן ש-Claude Code או gh ייראו מנותקים מהחשבון. כשאפשר לסיים את ההפעלות שלך, יש להפעיל מחדש את השירות דרך הגדרות → אודות ועדכונים.",
-  "End your sessions and close GladTerm, then run this command in another terminal.": "יש לסיים את ההפעלות שלך ולסגור את GladTerm, ולאחר מכן להריץ את הפקודה הזו במסוף אחר."
+  "End your sessions and close GladTerm, then run this command in another terminal.": "יש לסיים את ההפעלות שלך ולסגור את GladTerm, ולאחר מכן להריץ את הפקודה הזו במסוף אחר.",
+  "Empty window": "חלון ריק",
+  "Chat welcome page": "דף הפתיחה של הצ׳אט",
+  "Tab title": "כותרת הלשונית"
 }

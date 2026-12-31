@@ -54,6 +54,8 @@ Files can open an existing **SSHFS** mount or a **GVfs SFTP** folder exposed as 
    fusermount3 -u "$HOME/work-project"
    ```
 
+While the server does not answer, everything that needs the folder waits, and continues when the server answers again. Terminals and local files keep working. On Linux, each waiting action can hold a background thread, and there are at most 64. If all of them wait, terminals stop too until the server answers.
+
 Content search reads files over the mount. Narrow the folder and use a file pattern to reduce transfers. Many small files can be especially slow on high-latency connections. A [filename index](index.md) can speed up repeated name searches but does not cache file contents.
 
 If another program adds a file on the server, the mount may still show the previous listing. Allow the cache to refresh and press **F5** in project search.

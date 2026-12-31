@@ -435,7 +435,6 @@ mod tests {
     }
 
     /// Every sequence is one picture as wide as a simple emoji.
-    #[cfg(windows)]
     #[test]
     fn emoji_sequences_are_joined() {
         let system = system();

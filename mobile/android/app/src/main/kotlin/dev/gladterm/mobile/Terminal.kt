@@ -1,6 +1,10 @@
 package dev.gladterm.mobile
 
+import android.view.KeyEvent
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,6 +17,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
@@ -157,24 +165,22 @@ private fun Controls(page: Page.Terminal, model: Controller, draft: MutableState
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() })
         )
-        // A new frame disposes the pressed button and cancels its gesture.
-        // Never replace the editor itself when the terminal redraws.
-        key(page.screen.revision, input.text) {
-            // The field stays editable, or the keyboard would close. Take the text out
-            // so it cannot be sent twice. Put it back only if the host refuses it.
-            Button(onClick = {
-                if (!model.busy) {
-                    val text = input.text
-                    input = TextFieldValue()
-                    model.send(page, text) {
-                        val all = text + input.text
-                        input = TextFieldValue(all, TextRange(all.length))
-                    }
+        val shown = page.screen.revision to input.text
+        // The field stays editable, or the keyboard would close. Take the text out
+        // so it cannot be sent twice. Put it back only if the host refuses it.
+        Button(onClick = {
+            if (!model.busy) {
+                val text = input.text
+                input = TextFieldValue()
+                model.send(page, text) {
+                    val all = text + input.text
+                    input = TextFieldValue(all, TextRange(all.length))
                 }
-            },
-                enabled = input.text.isNotEmpty() && valid && !model.busy, shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.heightIn(min = 52.dp)) { Text(stringResource(R.string.send)) }
-        }
+            }
+        },
+            enabled = input.text.isNotEmpty() && valid && !model.busy, shape = RoundedCornerShape(14.dp),
+            interactionSource = pressesFor(shown),
+            modifier = Modifier.heightIn(min = 52.dp).touchesFor(shown)) { Text(stringResource(R.string.send)) }
     }
     Keys(page, model, input.text.isEmpty())
     val hint = when {
@@ -185,8 +191,35 @@ private fun Controls(page: Page.Terminal, model: Controller, draft: MutableState
     Hint(stringResource(hint), Modifier.padding(bottom = 8.dp))
 }
 
+// A press must not outlive the screen it was meant for. Do not replace the button for
+// that: a screen reader would lose its place at every new frame. These two cancel a held
+// touch and a held key of a keyboard when SHOWN changes, and the button stays.
+@Composable
+private fun Modifier.touchesFor(shown: Any?): Modifier {
+    val current by rememberUpdatedState(shown)
+    // A repeated key would count as a new press after that.
+    return onPreviewKeyEvent {
+        val key = it.nativeKeyEvent
+        key.repeatCount > 0 && KeyEvent.isConfirmKey(key.keyCode)
+    }.pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val pressed = current
+            do {
+                // The button sees the event after this and drops a consumed one.
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (current != pressed) event.changes.forEach { it.consume() }
+            } while (event.changes.any { it.pressed })
+        }
+    }
+}
+
+@Composable
+private fun pressesFor(shown: Any?) = remember(shown) { MutableInteractionSource() }
+
 @Composable
 private fun Keys(page: Page.Terminal, model: Controller, allowEnter: Boolean) {
+    val shown = page.screen.revision
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((code, icon, name) in listOf(
             Triple(TerminalKey.LEFT, R.drawable.arrow_left, R.string.key_left),
@@ -195,15 +228,14 @@ private fun Keys(page: Page.Terminal, model: Controller, allowEnter: Boolean) {
             Triple(TerminalKey.RIGHT, R.drawable.arrow_right, R.string.key_right),
             Triple(TerminalKey.TAB, R.drawable.arrow_right_to_line, R.string.key_tab)
         )) {
-            key(page.screen.revision) {
-                FilledTonalButton(onClick = { model.press(page, code) }, enabled = !model.busy,
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.primary),
-                    contentPadding = PaddingValues(2.dp)) {
-                    Icon(painterResource(icon), stringResource(name), Modifier.size(20.dp))
-                }
+            FilledTonalButton(onClick = { model.press(page, code) }, enabled = !model.busy,
+                modifier = Modifier.weight(1f).touchesFor(shown),
+                interactionSource = pressesFor(shown),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.primary),
+                contentPadding = PaddingValues(2.dp)) {
+                Icon(painterResource(icon), stringResource(name), Modifier.size(20.dp))
             }
         }
     }
@@ -211,12 +243,12 @@ private fun Keys(page: Page.Terminal, model: Controller, allowEnter: Boolean) {
         for ((code, label) in listOf(TerminalKey.ESCAPE to R.string.key_escape,
             TerminalKey.INTERRUPT to R.string.key_interrupt, TerminalKey.ENTER to R.string.key_enter)) {
             // Ctrl+C answers no prompt, so a new frame does not cancel its tap.
-            key(if (code == TerminalKey.INTERRUPT) null else page.screen.revision) {
-                OutlinedButton(onClick = { model.press(page, code) },
-                    enabled = !model.busy && (code != TerminalKey.ENTER || allowEnter),
-                    modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) {
-                    Text(stringResource(label), fontFamily = FontFamily.Monospace)
-                }
+            val pressed = shown.takeIf { code != TerminalKey.INTERRUPT }
+            OutlinedButton(onClick = { model.press(page, code) },
+                enabled = !model.busy && (code != TerminalKey.ENTER || allowEnter),
+                modifier = Modifier.weight(1f).touchesFor(pressed),
+                interactionSource = pressesFor(pressed), contentPadding = PaddingValues(4.dp)) {
+                Text(stringResource(label), fontFamily = FontFamily.Monospace)
             }
         }
     }

@@ -1519,11 +1519,11 @@ async fn deliver(
     let mut strayed = 0;
     // Every option, letter group and tab takes one step.
     for _ in 0..64 {
-        let seq = quiet(this, cx).await?;
+        quiet(this, &form, cx).await?;
         // The same dialog can belong to another conversation by now. Claude Code
         // can also be writing the file that tells, so look again.
         let stale = this.read_with(cx, |this, _| {
-            this.stale(&target, &Review::Viewport(seq), session)
+            this.stale(&target, &Review::Viewport(this.frame.seq), session)
         });
         if cx
             .background_spawn(stale.map_err(|_| GONE.to_owned())?)
@@ -1552,19 +1552,12 @@ async fn deliver(
             let (now, seen) = read.await;
             (records, claude) = (Some(now), seen);
         }
-        let still = this.update(cx, |this, _| {
+        let sent = this.update(cx, |this, _| {
             if let Some(chat) = &mut this.chat
                 && records.is_some()
             {
                 chat.lookup.records = records;
             }
-            this.frame.seq == seq
-        });
-        // The dialog was drawn again while the files were read.
-        if !still.map_err(|_| GONE.to_owned())? {
-            continue;
-        }
-        let sent = this.update(cx, |this, _| {
             let now = this.read_form();
             let now = now.filter(|now| answer::same_state(&form, now));
             let mut now = now.ok_or(CHANGED)?;
@@ -1623,18 +1616,25 @@ async fn deliver(
     Err(CHANGED.into())
 }
 
-/// The number of the frame that stood still.
-async fn quiet(this: &WeakEntity<Client>, cx: &mut AsyncWindowContext) -> Result<u64, String> {
+/// Wait until the dialog keeps the state that the next key is for. The program
+/// can draw it again and again meanwhile.
+async fn quiet(
+    this: &WeakEntity<Client>,
+    form: &Form,
+    cx: &mut AsyncWindowContext,
+) -> Result<(), String> {
     let start = Instant::now();
-    let mut last = (None, Instant::now());
+    let mut last = (true, start);
     while start.elapsed() < LIMIT {
-        let seq = this
-            .read_with(cx, |this, _| this.frame.seq)
-            .map_err(|_| "Chat was closed.".to_owned())?;
-        if last.0 != Some(seq) {
-            last = (Some(seq), Instant::now());
+        let same = this.read_with(cx, |this, _| {
+            let now = this.read_form();
+            now.is_some_and(|now| answer::same_state(form, &now))
+        });
+        let same = same.map_err(|_| "Chat was closed.".to_owned())?;
+        if last.0 != same {
+            last = (same, Instant::now());
         } else if last.1.elapsed() >= QUIET {
-            return Ok(seq);
+            return if same { Ok(()) } else { Err(CHANGED.into()) };
         }
         async_io::Timer::after(POLL).await;
     }

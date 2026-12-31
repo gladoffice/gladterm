@@ -470,11 +470,12 @@ def exercise(api):
 
     @contextmanager
     def redrawing():
-        """The program draws again and again, also between a check and its key."""
+        """The program draws the same again and again, also between a check and its
+        key and faster than a dialog has to stand still."""
         stop = threading.Event()
 
         def draw():
-            while not stop.wait(uniform(0.05, 0.09)):
+            while not stop.wait(uniform(0.02, 0.04)):
                 os.kill(pid, signal.SIGWINCH)
 
         thread = threading.Thread(target=draw)

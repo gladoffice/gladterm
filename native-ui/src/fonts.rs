@@ -273,6 +273,18 @@ pub(crate) fn icons(font: &Font) -> Font {
     }
 }
 
+/// The frame around the key before it.
+pub(crate) const KEYCAP: char = '\u{20e3}';
+
+/// Keys such as 1️⃣. The Ghostty engine keeps them without the emoji selector.
+pub(crate) fn keycaps(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
+    text.match_indices(KEYCAP).filter_map(|(at, frame)| {
+        let key = text[..at].trim_end_matches('\u{fe0f}');
+        key.ends_with(|ch: char| ch.is_ascii_digit() || matches!(ch, '#' | '*'))
+            .then(|| key.len() - 1..at + frame.len())
+    })
+}
+
 /// Prefer the color font for text that a program wrote as emoji.
 pub(crate) fn emoji(mut font: Font) -> Font {
     let family = std::mem::replace(&mut font.family, emoji_family().into());

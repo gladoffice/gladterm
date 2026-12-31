@@ -1,4 +1,4 @@
-// Modified by GladTerm for bundled fallback fonts and bitmap emoji. See NOTICE.md.
+// Modified by GladTerm for bundled fallback fonts, bitmap emoji and flags with tags. See NOTICE.md.
 use std::{
     borrow::Cow,
     ffi::{c_uint, c_void},
@@ -680,6 +680,7 @@ impl DirectWriteState {
             self.index_converter.reset(text);
             self.run_order_scratch.clear();
             let mut renderer_context = RendererContext {
+                text,
                 text_system: self,
                 components,
                 runs: Vec::new(),
@@ -1360,6 +1361,7 @@ impl TextRenderer {
 }
 
 struct RendererContext<'t, 'a, 'b> {
+    text: &'b str,
     text_system: &'t mut DirectWriteState,
     components: &'a DirectWriteComponents,
     runs: Vec<ShapedRun>,
@@ -1591,30 +1593,47 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
             // At odd bidi levels the glyphs extend leftwards from the baseline origin.
             let is_rtl = glyphrun.bidiLevel % 2 == 1;
             let mut advance = 0.0;
-            let glyphs = glyph_ids.iter().enumerate().map(|(glyph_idx, glyph_id)| {
-                let id = GlyphId(*glyph_id as u32);
-                let is_emoji =
-                    color_font && is_color_glyph(font_face, id, &context.components.factory)
-                        || pictures.as_ref().is_some_and(|p| p.get(id, u16::MAX).is_some());
-                let glyph_advance = glyph_advances[glyph_idx];
-                let offset = glyph_offsets[glyph_idx];
-                let x = if is_rtl {
-                    baselineoriginx - advance - glyph_advance - offset.advanceOffset
-                } else {
-                    baselineoriginx + advance + offset.advanceOffset
-                };
-                let utf16_idx = desc.textPosition as usize + glyph_utf16_starts[glyph_idx];
-                advance += glyph_advance;
-                ShapedGlyph {
-                    id,
-                    position: point(px(x), px(-offset.ascenderOffset)),
-                    index: context
+            let mut joined = None;
+            let glyphs = glyph_ids
+                .iter()
+                .enumerate()
+                .filter_map(|(glyph_idx, glyph_id)| {
+                    let utf16_idx = desc.textPosition as usize + glyph_utf16_starts[glyph_idx];
+                    let index = context
                         .text_system
                         .index_converter
-                        .utf8_ix_for_utf16_ix(utf16_idx),
-                    is_emoji,
-                }
-            });
+                        .utf8_ix_for_utf16_ix(utf16_idx);
+                    let cluster = &context.text[index..];
+                    if joined == Some(index) || cluster.starts_with(is_tag) {
+                        // The joined picture includes this invisible glyph.
+                        advance += glyph_advances[glyph_idx];
+                        return None;
+                    }
+                    let mut id = GlyphId(*glyph_id as u32);
+                    if let Some(flag) = tagged_glyph(font_face, id, cluster) {
+                        id = flag;
+                        joined = Some(index);
+                    }
+                    let is_emoji = color_font
+                        && is_color_glyph(font_face, id, &context.components.factory)
+                        || pictures
+                            .as_ref()
+                            .is_some_and(|p| p.get(id, u16::MAX).is_some());
+                    let glyph_advance = glyph_advances[glyph_idx];
+                    let offset = glyph_offsets[glyph_idx];
+                    let x = if is_rtl {
+                        baselineoriginx - advance - glyph_advance - offset.advanceOffset
+                    } else {
+                        baselineoriginx + advance + offset.advanceOffset
+                    };
+                    advance += glyph_advance;
+                    Some(ShapedGlyph {
+                        id,
+                        position: point(px(x), px(-offset.ascenderOffset)),
+                        index,
+                        is_emoji,
+                    })
+                });
             let glyphs = if is_rtl {
                 let mut glyphs: Vec<_> = glyphs.collect();
                 glyphs.sort_by(|a, b| {
@@ -1633,7 +1652,9 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
                 (baselineoriginx, baselineoriginx + advance)
             };
             context.width = context.width.max(right);
-            context.push_run(left, ShapedRun { font_id, glyphs });
+            if !glyphs.is_empty() {
+                context.push_run(left, ShapedRun { font_id, glyphs });
+            }
         }
         Ok(())
     }
@@ -2059,6 +2080,59 @@ impl<'a> Pictures<'a> {
                 picture.format == ttf_parser::RasterImageFormat::PNG && picture.pixels_per_em != 0
             })
     }
+}
+
+/// Invisible letters after a black flag, which name a region such as England.
+fn is_tag(character: char) -> bool {
+    matches!(character, '\u{e0020}'..='\u{e007f}')
+}
+
+/// The glyph that a font has for a flag with tags. DirectWrite does not join them,
+/// although it joins other emoji with the same table of the font.
+fn tagged_glyph(face: &IDWriteFontFace3, flag: GlyphId, text: &str) -> Option<GlyphId> {
+    let tags: SmallVec<[u32; 8]> = text
+        .chars()
+        .skip(1)
+        .take_while(|character| is_tag(*character))
+        .map(u32::from)
+        .collect();
+    if tags.is_empty() {
+        return None;
+    }
+    let mut glyphs = vec![0; tags.len()];
+    unsafe { face.GetGlyphIndices(tags.as_ptr(), tags.len() as u32, glyphs.as_mut_ptr()) }.ok()?;
+    let [head, hhea, maxp, gsub] =
+        [b"head", b"hhea", b"maxp", b"GSUB"].map(|tag| FontTable::new(face, tag));
+    let tables = ttf_parser::RawFaceTables {
+        head: head.as_ref()?.data,
+        hhea: hhea.as_ref()?.data,
+        maxp: maxp.as_ref()?.data,
+        gsub: Some(gsub.as_ref()?.data),
+        ..Default::default()
+    };
+    let lookups = ttf_parser::Face::from_raw_tables(tables)
+        .ok()?
+        .tables()
+        .gsub?
+        .lookups;
+    lookups
+        .into_iter()
+        .flat_map(|lookup| lookup.subtables.into_iter())
+        .find_map(|subtable| {
+            let ttf_parser::gsub::SubstitutionSubtable::Ligature(table) = subtable else {
+                return None;
+            };
+            let first = table.coverage.get(ttf_parser::GlyphId(flag.0 as u16))?;
+            table
+                .ligature_sets
+                .get(first)?
+                .into_iter()
+                .find(|ligature| {
+                    let parts = ligature.components.into_iter().map(|glyph| glyph.0);
+                    parts.eq(glyphs.iter().copied())
+                })
+        })
+        .map(|ligature| GlyphId(ligature.glyph.0.into()))
 }
 
 const DEFAULT_LOCALE_NAME: PCWSTR = windows::core::w!("en-US");

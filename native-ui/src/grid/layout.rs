@@ -289,6 +289,7 @@ pub(super) fn shape(
 
 fn is_emoji(text: &str, cells: usize) -> bool {
     text.contains('\u{fe0f}')
+        || cfg!(windows) && crate::fonts::keycaps(text).next().is_some()
         || cells >= 2
             && !text.contains('\u{fe0e}')
             && text.starts_with(|ch| {

@@ -1,6 +1,7 @@
 //! Protocol details stop here. All sources share one transcript, approval set,
 //! draft reconciliation and renderer. Preserve source-specific ordering.
 use super::{claude_session::Row, *};
+use crate::platform::transcript::Claude;
 
 /// Phases of a permission request from a subagent. The call is not the parent's.
 pub(super) const ASKED: &str = "SubagentRequest";
@@ -76,7 +77,7 @@ impl EventLog {
                 Some(Row::Late) if r["agent"].is_string() => return self.claude(name, &r),
                 Some(Row::Late) => return Ok(()),
                 Some(Row::Own) => {}
-                Some(Row::Copy) if self.guarded => return Ok(()),
+                Some(Row::Copy) if self.group.is_some_and(Claude::known) => return Ok(()),
                 // It may be on screen, but nothing shows that it follows.
                 Some(Row::Copy) | None => {
                     return Err(tr("Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.").into());

@@ -253,8 +253,8 @@ pub(super) struct EventLog {
     pub(super) edits: std::collections::HashMap<usize, String>,
     // The conversations that Claude showed in this process.
     sessions: claude_session::Sessions,
-    /// See `Source::guarded` in feed.rs.
-    pub(super) guarded: bool,
+    /// The Claude Code on this computer that writes the journal.
+    pub(super) group: Option<u32>,
     turn: Option<String>,
     // The Codex turn is over.
     ended: bool,
@@ -372,7 +372,7 @@ impl EventLog {
             details: std::mem::take(&mut self.details),
             tasks: std::mem::take(&mut self.tasks),
             expected: self.expected,
-            guarded: self.guarded,
+            group: self.group,
             pages: self.pages,
             serial: self.serial,
             conversation: Conversation {
@@ -2813,17 +2813,52 @@ mod tests {
         assert_eq!(reader.held().session, "branch");
         let copy = reader.update(vec![row("three", "ready")]);
         assert!(copy.is_err_and(|e| e.starts_with("Another Claude Code")));
-        // Over SSH nobody notices what Terminal shows after `/background`.
+        let mut late = EventLog::default();
+        late.resume(&json!({"event":"checkpoint","prompts":2,"left":["two"]}))
+            .unwrap();
+        late.update(vec![row("one", "submitted"), row("two", "interrupt")])
+            .unwrap();
+        // A rolled journal names the same conversation.
+        assert!(!late.conversation.left(meant));
+        assert!(!late.conversation.idle);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn chat_goes_on_beside_a_copy_only_if_the_program_can_be_watched() {
+        use crate::platform::transcript::HOME;
+        let row = |id: &str, event: &str| json!({"event":event,"session_id":id});
         let mut copy = row("copy", "ready");
         copy["copy"] = true.into();
-        for guarded in [true, false] {
+        let home = tempfile::tempdir().unwrap();
+        let me = std::process::id();
+        let stat = std::fs::read_to_string("/proc/self/stat").unwrap();
+        let start = stat.rsplit_once(')').unwrap().1.split_whitespace().nth(19);
+        let info = json!({"pid":me,"procStart":start,"sessionId":"f00",
+            "cwd":"/work","status":"idle"})
+        .to_string();
+        std::fs::create_dir(home.path().join("sessions")).unwrap();
+        HOME.set(Some(home.path().into()));
+        for (group, file, goes_on) in [
+            // Over SSH nobody notices what Terminal shows after `/background`.
+            (None, None, false),
+            // The program in front has no session file.
+            (Some(me), None, false),
+            (Some(me), Some(info.as_str()), true),
+            // Claude Code is writing it.
+            (Some(me), Some(&info[..20]), true),
+        ] {
+            if let Some(text) = file {
+                let path = home.path().join(format!("sessions/{me}.json"));
+                std::fs::write(path, text).unwrap();
+            }
             let mut reader = EventLog {
-                guarded,
+                group,
                 ..Default::default()
             };
             reader.expect(Source::Claude);
             let read = reader.update(vec![row("one", "submitted"), copy.clone()]);
-            if guarded {
+            if goes_on {
                 assert!(read.is_ok());
                 assert_eq!(reader.held().session, "one");
                 assert_eq!(reader.conversation.status, "Thinking");
@@ -2835,16 +2870,9 @@ mod tests {
                 .resume(&json!({"event":"checkpoint","prompts":2}))
                 .unwrap();
             let read = reader.update(vec![copy.clone(), row("one", "submitted")]);
-            assert_eq!(read.is_ok(), guarded);
+            assert_eq!(read.is_ok(), goes_on);
         }
-        let mut late = EventLog::default();
-        late.resume(&json!({"event":"checkpoint","prompts":2,"left":["two"]}))
-            .unwrap();
-        late.update(vec![row("one", "submitted"), row("two", "interrupt")])
-            .unwrap();
-        // A rolled journal names the same conversation.
-        assert!(!late.conversation.left(meant));
-        assert!(!late.conversation.idle);
+        HOME.set(None);
     }
 
     #[test]

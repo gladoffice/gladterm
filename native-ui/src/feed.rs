@@ -791,7 +791,7 @@ impl Source {
         self.plugin == "claude"
     }
 
-    /// Whether `Queue::parked` and `Claude::strays` notice that Claude Code
+    /// Whether `Queue::parked` and `Claude::strays` can notice that Claude Code
     /// moved its conversation to the background. They read files of a program on
     /// this computer. Without them, Chat stops at any copy in the background.
     fn guarded(&self) -> bool {
@@ -832,9 +832,8 @@ impl Source {
             } => Stream::Remote(crate::wire::RemoteLog::open(socket, instance, *id).await?),
         };
         let mut line = 0;
-        // Without a known program, nothing guards this Chat.
-        let guarded = self.guarded() && calls.is_some();
-        let (worker, replies) = Worker::start(&self.plugin, guarded)?;
+        let group = calls.as_ref().map(Calls::group);
+        let (worker, replies) = Worker::start(&self.plugin, group)?;
         let mut initial = true;
         let mut approval: Option<Ask> = None;
         let mut after = 0;

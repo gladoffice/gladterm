@@ -298,6 +298,10 @@ pub(crate) struct Calls {
 }
 
 impl Calls {
+    pub fn group(&self) -> u32 {
+        self.group
+    }
+
     pub fn new(group: u32) -> Self {
         Self {
             group,
@@ -761,6 +765,12 @@ impl Claude {
     pub fn locate(group: u32) -> Option<Self> {
         let (claude, _) = Self::advertised(group).ok()??;
         Some(claude)
+    }
+
+    /// Whether this Claude Code names its conversation, so that `Queue::parked`
+    /// and `strays` can notice when it moves to the background.
+    pub fn known(group: u32) -> bool {
+        !matches!(Self::advertised(group), Ok(None))
     }
 
     /// Whether a message typed now can reach a conversation that Chat does not

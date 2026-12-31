@@ -389,7 +389,8 @@ impl<V: Vt> Screen for Emulator<V> {
         if std::mem::replace(&mut self.sampled_seq, seq) != seq {
             return false;
         }
-        let freed = self.sweep_idle(seq);
+        // A program that ended in between never sends the rest of a picture.
+        let freed = self.graphics.parts.take().is_some() | self.sweep_idle(seq);
         self.vt.compact() || freed
     }
 

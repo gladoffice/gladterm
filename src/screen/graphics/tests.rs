@@ -88,17 +88,18 @@ fn a_sixel_picture_scrolls_and_leaves_with_its_rows() {
     }
 }
 
+fn emulator<V: Vt>() -> Emulator<V> {
+    let replies = Replies {
+        colors: Default::default(),
+        title: Default::default(),
+        queue: Default::default(),
+        size: Rc::new(std::cell::Cell::new(Size(20, 4))),
+    };
+    Emulator::open(Size(20, 4), replies).unwrap()
+}
+
 fn unused_pictures<V: Vt>() {
-    let mut vt = Emulator::<V>::open(
-        Size(20, 4),
-        Replies {
-            colors: Default::default(),
-            title: Default::default(),
-            queue: Default::default(),
-            size: Rc::new(std::cell::Cell::new(Size(20, 4))),
-        },
-    )
-    .unwrap();
+    let mut vt = emulator::<V>();
     vt.advance(sixel(9, 1).as_bytes());
     vt.advance(&[b'\n'; 100]);
     assert!(!vt.sweep());
@@ -146,6 +147,61 @@ fn unused_pictures<V: Vt>() {
     // The newest pictures are the ones that stay.
     let shown = vt.frame(1, None).unwrap().terminal.images.len();
     assert_eq!(shown, 3);
+}
+
+fn pictures_in_parts<V: Vt>() {
+    let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01".to_vec();
+    png.resize(64, 0);
+    let png = BASE64_STANDARD.encode(png);
+    let start = "\x1b]1337;MultipartFile=inline=1;size=64;width=3\x07";
+    let part = |data: &str| format!("\x1b]1337;FilePart={data}\x07");
+    let end = "\x1b]1337;FileEnd\x07";
+    let mut parts = String::new();
+    for data in png.as_bytes().chunks(20) {
+        parts += &part(str::from_utf8(data).unwrap());
+    }
+    let shown = |vt: &mut Emulator<V>, output: &str| {
+        vt.advance(output.as_bytes());
+        let images = vt.frame(1, None).unwrap().terminal.images;
+        images.iter().map(|i| i.cols).collect::<Vec<_>>()
+    };
+    let mut vt = emulator::<V>();
+    for byte in format!("{start}{parts}").bytes() {
+        vt.advance(&[byte]);
+    }
+    assert!(shown(&mut vt, "").is_empty());
+    assert_eq!(shown(&mut vt, end), [3]);
+    assert_eq!(shown(&mut vt, &format!("{parts}{end}")), [3]);
+    // A download is no picture.
+    let file = "\x1b]1337;MultipartFile=size=64\x07";
+    assert_eq!(shown(&mut vt, &format!("{file}{parts}{end}")), [3]);
+
+    // An unfinished one goes with the next one, a reset or an idle minute.
+    let mut vt = emulator::<V>();
+    let cut = format!("{start}{}", part("AAAA"));
+    assert!(shown(&mut vt, &format!("{cut}\x1bc{parts}{end}")).is_empty());
+    vt.advance(cut.as_bytes());
+    assert!(!vt.compact_if_idle(1) && vt.graphics.parts.is_some());
+    assert!(vt.compact_if_idle(1) && vt.graphics.parts.is_none());
+    assert_eq!(shown(&mut vt, &format!("{cut}{start}{parts}{end}")), [3]);
+
+    // All parts together have the limit of one picture.
+    let mut vt = emulator::<V>();
+    vt.advance(start.as_bytes());
+    let large = part(&"A".repeat(1024 * 1024));
+    for _ in 0..MAX_DATA / (1024 * 1024) {
+        vt.advance(large.as_bytes());
+    }
+    assert_eq!(vt.graphics.parts.as_ref().unwrap().1.len(), MAX_DATA);
+    vt.advance(part("A").as_bytes());
+    assert!(vt.graphics.parts.is_none());
+}
+
+#[test]
+fn iterm_pictures_arrive_in_parts() {
+    pictures_in_parts::<crate::screen::Alacritty>();
+    #[cfg(feature = "ghostty")]
+    pictures_in_parts::<crate::ghostty::Ghostty>();
 }
 
 #[test]

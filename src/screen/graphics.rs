@@ -33,6 +33,8 @@ pub(super) struct Graphics {
     /// Kitty calls these virtual placements. Text decides where they appear.
     patterns: VecDeque<Pattern>,
     partial: Option<(String, Vec<u8>)>,
+    /// An iTerm2 picture whose last part has not come.
+    pub parts: Option<(String, Vec<u8>)>,
     /// DECSDM. SIXEL pictures start at the top left and never scroll.
     fixed: bool,
     /// Leave the cursor to the right of a SIXEL picture.
@@ -352,6 +354,17 @@ impl Graphics {
             serial: self.serial,
             ..Self::default()
         };
+    }
+
+    /// Add a part to `parts`, which can be as large as a picture in one piece.
+    pub fn append(&mut self, part: &str) {
+        if let Some((_, data)) = &mut self.parts {
+            if data.len() + part.len() > MAX_DATA {
+                self.parts = None;
+                return;
+            }
+            data.extend(part.bytes().filter(|b| !b.is_ascii_whitespace()))
+        }
     }
 
     pub fn active(&self) -> bool {

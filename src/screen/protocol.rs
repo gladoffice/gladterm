@@ -167,6 +167,29 @@ fn one_line(data: &str) -> String {
     data.split_ascii_whitespace().collect()
 }
 
+/// What an iTerm2 picture asks for, in the words of Kitty. Other files are
+/// downloads.
+fn inline_file(header: &str) -> Option<String> {
+    let mut args = "a=T,f=100,q=2".to_owned();
+    let mut inline = false;
+    for option in header.split(';') {
+        let (name, value) = option.split_once('=').unwrap_or_default();
+        let key = match name {
+            "inline" => {
+                inline = value == "1";
+                continue;
+            }
+            "width" => 'c',
+            "height" => 'r',
+            _ => continue,
+        };
+        if let Ok(count) = value.parse::<u32>() {
+            args.push_str(&format!(",{key}={count}"))
+        }
+    }
+    inline.then_some(args)
+}
+
 /// How many bytes at the end belong to a character that is not complete.
 fn cut_character(data: &[u8]) -> usize {
     let tail = &data[data.len().saturating_sub(3)..];
@@ -545,6 +568,7 @@ impl<V: Vt> Emulator<V> {
                     buf.extend_from_slice(&data[..count]);
                     if buf.len() > 65536
                         && !buf.starts_with(b"\x1b]1337;File=")
+                        && !buf.starts_with(b"\x1b]1337;FilePart=")
                         && !(buf.starts_with(COPY) && buf.len() <= COPY_BYTES)
                         && !(buf[1] == b'P' && sixel::starts(&buf[2..]))
                     {
@@ -1006,14 +1030,16 @@ impl<V: Vt> Emulator<V> {
             }
             "1337" if value.starts_with("File=")=>{
                 let Some((header,data))=value[5..].split_once(':') else{return};
-                let mut args="a=T,f=100,q=2".to_owned();
-                if !header.split(';').any(|kv|kv=="inline=1"){return}
-                for opt in header.split(';'){
-                    if let Some((name,n))=opt.split_once('=') && let Ok(n)=n.parse::<u32>(){
-                        match name {"width"=>args.push_str(&format!(",c={n}")),"height"=>args.push_str(&format!(",r={n}")),_=>{}}
-                    }
-                }
+                let Some(args)=inline_file(header) else{return};
                 self.graphic(&args,one_line(data).as_bytes());
+            }
+            // The same in pieces that fit through tmux.
+            "1337" if value.starts_with("MultipartFile=")=>{
+                self.graphics.parts=inline_file(&value[14..]).map(|args|(args,Vec::new()))
+            }
+            "1337" if value.starts_with("FilePart=")=>self.graphics.append(&value[9..]),
+            "1337" if value=="FileEnd"=>{
+                if let Some((args,data))=self.graphics.parts.take(){self.graphic(&args,&data)}
             }
             "52"=>self.copy_request(value),
             // A program can save many copies of its title.
@@ -1637,6 +1663,7 @@ mod tests {
             ("\x1b_G", 65536),
             ("\x1bPq", MAX_DATA + 2048),
             ("\x1b]1337;File=", MAX_DATA + 2048),
+            ("\x1b]1337;FilePart=", MAX_DATA + 2048),
         ] {
             screen.advance(start.as_bytes());
             for _ in 0..2 * limit / data.len() + 8 {

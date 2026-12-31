@@ -68,7 +68,8 @@ impl Client {
     }
 
     /// Fill the composer. Returns whether another draft was there. `pressed` is
-    /// a press of the user on a button that offers this text.
+    /// a press of the user on a button that offers this text, who sees all of it in
+    /// the box or has just allowed it.
     pub(crate) fn put_draft(
         &mut self,
         text: &str,
@@ -150,7 +151,9 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
         let (session, pane, page) = self.agent_pane(order)?;
-        let replaced = page.update(cx, |page, cx| page.put_draft(text, replace, false, w, cx))?;
+        // Input of a plugin to a terminal asks each time, with the whole text.
+        let pressed = order.call.plugin.is_some();
+        let replaced = page.update(cx, |page, cx| page.put_draft(text, replace, pressed, w, cx))?;
         Answer::now(Drafted {
             session,
             pane,

@@ -128,11 +128,11 @@ def drafts(cli, write, shell):
         )
         assert not named("Deny", Atspi.Role.BUTTON)
 
-    def asks(name):
+    def asks(name, answer="Deny"):
         offer(name)
         wait("the question", lambda: named("Deny", Atspi.Role.BUTTON))
         sleep(1)
-        press("Deny", Atspi.Role.BUTTON)
+        press(answer, Atspi.Role.BUTTON)
         wait("no question", lambda: not named("Deny", Atspi.Role.BUTTON))
 
     def folder(name):
@@ -158,6 +158,10 @@ def drafts(cli, write, shell):
         asks(name)
         check_kept_draft("one\ntwo")
     capture("plugin-draft")
+    x("key", "ctrl+a", "BackSpace")
+    # The keyboard stays in the box. Someone who allows the text has read it.
+    asks("Long", "Allow once")
+    check_kept_draft("one" + "\n" * 12 + "two")
     # A tab with a draft would not close.
     x("key", "ctrl+a", "BackSpace")
 

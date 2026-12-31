@@ -1186,6 +1186,20 @@ pub(crate) mod tests {
         }
     }
 
+    #[cfg(feature = "ghostty")]
+    #[test]
+    fn an_idle_full_screen_program_frees_the_copy_of_its_screen_again() {
+        let mut screen = Engine::Ghostty.open(Size(8, 3)).unwrap().0;
+        screen.advance(b"\x1b[?1049h");
+        for seq in 1..4 {
+            screen.advance(b"\x1b[Hredrawn");
+            screen.frame(1, None).unwrap();
+            assert!(!screen.compact_if_idle(seq));
+            assert!(screen.compact_if_idle(seq), "{seq}");
+            assert!(!screen.compact_if_idle(seq));
+        }
+    }
+
     #[test]
     fn resumed_output_keeps_saved_cursor_and_deferred_wrap() {
         for &engine in ENGINES {

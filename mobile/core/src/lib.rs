@@ -12,11 +12,13 @@ use std::{
     collections::HashSet,
     fmt::Display,
     io::{self, BufRead, Read, Write},
+    net::SocketAddr,
     sync::{Arc, Mutex, OnceLock},
     time::Duration,
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    net::{TcpStream, lookup_host},
     runtime::Runtime,
     time::timeout,
 };
@@ -207,6 +209,19 @@ fn runtime() -> Result<Runtime> {
         .map_err(|e| failed("Could not start the connection. Try again.", e))
 }
 
+/// Try each address in turn, as pairing does. A silent one leaves the others and the
+/// handshake their share of the time. The caller limits the last one.
+async fn reach(addrs: &[SocketAddr]) -> io::Result<TcpStream> {
+    let share = ANSWER / 2 / addrs.len().max(1) as u32;
+    let (last, others) = addrs.split_last().ok_or(io::ErrorKind::NotFound)?;
+    for addr in others {
+        if let Ok(Ok(tcp)) = timeout(share, TcpStream::connect(addr)).await {
+            return Ok(tcp);
+        }
+    }
+    TcpStream::connect(last).await
+}
+
 async fn connect(host: &str, port: u16, key: ServerKey) -> Result<client::Handle<ServerKey>> {
     let config = client::Config {
         preferred: Preferred {
@@ -215,20 +230,23 @@ async fn connect(host: &str, port: u16, key: ServerKey) -> Result<client::Handle
         },
         ..Default::default()
     };
-    client::connect(Arc::new(config), (host, port), key)
-        .await
-        .map_err(|e| {
-            if matches!(e, russh::Error::UnknownKey) {
-                disconnected(
-                    "Host fingerprint mismatch. Connection blocked. Verify the key on the host.",
-                )
-            } else {
-                failed(
-                    "SSH connection failed. Check the address, port and Ed25519 host key.",
-                    e,
-                )
-            }
-        })
+    let connected = async {
+        let addrs: Vec<_> = lookup_host((host, port)).await?.collect();
+        let tcp = reach(&addrs).await?;
+        client::connect_stream(Arc::new(config), tcp, key).await
+    };
+    connected.await.map_err(|e| {
+        if matches!(e, russh::Error::UnknownKey) {
+            disconnected(
+                "Host fingerprint mismatch. Connection blocked. Verify the key on the host.",
+            )
+        } else {
+            failed(
+                "SSH connection failed. Check the address, port and Ed25519 host key.",
+                e,
+            )
+        }
+    })
 }
 
 /// How long most answers may take.
@@ -824,6 +842,27 @@ mod tests {
         };
         assert!(error.to_string().contains("Scan a new code"));
         assert!(!error.to_string().contains("secret"));
+    }
+
+    #[test]
+    fn a_silent_address_leaves_time_for_the_next() {
+        // Linux drops new connections while the queue of a listener is full.
+        let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = silent.local_addr().unwrap();
+        let mut queue = Vec::new();
+        while let Ok(tcp) = std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(200))
+        {
+            queue.push(tcp);
+            assert!(queue.len() < 10_000);
+        }
+        let open = TcpListener::bind("127.0.0.1:0").unwrap();
+        let open_addr = open.local_addr().unwrap();
+        let found = runtime().unwrap().block_on(async {
+            timeout(ANSWER, reach(&[addr, open_addr]))
+                .await
+                .expect("The silent address used up the time")
+        });
+        assert_eq!(found.unwrap().peer_addr().unwrap(), open_addr);
     }
 
     #[test]

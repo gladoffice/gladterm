@@ -224,7 +224,7 @@ class Paired(unittest.TestCase):
             changed_prompt(self.path, self.client)
 
     def test_a_tall_screen_shows_its_end(self):
-        """All rows are one text node, so look for the only row that is not empty."""
+        """The only row that is not empty is the last one."""
         program = "for i in {1..44}; do echo; done; read -p 'Last row? '"
         argv = ["bash", "-c", program]
         tall = self.client.call("spawn", argv=argv, cols=80, rows=45)["id"]
@@ -240,6 +240,28 @@ class Paired(unittest.TestCase):
             turn("left", 1)
             assert keyboard()
             self.bright("tall landscape")
+
+    def test_a_selection_survives_output_in_other_rows(self):
+        program = (
+            "echo selectable; echo; echo; echo;"
+            "while :; do printf '\\r%s' $((n += 1)); sleep .3; done"
+        )
+        argv = ["bash", "-c", program]
+        busy = self.client.call("spawn", argv=argv, cols=44, rows=12)["id"]
+        with share(self.path) as (_, code):
+            paste(code)
+            click(f"PTY {busy}")
+            click("Take control")
+            find("In control")
+            device().long_click(*center(find("selectable")), duration=1)
+            copy = device()(text="Copy")
+            assert copy.wait(timeout=5)
+            time.sleep(3)
+            assert copy.exists, "Other rows ended the selection"
+            copy.click()
+            device()(className="android.widget.EditText").click()
+            adb("shell", "input", "keyevent", "KEYCODE_PASTE")
+            wait(lambda: "selectable" in draft())
 
     def bright(self, name):
         node = find("Last row?")

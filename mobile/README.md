@@ -21,7 +21,7 @@ See [pairing and Cloudflare Tunnel](../docs/remote.md#pair-without-ssh) for cont
    ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
    ```
 
-5. Tap a session to open it in read-only mode. The phone checks for screen changes about every half second. The end of the screen shows first. Drag to see the rest and long-press to copy. On iOS 26 and earlier, this copies the whole screen.
+5. Tap a session to open it in read-only mode. The phone checks for screen changes about every half second. The end of the screen shows first. Drag to see the rest and long-press to copy. On Android, a selection stays while the program draws in other rows. It ends when a selected row changes, also by scrolling. On iOS 26 and earlier, a long press copies the whole screen.
 
 ## Find and control a running agent
 
@@ -99,7 +99,7 @@ echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
 PATH="${ANDROID_HOME:-$HOME/Android/Sdk}/platform-tools:$PATH" PYTHONPATH=$PWD uv run --with uiautomator2==3.12.0 python mobile/tests/android.py
 ```
 
-The [test of a paired phone](tests/paired.py) uses an API 36 image and the network of the emulator, so airplane mode really cuts the connection. Its [keyboard](tests/ime/Keyboard.java) marks and commits text as a Chinese input method does. The test covers composition during rotation and with keyboards of several heights, a prompt that changes under a finger, canceling, airplane mode, the background and revocation. It shows nothing about real keyboards, Wi-Fi or touch screens.
+The [test of a paired phone](tests/paired.py) uses an API 36 image and the network of the emulator, so airplane mode really cuts the connection. Its [keyboard](tests/ime/Keyboard.java) marks and commits text as a Chinese input method does. The test covers composition during rotation and with keyboards of several heights, a prompt that changes under a finger, copying from a busy screen, canceling, airplane mode, the background and revocation. It shows nothing about real keyboards, Wi-Fi or touch screens.
 
 ```bash
 mobile/tests/ime/build.sh

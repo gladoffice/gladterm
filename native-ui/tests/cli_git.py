@@ -139,7 +139,35 @@ def follows_other_programs(cli):
     wait("no changes", lambda: not shown()["files"])
     a.write_text("again\n")
     git("add", "a.txt")
-    wait("diff", lambda: [f["path"] for f in shown()["files"]] == ["a.txt"])
+
+    def changed(*files):
+        wait(
+            f"diff of {files}",
+            lambda: [f["path"] for f in shown()["files"]] == list(files),
+        )
+
+    changed("a.txt")
+    # The selected line moves with its file. It goes when that file changes.
+    b = ROOT / "b.txt"
+    b.write_text("chosen\n")
+    git("add", "b.txt")
+    changed("a.txt", "b.txt")
+    keys("End")
+    (ROOT / "0.txt").write_text("first\n")
+    git("add", "0.txt")
+    changed("0.txt", "a.txt", "b.txt")
+    set_clipboard("nothing")
+    keys("Return")
+    wait("copied the selected line", lambda: "chosen" in clipboard())
+    b.write_text("other\n")
+    (ROOT / "1.txt").write_text("second\n")
+    git("add", "b.txt", "1.txt")
+    changed("0.txt", "1.txt", "a.txt", "b.txt")
+    set_clipboard("nothing")
+    keys("Return")
+    sleep(0.5)
+    assert clipboard() == "nothing", "Enter used another line"
+    git("reset", "--hard")
 
     def opens_newest():
         cli.json("git", "history")

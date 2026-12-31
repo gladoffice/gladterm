@@ -137,7 +137,6 @@ impl Views {
             if moved && !repo.as_os_str().is_empty() {
                 super::super::project::remember(&repo, cx);
             }
-            Self::branch_changed(&repo, cx);
             // A plugin can show it in any pane.
             if crate::packages::enabled(cx) {
                 cx.refresh_windows();

@@ -11,7 +11,7 @@ Save your work in other programs first.
 | Run `ping -t localhost` in a terminal. Open a text file in Editor, type a word and do not save. Sign out from the Start menu. | Windows stops and shows GladTerm. Note whether the text **Unsaved changes** appears with it. |
 | Choose **Cancel**. | GladTerm asks about the file. The word is still there, and `ping` is still running. |
 | Choose **Save** in the question. | The file is saved, and the window stays open. |
-| Type another word, sign out, choose **Cancel** and discard the change in the question. Sign out again and choose **Cancel** if you can. | The window stays after the first time. The second time Windows does not stop for this file. |
+| Type another word, sign out, choose **Cancel** and discard the change in the question. Within two minutes, sign out again and choose **Cancel** if you can. | The window stays after the first time. The second time Windows does not stop for this file. |
 | Repeat the first two steps with a draft in Chat and with an edited field in Settings. | The window with the draft or Settings comes to the front. Nothing is lost. |
 | Type a draft in Chat, close its tab with **Keep draft & detach**, sign out and choose **Cancel**. | GladTerm asks whether to keep the window open or to close it and discard the draft. |
 | Open a second window without unsaved work and repeat the first two steps. | Both windows are still open. |

@@ -622,6 +622,23 @@ class Desktop(unittest.TestCase):
         time.sleep(1)
         self.assertEqual(desktops(), both)
 
+        # Discarding counts for the sign-out that asked, not for ever.
+        self.cli("editor", "insert", "more", "--line", 1, "--file", path)
+        self.assertFalse(may_end())
+        decide(False)
+        self.focus()
+        press(0x25)  # Left, from Save to Discard
+        press(ENTER)
+        until(may_end, "agreement after discarding")
+        decide(False)
+        self.assertNotIn("more", path.read_text())
+        time.sleep(125)
+        self.assertFalse(may_end())
+        decide(False)
+        self.focus()
+        press(ENTER)
+        until(lambda: "more" in path.read_text(), "saved file")
+
     def test_a_restarted_window_keeps_its_session(self):
         sid = self.terminal()
         before = {handle for handle, _, _ in windows()}

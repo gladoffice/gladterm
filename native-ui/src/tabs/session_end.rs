@@ -8,6 +8,12 @@ use super::{
 };
 use crate::i18n::tr;
 use gpui::{App, Context, Window, WindowHandle};
+use std::time::Duration;
+
+/// An answer to discard is for the sign-out that asked. The user has this long to
+/// start it again, which covers the minute that macOS counts down. Whoever works
+/// on is asked again next time.
+const ANSWER: Duration = Duration::from_secs(120);
 
 fn main_windows(cx: &App) -> Vec<WindowHandle<Tabs>> {
     let windows = cx.windows();
@@ -68,7 +74,11 @@ impl Tabs {
         if self.panel.is_none() && self.dialog.is_none() {
             self.agreed.clone_from(&self.given_up);
             let settled = self.answered(&Going::Window, w, cx, |tabs, w, cx| {
-                tabs.given_up.clone_from(&tabs.agreed);
+                tabs.given_up = std::mem::take(&mut tabs.agreed);
+                tabs.given_up_ends = Some(cx.spawn(async move |this, cx| {
+                    async_io::Timer::after(ANSWER).await;
+                    let _ = this.update(cx, |tabs, _| tabs.given_up.clear());
+                }));
                 tabs.show(w, cx);
                 tabs.ask_and_stay(w, cx);
             });

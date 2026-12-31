@@ -540,7 +540,7 @@ impl Tabs {
                             tabs.check_here(wish, &keep, cx)?;
                             tabs.quietly(wish.focus, w, cx, |tabs, w, cx| {
                                 if wish.replace {
-                                    tabs.keep_only(&keep, w, cx);
+                                    tabs.keep_only(&keep, false, w, cx);
                                     tabs.groups.clear();
                                     tabs.group = 0;
                                     tabs.current = None;

@@ -414,7 +414,11 @@ impl Dock {
         group.selected = to;
         self.items.push(item);
         self.tools = self.tools.or(old.tools.map(|_| self.size));
-        self.size += old.size - size;
+        self.size = if old.size < size {
+            old.size
+        } else {
+            self.size + old.size - size
+        };
     }
 
     /// The tool to the left of an Editor that has the other side of the left dock.
@@ -1726,6 +1730,18 @@ mod tests {
         dock.put_back(EDITOR, &before, after);
         assert_eq!(dock.size, size);
         assert_eq!(dock.members(dock.index(&next)), [&next, &EDITOR]);
+        // Files was wider than both together, and then the user made it smaller.
+        let mut docks = self::docks(&[FILES]);
+        let dock = &mut docks.slots[0];
+        dock.size = 800.;
+        dock.add(EDITOR);
+        dock.size = 400.;
+        let before = dock.clone();
+        dock.remove(&EDITOR);
+        assert_eq!(dock.size, 800.);
+        dock.size = 400.;
+        dock.put_back(EDITOR, &before, 800.);
+        assert_eq!(dock.size, 400.);
     }
 
     #[test]

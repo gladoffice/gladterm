@@ -224,7 +224,7 @@ impl Tabs {
             for other in others {
                 let _ = other.update(cx, |tabs, _, _| {
                     if tabs.primary == self.primary {
-                        tabs.closed.add(std::mem::take(&mut closed));
+                        tabs.closed.merge(std::mem::take(&mut closed));
                     }
                 });
             }

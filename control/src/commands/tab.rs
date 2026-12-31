@@ -227,7 +227,7 @@ commands! {
         /// Tabs with a terminal on another host are skipped. Reopen those in the window.
         /// Sessions that still run come back. Others start a new shell in the same folder,
         /// and agents continue their saved conversation when the tab is shown, which needs
-        /// the input permission. Closed panes and views are skipped, too. A window
+        /// the input permission. So does a plugin in the tab. Closed panes and views are skipped, too. A window
         /// remembers the last 10 closed tabs, panes and views until it closes.
         Reopen "reopen" Layout on Window focus -> TabPlace, covers ["tab.reopen"] {}
     }

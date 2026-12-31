@@ -85,6 +85,9 @@ def exercise(cli):
     cli.text("layout", "restore", "first", "--replace", *own)
     (left,) = panes(cli, cli.window)
     assert left["pane"] == pane and left["session"] == 1 and left["active"]
+    # The layout replaced the split. The user did not close it.
+    again = cli.result("cli", "--window", cli.window, "perform", "tab.reopen")
+    assert "Nothing to reopen" in again.stderr, again
     # The other shell only left the window.
     assert sessions(cli) == before
 

@@ -5,7 +5,7 @@ use super::{
     Access, Mode, Panel, Route, Settings, Start, Tabs,
     docks::{Dock, Item, SavedPane, Side},
     grid, launcher,
-    layout::{Group, Tile},
+    layout::Group,
     remote::Host,
     resume::{Sleeping, within},
     wire,
@@ -116,7 +116,7 @@ impl Closed {
         }
     }
 
-    /// Whether everything is on this computer, and whether agents start.
+    /// Whether everything is on this computer, and whether agents or plugins start.
     pub fn traits(&self, copy: bool) -> (bool, bool) {
         let mut local = true;
         let mut agent = false;
@@ -130,7 +130,10 @@ impl Closed {
                         terminal.conversation.lock().unwrap().is_some()
                     };
                 }
-                Part::View(item, _) => agent |= matches!(item, Item::Agent(..)),
+                // Showing a plugin can start it.
+                Part::View(item, _) => {
+                    agent |= matches!(item, Item::Agent(..) | Item::Plugin(_));
+                }
             }
         }
         (local, agent)
@@ -181,6 +184,13 @@ impl ClosedTabs {
         self.0.drain(..extra);
     }
 
+    /// Add those of another window by the time they closed.
+    pub fn merge(&mut self, closed: Vec<Closed>) {
+        self.0.extend(closed);
+        self.0.sort_by_key(|tab| tab.id);
+        self.add(vec![]);
+    }
+
     /// A new view goes on where the last one of its kind closed.
     pub fn opened(&mut self, kind: Kind, folder: &Path) {
         let same = |tab: &Closed| {
@@ -199,6 +209,21 @@ impl ClosedTabs {
         }
     }
 
+    /// These views are open. What was known about them is out of date.
+    pub fn shown(&mut self, open: &HashSet<Item>) {
+        self.0.retain_mut(|tab| {
+            // A tab gets a new view, except of a plugin, which has only one.
+            let whole = tab.is_tab();
+            tab.parts.retain(|(_, part)| {
+                let Part::View(item, _) = part else {
+                    return true;
+                };
+                whole && !matches!(item, Item::Plugin(_)) || !open.contains(item)
+            });
+            !tab.parts.is_empty()
+        });
+    }
+
     /// Somebody attached this session. What was known about it is out of date.
     fn attached(&mut self, instance: &str, id: u64) {
         self.0.retain_mut(|tab| {
@@ -207,9 +232,7 @@ impl ClosedTabs {
                 !matches!(part, Part::Terminal(t) if t.id == id && t.instance == instance)
             });
             // Do not bring back only the tools that stood beside it.
-            let runs = |(_, part): &(u64, Part)| {
-                matches!(part, Part::Terminal(_) | Part::View(Item::Agent(..), _))
-            };
+            let runs = |(_, part): &(u64, Part)| matches!(part, Part::Terminal(_));
             tab.parts.len() == before || tab.parts.iter().any(runs)
         });
     }
@@ -310,10 +333,15 @@ impl Tabs {
         copyable
     }
 
-    /// A view of a script in one file. Opening something again never runs one. The
-    /// view of a package only shows what runs already.
-    fn runs_script(&self, item: &Item) -> bool {
-        matches!(item, Item::Plugin(name) if self.docks.plugins.contains_key(name))
+    /// Whether a view opens again. A script in one file would run again, and
+    /// Sessions of another host would show this computer.
+    fn returns(&self, item: &Item) -> bool {
+        let sessions = self.sessions.view.as_ref();
+        match item {
+            Item::Plugin(name) => !self.docks.plugins.contains_key(name),
+            Item::Sessions(_) => sessions.is_none_or(|s| s.route.host() == self.primary.host()),
+            _ => true,
+        }
     }
 
     /// A tab for a copy, or what closes of it.
@@ -332,12 +360,29 @@ impl Tabs {
                 return;
             }
             if let Some(item) = self.tools.get(&key) {
-                let plugin = matches!(item, Item::Plugin(_));
-                if !plugin || closing.is_some() && !self.runs_script(item) {
-                    let saved = self.docks.saved_view(item, cx);
-                    parts.push((key, Part::View(item.clone(), saved)));
-                }
-                return;
+                let part = match item {
+                    // Whether it may continue is decided when it returns.
+                    Item::Agent(_, saved) if closing.is_some() => {
+                        let agent = &saved.conversation;
+                        let folder = agent.directory.to_str().map(str::to_owned);
+                        Part::Terminal(Terminal {
+                            service: Service::Local(self.primary.clone()),
+                            instance: String::new(),
+                            id: 0,
+                            access: Access::Control,
+                            font: saved.font,
+                            chat: saved.chat,
+                            launcher: None,
+                            launched: None,
+                            conversation: Arc::new(Mutex::new(Some(agent.clone()))),
+                            folder: Arc::new(folder.into()),
+                        })
+                    }
+                    Item::Plugin(_) if closing.is_none() => return,
+                    _ if closing.is_some() && !self.returns(item) => return,
+                    _ => Part::View(item.clone(), self.docks.saved_view(item, cx)),
+                };
+                return parts.push((key, part));
             }
             let Some(page) = self.terminal_in(key) else {
                 return;
@@ -389,7 +434,7 @@ impl Tabs {
 
     /// Call this before the user closes a view in a dock.
     pub(super) fn remember_docked(&mut self, side: Side, item: &Item, cx: &App) {
-        if self.runs_script(item) {
+        if !self.returns(item) {
             return;
         }
         let dock = self.docks.slots[side as usize].clone();
@@ -569,33 +614,19 @@ impl Tabs {
         Ok(self.open_again(tab, jobs, Some(beside), w, cx))
     }
 
-    /// Forget the views that are open again.
-    fn forget_open(&mut self) {
-        let mut closed = std::mem::take(&mut self.closed.0);
-        closed.retain_mut(|tab| {
-            // A tab gets a new view, except of a plugin, which has only one.
-            let whole = tab.is_tab();
-            tab.parts.retain(|(_, part)| {
-                let Part::View(item, _) = part else {
-                    return true;
-                };
-                whole && !matches!(item, Item::Plugin(_)) || !self.items().any(|v| v == item)
-            });
-            !tab.parts.is_empty()
-        });
-        self.closed.0 = closed;
-    }
-
-    /// The tab with most of the panes of this tree.
-    fn tab_like(&self, tree: &Tile) -> Option<usize> {
+    /// The tab with most of its stack, or else with most of the panes around it.
+    fn home_of(&self, closed: &Closed) -> Option<usize> {
+        let tree = &closed.group.tree;
         let shared = |group: &Group| {
+            let stack = tree.members(closed.parts[0].0).iter();
             let mut count = 0;
             tree.for_each_pane(&mut |key| count += usize::from(group.tree.contains(key)));
-            count
+            let stack = stack.filter(|key| group.tree.contains(**key)).count();
+            (stack, count)
         };
         let tabs = self.groups.iter().map(shared).enumerate();
-        let most = tabs.rev().max_by_key(|(_, count)| *count);
-        most.filter(|(_, count)| *count > 0).map(|(i, _)| i)
+        let most = tabs.rev().max_by_key(|(_, shared)| *shared);
+        most.filter(|(_, (_, count))| *count > 0).map(|(i, _)| i)
     }
 
     /// Bring back what was closed last, or the entry with this number, and show it.
@@ -605,16 +636,14 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
-        self.forget_open();
         let mut found = self.closed.0.iter().rev();
         let tab = found.find(|tab| id.is_none_or(|id| tab.id == id));
         let tab = tab.ok_or_else(|| anyhow!(tr("Nothing to reopen")))?;
-        let docked =
-            |(_, part): &_| matches!(part, Part::View(item, _) if !matches!(item, Item::Agent(..)));
+        let docked = |(_, part): &_| matches!(part, Part::View(..));
         // Views whose tab is gone go to their usual dock.
         let direct = match &tab.place {
             Place::Tab => false,
-            Place::Pane => tab.parts.iter().all(docked) && self.tab_like(&tab.group.tree).is_none(),
+            Place::Pane => tab.parts.iter().all(docked) && self.home_of(tab).is_none(),
             Place::Dock(..) => true,
         };
         let id = tab.id;
@@ -633,7 +662,10 @@ impl Tabs {
             }
             if let Place::Dock(old, size) = &tab.place {
                 let side = old.side();
-                self.docks.slots[side as usize].put_back(item.clone(), old, *size);
+                let dock = &mut self.docks.slots[side as usize];
+                dock.put_back(item.clone(), old, *size);
+                let size = dock.size;
+                self.set_dock_size(side, size, w);
             }
             self.open_tool(item, w, cx);
         }
@@ -647,7 +679,6 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Task<Result<u64>>> {
-        self.forget_open();
         let tab = self.closed.remove(id);
         let tab = tab.ok_or_else(|| anyhow!(tr("Nothing to reopen")))?;
         let mut open = None;
@@ -814,6 +845,19 @@ impl Tabs {
             let closed = tab.clone();
             let result = match result {
                 Ok(()) => this.update_in(cx, |tabs, w, cx| {
+                    // Another command can have attached one meanwhile.
+                    let mut open = None;
+                    ready.retain(|(_, part)| {
+                        let Ready::Terminal { session, .. } = part else {
+                            return true;
+                        };
+                        let shown = tabs.pane_showing(&session.instance, session.id, cx);
+                        open = open.or(shown);
+                        shown.is_none()
+                    });
+                    if let Some(key) = open.filter(|_| ready.is_empty()) {
+                        return key;
+                    }
                     let at = beside
                         .and_then(|key| tabs.tab_with(key))
                         .map_or(closed.index, |i| i + 1);
@@ -905,15 +949,15 @@ impl Tabs {
                 }
             }
         }
+        let home = match tab.place {
+            Place::Pane => self.home_of(&tab),
+            _ => None,
+        };
         let old = tab.group.tree.clone();
         let mut group = tab
             .group
             .retain(&mut keys.keys().copied().collect())
             .expect("a tab has at least one pane");
-        let home = match tab.place {
-            Place::Pane => self.tab_like(&old),
-            _ => None,
-        };
         if let Some(home) = home {
             let Group { tree, selected, .. } = &mut self.groups[home];
             group.tree.for_each_pane(&mut |key| {
@@ -1069,8 +1113,33 @@ mod tests {
     }
 
     #[test]
+    fn a_plugin_needs_the_permission_of_an_agent() {
+        let mut tab = tab(&[1]);
+        assert_eq!(tab.traits(false), (true, false));
+        let plugin = Item::Plugin("custom".into());
+        tab.parts.push((2, Part::View(plugin, None)));
+        assert_eq!(tab.traits(false), (true, true));
+    }
+
+    #[test]
+    fn tabs_of_another_window_are_in_the_order_of_closing() {
+        let mut closed = ClosedTabs::default();
+        closed.add((10..20).map(|id| tab(&[id])).collect());
+        closed.merge(vec![tab(&[5]), tab(&[15]), tab(&[30])]);
+        let order: Vec<_> = closed.0.iter().map(|tab| tab.id).collect();
+        assert_eq!(order, [12, 13, 14, 15, 15, 16, 17, 18, 19, 30]);
+    }
+
+    #[test]
     fn a_view_that_the_user_opened_again_leaves_the_list() {
         let mut closed = ClosedTabs::default();
+        let sessions = || Item::Sessions(0);
+        let mut mixed = view(sessions(), "/");
+        mixed.parts.push(tab(&[1]).parts.remove(0));
+        closed.add(vec![tab(&[2]), view(sessions(), "/"), mixed]);
+        closed.shown(&HashSet::from([sessions()]));
+        assert_eq!(ids(&closed), [[2], [1]]);
+        closed.0.clear();
         let files = |root| view(Item::Builtin(Kind::Files, 1), root);
         closed.add(vec![files("/work"), files("/work"), files("/other")]);
         closed.opened(Kind::Git, Path::new("/work"));

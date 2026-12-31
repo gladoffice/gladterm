@@ -9,6 +9,7 @@ from accessibility import Atspi, accessibility_bus
 from chat_recovery import ordinary_service
 from cli import APP, BASH, HOME, Cli
 from crash import window
+from editor import check_kept_draft
 from flow import (
     at_rest,
     capture,
@@ -21,7 +22,7 @@ from flow import (
     wait,
     x,
 )
-from plugin_packages import DOT, PLUGINS, SETTINGS, named, press
+from plugin_packages import DOT, PLUGINS, SETTINGS, look, named, press
 from settings_files import copy_json
 
 from tests.test_acp import STATUS_AGENT
@@ -63,6 +64,26 @@ function view(ctx)
     return {kind = "column", children = rows}
 end
 """
+# PANE stands for a pane without this Chat.
+DRAFTS = r"""
+local function offer(name, text, more)
+    local run = {"agent draft", text = text}
+    for key, value in pairs(more or {}) do run[key] = value end
+    return {kind = "button", text = name, run = run}
+end
+
+function view(ctx)
+    if ctx.place ~= "chat-welcome" then return nil end
+    return {kind = "column", gap = 8, children = {
+        {kind = "text", text = "Folder: " .. tostring(ctx.folder)},
+        offer("Hidden", "a\u{202e}b"),
+        offer("First", "one\ntwo"),
+        offer("Second", "other"),
+        offer("Replace", "other", {replace = true}),
+        offer("Elsewhere", "other", {[2] = {pane = PANE}}),
+    }}
+end
+"""
 SECOND = """
 function view(ctx) return {kind = "text", text = "Second tab"} end
 """
@@ -82,6 +103,60 @@ def folder(name, parts, source):
     )
     (path / "main.lua").write_text(source)
     return path
+
+
+def drafts(cli, write, shell):
+    """A press puts a text into the empty message box, and only there."""
+
+    def starts(name):
+        return look(
+            lambda nodes: next(
+                (n for n in nodes if n.get_name().startswith(name)), None
+            )
+        )
+
+    def offer(name):
+        # A button that has just come does not count a click.
+        sleep(1)
+        press(starts(f"{name}. Runs: gladterm agent draft").get_name())
+
+    def fails(name, reason):
+        offer(name)
+        wait(
+            reason, lambda: starts(f"The command of the plugin parts failed. {reason}")
+        )
+        assert not named("Deny", Atspi.Role.BUTTON)
+
+    def asks(name):
+        offer(name)
+        wait("the question", lambda: named("Deny", Atspi.Role.BUTTON))
+        sleep(1)
+        press("Deny", Atspi.Role.BUTTON)
+        wait("no question", lambda: not named("Deny", Atspi.Role.BUTTON))
+
+    def folder(name):
+        wait(f"folder {name}", lambda: named(f"Folder: {name}"))
+
+    write(DRAFTS.replace("PANE", str(shell)))
+    folder(HOME)
+    # The user can forbid both. The folder tells when the window knows it.
+    cli.text("settings", "set", "agent_input=deny", "agent_layout=ask")
+    folder("nil")
+    fails("First", "The user does not allow")
+    cli.text("settings", "set", "agent_input=ask", "agent_layout=allow")
+    folder(HOME)
+    fails("Hidden", "Remove controls and invisible")
+    # This works only if the box is still empty.
+    offer("First")
+    check_kept_draft("one\ntwo")
+    fails("Second", "Chat has an unsent draft.")
+    check_kept_draft("one\ntwo")
+    for name in ("Replace", "Elsewhere"):
+        asks(name)
+        check_kept_draft("one\ntwo")
+    capture("plugin-draft")
+    # A tab with a draft would not close.
+    x("key", "ctrl+a", "BackSpace")
 
 
 def exercise(api):
@@ -221,11 +296,13 @@ def exercise(api):
         assert enabled() == ["parts"]
         wait("the first again", lambda: mine("tab-content"))
 
+        shell = cli.active()
         cli.text("tab", "new", "--agent", "orchid", "--focus")
         wait("welcome", lambda: mine("chat-welcome"))
         # What GladTerm drew stands below it. Chat itself has the name of the agent.
         assert named("Send a prompt here. Press F6 for the connection log.")
         capture("plugin-places-chat")
+        drafts(cli, write, shell)
         write(GREEDY)
         wait("a loud tab", lambda: named("Loud tab-content"))
         click(90, 30)

@@ -5,12 +5,13 @@ use crate::{
     i18n::msg,
     packages::{self, Ended},
     tabs::Tabs,
+    theme::Preferences,
     wire,
 };
 use futures_lite::future;
 use gladterm_control::{
     commands::{Call, Code, Failure, Object, Place, Target},
-    permission::{Caller, Verdict},
+    permission::{Caller, Rule, Verdict},
 };
 use gpui::{AsyncWindowContext, Context, EntityId, Task, WeakEntity, Window, canvas, prelude::*};
 use serde_json::Value;
@@ -41,7 +42,8 @@ pub(super) fn older() -> Failure {
 impl Tabs {
     /// Put the text of `agent draft` into the Chat around the button. It needs no
     /// question, because the user sees it there before sending it. It never takes
-    /// the place of another text. `None` if the command means anything else.
+    /// the place of another text. `None` if the command means anything else or
+    /// the user forbids input, and then it takes the way of the others.
     fn draft_here(
         &self,
         owner: EntityId,
@@ -53,7 +55,9 @@ impl Tabs {
         let text = call.args.get("text")?.as_str()?;
         let replaces = call.args.get("replace").is_some_and(|value| *value == true);
         let waits = self.waits(page.read(cx)) || page.read(cx).asks();
-        if call.command != "agent draft" || page.entity_id() != owner || replaces || waits {
+        let denied = cx.global::<Preferences>().agent_input == Rule::Deny;
+        if call.command != "agent draft" || page.entity_id() != owner || replaces || waits || denied
+        {
             return None;
         }
         let result = page.update(cx, |page, cx| page.put_draft(text, false, true, w, cx));

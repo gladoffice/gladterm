@@ -1490,8 +1490,9 @@ impl Tabs {
         client.live_activity().or_else(seen)
     }
 
-    /// What plugins may know about a terminal: numbers and words from fixed
-    /// lists, but no names, commands, paths or text of a program.
+    /// What plugins may know about a terminal: numbers, words from fixed lists and
+    /// its folder, which `Host::view` passes on only with the permission for it.
+    /// It has no commands and no text of a program.
     pub(super) fn about_terminal(&self, pane: u64, client: &super::Client) -> Seen {
         let summary = self.summary(&client.view.instance, client.view.id);
         let live = client.live_activity();

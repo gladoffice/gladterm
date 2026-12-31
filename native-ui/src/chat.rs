@@ -692,6 +692,14 @@ impl Profile {
         Ok(text)
     }
 
+    /// The same for a text that a button offers. The user did not write it, so it
+    /// must not hold characters that nobody can see.
+    pub(crate) fn offered(&self, text: &str) -> Result<String, &'static str> {
+        let text = self.message(text)?;
+        chat_view::check_paste(&text, true)?;
+        Ok(text)
+    }
+
     /// Whether the program runs this text instead of answering it.
     pub(crate) fn is_command(&self, text: &str) -> bool {
         // OpenCode runs no command from here. Its messages can start with a path.
@@ -2674,6 +2682,10 @@ pub(crate) mod tests {
         assert!(acp.check_draft("/model fast").is_err());
         assert!(acp.check_draft("!pwd").is_err());
         assert!(acp.check_draft("Explain /model").is_ok());
+        assert_eq!(acp.offered("One\n二 🙂").as_deref(), Ok("One\n二 🙂"));
+        for hidden in ["Hi\u{e0041}\u{e0042}", "a\u{202e}b", "a\u{200b}b"] {
+            assert!(acp.message(hidden).is_ok() && acp.offered(hidden).is_err());
+        }
     }
 
     #[test]

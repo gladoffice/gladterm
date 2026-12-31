@@ -87,7 +87,12 @@ impl Client {
             !self.busy(cx) && !self.submitting() && !self.original_active(),
             Failure::denied(WRITING)
         );
-        let text = chat.harness.message(text).map_err(Failure::usage)?;
+        let text = if pressed {
+            chat.harness.offered(text)
+        } else {
+            chat.harness.message(text)
+        };
+        let text = text.map_err(Failure::usage)?;
         let replaced = self.conversation.has_draft(cx);
         ensure!(
             replace || !replaced,

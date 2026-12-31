@@ -220,7 +220,11 @@ class Watch:
         while not condition(*self.sample()):
             if monotonic() > end:
                 problems = "\n".join(self.problems)
-                raise TimeoutError(f"{what}: {self.chat}, {self.service}\n{problems}")
+                # A refused answer names its reason in the window.
+                said = [name for node in nodes() if (name := node.get_name())]
+                raise TimeoutError(
+                    f"{what}: {self.chat}, {self.service}\n{problems}\n{said}"
+                )
 
     def rest(self):
         end = monotonic() + 1

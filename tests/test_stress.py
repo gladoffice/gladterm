@@ -19,10 +19,15 @@ from tests.processes import LINUX, PATH, descriptors
 from ui.wire import Connection
 
 DAEMON = Path(__file__).resolve().parents[1] / "target/release/gladtermd"
+HOOK = DAEMON.with_name("gladterm-claude")
 
 
 def visible(frame):
     return "\n".join("".join(run[1] for run in row) for row in frame["lines"])
+
+
+def stopped(pid):
+    return ") T" in Path(f"/proc/{pid}/stat").read_text()
 
 
 class Service(unittest.TestCase):
@@ -31,16 +36,25 @@ class Service(unittest.TestCase):
         self.addCleanup(home.cleanup)
         self.home = Path(home.name)
         self.path = home.name + "/gladterm.sock"
-        env = {"HOME": home.name, "PATH": PATH, "LANG": "C.UTF-8"}
+        self.addCleanup(self.stop)
+        self.start()
+
+    def start(self):
+        env = {"HOME": str(self.home), "PATH": PATH, "LANG": "C.UTF-8"}
         self.server = subprocess.Popen(
             # Only the test for a full disk needs the trap. ENOSPC kills nobody.
             ["/bin/sh", "-c", "trap '' XFSZ; exec \"$@\"", "sh", DAEMON, self.path],
-            cwd=home.name,
+            cwd=self.home,
             env=env,
             stderr=subprocess.DEVNULL,
         )
-        self.addCleanup(self.stop)
-        self.until("the service", lambda: Path(self.path).is_socket())
+        self.until("the service", self.listens)
+
+    def listens(self):
+        # The socket file appears a moment before it takes connections.
+        with contextlib.suppress(OSError):
+            Connection(self.path).close()
+            return True
 
     def stop(self):
         if self.server.poll() is None:
@@ -390,6 +404,83 @@ class Journals(Service):
             "the released log",
             lambda: "submitted" in self.call("chat_events", after=0, **key)["text"],
         )
+
+    def rotation(self, log):
+        """A hook of Claude Code that is frozen while it rewrites its log."""
+
+        def hook(event, **fields):
+            process = subprocess.Popen([HOOK, "--hook", log], stdin=subprocess.PIPE)
+            line = {"session_id": "test", "hook_event_name": event, **fields}
+            process.stdin.write(json.dumps(line).encode())
+            process.stdin.close()
+            return process
+
+        hook("UserPromptSubmit", prompt="old").wait(5)
+        text = {"message_id": "a", "index": 0, "delta": "old " * 9000, "final": True}
+        hook("MessageDisplay", **text).wait(5)
+        hook("Stop").wait(5)
+        turn = log.read_bytes()
+        turns = turn * ((3 << 20) // len(turn))
+        # The rewrite takes less than a millisecond, so not every try meets it.
+        for _ in range(200):
+            log.write_bytes(turns)
+            writer = hook("UserPromptSubmit", prompt="next")
+            while writer.poll() is None:
+                if log.stat().st_size > 16 << 20:
+                    writer.send_signal(signal.SIGSTOP)
+                    self.until("a frozen hook", lambda: stopped(writer.pid))
+                    if log.stat().st_size > 16 << 20:
+                        self.addCleanup(writer.wait)
+                        self.addCleanup(writer.kill)
+                        return writer
+                    writer.send_signal(signal.SIGCONT)
+                    writer.wait(5)
+            self.assertEqual(writer.returncode, 0)
+        self.fail("No hook was caught in the middle of a rotation")
+
+    def check_keys(self, session, word):
+        for number in range(10):
+            text = f"{word}{number}"
+            self.call("input", id=session, data=list(f"{text}\r".encode()))
+            self.until(text, lambda text=text: text in self.screen(session), 1.5)
+
+    @unittest.skipUnless(LINUX, "The test finds the moment in /proc")
+    def test_a_rotation_that_never_ends_costs_only_its_own_chat(self):
+        shell = self.spawn("/bin/cat")
+        chat = self.call("spawn", argv=["/bin/cat"], events="claude", cols=80, rows=8)
+        key = {name: chat[name] for name in ("instance", "id")}
+        log = self.home / self.call("claim", **key)["events"] / "events.jsonl"
+        writer = self.rotation(log)
+        self.later("chat_events", after=0, **key)
+        self.check_keys(shell, "frozen")
+        self.assertEqual(len(self.later("overview")(5)["sessions"]), 2)
+        writer.kill()
+        writer.wait(5)
+        # Half a log is never shown. Its terminal and all others go on.
+        with self.assertRaisesRegex(ValueError, "Chat log too large"):
+            self.call("chat_events", after=0, **key)
+        self.check_keys(shell, "killed")
+        self.check_keys(chat["id"], "chat")
+        self.assertEqual(len(self.later("overview")(5)["sessions"]), 2)
+
+    @unittest.skipUnless(LINUX, "The test finds the moment in /proc")
+    def test_the_service_starts_again_after_it_died_in_a_rotation(self):
+        chat = self.call("spawn", argv=["/bin/cat"], events="claude", cols=80, rows=8)
+        key = {name: chat[name] for name in ("instance", "id")}
+        log = self.home / self.call("claim", **key)["events"] / "events.jsonl"
+        writer = self.rotation(log)
+        self.stop()
+        Path(self.path).unlink()  # Clients do this before they start a service.
+        self.start()
+        chat = self.call("spawn", argv=["/bin/cat"], events="claude", cols=80, rows=8)
+        key = {name: chat[name] for name in ("instance", "id")}
+        self.check_keys(chat["id"], "again")
+        self.assertEqual(self.call("chat_events", after=0, **key)["text"], "")
+        # The old hook ends its rewrite in the old log and nowhere else.
+        writer.send_signal(signal.SIGCONT)
+        self.assertEqual(writer.wait(5), 0)
+        self.assertIn(b'"checkpoint"', log.read_bytes()[:200])
+        self.assertEqual(self.call("chat_events", after=0, **key)["text"], "")
 
 
 class Suspended(Service):

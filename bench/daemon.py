@@ -77,9 +77,18 @@ def packet(**req):
 
 class Client:
     def __init__(self, path):
-        self.socket = socket.socket(socket.AF_UNIX)
-        self.socket.settimeout(4)
-        self.socket.connect(str(path))
+        # The socket file appears a moment before it takes connections.
+        for wait in (0.05, 0.2, 1, None):
+            self.socket = socket.socket(socket.AF_UNIX)
+            self.socket.settimeout(4)
+            try:
+                self.socket.connect(str(path))
+                break
+            except ConnectionRefusedError:
+                self.socket.close()
+                if wait is None:
+                    raise
+                sleep(wait)
         self.reader = self.socket.makefile("rb")
         self.rx = 0
 

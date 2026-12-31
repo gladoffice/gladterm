@@ -234,28 +234,31 @@ def exercise(local, remote, accept, unknown=None):
             bounds = (0, 200, 380, 600)
             wait("no remote match", lambda: count(classic.SELECTED, bounds) < 2000)
             with closing(Connection(SOCKET)) as client:
-                client.call(
+                new = client.call(
                     "spawn",
                     workspace="remoteonly",
                     argv=["/bin/bash", "--noprofile", "--norc", "-i"],
                     cols=100,
                     rows=40,
-                )
+                )["id"]
             wait(
                 "new SSH session appears",
                 lambda: count(classic.SELECTED, bounds) > 2000,
             )
-            x("key", "ctrl+a", "BackSpace", "Escape", "Home")
             # The host refuses a stale row. The connection is fine, so Hosts stays closed.
-            remote.call("claim", id=1)
-            x("key", "Return")
-            title("Cannot open Session 1")
+            # Stop the window, or it could refresh the row first.
+            app = int(x("getwindowpid", wid))
+            os.kill(app, signal.SIGSTOP)
+            try:
+                remote.call("claim", id=new)
+                x("key", "Return")
+            finally:
+                os.kill(app, signal.SIGCONT)
+            title(f"Cannot open Session {new}")
             x("key", "Escape")
             title("Sessions")
             remote.call("watch")
-            x("key", "F5")
-            sleep(1)
-            x("key", "Home", "Return")
+            x("key", "ctrl+a", "BackSpace", "Escape", "Home", "Return")
             title("Session 1 · workstation")
             _, next_path = forward()
             x("key", "ctrl+shift+h")

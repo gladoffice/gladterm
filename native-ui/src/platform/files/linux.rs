@@ -138,7 +138,20 @@ fn parse_mounts(table: &str) -> Vec<(PathBuf, bool)> {
 fn slow_kind(kind: &str) -> bool {
     matches!(
         kind,
-        "nfs" | "nfs4" | "cifs" | "smb3" | "smbfs" | "ceph" | "afs" | "coda" | "9p" | "autofs"
+        "nfs"
+            | "nfs4"
+            | "cifs"
+            | "smb3"
+            | "smbfs"
+            | "ceph"
+            | "afs"
+            | "coda"
+            | "9p"
+            | "autofs"
+            | "lustre"
+            | "beegfs"
+            | "gpfs"
+            | "virtiofs"
     ) || kind.starts_with("fuse") && kind != "fuseblk"
 }
 
@@ -241,6 +254,11 @@ mod tests {
         assert_eq!(
             parse_mounts(table),
             expected.map(|(point, slow)| (point.into(), slow))
+        );
+        assert!(
+            ["lustre", "beegfs", "gpfs", "virtiofs"]
+                .into_iter()
+                .all(slow_kind)
         );
     }
 

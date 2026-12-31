@@ -745,6 +745,11 @@ impl Tabs {
             if pane.root == saved {
                 pane.root.clone_from(&self.docks.project);
             }
+            if let Some(file) = &mut pane.file
+                && let Ok(inside) = file.strip_prefix(&saved)
+            {
+                *file = self.docks.project.join(inside);
+            }
         }
         if let Some(file) = snapshot.file {
             self.docks.reopen.insert(

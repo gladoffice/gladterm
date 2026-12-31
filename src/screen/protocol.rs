@@ -257,8 +257,8 @@ impl<V: Vt> Emulator<V> {
         self.graphics.move_spots(spots)
     }
 
-    // Move the marks of the primary screen after a new height or a full-screen
-    // program. Its old top row still exists unless the width changed behind one.
+    // Move the marks of the primary screen after a new size or a full-screen
+    // program. The row `top` still exists unless the width changed behind one.
     pub(super) fn follow(&mut self, history: usize, top: Option<V::Mark>) {
         let depth = self.vt.history();
         let bottom = i32::from(self.vt.size().1) - 1;
@@ -382,8 +382,9 @@ impl<V: Vt> Emulator<V> {
                 let back = history as i32 - self.vt.history() as i32;
                 let bottom = i32::from(self.vt.size().1) - 1;
                 let line = top.as_ref().and_then(|top| self.vt.find(top, bottom));
+                let back = back.clamp(0, self.vt.cursor().1);
                 // Without memory only the rows from the history are too many.
-                let _ = self.keep_top(line.unwrap_or(back.max(0)));
+                let _ = self.keep_top(line.unwrap_or(back));
             }
             if top.is_none() {
                 // A new width moved these by an unknown number of rows.

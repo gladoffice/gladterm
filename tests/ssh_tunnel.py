@@ -67,7 +67,9 @@ def isolated_server(server_socket):
         else:
             remote = Path(server_socket).absolute()
             mount = ["--ro-bind", remote, remote]
-            access = "AllowStreamLocalForwarding local\nMaxSessions 0"
+            access = (
+                "AllowStreamLocalForwarding local\nMaxSessions 0\nPermitListen none"
+            )
         (home / "config").write_text(server_config(access))
         listener.bind(("127.0.0.1", 0))
         listener.listen(1)
@@ -87,6 +89,14 @@ def isolated_server(server_socket):
             "  GlobalKnownHostsFile none\n"
             f"  UserKnownHostsFile {root}/known\n"
         )
+        if server_socket is not None:
+            # Forwards of the user that fail. Our listener has the first port and
+            # the server refuses the second. They must not end the connection.
+            with config.open("a") as file:
+                file.write(
+                    f"  LocalForward 127.0.0.1:{port} 127.0.0.1:1\n"
+                    f"  RemoteForward 127.0.0.1:{port} 127.0.0.1:1\n"
+                )
         # fmt: off
         # sshd -i handles only the already accepted connection. Other host
         # sockets, user homes, user accounts and network routes stay outside.
@@ -132,7 +142,7 @@ def tunnel(server_socket, local_socket):
         # fmt: off
         client = [
             "ssh", "-NT", "-F", config, "-oStrictHostKeyChecking=yes",
-            "-oBatchMode=yes", "-oExitOnForwardFailure=yes", "-oConnectTimeout=5",
+            "-oBatchMode=yes", "-oExitOnForwardFailure=no", "-oConnectTimeout=5",
             "-L", f"{local}:{remote}", "workstation",
         ]
         # fmt: on

@@ -249,12 +249,18 @@ pub enum Ran {
 /// A connection that can control sessions.
 pub struct Client {
     pid: Option<u32>,
+    /// See [`Session::claim`]. Nothing shows or logs it.
+    secret: Cell<Option<Secret>>,
 }
+
+/// Random bytes that one view of a desktop keeps for itself.
+pub type Secret = [u8; 16];
 
 impl Client {
     pub fn new(peer: &UnixStream) -> Rc<Self> {
         Rc::new(Self {
             pid: peer_pid(peer).ok(),
+            secret: Cell::default(),
         })
     }
 
@@ -939,6 +945,20 @@ impl Session {
             ));
         }
         Ok(true)
+    }
+
+    /// Take control of a free session, or of one whose controller claimed it with
+    /// the same secret. After a change of network, SSH on this computer can hold
+    /// the dead connection of a view for hours.
+    pub fn claim(&self, client: &Rc<Client>, secret: Option<Secret>) -> io::Result<()> {
+        if secret.is_some() {
+            let owner = self.controller.borrow().upgrade();
+            if owner.is_some_and(|owner| owner.secret.get() == secret) {
+                self.controller.take();
+            }
+            client.secret.set(secret);
+        }
+        self.control(client, |_| Ok(()))
     }
 
     // Editing a label neither claims a detached PTY nor changes its revision.

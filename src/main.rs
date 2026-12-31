@@ -132,6 +132,9 @@ enum Request {
         id: u64,
         #[serde(default)]
         colors: Option<Colors>,
+        /// Lets a view replace its own lost connection. Others send none.
+        #[serde(default)]
+        secret: Option<session::Secret>,
     },
     /// The window in control has new colors.
     Colors {
@@ -491,11 +494,12 @@ impl Server {
                 id,
                 instance,
                 colors,
+                secret,
             } => {
                 self.check_instance(instance)?;
                 let owner = client.clone().unwrap_or_else(|| session::Client::new(peer));
                 let session = self.session(id)?;
-                session.control(&owner, |_| Ok(()))?;
+                session.claim(&owner, secret)?;
                 *client = Some(owner);
                 if let Some(colors) = colors {
                     self.colors.set(Some(colors));

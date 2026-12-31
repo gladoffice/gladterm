@@ -189,8 +189,8 @@ pub(super) struct SessionState {
     pub view: Option<Sessions>,
     pub focus: gpui::FocusHandle,
     pub load: Option<gpui::Task<()>>,
-    /// Loads the list behind [`Panel::Busy`]. Escape cancels it.
-    browse: Option<gpui::Task<()>>,
+    /// Loads the list or connects the tab behind [`Panel::Busy`]. Escape cancels it.
+    pub browse: Option<gpui::Task<()>>,
     // Only for a failure before the first list. Later ones belong to the view.
     pub error: Option<String>,
 }
@@ -395,6 +395,10 @@ impl Tabs {
         }
         if self.search_saving(cx) {
             return false;
+        }
+        // Nothing changes if a connection is given up, and it can wait for a person.
+        if matches!(self.panel, Some(Panel::Busy)) && self.sessions.browse.take().is_some() {
+            self.dismiss_panel(window, cx);
         }
         // A pending claim, release or new tab can change the layout we're
         // about to save. Keep input suspended until the service responds.

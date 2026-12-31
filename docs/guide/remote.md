@@ -66,7 +66,7 @@ On the desktop substitute the actual host socket and SSH alias. Keep this comman
 local_dir=$(mktemp -d)
 printf '%s\n' "$local_dir/host"
 remote=/run/user/1000/gladterm-1000/control
-ssh -NT -o ExitOnForwardFailure=yes -L "$local_dir/host:$remote" myhost
+ssh -NTC -L "$local_dir/host:$remote" myhost
 ```
 
 In a second desktop terminal, set `sock` to the printed **local** path. Verify the connection with `list`. The final command reopens the last window for that service or starts a shell on the host. Use `attach ID` to connect to a specific session. If you use `open --cd`, supply an absolute host directory.

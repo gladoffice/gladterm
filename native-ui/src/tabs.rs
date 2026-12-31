@@ -1015,14 +1015,16 @@ impl Tabs {
         let access = client.view.access;
         let route = client.route.clone();
         let instance = client.view.instance.clone();
+        let secret = client.view.secret;
         self.present(Panel::Busy, window, cx);
         let join = cx.background_spawn(async move {
             route.ensure().await?;
-            wire::Session::connect(route.path(), id, access, Some(&instance)).await
+            wire::Session::reconnect(route.path(), id, access, &instance, secret).await
         });
-        cx.spawn_in(window, async move |this, cx| {
+        let load = cx.spawn_in(window, async move |this, cx| {
             let result = join.await;
             let _ = this.update_in(cx, |tabs, w, cx| {
+                tabs.sessions.browse = None;
                 let _ = page.update(cx, |client, cx| match result {
                     Ok(session) => {
                         let (view, frame, updates) = session.start(cx.background_executor());
@@ -1051,8 +1053,8 @@ impl Tabs {
                 tabs.follow_programs(w, cx);
                 tabs.finish_pending(None, w, cx);
             });
-        })
-        .detach();
+        });
+        self.sessions.browse = Some(load);
     }
 
     // Keep input suspended until the service processes all preceding commands.

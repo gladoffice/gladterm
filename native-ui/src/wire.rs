@@ -712,6 +712,10 @@ pub fn set_engine(engine: crate::theme::TerminalEngine) {
     *ENGINE.lock().unwrap() = Some(engine);
 }
 
+/// Proves to the service that a new connection belongs to the same view, so that
+/// it can replace a lost one that still has control. Never show or log it.
+pub type Secret = [u8; 16];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Access {
@@ -720,13 +724,14 @@ pub enum Access {
 }
 
 impl Access {
-    fn command(self, id: u64, instance: Option<&str>) -> Command {
+    fn command(self, id: u64, instance: Option<&str>, secret: Option<Secret>) -> Command {
         match self {
             Self::Watch => Command::Watch { id },
             Self::Control => Command::Claim {
                 id,
                 instance: instance.map(str::to_owned),
                 colors: colors(),
+                secret,
             },
         }
     }
@@ -742,6 +747,7 @@ pub struct Session {
     /// The agent whose original program this window started here.
     pub launched: Option<crate::agents::Launch>,
     pub access: Access,
+    secret: Secret,
     /// What the claim sent, or older ones.
     colors: Option<Colors>,
     frame: Frame,
@@ -1282,6 +1288,7 @@ enum Command {
         id: u64,
         instance: Option<String>,
         colors: Option<Colors>,
+        secret: Option<Secret>,
     },
     Colors {
         id: u64,
@@ -1367,6 +1374,7 @@ pub struct View {
     pub access: Access,
     pub id: u64,
     pub instance: String,
+    pub secret: Secret,
     /// Where the session started, or a later folder once somebody looked.
     pub folder: LastFolder,
     /// The colors that the service got from here.
@@ -1406,7 +1414,7 @@ impl Session {
             Failure::reply(&response).unwrap_or_else(|| io::Error::other("Cannot create shell"))
         })?;
         // The program runs, whatever happens now.
-        Self::attach(path, id, control, Access::Control, instance)
+        Self::attach(path, id, control, Access::Control, instance, None)
             .await
             .map_err(unconfirmed)
     }
@@ -1427,7 +1435,7 @@ impl Session {
     // controller taking over since the picker opened prevents the close.
     pub async fn end_detached(path: &str, instance: &str, id: u64, mode: End) -> io::Result<()> {
         let mut control = Connection::open(path).await?;
-        let claim = Access::Control.command(id, Some(instance));
+        let claim = Access::Control.command(id, Some(instance), None);
         control.command(&claim).await?;
         control.close_session(id, mode).await
     }
@@ -1448,7 +1456,21 @@ impl Session {
         access: Access,
         instance: Option<&str>,
     ) -> io::Result<Session> {
-        Self::attach(path, id, Connection::open(path).await?, access, instance).await
+        let control = Connection::open(path).await?;
+        Self::attach(path, id, control, access, instance, None).await
+    }
+
+    /// Connect a view again that has lost its connection. The service may not
+    /// know that yet, and only this view can take its control back.
+    pub async fn reconnect(
+        path: &str,
+        id: u64,
+        access: Access,
+        instance: &str,
+        secret: Secret,
+    ) -> io::Result<Session> {
+        let control = Connection::open(path).await?;
+        Self::attach(path, id, control, access, Some(instance), Some(secret)).await
     }
 
     async fn attach(
@@ -1457,11 +1479,13 @@ impl Session {
         mut control: Connection,
         access: Access,
         expected: Option<&str>,
+        secret: Option<Secret>,
     ) -> io::Result<Session> {
+        let secret = secret.map_or_else(gladterm_control::random, Ok)?;
         // Before the claim reads them, so that no change is lost.
         let colors = colors();
-        let response: Answer =
-            serde_json::from_slice(&control.call(&access.command(id, expected)).await?)?;
+        let claim = access.command(id, expected, Some(secret));
+        let response: Answer = serde_json::from_slice(&control.call(&claim).await?)?;
         if response.ok != Some(true) {
             return Err(io::Error::other(
                 response
@@ -1491,6 +1515,7 @@ impl Session {
             id,
             socket: path.to_owned(),
             access,
+            secret,
             colors,
             events: response.local_events(path),
             directory: response.directory,
@@ -1516,6 +1541,7 @@ impl Session {
             directory,
             events: _,
             access,
+            secret,
             colors,
             frame,
             mut control,
@@ -1547,6 +1573,7 @@ impl Session {
             id,
             instance,
             access,
+            secret,
             folder: Arc::new(Mutex::new(directory)),
             colors,
             commands,
@@ -1603,7 +1630,7 @@ impl View {
         })
     }
     pub fn change_access(&self, next: Access) -> Result<Waiting, String> {
-        self.request(next.command(self.id, Some(&self.instance)))
+        self.request(next.command(self.id, Some(&self.instance), Some(self.secret)))
     }
     /// Find the folder before a local session ends, so that its tab can open again.
     pub fn note_folder(&self) {
@@ -1650,6 +1677,7 @@ impl View {
             access,
             id: 1,
             instance: "a".into(),
+            secret: [0; 16],
             folder: Default::default(),
             colors: None,
             commands,

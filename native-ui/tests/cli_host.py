@@ -4,6 +4,7 @@ import json
 import os
 import signal
 import subprocess as sp
+from contextlib import closing
 from pathlib import Path
 from time import sleep
 
@@ -13,6 +14,8 @@ from cli_notification import SHOWN, desktop
 from crash import serve
 from flow import (
     SOCKET,
+    Connection,
+    click,
     count,
     double_click,
     return_to_main,
@@ -23,21 +26,29 @@ from flow import (
     x,
 )
 
+from tests.test_daemon import visible
+
 HOSTS = HOME / ".config/gladterm/hosts.json"
 SETTINGS = HOME / ".config/gladterm/settings.json"
 
 SSH_PID, SLOW, LISTS = HOME / "ssh-pid", HOME / "slow", HOME / "lists"
+HELD, ASKS = HOME / "held", HOME / "asks"
 
 # Takes the arguments of the real client and forwards the socket locally. It
 # notes the questions for a list, and holds them up while the file `slow` exists.
+# With the file `held`, the host never learns that a connection is gone. While
+# the file `asks` exists, the key waits for its user.
 SSH = f"""#!/usr/bin/python3 -I
 import os, socket, sys, threading, time
 if sys.argv[-1] == "broken":
     sys.exit(255)
 open({str(SSH_PID)!r}, "w").write(str(os.getpid()))
 """
-SSH += f"SLOW, LISTS = {str(SLOW)!r}, {str(LISTS)!r}"
+SSH += f"SLOW, LISTS, HELD = {str(SLOW)!r}, {str(LISTS)!r}, {str(HELD)!r}\n"
+SSH += f"ASKS = {str(ASKS)!r}"
 SSH += """
+while os.path.exists(ASKS):
+    time.sleep(0.05)
 local, remote = sys.argv[sys.argv.index("-L") + 1].split(":")
 def copy(source, target):
     while data := source.recv(65536):
@@ -54,6 +65,12 @@ while True:
     client = listener.accept()[0]
     server = socket.socket(socket.AF_UNIX)
     server.connect(remote)
+    if os.path.exists(HELD) and not os.fork():
+        listener.close()
+        client.close()
+        while os.path.exists(HELD):
+            time.sleep(0.05)
+        os._exit(0)
     for pair in ((client, server), (server, client)):
         threading.Thread(target=copy, args=pair, daemon=True).start()
 """
@@ -92,6 +109,8 @@ def exercise(cli):
     with serve() as (_, remote):
         sessions_tab(cli, remote)
         hosts(cli, remote)
+        network(cli, remote)
+        slow_answer(cli, remote)
         connections(cli, remote)
     with serve() as (_, remote):
         replaced_service(cli, remote)
@@ -109,6 +128,83 @@ def lose_connection():
 def folder(remote, session):
     sessions = remote.call("list", folders=True)["sessions"]
     return next(s["current_directory"] for s in sessions if s["id"] == session)
+
+
+def network(cli, remote):
+    """The laptop gets another address, so the host keeps the dead connection."""
+    active = cli.active()
+    cli.text("host", "add", "lab", "--socket", SOCKET)
+    shell = remote.call("spawn", argv=BASH, cwd=str(HOME), cols=80, rows=24)["id"]
+
+    def controlled():
+        sessions = remote.call("list")["sessions"]
+        return next(s["controlled"] for s in sessions if s["id"] == shell)
+
+    HELD.touch()
+    cli.text("host", "open", "lab", "--attach", shell, "--focus")
+    wait("remote tab selected", lambda: "lab" in x("getwindowname", cli.wid))
+    assert controlled()
+    lose_connection()
+    wait("lost", lambda: state(cli) == "lost")
+    assert controlled(), "the host noticed"
+    x("key", "F5")
+    wait("own connection replaced", lambda: state(cli) == "connected")
+    click(700, 500)  # Resume typing.
+    x("type", "echo $((6*7))")
+    x("key", "Return")
+    wait(
+        "typing works",
+        lambda: "\n42\n" in visible(remote.call("poll", id=shell, after=0, wait=0)),
+    )
+
+    # Somebody else took over during an outage. That stays theirs.
+    lose_connection()
+    wait("lost again", lambda: state(cli) == "lost")
+    HELD.unlink()
+    wait("released", lambda: not controlled())
+    with closing(Connection(SOCKET)) as other:
+        other.call("claim", id=shell)
+        x("key", "F5")
+        sleep(2)
+        assert state(cli) == "lost"
+        other.call("input", id=shell, data=list(b"echo mine\n"))
+    wait("free again", lambda: not controlled())
+    x("key", "F5")
+    wait("connected", lambda: state(cli) == "connected")
+    cli.text("host", "disconnect", "lab")
+    cli.text("host", "remove", "lab")
+    wait("released", lambda: not controlled())
+    remote.call("close", id=shell)
+    cli.text("pane", "focus", "--pane", active)
+
+
+def slow_answer(cli, remote):
+    """The key asks its user, who takes a while or gives up."""
+    active = cli.active()
+    cli.text("host", "add", "lab", "--socket", SOCKET)
+    ASKS.touch()
+    with sp.Popen([APP, "host", "open", "lab", "--focus", "--", *BASH]) as opening:
+        sleep(14)
+        ASKS.unlink()
+        assert opening.wait(30) == 0
+    wait("remote tab selected", lambda: "lab" in x("getwindowname", cli.wid))
+
+    lose_connection()
+    wait("lost", lambda: state(cli) == "lost")
+    ASKS.touch()
+    SSH_PID.write_text("")
+    x("key", "F5")
+    process = Path("/proc", wait("ssh asks", SSH_PID.read_text))
+    x("key", "Escape")
+    wait("ssh canceled", lambda: not process.exists())
+    assert state(cli) == "lost"
+    ASKS.unlink()
+    x("key", "F5")
+    wait("connected", lambda: state(cli) == "connected")
+    cli.text("host", "disconnect", "lab")
+    cli.text("host", "remove", "lab")
+    remote.call("close", id=max(s["id"] for s in remote.call("list")["sessions"]))
+    cli.text("pane", "focus", "--pane", active)
 
 
 def connections(cli, remote):

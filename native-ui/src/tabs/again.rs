@@ -5,7 +5,7 @@ use super::{
     Access, Mode, Panel, Route, Settings, Start, Tabs,
     docks::{Dock, Item, SavedPane, Side},
     grid, launcher,
-    layout::{Group, Tile},
+    layout::Group,
     remote::Host,
     resume::{Sleeping, within},
     wire,
@@ -607,16 +607,19 @@ impl Tabs {
         Ok(self.open_again(tab, jobs, Some(beside), w, cx))
     }
 
-    /// The tab with most of the panes of this tree.
-    fn tab_like(&self, tree: &Tile) -> Option<usize> {
+    /// The tab with most of its stack, or else with most of the panes around it.
+    fn home_of(&self, closed: &Closed) -> Option<usize> {
+        let tree = &closed.group.tree;
         let shared = |group: &Group| {
+            let stack = tree.members(closed.parts[0].0).iter();
             let mut count = 0;
             tree.for_each_pane(&mut |key| count += usize::from(group.tree.contains(key)));
-            count
+            let stack = stack.filter(|key| group.tree.contains(**key)).count();
+            (stack, count)
         };
         let tabs = self.groups.iter().map(shared).enumerate();
-        let most = tabs.rev().max_by_key(|(_, count)| *count);
-        most.filter(|(_, count)| *count > 0).map(|(i, _)| i)
+        let most = tabs.rev().max_by_key(|(_, shared)| *shared);
+        most.filter(|(_, (_, count))| *count > 0).map(|(i, _)| i)
     }
 
     /// Bring back what was closed last, or the entry with this number, and show it.
@@ -633,7 +636,7 @@ impl Tabs {
         // Views whose tab is gone go to their usual dock.
         let direct = match &tab.place {
             Place::Tab => false,
-            Place::Pane => tab.parts.iter().all(docked) && self.tab_like(&tab.group.tree).is_none(),
+            Place::Pane => tab.parts.iter().all(docked) && self.home_of(tab).is_none(),
             Place::Dock(..) => true,
         };
         let id = tab.id;
@@ -939,15 +942,15 @@ impl Tabs {
                 }
             }
         }
+        let home = match tab.place {
+            Place::Pane => self.home_of(&tab),
+            _ => None,
+        };
         let old = tab.group.tree.clone();
         let mut group = tab
             .group
             .retain(&mut keys.keys().copied().collect())
             .expect("a tab has at least one pane");
-        let home = match tab.place {
-            Place::Pane => self.tab_like(&old),
-            _ => None,
-        };
         if let Some(home) = home {
             let Group { tree, selected, .. } = &mut self.groups[home];
             group.tree.for_each_pane(&mut |key| {

@@ -432,7 +432,7 @@ impl Tabs {
             }
             client.update(cx, |p, cx| {
                 let Some(rect) = area else {
-                    return p.hide(w, cx);
+                    return p.rest(w, cx);
                 };
                 if Some(i) != self.current {
                     p.blur(cx);

@@ -211,4 +211,4 @@ places = ["composer", "status", "dock"]
 
 插件无法自行发送消息、键入、答复批准请求或运行程序。只有你按下[带命令的按钮](#buttons-that-run-a-command)，并经你许可，它才能这样做。按下插件中的内容不会移动键盘焦点，只是按另一个窗格中的内容时会选中该窗格，与点击该窗格任意位置一样。即便如此，也请只安装你信任的插件，因为Lua在桌面端的进程中运行。
 
-`native-ui/tests/run.sh native-ui/tests/plugin_packages.py`测试开关、示例，以及一个在批准请求旁占满所有位置的插件。
+`native-ui/tests/run.sh native-ui/tests/plugin_packages.py`测试开关、示例，以及一个在批准请求旁占满所有位置的插件。使用`--work`时，会让插件在智能体于对话中工作期间出错、更改和消失，并且也在两个窗口和两个进程中进行。

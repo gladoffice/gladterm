@@ -211,4 +211,4 @@ It has the form of `gladterm.command`: the name, the arguments by name, and a ta
 
 A plugin cannot send a message, type, answer an approval or run a program by itself. Only your press on a [button with a command](#buttons-that-run-a-command) can, with your permission. A press on it leaves the keyboard where it was, except that a press in another pane selects that pane, as anywhere in it. Install only plugins you trust all the same, because Lua runs in the process of the desktop.
 
-`native-ui/tests/run.sh native-ui/tests/plugin_packages.py` tests the switch, the example and a plugin that fills every place next to an approval.
+`native-ui/tests/run.sh native-ui/tests/plugin_packages.py` tests the switch, the example and a plugin that fills every place next to an approval. With `--work` a plugin fails, changes and disappears while an agent works in Chat, also in two windows and two processes.

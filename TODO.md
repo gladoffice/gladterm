@@ -60,16 +60,16 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 - [x] Prepare [every package channel](docs/packaging.md#package-channels): WinGet, Scoop, AUR, Snap, apt and dnf. All of them install, update and remove 1.0.0-alpha.1 on GitHub's runners. Flatpak and Flathub are not planned.
 - [ ] Submit GladTerm to WinGet, Scoop, AUR and the Snap Store and set up packages.gladterm.com. The Snap Store reviews classic confinement by hand and needs the account of a maintainer.
-- [ ] Have an independent third party review session control, remote and mobile consent, automation, clipboard access, plugins, logs and permissions. Review the findings and verify fixes with the reviewer.
-- [ ] Extend [Claude Code and Codex replay](docs/chat-adapters.md#replay-claude-code-and-codex) beyond drafts, approval and rejection. Track missing or duplicate turns, text and tool accuracy, and status transitions by CLI version. Fail on any false permission to send or approve.
+- [x] Extend [Claude Code and Codex replay](docs/chat-adapters.md#replay-claude-code-and-codex) beyond drafts, approval and rejection. Track missing or duplicate turns, text and tool accuracy, and status transitions by CLI version. Fail on any false permission to send or approve. The [comparison with the real program](docs/chat-adapters.md#compare-with-the-real-program) passes with Claude Code 2.1.357 and Codex 0.179.0 on Linux.
 - [x] Start the 16 terminal agents that nobody had tried with their real program. All 16 started on GitHub's runners, and 11 took a turn with a test model.
 - [ ] Test Amp, Cursor, Devin, Droid and Kiro after login. Check a turn, the status and the options that [Settings warns about](native-ui/src/agents/options.rs).
 - [ ] Have a person use GladTerm with VoiceOver on a real Mac.
 - [ ] Open a known file from a folder without the right to list it on macOS. Linux can, but macOS holds folders with the right to read them.
 - [ ] Check a macOS logout with a full disk and with a state folder that hangs.
 - [ ] Sign in to Claude Code or gh on a real Mac whose service was started over SSH. Check folder links and SSHFS names there too.
-- [ ] Try the exchange of plugin folders on Windows.
-- [ ] Try OSC 99 notifications and the pixel mouse over a real SSH connection and on macOS. Check the pixel mouse in splits and with fractional scaling.
+- [ ] Try the exchange of plugin folders on Windows. [A test](native-ui/src/packages/installer.rs) keeps a file open during an update and a removal. It has to pass there.
+- [x] Try OSC 99 notifications and the pixel mouse [over a real SSH connection](native-ui/tests/mixed_hosts.py). The mouse was checked in a split of two hosts at the scales 1, 1.25 and 1.5 on X11, notifications at scale 1.
+- [ ] Try OSC 99 notifications and the pixel mouse on macOS.
 - [x] Compare the speed of plain text output [before and after the picture protocols](bench/daemon.md#plain-output-before-and-after-the-picture-protocols). The service shows no clear change.
 - [x] Name Kitty's `rowcolumn-diacritics.txt` in [NOTICE.md](NOTICE.md#dependency-inventory).
 - [x] Support [Files multi-selection](native-ui/tests/file_moves.py) across folders with shared actions, mixed permissions, the total size of selected files and conflict checks before moving entries.
@@ -77,18 +77,21 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Fold Markdown headings and fenced code, fold all blocks or to a level, and keep folds through undo and reloads. Verify it in [the desktop test](native-ui/tests/file_folds.py).
 - [x] Load large UTF-8 files [one page at a time](docs/guide/large-files.md) and [save edits without changing other pages](native-ui/tests/file_segments.py).
 - [ ] Have a person use GladTerm with Orca on a real desktop. Check the announcements during updates and that no hidden or sensitive content is read.
-- [ ] Make session management and project navigation distinct and discoverable. Verify local and remote file scope, nested projects and Git views.
-- [ ] Repeat the [50- and 100-tab benchmarks](bench/desktop.md) on an idle host with a hardware GPU. Measure input latency, CPU, RSS and GPU use with active, hidden and idle terminals. Test slow mounts, heavy redraws, long histories and interrupted journal rotation without stalls in unrelated sessions.
-- [ ] Test remote reconnection, observer promotion, custom sockets, workspace restoration and mixed hosts under concurrent use. Verify explicit ownership before every automated write.
-- [ ] Exercise plugin failures, upgrade and removal during active work. Verify long Chat sessions, partial events and approvals with supported harness versions.
+- [x] Make session management and project navigation distinct and discoverable. Verify local and remote file scope, nested projects and Git views in [the scope test](native-ui/tests/navigation_scope.py) and [the project test](native-ui/tests/project_line.py).
+- [ ] Repeat the [50- and 100-tab benchmarks](bench/desktop.md) on an idle host with a hardware GPU. Measure input latency, CPU, RSS and GPU use with active, hidden and idle terminals.
+- [x] Test [slow mounts, heavy redraws, long histories and an interrupted journal rotation](tests/test_stress.py) without stalls in unrelated sessions.
+- [x] Test remote reconnection, observer promotion, custom sockets, workspace restoration and mixed hosts [under concurrent use](native-ui/tests/mixed_hosts.py). `terminal send` and `agent message` are refused while a client on another device controls the terminal, also when it takes over from a running script. A window does not pass `terminal send`, `agent message` or `agent draft` on to a terminal of another host.
+- [x] Exercise plugin [failures, upgrade and removal during active work](native-ui/tests/plugin_packages.py), also in two windows and two processes. Verify [long Chat sessions, partial events and approvals](native-ui/tests/long_agents.py) with Claude Code 2.1.357 and Codex 0.179.0.
 - [ ] For any included mobile preview, test rotation, keyboard resizing, CJK composition, changed prompts during touch, cancellation and reconnection on real devices.
 
 ## Before the first stable release
 
 - [ ] Sign the Windows programs and publish the installers through [WinGet](docs/packaging.md#winget).
 - [x] Check flags, color emoji and one-column symbols such as ⏺ and ✻ in the terminal and Chat on Windows. GladTerm names the bundled Noto Color Emoji there because Segoe UI Emoji has no flags.
-- [ ] Join emoji sequences on Windows. Joined emoji leave a gap, the flag of England is a black flag and keycaps lose their key.
+- [ ] Check keycaps such as 1️⃣ on macOS. Linux and Windows draw them, joined people and the flag of England as one emoji. The test `emoji_sequences_are_joined` runs on every system.
+- [ ] Have an independent third party review session control, remote and mobile consent, automation, clipboard access, plugins, logs and permissions. Review the findings and verify fixes with the reviewer.
 - [ ] Resolve outstanding data loss, unintended input, accessibility and stability blockers. Revisit the independent review after changes to trust boundaries.
-- [ ] Document supported platforms, upgrade policy, public API scope and compatibility guarantees for CLI, automation, configuration, plugins and the daemon protocol. Reserve `1.0.0` for a stable public contract.
-- [ ] Verify backup, upgrade and rollback across supported versions, including older clients and retained sessions. Exercise clean installs and long daily-use sessions on the supported hardware matrix.
-- [ ] Rebuild and verify release artifacts in CI. Check signatures, provenance, dependencies, third-party notices, published checksums, user documentation and the process for reporting regressions.
+- [x] Document [supported platforms, updates and the promises for 1.0.0](docs/compatibility.md): command line, automation, configuration, plugins and the daemon protocol. Reserve `1.0.0` for a stable public contract.
+- [x] Verify backup, upgrade and rollback on Linux between dev.8, alpha.1 and the beta, including older clients and retained sessions. [upgrade.py](tests/upgrade.py) repeats it for alpha.1 and later.
+- [ ] Exercise clean installs and long daily-use sessions on real computers. The [workflows](docs/packaging.md#which-systems-the-workflows-cover) cover containers and hosted runners.
+- [ ] Rebuild and verify the artifacts of the stable release in CI. Check signatures, provenance, dependencies, third-party notices, published checksums, user documentation and the process for reporting regressions. All 16 packages of 1.0.0-alpha.1 passed, but the ones for macOS and Windows have no developer signature.

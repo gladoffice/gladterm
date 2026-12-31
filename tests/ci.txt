@@ -81,7 +81,7 @@
 14 native-ui/tests/run.sh native-ui/tests/kept_drafts.py
 12 native-ui/tests/run.sh native-ui/tests/unsaved_work.py
 7 native-ui/tests/run.sh native-ui/tests/inline_reconnect.py
-22 native-ui/tests/run.sh native-ui/tests/chat_recovery.py
+60 native-ui/tests/run.sh native-ui/tests/chat_recovery.py
 10 native-ui/tests/run.sh native-ui/tests/long_chat.py
 40 native-ui/tests/run.sh native-ui/tests/chat_earlier.py
 1 native-ui/tests/run.sh native-ui/tests/sessions_replaced.py
@@ -166,6 +166,7 @@
 12 native-ui/tests/run.sh native-ui/tests/daily.py
 4 native-ui/tests/run.sh native-ui/tests/dock_plugin.py
 80 native-ui/tests/run.sh native-ui/tests/plugin_packages.py
+42 native-ui/tests/run.sh native-ui/tests/plugin_packages.py --work
 9 native-ui/tests/run.sh native-ui/tests/floating.py
 30 native-ui/tests/run.sh native-ui/tests/markdown_preview.py
 5 native-ui/tests/run.sh native-ui/tests/panel_close.py
@@ -179,6 +180,8 @@
 8 native-ui/tests/run.sh native-ui/tests/hosts.py
 15 native-ui/tests/run.sh native-ui/tests/remote.py
 2 native-ui/tests/run.sh native-ui/tests/hosts.py --unknown-host
+25 native-ui/tests/run.sh native-ui/tests/mixed_hosts.py
+25 native-ui/tests/run.sh native-ui/tests/mixed_hosts.py --protocols
 3 native-ui/tests/run.sh native-ui/tests/acp_status.py
 2 native-ui/tests/run.sh native-ui/tests/clear_scrollback.py
 3 native-ui/tests/run.sh native-ui/tests/colors.py

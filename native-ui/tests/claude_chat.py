@@ -94,7 +94,13 @@ class Provider(BaseHTTPRequestHandler):
         event("message_start", message=msg)
         read = "Read fixture file" in str(data["messages"])
         tool = "Read" if read else "Write"
-        if (
+        script = getattr(self.server, "script", None)
+        if script is not None and data.get("tools"):
+            # The text can also come in parts.
+            text, call = script(data["messages"])
+            blocks = [{"type": "text", "text": text}] if text else []
+            blocks += [{"type": "tool_use", **call}] if call else []
+        elif (
             (read or "Request fixture write" in str(data["messages"]))
             and any(t.get("name") == tool for t in data.get("tools", []))
             and not getattr(self.server, "requested", False)
@@ -103,47 +109,37 @@ class Provider(BaseHTTPRequestHandler):
             args = {"file_path": str(Path.home() / "demo" / "approval-fixture.txt")}
             if not read:
                 args["content"] = "fixture"
-            event(
-                "content_block_start",
-                index=0,
-                content_block={
-                    "type": "tool_use",
-                    "id": "toolu_fixture",
-                    "name": tool,
-                    "input": {},
-                },
+            blocks = [
+                {"type": "tool_use", "id": "toolu_fixture", "name": tool, "input": args}
+            ]
+        else:
+            answer = (
+                SUGGESTION if getattr(self.server, "suggestions", False) else RESPONSE
             )
-            event(
-                "content_block_delta",
-                index=0,
-                delta={
-                    "type": "input_json_delta",
-                    "partial_json": json.dumps(args),
-                },
-            )
-            event("content_block_stop", index=0)
-            event(
-                "message_delta",
-                delta={"stop_reason": "tool_use", "stop_sequence": None},
-                usage={"output_tokens": 30},
-            )
-            event("message_stop")
-            return
-        event(
-            "content_block_start", index=0, content_block={"type": "text", "text": ""}
-        )
-        answer = SUGGESTION if getattr(self.server, "suggestions", False) else RESPONSE
-        if read:
-            answer = "Finished reading the fixture."
-        event(
-            "content_block_delta",
-            index=0,
-            delta={"type": "text_delta", "text": answer},
-        )
-        event("content_block_stop", index=0)
+            if read:
+                answer = "Finished reading the fixture."
+            blocks = [{"type": "text", "text": answer}]
+        for index, block in enumerate(blocks):
+            if block["type"] == "text":
+                start = {"text": ""}
+                text = block["text"]
+                parts = [text] if isinstance(text, str) else text
+                deltas = ({"type": "text_delta", "text": part} for part in parts)
+            else:
+                start = {"input": {}}
+                text = json.dumps(block["input"])
+                deltas = [{"type": "input_json_delta", "partial_json": text}]
+            event("content_block_start", index=index, content_block=block | start)
+            for delta in deltas:
+                event("content_block_delta", index=index, delta=delta)
+            event("content_block_stop", index=index)
+        used = blocks[-1]["type"] == "tool_use"
         event(
             "message_delta",
-            delta={"stop_reason": "end_turn", "stop_sequence": None},
+            delta={
+                "stop_reason": "tool_use" if used else "end_turn",
+                "stop_sequence": None,
+            },
             usage={"output_tokens": 30},
         )
         event("message_stop")

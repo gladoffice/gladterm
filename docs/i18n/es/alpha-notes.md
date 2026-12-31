@@ -208,7 +208,7 @@ La versión tiene un instalador y un ZIP portátil para Windows 11, ambos para x
 - **No abras dos veces la misma conversación de un agente.** Dos programas pueden dañarla. GladTerm lo comprueba y pregunta si no puede determinarlo.
 - **Guardar una imagen sustituye al archivo** y elimina metadatos como la cámara y la ubicación. Cada vez que guardas un JPEG pierdes un poco de detalle. Usa **Guardar como…** para conservar el original.
 - **Las preguntas de permiso para los agentes evitan errores.** No detienen un programa hostil ejecutado con tu cuenta de usuario.
-- **Todavía no hay una revisión de seguridad independiente.** Está prevista antes de beta.
+- **Todavía no hay una revisión de seguridad independiente.** Está prevista antes de la versión 1.0.0.
 - El estado de los agentes sin eventos procede de la pantalla. Se ha probado con pantallas grabadas o simuladas por escrito, no con agentes en ejecución, y puede ser erróneo.
 - Las opciones de la [línea de comandos](cli.md) y los nombres en `--json` todavía pueden cambiar.
 - **Captura con desplazamiento** es experimental. Comprueba que las partes de la captura hayan quedado bien unidas.

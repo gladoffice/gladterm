@@ -150,13 +150,15 @@ impl Snapshot {
     }
 
     /// Windows can wait for a file that another program has open. Whichever
-    /// thread gets here first, an older layout never replaces a newer one.
+    /// thread gets here first, an older layout never replaces a newer one. Skip
+    /// what this process wrote last, unless a window closes: another process can
+    /// have replaced the file.
     pub fn store(&self, closing: bool) -> io::Result<()> {
         static STORED: Mutex<(u64, Option<Vec<u8>>)> = Mutex::new((0, None));
         let data = self.saved.as_ref().map(serde_json::to_vec).transpose()?;
         let mut stored = STORED.lock().unwrap();
         let first = stored.0 == 0;
-        if !must_write(&mut stored, self.number, &data, closing) {
+        if stored.0 > self.number || !first && !closing && stored.1 == data {
             return Ok(());
         }
         let path = location()?;
@@ -168,24 +170,6 @@ impl Snapshot {
         *stored = (self.number, data);
         Ok(())
     }
-}
-
-/// Skip what this process wrote last, unless a window closes: another process
-/// can have replaced the file. A skipped layout still is the newest one.
-fn must_write(
-    stored: &mut (u64, Option<Vec<u8>>),
-    number: u64,
-    data: &Option<Vec<u8>>,
-    closing: bool,
-) -> bool {
-    if stored.0 > number {
-        return false;
-    }
-    let same = stored.0 != 0 && !closing && stored.1 == *data;
-    if same {
-        stored.0 = number;
-    }
-    !same
 }
 
 fn write(path: &std::path::Path, data: Option<&[u8]>) -> io::Result<()> {
@@ -459,7 +443,9 @@ impl Tabs {
             Err(e) => return Task::ready(Err(e)),
         };
         let agents = self.read_all_agents(true, cx);
+        let pause = self.resume.pause.clone();
         cx.spawn(async move |_, cx| {
+            let _pause = pause;
             let agents = agents.await;
             cx.update(|cx| {
                 for page in agents {
@@ -901,18 +887,6 @@ mod tests {
             "tree":{"Pane":0}});
         let layout = saved(serde_json::json!([]), alone);
         assert!(layout.is_empty() && !layout.docks.has_tools());
-    }
-
-    #[test]
-    fn an_older_layout_stays_out_after_an_unchanged_one() {
-        let (a, b) = (Some(b"a".to_vec()), Some(b"b".to_vec()));
-        assert!(must_write(&mut (0, None), 1, &None, false));
-        let mut stored = (1, a.clone());
-        assert!(must_write(&mut stored, 2, &b, false));
-        assert!(must_write(&mut stored, 2, &a, true));
-        // A closing window took layout 2 and still waits for its agents.
-        assert!(!must_write(&mut stored, 3, &a, false));
-        assert!(!must_write(&mut stored, 2, &b, true));
     }
 
     #[test]

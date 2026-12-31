@@ -115,6 +115,23 @@ native-ui/tests/run.sh native-ui/tests/chat_capture.py codex "$(command -v codex
 
 [The capture script](../native-ui/tests/chat_capture.py) uses a fresh home directory, control socket and X display. It checks that pressing **Enter** in Chat leaves the request pending. It then opens the full terminal, presses **Escape** and checks that no file was created. Each command writes or replaces the JSON sample for that version. Only three rows per state are retained. Row numbers are relative to that strip, uniform divider cells are combined, and event IDs are replaced with local identifiers. Review the saved data for identifying details before adding a sample to `CAPTURES` in [chat.rs](../native-ui/src/chat.rs).
 
+#### Compare with the real program
+
+[agent_replay.py](../native-ui/tests/agent_replay.py) holds a conversation with a stock CLI in a real window. A loopback server plays the model. Use it to check a new CLI version.
+
+```bash
+native-ui/tests/run.sh native-ui/tests/agent_replay.py claude "$(command -v claude)"
+native-ui/tests/run.sh native-ui/tests/agent_replay.py codex "$(command -v codex)"
+```
+
+The six turns contain a repeated question, a successful and a failed read, an approved file and a refused one. The test reads Chat as a screen reader does and compares it with the CLI's own log of the conversation, before and after **F5**:
+
+- The number and order of messages and calls, the text of each message, and the name, target and outcome of each call. Chat leaves out the output of a call, so the test does not compare it.
+- Each change of status in Chat and of the service's status: ready, working, waiting for approval and interrupted. Neither may look ready while the model still owes a reply.
+- Whether Chat can send while the CLI shows a request, or offers an answer when there is none. The test takes a sample several times a second. It also presses **Enter** with a draft and runs `gladterm agent message` as soon as the request is on screen. Neither may answer the request or send the draft. Before it allows a file, the test checks that Chat names that file and selects the choice for this one time.
+
+The result names the CLI version. CI runs the test with the [pinned versions](../tests/agents/package.json).
+
 #### Recorded conversations
 
 The [recordings](../native-ui/tests/chat_replay/) are written by hand after the formats of the versions below. Each step holds one hook of Claude Code or one app-server message of Codex, and says when a dialog opens or closes and when the program can take a prompt. The launchers turn the steps into journals, and the desktop compares what Chat shows with what the program showed. For Claude Code it also reads the transcript, as Chat does when `claude` was typed in a shell. A test fails if Chat or **Sessions** looks free while a dialog waits or the program works, or if Chat shows text marked as private.
@@ -159,6 +176,8 @@ To compare versions, stock CLIs ran the same script against a loopback test serv
 | `/compact`, `/init` and `/review` | Yes. A command such as `/context` shows its output only if `claude` was typed in a shell. | Yes |
 | `!` shell commands | Only if `claude` was typed in a shell | Yes |
 | Journal rotation and partial records | Yes | Yes |
+
+[Long conversations](../native-ui/tests/long_agents.py) run with the real programs and a local test model. Claude Code 2.1.357 and Codex 0.179.0 each took 300 turns, every third with more than 1,000 lines of output. The test scrolls to the oldest line, copies, searches, cuts a record of Claude Code into pieces and restarts the window while an approval waits.
 
 Claude Code 2.1.353 has only the drafts and approval sample above. Claude Code runs no hook for a call that it refuses before asking, so a managed session leaves out that call. Codex reports `sleep` and calls between agents that Chat leaves out too.
 

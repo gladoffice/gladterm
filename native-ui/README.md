@@ -295,6 +295,8 @@ native-ui/tests/run.sh native-ui/tests/session_rename_scope.py
 native-ui/tests/run.sh native-ui/tests/remote_chat.py codex "$(readlink -f "$(command -v codex)")"
 native-ui/tests/run.sh native-ui/tests/remote_chat.py claude "$(command -v claude)"
 native-ui/tests/run.sh native-ui/tests/hosts.py
+native-ui/tests/run.sh native-ui/tests/mixed_hosts.py
+native-ui/tests/run.sh native-ui/tests/mixed_hosts.py --protocols
 native-ui/tests/run.sh native-ui/tests/sharing.py
 native-ui/tests/run.sh native-ui/tests/workspace.py
 # These need no further packages or CLIs.

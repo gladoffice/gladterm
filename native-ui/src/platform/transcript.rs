@@ -740,12 +740,14 @@ impl Claude {
             .unwrap_or(false)
     }
 
-    /// Whether the process shows this conversation right now. This reads only
+    /// Whether the process shows this conversation right now, without a dialog
+    /// that opened since. Its screen can be late to show one. This reads only
     /// its session file.
     pub fn shown_by(&self, group: u32) -> bool {
         self.home().is_some_and(|home| {
-            matches!(Self::advert(home, group), Ok(Some((now, ..)))
-                if now.session_id == self.id() && now.parked_job_id.is_none())
+            matches!(Self::advert(home, group), Ok(Some((now, _, stamp)))
+                if now.session_id == self.id() && now.parked_job_id.is_none()
+                    && (now.status != "waiting" || stamp == self.stamp))
         })
     }
 
@@ -1655,9 +1657,12 @@ mod tests {
         parked["parkedJobId"] = "0a1b2c3d".into();
         std::fs::write(&file, parked.to_string()).unwrap();
         assert!(Claude::strays(pid));
-        std::fs::write(&file, known).unwrap();
+        std::fs::write(&file, &known).unwrap();
         let second = Claude::locate(pid).unwrap();
         assert!(second.id() == "b2" && second.shown_by(pid));
+        // A request is known before the screen shows it.
+        std::fs::write(&file, known.replace("idle", "waiting")).unwrap();
+        assert!(!second.shown_by(pid) && Claude::locate(pid).unwrap().shown_by(pid));
         let child = start(None);
         list(usual.path(), child.0.id(), "c3");
         let found = Claude::conversation(child.0.id()).unwrap();

@@ -322,6 +322,42 @@ def exercise(daemon, api):
         )
         assert chat_active() and not ready()
         check_draft(DRAFT)
+        finish()
+        wait("ready before the tab changes", ready)
+        x("key", "ctrl+shift+t")
+        wait("second tab", lambda: not chat_active())
+        x("key", "ctrl+Page_Up")
+        wait("ready beside a second tab", ready)
+
+        def leave(report):
+            """Send, hide the tab and return after the time for a report."""
+            before = received.read_bytes()
+            x("key", "End", "Return")
+            wait(
+                "message in the terminal",
+                lambda: received.read_bytes() == before + once,
+            )
+            x("key", "ctrl+Page_Down")
+            wait("tab hidden", lambda: not chat_active())
+            sleep(0.5)
+            if report:
+                hook("UserPromptSubmit")
+                hook("Stop")
+            sleep(16)
+            x("key", "ctrl+Page_Up")
+            wait("tab shown again", ready)
+            assert received.read_bytes() == before + once
+
+        # Nothing reports the message, so F6 must not take its draft either.
+        leave(report=False)
+        x("key", "F6")
+        wait("original terminal", lambda: not chat_active())
+        x("key", "F6")
+        wait("Chat again", ready)
+        check_kept_draft(DRAFT)
+        # A late report confirms the message. It is no draft any more.
+        leave(report=True)
+        assert draft_empty()
 
 
 @contextmanager

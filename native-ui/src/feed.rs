@@ -642,6 +642,11 @@ impl Client {
                             let asked =
                                 !initial && live.is_none() && state.asked && state.permission;
                             let chat = this.chat.as_mut().unwrap();
+                            if asked {
+                                chat.asked_at = Some(this.frame.seq);
+                            } else if initial {
+                                chat.asked_at = None;
+                            }
                             this.conversation.arrivals(&chat.state, &state, &doc.sections, initial);
                             chat.retrying = false;
                             chat.live = live;

@@ -1,6 +1,6 @@
 # Linux版GladTerm · v1.0.0-alpha.1（alpha版）
 
-本说明面向x64和ARM64 Linux上的 **v1.0.0-alpha.1**。请在[GitHub Releases](https://github.com/gladoffice/gladterm/releases)查看可用的构建版本。选择一个安装包，并按照其发行页面链接的说明操作。GitHub的源码压缩包不包含可执行文件。计划在beta版前进行独立的第三方安全审查。请保留另一款终端，以便必要时恢复操作。
+本说明面向x64和ARM64 Linux上的 **v1.0.0-alpha.1**。请在[GitHub Releases](https://github.com/gladoffice/gladterm/releases)查看可用的构建版本。选择一个安装包，并按照其发行页面链接的说明操作。GitHub的源码压缩包不包含可执行文件。目前尚无独立第三方审查过安全性。计划在1.0.0之前进行审查。请保留另一款终端，以便必要时恢复操作。
 
 ## 可以试试什么
 

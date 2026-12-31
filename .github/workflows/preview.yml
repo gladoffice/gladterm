@@ -12,6 +12,7 @@ jobs:
   preview:
     outputs:
       phase: ${{ steps.version.outputs.phase }}
+      news: ${{ steps.version.outputs.news }}
     strategy:
       fail-fast: false
       matrix:
@@ -40,6 +41,17 @@ jobs:
             exit 1
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          # The release page shows this list and links to the first section.
+          notes=docs/alpha-notes.md part=${version#*-}
+          # Join wrapped lines first.
+          news=$(sed -n '/^New in this version:$/,/^## /p' "$notes" | sed -z 's/\n *\([^-[:space:]]\)/ \1/g' |
+            sed -n 's/\[\([^]]*\)\]([^)]*)/\1/g; /^- /p')
+          if [[ -z $news ]] || ! grep -Fxq '## Before you upgrade' "$notes" ||
+            ! grep -Fxq "## What changed in $part" "$notes"; then
+            echo "Write $notes for $version first. See CONTRIBUTING.md." >&2
+            exit 1
+          fi
+          printf 'news<<END_OF_NEWS\n%s\nEND_OF_NEWS\n' "$news" >> "$GITHUB_OUTPUT"
 
       - name: Install build tools and software rendering
         run: |
@@ -54,9 +66,13 @@ jobs:
       - name: Fetch the previous release for upgrade and rollback tests
         env:
           GH_TOKEN: ${{ github.token }}
-          BASELINE: v1.0.0-alpha.0.dev.8
-          BASELINE_COMMIT: fad645676dd5bf482c451330f1dbd9bdcb2df62b
         run: |
+          # The published version right below this one, also when an old run is
+          # repeated. sort puts a tilde before the end, as in 1.0.0~beta.1 and 1.0.0.
+          published=$(gh release list --repo gladoffice/gladterm --exclude-drafts --limit 1000 \
+            --json tagName --jq '.[].tagName')
+          BASELINE=$(printf '%s\n' "$published" "v$VERSION" | tr - '~' | sort -uV |
+            grep -B1 -Fx "v${VERSION/-/\~}" | head -n1 | tr '~' -)
           previous="$RUNNER_TEMP/previous"
           mkdir "$previous"
           gh release download "$BASELINE" --repo gladoffice/gladterm --dir "$previous" \
@@ -65,7 +81,7 @@ jobs:
           for file in "$previous"/*; do
             gh attestation verify "$file" --repo gladoffice/gladterm \
               --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml \
-              --source-ref "refs/tags/$BASELINE" --source-digest "$BASELINE_COMMIT" \
+              --source-ref "refs/tags/$BASELINE" \
               --deny-self-hosted-runners
           done
           tar -xzf "$previous"/*.tar.gz -C "$previous"
@@ -202,6 +218,7 @@ jobs:
         working-directory: dist
         env:
           PHASE: ${{ needs.preview.outputs.phase }}
+          NEWS: ${{ needs.preview.outputs.news }}
           NOTARIZED: ${{ needs.macos.outputs.notarized }}
           WINDOWS: ${{ needs.windows.outputs.cpus }}
           GH_REPO: ${{ github.repository }}
@@ -239,20 +256,18 @@ jobs:
           else
             macos='**macOS is an unsigned early preview** for macOS 11 or later. Apple has not notarized it, so macOS blocks the first launch. Read [how to install and open it, and its limitations]'
           fi
+          early=' This is an early version, so keep another terminal installed.'
+          if [[ $stage == Stable ]]; then early=; fi
           cat > "$RUNNER_TEMP/notes.md" <<NOTES
           **Linux x64 and ARM64** · **macOS and Windows $windows early previews** · $tag ($stage)
 
-          GladTerm is a terminal for people who keep many shells and coding agents open. Programs keep running when you close the window, and files, an editor, Git and Chat for agents such as Claude Code and Codex sit beside them. It is made for Linux first. This is an early version, so keep another terminal installed.
+          GladTerm is a terminal for people who keep many shells and coding agents open. Programs keep running when you close the window, and files, an editor, Git and Chat for agents such as Claude Code and Codex sit beside them. It is made for Linux first.$early
 
           New in this version:
 
-          - Claude Code, Codex and other agents can continue their conversations after a restart.
-          - Commands control windows, terminals, files and agents. GladTerm asks you before an agent uses most of them.
-          - Pictures appear in the terminal, also inside tmux.
-          - Files has icons and details, and Editor can crop and annotate pictures.
-          - Themes come in from VS Code, iTerm2, Kitty and other apps.
+          $NEWS
 
-          Before you upgrade, copy your settings, because older versions cannot read the new ones. Open windows and the service keep the old version until you restart them. Restarting the service ends every terminal. How to upgrade, what behaves differently and how to go back:
+          Before you upgrade, copy your settings. You may need the copy to go back. Open windows and the service keep the old version until you restart them. Restarting the service ends every terminal. How to upgrade, what behaves differently and how to go back:
           https://github.com/$GH_REPO/blob/$tag/docs/alpha-notes.md#before-you-upgrade
 
           All changes and known limits:

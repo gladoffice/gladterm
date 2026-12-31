@@ -38,6 +38,17 @@ objdump -T target/release/* native-ui/target/release/gladterm-ui |
 
 To publish, wait for **GladTerm Linux** to pass on `main`, then push the matching `v` tag for an alpha, beta or release candidate. Publication requires a matching version, successful CI for the commit, valid package checksums and verified build provenance for the ten Linux packages, both macOS images and the four Windows packages. If a macOS or Windows build fails or its runner never starts, nothing is published, for Linux either. Choose **Re-run failed jobs**, which builds the tagged commit again. The release includes checksum files only for the macOS and Windows packages. The others stay in Actions. Regular branch pushes do not publish downloads. If the release exists but the final **installers** job fails, choose **Re-run failed jobs** within seven days, while the workflow files are available. It updates `packaging/linux.json` without publishing again.
 
+### Which systems the workflows cover
+
+| System | Clean installation | Not covered |
+| --- | --- | --- |
+| Ubuntu 24.04, Debian 13, Fedora and openSUSE Tumbleweed | From apt and dnf repositories in containers, x64 and ARM64. Only `gladterm --version` runs. The [update test](../.github/workflows/updates.yml) opens a window on x64, except on Debian. | A real desktop, Wayland, a graphics card |
+| Arch Linux | AUR package on x64. On ARM64 it is built and unpacked, and `gladterm --version` runs. | On ARM64, an installation with pacman and a window |
+| AppImage | Ubuntu 24.04. Extracted in a container, and mounted with FUSE through Homebrew on an x64 runner | FUSE on ARM64 and other distributions |
+| Snap, Nix and website script | Ubuntu 24.04, x64 and ARM64 | Other distributions |
+| macOS | Disk image on macOS 15, Intel and Apple silicon | macOS 11 to 14 |
+| Windows | Installer, WinGet and Scoop on Windows Server 2025 for x64 and Windows 11 for ARM64 | Windows 11 on x64, SmartScreen |
+
 ### Check notices and repeat a build
 
 `THIRD-PARTY-LICENSES.txt` comes from the packages in both `Cargo.lock` files for one system, and from the Rust standard library of the installed toolchain. The archive check compares it with the crates that the finished programs name and stops if a text is missing.
@@ -123,7 +134,8 @@ gh secret set HOMEBREW_TAP_KEY --repo gladoffice/gladterm < tap-key
 Delete both key files afterward. If the organization forbids deploy keys, allow them under **Settings → Repository → Deploy keys** of the organization. After each release the last job of the workflow writes `Casks/gladterm.rb` and nothing else. Without the secret it only warns, and with a wrong key it fails alone. The release stays published. In both cases, update the tap by hand.
 
 ```bash
-scripts/update-tap.sh 1.0.0-alpha.1 git@github.com:gladoffice/homebrew-tap.git
+tag=$(gh release view --repo gladoffice/gladterm --json tagName --jq .tagName)
+scripts/update-tap.sh "${tag#v}" git@github.com:gladoffice/homebrew-tap.git
 ```
 
 The official repository has other rules.
@@ -307,19 +319,23 @@ Set it up once.
 3. Create a Cloudflare Pages project `gladterm-packages` with the domain `packages.gladterm.com`.
 4. Publish the fingerprint in the Linux guide.
 
-After each release, take only attested packages.
+After each release, take only attested packages. The commands stop at the first error. They need new folders, so move away `packages` and `repository` of an earlier release.
 
 ```bash
-version=1.0.0-alpha.1
-gh release download "v$version" --repo gladoffice/gladterm --dir packages \
+(
+set -euo pipefail
+mkdir packages
+tag=$(gh release view --repo gladoffice/gladterm --json tagName --jq .tagName)
+gh release download "$tag" --repo gladoffice/gladterm --dir packages \
     --pattern '*-linux-*.deb' --pattern '*-linux-*.rpm'
 for file in packages/*; do
     gh attestation verify "$file" --repo gladoffice/gladterm \
         --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml \
-        --source-ref "refs/tags/v$version"
+        --source-ref "refs/tags/$tag"
 done
 scripts/linux_repository.sh packages repository FINGERPRINT
 npx wrangler pages deploy repository --project-name gladterm-packages --branch main
+)
 ```
 
 The script needs `apt-utils`, `createrepo-c` and `gnupg`, for example on Ubuntu. The repository offers one version, and older ones stay on the release page. Users add it with these commands.

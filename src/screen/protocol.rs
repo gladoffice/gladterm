@@ -1,7 +1,7 @@
 use super::{
     CHANGES, Change, Copied, Emulator, HISTORY_LIMIT, Screen, Size, TURN, UPDATE, graphics,
     notices::Effect,
-    reports,
+    output, reports,
     vt::{Vt, moves_down},
 };
 use crate::{
@@ -167,6 +167,47 @@ fn one_line(data: &str) -> String {
     data.split_ascii_whitespace().collect()
 }
 
+/// What an iTerm2 picture asks for, in the words of Kitty. Other files are
+/// downloads. Sizes are in cells, pixels or percent of the screen.
+fn inline_file(header: &str, Size(cols, rows): Size) -> Option<String> {
+    let mut args = "a=T,f=100,q=2".to_owned();
+    let mut inline = false;
+    let mut keep = true;
+    for option in header.split(';') {
+        let (name, value) = option.split_once('=').unwrap_or_default();
+        let (key, all) = match name {
+            "inline" => {
+                inline = value == "1";
+                continue;
+            }
+            "preserveAspectRatio" => {
+                keep = value != "0";
+                continue;
+            }
+            "width" => ("c", cols),
+            "height" => ("r", rows),
+            _ => continue,
+        };
+        let (value, pixels) = match value.strip_suffix("px") {
+            Some(value) => (value, "px"),
+            None => (value, ""),
+        };
+        let count = match value.strip_suffix('%') {
+            Some(percent) => percent
+                .parse()
+                .map(|n: u32| (n.min(100) * u32::from(all)).div_ceil(100)),
+            None => value.parse(),
+        };
+        if let Ok(count) = count {
+            args.push_str(&format!(",{key}{pixels}={count}"))
+        }
+    }
+    if keep {
+        args.push_str(",keep=1")
+    }
+    inline.then_some(args)
+}
+
 /// How many bytes at the end belong to a character that is not complete.
 fn cut_character(data: &[u8]) -> usize {
     let tail = &data[data.len().saturating_sub(3)..];
@@ -197,8 +238,27 @@ impl<V: Vt> Emulator<V> {
         self.facts.evicted = self.facts.evicted.saturating_add_signed(left);
     }
 
-    // Move the marks of the primary screen after a resize. Its old top row
-    // still exists unless a new width replaced every row.
+    /// Line and column of the prompts and pictures on the primary screen.
+    pub(super) fn spots(&self) -> Vec<(i32, usize)> {
+        let prompts = self.facts.info.prompts.iter().map(|y| (*y, 0));
+        prompts.chain(self.graphics.spots()).collect()
+    }
+
+    /// Put them where they are in a new width. Those without a row are gone.
+    pub(super) fn move_spots(&mut self, spots: Vec<Option<output::Moved>>) {
+        let mut spots = spots.into_iter();
+        let prompts = &mut self.facts.info.prompts;
+        prompts.retain_mut(|y| {
+            let spot = spots.next().flatten();
+            spot.map(|(now, _)| *y = now).is_some()
+        });
+        // Two can meet in one row of a wider screen.
+        prompts.dedup();
+        self.graphics.move_spots(spots)
+    }
+
+    // Move the marks of the primary screen after a new height or a full-screen
+    // program. Its old top row still exists unless the width changed behind one.
     pub(super) fn follow(&mut self, history: usize, top: Option<V::Mark>) {
         let depth = self.vt.history();
         let bottom = i32::from(self.vt.size().1) - 1;
@@ -325,7 +385,7 @@ impl<V: Vt> Emulator<V> {
                 // Without memory only the rows from the history are too many.
                 let _ = self.keep_top(line.unwrap_or(back.max(0)));
             }
-            if top.is_none() && self.vt.history() == HISTORY_LIMIT {
+            if top.is_none() {
                 // A new width moved these by an unknown number of rows.
                 self.facts.info.prompts.clear();
                 self.graphics.clear(false, false);
@@ -526,6 +586,7 @@ impl<V: Vt> Emulator<V> {
                     buf.extend_from_slice(&data[..count]);
                     if buf.len() > 65536
                         && !buf.starts_with(b"\x1b]1337;File=")
+                        && !buf.starts_with(b"\x1b]1337;FilePart=")
                         && !(buf.starts_with(COPY) && buf.len() <= COPY_BYTES)
                         && !(buf[1] == b'P' && sixel::starts(&buf[2..]))
                     {
@@ -608,10 +669,10 @@ impl<V: Vt> Emulator<V> {
                 let alt = self.vt.alternate();
                 let history = data[2] == b'3';
                 self.graphics.clear(alt, history);
-                if !alt {
-                    self.facts.info.prompts.retain(|y| (*y >= 0) == history)
-                }
                 if history {
+                    if !alt {
+                        self.facts.info.prompts.retain(|y| *y >= 0)
+                    }
                     let top = self.text().top();
                     self.ansi(data);
                     self.text().keep_numbers(top);
@@ -620,7 +681,9 @@ impl<V: Vt> Emulator<V> {
                     self.ansi(data)
                 } else {
                     let cursor = self.vt.cursor();
+                    // Prompts move to the history with their text.
                     self.ansi(V::CLEAR);
+                    self.facts.info.prompts.retain(|y| *y < 0);
                     if self.vt.cursor() != cursor {
                         self.vt.move_to(cursor)
                     }
@@ -719,6 +782,11 @@ impl<V: Vt> Emulator<V> {
         if pixels {
             self.ansi(b"\x1b[?1005;1006l")
         }
+    }
+
+    fn inline_picture(&mut self, args: &str, data: &[u8]) {
+        let room = self.columns() - self.vt.cursor().0;
+        self.graphic(&format!("{args},room={room}"), data)
     }
 
     /// Programs save the title before they set their own. Returns whether this
@@ -985,14 +1053,16 @@ impl<V: Vt> Emulator<V> {
             }
             "1337" if value.starts_with("File=")=>{
                 let Some((header,data))=value[5..].split_once(':') else{return};
-                let mut args="a=T,f=100,q=2".to_owned();
-                if !header.split(';').any(|kv|kv=="inline=1"){return}
-                for opt in header.split(';'){
-                    if let Some((name,n))=opt.split_once('=') && let Ok(n)=n.parse::<u32>(){
-                        match name {"width"=>args.push_str(&format!(",c={n}")),"height"=>args.push_str(&format!(",r={n}")),_=>{}}
-                    }
-                }
-                self.graphic(&args,one_line(data).as_bytes());
+                let Some(args)=inline_file(header,self.vt.size()) else{return};
+                self.inline_picture(&args,one_line(data).as_bytes());
+            }
+            // The same in pieces that fit through tmux.
+            "1337" if value.starts_with("MultipartFile=")=>{
+                self.graphics.parts=inline_file(&value[14..],self.vt.size()).map(|args|(args,Vec::new()))
+            }
+            "1337" if value.starts_with("FilePart=")=>self.graphics.append(&value[9..]),
+            "1337" if value=="FileEnd"=>{
+                if let Some((args,data))=self.graphics.parts.take(){self.inline_picture(&args,&data)}
             }
             "52"=>self.copy_request(value),
             // A program can save many copies of its title.
@@ -1469,6 +1539,29 @@ mod tests {
     }
 
     #[test]
+    fn a_cleared_screen_keeps_its_prompts_in_the_history() {
+        for &engine in ENGINES {
+            let (mut screen, _) = engine.open(Size(20, 10)).unwrap();
+            for i in 0..3 {
+                screen.advance(format!("\x1b]133;A\x07$ {i}\r\nout\r\n").as_bytes());
+            }
+            // Ctrl+L in Bash.
+            screen.advance(b"\x1b[H\x1b[2J\x1b]133;A\x07$ new");
+            assert_eq!(
+                screen.frame(1, None).unwrap().terminal.prompts.last(),
+                Some(&0)
+            );
+            screen.scroll(i32::MAX);
+            let frame = screen.frame(1, None).unwrap();
+            let shown = |y: &i32| frame.lines[*y as usize][0].1.clone();
+            let prompts: Vec<_> = frame.terminal.prompts.iter().map(shown).collect();
+            assert_eq!(prompts, ["$ 0", "$ 1", "$ 2", "$ new"], "{engine:?}");
+            screen.advance(b"\x1b[3J");
+            assert_eq!(screen.frame(1, None).unwrap().terminal.prompts, [0]);
+        }
+    }
+
+    #[test]
     fn scrolling_down_never_throws_images_off_the_screen() {
         for &engine in ENGINES {
             for command in ["\x1bM", "\x1b[L", "\x1b[T"] {
@@ -1524,9 +1617,9 @@ mod tests {
                     assert!(!marked.is_empty());
                     assert_eq!(marked, prompts);
                 }
-                // Reflowing a full history leaves no way to find the rows again.
+                // A new width leaves no way to find the hidden rows again.
                 let frame = run(true, &[Size(30, 24)]);
-                assert_eq!(frame.terminal.prompts.is_empty(), full);
+                assert!(frame.terminal.prompts.is_empty());
             }
         }
     }
@@ -1593,6 +1686,7 @@ mod tests {
             ("\x1b_G", 65536),
             ("\x1bPq", MAX_DATA + 2048),
             ("\x1b]1337;File=", MAX_DATA + 2048),
+            ("\x1b]1337;FilePart=", MAX_DATA + 2048),
         ] {
             screen.advance(start.as_bytes());
             for _ in 0..2 * limit / data.len() + 8 {

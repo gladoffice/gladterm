@@ -8,7 +8,7 @@ use super::{
 };
 use std::{
     cell::Cell,
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     fmt::Write,
     rc::{Rc, Weak},
 };
@@ -129,6 +129,9 @@ pub(super) struct Reflow {
     counts: Vec<(i64, usize)>,
 }
 
+/// A line of the screen and a new column.
+pub(super) type Moved = (i32, Option<usize>);
+
 /// The text and the marks of a terminal, whichever engine draws it.
 pub struct View<'a> {
     pub(super) grid: &'a dyn Grid,
@@ -187,33 +190,19 @@ impl View<'_> {
         });
     }
 
-    /// The cells between the start of the line and this one.
-    fn cells_before(&self, (row, mut cells): At) -> usize {
-        let start = self.line_start(row);
-        if start == row {
-            return cells;
-        }
-        self.wrapped(start, |above, count| {
-            let more = above < row;
-            cells += if more { count } else { 0 };
-            more
-        });
-        cells
-    }
-
-    /// The opposite, for a line that starts in this row.
-    fn cell(&self, start: u64, cells: usize) -> At {
-        let mut at = (start, cells);
+    /// The cells of one line before each of its rows. Many marks can be on the
+    /// same long line, so callers keep the result.
+    fn cells_above(&self, start: u64) -> Vec<usize> {
+        let mut above = vec![0];
         if self.wraps(start) {
-            self.wrapped(start, |row, count| {
-                let more = at.1 >= count;
-                if more {
-                    at = (row + 1, at.1 - count)
-                }
-                more
+            let mut cells = 0;
+            self.wrapped(start, |_, count| {
+                cells += count;
+                above.push(cells);
+                true
             });
         }
-        (at.0, at.1.min(self.grid.size().0.into()))
+        above
     }
 
     /// The text from here to the end of the line.
@@ -557,33 +546,53 @@ impl View<'_> {
     }
 
     /// Before a new width replaces every row, count the lines between the last
-    /// one and the rows that somebody still needs.
-    pub(super) fn before_reflow(&mut self) -> Reflow {
+    /// one and the rows that somebody still needs. `spots` are more of them, as
+    /// lines of the screen with a column.
+    pub(super) fn before_reflow(&mut self, spots: &[(i32, usize)]) -> Reflow {
+        let (first, top, bottom) = (self.first(), self.top(), self.bottom());
         let mut rows = Vec::new();
+        // A shorter screen can have dropped rows below the cursor.
         self.facts
             .marks
-            .rows(|row, column| rows.push((*row, column.copied())));
-        let (first, bottom, end) = (self.first(), self.bottom(), self.end(!rows.is_empty()));
+            .rows(|row, column| rows.push(((*row).min(bottom + 1), column.copied())));
+        rows.extend(spots.iter().map(|(line, column)| {
+            let row = top.saturating_add_signed((*line).into());
+            (if row > bottom { 0 } else { row }, Some(*column))
+        }));
+        let end = self.end(!rows.is_empty());
         let known = |row: &u64| *row >= first && !self.grid.alternate();
         let rows_known = rows.iter().map(|(row, _)| *row).filter(known);
-        let lowest = rows_known.clone().min().unwrap_or(end).min(end);
+        let lowest = self.line_start(rows_known.clone().min().unwrap_or(end).min(end));
         let highest = rows_known.max().unwrap_or(end).max(end);
         let starts: Vec<u64> = (lowest..=highest).filter(|row| self.starts(*row)).collect();
         let line = |row: u64| starts.partition_point(|start| *start <= row) as i64;
+        let mut lines = HashMap::new();
         let counts = rows
             .iter()
-            .map(|(row, column)| match row {
-                row if !known(row) => (i64::MIN, 0),
-                row => (
-                    line(*row) - line(end),
-                    column.map_or(0, |column| self.cells_before((*row, column))),
-                ),
+            .map(|(row, column)| {
+                if !known(row) {
+                    return (i64::MIN, 0);
+                }
+                let count = line(*row);
+                let start = starts[count as usize - 1];
+                let cells = column.map_or(0, |column| {
+                    if start == *row {
+                        return column;
+                    }
+                    let above = lines
+                        .entry(start)
+                        .or_insert_with(|| self.cells_above(start));
+                    column + above.get((row - start) as usize).unwrap_or(&0)
+                });
+                (count - line(end), cells)
             })
             .collect();
         Reflow { bottom, counts }
     }
 
-    pub(super) fn after_reflow(&mut self, old: Reflow) {
+    /// Returns the new places of the spots. Some are lost, and some keep their
+    /// column.
+    pub(super) fn after_reflow(&mut self, old: Reflow) -> Vec<Option<Moved>> {
         self.renumber(old.bottom);
         let (first, bottom) = (self.first(), self.bottom());
         let end = self.end(!old.counts.is_empty());
@@ -601,6 +610,7 @@ impl View<'_> {
             .filter(|row| self.starts(*row))
             .take(below as usize)
             .collect();
+        let mut lines = HashMap::new();
         let places: Vec<(u64, Option<usize>)> = old
             .counts
             .into_iter()
@@ -612,8 +622,12 @@ impl View<'_> {
                 };
                 match start {
                     Ok(start) if cells > 0 => {
-                        let (row, column) = self.cell(*start, cells);
-                        (row, Some(column))
+                        // The column can lie to the right of a narrower screen.
+                        let above = lines
+                            .entry(*start)
+                            .or_insert_with(|| self.cells_above(*start));
+                        let row = above.partition_point(|count| *count <= cells) - 1;
+                        (start + row as u64, Some(cells - above[row]))
                     }
                     Ok(start) => (*start, None),
                     Err(row) => (row, None),
@@ -621,13 +635,17 @@ impl View<'_> {
             })
             .collect();
         let mut places = places.into_iter();
+        let edge = usize::from(self.grid.size().0);
         self.facts.marks.rows(|row, column| {
             let (now, cell) = places.next().unwrap_or_default();
             *row = now;
             if let (Some(column), Some(cell)) = (column, cell) {
-                *column = cell
+                *column = cell.min(edge)
             }
         });
+        let spots: Vec<_> = places
+            .map(|(row, cell)| (row > 0).then(|| (self.line(row), cell)))
+            .collect();
         // The rows behind a full-screen program are unknown. Whoever waits has
         // seen them, so go on at the screen instead of searching all again.
         if self.grid.alternate() {
@@ -639,6 +657,7 @@ impl View<'_> {
                 cell.set(seen);
             }
         }
+        spots
     }
 }
 
@@ -882,6 +901,61 @@ mod tests {
             }
             // Nobody got this number, so everything counts as new.
             assert_eq!(vt.after(1), (vt.place().first - 1, true));
+        }
+    }
+
+    #[test]
+    fn many_marks_on_one_line_read_its_rows_once() {
+        struct Counted<'a>(&'a dyn Grid, Cell<usize>);
+        impl Grid for Counted<'_> {
+            fn size(&self) -> Size {
+                self.0.size()
+            }
+            fn history(&self) -> usize {
+                self.0.history()
+            }
+            fn offset(&self) -> usize {
+                self.0.offset()
+            }
+            fn cursor(&self) -> (usize, i32) {
+                self.0.cursor()
+            }
+            fn wrap_pending(&self) -> bool {
+                self.0.wrap_pending()
+            }
+            fn alternate(&self) -> bool {
+                self.0.alternate()
+            }
+            fn wraps(&self, line: i32) -> bool {
+                self.1.set(self.1.get() + 1);
+                self.0.wraps(line)
+            }
+            fn rows(&self, lines: std::ops::Range<i32>, visit: &mut dyn FnMut(i32, &Row) -> bool) {
+                self.0.rows(lines, &mut |line, row| {
+                    self.1.set(self.1.get() + 1);
+                    visit(line, row)
+                })
+            }
+        }
+        for &engine in ENGINES {
+            let vt = Shell::open(engine, 10, 4);
+            vt.advance(&[b'x'; 10_000]);
+            let spots: Vec<_> = (-996..4).map(|line| (line, 3)).collect();
+            vt.read(|vt| {
+                let grid = Counted(vt.grid, Cell::new(0));
+                let mut view = View {
+                    grid: &grid,
+                    facts: &mut *vt.facts,
+                };
+                let reflow = view.before_reflow(&spots);
+                let found = view.after_reflow(reflow);
+                let same = spots
+                    .iter()
+                    .map(|(line, column)| Some((*line, Some(*column))));
+                assert_eq!(found, same.collect::<Vec<_>>());
+                // Each pass reads the thousand rows a few times, not per mark.
+                assert!(grid.1.get() < 10_000, "{engine:?}: {}", grid.1.get());
+            });
         }
     }
 

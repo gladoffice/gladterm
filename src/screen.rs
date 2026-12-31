@@ -389,7 +389,8 @@ impl<V: Vt> Screen for Emulator<V> {
         if std::mem::replace(&mut self.sampled_seq, seq) != seq {
             return false;
         }
-        let freed = self.sweep_idle(seq);
+        // A program that ended in between never sends the rest of a picture.
+        let freed = self.graphics.parts.take().is_some() | self.sweep_idle(seq);
         self.vt.compact() || freed
     }
 
@@ -433,17 +434,25 @@ impl<V: Vt> Screen for Emulator<V> {
     }
 
     fn resize(&mut self, size: Size) -> io::Result<()> {
-        let history = self.vt.history();
-        let cols = self.vt.size().0;
+        let Size(cols, rows) = self.vt.size();
         let reflow = cols != size.0;
         let alt = self.vt.alternate();
+        let lines = (self.console && !alt && reflow).then(|| self.lines_to_cursor());
+        if reflow && !alt && rows != size.1 {
+            // A shorter screen drops rows below the cursor. A new width counts
+            // lines from the last one, so that one must stay.
+            self.resize(Size(cols, size.1))?;
+        }
+        let history = self.vt.history();
         if size.0 < cols && !alt && self.graphics.has_sixel() {
             // A narrower screen wraps long rows. Cut pictures at the edge instead.
             self.vt.crop(size.0.into());
         }
         let top = (!reflow).then(|| self.vt.mark(0));
-        let rows = reflow.then(|| self.text().before_reflow());
-        let lines = (self.console && !alt && reflow).then(|| self.lines_to_cursor());
+        let rows = reflow.then(|| {
+            let spots = if alt { Vec::new() } else { self.spots() };
+            self.text().before_reflow(&spots)
+        });
         self.vt.resize(size)?;
         if self.console && !alt {
             let line = match lines {
@@ -455,13 +464,15 @@ impl<V: Vt> Screen for Emulator<V> {
             };
             self.keep_top(line.unwrap_or(0))?;
         }
-        if !alt {
-            self.follow(history, top)
-        } else if reflow {
-            self.primary = None
-        }
         if let Some(rows) = rows {
-            self.text().after_reflow(rows)
+            let spots = self.text().after_reflow(rows);
+            if alt {
+                self.primary = None
+            } else {
+                self.move_spots(spots)
+            }
+        } else if !alt {
+            self.follow(history, top)
         }
         Ok(())
     }

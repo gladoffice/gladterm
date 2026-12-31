@@ -92,6 +92,85 @@ test('discover every public page through robots.txt and the sitemap and read its
   expect(images.size).toBe(paths.filter((path) => !/^\/.+\/docs\//.test(path)).length);
 });
 
+test('every page names its one address, its language versions and its preview', async ({ page }) => {
+  const files = readdirSync('dist', { recursive: true }).filter((x) => x.endsWith('index.html'));
+  const sources = files.map((name) => {
+    const html = readFileSync('dist/' + name, 'utf8');
+    return {
+      url: origin + '/' + name.slice(0, -10),
+      head: html.slice(0, html.indexOf('</head>')),
+      h1: html.match(/<h1\b/g)?.length,
+      bare: html.match(/<img\b(?![^>]*\balt\b)/g)?.length ?? 0,
+    };
+  });
+  const found = await page.evaluate(
+    (list) =>
+      list.map(({ head, ...rest }) => {
+        const doc = new DOMParser().parseFromString(head, 'text/html');
+        const links = (selector) =>
+          [...doc.querySelectorAll(selector)].map((el) => [el.hreflang, el.getAttribute('href')]);
+        const meta = {};
+        for (const el of doc.querySelectorAll('meta[name], meta[property]'))
+          (meta[el.getAttribute('name') ?? el.getAttribute('property')] ??= []).push(el.content);
+        return {
+          ...rest,
+          meta,
+          lang: doc.documentElement.lang,
+          canonical: links('link[rel=canonical]').map(([, href]) => href),
+          versions: links('link[hreflang]'),
+          nodes: JSON.parse(doc.querySelector('script[type="application/ld+json"]').text)['@graph'],
+        };
+      }),
+    sources,
+  );
+  const expected = {
+    description: /^.{25,250}$/,
+    robots: /^index/,
+    'og:site_name': /^GladTerm$/,
+    'og:type': /^(website|article)$/,
+    'og:locale': /^[a-z]{2}_[A-Z]{2}$/,
+    'og:image': /^https:\/\/gladterm\.com\/share\/.+\.png$/,
+    'og:image:width': /^1200$/,
+    'og:image:height': /^630$/,
+    'og:image:type': /^image\/png$/,
+    'og:image:alt': /./,
+  };
+  const pages = new Map(found.map((entry) => [entry.url, entry]));
+  const sitemap = new Set(paths.map((path) => origin + path));
+  const wrong = [];
+  for (const { url, meta, lang, canonical, versions, h1, bare, nodes } of found) {
+    const check = (ok, what) => ok || wrong.push(url + ' ' + what);
+    const own = sitemap.has(url);
+    const folder = url.slice(origin.length).match(/^\/(fr|es|zh-Hant|zh|ja|ko)\//)?.[1] ?? 'en';
+    check(lang === folder, 'lang');
+    // An untranslated guide belongs to the English page.
+    const address = own ? url : url.replace('/' + lang + '/', '/');
+    check(canonical.join() === address && sitemap.has(address), 'canonical');
+    check(own || !versions.length, 'hreflang of a copy');
+    if (versions.length) {
+      const codes = new Map(versions);
+      check(codes.size === versions.length && codes.get(lang) === url, 'hreflang');
+      check(codes.get('en') && codes.get('x-default') === codes.get('en'), 'x-default');
+      check(meta['og:locale:alternate']?.length === versions.length - 2, 'og:locale:alternate');
+      for (const [code, href] of versions) {
+        const other = pages.get(href);
+        check(sitemap.has(href) && String(other?.versions) === String(versions), 'back from ' + href);
+        check(code === 'x-default' || other?.lang === code, 'language of ' + href);
+      }
+    }
+    for (const [name, value] of Object.entries(expected))
+      check(meta[name]?.length === 1 && value.test(meta[name][0]), name);
+    check(h1 === 1, 'h1');
+    check(!bare, 'picture without alt');
+    // References in the structured data lead to a node of the page or to the app on the homepage.
+    const ids = [origin + '/#app', ...nodes.map((node) => node['@id'])];
+    for (const [, id] of JSON.stringify(nodes).matchAll(/\{"@id":"([^"]+)"\}/g))
+      check(ids.includes(id), id);
+  }
+  expect(found.length).toBeGreaterThan(paths.length);
+  expect(wrong).toEqual([]);
+});
+
 test('read every guide from the AI index and follow its absolute links', async ({ request }) => {
   const index = await (await request.get('/llms.txt')).text();
   expect(index).toContain('The client and prototype reports describe earlier experiments.');

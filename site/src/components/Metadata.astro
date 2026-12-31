@@ -22,12 +22,21 @@ const image = absolute('/share/' + shareId(page) + '.png');
 const alt = isDoc
   ? page.english.title + ' · GladTerm Docs'
   : t('GladTerm’s blue robot beside the words “{title}”').replace('{title}', title.slice('GladTerm · '.length));
+const publisher = {
+  '@type': 'Organization',
+  '@id': absolute('/#contributors'),
+  name: 'GladTerm contributors',
+  url: absolute('/'),
+  logo: absolute('/icon-512.png'),
+  sameAs: repo,
+};
 const site = {
   '@type': 'WebSite',
   '@id': absolute('/#website'),
   name: 'GladTerm',
   url: absolute('/'),
-  inLanguage: locale,
+  inLanguage: Object.keys(languages),
+  publisher: { '@id': publisher['@id'] },
 };
 const software = {
   '@type': 'SoftwareApplication',
@@ -64,7 +73,9 @@ const pageNode = {
         '@type': 'TechArticle',
         headline: page.title,
         description: page.description,
-        inLanguage: locale,
+        inLanguage: page.lang,
+        author: { '@id': publisher['@id'] },
+        publisher: { '@id': publisher['@id'] },
         articleSection: page.group,
         mainEntityOfPage: canonical,
         image,
@@ -85,7 +96,7 @@ const pageNode = {
 };
 const graph = {
   '@context': 'https://schema.org',
-  '@graph': isDoc ? [site, pageNode] : [site, software, pageNode],
+  '@graph': isDoc ? [publisher, site, pageNode] : [publisher, site, software, pageNode],
 };
 ---
 
@@ -104,6 +115,9 @@ const graph = {
   property="og:locale"
   content={ogLocales[locale]}
 />
+{alternates
+  .filter(([code]) => code !== locale)
+  .map(([code]) => <meta property="og:locale:alternate" content={ogLocales[code]} />)}
 <meta property="og:title" content={title} />
 <meta property="og:description" content={page.description} />
 <meta property="og:url" content={canonical} />

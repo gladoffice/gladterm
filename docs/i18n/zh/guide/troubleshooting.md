@@ -14,7 +14,7 @@
 | AI对话 | 重新读取已保存的消息，纳入新消息和回复 |
 | 连接已断开 | 重新连接原来的服务实例和会话 |
 
-在GladTerm管理的Claude Code或Codex会话中，按**F6**可在原程序与对话视图之间切换。ACP会话切换后显示连接日志。普通Shell没有对话视图。
+在GladTerm管理的Claude Code、Codex或OpenCode会话中，按**F6**可在原程序与对话视图之间切换。在Linux上，[Antigravity](../agents.md#antigravity-in-its-terminal)也支持此操作。ACP会话切换后显示连接日志。普通Shell没有对话视图。
 
 ## 更新后找不到新功能
 

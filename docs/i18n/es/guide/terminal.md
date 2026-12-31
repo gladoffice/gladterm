@@ -58,7 +58,8 @@ GladTerm describe su ventana a Orca en Linux, VoiceOver en macOS y NVDA o Narrad
 - Las listas, los menús y el árbol de Archivos dicen la posición de una fila y cuántas filas hay.
 - El editor hexadecimal ofrece cada fila de bytes, y las teclas de dirección leen el byte seleccionado. La vista previa de un archivo Markdown ofrece sus títulos y su texto. Los enlaces de ese texto requieren el ratón.
 - Las preguntas, los errores y los avisos se leen una vez cuando aparecen. Un cuadro de diálogo ofrece todo su texto. La pregunta de un agente dirigida a GladTerm indica el atajo que lleva el teclado hasta ella.
-- Las pestañas y paneles que no puedes ver no ofrecen contenido.
+- Las pestañas y paneles que no puedes ver no ofrecen contenido. Una ventana no anuncia nada mientras estás en otra. Una pregunta que espera en ella se lee cuando vuelves. Los avisos y errores que aparecieron mientras no estabas se leen también entonces.
+- Cada pestaña indica si su agente está trabajando, te espera, ha fallado o ha terminado.
 
 GladTerm no puede detectar un prompt de contraseña en Windows, dentro de SSH, tmux o un programa que lee teclas individuales, como `sudo` cuando muestra asteriscos. GladTerm no expone caracteres que el programa no muestra, pero el texto que rodea el prompt sigue siendo legible. Un lector de pantalla que pronuncia las teclas por su cuenta, como NVDA o VoiceOver, puede seguir pronunciando lo que escribas allí. Desactiva primero su lectura de teclas. Un servicio de sesiones anterior a una actualización no informa de la entrada oculta hasta que [lo reinicies](../linux-release.md#switch-the-daemon).
 
@@ -105,7 +106,7 @@ Elige **Elegir un color** en el menú Herramientas y haz clic en cualquier punto
 
 ## Desplazarse y buscar
 
-Asigna `scroll.line_up` y `scroll.line_down` en los atajos de teclado para desplazar una fila cada vez. En la pantalla normal, usa la rueda, **Shift+PageUp** o **Shift+PageDown**. **Shift+Home** salta a la fila más antigua conservada y **Shift+End** vuelve a la salida en directo. Escribir también lleva a la salida en directo. Los programas a pantalla completa con pantalla alternativa reciben directamente las teclas de desplazamiento.
+Asigna `scroll.line_up` y `scroll.line_down` en los atajos de teclado para desplazar una fila cada vez. En la pantalla normal, usa la rueda, **Shift+PageUp** o **Shift+PageDown**. **Shift+Home** salta a la fila más antigua conservada y **Shift+End** vuelve a la salida en directo. Escribir también lleva a la salida en directo. **Ctrl+Shift+Up** y **Ctrl+Shift+Down** saltan al prompt anterior y al siguiente. Las pestañas nuevas de Bash y Zsh [marcan sus prompts](../startup.md#marks-of-prompts-and-commands). Estas dos teclas no aparecen en los atajos de teclado y no se pueden cambiar. Los programas a pantalla completa con pantalla alternativa reciben directamente las teclas de desplazamiento.
 
 Haz clic en la lupa o pulsa **Ctrl+Shift+F** o **Ctrl+Alt+P** para buscar. La búsqueda se abre en una ventana propia, una por cada ventana principal. Muévela a un lado para mantener las terminales a la vista. Minimizar la ventana principal la deja abierta. Sitúa el puntero sobre la lupa para elegir directamente una sección. En la ventana de búsqueda, **Ctrl+Tab** alterna entre **Terminal**, [Archivo](workspace.md#search-a-project), [Conversaciones con IA](../agents.md#search-saved-conversations), **Comandos** y **Ayuda**. El texto introducido para buscar se conserva al alternar entre las tres primeras. La **×** de un campo lo borra y **Ctrl+Z** recupera el texto.
 

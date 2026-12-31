@@ -364,7 +364,7 @@ Utilisez **↑** et **↓** pour sélectionner une entrée sans l’ouvrir. **�
 
 Faites un clic droit sur un seul fichier dans **Fichiers** ou sur le texte dans **Éditeur** et choisissez **Conversations associées**. Vous pouvez aussi appuyer sur **Alt+H** dans l’une ou l’autre vue. Dans la liste **Modifications de fichiers** de Git, cliquez sur le robot à côté d’un chemin.
 
-GladTerm parcourt les historiques locaux de Claude Code et de Codex à la recherche des demandes de modification visant ce chemin. Sélectionnez un résultat pour lire le message d’origine. Un appel d’outil peut échouer ou être refusé : une correspondance seule ne suffit donc pas à établir qui a modifié un fichier ou créé un commit. Cette recherche ne lance pas d’agent.
+GladTerm parcourt les historiques locaux de Claude Code, Codex, OpenCode et Antigravity à la recherche des demandes de modification visant ce chemin. Sélectionnez un résultat pour lire le message d’origine. Un appel d’outil peut échouer ou être refusé : une correspondance seule ne suffit donc pas à établir qui a modifié un fichier ou créé un commit. Cette recherche ne lance pas d’agent.
 
 #### Choisir un éditeur pour une arborescence
 
@@ -459,6 +459,8 @@ Cliquez sur un numéro de ligne pour sélectionner la ligne source entière, fin
 
 La ligne courante est mise en évidence, même si elle est vide ou répartie sur plusieurs lignes à l’écran. Faites un clic droit sur le texte dans l’éditeur pour annuler, rétablir, couper, copier, coller, tout sélectionner, rechercher, atteindre une ligne ou enregistrer.
 
+**Page Up** et **Page Down** déplacent le texte et le curseur d’un écran. Maintenez **Shift** pour sélectionner jusque-là. **Up** et **Down** conservent la colonne au travers des lignes plus courtes.
+
 **Tab** applique un retrait et **Entrée** reprend le retrait courant sur la ligne suivante. La barre d’état sous le texte propose les commandes suivantes.
 
 | Commande | Utilisation |
@@ -483,7 +485,7 @@ Une ligne en bas de chaque visionneuse résume le fichier, par exemple `4032 × 
 
 #### Lire un document Markdown
 
-Ouvrez un fichier `.md`, `.markdown`, `.mdown` ou `.mkd` et cliquez sur **Aperçu** dans la barre d’adresse pour le lire sous forme de document. Cliquez sur **Code** pour modifier la source. Chaque document s’ouvre en mode Code et conserve ensuite son propre réglage jusqu’à sa fermeture. L’aperçu reflète les modifications non enregistrées et les changements sur le disque.
+Ouvrez un fichier `.md`, `.markdown`, `.mdown` ou `.mkd` et cliquez sur **Aperçu** dans la barre d’adresse pour le lire sous forme de document. Cliquez sur **Code** pour modifier la source. Chaque document s’ouvre en mode Code et conserve ensuite son propre réglage jusqu’à sa fermeture. L’aperçu reflète les modifications non enregistrées et les changements sur le disque. Une image nouvelle ou modifiée apparaît tant que son dossier est ouvert dans Fichiers.
 
 L’aperçu prend en charge GitHub Flavored Markdown : tableaux, listes de tâches, alertes, notes de bas de page, noms d’emoji, code avec coloration syntaxique et bouton de copie, ainsi que le HTML courant dans les fichiers README, notamment les images centrées et `<details>`. Il affiche `$…$`, `$$…$$` et les blocs `math` sous forme de formules, et les blocs `mermaid` sous forme de diagrammes. En cas d’erreur dans l’un d’eux, sa source apparaît avec la raison de l’erreur.
 
@@ -497,7 +499,7 @@ L’aperçu n’utilise jamais le réseau. Une image hébergée sur le Web appar
 
 #### Examiner des octets et des images
 
-- **Hexa** conserve la longueur du fichier. Cliquez sur un octet ou déplacez-vous avec les flèches. Saisissez deux chiffres hexadécimaux pour l’écraser et passer au suivant. Par exemple, saisissez `41` pour la lettre ASCII `A`. **Shift+arrow** étend la sélection et **Ctrl+C** copie les valeurs hexadécimales. **Ctrl+Z** annule une modification et **Ctrl+Shift+Z** la rétablit.
+- **Hexa** conserve la longueur du fichier. Cliquez sur un octet ou déplacez-vous avec les flèches, **Page Up** et **Page Down**. Saisissez deux chiffres hexadécimaux pour l’écraser et passer au suivant. Par exemple, saisissez `41` pour la lettre ASCII `A`. Maintenez **Shift** avec ces touches pour étendre la sélection. **Ctrl+C** copie les valeurs hexadécimales. **Ctrl+Z** annule une modification et **Ctrl+Shift+Z** la rétablit.
 - **Image** affiche dans le volet l’intégralité d’une image PNG, JPEG, GIF, WebP, BMP, ICO, TIFF ou SVG ou d’une [photo HEIC](#preview-other-formats). Utilisez **Ctrl+wheel** ou les boutons de zoom pour changer d’échelle. Faites glisser l’image agrandie pour la déplacer, ou utilisez la molette et **Shift+wheel**. **1:1** affiche l’image à sa taille d’origine : un pixel d’image pour un pixel d’écran. **Ajuster à la largeur** adapte l’image à la largeur du volet. L’affichage commence alors en haut de l’image, ce qui permet de parcourir une image haute en la faisant défiler. **Ajuster au volet** rétablit l’ajustement par défaut. Les animations GIF et WebP se lisent dans la fenêtre active lorsque la réduction des animations est désactivée. Choisissez **Texte** pour la source SVG ou **Hexa** pour les octets d’une image matricielle. Enregistrez ou abandonnez les modifications avant de revenir à l’aperçu. Le crayon ouvre l’[éditeur d’images](#edit-a-picture).
 - Les aperçus d’images matricielles acceptent jusqu’à 32 Mio sur le disque, 8 192 pixels par côté, 2 048 images d’animation et 128 Mio au total pour les images décodées. Les aperçus SVG acceptent jusqu’à 4 Mio et ignorent les images intégrées ainsi que les images liées.
 
@@ -583,7 +585,7 @@ Les images sont décodées à leur taille d’affichage, dans la limite de 1920 
 
 #### Enregistrer en toute sécurité
 
-**Si le fichier change ailleurs.** Lorsque vous revenez à un document ou que Fichiers détecte une modification dans un dossier surveillé, l’éditeur vérifie le fichier et le recharge s’il ne contient pas de modifications locales. Lorsque le texte change, la ligne, la colonne et la position de défilement sont conservées, mais l’historique d’annulation est effacé. Si un autre programme modifie un fichier pour lequel vous avez des modifications non enregistrées, copiez-les en lieu sûr avant de les abandonner. Comparez la version rechargée et réappliquez les changements voulus. Au moment d’enregistrer, GladTerm vérifie le fichier d’origine et son contenu avant de le remplacer ; un autre programme pourrait néanmoins y écrire entre la vérification et le remplacement. Évitez les écritures simultanées.
+**Si le fichier change ailleurs.** Tant que l’éditeur est visible, il suit le fichier qu’il affiche, que Fichiers soit ouvert ou non. Il vérifie les autres documents lorsque vous y revenez. L’éditeur recharge le fichier s’il ne contient pas de modifications locales. Lorsque le texte change, la ligne, la colonne et la position de défilement sont conservées, mais l’historique d’annulation est effacé. Si un autre programme modifie un fichier pour lequel vous avez des modifications non enregistrées, copiez-les en lieu sûr avant de les abandonner. Comparez la version rechargée et réappliquez les changements voulus. Au moment d’enregistrer, GladTerm vérifie le fichier d’origine et son contenu avant de le remplacer ; un autre programme pourrait néanmoins y écrire entre la vérification et le remplacement. Évitez les écritures simultanées.
 
 **Si le fichier a été déplacé ou supprimé,** l’enregistrement ne peut pas le recréer. Appuyez sur **Ctrl+A**, puis sur **Ctrl+C** pour copier votre texte et collez-le dans un nouveau fichier. Si un programme déplace l’ancien fichier pour en faire une sauvegarde au moment de l’enregistrement, le document conserve son nom d’origine.
 
@@ -627,7 +629,7 @@ Avant d’[indexer des modifications ou de créer un commit](git.md), vérifiez 
 1. Dans **Historique**, choisissez **Projet** pour le dossier affiché dans Fichiers ou **Fichier** pour le fichier sélectionné. Faites défiler vers le bas pour charger des commits plus anciens par lots de 200. Le graphe suit les branches locales, les branches de suivi à distance, les étiquettes et HEAD. Les heures sont celles de votre fuseau horaire. Survolez un commit pour voir toutes ses étiquettes. Les nœuds creux indiquent les fusions. Quand le graphe nécessiterait plus de huit colonnes, la liste affiche de simples points.
 2. Cliquez sur un commit pour lire son correctif. Son identifiant complet, ses parents, les personnes associées, les dates avec leur fuseau horaire et son message figurent au-dessus. Faites défiler ces informations si elles sont longues ; elles sont limitées à 200 lignes. Cliquez sur un champ ou sur une ligne du message pour le copier. Passez de **Projet** à **Fichier** ou inversement pour changer le périmètre en conservant la même révision. Les commits de fusion sont comparés à leur premier parent. Cliquez sur une ligne du correctif pour la copier, ou sur l’identifiant abrégé du commit dans la barre d’outils pour copier l’identifiant complet.
 3. Choisissez **Modifications de fichiers** en bas du volet pour parcourir les fichiers du correctif sous ces mêmes informations. Cliquez sur un nom de fichier pour accéder à sa section. Le bouton à deux colonnes en bas du volet affiche côte à côte les anciennes et les nouvelles lignes ; le bouton à deux rangées rétablit le correctif unifié. **Historique** vous ramène à votre position dans la liste.
-4. Choisissez **Arbre de travail** pour comparer les fichiers suivis à HEAD, en incluant les modifications indexées comme celles qui ne le sont pas. Les fichiers non suivis sont exclus. Choisissez **Actualiser** après avoir modifié des fichiers ou créé un commit.
+4. Choisissez **Arbre de travail** pour comparer les fichiers suivis à HEAD, en incluant les modifications indexées comme celles qui ne le sont pas. Les fichiers non suivis sont exclus. Le volet [suit de lui-même la plupart des changements](git.md#use-git-with-the-keyboard).
 
 Choisissez **Contrôle de version** pour [indexer un fichier ou un bloc de modifications, gérer les branches ou créer un commit à partir des modifications indexées](git.md). Choisissez **Historique par ligne** pour voir qui a modifié en dernier une ligne d’un fichier suivi. Cela fonctionne aussi pour le premier commit.
 

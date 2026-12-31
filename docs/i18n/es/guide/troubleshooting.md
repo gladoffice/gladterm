@@ -14,7 +14,7 @@ Empieza por comprobar el host, el número de sesión y si tienes el control de e
 | Conversaciones con IA | Vuelve a leer los mensajes guardados para incluir tus nuevas instrucciones y las respuestas recientes de los agentes |
 | Sin conexión | Vuelve a conectar con la instancia de servicio y sesión originales |
 
-Usa **F6** para alternar entre el programa original y Chat en una sesión gestionada de Claude Code o Codex. Las sesiones ACP muestran en su lugar el registro de conexión. Un shell normal no tiene vista de Chat.
+Usa **F6** para alternar entre el programa original y Chat en una sesión gestionada de Claude Code, Codex u OpenCode. En Linux, esto también funciona con [Antigravity](../agents.md#antigravity-in-its-terminal). Las sesiones ACP muestran en su lugar el registro de conexión. Un shell normal no tiene vista de Chat.
 
 ## Falta una función nueva tras actualizar
 

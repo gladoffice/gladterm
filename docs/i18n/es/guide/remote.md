@@ -2,7 +2,9 @@
 
 [Guía](README.md) · [Cesión de sesiones](workspace.md#reattach-and-restore) · [Solución de problemas](troubleshooting.md)
 
-El **host** ejecuta el servicio, el motor de terminal, el shell y los programas. El **escritorio** dibuja la ventana y gestiona el portapapeles, los métodos de entrada, los adaptadores de Chat y los borradores locales. Ambos pueden ejecutarse en el mismo ordenador. Para usarlo desde un escritorio remoto, ejecuta versiones idénticas de GladTerm en dos ordenadores Linux de confianza. El host puede funcionar sin interfaz gráfica.
+El **host** ejecuta el servicio, el motor de terminal, el shell y los programas. El **escritorio** dibuja la ventana y gestiona el portapapeles, los métodos de entrada, los adaptadores de Chat y los borradores locales. Ambos pueden ejecutarse en el mismo ordenador. Para usarlo desde un escritorio remoto, ejecuta versiones idénticas de GladTerm en dos ordenadores de confianza. El host puede funcionar sin interfaz gráfica.
+
+El host necesita Linux o macOS. El escritorio puede funcionar en Linux, macOS o Windows. Nuestras pruebas automatizadas conectan un escritorio Linux a un host Linux. En macOS inician el servicio por SSH, pero la ventana se ejecuta en el mismo Mac. No cubren una conexión SSH desde un escritorio macOS o Windows, ni desde otro ordenador a un host macOS. Antes de conectarte desde Windows, lee lo relativo a los [ordenadores compartidos](../windows.md#desktop). En un host Mac, un servicio que inicies por SSH [no puede usar el llavero de inicio de sesión](../macos.md#limitations).
 
 **Trata el socket de control como un acceso a tu shell.** Quien tenga acceso a él puede leer pantallas, iniciar programas y eliminar sesiones, aunque las controle otra persona. Mantén el socket y todos los puntos de acceso de reenvío en directorios privados. Usa tu propia cuenta de confianza a través de SSH.
 

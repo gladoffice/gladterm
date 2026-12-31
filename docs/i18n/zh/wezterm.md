@@ -78,7 +78,7 @@ gladterm.activate_pane(shell.pane)
 | [`RotatePanes`](https://wezterm.org/config/lua/keyassignment/RotatePanes.html) | `pane.rotate`将每个终端移动到布局中的下一位置。没有方向参数。 |
 | [`TogglePaneZoomState`](https://wezterm.org/config/lua/keyassignment/TogglePaneZoomState.html), [`SetPaneZoomState`](https://wezterm.org/config/lua/keyassignment/SetPaneZoomState.html) | `pane.zoom`（Ctrl+Shift+Z）切换放大状态。不要在不核实状态的情况下重试切换操作。 |
 | [`CloseCurrentPane`](https://wezterm.org/config/lua/keyassignment/CloseCurrentPane.html), [`CloseCurrentTab`](https://wezterm.org/config/lua/keyassignment/CloseCurrentTab.html) | 用`pane.close`关闭单个窗格，用`tab.close`关闭整个标签页。[标签页菜单](guide/workspace.md#close-panes-and-tabs)还提供`tab.close_others`和`tab.close_right`。这些操作遵循[关闭设置](guide/configuration.md#closing)。若要始终保持会话运行，用`pane.detach`。 |
-| [`SwitchToWorkspace`](https://wezterm.org/config/lua/keyassignment/SwitchToWorkspace.html), [`SwitchWorkspaceRelative`](https://wezterm.org/config/lua/keyassignment/SwitchWorkspaceRelative.html) | 打开`session.list`（Ctrl+Shift+O），按G，按启动目录或工作区名称（`--workspace NAME`）分组。选择会话进行连接。分组不会隐藏或轮换整个窗口。 |
+| [`SwitchToWorkspace`](https://wezterm.org/config/lua/keyassignment/SwitchToWorkspace.html), [`SwitchWorkspaceRelative`](https://wezterm.org/config/lua/keyassignment/SwitchWorkspaceRelative.html) | 打开`session.list`（Ctrl+Shift+O），按G，按项目、目录或工作区名称（`--workspace NAME`）分组。选择会话进行连接。分组不会隐藏或轮换整个窗口。 |
 | [`AttachDomain`](https://wezterm.org/config/lua/keyassignment/AttachDomain.html), [`DetachDomain`](https://wezterm.org/config/lua/keyassignment/DetachDomain.html) | `host.connect`（Ctrl+Shift+H）打开主机。逐个分离视图。见[远程会话](#move-between-machines)。 |
 
 ### 选择、输入和滚动历史
@@ -95,7 +95,7 @@ gladterm.activate_pane(shell.pane)
 | [`ScrollByPage`](https://wezterm.org/config/lua/keyassignment/ScrollByPage.html), [`ScrollToTop`](https://wezterm.org/config/lua/keyassignment/ScrollToTop.html), [`ScrollToBottom`](https://wezterm.org/config/lua/keyassignment/ScrollToBottom.html) | 使用Shift+PageUp或Shift+PageDown、Shift+Home或Shift+End。这些适用于普通滚动历史。使用备用屏幕的程序会自行处理滚动。 |
 | [`ScrollByCurrentEventWheelDelta`](https://wezterm.org/config/lua/keyassignment/ScrollByCurrentEventWheelDelta.html), [`ScrollByLine`](https://wezterm.org/config/lua/keyassignment/ScrollByLine.html) | 绑定`scroll.line_up`和`scroll.line_down`可一次移动一行。在设置中调整滚轮距离。 |
 | [`ScrollToPrompt`](https://wezterm.org/config/lua/keyassignment/ScrollToPrompt.html) | Ctrl+Shift+Up和Ctrl+Shift+Down在不同提示符间跳转。新建的Bash和Zsh标签页会[为它们添加标记](startup.md#marks-of-prompts-and-commands)。 |
-| [`ClearScrollback`](https://wezterm.org/config/lua/keyassignment/ClearScrollback.html), [`ResetTerminal`](https://wezterm.org/config/lua/keyassignment/ResetTerminal.html) | 在命令面板选择**清空滚动历史**或绑定`terminal.clear_scrollback`。这会为所有用户清除主机会话之前的历史行，但保留当前的终端网格。重置终端是另一项操作，没有对应的桌面操作。 |
+| [`ClearScrollback`](https://wezterm.org/config/lua/keyassignment/ClearScrollback.html), [`ResetTerminal`](https://wezterm.org/config/lua/keyassignment/ResetTerminal.html) | 在命令面板选择**清空滚动历史**或绑定`terminal.clear_scrollback`。这会为所有用户清除主机会话之前的历史行，但保留当前的终端网格。重置终端没有对应的桌面操作。请运行`gladterm terminal reset --session N`，它会删除屏幕内容和滚动历史，程序继续运行。 |
 | [`SendKey`](https://wezterm.org/config/lua/keyassignment/SendKey.html), [`SendString`](https://wezterm.org/config/lua/keyassignment/SendString.html) | 使用键盘向应用程序发送按键。`cli send-text`针对指定窗格输入文本，并有单独的输入检查。没有通用的模拟按键绑定。 |
 | [`CharSelect`](https://wezterm.org/config/lua/keyassignment/CharSelect.html) | 使用桌面输入法，或从系统字符选择器复制后粘贴。 |
 
@@ -171,7 +171,7 @@ gladterm.activate_pane(shell.pane)
 
 WezTerm提供[多路复用域](https://wezterm.org/multiplexing.html)和[SSH客户端](https://wezterm.org/ssh.html)。对于普通的远程Shell，可以继续在终端视图中使用`ssh host`。要让会话独立于该连接而继续运行，请使用GladTerm的[远程主机配置](guide/remote.md)。
 
-1. 在两台受信任的Linux计算机上运行相同版本的GladTerm。根据需要在主机上用`gladterm open --detach`启动服务和会话。PTY、滚动历史、Shell和应用程序都属于主机。
+1. 在两台受信任的计算机上运行相同版本的GladTerm。请参阅[哪些系统可以作主机和桌面端](guide/remote.md)。根据需要在主机上用`gladterm open --detach`启动服务和会话。PTY、滚动历史、Shell和应用程序都属于主机。
 2. 核实主机密钥，并在桌面端配置OpenSSH别名。按Ctrl+Shift+H打开主机，填写别名和主机的控制套接字路径。连接通过Unix套接字转发。
 3. 从会话视图连接或观察。多个观察者可以共享屏幕。一个客户端控制输入和终端尺寸。在该客户端选择**交出控制权**，然后在另一个客户端选择**接管**即可切换控制权。新标签页跟随活动主机。文件和Git视图仍指向桌面端的项目。
 4. 断开连接后，可在已断线的窗格中按F5重新连接。继续输入前请检查屏幕。切勿仅因回复丢失就重放之前的命令。
@@ -184,4 +184,4 @@ WezTerm提供[多路复用域](https://wezterm.org/multiplexing.html)和[SSH客�
 
 **协议**。[网格](../src/screen.rs)通过[会话启动器](../src/session.rs)报告`TERM=xterm-256color`。请使用自己实际使用的程序，验证应用程序光标键模式、SGR鼠标报告、焦点和括号粘贴等功能。有焦点的窗格内的程序可通过OSC 52复制内容，却绝不能读取剪贴板。GladTerm支持SIXEL、通过终端发送的Kitty图形（包括动画）、iTerm2内联PNG、Kitty键盘协议协商和xterm modifyOtherKeys。`TERM`值一致并不能证明兼容。
 
-**滚动历史和Shell集成**。网格保留4,000行历史，并将每个终端的搜索快照限制在4MiB以内。搜索会将自动换行的文本拼接起来。如果工作流程依赖更长的[滚动历史](https://wezterm.org/config/lua/config/scrollback_lines.html)，请显式保存重要输出。[WezTerm的Shell集成](https://wezterm.org/shell-integration.html)使用OSC 7指定工作目录、OSC 133标记提示符边界，并用OSC 1337处理窗格变量。GladTerm使用OSC 133在提示符间跳转，以及用于[`gladterm events`](cli.md#events)。它从不用OSC 7选择文件夹，也没有窗格变量。除非指定工作区，否则GladTerm按记录的启动目录为会话分组。之后执行`cd`不会重新分组。从本地Shell中使用`gladterm cli spawn --cwd "$PWD"`，可明确传递其当前目录。
+**滚动历史和Shell集成**。网格保留4,000行历史，并将每个终端的搜索快照限制在4MiB以内。搜索会将自动换行的文本拼接起来。如果工作流程依赖更长的[滚动历史](https://wezterm.org/config/lua/config/scrollback_lines.html)，请显式保存重要输出。[WezTerm的Shell集成](https://wezterm.org/shell-integration.html)使用OSC 7指定工作目录、OSC 133标记提示符边界，并用OSC 1337处理窗格变量。GladTerm使用OSC 133在提示符间跳转，以及用于[`gladterm events`](cli.md#events)。它从不用OSC 7选择文件夹，也没有窗格变量。会话可以[按项目、当前文件夹或工作区分组](guide/workspace.md#how-groups-work)。执行`cd`后，下次刷新时会话会移到新的项目或文件夹。从本地Shell中使用`gladterm cli spawn --cwd "$PWD"`，可明确传递其当前目录。

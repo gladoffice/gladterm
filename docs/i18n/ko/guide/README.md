@@ -27,7 +27,7 @@ GladTerm은 Linux, macOS 또는 Windows 호스트의 터미널 세션에서 셸�
 3. 오른쪽 위 닫기 버튼(**×**)을 클릭하고 **계속 실행**을 선택합니다. 원래 터미널에서 `gladterm list --details`를 실행하세요. 두 세션이 모두 남아 있어야 합니다.
 4. `gladterm`을 실행합니다. 두 셸이 나란히 다시 열려야 합니다. 셸을 종료하려면 해당 셸에 `exit`를 입력합니다. GladTerm은 세션을 제거할 때까지 마지막 화면을 유지합니다.
 
-서비스는 필요할 때 시작되며 `SHELL`과 `PATH`를 비롯한 시작 환경을 상속합니다. `SHELL`이 설정되지 않았으면 `/bin/sh`를 사용합니다. Windows는 [PowerShell을 먼저 선택](../windows.md#shells)합니다. 서비스가 유지되어야 세션이 계속 실행됩니다. 로그아웃하면 사용자 프로세스가 중지될 수 있고, 재부팅하면 프로세스가 종료됩니다. 지원되는 에이전트는 이후에 [대화를 이어 갈 수](../agents.md#continuing-after-a-restart) 있습니다.
+서비스는 필요할 때 시작되며 `SHELL`과 `PATH`를 비롯한 시작 환경을 상속합니다. `TMUX`, `TERM_PROGRAM` 같은 다른 터미널의 변수는 세션에 전달되지 않습니다. 이런 변수를 일부러 설정하려면 [`startup.lua`](../startup.md)나 셸의 시작 파일을 사용하세요. `SHELL`이 설정되지 않았으면 `/bin/sh`를 사용합니다. Windows는 [PowerShell을 먼저 선택](../windows.md#shells)합니다. 서비스가 유지되어야 세션이 계속 실행됩니다. 로그아웃하면 사용자 프로세스가 중지될 수 있고, 재부팅하면 프로세스가 종료됩니다. 지원되는 에이전트는 이후에 [대화를 이어 갈 수](../agents.md#continuing-after-a-restart) 있습니다.
 
 특정 프로그램을 실행하려면 `gladterm open -- top`과 같이 명령을 `--` 뒤에 놓으세요. 데스크톱 창을 열지 않고 셸을 실행하려면 `gladterm open --detach`를 사용한 후 세션에서 나중에 연결합니다.
 

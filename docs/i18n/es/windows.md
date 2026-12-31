@@ -126,6 +126,8 @@ Faltan estos comandos. Los menús y la paleta de comandos los omiten:
 - El selector de color del escritorio y la selección primaria.
 - `--env` para un panel nuevo. Define la variable en el shell.
 
+Archivos y Git ejecutan Git en la carpeta que abres. Abre solo carpetas en las que confíes.
+
 GladTerm usa el cliente OpenSSH de Windows para los hosts remotos. No puede redirigir a un socket privado, por lo que el túnel usa una dirección y un puerto aleatorios a los que solo puede acceder este equipo. Los programas de otros usuarios que hayan iniciado sesión en el mismo equipo podrían conectarse al túnel mientras la ventana esté abierta. No uses hosts remotos en un equipo que compartas simultáneamente con otros usuarios.
 
 ## Shells

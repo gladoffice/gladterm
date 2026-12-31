@@ -14,7 +14,7 @@ Commencez par vérifier l’hôte et le numéro de la session, puis assurez-vous
 | Conversations avec l’IA | Relit les messages enregistrés pour inclure les nouveaux messages de l’utilisateur et les réponses |
 | Écran de déconnexion | Rétablit la connexion à l’instance du service et à la session d’origine |
 
-Dans une session Claude Code ou Codex gérée par GladTerm, utilisez **F6** pour passer de l’interface d’origine du programme au chat et inversement. Dans une session ACP, cette touche affiche le journal de connexion à la place de l’interface d’origine. Un simple shell n’a pas de vue chat.
+Dans une session Claude Code, Codex ou OpenCode gérée par GladTerm, utilisez **F6** pour passer de l’interface d’origine du programme au chat et inversement. Sous Linux, cela fonctionne aussi pour [Antigravity](../agents.md#antigravity-in-its-terminal). Dans une session ACP, cette touche affiche le journal de connexion à la place de l’interface d’origine. Un simple shell n’a pas de vue chat.
 
 ## Une nouvelle fonctionnalité manque après une mise à jour
 

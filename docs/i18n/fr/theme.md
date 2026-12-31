@@ -80,7 +80,7 @@ Ouvrez **Importation / exportation** pour utiliser un thème d’une autre appli
 
 ## Terminal
 
-Ouvrez **Terminal** avec **Ctrl+3**. **Lignes par cran** définit le nombre de lignes parcourues à chaque cran de la molette dans l’historique du terminal (1–20, 3 par défaut). **Clic droit pour copier ou coller** est désactivé par défaut. Activez-le pour copier et effacer la sélection d’un clic droit, puis coller d’un autre. **Shift+right-click** ouvre toujours le menu. Les applications qui reçoivent les événements de souris ont la priorité sur les clics droits ordinaires.
+Ouvrez **Terminal** avec **Ctrl+3**. **Lignes par cran** définit le nombre de lignes parcourues à chaque cran de la molette dans l’historique du terminal et dans les programmes plein écran sans prise en charge de la souris, comme `less` (1–20, 3 par défaut). **Clic droit pour copier ou coller** est désactivé par défaut. Activez-le pour copier et effacer la sélection d’un clic droit, puis coller d’un autre. **Shift+right-click** ouvre toujours le menu. Les applications qui reçoivent les événements de souris ont la priorité sur les clics droits ordinaires.
 
 ## Langue
 
@@ -105,7 +105,7 @@ Chaque rôle comporte trois champs de police, un réglage **Taille de police (px
 - Une police que vous choisissez précède la famille régionale. Une deuxième police japonaise peut par exemple fournir **门** même quand **CN** est sélectionné.
 - Sous Linux, une police de substitution déjà utilisée fournit aussi le caractère manquant suivant si elle le peut, même si une police précédente dans la liste le contient.
 - Dans le terminal, les symboles d’une colonne comme ⏺ et ✻ proviennent de Symbols Nerd Font Mono ou de JuliaMono, fournie, avant la famille régionale. Les émojis et les drapeaux utilisent en priorité la police en couleur. Un symbole toujours plus large que ses cellules est réduit pour y tenir.
-- Les bords des segments de l’invite, tels que les flèches Powerline, proviennent de JetBrains Mono ou JuliaMono si la police du terminal ne les possède pas.
+- Le terminal dessine lui-même les segments de l’invite, tels que les flèches Powerline, quelle que soit la police choisie. Quelques rares bords qu’il ne dessine pas proviennent de JetBrains Mono ou JuliaMono si la police du terminal ne les possède pas.
 - Les icônes dont les codes sont à usage privé proviennent de la police Symbols, sauf si une police à chasse fixe dispose de ses propres icônes.
 
 Le choix d’un rôle de police sélectionne également l’exemple correspondant. Cliquez sur un autre onglet d’aperçu pour comparer le résultat tout en conservant les mêmes commandes de police ouvertes. L’exemple à côté de **Ligatures** montre `4!=9`, d’autres opérateurs et différents systèmes d’écriture. Modifiez une police ou l’ordre de substitution pour comparer les caractères dans le rôle sélectionné.

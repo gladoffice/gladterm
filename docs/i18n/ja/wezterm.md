@@ -78,7 +78,7 @@ Rustに組み込むときは、同じ操作IDを[共通のRustカタログ](../c
 | [`RotatePanes`](https://wezterm.org/config/lua/keyassignment/RotatePanes.html) | `pane.rotate`は各端末をレイアウト内の次の位置に移します。方向を指定する引数はありません。 |
 | [`TogglePaneZoomState`](https://wezterm.org/config/lua/keyassignment/TogglePaneZoomState.html), [`SetPaneZoomState`](https://wezterm.org/config/lua/keyassignment/SetPaneZoomState.html) | `pane.zoom`（Ctrl+Shift+Z）で拡大表示を切り替えます。現在の状態を確かめずに切り替えを繰り返さないでください。 |
 | [`CloseCurrentPane`](https://wezterm.org/config/lua/keyassignment/CloseCurrentPane.html), [`CloseCurrentTab`](https://wezterm.org/config/lua/keyassignment/CloseCurrentTab.html) | ペイン1つなら`pane.close`、タブ全体なら`tab.close`を使います。[タブのメニュー](guide/workspace.md#close-panes-and-tabs)には`tab.close_others`と`tab.close_right`もあります。これらは[閉じるときの設定](guide/configuration.md#closing)に従います。常にセッションを実行したままにするには`pane.detach`を使ってください。 |
-| [`SwitchToWorkspace`](https://wezterm.org/config/lua/keyassignment/SwitchToWorkspace.html), [`SwitchWorkspaceRelative`](https://wezterm.org/config/lua/keyassignment/SwitchWorkspaceRelative.html) | `session.list`（Ctrl+Shift+O）を開いてGを押し、起動ディレクトリまたはワークスペース名（`--workspace NAME`）でグループ化します。接続するセッションを選んでください。グループはウィンドウ全体の非表示や順送りに使うものではありません。 |
+| [`SwitchToWorkspace`](https://wezterm.org/config/lua/keyassignment/SwitchToWorkspace.html), [`SwitchWorkspaceRelative`](https://wezterm.org/config/lua/keyassignment/SwitchWorkspaceRelative.html) | `session.list`（Ctrl+Shift+O）を開いてGを押し、プロジェクト、ディレクトリ、またはワークスペース名（`--workspace NAME`）でグループ化します。接続するセッションを選んでください。グループはウィンドウ全体の非表示や順送りに使うものではありません。 |
 | [`AttachDomain`](https://wezterm.org/config/lua/keyassignment/AttachDomain.html), [`DetachDomain`](https://wezterm.org/config/lua/keyassignment/DetachDomain.html) | `host.connect`（Ctrl+Shift+H）で「ホスト」を開きます。切り離しはビューごとに行ってください。[リモートセッション](#move-between-machines)を参照してください。 |
 
 ### 選択、入力、履歴
@@ -95,7 +95,7 @@ Rustに組み込むときは、同じ操作IDを[共通のRustカタログ](../c
 | [`ScrollByPage`](https://wezterm.org/config/lua/keyassignment/ScrollByPage.html), [`ScrollToTop`](https://wezterm.org/config/lua/keyassignment/ScrollToTop.html), [`ScrollToBottom`](https://wezterm.org/config/lua/keyassignment/ScrollToBottom.html) | Shift+PageUpまたはShift+PageDown、Shift+HomeまたはShift+Endを使います。これらの操作は通常のスクロール履歴が対象です。代替画面を使うプログラムは自分でスクロールを管理します。 |
 | [`ScrollByCurrentEventWheelDelta`](https://wezterm.org/config/lua/keyassignment/ScrollByCurrentEventWheelDelta.html), [`ScrollByLine`](https://wezterm.org/config/lua/keyassignment/ScrollByLine.html) | `scroll.line_up`と`scroll.line_down`を割り当てると1行ずつ移動できます。ホイールの移動量は設定で変更してください。 |
 | [`ScrollToPrompt`](https://wezterm.org/config/lua/keyassignment/ScrollToPrompt.html) | Ctrl+Shift+UpとCtrl+Shift+Downでプロンプト間を移動します。新しく開くBashとZshのタブでは[プロンプトにマーカーが付きます](startup.md#marks-of-prompts-and-commands)。 |
-| [`ClearScrollback`](https://wezterm.org/config/lua/keyassignment/ClearScrollback.html), [`ResetTerminal`](https://wezterm.org/config/lua/keyassignment/ResetTerminal.html) | コマンドパレットで**スクロール履歴を消去**を選ぶか、`terminal.clear_scrollback`を割り当てます。表示中の画面は変えず、ホストのセッションにある過去の行をすべての利用者に対して消去します。端末のリセットはこれとは別の操作で、対応するデスクトップの操作はありません。 |
+| [`ClearScrollback`](https://wezterm.org/config/lua/keyassignment/ClearScrollback.html), [`ResetTerminal`](https://wezterm.org/config/lua/keyassignment/ResetTerminal.html) | コマンドパレットで**スクロール履歴を消去**を選ぶか、`terminal.clear_scrollback`を割り当てます。表示中の画面は変えず、ホストのセッションにある過去の行をすべての利用者に対して消去します。端末のリセットに対応するデスクトップの操作はありません。`gladterm terminal reset --session N`を実行すると、画面とスクロール履歴が消去され、プログラムは動き続けます。 |
 | [`SendKey`](https://wezterm.org/config/lua/keyassignment/SendKey.html), [`SendString`](https://wezterm.org/config/lua/keyassignment/SendString.html) | アプリケーションにキーを送るには実際にキーボードで入力します。`cli send-text`を使うと、別途入力条件を確認したうえで、ペインを指定してテキストを送れます。任意のキー入力を疑似生成する割り当てはありません。 |
 | [`CharSelect`](https://wezterm.org/config/lua/keyassignment/CharSelect.html) | デスクトップの入力メソッドを使うか、システムの文字選択画面から貼り付けてください。 |
 
@@ -171,7 +171,7 @@ Rustに組み込むときは、同じ操作IDを[共通のRustカタログ](../c
 
 WezTermには[マルチプレクサードメイン](https://wezterm.org/multiplexing.html)と[SSHクライアント](https://wezterm.org/ssh.html)があります。通常のリモートシェルを使うだけなら、端末で引き続き`ssh host`を実行できます。その接続を閉じた後もセッションを維持するには、GladTermの[リモートホストの設定](guide/remote.md)を使ってください。
 
-1. 信頼できる2台のLinuxマシンで同じバージョンのGladTermを使ってください。必要に応じて、ホスト上で`gladterm open --detach`を使ってサービスとセッションを起動します。PTY、スクロール履歴、シェル、アプリケーションはホストが管理します。
+1. 信頼できる2台のコンピューターで同じバージョンのGladTermを使ってください。[どのシステムがホストやデスクトップになれるか](guide/remote.md)を参照してください。必要に応じて、ホスト上で`gladterm open --detach`を使ってサービスとセッションを起動します。PTY、スクロール履歴、シェル、アプリケーションはホストが管理します。
 2. ホスト鍵を検証し、デスクトップ側でOpenSSHの別名を設定します。Ctrl+Shift+Hで「ホスト」を開き、その別名とホストの制御ソケットのパスを指定してください。接続にはUnixソケット転送を使用します。
 3. 「セッション」から接続するか、閲覧してください。複数のクライアントで同じ画面を見られますが、入力と端末のサイズを操作できるのは1つだけです。操作権を移すには、そのクライアントで**解放**を選び、別のクライアントで**操作権を取得**を選びます。新しいタブはアクティブなホストで開きます。「ファイル」とGitのビューは、引き続きデスクトップ側のプロジェクトを参照します。
 4. 接続が切れたら、そのペインでF5を押すと再接続できます。入力を再開する前に画面の状態を確認してください。応答が届かなかったというだけで、前のコマンドを再実行しないでください。
@@ -184,4 +184,4 @@ WezTermには[マルチプレクサードメイン](https://wezterm.org/multiple
 
 **プロトコル**：[端末のグリッド](../src/screen.rs)は[セッションのランチャー](../src/session.rs)を通じて`TERM=xterm-256color`を通知します。アプリケーションカーソルキー、SGRマウスレポート、フォーカス通知、ブラケットペーストは、実際に使うプログラムで試してください。フォーカスのあるペインのプログラムはOSC 52でクリップボードにコピーできますが、クリップボードを読み取ることはできません。GladTermはSIXEL、アニメーションを含む端末経由のKittyグラフィックス、iTerm2のインラインPNG、Kittyキーボードプロトコルのネゴシエーション、xtermのmodifyOtherKeysに対応します。`TERM`の値が一致するだけで互換性を判断することはできません。
 
-**履歴とシェル統合**：端末のグリッドには4,000行の履歴が残り、検索用スナップショットは端末ごとに4 MiBまでです。検索時には表示上折り返した行をつなぎます。もっと長い[スクロール履歴](https://wezterm.org/config/lua/config/scrollback_lines.html)が必要なら、重要な出力は明示的に記録してください。[WezTermのシェル統合](https://wezterm.org/shell-integration.html)は、作業ディレクトリにOSC 7、プロンプトの境界にOSC 133、ペイン変数にOSC 1337を使います。GladTermは、プロンプト間の移動と[`gladterm events`](cli.md#events)にOSC 133を使います。フォルダーの選択にOSC 7は使わず、ペイン変数もありません。GladTermは、ワークスペースを指定しない限り、記録した起動ディレクトリでセッションをグループ化します。その後で`cd`してもセッションのグループは変わりません。現在のディレクトリを明示的に渡すには、ローカルのシェルから`gladterm cli spawn --cwd "$PWD"`を使います。
+**履歴とシェル統合**：端末のグリッドには4,000行の履歴が残り、検索用スナップショットは端末ごとに4 MiBまでです。検索時には表示上折り返した行をつなぎます。もっと長い[スクロール履歴](https://wezterm.org/config/lua/config/scrollback_lines.html)が必要なら、重要な出力は明示的に記録してください。[WezTermのシェル統合](https://wezterm.org/shell-integration.html)は、作業ディレクトリにOSC 7、プロンプトの境界にOSC 133、ペイン変数にOSC 1337を使います。GladTermは、プロンプト間の移動と[`gladterm events`](cli.md#events)にOSC 133を使います。フォルダーの選択にOSC 7は使わず、ペイン変数もありません。セッションは[プロジェクト、現在のフォルダー、ワークスペースでグループ化](guide/workspace.md#how-groups-work)できます。`cd`すると、次の更新でセッションは新しいプロジェクトやフォルダーに移ります。現在のディレクトリを明示的に渡すには、ローカルのシェルから`gladterm cli spawn --cwd "$PWD"`を使います。

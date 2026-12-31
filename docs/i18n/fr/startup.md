@@ -13,7 +13,7 @@ Les nouveaux onglets Bash et Zsh de l’application de bureau marquent les invit
 - **Seuls ses propres marqueurs comptent.** Ils portent une clé à laquelle les programmes n’ont pas accès. Dans un tel onglet, les marqueurs d’autres shells, par exemple Fish via SSH, ne servent qu’à sauter d’une invite à l’autre. Utilisez-y `gladterm terminal send`.
 - **Points d’entrée perdus.** Avec Bash 5.1 ou ultérieur, les marqueurs survivent à `source ~/.bashrc`, à moins que `PROMPT_COMMAND` ne soit exporté. Si une commande retire le point d’entrée, elle reste considérée comme active jusqu’à ce que vous saisissiez la suivante. L’onglet fonctionne ensuite comme sans marqueurs.
 - **Powerlevel10k** reconstruit son invite en dernier, de sorte que le marqueur de fin d’invite manque. Le suivi des codes de retour fonctionne. Pour obtenir tous les marqueurs, définissez `POWERLEVEL9K_TERM_SHELL_INTEGRATION=true` dans `.p10k.zsh`.
-- **Fish 4** marque lui-même ses commandes. Zsh 5.10, encore en développement, le fait sans le code de retour. GladTerm est prévu pour remplacer ces marqueurs, mais cela n’a pas été testé.
+- **Fish 4** marque lui-même ses commandes. Zsh 5.10, encore en développement, le fait sans le code de retour. GladTerm remplace ces marqueurs par les siens. Si vous désactivez le réglage, ceux de Zsh restent.
 - **Aucun marqueur** n’apparaît avec Bash avant 4.4 (par exemple le 3.2 de macOS), avec un `PS1` en lecture seule, dans les shells via SSH, dans un shell lancé dans un autre shell et après des commandes explicites comme `gladterm open -- bash`.
 
 ## Script Lua

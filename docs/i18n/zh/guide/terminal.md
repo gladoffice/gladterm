@@ -58,7 +58,8 @@ GladTerm向Linux的Orca、macOS的VoiceOver以及Windows的NVDA或Narrator提供
 - 列表、菜单和文件树会说明某一行的位置以及总行数。
 - 十六进制编辑器提供每一行字节，方向键朗读选中的字节。Markdown文件的预览提供其标题和文字，其中的链接需要用鼠标操作。
 - 问题、错误和提示在出现时朗读一次。对话框提供它的全部文字。智能体向GladTerm提出的询问会说明把键盘焦点移过去的快捷键。
-- 不可见的标签页和窗格不提供描述内容。
+- 不可见的标签页和窗格不提供描述内容。当你在其他窗口时，本窗口不会朗读任何内容。在那里等待的询问会在你回来时朗读，你离开期间出现的提示和错误也会在那时朗读。
+- 标签页会说明其智能体是在工作、等你处理、已失败还是已完成。
 
 GladTerm无法识别Windows上的密码提示符，以及SSH、tmux或逐个读按键的程序中的密码提示符，例如`sudo`显示星号时。GladTerm不会提供程序未显示的字符，但提示符周围的文本仍然可读。NVDA或VoiceOver等自身会朗读按键的屏幕阅读器仍可能读出你在那里键入的内容。请先关闭其按键朗读功能。升级前启动的会话服务在[重启](../linux-release.md#switch-the-daemon)前无法报告隐藏输入状态。
 
@@ -105,7 +106,7 @@ GladTerm将图片保存在[截图文件夹](#save-a-screenshot)中。只有两�
 
 ## 滚动和查找
 
-在键盘快捷键中绑定`scroll.line_up`和`scroll.line_down`，即可每次移动一行。在普通屏幕下使用滚轮、**Shift+PageUp**或**Shift+PageDown**。**Shift+Home**跳转至最早保留的行，**Shift+End**返回实时输出。键入文字时也会返回实时输出。使用备用屏幕的全屏程序会自行接收滚动按键。
+在键盘快捷键中绑定`scroll.line_up`和`scroll.line_down`，即可每次移动一行。在普通屏幕下使用滚轮、**Shift+PageUp**或**Shift+PageDown**。**Shift+Home**跳转至最早保留的行，**Shift+End**返回实时输出。键入文字时也会返回实时输出。**Ctrl+Shift+Up**和**Ctrl+Shift+Down**跳转到上一个和下一个提示符。新的Bash和Zsh标签页会[标记提示符](../startup.md#marks-of-prompts-and-commands)。这两个按键不在键盘快捷键中，无法更改。使用备用屏幕的全屏程序会自行接收滚动按键。
 
 点击放大镜或按**Ctrl+Shift+F**或**Ctrl+Alt+P**进行搜索。搜索在独立窗口中打开，每个主窗口各有一个搜索窗口。将其移到一旁即可保持终端可见。最小化主窗口时，搜索窗口仍保持打开。将鼠标悬停在放大镜上方可直接选择搜索类别。在搜索窗口中，**Ctrl+Tab**依次切换**终端**、[文件](workspace.md#search-a-project)、[AI对话](../agents.md#search-saved-conversations)、**命令**及**帮助**。在前三种类别之间切换时，已输入的搜索文字保持不变。输入框中的“**×**”可清除内容，按**Ctrl+Z**恢复文字。
 

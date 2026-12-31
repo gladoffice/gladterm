@@ -35,6 +35,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Checked | Five plugins and one written from the guide went through installation, use, restart, update and removal in a real window, one at a time and all together. Both new checks fail with the build before. |
 | Known | A press of a screen reader on a plugin switch that is scrolled out of view did nothing. The cause is not known. |
 
+### 2026-12-31 · A click on the notification of a question
+
+| | |
+|---|---|
+| Change | `16fb70f4`. A click on the notification of a permission question or of Restart service did nothing. It now shows the window that asks and answers nothing. An activation token counts only while its own click is handled. |
+| Models | Claude Opus 5.6 wrote it. Codex (`gpt-6.3-astra`, medium) read it together with `b5c42718`. |
+| Result | No fault in the program. The test would have passed if the click denied the question, so it now also checks that nothing is answered. |
+| Checked | A virtual pointer clicked all three kinds of notifications in a headless GNOME Shell. The window that asks came forward, also from minimized and with two windows. |
+| Not checked | A real click on KDE, macOS and Windows. |
+
 ### 2026-12-31 · A click on a desktop notification
 
 | | |

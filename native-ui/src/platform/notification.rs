@@ -41,10 +41,9 @@ pub fn show(
         cx.background_spawn(serve(orders, clicks)).detach();
         cx.spawn(async move |cx| {
             while let Ok(Click { tag, token }) = clicked.recv().await {
-                if let Some(token) = token {
-                    gpui_platform_linux::use_activation_token(token);
-                }
-                cx.update(|cx| opened(&tag, cx));
+                gpui_platform_linux::with_activation_token(token, || {
+                    cx.update(|cx| opened(&tag, cx));
+                });
             }
         })
         .detach();

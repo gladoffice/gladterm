@@ -1,6 +1,6 @@
 # Every end-to-end test that CI runs, one command per line after its usual seconds.
 # tests/ci.py spreads the lines over the runners by these times. A rough value is fine.
-13 tests/run.sh tests.test_daemon tests.test_acp tests.test_startup
+13 tests/run.sh tests.test_daemon tests.test_acp tests.test_startup tests.test_hostile
 60 tests/run.sh tests.test_stress
 4 tests/run.sh tests.test_grid tests.test_window
 2 tests/chat-shell.sh

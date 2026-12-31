@@ -574,6 +574,13 @@ class Desktop(unittest.TestCase):
             files = self.home.rglob("last-window.json")
             return {path: path.stat().st_mtime_ns for path in files}
 
+        def saved(text):
+            try:
+                return text in path.read_text()
+            except OSError:
+                # Windows has no file of this name for a moment in a save.
+                return False
+
         first = desktops()
         main = self.cli("window", "list")["windows"][0]["window"]
         opened = self.cli("window", "new", "--window", main)
@@ -617,7 +624,7 @@ class Desktop(unittest.TestCase):
         # Save in the question. Both windows stay.
         self.focus()
         press(ENTER)
-        until(lambda: "new" in path.read_text(), "saved file")
+        until(lambda: saved("new"), "saved file")
         until(may_end, "agreement")
         decide(False)
         time.sleep(1)
@@ -638,7 +645,7 @@ class Desktop(unittest.TestCase):
         decide(False)
         self.focus()
         press(ENTER)
-        until(lambda: "more" in path.read_text(), "saved file")
+        until(lambda: saved("more"), "saved file")
 
     def test_a_restarted_window_keeps_its_session(self):
         sid = self.terminal()

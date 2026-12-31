@@ -425,7 +425,7 @@ def settings():
         box = find(Atspi.Role.CHECK_BOX)
         return box and focused(box)
 
-    x("key", "ctrl+0")
+    x("key", "ctrl+0", "ctrl+Tab")
     wait("Tools", lambda: find(Atspi.Role.BUTTON, "Choose folder…"))
     x("key", *(["Tab"] * 5))  # The options of notifications
     press("Tab", "Choose folder…")
@@ -434,7 +434,7 @@ def settings():
     x("key", "Tab", "Tab")  # Terminal engine, then the first check box
     wait("focus on a check box", check_box)
     # The next pages have no list of their controls.
-    x("key", "ctrl+9")
+    x("key", "ctrl+0")
     wait("Search", lambda: find(Atspi.Role.BUTTON, "Add folder…"))
     press("Tab", "Refresh")
     x("key", "Tab")
@@ -442,11 +442,11 @@ def settings():
     with recording("object:announcement") as events:
         x("key", "alt+r")
         heard(events, "Inputs and filters were reset.")
-    x("key", "ctrl+7")
+    x("key", "ctrl+8")
     wait("Plugins", lambda: find(Atspi.Role.BUTTON, "Install / update…"))
     press("Tab", "Install / update…")
     press("shift+Tab", "Cancel")
-    x("key", "ctrl+4")
+    x("key", "ctrl+5")
     wait("Agents", lambda: find(Atspi.Role.PAGE_TAB, "ACP"))
     x("key", "alt+2")
     wait("ACP", lambda: find(Atspi.Role.BUTTON, "Check adapter"))

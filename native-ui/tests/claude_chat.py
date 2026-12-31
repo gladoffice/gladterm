@@ -21,6 +21,7 @@ from flow import (
     SOCKET,
     TERMINAL_X,
     chat_active,
+    chat_in_rows,
     click,
     count,
     screen,
@@ -265,13 +266,13 @@ def select_heading(heading_y):
 
 
 def markdown_source(top):
-    click(828, top - 177)  # Source
+    click(840, top - 177)  # Source
 
     def preview_button():
         # Switching to source changes the height of the last reply.
         image = screen()
         return next(
-            (y for y in range(101, 390) if image.getpixel((828, y)) == (24, 67, 98)),
+            (y for y in range(101, 390) if image.getpixel((840, y)) == (24, 67, 98)),
             None,
         )
 
@@ -285,7 +286,7 @@ def markdown_source(top):
         "source selection keeps Markdown",
         lambda: clipboard() == RESPONSE.splitlines()[0],
     )
-    click(828, first - 22)  # Visible center of the Preview button.
+    click(840, first - 22)  # Visible center of the Preview button.
     wait(
         "syntax highlighting restored",
         lambda: screen().getpixel((706, top + 8)) == (32, 44, 60),
@@ -310,6 +311,7 @@ def selection_actions(heading_y):
 
 
 def environment(home, port, binary):
+    chat_in_rows()
     project = home / "demo"
     project.mkdir()
     (home / "bin").mkdir(exist_ok=True)
@@ -523,7 +525,7 @@ if __name__ == "__main__":
                         "table header and first row",
                         lambda: clipboard() == "Component\tState\nPTY\tConnected",
                     )
-                    click(859, top - 177)
+                    click(871, top - 177)
                     wait(
                         "whole message keeps Markdown",
                         lambda: "| **PTY** | Connected |" in clipboard(),

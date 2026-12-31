@@ -1,6 +1,6 @@
 # GladTerm appearance and terminal settings
 
-Click the logo or press **Ctrl+,** to open the Settings window. **Ctrl+1** opens **Appearance**, **Ctrl+2** opens **Fonts & layout** and **Ctrl+5** opens **Language**. In a small window, scroll the page with the wheel or **Page Up** and **Page Down**. **Reset**, **Cancel** and **Save** stay in view.
+Click the logo or press **Ctrl+,** to open the Settings window. **Ctrl+1** opens **Appearance**, **Ctrl+2** opens **Fonts & layout** and **Ctrl+6** opens **Language**. In a small window, scroll the page with the wheel or **Page Up** and **Page Down**. **Reset**, **Cancel** and **Save** stay in view.
 
 Press **Ctrl+F** to search across all pages in English or the current language. Results update as you type. Press **Enter** to open the best match. **Esc** clears a search. You can still use **Ctrl+1** through **Ctrl+9** and **Ctrl+0** to change pages or **Ctrl+S** to save while the search box has focus. Use the info button to show or hide descriptions.
 
@@ -139,11 +139,21 @@ Right-click a text field to paste at the pointer or replace the selection. Cut a
 
 Under **Chat width**, **Full width** uses the entire pane by default. **Reading width** centers messages and the composer in a column up to 840 px wide. The preview illustrates the change in margins.
 
-Chat shows your messages and the replies in bubbles below each other. Turn on **Messages on two sides** to put your messages on the right and the replies on the left. Tool calls, notices and approvals have no bubble.
+## Chat mode
+
+Chat shows your messages on the right and the replies on the left, each in a bubble. Tool calls, notices and approvals have no bubble. **Settings → Chat mode** (**Ctrl+4**) has these switches, all off by default:
+
+| Setting | JSON key | Effect |
+|---|---|---|
+| Disable Chat mode | `chat_disabled` | Agents run only in their terminal. See [Chat](guide/terminal.md#chat). |
+| Hide status lines | `chat_hide_status` | Hides the lines below the message field, such as the model and the usage. |
+| Always show message buttons | `chat_buttons` | Otherwise **Copy**, **Quote** and the Markdown button appear when the pointer is over a message or the keyboard is on it. |
+| Messages on one side | `chat_one_side` | Shows your messages on the left too. |
+| Full-width bubbles | `chat_wide_bubbles` | Short messages also take the whole width of the chat. |
 
 ## Save or cancel
 
-**Reset** previews the defaults for the current page only. Resetting Fonts & layout covers all eight roles, Chat width, **Messages on two sides** and line wrapping. It leaves colors and language unchanged. Resetting Language selects the system language and **Auto** for CJK form. It turns off Chinese punctuation and two-column alignment, and turns on both automatic spacing options. Click **Save** or press **Ctrl+S** to apply your changes to all windows. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
+**Reset** previews the defaults for the current page only. Resetting Fonts & layout covers all eight roles, Chat width and line wrapping. It leaves colors and language unchanged. Resetting Language selects the system language and **Auto** for CJK form. It turns off Chinese punctuation and two-column alignment, and turns on both automatic spacing options. Click **Save** or press **Ctrl+S** to apply your changes to all windows. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
 
 Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, changed and custom agents, installed plugins and sessions. [Plugins in folders](worker.md#plugins-in-folders-experimental) are turned off, and you can turn them on again. The dialog selects **Cancel** first. Press **Esc** to cancel or **Tab** then **Enter** to confirm.
 
@@ -151,7 +161,7 @@ Changing the terminal family or size resets grid zoom across the window and can 
 
 ## Edit the file by hand
 
-Click the code button in Appearance, Fonts & layout, Terminal, Language, Tools & Notifications, CLI permissions or About & updates to edit the current preferences as plain JSON. Click it again to validate and preview the changes, or press **Ctrl+S** to save. Omitted fields use their defaults. Invalid JSON stays in the editor and leaves the saved file untouched. **Esc** in the editor discards the text edits. For other pages, see [configuration files](guide/configuration.md).
+Click the code button in Appearance, Fonts & layout, Terminal, Chat mode, Language, Tools & Notifications, CLI permissions or About & updates to edit the current preferences as plain JSON. Click it again to validate and preview the changes, or press **Ctrl+S** to save. Omitted fields use their defaults. Invalid JSON stays in the editor and leaves the saved file untouched. **Esc** in the editor discards the text edits. For other pages, see [configuration files](guide/configuration.md).
 
 To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONFIG_HOME` is an absolute path, use `$XDG_CONFIG_HOME/gladterm/settings.json` instead. Include only the fields you want to override. Open windows [apply the file](guide/configuration.md#changes-from-other-programs) at once. Saving from Settings writes every field. If the file changed or could not be read since Settings opened, Save leaves it alone and keeps your edits in the form. Copy what you need from the JSON view, then reopen Settings.
 
@@ -193,7 +203,11 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
   "chat_family": "Inter",
   "chat_fallbacks": ["", ""],
   "chat_ligatures": true,
-  "chat_sides": false,
+  "chat_disabled": false,
+  "chat_hide_status": false,
+  "chat_buttons": false,
+  "chat_one_side": false,
+  "chat_wide_bubbles": false,
   "chat_size": 14,
   "composer_family": "Inter",
   "composer_fallbacks": ["", ""],

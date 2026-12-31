@@ -992,6 +992,7 @@ impl Client {
         };
         // A conversation over ACP has no program in its terminal to switch to.
         let acp = self.is_acp_chat();
+        let switches = self.feed.is_some() && !acp && (reading || !self.chat_off(cx));
         let chat = include_bytes!("../../../assets/chat.svg");
         let terminal = include_bytes!("../../../assets/terminal.svg");
         bar.when(self.view.watching(), |bar| {
@@ -1015,7 +1016,7 @@ impl Client {
                 )
             },
         )
-        .when(self.feed.is_some() && !acp, |bar| {
+        .when(switches, |bar| {
             bar.child(
                 crate::button::switch(3., cx)
                     .child(

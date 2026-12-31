@@ -8,6 +8,7 @@ choices! {
         Appearance "appearance",
         Fonts "fonts",
         Terminal "terminal",
+        Chat "chat",
         Acp "acp",
         Language "language",
         Hosts "hosts",

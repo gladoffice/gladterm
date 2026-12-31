@@ -356,12 +356,6 @@
       "description": "Limit the width of long replies. true is Full width, false is Reading width.",
       "default": true
     },
-    "chat_sides": {
-      "type": "boolean",
-      "title": "Messages on two sides",
-      "description": "Show your messages in Chat on the right and replies on the left.",
-      "default": false
-    },
     "editor_wrap": {
       "type": "boolean",
       "title": "Wrap lines in text editor",
@@ -498,6 +492,36 @@
       "title": "Mark prompts and commands in shells",
       "description": "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.",
       "default": true
+    },
+    "chat_disabled": {
+      "type": "boolean",
+      "title": "Disable Chat mode",
+      "description": "Agents run only in their terminal, and Chat reads no conversations. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.",
+      "default": false
+    },
+    "chat_hide_status": {
+      "type": "boolean",
+      "title": "Hide status lines",
+      "description": "Hide what an agent shows below the message field, such as the model and the usage.",
+      "default": false
+    },
+    "chat_buttons": {
+      "type": "boolean",
+      "title": "Always show message buttons",
+      "description": "Otherwise Copy, Quote and the Markdown button appear when the pointer is over a message.",
+      "default": false
+    },
+    "chat_one_side": {
+      "type": "boolean",
+      "title": "Messages on one side",
+      "description": "Show your messages on the left, like the replies.",
+      "default": false
+    },
+    "chat_wide_bubbles": {
+      "type": "boolean",
+      "title": "Full-width bubbles",
+      "description": "Short messages also take the whole width of the chat.",
+      "default": false
     },
     "language": {
       "type": "string",

@@ -20,8 +20,14 @@ pub(super) struct Layout {
     pub hidden: usize,
     views: Vec<View>,
     lines: Rc<[Line]>,
+    /// The document has this many blocks. Higher numbers are lines of `Preview`.
+    count: usize,
     rows: Vec<Row>,
 }
+
+/// The lines of a message of the user as Markdown. The document holds only what
+/// was typed, as one block.
+pub(super) type Preview = Rc<[(Block, Line)]>;
 
 fn same_view(before: &Section, after: &Section) -> bool {
     before.kind == after.kind && before.title == after.title && before.count == after.count
@@ -64,11 +70,13 @@ pub(super) struct Place {
     text: String,
 }
 
-#[derive(Default, Clone, Copy, PartialEq)]
+#[derive(Default, Clone, PartialEq)]
 struct View {
     folded: bool,
     // Diff sections can omit unchanged rows. Markdown cards can show source.
     alternate: bool,
+    /// What a message of the user shows instead of its source.
+    preview: Option<Preview>,
 }
 
 impl View {
@@ -78,7 +86,7 @@ impl View {
             folded: section.id.starts_with(crate::worker::notice::ID)
                 && !(section.id.starts_with(crate::worker::notice::OUTPUT) && section.count > 1)
                 || is_work(section),
-            alternate: false,
+            ..Self::default()
         }
     }
 }
@@ -91,7 +99,7 @@ impl Layout {
             .map(|(section, view)| KeptView {
                 section: section.clone(),
                 text: hash(&blocks[section.start..section.start + section.count]),
-                view: *view,
+                view: view.clone(),
             })
             .collect()
     }
@@ -116,7 +124,7 @@ impl Layout {
                     || same_view(&old.section, s)
                         && old.text == hash(&blocks[s.start..s.start + s.count])
                 {
-                    self.views[i] = old.view;
+                    self.views[i] = old.view.clone();
                 }
             }
         }
@@ -145,7 +153,7 @@ impl Layout {
                             .zip(&blocks[next.start..next.start + next.count])
                             .all(|(a, b)| same_text(a, b))
                 {
-                    views[n] = self.views[i];
+                    views[n] = self.views[i].clone();
                 }
             }
         }
@@ -161,10 +169,12 @@ impl Layout {
 
     fn build(&mut self, len: usize) {
         self.rows.clear();
+        self.count = len;
         if self.sections.is_empty() {
             return;
         }
         let mut next = 0;
+        let mut previews = len;
         for (index, s) in self.sections.iter().enumerate() {
             self.rows.extend((next..s.start).map(|block| Row::Text {
                 block,
@@ -172,8 +182,17 @@ impl Layout {
             }));
             self.rows.push(Row::Header(index));
             next = s.start + s.count;
-            let view = self.views[index];
-            if !view.folded {
+            let view = &self.views[index];
+            if let Some(preview) = &view.preview {
+                let blocks = previews..previews + preview.len();
+                previews = blocks.end;
+                if !view.folded {
+                    self.rows.extend(blocks.map(|block| Row::Text {
+                        block,
+                        section: Some(index),
+                    }));
+                }
+            } else if !view.folded {
                 for block in s.start..next {
                     if view.alternate
                         && s.kind == SectionKind::Diff
@@ -236,7 +255,12 @@ impl Layout {
     /// counts for more than it shows, but never for the other half.
     pub fn on_last_page(&self, blocks: &[Block], row: usize) -> bool {
         let first = match self.row(row) {
-            Row::Header(section) => self.sections[section].start,
+            Row::Text { block, .. } if block < self.count => block,
+            Row::Header(section)
+            | Row::Text {
+                section: Some(section),
+                ..
+            } => self.sections[section].start,
             Row::Text { block, .. } => block,
         };
         let rest = &blocks[first..];
@@ -260,10 +284,10 @@ impl Layout {
     }
 
     /// The title of a run of calls changes with every call, so a header has no text.
-    fn source<'a>(&self, blocks: &'a [Block], row: usize) -> &'a str {
+    fn source<'a>(&'a self, blocks: &'a [Block], row: usize) -> &'a str {
         match self.rows[row] {
             Row::Header(_) => "",
-            Row::Text { block, .. } => &blocks[block].text,
+            Row::Text { block, .. } => &self.block(blocks, block).text,
         }
     }
 
@@ -331,7 +355,44 @@ impl Layout {
         self.views[index].alternate
     }
 
+    /// Whether a Markdown card shows its source as code.
+    pub fn raw(&self, index: usize) -> bool {
+        self.views[index].alternate && self.views[index].preview.is_none()
+    }
+
+    fn preview(&self, block: usize) -> Option<&(Block, Line)> {
+        let mut at = block.checked_sub(self.count)?;
+        for preview in self.views.iter().filter_map(|view| view.preview.as_ref()) {
+            match preview.get(at) {
+                None => at -= preview.len(),
+                found => return found,
+            }
+        }
+        None
+    }
+
+    /// A block of the document or of a preview.
+    pub fn block<'a>(&'a self, blocks: &'a [Block], block: usize) -> &'a Block {
+        self.preview(block)
+            .map_or_else(|| &blocks[block], |(block, _)| block)
+    }
+
+    /// The blocks that an open message shows.
+    pub fn shown(&self, section: usize) -> std::ops::Range<usize> {
+        let s = &self.sections[section];
+        let Some(preview) = &self.views[section].preview else {
+            return s.start..s.start + s.count;
+        };
+        let above = self.views[..section].iter();
+        let above = above.filter_map(|view| view.preview.as_ref());
+        let start = self.count + above.map(|preview| preview.len()).sum::<usize>();
+        start..start + preview.len()
+    }
+
     pub fn line(&self, block: usize, section: Option<usize>) -> Option<&Line> {
+        if let Some((_, line)) = self.preview(block) {
+            return Some(line);
+        }
         if section.is_some_and(|s| {
             matches!(
                 self.sections[s].kind,
@@ -346,9 +407,13 @@ impl Layout {
     /// Counts the code lines below a fence header. Its opener and closing line
     /// have several spellings, so follow what the parser marked.
     pub fn code_below(&self, block: usize) -> usize {
-        self.lines
-            .iter()
-            .skip(block + 1)
+        let end = if block < self.count {
+            self.count
+        } else {
+            usize::MAX
+        };
+        (block + 1..end)
+            .map_while(|block| self.line(block, None))
             .take_while(|line| line.code)
             .count()
     }
@@ -360,7 +425,7 @@ impl Layout {
         Some(
             self.line(block, section)
                 .and_then(|line| line.display.as_deref())
-                .unwrap_or(&blocks[block]),
+                .unwrap_or_else(|| self.block(blocks, block)),
         )
     }
 
@@ -371,6 +436,14 @@ impl Layout {
 
     pub fn switch_view(&mut self, index: usize, len: usize) {
         self.views[index].alternate ^= true;
+        self.views[index].preview = None;
+        self.build(len);
+    }
+
+    /// Show a message of the user as Markdown.
+    pub fn show_preview(&mut self, index: usize, preview: Preview, len: usize) {
+        self.views[index].alternate = true;
+        self.views[index].preview = Some(preview);
         self.build(len);
     }
 }
@@ -440,6 +513,58 @@ mod tests {
         let changed = layout.project(&old, &blocks, vec![section], lines.into());
         assert!(!changed.alternate(0));
         assert_eq!(changed.visible(&blocks, 2).unwrap().text, " context");
+    }
+
+    #[test]
+    fn a_message_of_the_user_shows_its_markdown_on_request() {
+        let block = |text: &str| Block {
+            text: text.into(),
+            style: "body".into(),
+            links: vec![],
+        };
+        let section = |id: &str, start| Section {
+            id: id.into(),
+            title: "Title".into(),
+            kind: SectionKind::Card,
+            start,
+            count: 1,
+        };
+        let typed = "# Plan\n- **one**\n```sh\nls\npwd\n```";
+        let blocks = [block(typed), block("Done"), block("| a |\n|---|\n| b |")];
+        let sections = vec![
+            section("user-0", 0),
+            section("message-1", 1),
+            section("user-1", 2),
+        ];
+        let lines = || vec![Line::default(); 3];
+        let mut layout = Layout::default().project(&[], &blocks, sections.clone(), lines());
+        for i in [2, 0] {
+            let preview = crate::worker::rich::preview(&blocks[i].text);
+            layout.show_preview(i, preview, blocks.len());
+        }
+        let text = |layout: &Layout, row| layout.visible(&blocks, row).unwrap().text.clone();
+        assert_eq!(layout.len(3), 3 + 6 + 1 + 3);
+        assert_eq!(text(&layout, 1), "Plan");
+        assert_eq!(text(&layout, 2), "•  one");
+        assert_eq!(layout.shown(0), 3..9);
+        assert_eq!(layout.shown(1), 1..2);
+        assert_eq!(layout.shown(2), 9..12);
+        assert_eq!(layout.code_below(5), 2);
+        assert_eq!(text(&layout, 8 + 2), "a");
+        assert!(layout.alternate(0) && !layout.raw(0));
+        // The next message leaves the previews as they are.
+        let mut more = blocks.to_vec();
+        more.push(block("Next"));
+        let mut next = sections;
+        next.push(section("message-2", 3));
+        let layout = layout.project(&blocks, &more, next, vec![Line::default(); 4]);
+        assert_eq!(layout.visible(&more, 1).unwrap().text, "Plan");
+        assert_eq!(layout.shown(2), 10..13);
+        // Without them the text is there as it was typed.
+        let mut layout = layout;
+        layout.switch_view(0, 4);
+        assert_eq!(layout.visible(&more, 1).unwrap().text, typed);
+        assert_eq!(layout.shown(2), 4..7);
     }
 
     #[test]

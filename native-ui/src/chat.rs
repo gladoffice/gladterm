@@ -1247,6 +1247,7 @@ impl Client {
     pub(crate) fn auto_chat(&self, frame: &Frame, cx: &App) -> bool {
         matches!(self.mode, Mode::Terminal)
             && self.active
+            && !self.chat_off(cx)
             && self.chat.as_ref().is_some_and(|c| {
                 c.open_when_ready
                     && frame.exit.is_none()

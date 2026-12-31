@@ -18,6 +18,7 @@ from flow import (
     CLI,
     ROOT,
     chat_active,
+    chat_in_rows,
     click,
     count,
     screen,
@@ -160,8 +161,8 @@ def copy_last(*, watching=False, bottom=629):
         img = screen()
         # Locate Copy and Quote, or Source and Copy when watching.
         for y in range(bottom, 110, -1):
-            if any(img.getpixel((x, y))[0] > 110 for x in range(847, 871)) and any(
-                img.getpixel((x, y))[0] > 110 for x in range(878, 902)
+            if any(img.getpixel((x, y))[0] > 110 for x in range(859, 883)) and any(
+                img.getpixel((x, y))[0] > 110 for x in range(890, 914)
             ):
                 return y
 
@@ -170,7 +171,7 @@ def copy_last(*, watching=False, bottom=629):
     if y is None or y != buttons():
         return None
     sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"unchanged", check=True)
-    click(890 if watching else 859, y - 5)
+    click(902 if watching else 871, y - 5)
     wait("copied reply", lambda: clipboard() != "unchanged")
     return clipboard()
 
@@ -399,6 +400,7 @@ def exercise(api):
 
 
 def environment(home, port, binary):
+    chat_in_rows()
     project = home / "example"
     project.mkdir()
     (home / "bin").mkdir(exist_ok=True)

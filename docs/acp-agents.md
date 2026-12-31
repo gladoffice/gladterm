@@ -24,7 +24,7 @@ For OpenCode, Claude Agent and Codex, use the [built-in commands](agents.md#two-
 
 ## Custom ACP launchers
 
-Open **Settings → Agents** and choose **ACP**, or press **Ctrl+,**, **Ctrl+4** and **Alt+2**. The list starts with installed agents. The presets of other programs are under **Not installed**. The switch of an agent [hides it in the **+** menu](agents.md#choose-and-change-agents). Use **Create** for another command, or select a preset to override its command and branding. Only configure programs you trust. Checking an adapter runs the selected executable with your account's permissions.
+Open **Settings → Agents** and choose **ACP**, or press **Ctrl+,**, **Ctrl+5** and **Alt+2**. The list starts with installed agents. The presets of other programs are under **Not installed**. The switch of an agent [hides it in the **+** menu](agents.md#choose-and-change-agents). Use **Create** for another command, or select a preset to override its command and branding. Only configure programs you trust. Checking an adapter runs the selected executable with your account's permissions.
 
 | Field | Example | Behavior |
 |---|---|---|

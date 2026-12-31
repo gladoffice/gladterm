@@ -75,10 +75,10 @@ def exercise():
             y for y in range(180, 610) if image.getpixel((400, y)) == (32, 44, 60)
         ]
         y = (header[0] + header[-1]) // 2
-        icon = image.crop((874, header[0], 895, header[-1] + 1)).getchannel("G")
+        icon = image.crop((739, header[0], 760, header[-1] + 1)).getchannel("G")
         _, top, _, bottom = icon.point(lambda v: 255 if v > 115 else 0).getbbox()
         assert abs(top - (icon.height - bottom)) <= 2, (top, icon.height - bottom)
-        click(884, y)
+        click(749, y)
         wait("copy code without fence", lambda: clipboard() == CODE)
         click(280, 270)
         wait("copy displayed URL", lambda: clipboard() == URL)
@@ -344,6 +344,8 @@ def by_keyboard():
 
         # The other message. Its buttons need no mouse either.
         xdo("key", "Up", "Tab", "Tab")
+        on("Preview")
+        xdo("key", "Tab")
         copies("Copy", "show links")
         picture("prompt")
         xdo("key", "Escape", "Escape", "ctrl+a", "ctrl+c")

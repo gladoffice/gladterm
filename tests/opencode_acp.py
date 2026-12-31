@@ -16,7 +16,18 @@ sys.path.insert(0, str(Path.cwd() / "native-ui/tests"))
 import classic
 from crash import window
 from editor import check_changed_draft, clipboard
-from flow import CLI, ROOT, Connection, click, count, screen, terminal_active, wait, x
+from flow import (
+    CLI,
+    ROOT,
+    Connection,
+    chat_in_rows,
+    click,
+    count,
+    screen,
+    terminal_active,
+    wait,
+    x,
+)
 from workspace import send
 
 from tests.test_daemon import visible
@@ -85,6 +96,7 @@ class Provider(BaseHTTPRequestHandler):
 
 
 def configure(home, port):
+    chat_in_rows()
     folder = home / ".config/opencode"
     folder.mkdir(parents=True)
     config = {

@@ -357,6 +357,44 @@ class HostileTests(unittest.TestCase):
         verdict = self.rpc("authorize", pid=1, level="manage", call=call)
         self.assertEqual(verdict["decision"], "allow")
 
+    def test_commands_trust_only_a_private_default_folder(self):
+        runtime = self.home / "runtime"
+        folder = runtime / f"gladterm-{os.getuid()}"
+        folder.mkdir(parents=True)
+        with socket.socket(socket.AF_UNIX) as other:
+            other.bind(str(folder / "control"))
+            other.listen()
+            other.settimeout(0.5)
+
+            def refused(*args):
+                run = subprocess.run(
+                    [PROGRAMS / "gladterm", *args],
+                    env=self.env | {"XDG_RUNTIME_DIR": str(runtime)},
+                    capture_output=True,
+                    text=True,
+                    timeout=20,
+                    check=False,
+                )
+                self.assertNotEqual(run.returncode, 0, args)
+                self.assertIn("private runtime directory", run.stdout + run.stderr)
+                with self.assertRaises(TimeoutError):
+                    other.accept()
+
+            # Others can enter the folder, or a link stands for it.
+            commands = (
+                ("list",),
+                ("terminal", "send", "--session", "1", CHOSEN),
+                ("open", "--detach", "--", "/bin/true"),
+            )
+            folder.chmod(0o755)
+            for args in commands:
+                refused(*args)
+            folder.chmod(0o700)
+            folder.rename(runtime / "elsewhere")
+            folder.symlink_to("elsewhere")
+            for args in commands:
+                refused(*args)
+
     def test_a_question_names_a_real_command_and_its_level(self):
         victim = self.reader()
         token = f"{self.rpc('list')['instance']}:{victim}"

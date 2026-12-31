@@ -184,10 +184,13 @@ impl ClosedTabs {
         self.0.drain(..extra);
     }
 
-    /// Add those of another window by the time they closed.
-    pub fn merge(&mut self, closed: Vec<Closed>) {
+    /// Add those of another window by the time they closed. The ones that could
+    /// not open stay behind the others.
+    pub fn merge(&mut self, closed: Vec<Closed>, open: &HashSet<Item>) {
+        let late = self.0.windows(2).rposition(|two| two[0].id > two[1].id);
         self.0.extend(closed);
-        self.0.sort_by_key(|tab| tab.id);
+        self.0[late.map_or(0, |i| i + 1)..].sort_by_key(|tab| tab.id);
+        self.shown(open);
         self.add(vec![]);
     }
 
@@ -667,7 +670,12 @@ impl Tabs {
                 let size = dock.size;
                 self.set_dock_size(side, size, w);
             }
+            let sessions = matches!(item, Item::Sessions(_)) && self.sessions.view.is_none();
             self.open_tool(item, w, cx);
+            if sessions {
+                // The terminal in front can be on another host.
+                self.refresh_sessions(self.primary.clone(), None, true, w, cx);
+            }
         }
         Ok(())
     }
@@ -844,25 +852,33 @@ impl Tabs {
             .await;
             let closed = tab.clone();
             let result = match result {
-                Ok(()) => this.update_in(cx, |tabs, w, cx| {
-                    // Another command can have attached one meanwhile.
-                    let mut open = None;
-                    ready.retain(|(_, part)| {
-                        let Ready::Terminal { session, .. } = part else {
-                            return true;
-                        };
-                        let shown = tabs.pane_showing(&session.instance, session.id, cx);
-                        open = open.or(shown);
-                        shown.is_none()
-                    });
-                    if let Some(key) = open.filter(|_| ready.is_empty()) {
-                        return key;
-                    }
-                    let at = beside
-                        .and_then(|key| tabs.tab_with(key))
-                        .map_or(closed.index, |i| i + 1);
-                    tabs.insert_again(closed, ready, at, beside.is_some(), w, cx)
-                }),
+                Ok(()) => this
+                    .update_in(cx, |tabs, w, cx| {
+                        // Another command can have opened one meanwhile.
+                        let mut open = None;
+                        ready.retain(|(_, part)| {
+                            let (there, key) = match part {
+                                Ready::View(item @ Item::Plugin(_), _) => {
+                                    (tabs.items().any(|v| v == item), tabs.tool_id(item))
+                                }
+                                Ready::View(..) => return true,
+                                Ready::Terminal { session, .. } => {
+                                    let key = tabs.pane_showing(&session.instance, session.id, cx);
+                                    (key.is_some(), key)
+                                }
+                            };
+                            open = open.or(key);
+                            !there
+                        });
+                        if ready.is_empty() {
+                            return open.ok_or_else(|| anyhow!(tr("Nothing to reopen")));
+                        }
+                        let at = beside
+                            .and_then(|key| tabs.tab_with(key))
+                            .map_or(closed.index, |i| i + 1);
+                        Ok(tabs.insert_again(closed, ready, at, beside.is_some(), w, cx))
+                    })
+                    .flatten(),
                 Err(e) => {
                     // A session can only end once nobody holds it.
                     drop(ready);
@@ -1125,9 +1141,19 @@ mod tests {
     fn tabs_of_another_window_are_in_the_order_of_closing() {
         let mut closed = ClosedTabs::default();
         closed.add((10..20).map(|id| tab(&[id])).collect());
-        closed.merge(vec![tab(&[5]), tab(&[15]), tab(&[30])]);
+        let plugin = || Item::Plugin("custom".into());
+        let open = HashSet::from([plugin()]);
+        let mut shown = tab(&[40]);
+        shown.parts = view(plugin(), "/").parts;
+        closed.merge(vec![tab(&[5]), shown, tab(&[15]), tab(&[30])], &open);
         let order: Vec<_> = closed.0.iter().map(|tab| tab.id).collect();
         assert_eq!(order, [12, 13, 14, 15, 15, 16, 17, 18, 19, 30]);
+        // One that could not open stays behind the others.
+        closed.0 = vec![tab(&[1])];
+        closed.postpone(tab(&[2]));
+        closed.merge(vec![tab(&[3])], &open);
+        let order: Vec<_> = closed.0.iter().map(|tab| tab.id).collect();
+        assert_eq!(order, [2, 1, 3]);
     }
 
     #[test]

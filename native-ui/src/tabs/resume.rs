@@ -954,11 +954,18 @@ impl Tabs {
         // Moving a view updates two windows at once. Look for the conversation
         // in the others only afterwards.
         cx.defer_in(w, |tabs, w, cx| {
+            let resume = tabs.can_resume(cx);
             let waiting: Vec<_> = tabs
                 .waiting_agents()
                 .map(|(id, saved)| (id, saved.clone()))
                 .collect();
             for (id, saved) in waiting {
+                if !resume {
+                    // The user can still start it or open a shell.
+                    let reason = format!("{}: {}", tr("Continue agent conversations"), tr("Off"));
+                    tabs.resume.states.insert(id, State::Failed(reason, vec![]));
+                    continue;
+                }
                 tabs.resume_agent(id, saved, Doubts::default(), w, cx);
             }
             cx.notify();
@@ -1194,9 +1201,7 @@ impl Tabs {
 
     fn retry_agent(&mut self, id: u64, w: &mut Window, cx: &mut Context<Self>) {
         if self.panel.is_none() && matches!(self.resume.states.get(&id), Some(State::Failed(..))) {
-            self.resume.states.remove(&id);
-            self.schedule_resume(w, cx);
-            cx.notify();
+            self.start_saved(id, Doubts::default(), w, cx);
         }
     }
 
@@ -1206,9 +1211,12 @@ impl Tabs {
         let Some(confirmed) = self.resume.asked(id) else {
             return;
         };
-        if self.panel.is_some() {
-            return;
+        if self.panel.is_none() {
+            self.start_saved(id, confirmed, w, cx);
         }
+    }
+
+    fn start_saved(&mut self, id: u64, confirmed: Doubts, w: &mut Window, cx: &mut Context<Self>) {
         let saved = self.tools.values().find_map(|item| match item {
             Item::Agent(other, saved) if *other == id => Some(saved.clone()),
             _ => None,

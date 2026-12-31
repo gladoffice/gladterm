@@ -59,6 +59,7 @@ GladTerm détecte le format d’un fichier importé :
 - De nombreux fichiers ne contiennent que des couleurs sombres ou claires. GladTerm complète le mode correspondant et conserve vos couleurs actuelles dans l’autre. Si un fichier contient une version claire et une version sombre d’un thème, GladTerm les importe par paire. S’il contient plusieurs thèmes, choisissez-en un.
 - Les formats de terminal ne contiennent qu’un seul mode. L’exportation écrit le mode affiché dans les paramètres.
 - L’éditeur comporte sept couleurs de syntaxe. D’autres applications en ont davantage : GladTerm utilise la correspondance la plus proche. Les couleurs transparentes sont mélangées avec l’arrière-plan.
+- Une palette JetBrains ne contient que ce qui diffère de sa palette parente. GladTerm ajoute les couleurs des parentes **Default** et **Darcula**. Avec toute autre parente, les couleurs que le fichier omet reprennent les couleurs du texte et de l’arrière-plan. Si celles-ci manquent aussi, ce sont le noir et le blanc.
 - **Toujours utiliser l’arrière-plan de la palette** s’applique aussi aux thèmes importés. Désactivez ce réglage pour voir l’arrière-plan du thème.
 - GladTerm ne lit que les couleurs. Il n’exécute jamais le code d’une extension. Vérifiez la licence d’un thème avant de le partager.
 

@@ -166,7 +166,7 @@ En X11, Fcitx5 puede informar de cuándo está inactivo el método de entrada. S
 
 ## Chat
 
-Ejecuta `claude`, `codex` o `opencode` en una pestaña nueva predeterminada de Bash o Zsh y pulsa **F6** para pasar al chat. El interruptor de la barra de título siempre muestra dos vistas de la misma conversación.
+Ejecuta `claude`, `codex` o `opencode` en una pestaña nueva predeterminada de Bash o Zsh y pulsa **F6** para pasar al chat. El interruptor de la barra de título siempre muestra dos vistas de la misma conversación. **Ctrl+Z** no suspende Codex ni OpenCode en una pestaña así, porque ningún shell podría reanudarlos.
 
 [OpenCode](../agents.md#opencode-in-chat) necesita la versión 2. En Linux, esto también funciona con Antigravity (`agy`). El chat muestra cada una de sus respuestas cuando está completa y muestra las ediciones sin diferencias. Consulta [Antigravity en su terminal](../agents.md#antigravity-in-its-terminal).
 

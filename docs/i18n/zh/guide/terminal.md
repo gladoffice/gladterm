@@ -166,7 +166,7 @@ GladTerm将图片保存在[截图文件夹](#save-a-screenshot)中。只有两�
 
 ## 对话
 
-在新的默认Bash或Zsh标签页中运行`claude`、`codex`或`opencode`，再按**F6**切换到对话。标题栏上的切换控件始终表示同一对话的两种视图。
+在新的默认Bash或Zsh标签页中运行`claude`、`codex`或`opencode`，再按**F6**切换到对话。标题栏上的切换控件始终表示同一对话的两种视图。在这样的标签页中，**Ctrl+Z**不会挂起Codex或OpenCode，因为没有Shell可以让它们继续运行。
 
 [OpenCode](../agents.md#opencode-in-chat)需要版本2。在Linux上，Antigravity（`agy`）也支持此功能。对话会在Antigravity的每条回复完成后显示该回复，并显示编辑操作但不显示差异。参见[在Antigravity自己的终端中使用](../agents.md#antigravity-in-its-terminal)。
 

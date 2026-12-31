@@ -59,6 +59,7 @@ GladTerm detecta el formato de los archivos importados:
 - Muchos archivos solo contienen colores oscuros o claros. GladTerm rellena ese modo y conserva los colores actuales en el otro. Si un archivo contiene una versión clara y otra oscura de un tema, GladTerm las importa como un par. Si contiene varios temas, elige uno.
 - Los formatos de terminal contienen un único modo. Al exportar se utiliza el modo que se muestra en la configuración.
 - El editor tiene siete colores de sintaxis. Otras aplicaciones tienen más, por lo que GladTerm elige la correspondencia más próxima. Mezcla los colores transparentes con el fondo.
+- Un esquema de JetBrains solo contiene lo que difiere de su esquema padre. GladTerm añade los colores de los padres **Default** y **Darcula**. Con cualquier otro padre, los colores que el archivo omite siguen los colores del texto y del fondo. Si estos también faltan, son negro y blanco.
 - **Usar siempre el fondo del esquema de colores** también se aplica a los temas importados. Desactiva esta opción para ver el fondo del tema.
 - GladTerm solo lee colores. Nunca ejecuta código de una extensión. Comprueba la licencia de un tema antes de compartirlo.
 

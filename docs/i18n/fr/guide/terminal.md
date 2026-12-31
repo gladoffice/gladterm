@@ -166,7 +166,7 @@ Sous X11, Fcitx5 peut indiquer que la méthode de saisie est inactive. Des sugge
 
 ## Chat
 
-Exécutez `claude`, `codex` ou `opencode` dans un nouvel onglet Bash ou Zsh par défaut, puis appuyez sur **F6** pour passer au chat. Le sélecteur de la barre de titre indique toujours deux vues de la même conversation.
+Exécutez `claude`, `codex` ou `opencode` dans un nouvel onglet Bash ou Zsh par défaut, puis appuyez sur **F6** pour passer au chat. Le sélecteur de la barre de titre indique toujours deux vues de la même conversation. Dans un tel onglet, **Ctrl+Z** ne suspend ni Codex ni OpenCode, car aucun shell ne pourrait les relancer.
 
 [OpenCode](../agents.md#opencode-in-chat) nécessite la version 2. Sous Linux, cela fonctionne aussi pour Antigravity (`agy`). Le chat affiche chacune de ses réponses une fois terminée, et ses modifications sans vue des différences. Consultez [Antigravity dans son terminal](../agents.md#antigravity-in-its-terminal).
 

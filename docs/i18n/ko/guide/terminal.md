@@ -166,7 +166,7 @@ X11에서는 Fcitx5가 입력기가 비활성 상태일 때 이를 보고할 수
 
 ## 채팅
 
-새로 연 기본 Bash 또는 Zsh 탭에서 `claude`, `codex` 또는 `opencode`를 실행한 후 **F6**을 눌러 채팅으로 전환합니다. 제목 표시줄의 스위치는 항상 같은 대화의 두 가지 보기를 표시합니다.
+새로 연 기본 Bash 또는 Zsh 탭에서 `claude`, `codex` 또는 `opencode`를 실행한 후 **F6**을 눌러 채팅으로 전환합니다. 제목 표시줄의 스위치는 항상 같은 대화의 두 가지 보기를 표시합니다. 이런 탭에서는 **Ctrl+Z**를 눌러도 Codex나 OpenCode가 일시 중지되지 않습니다. 다시 실행해 줄 셸이 없기 때문입니다.
 
 [OpenCode](../agents.md#opencode-in-chat)는 버전 2가 필요합니다. Linux에서는 Antigravity(`agy`)에서도 작동합니다. 채팅에서는 각 응답이 완료되면 표시하며, 편집 사항은 변경 내용 비교 없이 표시합니다. [Antigravity의 터미널 연동](../agents.md#antigravity-in-its-terminal)을 참조하세요.
 

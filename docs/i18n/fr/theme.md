@@ -139,9 +139,11 @@ Faites un clic droit dans un champ de texte pour coller à l’endroit du pointe
 
 Sous **Largeur du chat**, **Pleine largeur** utilise par défaut l’intégralité du volet. **Lecture** centre les messages et la zone de rédaction dans une colonne d’une largeur maximale de 840 px. L’aperçu illustre le changement de marges.
 
+Le chat affiche vos messages et les réponses dans des bulles, les unes sous les autres. Activez **Messages des deux côtés** pour placer vos messages à droite et les réponses à gauche. Les appels d’outils, les avis et les approbations n’ont pas de bulle.
+
 ## Enregistrer ou annuler
 
-**Réinitialiser** prévisualise les valeurs par défaut de la page actuelle uniquement. La réinitialisation de Polices et disposition couvre les huit rôles, la largeur du chat et les retours automatiques à la ligne. Les couleurs et la langue restent inchangées. La réinitialisation de Langue sélectionne la langue du système et **Auto** pour la forme des caractères CJK. Cela désactive la ponctuation chinoise et l’alignement sur deux colonnes, et active les deux options d’espacement automatique. Cliquez sur **Enregistrer** ou appuyez sur **Ctrl+S** pour appliquer les modifications à toutes les fenêtres. Pour abandonner l’aperçu, cliquez sur **Annuler** ou sur le **×** du panneau, ou appuyez sur **Esc**.
+**Réinitialiser** prévisualise les valeurs par défaut de la page actuelle uniquement. La réinitialisation de Polices et disposition couvre les huit rôles, la largeur du chat, **Messages des deux côtés** et les retours automatiques à la ligne. Les couleurs et la langue restent inchangées. La réinitialisation de Langue sélectionne la langue du système et **Auto** pour la forme des caractères CJK. Cela désactive la ponctuation chinoise et l’alignement sur deux colonnes, et active les deux options d’espacement automatique. Cliquez sur **Enregistrer** ou appuyez sur **Ctrl+S** pour appliquer les modifications à toutes les fenêtres. Pour abandonner l’aperçu, cliquez sur **Annuler** ou sur le **×** du panneau, ou appuyez sur **Esc**.
 
 Choisissez **Tout réinitialiser** en bas de la barre latérale des paramètres ou appuyez sur **Alt+Shift+R**. La confirmation rétablit toutes les préférences et tous les raccourcis clavier, abandonne les modifications non enregistrées et conserve les hôtes, les agents modifiés et personnalisés, les extensions installées et les sessions. Les [extensions en dossier](worker.md#plugins-in-folders-experimental) sont désactivées et vous pouvez les réactiver. La boîte de dialogue sélectionne d’abord **Annuler**. Appuyez sur **Esc** pour annuler ou sur **Tab** puis **Entrée** pour confirmer.
 
@@ -191,6 +193,7 @@ Pour utiliser un éditeur externe, modifiez `~/.config/gladterm/settings.json`. 
   "chat_family": "Inter",
   "chat_fallbacks": ["", ""],
   "chat_ligatures": true,
+  "chat_sides": false,
   "chat_size": 14,
   "composer_family": "Inter",
   "composer_fallbacks": ["", ""],

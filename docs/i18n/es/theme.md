@@ -139,9 +139,11 @@ Haz clic con el botón derecho en un campo de texto para pegar en la posición d
 
 En **Ancho del chat**, **Ancho completo** utiliza de forma predeterminada todo el panel. **Ancho de lectura** centra los mensajes y el área de redacción en una columna de hasta 840 px de ancho. La vista previa muestra el cambio de márgenes.
 
+El chat muestra tus mensajes y las respuestas en burbujas, unas debajo de otras. Activa **Mensajes a dos lados** para poner tus mensajes a la derecha y las respuestas a la izquierda. Las llamadas a herramientas, los avisos y las aprobaciones no tienen burbuja.
+
 ## Guardar o cancelar
 
-**Restablecer** muestra una vista previa de los valores predeterminados únicamente de la página actual. Restablecer Fuentes y disposición abarca las ocho funciones, el ancho del chat y el ajuste de línea. No cambia los colores ni el idioma. Restablecer Idioma selecciona el idioma del sistema y **Automático** para la forma CJK. Desactiva la puntuación china y la alineación a dos columnas, y activa las dos opciones de espaciado automático. Haz clic en **Guardar** o pulsa **Ctrl+S** para aplicar los cambios a todas las ventanas. Para descartar la vista previa, haz clic en **Cancelar** o en la **×** del panel, o pulsa **Esc**.
+**Restablecer** muestra una vista previa de los valores predeterminados únicamente de la página actual. Restablecer Fuentes y disposición abarca las ocho funciones, el ancho del chat, **Mensajes a dos lados** y el ajuste de línea. No cambia los colores ni el idioma. Restablecer Idioma selecciona el idioma del sistema y **Automático** para la forma CJK. Desactiva la puntuación china y la alineación a dos columnas, y activa las dos opciones de espaciado automático. Haz clic en **Guardar** o pulsa **Ctrl+S** para aplicar los cambios a todas las ventanas. Para descartar la vista previa, haz clic en **Cancelar** o en la **×** del panel, o pulsa **Esc**.
 
 Elige **Restablecer todo** en la parte inferior de la barra lateral de la configuración o pulsa **Alt+Shift+R**. Al confirmar, se restauran todas las preferencias y atajos de teclado, se descartan las ediciones sin guardar y se conservan los hosts, agentes modificados y personalizados, complementos instalados y sesiones. Los [complementos en carpetas](worker.md#plugins-in-folders-experimental) se desactivan y puedes volver a activarlos. El cuadro de diálogo selecciona primero **Cancelar**. Pulsa **Esc** para cancelar o **Tab** y luego **Intro** para confirmar.
 
@@ -191,6 +193,7 @@ Para usar un editor externo, edita `~/.config/gladterm/settings.json`. Si `XDG_C
   "chat_family": "Inter",
   "chat_fallbacks": ["", ""],
   "chat_ligatures": true,
+  "chat_sides": false,
   "chat_size": 14,
   "composer_family": "Inter",
   "composer_fallbacks": ["", ""],

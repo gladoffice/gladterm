@@ -326,6 +326,43 @@ class Paired(unittest.TestCase):
             click("Enter")
             wait(lambda: self.text() != before)
 
+    def test_a_draft_outlives_control_and_the_session(self):
+        with share(self.path) as (process, code):
+            self.control(code)
+            self.edit()
+            ime(commit="exit")
+            with paused(process):
+                click("Release")
+                ime(commit=" 0")
+                time.sleep(1)
+            find("Read only")
+            find("Not sent")
+            find("exit 0")
+            assert not self.controlled()
+            click("Take control")
+            find("In control")
+            self.assertEqual(draft(), "exit 0")
+            click("Send")
+            find("$ exit 0")
+            wait(lambda: "exit" not in draft())
+            self.edit()
+            ime(commit="unsent")
+            # Another window ends the session. The phone keeps the text.
+            self.client.call("close", id=1)
+            find("Not sent")
+            find("unsent")
+            click("Back")
+            find("Control allowed")
+
+    def test_back_leaves_a_computer_that_does_not_answer(self):
+        with share(self.path) as (process, code):
+            self.control(code)
+            with paused(process):
+                click("Left arrow")
+                click("Back")
+                find("Sent input may have taken effect")
+            click("Back to pairing")
+
     def test_airplane_mode(self):
         with share(self.path) as (process, code):
             self.control(code)

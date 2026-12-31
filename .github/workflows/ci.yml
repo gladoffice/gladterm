@@ -1,47 +1,34 @@
-name: Diagnose agents
+name: Diagnose consoles
 on:
   push:
     branches: [wave/diag]
 permissions:
   contents: read
-  actions: read
-
+defaults:
+  run:
+    shell: bash
 jobs:
-  agents:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+  consoles:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-
-      # The programs stay on this runner. Never put them in a cache or an artifact.
-      - name: Download the pinned agent programs
-        run: tests/agents/install.sh
-
-      - uses: ./.github/actions/linux-tools
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: programs
-          run-id: 52883868369
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}
-
-      # Only loopback works inside, so no test can reach a real service.
-      - name: Exercise Chat with the real agent programs and no network
-        run: |
-          tar -xf "$RUNNER_TEMP/programs.tar.zst"
-          sudo ip netns add offline
-          sudo ip -n offline link set lo up
-          sudo ip netns exec offline sudo -u "$(id -un)" env "PATH=$PWD/target/agents:$PATH" \
-            python3 tests/ci.py 0 1 tests/ci-diag.txt
-
-      - name: Keep the pictures of failed tests
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: pictures-agents
-          path: native-ui/target/*.png
-          if-no-files-found: ignore
-          retention-days: 3
+      - uses: ./.github/actions/windows-rights
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+      - uses: ./.github/actions/libghostty
+      - run: cargo build --release --locked --features ghostty
+      - run: |
+          for i in {1..10}; do
+            echo "ROUND $i"
+            timeout 400 python tests/windows/test_service.py Service.test_a_new_height_keeps_the_rows_of_the_console \
+              Service.test_a_new_width_keeps_the_rows_of_the_console \
+              Service.test_long_rows_and_full_screen_programs_survive_a_new_size || true
+          done

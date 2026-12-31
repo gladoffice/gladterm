@@ -220,7 +220,11 @@ class Watch:
         while not condition(*self.sample()):
             if monotonic() > end:
                 problems = "\n".join(self.problems)
-                raise TimeoutError(f"{what}: {self.chat}, {self.service}\n{problems}")
+                # A refused answer names its reason in the window.
+                said = [name for node in nodes() if (name := node.get_name())]
+                raise TimeoutError(
+                    f"{what}: {self.chat}, {self.service}\n{problems}\n{said}"
+                )
 
     def rest(self):
         end = monotonic() + 1
@@ -276,17 +280,12 @@ class Watch:
             wait("only this choice", lambda: checked() == [once])
         press(Atspi.Role.BUTTON, "Confirm" if allow else "Cancel")
         self.until("answer", lambda *_: not self.asks())
+        # Before anything slow, because the work after it can be short.
+        self.until("result", lambda *_: ASKS not in (self.chat[-1], self.service[-1]))
         focus("Message")
         x("key", "ctrl+a", "BackSpace")
         wait("empty composer", lambda: not text(composer()))
-        self.until("result", lambda *_: self.chat[-1] != ASKS)
-        try:
-            assert not allow or wait("file", file.exists)
-        finally:
-            for log in (HOME / ".codex/sessions").rglob("*.jsonl"):
-                for row in log.read_text().splitlines():
-                    if "function_call" in row:
-                        print("ROW", row[:1500], flush=True)
+        assert not allow or wait("file", file.exists)
 
 
 def checked():

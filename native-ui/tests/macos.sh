@@ -124,9 +124,11 @@ finish() {
     screencapture -x "$out/last.png" || true
     cp "$work/desktop.log" "$out/" || true
     if [[ ${desktop:-} ]]; then kill "$desktop" 2>/dev/null || true; fi
+    kill ${freezer:-} 2>/dev/null || true
     looks || true
     for id in $("${gt[@]}" list 2>/dev/null | cut -d' ' -f1); do "${gt[@]}" close "$id"; done
     "${gt[@]}" stop 2>/dev/null || true
+    if [[ -e $work/state.dmg ]]; then hdiutil detach -quiet -force "$work/disk" || true; fi
     rm -rf "$work"
     exit "$status"
 }
@@ -158,8 +160,9 @@ close_tab() {
     press 36
 }
 windows() {
-    [[ $(osascript -e "tell application \"System Events\" to count windows of \
-        (first process whose unix id is $desktop)") -eq $1 ]]
+    local count
+    count=$(osascript -e "tell application \"System Events\" to count windows of \
+        (first process whose unix id is $desktop)") && [[ $count == "$1" ]]
 }
 gone() { ! kill -0 "$1" 2>/dev/null; }
 # Ask as the Dock does. A reason makes it the request of a logout.
@@ -253,9 +256,12 @@ empty() { [[ $(red) -eq 0 ]]; }
 picture() { sleep 1; screencapture -x "$out/$1.png"; }
 
 now() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
+# A window of the command `open` never saves its layout. An empty third argument
+# starts GladTerm as its icon does, which restores the layout and saves it.
 start() {
     began=$(now)
-    (cd "$work/${2:-project}" && exec "${gt[@]}" open) > "$work/desktop.log" 2>&1 &
+    # shellcheck disable=SC2086 # An empty command leaves no argument.
+    (cd "$work/${2:-project}" && exec "${gt[@]}" ${3-open}) > "$work/desktop.log" 2>&1 &
     desktop=$!
     wait_for grep -q '^GPU' "$work/desktop.log"
     echo "$1: $(($(now) - began)) ms to the first frame" | tee -a "$out/times.txt"
@@ -539,6 +545,180 @@ quit "$desktop"
 sleep 1
 press 36 # Keep the sessions.
 wait_for gone "$desktop"
+
+# The next windows keep their layout on a small disk.
+usual=("${gt[@]}")
+gt=(env -i XDG_STATE_HOME="$work/disk" "${usual[@]:2}")
+mkdir "$work/disk"
+hdiutil create -quiet -size 40m -fs HFS+J -volname state "$work/state.dmg"
+hdiutil attach -quiet -nobrowse -mountpoint "$work/disk" "$work/state.dmg"
+layout=$work/disk/gladterm/last-window.json
+
+# A program that uses the pixel mouse and sends notifications. It writes what
+# the test puts into a pipe and keeps everything that it receives.
+mkfifo "$work/home/commands"
+cat > "$work/home/bin/program" <<'PL'
+#!/usr/bin/perl
+use strict; use warnings;
+system "stty raw -echo";
+$| = 1;
+open my $commands, "+<", "$ENV{HOME}/commands" or die $!;
+open my $received, ">", "$ENV{HOME}/received" or die $!;
+while (1) {
+    my $ready = "";
+    vec($ready, fileno $_, 1) = 1 for *STDIN, $commands;
+    select $ready, undef, undef, undef;
+    if (vec $ready, fileno STDIN, 1) {
+        sysread STDIN, my $data, 65536 or last;
+        syswrite $received, $data;
+    }
+    if (vec $ready, fileno $commands, 1) {
+        sysread $commands, my $data, 65536;
+        last if $data eq "end";
+        syswrite STDOUT, $data;
+    }
+}
+system "stty sane";
+PL
+chmod +x "$work/home/bin/program"
+received=$work/home/received
+# Opened for both ways, so that a missing reader cannot block the test.
+send() { printf "$1" 1<> "$work/home/commands"; }
+got() { grep -qF -- "$1" "$received"; }
+clicks() { [[ $(LC_ALL=C grep -o '<0;[0-9]*;[0-9]*m' "$received" | wc -l) -eq $1 ]]; }
+start 'Fifth start' project ''
+wait_for shows 'project %'
+keys 'keystroke "program"'
+press 36
+wait_for test -e "$received"
+send '\033]99;i=q:p=?;\033\\'
+wait_for got 'i=q:p=?;a='
+# The same places as cells and as pixels. Their distances are checked below.
+places=('400 300' '402 300' '404 303' '250 450')
+clicked=0
+for mode in 1006 1016; do
+    send "\\033[?1000h\\033[?${mode}h"
+    sleep 1
+    for place in "${places[@]}"; do
+        mouse inside $place
+        wait_for clicks "$((++clicked))"
+    done
+done
+perl -0777 -ne '
+    my @at;
+    while (/\e\[<0;(\d+);(\d+)M\e\[<0;(\d+);(\d+)m/g) {
+        die "Released elsewhere\n" if $1 != $3 || $2 != $4;
+        push @at, [$1, $2];
+    }
+    print "Mouse: ", join(" ", map "$_->[0],$_->[1]", @at), "\n";
+    die "Expected 8 clicks\n" if @at != 8;
+    for (0 .. 3) {
+        my ($cell, $pixel) = @at[$_, $_ + 4];
+        die "Pixel and cell differ\n" if int(($pixel->[0] - 1) / 9) + 1 != $cell->[0]
+            || int(($pixel->[1] - 1) / 19) + 1 != $cell->[1];
+    }
+    # The window draws cells of 8 by 18 points. Pixels are whole numbers.
+    for ([1, 2, 0], [2, 4, 3], [3, -150, 150]) {
+        my ($i, $x, $y) = @$_;
+        die "Wrong distance to click $i\n" if abs($at[4 + $i][0] - $at[4][0] - $x * 9 / 8) >= 1
+            || abs($at[4 + $i][1] - $at[4][1] - $y * 19 / 18) >= 1;
+    }
+' "$received" | tee -a "$out/times.txt" || fail 'The pixel mouse reports other places than the cells'
+send '\033[?1000l\033[?1016l'
+# A critical notification stays in the list while its terminal is in front.
+listed() { list=$("${gt[@]}" notification list) && [[ $list == *"$1"* ]]; }
+unlisted() { list=$("${gt[@]}" notification list) && [[ $list != *"$1"* ]]; }
+send '\033]99;i=1:d=0:c=1:u=2;Mac test\033\\\033]99;i=1:p=body;two of 40\033\\'
+wait_for listed 'Mac test'
+wait_for listed 'two of 40'
+picture notification
+send '\033]99;i=1:c=1:u=2;Newer\033\\'
+wait_for listed Newer
+unlisted 'Mac test' || fail 'The newer notification did not replace the older one'
+if got 'i=1:p=close;'; then fail 'The program learned of an end too early'; fi
+"${gt[@]}" notification clear
+wait_for got 'i=1:p=close;'
+send '\033]99;i=2:u=2;Taken back\033\\'
+wait_for listed 'Taken back'
+send '\033]99;i=2:p=close;\033\\'
+wait_for unlisted 'Taken back'
+send end
+
+# A logout ends while the disk with the layout is full or never answers. The
+# runner cannot log out, so the window gets the request of a logout.
+# The window waits two seconds for the disk. The rest is for a slow runner. The
+# system keeps a process that exits until its last call to the disk returns.
+exiting() { [[ $(ps -o stat= -p "$desktop") =~ ^$|[EZ] ]]; }
+log_out() {
+    began=$(now)
+    quit "$desktop" logo
+    wait_for exiting
+    took=$(($(now) - began))
+    echo "Logout, $1: $took ms" | tee -a "$out/times.txt"
+    if ((took > 10000)); then fail "The logout took too long: $1"; fi
+}
+ended() {
+    wait_for gone "$desktop"
+    if gone "$desktop"; then wait "$desktop" || fail "The desktop ended with $?"; fi
+}
+keys 'keystroke "echo kept$((40+2))"'
+press 36
+wait_for shows kept42
+log_out 'disk with space'
+ended
+wait_for test -s "$layout"
+[[ -s $layout ]] || find "$work/disk" "$work/home/.local/state" -ls
+cp "$layout" "$work/layout.json"
+start 'Sixth start' project ''
+wait_for shows kept42
+keys 'keystroke "t" using command down'
+wait_for hides kept42
+wait_for shows 'project %'
+filled=0
+for size in 1048576 4096; do
+    while dd if=/dev/zero of="$work/disk/fill$((++filled))" bs="$size" count=1 2> /dev/null; do :; done
+done
+df -k "$work/disk"
+keys 'keystroke "echo full$((40+2))"'
+press 36
+wait_for shows full42
+log_out 'full disk'
+ended
+cat "$work/desktop.log"
+grep -q 'Cannot save the window layout' "$work/desktop.log" || fail 'The disk was not full'
+cmp "$layout" "$work/layout.json" || fail 'A full disk damaged the layout'
+
+rm "$work/disk"/fill*
+start 'Seventh start' project ''
+wait_for shows kept42
+# Every change on the disk waits until this program ends.
+perl -e '
+    $| = 1;
+    open my $file, "<", shift or die $!;
+    fcntl $file, 53, 0 or die "F_FREEZE_FS: $!"; # Not in the Fcntl module.
+    print "frozen\n";
+    sleep 120;' "$layout" > "$work/frozen" &
+freezer=$!
+wait_for grep -q frozen "$work/frozen"
+touch "$work/disk/probe" &
+probe=$!
+sleep 1
+if gone "$probe"; then fail 'The disk still answers'; fi
+keys 'keystroke "echo waits$((40+2))"'
+press 36
+wait_for shows waits42
+log_out 'disk that hangs'
+grep -q 'Cannot save the window layout' "$work/desktop.log" || fail 'The disk did not hang'
+if gone "$probe"; then fail 'The disk answered before the logout ended'; fi
+picture hanging
+kill "$freezer"
+ended
+wait "$probe" || true
+cat "$work/desktop.log"
+perl -MJSON::PP -e '
+    open my $file, "<", shift or die $!;
+    die "No tabs\n" if !@{decode_json(join "", <$file>)->{tabs}};' "$layout" || fail 'A disk that hangs damaged the layout'
+gt=("${usual[@]}")
 
 # Start as the Finder does, without a locale or a terminal.
 if [[ $app ]]; then

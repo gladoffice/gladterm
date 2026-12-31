@@ -1521,10 +1521,13 @@ async fn deliver(
         let Some((before, then, reply)) = sent.map_err(|_| GONE.to_owned())?? else {
             return Ok(());
         };
-        reply
-            .recv()
-            .await
-            .map_err(|_| crate::chat::UNCONFIRMED.to_owned())??;
+        let written = reply.recv().await;
+        match written.map_err(|_| crate::chat::UNCONFIRMED.to_owned())? {
+            Ok(_) => {}
+            // The dialog was drawn again at this moment, and no key reached it.
+            Err(reason) if crate::chat::refused_before_writing(&reason).is_some() => continue,
+            Err(reason) => return Err(reason),
+        }
         let start = Instant::now();
         loop {
             let (now, other) = this

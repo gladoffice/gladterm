@@ -25,11 +25,13 @@ use std::{
     process::Command,
 };
 
-/// Open a directory only to look up names in it.
+/// Open a directory only to look up names in it. Since macOS 13 this needs no
+/// right to list it. Older systems ignore the part of O_SEARCH they do not know.
 pub const PIN_DIRECTORY: OFlags = OFlags::DIRECTORY
     .union(OFlags::NOFOLLOW)
     .union(OFlags::CLOEXEC)
-    .union(OFlags::from_bits_retain(libc::O_EVTONLY as u32));
+    .union(OFlags::from_bits_retain(libc::O_EVTONLY as u32))
+    .union(OFlags::from_bits_retain(libc::O_SEARCH as u32));
 
 /// Refuse a symlink in any component. The libc crate does not define it yet.
 const O_NOFOLLOW_ANY: u32 = 0x2000_0000;

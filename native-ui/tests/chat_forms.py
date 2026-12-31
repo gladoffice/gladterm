@@ -6,7 +6,10 @@ import re
 import shutil
 import signal
 import subprocess as sp
+import threading
+from contextlib import contextmanager
 from pathlib import Path
+from random import uniform
 from time import monotonic, sleep
 
 import classic
@@ -465,6 +468,23 @@ def exercise(api):
         # A key for the form that comes too late does not join the draft.
         x("key", "z", "space", "ctrl+shift+e")
 
+    @contextmanager
+    def redrawing():
+        """The program draws again and again, also between a check and its key."""
+        stop = threading.Event()
+
+        def draw():
+            while not stop.wait(uniform(0.05, 0.09)):
+                os.kill(pid, signal.SIGWINCH)
+
+        thread = threading.Thread(target=draw)
+        thread.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            thread.join()
+
     answers = []
     with window(cli=[APP, "open", "--cd", work, "--", *BASH]):
         wait("shell", terminal_active)
@@ -574,6 +594,14 @@ def exercise(api):
         x("type", "red, green")
         x("key", "Return")
         done(["搜索, 终端, red, green"])
+
+        # A key that a new drawing kept out was not written. Chat looks again.
+        for _ in range(3):
+            ask("many")
+            x("key", "1", "3")
+            with redrawing():
+                x("key", "Return")
+                done(["搜索, 终端"])
         row = {
             "type": "user",
             "message": {"content": [{"type": "tool_result", "tool_use_id": "q"}]},

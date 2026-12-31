@@ -97,6 +97,7 @@ jobs:
           set +e
           trap 'failed=1; echo "::error::$BASH_COMMAND"' ERR
           ./gladterm --version
+          zsh --version
           tests/run.sh tests.test_daemon tests.test_acp tests.test_startup tests.test_launcher \
             tests.test_agents tests.test_shell_marks.Zsh tests.test_stress
           GLADTERM_ENGINE=alacritty tests/run.sh tests.test_daemon

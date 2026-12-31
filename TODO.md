@@ -47,7 +47,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Verify LAN pairing, revocation and a user-provided Cloudflare Tunnel on separate physical devices.
 - [ ] Finish the macOS port on Intel and Apple silicon and test it on real Macs, including macOS 11 and Apple silicon. Sign and notarize the DMG and offer it through Homebrew Cask.
 - [ ] Verify that an installed alpha.1 reports the next published release and shows the right update steps for each package format.
-- [ ] Try the marks of prompts and commands with Zsh 5.10 and on macOS.
+- [x] Try the marks of prompts and commands with the development version of Zsh 5.10 and on macOS. The [tests of Zsh](tests/test_shell_marks.py) pass with both.
 - [ ] Test Windows 10, a real SSH host and a screen reader such as NVDA on Windows.
 - [x] Let `gladterm tab reopen` [open an older local tab](docs/guide/workspace.md#reopen-a-closed-tab) when the tab closed last belongs to another host. The shortcut still reopens the last tab of any host.
 - [x] Run the [desktop test for hosts](native-ui/tests/hosts.py) in CI with [a private SSH server](tests/ssh_tunnel.py). It covers the SSH connection of a closed and reopened tab.
@@ -64,12 +64,12 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Start the 16 terminal agents that nobody had tried with their real program. All 16 started on GitHub's runners, and 11 took a turn with a test model.
 - [ ] Test Amp, Cursor, Devin, Droid and Kiro after login. Check a turn, the status and the options that [Settings warns about](native-ui/src/agents/options.rs).
 - [ ] Have a person use GladTerm with VoiceOver on a real Mac.
-- [ ] Open a known file from a folder without the right to list it on macOS. Linux can, but macOS holds folders with the right to read them.
+- [x] Open a known file from a folder without the right to list it on macOS. The [test on Unix](native-ui/src/views/navigation.rs) passed on macOS 15. Versions 11 and 12 were not tried.
 - [ ] Check a macOS logout with a full disk and with a state folder that hangs.
 - [ ] Sign in to Claude Code or gh on a real Mac whose service was started over SSH. Check folder links and SSHFS names there too.
-- [ ] Try the exchange of plugin folders on Windows. [A test](native-ui/src/packages/installer.rs) keeps a file open during an update and a removal. It has to pass there.
+- [x] Try the exchange of plugin folders on Windows. [A test](native-ui/src/packages/installer.rs) keeps a file open during an update and a removal. It passed there.
 - [x] Try OSC 99 notifications and the pixel mouse [over a real SSH connection](native-ui/tests/mixed_hosts.py). The mouse was checked in a split of two hosts at the scales 1, 1.25 and 1.5 on X11, notifications at scale 1.
-- [ ] Try OSC 99 notifications and the pixel mouse on macOS.
+- [x] Try OSC 99 notifications and the pixel mouse on macOS in a [real window](native-ui/tests/macos.sh). Notifications were checked inside the window and in the list, not in the Notification Center.
 - [x] Compare the speed of plain text output [before and after the picture protocols](bench/daemon.md#plain-output-before-and-after-the-picture-protocols). The service shows no clear change.
 - [x] Name Kitty's `rowcolumn-diacritics.txt` in [NOTICE.md](NOTICE.md#dependency-inventory).
 - [x] Support [Files multi-selection](native-ui/tests/file_moves.py) across folders with shared actions, mixed permissions, the total size of selected files and conflict checks before moving entries.

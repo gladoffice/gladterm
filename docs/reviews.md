@@ -26,6 +26,21 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-31 · The whole code before 1.0.0
+
+| | |
+|---|---|
+| Code read | `ba49acc2`, then the changes after it up to the commit before this entry |
+| Models | Claude Opus 5.6 at medium effort: ten readers, one for each area and one for the Ghostty engine. Other agents of the same model wrote the changes. Every change was reviewed by one that had not written it. |
+| Read in full | Service, command line, adapters, tabs, views, Editor, Files, Git, Chat, platform code, the user guide, and the source of the Android and iPhone apps |
+| Not reviewed | Upstream GPUI and Ghostty code, lock files, generated bindings, icons and launcher images |
+| Findings of the first reading | No P0. Nine small P1 on the desktop and nine in the phone apps, all from reading. Among them: Up and Down in Editor forgot the column after a short line, the window kept pictures of a terminal after it reconnected, and the Android keyboard closed at every Send. Wrong statements in the guide were corrected too. |
+| Trust boundaries | Two reviewers read them as attackers, first the program and then the fixes. The rules now in force are in the [guide for the outside review](security-review.md). A fix that could not hold was dropped instead of extended. |
+| Fresh look | About 750 lines without a use were removed. Four first attempts, for following files, the Markdown preview, screen readers and Chat, had defects and were planned again as a whole instead of patched. |
+| Translations | About 500 interface texts in the 41 catalogs were corrected. Three other readers compared them with the old ones. Five had become worse and were changed again. Nobody who speaks these languages has checked them. |
+| Known and left | Compressed Codex conversations that cannot be unpacked are tried again by every search. A phone terminal that is not full can move while someone reads higher up. |
+| Not tried | Assistive technology with a person, real phones, a shared Windows computer |
+
 ### 2026-12-31 · Clicks in the frame before a change
 
 | | |

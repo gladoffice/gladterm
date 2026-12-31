@@ -832,6 +832,19 @@ impl Tabs {
             let closed = tab.clone();
             let result = match result {
                 Ok(()) => this.update_in(cx, |tabs, w, cx| {
+                    // Another command can have attached one meanwhile.
+                    let mut open = None;
+                    ready.retain(|(_, part)| {
+                        let Ready::Terminal { session, .. } = part else {
+                            return true;
+                        };
+                        let shown = tabs.pane_showing(&session.instance, session.id, cx);
+                        open = open.or(shown);
+                        shown.is_none()
+                    });
+                    if let Some(key) = open.filter(|_| ready.is_empty()) {
+                        return key;
+                    }
                     let at = beside
                         .and_then(|key| tabs.tab_with(key))
                         .map_or(closed.index, |i| i + 1);

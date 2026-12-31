@@ -910,7 +910,7 @@ mod tests {
             name: "Mine".into(),
             ..builtin("sky").unwrap().clone()
         };
-        let file = elsewhere.path().join("mine.json");
+        let file = elsewhere.path().join("mine.gladtheme.json");
         theme.write(&file, false)?;
         let link = path(dir.path(), "user:Mine")?;
         std::os::unix::fs::symlink(&file, &link)?;

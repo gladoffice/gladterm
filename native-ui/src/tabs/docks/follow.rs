@@ -125,7 +125,7 @@ impl Tabs {
                     _ => root,
                 };
                 // Files opens here next, not where it was closed before.
-                self.docks.closed_tree = None;
+                self.docks.closed = None;
                 self.docks.project.clone_from(&path);
                 self.docks.chosen = Some(path);
             }

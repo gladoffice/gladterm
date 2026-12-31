@@ -92,6 +92,11 @@ impl Views {
         let open: HashSet<_> = open.cloned().collect();
         let mut paths = open.clone();
         paths.extend(self.file_status.snapshot.watch.clone());
+        // The folder above tells when a missing root returns.
+        let root = self.dirs.get(&self.root);
+        if root.is_some_and(|dir| dir.message.is_some()) {
+            paths.extend(self.root.parent().map(Path::to_owned));
+        }
         if !self.look.ignored {
             let places = open.iter().map(|path| &self.dirs[path].contents.places);
             paths.extend(places.flat_map(|p| p.above.iter().chain(&p.git)).cloned());

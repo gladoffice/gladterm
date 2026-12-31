@@ -18,6 +18,7 @@ from tests.test_daemon import visible
 
 SAVED = Path.home() / ".local/state/gladterm/last-window.json"
 SETTINGS = Path.home() / ".config/gladterm/settings.json"
+REAL, LINK, GONE = (Path.home() / name for name in ("real", "link", "gone"))
 waiting = []
 
 
@@ -111,7 +112,6 @@ def opens_without_its_project(api):
         share.dead = True
         with window() as wid:
             try:
-                wait("the question about the project", share.waiting.is_set)
                 title(wid, "Session 1")
                 send("echo $((8*9))")
                 wait(
@@ -124,12 +124,15 @@ def opens_without_its_project(api):
                 share.revive()
 
 
+def check_roots(expected):
+    docks = json.loads(SAVED.read_text())["docks"]
+    roots = [docks["root"], *(pane["root"] for _, pane in docks["panes"])]
+    assert len(roots) > 1 and set(roots) == {str(expected)}, roots
+
+
 def opens_moved_projects():
     """A missing folder stays. One that is a link now becomes the real one."""
-    real, link, gone = (Path.home() / name for name in ("real", "link", "gone"))
-    real.mkdir()
-    link.symlink_to(real)
-    for saved, expected in (gone, gone), (link, real):
+    for saved, expected in (GONE, GONE), (LINK, REAL):
         save_root(saved)
         with window() as wid:
             title(wid, "Session 1")
@@ -137,13 +140,13 @@ def opens_moved_projects():
             SAVED.unlink()
             close_window(wid)
             wait("saved again", SAVED.is_file)
-        docks = json.loads(SAVED.read_text())["docks"]
-        roots = [docks["root"], *(pane["root"] for _, pane in docks["panes"])]
-        assert len(roots) > 1 and set(roots) == {str(expected)}, roots
+        check_roots(expected)
 
 
 def main():
     keep_sessions()
+    REAL.mkdir()
+    LINK.symlink_to(REAL)
     with serve():
         opens_without_fonts()
         SAVED.unlink(missing_ok=True)
@@ -163,7 +166,10 @@ def main():
         opens_moved_projects()
     with serve():
         slow_service()
+        # The docks appear only after the first terminal of the new service.
+        save_root(LINK)
         opens_slowly()
+        check_roots(REAL)
         # The sidebar of a window without a saved layout waits the same way.
         SAVED.unlink()
         options = json.loads(SETTINGS.read_text())

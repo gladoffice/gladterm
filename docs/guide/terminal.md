@@ -58,7 +58,8 @@ GladTerm describes its window to Orca on Linux, VoiceOver on macOS and NVDA or N
 - Lists, menus and the tree of Files say the position of a row and how many rows there are.
 - The hex editor offers each row of bytes, and the arrow keys read the selected byte. The preview of a Markdown file offers its headings and text. Links in that text need the mouse.
 - Questions, errors and notices are read once when they appear. A dialog offers all its text. The question of an agent for GladTerm names the shortcut that moves the keyboard to it.
-- Tabs and panes that you cannot see offer nothing.
+- Tabs and panes that you cannot see offer nothing. A window announces nothing while you are in another one. A question that waits there is read when you return. Notices and errors that appeared while you were away are read then too.
+- A tab says whether its agent works, waits for you, failed or finished.
 
 GladTerm cannot detect a password prompt on Windows, inside SSH, tmux or a program that reads single keys, such as `sudo` when it shows asterisks. GladTerm gives out no characters that the program does not show, but the text around the prompt remains readable. A screen reader that speaks keys itself, such as NVDA or VoiceOver, can still speak what you type there. Turn off its key echo first. A session service from before an upgrade reports no hidden input until you [restart it](../linux-release.md#switch-the-daemon).
 

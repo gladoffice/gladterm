@@ -537,8 +537,11 @@ impl Views {
             pane = pane.child(self.pointer(cx));
         }
         pane = pane.children(crate::scrollbar::vertical(&self.tree_scroll, cx));
-        // Always the same one if several folders have an error.
-        let failed = self.dirs.iter().filter(|(_, dir)| dir.message.is_some());
+        // Always the same one if several folders in view have an error.
+        let nested = self.look.mode != Mode::Icons;
+        let failed = self.dirs.iter().filter(|(path, dir)| {
+            dir.message.is_some() && (nested || **path == self.root) && !self.hides(path)
+        });
         let first = failed.min_by_key(|(path, _)| *path);
         if let Some(error) = first.and_then(|(_, dir)| dir.message.as_deref()) {
             pane = pane.child(notice(ui, error));

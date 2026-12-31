@@ -780,7 +780,7 @@ class FileBrowser(ProjectDesktop):
 
     @unittest.skipIf(os.geteuid() == 0, "root may read every folder")
     def test_an_unreadable_folder_closes_together_with_its_error(self):
-        locked = Path.cwd() / "vault"
+        locked = Path.cwd() / "src/.vault"
         locked.mkdir()
         locked.chmod(0)
         self.addCleanup(locked.chmod, 0o700)
@@ -792,11 +792,14 @@ class FileBrowser(ProjectDesktop):
         with self.project_window():
             wait("folder listed", lambda: file_visible(3))
             self.assertFalse(error())
-            click(142, file_row(3))
+            click(142, file_row(1))
             wait("reason below the tree", error)
             capture_view("unreadable-folder")
-            x("sleep", 0.6)  # Not a double click.
-            click(142, file_row(3))
+            keys("ctrl+h")
+            wait("no reason for a hidden folder", lambda: not error())
+            keys("ctrl+h")
+            wait("reason with the folder", error)
+            click(142, file_row(1))
             wait("no reason for a closed folder", lambda: not error())
             click(370, 340)
 

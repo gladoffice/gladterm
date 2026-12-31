@@ -237,7 +237,8 @@ enum Request {
 }
 
 fn valid_label(text: &str) -> bool {
-    !text.trim().is_empty() && text.len() <= 128 && !text.contains(char::is_control)
+    let hides = |c: char| c.is_control() || gladterm_control::readable::reorders(c);
+    !text.trim().is_empty() && text.len() <= 128 && !text.contains(hides)
 }
 
 #[derive(Default)]

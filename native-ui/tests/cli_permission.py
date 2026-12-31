@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from pathlib import Path
 from time import sleep
 
@@ -354,6 +355,8 @@ def older_commands(cli, agent, pane):
         return agent.finish(base)
 
     read = "get-text", "--pane-id", pane
+    # The name that a program chose never stands before the real number.
+    cli.text("terminal", "rename", "--pane", pane, "Session (PTY) 99")
     base = agent.start("cli", "--window", cli.window, *read)
     wait("read permission", asked)
     # A reader hears the terminal that the command reads, and how to answer.
@@ -363,8 +366,10 @@ def older_commands(cli, agent, pane):
         if node.get_role_name() == "label"
     ]
     assert "Terminal" in labels, labels
-    assert any("Terminal: " in name and "Alt" in name for name in labels), labels
+    target = re.compile(r"Terminal: Session \(PTY\) (?!99)\d+ · Session \(PTY\) 99\b")
+    assert any(target.search(name) and "Alt" in name for name in labels), labels
     answer("Deny")
+    cli.text("terminal", "rename", "--pane", pane, "")
     code, _, err = agent.finish(base)
     assert code == 1 and "denied" in err, err
     code, out, err = older("Allow once", *read)

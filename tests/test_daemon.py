@@ -2064,7 +2064,7 @@ os.write(1,b"received "+first+second)
         owner.call("rename", **key, name="Mes tests")
         with self.assertRaisesRegex(ValueError, "already controlled"):
             editor.call("rename", **key, name="other")
-        for invalid in [" ", "a\nb", "\x1b[2J", "字" * 43]:
+        for invalid in [" ", "a\nb", "\x1b[2J", "a\u202eb", "字" * 43]:
             with self.assertRaisesRegex(ValueError, "session name"):
                 owner.call("rename", **key, name=invalid)
         owner.call("input", id=self.sid, data=list(b"ok\r"), expected=frame["seq"])

@@ -297,6 +297,14 @@ impl Seen {
     }
 }
 
+/// Programs can choose the names of a session and its tab. The number is real, so
+/// it comes first, where a narrow card never cuts it off.
+fn number_first(session: u64, name: Option<&str>, tab: Option<&str>) -> String {
+    let title = crate::tabs::session_title(session);
+    let parts = [Some(title.as_str()), name, tab];
+    parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
+}
+
 pub(in crate::tabs) fn agent_title(name: &str) -> &str {
     crate::chat::Harness::lookup(name)
         .map(|h| h.title())
@@ -601,19 +609,12 @@ impl Tabs {
 
     fn session_name(&self, session: u64, cx: &gpui::App) -> String {
         let pane = self.pane_with(session, cx);
+        // No folder: the program can have left it since the last list.
         let page = pane.and_then(|pane| self.pages.iter().find(|(key, _)| *key == pane));
-        let name = page.map_or_else(
-            || crate::tabs::session_title(session),
-            |(_, page)| {
-                // No folder: the program can have left it since the last list.
-                let page = page.read(cx);
-                crate::tabs::session_name(session, page.named.as_deref(), None)
-            },
-        );
-        match pane.and_then(|pane| self.tab_with(pane)) {
-            Some(tab) => format!("{name} · {}", self.tab_title(tab, cx)),
-            None => name,
-        }
+        let name = page.and_then(|(_, page)| page.read(cx).named.as_deref());
+        let tab = pane.and_then(|pane| self.tab_with(pane));
+        let tab = tab.map(|tab| self.tab_title(tab, cx));
+        number_first(session, name, tab.as_deref())
     }
 
     pub(in crate::tabs) fn render_question(
@@ -952,6 +953,15 @@ mod tests {
         let text = readable(call.line()).unwrap();
         assert!(!text.contains(&" ".repeat(33)) && !text.contains('\u{3164}'));
         assert!(text.ends_with(r#"\u{3164}; rm x""#), "{text}");
+    }
+
+    #[test]
+    fn the_number_of_a_terminal_comes_before_its_names() {
+        assert_eq!(
+            number_first(7, Some("Session (PTY) 3"), Some("make")),
+            "Session (PTY) 7 · Session (PTY) 3 · make"
+        );
+        assert_eq!(number_first(7, None, None), "Session (PTY) 7");
     }
 
     #[test]

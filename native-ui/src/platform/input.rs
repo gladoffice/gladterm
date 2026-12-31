@@ -420,7 +420,7 @@ mod tests {
 
     /// A key as a system reports it. `prefers` is what Windows adds if the
     /// modifiers change the character.
-    fn press(key: &str, text: Option<&str>, prefers: bool) -> KeyDownEvent {
+    fn press(key: &'static str, text: Option<&str>, prefers: bool) -> KeyDownEvent {
         KeyDownEvent {
             keystroke: Keystroke {
                 key_char: text.map(Into::into),
@@ -436,7 +436,8 @@ mod tests {
         let polish = [("a", "ą"), ("c", "ć"), ("x", "ź"), ("z", "ż"), ("s", "ś")];
         let czech = [("v", "@"), ("x", "#"), ("c", "&"), ("f", "[")];
         for (key, text) in polish.into_iter().chain(czech) {
-            let e = press(&format!("ctrl-alt-{key}"), Some(text), true);
+            let mut e = press("ctrl-alt-a", Some(text), true);
+            e.keystroke.key = key.into();
             assert!(types(&e, None) && !commands(&e, None), "{text}");
             assert!(alt_gr_types(&e, || true), "{text}");
             // The left keys can still be a shortcut of the window.

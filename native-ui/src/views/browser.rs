@@ -720,7 +720,7 @@ impl Views {
     /// Both rows of every view of Git: its own buttons from `git_bar` with the
     /// branch, then the folder.
     pub(super) fn git_toolbar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
-        let bar = self.git_bar(ui, cx).children(self.branch_label(ui, cx));
+        let bar = self.git_bar(ui, cx).children(self.branch_label(ui));
         self.measured(div().flex_none().flex().flex_col().child(bar))
             .child(self.path_row(self.folder_field(cx), ui, cx))
             .when_some(self.notice.as_ref(), |d, text| d.child(notice(ui, text)))

@@ -1456,7 +1456,7 @@ mod tests {
     fn a_text_fits_only_if_every_row_does() {
         // Nine rows of 20 columns, which can be half empty.
         let fits_here = |text: &str| fits(text, 280., 200., 14.);
-        for (text, most) in [("a", 90), ("字", 45), ("a\n", 9), ("a\r\u{2028}", 5)] {
+        for (text, most) in [("a", 90_usize), ("字", 45), ("a\n", 9), ("a\r\u{2028}", 5)] {
             // The box drops line breaks at the end.
             let text = |n| format!("{}b", text.repeat(n - 1));
             assert!(fits_here(&text(most)), "{most}");

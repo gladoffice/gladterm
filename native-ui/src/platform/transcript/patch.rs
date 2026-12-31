@@ -22,7 +22,7 @@ pub(crate) fn read(group: Option<u32>, session: &str, id: &str) -> Result<Patch,
 
 fn find(log: &Path, id: &str) -> Result<Patch, &'static str> {
     let mut found = None;
-    let mut offset = 0;
+    let mut offset = None;
     tail(log, &mut offset, "tool_result", |row| {
         if row["type"] != "user" || row["isSidechain"] == true || row["isMeta"] == true {
             return;
@@ -44,7 +44,7 @@ fn find(log: &Path, id: &str) -> Result<Patch, &'static str> {
         );
     })
     .map_err(|_| UNREADABLE)?;
-    found.unwrap_or(Err(if offset > WINDOW {
+    found.unwrap_or(Err(if offset > Some(WINDOW) {
         "Transcript search cut short. Call not found in the last 4 MiB."
     } else {
         "Call not found in the transcript."

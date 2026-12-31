@@ -230,7 +230,7 @@ impl Views {
 
     /// The branch at the end of the other buttons. It takes only the room that
     /// they leave.
-    pub(super) fn branch_label(&self, ui: UiColors, cx: &Context<Self>) -> Option<Div> {
+    pub(super) fn branch_label(&self, ui: UiColors) -> Option<Div> {
         let (_, branch) = self.line.head.as_ref().filter(|head| head.0 == self.root)?;
         let label = div()
             .id("git-branch")

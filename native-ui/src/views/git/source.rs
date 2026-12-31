@@ -738,10 +738,15 @@ fn stage_button(
     } else {
         ("Stage file", crate::icon!("plus", 16.))
     };
-    browser::tool_if(enabled, label, icon, ui, cx, move |v, cx| {
-        cx.stop_propagation();
-        v.toggle_file(index, cx);
-    })
+    browser::tool(label, icon, ui)
+        .when(!enabled, |s| crate::button::disabled(s).opacity(0.35))
+        .when(enabled, |s| {
+            // Unstage or another file takes its place.
+            s.on_click(crate::button::once(cx.listener(move |v, _, _, cx| {
+                cx.stop_propagation();
+                v.toggle_file(index, cx);
+            })))
+        })
 }
 
 #[test]

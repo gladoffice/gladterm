@@ -91,9 +91,10 @@ print("Read", input("Text>"), flush=True)
 # A program that stops its own group, as Codex does on Ctrl+Z.
 STOPS = """
 import os, signal
-while name := input("Stop>"):
+prompt = "Stop>"
+while name := input(prompt):
     os.kill(0, getattr(signal, name))
-    print("Continued", name, flush=True)
+    prompt = f"Continued {name}>"
 """
 # Claude Code that calls its first hook and reads a line.
 CLAUDE = r"""
@@ -650,9 +651,9 @@ class LauncherTests(unittest.TestCase):
                 control.call("claim", id=int(sid))
                 self.wait_for_screen(control, sid, "Stop>")
                 control.call("input", id=int(sid), data=list(b"SIGTSTP\r"))
-                self.wait_for_screen(control, sid, "Continued SIGTSTP")
+                self.wait_for_screen(control, sid, "Continued SIGTSTP>")
                 control.call("input", id=int(sid), data=list(b"SIGSTOP\r"))
-                self.wait_for_screen(control, sid, "Stop>SIGSTOP")
+                self.wait_for_screen(control, sid, "Continued SIGTSTP>SIGSTOP")
                 time.sleep(0.5)
                 frame = control.call("poll", id=int(sid), after=0, wait=0)
                 self.assertNotIn("Continued SIGSTOP", visible(frame))

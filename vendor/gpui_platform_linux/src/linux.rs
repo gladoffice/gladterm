@@ -69,10 +69,14 @@ pub fn clipboard_written() -> bool {
     CLIPBOARD_WRITTEN.get()
 }
 
-/// Added by GladTerm. The next window that activates itself uses this token of
-/// another program, which had the click of the user. X11 needs none.
-pub fn use_activation_token(token: String) {
-    ACTIVATION_TOKEN.set(Some(token));
+/// Added by GladTerm. The first window that activates itself during `run` uses this
+/// token of another program, which had the click of the user. X11 needs none. A
+/// later activation never gets it.
+pub fn with_activation_token<R>(token: Option<String>, run: impl FnOnce() -> R) -> R {
+    ACTIVATION_TOKEN.set(token);
+    let result = run();
+    ACTIVATION_TOKEN.set(None);
+    result
 }
 
 /// Returns the default platform implementation for the current OS.

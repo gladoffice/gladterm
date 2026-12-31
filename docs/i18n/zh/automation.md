@@ -44,7 +44,7 @@ gladterm list --details
 gladterm list --json
 ```
 
-`gladterm terminal new --wait -- make test`在独立会话中运行一个程序，并返回程序的输出和退出码。参见[终端](cli.md#terminals)，了解如何输入和等待。
+`gladterm terminal new --wait -- make test`在独立会话中运行一个程序，并打印程序的输出和退出码。即使程序失败，这条命令本身也会成功，因此脚本应使用`--json`读取`.finished.exit_code`。参见[终端](cli.md#terminals)，了解如何输入和等待。
 
 要在智能体需要你时采取行动，请等待其[状态](cli.md#wait-for-a-status)变化。这个操作绝不会发送输入。如需跟踪多项变化，请使用[`gladterm events`](cli.md#events)。
 
@@ -132,6 +132,6 @@ fn main() -> std::io::Result<()> {
 
 ## 当前限制
 
-布局脚本会完整执行，直至结束。持续运行的窗口回调只能返回标签。没有命令能回答智能体的批准请求或在对话的草稿中输入文字。创建文件和复制路径由Shell处理。一系列请求可能与用户输入交错进行。对较早的选中内容执行操作前，请刷新标识符。参见[WezTerm移植指南](wezterm.md)，了解各项功能的对应关系和差异。
+布局脚本会完整执行，直至结束。持续运行的窗口回调只能返回标签。没有命令能回答智能体的批准请求。`gladterm agent draft`会填写对话的消息框，但[绝不会发送](cli.md#agents)。`gladterm editor save-as`可根据尚未命名的文档或编辑过的图片创建文件。创建其他文件和复制路径由Shell处理。一系列请求可能与用户输入交错进行。对较早的选中内容执行操作前，请刷新标识符。参见[WezTerm移植指南](wezterm.md)，了解各项功能的对应关系和差异。
 
 [窗口集成测试](../native-ui/tests/automation.py)测试真实CLI、Lua、基于标准I/O的MCP和两个桌面窗口。在Linux上，从已构建的源码检出目录中运行`native-ui/tests/run.sh native-ui/tests/automation.py`。用`native-ui/tests/run.sh native-ui/tests/window_events.py`测试焦点切换、实时标签、重新加载，以及从循环执行脚本中恢复的能力。

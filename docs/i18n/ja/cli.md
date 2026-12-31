@@ -177,6 +177,8 @@ gladterm terminal new --wait --close -- make test     # its own session, needs n
 gladterm terminal key ctrl-c --session 3
 ```
 
+`--close`は、応答に長い出力の最後の数行しか含まれていなくても、セッションとその履歴を削除します。出力がすべて必要な場合は付けないでください。
+
 何かを入力してその反応を待つには、応答の`position`を次のコマンドに引き渡してください。これで、その間の出力を取りこぼさずに済みます。カーソルのある行は、入力した文字がそこに表示されるため対象になりません。`wait --text`と`--regex`の後の位置は一致した行の後ろになるので、同じ一致が再び数えられることはありません。プログラムがその行に続けて出力する場合は、位置から1を引いた値を渡してください。
 
 ```sh
@@ -335,7 +337,7 @@ gladterm theme import ~/Downloads/dracula.itermcolors --for terminal
 gladterm icons import icons.vsix --theme "Magenta"
 ```
 
-- **設定**。コマンドは設定ウィンドウと同じように値を検証し、同じファイルに保存します。1つでも不正な値があれば、何も変更しません。大半の変更は、そのプロセスのすべてのウィンドウに直ちに適用されます。それ以外はJSONの`applies`に`next_start`が表示されます。`settings import`は、ファイルに含まれない設定を変更しません。`settings reset --all`はショートカットもリセットし、保存済みのエージェントの権限設定も削除します。
+- **設定**。コマンドは設定ウィンドウと同じように値を検証し、同じファイルに保存します。1つでも不正な値があれば、何も変更しません。大半の変更は、そのプロセスのすべてのウィンドウに直ちに適用されます。それ以外はJSONの`applies`に`next_start`が表示されます。`settings import`は、ファイルに含まれない設定を変更しません。`settings reset --all`はショートカットと「ファイル」の表示もリセットし、保存済みのエージェントの権限設定を削除して、フォルダー型プラグインをオフにします。`settings export`にはこれらが含まれないため、インポートしても元に戻せません。ショートカットは`shortcut export`で保存してください。
 - **ガイドとスキーマ**。`gladterm guide settings`でインストール済みのバージョンに対応したガイドを表示し、`gladterm guide`でほかのトピックを一覧できます。`settings schema`と`shortcut schema`はエディター向けのJSON Schemaを出力します。いずれにもウィンドウは必要ありません。
 - **設定ウィンドウが開いている場合**。未保存の編集内容は維持されます。そのウィンドウで編集中の設定をコマンドで変更しようとすると拒否されます。`settings reset --all`の前にはウィンドウを閉じてください。テーマに未保存の編集内容があると、テーマとアイコンのコマンドは終了コード5で停止します。
 - **エージェント**。`settings agents`と`settings set-agent`は[チャットから起動するエージェント](acp-agents.md#custom-acp-launchers)を管理します。`--tui`を付けると[端末で起動するプログラム](agents.md#choose-and-change-agents)を管理します。`--off`を指定すると「**+**」メニューからエージェントを非表示にできます。機密情報らしい引数は一覧で`***`と表示されます。
@@ -588,7 +590,7 @@ gladterm wait 5 --until ready,approval --timeout 600
 | 0 | セッションが指定の状態に達した。 |
 | 1 | 引数が無効、またはサービスに接続されていない。 |
 | 2 | 制限時間を超過した。 |
-| 3 | セッションが閉じられたか不明である、またはほかの状態を待っている間に終了した。 |
+| 3 | セッションが閉じられたか不明である、またはほかの状態を待っている間に終了した。エージェントが約5秒前に終了した、フォアグラウンドから外れた、または置き換えられた場合も同様です（`exited`も待っている場合を除きます）。 |
 | 4 | 5秒間状態を取得できなかった。たとえば、プログラムが既知のエージェントでない場合や、規則が認識する内容が何も表示されていない場合です。`exited`も待っているときはこの確認が無効になります。 |
 
 `gladterm agent wait`はペインまたは呼び出し元の端末について同じ処理を行います。
@@ -608,7 +610,7 @@ gladterm wait 5 --until ready,approval --timeout 600
 | `gladterm run NAME --acp --list-sessions [TEXT] [--cd DIR] [-- ARG ...]` | PTYを使わずにディレクトリ内の保存済みの会話を一覧表示します。テキストを指定すると、表示されるタイトルとIDを、大文字と小文字を区別せずに絞り込めます。 |
 | `gladterm run NAME --acp --resume ID [--cd DIR] [--detach] [-- ARG ...]` | エージェントのセッションIDを使って[保存済みのACP会話を続ける](agents.md#continuing-a-saved-acp-conversation)。 |
 | `gladterm plugin list` | インストール済みのプラグインを表示します。 |
-| `gladterm plugin install [--native] FILE` | コマンドの開始時に信頼済みのファイルをそのままインストールします。ネイティブの実行ファイルには`--native`を使います。更新前に既存のコピーを確認してください。 |
+| `gladterm plugin install NAME.chat.lua` | 信頼できる[チャットアダプター](extensions/chat.md)を、コマンド開始時の内容でインストールします。更新前に既存のコピーを確認してください。 |
 | `gladterm plugin install FOLDER` | [フォルダー型プラグイン](worker.md#plugins-in-folders-experimental)をインストールします。オフのままです。 |
 | `gladterm plugin remove NAME` | インストール済みのファイルを`length.chat.lua`などの拡張子を含むファイル名で指定して削除するか、オフになっているフォルダー型プラグインをIDで指定して削除します。 |
 | `gladterm plugin replay NAME EVENTS.jsonl` | ローカルの記録を使い、インストール済みのチャットアダプターをオフラインでプレビューします。 |

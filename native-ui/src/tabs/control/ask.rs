@@ -10,7 +10,7 @@ use crate::{
     packages::installer::{self, Revision},
     platform::{files, notification},
     tabs::{
-        board::show_in_system,
+        board::{QUESTION, show_in_system},
         preferences::{Control, help_text},
         toolbar::tip,
     },
@@ -332,9 +332,8 @@ impl Tabs {
                 }
                 Subject::Restart { detail, .. } => ("Restart service", detail.clone()),
             };
-            // Each window can have a question.
             let window = w.window_handle().window_id().as_u64();
-            let tag = format!("gladterm-permission-{window}");
+            let tag = format!("{QUESTION}{window}");
             let muted = matches!(&subject, Subject::Permission(question, _)
                 if question.caller.session.is_some_and(|id| self.is_muted(id, cx)));
             if !muted {

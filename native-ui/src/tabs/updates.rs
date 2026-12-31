@@ -136,7 +136,8 @@ pub(super) fn instructions(install: Install, version: &str) -> (String, Option<S
         Install::Scoop => (
             tr("End your sessions and close GladTerm, then run this command in another terminal.")
                 .into(),
-            Some("scoop update; scoop update gladterm".into()),
+            // The service goes on without sessions, and Scoop would refuse.
+            Some("gladterm stop; scoop update; scoop update gladterm".into()),
         ),
         Install::MacApp => (
             tr("Download the new app from the release page, quit GladTerm and replace it in Applications.")
@@ -387,6 +388,10 @@ mod tests {
         assert_eq!(
             command(Install::AppImage).unwrap(),
             format!("chmod +x ./gladterm-1.0.0-alpha.2-linux-{arch}.AppImage")
+        );
+        assert_eq!(
+            command(Install::Scoop).unwrap(),
+            "gladterm stop; scoop update; scoop update gladterm"
         );
         assert!(command(Install::Other).is_none());
     }

@@ -44,7 +44,7 @@ gladterm list --details
 gladterm list --json
 ```
 
-`gladterm terminal new --wait -- make test` ejecuta un programa en una sesión propia y devuelve su salida y código de salida. Consulta [Terminales](cli.md#terminals) para escribir en ellas y esperar.
+`gladterm terminal new --wait -- make test` ejecuta un programa en una sesión propia e imprime su salida y código de salida. El comando en sí también termina con éxito si el programa falla, así que un script debe leer `.finished.exit_code` con `--json`. Consulta [Terminales](cli.md#terminals) para escribir en ellas y esperar.
 
 Para actuar cuando un agente necesite tu intervención, espera a que llegue a un [estado](cli.md#wait-for-a-status) determinado. Esto nunca envía entradas. Para seguir numerosos cambios, usa [`gladterm events`](cli.md#events).
 
@@ -132,6 +132,6 @@ Cada solicitud utiliza una conexión Unix de corta duración con un [controlador
 
 ## Límites actuales
 
-Los scripts de disposición se ejecutan hasta el final. La función de devolución de llamada persistente de la ventana solo puede devolver etiquetas. Ningún comando responde a las solicitudes de aprobación de un agente ni escribe en el borrador de un chat. La creación de archivos y la copia de rutas se dejan al shell. Las entradas del usuario pueden intercalarse en una secuencia de solicitudes. Actualiza los identificadores antes de actuar sobre una selección antigua. Consulta [la guía de migración desde WezTerm](wezterm.md) para ver las equivalencias individuales y las funciones sin equivalente.
+Los scripts de disposición se ejecutan hasta el final. La función de devolución de llamada persistente de la ventana solo puede devolver etiquetas. Ningún comando responde a las solicitudes de aprobación de un agente. `gladterm agent draft` rellena el cuadro de mensaje de un chat y [nunca lo envía](cli.md#agents). `gladterm editor save-as` crea un archivo a partir de un documento sin nombre o de una imagen editada. La creación de otros archivos y la copia de rutas se dejan al shell. Las entradas del usuario pueden intercalarse en una secuencia de solicitudes. Actualiza los identificadores antes de actuar sobre una selección antigua. Consulta [la guía de migración desde WezTerm](wezterm.md) para ver las equivalencias individuales y las funciones sin equivalente.
 
 [La prueba de integración de ventanas](../native-ui/tests/automation.py) pone a prueba la CLI real, Lua, MCP por stdio y dos ventanas de escritorio. Ejecútala desde una copia compilada del repositorio en Linux con `native-ui/tests/run.sh native-ui/tests/automation.py`. Usa `native-ui/tests/run.sh native-ui/tests/window_events.py` para comprobar los cambios de foco, las etiquetas dinámicas, las recargas y la recuperación de un script que entra en bucle.

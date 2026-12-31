@@ -100,7 +100,8 @@ for format in deb rpm arch; do
             suffix=$arch.rpm
             mkdir "$base"
             manager=("${as_root[@]}" rpm --root "$base" --dbpath /var/lib/rpm)
-            install=("${manager[@]}" -U --nodeps)
+            # A test build can still have the version of the release.
+            install=("${manager[@]}" -U --replacepkgs --nodeps)
             remove=("${manager[@]}" -e gladterm)
             query=("${manager[@]}" -q --qf '%{VERSION}' gladterm)
             expected=$revision
@@ -135,6 +136,7 @@ for format in deb rpm arch; do
     lib=$usr/libexec/gladterm
     docs=$usr/share/doc/gladterm
     test "$(stat -c %a "$lib")" = 755
+    test ! -e "$lib/installed.sha256"
     test "$usr/bin/gladterm" -ef "$lib/gladterm"
     for bin in "$preview"/{target/release/*,native-ui/target/release/*}; do
         test "$(stat -c %a "$lib/${bin##*/}")" = 755

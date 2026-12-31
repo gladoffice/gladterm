@@ -37,10 +37,13 @@ pub fn show(
 ) {
     if !cx.has_global::<Desktop>() {
         let (sender, orders) = async_channel::unbounded();
-        let (clicks, clicked) = async_channel::unbounded::<SharedString>();
+        let (clicks, clicked) = async_channel::unbounded();
         cx.background_spawn(serve(orders, clicks)).detach();
         cx.spawn(async move |cx| {
-            while let Ok(tag) = clicked.recv().await {
+            while let Ok(Click { tag, token }) = clicked.recv().await {
+                if let Some(token) = token {
+                    gpui_platform_linux::use_activation_token(token);
+                }
                 cx.update(|cx| opened(&tag, cx));
             }
         })
@@ -99,7 +102,7 @@ fn body<'a>(
 
 /// Connect for the first notification, and again for the next one after the
 /// connection was lost.
-async fn serve(orders: Receiver<Order>, clicks: Sender<SharedString>) {
+async fn serve(orders: Receiver<Order>, clicks: Sender<Click>) {
     while let Ok(order) = orders.recv().await {
         if let Order::Show(..) = order
             && let Err(e) = follow(order, &orders, &clicks).await
@@ -117,7 +120,7 @@ enum Next {
 async fn follow(
     first: Order,
     orders: &Receiver<Order>,
-    clicks: &Sender<SharedString>,
+    clicks: &Sender<Click>,
 ) -> zbus::Result<()> {
     let bus = Connection::session().await?;
     // Replies and signals in the order in which they were sent.
@@ -165,7 +168,7 @@ async fn follow(
             }
             Next::Message(message) => match notices.receive(&message) {
                 Some(Event::Close(place)) => close(&bus, place).await?,
-                Some(Event::Click(tag)) => _ = clicks.try_send(tag),
+                Some(Event::Click(click)) => _ = clicks.try_send(click),
                 None => {}
             },
         }
@@ -208,12 +211,21 @@ struct Notice {
     place: Option<Place>,
     /// Before the reply.
     withdrawn: bool,
+    /// Arrives just before the click.
+    token: Option<String>,
+}
+
+#[derive(Debug, PartialEq)]
+struct Click {
+    tag: SharedString,
+    /// Lets the window come to the front on Wayland.
+    token: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
 enum Event {
     Close(Place),
-    Click(SharedString),
+    Click(Click),
 }
 
 #[derive(Default)]
@@ -226,6 +238,7 @@ impl Notices {
             serial,
             place: None,
             withdrawn: false,
+            token: None,
         });
     }
 
@@ -275,10 +288,16 @@ impl Notices {
             }
             Type::Signal if header.interface()?.as_str() == NAME => {
                 match header.member()?.as_str() {
+                    "ActivationToken" => {
+                        let (id, token): (u32, String) = body.deserialize().ok()?;
+                        self.0.iter_mut().find(|n| shown(id)(n))?.token = Some(token);
+                        None
+                    }
                     "ActionInvoked" => {
                         let (id, action): (u32, &str) = body.deserialize().ok()?;
-                        let notice = self.0.iter().find(|n| shown(id)(n))?;
-                        (action == DEFAULT).then(|| Event::Click(notice.tag.clone()))
+                        let notice = self.0.iter_mut().find(|n| shown(id)(n))?;
+                        let (tag, token) = (notice.tag.clone(), notice.token.take());
+                        (action == DEFAULT).then_some(Event::Click(Click { tag, token }))
                     }
                     "NotificationClosed" => {
                         let (id, _): (u32, u32) = body.deserialize().ok()?;
@@ -318,10 +337,19 @@ mod tests {
         reply.sender(SERVICE).unwrap().build(&id).unwrap()
     }
 
-    fn click(sender: &str, id: u32) -> Message {
-        let signal = Message::signal(PATH, NAME, "ActionInvoked").unwrap();
+    fn signal(sender: &str, name: &str, id: u32, text: &str) -> Message {
+        let signal = Message::signal(PATH, NAME, name).unwrap();
         let signal = signal.sender(sender).unwrap();
-        signal.build(&(id, DEFAULT)).unwrap()
+        signal.build(&(id, text)).unwrap()
+    }
+
+    fn click(sender: &str, id: u32) -> Message {
+        signal(sender, "ActionInvoked", id, DEFAULT)
+    }
+
+    fn clicked(token: Option<&str>) -> Option<Event> {
+        let (tag, token) = ("a".into(), token.map(str::to_owned));
+        Some(Event::Click(Click { tag, token }))
     }
 
     #[test]
@@ -360,11 +388,29 @@ mod tests {
         notices.receive(&reply(&call, 4));
         assert_eq!(notices.receive(&click(":1.8", 4)), None);
         assert_eq!(notices.receive(&click(SERVICE, 5)), None);
-        let opened = Some(Event::Click("a".into()));
-        assert_eq!(notices.receive(&click(SERVICE, 4)), opened);
+        assert_eq!(notices.receive(&click(SERVICE, 4)), clicked(None));
         let closed = Message::signal(PATH, NAME, "NotificationClosed").unwrap();
         let closed = closed.sender(SERVICE).unwrap();
         notices.receive(&closed.build(&(4_u32, 2_u32)).unwrap());
         assert!(notices.0.is_empty());
+    }
+
+    #[test]
+    fn a_click_brings_its_own_activation_token_once() {
+        let mut notices = Notices::default();
+        for (tag, id) in [("a", 4), ("b", 5)] {
+            let call = ask(&mut notices, tag);
+            notices.receive(&reply(&call, id));
+        }
+        let token = |sender, id, text| signal(sender, "ActivationToken", id, text);
+        for message in [
+            token(SERVICE, 4, "first"),
+            token(SERVICE, 5, "other"),
+            token(":1.8", 4, "foreign"),
+        ] {
+            assert_eq!(notices.receive(&message), None);
+        }
+        assert_eq!(notices.receive(&click(SERVICE, 4)), clicked(Some("first")));
+        assert_eq!(notices.receive(&click(SERVICE, 4)), clicked(None));
     }
 }

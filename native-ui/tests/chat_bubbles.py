@@ -64,15 +64,16 @@ def exercise(sides):
     wait("Chat open", ready)
     send(QUESTION)
     wait("a reply over the whole width", lambda: any(b - a > 700 for a, b in replied()))
-    x("type", "Thanks")
-    x("key", "shift+Return")
-    send("a lot")
+    for _ in range(2):
+        x("type", "Thanks a lot")
+        x("key", "shift+Return")
+    send("Thanks a lot")
     question, thanks = wait("two messages", lambda: two(spans(classic.MESSAGE)))
     *_, done = wait("short reply", lambda: short(replied()))
     screen().save(
         ROOT / f"native-ui/target/chat-bubbles-{'two' if sides else 'one'}.png"
     )
-    # Neither a link nor a second line stretches a short message.
+    # Neither a link nor another line stretches a short message.
     assert question[1] - question[0] < 300 and thanks[1] - thanks[0] < 150
     assert done[0] < 30 and done[1] < 200, done
     for left, right in (question, thanks):

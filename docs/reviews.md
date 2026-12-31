@@ -32,9 +32,9 @@ git diff 36178313 -- native-ui/src/chat.rs
 |---|---|
 | Code read | The changes after `4d744722` up to `b9cd3fc1`, without the translations |
 | Models | Claude Opus 5.6 wrote them. Another agent of the same model reviewed them. Claude Sonnet 5.6 translated the two texts of the setting. |
-| Not reviewed | The repairs after the review, in `de9f0d62` and later, and the translations |
+| Not reviewed | The translations |
 | Findings | Two, both from reading: a bubble with Chinese beside a link was measured too narrow, so its text wrapped, and a keyboard test of Settings missed the new switch. While these were repaired, a message with several lines turned out to be measured as one long line. |
-| Outcome | All three were fixed. |
+| Outcome | All three were fixed. The same reviewer read the repairs up to `37ed8c5a`, among them the lock of a plugin update that could stay for a moment after its end. One test passed without the repair that it was for, and was corrected. |
 | Run on Linux | Clippy, 1,440 unit tests and 80 groups of window and service tests around Chat and Settings. 71 passed at first. Four others looked for the old places in Chat or Settings and pass after their repair. Four passed when they ran again on a less busy computer. One needs a computer without a repository in `/tmp`. |
 | Not run | macOS and Windows |
 

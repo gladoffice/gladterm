@@ -6,7 +6,11 @@ import os
 import winreg
 
 POLICY = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"
-DISPOSABLE = os.environ.get("GITHUB_ACTIONS") == "true"
+# Set GLADTERM_DISPOSABLE=1 to run such tests on a computer of your own.
+DISPOSABLE = (
+    os.environ.get("GITHUB_ACTIONS") == "true"
+    or os.environ.get("GLADTERM_DISPOSABLE") == "1"
+)
 
 
 @contextlib.contextmanager

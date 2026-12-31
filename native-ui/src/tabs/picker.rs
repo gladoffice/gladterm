@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     i18n::{msg, tr},
-    packages::{self, Found, State},
+    packages::{self, Found, Place, State},
     theme::{Preferences, UiColors},
 };
 use gpui::{
@@ -244,14 +244,24 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
     let mut details = div().flex_1().min_w_0().flex().flex_col();
     details = match package {
         Ok(package) => {
-            let places: Vec<_> = package.places.iter().map(|place| place.name()).collect();
+            let places = |list: &[Place]| {
+                let names: Vec<_> = list.iter().map(|place| place.name()).collect();
+                names.join(", ")
+            };
+            let mut about = vec![id.clone()];
+            if !package.places.is_empty() {
+                about.push(places(&package.places));
+            }
+            if !package.replaces.is_empty() {
+                about.push(format!("replaces: {}", places(&package.replaces)));
+            }
             let files = package.files.join(", ");
             details
                 .child(crate::speech::text(format!(
                     "{}  {}",
                     package.name, package.version
                 )))
-                .child(muted(format!("{id}  ·  {}", places.join(", "))))
+                .child(muted(about.join("  ·  ")))
                 .when(!package.events.is_empty(), |details| {
                     let events: Vec<_> = package.events.iter().map(|e| e.name()).collect();
                     details.child(muted(msg("Events: {}", &[&events.join(", ")])))

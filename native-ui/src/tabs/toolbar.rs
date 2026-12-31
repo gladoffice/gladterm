@@ -483,6 +483,34 @@ impl Tabs {
         } else {
             None
         };
+        let content = div()
+            .flex()
+            .items_center()
+            .min_w_0()
+            .when(!compact, |s| s.flex_1())
+            .child(
+                header
+                    .tab_mark(group)
+                    .when(!compact, |s| s.mr_2())
+                    .when(selected, |s| s.text_color(rgb(theme.ui().link))),
+            )
+            .when(!compact, |s| {
+                s.child(div().flex_1().min_w_0().truncate().child(title.clone()))
+            });
+        let page = self.terminal_in(id).filter(|_| visible && !compact);
+        let content = if let Some(page) = page {
+            crate::packages::part(
+                crate::packages::Place::TabContent,
+                (f32::from(width) - 60., 42.),
+                page.downgrade().into(),
+                |cx| self.about_terminal(id, page.read(cx)),
+                content,
+                cx,
+            )
+        } else {
+            content.into_any_element()
+        };
+        let theme = Theme::get(cx);
         div()
             .id(("session", id))
             .role(Role::Tab)
@@ -600,15 +628,7 @@ impl Tabs {
                 };
                 this.choose_action(action, w, cx);
             }))
-            .child(
-                header
-                    .tab_mark(group)
-                    .when(!compact, |s| s.mr_2())
-                    .when(selected, |s| s.text_color(rgb(theme.ui().link))),
-            )
-            .when(!compact, |s| {
-                s.child(div().flex_1().min_w_0().truncate().child(title.clone()))
-            })
+            .child(content)
             .when_some(alert.filter(|_| !compact), |s, state| {
                 let (label, color) = super::activity_badge(state, theme.ui());
                 s.child(
@@ -1079,6 +1099,16 @@ impl Tabs {
             self.keys.label(Cmd::ReopenTab),
             reopen,
         );
+        let page = self.terminal_in(self.groups[index].selected);
+        let replacer = page.and_then(|page| {
+            let part = crate::packages::Place::TabContent;
+            crate::packages::replacer(part, page.entity_id(), cx)
+        });
+        if let Some(id) = replacer {
+            let hint = msg("Plugin: {}", &[&id]);
+            let off = Handoff::Tab(Action::PluginOff(Some(id)));
+            menu.push(tr("Turn off this plugin"), hint, Some(off));
+        }
         let mut add = |label: &'static str, key: String, action| {
             menu.push(tr(label), key, Some(Handoff::Tab(action)));
         };

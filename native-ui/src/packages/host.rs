@@ -28,6 +28,7 @@ use gpui::{
     Stateful, Task, Window, WindowId, canvas, div, prelude::*, px, rgb,
 };
 use std::{
+    cell::Cell,
     collections::HashMap,
     num::NonZeroU32,
     rc::Rc,
@@ -40,6 +41,9 @@ use std::{
 const BEAT: Duration = Duration::from_millis(200);
 /// How long a finished turn is `completed`.
 const COMPLETED: Duration = Duration::from_secs(5);
+/// GladTerm draws a part of its own again if the plugin has no answer for this
+/// long.
+const PATIENCE: Duration = Duration::from_secs(5);
 /// Plugins next to each other in one place.
 const TOGETHER: usize = 3;
 pub(super) const COMPOSER_HEIGHT: f32 = 96.;
@@ -243,6 +247,10 @@ struct Run {
     /// Rises when all views can differ.
     revision: u64,
     slots: HashMap<Slot, Shown>,
+    /// Questions for a view without an answer.
+    open: usize,
+    /// Since when they wait and nothing at all came from the plugin.
+    waits: Option<Instant>,
     _replies: Task<()>,
 }
 
@@ -504,20 +512,76 @@ impl Beat {
 }
 
 impl Run {
-    /// Take back the questions for places that `hidden` finds out of sight, so
-    /// that visible ones need not wait behind them.
-    fn hide(&mut self, hidden: impl Fn(&mut Shown) -> bool) {
-        for (slot, shown) in &mut self.slots {
-            if hidden(shown) {
-                shown.again |= self.worker.withdraw(*slot);
+    /// When a plugin that hangs loses its parts of the window.
+    fn end(&self) -> Option<Instant> {
+        self.waits.map(|since| since + PATIENCE)
+    }
+
+    fn is_late(&self, now: Instant) -> bool {
+        self.end().is_some_and(|end| end <= now)
+    }
+
+    /// The views that show a part of the window.
+    fn parts(&self) -> impl Iterator<Item = EntityId> {
+        let slots = self.slots.iter();
+        slots
+            .filter(|((place, _), shown)| place.is_part() && shown.window.is_some())
+            .map(|((_, owner), _)| *owner)
+    }
+
+    /// Ask for a view. Returns who else has to look again at the end.
+    fn ask(&mut self, slot: Slot, input: Input, now: Instant) -> Vec<EntityId> {
+        self.open += usize::from(self.worker.view(slot, input));
+        if self.waits.is_some() {
+            return vec![];
+        }
+        self.waits = Some(now);
+        self.parts().collect()
+    }
+
+    /// The plugin gave a sign of life, which can be the answer for a view.
+    /// Returns whether it was so late that GladTerm drew the parts meanwhile.
+    fn heard(&mut self, view: bool, now: Instant) -> bool {
+        let late = self.is_late(now);
+        self.open -= usize::from(view);
+        self.waits = (self.open > 0).then_some(now);
+        if late {
+            // A click can still be meant for what GladTerm showed.
+            for ((place, _), shown) in &mut self.slots {
+                if place.is_part() {
+                    shown.since = now;
+                }
             }
+        }
+        late
+    }
+
+    /// Questions that waited were taken back. A plugin that hangs still has to
+    /// give a sign of life.
+    fn withdrawn(&mut self, count: usize) {
+        self.open -= count;
+        if self.open == 0 && !self.is_late(Instant::now()) {
+            self.waits = None;
         }
     }
 
-    fn retain(&mut self, keep: impl Fn(&Shown) -> bool) {
-        for (slot, _) in self.slots.extract_if(|_, shown| !keep(shown)) {
-            self.worker.withdraw(slot);
+    /// Take back the questions for places that `hidden` finds out of sight, so
+    /// that visible ones need not wait behind them.
+    fn hide(&mut self, hidden: impl Fn(&mut Shown) -> bool) {
+        let mut count = 0;
+        for (slot, shown) in &mut self.slots {
+            if hidden(shown) && self.worker.withdraw(*slot) {
+                shown.again = true;
+                count += 1;
+            }
         }
+        self.withdrawn(count);
+    }
+
+    fn retain(&mut self, keep: impl Fn(&Shown) -> bool) {
+        let gone = self.slots.extract_if(|_, shown| !keep(shown));
+        let count = gone.filter(|(slot, _)| self.worker.withdraw(*slot)).count();
+        self.withdrawn(count);
     }
 }
 
@@ -725,6 +789,8 @@ impl Host {
             files: HashMap::new(),
             revision: 0,
             slots: HashMap::new(),
+            open: 0,
+            waits: None,
             _replies: replies,
         });
     }
@@ -734,6 +800,11 @@ impl Host {
             return;
         };
         let Some(run) = &mut plugin.run else { return };
+        if run.heard(matches!(reply, Reply::View { .. }), Instant::now()) {
+            for owner in run.parts() {
+                redraw(owner, cx);
+            }
+        }
         match reply {
             Reply::View {
                 slot,
@@ -808,15 +879,25 @@ impl Host {
             run.worker.hear(event);
         }
         let refresh = shown.refresh(now, interval);
-        if shown.ask(run.revision, &input) || refresh {
-            run.worker.view(slot, input);
+        let asks = shown.ask(run.revision, &input) || refresh;
+        let times = [shown.refresh_at, change.map(|after| now + after)];
+        let mut tree = shown.tree.clone();
+        let mut others = vec![];
+        if asks {
+            others = run.ask(slot, input, now);
         }
-        let tree = shown.tree.clone();
-        if let Some(at) = shown.refresh_at {
+        let mut end = run.end();
+        if slot.0.is_part() && run.is_late(now) {
+            (tree, end) = (None, None);
+        }
+        for at in times.into_iter().flatten() {
             self.wake(slot.1, at, cx);
         }
-        if let Some(change) = change {
-            self.wake(slot.1, now + change, cx);
+        if let Some(end) = end {
+            others.extend(slot.0.is_part().then_some(slot.1));
+            for owner in others {
+                self.wake(owner, end, cx);
+            }
         }
         tree
     }
@@ -998,7 +1079,7 @@ fn row(
         .into_iter()
         .filter_map(|(id, name)| {
             let slot = (place, owner.entity_id());
-            let mut paint = || draw(&id, slot, &owner, &seen, (width, height), cx);
+            let mut paint = || draw(&id, slot, &owner, &seen, (width, height), &mut None, cx);
             let node = if place == Place::Toolbar {
                 paint()
             } else {
@@ -1093,7 +1174,8 @@ pub(crate) fn dock(
         }
         Some(State::Waiting | State::Running) => {
             let slot = (Place::Dock, owner.entity_id());
-            let node = draw(id, slot, &owner, &seen, (width - 24., height - 24.), cx);
+            let size = (width - 24., height - 24.);
+            let node = draw(id, slot, &owner, &seen, size, &mut None, cx);
             area(Place::Dock, id.to_owned())
                 .size_full()
                 .p_3()
@@ -1134,12 +1216,95 @@ fn area(place: Place, id: String) -> Stateful<Div> {
         })
 }
 
+/// The plugin for this part, unless it stopped. Of several the user turned on
+/// the last one last. While one loads, nobody knows yet what it replaces.
+fn replacing(part: Place, cx: &App) -> Option<&Plugin> {
+    let plugins = &cx.try_global::<Packages>()?.0.read(cx).plugins;
+    let replaces = |plugin: &&Plugin| match &plugin.package {
+        Some(package) => package.replaces.contains(&part),
+        None => plugin.stopped.is_none(),
+    };
+    let plugin = plugins.iter().rfind(replaces)?;
+    plugin.stopped.is_none().then_some(plugin)
+}
+
+/// The plugin that this view shows in this part now.
+pub(crate) fn replacer(part: Place, owner: EntityId, cx: &App) -> Option<String> {
+    let plugin = replacing(part, cx)?;
+    let run = plugin.run.as_ref()?;
+    let shown = run.slots.get(&(part, owner))?;
+    let drawn = shown.window.is_some() && shown.tree.is_some() && !run.is_late(Instant::now());
+    drawn.then(|| plugin.id.clone())
+}
+
+/// A part of the window that a plugin can replace. It stays as GladTerm drew it
+/// until the plugin has something else for it, and again after any failure.
+pub(crate) fn part(
+    place: Place,
+    size: (f32, f32),
+    owner: AnyWeakEntity,
+    seen: impl FnOnce(&App) -> Seen,
+    original: impl IntoElement,
+    cx: &mut App,
+) -> AnyElement {
+    let original = original.into_any_element();
+    let Some(id) = replacing(place, cx).map(|plugin| plugin.id.clone()) else {
+        return original;
+    };
+    let mut original = Some(original);
+    let (slot, seen) = ((place, owner.entity_id()), seen(cx));
+    let node = out_of_reach(|| draw(&id, slot, &owner, &seen, size, &mut original, cx));
+    let Some(node) = node else {
+        return original.unwrap();
+    };
+    let hint = SharedString::from(msg("Plugin: {}", &[&id]));
+    let area = || area(place, id).tooltip(plugin_tip(hint.clone(), hint));
+    let (ink, size_of_text) = (rgb(Theme::get(cx).ui().text), crate::theme::ui_text(cx));
+    // Chat has a fixed light color around these. A bar has its own.
+    let page = |area: Stateful<Div>| {
+        area.text_color(ink)
+            .text_size(size_of_text)
+            .line_height(size_of_text + px(6.))
+    };
+    match place {
+        // It is in the middle, or starts at the top if it is too large.
+        Place::EmptyWindow => page(area())
+            .size_full()
+            .p_6()
+            .flex()
+            .overflow_y_scroll()
+            .child(div().m_auto().child(node))
+            .into_any_element(),
+        // The mouse works on the tab.
+        Place::TabContent => div()
+            .flex_1()
+            .min_w_0()
+            .max_h(px(size.1))
+            .overflow_hidden()
+            .child(node)
+            .into_any_element(),
+        Place::StatusContent => area()
+            .flex_1()
+            .max_h(px(size.1))
+            .child(node)
+            .into_any_element(),
+        _ => page(area())
+            .max_w_full()
+            .max_h(px(size.1))
+            .child(node)
+            .into_any_element(),
+    }
+}
+
+/// `original` is what GladTerm would draw in a part. It is still there if this
+/// returns nothing.
 fn draw(
     id: &str,
     slot: Slot,
     owner: &AnyWeakEntity,
     seen: &Seen,
     size: (f32, f32),
+    original: &mut Option<AnyElement>,
     cx: &mut App,
 ) -> Option<AnyElement> {
     let host = host(cx)?;
@@ -1157,6 +1322,7 @@ fn draw(
         slot,
         run,
         ui: Theme::get(cx).ui(),
+        original: original.take().into(),
         cx,
     };
     Some(painter.node(&tree, &mut 0))
@@ -1208,6 +1374,7 @@ struct Painter<'a> {
     slot: Slot,
     run: &'a Run,
     ui: UiColors,
+    original: Cell<Option<AnyElement>>,
     cx: &'a App,
 }
 
@@ -1241,13 +1408,24 @@ impl Painter<'_> {
                     .children(nodes)
                     .into_any_element()
             }
+            Node::Original => {
+                let original = self.original.take();
+                original.unwrap_or_else(|| div().into_any_element())
+            }
             Node::Text { text, style, color } => {
                 let color = color.or((*style == Style::Muted).then_some(Tone::Muted));
                 div()
                     .id(key)
                     .min_w_0()
                     .when(
-                        matches!(self.slot.0, Place::Status | Place::Tab | Place::Toolbar),
+                        matches!(
+                            self.slot.0,
+                            Place::Status
+                                | Place::Tab
+                                | Place::Toolbar
+                                | Place::TabContent
+                                | Place::StatusContent
+                        ),
                         |s| s.truncate(),
                     )
                     .when(*style == Style::Heading, |s| {
@@ -1768,6 +1946,7 @@ mod tests {
             name: "Test".into(),
             version: "1".into(),
             places: vec![Place::Dock],
+            replaces: vec![],
             refresh: None,
             themes: vec![],
             events,
@@ -1784,6 +1963,8 @@ mod tests {
                 files: HashMap::new(),
                 revision: 0,
                 slots: HashMap::from([((Place::Dock, EntityId::from(1)), shown)]),
+                open: 0,
+                waits: None,
                 _replies: Task::ready(()),
             }),
             package: Some(package),
@@ -1791,6 +1972,37 @@ mod tests {
             stopped: None,
             load: None,
         }
+    }
+
+    #[test]
+    fn a_plugin_that_hangs_gives_its_parts_back() {
+        let window = Some(WindowId::from(1));
+        let mut plugin = plugin(vec![], AnyWeakEntity::new_invalid(), window);
+        let run = plugin.run.as_mut().unwrap();
+        let (dock, tab) = (EntityId::from(1), EntityId::from(2));
+        let slot = (Place::TabContent, tab);
+        let mut part = shown();
+        part.window = window;
+        run.slots.insert(slot, part);
+        let start = Instant::now();
+        assert!(!run.is_late(start + PATIENCE));
+        // A part that asks nothing also has to notice.
+        assert_eq!(run.ask((Place::Dock, dock), input("ready"), start), [tab]);
+        assert!(run.ask(slot, input("ready"), start + BEAT).is_empty());
+        assert!(!run.is_late(start + BEAT) && run.is_late(start + PATIENCE));
+        // One of the two answers comes in time. That is enough for both.
+        assert!(!run.heard(true, start + BEAT));
+        assert!(!run.is_late(start + PATIENCE));
+        // The other one is late. A click then was for what GladTerm drew.
+        let late = start + BEAT + PATIENCE;
+        assert!(run.is_late(late) && run.heard(true, late));
+        assert_eq!(run.slots[&slot].since, late);
+        // Nothing waits any more.
+        assert!(!run.is_late(late + PATIENCE));
+        run.worker.withdraw(slot);
+        run.ask(slot, input("ready"), late);
+        run.withdrawn(1);
+        assert!(!run.is_late(late + PATIENCE));
     }
 
     #[test]

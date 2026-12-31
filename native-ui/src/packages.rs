@@ -8,8 +8,8 @@ mod tree;
 mod worker;
 pub(crate) use host::{
     Ended, Seen, State, above_message, allowed, badge, composer, corner, dock, docked, drew,
-    enabled, install, installed, offers_tab, reload, revision, state, stop, strip, strip_height,
-    sync, tab, toolbar,
+    enabled, install, installed, offers_tab, part, reload, replacer, revision, state, stop, strip,
+    strip_height, sync, tab, toolbar,
 };
 pub(crate) use host::{Tips, tips};
 
@@ -33,7 +33,7 @@ const MANIFEST: u64 = 16 * 1024;
 
 /// Where a plugin can draw.
 #[derive(Clone, Copy, Debug, Deserialize, Hash, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub(crate) enum Place {
     Dock,
     /// Above the message box of Chat.
@@ -44,6 +44,13 @@ pub(crate) enum Place {
     Toolbar,
     Strip,
     Corner,
+    // The rest are parts of GladTerm that a plugin can draw instead.
+    EmptyWindow,
+    ChatWelcome,
+    /// The mark and the title of a tab.
+    TabContent,
+    /// The left of the status bar while it has no message.
+    StatusContent,
 }
 
 impl Place {
@@ -56,7 +63,19 @@ impl Place {
             Self::Toolbar => "toolbar",
             Self::Strip => "strip",
             Self::Corner => "corner",
+            Self::EmptyWindow => "empty-window",
+            Self::ChatWelcome => "chat-welcome",
+            Self::TabContent => "tab-content",
+            Self::StatusContent => "status-content",
         }
+    }
+
+    /// Whether a plugin draws here instead of GladTerm and not beside it.
+    fn is_part(self) -> bool {
+        matches!(
+            self,
+            Self::EmptyWindow | Self::ChatWelcome | Self::TabContent | Self::StatusContent
+        )
     }
 }
 
@@ -68,7 +87,10 @@ struct Manifest {
     version: String,
     #[serde(rename = "api")]
     _api: i64,
+    #[serde(default)]
     places: Vec<Place>,
+    #[serde(default)]
+    replaces: Vec<Place>,
     refresh: Option<std::num::NonZeroU32>,
     #[serde(default)]
     themes: Vec<String>,
@@ -83,6 +105,8 @@ pub(crate) struct Package {
     pub name: String,
     pub version: String,
     pub places: Vec<Place>,
+    /// The parts of the window that it draws instead of GladTerm.
+    pub replaces: Vec<Place>,
     refresh: Option<std::time::Duration>,
     pub themes: Vec<String>,
     /// What it hears about while one of its places is visible.
@@ -157,6 +181,7 @@ fn inspect(folder: PathBuf, id: &str) -> Result<Package, String> {
         name: manifest.name,
         version: manifest.version,
         places: manifest.places,
+        replaces: manifest.replaces,
         refresh: manifest
             .refresh
             .map(|s| std::time::Duration::from_secs(s.get().into())),
@@ -182,9 +207,16 @@ fn parse(text: &str, folder: &str) -> Result<Manifest, String> {
     if !caption(&manifest.name, 48) || !caption(&manifest.version, 32) {
         return Err("Set a short name and version".into());
     }
-    let places = &manifest.places;
-    if places.is_empty() || (1..places.len()).any(|i| places[..i].contains(&places[i])) {
+    let (places, parts) = (&manifest.places, &manifest.replaces);
+    let twice = |list: &[Place]| (1..list.len()).any(|i| list[..i].contains(&list[i]));
+    if places.is_empty() && parts.is_empty() || twice(places) || twice(parts) {
         return Err("Name each place once, and at least one".into());
+    }
+    if let Some(part) = places.iter().find(|place| place.is_part()) {
+        return Err(format!("Name {} in replaces", part.name()));
+    }
+    if let Some(place) = parts.iter().find(|place| !place.is_part()) {
+        return Err(format!("A plugin cannot replace {}", place.name()));
     }
     let events = &manifest.events;
     if (1..events.len()).any(|i| events[..i].contains(&events[i])) {
@@ -324,6 +356,23 @@ mod tests {
             ("'Cat'", "'C\\tat\u{202e}'", "short name"),
             ("name = 'Cat'\n", "", "missing field"),
             ("places = [", "places = ", "plugin.toml:"),
+            ("places = ['status']\n", "", "at least one"),
+            ("'status'", "'tab-content'", "in replaces"),
+            (
+                "api = 0",
+                "api = 0\nreplaces = ['composer']",
+                "cannot replace",
+            ),
+            (
+                "api = 0",
+                "api = 0\nreplaces = ['settings']",
+                "unknown variant",
+            ),
+            (
+                "api = 0",
+                "api = 0\nreplaces = ['tab-content', 'tab-content']",
+                "once",
+            ),
             ("api = 0", "api = 0\nevents = ['click']", "needs no entry"),
             ("api = 0", "api = 0\nevents = ['key']", "unknown event"),
             (
@@ -335,6 +384,16 @@ mod tests {
             let error = parse(&GOOD.replacen(from, to, 1), "cat").unwrap_err();
             assert!(error.contains(expected), "{to}: {error}");
         }
+    }
+
+    #[test]
+    fn a_plugin_can_replace_parts_and_need_no_place() {
+        let parts = "['empty-window', 'chat-welcome', 'tab-content', 'status-content']";
+        let only = GOOD.replace("places = ['status']", &format!("replaces = {parts}"));
+        let manifest = parse(&only, "cat").unwrap();
+        assert!(manifest.places.is_empty());
+        let names: Vec<_> = manifest.replaces.iter().map(|part| part.name()).collect();
+        assert_eq!(format!("{names:?}").replace('"', "'"), parts);
     }
 
     #[test]

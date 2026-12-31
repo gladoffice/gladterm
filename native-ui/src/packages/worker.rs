@@ -164,14 +164,17 @@ impl Worker {
         Ok(Self(mailbox))
     }
 
-    /// Ask for the view of a place. This replaces an older question.
-    pub fn view(&self, slot: Slot, context: Context) {
+    /// Ask for the view of a place. This replaces an older question that still
+    /// waits, and otherwise returns that one more answer will come.
+    pub fn view(&self, slot: Slot, context: Context) -> bool {
         let mut queue = self.0.queue.lock().unwrap();
+        let before = queue.views.len();
         match queue.views.iter_mut().find(|(other, _)| *other == slot) {
             Some((_, old)) => *old = context,
             None => queue.views.push((slot, context)),
         }
         self.0.changed.notify_one();
+        queue.views.len() > before
     }
 
     /// Forget the question for a place that nobody sees. Returns whether it
@@ -301,8 +304,20 @@ fn run(package: &Package, mailbox: &Mailbox, replies: &async_channel::Sender<Rep
                 let value = script.run(&script.entry, input)?;
                 let tree = tree::read(value, &script.lua, context.pane)?;
                 budget.spend(busy() - start, Instant::now())?;
-                if slot.0 == Place::Corner && tree.as_ref().is_some_and(|node| !node.passive()) {
-                    return Err(Error::runtime("Use only images and text in corner"));
+                // Clicks in these reach what is behind them.
+                if matches!(slot.0, Place::Corner | Place::TabContent)
+                    && tree.as_ref().is_some_and(|node| !node.passive())
+                {
+                    return Err(Error::runtime(format!(
+                        "Use only images, icons and text in {}",
+                        slot.0.name()
+                    )));
+                }
+                let most = usize::from(slot.0.is_part());
+                if tree.as_ref().is_some_and(|node| node.originals() > most) {
+                    return Err(Error::runtime(
+                        "Use original once, and only in a part that the plugin replaces",
+                    ));
                 }
                 if on.is_none() && tree.as_ref().is_some_and(|tree| !tree.buttons().is_empty()) {
                     return Err(Error::runtime("Define on(event) for the buttons"));
@@ -436,6 +451,20 @@ mod tests {
         (Place::Status, EntityId::from(1))
     }
 
+    fn package(folder: &std::path::Path, files: Vec<String>) -> Package {
+        Package {
+            folder: folder.into(),
+            name: "Test".into(),
+            version: "1".into(),
+            places: vec![Place::Status],
+            replaces: vec![],
+            refresh: None,
+            themes: vec![],
+            events: vec![],
+            files,
+        }
+    }
+
     type File<'a> = (&'a str, &'a [u8]);
 
     struct Plugin {
@@ -451,16 +480,8 @@ mod tests {
             for (name, bytes) in files {
                 fs::write(dir.path().join(name), bytes).unwrap();
             }
-            let package = Package {
-                folder: dir.path().into(),
-                name: "Test".into(),
-                version: "1".into(),
-                places: vec![Place::Status],
-                refresh: None,
-                themes: vec![],
-                events: vec![],
-                files: files.iter().map(|(name, _)| (*name).into()).collect(),
-            };
+            let names = files.iter().map(|(name, _)| (*name).into());
+            let package = package(dir.path(), names.collect());
             let (sender, replies) = async_channel::unbounded();
             Self {
                 worker: Worker::start(package, sender).unwrap(),
@@ -625,7 +646,28 @@ mod tests {
         plugin
             .worker
             .view((Place::Corner, here().1), context("ready"));
-        assert!(matches!(plugin.reply(), Reply::Failed(e) if e.contains("only images and text")));
+        assert!(matches!(plugin.reply(), Reply::Failed(e) if e.contains("images, icons and text")));
+    }
+
+    #[test]
+    fn only_a_part_can_hold_the_original_and_only_once() {
+        let one = "{kind='original'}";
+        let two = "{kind='row', children={{kind='original'}, {kind='original'}}}";
+        let button = "{kind='button', id='a', text='A'}";
+        for (place, node, works) in [
+            (Place::EmptyWindow, one, true),
+            (Place::TabContent, one, true),
+            (Place::Status, one, false),
+            (Place::EmptyWindow, two, false),
+            (Place::StatusContent, button, true),
+            (Place::TabContent, button, false),
+        ] {
+            let source = format!("function on() end function view() return {node} end");
+            let plugin = Plugin::start(&source, &[]);
+            plugin.worker.view((place, here().1), context("ready"));
+            let drawn = matches!(plugin.reply(), Reply::View { tree: Some(_), .. });
+            assert_eq!(drawn, works, "{place:?} {node}");
+        }
     }
 
     #[test]
@@ -831,14 +873,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("main.lua"), "function view() end").unwrap();
         let package = Package {
-            folder: dir.path().into(),
-            name: "Test".into(),
-            version: "1".into(),
-            places: vec![Place::Status],
-            refresh: None,
-            themes: vec![],
             events: vec![crate::packages::events::Kind::ThemeChanged],
-            files: vec![],
+            ..package(dir.path(), vec![])
         };
         let (sender, replies) = async_channel::unbounded();
         let _worker = Worker::start(package, sender).unwrap();
@@ -887,7 +923,7 @@ mod tests {
         let (sender, replies) = async_channel::unbounded();
         let worker = Worker::start(package.clone(), sender).unwrap();
         let mut files = 0;
-        for place in package.places {
+        for place in [package.places, package.replaces].concat() {
             for status in ["unknown", "ready", "working", "approval", "completed"] {
                 let mut context = context(status);
                 context.agent = Some("claude".into());

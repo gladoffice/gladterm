@@ -40,14 +40,31 @@ pub mod transcript;
 pub mod video;
 pub mod window;
 
+use gpui::OperatingSystem;
+
 /// Why this system cannot run a command. Menus and the palette leave it out.
 pub fn unsupported(command: gladterm_control::Action) -> Option<&'static str> {
+    let os = if cfg!(target_os = "macos") {
+        OperatingSystem::Mac
+    } else if cfg!(windows) {
+        OperatingSystem::Windows
+    } else {
+        OperatingSystem::Linux
+    };
+    unsupported_on(os, command)
+}
+
+/// The same for a given system. Such a command has no keys there.
+pub fn unsupported_on(
+    os: OperatingSystem,
+    command: gladterm_control::Action,
+) -> Option<&'static str> {
     use gladterm_control::Action::*;
-    match command {
+    match (os, command) {
         // There is no source of pictures yet and no primary selection.
-        ScreenshotScroll | Primary if cfg!(target_os = "macos") => Some("Not available on macOS."),
+        (OperatingSystem::Mac, ScreenshotScroll | Primary) => Some("Not available on macOS."),
         // Windows has no tool that returns a selected area or a color.
-        ScreenshotArea | ScreenshotScroll | PickColor | Primary if cfg!(windows) => {
+        (OperatingSystem::Windows, ScreenshotArea | ScreenshotScroll | PickColor | Primary) => {
             Some("Not available on Windows.")
         }
         _ => None,

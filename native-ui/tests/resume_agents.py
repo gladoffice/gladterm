@@ -14,6 +14,8 @@ BIN = HOME / ".local/bin"
 # Never reach an agent that is installed on this computer.
 os.environ["PATH"] = f"{BIN}:{os.environ['PATH']}"
 
+from accessibility import Atspi, accessibility_bus
+from cli_permission import button
 from crash import window
 from flow import CLI, ROOT, Connection, capture, click, title, wait, x
 from flow import screen as picture
@@ -449,12 +451,14 @@ def other_reports(project):
     copy.write_text(PI)
     copy.chmod(0o755)
     session = ["--session", "a"]
+    long = " ".join(f"word{i}" for i in range(400))
     for options, argv, asks in (
         ([], ["pi", *session], False),
         ([], [str(own), *session], False),
         (["--yolo"], ["pi", "--yolo", *session], False),
         ([], ["pi", "--yolo", *session], True),
         ([], [str(copy), *session], True),
+        ([], [str(copy), *session, long], True),
     ):
         SAVED.unlink()
         CALLS.write_text("")
@@ -480,6 +484,18 @@ def other_reports(project):
                 stays([])
                 capture("resume-reported")
                 assert not api.call("list")["sessions"]
+                if long in argv:
+                    # A long command scrolls and leaves the buttons in the pane.
+                    x("windowsize", wid, 540, 360)
+                    sleep(1)
+                    capture("resume-long")
+                    node = wait("Continue here", lambda: button("Continue here"))
+                    box = Atspi.Component.get_extents(node, Atspi.CoordType.SCREEN)
+                    click(box.x + box.width // 2, box.y + box.height // 2)
+                    wait("continued Pi", calls)
+                    assert calls()[0][2] == argv[1:]
+                    close_window(wid)
+                    continue
             else:
                 wait("resumed Pi", calls)
                 assert calls()[0][2] == argv[1:]
@@ -503,7 +519,13 @@ def main():
     restart(project, missing)
     disabled()
     reported(project)
-    other_reports(project)
+    bus = accessibility_bus()
+    Atspi.init()
+    try:
+        other_reports(project)
+    finally:
+        Atspi.exit()
+        bus.down()
     print("continued agent conversations after a restart")
 
 

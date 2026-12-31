@@ -1,7 +1,10 @@
 //! What `view(ctx)` returns, checked and copied out of Lua on the worker thread.
 //! The window only ever sees this copy.
 use crate::worker::{caption, valid_id};
-use gladterm_control::commands::{self, Call, Object, ServiceRequest, Spec, Target, WindowRequest};
+use gladterm_control::{
+    commands::{self, Call, Object, ServiceRequest, Spec, Target, WindowRequest},
+    readable::readable,
+};
 use gpui::SharedString;
 use mlua::{Error, FromLua, Lua, LuaSerdeExt, LuaString, Result, Table, Value};
 use serde::Deserialize;
@@ -384,7 +387,8 @@ impl Reader<'_> {
         if call.secrets().next().is_some() {
             return refuse("A button cannot hold a password");
         }
-        let line = format!("gladterm {}", call.line());
+        // As in the question. The tooltip can be the only place with all of it.
+        let line = readable(&format!("gladterm {}", call.line()));
         if line.chars().count() > LINE {
             return refuse(format!("Shorten the command to {LINE} characters"));
         }
@@ -595,6 +599,9 @@ mod tests {
         ] {
             assert_eq!(run(source).unwrap().line, expected);
         }
+        // Blanks hide nothing, as in a question.
+        let blanks = run("{'agent draft', text = 'a' .. (' '):rep(34) .. 'b'}").unwrap();
+        assert!(blanks.line.contains(r"\x20\x20b"), "{}", blanks.line);
         // Lua hears nothing of such a click.
         let node = tree("return {kind='button', id='a', text='A', run={'pane list'}}");
         let node = node.unwrap().unwrap();

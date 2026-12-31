@@ -26,6 +26,17 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-31 · Plugins that replace parts of the window
+
+| | |
+|---|---|
+| Code read | The changes after `ba49acc2` up to `4c8f3edb`: replaced parts, saved state, time, folder and branch for plugins, and drafts by a press |
+| Models | Claude Opus 5.6 wrote the code. Agents that had not written it reviewed it several times, at the end together with the plugin code from before. |
+| Not reviewed | The merge with the other changes of this day, the command in tooltips with visible blanks and the last test of a long draft |
+| Findings | The last full reading found three P1. A draft without a question could be longer than the message box shows. A plugin with a damaged copy could be neither updated nor removed. A plugin that was on had no switch once its folder was gone. All came from reading. |
+| Outcome | All three were fixed. The reviewer read the fixes and asked for three corrections of the first one: the size of the pane and the font count, the room lost by wrapping counts, and an allowed draft may arrive while the keyboard is in the message box. |
+| Not tried | At the time of this entry nothing was built or run. |
+
 ### 2026-12-31 · The whole code before 1.0.0
 
 | | |

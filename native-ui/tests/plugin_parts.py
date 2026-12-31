@@ -8,6 +8,7 @@ from time import sleep
 from accessibility import Atspi, accessibility_bus
 from chat_recovery import ordinary_service
 from cli import APP, BASH, HOME, Cli
+from cli_permission import read_on
 from crash import window
 from editor import check_kept_draft
 from flow import (
@@ -78,6 +79,7 @@ function view(ctx)
         {kind = "text", text = "Folder: " .. tostring(ctx.folder)},
         offer("Hidden", "a\u{202e}b"),
         offer("Long", "one" .. string.rep("\n", 12) .. "two"),
+        offer("Endless", ("字"):rep(900) .. "end"),
         offer("First", "one\ntwo"),
         offer("Second", "other"),
         offer("Replace", "other", {replace = true}),
@@ -162,6 +164,18 @@ def drafts(cli, write, shell):
     # The keyboard stays in the box. Someone who allows the text has read it.
     asks("Long", "Allow once")
     check_kept_draft("one" + "\n" * 12 + "two")
+    x("key", "ctrl+a", "BackSpace")
+    # Nobody can allow a text before its end was visible.
+    offer("Endless")
+    wait("the question", lambda: named("Deny", Atspi.Role.BUTTON))
+    sleep(1)
+    press("Allow once", Atspi.Role.BUTTON)
+    sleep(1)
+    assert named("Deny", Atspi.Role.BUTTON)
+    read_on()
+    press("Allow once", Atspi.Role.BUTTON)
+    wait("no question", lambda: not named("Deny", Atspi.Role.BUTTON))
+    check_kept_draft("字" * 900 + "end")
     # A tab with a draft would not close.
     x("key", "ctrl+a", "BackSpace")
 

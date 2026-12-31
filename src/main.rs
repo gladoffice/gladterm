@@ -566,15 +566,7 @@ impl Server {
                     .into_bytes());
             }
             Request::Overview { id: only } => {
-                self.recognize(only).await;
-                let jobs = self
-                    .sessions
-                    .borrow()
-                    .iter()
-                    .filter(|(id, _)| only.is_none_or(|only| only == **id))
-                    .map(|(&id, session)| activity::job(id, session, Some(false)))
-                    .collect::<Vec<_>>();
-                let sessions = tokio::task::spawn_blocking(move || activity::collect(jobs)).await?;
+                let sessions = self.summaries(only).await?;
                 return Ok(serde_json::to_vec(&overview::Overview {
                     instance: self.instance.clone(),
                     sessions,

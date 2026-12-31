@@ -1469,14 +1469,7 @@ impl Server {
     }
 
     async fn terminals(&self) -> io::Result<TerminalList> {
-        self.recognize(None).await;
-        let jobs: Vec<_> = self
-            .sessions
-            .borrow()
-            .iter()
-            .map(|(&id, session)| activity::job(id, session, Some(false)))
-            .collect();
-        let sessions = tokio::task::spawn_blocking(move || activity::collect(jobs)).await?;
+        let sessions = self.summaries(None).await?;
         let terminals = sessions
             .into_iter()
             .map(|summary| {

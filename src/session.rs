@@ -221,12 +221,7 @@ impl Client {
     /// Whether this is a window on this computer. Other devices connect
     /// through a program such as the SSH bridge.
     fn window(&self) -> bool {
-        let Some(path) = self.pid.and_then(crate::process::executable) else {
-            return false;
-        };
-        path.file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| name.starts_with("gladterm-ui"))
+        self.pid.is_some_and(crate::process::is_window)
     }
 }
 

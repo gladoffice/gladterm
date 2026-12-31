@@ -13,6 +13,7 @@ pub use ask::{Questions, from_window};
 use crate::{
     Server, activity, agents,
     local_socket::UnixStream,
+    overview::Summary,
     process,
     session::{Session, aside, no_answer, soon},
     startup,
@@ -432,6 +433,20 @@ impl Server {
         for session in sessions {
             session.recognize().await;
         }
+    }
+
+    /// The state of this session, or of all of them. The agents need their names
+    /// first, and only another thread may read the processes.
+    pub async fn summaries(&self, only: Option<u64>) -> io::Result<Vec<Summary>> {
+        self.recognize(only).await;
+        let jobs: Vec<_> = self
+            .sessions
+            .borrow()
+            .iter()
+            .filter(|(id, _)| only.is_none_or(|only| only == **id))
+            .map(|(&id, session)| activity::job(id, session, Some(false)))
+            .collect();
+        Ok(tokio::task::spawn_blocking(move || activity::collect(jobs)).await?)
     }
 
     async fn origin(&self, pid: u32, claim: Option<String>) -> io::Result<Origin> {

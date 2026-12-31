@@ -1,7 +1,7 @@
 //! `gladterm events`: the window sends the command line its own changes and the
 //! ones from here. Nothing is built or checked while nobody listens.
 use crate::{
-    Server, activity,
+    Server,
     overview::{State, Summary},
     screen::Change,
     send,
@@ -124,14 +124,7 @@ fn status_changes(old: &Statuses, new: &Statuses) -> Vec<String> {
 
 impl Server {
     async fn statuses(&self) -> io::Result<Statuses> {
-        self.recognize(None).await;
-        let jobs: Vec<_> = self
-            .sessions
-            .borrow()
-            .iter()
-            .map(|(&id, session)| activity::job(id, session, Some(false)))
-            .collect();
-        let sessions = tokio::task::spawn_blocking(move || activity::collect(jobs)).await?;
+        let sessions = self.summaries(None).await?;
         Ok(sessions.into_iter().map(|s| (s.id, s)).collect())
     }
 

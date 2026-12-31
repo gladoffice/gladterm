@@ -1,6 +1,6 @@
 //! `gladterm status`
 use super::{Order, done};
-use crate::{Server, activity, overview::State};
+use crate::{Server, overview::State};
 use gladterm_control::commands::{
     Failure,
     status::{AgentState, InService, Status},
@@ -21,14 +21,7 @@ impl Server {
     }
 
     async fn overview_status(&self) -> io::Result<Status> {
-        self.recognize(None).await;
-        let jobs: Vec<_> = self
-            .sessions
-            .borrow()
-            .iter()
-            .map(|(&id, session)| activity::job(id, session, Some(false)))
-            .collect();
-        let sessions = tokio::task::spawn_blocking(move || activity::collect(jobs)).await?;
+        let sessions = self.summaries(None).await?;
         let mut status = Status {
             service: Build::parse(env!("GLADTERM_VERSION")),
             sessions: sessions.len(),

@@ -750,8 +750,8 @@ def exercise(cli):
     folder = os.open(config, os.O_RDONLY)
     fcntl.flock(folder, fcntl.LOCK_EX)
     answer("Always allow")
-    cli.text(*window)
     assert "codex" not in (config / "settings.json").read_text()
+    cli.text(*window)
     os.close(folder)
     assert codex.finish(other)[0] == 0
 

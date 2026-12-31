@@ -168,24 +168,41 @@ fn one_line(data: &str) -> String {
 }
 
 /// What an iTerm2 picture asks for, in the words of Kitty. Other files are
-/// downloads.
-fn inline_file(header: &str) -> Option<String> {
+/// downloads. Sizes are in cells, pixels or percent of the screen.
+fn inline_file(header: &str, Size(cols, rows): Size) -> Option<String> {
     let mut args = "a=T,f=100,q=2".to_owned();
     let mut inline = false;
+    let mut keep = true;
     for option in header.split(';') {
         let (name, value) = option.split_once('=').unwrap_or_default();
-        let key = match name {
+        let (key, all, cell) = match name {
             "inline" => {
                 inline = value == "1";
                 continue;
             }
-            "width" => 'c',
-            "height" => 'r',
+            "preserveAspectRatio" => {
+                keep = value != "0";
+                continue;
+            }
+            "width" => ('c', cols, CELL.0),
+            "height" => ('r', rows, CELL.1),
             _ => continue,
         };
-        if let Ok(count) = value.parse::<u32>() {
+        let count = if let Some(pixels) = value.strip_suffix("px") {
+            pixels.parse().map(|n: u32| n.div_ceil(cell.into()))
+        } else if let Some(percent) = value.strip_suffix('%') {
+            percent
+                .parse()
+                .map(|n: u32| (n.min(100) * u32::from(all)).div_ceil(100))
+        } else {
+            value.parse()
+        };
+        if let Ok(count) = count {
             args.push_str(&format!(",{key}={count}"))
         }
+    }
+    if keep {
+        args.push_str(",keep=1")
     }
     inline.then_some(args)
 }
@@ -1030,12 +1047,12 @@ impl<V: Vt> Emulator<V> {
             }
             "1337" if value.starts_with("File=")=>{
                 let Some((header,data))=value[5..].split_once(':') else{return};
-                let Some(args)=inline_file(header) else{return};
+                let Some(args)=inline_file(header,self.vt.size()) else{return};
                 self.graphic(&args,one_line(data).as_bytes());
             }
             // The same in pieces that fit through tmux.
             "1337" if value.starts_with("MultipartFile=")=>{
-                self.graphics.parts=inline_file(&value[14..]).map(|args|(args,Vec::new()))
+                self.graphics.parts=inline_file(&value[14..],self.vt.size()).map(|args|(args,Vec::new()))
             }
             "1337" if value.starts_with("FilePart=")=>self.graphics.append(&value[9..]),
             "1337" if value=="FileEnd"=>{

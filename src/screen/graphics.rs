@@ -240,6 +240,11 @@ impl Fit {
             (0, 0) => (sw, sh),
             (_, 0) => (wide, wide * sh / sw),
             (0, _) => (tall * sw / sh, tall),
+            // iTerm2 does not stretch a picture unless a program asks for it.
+            _ if args.num("keep") == 1 => {
+                let scale = (wide / sw).min(tall / sh);
+                (sw * scale, sh * scale)
+            }
             _ => (wide, tall),
         };
         let cells = |given: u32, pixels: f64, cell: f64| match given {

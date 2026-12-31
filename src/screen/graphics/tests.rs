@@ -198,6 +198,36 @@ fn pictures_in_parts<V: Vt>() {
 }
 
 #[test]
+fn iterm_pictures_have_the_size_that_a_program_asks_for() {
+    // 90 by 38 pixels are ten columns and two rows.
+    let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x5a\0\0\0\x26".to_vec();
+    png.resize(64, 0);
+    let png = BASE64_STANDARD.encode(png);
+    for &engine in ENGINES {
+        for (size, cells, area) in [
+            ("width=auto", (10, 2), [10., 2.]),
+            ("width=50%", (20, 4), [20., 4.]),
+            ("width=46px", (6, 2), [6., 1.2]),
+            ("height=10%", (5, 1), [5., 1.]),
+            ("width=20;height=2", (20, 2), [10., 2.]),
+            (
+                "width=20;height=2;preserveAspectRatio=0",
+                (20, 2),
+                [20., 2.],
+            ),
+        ] {
+            let (mut screen, _) = open(engine, 40, 10);
+            screen.advance(format!("\x1b]1337;File=inline=1;{size}:{png}\x07").as_bytes());
+            let image = &frame(&mut screen).terminal.images[0];
+            assert_eq!((image.cols, image.rows), cells, "{size}");
+            let [_, _, width, height] = image.view().area;
+            let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+            assert!(near(width, area[0]) && near(height, area[1]), "{size}");
+        }
+    }
+}
+
+#[test]
 fn iterm_pictures_arrive_in_parts() {
     pictures_in_parts::<crate::screen::Alacritty>();
     #[cfg(feature = "ghostty")]

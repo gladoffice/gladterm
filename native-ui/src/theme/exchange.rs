@@ -359,10 +359,10 @@ mod tests {
         let dir = crate::platform::files::tempdir().unwrap();
         let path = dir.path().join("Colors.json");
         std::fs::write(&path, "before").unwrap();
-        crate::theme::write_if(&path, b"after", true, || false).unwrap_err();
+        crate::theme::write_if(&path, b"after", true, || Ok(false)).unwrap_err();
         assert_eq!(std::fs::read(&path).unwrap(), b"before");
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
-        crate::theme::write_if(&path, b"after", true, || true).unwrap();
+        crate::theme::write_if(&path, b"after", true, || Ok(true)).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"after");
         let root = dir.path().ancestors().last().unwrap();
         crate::theme::write(root, b"after", true).unwrap_err();

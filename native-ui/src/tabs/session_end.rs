@@ -8,12 +8,7 @@ use super::{
 };
 use crate::i18n::tr;
 use gpui::{App, Context, Window, WindowHandle};
-use std::time::Duration;
-
-/// An answer to discard is for the sign-out that asked. The user has this long to
-/// start it again, which covers the minute that macOS counts down. Whoever works
-/// on is asked again next time.
-const ANSWER: Duration = Duration::from_secs(120);
+use std::time::Instant;
 
 fn main_windows(cx: &App) -> Vec<WindowHandle<Tabs>> {
     let windows = cx.windows();
@@ -66,19 +61,17 @@ impl Tabs {
     /// files and commit messages. A draft in a pane only shows. One of a detached
     /// session has no pane, so the user can keep the window or close it.
     fn ask_and_stay(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
-        if open(self.unsaved(&Going::Window, cx), &self.given_up).is_empty() {
+        let before = self.given_up.at(Instant::now());
+        if open(self.unsaved(&Going::Window, cx), &before).is_empty() {
             return false;
         }
         w.activate_window();
         // Another question or a wait may be open.
         if self.panel.is_none() && self.dialog.is_none() {
-            self.agreed.clone_from(&self.given_up);
-            let settled = self.answered(&Going::Window, w, cx, |tabs, w, cx| {
-                tabs.given_up = std::mem::take(&mut tabs.agreed);
-                tabs.given_up_ends = Some(cx.spawn(async move |this, cx| {
-                    async_io::Timer::after(ANSWER).await;
-                    let _ = this.update(cx, |tabs, _| tabs.given_up.clear());
-                }));
+            self.agreed.clone_from(&before);
+            let settled = self.answered(&Going::Window, w, cx, move |tabs, w, cx| {
+                let new = open(std::mem::take(&mut tabs.agreed), &before);
+                tabs.given_up.add(new, Instant::now());
                 tabs.show(w, cx);
                 tabs.ask_and_stay(w, cx);
             });
@@ -118,7 +111,7 @@ impl Tabs {
             let stamps = editor.read(cx).unsaved_stamps(cx).into_iter();
             work.extend(stamps.map(Work::Document));
         }
-        open(work, &self.given_up)
+        open(work, &self.given_up.at(Instant::now()))
     }
 
     /// Keep the layout and the conversations of all windows. The session ends

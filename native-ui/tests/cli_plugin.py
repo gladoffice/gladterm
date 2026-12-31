@@ -101,6 +101,12 @@ def changed_outside(cli):
     x("key", "Return")
     wait("refused save", lambda: shows("This host changed or was removed"))
     assert hosts.read_text() == changed
+    # So does another change after the first one.
+    changed = changed.replace("elsewhere", "third")
+    hosts.write_text(changed)
+    x("key", "Return", "sleep", 1)
+    assert hosts.read_text() == changed
+    assert shows("This host changed or was removed")
     x("key", "Return")
     wait("second save", lambda: "/run/entered2" in hosts.read_text())
     wait("reason again", lambda: shows("Finish the current operation"))
@@ -120,6 +126,16 @@ def changed_outside(cli):
     x("key", "Escape")
     return_to_main(main_window)
     hosts.unlink()
+
+    # Settings also opens while the disk with the hosts does not answer.
+    os.mkfifo(hosts)
+    cli.text("settings", "open", "appearance", "--focus")
+    settings_window(main_window)
+    cli.json("pane", "list")
+    hosts.write_text(json.dumps([lab]))
+    hosts.unlink()
+    x("key", "Escape")
+    return_to_main(main_window)
 
 
 def exercise(cli):

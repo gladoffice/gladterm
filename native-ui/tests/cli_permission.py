@@ -25,11 +25,19 @@ ANSWERS = ["Deny", "Always allow", "Allow for this session", "Allow once"]
 
 
 def button(name):
+    return starting(name, exact=True)
+
+
+def starting(name, exact=False):
+    """The button whose name begins like this."""
     while GLib.MainContext.default().iteration(False):
         pass
     try:
         for node in descendants(Atspi.get_desktop(0)):
-            if node.get_role() == Atspi.Role.BUTTON and node.get_name() == name:
+            if node.get_role() != Atspi.Role.BUTTON:
+                continue
+            found = node.get_name() or ""
+            if found == name or not exact and found.startswith(name):
                 return node
     except GLib.Error:
         # The tree changed. The next poll sees the new one.
@@ -712,6 +720,26 @@ def replaced_document(cli, agent, pane):
     assert (first.read_text(), second.read_text()) == ("first", "second")
 
 
+def settings_open(cli, agent):
+    """An edit in the open Settings keeps an answer that came after it opened."""
+    rules(layout="ask", permissions=[{"agent": "claude", "level": "read"}])
+    cli.text("settings", "open", "permissions")
+    remove = "Remove · Claude Code · "
+    kept = wait("saved answer", lambda: starting(remove))
+    assert ask(agent, "Always allow", "pane", "list")[0] == 0
+    wait("the new answer in Settings", lambda: starting("Remove · Codex · "))
+    assert kept.do_action(0)
+    wait("removed answer", lambda: not starting(remove))
+    assert button("Save").do_action(0)
+
+    def saved():
+        settings = json.loads((HOME / ".config/gladterm/settings.json").read_text())
+        return settings["agent_permissions"]
+
+    wait("saved edit", lambda: all(entry["agent"] != "claude" for entry in saved()))
+    assert saved() == [{"agent": "codex", "level": "layout"}]
+
+
 def exercise(cli):
     claude, codex = Agent(cli.api), Agent(cli.api, "codex")
     # These commands need no answer by default. Ask for them all the same.
@@ -841,6 +869,7 @@ def exercise(cli):
     assert x("getwindowfocus") == focus and cli.active() == active
     no_detour(cli, claude, active)
     replaced_document(cli, claude, active)
+    settings_open(cli, codex)
 
 
 if __name__ == "__main__":

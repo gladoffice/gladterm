@@ -222,9 +222,7 @@ pub struct Tabs {
     agreed: Vec<unsaved::Work>,
     /// The same when the session was about to end, but the window stayed.
     #[cfg(any(target_os = "macos", windows))]
-    given_up: Vec<unsaved::Work>,
-    #[cfg(any(target_os = "macos", windows))]
-    given_up_ends: Option<gpui::Task<()>>,
+    given_up: unsaved::GivenUp,
     /// The window closes because the person quits GladTerm.
     quitting: bool,
     closed: again::ClosedTabs,
@@ -347,9 +345,7 @@ impl Tabs {
             kept_drafts: Default::default(),
             agreed: Vec::new(),
             #[cfg(any(target_os = "macos", windows))]
-            given_up: Vec::new(),
-            #[cfg(any(target_os = "macos", windows))]
-            given_up_ends: None,
+            given_up: Default::default(),
             quitting: false,
             closed: Default::default(),
             control: None,

@@ -9,6 +9,8 @@ use crate::{
 };
 use gpui::{App, Context, Entity, EntityId, Window};
 use std::collections::HashSet;
+#[cfg(any(target_os = "macos", windows, test))]
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Work {
@@ -37,6 +39,32 @@ pub(super) enum Going {
 /// What nobody has answered for.
 pub(super) fn open(work: Vec<Work>, agreed: &[Work]) -> Vec<Work> {
     work.into_iter().filter(|w| !agreed.contains(w)).collect()
+}
+
+/// What the user gave up when the session was about to end, and when. An answer is
+/// for the sign-out that asked. The user has [`Self::LASTS`] to start it again,
+/// which covers the minute that macOS counts down. Another answer does not extend
+/// it. Whoever works on is asked again next time.
+#[cfg(any(target_os = "macos", windows, test))]
+#[derive(Default)]
+pub(super) struct GivenUp(Vec<(Work, Instant)>);
+
+#[cfg(any(target_os = "macos", windows, test))]
+impl GivenUp {
+    const LASTS: Duration = Duration::from_secs(120);
+
+    pub(super) fn at(&self, now: Instant) -> Vec<Work> {
+        let valid = self
+            .0
+            .iter()
+            .filter(|(_, since)| now - *since < Self::LASTS);
+        valid.map(|(work, _)| work.clone()).collect()
+    }
+
+    pub(super) fn add(&mut self, work: Vec<Work>, now: Instant) {
+        self.0.retain(|(_, since)| now - *since < Self::LASTS);
+        self.0.extend(work.into_iter().map(|work| (work, now)));
+    }
 }
 
 fn drafts(work: Vec<Work>) -> Vec<Work> {
@@ -211,6 +239,21 @@ mod tests {
             let work = vec![agreed[0].clone(), new.clone()];
             assert_eq!(open(work, &agreed), [new]);
         }
+    }
+
+    #[test]
+    fn another_answer_does_not_extend_an_older_one() {
+        let work = |text: &str| Work::Draft(EntityId::from(1), text.into());
+        let start = Instant::now();
+        let after = |seconds| start + Duration::from_secs(seconds);
+        let mut given_up = GivenUp::default();
+        given_up.add(vec![work("a")], start);
+        given_up.add(vec![work("b")], after(100));
+        assert_eq!(given_up.at(after(119)), [work("a"), work("b")]);
+        assert_eq!(given_up.at(after(120)), [work("b")]);
+        given_up.add(vec![], after(130));
+        assert_eq!(given_up.at(after(130)), [work("b")]);
+        assert!(given_up.at(after(220)).is_empty());
     }
 
     #[test]

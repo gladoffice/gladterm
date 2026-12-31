@@ -108,6 +108,8 @@ GladTerm在目标旁边检查一个临时副本，然后将它重命名到位。
 
 要关闭插件，可以使用它的开关、在其区域（鼠标可穿透的对话角落除外）右键菜单中的**关闭此插件**，或运行`gladterm plugin off blob`。命令面板中的**关闭所有插件**会停止全部插件。`gladterm --no-plugins`和`GLADTERM_NO_STARTUP=1`启动不带任何插件的桌面端。
 
+**编写自己的插件**。在`gladterm plugin folder`输出的目录中创建插件文件夹，然后在**插件**中开启它。每次修改插件文件后都要运行`gladterm plugin reload ID`。运行`gladterm plugin status`可查看已停止插件的错误。
+
 ### 文件
 
 `plugins/ID/`包含`plugin.toml`、`main.lua`和图片。ID是文件夹名称，由1至32个ASCII字母、数字、连字符或下划线组成。
@@ -130,7 +132,7 @@ places = ["composer", "status", "dock"]
 | --- | --- |
 | `composer` | 对话消息框上方，高度最多96像素。窗格等待批准或回答时，它会消失。 |
 | `status` | 窗格的状态栏。窄窗格不显示它。 |
-| `dock` | 从命令面板或用`gladterm plugin open ID`打开的面板。重启后它不会恢复。 |
+| `dock` | 从命令面板或用`gladterm plugin open ID`打开的面板。重启后它不会恢复。选择**重启窗口**时，系统会要求你先关闭该面板。 |
 | `tab` | 可见终端标签页上活动圆点的旁边。每个插件最多占24像素宽。窄标签页省略它。 |
 | `toolbar` | 当窗口宽度至少为1,050像素且标签页控件之后有空间时，位于窗口状态旁。按钮加入该栏的键盘顺序。 |
 | `strip` | 位于你控制的终端网格下方。选择**设置→终端→插件条高度**（24–96像素，默认48）。矮窗格省略它。 |
@@ -177,7 +179,7 @@ replaces = ["empty-window", "chat-welcome", "tab-content", "status-content"]
 | `time`、`offset` | 自1970年起的秒数，以及换算本地时间需要加上的值。每个事件也带有它们。它们表示Lua被调用的时间。 |
 | `refresh` | 如果这次调用是由清单中的`refresh`引起的，则为`true` |
 
-`folder`是对话中智能体的文件夹，其他情况下是标签页工具提示中的文件夹。Shell的文件夹在指针进入其标签页或会话列表列出它之后即可得知，并在`cd`之后保持最新。只有当某个可见的文件窗格显示同一文件夹或监视那里的仓库时，才知道`branch`，远程终端则从不知道。GladTerm不会为插件去查询这两者。两者都需要[布局](cli.md#permissions-of-agents)权限，该权限也涵盖`terminal list`和`git status`。除非该设置为**允许**（默认值），否则它们是`nil`。`text`节点拒绝控制字符，而文件夹名称可能含有控制字符，因此显示前请检查`folder`。
+`folder`是对话中智能体的文件夹，其他情况下是标签页工具提示中的文件夹。对于Shell，指针移入其标签页或会话列表列出它时，才会获取当前目录。执行`cd`后，也要等到这时才会更新。只有当某个可见的文件窗格显示同一文件夹或监视那里的仓库时，才知道`branch`，远程终端则从不知道。GladTerm不会为插件去查询这两者。两者都需要[布局](cli.md#permissions-of-agents)权限，该权限也涵盖`terminal list`和`git status`。除非该设置为**允许**（默认值），否则它们是`nil`。`text`节点拒绝控制字符，而文件夹名称可能含有控制字符，因此显示前请检查`folder`。
 
 除此之外，插件永远得不到命令、路径、消息或终端内容。
 
@@ -191,7 +193,7 @@ replaces = ["empty-window", "chat-welcome", "tab-content", "status-content"]
 
 | 事件 | 字段 |
 | --- | --- |
-| `agent.status` | `session`、`agent`、`status`、`previous`。针对每个本地会话，使用`gladterm events`的用词 |
+| `agent.status` | `session`、`agent`、`status`、`previous`。针对每个本地会话，使用`gladterm events`的用词。一轮结束时报告`ready`，绝不会报告`completed`，此时`previous`通常为`working`。服务每秒检查一次，因此可能检测不到持续时间较短的轮次。 |
 | `agent.tool` | `session`、`pane`、`agent`和`tool`，工具结束后`tool`为`nil`。仅针对插件可见位置对应的智能体，每个这样的位置发送一次 |
 | `command.finished` | `session`和`exit_code`（如果已知）。需要Shell集成 |
 | `pane.focused` | `pane`和`session`，对于工具或远程终端，`session`为`nil` |
@@ -237,7 +239,7 @@ end
 - 即使设置中允许输入，向已有终端输入每次都会询问。询问会显示完整文字和终端。当那里的智能体正在等待批准时，输入会被拒绝。
 - 在对话内部按钮中的`agent draft`会把文本放进该对话的消息框，新对话也一样。如果消息框无需滚动就能显示全部文本，它不会询问任何事，因为你在发送前就能看到。这取决于窗格大小和字体。一两个短句通常能放下。含不可见字符的文本会被拒绝。GladTerm从不发送它，也从不替换已有文本。如果文本更长、带有`replace`、针对另一个窗格、有内容在等待回答，或输入设为**拒绝**，它就和其他命令一样处理。要在询问之后发送提示词，请使用`agent message`。
 - **始终允许**属于该ID，持续到你更新、删除或开启该插件为止。对早期版本的询问所做的答复不会保存。如果你自己编辑已启用插件的文件，它仍然保留。你也可以在设置中移除它。
-- 按钮不能运行`events`、`permission`、`guide`等启动器命令、带密码的命令，或目录之外的任何东西。一条命令最多1024个字符。
+- 按钮不能运行`events`、`permission`、`guide`等启动器命令、带密码的命令，或命令清单中未列出的任何命令。一条命令最多1024个字符。
 - 如果插件停止，它尚未回答的询问会消失，GladTerm不再等待它的命令。命令已经做过的事保持不变。失败会显示在窗口中，`result`会告知插件。
 - 一个插件最多同时有八条正在运行或结果尚未读取的命令。
 
@@ -245,11 +247,11 @@ end
 
 | `kind` | 字段 |
 | --- | --- |
-| `row`、`column` | `children`、`gap`、`align`（`start`、`center`、`end`） |
+| `row`、`column` | `children`、`gap`（最大64）、`align`（`start`、`center`、`end`） |
 | `text` | `text`、`style`（`body`、`heading`、`muted`、`code`）、`color` |
 | `image` | `file`、`label`、`width`、`height` |
-| `icon` | `file`（SVG）、`label`、`size`、`color` |
-| `button` | `id`或`run`、`text`，或带`label`的`icon` |
+| `icon` | `file`（SVG）、`label`、`size`（8至96，默认16）、`color` |
+| `button` | `id`或`run`，以及`text`或带`label`的`icon`（SVG文件） |
 | `copy` | `text` |
 | `progress` | `value`，从0到1 |
 | `original` | 无。仅用于[插件替换的部分](#replace-a-part-of-the-window) |

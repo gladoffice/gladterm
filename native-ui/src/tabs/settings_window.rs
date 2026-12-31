@@ -658,7 +658,7 @@ impl Render for SettingsWindow {
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.sections)
-            .gap(px(2.));
+            .gap(px(1.));
         let hits = self.hits(cx);
         let filtering = self.filtering(cx);
         for (i, spec) in CATALOG.pages.iter().enumerate() {
@@ -680,7 +680,8 @@ impl Render for SettingsWindow {
                     .items_center()
                     .gap_1()
                     .px_1()
-                    .h(px(35.))
+                    .h(px(30.))
+                    .min_h(px(24.))
                     .rounded_md()
                     .cursor_pointer()
                     .text_color(rgb(ui.muted))

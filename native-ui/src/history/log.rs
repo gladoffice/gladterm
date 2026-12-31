@@ -174,6 +174,10 @@ impl Log {
         cancelled: &AtomicBool,
         visit: impl FnMut(u64, Option<&[u8]>) -> bool,
     ) -> io::Result<bool> {
+        // Nothing to read, so a compressed file stays packed.
+        if range.is_empty() {
+            return Ok(true);
+        }
         match self {
             Self::Session(session) => session.recent(range, cancelled, visit),
             _ => visit_recent(self.lines()?, range, &mut scratch.buffer, cancelled, visit),

@@ -2212,6 +2212,26 @@ fn compressed_conversations_of_other_folders_are_unpacked_only_once() {
 }
 
 #[test]
+fn an_oversized_record_does_not_unpack_a_conversation_again() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let rows = [
+        json!({"type":"session_meta","payload":{"id":"s","cwd":"/work"}}),
+        json!({"type":"response_item","payload":"x".repeat(RECORD_LIMIT + 10)}),
+    ];
+    let plain = log(home, ".codex/sessions/rollout-s.jsonl", &rows);
+    let packed = pack(&fs::read(&plain).unwrap());
+    fs::write(plain.with_extension("jsonl.zst"), packed).unwrap();
+    fs::remove_file(&plain).unwrap();
+    let missing = target("missing", None);
+    assert_eq!(same_with_index(home, &missing).1, 1);
+    log::UNPACKED.set(0);
+    // Only the comparison without an index unpacks it.
+    assert_eq!(same_with_index(home, &missing).1, 1);
+    assert_eq!(log::UNPACKED.get(), 1);
+}
+
+#[test]
 #[ignore = "run by reader_mutations"]
 fn mutate_reader_transcripts_and_index() {
     let target = target("口", None);

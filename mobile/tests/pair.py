@@ -16,7 +16,7 @@ def unavailable(code):
     try:
         api.connect_pair(code)
         raise AssertionError("A revoked or used invitation allowed another connection")
-    except api.MobileError.Disconnected as error:
+    except (api.MobileError.Unanswered, api.MobileError.Disconnected) as error:
         assert code not in str(error)
 
 

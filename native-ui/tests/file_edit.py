@@ -27,6 +27,7 @@ from flow import (
     click,
     count,
     dividers,
+    double_click,
     return_to_main,
     screen,
     settings_window,
@@ -1024,8 +1025,7 @@ class FileEdit(ProjectDesktop):
             click(924, 69)
             title(wid, "Unsaved changes")
             wait("buttons", lambda: count(classic.ACCENT, (672, 440, 732, 510)) > 500)
-            x("mousemove", 610, 476, "click", "--repeat", 2, "--delay", 120, 1)
-            at_rest()
+            double_click(610, 476)
             title(wid, "Unsaved changes")
             keys("Return")
             title(wid, f"Session {self.sid}")

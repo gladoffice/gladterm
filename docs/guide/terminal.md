@@ -168,6 +168,10 @@ On X11, Fcitx5 can report when the input method is inactive. Hidden candidates o
 
 Run `claude`, `codex` or `opencode` in a fresh default Bash or Zsh tab, then press **F6** to switch to Chat. The switch in the title bar always shows two views of the same conversation. **Ctrl+Z** does not suspend Codex or OpenCode in such a tab, because no shell could continue them.
 
+Your messages show exactly what you typed. The Markdown button beside **Copy** and **Quote** switches a message between its source and the formatted view. The buttons appear when the pointer is over the message. [Chat mode](../theme.md#chat-mode) in Settings can show them always and change the bubbles.
+
+**Disable Chat mode** on the same page keeps agents in their terminal. An open Chat goes back to its terminal and keeps its draft, **F6** only says that Chat is disabled, and GladTerm reads no conversations for Chat. A conversation over ACP has no terminal and stays in Chat. Turn the setting off again and press **F6** to continue.
+
 [OpenCode](../agents.md#opencode-in-chat) needs version 2. On Linux this also works for Antigravity (`agy`). Chat shows each of its answers when it is complete, and edits without a diff. See [Antigravity in its terminal](../agents.md#antigravity-in-its-terminal).
 
 Another recognized ACP program has no such switch, because GladTerm cannot show its conversation in Chat. To start another conversation with the same agent, right-click its tab and choose **New ACP conversation**, or find it in the command palette. It opens in a new tab in the same folder. Your program keeps running in its own tab.

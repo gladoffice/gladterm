@@ -64,7 +64,7 @@ cargo build --release --locked
 | Ctrl+Shift+P | 打开命令面板，按名称、[操作ID](docs/actions.md)或快捷键搜索。 |
 | Ctrl+Shift+X | 打开插件面板。 |
 | Ctrl+Alt+K / Ctrl+Alt+H | 编辑快捷键（[一个操作可设多个按键](docs/guide/configuration.md#keyboard-shortcuts)）或打开帮助。点键盘快捷键页左下角的**重置全部快捷键**，确认后恢复所有默认快捷键。 |
-| Ctrl+, | 打开[设置](docs/theme.md)。按**Ctrl+Tab**依次切换外观、字体与布局、终端、智能体、语言、主机、插件、键盘快捷键、搜索、工具与通知、CLI权限以及关于与更新。按**Ctrl+1**至**Ctrl+9**或**Ctrl+0**可直接跳转到前十页。 |
+| Ctrl+, | 打开[设置](docs/theme.md)。按**Ctrl+Tab**依次切换外观、字体与布局、终端、对话模式、智能体、语言、主机、插件、键盘快捷键、搜索、工具与通知、CLI权限以及关于与更新。按**Ctrl+1**至**Ctrl+9**或**Ctrl+0**可直接跳转到前十页。 |
 | Ctrl+Shift+T / Ctrl+Shift+W | 新建Shell标签页或关闭当前视图。选择**保持运行**可稍后重新连接。 |
 | Ctrl+Shift+N | 打开新窗口，并在上次使用的终端所在的文件夹中启动Shell。在文件面板中则新建文件夹。 |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | 循环切换标签页，或切到上一个、下一个标签页。用**Ctrl+Alt+1**至**Ctrl+Alt+9**按位置直达。 |
@@ -110,7 +110,7 @@ cargo build --release --locked
 | 查看文件信息 | 在文件面板中按**Alt+Enter**打开[**属性**](docs/guide/workspace.md#find-duplicate-and-inspect-entries)，可查看照片的拍摄相机、视频时长等信息。 |
 | 解压或压缩 | 在文件面板中右键点击压缩包，选择**解压**，或选中文件后选择[**压缩…**](docs/guide/workspace.md#extract-and-compress-archives)。 |
 
-在**设置→语言**（**Ctrl+5**）中可选择[42种界面语言](docs/languages.md)，也可在同一页设置[CJK文字与西文的间距和CJK字符的地区字形](docs/theme.md#language)。阿拉伯语、希伯来语和波斯语从右向左排版的支持仍有限。
+在**设置→语言**（**Ctrl+6**）中可选择[42种界面语言](docs/languages.md)，也可在同一页设置[CJK文字与西文的间距和CJK字符的地区字形](docs/theme.md#language)。阿拉伯语、希伯来语和波斯语从右向左排版的支持仍有限。
 
 在**设置→字体与布局**中，可为终端、编辑器、对话等[八类字体](docs/theme.md#fonts--layout)分别设置主字体、最多两个后备字体、字号和**连字**。预览中可对比多种文字和`4!=9`等运算符的显示效果。
 

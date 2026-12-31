@@ -1264,8 +1264,14 @@ impl ChatView {
         let copy = Control::CopyLink(range.start);
         let button = chat::copy_icon("Copy", range.start, light)
             .ml(px(2.))
-            // The icon has room on its sides that belongs to the button.
-            .mr(px(if tight { -4. } else { 2. }))
+            // Punctuation follows the icon without the empty side of the button.
+            .map(|s| {
+                if tight {
+                    s.w(px(20.)).justify_end()
+                } else {
+                    s.mr(px(2.))
+                }
+            })
             .on_click(cx.listener(move |client, _, w, cx| {
                 client.press_control(&source, row, copy, w, cx);
             }));

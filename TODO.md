@@ -45,7 +45,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 - [ ] Try the index of conversations with real transcripts on macOS and Windows, and with more than 100 GB on Linux. A [benchmark](bench/conversations.md) with made-up transcripts is ready for the last one.
 - [ ] Verify LAN pairing, revocation and a user-provided Cloudflare Tunnel on separate physical devices. The [test with network namespaces](mobile/README.md#run-the-tests) covers separate hosts on one computer.
-- [ ] Finish the macOS port on Intel and Apple silicon and test it on real Macs, including macOS 11 and Apple silicon. Sign and notarize the DMG and offer it through Homebrew Cask.
+- [ ] Finish the macOS port on Intel and Apple silicon and test it on real Macs, including macOS 11 and Apple silicon. Sign and notarize the DMG. The [Homebrew Cask](docs/packaging.md#homebrew) already offers the unsigned one.
 - [ ] Verify that an installed alpha.1 reports the next published release and shows the right update steps for each package format.
 - [x] Try the marks of prompts and commands with the development version of Zsh 5.10 and on macOS. The [tests of Zsh](tests/test_shell_marks.py) pass with both.
 - [ ] Test Windows 10, a real SSH host and a screen reader such as NVDA on Windows.
@@ -86,8 +86,15 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Exercise plugin [failures, upgrade and removal during active work](native-ui/tests/plugin_packages.py), also in two windows and two processes. Verify [long Chat sessions, partial events and approvals](native-ui/tests/long_agents.py) with Claude Code 2.1.357 and Codex 0.179.0.
 - [ ] For any included mobile preview, test rotation, keyboard resizing, CJK composition, changed prompts during touch, cancellation and reconnection on real devices. The [emulator and simulator tests](mobile/README.md#run-the-tests) cover these without real keyboards, networks and touch screens. Follow the [steps for a phone](mobile/README.md#check-on-a-phone).
 
+- [ ] Build and test the changes of 2026-12-31 on Linux, macOS and Windows. They were [read as whole paths](docs/reviews.md), and most of them have not run yet.
+- [ ] Try the real programs once with the beta candidate: Claude Code with `/fork` and `/tui` followed by a message from Chat, and **Ctrl+Z** in Codex and OpenCode.
+- [ ] Update an installed 1.0.0-alpha.1 to the beta once with each package format.
+- [ ] Before the tag: translate the release notes, build the preview packages by hand on `main` and see the website run pass. Follow the [release steps](docs/packaging.md).
+- [ ] Update the Homebrew tap by hand after the release.
+
 ## Before the first stable release
 
+- [ ] Fix or accept the 14 rarer findings that the [reviews](docs/reviews.md) name as known and left.
 - [ ] Sign the Windows programs and publish the installers through [WinGet](docs/packaging.md#winget).
 - [x] Check flags, color emoji and one-column symbols such as ⏺ and ✻ in the terminal and Chat on Windows. GladTerm names the bundled Noto Color Emoji there because Segoe UI Emoji has no flags.
 - [x] Check keycaps such as 1️⃣, joined people and the flag of England. All systems draw each as one emoji. Without its emoji mark, macOS draws a keycap as text. The test `emoji_sequences_are_joined` runs on every system.

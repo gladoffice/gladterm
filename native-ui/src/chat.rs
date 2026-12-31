@@ -223,6 +223,15 @@ pub(crate) fn run_text(runs: &[crate::wire::Run]) -> String {
     text
 }
 
+/// Whether the first row of a prompt can be the start of this message.
+fn shows(row: &str, message: &str) -> bool {
+    let first = message.trim_start().lines().next().unwrap_or_default();
+    !row.is_empty()
+        && (row == first.trim_end()
+            || row.chars().count() >= 8 && first.starts_with(row)
+            || row.starts_with("[Pasted "))
+}
+
 /// The text of each row, without its place.
 fn rows(f: &Frame) -> impl DoubleEndedIterator<Item = String> {
     f.lines.iter().map(|line| {
@@ -1018,18 +1027,7 @@ impl Chat {
         let Some(row) = prompt_row(frame, harness).and_then(|row| rows(frame).nth(row)) else {
             return false;
         };
-        let shown = row.trim_start_matches(['❯', '›', '>']).trim();
-        let first = sent
-            .text
-            .trim_start()
-            .lines()
-            .next()
-            .unwrap_or_default()
-            .trim_end();
-        !shown.is_empty()
-            && (shown == first
-                || shown.chars().count() >= 8 && first.starts_with(shown)
-                || shown.starts_with("[Pasted "))
+        shows(row.trim_start_matches(['❯', '›', '>']).trim(), &sent.text)
     }
 
     /// The terminal gets or has a message that no report confirmed yet. That
@@ -1141,6 +1139,7 @@ impl Chat {
             text,
             bookmark: None,
             withdrawn: false,
+            listed: false,
             opens: false,
             notices: self.state.notices,
         };

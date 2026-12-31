@@ -48,9 +48,10 @@ fn same(shown: &Document, new: &Document) -> bool {
 
 /// The same file in the new patch.
 fn find_file(old: &Document, new: &Document, index: usize) -> Option<usize> {
-    let path = &old.patch.as_ref()?.files.get(index)?.path;
+    let old = old.patch.as_ref()?.files.get(index)?;
     let mut files = new.patch.as_ref()?.files.iter();
-    files.position(|file| file.path == *path)
+    // A tab looks like spaces in `path`.
+    files.position(|file| (&file.path, &file.path_in_project) == (&old.path, &old.path_in_project))
 }
 
 /// The same line in the new patch, if that of its file did not change.
@@ -234,6 +235,11 @@ fn a_selected_line_stays_with_its_file_or_is_gone() {
     assert_eq!(find_line(&new, &old, 0), None);
     assert_eq!(find_file(&old, &new, 1), Some(2));
     assert_eq!(find_file(&new, &old, 0), None);
+    let mut twins = patch(&[("a    b", &["a"]), ("a    b", &["b"])]);
+    let files = &mut twins.patch.as_mut().unwrap().files;
+    files[0].path_in_project = Some("a\tb".into());
+    files[1].path_in_project = Some("a    b".into());
+    assert_eq!(find_file(&twins, &twins, 1), Some(1));
 }
 
 #[test]

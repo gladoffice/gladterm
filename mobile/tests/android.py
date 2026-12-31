@@ -21,8 +21,8 @@ from host import (
     invitation,
     ssh_host,
     text,
-    wait,
 )
+from host import wait as wait_for
 
 SDK = Path(os.environ.get("ANDROID_HOME", Path.home() / "Android/Sdk"))
 SERIAL = os.environ.get("ANDROID_SERIAL", "emulator-5582")
@@ -56,6 +56,15 @@ def device():
 def screen():
     nodes = ET.fromstring(device().dump_hierarchy())
     return [n.attrib for n in nodes.iter("node") if n.get("package") == APP]
+
+
+def wait(check, timeout=10):
+    """Wait, and show the app when that was in vain."""
+    try:
+        return wait_for(check, timeout)
+    except TimeoutError as error:
+        capture("error timeout")
+        raise TimeoutError([n["text"] for n in screen()]) from error
 
 
 def find(text, exact=False):

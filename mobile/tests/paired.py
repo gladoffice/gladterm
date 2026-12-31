@@ -30,8 +30,9 @@ from android import (
     screen,
     settled,
     turn,
+    wait,
 )
-from host import ROOT, daemon, fill_screen, invitation, text, wait
+from host import ROOT, daemon, fill_screen, invitation, text
 from PIL import Image
 
 IME = "dev.gladterm.ime"

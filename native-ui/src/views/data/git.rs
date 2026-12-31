@@ -10,31 +10,43 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::Mutex,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 pub(in crate::views) mod source;
 pub(in crate::views) mod status;
 
-pub(in crate::views) fn git(root: &Path) -> Command {
+/// Git without the hooks of the repository.
+fn without_hooks(root: &Path) -> Command {
     let mut cmd = git_base(root);
     cmd.args(["-c", &format!("core.hooksPath={}", process::NULL_DEVICE)]);
+    cmd
+}
+
+/// Git for queries that skip the user's settings.
+pub(in crate::views) fn git(root: &Path) -> Command {
+    let mut cmd = without_hooks(root);
     for folder in safe_folders() {
         cmd.args(["-c", &format!("safe.directory={folder}")]);
     }
     cmd
 }
 
-/// The folders of other accounts that the user declared safe, read once and
-/// again after Git refused a folder.
-static SAFE_FOLDERS: Mutex<Option<Vec<String>>> = Mutex::new(None);
+/// The folders of other accounts that the user declared safe, and when they were
+/// read. A folder that Git refused makes them old at once.
+pub(super) static SAFE_FOLDERS: Mutex<Option<(Instant, Vec<String>)>> = Mutex::new(None);
+/// The user can also take a folder back while the window is open.
+pub(super) const SAFE_AGE: Duration = Duration::from_secs(5);
 
 /// Automatic queries skip the user's settings, but Git asks for this one there.
 /// The same setting in a repository never counts.
 fn safe_folders() -> Vec<String> {
-    if let Some(folders) = &*SAFE_FOLDERS.lock().unwrap() {
+    if let Some((read, folders)) = &*SAFE_FOLDERS.lock().unwrap()
+        && read.elapsed() < SAFE_AGE
+    {
         return folders.clone();
     }
+    let read = Instant::now();
     let mut cmd = source::config(git_base(Path::new("/")));
     cmd.args(["config", "-z", "--show-scope", "--path"]);
     cmd.args(["--get-all", "safe.directory"]);
@@ -49,7 +61,7 @@ fn safe_folders() -> Vec<String> {
             folders.push(folder.to_owned());
         }
     }
-    *SAFE_FOLDERS.lock().unwrap() = Some(folders.clone());
+    *SAFE_FOLDERS.lock().unwrap() = Some((read, folders.clone()));
     folders
 }
 
@@ -512,10 +524,18 @@ fn check_filters(command: impl Fn() -> Command) -> Result<(), String> {
         filter |= foreign_filter(scope, key, &[".clean", ".process"]);
     }
     if !own {
-        // Git left out the settings of a repository that it does not trust, so
-        // nobody checked them. Usually it says why now.
-        run(command().args(["rev-parse", "--git-dir"]))?;
-        return Err(tr("Use Git in the terminal for this repository.").into());
+        // Git leaves out the settings of a repository that it does not trust.
+        // Usually it says so now. Else only a repository without any may go on.
+        let query = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
+        let (folder, _) = run(command().args(query))?;
+        let settings = Path::new(folder.trim_end_matches(['\r', '\n'])).join("config");
+        let none = match settings.metadata() {
+            Ok(file) => file.len() == 0,
+            Err(e) => e.kind() == io::ErrorKind::NotFound,
+        };
+        if !none {
+            return Err(tr("Use Git in the terminal for this repository.").into());
+        }
     }
     if filter {
         return Err(tr(

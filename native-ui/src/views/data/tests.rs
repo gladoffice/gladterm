@@ -263,6 +263,21 @@ fn a_repository_of_another_account_opens_only_if_the_user_declared_it_safe() {
     run_git(&root, &["config", "filter.local.clean", "cat"]);
     assert!(error(View::Diff(None)).contains("clean filter"));
     assert!(git::status::load(&root).is_none());
+    // Git also works without settings of the repository.
+    fs::write(root.join(".git/config"), "").unwrap();
+    assert_eq!(git::status::load(&root).unwrap().paths.len(), 1);
+    fs::remove_file(root.join(".git/config")).unwrap();
+    assert_eq!(git::status::load(&root).unwrap().paths.len(), 1);
+    // The user takes the folder back. Source Control reads the settings itself.
+    let source = || git::source::Repo::load(&root);
+    assert!(source().is_ok());
+    fs::write(home.join(".gitconfig"), "").unwrap();
+    assert!(source().err().unwrap().contains("dubious ownership"));
+    fs::write(home.join(".gitconfig"), settings).unwrap();
+    load_view(&root, None, View::History).unwrap();
+    fs::write(home.join(".gitconfig"), "").unwrap();
+    git::SAFE_FOLDERS.lock().unwrap().as_mut().unwrap().0 -= git::SAFE_AGE;
+    assert!(error(View::History).contains("dubious ownership"));
 }
 
 #[test]

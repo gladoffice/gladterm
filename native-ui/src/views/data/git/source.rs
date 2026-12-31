@@ -3,7 +3,7 @@
 mod operations;
 use super::{
     Document, check_filters, foreign_filter, git, git_base, home, patch_document, run, run_output,
-    tr,
+    tr, without_hooks,
 };
 use crate::platform::files::{self, MetadataExt};
 pub use operations::{Blame, Branch, Hunks, blame};
@@ -77,7 +77,7 @@ pub(super) fn config(mut cmd: Command) -> Command {
 }
 
 fn command(root: &Path) -> Command {
-    config(git(root))
+    config(without_hooks(root))
 }
 
 fn read(cmd: &mut Command) -> Result<String, String> {

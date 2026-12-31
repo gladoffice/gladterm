@@ -23,8 +23,20 @@ const MOST: usize = 64 * 1024;
 const LEVELS: usize = 16;
 
 pub(super) fn path(id: &str) -> io::Result<PathBuf> {
-    let name = format!("{id}.json");
-    Ok(files::state_dir()?.join("plugins").join(name))
+    Ok(files::state_dir()?.join("plugins").join(file_name(id)))
+}
+
+/// `Cat` is another plugin than `cat`, also on a disk that ignores case. No ID
+/// has a plus.
+fn file_name(id: &str) -> String {
+    let mut name = String::new();
+    for c in id.chars() {
+        if c.is_ascii_uppercase() {
+            name.push('+');
+        }
+        name.push(c.to_ascii_lowercase());
+    }
+    name + ".json"
 }
 
 /// Nothing is left for another plugin with this name.
@@ -240,6 +252,15 @@ mod tests {
         fn run(&self, source: &str) -> Result<Option<i64>> {
             self.lua.load(source).eval()
         }
+    }
+
+    #[test]
+    fn plugins_that_differ_in_case_have_files_of_their_own() {
+        let names = ["cat", "Cat", "cAt", "my-Cat_2"].map(file_name);
+        assert_eq!(
+            names,
+            ["cat", "+cat", "c+at", "my-+cat_2"].map(|n| format!("{n}.json"))
+        );
     }
 
     #[test]

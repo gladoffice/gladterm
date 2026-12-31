@@ -85,6 +85,41 @@ pub fn touch(program: &OsStr, cwd: Option<&Path>) -> io::Result<()> {
     Ok(())
 }
 
+/// Variables of other terminals. The first command can come from one, and its
+/// service would hand them on. Programs then expect that terminal, and tmux
+/// refuses to start.
+const FOREIGN: [&str; 29] = [
+    "TERM_PROGRAM",
+    "TERM_PROGRAM_VERSION",
+    "TERM_SESSION_ID",
+    "TERMCAP",
+    "TMUX",
+    "TMUX_PANE",
+    "STY",
+    "WINDOW",
+    "WINDOWID",
+    "ZELLIJ",
+    "ZELLIJ_PANE_ID",
+    "ZELLIJ_SESSION_NAME",
+    "COLORFGBG",
+    "VTE_VERSION",
+    "KONSOLE_VERSION",
+    "KITTY_INSTALLATION_DIR",
+    "KITTY_PID",
+    "KITTY_WINDOW_ID",
+    "ALACRITTY_LOG",
+    "ALACRITTY_SOCKET",
+    "ALACRITTY_WINDOW_ID",
+    "WEZTERM_EXECUTABLE",
+    "WEZTERM_PANE",
+    "GHOSTTY_RESOURCES_DIR",
+    "ITERM_SESSION_ID",
+    "LC_TERMINAL",
+    "LC_TERMINAL_VERSION",
+    "WT_PROFILE_ID",
+    "WT_SESSION",
+];
+
 fn open(
     size: Size,
     mut cmd: Command,
@@ -118,6 +153,9 @@ fn open(
         Some(token) => cmd.env(crate::resume::TOKEN, token),
         None => cmd.env_remove(crate::resume::TOKEN),
     };
+    for name in FOREIGN {
+        cmd.env_remove(name);
+    }
     cmd.env("TERM", "xterm-256color")
         .env("COLORTERM", "truecolor")
         .env("GLADTERM_SOCKET", launch.0)

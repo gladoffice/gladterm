@@ -19,6 +19,16 @@ fn neither_codex_nor_a_shell_gets_a_token() {
     ] {
         assert!(!may(argv), "{argv:?}");
     }
+    // npm installs a launcher for cmd.
+    #[cfg(windows)]
+    for (program, expected) in [
+        (r"C:\npm\pi.cmd", true),
+        (r"C:\tools\pi.EXE", true),
+        (r"C:\npm\codex.cmd", false),
+    ] {
+        let argv = [r"C:\bin\gladterm.exe", "--internal-agent", program];
+        assert_eq!(may(&argv), expected, "{program}");
+    }
 }
 
 #[test]

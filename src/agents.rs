@@ -206,7 +206,7 @@ fn script(path: &str, link: impl FnOnce(&str) -> Option<&'static Agent>) -> Opti
     #[cfg(windows)]
     let path = &path.replace('\\', "/");
     let command = basename(path);
-    named(command).or_else(|| packaged(path)).or_else(|| {
+    named(&command).or_else(|| packaged(path)).or_else(|| {
         // Package managers link the command to the script. Follow the link only
         // for a command in the table.
         let linked = path.starts_with('/') && SCRIPTS.iter().any(|(name, ..)| *name == command);
@@ -229,7 +229,7 @@ pub fn hidden(arguments: &[Vec<u8>]) -> Option<&'static str> {
     let mut arguments = arguments
         .iter()
         .map(|arg| std::str::from_utf8(arg).unwrap_or_default());
-    let agent = named(basename(arguments.next()?))
+    let agent = named(&basename(arguments.next()?))
         .or_else(|| packaged(arguments.find(|arg| !arg.starts_with('-'))?))?;
     Some(agent.name)
 }
@@ -239,15 +239,8 @@ pub fn follow(link: &str) -> Option<&'static Agent> {
     packaged(fs::canonicalize(link).ok()?.to_str()?)
 }
 
-#[cfg(unix)]
-fn basename(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
-}
-
-#[cfg(windows)]
-fn basename(path: &str) -> &str {
-    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
-    name.strip_suffix(".exe").unwrap_or(name)
+fn basename(path: &str) -> String {
+    gladterm_control::program_stem(path, cfg!(windows))
 }
 
 /// The program that a terminal starts, with its arguments.
@@ -264,7 +257,7 @@ pub fn started(argv: &[String]) -> &[String] {
 /// shell gets a token either, because somebody can start Codex in it.
 pub fn may_report(argv: &[String]) -> bool {
     let program = started(argv).first();
-    let agent = program.and_then(|program| named(basename(program)));
+    let agent = program.and_then(|program| named(&basename(program)));
     agent.is_some_and(|agent| agent.id != "codex")
 }
 
@@ -297,7 +290,7 @@ pub fn identify(
         .iter()
         .map(|arg| std::str::from_utf8(arg).unwrap_or_default());
     // Wrappers can start Node.js under the name of the agent.
-    if let Some(agent) = named(basename(arguments.next()?)) {
+    if let Some(agent) = named(&basename(arguments.next()?)) {
         return Some(agent);
     }
     while let Some(argument) = arguments.next() {

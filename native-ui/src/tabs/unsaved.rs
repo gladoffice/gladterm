@@ -35,7 +35,7 @@ pub(super) enum Going {
 }
 
 /// What nobody has answered for.
-fn open(work: Vec<Work>, agreed: &[Work]) -> Vec<Work> {
+pub(super) fn open(work: Vec<Work>, agreed: &[Work]) -> Vec<Work> {
     work.into_iter().filter(|w| !agreed.contains(w)).collect()
 }
 
@@ -54,7 +54,7 @@ impl Tabs {
         }
     }
 
-    fn going_editors(&self, going: &Going) -> Vec<Entity<Views>> {
+    pub(super) fn going_editors(&self, going: &Going) -> Vec<Entity<Views>> {
         let items = self.going_items(going).into_iter();
         items.filter_map(|item| self.editor(item)).collect()
     }

@@ -30,6 +30,8 @@ mod reload;
 mod restart;
 mod scroll_shot;
 mod search_window;
+#[cfg(any(target_os = "macos", windows))]
+mod session_end;
 mod session_line;
 mod settings_window;
 mod surface;
@@ -217,6 +219,9 @@ pub struct Tabs {
     kept_drafts: std::collections::HashMap<u64, close::KeptDraft>,
     /// The unsaved work that the user gave up in the questions of this close.
     agreed: Vec<unsaved::Work>,
+    /// The same when the session was about to end, but the window stayed.
+    #[cfg(any(target_os = "macos", windows))]
+    given_up: Vec<unsaved::Work>,
     /// The window closes because the person quits GladTerm.
     quitting: bool,
     closed: again::ClosedTabs,
@@ -338,6 +343,8 @@ impl Tabs {
             primary_instance: None,
             kept_drafts: Default::default(),
             agreed: Vec::new(),
+            #[cfg(any(target_os = "macos", windows))]
+            given_up: Vec::new(),
             quitting: false,
             closed: Default::default(),
             control: None,

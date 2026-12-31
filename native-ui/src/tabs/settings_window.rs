@@ -164,78 +164,18 @@ impl Tabs {
     #[cfg(target_os = "macos")]
     pub(crate) fn may_quit(cx: &mut App, session_ends: bool) -> bool {
         let ready = if session_ends {
-            !Self::work_is_open(cx) && Self::save_all_at_logout(cx)
+            Self::stops_session(cx).is_none()
         } else {
             SettingsWindow::edited(cx).is_none()
                 && !(cx.windows().iter()).any(|w| w.downcast::<Self>().is_some())
         };
         if !ready {
             cx.activate(true);
-            Self::quit(cx);
         }
-        ready
-    }
-
-    /// The same for Windows, where the user can still go back or end the session
-    /// all the same. No window without unsaved work closes before that.
-    #[cfg(windows)]
-    pub(crate) fn session_ends(
-        cx: &mut App,
-        certain: bool,
-    ) -> crate::platform::session_end::SessionAnswer {
-        use crate::platform::session_end::SessionAnswer::{Agree, Refuse};
-        if !certain && Self::work_is_open(cx) {
-            cx.defer(Self::ask_about_work);
-            return Refuse(Some(tr("Unsaved changes").to_string()));
-        }
-        // Only the end of a file operation is still missing if this fails.
-        if Self::save_all_at_logout(cx) || certain {
-            Agree
-        } else {
-            Refuse(None)
-        }
-    }
-
-    /// Each window with unsaved work asks as if it closed.
-    #[cfg(windows)]
-    fn ask_about_work(cx: &mut App) {
-        if SettingsWindow::show_edits(cx) {
-            return;
-        }
-        for main in cx.windows().iter().filter_map(|w| w.downcast::<Self>()) {
-            let _ = main.update(cx, |tabs, w, cx| {
-                if tabs.unsaved_since(&[], &super::unsaved::Going::Window, cx) {
-                    tabs.should_close(w, cx);
-                    w.activate_window();
-                }
-            });
-        }
-    }
-
-    /// Whether the end of the session would lose something in any window.
-    #[cfg(any(target_os = "macos", windows))]
-    fn work_is_open(cx: &mut App) -> bool {
-        let windows = cx.windows();
-        SettingsWindow::edited(cx).is_some()
-            || (windows.iter().filter_map(|w| w.downcast::<Self>())).any(|main| {
-                main.update(cx, |tabs, _, cx| {
-                    tabs.search_saving(cx) || tabs.has_unsaved(cx)
-                })
-                .unwrap_or(true)
-            })
-    }
-
-    /// Keep the layout and the conversations of all windows. False if a file
-    /// operation has to end first.
-    #[cfg(any(target_os = "macos", windows))]
-    fn save_all_at_logout(cx: &mut App) -> bool {
-        Self::learn_at_logout(cx);
-        // All windows together.
-        let until = std::time::Instant::now() + super::workspace::LOGOUT;
-        let mut ready = true;
-        for main in cx.windows().iter().filter_map(|w| w.downcast::<Self>()) {
-            let saved = main.update(cx, |tabs, w, cx| tabs.save_at_logout(until, w, cx));
-            ready &= saved.unwrap_or(false);
+        match (session_ends, ready) {
+            (true, true) => Self::save_at_session_end(cx),
+            (false, false) => Self::quit(cx),
+            _ => {}
         }
         ready
     }

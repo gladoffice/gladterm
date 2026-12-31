@@ -577,7 +577,7 @@ impl Tabs {
         until: std::time::Instant,
         w: &mut Window,
         cx: &mut Context<Self>,
-    ) -> bool {
+    ) {
         let saved = self.snapshot(w, cx).and_then(|snapshot| {
             let Some(snapshot) = snapshot else {
                 return Ok(());
@@ -593,7 +593,7 @@ impl Tabs {
         if let Err(e) = saved {
             eprintln!("Cannot save the window layout. {e}");
         }
-        !self.stop_transfer(w, cx)
+        self.stop_transfer(w, cx);
     }
 
     fn reopen_window(&self, layout: Workspace, cx: &mut Context<Self>) {

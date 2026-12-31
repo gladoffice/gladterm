@@ -43,6 +43,6 @@ pub use direct_write::DirectWriteTextSystem;
 pub use drag_source::file_list;
 pub use platform::WindowsPlatform;
 /// Added by GladTerm to ask about unsaved work before the user signs out.
-pub use session_end::{SessionAnswer, before_session_ends};
+pub use session_end::{SessionAnswer, SessionEvent, on_session_end};
 
 pub(crate) use windows::Win32::Foundation::HWND;

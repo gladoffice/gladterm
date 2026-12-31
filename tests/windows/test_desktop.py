@@ -43,7 +43,7 @@ Callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
 CTRL, SHIFT, ENTER, ESCAPE, LCTRL, RALT = 0x11, 0x10, 0x0D, 0x1B, 0xA2, 0xA5
 WM_CLOSE, WM_NCHITTEST, WM_INPUTLANGCHANGEREQUEST = 0x10, 0x84, 0x50
-WM_QUERYENDSESSION, WM_ENDSESSION = 0x11, 0x16
+WM_QUERYENDSESSION, WM_ENDSESSION, ENDSESSION_CRITICAL = 0x11, 0x16, 0x40000000
 HTMAXBUTTON, HTTOP = 9, 12
 
 
@@ -555,40 +555,72 @@ class Desktop(unittest.TestCase):
         self.picture("git")
 
     def test_unsaved_text_stops_a_sign_out(self):
-        def may_end():
+        def desktops():
+            return {h for h, _, kind in windows() if kind == "Zed::Window"}
+
+        def may_end(flags=0):
             """Windows asks every window and goes on only if all of them agree."""
-            handles = [h for h, _, kind in windows() if kind == "Zed::Window"]
-            answers = [user.SendMessageW(h, WM_QUERYENDSESSION, 0, 0) for h in handles]
+            answers = [
+                user.SendMessageW(h, WM_QUERYENDSESSION, 0, flags) for h in desktops()
+            ]
             return all(answers)
 
-        def go_back():
-            user.SendMessageW(self.window, WM_ENDSESSION, 0, 0)
+        def decide(ends):
+            # Only the hidden window of the program ends it, so it stays here.
+            for handle in desktops():
+                user.SendMessageW(handle, WM_ENDSESSION, ends, 0)
 
-        saved = self.home.rglob("last-window.json")
-        before = {path: path.stat().st_mtime_ns for path in saved}
+        def layout():
+            files = self.home.rglob("last-window.json")
+            return {path: path.stat().st_mtime_ns for path in files}
+
+        first = desktops()
+        main = self.cli("window", "list")["windows"][0]["window"]
+        opened = self.cli("window", "new", "--window", main)
+        both = until(
+            lambda: len(desktops()) == len(first) + 1 and desktops(), "second window"
+        )
+        close = ("window", "close", "--end", "--window", opened["window"])
+        self.addCleanup(self.run_cli, *close)
+
+        # Nothing is unsaved. The layout is saved when the end is certain.
+        before = layout()
         self.assertTrue(may_end())
-        go_back()
-        after = {p: p.stat().st_mtime_ns for p in self.home.rglob("last-window.json")}
-        self.assertTrue(after)
-        self.assertNotEqual(before, after)
+        decide(False)
+        self.assertEqual(layout(), before)
+        self.assertTrue(may_end())
+        decide(True)
+        self.assertTrue(layout())
+        self.assertNotEqual(layout(), before)
 
         path = self.work / "unsaved.txt"
         path.write_text("old\n")
-        self.cli("file", "open", path)
+        self.cli("file", "open", path, "--window", main)
         self.cli("editor", "insert", "new", "--line", 1, "--file", path)
         self.assertFalse(may_end())
         self.picture("sign-out")
-        go_back()
-        self.assertTrue(user.IsWindow(self.window))
+        decide(False)
+        self.assertEqual(desktops(), both)
         self.assertEqual(path.read_text(), "old\n")
-        # Cancel the question, save the text and ask again.
+
+        # Nobody can refuse a forced end, and it must not wait for the layout.
+        before = layout()
+        start = time.monotonic()
+        self.assertTrue(may_end(ENDSESSION_CRITICAL))
+        self.assertLess(time.monotonic() - start, 1)
+        self.assertEqual(layout(), before)
+        decide(True)
+        self.assertNotEqual(layout(), before)
+        self.assertEqual(desktops(), both)
+
+        # Save in the question. Both windows stay.
         self.focus()
-        press(ESCAPE)
-        time.sleep(0.5)
-        self.cli("editor", "save", "--file", path)
-        self.assertIn("new", path.read_text())
-        self.assertTrue(may_end())
-        go_back()
+        press(ENTER)
+        until(lambda: "new" in path.read_text(), "saved file")
+        until(may_end, "agreement")
+        decide(False)
+        time.sleep(1)
+        self.assertEqual(desktops(), both)
 
     def test_a_restarted_window_keeps_its_session(self):
         sid = self.terminal()

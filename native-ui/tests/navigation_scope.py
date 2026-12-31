@@ -89,8 +89,10 @@ def exercise(cli):
     plain.mkdir()
     cli.text("git", "follow", "auto")
     cli.text("file", "folder", plain)
-    wait("outside Git", lambda: MISSING in (view()["notice"] or ""))
-    assert view()["folder"] == str(plain) and view()["files"] == []
+    # The repository from before was gone for a moment, too.
+    wait("folder outside Git", lambda: view()["folder"] == str(plain))
+    wait("notice", lambda: MISSING in (view()["notice"] or ""))
+    assert view()["files"] == []
     capture("navigation-plain")
 
     def tree():

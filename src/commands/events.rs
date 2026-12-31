@@ -1,16 +1,12 @@
 //! `gladterm events`: the window sends the command line its own changes and the
 //! ones from here. Nothing is built or checked while nobody listens.
-use super::Order;
 use crate::{
     Server, activity,
     overview::{State, Summary},
     screen::Change,
     send,
 };
-use gladterm_control::commands::{
-    Failure,
-    events::{InService, event},
-};
+use gladterm_control::commands::events::event;
 use serde_json::{Value, json};
 use std::{cell::RefCell, collections::BTreeMap, io, rc::Rc, time::Duration};
 use tokio::{
@@ -127,11 +123,6 @@ fn status_changes(old: &Statuses, new: &Statuses) -> Vec<String> {
 }
 
 impl Server {
-    #[allow(unused_variables)]
-    pub(super) async fn events(&self, request: InService, order: &Order) -> Result<Value, Failure> {
-        match request {}
-    }
-
     async fn statuses(&self) -> io::Result<Statuses> {
         self.recognize(None).await;
         let jobs: Vec<_> = self

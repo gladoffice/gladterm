@@ -1,30 +1,11 @@
 //! Commands from the catalog that the service answers. One file per group.
 mod agent;
 mod ask;
-mod dock;
-mod editor;
 pub mod events;
-mod file;
-mod git;
-mod guide;
-mod host;
-mod icons;
-mod layout;
-mod notification;
-mod pane;
 mod permission;
-mod plugin;
-mod screenshot;
-mod search;
-mod settings;
-mod shortcut;
-mod skill;
 mod status;
-mod tab;
 mod terminal;
-mod theme;
 mod update;
-mod window;
 
 use ask::Asked;
 pub use ask::{Questions, from_window};
@@ -288,32 +269,12 @@ impl Server {
     }
 
     async fn dispatch(&self, request: ServiceRequest, order: &Order) -> Result<Value, Failure> {
+        // The compiler asks for a group here as soon as it has a command.
         match request {
-            ServiceRequest::Window(request) => self.window(request, order).await,
-            ServiceRequest::Tab(request) => self.tab(request, order).await,
-            ServiceRequest::Pane(request) => self.pane(request, order).await,
-            ServiceRequest::Dock(request) => self.dock(request, order).await,
-            ServiceRequest::Layout(request) => self.layout(request, order).await,
             ServiceRequest::Terminal(request) => self.terminal(request, order).await,
             ServiceRequest::Agent(request) => self.agent(request, order).await,
-            ServiceRequest::File(request) => self.file(request, order).await,
-            ServiceRequest::Editor(request) => self.editor(request, order).await,
-            ServiceRequest::Git(request) => self.git(request, order).await,
-            ServiceRequest::Search(request) => self.search(request, order).await,
-            ServiceRequest::Screenshot(request) => self.screenshot(request, order).await,
-            ServiceRequest::Notification(request) => self.notification(request, order).await,
-            ServiceRequest::Events(request) => self.events(request, order).await,
-            ServiceRequest::Settings(request) => self.settings(request, order).await,
-            ServiceRequest::Theme(request) => self.theme(request, order).await,
-            ServiceRequest::Icons(request) => self.icons(request, order).await,
-            ServiceRequest::Shortcut(request) => self.shortcut(request, order).await,
-            ServiceRequest::Plugin(request) => self.plugin(request, order).await,
-            ServiceRequest::Host(request) => self.host(request, order).await,
             ServiceRequest::Update(request) => self.update(request, order).await,
-            ServiceRequest::Restart(request) => match request {},
             ServiceRequest::Permission(request) => self.permission(request, order).await,
-            ServiceRequest::Guide(request) => self.guide(request, order).await,
-            ServiceRequest::Skill(request) => self.skill(request, order).await,
             ServiceRequest::Status(request) => self.status(request, order).await,
         }
     }

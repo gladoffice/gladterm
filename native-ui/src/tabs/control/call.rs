@@ -818,6 +818,7 @@ impl Tabs {
                 Failure::missing("The pane now has another terminal. See pane list.").into(),
             );
         }
+        // The compiler asks for a group here as soon as it has a command.
         match request {
             Window(request) => self.window_command(request, order, w, cx),
             Tab(request) => self.tab_command(request, order, w, cx),
@@ -842,10 +843,6 @@ impl Tabs {
             Host(request) => self.host_command(request, order, w, cx),
             Update(request) => self.update_command(request, order, w, cx),
             Restart(request) => self.restart_command(request, order, w, cx),
-            Permission(request) => self.permission_command(request, order, w, cx),
-            Guide(request) => self.guide_command(request, order, w, cx),
-            Skill(request) => self.skill_command(request, order, w, cx),
-            Status(request) => self.status_command(request, order, w, cx),
         }
     }
 }

@@ -433,13 +433,8 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
     let truncated = bytes.len() > BYTES;
     let page = if let View::Pdf(page) = kind { page } else { 1 };
     let decoded = if let View::Encoded(encoding) = kind {
-        let encoding = Encoding::signature(&bytes)
-            .filter(|e| e.without_bom() == encoding)
-            .unwrap_or(encoding);
-        let text = encoding
-            .decode(&bytes, truncated)
-            .ok_or_else(|| decode_error(encoding))?;
-        Some((encoding, text))
+        let decoded = text_in(encoding, &bytes, truncated);
+        Some(decoded.ok_or_else(|| decode_error(encoding))?)
     } else if media {
         None
     } else {
@@ -528,7 +523,19 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
     Ok(doc)
 }
 
-fn decode_error(encoding: Encoding) -> io::Error {
+/// Text in an encoding that the user chose.
+pub(super) fn text_in(
+    encoding: Encoding,
+    bytes: &[u8],
+    truncated: bool,
+) -> Option<(Encoding, String)> {
+    let encoding = Encoding::signature(bytes)
+        .filter(|e| e.without_bom() == encoding)
+        .unwrap_or(encoding);
+    Some((encoding, encoding.decode(bytes, truncated)?))
+}
+
+pub(super) fn decode_error(encoding: Encoding) -> io::Error {
     io::Error::new(
         io::ErrorKind::InvalidData,
         msg(
@@ -914,39 +921,6 @@ fn persist(
         }
         msg("Cannot save {}. {}", &[&path.display(), &error])
     })
-}
-
-/// Text without a file on this computer. It cannot be edited or saved.
-pub(super) struct Plain {
-    pub text: String,
-    rows: Vec<Row>,
-    /// Whether there is more than the rows show.
-    pub clipped: bool,
-}
-
-/// `None` if this is no text.
-pub(super) fn plain(bytes: &[u8], truncated: bool) -> Option<Plain> {
-    let (_, text) = Encoding::detect(bytes, truncated)?;
-    let doc = lines(&text, truncated);
-    Some(Plain {
-        text,
-        rows: doc.rows,
-        clipped: doc.truncated,
-    })
-}
-
-impl Plain {
-    pub fn rows(&self) -> usize {
-        self.rows.len()
-    }
-
-    pub fn row(&self, index: usize) -> Option<&str> {
-        self.rows.get(index).map(|row| row.text.as_str())
-    }
-
-    pub fn widest(&self) -> Option<usize> {
-        super::widest_row(&self.rows)
-    }
 }
 
 fn lines(text: &str, truncated: bool) -> Document {

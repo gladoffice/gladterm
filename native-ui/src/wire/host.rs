@@ -2,12 +2,18 @@
 //! their own without a way to a `Path`, so that nothing opens them here.
 use super::{Connection, decode_reply, within};
 use futures_lite::io::AsyncReadExt;
-use gladterm_control::files::{Entry, File, Opened, PART, Page, Part, Request, SHOWN, START};
+use gladterm_control::files::{Entry, File, Opened, PART, Page, Part, Request, SHOWN};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use std::{io, sync::Arc};
+use std::{
+    io,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 /// Seconds for each answer. The disk of the host can be slow or gone.
 const ANSWER: u64 = 10;
+/// A part of a file that takes longer would be noticed while typing.
+const QUICK: Duration = Duration::from_millis(50);
 
 /// An absolute folder of a host. It has slashes also if the desktop runs on
 /// Windows.
@@ -50,6 +56,11 @@ impl HostPath {
         } else {
             format!("{}/{name}", self.0)
         })
+    }
+
+    /// Only to show it, and to know the language of a text.
+    pub fn name(&self) -> &str {
+        self.0.rsplit('/').next().unwrap_or_default()
     }
 
     pub fn within(&self, folder: &Self) -> bool {
@@ -142,23 +153,43 @@ impl Files {
         })
     }
 
-    /// The start of a file, if its first part passes `wanted`.
+    /// Up to `most` bytes from the start of a file, if its first part passes
+    /// `wanted`. Tells `progress` how many have arrived.
     pub async fn read(
         &mut self,
         path: &HostPath,
+        most: usize,
         wanted: impl Fn(&[u8]) -> bool,
+        progress: impl Fn(usize),
     ) -> io::Result<Start> {
         let path = path.0.clone();
-        let File { size } = self.ask(&Request::Read { path, most: START }).await?;
+        let File { size } = self.ask(&Request::Read { path, most }).await?;
+        let mut next = serde_json::to_vec(&Request::Next)?;
+        next.push(b'\n');
+        let expected = size.min(most as u64);
         let mut bytes = Vec::new();
+        // Typed characters wait for the parts that are on the way. Only a line
+        // that takes a part in no time gets more than one.
+        let (mut waiting, mut ahead) = (0, 1);
         loop {
-            let part: Part = self.ask(&Request::Next).await?;
+            let asked = |waiting: usize| (bytes.len() + waiting * PART) as u64;
+            let mut more = 0;
+            while waiting == 0 || waiting < ahead && asked(waiting) < expected {
+                waiting += 1;
+                more += 1;
+            }
+            let answer = self.0.exchange(ANSWER, &next.repeat(more)).await?;
+            let part: Part = decode_reply(&answer)?;
+            waiting -= 1;
             let from = bytes.len();
-            if part.bytes > PART || from + part.bytes > START || !part.end && part.bytes == 0 {
+            if part.bytes > PART || from + part.bytes > most || !part.end && part.bytes == 0 {
                 return Err(invalid());
             }
+            let start = Instant::now();
             bytes.resize(from + part.bytes, 0);
             within(ANSWER, self.0.0.read_exact(&mut bytes[from..])).await?;
+            ahead = if start.elapsed() < QUICK { 4 } else { 1 };
+            progress(bytes.len());
             if from == 0 && !wanted(&bytes) {
                 bytes.clear();
             } else if !part.end {

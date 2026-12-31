@@ -2056,5 +2056,6 @@
   "Files on {}": "Files on {}",
   "Some names are not shown.": "Some names are not shown.",
   "Files on a Windows host are not supported yet.": "Files on a Windows host are not supported yet.",
-  "The folder of this terminal is unknown. Change to another folder there and try again.": "The folder of this terminal is unknown. Change to another folder there and try again."
+  "The folder of this terminal is unknown. Change to another folder there and try again.": "The folder of this terminal is unknown. Change to another folder there and try again.",
+  "Not in the part that is shown. The file is longer.": "Not in the part that is shown. The file is longer."
 }

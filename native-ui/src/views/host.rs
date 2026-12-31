@@ -2,7 +2,9 @@
 //! This is not one of the [`Views`](super::Views). They work on local paths, and
 //! one forgotten check would change a local file under the name of a remote one.
 //! Each action has its own connection, so nothing runs on the host in between.
-use super::{chevron, data, explorer, icons, note, notice, status_bar, tip};
+mod preview;
+
+use super::{chevron, data::Encoding, explorer, icons, note, notice, status_bar, tip};
 use crate::{
     button::button,
     i18n::{msg, tr},
@@ -10,15 +12,18 @@ use crate::{
     theme::{Color, UiColors},
     wire::{
         SessionList,
-        host::{Files, HostFolder, HostPath, Listing, Root, Start},
+        host::{Files, HostFolder, HostPath, Listing, Root},
     },
 };
+use futures_channel::mpsc;
+use futures_util::StreamExt;
 use gladterm_control::files::{Entry, Kind};
 use gpui::{
-    ClipboardItem, Context, Div, FocusHandle, KeyDownEvent, ListHorizontalSizingBehavior,
-    Modifiers, MouseButton, Role, ScrollStrategy, Stateful, Task, UniformListScrollHandle, Window,
-    div, prelude::*, px, rgb, uniform_list,
+    ClipboardItem, Context, Div, FocusHandle, KeyDownEvent, Modifiers, MouseButton, Role,
+    ScrollStrategy, Stateful, Task, UniformListScrollHandle, Window, div, prelude::*, px, rgb,
+    uniform_list,
 };
+use preview::{Find, Shown, Step};
 use std::{
     collections::{BTreeSet, HashMap},
     io,
@@ -144,22 +149,6 @@ impl Tree {
     }
 }
 
-/// The start of a file that arrived in full.
-struct Shown {
-    path: HostPath,
-    size: u64,
-    /// Missing if this is no text.
-    text: Option<Text>,
-}
-
-struct Text {
-    page: data::Plain,
-    partial: bool,
-    scroll: UniformListScrollHandle,
-    /// The row of the keyboard.
-    at: usize,
-}
-
 pub(crate) struct HostView {
     route: Route,
     host: Arc<str>,
@@ -182,9 +171,17 @@ pub(crate) struct HostView {
     /// until its text arrives.
     asked: Option<HostPath>,
     reading: Option<Task<()>>,
+    /// How much of a long text is here.
+    percent: Option<u64>,
     file: Option<Shown>,
-    /// Whether keys move in the text and not in the tree.
-    in_text: bool,
+    text_focus: FocusHandle,
+    find: Option<Find>,
+    /// The Find field that went away with its file.
+    old_field: Option<FocusHandle>,
+    /// The one that the user chose for this file, until F5.
+    encoding: Option<Encoding>,
+    /// Whether the list of encodings is open.
+    encodings: bool,
     tree_error: Option<String>,
     file_error: Option<String>,
     /// The host could not be reached the last time.
@@ -282,20 +279,6 @@ async fn project(route: &Route, instance: &str, id: u64) -> io::Result<HostFolde
     HostFolder::new(folder).ok_or_else(|| io::Error::other(WINDOWS))
 }
 
-async fn read(
-    route: Route,
-    root: Root,
-    path: HostPath,
-) -> io::Result<(Start, Option<data::Plain>)> {
-    let mut files = open(&route, &root).await?;
-    let start = files.read(&path, |part| data::plain(part, true).is_some());
-    let start = start.await?;
-    // Nothing came of a file that is no text, but an empty one is.
-    let text = !start.bytes.is_empty() || start.size == 0;
-    let page = text.then(|| data::plain(&start.bytes, start.partial));
-    Ok((start, page.flatten()))
-}
-
 /// Never let a name of the host hide or reorder what stands beside it.
 fn plain(name: &str) -> String {
     super::mark_directions(&name.replace(char::is_control, "�")).into_owned()
@@ -319,8 +302,13 @@ impl HostView {
             loading: None,
             asked: None,
             reading: None,
+            percent: None,
             file: None,
-            in_text: false,
+            text_focus: cx.focus_handle(),
+            find: None,
+            old_field: None,
+            encoding: None,
+            encodings: false,
             tree_error: None,
             file_error: None,
             lost: false,
@@ -385,6 +373,7 @@ impl HostView {
     fn refresh(&mut self, cx: &mut Context<Self>) {
         self.look_again();
         self.anew = true;
+        self.encoding = None;
         self.sync(cx);
     }
 
@@ -456,7 +445,7 @@ impl HostView {
             _ => {
                 self.selected = None;
                 self.scroll = Default::default();
-                self.close_file();
+                self.close_file(cx);
                 Tree::new(root)
             }
         };
@@ -578,67 +567,60 @@ impl HostView {
         let Some(tree) = &self.tree else {
             return;
         };
-        let work = read(self.route.clone(), tree.root.clone(), path.clone());
+        if self.asked.as_ref() != Some(&path) {
+            self.encoding = None;
+        }
+        let (send, mut steps) = mpsc::unbounded();
+        let (route, root) = (self.route.clone(), tree.root.clone());
+        let work = preview::fetch(route, root, path.clone(), self.encoding, send);
         let work = cx.background_spawn(work);
         self.asked = Some(path.clone());
         self.file_error = None;
+        self.percent = None;
         self.reading = Some(cx.spawn(async move |this, cx| {
-            let result = work.await;
-            let _ = this.update(cx, |view, cx| view.finish(path, result, cx));
+            // Dropping it closes the connection.
+            let _work = work;
+            while let Some(step) = steps.next().await {
+                let _ = this.update(cx, |view, cx| view.step(&path, step, cx));
+            }
         }));
         cx.notify();
     }
 
-    fn finish(
-        &mut self,
-        path: HostPath,
-        result: io::Result<(Start, Option<data::Plain>)>,
-        cx: &mut Context<Self>,
-    ) {
-        self.reading = None;
-        self.reached(result.as_ref().err());
+    fn step(&mut self, path: &HostPath, step: Step, cx: &mut Context<Self>) {
         cx.notify();
-        let (start, page) = match result {
-            Ok(done) => done,
+        let done = match step {
+            Step::Percent(percent) => {
+                self.percent = Some(percent);
+                return;
+            }
+            // Do not shrink a text that is here in full.
+            Step::Start(_) if self.file.as_ref().is_some_and(|f| f.path == *path) => return,
+            Step::Start(got) => return self.show(path.clone(), got, cx),
+            Step::Done(done) => done,
+        };
+        self.reading = None;
+        self.reached(done.as_ref().err());
+        match done {
+            Ok(got) => self.show(path.clone(), got, cx),
             Err(error) => {
                 let text = self.explain(&error);
                 self.file_error = Some(if refused(&error) {
-                    msg("Cannot preview {}. {}", &[&self.label(&path), &text])
+                    msg("Cannot preview {}. {}", &[&self.label(path), &text])
                 } else {
                     text
                 });
-                return;
             }
-        };
-        // The same file stays where it was.
-        let old = self.file.take().filter(|file| file.path == path);
-        self.in_text &= old.is_some();
-        let old = old.and_then(|file| file.text);
-        let (scroll, at) = old.map_or_else(Default::default, |text| (text.scroll, text.at));
-        self.file = Some(Shown {
-            path,
-            size: start.size,
-            text: page.map(|page| Text {
-                partial: start.partial || page.clipped,
-                at: at.min(page.rows().saturating_sub(1)),
-                scroll,
-                page,
-            }),
-        });
+        }
     }
 
-    fn close_file(&mut self) {
+    fn close_file(&mut self, cx: &gpui::App) {
         self.asked = None;
         self.reading = None;
         self.file = None;
         self.file_error = None;
-        self.in_text = false;
-    }
-
-    /// Text that has at least one row.
-    fn text(&self) -> Option<&Text> {
-        let text = self.file.as_ref()?.text.as_ref()?;
-        (text.page.rows() > 0).then_some(text)
+        self.drop_find(cx);
+        self.encodings = false;
     }
 
     fn copy_path(&self, cx: &mut Context<Self>) {
@@ -650,13 +632,14 @@ impl HostView {
     }
 
     fn copy_text(&self, cx: &mut Context<Self>) {
-        if let Some(text) = self.text() {
-            cx.write_to_clipboard(ClipboardItem::new_string(text.page.text.clone()));
+        if let Some(code) = self.code() {
+            let text = code.read(cx).file().to_string();
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
     }
 
     /// Stop what loads, or else leave the text, or else close it.
-    fn escape(&mut self, cx: &mut Context<Self>) -> bool {
+    fn escape(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.loading.is_some() || self.reading.is_some() {
             self.loading = None;
             self.reading = None;
@@ -667,79 +650,58 @@ impl HostView {
             if let Some(tree) = &mut self.tree {
                 tree.settle();
             }
-        } else if self.in_text {
-            self.in_text = false;
+        } else if self.text_focus.is_focused(w) {
+            w.focus(&self.focus, cx);
         } else if self.file.is_some() || self.file_error.is_some() {
-            self.close_file();
+            self.close_file(cx);
         } else {
             return false;
         }
         cx.notify();
         true
+    }
+
+    /// The text takes Tab for itself.
+    fn tab(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        let mods = e.keystroke.modifiers;
+        if e.keystroke.key != "tab" || !mods.is_subset_of(&Modifiers::shift()) {
+            return;
+        }
+        if !self.focus.is_focused(w) {
+            w.focus(&self.focus, cx);
+        } else if self.code().is_some() {
+            w.focus(&self.text_focus, cx);
+        } else {
+            return;
+        }
+        cx.stop_propagation();
+        w.prevent_default();
     }
 
     /// Escape goes on to the window if there is nothing to stop or close.
-    fn key(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         let key = e.keystroke.key.as_str();
         let mods = e.keystroke.modifiers;
-        let in_text = self.in_text && self.text().is_some();
-        let used = if mods == Modifiers::secondary_key(cx) && key == "c" {
-            if in_text {
-                self.copy_text(cx);
-            } else {
+        let (in_text, used) = self.text_key(e, w, cx);
+        let used = used
+            || if mods == Modifiers::secondary_key(cx) && key == "c" && !in_text {
                 self.copy_path(cx);
-            }
-            true
-        } else if key == "tab" && (mods == Modifiers::default() || mods == Modifiers::shift()) {
-            self.in_text = !in_text && self.text().is_some();
-            cx.notify();
-            in_text || self.in_text
-        } else if mods != Modifiers::default() {
-            false
-        } else {
-            match key {
-                "escape" => self.escape(cx),
-                "f5" if !e.is_held => {
-                    self.refresh(cx);
-                    true
+                true
+            } else if mods != Modifiers::default() {
+                false
+            } else {
+                match key {
+                    "escape" => self.escape(w, cx),
+                    "f5" if !e.is_held => {
+                        self.refresh(cx);
+                        true
+                    }
+                    _ => !in_text && self.tree_key(key, e.is_held, cx),
                 }
-                _ if in_text => self.text_key(key, cx),
-                _ => self.tree_key(key, e.is_held, cx),
-            }
-        };
+            };
         if used {
             cx.stop_propagation();
         }
-    }
-
-    fn text_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
-        let Some(text) = self.file.as_mut().and_then(|file| file.text.as_mut()) else {
-            return false;
-        };
-        let rows = text.page.rows();
-        let page = || explorer::page_lines(&text.scroll, rows);
-        let at = match key {
-            "up" => text.at.saturating_sub(1),
-            "down" => text.at + 1,
-            "pageup" => text.at.saturating_sub(page()),
-            "pagedown" => text.at + page(),
-            "home" => 0,
-            "end" => rows,
-            "left" | "right" => {
-                let handle = text.scroll.0.borrow().base_handle.clone();
-                let step = px(if key == "left" { 80. } else { -80. });
-                let mut to = handle.offset();
-                to.x = (to.x + step).clamp(-handle.max_offset().x, px(0.));
-                handle.set_offset(to);
-                cx.notify();
-                return true;
-            }
-            _ => return false,
-        };
-        text.at = at.min(rows.saturating_sub(1));
-        text.scroll.scroll_to_item(text.at, ScrollStrategy::Nearest);
-        cx.notify();
-        true
     }
 
     fn tree_key(&mut self, key: &str, held: bool, cx: &mut Context<Self>) -> bool {
@@ -796,9 +758,7 @@ impl HostView {
             .aria_level(line.depth)
             .aria_position_in_set(at)
             .aria_selected(selected)
-            .when(selected && !self.in_text, |row| {
-                row.aria_active_descendant()
-            })
+            .when(selected, |row| row.aria_active_descendant())
             .when(folder, |row| row.aria_expanded(open))
             .h(explorer::row_height(cx))
             .w_full()
@@ -910,13 +870,7 @@ impl HostView {
     }
 
     fn tree(&self, ui: UiColors, cx: &Context<Self>) -> Div {
-        let pane = div().flex_1().min_h_0().flex().flex_col().on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|view, _, _, cx| {
-                view.in_text = false;
-                cx.notify();
-            }),
-        );
+        let pane = div().flex_1().min_h_0().flex().flex_col();
         let count = self.lines().len();
         if count == 0 {
             let tree = self.tree.as_ref();
@@ -945,107 +899,16 @@ impl HostView {
         )
         .children(crate::scrollbar::vertical(&self.scroll, cx))
     }
-
-    fn preview(&self, file: &Shown, ui: UiColors, cx: &Context<Self>) -> Div {
-        let size = crate::speech::text(data::byte_size(file.size));
-        let close = crate::icon!("x", 15.);
-        let pane = div()
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .border_t_1()
-            .border_color(rgb(ui.border));
-        let mut bar = div()
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap_1()
-            .px_2()
-            .child(path_end(self.label(&file.path)).flex_1())
-            .child(div().flex_none().text_color(rgb(ui.muted)).child(size));
-        if self.text().is_some() {
-            let copy = crate::icon!("copy", 15.);
-            let hint = tr("Copy").into();
-            bar = bar.child(Self::tool("host-text", copy, hint, ui, cx, |view, cx| {
-                view.copy_text(cx);
-            }));
-        }
-        let hint = tr("Close").into();
-        let bar = bar.child(Self::tool("host-close", close, hint, ui, cx, |view, cx| {
-            view.close_file();
-            cx.notify();
-        }));
-        let pane = pane.child(bar);
-        let Some(text) = &file.text else {
-            return pane.child(notice(ui, tr("No preview for files on a host yet.")));
-        };
-        let (page, scroll) = (&text.page, &text.scroll);
-        if page.rows() == 0 {
-            return pane.child(note(ui, tr("This file is empty.")));
-        }
-        let prefs = cx.global::<crate::theme::Preferences>();
-        let height = px(f32::from(prefs.editor_size) + 6.);
-        let rows = uniform_list(
-            "host-text-rows",
-            page.rows(),
-            cx.processor(move |view, range: std::ops::Range<usize>, _, cx| {
-                let Some(text) = view.text() else {
-                    return Vec::new();
-                };
-                let current = view.in_text.then_some(text.at);
-                range
-                    .filter_map(|at| Some((at, text.page.row(at)?.to_owned())))
-                    .map(|(at, text)| {
-                        div()
-                            .id(("host-line", at))
-                            .role(Role::ListItem)
-                            .aria_label(text.clone())
-                            .aria_position_in_set(at)
-                            .h(height)
-                            .px_2()
-                            .whitespace_nowrap()
-                            .when(current == Some(at), |row| {
-                                row.bg(rgb(ui.selected))
-                                    .aria_active_descendant()
-                                    .child(explorer::selection_bar(ui))
-                            })
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |view, _, _, cx| {
-                                    let file = view.file.as_mut();
-                                    if let Some(text) = file.and_then(|f| f.text.as_mut()) {
-                                        text.at = at;
-                                        view.in_text = true;
-                                        cx.notify();
-                                    }
-                                }),
-                            )
-                            .child(text)
-                    })
-                    .collect()
-            }),
-        )
-        .with_width_from_item(page.widest())
-        .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
-        .track_scroll(scroll)
-        .flex_1()
-        .min_h_0()
-        .font(crate::fonts::Face::Editor.current(cx))
-        .text_size(px(prefs.editor_size.into()))
-        .line_height(height);
-        let list = crate::speech::list(tr("Document"), page.rows(), rows);
-        pane.children(text.partial.then(|| {
-            let line = div().px_2().text_color(rgb(ui.warning));
-            line.child(crate::speech::news(tr("Partial")))
-        }))
-        .child(list)
-        .children(crate::scrollbar::vertical(scroll, cx))
-    }
 }
 
 impl Render for HostView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let old = self.old_field.take();
+        if old.is_some_and(|field| field.is_focused(w))
+            || self.code().is_none() && self.text_focus.is_focused(w)
+        {
+            w.focus(&self.focus, cx);
+        }
         let prefs = cx.global::<crate::theme::Preferences>();
         let ui = prefs.colors().ui();
         let lists = self.tree.iter().flat_map(|tree| tree.lists.values());
@@ -1054,16 +917,30 @@ impl Render for HostView {
         // Without a connection both say the same.
         errors.dedup();
         let errors = errors.into_iter().flatten().map(|text| notice(ui, text));
+        let partial = self.file.as_ref().is_some_and(Shown::is_partial);
+        let partial = if partial {
+            tr("Partial preview  ·  ")
+        } else {
+            ""
+        };
+        let state = format!("{partial}{}", tr("Read only"));
+        let percent = self.percent.filter(|_| self.reading.is_some());
         let busy = self.loading.is_some() || self.reading.is_some();
         div()
             .id("host-files")
             .track_focus(&self.focus)
             .role(Role::Group)
             .aria_label(self.label(&HostPath::default()))
+            .capture_key_down(cx.listener(Self::tab))
             .on_key_down(cx.listener(Self::key))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|view, _, w, cx| w.focus(&view.focus, cx)),
+                cx.listener(|view, _, w, cx| {
+                    // The text and the Find bar take it first.
+                    if !w.default_prevented() {
+                        w.focus(&view.focus, cx);
+                    }
+                }),
             )
             .bg(prefs.pane_background(ui.field))
             .size_full()
@@ -1079,8 +956,9 @@ impl Render for HostView {
             .child(
                 status_bar(ui, cx)
                     .justify_between()
-                    .child(crate::speech::text(tr("Read only")))
-                    .children(busy.then(|| tr("Loading…"))),
+                    .child(crate::speech::text(state))
+                    .children(busy.then(|| tr("Loading…")))
+                    .children(percent.map(|percent| format!("{percent}%"))),
             )
     }
 }

@@ -1993,6 +1993,8 @@ impl Client {
         let claude = self.local() && target.program == "claude";
         let group = claude.then_some(target.group);
         let named = self.chat.as_ref().and_then(|chat| chat.state.named());
+        // Without hooks only the session file can tell, so it has to be there.
+        let named = named.or(asked_in.filter(|_| self.direct_group().is_some()));
         let revision = revision.clone();
         async move {
             group.is_some_and(|group| {

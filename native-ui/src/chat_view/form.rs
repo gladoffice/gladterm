@@ -533,20 +533,25 @@ impl Client {
         {
             next = None;
         }
+        let session = chat.state.session;
         if let Some(view) = chat.form.as_deref_mut()
-            && view.session != chat.state.session
+            && std::mem::replace(&mut view.session, session)
+                .is_some_and(|asked_in| Some(asked_in) != session)
         {
-            // The same dialog in another conversation asks something else.
-            if view.session.is_some() {
-                view.dialog += 1;
-                view.kept.clear();
-                view.picks = Picks::of(&view.form);
-                view.fill(cx);
-                view.since = Instant::now();
-                cx.notify();
-            }
-            view.session = chat.state.session;
+            // The same dialog in another conversation asks something else. No
+            // click or key that began before may answer it.
+            view.dialog += 1;
+            view.page += 1;
+            view.kept.clear();
+            view.picks = Picks::of(&view.form);
+            view.fill(cx);
+            view.since = Instant::now();
+            self.blur_form(w, cx);
+            cx.notify();
         }
+        let Some(chat) = self.chat.as_mut() else {
+            return;
+        };
         match (chat.form.as_deref_mut(), next) {
             (None, None) => {}
             // The dialog can be drawn in parts between two keys.

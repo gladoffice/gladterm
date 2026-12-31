@@ -879,6 +879,34 @@ def exercise(api):
         assert notes("done") == answers
         close()
 
+        # A click and the keyboard do not go over to another conversation.
+        other = project / "b00.jsonl"
+        row = {"type": "user", "message": {"content": "Another one\n" * 6}}
+        other.write_text(json.dumps(row) + "\n")
+        ask("tabs")
+        step("\r", "1", "Return")
+        step("\r", "2", "Return")
+        before = len(notes("key"))
+        x("mousemove", 879, 678, "mousedown", 1)
+        above = (0, 110, 940, 510)
+        shown = screen().crop(above).tobytes()
+        report("waiting", "input needed", sessionId="b00")
+        wait("the other one", lambda: screen().crop(above).tobytes() != shown)
+        at_rest()
+        x("mouseup", 1)
+        x("key", "Return")
+        stays("no key for the other one", lambda: notes("key")[before:] == [])
+        close()
+
+        # Without its file nobody can tell which conversation this is.
+        ask("one")
+        x("key", "Down", "Return")
+        (claude / "sessions" / f"{pid}.json").unlink()
+        x("key", "Return")
+        x("sleep", "1.5")
+        assert notes("key")[before:] == [] and notes("done") == answers
+        close()
+
         # An answer never reaches another conversation with the same dialog.
         ask("one")
         before = len(notes("key"))

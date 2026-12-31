@@ -160,6 +160,8 @@ To compare versions, stock CLIs ran the same script against a loopback test serv
 | `!` shell commands | Only if `claude` was typed in a shell | Yes |
 | Journal rotation and partial records | Yes | Yes |
 
+[Long conversations](../native-ui/tests/long_agents.py) run with the real programs and a local test model. Claude Code 2.1.357 and Codex 0.179.0 each took 300 turns, every third with 1,500 lines of output. The test scrolls to the oldest line, copies, searches, cuts a record of Claude Code into pieces and restarts the window while an approval waits.
+
 Claude Code 2.1.353 has only the drafts and approval sample above. Claude Code runs no hook for a call that it refuses before asking, so a managed session leaves out that call. Codex reports `sleep` and calls between agents that Chat leaves out too.
 
 The orders of arrival leave out OpenCode, whose log has one writer, and Antigravity, which has no log. For OpenCode only the recorded order is checked. The recordings do not cover the keys that answer a dialog, a dialog that opens more than a second after its event, or a program that changes its conversation on screen before it reports the change. When `claude` was typed in a shell, only the transcript is replayed. Separate tests check prompts that wrap, or that a resized program has not drawn again. Sending waits in both cases.

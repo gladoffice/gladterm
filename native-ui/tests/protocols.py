@@ -160,7 +160,7 @@ class Protocols(Desktop):
             "-ec",
             r"""stty raw -echo
             printf '\033[>1u\033_Ga=T,f=24,s=1,v=1,i=1,q=2,c=6,r=4,C=1;/wAA\033\\'
-            printf '\033[1;10H\033]1337;File=inline=1;width=6;height=4:%s\007' "$1"
+            printf '\033[1;10H\033]1337;File=inline=1;width=6;height=4;preserveAspectRatio=0:%s\007' "$1"
             exec tee "$HOME/keys" >/dev/null""",
             "image",
             base64.b64encode(png.getvalue()).decode(),

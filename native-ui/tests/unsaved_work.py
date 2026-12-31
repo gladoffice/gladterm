@@ -6,13 +6,11 @@ import subprocess as sp
 from contextlib import contextmanager
 from pathlib import Path
 
-import classic
 from acp_fixture import chat, desktop, typing
 from cli import APP, FAILED, HOME, Cli, main
 from closing import click_end, review_ready
 from editor import check_kept_draft, keys
 from flow import (
-    count,
     return_to_main,
     screen,
     settings_window,
@@ -199,10 +197,14 @@ def settings_close(cli):
     # A dialog on another page shows the reason itself.
     settings("keys")
     x("key", "alt+shift+r", "sleep", 0.4)
-    everything = (0, 0, *screen().size)
-    before = count(classic.RED, everything)
+
+    def reddish():
+        colors = screen().getcolors(1 << 20)
+        return sum(n for n, (r, _, b) in colors if r > 240 and r - b > 60)
+
+    before = reddish()
     close_window(child)
-    wait("reason", lambda: count(classic.RED, everything) > before + 20)
+    wait("reason", lambda: reddish() > before + 20)
     assert child in visible_windows(cli.wid)
     x("key", "Escape", "sleep", 0.3)
     # Without one, this returns to the form.

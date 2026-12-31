@@ -657,7 +657,10 @@ class LauncherTests(unittest.TestCase):
                 time.sleep(0.5)
                 frame = control.call("poll", id=int(sid), after=0, wait=0)
                 self.assertNotIn("Continued SIGSTOP", visible(frame))
-                self.cli("terminal", "signal", "continue", "--session", sid)
+                # The connection of the test controls the terminal.
+                self.cli(
+                    "terminal", "signal", "continue", "--session", sid, "--shared"
+                )
                 self.wait_for_screen(control, sid, "Continued SIGSTOP")
                 self.cli("close", sid)
 

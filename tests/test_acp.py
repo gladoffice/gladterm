@@ -653,9 +653,9 @@ read()
         self.start_agent(
             RPC
             + """
-def update(kind, **fields):
+def update(name, **fields):
     send(method="session/update", params={"sessionId":"active",
-         "update":{"sessionUpdate":kind, **fields}})
+         "update":{"sessionUpdate":name, **fields}})
 
 send(id=read()["id"], result={"sessionId":"active"})
 send(id=read()["id"], result={"stopReason":"end_turn"})

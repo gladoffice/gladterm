@@ -566,9 +566,12 @@ class HostileTests(unittest.TestCase):
     @unittest.skipIf(os.geteuid() == 0, "a service of the administrator has no token")
     def test_a_report_to_resume_needs_the_token_of_its_terminal(self):
         files = [self.home / f"terminal-{n}" for n in range(2)]
+        # Only a known agent gets a token.
+        agent = self.home / "pi"
+        agent.write_text(f"#!{sys.executable}\n{SHOWER}")
+        agent.chmod(0o700)
         sids = [
-            self.spawn(sys.executable, "-c", SHOWER, str(file), str(file) + ".token")
-            for file in files
+            self.spawn(str(agent), str(file), str(file) + ".token") for file in files
         ]
         tokens = [
             self.until(lambda file=file: file.exists() and file.read_text())

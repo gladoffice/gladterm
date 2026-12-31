@@ -159,3 +159,17 @@ test('keep the Chat search in reach at 320 px with large text', async ({ page })
     expect(search.x + search.width).toBeLessThanOrEqual(pane.x + pane.width);
   }
 });
+
+test('search finds the exact heading first and the skip link leads to the guide', async ({ page }) => {
+  await page.goto('/fr/docs/');
+  await page.getByRole('searchbox').fill('Fichiers');
+  await expect(page.locator('#results a').first()).toHaveText(/^Fichiers( ·|$)/);
+  await expect(page.locator('.found')).toHaveText(/^20 \/ \d+ /);
+  await page.getByRole('searchbox').fill('Rules the code relies on');
+  await expect(page.locator('#results [lang=en]').first()).toHaveText('Rules the code relies on');
+  await page.goto('/docs/theme/');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => !!document.activeElement.closest('article'))).toBe(true);
+});

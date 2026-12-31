@@ -44,7 +44,7 @@ const address = page?.english?.href ?? '/';
     )}
   </head>
   <body>
-    <a class="skip" href="#main">
+    <a class="skip" href={docs ? '#article' : '#main'}>
       {t('Skip to content')}
     </a>
     <header class="mast">

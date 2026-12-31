@@ -1,5 +1,6 @@
 """Read terminal text, hidden input and Chat through AT-SPI on a private D-Bus and X display."""
 
+import hashlib
 import os
 import re
 import subprocess as sp
@@ -559,6 +560,16 @@ def files():
         wait(name, lambda name=name: focused(find(Atspi.Role.TREE_ITEM, name)))
     row = find(Atspi.Role.TREE_ITEM, "one.txt")
     assert place(row) == ("1", "2"), place(row)
+    # The button beside a checksum says its value.
+    x("key", "Menu")
+    wait("menu", lambda: find(Atspi.Role.MENU_ITEM, "Checksums…")).do_action(0)
+    copy = "Copy · SHA-256"
+    button = wait("checksum", lambda: find(Atspi.Role.BUTTON, copy))
+    value = button.get_description()
+    assert value == hashlib.sha256(b"one.txt").hexdigest(), value
+    x("key", "Escape")
+    wait("closed", lambda: find(Atspi.Role.BUTTON, copy) is None)
+    wait("Files again", lambda: focused(find(Atspi.Role.TREE_ITEM, "one.txt")))
     # The path keeps the keyboard while Down moves through the menu below it.
     x("key", "ctrl+l")
     wait("menu of folders", lambda: find(Atspi.Role.MENU_ITEM))
@@ -634,6 +645,9 @@ def chat():
         assert not any("word1 " in value for value in said[:-1]), said
         # The document stayed the same object for all these updates.
         assert find(Atspi.Role.HEADING, "You") == own
+        # The tab says what its dot shows.
+        tab = find(Atspi.Role.PAGE_TAB)
+        wait("state", lambda: "Needs approval" in tab.get_description())
         # Nothing moves the keyboard to the card but the command.
         assert pressed_by_enter() is None
         x("key", "ctrl+alt+g")

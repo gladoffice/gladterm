@@ -6,6 +6,7 @@ pub(crate) use source::GitTarget;
 pub(super) use source::repository;
 
 use super::*;
+use crate::speech::Spoken;
 use data::git::{self as log, History, Node, Patch};
 use gpui::{Bounds, PathBuilder, ScrollStrategy, canvas, fill, point, size};
 
@@ -234,6 +235,7 @@ impl Views {
             bar = bar.child(
                 div()
                     .id("git-versions")
+                    .spoken(format!("{from} {to}"))
                     .flex_none()
                     .px_1()
                     .tooltip(tip(format!("{from}\n{to}")))

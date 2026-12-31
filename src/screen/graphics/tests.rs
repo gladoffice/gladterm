@@ -402,6 +402,27 @@ fn a_narrower_screen_cuts_a_sixel_picture() {
             assert_eq!(frame.lines[2][0].1, "end");
         }
     }
+#[test]
+fn a_picture_of_a_full_screen_program_leaves_with_its_row() {
+    for &engine in ENGINES {
+        // The cursor at the bottom moves the rows up, one at the top cuts them.
+        for (cursor, rows, places) in [(1, 4, vec![]), (10, 4, vec![1]), (10, 2, vec![])] {
+            for cols in [20, 15] {
+                let (mut screen, _) = open(engine, 20, 10);
+                let picture = kitty("a=T,C=1,q=2", 1, 1);
+                let text = format!("\x1b[?1049h\x1b[8H{picture}\x1b[{cursor}H");
+                screen.advance(text.as_bytes());
+                for rows in [rows, 10] {
+                    screen.resize(Size(cols, rows)).unwrap();
+                    let images = frame(&mut screen).terminal.images;
+                    let now: Vec<_> = images.iter().map(|i| i.y).collect();
+                    assert_eq!(now, places, "{engine:?} {cursor} {cols}x{rows}");
+                }
+            }
+        }
+    }
+}
+
 }
 
 #[test]

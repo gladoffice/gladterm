@@ -456,6 +456,7 @@ impl<V: Vt> Screen for Emulator<V> {
             let spots = if alt { Vec::new() } else { self.spots() };
             self.text().before_reflow(&spots)
         });
+        let cursor = self.vt.cursor().1;
         self.vt.resize(size)?;
         if let Some(rows) = rows {
             let spots = self.text().after_reflow(rows);
@@ -468,6 +469,8 @@ impl<V: Vt> Screen for Emulator<V> {
             }
         }
         if alt {
+            // Rows at the top go only as far as the cursor needs it.
+            self.shift(cursor - self.vt.cursor().1, 0);
             return Ok(());
         }
         if self.console {

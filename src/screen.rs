@@ -228,6 +228,8 @@ pub trait Screen {
     fn offset(&self) -> usize;
     fn reports_focus(&self) -> bool;
     fn brackets_pastes(&self) -> bool;
+    /// How the program wants its keys.
+    fn key_modes(&self) -> crate::input::Modes;
     fn transcript(&self) -> io::Result<History>;
     fn frame(&mut self, seq: u64, exit: Option<String>) -> io::Result<Frame>;
     /// Rows from the oldest one on, without moving the view.
@@ -401,6 +403,14 @@ impl<V: Vt> Screen for Emulator<V> {
 
     fn brackets_pastes(&self) -> bool {
         self.vt.mode(2004)
+    }
+
+    fn key_modes(&self) -> crate::input::Modes {
+        crate::input::Modes {
+            app_cursor: self.vt.mode(1),
+            keyboard: self.vt.keyboard(),
+            modify_keys: self.facts.info.modify_keys,
+        }
     }
 
     fn transcript(&self) -> io::Result<History> {

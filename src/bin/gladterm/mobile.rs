@@ -133,6 +133,10 @@ impl Bridge {
         let mut packet = json!({"op":"input","id":screen.id,"data":data});
         if let Some(revision) = revision {
             packet["expected"] = json!(revision);
+        } else {
+            // The program can have changed since the last screen, so the service
+            // encodes Ctrl+C itself. DATA is for a service that cannot.
+            packet["interrupt"] = json!(true);
         }
         let reply = self.call(packet)?;
         if reply["ok"] != true {
@@ -215,14 +219,20 @@ impl Bridge {
                     controlled: false, ..
                 }),
             ) => Ok(reject("Take control of the session first.")),
-            (Request::Live, Some(Screen { id, .. })) => {
+            (Request::Live, Some(Screen { id, seq, .. })) => {
                 // This answers no prompt, so it needs no current screen. The phone
                 // gets the new one before it can send anything to it.
                 let reply = self.call(json!({"op":"scroll","id":id,"delta":i32::MIN}))?;
                 if reply["ok"] != true {
                     return Ok(reject("The screen changed. Refresh and try again."));
                 }
-                self.frame(id, true, 0)
+                // Do not wait for a busy terminal here. The phone may leave, and only
+                // the end of this request lets it give control back.
+                let mut reply = self.frame(id, true, seq)?;
+                if reply["result"].is_null() && reply["error"].is_null() {
+                    reply["result"] = self.shown.clone();
+                }
+                Ok(reply)
             }
             (Request::Send { text, revision }, Some(s)) => {
                 if !valid_input(&text) {
@@ -418,6 +428,19 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn a_busy_terminal_does_not_hold_up_the_return_to_the_live_screen() {
+        // The service answers a poll with the known number while it is busy.
+        let (mut bridge, service) = bridge(true, || json!({"seq":3}));
+        let reply = bridge.reply(br#"{"op":"live"}"#).unwrap();
+        assert_eq!(reply["result"]["revision"], 3);
+        assert_eq!(reply["result"]["controlled"], true);
+        drop(bridge);
+        let asked = service.join().unwrap();
+        assert_eq!(asked[1]["after"], 3, "This would wait for a whole screen");
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn keys_follow_the_modes_of_the_program() {
         for (modes, keyboard, key, expected) in [
             (&[][..], 0, "escape", "\x1b"),
@@ -437,6 +460,7 @@ mod tests {
             drop(bridge);
             let sent = service.join().unwrap().pop().unwrap();
             assert_eq!(sent["data"], json!(expected.as_bytes()), "{key} {keyboard}");
+            assert_eq!(sent["interrupt"] == true, key == "interrupt");
         }
     }
 

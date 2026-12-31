@@ -1263,10 +1263,27 @@ impl Session {
         }
     }
 
-    /// Whether the program takes pastes in brackets. What it has already written
-    /// can change that, so it goes to the screen first, also from an open update.
-    /// A long backlog counts as no.
+    /// Whether the program takes pastes in brackets. A long backlog counts as no.
     fn brackets_pastes(&self, pty: &Pty) -> bool {
+        self.read_ahead(pty) && self.screen.borrow().brackets_pastes()
+    }
+
+    /// Ctrl+C as the program reads it now. A client knows only earlier modes.
+    pub fn interrupt(&self) -> io::Result<()> {
+        // A program that never stops writing is interrupted all the same.
+        self.read_ahead(&*self.master()?);
+        let key = crate::input::Key {
+            name: "c",
+            control: true,
+            ..Default::default()
+        };
+        let modes = self.screen.borrow().key_modes();
+        self.input(key.pressed(modes).unwrap_or(vec![3]), None, None)
+    }
+
+    /// What a program has already written can change its modes, so it goes to the
+    /// screen first, also from an open update. False if a long backlog is left.
+    fn read_ahead(&self, pty: &Pty) -> bool {
         // The output can ask for replies, which the pump sends.
         self.wake.notify_one();
         // A program that never stops writing must still get its paste.
@@ -1284,7 +1301,7 @@ impl Session {
             } else if self.updating() {
                 self.end_update()
             } else {
-                return self.screen.borrow().brackets_pastes();
+                return true;
             }
         }
         false
@@ -1508,6 +1525,37 @@ termios.tcsetattr(0, termios.TCSANOW, old)
                 let reports = text.matches("997;").count();
                 assert_eq!(reports, usize::from(python), "{text}");
             }
+            s.close();
+        };
+        task::LocalSet::new().run_until(test).await
+    }
+
+    #[tokio::test]
+    async fn ctrl_c_follows_the_keyboard_mode_of_that_moment() {
+        // The second program does not ask for the protocol.
+        let script = r"stty raw -echo; printf '\033[>1uready'; \
+            head -c 7 | od -An -tx1; head -c 1 > /dev/null; printf '\033[<uplain'; \
+            head -c 1 | od -An -tx1; exec cat";
+        let argv = ["/bin/bash", "-c", script].map(str::to_owned);
+        let test = async {
+            let s = Session::start(
+                Size(80, 24),
+                (&argv, crate::startup::command(&argv).unwrap()),
+                None,
+                None,
+                Engine::default(),
+                None,
+                (Path::new("/nonexistent"), "test"),
+            )
+            .unwrap();
+            wait(&s, |text| text.contains("ready")).await;
+            s.interrupt().unwrap();
+            wait(&s, |text| text.contains("1b 5b 39 39 3b 35 75")).await;
+            s.input(b"x".to_vec(), None, None).unwrap();
+            // The service has had no turn to read the change.
+            std::thread::sleep(Duration::from_millis(500));
+            s.interrupt().unwrap();
+            wait(&s, |text| text.contains("plain") && text.contains(" 03")).await;
             s.close();
         };
         task::LocalSet::new().run_until(test).await

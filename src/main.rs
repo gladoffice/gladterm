@@ -161,6 +161,10 @@ enum Request {
         target: Option<session::Foreground>,
         data: Vec<u8>,
         expected: Option<u64>,
+        /// Press Ctrl+C for the program that reads now. Only an older service
+        /// needs DATA for that.
+        #[serde(default)]
+        interrupt: bool,
     },
     Resize {
         id: u64,
@@ -844,9 +848,11 @@ impl Server {
                 data,
                 expected,
                 target,
-            } => self
-                .session(id)?
-                .control(writer()?, |s| s.input(data, expected, target))?,
+                interrupt,
+            } => self.session(id)?.control(writer()?, |s| match interrupt {
+                true => s.interrupt(),
+                false => s.input(data, expected, target),
+            })?,
             Request::Resize { id, cols, rows } => self
                 .session(id)?
                 .control(writer()?, |s| s.resize(Size(cols, rows)))?,

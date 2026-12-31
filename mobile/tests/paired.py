@@ -28,6 +28,7 @@ from android import (
     paste,
     readable,
     screen,
+    turn,
 )
 from host import ROOT, daemon, fill_screen, invitation, text, wait
 from PIL import Image
@@ -94,12 +95,6 @@ def draft():
 
 def shown(text):
     return any(text in n["text"] for n in screen())
-
-
-def turn(side, rotation):
-    device().set_orientation(side)
-    wait(lambda: device().info["displayRotation"] == rotation)
-    time.sleep(1)  # Let the keyboard finish opening.
 
 
 class Paired(unittest.TestCase):

@@ -140,17 +140,24 @@ def keyboard():
     return "mInputShown=true" in adb("shell", "dumpsys", "input_method")
 
 
+def turn(side, rotation):
+    device().set_orientation(side)
+    wait(lambda: device().info["displayRotation"] == rotation)
+    time.sleep(1)  # A tap before the end of the animation misses its target.
+
+
 def landscape():
     """Keep the draft and some terminal lines while typing in landscape."""
-    device().set_orientation("left")
+    turn("left", 1)
     try:
         device()(className="android.widget.EditText").click()
+        capture("landscape")
         wait(keyboard)
         time.sleep(1)  # Let the keyboard finish opening.
         find("echo gladterm42")
         readable()
     finally:
-        device().set_orientation("natural")
+        turn("natural", 0)
     find("echo gladterm42")
 
 

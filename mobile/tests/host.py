@@ -8,6 +8,7 @@ import threading
 import time
 from contextlib import closing, contextmanager
 from pathlib import Path
+from select import select
 from tempfile import TemporaryDirectory
 
 from tests.ssh_tunnel import SSHD, server_config
@@ -27,7 +28,8 @@ def wait(check, timeout=10):
 
 
 @contextmanager
-def daemon():
+def daemon(argv=None):
+    """Run ARGV as session 1, or Bash until it is ready for input."""
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / "control"
         with sp.Popen(
@@ -40,20 +42,53 @@ def daemon():
                 with closing(Connection(str(path))) as client:
                     reply = client.call(
                         "spawn",
-                        argv=["bash", "--noprofile", "--norc", "-i"],
+                        argv=argv or ["bash", "--noprofile", "--norc", "-i"],
                         cols=44,
                         rows=12,
                     )
                     assert reply["id"] == 1
                     wait(
                         lambda: (
-                            "bracketed"
+                            argv
+                            or "bracketed"
                             in client.call("poll", id=1, after=0, wait=0)["modes"]
                         )
                     )
                     yield path, client
             finally:
                 process.terminate()
+
+
+def text(client, session=1):
+    frame = client.call("poll", id=session, after=0, wait=0)
+    return "\n".join("".join(run[1] for run in row) for row in frame["lines"])
+
+
+def read_line(process):
+    if not select([process.stdout], [], [], 10)[0]:
+        raise TimeoutError("The host did not report its pairing state")
+    return process.stdout.readline().strip()
+
+
+@contextmanager
+def invitation(path, *, control=False, prefix=(), address="127.0.0.1"):
+    """Share as the desktop panel does. Closing the input revokes the share."""
+    args = [*prefix, BIN / "gladterm", "--socket", path, "share", "--pipe"]
+    args += ["--lan", address]
+    if control:
+        args.append("--control")
+    with sp.Popen(args, stdin=sp.PIPE, stdout=sp.PIPE, text=True) as process:
+        try:
+            code = read_line(process)
+            assert code.startswith("gladterm://pair/")
+            yield process, code
+        finally:
+            process.stdin.close()
+            try:
+                process.wait(timeout=5)
+            except sp.TimeoutExpired:
+                process.kill()
+                raise
 
 
 @contextmanager

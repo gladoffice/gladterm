@@ -1,3 +1,4 @@
+# This also builds and tests the Android app.
 name: GladTerm iOS
 on:
   workflow_dispatch:
@@ -11,6 +12,11 @@ on:
       - 'assets/gladterm.svg'
       - 'mobile/core/**'
       - 'mobile/ios/**'
+      - 'mobile/android/**'
+      - 'mobile/tests/**'
+      - 'pair/**'
+      - 'src/bin/gladterm/mobile.rs'
+      - 'src/bin/gladterm/share.rs'
       - 'rust-toolchain.toml'
       - '.github/workflows/ios.yml'
 
@@ -18,9 +24,91 @@ permissions:
   contents: read
 
 jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/linux-tools
+      - name: Install the Android tools and allow KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          printf '%s\n' "JAVA_HOME=$JAVA_HOME_21_X64" \
+            "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" \
+            "PYTHONPATH=$PWD:$PWD/mobile/core/target/debug" >> "$GITHUB_ENV"
+          printf '%s\n' "$JAVA_HOME_21_X64/bin" "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export JAVA_HOME=$JAVA_HOME_21_X64
+          sdk=$ANDROID_HOME/cmdline-tools/latest/bin
+          (yes || true) | "$sdk/sdkmanager" --licenses > /dev/null
+          "$sdk/sdkmanager" emulator platform-tools 'build-tools;36.0.0' 'platforms;android-36' \
+            'ndk;27.0.12077973' 'system-images;android-36;google_apis;x86_64' > /dev/null
+          echo no | "$sdk/avdmanager" create avd --name gladterm-test --device pixel_6 \
+            --package 'system-images;android-36;google_apis;x86_64'
+          pipx install OpenCC==1.4.1
+          python3 -m venv "$RUNNER_TEMP/python"
+          "$RUNNER_TEMP/python/bin/pip" install uiautomator2==3.12.0
+      - name: Build the service, the app and the test keyboard
+        id: build
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-linux-android x86_64-linux-android
+          cargo build --release --locked
+          mobile/android-build.sh
+          mobile/tests/ime/build.sh
+          cd mobile/core
+          target/debug/bindgen generate --library target/debug/libgladterm_mobile.so \
+            --language python --no-format --out-dir target/debug
+      - name: Pair separate network namespaces and connect over SSH
+        run: |
+          python3 mobile/tests/host.py
+          python3 mobile/tests/connection.py
+          python3 mobile/tests/pair.py
+          unshare -Urn python3 mobile/tests/pair.py --lan
+          python3 mobile/tests/pair.py --expiry
+      - name: Start the emulator
+        id: emulator
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          nohup "$ANDROID_HOME/emulator/emulator" -avd gladterm-test -port 5582 -memory 3072 \
+            -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
+            > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          # shellcheck disable=SC2016 # The device expands this.
+          timeout 600 adb -s emulator-5582 wait-for-device shell \
+            'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done'
+          adb -s emulator-5582 install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Pair the phone, type Chinese, rotate, cut the network and revoke
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' }}
+        run: |
+          adb -s emulator-5582 logcat -G 16M
+          "$RUNNER_TEMP/python/bin/python" mobile/tests/paired.py
+      - name: Connect the phone over SSH
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' }}
+        run: |
+          "$RUNNER_TEMP/python/bin/python" mobile/tests/android.py
+          "$RUNNER_TEMP/python/bin/python" mobile/tests/languages.py
+      - name: Keep the logs
+        if: ${{ !cancelled() && steps.emulator.outcome != 'skipped' }}
+        run: |
+          mkdir -p target/mobile-ui
+          cp "$RUNNER_TEMP/emulator.log" target/mobile-ui/
+          timeout 60 adb -s emulator-5582 logcat -d > target/mobile-ui/logcat.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        with:
+          name: GladTerm-Android
+          path: |
+            target/mobile-ui
+            mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 3
+
   ios:
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: mobile/ios
@@ -49,6 +137,15 @@ jobs:
             -destination "platform=iOS Simulator,id=$sim" -derivedDataPath Build/Simulator \
             -parallel-testing-enabled NO test
           ditto -c -k --keepParent Build/Simulator/Build/Products/Debug-iphonesimulator/GladTerm.app GladTerm-simulator.zip
+          echo "sim=$sim" >> "$GITHUB_ENV"
+      - name: Pair the simulator with a real service
+        run: |
+          cargo build --release --locked --manifest-path ../../Cargo.toml
+          PYTHONPATH="$PWD/../..:$PWD/../tests" python3 Tests/simulator.py \
+            xcodebuild -project GladTerm.xcodeproj -scheme GladTerm -configuration Debug \
+            -destination "platform=iOS Simulator,id=$sim" -derivedDataPath Build/Simulator \
+            -parallel-testing-enabled NO test-without-building \
+            -only-testing:GladTermUITests/PairingTests/testPairedTerminal
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: GladTerm-iOS

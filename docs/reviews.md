@@ -26,6 +26,17 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-31 · Do the new tests prove their repairs
+
+| | |
+|---|---|
+| Method | 34 steps of new window and service tests ran with the released programs of 1.0.0-alpha.1 (`ba49acc2`) and with the current ones. A test of a repair has to fail with the old programs. |
+| Models | Claude Opus 5.6. The agent had written none of these tests. Its own repairs were reviewed by another. |
+| Result | 28 steps proved their repair, 3 failed with the old programs for another reason, 2 missed what they were about, and 1 had nothing to compare with. |
+| Outcome | The six weak tests were corrected. That Settings stay usable while another program holds the lock is only shown for the current programs, because no older build has that lock. `chat_recovery` was unstable by a mistake of the test and passed five times since. |
+| Known | `resume_agents` can fail if the stand-in for Claude Code outlives its service for a moment. GladTerm then rightly refuses to open the same conversation twice. |
+| Not compared | `chat_sessions`, `screen_reader`, `orca_speech`, `plugin_packages`, `pair_draft`, `reset_all` and `work_day`, and the tests of macOS and Windows. |
+
 ### 2026-12-31 · Bubbles in Chat
 
 | | |
@@ -36,7 +47,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Findings | Two, both from reading: a bubble with Chinese beside a link was measured too narrow, so its text wrapped, and a keyboard test of Settings missed the new switch. While these were repaired, a message with several lines turned out to be measured as one long line. |
 | Outcome | All three were fixed. The same reviewer read the repairs up to `37ed8c5a`, among them the lock of a plugin update that could stay for a moment after its end. One test passed without the repair that it was for, and was corrected. |
 | Run on Linux | Clippy, 1,440 unit tests and 80 groups of window and service tests around Chat and Settings. 71 passed at first. Four others looked for the old places in Chat or Settings and pass after their repair. Four passed when they ran again on a less busy computer. One needs a computer without a repository in `/tmp`. |
-| Not run | macOS and Windows |
+| Run on GitHub | Linux and Windows passed on the last commit of the program. On macOS the checks of the service and the desktop passed too. |
 
 ### 2026-12-31 · First build and window tests of the merged changes
 
@@ -44,7 +55,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 |---|---|
 | Code read | The changes after `f848319f` up to `7ca408b4`, with the callers of each |
 | Models | Claude Opus 5.6 wrote them. Another agent of the same model reviewed them. |
-| Not reviewed | `2f9ee723` follows a suggestion of that review and was not read again. The later test repair was not reviewed. |
+| Not reviewed | The later test repair. `2f9ee723` follows a suggestion of that review and was read by another agent, without a finding. |
 | Found by running | Five errors of the compiler, and three defects that reading had missed: a session file with a space in its path asked for a click before an agent continued, of two equal commands allowed at once the second was refused, and Alt+A right after the search opened unchecked the only known session. All were fixed. |
 | Findings | None. The reviewer suggested to allow a space only in the path of `--session`, which `2f9ee723` does. |
 | Run on Linux | Clippy and 1,440 unit tests of the desktop at `2f9ee723`. Of 204 groups of window and service tests, 171 passed at first. Most of the others were mistakes in tests that had never run, or a busy computer. After repairs they passed by themselves, but the whole list did not run again on the last commit. |

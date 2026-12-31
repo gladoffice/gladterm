@@ -46,12 +46,13 @@ fn same(shown: &Document, new: &Document) -> bool {
             .is_none_or(|(old, page)| old.graph.starts_with(&page.graph))
 }
 
-/// The same file in the new patch.
+/// The same file in the new patch. Names that look the same can differ, so only
+/// the exact path counts. A name that is not UTF-8 has none.
 fn find_file(old: &Document, new: &Document, index: usize) -> Option<usize> {
     let old = old.patch.as_ref()?.files.get(index)?;
+    let path = old.path_in_project.as_ref()?;
     let mut files = new.patch.as_ref()?.files.iter();
-    // A tab looks like spaces in `path`.
-    files.position(|file| (&file.path, &file.path_in_project) == (&old.path, &old.path_in_project))
+    files.position(|file| file.path_in_project.as_ref() == Some(path))
 }
 
 /// The same line in the new patch, if that of its file did not change.
@@ -213,7 +214,7 @@ fn a_selected_line_stays_with_its_file_or_is_gone() {
                 status: 'M',
                 path: (*path).into(),
                 previous_path: None,
-                path_in_project: None,
+                path_in_project: Some((*path).into()),
                 row: doc.rows.len(),
             });
             doc.rows.extend(lines.iter().map(|line| Row {
@@ -238,8 +239,9 @@ fn a_selected_line_stays_with_its_file_or_is_gone() {
     let mut twins = patch(&[("a    b", &["a"]), ("a    b", &["b"])]);
     let files = &mut twins.patch.as_mut().unwrap().files;
     files[0].path_in_project = Some("a\tb".into());
-    files[1].path_in_project = Some("a    b".into());
     assert_eq!(find_file(&twins, &twins, 1), Some(1));
+    twins.patch.as_mut().unwrap().files[1].path_in_project = None;
+    assert_eq!(find_file(&twins, &twins, 1), None);
 }
 
 #[test]

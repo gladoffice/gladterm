@@ -161,8 +161,9 @@ def landscape():
     find("echo gladterm42")
 
 
-def cancel_inspection():
-    """Back must leave the fingerprint form while a host is still silent."""
+@contextmanager
+def canceled_inspection():
+    """Leave the fingerprint form while a host is silent. It stays silent inside."""
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen()
@@ -180,6 +181,28 @@ def cancel_inspection():
                     lambda: any(n["text"] == "Device public key" for n in screen()),
                     timeout=5,
                 )
+                yield
+
+
+def silent_host_holds_up_no_other(children):
+    """Connect to the saved host while a canceled request still waits for another."""
+    adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+    find("Disconnected")
+    click("Back")
+    with canceled_inspection():
+        click("gladterm@127.0.0.1")
+        wait(
+            lambda: any("Control allowed" in n["text"] for n in screen()),
+            timeout=5,
+        )
+        click("Back")
+    # The app can leave at once. No connection may open in the background later.
+    with canceled_inspection():
+        click("gladterm@127.0.0.1")
+        adb("shell", "input", "keyevent", "HOME")
+        time.sleep(2)
+    time.sleep(3)
+    assert all(child.poll() is not None for child in children)
 
 
 def changed_prompt(path, client):
@@ -263,7 +286,8 @@ def exercise():
     find("Connect to your first host")
     capture("welcome")
     pair_once()
-    cancel_inspection()
+    with canceled_inspection():
+        pass
     click("Device public key")
     assert "--control" not in find("restrict,command=")["text"]
     replace_key()
@@ -353,6 +377,7 @@ def exercise():
         adb("shell", "input", "keyevent", "HOME")
         # A cold launcher can delay onStop. Stay below the 30s bridge timeout.
         wait(lambda: not controlled(), timeout=24)
+        silent_host_holds_up_no_other(children)
     adb("shell", "am", "force-stop", APP)
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
     find("gladterm@127.0.0.1")

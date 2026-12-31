@@ -67,7 +67,7 @@ GladTerm ne peut pas détecter une invite de mot de passe sous Windows, à l’i
 
 Survolez la clé à droite des onglets ou cliquez dessus, puis pointez sur **Capture d’écran**. Appuyez sur **Ctrl+Shift+J** pour ouvrir le même menu depuis le clavier. Les touches fléchées permettent de s’y déplacer, **→** ou **Entrée** ouvre un sous-menu, **←** revient en arrière et **Esc** ferme un niveau à la fois.
 
-- **Sélectionner une zone** (**Ctrl+Shift+S**) ouvre la boîte de dialogue de capture d’écran de votre bureau, où vous choisissez n’importe quelle partie de n’importe quel écran. GladTerm déplace le résultat dans votre dossier de captures d’écran, de sorte que la copie enregistrée dans leur propre dossier par des bureaux comme GNOME disparaît. L’annulation n’enregistre rien. Cela nécessite `xdg-desktop-portal` avec un backend adapté à votre bureau.
+- **Sélectionner une zone** (**Ctrl+Shift+S**) ouvre la boîte de dialogue de capture d’écran de votre bureau, où vous choisissez n’importe quelle partie de n’importe quel écran. GladTerm déplace le résultat dans votre dossier de captures d’écran, de sorte que la copie enregistrée dans leur propre dossier par des bureaux comme GNOME disparaît. L’annulation n’enregistre rien. Sous Linux, cela nécessite `xdg-desktop-portal` avec un backend adapté à votre bureau. Sous Windows, appuyez plutôt sur **Win+Shift+S**.
 - **Tout le contenu** répertorie toutes les vues ouvertes capables d’enregistrer la totalité de leur contenu, à commencer par la vue actuelle. Un terminal inclut la ligne conservée la plus ancienne jusqu’à l’écran en direct, soit jusqu’à 4 000 lignes d’historique plus l’écran. Un onglet en arrière-plan est enregistré sans y basculer. Si la sortie change pendant l’exportation, attendez la fin de la commande et réessayez. Un programme plein écran utilisant l’écran alternatif dispose de sa propre grille sans l’historique du shell.
 - **Capture d’écran défilante** est expérimentale. Elle [assemble une page de n’importe quelle application](#join-a-long-page-with-scroll-select) pendant que vous faites défiler son contenu.
 
@@ -102,7 +102,7 @@ Le bureau nécessite le portail ScreenCast et PipeWire. Sous Debian et Ubuntu, i
 
 ## Choisir une couleur
 
-Choisissez **Choisir une couleur** dans le menu Outils, puis cliquez sur n’importe quel point de vos écrans. GladTerm copie la couleur sous la forme `#rrggbb` et l’affiche dans une notification. Cela utilise le même service de bureau que **Sélectionner une zone**.
+Choisissez **Choisir une couleur** dans le menu Outils, puis cliquez sur n’importe quel point de vos écrans. GladTerm copie la couleur sous la forme `#rrggbb` et l’affiche dans une notification. Cela utilise le même service de bureau que **Sélectionner une zone** et n’est pas disponible sous Windows.
 
 ## Défiler et rechercher
 
@@ -154,7 +154,7 @@ Les programmes peuvent afficher des images entre le texte d’un terminal. Aucun
 - **Unicode placeholders** permet aux images Kitty de fonctionner à l’intérieur de tmux. Autorisez-les avec `set -g allow-passthrough on` dans tmux.
 - Les images en ligne **iTerm2** fonctionnent au format PNG, y compris celles de l’`imgcat` actuel.
 
-Les images restent lorsque vous fermez la fenêtre et rouvrez la session. Elles disparaissent avec leurs lignes de l’historique de défilement. Copier du texte à côté d’une image n’inclut pas celle-ci.
+Les images restent lorsque vous fermez la fenêtre et rouvrez la session. Elles disparaissent avec leurs lignes de l’historique de défilement. Si vous changez la largeur pendant qu’un programme en plein écran tel que Vim s’exécute, les images et les repères d’invite antérieurs ont disparu à sa fermeture. Copier du texte à côté d’une image n’inclut pas celle-ci.
 
 Chaque terminal conserve au maximum 64 images, pour un total de 8 millions de pixels et de 6 MiB. Toutes les images d’une animation sont comptabilisées. Les images les plus anciennes disparaissent d’abord. Une image plus grande n’est pas affichée. Ensemble, toutes les animations d’un terminal peuvent peindre environ 33 millions de pixels. Un programme qui en nécessite davantage reçoit une erreur et peut renvoyer l’image. Les programmes ne peuvent pas forcer GladTerm à lire une image depuis un fichier ou la mémoire partagée.
 
@@ -187,4 +187,4 @@ Cliquez sur **Tâches** au-dessus de la zone de message pour voir la liste compl
 
 Lorsque vous faites défiler vers le haut ou changez d’onglet, **Nouveaux messages** marque la première arrivée et **Dernier message** affiche leur nombre. Dans le chat, appuyez sur **Alt+Shift+Page Up** ou **Alt+Shift+Page Down** (Option au lieu d’Alt sous macOS) pour aller à votre message précédent ou suivant.
 
-Dans le chat, **Entrée** envoie le message lorsque l’envoi est possible et **Shift+Enter** ajoute une ligne. Avec Claude Code, Codex et Antigravity, **Esc** deux fois [arrête le tour et **Shift+Tab** change de mode](../agents.md#stop-a-turn-or-change-the-mode-in-chat). Consultez la [configuration des agents](../agents.md) et les [extensions](../extensions/README.md).
+Dans le chat, **Entrée** envoie le message lorsque l’envoi est possible et **Shift+Enter** ajoute une ligne. Vous pouvez aussi écrire à Codex pendant qu’il travaille. Le chat affiche le message comme **En file d’attente** tant que Codex le garde dans sa liste. Avec Claude Code, Codex et Antigravity, **Esc** deux fois [arrête le tour et **Shift+Tab** change de mode](../agents.md#stop-a-turn-or-change-the-mode-in-chat). Consultez la [configuration des agents](../agents.md) et les [extensions](../extensions/README.md).

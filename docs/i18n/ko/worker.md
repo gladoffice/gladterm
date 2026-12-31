@@ -104,9 +104,11 @@ gladterm plugin list
 
 **설치와 업데이트.** 이 명령은 새 폴더를 설치합니다. 에이전트의 경우 파일을 읽은 뒤 권한을 요청합니다. 폴더를 직접 검토하거나 기존 복사본을 업데이트하려면 절대 경로를 복사하고 **플러그인**을 열어 **경로 붙여넣기**를 선택하세요. 삭제되고 추가된 줄과 바이너리 또는 큰 자산의 크기와 체크섬을 검토하세요. **뒤로**를 누르면 취소합니다. **설치** 또는 **업데이트**는 검토한 바이트만 씁니다. 검토 중에 설치된 파일이 바뀌었다면 다시 시작하세요.
 
-GladTerm은 대상 옆의 임시 복사본을 확인한 다음 이름을 바꿔 제자리에 놓습니다. 직전 버전은 `plugins/.ID.previous`에 남습니다. 켜져 있는 플러그인을 업데이트하면 이 데스크톱에서 다시 불러옵니다. 실행 중인 다른 데스크톱에서는 `gladterm plugin reload ID`를 사용할 수 있습니다. 폴더와 백업, [저장된 상태](#saved-state)를 제거하려면 먼저 끄고 `gladterm plugin remove ID`를 실행하세요. 폴더가 이미 없어도 작동합니다. ID는 대소문자까지 **플러그인**에 표시된 그대로 입력하세요. 폴더, 백업 또는 설정을 변경할 수 없으면 모든 것이 원래 위치로 돌아갑니다. `plugin.toml`에 오류가 있거나 다른 `api`를 위한 설치된 복사본도 업데이트하고 제거할 수 있습니다. 켜져 있는 플러그인의 폴더가 없어져도 **플러그인**에는 해당 ID가 계속 표시되므로 끌 수 있습니다. 설치, 업데이트, 제거, 켜기를 하면 이 ID의 파일이 달라질 수 있으므로 플러그인의 [**항상 허용**](#buttons-that-run-a-command) 응답을 모두 잊습니다.
+GladTerm은 대상 옆의 임시 복사본을 확인한 다음 이름을 바꿔 제자리에 놓습니다. 직전 버전은 `plugins/.ID.previous`에 남습니다. 켜져 있는 플러그인을 업데이트하면 이 데스크톱에서 다시 불러옵니다. 실행 중인 다른 데스크톱에서는 `gladterm plugin reload ID`를 사용할 수 있습니다. 폴더와 백업, [저장된 상태](#saved-state)를 제거하려면 먼저 끄고 `gladterm plugin remove ID`를 실행하세요. 폴더가 이미 없어도 작동합니다. ID는 대소문자까지 **플러그인**에 표시된 그대로 입력하세요. 폴더, 백업 또는 설정을 변경할 수 없으면 GladTerm은 모든 것을 원래대로 되돌립니다. 되돌리지 못하거나 삭제할 수 없는 것이 있으면 남아 있는 항목이 오류에 표시됩니다. 그곳을 확인하세요. `plugin.toml`에 오류가 있거나 다른 `api`를 위한 설치된 복사본도 업데이트하고 제거할 수 있습니다. 켜져 있는 플러그인의 폴더가 없어져도 **플러그인**에는 해당 ID가 계속 표시되므로 끌 수 있습니다. 설치, 업데이트, 제거, 켜기를 하면 이 ID의 파일이 달라질 수 있으므로 플러그인의 [**항상 허용**](#buttons-that-run-a-command) 응답을 모두 잊습니다.
 
 플러그인을 끄려면 해당 스위치, 해당 영역(마우스를 통과시키는 채팅 모서리 제외)의 오른쪽 클릭 메뉴에 있는 **이 플러그인 끄기**, 또는 `gladterm plugin off blob`을 사용하세요. 명령 팔레트의 **모든 플러그인 끄기**는 전부 중지합니다. `gladterm --no-plugins`와 `GLADTERM_NO_STARTUP=1`은 플러그인 없이 데스크톱을 시작합니다.
+
+**직접 만들기.** `gladterm plugin folder`가 출력하는 폴더 안에 플러그인 폴더를 만들고 **플러그인**에서 켜세요. 파일을 바꿀 때마다 `gladterm plugin reload ID`를 실행하세요. `gladterm plugin status`는 중지된 플러그인의 오류를 보여 줍니다.
 
 ### 파일
 
@@ -130,7 +132,7 @@ places = ["composer", "status", "dock"]
 | --- | --- |
 | `composer` | 채팅의 메시지 상자 위, 높이 최대 96픽셀. 창 영역이 승인이나 답변을 기다리는 동안에는 사라집니다. |
 | `status` | 창 영역의 상태 표시줄. 폭이 좁은 창 영역에서는 생략됩니다. |
-| `dock` | 명령 팔레트 또는 `gladterm plugin open ID`로 여는 패널. 다시 시작하면 복원되지 않습니다. |
+| `dock` | 명령 팔레트 또는 `gladterm plugin open ID`로 여는 패널. 다시 시작하면 복원되지 않으며, **창 다시 시작**을 선택하면 먼저 이 패널을 닫으라고 요청합니다. |
 | `tab` | 보이는 터미널 탭의 활동 점 옆. 플러그인마다 너비는 최대 24픽셀입니다. 좁은 탭에서는 생략합니다. |
 | `toolbar` | 창 너비가 1,050픽셀 이상이고 탭 컨트롤 뒤에 공간이 있으면 창 상태 옆. 버튼은 막대의 키보드 순서에 포함됩니다. |
 | `strip` | 내가 제어하는 터미널의 그리드 아래. **설정 → 터미널 → 플러그인 띠 높이**에서 고릅니다(24–96픽셀, 기본값 48). 낮은 창 영역에서는 생략합니다. |
@@ -191,7 +193,7 @@ replaces = ["empty-window", "chat-welcome", "tab-content", "status-content"]
 
 | 이벤트 | 필드 |
 | --- | --- |
-| `agent.status` | `session`, `agent`, `status`, `previous`. 모든 로컬 세션이 대상이며 `gladterm events`의 용어를 씁니다 |
+| `agent.status` | `session`, `agent`, `status`, `previous`. 모든 로컬 세션이 대상이며 `gladterm events`의 용어를 씁니다. 턴이 끝나면 `ready`를 보고하고 `completed`는 절대 보고하지 않으며, `previous`는 보통 `working`입니다. 서비스는 1초에 한 번 확인하므로 그보다 짧은 턴은 놓칠 수 있습니다. |
 | `agent.tool` | `session`, `pane`, `agent`, `tool`. 도구가 끝나면 `tool`은 `nil`입니다. 플러그인이 보이는 위치의 에이전트만 대상이며 위치마다 한 번씩 옵니다 |
 | `command.finished` | `session`, 그리고 알 수 있으면 `exit_code`. 셸 통합이 필요합니다 |
 | `pane.focused` | `pane`, `session`. 도구나 원격 터미널이면 `session`은 `nil`입니다 |
@@ -245,11 +247,11 @@ end
 
 | `kind` | 필드 |
 | --- | --- |
-| `row`, `column` | `children`, `gap`, `align`(`start`, `center`, `end`) |
+| `row`, `column` | `children`, `gap`(최대 64), `align`(`start`, `center`, `end`) |
 | `text` | `text`, `style`(`body`, `heading`, `muted`, `code`), `color` |
 | `image` | `file`, `label`, `width`, `height` |
-| `icon` | `file`(SVG), `label`, `size`, `color` |
-| `button` | `id` 또는 `run`, `text` 또는 `label`이 있는 `icon` |
+| `icon` | `file`(SVG), `label`, `size`(8~96, 기본값 16), `color` |
+| `button` | `id` 또는 `run`, `text` 또는 `label`이 있는 `icon`(SVG 파일) |
 | `copy` | `text` |
 | `progress` | 0부터 1까지의 `value` |
 | `original` | 없음. [플러그인이 대신 그리는 부분](#replace-a-part-of-the-window)에서만 |

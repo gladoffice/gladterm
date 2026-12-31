@@ -121,9 +121,9 @@ sock=/tmp/client-dir/host
 
 **Restaurar la pestaña original.** Comprueba primero que el servicio y el programa siguen ejecutándose en A. Detén el túnel anterior y vuelve a configurar el reenvío en la misma ruta local de B. Si SSH terminó de forma inesperada y dejó un socket, elimínalo únicamente después de confirmar que el túnel anterior se ha detenido y que la ruta pertenece al reenvío temporal que creaste en B. **Nunca elimines el socket del servicio en A.**
 
-Vuelve a la pestaña desconectada y pulsa **F5** o haz clic en **Volver a conectar**. La entrada permanece pausada en la pestaña de control. Comprueba la pantalla y sigue las instrucciones del pie para reanudar la escritura. Pulsa **F6** para volver a abrir tu borrador local. Las pulsaciones y pegados que ya enviaste pueden haber surtido efecto. El cliente no los volverá a enviar.
+Vuelve a la pestaña desconectada y pulsa **F5** o haz clic en **Volver a conectar**. La entrada permanece pausada en la pestaña de control. Comprueba la pantalla y sigue las instrucciones del pie para reanudar la escritura. Las pulsaciones y pegados que ya enviaste pueden haber surtido efecto. El cliente no los volverá a enviar.
 
-Si otra persona ha tomado el control, espera a que lo ceda e inténtalo de nuevo. Si el servicio se ha reiniciado, GladTerm rechaza la reconexión aunque coincida el ID de sesión. Si elegiste otro directorio privado en B, copia tu borrador fuera de la ventana antigua y ejecuta `list` y `attach` con la nueva ruta. Una vez detenido el túnel, elimina únicamente los directorios temporales que creaste.
+Si otra persona ha tomado el control, espera a que lo ceda e inténtalo de nuevo. Si el servicio se ha reiniciado, GladTerm rechaza la reconexión aunque coincida el ID de sesión. Si elegiste otro directorio privado en B, ejecuta `list` y `attach` con la nueva ruta. Una vez detenido el túnel, elimina únicamente los directorios temporales que creaste.
 
 ## Escribir con conexiones lentas
 
@@ -141,7 +141,7 @@ Controla una sesión en GPUI en A y ejecuta el siguiente comando en B. También 
 ./gladterm --socket "$sock" attach 1 --watch
 ```
 
-1. La ventana de solo lectura de B muestra **Observando**. Puedes seleccionar y copiar texto. La cuadrícula sigue la posición de desplazamiento y las dimensiones del controlador. Si la pantalla no cabe, reduce el tamaño de fuente local o amplía la ventana. Pulsa **F6** para leer. Se deshabilitan la edición de borradores y el pegado. La ventana no envía al PTY pulsaciones de teclas, eventos del ratón, de foco ni de cambio de tamaño.
+1. La ventana de solo lectura de B muestra **Observando**. Puedes seleccionar y copiar texto. La cuadrícula sigue la posición de desplazamiento y las dimensiones del controlador. Si la pantalla no cabe, reduce el tamaño de fuente local o amplía la ventana. El pegado está deshabilitado. La ventana no envía al PTY pulsaciones de teclas, eventos del ratón, de foco ni de cambio de tamaño.
 2. En A, pulsa **Ctrl+Shift+O** y elige **Ceder control** para la sesión 1. A sigue observando. Solo esta pestaña cede el control. La entrada ya enviada puede llegar a surtir efecto.
 3. En B, revisa la pantalla y haz clic en **Tomar el control**. Si alguien conserva el control, pulsa **Esc** para seguir observando. GladTerm no pone solicitudes en cola ni fuerza la toma de control. Cuando el nuevo controlador entra en la cuadrícula, puede cambiar el tamaño del PTY y provocar un redibujado de la TUI. Para devolver el control a A, repite los pasos invirtiendo los papeles.
 

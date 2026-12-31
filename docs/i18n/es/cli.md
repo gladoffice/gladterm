@@ -177,6 +177,8 @@ gladterm terminal new --wait --close -- make test     # its own session, needs n
 gladterm terminal key ctrl-c --session 3
 ```
 
+`--close` elimina la sesión y su historial, aunque la respuesta solo contenga las últimas líneas de una salida larga. No lo uses si necesitas toda la salida.
+
 Para escribir algo y esperar la reacción, pasa al siguiente comando la `position` de la respuesta. Así no se pierde nada de lo ocurrido entre los dos comandos. La línea del cursor no cuenta, porque el texto escrito aparece allí. Después de `wait --text` y `--regex`, la posición queda detrás de la línea que coincidió, así que la misma coincidencia no vuelve a contar. Para un programa que continúa en una línea así, pasa la posición menos 1.
 
 ```sh
@@ -335,7 +337,7 @@ gladterm theme import ~/Downloads/dracula.itermcolors --for terminal
 gladterm icons import icons.vsix --theme "Magenta"
 ```
 
-- **Ajustes.** Los comandos comprueban los valores igual que la ventana de ajustes y guardan el mismo archivo. Si un valor no es válido, no cambia nada. La mayoría de los cambios se aplican de inmediato en todas las ventanas del proceso. Para los demás, `applies` indica `next_start` en el JSON. `settings import` no altera lo que no figura en el archivo. `settings reset --all` también restablece los atajos y elimina los permisos guardados de los agentes.
+- **Ajustes.** Los comandos comprueban los valores igual que la ventana de ajustes y guardan el mismo archivo. Si un valor no es válido, no cambia nada. La mayoría de los cambios se aplican de inmediato en todas las ventanas del proceso. Para los demás, `applies` indica `next_start` en el JSON. `settings import` no altera lo que no figura en el archivo. `settings reset --all` también restablece los atajos y la vista de Archivos, elimina los permisos guardados de los agentes y desactiva los complementos en carpetas. `settings export` no contiene nada de esto, así que una importación no puede recuperarlo. Guarda los atajos con `shortcut export`.
 - **Guías y esquemas.** `gladterm guide settings` imprime la guía de la versión instalada, y `gladterm guide` enumera los demás temas. `settings schema` y `shortcut schema` imprimen un esquema JSON Schema para editores. Ninguno necesita una ventana.
 - **Ventana de ajustes abierta.** Conserva sus cambios sin guardar. El comando no permite cambiar un ajuste que estés editando en ella. Cierra la ventana antes de ejecutar `settings reset --all`. Los comandos de temas e iconos se detienen con el código de salida 5 mientras haya modificaciones de temas sin guardar.
 - **Agentes.** `settings agents` y `settings set-agent` gestionan [los agentes que inicia Chat](acp-agents.md#custom-acp-launchers). Con `--tui`, gestionan [los programas que se inician en una terminal](agents.md#choose-and-change-agents). `--off` oculta un agente del menú **+**. La lista muestra `***` en lugar de argumentos que parezcan secretos.
@@ -588,7 +590,7 @@ gladterm wait 5 --until ready,approval --timeout 600
 | 0 | La sesión ha alcanzado uno de los estados indicados. |
 | 1 | Argumentos no válidos o falta de conexión con el servicio. |
 | 2 | Se agotó el tiempo de espera. |
-| 3 | La sesión está cerrada o es desconocida, o finalizó mientras esperabas otro estado. |
+| 3 | La sesión está cerrada o es desconocida, o finalizó mientras esperabas otro estado. También si el agente terminó, dejó el primer plano o fue sustituido hace unos cinco segundos, salvo que también esperes `exited`. |
 | 4 | Durante cinco segundos no hubo estado, por ejemplo, porque el programa no es un agente conocido o no muestra nada que las reglas reconozcan. Esta comprobación se desactiva cuando también esperas `exited`. |
 
 `gladterm agent wait` hace lo mismo para un panel o la terminal desde la que lo llamas.
@@ -608,7 +610,7 @@ El comando consulta el servicio dos veces por segundo y no consume recursos mien
 | `gladterm run NAME --acp --list-sessions [TEXT] [--cd DIR] [-- ARG ...]` | Enumera las conversaciones guardadas en un directorio sin usar una PTY. El texto opcional filtra los títulos e ID mostrados sin distinguir mayúsculas y minúsculas. |
 | `gladterm run NAME --acp --resume ID [--cd DIR] [--detach] [-- ARG ...]` | [Continúa una conversación ACP guardada](agents.md#continuing-a-saved-acp-conversation) por ID de sesión del agente. |
 | `gladterm plugin list` | Muestra los complementos instalados. |
-| `gladterm plugin install [--native] FILE` | Instala un archivo de confianza tal como está al iniciar el comando. Usa `--native` para un ejecutable nativo. Revisa las copias existentes antes de actualizar. |
+| `gladterm plugin install NAME.chat.lua` | Instala un [adaptador de chat](extensions/chat.md) de confianza tal como está al iniciar el comando. Revisa las copias existentes antes de actualizar. |
 | `gladterm plugin install FOLDER` | Instala un [complemento en una carpeta](worker.md#plugins-in-folders-experimental). Queda desactivado. |
 | `gladterm plugin remove NAME` | Elimina el archivo instalado, incluida su extensión, por ejemplo, `length.chat.lua`, o el ID de un complemento en una carpeta que esté desactivado. |
 | `gladterm plugin replay NAME EVENTS.jsonl` | Previsualiza sin conexión un adaptador de Chat instalado con registros locales. |

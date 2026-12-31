@@ -44,7 +44,7 @@ gladterm list --details
 gladterm list --json
 ```
 
-`gladterm terminal new --wait -- make test` exécute un programme dans une session qui lui est propre et renvoie sa sortie et son code de retour. Voir [Terminaux](cli.md#terminals) pour la saisie et l’attente.
+`gladterm terminal new --wait -- make test` exécute un programme dans une session qui lui est propre et affiche sa sortie et son code de retour. La commande elle-même réussit aussi si le programme échoue : un script doit donc lire `.finished.exit_code` avec `--json`. Voir [Terminaux](cli.md#terminals) pour la saisie et l’attente.
 
 Pour agir lorsqu’un agent a besoin de vous, attendez son [état](cli.md#wait-for-a-status). Cette attente n’envoie jamais de saisie. Pour suivre plusieurs changements, utilisez [`gladterm events`](cli.md#events).
 
@@ -132,6 +132,6 @@ Chaque requête utilise une connexion Unix de courte durée avec un [gestionnair
 
 ## Limites actuelles
 
-Les scripts de disposition s’exécutent jusqu’à leur terme. La fonction de rappel de fenêtre persistante ne peut renvoyer que des libellés. Aucune commande ne répond à la demande d’approbation d’un agent ni ne saisit du texte dans le brouillon d’un chat. La création de fichiers et la copie de chemins sont laissées au shell. Une séquence de requêtes peut s’entremêler avec la saisie de l’utilisateur. Actualisez les identifiants avant d’agir sur une ancienne sélection. Voir le [guide de migration depuis WezTerm](wezterm.md) pour les correspondances et les lacunes individuelles.
+Les scripts de disposition s’exécutent jusqu’à leur terme. La fonction de rappel de fenêtre persistante ne peut renvoyer que des libellés. Aucune commande ne répond à la demande d’approbation d’un agent. `gladterm agent draft` remplit la zone de message d’un chat et [ne l’envoie jamais](cli.md#agents). `gladterm editor save-as` crée un fichier à partir d’un document sans nom ou d’une image modifiée. La création d’autres fichiers et la copie de chemins sont laissées au shell. Une séquence de requêtes peut s’entremêler avec la saisie de l’utilisateur. Actualisez les identifiants avant d’agir sur une ancienne sélection. Voir le [guide de migration depuis WezTerm](wezterm.md) pour les correspondances et les lacunes individuelles.
 
 Le [test d’intégration de fenêtre](../native-ui/tests/automation.py) teste la véritable CLI, Lua, MCP via stdio et deux fenêtres de bureau. Lancez-le depuis une copie de travail compilée sous Linux avec `native-ui/tests/run.sh native-ui/tests/automation.py`. Utilisez `native-ui/tests/run.sh native-ui/tests/window_events.py` pour tester les changements de focus, les libellés dynamiques, les rechargements et le rétablissement après une boucle dans un script.

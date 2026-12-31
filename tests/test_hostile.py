@@ -440,6 +440,7 @@ class HostileTests(unittest.TestCase):
             {"op": "spawn", "argv": ["/usr/bin/true"], "cols": 80, "rows": 24},
             {"op": "close", "id": sid},
             {"op": "command", "command": "terminal list"},
+            {"op": "files"},
             {"op": "watch", "id": sid, "wait": 1},
             b"\xff",
             b"[]",

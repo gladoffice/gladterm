@@ -173,6 +173,27 @@ class DeadMounts(Service):
             self.assertIn("does not respond", str(answer(4)))
             self.call("close", id=shell)
 
+    def test_files_for_a_window_in_a_dead_folder(self):
+        with dead_mount(self.home / "share") as share:
+            window = self.connect()
+            window.call("files")
+            window.call("open", folder=str(self.home))
+            self.assertTrue(window.call("list", path="share/project")["entries"])
+            share.dead = True
+            window.socket.settimeout(1)
+            with self.assertRaises(OSError):
+                window.call("list", path="share/project/src")
+            self.assertTrue(share.waiting.is_set())
+            self.check_other()
+            # Another helper does not wait for the first one.
+            other = self.connect()
+            other.call("files")
+            self.assertEqual(other.call("open", folder="/")["root"], "/")
+            other.close()
+            window.close()
+            self.check_other()
+            self.stop()
+
     def test_agent_command_with_a_path_in_a_dead_folder(self):
         script = self.home / "claude"
         script.write_text(f"{sys.executable} '{self.home}/ask.py'\nread wait\n")

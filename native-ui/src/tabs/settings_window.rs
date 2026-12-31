@@ -259,6 +259,12 @@ impl Tabs {
             let window = cx.open_window(options, move |w, cx| {
                 cx.new(|cx| {
                     SettingsWindow::watch_focus(w, cx);
+                    cx.observe_window_activation(w, |s: &mut SettingsWindow, w, cx| {
+                        if w.is_window_active() {
+                            s.read_again(w, cx);
+                        }
+                    })
+                    .detach();
                     let tabs = main.read(cx).unwrap();
                     let (keys, launchers) = (tabs.keys.clone(), tabs.launchers.clone());
                     let mut s = SettingsWindow {
@@ -417,8 +423,19 @@ impl SettingsWindow {
             | Page::About => w.focus(&self.focus, cx),
             _ => {}
         }
-
+        self.read_again(w, cx);
         cx.notify();
+    }
+
+    /// Another program can have changed the plugins or hosts since this page
+    /// was last in use.
+    fn read_again(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        match self.page {
+            // Without a list the first one or an installation is on its way.
+            Page::Plugins if self.plugins.is_some() => self.pick_plugins(w, cx),
+            Page::Hosts => self.hosts.read_again(cx),
+            _ => {}
+        }
     }
 
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {

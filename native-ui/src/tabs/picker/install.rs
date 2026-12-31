@@ -350,6 +350,8 @@ impl SettingsWindow {
             return;
         };
         let plan = current.preview.take().unwrap().plan;
+        // A list from before the installation must not come after it.
+        self.plugin_load = Some(gpui::Task::ready(()));
         cx.notify();
         let work = cx.background_spawn(async move {
             let result = match &plan {

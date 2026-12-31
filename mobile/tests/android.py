@@ -13,7 +13,16 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import uiautomator2
-from host import ROOT, approval_session, daemon, invitation, ssh_host, text, wait
+from host import (
+    ROOT,
+    approval_session,
+    daemon,
+    fill_screen,
+    invitation,
+    ssh_host,
+    text,
+    wait,
+)
 
 SDK = Path(os.environ.get("ANDROID_HOME", Path.home() / "Android/Sdk"))
 SERIAL = os.environ.get("ANDROID_SERIAL", "emulator-5582")
@@ -267,6 +276,7 @@ def exercise():
             entries = client.call("list")["sessions"]
             return next(s["controlled"] for s in entries if s["id"] == 1)
 
+        fill_screen(path, client)
         approval_session(client)
         click("Add host")
         find("Host address")

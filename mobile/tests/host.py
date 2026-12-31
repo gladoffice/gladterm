@@ -64,6 +64,15 @@ def text(client, session=1):
     return "\n".join("".join(run[1] for run in row) for row in frame["lines"])
 
 
+def fill_screen(path, client):
+    """Print rows, so that a test can measure how much of the terminal is visible."""
+    # Only a connection that ends gives control back and leaves CLIENT its own.
+    with closing(Connection(str(path))) as other:
+        other.call("input", id=1, data=list(b"seq 9\r"))
+        wait(lambda: "\n9\n$" in text(client))
+    wait(lambda: not client.call("list")["sessions"][0]["controlled"])
+
+
 def read_line(process):
     if not select([process.stdout], [], [], 10)[0]:
         raise TimeoutError("The host did not report its pairing state")

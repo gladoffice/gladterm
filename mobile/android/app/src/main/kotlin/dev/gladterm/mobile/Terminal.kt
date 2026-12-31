@@ -1,6 +1,5 @@
 package dev.gladterm.mobile
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.nio.charset.CharacterCodingException
@@ -44,32 +45,38 @@ fun ColumnScope.Terminal(page: Page.Terminal, model: Controller) {
     val typing = frame.controlled && frame.exit == null && frame.offset == 0u
     // A draft survives rotation, but never disconnect, release, or activity recreation.
     val draft = remember(typing) { mutableStateOf(TextFieldValue()) }
-    // Move the existing editor, including focus, selection and marked text.
-    val footer = remember(draft) {
-        movableContentOf<Page.Terminal> { current -> Footer(current, model, draft) }
-    }
-    // Both layouts share the position, so it survives rotation.
-    val vertical = rememberScrollState()
-    val horizontal = rememberScrollState()
-    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-        if (shortScreen()) {
+    val short = shortScreen()
+    // Rotation only places these parts differently. An editor that moves to another
+    // parent loses its focus, which closes the keyboard and ends a composition.
+    Layout(content = {
+        Screen(frame)
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Footer(page, model, draft)
+            if (short) Status(page)
+        }
+        if (!short) Status(page)
+    }, modifier = Modifier.weight(1f).fillMaxWidth()) { parts, area ->
+        val width = area.maxWidth
+        val height = area.maxHeight
+        if (short) {
             // Keep the terminal visible beside the keyboard and controls.
-            Row(Modifier.fillMaxSize().padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Screen(frame, vertical, horizontal, Modifier.weight(1f).fillMaxHeight())
-                Column(Modifier.width(300.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                    footer(page)
-                    Status(page)
-                }
+            val side = 300.dp.roundToPx()
+            val bottom = (height - 8.dp.roundToPx()).coerceAtLeast(0)
+            val screen = parts[0].measure(Constraints.fixed(width - side - 12.dp.roundToPx(), bottom))
+            val controls = parts[1].measure(Constraints(side, side, 0, bottom))
+            layout(width, height) {
+                screen.place(0, 0)
+                controls.place(width - side, 0)
             }
         } else {
-            val maxControlsHeight = maxHeight * 0.78f
-            Column {
-                Status(page)
-                Screen(frame, vertical, horizontal, Modifier.weight(1f).fillMaxWidth())
-                Column(Modifier.heightIn(max = maxControlsHeight).verticalScroll(rememberScrollState())) {
-                    footer(page)
-                }
+            val status = parts[2].measure(Constraints.fixedWidth(width))
+            val controls = parts[1].measure(Constraints(width, width, 0, (height * 0.78f).toInt()))
+            val rest = (height - status.height - controls.height).coerceAtLeast(0)
+            val screen = parts[0].measure(Constraints.fixed(width, rest))
+            layout(width, height) {
+                status.place(0, 0)
+                screen.place(0, status.height)
+                controls.place(0, status.height + rest)
             }
         }
     }
@@ -90,11 +97,12 @@ private fun Status(page: Page.Terminal) {
 }
 
 @Composable
-private fun Screen(frame: Snapshot, vertical: ScrollState, horizontal: ScrollState, modifier: Modifier) {
-    Surface(modifier, shape = RoundedCornerShape(14.dp),
+private fun Screen(frame: Snapshot) {
+    Surface(shape = RoundedCornerShape(14.dp),
         color = Color(0xFF070E18), contentColor = Color(0xFFD8E6FA)) {
         // Measured from the end: the prompt shows first and stays above the keyboard.
-        Box(Modifier.padding(12.dp).verticalScroll(vertical, reverseScrolling = true).horizontalScroll(horizontal)) {
+        Box(Modifier.padding(12.dp).verticalScroll(rememberScrollState(), reverseScrolling = true)
+            .horizontalScroll(rememberScrollState())) {
             SelectionContainer {
                 Text(frame.text, softWrap = false, fontFamily = FontFamily.Monospace,
                     fontSize = 13.sp, lineHeight = 18.sp)

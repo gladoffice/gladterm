@@ -28,7 +28,7 @@ from android import (
     readable,
     screen,
 )
-from host import ROOT, daemon, invitation, text, wait
+from host import ROOT, daemon, fill_screen, invitation, text, wait
 
 IME = "dev.gladterm.ime"
 
@@ -153,6 +153,7 @@ class Paired(unittest.TestCase):
         click("Back to pairing")
 
     def test_composition_survives_rotation_and_the_keyboard(self):
+        fill_screen(self.path, self.client)
         with share(self.path) as (_, code):
             self.control(code)
             self.edit()

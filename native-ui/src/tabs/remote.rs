@@ -58,24 +58,49 @@ pub(super) fn save_source(text: &str) -> io::Result<()> {
     persist(parse(text.as_bytes())?).map(drop)
 }
 
+fn changed() -> io::Error {
+    io::Error::other(tr(
+        "This host changed or was removed. Check the updated list and try again.",
+    ))
+}
+
 fn check_profile(list: &[Host], host: &Host) -> io::Result<()> {
-    if !list.contains(host) {
-        return Err(io::Error::other(tr(
-            "This host changed or was removed. Check the updated list and try again.",
-        )));
+    list.contains(host).then_some(()).ok_or_else(changed)
+}
+
+/// A host as the user saw it last. `None` if it was not in the list.
+#[derive(Default)]
+struct Known {
+    target: String,
+    saved: Option<Host>,
+}
+
+impl Known {
+    /// Whether the list still has it like that. If not, the user sees the change
+    /// now, so the next save counts unless there is another one.
+    fn still(&mut self, target: &str, list: &[Host]) -> bool {
+        let now = list.iter().find(|host| host.target == target);
+        let same = self.target != target || self.saved.as_ref() == now;
+        if !same {
+            self.saved = now.cloned();
+        }
+        same
     }
-    Ok(())
 }
 
 pub(super) fn update_profile(host: &Host, forget: bool) -> io::Result<Vec<Host>> {
     let mut list = saved()?;
-    if forget {
-        check_profile(&list, host)?;
-    }
-    list.retain(|entry| entry.target != host.target);
     if !forget {
-        list.push(host.clone());
+        return put(list, host);
     }
+    check_profile(&list, host)?;
+    list.retain(|entry| entry.target != host.target);
+    persist(list)
+}
+
+fn put(mut list: Vec<Host>, host: &Host) -> io::Result<Vec<Host>> {
+    list.retain(|entry| entry.target != host.target);
+    list.push(host.clone());
     persist(list)
 }
 
@@ -124,8 +149,8 @@ pub(super) struct Hosts {
     highlighted: Option<usize>,
     target: Entity<Draft>,
     socket: Entity<Draft>,
-    /// What the form held before the user changed it.
-    opened: Option<Host>,
+    /// The host that the form was opened with.
+    opened: Known,
     /// Why the saved hosts cannot be read.
     unread: Option<String>,
     reading: Option<Task<()>>,
@@ -155,7 +180,7 @@ impl Hosts {
                 crate::platform::local::suggested_remote_socket(),
                 "/absolute/path/to/control",
             ),
-            opened: None,
+            opened: Known::default(),
             error: None,
         }
     }
@@ -199,7 +224,10 @@ impl Hosts {
             .update(cx, |draft, cx| draft.set_text(host.target.clone(), cx));
         self.socket
             .update(cx, |draft, cx| draft.set_text(host.socket.clone(), cx));
-        self.opened = Some(host.clone());
+        self.opened = Known {
+            target: host.target.clone(),
+            saved: Some(host.clone()),
+        };
         self.error = None;
     }
 
@@ -656,19 +684,16 @@ impl SettingsWindow {
                         "Another window still uses the old socket of this host. Disconnect the host there first.",
                     )));
                 }
-                if let Some(opened) = &hosts.opened
-                    && opened.target == host.target
-                {
-                    let list = saved()?;
-                    if let Err(changed) = check_profile(&list, opened) {
-                        // The list shows the change now, so the next save counts.
-                        hosts.opened = None;
-                        hosts.refresh(list, cx);
-                        return Err(changed);
-                    }
+                let list = saved()?;
+                if !hosts.opened.still(&host.target, &list) {
+                    hosts.refresh(list, cx);
+                    return Err(changed());
                 }
-                hosts.refresh(update_profile(&host, false)?, cx);
-                hosts.opened = Some(host.clone());
+                hosts.refresh(put(list, &host)?, cx);
+                hosts.opened = Known {
+                    target: host.target.clone(),
+                    saved: Some(host.clone()),
+                };
             }
             existing.map_or_else(|| Route::new(host), Ok)
         };
@@ -703,5 +728,29 @@ mod tests {
         assert!(check_profile(&changed, &shown).is_err());
         assert!(check_profile(&changed, &changed[0]).is_ok());
         assert!(check_profile(&[], &shown).is_err());
+    }
+
+    #[test]
+    fn every_change_by_another_desktop_stops_one_save() {
+        let lab = |socket: &str| Host {
+            target: "lab".into(),
+            socket: socket.into(),
+        };
+        let mut known = Known {
+            target: "lab".into(),
+            saved: Some(lab("/one")),
+        };
+        assert!(known.still("lab", &[lab("/one")]));
+        for list in [
+            vec![lab("/two")],
+            vec![lab("/three")],
+            vec![],
+            vec![lab("/one")],
+        ] {
+            assert!(!known.still("lab", &list));
+            assert!(known.still("lab", &list));
+        }
+        // The form of one host can name another, which it replaces.
+        assert!(known.still("work", &[]));
     }
 }

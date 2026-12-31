@@ -101,6 +101,12 @@ def changed_outside(cli):
     x("key", "Return")
     wait("refused save", lambda: shows("This host changed or was removed"))
     assert hosts.read_text() == changed
+    # So does another change after the first one.
+    changed = changed.replace("elsewhere", "third")
+    hosts.write_text(changed)
+    x("key", "Return", "sleep", 1)
+    assert hosts.read_text() == changed
+    assert shows("This host changed or was removed")
     x("key", "Return")
     wait("second save", lambda: "/run/entered2" in hosts.read_text())
     wait("reason again", lambda: shows("Finish the current operation"))

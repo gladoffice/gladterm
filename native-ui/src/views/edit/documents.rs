@@ -55,6 +55,38 @@ fn a_file_is_followed_from_the_top_of_its_project() {
     }
 }
 
+/// The answer to changes that need no check, or not yet. A page that still loads can
+/// be the version before the change, and only after that a check can tell.
+fn without_check(changes: &Changes, file: &Path, loading: bool) -> Option<Step> {
+    let folder = file.parent();
+    let folder = folder.is_some_and(|dir| changes.directories.contains(dir));
+    if !folder && !changes.metadata.contains(file) {
+        return Some(Step::Done);
+    }
+    loading.then_some(Step::Later)
+}
+
+#[test]
+fn a_save_during_a_load_is_checked_after_it() {
+    let file = Path::new("/project/report.docx");
+    let (mut saved, mut replaced) = (Changes::default(), Changes::default());
+    saved.metadata.insert(file.to_owned());
+    replaced.directories.insert("/project".into());
+    for changes in [saved, replaced] {
+        assert!(matches!(
+            without_check(&changes, file, true),
+            Some(Step::Later)
+        ));
+        assert!(without_check(&changes, file, false).is_none());
+        // Nothing waits for another file.
+        let other = Path::new("/elsewhere/a.txt");
+        assert!(matches!(
+            without_check(&changes, other, true),
+            Some(Step::Done)
+        ));
+    }
+}
+
 #[derive(Default)]
 pub(in crate::views) struct Documents {
     pub(in crate::views) root: PathBuf,
@@ -351,11 +383,9 @@ impl Views {
         let Some(file) = &self.file else {
             return Step::Done;
         };
-        let folder = file
-            .parent()
-            .is_some_and(|dir| changes.directories.contains(dir));
-        if !folder && !changes.metadata.contains(file) {
-            return Step::Done;
+        let loading = matches!(self.page, Some(Load::Pending { .. }));
+        if let Some(step) = without_check(changes, file, loading) {
+            return step;
         }
         self.check_document_change(cx);
         Step::Check(gpui::Task::ready(()), LONG_PAUSE)

@@ -101,7 +101,7 @@ a {
     transform 0.18s;
 }
 :focus-visible {
-  outline: 3px solid #fe7550;
+  outline: 3px solid #e8502a;
   outline-offset: 3px;
 }
 /* The monospace font has a ligature that hides the space before the dashes in “gladterm --help”.
@@ -301,6 +301,22 @@ footer .brand svg {
   * {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+/* Forced colors drop the backgrounds that mark a choice. */
+@media (forced-colors: active) {
+  :is([aria-pressed='true'], [aria-current], .matched),
+  :is([aria-pressed='true'], [aria-current], .matched) * {
+    forced-color-adjust: none;
+    color: HighlightText !important;
+  }
+  :is([aria-pressed='true'], [aria-current], .matched, .matched a:is(:hover, :focus-visible)) {
+    background: Highlight !important;
+  }
+  .github svg,
+  .brand .wordmark {
+    fill: CanvasText !important;
   }
 }
 

@@ -10,14 +10,12 @@ const tests = [
     '3.2×',
     'faster Chat layout',
     'When the last line of a 24-message chat changed, reusing earlier messages cut layout time from 1.065 to 0.329 ms at the 95th percentile.',
-    'See the benchmark for faster Chat layout',
     'research/display/README.md#markdown-layout-during-streaming-replies',
   ],
   [
     '85%',
     'less memory on first scroll',
     'With one line of scrollback in each of 50 terminals, the session service used 18.7 MiB of memory (PSS), down from 128.6 MiB in the previous build.',
-    'See the benchmark for less memory on first scroll',
     'bench/daemon.md#quiet-scrollback',
   ],
 ];
@@ -27,16 +25,17 @@ const tests = [
   <div class="wrap">
     <h2>{t('Built for busy terminals.')}</h2>
     <div class="results">
-      {tests.map(([number, heading, summary, label, path]) => (
+      {tests.map(([number, heading, summary, path], i) => (
         <div>
-          <h3>
+          <h3 id={'result-' + i}>
             <span>{t(number)}</span>
             {t(heading)}
           </h3>
           <p>{t(summary)}</p>
           <a
             class="textlink"
-            aria-label={t(label)}
+            id={'benchmark-' + i}
+            aria-labelledby={`benchmark-${i} result-${i}`}
             href={repo + '/blob/main/' + path}
           >
             {t('See the benchmark')} <Icon icon={ArrowUpRight} size={17} />
@@ -163,9 +162,10 @@ const tests = [
   .arc {
     filter: drop-shadow(0 0 5px #00edff);
   }
+  /* Two rounds each time it comes into view. Motion of more than five seconds needs a way to stop it. */
   @media (prefers-reduced-motion: no-preference) {
     .moving .trail {
-      animation: dash 2.4s linear infinite;
+      animation: dash 2.4s linear 2;
     }
     .moving .trail:nth-child(3) {
       animation-delay: -0.86s;
@@ -177,11 +177,11 @@ const tests = [
       animation-delay: -1.95s;
     }
     .moving .flash {
-      animation: charge 2.4s ease-out infinite;
+      animation: charge 2.4s ease-out 2;
     }
     .moving .arc {
       stroke-dasharray: 240 760;
-      animation: cross 2.4s linear infinite;
+      animation: cross 2.4s linear 2;
     }
   }
   @keyframes dash {

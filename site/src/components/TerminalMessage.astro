@@ -17,7 +17,7 @@ const t = translator(locale);
       {call.edit && (
         <div class="result">
           Added 1 line
-          <pre class="diff">{edit.lines.map(([number, sign, text]) => <span class:list={{ added: sign === '+' }}>{`${String(number).padStart(3)} ${sign}${text}`}</span>)}</pre>
+          <pre class="diff" tabindex="0">{edit.lines.map(([number, sign, text]) => <span class:list={{ added: sign === '+' }}>{`${String(number).padStart(3)} ${sign}${text}`}</span>)}</pre>
         </div>
       )}
       {call.failed && <div class="result">User rejected update to {call.about}</div>}

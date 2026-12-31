@@ -10,6 +10,8 @@ import { defaultLocale, homePath, languages } from '../lib/languages';
 import { url, repo } from '../lib/links';
 import Metadata from './Metadata.astro';
 import '../styles/global.css';
+import regular from '../../.astro/webfonts/Geist-Regular.woff2?url';
+import semibold from '../../.astro/webfonts/Geist-SemiBold.woff2?url';
 Astro.csp?.insertScriptHash('sha256-' + createHash('sha256').update(themeScript).digest('base64'));
 const { page } = Astro.props;
 const locale = page?.locale ?? defaultLocale;
@@ -27,6 +29,8 @@ const address = page?.english?.href ?? '/';
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <script is:inline set:html={themeScript} />
+    {/* Guides are mostly text. Without this, their lines wrap again when the fonts arrive. */}
+    {docs && [regular, semibold].map((href) => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />)}
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" href="/favicon-96.png" type="image/png" sizes="96x96" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any" />
@@ -44,7 +48,7 @@ const address = page?.english?.href ?? '/';
     )}
   </head>
   <body>
-    <a class="skip" href="#main">
+    <a class="skip" href={docs ? '#article' : '#main'}>
       {t('Skip to content')}
     </a>
     <header class="mast">

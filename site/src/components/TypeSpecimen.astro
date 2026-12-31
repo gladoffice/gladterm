@@ -58,7 +58,7 @@ const description = t('Keep operators separate in the terminal and join them in 
           Source Han Sans · <span aria-live="polite">{regions[0].name}</span>
         </div>
       </div>
-      <svg viewBox="0 0 4000 1020" fill="currentColor" role="img" aria-label={text}>
+      <svg viewBox="0 0 4000 1020" fill="currentColor" role="img" lang="zh" aria-label={text}>
         {regions.map(({ code, paths }, i) => (
           <g
             transform="translate(0 880) scale(1 -1)"
@@ -195,6 +195,7 @@ const description = t('Keep operators separate in the terminal and join them in 
   }
   .cjk a {
     color: var(--blue);
+    text-decoration: underline;
   }
   .region-sample {
     display: flex;

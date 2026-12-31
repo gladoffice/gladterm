@@ -94,8 +94,8 @@
     flex: none;
     gap: 0.45em;
     justify-content: center;
-    min-height: 1.9em;
-    min-width: 1.9em;
+    min-height: max(1.9em, 24px);
+    min-width: max(1.9em, 24px);
     border-radius: 5px;
     white-space: nowrap;
     transition: background 0.12s;
@@ -297,6 +297,13 @@
       display: none;
       min-width: 0;
       margin-top: 0.3em;
+
+      /* Keeps the menu open while the pointer crosses the gap. */
+      &::before {
+        content: '';
+        position: absolute;
+        inset: -0.4em 0 100%;
+      }
     }
     /* A pointer resting on the button opens it, like in the app. */
     &:hover > .menu,
@@ -538,7 +545,7 @@
     border-radius: 0;
     min-width: 100%;
     height: 1.53em;
-    min-height: 21px;
+    min-height: 24px;
     padding-right: 6px;
   }
   .sessions button {
@@ -591,7 +598,8 @@
     box-shadow: inset 2px 0 var(--accent);
   }
   &[data-session='agent'] .sessions [data-session='agent'] small,
-  &[data-session='bash'] .sessions [data-session='bash'] small {
+  &[data-session='bash'] .sessions [data-session='bash'] small,
+  .matches small {
     color: var(--text);
   }
   #demo-notifications {
@@ -786,6 +794,9 @@
     background: var(--paper);
     font: 1em/1.49 var(--mono);
     font-variant-ligatures: none;
+  }
+  .code:focus-within {
+    border-color: var(--accent);
   }
   .lines,
   .code textarea {
@@ -995,6 +1006,8 @@
     border-bottom: 1px solid var(--edge);
   }
   .ready {
+    flex: 0 1 auto;
+    white-space: normal;
     background: var(--chosen);
     border-radius: 20px;
     padding: 0 0.65em;
@@ -1042,6 +1055,39 @@
   }
   .messages > div {
     margin-bottom: auto;
+  }
+  /* The agent is on the left and you are on the right. The name row is as wide as the
+     bubble, and the pointer can be anywhere beside it. */
+  .message:not(.work) {
+    display: grid;
+    grid-template-columns: fit-content(var(--bubble, 85%));
+  }
+  .message:has(.reply :is(figure, pre, table, ul)) {
+    grid-template-columns: var(--bubble, 85%);
+  }
+  .message > * {
+    min-width: 0;
+  }
+  .message.you {
+    justify-content: end;
+  }
+  .you [data-fold] {
+    order: 1;
+  }
+  .messages .you :is(.question, .source) {
+    margin-left: auto;
+  }
+  .you .source {
+    width: fit-content;
+    max-width: 100%;
+  }
+  /* The buttons keep their room, so that nothing moves. With a touch screen they always show. */
+  @media (hover: hover) and (not (any-pointer: coarse)) {
+    .message:not(:hover, :has(:focus-visible, [data-source][aria-pressed='true']))
+      .who
+      button:not([data-fold]) {
+      opacity: 0;
+    }
   }
   .who {
     display: flex;
@@ -1363,6 +1409,11 @@
   .ask input:checked {
     border-color: var(--amber);
     background: radial-gradient(var(--amber) 42%, transparent 48%);
+  }
+  @media (forced-colors: active) {
+    .ask input {
+      appearance: auto;
+    }
   }
   .ask-buttons {
     display: flex;
@@ -1734,6 +1785,7 @@
       margin: 0.5em;
     }
     .messages {
+      --bubble: 95%;
       padding: 0.4em 0.8em;
     }
     .ask {

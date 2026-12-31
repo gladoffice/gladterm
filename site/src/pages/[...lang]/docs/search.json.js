@@ -15,6 +15,7 @@ export function GET({ props }) {
       const [, id, name] = chunk.match(/^<h[1-6] id="([^"]*)">(.+?)<\/h[1-6]>/) || [];
       return {
         label: guide.title,
+        lang: guide.lang,
         title: i ? plain(name) : guide.title,
         href: guide.href + (i ? '#' + id : ''),
         text: searchable(plain(chunk, ' ')),

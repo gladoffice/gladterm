@@ -288,13 +288,6 @@
     "24件のメッセージがあるチャットで最終行が変わった際、先行メッセージのレイアウトを再利用することで、処理時間の95パーセンタイルが1.065msから0.329msに短縮されました。",
     "메시지 24개가 있는 채팅에서 마지막 줄이 바뀌었을 때, 이전 메시지의 레이아웃을 재사용해 95번째 백분위 레이아웃 시간이 1.065ms에서 0.329ms로 줄었습니다."
   ],
-  "See the benchmark for faster Chat layout": [
-    "Consulter le test de performance de mise en page du Chat",
-    "Ver la prueba de rendimiento de maquetación de Chat",
-    "查看对话布局加速的基准测试",
-    "チャットのレイアウト処理のベンチマークを見る",
-    "채팅 레이아웃 속도 벤치마크 보기"
-  ],
   "85%": ["85 %", "85 %", "85%", "85%", "85%"],
   "less memory on first scroll": [
     "de mémoire en moins au premier défilement",
@@ -309,13 +302,6 @@
     "50个终端各有一行回滚历史时，会话服务的内存用量（PSS）从上一版构建的128.6 MiB降到18.7 MiB。",
     "50個の端末それぞれに1行のスクロール履歴がある状態で、セッションサービスのメモリ使用量（PSS）は前回のビルドの128.6MiBから18.7MiBに減りました。",
     "터미널 50개에 스크롤 기록이 한 줄씩 있을 때 세션 서비스의 메모리 사용량(PSS)은 이전 빌드의 128.6 MiB에서 18.7 MiB로 줄었습니다."
-  ],
-  "See the benchmark for less memory on first scroll": [
-    "Consulter le test de consommation mémoire au premier défilement",
-    "Ver la prueba de uso de memoria al primer desplazamiento",
-    "查看首次滚动内存用量的基准测试",
-    "初回スクロール時のメモリ使用量のベンチマークを見る",
-    "첫 스크롤 시 메모리 사용량 벤치마크 보기"
   ],
   "See the benchmark": [
     "Voir le test de performance",

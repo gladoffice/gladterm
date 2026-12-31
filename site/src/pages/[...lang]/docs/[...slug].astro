@@ -32,7 +32,7 @@ const next = guides[i + 1];
 
 <Shell page={guide}>
   <div class="wrap documentation">
-    <aside class="guide-menu">
+    <nav class="guide-menu" aria-label={t('Browse docs')}>
       <button id="browse" aria-controls="chapters" aria-expanded="false">
         {t('Browse docs')} <Icon icon={ChevronDown} />
       </button>
@@ -46,9 +46,9 @@ const next = guides[i + 1];
         />
         <kbd>/</kbd>
       </label>
+      <p class="found" role="status" data-one={t('1 item')} data-many={t('{number} items')}></p>
       <div
         id="results"
-        aria-live="polite"
         data-empty={t('No matches. Try a shorter search.')}
         data-failed={t('Search could not load. Clear the field to browse the guides.')}
         hidden
@@ -65,7 +65,7 @@ const next = guides[i + 1];
           </div>
         ))}
       </div>
-    </aside>
+    </nav>
     <div class="content">
       <div class="context">
         <a href={root}>{t('Docs')}</a> / {guide.group}
@@ -76,7 +76,7 @@ const next = guides[i + 1];
           <a href={guide.english.href} lang={defaultLocale} hreflang={defaultLocale}>{languages[defaultLocale]}</a>
         </p>
       )}
-      <article lang={lang} set:html={html} />
+      <article lang={lang} id="article" set:html={html} />
       {next && (
         <a class="next" href={next.href}>
           {t('Next')} · {next.title}
@@ -84,7 +84,7 @@ const next = guides[i + 1];
         </a>
       )}
     </div>
-    <aside class="outline">
+    <nav class="outline" aria-label={t('On this page')}>
       {outline.length > 0 && (
         <h2>
           {t('On this page')}
@@ -99,7 +99,7 @@ const next = guides[i + 1];
       <a class="source" href={repo + '/blob/main/docs/' + guide.file}>
         {t('View source')} <Icon icon={ArrowUpRight} size={16} />
       </a>
-    </aside>
+    </nav>
   </div>
 </Shell>
 <script>
@@ -107,9 +107,10 @@ const next = guides[i + 1];
 
   const input = document.querySelector<HTMLInputElement>('.find input')!;
   const results = document.querySelector<HTMLElement>('#results')!;
+  const found = document.querySelector<HTMLElement>('.found')!;
   const chapters = document.querySelector<HTMLElement>('#chapters')!;
   const browse = document.querySelector('#browse')!;
-  type Entry = { title: string; label: string; text: string; href: string };
+  type Entry = { title: string; label: string; lang: string; text: string; href: string };
   let index: Promise<Entry[]> | undefined;
   const load = () => (index ??= fetch(input.dataset.src!).then((res) => res.json()));
   browse.addEventListener('click', () => {
@@ -128,10 +129,19 @@ const next = guides[i + 1];
     top.addEventListener('click', () => scrollTo({ top: 0 }));
     update();
   }
+  // Safari has no keyboard focus of its own for code and tables that scroll sideways.
+  const wide = document.querySelectorAll<HTMLElement>('article :is(pre, table)');
+  const reach = () => {
+    const scrolls = Array.from(wide, (el) => el.scrollWidth > el.clientWidth);
+    wide.forEach((el, i) => (scrolls[i] ? (el.tabIndex = 0) : el.removeAttribute('tabindex')));
+  };
+  addEventListener('load', reach);
+  addEventListener('resize', reach);
   // Returns the best match, unless the field has changed in the meantime.
   async function search() {
     const q = searchable(input.value);
     results.hidden = !q;
+    if (!q) found.textContent = '';
     chapters.hidden = !!q;
     if (!q) return;
     browse.setAttribute('aria-expanded', 'false');
@@ -140,23 +150,41 @@ const next = guides[i + 1];
       entries = await load();
     } catch {
       index = undefined;
-      results.textContent = results.dataset.failed!;
+      if (q !== searchable(input.value)) return;
+      found.textContent = results.textContent = results.dataset.failed!;
       return;
     }
     if (q !== searchable(input.value)) return;
+    // The heading itself comes first, then headings that begin with or contain the text.
+    const rank = (item: Entry) => {
+      const title = searchable(item.title);
+      return title === q ? 0 : title.startsWith(q) ? 1 : title.includes(q) ? 2 : 3;
+    };
     const matches = entries
-      .filter((item) => item.text.includes(q) || searchable(item.title).includes(q))
-      .sort(
-        (a, b) =>
-          Number(searchable(b.title).includes(q)) - Number(searchable(a.title).includes(q)),
-      );
+      .filter((item) => item.text.includes(q) || rank(item) < 3)
+      .sort((a, b) => rank(a) - rank(b));
     results.replaceChildren();
     if (!matches.length) results.textContent = results.dataset.empty!;
+    // Screen readers hear how many results there are, not every result after every letter.
+    found.textContent =
+      matches.length > 1
+        ? found.dataset.many!.replace('{number}', matches.length > 20 ? '20 / ' + matches.length : String(matches.length))
+        : matches.length
+          ? found.dataset.one!
+          : results.textContent;
     for (const entry of matches.slice(0, 20)) {
       const link = document.createElement('a');
       link.href = entry.href;
-      link.textContent =
-        entry.title === entry.label ? entry.title : entry.title + ' · ' + entry.label;
+      const text = document.createElement('span');
+      const title = document.createElement('span');
+      title.textContent = entry.title;
+      text.append(title);
+      if (entry.title !== entry.label) {
+        // A guide without a translation has English headings.
+        title.lang = entry.lang;
+        text.append(' · ' + entry.label);
+      }
+      link.append(text);
       results.append(link);
     }
     return results.querySelector('a');

@@ -16,7 +16,7 @@ const dir = who === 'you' ? 'auto' : undefined;
 const failed = work && calls.some((call) => call.failed);
 ---
 
-<div class:list={['message', { work, failed: failed || pending }]}>
+<div class:list={['message', work ? 'work' : who, { failed: failed || pending }]}>
   <div class="who">
     <button aria-expanded={String(!work)} data-fold={work ? '' : who}>
       {work ? (
@@ -33,12 +33,10 @@ const failed = work && calls.some((call) => call.failed);
     {!work && (
       <>
         <span class="space" />
-        {who === 'claude' && (
-          <Button label={t('Source')} data-source aria-pressed="false">
-            <Fragment set:html={markdown} />
-            <Icon icon={BookOpen} size={16} />
-          </Button>
-        )}
+        <Button label={t('Source')} data-source aria-pressed="false">
+          <Fragment set:html={markdown} />
+          <Icon icon={BookOpen} size={16} />
+        </Button>
         <Button label={t('Copy')} icon={Copy} size={15} data-copy-message />
         <Button label={t('Quote')} icon={Quote} size={15} data-quote />
       </>

@@ -177,7 +177,7 @@ fn has_key(name: &str) -> bool {
 
 impl Bindings {
     // Overrides claim their keys first. Defaults fill whatever is left.
-    fn build(mut entries: Entries, os: OperatingSystem) -> Self {
+    pub(super) fn build(mut entries: Entries, os: OperatingSystem) -> Self {
         let current = |id: &String| Cmd::named(id).map(|cmd| cmd.id());
         let renamed = |id: &&String| current(id).is_some_and(|name| name != *id);
         for old in entries.keys().filter(renamed).cloned().collect::<Vec<_>>() {

@@ -20,8 +20,6 @@ record! {
 }
 
 impl Reply for IconInfo {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         self.theme.escape_debug().to_string()
     }
@@ -36,8 +34,6 @@ record! {
 }
 
 impl Reply for IconList {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let row = |t: &IconInfo| {
             [

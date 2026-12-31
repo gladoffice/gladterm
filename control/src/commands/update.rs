@@ -41,8 +41,6 @@ impl Build {
 }
 
 impl Reply for Build {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         self.line()
     }
@@ -83,8 +81,6 @@ impl NewRelease {
 }
 
 impl Reply for Versions {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let show = |build: &Option<Build>| {
             build
@@ -125,8 +121,6 @@ record! {
 }
 
 impl Reply for Checked {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         self.release.as_ref().map_or_else(
             || format!("GladTerm {} is up to date.", self.installed),
@@ -151,8 +145,6 @@ record! {
 }
 
 impl Reply for Notes {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let mut text = format!(
             "GladTerm {}\n{}\n\n{}\n\n{}",

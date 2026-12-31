@@ -2,7 +2,7 @@
 use super::{FilePath, Reply, values::table};
 
 choices! {
-    /// The tools that can be opened from the toolbar.
+    /// The tools that can be opened in a tab, a pane or a dock.
     pub enum Tool {
         Files "files",
         Editor "editor",
@@ -75,8 +75,6 @@ record! {
 }
 
 impl Reply for TabList {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let numbers = |list: &[u64]| {
             let list: Vec<_> = list.iter().map(u64::to_string).collect();
@@ -114,8 +112,6 @@ record! {
 }
 
 impl Reply for TabPlace {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let mut text = format!("window {}  tab {}  pane {}", self.window, self.tab, self.pane);
         if let Some(session) = self.session {

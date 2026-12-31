@@ -1,5 +1,5 @@
 //! `gladterm events`
-use super::{Failure, GROUPS, Reply};
+use super::{Failure, Fields, GROUPS, Reply};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 #[serde(transparent)]
 pub struct Event(pub Json);
 
-impl Reply for Event {
+impl Fields for Event {
     const FIELDS: &'static [(&'static str, &'static str)] = &[
         ("time", "Seconds since 1970"),
         ("name", "What happened, such as tab.opened"),
@@ -23,7 +23,9 @@ impl Reply for Event {
         ),
         ("text", "Text from a program, only with --text"),
     ];
+}
 
+impl Reply for Event {
     fn text(&self) -> String {
         match &self.0 {
             Json::Null => String::new(),

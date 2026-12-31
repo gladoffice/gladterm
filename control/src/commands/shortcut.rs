@@ -19,8 +19,6 @@ record! {
 }
 
 impl Reply for Shortcut {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let keys = if self.keys.is_empty() {
             "no key".into()
@@ -39,8 +37,6 @@ record! {
 }
 
 impl Reply for ShortcutList {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let row = |s: &Shortcut| {
             [
@@ -69,8 +65,6 @@ record! {
 }
 
 impl Reply for KeyUse {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         match &self.action {
             Some(action) => action.clone(),
@@ -101,8 +95,6 @@ record! {
 }
 
 impl Reply for Conflicts {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let mut lines: Vec<_> = self
             .conflicts

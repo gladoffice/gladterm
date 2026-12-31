@@ -51,8 +51,6 @@ fn different_programs_never_look_the_same() {
 }
 
 impl Reply for Restart {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         if self.state == "asked" {
             "The window shows what would end. The user confirms or cancels there.".into()

@@ -100,8 +100,6 @@ record! {
 }
 
 impl Reply for Columns {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         table(
             ["COLUMN", "WIDTH", "TITLE"],
@@ -220,8 +218,6 @@ impl FilesView {
 }
 
 impl Reply for FilesView {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         self.lines()
     }
@@ -237,8 +233,6 @@ record! {
 }
 
 impl Reply for FilesViews {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let views: Vec<_> = self.views.iter().map(FilesView::lines).collect();
         views.join("\n")
@@ -276,8 +270,6 @@ record! {
 }
 
 impl Reply for Entries {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let mut lines = Vec::new();
         for entry in &self.entries {
@@ -316,8 +308,6 @@ record! {
 }
 
 impl Reply for Opened {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         format!(
             "Opened {} in {} view {}{}.",
@@ -358,8 +348,6 @@ record! {
 }
 
 impl Reply for Changes {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let mut lines: Vec<_> = self
             .changes
@@ -384,8 +372,6 @@ record! {
 }
 
 impl Reply for Made {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let made = self.paths.iter().map(|path| path.escape_debug().to_string());
         let left_out = self.left_out.iter().map(|path| {
@@ -419,8 +405,6 @@ record! {
 }
 
 impl Reply for Properties {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let rows = self.properties.iter();
         table(
@@ -457,8 +441,6 @@ record! {
 }
 
 impl Reply for Checksums {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         if let Some(list) = &self.list {
             return list.trim_end_matches('\n').to_owned();
@@ -543,8 +525,6 @@ impl Verification {
 }
 
 impl Reply for Verification {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let shown = |file: &&VerifiedFile| self.all || file.verdict != Verdict::Same;
         let rows: Vec<_> = self

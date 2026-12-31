@@ -87,8 +87,6 @@ impl DocumentInfo {
 const HEAD: [&str; 5] = ["VIEW", "PLACE", "STATE", "SHOWS", "FILE"];
 
 impl Reply for DocumentInfo {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let mut text = table(HEAD, [self.row()]);
         if let Some(error) = &self.error {
@@ -111,8 +109,6 @@ record! {
 }
 
 impl Reply for Documents {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         table(HEAD, self.documents.iter().map(DocumentInfo::row))
     }
@@ -134,8 +130,6 @@ record! {
 }
 
 impl Reply for Found {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         format!(
             "{}{} at {}:{}",

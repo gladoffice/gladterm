@@ -31,8 +31,6 @@ record! {
 }
 
 impl Reply for Status {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let waiting = self.agents.iter().filter(|a| a.waiting).count();
         let mut text = format!(

@@ -30,25 +30,6 @@ use std::{
 /// Events that wait for a slow reader. More of them are only counted.
 const BACKLOG: usize = 1024;
 
-/// Changes that the comparison finds. A report of a command would repeat them.
-const COMPARED: [&str; 15] = [
-    "window.opened",
-    "window.closed",
-    "window.focused",
-    "window.unfocused",
-    "window.title",
-    "tab.opened",
-    "tab.closed",
-    "tab.moved",
-    "tab.title",
-    "tab.focused",
-    "pane.opened",
-    "pane.closed",
-    "pane.moved",
-    "pane.focused",
-    "layout.changed",
-];
-
 #[derive(Clone, Debug, PartialEq)]
 struct Pane {
     key: u64,
@@ -493,15 +474,14 @@ fn follow(
                     // The comparison can run before the reports of its changes.
                     let mut said: Vec<Change> = report.into_iter().collect();
                     said.extend(std::iter::from_fn(|| reports.try_recv().ok()));
-                    let gave = said.iter().filter(|change| change.name == "tab.closed");
-                    let gave: Vec<_> = gave.filter_map(|c| c.data["pane"].as_u64()).collect();
+                    // Only for the comparison, which reports the closed tab.
+                    let merged = said.extract_if(.., |change| change.name == "tab.merged");
+                    let gave: Vec<_> = merged.filter_map(|c| c.data["pane"].as_u64()).collect();
                     for (name, data) in layout.changes(&old.unwrap_or_default(), &gave) {
                         queue.window(window, name, data);
                     }
                     for Change { name, data } in said {
-                        if !COMPARED.contains(&name) {
-                            queue.window(window, name, data);
-                        }
+                        queue.window(window, name, data);
                     }
                 });
                 if compared.is_err() {

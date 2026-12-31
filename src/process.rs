@@ -28,6 +28,14 @@ pub fn program(executable: &std::path::Path) -> Option<String> {
     Some(if versioned { "claude" } else { name }.to_owned())
 }
 
+/// Whether this process is the desktop.
+pub fn is_window(pid: u32) -> bool {
+    executable(pid)
+        .as_deref()
+        .and_then(|path| path.file_name()?.to_str())
+        .is_some_and(|name| name.starts_with("gladterm-ui"))
+}
+
 /// The shell of a terminal is its first program.
 #[cfg(unix)]
 pub fn shell(leader: u32) -> u32 {

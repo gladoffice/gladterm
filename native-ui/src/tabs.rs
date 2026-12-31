@@ -429,10 +429,6 @@ impl Tabs {
                 board::withdraw_group(cx);
             }
             tabs.withdraw_popups(cx);
-            tabs.changed(
-                "window.focused",
-                || serde_json::json!({ "focused": focused }),
-            );
             if focused {
                 tabs.run_choice(w, cx);
             } else {
@@ -474,11 +470,7 @@ impl Tabs {
                 group.tree.split(group.selected, id, axis, before);
             }
         }
-        let opened = self.groups.last().is_some_and(|group| group.selected == id);
         self.push(id, route, session, settings, window, cx);
-        if opened {
-            self.report_tab("tab.opened", self.groups.len() - 1, cx);
-        }
         self.current = Some(self.pages.len() - 1);
         let launch =
             matches!(placement, Placement::First(_)) && !matches!(self.panel, Some(Panel::Closing));
@@ -631,12 +623,7 @@ impl Tabs {
             }
         });
         client.update(cx, |p, _| p.owner_observers = Some([actions, toolbar]));
-        let session = client.read(cx).view.id;
         self.pages.push((id, client));
-        self.changed(
-            "pane.opened",
-            || serde_json::json!({"pane": id, "session": session}),
-        );
     }
 
     fn title(&mut self, window: &mut Window, cx: &App) {

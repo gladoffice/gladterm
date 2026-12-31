@@ -15,7 +15,7 @@ mod values;
 pub use complete::complete;
 pub use help::{group_help, overview, reference};
 pub use parse::{Parsed, parse};
-pub use values::{FilePath, Kind, Nothing, Reply, Secret, Shape, Value};
+pub use values::{Fields, FilePath, Kind, Nothing, Reply, Secret, Shape, Value};
 
 use crate::permission::Level;
 use serde::{Deserialize, Serialize, Serializer};

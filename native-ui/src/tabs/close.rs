@@ -486,7 +486,6 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         for key in keys {
-            self.changed("pane.closed", || serde_json::json!({"pane": key}));
             let item = self.tools.remove(key);
             self.resume.forget(item.as_ref());
             if let Some(Item::Plugin(name)) = item {
@@ -518,10 +517,9 @@ impl Tabs {
             .drain(..)
             .enumerate()
             .filter_map(|(i, group)| {
-                let pane = group.selected;
                 let remaining = group.retain(&mut keep);
                 if remaining.is_none() {
-                    closed.push((i + 1, pane));
+                    closed.push(i);
                 }
                 if remaining.is_none() && i < self.group {
                     active -= 1;
@@ -529,11 +527,7 @@ impl Tabs {
                 remaining
             })
             .collect();
-        let positions: Vec<_> = closed.iter().map(|(tab, _)| tab - 1).collect();
-        self.follow_tabs(&positions, keys, w, cx);
-        for (tab, pane) in closed {
-            self.changed("tab.closed", || serde_json::json!({"tab":tab,"pane":pane}));
-        }
+        self.follow_tabs(&closed, keys, w, cx);
         if self.groups.is_empty() {
             self.current = None;
             self.group = 0;

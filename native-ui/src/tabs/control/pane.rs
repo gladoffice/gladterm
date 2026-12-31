@@ -518,8 +518,8 @@ impl Tabs {
         Ok(())
     }
 
-    /// Move a pane inside this window. Listeners hear of it at once, so check
-    /// everything that can fail first.
+    /// Move a pane inside this window. Check everything that can fail before the
+    /// first change.
     fn put_pane(&mut self, pane: u64, place: Place, focus: bool, cx: &App) -> Result<()> {
         let source = Source::View(pane);
         let anchor = self.anchor(place)?;
@@ -544,21 +544,20 @@ impl Tabs {
                     let text = self.text(pane, cx);
                     self.fit(&mut tree, pane, (axis, size), None, text, cx)?;
                 }
-                self.relocate(source, Some(dest), Some((axis, before)), cx)
+                self.relocate(source, Some(dest), Some((axis, before)))
                     .ok_or_else(closed)?;
                 let to = self.tab_with(pane).ok_or_else(closed)?;
                 self.groups[to].tree = tree;
             }
             Anchor::Stack(dest) => {
                 ensure!(dest != pane, Failure::usage("Choose another pane."));
-                self.relocate(source, Some(dest), None, cx)
-                    .ok_or_else(closed)?;
+                self.relocate(source, Some(dest), None).ok_or_else(closed)?;
             }
             Anchor::Tab => {
                 if self.single_tab(pane) {
                     return Ok(());
                 }
-                self.relocate(source, None, None, cx).ok_or_else(closed)?;
+                self.relocate(source, None, None).ok_or_else(closed)?;
                 // As in the interface, the new tab follows the old one.
                 let group = self.groups.pop().unwrap();
                 self.groups.insert(index + 1, group);
@@ -605,8 +604,6 @@ impl Tabs {
                 group.selected = if group.selected == a { b } else { a };
             }
         }
-        self.changed("pane.moved", || serde_json::json!({"pane": a}));
-        self.changed("pane.moved", || serde_json::json!({"pane": b}));
         Ok(())
     }
 

@@ -100,8 +100,6 @@ record! {
 }
 
 impl Reply for AgentList {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         table(
             [
@@ -151,8 +149,6 @@ record! {
 }
 
 impl Reply for InstalledList {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let mut text = table(
             ["NAME", "TITLE", "COMMAND"],
@@ -180,8 +176,6 @@ record! {
 }
 
 impl Reply for Started {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let mut text = format!("session {}", self.session);
         if let Some(pane) = self.pane {
@@ -226,8 +220,6 @@ record! {
 }
 
 impl Reply for Sent {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         match &self.reply {
             Some(reply) => printable(reply),
@@ -254,8 +246,6 @@ record! {
 }
 
 impl Reply for AgentState {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         hedge(&self.state, self.certain)
     }
@@ -290,8 +280,6 @@ record! {
 }
 
 impl Reply for ChatText {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let one = self.messages.len() == 1;
         let mut parts: Vec<_> = self
@@ -346,8 +334,6 @@ record! {
 }
 
 impl Reply for SavedList {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let rows = self.conversations.iter().map(|c| {
             [
@@ -395,8 +381,6 @@ record! {
 }
 
 impl Reply for Shown {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let pending = if self.pending { " (switch pending)" } else { "" };
         format!("{}{pending}", self.view)
@@ -415,8 +399,6 @@ record! {
 }
 
 impl Reply for Drafted {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         format!("Draft in pane {}, not sent", self.pane)
     }

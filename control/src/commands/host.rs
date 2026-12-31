@@ -25,8 +25,6 @@ record! {
 }
 
 impl Reply for HostList {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let yes = |value| if value { "yes" } else { "no" }.to_owned();
         let row = |h: &HostInfo| {
@@ -70,8 +68,6 @@ record! {
 }
 
 impl Reply for HostSessions {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let row = |s: &HostSession| {
             [
@@ -106,8 +102,6 @@ record! {
 }
 
 impl Reply for HostPane {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         self.pane.to_string()
     }
@@ -125,8 +119,6 @@ record! {
 }
 
 impl Reply for HostClosed {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let mut text = format!(
             "Disconnected from {}. Detached {} terminals. Their programs keep running.",
@@ -162,8 +154,6 @@ record! {
 }
 
 impl Reply for RemoteFolders {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let row = |f: &RemoteFolder| [f.protocol.clone(), f.name.clone(), f.path.clone()];
         table(["PROTOCOL", "NAME", "PATH"], self.folders.iter().map(row))
@@ -184,8 +174,6 @@ record! {
 }
 
 impl Reply for Pairing {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let mut text = format!("Sharing: {}", self.sharing);
         if self.sharing != "off" {

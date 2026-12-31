@@ -1,5 +1,5 @@
 //! `gladterm terminal`
-use super::{NO_MATCHES, Nothing, Reply, values::table};
+use super::{Fields, NO_MATCHES, Nothing, Reply, values::table};
 use std::fmt::Write;
 
 record! {
@@ -34,8 +34,6 @@ record! {
 }
 
 impl Reply for TerminalList {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let row = |t: &TerminalInfo| {
             [
@@ -110,8 +108,6 @@ record! {
 }
 
 impl Reply for TerminalDetails {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let fields = serde_json::to_value(self).unwrap_or_default();
         let mut out = String::new();
@@ -169,8 +165,6 @@ impl Output {
 }
 
 impl Reply for Output {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         format!("{}{}", self.text, self.notices())
     }
@@ -187,8 +181,6 @@ record! {
 }
 
 impl Reply for Sent {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         String::new()
     }
@@ -209,8 +201,6 @@ record! {
 }
 
 impl Reply for Finished {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let code = match self.exit_code {
             Some(code) => format!("[Exit code {code}]"),
@@ -240,8 +230,6 @@ record! {
 }
 
 impl Reply for Started {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         match &self.finished {
             Some(finished) => finished.text(),
@@ -271,8 +259,6 @@ record! {
 }
 
 impl Reply for Waited {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         match (&self.line, self.exit_code) {
             (Some(line), _) => line.clone(),
@@ -307,8 +293,6 @@ record! {
 }
 
 impl Reply for Matches {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let mut lines: Vec<_> = self
             .matches
@@ -337,8 +321,6 @@ record! {
 }
 
 impl Reply for Selected {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         self.text.clone().unwrap_or_default()
     }
@@ -352,8 +334,6 @@ record! {
 }
 
 impl Reply for FontSize {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         self.size.to_string()
     }

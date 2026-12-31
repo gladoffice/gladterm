@@ -545,13 +545,13 @@ impl Tabs {
         if self.panel.is_none() {
             self.title(w, cx);
         }
-        self.report_tab("tab.renamed", index, cx);
+        self.report_renamed(index, cx);
         cx.notify();
     }
 
-    /// Report a change of a tab to `events`. Free without a listener.
-    pub(in crate::tabs) fn report_tab(&self, name: &'static str, index: usize, cx: &App) {
-        self.changed(name, || {
+    /// Tell `events` about a new name. Free without a listener.
+    pub(in crate::tabs) fn report_renamed(&self, index: usize, cx: &App) {
+        self.changed("tab.renamed", || {
             let tab = self.tab_info(index, cx);
             json!({"tab":tab.tab,"pane":tab.pane,"title":tab.title})
         });

@@ -27,8 +27,6 @@ record! {
 }
 
 impl Reply for Skill {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         self.text.trim_end().to_owned()
     }

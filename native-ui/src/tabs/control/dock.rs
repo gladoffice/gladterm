@@ -1,5 +1,5 @@
 //! `gladterm dock`
-use super::{Answer, Order, pane::needs_focus, split as placement};
+use super::{Answer, Order, pane::needs_focus, split as placement, tab::tool_item};
 use crate::tabs::{
     Placement, Tabs,
     docks::{EDGES, Item, Side, Spot},
@@ -11,7 +11,7 @@ use gladterm_control::{
     Direction,
     commands::{
         Code, Failure, Nothing,
-        dock::{self, DockList, InWindow, Place, Tool},
+        dock::{self, DockList, InWindow, Place},
     },
     permission::Level,
 };
@@ -80,13 +80,7 @@ impl Tabs {
                 split,
                 beside,
             } => {
-                let item = match tool {
-                    Tool::Files => Item::Builtin(crate::views::Kind::Files, 0),
-                    Tool::Editor => Item::Builtin(crate::views::Kind::Editor, 0),
-                    Tool::Git => Item::Builtin(crate::views::Kind::Git, 0),
-                    Tool::Sessions => Item::Sessions(0),
-                }
-                .fresh();
+                let item = tool_item(tool);
                 let goal = Goal {
                     to: to.unwrap_or(Place::Left),
                     split,

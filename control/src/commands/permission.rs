@@ -26,8 +26,6 @@ record! {
 }
 
 impl Reply for PermissionList {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let row = |info: &LevelInfo| {
             [

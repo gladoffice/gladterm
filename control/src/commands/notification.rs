@@ -22,7 +22,6 @@ record! {
 }
 
 impl Reply for Added {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
     fn text(&self) -> String {
         self.id.to_string()
     }
@@ -65,7 +64,6 @@ record! {
 }
 
 impl Reply for Notifications {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
     fn text(&self) -> String {
         let number = |n: Option<u64>| n.map(|n| n.to_string()).unwrap_or_default();
         let row = |e: &Entry| {
@@ -101,7 +99,6 @@ record! {
 }
 
 impl Reply for Changed {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
     fn text(&self) -> String {
         String::new()
     }

@@ -241,34 +241,13 @@ pub fn send(
     // An older service or window starts the command before it reads this.
     commands::time_limit(call.args.get("timeout").and_then(Value::as_f64))?;
     match spec.place {
+        // The compiler asks for a group here as soon as it has a command.
         Place::Launcher => match LauncherRequest::new(&call)? {
             LauncherRequest::Window(request) => commands::window::launch(request),
-            LauncherRequest::Tab(request) => match request {},
-            LauncherRequest::Pane(request) => match request {},
-            LauncherRequest::Dock(request) => match request {},
-            LauncherRequest::Layout(request) => match request {},
-            LauncherRequest::Terminal(request) => match request {},
-            LauncherRequest::Agent(request) => match request {},
-            LauncherRequest::File(request) => match request {},
-            LauncherRequest::Editor(request) => match request {},
-            LauncherRequest::Edit(request) => match request {},
-            LauncherRequest::Git(request) => match request {},
-            LauncherRequest::Search(request) => match request {},
-            LauncherRequest::Screenshot(request) => match request {},
-            LauncherRequest::Notification(request) => match request {},
-            LauncherRequest::Events(request) => match request {},
             LauncherRequest::Settings(request) => crate::guide::settings(request),
-            LauncherRequest::Theme(request) => match request {},
-            LauncherRequest::Icons(request) => match request {},
             LauncherRequest::Shortcut(request) => crate::guide::shortcuts(request),
-            LauncherRequest::Plugin(request) => match request {},
-            LauncherRequest::Host(request) => match request {},
-            LauncherRequest::Update(request) => match request {},
-            LauncherRequest::Restart(request) => match request {},
-            LauncherRequest::Permission(request) => match request {},
             LauncherRequest::Guide(request) => crate::guide::run(request),
             LauncherRequest::Skill(request) => crate::skill::run(socket, &call, request),
-            LauncherRequest::Status(request) => match request {},
         },
         // Nobody could confirm it in a window.
         Place::Window

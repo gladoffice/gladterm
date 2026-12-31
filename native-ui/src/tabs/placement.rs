@@ -5,7 +5,7 @@ use super::{
     layout::{Axis, Group},
     pane_drag::Source,
 };
-use gpui::{App, Context, Window};
+use gpui::{Context, Window};
 use std::cmp::Ordering;
 
 impl crate::Client {
@@ -48,7 +48,6 @@ impl Tabs {
         if !first && at <= self.group {
             self.group += 1;
         }
-        self.report_tab("tab.opened", at, cx);
         let focus = focus
             && self.dialog.is_none()
             && self.view_menu.is_none()
@@ -118,7 +117,7 @@ impl Tabs {
                 return;
             }
         }
-        if let Some(key) = self.relocate(source, dest, target, cx) {
+        if let Some(key) = self.relocate(source, dest, target) {
             self.select_view(key, w, cx);
         }
     }
@@ -129,7 +128,6 @@ impl Tabs {
         source: Source,
         dest: Option<u64>,
         target: Option<(Axis, bool)>,
-        cx: &App,
     ) -> Option<u64> {
         let key = match source {
             Source::Pinned(item) => {
@@ -152,7 +150,7 @@ impl Tabs {
                 }
                 if !group.tree.remove(key) {
                     self.groups.remove(i);
-                    self.changed("tab.closed", || serde_json::json!({"tab":i + 1,"pane":key}));
+                    self.changed("tab.merged", || serde_json::json!({"pane": key}));
                     match i.cmp(&self.group) {
                         Ordering::Less => self.group -= 1,
                         // The active tab is gone, so there is no last tab to
@@ -179,10 +177,8 @@ impl Tabs {
             }
         } else {
             self.groups.push(Group::new(key));
-            self.report_tab("tab.opened", self.groups.len() - 1, cx);
         }
         self.zoomed = None;
-        self.changed("pane.moved", || serde_json::json!({"pane": key}));
         Some(key)
     }
 }

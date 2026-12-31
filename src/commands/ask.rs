@@ -209,11 +209,7 @@ impl Questions {
 /// Whether a desktop window sent this request, not a script in a terminal.
 /// Another program can still pretend, see `permission`.
 pub fn from_window(peer: &UnixStream) -> bool {
-    let program = peer_pid(peer).ok().and_then(crate::process::executable);
-    program
-        .as_deref()
-        .and_then(|path| path.file_name()?.to_str())
-        .is_some_and(|name| name.starts_with("gladterm-ui"))
+    peer_pid(peer).is_ok_and(crate::process::is_window)
 }
 
 #[cfg(test)]

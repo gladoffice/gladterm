@@ -1,5 +1,5 @@
 //! `gladterm pane`
-use super::{Failure, FilePath, Kind, Nothing, Reply, Value, values::table};
+use super::{Failure, FilePath, Kind, Nothing, Reply, Value, tab::Tool, values::table};
 use crate::Direction;
 use serde::{Deserialize, Serialize, de::Error};
 
@@ -87,15 +87,6 @@ choices! {
     }
 }
 
-choices! {
-    pub enum Tool {
-        Files "files",
-        Editor "editor",
-        Git "git",
-        Sessions "sessions",
-    }
-}
-
 record! {
     /// A pane of a tab, with a terminal or a tool.
     pub struct Pane {
@@ -141,8 +132,6 @@ record! {
 }
 
 impl Reply for PaneList {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let row = |p: &Pane| {
             [
@@ -180,8 +169,6 @@ record! {
 }
 
 impl Reply for Placed {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         let session = self
             .session
@@ -204,8 +191,6 @@ record! {
 }
 
 impl Reply for Font {
-    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
-
     fn text(&self) -> String {
         format!("{} px", self.size)
     }

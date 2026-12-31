@@ -3,11 +3,14 @@
 import unittest
 from pathlib import Path
 
+import classic
 from builtin_views import ProjectDesktop, text_at
 from editor import check_draft, clipboard, keys
 from flow import (
+    area,
     click,
     dividers,
+    double_click,
     editor_at_right,
     paste,
     return_to_main,
@@ -123,6 +126,33 @@ class ProjectSearch(ProjectDesktop):
 
             wait("undo saved files", undo)
             self.assertEqual(conflict.read_text(), "external edit\n")
+            keys("Escape", "Escape")
+            return_to_main(wid)
+            click(380, 380)
+
+    def test_a_double_click_on_replace_all_does_not_undo_it(self):
+        self.source.write_text("tag7\n")
+        with self.project_window() as wid:
+            search(wid, Path.cwd(), "tag7")
+
+            def found():
+                keys("ctrl+shift+c")
+                return clipboard() != "tag7"
+
+            wait("results", found)
+            keys("alt+e")
+            paste("name_7")
+
+            def preview():
+                keys("ctrl+Return", "ctrl+shift+c")
+                return "+ name_7" in clipboard()
+
+            wait("review", preview)
+            left, top, right, bottom = wait(
+                "Replace all", lambda: area(classic.ACCENT, (46, 60, 894, 400))
+            )
+            double_click((left + right) // 2, (top + bottom) // 2, 300)
+            self.assertEqual(self.source.read_text(), "name_7\n")
             keys("Escape", "Escape")
             return_to_main(wid)
             click(380, 380)

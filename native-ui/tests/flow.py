@@ -13,7 +13,7 @@ from time import monotonic, sleep
 
 import classic
 from editor import set_clipboard
-from PIL import ImageGrab
+from PIL import ImageChops, ImageFilter, ImageGrab
 
 from ui.wire import Connection
 
@@ -49,6 +49,13 @@ def focused():
 
 def click(xpos, ypos):
     x("mousemove", xpos, ypos, "click", "1", "mousemove", 1200, 980)
+
+
+def double_click(xpos, ypos, delay=120):
+    """Two clicks at the speed of a hand. The next question can come between them."""
+    x("mousemove", xpos, ypos, "click", "--repeat", 2, "--delay", delay, 1)
+    x("mousemove", 1200, 980, "sleep", 0.4)  # The next click is a new one.
+    at_rest()
 
 
 def wait(what, test, *, timeout=30):
@@ -290,6 +297,19 @@ def colored_mark(rect):
 
 def count(color, bounds):
     return sum(n for n, rgb in screen().crop(bounds).getcolors(100000) if rgb == color)
+
+
+def area(color, bounds):
+    """The inside of all that has this color, without thin lines and text."""
+    bands = zip(screen().crop(bounds).split(), color, strict=True)
+    red, green, blue = (
+        band.point(lambda v, c=c: 255 * (v == c)) for band, c in bands
+    )
+    same = ImageChops.darker(ImageChops.darker(red, green), blue)
+    if box := same.filter(ImageFilter.MinFilter(9)).getbbox():
+        left, top = bounds[:2]
+        return left + box[0], top + box[1], left + box[2], top + box[3]
+    return None
 
 
 # The results in a search window over the middle of the main window.

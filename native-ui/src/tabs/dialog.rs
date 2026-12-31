@@ -28,6 +28,8 @@ struct Position {
     offset: Point<Pixels>,
     start: Option<Point<Pixels>>,
     bounds: Bounds<Pixels>,
+    /// A click began while this card was there.
+    clicked: bool,
 }
 
 impl Position {
@@ -53,6 +55,7 @@ impl Motion {
         let drag = self.clone();
         let movement = self.clone();
         let release = self.clone();
+        let first = self.clone();
         let offset = self.0.get().offset;
         let owner = cx.entity_id();
         let card = card
@@ -117,11 +120,23 @@ impl Motion {
                     w.prevent_default();
                 }
             });
-        root.child(card).capture_any_mouse_up(move |_, _, _| {
-            let mut pos = release.0.get();
-            pos.start = None;
-            release.0.set(pos);
-        })
+        root.child(card)
+            // The card can come up under the pointer. The second half of a double
+            // click on what was there before must not answer it unseen.
+            .capture_any_mouse_down(move |e, w, cx| {
+                let mut pos = first.0.get();
+                pos.clicked |= e.click_count < 2;
+                first.0.set(pos);
+                if !pos.clicked {
+                    w.prevent_default();
+                    cx.stop_propagation();
+                }
+            })
+            .capture_any_mouse_up(move |_, _, _| {
+                let mut pos = release.0.get();
+                pos.start = None;
+                release.0.set(pos);
+            })
     }
 }
 pub(crate) enum Prompt {

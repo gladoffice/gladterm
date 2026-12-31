@@ -479,11 +479,12 @@ impl Review {
                                 shortcut("Ctrl+Shift+Enter")
                             }
                         )))
-                        .on_click(cx.listener(|search, _, _, cx| {
+                        // Undo takes the place of Replace all.
+                        .on_click(crate::button::once(cx.listener(|search, _, _, cx| {
                             if let Section::Project(p) = &mut search.section {
                                 p.apply(cx);
                             }
-                        })),
+                        }))),
                 );
             }
         }

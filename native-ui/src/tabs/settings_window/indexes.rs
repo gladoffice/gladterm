@@ -1,7 +1,7 @@
 //! Settings owns the interactive job. The automatic updater runs independently.
 use super::{SettingsWindow, scroll_gutter};
 use crate::{
-    button::reach,
+    button::{once, reach},
     file_index::manager::{self, Action, Catalog},
     i18n::{msg, shortcut, tr},
     platform::{process::CancelOnDrop, shortcuts::alt_key},
@@ -296,11 +296,11 @@ impl Indexes {
                     .id(("excluded", i))
                     .tooltip(tip(text.clone()))
                     .child(div().flex_1().min_w_0().truncate().child(text))
-                    .child(button(cx, ui, tr("Remove")).on_click(cx.listener(
+                    .child(button(cx, ui, tr("Remove")).on_click(once(cx.listener(
                         move |s, _, _, cx| {
                             s.indexes.run(Some(Action::Include(path.clone())), cx);
                         },
-                    ))),
+                    )))),
             );
         }
         card.child(body)

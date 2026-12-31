@@ -11,7 +11,17 @@ import classic
 from cli import APP, BASH, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from cli_notification import SHOWN, desktop
 from crash import serve
-from flow import SOCKET, count, screen, terminal_active, title, wait, x
+from flow import (
+    SOCKET,
+    count,
+    double_click,
+    return_to_main,
+    screen,
+    terminal_active,
+    title,
+    wait,
+    x,
+)
 
 HOSTS = HOME / ".config/gladterm/hosts.json"
 SETTINGS = HOME / ".config/gladterm/settings.json"
@@ -53,7 +63,32 @@ def saved():
     return [entry["target"] for entry in json.loads(HOSTS.read_text())]
 
 
+def one_forgotten(cli):
+    """The next host comes under the pointer while the user double-clicks."""
+
+    def forget():
+        image = screen()
+        for y in range(230, 800):
+            for left in range(500, 930):
+                r, g, b = image.getpixel((left, y))
+                if r > 215 and r - b > 65 and r - g > 65:
+                    return left + 4, y + 4
+
+    names = ["one", "two", "three"]
+    for name in names:
+        cli.text("host", "add", name, "--socket", SOCKET)
+    x("key", "ctrl+shift+h")
+    title(cli.wid, "Hosts")
+    double_click(*wait("Forget", forget))
+    assert saved() == names[1:], saved()
+    x("key", "Escape")
+    return_to_main(cli.wid)
+    for name in names[1:]:
+        cli.text("host", "remove", name)
+
+
 def exercise(cli):
+    one_forgotten(cli)
     with serve() as (_, remote):
         sessions_tab(cli, remote)
         hosts(cli, remote)

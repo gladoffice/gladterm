@@ -306,13 +306,10 @@ impl Tabs {
                                     "Changes you haven’t saved will be discarded.",
                                 )))
                             })
-                            .on_click(cx.listener(move |tabs, e: &gpui::ClickEvent, w, cx| {
-                                // The question for the next document can be here already. The
-                                // second half of a double click must not discard it unseen.
-                                if i != 1 || e.click_count() < 2 {
-                                    tabs.resolve_edits(i, w, cx)
-                                }
-                            }))
+                            // A second press can still reach the card of the last document.
+                            .on_click(crate::button::once(
+                                cx.listener(move |tabs, _, w, cx| tabs.resolve_edits(i, w, cx)),
+                            ))
                     })),
             )
         })

@@ -14,14 +14,18 @@ from builtin_views import (
     src_folder,
     text_at,
 )
+from closing import warning_visible
 from crash import title, window
 from editor import check_draft, clipboard, keys
 from file_browser import choose, choose_root, copy_path, dialog_error
 from file_edit import error_message, paste, toolbar
 from flow import (
+    area,
+    at_rest,
     capture,
     click,
     count,
+    double_click,
     drag,
     editor_at_right,
     screen,
@@ -577,6 +581,43 @@ class FileMoves(ProjectDesktop):
             renamed = source.with_name("renamed")
             wait("renamed", renamed.exists)
             wait("dialog closed", lambda: navigation_buttons() == before)
+            click(370, 340)
+
+    def test_a_double_click_answers_only_the_first_of_two_questions(self):
+        def main_button():
+            return area(classic.ACCENT, (300, 300, 800, 760))
+
+        config = Path.home() / ".config/user-dirs.dirs"
+        source = Path("src").resolve()
+        config.write_text(f'XDG_DESKTOP_DIR="{source}"\n')
+        self.addCleanup(config.unlink)
+
+        def ask():
+            choose(0, "rename", folder=True)
+            first = wait("question for the name", main_button)
+            paste("renamed")
+            return first
+
+        with self.project_window():
+            first = ask()
+            self.assertFalse(warning_visible())
+            keys("Return")
+            wait("warning for a standard folder", warning_visible)
+            at_rest()
+            second = main_button()
+            keys("Escape")
+            wait("canceled", lambda: not main_button())
+            # The two buttons share this area.
+            left, top = max(first[0], second[0]), max(first[1], second[1])
+            right, bottom = min(first[2], second[2]), min(first[3], second[3])
+            self.assertTrue(left < right and top < bottom, (first, second))
+            for delay in (120, 300):
+                ask()
+                double_click((left + right) // 2, (top + bottom) // 2, delay)
+                self.assertTrue(warning_visible())
+                self.assertTrue(source.exists())
+                keys("Escape")
+                wait("canceled again", lambda: not main_button())
             click(370, 340)
 
     def test_copy_folder_then_cut_file_and_paste_in_root(self):

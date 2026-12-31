@@ -20,7 +20,16 @@ from cli import Cli
 from crash import window
 from editor import check_draft, check_kept_draft, clipboard, keys
 from file_edit import paste
-from flow import capture, child_window, click, count, screen, wait, x
+from flow import (
+    capture,
+    child_window,
+    click,
+    count,
+    double_click,
+    screen,
+    wait,
+    x,
+)
 from hosts import local_service
 from launch_menu import hover_panes
 from workspace import send, title
@@ -473,16 +482,15 @@ class SourceControl(ProjectDesktop):
             copy_row(52, wait("working change", committed_row), "+fn staged() {}")
             click(286, 658)  # Back
             wait("changed file", lambda: text_at((35, 809, 106, 825)))
-            click(918, 817)  # Stage only src/main.rs
-            wait(
-                "only this path staged",
-                lambda: git("diff", "--cached", "--name-only") == "src/main.rs\n",
-            )
+            # Stage only src/main.rs. Unstage then takes the place of the button.
+            double_click(918, 817, 300)
+            self.assertEqual(git("diff", "--cached", "--name-only"), "src/main.rs\n")
             wait("staged changes group", lambda: text_at((90, 784, 116, 799)))
             click(918, 817)  # Unstage
             wait("index clean", lambda: git("diff", "--cached") == "")
             self.assertEqual(self.source.read_text(), "fn staged() {}\n")
             wait("unstaged changes", lambda: not text_at((90, 784, 116, 799)))
+            sleep(0.4)  # Otherwise this is a double click.
             click(918, 817)
             wait(
                 "staged again",

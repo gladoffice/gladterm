@@ -303,7 +303,7 @@ def older_commands(cli, agent, pane):
     labels = [
         node.get_name()
         for node in descendants(Atspi.get_desktop(0))
-        if node.get_role_name() == "label"
+        if node.get_role_name() in ("label", "alert", "notification")
     ]
     assert "Terminal" in labels, labels
     assert any("Terminal: " in name and "Alt" in name for name in labels), labels

@@ -267,6 +267,9 @@ enum Source {
 pub struct Job {
     summary: Summary,
     source: Source,
+    /// The rules for the screen beside a report of the program. The output of a
+    /// tool can contain such a report, so it never says alone that nobody waits.
+    screen: Option<Check>,
 }
 
 pub fn summary(id: u64, session: &Session) -> Summary {
@@ -303,6 +306,7 @@ pub fn job(id: u64, session: &Session, look: Option<bool>) -> Job {
         .shell
         .filter(|_| events.is_some() || agent.is_none());
     let mut state = State::Unknown;
+    let mut screen = None;
     let source = if exited {
         state = State::Exited;
         Source::Summary("exit")
@@ -310,6 +314,9 @@ pub fn job(id: u64, session: &Session, look: Option<bool>) -> Job {
         Source::Events(events.activity.clone())
     } else if let Some(known) = reported.program {
         state = known;
+        if look == Some(true) && events.is_none() {
+            screen = session.check(true, reported.notice);
+        }
         Source::Summary("program")
     } else if let Some(known) = shell {
         state = known;
@@ -347,6 +354,7 @@ pub fn job(id: u64, session: &Session, look: Option<bool>) -> Job {
             certain: matches!(source, Source::Events(_) | Source::Summary("program")),
         },
         source,
+        screen,
     }
 }
 
@@ -376,7 +384,8 @@ impl Job {
 
     /// Whether an agent waits for a person, if that needs no log and no rules.
     pub fn known(&self) -> Option<bool> {
-        matches!(self.source, Source::Summary(_)).then(|| asks(self.summary.state))
+        let known = matches!(self.source, Source::Summary(_)).then(|| asks(self.summary.state));
+        known.filter(|waits| *waits || self.screen.is_none())
     }
 
     /// Whether an agent waits for a person now, and the log that says so. This
@@ -387,7 +396,8 @@ impl Job {
             Source::Events(tracker) => tracker.fresh()?,
             Source::Screen(check) => (check.run().0, None),
         };
-        Ok((asks(state), log))
+        let screen = || self.screen.is_some_and(|check| asks(check.run().0));
+        Ok((asks(state) || screen(), log))
     }
 
     /// Say why the session has its state, with the screen text only on request.

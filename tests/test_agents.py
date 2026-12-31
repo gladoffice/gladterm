@@ -258,6 +258,21 @@ class AgentStatusTests(unittest.TestCase):
         self.show(sid, "\\033]133;C\\007" + READY)
         self.reaches(sid, "ready")
 
+    def test_a_report_does_not_hide_a_question_from_the_input_guard(self):
+        sid = self.spawn_qwen()
+        send = "terminal", "send", "--session", sid, "y", "--enter"
+        report = "\\033]7501;state={}\\007"
+        for state in ("working", "idle"):
+            self.show(sid, report.format(state) + QUESTION)
+            self.wait_until("the question", lambda: "Apply" in self.text(sid))
+            self.cli(*send, code=5)
+            self.assertIn("Apply", self.text(sid))
+            # Nothing waits, so the input arrives.
+            self.show(sid, report.format(state) + READY)
+            self.wait_until("the composer", lambda: "Type your" in self.text(sid))
+            self.cli(*send)
+            self.wait_until("the input", lambda: self.text(sid).strip() == "y")
+
     def test_a_follower_can_leave_out_the_status_of_agents(self):
         def follow(**fields):
             client = socket.socket(socket.AF_UNIX)

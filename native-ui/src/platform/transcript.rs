@@ -273,32 +273,20 @@ fn tail(
     text: &str,
     mut each: impl FnMut(serde_json::Value),
 ) -> Result<()> {
-    let mut file = open_no_follow(log)?;
+    let file = open_no_follow(log)?;
     let info = file.info()?;
     ensure!(info.is_file());
     if info.len() < *offset {
         *offset = 0;
     }
-    let start = (*offset).max(info.len().saturating_sub(WINDOW));
-    file.seek(SeekFrom::Start(start))?;
-    let mut reader = BufReader::new(file.take(info.len() - start));
-    if start > *offset {
-        let Some(cut) = skip_row(&mut reader)? else {
-            return Ok(());
-        };
-        *offset = start + cut;
-    }
-    let mut line = Vec::new();
-    while reader.read_until(b'\n', &mut line)? != 0 && line.ends_with(b"\n") {
-        *offset += line.len() as u64;
-        if std::str::from_utf8(&line).is_ok_and(|s| s.contains(text))
-            && let Ok(row) = gladterm_control::json::parse(&line)
+    scan(file, info.len(), offset, |line, _| {
+        if let Some(line) = line
+            && std::str::from_utf8(line).is_ok_and(|s| s.contains(text))
+            && let Ok(row) = gladterm_control::json::parse(line)
         {
             each(row);
         }
-        line.clear();
-    }
-    Ok(())
+    })
 }
 
 /// Hooks only record the name and ID of a call. Read what it does from the
@@ -348,6 +336,8 @@ pub(crate) type Batch = (Vec<Event>, Vec<(String, calls::Detail)>, Vec<String>);
 #[derive(Default)]
 pub(crate) struct Reader {
     offset: u64,
+    /// The calls of Claude Code without a result.
+    open: Vec<String>,
     calls: agy::Calls,
 }
 
@@ -441,9 +431,9 @@ impl Session {
         match self {
             Self::Claude(claude) => {
                 // Commit the offset only when the entire batch can be delivered.
-                let mut offset = reader.offset;
-                let batch = claude.events(&mut offset)?;
-                reader.offset = offset;
+                let (mut offset, mut open) = (reader.offset, reader.open.clone());
+                let batch = claude.events(&mut offset, &mut open)?;
+                (reader.offset, reader.open) = (offset, open);
                 Ok(batch)
             }
             Self::Agy(agy) => agy.events(reader),
@@ -451,32 +441,45 @@ impl Session {
     }
 }
 
-/// The most that one look at a transcript reads. A longer row is left out.
+/// The first look at a transcript reads only its end. A longer row is always
+/// left out.
 const WINDOW: u64 = 4 * 1024 * 1024;
 
-/// Pass the rest of a row. None if nobody has finished it yet, however long it
-/// is, because then it is not read.
+/// A later look reads all that is new, unless nobody looked for a long time. A
+/// row can hold a picture, so one look can find several times the window.
+const GAP: u64 = 8 * WINDOW;
+
+/// Pass the rest of a row without keeping it. None if nobody has finished it
+/// yet, however long it is.
 fn skip_row(reader: &mut impl BufRead) -> Result<Option<u64>> {
-    let mut row = Vec::new();
-    reader.read_until(b'\n', &mut row)?;
-    Ok(row.ends_with(b"\n").then_some(row.len() as u64))
+    let mut passed = 0;
+    loop {
+        let bytes = reader.fill_buf()?;
+        if bytes.is_empty() {
+            return Ok(None);
+        }
+        let end = bytes.iter().position(|&c| c == b'\n');
+        let len = end.map_or(bytes.len(), |end| end + 1);
+        reader.consume(len);
+        passed += len as u64;
+        if end.is_some() {
+            return Ok(Some(passed));
+        }
+    }
 }
 
-/// Read the rows that are complete before `end` and were not read yet. Keep
-/// only recent history on first attachment.
-fn rows(
-    log: &Path,
+/// Read the rows that are complete before `end` and were not read yet. None
+/// stands for rows that are left out. Never hold more than one window.
+fn scan(
+    mut file: std::fs::File,
     end: u64,
     offset: &mut u64,
-    mut each: impl FnMut(&serde_json::Value, u64),
+    mut each: impl FnMut(Option<&[u8]>, u64),
 ) -> Result<()> {
-    let mut file = open_no_follow(log)?;
-    let info = file.info()?;
-    ensure!(
-        info.is_file() && end >= *offset,
-        "Conversation changed. Check the latest message before sending."
-    );
-    let start = (*offset).max(end.saturating_sub(WINDOW));
+    let mut start = *offset;
+    if start == 0 || end - start > GAP {
+        start = start.max(end.saturating_sub(WINDOW));
+    }
     file.seek(SeekFrom::Start(start))?;
     let mut reader = BufReader::new(file.take(end - start));
     if start > *offset {
@@ -484,17 +487,44 @@ fn rows(
             return Ok(());
         };
         *offset = start + cut;
+        each(None, *offset);
     }
-    let mut buf = Vec::new();
-    while reader.read_until(b'\n', &mut buf)? != 0 && buf.ends_with(b"\n") {
-        *offset += buf.len() as u64;
+    let mut row = Vec::new();
+    loop {
+        row.clear();
+        let mut len = reader.by_ref().take(WINDOW).read_until(b'\n', &mut row)? as u64;
+        let whole = row.ends_with(b"\n");
+        if !whole {
+            // Either somebody is still writing this row, or it is too long.
+            let Some(rest) = skip_row(&mut reader)? else {
+                return Ok(());
+            };
+            len += rest;
+        }
+        *offset += len;
+        each(whole.then_some(&row[..]), *offset);
+    }
+}
+
+/// Read the new rows of a conversation. Keep only recent history on first
+/// attachment. None stands for rows that are left out.
+fn rows(
+    log: &Path,
+    end: u64,
+    offset: &mut u64,
+    mut each: impl FnMut(Option<&serde_json::Value>, u64),
+) -> Result<()> {
+    let file = open_no_follow(log)?;
+    ensure!(
+        file.info()?.is_file() && end >= *offset,
+        "Conversation changed. Check the latest message before sending."
+    );
+    scan(file, end, offset, |row, offset| {
         // A process that was killed can leave half a row, to which the next
         // one appends. The original programs skip such a row too.
-        let row = gladterm_control::json::parse(&buf).unwrap_or(serde_json::Value::Null);
-        each(&row, *offset);
-        buf.clear();
-    }
-    Ok(())
+        let row = row.map(|row| gladterm_control::json::parse(row).unwrap_or_default());
+        each(row.as_ref(), offset);
+    })
 }
 
 #[cfg(test)]
@@ -923,7 +953,7 @@ impl Claude {
         self.dialog().is_none() && self.revision.is_none_or(|r| r.bytes == offset)
     }
 
-    pub fn events(&self, offset: &mut u64) -> Result<Batch> {
+    pub fn events(&self, offset: &mut u64, open: &mut Vec<String>) -> Result<Batch> {
         let mut events = Vec::new();
         let mut details = Vec::new();
         let mut queued = Vec::new();
@@ -931,6 +961,15 @@ impl Claude {
             // Older transcript data, tool output and model context never enter
             // the UI.
             rows(&self.log, revision.bytes, offset, |row, offset| {
+                let Some(row) = row else {
+                    // Their results may be among the rows that are left out.
+                    events.extend(open.drain(..).map(|id| Event::Tool {
+                        id,
+                        name: String::new(),
+                        phase: "PostToolUse".into(),
+                    }));
+                    return;
+                };
                 if row["type"] == "queue-operation" && row["operation"] == "enqueue" {
                     queued.extend(row["content"].as_str().map(str::to_owned));
                 } else if let Some(text) = summary::text(row) {
@@ -941,7 +980,11 @@ impl Claude {
                 } else {
                     events.extend(message(row, offset));
                     for (event, detail) in calls::claude(row) {
-                        if let Event::Tool { id, .. } = &event {
+                        if let Event::Tool { id, phase, .. } = &event {
+                            open.retain(|other| other != id);
+                            if phase == "PreToolUse" {
+                                open.push(id.clone());
+                            }
                             details.push((id.clone(), detail));
                         }
                         events.push(event);
@@ -1064,7 +1107,7 @@ pub(crate) fn read_log(log: &Path, offset: &mut u64) -> Result<Batch> {
         waiting_for: String::new(),
         parked: false,
     };
-    claude.events(offset)
+    claude.events(offset, &mut Vec::new())
 }
 
 /// Read a transcript that grows by some rows at a time, for tests of Chat.
@@ -1126,7 +1169,7 @@ mod tests {
         let read = |offset: &mut u64| {
             let end = file.as_file().metadata().unwrap().len();
             let mut found = Vec::new();
-            rows(file.path(), end, offset, |row, _| found.push(row.clone())).unwrap();
+            rows(file.path(), end, offset, |row, _| found.push(row.cloned())).unwrap();
             found
         };
         assert_eq!(read(&mut offset).len(), 1);
@@ -1140,7 +1183,58 @@ mod tests {
         // The start of the row is not lost, although nobody can read it whole.
         assert_eq!(offset, first.len() as u64);
         add("\"}\n{\"n\":2}\n");
-        assert_eq!(read(&mut offset), [serde_json::json!({"n":2})]);
+        let row = |n: u64| Some(serde_json::json!({"n":n}));
+        assert_eq!(read(&mut offset), [None, row(2)]);
+        // A look finds a picture together with the rows around it.
+        let picture = format!("{{\"text\":\"{}\"}}\n", "a".repeat(WINDOW as usize));
+        add(&format!("{{\"n\":3}}\n{picture}{{\"n\":4}}\n"));
+        assert_eq!(read(&mut offset), [row(3), None, row(4)]);
+        // The first look and one after a very long time start near the end.
+        assert_eq!(read(&mut 0), [None, row(4)]);
+        for _ in 0..8 {
+            add(&picture);
+        }
+        add("{\"n\":5}\n");
+        assert_eq!(read(&mut offset), [None, row(5)]);
+    }
+
+    #[test]
+    fn a_picture_hides_neither_the_message_before_it_nor_the_end_of_its_call() {
+        let home = tempfile::tempdir().unwrap();
+        let log = home.path().join("f00.jsonl");
+        let assistant = |block: serde_json::Value| serde_json::json!({"type":"assistant","message":{"role":"assistant","content":[block]}});
+        let call = |id: &str| {
+            assistant(serde_json::json!({"type":"tool_use","id":id,"name":"Read","input":{}}))
+        };
+        let picture = serde_json::json!({"type":"user","message":{"role":"user","content":[
+            {"type":"tool_result","tool_use_id":"b","content":"a".repeat(WINDOW as usize)}]}});
+        let text = assistant(serde_json::json!({"type":"text","text":"I look at it"}));
+        std::fs::write(&log, format!("{}\n", call("a"))).unwrap();
+        let (mut offset, mut open) = (0, Vec::new());
+        let mut look = || {
+            let stamp = Revision::new(&log.metadata().unwrap());
+            let claude = Claude {
+                session: log.clone(),
+                stamp,
+                log: log.clone(),
+                revision: Some(stamp),
+                status: "idle".into(),
+                waiting_for: String::new(),
+                parked: false,
+            };
+            claude.events(&mut offset, &mut open).unwrap().0
+        };
+        look();
+        let mut file = File::options().append(true).open(&log).unwrap();
+        writeln!(file, "{text}\n{}\n{picture}", call("b")).unwrap();
+        let events = look();
+        let said =
+            |event: &Event| matches!(event, Event::Message { text, .. } if text == "I look at it");
+        assert!(events.iter().any(said));
+        for wanted in ["a", "b"] {
+            let ends = |event: &Event| matches!(event, Event::Tool { id, phase, .. } if id == wanted && phase == "PostToolUse");
+            assert!(events.iter().any(ends), "{wanted}");
+        }
     }
 
     #[test]
@@ -1565,7 +1659,7 @@ mod tests {
             waiting_for: String::new(),
             parked: false,
         };
-        let (events, details, _) = claude.events(&mut 0).unwrap();
+        let (events, details, _) = claude.events(&mut 0, &mut Vec::new()).unwrap();
         assert_eq!(details.len(), 2);
         assert!(matches!(&events[..], [
             Event::Tool { phase: before, .. },
@@ -1727,7 +1821,7 @@ mod tests {
             waiting_for: String::new(),
             parked: false,
         };
-        let (events, ..) = claude.events(&mut 0).unwrap();
+        let (events, ..) = claude.events(&mut 0, &mut Vec::new()).unwrap();
         assert!(matches!(&events[..], [
             Event::Submitted { text: Some(before) },
             Event::Submitted { text: Some(after) },
@@ -1759,7 +1853,7 @@ mod tests {
                 parked: false,
             };
             let mut offset = 0;
-            let (events, ..) = claude.events(&mut offset).unwrap();
+            let (events, ..) = claude.events(&mut offset, &mut Vec::new()).unwrap();
             assert_eq!(matches!(events[..], [Event::Idle]), free, "{status}");
             assert_eq!(claude.can_queue(offset), accepts, "{status}");
         }
@@ -1835,7 +1929,7 @@ mod tests {
             waiting_for: String::new(),
             parked: false,
         };
-        let (.., queued) = claude.events(&mut 0).unwrap();
+        let (.., queued) = claude.events(&mut 0, &mut Vec::new()).unwrap();
         assert_eq!(queued, queue);
     }
 

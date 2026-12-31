@@ -1674,7 +1674,7 @@
   "{} is a device, pipe or socket.": "{} é um dispositivo, pipe ou socket.",
   "{} is already up to date.": "{} já está atualizado.",
   "{} is assigned to {}. Clear it there first.": "{} está atribuído a {}. Remova primeiro essa atribuição.",
-  "{} is excluded. Remove it from Excluded folders first.": "{} está excluída. Remova-a primeiro de “Pastas excluídas”.",
+  "{} is excluded. Remove it from Excluded folders first.": "{} está excluída. Remova-a primeiro de «Pastas excluídas».",
   "{} items": "{} itens",
   "Cannot undo the move. {} exists again.": "Não é possível anular a movimentação. {} existe novamente.",
   "Cannot undo the move. {} was changed or moved again.": "Não é possível anular a movimentação. {} foi alterado ou movido novamente.",

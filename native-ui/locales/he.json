@@ -1674,7 +1674,7 @@
   "{} is a device, pipe or socket.": "{} הוא התקן, צינור או שקע.",
   "{} is already up to date.": "{} כבר מעודכן.",
   "{} is assigned to {}. Clear it there first.": "{} משויך אל {}. יש לנקות שם את השיוך תחילה.",
-  "{} is excluded. Remove it from Excluded folders first.": "{} מוחרגת. יש להסיר אותה קודם מ“תיקיות מוחרגות”.",
+  "{} is excluded. Remove it from Excluded folders first.": "{} מוחרגת. יש להסיר אותה קודם מ״תיקיות מוחרגות״.",
   "{} items": "{} פריטים",
   "Cannot undo the move. {} exists again.": "לא ניתן לבטל את ההעברה. {} קיים שוב.",
   "Cannot undo the move. {} was changed or moved again.": "לא ניתן לבטל את ההעברה. {} השתנה או הועבר שוב.",

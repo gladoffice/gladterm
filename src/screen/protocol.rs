@@ -161,6 +161,12 @@ pub(super) fn has_marks(mut data: &[u8]) -> bool {
 /// 2048 would also write to a shell long after the program that set them is gone.
 const FOREIGN: [&[u8]; 5] = [b"1015", b"2033", b"2048", b"5522", b"9001"];
 
+/// Base64 without its line breaks. The `base64` command of Linux adds one every
+/// 76 characters, and scripts print its output as it is.
+fn one_line(data: &str) -> String {
+    data.split_ascii_whitespace().collect()
+}
+
 /// How many bytes at the end belong to a character that is not complete.
 fn cut_character(data: &[u8]) -> usize {
     let tail = &data[data.len().saturating_sub(3)..];
@@ -861,7 +867,7 @@ impl<V: Vt> Emulator<V> {
         if primary && !target.contains(['p', 's']) {
             return;
         }
-        if let Ok(bytes) = BASE64_STANDARD.decode(data)
+        if let Ok(bytes) = BASE64_STANDARD.decode(one_line(data))
             && let Ok(text) = String::from_utf8(bytes)
             && !text.is_empty()
         {
@@ -986,7 +992,7 @@ impl<V: Vt> Emulator<V> {
                         match name {"width"=>args.push_str(&format!(",c={n}")),"height"=>args.push_str(&format!(",r={n}")),_=>{}}
                     }
                 }
-                self.graphic(&args,data.as_bytes());
+                self.graphic(&args,one_line(data).as_bytes());
             }
             "52"=>self.copy_request(value),
             // A program can save many copies of its title.
@@ -1157,6 +1163,23 @@ mod tests {
             let latest = screen.take_copy().unwrap();
             assert!(latest.primary && latest.text == "second");
             assert_eq!(copies(&mut screen), 4);
+        }
+    }
+
+    #[test]
+    fn base64_can_have_line_breaks() {
+        use base64::prelude::{BASE64_STANDARD, Engine as _};
+        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01".to_vec();
+        png.resize(64, 0);
+        let png = BASE64_STANDARD.encode(png);
+        let (start, end) = png.split_at(76);
+        for &engine in ENGINES {
+            let (mut screen, _) = engine.open(Size(20, 4)).unwrap();
+            screen.advance(b"\x1b]52;c;aGVs\r\nbG8=\r\n\x07");
+            assert_eq!(screen.take_copy().unwrap().text, "hello");
+            let picture = format!("\x1b]1337;File=inline=1:{start}\r\n{end}\r\n\x07");
+            screen.advance(picture.as_bytes());
+            assert_eq!(screen.frame(1, None).unwrap().terminal.images.len(), 1);
         }
     }
 

@@ -193,6 +193,14 @@ fn pictures_in_parts<V: Vt>() {
     assert!(vt.compact_if_idle(1) && vt.graphics.partial.is_none());
     assert_eq!(shown(&mut vt, &format!("{kitty}{start}{parts}{end}")), [3]);
 
+    // Nor from the next one of Kitty, whether that comes in one piece or in two.
+    let whole = "\x1b_Ga=T,f=24,s=1,v=1,c=5,q=2;AAAA\x1b\\";
+    let half = "\x1b_Ga=T,f=24,s=1,v=1,c=5,q=2,m=1;AA\x1b\\\x1b_Gm=0;AA\x1b\\";
+    for next in [whole, half] {
+        let mut vt = emulator::<V>();
+        assert_eq!(shown(&mut vt, &format!("{kitty}{next}")), [5]);
+    }
+
     // All parts together have the limit of one picture.
     let mut vt = emulator::<V>();
     vt.advance(start.as_bytes());
@@ -259,6 +267,11 @@ fn iterm_pictures_have_the_size_that_a_program_asks_for() {
         screen.advance(format!("\x1b[38G\x1b]1337;File=inline=1;{size}:{png}\x07").as_bytes());
         let image = &frame(&mut screen).terminal.images[0];
         assert_eq!((image.cols, image.rows), (3, 3));
+        // The same without a height. 45 by 19 pixels are one row.
+        let (mut screen, _) = open(engine, 40, 10);
+        screen.advance(format!("\x1b[36G\x1b]1337;File=inline=1;width=9:{png}\x07").as_bytes());
+        let image = &frame(&mut screen).terminal.images[0];
+        assert_eq!((image.cols, image.rows), (5, 1));
     }
 }
 
@@ -267,11 +280,6 @@ fn iterm_pictures_arrive_in_parts() {
     pictures_in_parts::<crate::screen::Alacritty>();
     #[cfg(feature = "ghostty")]
     pictures_in_parts::<crate::ghostty::Ghostty>();
-        // The same without a height. 45 by 19 pixels are one row.
-        let (mut screen, _) = open(engine, 40, 10);
-        screen.advance(format!("\x1b[36G\x1b]1337;File=inline=1;width=9:{png}\x07").as_bytes());
-        let image = &frame(&mut screen).terminal.images[0];
-        assert_eq!((image.cols, image.rows), (5, 1));
 }
 
 #[test]
@@ -395,19 +403,6 @@ fn pictures_sent_ahead_replace_the_oldest_ones() {
 }
 
 #[test]
-fn a_narrower_screen_cuts_a_sixel_picture() {
-    for &engine in ENGINES {
-        let (mut screen, _) = open(engine, 20, 5);
-        screen.advance((sixel(135, 6) + "\r\nend").as_bytes());
-        for (cols, wide) in [(10, 90.), (20, 90.)] {
-            screen.resize(Size(cols, 5)).unwrap();
-            let frame = frame(&mut screen);
-            assert_eq!(frame.terminal.images.len(), 1);
-            assert_eq!(frame.terminal.images[0].view().part, [0., 0., wide, 36.]);
-            assert_eq!(frame.lines[2][0].1, "end");
-        }
-    }
-#[test]
 fn a_picture_of_a_full_screen_program_leaves_with_its_row() {
     for &engine in ENGINES {
         // The cursor at the bottom moves the rows up, one at the top cuts them.
@@ -428,6 +423,19 @@ fn a_picture_of_a_full_screen_program_leaves_with_its_row() {
     }
 }
 
+#[test]
+fn a_narrower_screen_cuts_a_sixel_picture() {
+    for &engine in ENGINES {
+        let (mut screen, _) = open(engine, 20, 5);
+        screen.advance((sixel(135, 6) + "\r\nend").as_bytes());
+        for (cols, wide) in [(10, 90.), (20, 90.)] {
+            screen.resize(Size(cols, 5)).unwrap();
+            let frame = frame(&mut screen);
+            assert_eq!(frame.terminal.images.len(), 1);
+            assert_eq!(frame.terminal.images[0].view().part, [0., 0., wide, 36.]);
+            assert_eq!(frame.lines[2][0].1, "end");
+        }
+    }
 }
 
 #[test]

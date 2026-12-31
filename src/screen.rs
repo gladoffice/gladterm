@@ -631,10 +631,10 @@ impl<V: Vt> Emulator<V> {
             progress: String::new(),
             keyboards: Default::default(),
             primary: None,
+            primary_lines: None,
             console: false,
             pixel_mouse: false,
             may_switch_columns: false,
-            primary_lines: None,
             scheme: None,
             mark_key: None,
             sampled_seq: 0,
@@ -1464,9 +1464,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_console_host_wraps_its_rows_again() {
-        // The rows of a console: the number of the line and the part in the row.
-    #[test]
     fn a_console_host_keeps_long_lines_above_a_full_screen_program() {
         for &engine in ENGINES {
             for (cols, height) in [(10, 16), (10, 6), (40, 10), (40, 16)] {
@@ -1494,6 +1491,9 @@ pub(crate) mod tests {
         }
     }
 
+    #[test]
+    fn a_console_host_wraps_its_rows_again() {
+        // The rows of a console: the number of the line and the part in the row.
         fn wrapped(lines: &[String], cols: usize) -> Vec<(usize, String)> {
             let mut rows = vec![];
             for (i, line) in lines.iter().enumerate() {

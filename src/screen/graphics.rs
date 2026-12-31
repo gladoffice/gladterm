@@ -843,8 +843,12 @@ impl<V: Vt> Emulator<V> {
             return;
         }
         let mut partial = None;
+        // A header that describes data begins a picture. Whoever sent the last one
+        // did not finish it.
+        let begins = ["f", "s", "v"].iter().any(|key| args.get(key).is_some());
         if let Some((head, mut buf)) = self.graphics.partial.take()
             && matches!(args.action(), "t" | "T" | "f")
+            && !begins
         {
             if buf.len() + data.len() > MAX_DATA {
                 return;

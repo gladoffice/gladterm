@@ -1,6 +1,7 @@
 //! Protocol details stop here. All sources share one transcript, approval set,
 //! draft reconciliation and renderer. Preserve source-specific ordering.
 use super::{claude_session::Row, *};
+use crate::platform::transcript::Claude;
 
 /// Phases of a permission request from a subagent. The call is not the parent's.
 pub(super) const ASKED: &str = "SubagentRequest";
@@ -75,7 +76,15 @@ impl EventLog {
                 // A subagent can go on and still ask for approval.
                 Some(Row::Late) if r["agent"].is_string() => return self.claude(name, &r),
                 Some(Row::Late) => return Ok(()),
-                Some(Row::Own) | None => {}
+                Some(Row::Own) => {}
+                Some(Row::Copy) if self.group.is_some_and(Claude::known) => {
+                    self.conversation.copied = true;
+                    return Ok(());
+                }
+                // It may be on screen, but nothing shows that it follows.
+                Some(Row::Copy) | None => {
+                    return Err(tr(crate::chat::ANOTHER_CLAUDE).into());
+                }
             }
         }
         self.bind(source, session)?;
@@ -174,6 +183,7 @@ impl EventLog {
             "item/completed" if r["item"] == "contextCompaction" => {
                 self.event_line(tr("Context compacted"));
             }
+            "item/completed" if r["item"] == "warning" => self.event_line(field(r, "text")?),
             "item/completed" if r["item"] == "enteredReviewMode" => {
                 self.status = "Working";
                 self.event_line(tr("Code review started"));
@@ -564,9 +574,29 @@ impl EventLog {
         Ok(())
     }
 
+    /// The key of a call of an ACP agent, which can use its ID again in another
+    /// turn. An update can still belong to a call of an earlier turn.
+    fn acp_call(&self, id: &str, started: bool) -> String {
+        let new = format!("{}:{id}", self.conversation.prompts);
+        if started {
+            return new;
+        }
+        let known = self.entries.iter().rev().find_map(|entry| match entry {
+            Entry::Tool { id: key, .. } => {
+                let (_, own) = key.split_once(':')?;
+                (own == id).then(|| key.clone())
+            }
+            _ => None,
+        });
+        known.unwrap_or(new)
+    }
+
     pub(super) fn live_event(&mut self, event: super::super::acp::Event) -> Result<(), String> {
         use super::super::acp::Event as Wire;
         self.source = Some(Source::Acp);
+        // An agent can write and call tools after its turn. That starts no new
+        // one, and nothing would end it.
+        let quiet = self.conversation.idle.then_some(self.status);
         match event {
             Wire::Ready => {
                 // session/load may have replayed replies before startup finished.
@@ -575,25 +605,28 @@ impl EventLog {
             }
             Wire::Status(info) => self.live.as_mut().unwrap().metrics = Some(info.into()),
             Wire::Submitted => {
+                self.complete_chunk();
                 self.reset_turn().running = true;
                 self.apply(Event::Submitted { text: None })?;
             }
             Wire::Text { id, text } => {
                 self.chunk(&id, &text);
-                self.status = "Writing";
+                self.status = quiet.unwrap_or("Writing");
             }
             Wire::Tool {
                 id,
                 title,
                 status,
                 line,
+                started,
             } => {
                 self.complete_chunk();
+                let id = self.acp_call(&id, started);
                 if let Some(line) = line {
                     self.describe(vec![(id.clone(), calls::Detail::acp(&line))]);
                 }
                 self.tool(&id, title.as_deref(), status.as_deref());
-                self.status = "Tool running";
+                self.status = quiet.unwrap_or("Tool running");
             }
             Wire::Permission(key) => self.apply(Event::Permission {
                 id: key.to_string(),

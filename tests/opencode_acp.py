@@ -10,6 +10,8 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from tests.processes import wait_for_service
+
 sys.path.insert(0, str(Path.cwd() / "native-ui/tests"))
 import classic
 from crash import window
@@ -311,7 +313,7 @@ def main():
         threading.Thread(target=provider.serve_forever, daemon=True).start()
         with sp.Popen([CLI[0], "serve"], cwd=home) as daemon:
             try:
-                wait("daemon", control.is_socket)
+                wait_for_service(daemon, control)
                 if "--inline" in sys.argv:
                     with (
                         closing(Connection(str(control))) as api,

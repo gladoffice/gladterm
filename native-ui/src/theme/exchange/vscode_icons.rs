@@ -132,6 +132,7 @@ pub fn write(set: &Set) -> Result<Vec<u8>> {
     files.insert("theme.json".into(), serde_json::to_string(&theme)?);
     vsix(
         &set.name,
+        "icons",
         json!({ "iconThemes": [{ "id": "gladterm-icons", "label": set.name, "path": "./theme.json" }] }),
         &files,
     )

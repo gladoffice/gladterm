@@ -30,7 +30,7 @@ use exif::Tiff;
 use gpui::{
     AnyElement, App, Context, CursorStyle, DispatchPhase, Div, HitboxBehavior, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, RenderImage, ScrollEvent,
-    ScrollHandle, Size, Stateful, Task, Window, canvas, div, img, prelude::*, px,
+    ScrollHandle, Size, Stateful, Task, Window, canvas, div, prelude::*, px,
 };
 use image::{
     AnimationDecoder, DynamicImage, ExtendedColorType, Frame, ImageDecoder, ImageError,
@@ -184,6 +184,8 @@ pub(super) struct Viewport {
     playback: (usize, Playback),
     /// Waits for its next frame.
     alarm: Option<Task<()>>,
+    /// The picture that the graphics chip did not take, by its number.
+    refused: Option<usize>,
     pub(super) player: super::player::Player,
     /// The short video that the camera took around a Live Photo.
     pub(super) live: Option<Video>,
@@ -213,6 +215,7 @@ impl Default for Viewport {
             markdown: 0,
             playback: Default::default(),
             alarm: None,
+            refused: None,
             player: Default::default(),
             live: None,
             search: None,
@@ -623,17 +626,21 @@ impl Picture {
         {
             return views.live_photo(video, self, ui, cx);
         }
+        let failed = |error: &Failure| {
+            div()
+                .p_3()
+                .whitespace_normal()
+                .child(error.message())
+                .into_any_element()
+        };
         let picture = match &self.0 {
             Ok(picture) => picture,
-            Err(error) => {
-                return div()
-                    .p_3()
-                    .whitespace_normal()
-                    .child(error.message())
-                    .into_any_element();
-            }
+            Err(error) => return failed(error),
         };
         let (image, stale) = &picture.inked(ui.text);
+        if viewport.refused == Some(image.id.0) {
+            return failed(&Failure::TooLarge);
+        }
         if *stale {
             picture.change_ink(ui.text, cx);
         }
@@ -644,15 +651,6 @@ impl Picture {
             crate::button::disabled(tool_icon(EDIT, icon, ui))
                 .opacity(0.35)
                 .tooltip(crate::tabs::tip(not_editable()))
-        };
-        let shown = if image.frame_count() > 1 {
-            animated(image.clone(), picture.rounds, cx)
-        } else {
-            img(image.clone())
-                .absolute()
-                .object_fit(ObjectFit::Contain)
-                .size_full()
-                .into_any_element()
         };
         let facts = div()
             .flex()
@@ -667,7 +665,7 @@ impl Picture {
             div()
                 .absolute()
                 .size_full()
-                .child(shown)
+                .child(shown(image.clone(), picture.rounds, cx))
                 .children(live.map(|video| viewport.player.place(video)))
                 .child(hand(&viewport.scroll)),
             cx,
@@ -676,24 +674,35 @@ impl Picture {
     }
 }
 
-/// GPUI's own element draws the window at every refresh of the screen.
-fn animated(
+/// GPUI's own element draws the window at every refresh of the screen while an
+/// animation plays, and it only logs that a picture cannot be drawn.
+fn shown(
     image: Arc<RenderImage>,
     rounds: Option<NonZeroU32>,
     cx: &Context<Views>,
-) -> AnyElement {
-    let views = cx.entity();
-    let shown = image.clone();
+) -> impl IntoElement + use<> {
+    let (views, owner) = (cx.entity(), cx.entity());
+    let playing = image.clone();
     canvas(
-        move |_, w, cx| views.update(cx, |views, cx| views.viewport.play(&shown, rounds, w, cx)),
-        move |bounds, index, w, _| {
+        move |_, w, cx| views.update(cx, |views, cx| views.viewport.play(&playing, rounds, w, cx)),
+        move |bounds, index, w, cx| {
             let area = ObjectFit::Contain.get_bounds(bounds, image.size(index));
-            let _ = w.paint_image(bounds, area, Default::default(), image, index, false);
+            let id = image.id.0;
+            let drawn = w.paint_image(bounds, area, Default::default(), image, index, false);
+            if drawn.is_err() {
+                // Some graphics chips take shorter sides than MAX_SIDE. A view
+                // cannot ask for another drawing during this one.
+                cx.defer(move |cx| {
+                    owner.update(cx, |views, cx| {
+                        views.viewport.refused = Some(id);
+                        cx.notify();
+                    });
+                });
+            }
         },
     )
     .absolute()
     .size_full()
-    .into_any_element()
 }
 
 fn raster_format(bytes: &[u8]) -> Option<ImageFormat> {
@@ -710,24 +719,62 @@ pub(super) fn is_raster(bytes: &[u8]) -> bool {
     raster_format(bytes).is_some()
 }
 
+/// Whether a text is a drawing, judged by its start. Everything that shows or
+/// measures drawings goes by this.
 pub(super) fn is_svg(text: &str) -> bool {
     let mut prefix = text.trim_start_matches('\u{feff}').trim_start();
     loop {
-        let end = if prefix.starts_with("<?") {
-            "?>"
+        let rest = if prefix.starts_with("<?") {
+            prefix.split_once("?>").map(|(_, rest)| rest)
         } else if prefix.starts_with("<!--") {
-            "-->"
-        } else if prefix.starts_with("<!DOCTYPE") {
-            ">"
+            prefix.split_once("-->").map(|(_, rest)| rest)
+        } else if let Some(doctype) = prefix.strip_prefix("<!DOCTYPE") {
+            after_doctype(doctype)
         } else {
-            return prefix.strip_prefix("<svg").is_some_and(|tail| {
-                tail.starts_with(char::is_whitespace) || tail.starts_with(['>', '/'])
+            let end = |c: char| c.is_whitespace() || matches!(c, '>' | '/');
+            let root = prefix.strip_prefix('<').and_then(|tag| tag.split_once(end));
+            // Some programs write a prefix, as in `<svg:svg>`.
+            return root.is_some_and(|(name, _)| {
+                let (space, name) = name.split_once(':').unwrap_or(("svg", name));
+                name == "svg" && !space.is_empty() && !space.contains(['<', '"', '\''])
             });
         };
-        let Some((_, rest)) = prefix.split_once(end) else {
+        let Some(rest) = rest else {
             return false;
         };
         prefix = rest.trim_start();
+    }
+}
+
+/// `is_svg` for an open text. The start is enough, unless a long comment or document
+/// type can hide the drawing. Only then copy the whole text.
+pub(super) fn holds_svg(text: &crop::Rope) -> bool {
+    let start: String = text.chunks().take(4).collect();
+    let head = start.trim_start_matches('\u{feff}').trim_start();
+    is_svg(head)
+        || (head.starts_with("<?") || head.starts_with("<!"))
+            && (start.len() + 1..=SVG_LIMIT).contains(&text.byte_len())
+            && is_svg(&text.to_string())
+}
+
+/// What follows a document type. Illustrator defines entities inside its brackets.
+fn after_doctype(mut rest: &str) -> Option<&str> {
+    let mut inside = false;
+    loop {
+        rest = &rest[rest.find(['"', '\'', '<', '[', ']', '>'])?..];
+        let (start, end) = match rest.as_bytes()[0] {
+            b'"' => ("\"", "\""),
+            b'\'' => ("'", "'"),
+            b'<' if rest.starts_with("<!--") => ("<!--", "-->"),
+            b'<' if rest.starts_with("<?") => ("<?", "?>"),
+            b'>' if !inside => return Some(&rest[1..]),
+            other => {
+                inside = other == b'[' || inside && other != b']';
+                rest = &rest[1..];
+                continue;
+            }
+        };
+        rest = rest[start.len()..].split_once(end)?.1;
     }
 }
 
@@ -1237,6 +1284,9 @@ fn svg(bytes: &[u8], side: u32) -> Result<(Frame, usvg::Size), Failure> {
         return Err(Failure::TooLarge);
     }
     let text = std::str::from_utf8(bytes).map_err(|_| Failure::Invalid)?;
+    if !is_svg(text) {
+        return Err(Failure::Invalid);
+    }
     check(text, true)?;
     draw(text, fonts_for(text), |size| {
         side as f32 / size.width().max(size.height())
@@ -1544,6 +1594,46 @@ mod tests {
         assert!(matches!(pixels[3], 127 | 128));
         assert_eq!(pixels.last(), Some(&0));
         assert!(!is_svg("<html><svg></svg></html>"));
+    }
+
+    #[test]
+    fn a_drawing_can_define_entities_in_its_head() {
+        let head = r#"<?xml version="1.0" encoding="utf-8"?>
+            <!-- Generator: Adobe Illustrator -->
+            <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [
+                <!-- It's > or ] -->
+                <!ENTITY ns_svg "http://www.w3.org/2000/svg">
+                <!ENTITY other "]><html>">
+            ]>"#;
+        let drawing = format!(r#"{head}<svg xmlns="&ns_svg;" width="2" height="3"/>"#);
+        let prefixed = r#"<!DOCTYPE svg><svg:svg xmlns:svg="http://www.w3.org/2000/svg" width="2" height="3"/>"#;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("drawing.svg");
+        let comment = format!("<!--{}-->{prefixed}", " long".repeat(4000));
+        let entities = "<!ENTITY a 'b'>".repeat(1500);
+        let long = drawing.replacen("<!ENTITY", &format!("{entities}<!ENTITY"), 1);
+        for text in [&*drawing, prefixed, &comment, &long] {
+            assert!(is_svg(text), "{text}");
+            fs::write(&path, text).unwrap();
+            // Editor, the thumbnail and Properties agree.
+            let doc = load_view(dir.path(), Some(&path), View::Code).unwrap();
+            let Some(crate::views::inspection::Inspection::Image(picture)) = doc.inspection else {
+                panic!("only text: {text}");
+            };
+            assert_eq!(picture.facts().0, ["2 × 3", "SVG"]);
+            assert!(small(text.as_bytes(), 64).is_ok());
+            assert_eq!(svg_size(text.as_bytes()), Some((2, 3)));
+        }
+        for text in [
+            &*format!("{head}<html><svg/></html>"),
+            "<!DOCTYPE html [ <!ENTITY a '<svg>'> ]><html>",
+            "<!DOCTYPE svg [ <!ENTITY a '<svg>'>",
+            "<svgs>",
+            "<:svg>",
+        ] {
+            assert!(!is_svg(text), "{text}");
+            assert!(small(text.as_bytes(), 64).is_err());
+        }
     }
 
     /// `check` runs this in its helper process, because the test program does

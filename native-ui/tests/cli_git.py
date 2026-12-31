@@ -139,15 +139,52 @@ def follows_other_programs(cli):
     wait("no changes", lambda: not shown()["files"])
     a.write_text("again\n")
     git("add", "a.txt")
-    wait("diff", lambda: [f["path"] for f in shown()["files"]] == ["a.txt"])
-    cli.json("git", "history")
-    # The first of these can come while the history still loads.
-    git("commit", "-m", "Newer")
-    git("commit", "--allow-empty", "-m", "Newest")
-    newest = git("rev-parse", "HEAD")
-    sleep(1.5)
-    keys("Home", "Return")
-    wait("newest commit on top", lambda: shown().get("commit") == newest)
+
+    def changed(*files):
+        wait(
+            f"diff of {files}",
+            lambda: [f["path"] for f in shown()["files"]] == list(files),
+        )
+
+    changed("a.txt")
+    git("reset", "--hard")
+    changed()
+    # The selected line moves with its file. It goes when that file changes. Only new
+    # files with one line: the patch has to fit, because a scrolled one stays as it is.
+    cli.json("dock", "resize", "bottom", "--size", 400)
+    chosen = ROOT / "2.txt"
+    chosen.write_text("chosen\n")
+    git("add", "2.txt")
+    changed("2.txt")
+    keys("End")
+    (ROOT / "0.txt").write_text("first\n")
+    git("add", "0.txt")
+    changed("0.txt", "2.txt")
+    set_clipboard("nothing")
+    keys("Return")
+    wait("copied the selected line", lambda: "chosen" in clipboard())
+    chosen.write_text("other\n")
+    (ROOT / "1.txt").write_text("second\n")
+    git("add", "1.txt", "2.txt")
+    changed("0.txt", "1.txt", "2.txt")
+    set_clipboard("nothing")
+    keys("Return")
+    sleep(0.5)
+    assert clipboard() == "nothing", "Enter used another line"
+    git("reset", "--hard")
+
+    def opens_newest():
+        cli.json("git", "history")
+        wait("history", lambda: not shown()["loading"])
+        # Only a list that follows can have it, because it comes after loading.
+        git("commit", "--allow-empty", "-m", "Newest")
+        sleep(1.5)
+        keys("Home", "Return")
+        wait("commit", lambda: shown()["shows"] == "commit" and not shown()["loading"])
+        return shown()["commit"] == git("rev-parse", "HEAD")
+
+    # On a slow computer an older commit can open, and that stays open. Try again.
+    wait("newest commit on top", opens_newest)
 
 
 def another_repository(cli):

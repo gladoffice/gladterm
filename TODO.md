@@ -45,7 +45,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 - [ ] Try the index of conversations with real transcripts on macOS and Windows, and with more than 100 GB on Linux. A [benchmark](bench/conversations.md) with made-up transcripts is ready for the last one.
 - [ ] Verify LAN pairing, revocation and a user-provided Cloudflare Tunnel on separate physical devices. The [test with network namespaces](mobile/README.md#run-the-tests) covers separate hosts on one computer.
-- [ ] Finish the macOS port on Intel and Apple silicon and test it on real Macs, including macOS 11 and Apple silicon. Sign and notarize the DMG and offer it through Homebrew Cask.
+- [ ] Finish the macOS port on Intel and Apple silicon and test it on real Macs, including macOS 11 and Apple silicon. Sign and notarize the DMG. The [Homebrew Cask](docs/packaging.md#homebrew) already offers the unsigned one.
 - [ ] Verify that an installed alpha.1 reports the next published release and shows the right update steps for each package format.
 - [x] Try the marks of prompts and commands with the development version of Zsh 5.10 and on macOS. The [tests of Zsh](tests/test_shell_marks.py) pass with both.
 - [ ] Test Windows 10, a real SSH host and a screen reader such as NVDA on Windows.
@@ -64,6 +64,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Start the 16 terminal agents that nobody had tried with their real program. All 16 started on GitHub's runners, and 11 took a turn with a test model.
 - [ ] Test Amp, Cursor, Devin, Droid and Kiro after login. Check a turn, the status and the options that [Settings warns about](native-ui/src/agents/options.rs).
 - [ ] Have a person use GladTerm with VoiceOver on a real Mac.
+- [ ] Try GladTerm on a real Windows PC with two screens. Follow the [trial of 15 minutes](docs/windows-trial.md), which also covers signing out with unsaved work.
 - [x] Open a known file from a folder without the right to list it on macOS. The [test on Unix](native-ui/src/views/navigation.rs) passed on macOS 15. Versions 11 and 12 were not tried.
 - [x] Check a macOS logout [with a full disk](native-ui/tests/macos.sh). It keeps the last good layout.
 - [ ] Check a macOS logout with a state folder that hangs. A frozen disk also stops the tool that sends keys on GitHub's runners. On Linux the window works on and closes.
@@ -85,8 +86,15 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Exercise plugin [failures, upgrade and removal during active work](native-ui/tests/plugin_packages.py), also in two windows and two processes. Verify [long Chat sessions, partial events and approvals](native-ui/tests/long_agents.py) with Claude Code 2.1.357 and Codex 0.179.0.
 - [ ] For any included mobile preview, test rotation, keyboard resizing, CJK composition, changed prompts during touch, cancellation and reconnection on real devices. The [emulator and simulator tests](mobile/README.md#run-the-tests) cover these without real keyboards, networks and touch screens. Follow the [steps for a phone](mobile/README.md#check-on-a-phone).
 
+- [ ] Build and test the changes of 2026-12-31 on Linux, macOS and Windows. They were [read as whole paths](docs/reviews.md), and most of them have not run yet.
+- [ ] Try the real programs once with the beta candidate: Claude Code with `/fork` and `/tui` followed by a message from Chat, and **Ctrl+Z** in Codex and OpenCode.
+- [ ] Update an installed 1.0.0-alpha.1 to the beta once with each package format.
+- [ ] Before the tag: translate the release notes, build the preview packages by hand on `main` and see the website run pass. Follow the [release steps](docs/packaging.md).
+- [ ] Update the Homebrew tap by hand right after the release if the secret `HOMEBREW_TAP_KEY` is not set.
+
 ## Before the first stable release
 
+- [ ] Accept or fix the five rarer findings that the [reviews](docs/reviews.md) list as known and left.
 - [ ] Sign the Windows programs and publish the installers through [WinGet](docs/packaging.md#winget).
 - [x] Check flags, color emoji and one-column symbols such as ⏺ and ✻ in the terminal and Chat on Windows. GladTerm names the bundled Noto Color Emoji there because Segoe UI Emoji has no flags.
 - [x] Check keycaps such as 1️⃣, joined people and the flag of England. All systems draw each as one emoji. Without its emoji mark, macOS draws a keycap as text. The test `emoji_sequences_are_joined` runs on every system.

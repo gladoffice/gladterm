@@ -16,6 +16,7 @@ use gpui::{App, SharedString};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::{
+    collections::BTreeMap,
     fs,
     io::Write,
     path::{Path, PathBuf},
@@ -23,8 +24,33 @@ use std::{
 };
 use tempfile::NamedTempFile;
 
-/// The right to change settings.json, for one writer at a time.
-pub type Turn = MutexGuard<'static, ()>;
+/// The right to change settings.json, for one writer at a time, also of another
+/// desktop process.
+pub struct Turn {
+    path: PathBuf,
+    /// The file at the start. Text editors take no turn, and some network
+    /// folders cannot give one.
+    before: Option<Vec<u8>>,
+    _folder: Option<fs::File>,
+    _here: MutexGuard<'static, ()>,
+}
+
+impl Turn {
+    /// Replace the file unless someone else changed it during this turn.
+    fn write(&self, settings: &Preferences) -> Result<()> {
+        let mut same = true;
+        let written = write_if(&self.path, settings.to_json()?.as_bytes(), true, || {
+            same = fs::read(&self.path).ok() == self.before;
+            same
+        });
+        ensure!(same, busy());
+        written
+    }
+}
+
+fn busy() -> &'static str {
+    tr("Another update is in progress. Try again.")
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -136,6 +162,11 @@ impl Theme {
     /// The lines between panes and around each window.
     pub fn divider(&self) -> Color {
         self.tab.mix(self.background, 30)
+    }
+
+    /// The bubble of a reply in Chat.
+    pub fn reply(&self) -> Color {
+        self.chat.mix(self.foreground, 7)
     }
 
     pub fn ui(&self) -> UiColors {
@@ -305,6 +336,8 @@ pub struct Preferences {
     pub status_size: u8,
     pub status_ligatures: bool,
     pub full_width: bool,
+    /// Your messages stand on the right and replies on the left.
+    pub chat_sides: bool,
     pub editor_wrap: bool,
     pub cursor_shape: CursorShape,
     pub always_blink: bool,
@@ -343,6 +376,9 @@ pub struct Preferences {
     pub agent_permissions: Vec<Saved>,
     /// Folders in `plugins/` that may run, in the order of their areas.
     pub enabled_plugins: Vec<String>,
+    /// The plugin that the user chose for a part of the window. Without a name
+    /// GladTerm draws the part.
+    pub plugin_parts: BTreeMap<String, String>,
     pub vertical_scrollbars: bool,
     pub background_opacity: u8,
     pub background_blur: bool,
@@ -423,6 +459,7 @@ impl Default for Preferences {
             status_ligatures: true,
             status_size: DEFAULT_FONT_SIZE,
             full_width: true,
+            chat_sides: false,
             editor_wrap: true,
             cursor_shape: CursorShape::SolidBlock,
             always_blink: false,
@@ -455,6 +492,7 @@ impl Default for Preferences {
             agent_manage: policy.manage,
             agent_permissions: policy.saved,
             enabled_plugins: vec![],
+            plugin_parts: BTreeMap::new(),
             vertical_scrollbars: true,
             background_opacity: 100,
             background_blur: false,
@@ -538,7 +576,7 @@ fn point_agents(dir: &Path) {
 
 /// The saved settings, what is wrong with their themes and with entries that
 /// were set aside.
-type Loaded = (Preferences, Option<String>, Option<anyhow::Error>);
+pub(crate) type Loaded = (Preferences, Option<String>, Option<anyhow::Error>);
 
 impl Preferences {
     pub const BACKGROUND_OPACITY: std::ops::RangeInclusive<u8> = 50..=100;
@@ -653,20 +691,48 @@ impl Preferences {
 
     /// Hold this from reading the file until it is written, so that a save never
     /// brings back what another window or a background task has just changed.
-    pub fn turn() -> Turn {
+    pub fn turn(path: &Path) -> Result<Turn> {
         static WRITING: Mutex<()> = Mutex::new(());
-        WRITING.lock().unwrap()
+        let here = WRITING.lock().unwrap();
+        let folder = Self::lock_folder(path)?;
+        Ok(Turn {
+            path: path.to_owned(),
+            before: fs::read(path).ok(),
+            _folder: folder,
+            _here: here,
+        })
+    }
+
+    /// Others hold it only while they save, so fail if one takes longer. `None`
+    /// if the folder is missing or cannot lock, as in some network homes. Saving
+    /// still works there.
+    fn lock_folder(path: &Path) -> Result<Option<fs::File>> {
+        use crate::platform::files::{canonicalize, lock_file};
+        let folder = path.parent().and_then(|dir| canonicalize(dir).ok());
+        let Some(file) = folder.and_then(|dir| lock_file(&dir).ok()) else {
+            return Ok(None);
+        };
+        for _ in 0..50 {
+            match file.try_lock() {
+                Ok(()) => return Ok(Some(file)),
+                Err(fs::TryLockError::Error(_)) => return Ok(None),
+                Err(fs::TryLockError::WouldBlock) => {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+            }
+        }
+        Err(anyhow!(busy()))
     }
 
     /// Change the settings in this file and nothing else there. Without a file
     /// the values `in_use` count.
     pub fn change(path: &Path, in_use: Self, edit: impl FnOnce(&mut Self)) -> Result<Self> {
-        let _turn = Self::turn();
+        let turn = Self::turn(path)?;
         let old = Self::read_from(path)?.map_or_else(|| in_use.lasting(), |(old, ..)| old);
         let mut new = old.clone();
         edit(&mut new);
         if new != old {
-            write(path, new.to_json()?.as_bytes(), true)?;
+            turn.write(&new)?;
         }
         Ok(new)
     }
@@ -897,9 +963,8 @@ impl Preferences {
         Ok(file)
     }
 
-    pub fn save(&self, _: &Turn) -> Result<()> {
-        let path = Self::path()?;
-        write(&path, self.to_json()?.as_bytes(), true)
+    pub fn save(&self, turn: &Turn) -> Result<()> {
+        turn.write(self)
     }
 }
 
@@ -980,7 +1045,7 @@ mod tests {
             level: gladterm_control::permission::Level::Read,
         };
         Preferences::change(&path, Preferences::default(), |p| p.allow(&saved))?;
-        let turn = Preferences::turn();
+        let turn = Preferences::turn(&path)?;
         let mut window = Preferences::read_from(&path)?.unwrap().0;
         assert_eq!(window.agent_permissions, [saved]);
         let place = path.clone();
@@ -1000,6 +1065,55 @@ mod tests {
         fs::write(&path, "{}")?;
         Preferences::change(&path, Preferences::default(), |_| ())?;
         assert_eq!(fs::read(&path)?, b"{}");
+        Ok(())
+    }
+
+    #[test]
+    fn two_desktops_never_undo_the_changes_of_each_other() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("settings.json");
+        let on = |id: &str| {
+            let id = id.to_owned();
+            move |p: &mut Preferences| p.enabled_plugins.push(id)
+        };
+        Preferences::change(&path, Preferences::default(), on("cat"))?;
+        // Another process has only the lock of the folder.
+        let other = crate::platform::files::lock_file(dir.path())?;
+        other.lock()?;
+        let mut theirs = Preferences::read_from(&path)?.unwrap().0;
+        let place = path.clone();
+        let here = std::thread::spawn(move || {
+            Preferences::change(&place, Preferences::default(), on("dog"))
+        });
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        theirs.enabled_plugins.clear();
+        fs::write(&path, theirs.to_json()?)?;
+        drop(other);
+        here.join().unwrap()?;
+        let last = Preferences::read_from(&path)?.unwrap().0;
+        assert_eq!(last.enabled_plugins, ["dog"]);
+        // One that hangs can still write. Say so soon and leave the file alone.
+        let hangs = crate::platform::files::lock_file(dir.path())?;
+        hangs.lock()?;
+        let before = fs::read(&path)?;
+        assert!(Preferences::change(&path, Preferences::default(), on("cat")).is_err());
+        assert_eq!(fs::read(&path)?, before);
+        Ok(())
+    }
+
+    #[test]
+    fn a_file_that_changed_during_the_turn_stays() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("settings.json");
+        fs::write(&path, "{}")?;
+        let turn = Preferences::turn(&path)?;
+        // A text editor takes no lock.
+        fs::write(&path, r#"{"wheel_lines":7}"#)?;
+        assert!(Preferences::default().save(&turn).is_err());
+        assert_eq!(fs::read(&path)?, br#"{"wheel_lines":7}"#);
+        drop(turn);
+        Preferences::default().save(&Preferences::turn(&path)?)?;
+        assert_ne!(fs::read(&path)?, br#"{"wheel_lines":7}"#);
         Ok(())
     }
 

@@ -15,7 +15,7 @@ La configuración se guarda en `~/.config/gladterm/`. Si has definido una ruta a
 | Agentes, pestaña ACP | `acp.json` |
 | Complementos | `plugins/` |
 
-El botón de código abre el JSON de la página actual. En Atajos de teclado, Hosts y Agentes, **Ctrl+S** valida y guarda el archivo, y vuelve al formulario. **Esc** descarta los cambios del JSON. Guarda o cancela antes de cambiar de página. El botón de carpeta de Complementos abre la ubicación de los adaptadores instalados en el gestor de archivos. La página tiene además un interruptor para cada [complemento en una carpeta](../worker.md#plugins-in-folders-experimental). Uno nuevo está desactivado. `enabled_plugins` en `settings.json` enumera las carpetas activadas.
+El botón de código abre el JSON de la página actual. En Atajos de teclado, Hosts y Agentes, **Ctrl+S** valida y guarda el archivo, y vuelve al formulario. **Esc** descarta los cambios del JSON. Guarda o cancela antes de cambiar de página o cerrar los ajustes. El botón de carpeta de Complementos abre la ubicación de los adaptadores instalados en el gestor de archivos. La página tiene además un interruptor para cada [complemento en una carpeta](../worker.md#plugins-in-folders-experimental). Uno nuevo está desactivado. `enabled_plugins` en `settings.json` enumera las carpetas activadas. `plugin_parts` guarda tu elección de complemento para una [parte de la ventana](../worker.md#replace-a-part-of-the-window).
 
 La última disposición de la ventana se guarda por separado en `~/.local/state/gladterm/last-window.json` o en `XDG_STATE_HOME`. En Windows, búscala en `%LOCALAPPDATA%\gladterm\`. Consulta la [guía del espacio de trabajo](workspace.md) para saber qué se vuelve a abrir. Los [últimos datos introducidos en la ventana de búsqueda](terminal.md#what-search-remembers) se guardan en `search.json` en esa misma carpeta.
 
@@ -27,7 +27,7 @@ Si el archivo contiene un error, las ventanas conservan los valores en uso y una
 
 Los archivos pueden ser enlaces. En Linux, los cambios en el archivo enlazado también se aplican al instante. En macOS y Windows, se aplican con el siguiente cambio en la carpeta de configuración.
 
-Si hay una ventana de Ajustes abierta, incorpora el cambio y conserva los demás cambios que aún no hayas guardado. Si has modificado el mismo ajuste allí, se conserva tu edición, aparece un aviso de que ha cambiado el archivo y **Guardar** no lo sobrescribe. Copia lo que necesites y vuelve a abrir Ajustes. En la página Agentes, guarda o descarta tus cambios de agentes antes de guardar otra página. Si el agente cambió en el disco, copia tus cambios y vuelve a abrir el formulario antes de guardar.
+Si hay una ventana de Ajustes abierta, incorpora el cambio y conserva los demás cambios que aún no hayas guardado. Si has modificado el mismo ajuste allí, se conserva tu edición, aparece un aviso de que ha cambiado el archivo y **Guardar** no lo sobrescribe. Copia lo que necesites y vuelve a abrir Ajustes. En las páginas Agentes y Hosts, guarda o descarta tus cambios antes de guardar otra página o de cerrar Ajustes. Si el agente cambió en el disco, copia tus cambios y vuelve a abrir el formulario antes de guardar.
 
 ## Deja que un agente cambie GladTerm
 
@@ -103,7 +103,7 @@ En [Notificaciones de escritorio y sonido](workspace.md#desktop-notifications-an
 | Cambiar ajustes y finalizar sesiones | `agent_manage` | `"ask"` (por defecto), `"allow"`, `"deny"` |
 | Siempre permitido | `agent_permissions` | Una lista de `{"agent": NAME, "level": LEVEL}` |
 
-Si alguna de estas reglas tiene un valor desconocido en el archivo, el servicio deniega las operaciones de ese nivel y conserva las demás reglas. Si no puede leer el archivo, deniega las de todos los niveles. **Siempre permitido** enumera los agentes para los que elegiste **Permitir siempre** en una pregunta de permiso. **Eliminar** revoca el permiso cuando guardas. Un agente ya puede leer su propia terminal sin necesidad de confirmación. Para las autorizaciones que solo duran una sesión, usa `gladterm permission list` y `gladterm permission revoke`. Estas reglas evitan errores, pero un programa que se ejecute con tu cuenta de usuario puede eludirlas. La [guía de la línea de comandos](../cli.md#permissions-of-agents) explica la pregunta y los límites.
+Si alguna de estas reglas tiene un valor desconocido en el archivo, el servicio deniega las operaciones de ese nivel y conserva las demás reglas. Si no puede leer el archivo, deniega las de todos los niveles. **Siempre permitido** enumera los agentes para los que elegiste **Permitir siempre** en una pregunta de permiso. **Eliminar** revoca el permiso cuando guardas, también para los agentes que se están ejecutando. Un agente ya puede leer su propia terminal sin necesidad de confirmación. Las respuestas que solo duran una sesión no están en esta lista. `gladterm permission list` las muestra con su sesión, y `gladterm permission revoke` las retira. Estas reglas evitan errores, pero un programa que se ejecute con tu cuenta de usuario puede eludirlas. La [guía de la línea de comandos](../cli.md#permissions-of-agents) explica la pregunta y los límites.
 
 ## Agentes
 
@@ -140,7 +140,7 @@ Haz clic en el logotipo o pulsa **Ctrl+,** para abrir Ajustes. Puedes mover esta
 
 **Restablecer** afecta solo a la página actual. En Idioma, restaura el idioma del sistema y la selección automática de glifos. **Guardar** o **Ctrl+S** aplica a todas las ventanas las preferencias compartidas de Apariencia, Fuentes y disposición, Terminal, Idioma, Herramientas y notificaciones, Permisos de la CLI y Acerca de y actualizaciones. **Cancelar** descarta la vista previa. Cambiar la familia o el tamaño de letra de la terminal restablece el zoom de la cuadrícula en toda esta ventana.
 
-Elige **Restablecer todo** al pie de la barra lateral de Ajustes o pulsa **Alt+Shift+R**. La confirmación restablece todas las preferencias y los atajos de teclado, descarta los cambios sin guardar y conserva los hosts, los agentes modificados y personalizados, los complementos instalados y las sesiones. El diálogo selecciona **Cancelar** primero. Pulsa **Esc** para cancelar o **Tab** y luego **Intro** para confirmar.
+Elige **Restablecer todo** al pie de la barra lateral de Ajustes o pulsa **Alt+Shift+R**. La confirmación restablece todas las preferencias y los atajos de teclado, descarta los cambios sin guardar y conserva los hosts, los agentes modificados y personalizados, los complementos instalados y las sesiones. Los [complementos en carpetas](../worker.md#plugins-in-folders-experimental) se desactivan y puedes volver a activarlos. El diálogo selecciona **Cancelar** primero. Pulsa **Esc** para cancelar o **Tab** y luego **Intro** para confirmar.
 
 Pulsa **Ctrl+F** y escribe en la barra lateral para filtrar todas las páginas por etiqueta, descripción o palabra clave. Usa el inglés o el idioma actual de la interfaz. Pulsa **Intro** o haz clic en la lupa para ir a la mejor coincidencia. Borra la consulta para volver a la disposición agrupada. El botón de información muestra las descripciones.
 

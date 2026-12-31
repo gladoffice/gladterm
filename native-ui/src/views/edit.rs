@@ -27,6 +27,7 @@ use crate::tabs::dialog::{Dialog, Outcome, Prompt};
 use crate::{
     chat_view::Draft,
     i18n::{msg, tr},
+    platform::input::is_command,
     theme::UiColors,
 };
 use gpui::{
@@ -102,6 +103,10 @@ impl Edit {
         }
     }
 
+    /// Whether something would be lost without this document. Closing, resetting
+    /// the layout and reloading all ask this. In a picture, a crop or size that
+    /// differs from the picture counts before it is applied. The open tool alone
+    /// does not.
     fn dirty(&self, cx: &App) -> bool {
         match &self.buffer {
             Buffer::Code(e) if self.document.original.borrow().is_new() => {
@@ -116,6 +121,7 @@ impl Edit {
             Buffer::Image(e) => {
                 self.composing(cx)
                     || e.read(cx).held()
+                    || self.unapplied(cx)
                     || e.read(cx).revision() != self.document.saved_revision.get()
             }
         }
@@ -219,7 +225,7 @@ impl Edit {
                             cx.stop_propagation();
                             cx.notify();
                         }
-                    } else if e.keystroke.modifiers.secondary(cx) && e.keystroke.key == "s" {
+                    } else if e.keystroke.key == "s" && is_command(e, cx) {
                         cx.stop_propagation();
                         v.save(w, cx);
                     }

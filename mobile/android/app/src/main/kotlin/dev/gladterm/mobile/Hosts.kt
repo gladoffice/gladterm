@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import com.google.zxing.client.android.Intents
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import uniffi.gladterm_mobile.authorization
 
 val Host.endpoint get() = "$label:$port"
 
@@ -165,8 +166,7 @@ private fun Authorization(publicKey: String) {
     val context = LocalContext.current
     var control by remember { mutableStateOf(false) }
     var copied by remember(control) { mutableStateOf(false) }
-    val command = "~/.local/bin/gladterm mobile" + if (control) " --control" else ""
-    val row = "restrict,command=\"$command\" $publicKey"
+    val row = remember(control) { authorization(publicKey, control) }
     Text(stringResource(R.string.choose_access))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         FilterChip(selected = !control, onClick = { control = false }, label = { Text(stringResource(R.string.read_only)) })

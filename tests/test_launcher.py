@@ -19,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
 from pathlib import Path
 
-from tests.processes import LINUX, PATH, alive, descriptors, directory
+from tests.processes import LINUX, PATH, alive, descriptors, directory, wait_for_service
 from tests.test_daemon import visible
 from ui.wire import Connection
 
@@ -87,6 +87,14 @@ if sys.argv[1] == "app-server":
 assert sys.argv[1] == "--remote"
 assert os.tcgetpgrp(0) == os.getpgrp()
 print("Read", input("Text>"), flush=True)
+"""
+# A program that stops its own group, as Codex does on Ctrl+Z.
+STOPS = """
+import os, signal
+prompt = "Stop>"
+while name := input(prompt):
+    os.kill(0, getattr(signal, name))
+    prompt = f"Continued {name}>"
 """
 # Claude Code that calls its first hook and reads a line.
 CLAUDE = r"""
@@ -208,11 +216,7 @@ class LauncherTests(unittest.TestCase):
         )
         self.addCleanup(daemon.wait, timeout=15)
         self.addCleanup(daemon.terminate)
-        deadline = time.monotonic() + 15
-        while not self.socket.is_socket():
-            self.assertIsNone(daemon.poll())
-            self.assertLess(time.monotonic(), deadline, "gladtermd startup")
-            time.sleep(0.01)
+        wait_for_service(daemon, self.socket)
         return daemon
 
     def cli(self, *args, check=True, cwd=None):
@@ -630,6 +634,35 @@ class LauncherTests(unittest.TestCase):
         while alive(server):
             self.assertLess(time.monotonic(), deadline)
             time.sleep(0.01)
+
+    def test_a_launcher_continues_a_program_after_ctrl_z_but_not_after_a_stop(self):
+        read = 'print("Read", input("Text>"), flush=True)'
+        self.assertIn(read, CODEX)
+        self.assertIn("    input()\n", OPENCODE)
+        stops = "".join(f"    {line}\n" for line in STOPS.strip().splitlines())
+        for name, code in (
+            ("codex", CODEX.replace(read, STOPS)),
+            ("opencode", OPENCODE.replace("    input()\n", stops)),
+        ):
+            with self.subTest(name), closing(Connection(str(self.socket))) as control:
+                self.fake_agent(name, code)
+                run = self.cli("run", name, "--native", "--cd", self.home, "--detach")
+                sid = run.stdout.strip()
+                control.call("claim", id=int(sid))
+                self.wait_for_screen(control, sid, "Stop>")
+                control.call("input", id=int(sid), data=list(b"SIGTSTP\r"))
+                self.wait_for_screen(control, sid, "Continued SIGTSTP>")
+                control.call("input", id=int(sid), data=list(b"SIGSTOP\r"))
+                self.wait_for_screen(control, sid, "Continued SIGTSTP>SIGSTOP")
+                time.sleep(0.5)
+                frame = control.call("poll", id=int(sid), after=0, wait=0)
+                self.assertNotIn("Continued SIGSTOP", visible(frame))
+                # The connection of the test controls the terminal.
+                self.cli(
+                    "terminal", "signal", "continue", "--session", sid, "--shared"
+                )
+                self.wait_for_screen(control, sid, "Continued SIGSTOP")
+                self.cli("close", sid)
 
     def test_claude_reports_hooks_and_reads_the_terminal(self):
         self.fake_agent("claude", CLAUDE)

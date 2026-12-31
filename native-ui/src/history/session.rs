@@ -78,7 +78,7 @@ impl Source {
             .ok()?;
         bytes
             .split(|b| *b == b'\n')
-            .filter_map(|line| serde_json::from_slice::<Value>(line).ok())
+            .filter_map(|line| gladterm_control::json::parse::<Value>(line).ok())
             .filter(|row| row["id"] == id)
             .filter_map(|row| row["thread_name"].as_str().map(str::to_owned))
             .next_back()
@@ -173,7 +173,7 @@ impl Reader {
     }
 
     fn entry(&self, agent: Agent, bytes: &[u8]) -> Option<Entry> {
-        let row = serde_json::from_slice::<Value>(bytes).ok()?;
+        let row = gladterm_control::json::parse::<Value>(bytes).ok()?;
         let (role, text) = message(agent, &row)?;
         Some(self.show(role, text, &timestamp(agent, &row)))
     }
@@ -258,7 +258,7 @@ impl Reader {
         };
         let text = |value: &Value| value.as_str().filter(|s| !s.is_empty()).map(str::to_owned);
         log.newer(0, cancelled, |next, bytes| {
-            let row = bytes.and_then(|bytes| serde_json::from_slice::<Value>(bytes).ok());
+            let row = bytes.and_then(|bytes| gladterm_control::json::parse::<Value>(bytes).ok());
             let row = row.unwrap_or_default();
             if row["type"] == "session_meta" {
                 info.branch = text(&row["payload"]["git"]["branch"]);
@@ -276,7 +276,7 @@ impl Reader {
             cancelled,
             |offset, bytes| {
                 if let Some(bytes) = bytes
-                    && let Ok(row) = serde_json::from_slice::<Value>(bytes)
+                    && let Ok(row) = gladterm_control::json::parse::<Value>(bytes)
                 {
                     let model = match source.agent {
                         Agent::Claude => &row["message"]["model"],

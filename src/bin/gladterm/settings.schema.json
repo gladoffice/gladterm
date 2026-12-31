@@ -356,6 +356,12 @@
       "description": "Limit the width of long replies. true is Full width, false is Reading width.",
       "default": true
     },
+    "chat_sides": {
+      "type": "boolean",
+      "title": "Messages on two sides",
+      "description": "Show your messages in Chat on the right and replies on the left.",
+      "default": false
+    },
     "editor_wrap": {
       "type": "boolean",
       "title": "Wrap lines in text editor",
@@ -676,6 +682,14 @@
       },
       "description": "Folders in plugins that may run. An agent cannot change it.",
       "default": []
+    },
+    "plugin_parts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "The plugin for a part of the window, or no name for GladTerm. An agent cannot change it.",
+      "default": {}
     },
     "files": {
       "type": "object",

@@ -152,7 +152,7 @@ Programs can show pictures between the text of a terminal. This needs no setting
 - **SIXEL** works with programs such as `img2sixel`, `chafa` and `gnuplot`. A picture belongs to its rows. It scrolls with them, and later text replaces what it covers. A narrower window cuts it at the edge.
 - **Kitty graphics** work with direct transfers in RGB, RGBA and PNG. Pictures can have several frames. Only pictures you can see move, and none does if the system asks for reduced motion.
 - **Unicode placeholders** let Kitty pictures work inside tmux. Allow them with `set -g allow-passthrough on` in tmux.
-- **iTerm2** inline pictures work as PNG.
+- **iTerm2** inline pictures work as PNG, also those of the current `imgcat`.
 
 Pictures stay when you close the window and open the session again. They disappear with their rows from the scrollback. Copying text next to a picture leaves the picture out.
 
@@ -166,7 +166,7 @@ On X11, Fcitx5 can report when the input method is inactive. Hidden candidates o
 
 ## Chat
 
-Run `claude`, `codex` or `opencode` in a fresh default Bash or Zsh tab, then press **F6** to switch to Chat. The switch in the title bar always shows two views of the same conversation.
+Run `claude`, `codex` or `opencode` in a fresh default Bash or Zsh tab, then press **F6** to switch to Chat. The switch in the title bar always shows two views of the same conversation. **Ctrl+Z** does not suspend Codex or OpenCode in such a tab, because no shell could continue them.
 
 [OpenCode](../agents.md#opencode-in-chat) needs version 2. On Linux this also works for Antigravity (`agy`). Chat shows each of its answers when it is complete, and edits without a diff. See [Antigravity in its terminal](../agents.md#antigravity-in-its-terminal).
 

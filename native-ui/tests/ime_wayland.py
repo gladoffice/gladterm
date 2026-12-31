@@ -14,6 +14,7 @@ from crash import serve
 from flow import CLI, ROOT, compositor_window, count, screen, wait, x
 from toolbar import origin
 
+from tests.processes import wait_for_service
 from tests.test_daemon import Connection, visible
 
 HOME = Path.home()
@@ -23,7 +24,7 @@ HOME = Path.home()
 def process(args, env):
     with sp.Popen(args, env=env, cwd=HOME) as child:
         try:
-            yield
+            yield child
         finally:
             child.terminate()
 
@@ -31,8 +32,9 @@ def process(args, env):
 def permission(env):
     """Only a window of the default service can ask about agents."""
     control = HOME / f"gladterm-{os.getuid()}/control"
-    with process([APP, "serve", "--engine", os.environ["GLADTERM_ENGINE"]], os.environ):
-        wait("default service", control.is_socket)
+    serve = [APP, "serve", "--engine", os.environ["GLADTERM_ENGINE"]]
+    with process(serve, os.environ) as service:
+        wait_for_service(service, control)
         with closing(Connection(str(control))) as api:
             sid = api.call("spawn", argv=["sleep", "600"], cols=100, rows=40)["id"]
             with process([APP, "attach", str(sid)], env):

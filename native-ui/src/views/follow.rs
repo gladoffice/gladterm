@@ -35,13 +35,13 @@ pub(super) enum Step {
 type Folders = fn(&Path, &Path) -> HashSet<PathBuf>;
 
 impl Follower {
-    /// Follow another place, or nothing. `check` also learns whether this is the
-    /// report that the new watch works.
+    /// Follow another place, or nothing. The first check comes as soon as the watch
+    /// works, because nobody reported what changed before that.
     pub fn set(
         current: &mut Option<Self>,
         place: Option<(PathBuf, PathBuf)>,
         folders: Folders,
-        check: fn(&mut Views, &Changes, bool, &mut Context<Views>) -> Step,
+        check: fn(&mut Views, &Changes, &mut Context<Views>) -> Step,
         cx: &mut Context<Views>,
     ) {
         if current.as_ref().map(|follower| &follower.place) == place.as_ref() {
@@ -55,7 +55,7 @@ impl Follower {
                 _task: cx.spawn(async move |this, cx| {
                     let (paths, subscriptions) = async_channel::unbounded();
                     let _monitor = cx.background_spawn(watch::monitor(subscriptions, nudge));
-                    let (mut subscribe, mut works) = (true, false);
+                    let mut subscribe = true;
                     loop {
                         if subscribe {
                             // Also try again what could not be watched before.
@@ -70,12 +70,10 @@ impl Follower {
                         if changes.subscription && changes.directories.is_empty() {
                             continue;
                         }
-                        let first = changes.subscription && !works;
-                        works |= first;
                         let mut started;
                         let least = loop {
                             started = Instant::now();
-                            match this.update(cx, |v, cx| check(v, &changes, first, cx)) {
+                            match this.update(cx, |v, cx| check(v, &changes, cx)) {
                                 Err(_) => return,
                                 Ok(Step::Done) => break PAUSE,
                                 Ok(Step::Check(task, least)) => {

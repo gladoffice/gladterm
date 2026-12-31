@@ -8,7 +8,7 @@ use crate::{
     context_menu::popup,
     i18n::{msg, tr},
     packages::installer::{self, Revision},
-    platform::notification,
+    platform::{files, notification},
     tabs::{
         board::show_in_system,
         preferences::{Control, help_text},
@@ -20,7 +20,7 @@ use async_channel::{Receiver, Sender};
 use futures_lite::future;
 use gladterm_control::{
     Action,
-    permission::{ANSWER_LIMIT, Caller, Level, Question, Saved},
+    permission::{ANSWER_LIMIT, Caller, Level, Question, Saved, WAITING},
 };
 use gpui::accesskit::Live;
 use gpui::{
@@ -30,9 +30,6 @@ use gpui::{
 };
 use std::{cell::Cell, rc::Rc, time::Instant};
 
-/// More questions than this at once are refused, so that no program can keep
-/// the user busy.
-const WAITING: usize = 16;
 /// Characters of the longest command that the card shows. A longer one is
 /// refused: a part would hide something, and all of it would slow down frames.
 const LONGEST: usize = 20_000;
@@ -167,7 +164,7 @@ pub(in crate::tabs) struct Questions {
     /// Every question that waits or shows holds a copy.
     tickets: Rc<()>,
     /// Answers that also count for the questions behind them.
-    settled: Vec<(Instant, Caller, Level, Choice)>,
+    settled: Vec<(Instant, Caller, Level)>,
     /// When a card with the keyboard went away by itself. The next keys were
     /// still meant for it and not for the terminal.
     gone: Option<Instant>,
@@ -207,7 +204,7 @@ impl Questions {
 
     /// `None` if too many questions wait already.
     pub(super) fn turn(&self) -> Option<impl Future<Output = Turn> + use<>> {
-        if Rc::strong_count(&self.tickets) > WAITING {
+        if Rc::strong_count(&self.tickets) > WAITING as usize {
             return None;
         }
         let ((enter, leave), ticket) = (self.turn.clone(), self.tickets.clone());
@@ -217,25 +214,20 @@ impl Questions {
         })
     }
 
-    /// The answer for this session or for always that came after `since`.
-    pub(super) fn settled(&self, question: &Question, since: Instant) -> Option<Choice> {
-        self.settled
-            .iter()
-            .find(|(at, caller, level, _)| {
-                question.can_last()
-                    && *at >= since
-                    && *caller == question.caller
-                    && *level == question.level
+    /// Whether an answer for this session or for always came after `since`.
+    pub(super) fn settled(&self, question: &Question, since: Instant) -> bool {
+        question.can_last()
+            && self.settled.iter().any(|(at, caller, level)| {
+                *at >= since && *caller == question.caller && *level == question.level
             })
-            .map(|(.., choice)| *choice)
     }
 
     fn settle(&mut self, question: &Question, choice: Choice) {
         self.settled
-            .retain(|(at, ..)| at.elapsed() < ANSWER_LIMIT * WAITING as u32);
+            .retain(|(at, ..)| at.elapsed() < ANSWER_LIMIT * WAITING);
         if matches!(choice, Choice::Session | Choice::Always) {
             let (caller, level) = (question.caller.clone(), question.level);
-            self.settled.push((Instant::now(), caller, level, choice));
+            self.settled.push((Instant::now(), caller, level));
         }
     }
 }
@@ -574,6 +566,7 @@ impl Tabs {
                 level: question.level,
             };
             let in_use = cx.global::<Preferences>().clone();
+            let before = in_use.agent_permissions.clone();
             if let Some(id) = question.caller.plugin_id() {
                 let id = id.to_owned();
                 let work = cx.background_spawn(async move {
@@ -581,25 +574,43 @@ impl Tabs {
                 });
                 cx.spawn(async move |tabs, cx| {
                     let result = work.await;
-                    let _ = tabs.update(cx, |tabs, cx| tabs.remembered(result, cx));
+                    let _ = tabs.update(cx, |tabs, cx| tabs.remembered(result, before, cx));
                 })
                 .detach();
             } else {
-                let result = Preferences::path()
-                    .and_then(|path| Preferences::change(&path, in_use, |p| p.allow(&saved)));
-                self.remembered(result, cx);
+                let save = files::after_others(move || {
+                    Preferences::change(&Preferences::path()?, in_use, |p| p.allow(&saved))
+                });
+                // The answer waits for the file, so that the next command of the
+                // agent does not ask again.
+                cx.spawn(async move |tabs, cx| {
+                    if let Ok(result) = save.await {
+                        let _ = tabs.update(cx, |tabs, cx| tabs.remembered(result, before, cx));
+                    }
+                    let _ = card.reply.try_send(choice);
+                })
+                .detach();
+                return cx.notify();
             }
         }
         let _ = card.reply.try_send(choice);
         cx.notify();
     }
 
-    /// Without the file the answer still counts this time.
-    fn remembered(&mut self, result: anyhow::Result<Preferences>, cx: &mut Context<Self>) {
+    /// Without the file the answer still counts this time. If the permissions in
+    /// use changed since `before`, the user can have revoked one after this save.
+    /// Then the watched file says what counts.
+    fn remembered(
+        &mut self,
+        result: anyhow::Result<Preferences>,
+        before: Vec<Saved>,
+        cx: &mut Context<Self>,
+    ) {
         match result {
-            Ok(saved) => {
+            Ok(saved) if cx.global::<Preferences>().agent_permissions == before => {
                 cx.global_mut::<Preferences>().agent_permissions = saved.agent_permissions;
             }
+            Ok(_) => {}
             Err(e) => self.show_message(
                 msg("Could not save the permission. {}", &[&tr(&e.to_string())]),
                 cx,
@@ -1056,8 +1067,8 @@ mod tests {
         let mut questions = Questions::default();
         let since = Instant::now();
         questions.settle(&question(None), Always);
-        assert_eq!(questions.settled(&question(None), since), Some(Always));
-        assert_eq!(questions.settled(&question(Some(2)), since), None);
+        assert!(questions.settled(&question(None), since));
+        assert!(!questions.settled(&question(Some(2)), since));
         // The whole text and the terminal are in the question.
         let mut call = question(None).call;
         call.args.insert("text".into(), "y\nrm -r x".into());
@@ -1086,11 +1097,11 @@ mod tests {
         let since = Instant::now();
         questions.settle(&question(Level::Read), Choice::Once);
         questions.settle(&question(Level::Read), Choice::Deny);
-        assert!(questions.settled(&question(Level::Read), since).is_none());
+        assert!(!questions.settled(&question(Level::Read), since));
         questions.settle(&question(Level::Read), Choice::Session);
-        assert!(questions.settled(&question(Level::Read), since).is_some());
-        assert!(questions.settled(&question(Level::Input), since).is_none());
+        assert!(questions.settled(&question(Level::Read), since));
+        assert!(!questions.settled(&question(Level::Input), since));
         let later = Instant::now() + 2 * SETTLE;
-        assert!(questions.settled(&question(Level::Read), later).is_none());
+        assert!(!questions.settled(&question(Level::Read), later));
     }
 }

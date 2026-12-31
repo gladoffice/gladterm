@@ -245,7 +245,9 @@ impl Source {
     }
 
     fn file(&self) -> io::Result<fs::File> {
-        files::with_project_file(&self.root, &self.file, |path| {
+        // The user can keep the whole folder elsewhere and leave a link.
+        let root = files::canonicalize(&self.root)?;
+        files::with_project_file(&root, &self.file, |path| {
             let file = files::open_no_follow(path)?;
             if !file.metadata()?.is_file() {
                 return Err(io::ErrorKind::InvalidInput.into());
@@ -298,25 +300,43 @@ pub fn related_file(
     cancelled: &AtomicBool,
     emit: impl FnMut(Hit) -> bool,
 ) -> Report {
-    Target::Related(file).search(limit, cancelled, emit)
+    Target::related(file).search(limit, cancelled, emit)
 }
 
-enum Target<'a> {
+/// How agents can have recorded a folder or file: as given and without links.
+/// This asks the disk, so call it once for a search and only on a worker.
+fn places(path: &Path) -> Vec<PathBuf> {
+    let mut places = vec![path.to_owned(), files::resolve(path)];
+    places.dedup();
+    places
+}
+
+fn within(folder: &Path, roots: &[PathBuf]) -> bool {
+    roots.iter().any(|root| folder.starts_with(root))
+}
+
+enum Target {
     Text {
         regex: Regex,
         // The query as JSON may write it. None parses every record.
         raw: Option<Regex>,
-        root: Option<&'a Path>,
+        /// The `places` of the folder. None searches all of them.
+        roots: Option<Vec<PathBuf>>,
         /// Search one known session, whoever started it.
         session: bool,
         lines: bool,
         filter: Filter,
     },
-    Related(&'a Path),
+    /// The `places` of the file.
+    Related(Vec<PathBuf>),
 }
 
-impl<'a> Target<'a> {
-    fn text(query: &Query, root: Option<&'a Path>, session: bool) -> Result<Self, regex::Error> {
+impl Target {
+    fn related(file: &Path) -> Self {
+        Self::Related(places(file))
+    }
+
+    fn text(query: &Query, root: Option<&Path>, session: bool) -> Result<Self, regex::Error> {
         // A line break in a message can also join two JSON strings.
         let raw = if query.regex || query.text.contains(|c| c < ' ') {
             None
@@ -328,7 +348,7 @@ impl<'a> Target<'a> {
         Ok(Self::Text {
             regex: query.pattern()?,
             raw,
-            root,
+            roots: root.map(places),
             session,
             // Only a whole message can contain a query with a line break.
             lines: (session || query.text.is_empty()) && !query.text.contains('\n'),
@@ -425,10 +445,10 @@ impl<'a> Target<'a> {
     fn candidate(&self, line: &str) -> bool {
         let found = match self {
             Self::Text { raw, .. } => raw.as_ref().is_none_or(|raw| raw.is_match(line)),
-            Self::Related(path) => path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|name| {
+            Self::Related(paths) => paths
+                .iter()
+                .filter_map(|path| path.file_name()?.to_str())
+                .any(|name| {
                     name.chars().any(|c| c < ' ' || matches!(c, '"' | '\\')) || line.contains(name)
                 }),
         };
@@ -441,8 +461,8 @@ impl<'a> Target<'a> {
     fn includes(&self, folders: &[PathBuf]) -> bool {
         match self {
             Self::Text {
-                root: Some(root), ..
-            } => folders.iter().any(|folder| folder.starts_with(root)),
+                roots: Some(roots), ..
+            } => folders.iter().any(|folder| within(folder, roots)),
             _ => true,
         }
     }
@@ -542,7 +562,8 @@ fn collect(
             return;
         }
         let dir = root.join(&relative);
-        if dir.is_symlink() {
+        // Only the top folder can be a link.
+        if depth > 0 && dir.is_symlink() {
             continue;
         }
         let entries = match fs::read_dir(dir) {
@@ -595,7 +616,8 @@ fn collect(
 
 /// The payload of the first record, or null.
 fn codex_header(log: &mut Log) -> io::Result<Value> {
-    let mut header = serde_json::from_slice::<Value>(&log.record(0, None)?).unwrap_or_default();
+    let mut header =
+        gladterm_control::json::parse::<Value>(&log.record(0, None)?).unwrap_or_default();
     Ok(if header["type"] == "session_meta" {
         header["payload"].take()
     } else {
@@ -675,7 +697,7 @@ fn scan(
         if !pending && !target.candidate(line) {
             return true;
         }
-        let Ok(row) = serde_json::from_str::<Value>(line) else {
+        let Ok(row) = gladterm_control::json::parse::<Value>(bytes) else {
             pending = false;
             return true;
         };
@@ -838,7 +860,7 @@ fn fingerprint(bytes: &[u8]) -> u64 {
 fn read_message(log: &mut Log, agent: Agent, hit: &Hit) -> io::Result<String> {
     let bytes = log.record(hit.at, Some(hit.length))?;
     if fingerprint(&bytes) == hit.fingerprint
-        && let Ok(row) = serde_json::from_slice(&bytes)
+        && let Ok(row) = gladterm_control::json::parse(&bytes)
         && let Some((_, text)) = message(agent, &row)
     {
         return Ok(text);

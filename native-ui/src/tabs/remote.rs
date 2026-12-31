@@ -11,8 +11,8 @@ use crate::{
 };
 use gladterm_control::commands::host::Pairing;
 use gpui::{
-    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, Window, div, prelude::*, px,
-    rgb,
+    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, Task, Window, div, prelude::*,
+    px, rgb,
 };
 use std::{fs, io, path::PathBuf, process::Child};
 pub(super) use tunnel::Host;
@@ -124,7 +124,12 @@ pub(super) struct Hosts {
     highlighted: Option<usize>,
     target: Entity<Draft>,
     socket: Entity<Draft>,
-    error: Option<String>,
+    /// What the form held before the user changed it.
+    opened: Option<Host>,
+    /// Why the saved hosts cannot be read.
+    unread: Option<String>,
+    reading: Option<Task<()>>,
+    pub(super) error: Option<String>,
 }
 
 impl Hosts {
@@ -137,12 +142,11 @@ impl Hosts {
                 field
             })
         };
-        let (profiles, error) = match saved() {
-            Ok(v) => (v, None),
-            Err(e) => (vec![], Some(msg("Check gladterm/hosts.json. {}", &[&e]))),
-        };
+        let (profiles, unread) = Self::read();
         Self {
             profiles,
+            unread,
+            reading: None,
             scroll: Default::default(),
             highlighted: None,
             pairing: None,
@@ -151,8 +155,43 @@ impl Hosts {
                 crate::platform::local::suggested_remote_socket(),
                 "/absolute/path/to/control",
             ),
-            error,
+            opened: None,
+            error: None,
         }
+    }
+
+    fn read() -> (Vec<Host>, Option<String>) {
+        match saved() {
+            Ok(list) => (list, None),
+            Err(e) => (vec![], Some(msg("Check gladterm/hosts.json. {}", &[&e]))),
+        }
+    }
+
+    /// Show hosts.json as it is now without letting the window wait for the disk.
+    pub(super) fn read_again(&mut self, cx: &mut Context<SettingsWindow>) {
+        let read = cx.background_spawn(async { Self::read() });
+        self.reading = Some(cx.spawn(async move |settings, cx| {
+            let (list, unread) = read.await;
+            let _ = settings.update(cx, |settings, cx| settings.hosts.show(list, unread, cx));
+        }));
+    }
+
+    /// What the user entered stays, also what came while the file was read.
+    fn show(&mut self, list: Vec<Host>, unread: Option<String>, cx: &mut Context<SettingsWindow>) {
+        if list != self.profiles {
+            self.refresh(list, cx);
+        }
+        self.unread = unread;
+        cx.notify();
+    }
+
+    /// Empty the form.
+    fn clear(&mut self, cx: &mut Context<SettingsWindow>) {
+        let blank = Host {
+            target: String::new(),
+            socket: crate::platform::local::suggested_remote_socket(),
+        };
+        self.edit(&blank, cx);
     }
 
     fn edit(&mut self, host: &Host, cx: &mut Context<SettingsWindow>) {
@@ -160,13 +199,23 @@ impl Hosts {
             .update(cx, |draft, cx| draft.set_text(host.target.clone(), cx));
         self.socket
             .update(cx, |draft, cx| draft.set_text(host.socket.clone(), cx));
+        self.opened = Some(host.clone());
         self.error = None;
     }
 
-    /// Follow a change that a command made in the saved list.
-    pub(super) fn refresh(&mut self, list: Vec<Host>) {
+    /// Follow a change of the saved list. What the user entered stays, and a read
+    /// that began before is out of date.
+    pub(super) fn refresh(&mut self, list: Vec<Host>, cx: &mut Context<SettingsWindow>) {
+        self.reading = None;
+        let entered = self.unsaved(cx);
         self.highlighted = None;
         self.profiles = list;
+        self.unread = None;
+        // The form still holds a host as it was before. Saving it would undo
+        // the change.
+        if !entered && self.edited(cx) {
+            self.clear(cx);
+        }
     }
 
     /// Never a code, an address or a key.
@@ -202,9 +251,11 @@ impl Hosts {
     pub(super) fn focus_socket(&self, w: &mut Window, cx: &mut Context<SettingsWindow>) {
         w.focus(&self.socket.read(cx).focus.clone(), cx);
     }
-    pub(super) fn reveal(&mut self, i: usize) {
-        self.highlighted = Some(i);
-        self.scroll.scroll_to_item(i + 1);
+    pub(super) fn reveal(&mut self, target: &str) {
+        self.highlighted = self.profiles.iter().position(|host| host.target == target);
+        if let Some(i) = self.highlighted {
+            self.scroll.scroll_to_item(i + 1);
+        }
     }
     pub(super) fn focus(&self, w: &mut Window, cx: &mut Context<SettingsWindow>) {
         let socket = &self.socket.read(cx).focus;
@@ -231,10 +282,10 @@ impl Hosts {
         if self.composing(cx) {
             return false;
         }
-        if !self.edited(cx) {
+        if !self.unsaved(cx) {
             return true;
         }
-        self.error = Some(tr("Close Hosts to discard your unsaved edits.").into());
+        self.error = Some(tr("Save or discard your edits first.").into());
         cx.notify();
         false
     }
@@ -242,10 +293,12 @@ impl Hosts {
     fn edited(&self, cx: &App) -> bool {
         let suggested = crate::platform::local::suggested_remote_socket();
         let (target, socket) = (self.target.read(cx), self.socket.read(cx));
-        new_host(target.text(), socket.text(), &suggested, &self.profiles)
+        // Saving trims them, too.
+        let (target, socket) = (target.text().trim(), socket.text().trim());
+        new_host(target, socket, &suggested, &self.profiles)
     }
 
-    /// Whether closing the window would lose something the user entered.
+    /// Whether leaving would lose something the user entered.
     pub(super) fn unsaved(&self, cx: &App) -> bool {
         self.composing(cx)
             || self.edited(cx)
@@ -298,6 +351,11 @@ impl Hosts {
                                 .child(crate::speech::text(tr(title))),
                         ),
                 )
+                .children(self.error.clone().map(|text| {
+                    div()
+                        .text_color(rgb(ui.warning))
+                        .child(crate::speech::news(text))
+                }))
                 .child(crate::scrollbar::Panel(
                     div()
                         .id("pair-scroll")
@@ -345,9 +403,14 @@ impl Hosts {
         for (i, host) in self.profiles.iter().enumerate() {
             let forget = host.clone();
             let connect = host.clone();
+            let edit = host.clone();
             content = content.child(
                 div()
-                    .id(("ssh-host", i))
+                    // A host can change between the press and the release of a button.
+                    .id(gpui::SharedString::from(format!(
+                        "ssh-host-{} {}",
+                        host.target, host.socket
+                    )))
                     .when(self.highlighted == Some(i), |r| r.bg(rgb(ui.selected)))
                     .flex_none()
                     .flex()
@@ -378,7 +441,9 @@ impl Hosts {
                     .child(
                         button("Edit")
                             .aria_description(host.target.clone())
-                            .on_click(cx.listener(move |tabs, _, w, cx| tabs.edit_host(i, w, cx))),
+                            .on_click(
+                                cx.listener(move |tabs, _, w, cx| tabs.edit_host(&edit, w, cx)),
+                            ),
                     )
                     .child(
                         button("Connect")
@@ -396,7 +461,7 @@ impl Hosts {
             .child(caption().child(crate::speech::text(tr("GladTerm socket on the host"))))
             .child(self.socket.clone())
             .child(caption().child(crate::speech::text(tr("Use a trusted SSH alias with key-based login. Check the user ID in the path. Saving replaces the same alias."))))
-            .when_some(self.error.clone(), |s, text| s.child(div().text_color(rgb(ui.warning)).child(crate::speech::news(text))));
+            .children([&self.unread, &self.error].into_iter().flatten().cloned().map(|text| div().text_color(rgb(ui.warning)).child(crate::speech::news(text))));
         card.child(
             div()
                 .flex_none()
@@ -424,6 +489,12 @@ impl Hosts {
                 .child(caption().flex_1().min_w_0().child(crate::speech::text(tr(
                     "SSH    ·    OpenSSH config and keys",
                 ))))
+                .when(self.edited(cx), |row| {
+                    row.child(button("Discard").on_click(cx.listener(|tabs, _, _, cx| {
+                        tabs.hosts.clear(cx);
+                        cx.notify();
+                    })))
+                })
                 .child(
                     crate::button::stop(super::picker::page_button(ui, "Save & connect", true), cx)
                         .on_click(cx.listener(|tabs, _, w, cx| tabs.dial_host(None, w, cx))),
@@ -502,9 +573,12 @@ impl SettingsWindow {
         let on_button = !in_socket && !target.is_focused(window);
         match key.key.as_str() {
             "escape" if hosts.pairing.is_some() => {
-                self.hosts.pairing = None;
-                self.hosts.focus(window, cx);
-                cx.notify();
+                if self.hosts.can_leave(cx) {
+                    self.hosts.pairing = None;
+                    self.hosts.error = None;
+                    self.hosts.focus(window, cx);
+                    cx.notify();
+                }
             }
             "escape" => self.close(window, cx),
             _ if hosts.pairing.is_some() => return,
@@ -525,12 +599,12 @@ impl SettingsWindow {
         cx.stop_propagation();
     }
 
-    fn edit_host(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
+    fn edit_host(&mut self, host: &Host, w: &mut Window, cx: &mut Context<Self>) {
         let hosts = &mut self.hosts;
         if !hosts.can_leave(cx) {
             return;
         }
-        hosts.edit(&hosts.profiles[i].clone(), cx);
+        hosts.edit(host, cx);
         let focus = hosts.target.read(cx).focus.clone();
         w.focus(&focus, cx);
         cx.notify();
@@ -540,12 +614,12 @@ impl SettingsWindow {
         let hosts = &mut self.hosts;
         match update_profile(host, true) {
             Ok(list) => {
-                hosts.refresh(list);
+                hosts.refresh(list, cx);
                 hosts.error = None;
             }
             Err(e) => {
                 if let Ok(list) = saved() {
-                    hosts.refresh(list);
+                    hosts.refresh(list, cx);
                 }
                 hosts.error = Some(msg("Cannot update hosts.json. {}", &[&e]));
             }
@@ -566,7 +640,7 @@ impl SettingsWindow {
         };
         let open = || -> io::Result<Route> {
             if selected.is_some() {
-                hosts.refresh(saved()?);
+                hosts.refresh(saved()?, cx);
                 check_profile(&hosts.profiles, &host)?;
             }
             host.validate().map_err(io::Error::other)?;
@@ -582,12 +656,30 @@ impl SettingsWindow {
                         "Another window still uses the old socket of this host. Disconnect the host there first.",
                     )));
                 }
-                update_profile(&host, false)?;
+                if let Some(opened) = &hosts.opened
+                    && opened.target == host.target
+                {
+                    let list = saved()?;
+                    if let Err(changed) = check_profile(&list, opened) {
+                        // The list shows the change now, so the next save counts.
+                        hosts.opened = None;
+                        hosts.refresh(list, cx);
+                        return Err(changed);
+                    }
+                }
+                hosts.refresh(update_profile(&host, false)?, cx);
+                hosts.opened = Some(host.clone());
             }
             existing.map_or_else(|| Route::new(host), Ok)
         };
         match open() {
-            Ok(route) => self.workspace(w, cx, |tabs, w, cx| tabs.browse_route(route, w, cx)),
+            Ok(route) => {
+                // This window stays open if the main one waits for something else.
+                let blocked = self.main.read(cx).ok().and_then(|tabs| tabs.blocked(cx));
+                self.hosts.error = blocked.map(|reason| tr(reason).into());
+                cx.notify();
+                self.workspace(w, cx, |tabs, w, cx| tabs.browse_route(route, w, cx));
+            }
             Err(e) => {
                 hosts.error = Some(e.to_string());
                 cx.notify();

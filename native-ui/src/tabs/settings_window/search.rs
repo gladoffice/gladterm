@@ -19,13 +19,13 @@ pub(super) struct Search {
     _subscription: Subscription,
 }
 
-#[derive(Clone, Copy)]
 enum Target {
     Section,
     Preference(Control, usize),
     AgentField(usize),
     Agent(Kind, usize),
-    Host(usize),
+    /// Its name, because opening the page can change the list.
+    Host(String),
     Socket,
     Plugin(usize),
     Shortcut(Cmd),
@@ -196,8 +196,12 @@ impl SettingsWindow {
                                 }
                             }
                             Widget::Hosts => {
-                                for (i, host) in self.hosts.profiles.iter().enumerate() {
-                                    add(&host.target, &host.socket, Target::Host(i));
+                                for host in &self.hosts.profiles {
+                                    add(
+                                        &host.target,
+                                        &host.socket,
+                                        Target::Host(host.target.clone()),
+                                    );
                                 }
                             }
                             Widget::Plugins => {
@@ -212,7 +216,10 @@ impl SettingsWindow {
                                 }
                             }
                             Widget::Shortcuts => {
-                                for spec in Cmd::ALL {
+                                for spec in Cmd::ALL
+                                    .iter()
+                                    .filter(|s| crate::platform::unsupported(s.action).is_none())
+                                {
                                     add(
                                         spec.title,
                                         &format!(
@@ -267,7 +274,7 @@ impl SettingsWindow {
             .any(|h| matches!(h.target, Target::Preference(..)));
         for (i, hit) in hits.into_iter().enumerate() {
             let control = hit.control;
-            let target = hit.target;
+            let preference = matches!(hit.target, Target::Preference(..));
             let spec = control.spec();
             let title = format!("{}  /  {}", tr(hit.page.label()), hit.detail);
             let jump = crate::button::button(("match", i), title.clone())
@@ -293,7 +300,7 @@ impl SettingsWindow {
                         .text_color(rgb(ui.muted))
                         .child(crate::speech::text(tr(&spec.description))),
                 );
-            if matches!(target, Target::Preference(..)) {
+            if preference {
                 let editor = self.editor.widget(control, true, cx);
                 line = line.child(div().flex().mt_1().child(editor));
             }
@@ -322,7 +329,7 @@ impl SettingsWindow {
             Target::AgentField(i) => self.focus_agent_field(i, w, cx),
             Target::Agent(kind, i) => self.reveal_agent(kind, i, w, cx),
             Target::Socket => self.hosts.focus_socket(w, cx),
-            Target::Host(i) => self.hosts.reveal(i),
+            Target::Host(ref target) => self.hosts.reveal(target),
             Target::Plugin(i) => {
                 if let Some(p) = self.plugins.as_mut() {
                     p.select(i);

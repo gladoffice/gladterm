@@ -168,9 +168,7 @@ async fn permit_older(
         }
         Err(e) => return Err(Failure::before(e)),
     };
-    if verdict.caller.agent.is_none() {
-        return Ok(order);
-    }
+    // Without an agent as the caller this only denies input to one that waits.
     match verdict.decision {
         Decision::Allow => Ok(order),
         Decision::Deny(reason) => Err(Failure::denied(reason)),
@@ -309,8 +307,10 @@ async fn answered(
     cx: &mut AsyncWindowContext,
 ) -> Result<(), Failure> {
     let reply = match ask(tabs, service, number, cx).await? {
-        Choice::Once => permission::Reply::Once,
-        _ => permission::Reply::Session,
+        Choice::Session => permission::Reply::Session,
+        // "Always" is only in the settings, where the user can take it back. If
+        // they could not be saved, it counts for this command.
+        _ => permission::Reply::Once,
     };
     let answer = wire::answer(service, number, reply).await;
     answer.map_err(Failure::before)
@@ -347,12 +347,13 @@ async fn ask(
             Failure::denied("Too many questions wait for the user already. Ask for less at once.")
         })?;
     let _turn = turn.await;
-    // The answer to an earlier question can cover this one.
-    if let Some(choice) = tabs
+    // The answer to an earlier question can cover this one. What lasts is stored
+    // already. Storing it again would bring back what the user revoked meanwhile.
+    if tabs
         .update(cx, |tabs, _| tabs.questions.settled(&question, since))
         .map_err(failure)?
     {
-        return Ok(choice);
+        return Ok(Choice::Once);
     }
     let answer = tabs
         .update_in(cx, |tabs, w, cx| {
@@ -375,7 +376,6 @@ async fn ask(
     }
 }
 
-#[allow(dead_code)]
 impl Tabs {
     /// Check another permission from a handler. The level and the target of the
     /// command itself are already checked. Use this if the arguments touch more
@@ -502,25 +502,6 @@ impl Tabs {
         self.groups
             .iter()
             .position(|group| group.tree.contains(pane))
-    }
-
-    /// Run something without changing the selected pane, for commands without
-    /// --focus. It restores the selection if that pane still exists.
-    pub(super) fn keep_focus<T>(
-        &mut self,
-        order: &Order,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-        work: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) -> T,
-    ) -> T {
-        let before = self.groups.get(self.group).map(|group| group.selected);
-        let result = work(self, w, cx);
-        if let Some(pane) = before.filter(|pane| !order.focus && self.tab_with(*pane).is_some())
-            && self.groups.get(self.group).map(|group| group.selected) != Some(pane)
-        {
-            self.select_view(pane, w, cx);
-        }
-        result
     }
 
     /// INSTANCE:SESSION of the terminal in a pane, `None` for a tool.

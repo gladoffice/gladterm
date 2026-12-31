@@ -154,6 +154,7 @@ pub(super) enum Control {
     BarLigatures,
     StatusLigatures,
     Width,
+    Sides,
     Cjk,
     EditorCjkColumns,
     AutoSpacing,
@@ -241,6 +242,7 @@ impl Control {
             Self::CheckUpdates => &mut p.check_updates,
             Self::Scrollbars => &mut p.vertical_scrollbars,
             Self::Width => &mut p.full_width,
+            Self::Sides => &mut p.chat_sides,
             Self::Wrap => &mut p.editor_wrap,
             _ => return None,
         })
@@ -415,7 +417,7 @@ fn merge_saved(
             }
         )+};
     }
-    remembered!(editor_wrap close_tab close_window agent_permissions enabled_plugins files);
+    remembered!(editor_wrap close_tab close_window agent_permissions enabled_plugins plugin_parts files);
     // It can hold a newer rule for agents, so changes on both sides conflict.
     if options.kept == opened.kept {
         merged.kept = disk.kept.clone();
@@ -455,11 +457,18 @@ impl Editor {
         Ok(())
     }
 
-    /// Follow an installation, which changed only this in the file.
-    pub(super) fn forget_plugin(&mut self, id: &str) {
-        self.options.forget_plugin(id);
+    /// Follow a change of the plugins that was saved without this window. Other
+    /// edits stay. The text of a JSON draft still has the old values, so Save
+    /// refuses the draft if it also changes them.
+    pub(super) fn follow(&mut self, edit: &impl Fn(&mut Preferences)) {
+        if self.source.as_ref().is_some_and(|source| source.is_draft()) {
+            let changed = ["enabled_plugins", "plugin_parts", "agent_permissions"];
+            self.reloaded.extend(changed.map(str::to_owned));
+            return;
+        }
+        edit(&mut self.options);
         if let Ok(opened) = &mut self.opened {
-            opened.forget_plugin(id);
+            edit(opened);
         }
     }
 
@@ -711,7 +720,8 @@ impl super::Tabs {
             || old.chat_fallbacks != options.chat_fallbacks
             || old.font_fallbacks != options.font_fallbacks
             || old.chat_size != options.chat_size
-            || old.full_width != options.full_width;
+            || old.full_width != options.full_width
+            || old.chat_sides != options.chat_sides;
         let icons = old.file_icons != options.file_icons;
         let theme = old.paint != options.paint
             || old.appearance != options.appearance
@@ -719,9 +729,9 @@ impl super::Tabs {
         let background = (old.window_background() != options.window_background())
             .then(|| options.window_background());
         set_language(options.language);
-        if language {
-            cx.refresh_windows();
-        }
+        // Search and other small windows show the colors, fonts and texts, too.
+        // This happens once for each save, never while a value is dragged.
+        cx.refresh_windows();
         #[cfg(target_os = "macos")]
         if language {
             crate::platform::menu::translate(cx);
@@ -732,9 +742,13 @@ impl super::Tabs {
             sound::keep(&options.notification_sound, None, cx);
         }
         let plugins = old.enabled_plugins != options.enabled_plugins;
+        let parts = old.plugin_parts != options.plugin_parts;
         cx.set_global(options);
         if plugins {
             crate::packages::sync(cx);
+        }
+        if parts {
+            cx.refresh_windows();
         }
         if icons {
             Icons::install(cx);
@@ -970,6 +984,48 @@ impl SettingsWindow {
         }
     }
 
+    /// Whether nothing is edited that has a Save of its own: an agent, a host or
+    /// the JSON of a separate file. If something is, this shows it with the reason.
+    pub(super) fn may_close(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.editor.error = None;
+        let source = self.editor.source.as_ref();
+        let source = source.is_some_and(|s| !s.is_draft()) && !self.leave_source(true, w, cx);
+        let form = self.editor.agents.as_ref();
+        let page = if form.is_some_and(|form| form.edited(cx)) {
+            Page::Acp
+        } else if self.hosts.unsaved(cx) {
+            Page::Hosts
+        } else if source {
+            self.page
+        } else {
+            return true;
+        };
+        let elsewhere = |s: &Self, cx: &App| s.page != page || s.filtering(cx);
+        if !source && elsewhere(self, cx) {
+            self.select(page, w, cx);
+        }
+        // A dialog or an input method can keep the user on another page.
+        let elsewhere = elsewhere(self, cx);
+        let reason = Some(tr("Save or discard your edits first.").to_owned());
+        if let Some(dialog) = &self.dialog {
+            dialog.update(cx, |dialog, cx| {
+                dialog.error = reason;
+                cx.notify();
+            });
+        } else if let Some(dialog) = &mut self.editor.dialog {
+            dialog.error = reason;
+        } else if !source && self.page == Page::Hosts && !self.filtering(cx) {
+            self.hosts.error = reason;
+        } else if source || elsewhere {
+            // Invalid JSON in the way has already given its own reason.
+            self.editor.error = self.editor.error.take().or(reason);
+        } else if let Some(form) = &mut self.editor.agents {
+            form.can_leave(cx);
+        }
+        cx.notify();
+        false
+    }
+
     pub(super) fn finish_preferences(
         &mut self,
         save: bool,
@@ -981,18 +1037,13 @@ impl SettingsWindow {
             return;
         }
         if save {
-            if p.agents.as_ref().is_some_and(|form| form.edited(cx)) {
-                p.error = Some(format!(
-                    "{} · {}",
-                    tr("Agents"),
-                    tr("Save or discard your edits first.")
-                ));
-                cx.notify();
+            if !self.may_close(w, cx) {
                 return;
             }
+            let p = &mut self.editor;
             p.picker.close();
             if let Err(e) = p.read_edits(cx).and_then(|_| {
-                let turn = Preferences::turn();
+                let turn = Preferences::turn(&Preferences::path()?)?;
                 p.merge_disk(cx.global::<Preferences>())?;
                 p.library.stage(&mut p.options);
                 saved::store(&p.options, &mut p.library, &mut p.icon_library, &turn)
@@ -1639,13 +1690,19 @@ impl Editor {
                 .bg(rgb(t.chat.0))
                 .child(
                     div()
-                        .rounded_md()
-                        .px_2()
-                        .py(px(3.))
-                        .truncate()
-                        .bg(rgb(t.message.0))
-                        .text_color(rgb(t.message.ink(0xe4efff)))
-                        .child(tr("Review changes")),
+                        .flex()
+                        .when(self.options.chat_sides, |s| s.justify_end())
+                        .child(
+                            div()
+                                .min_w_0()
+                                .rounded_xl()
+                                .px_3()
+                                .py(px(3.))
+                                .truncate()
+                                .bg(rgb(t.message.0))
+                                .text_color(rgb(t.message.ink(0xe4efff)))
+                                .child(tr("Review changes")),
+                        ),
                 )
                 .child(
                     div().mt_1().p_1().rounded_md().bg(rgb(t.composer.0)).child(
@@ -2101,6 +2158,9 @@ impl Editor {
                         }
                     })
             }))
+            .child(help_text(cx, ui).whitespace_normal().child(crate::speech::text(tr(
+                "Answers for a session are not in this list. Use gladterm permission list to see them and gladterm permission revoke to take them back.",
+            ))))
             .child(help_text(cx, ui).whitespace_normal().child(crate::speech::text(tr(
                 "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.",
             ))))

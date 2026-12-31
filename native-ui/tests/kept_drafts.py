@@ -5,6 +5,7 @@ import subprocess as sp
 
 import classic
 from acp_fixture import at_prompt, chat, desktop, frame, kill, typing
+from closing import click_end
 from crash import serve, window
 from editor import check_draft, check_kept_draft, keys
 from flow import (
@@ -22,7 +23,7 @@ from flow import (
 )
 from harness import plugin, ready
 from sessions import close_window
-from workspace import send, title
+from workspace import palette, send, title
 
 from tests.test_daemon import visible
 
@@ -163,6 +164,23 @@ def exercise(api, wid):
     )
 
 
+def detach_and_exit(api, wid):
+    """Keep the draft, then end its agent but not the shell."""
+    group = api.call("foreground", id=1)["target"]["group"]
+    keys("ctrl+shift+w")
+    title(wid, "Unsaved drafts")
+    keys("k")
+    show_detached_sessions(wid)
+    kill(group)
+    wait("agent gone", lambda: at_prompt(api))
+
+
+def reattach(api, wid):
+    keys("Return")
+    title(wid, "Session 1")
+    wait("shell without an agent", lambda: typing(api))
+
+
 def other_agent(api, wid):
     """A shell can run no agent, or a different one, when its tab comes back."""
     text = "written for kimi"
@@ -171,30 +189,16 @@ def other_agent(api, wid):
         # The notice beside Sessions, without the cell count on the right.
         return screen().crop((390, 838, 760, 866)).tobytes()
 
-    def detach_and_exit():
-        group = api.call("foreground", id=1)["target"]["group"]
-        keys("ctrl+shift+w")
-        title(wid, "Unsaved drafts")
-        keys("k")
-        show_detached_sessions(wid)
-        kill(group)
-        wait("agent gone", lambda: at_prompt(api))
-
-    def reattach():
-        keys("Return")
-        title(wid, "Session 1")
-        wait("shell without an agent", lambda: typing(api))
-        assert text not in visible(frame(api))
-
     wait("interactive shell", lambda: typing(api))
     send('"$GLADTERM_TEST_CLI" inline kimi --acp -- acp')
     wait("first Chat", chat)
     x("type", text)
     check_draft(text)
-    detach_and_exit()
+    detach_and_exit(api, wid)
 
     # The draft waits for the agent it was written for.
-    reattach()
+    reattach(api, wid)
+    assert text not in visible(frame(api))
     # Only this window has it, so ending the shell must not lose it silently.
     refused = sp.run(
         [CLI[0], "tab", "close", "--tab", "1", "--end"],
@@ -209,10 +213,11 @@ def other_agent(api, wid):
     check_kept_draft(text)
     x("sleep", 0.5)
     hint = footer()
-    detach_and_exit()
+    detach_and_exit(api, wid)
 
     # Another agent gets the text too, with a notice that names its origin.
-    reattach()
+    reattach(api, wid)
+    assert text not in visible(frame(api))
     send(
         'stty sane; "$GLADTERM_TEST_CLI" inline qwen --acp -- --acp --experimental-skills'
     )
@@ -223,6 +228,27 @@ def other_agent(api, wid):
     assert text not in visible(frame(api))
 
 
+def beside_finished(api, wid):
+    """The question about a kept draft ends no more than the user chose before."""
+    wait("interactive shell", lambda: typing(api))
+    send('"$GLADTERM_TEST_CLI" inline kimi --acp -- acp')
+    wait("Chat", chat)
+    x("type", "unsent")
+    check_draft("unsent")
+    detach_and_exit(api, wid)
+    reattach(api, wid)
+    palette(wid, "pane.split_right", "Session 2")
+    send("exit")
+    wait("finished shell", lambda: api.call("list")["sessions"][1]["exit"])
+    palette(wid, "tab.close", "Close tab")
+    click_end()
+    title(wid, "End session")
+    capture("end-with-kept-draft")
+    keys("y")
+    # The finished session only left the window and keeps its history.
+    wait("tab closed", lambda: [s["id"] for s in api.call("list")["sessions"]] == [2])
+
+
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise SystemExit("Run via native-ui/tests/run.sh")
@@ -231,6 +257,8 @@ if __name__ == "__main__":
         exercise(api, wid)
     with desktop("kept-drafts") as (_, api, wid):
         other_agent(api, wid)
+    with desktop("kept-draft-beside-finished") as (_, api, wid):
+        beside_finished(api, wid)
     print(
         "Chat draft survived detach and control changes, then retired on session end."
     )

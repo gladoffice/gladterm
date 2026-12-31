@@ -37,6 +37,8 @@ mod platform;
 #[path = "../../shared/plugin_paths.rs"]
 mod plugin_paths;
 mod plugins;
+#[path = "../../shared/powershell.rs"]
+mod powershell;
 mod project_search;
 mod rules;
 mod spacing;
@@ -1049,6 +1051,60 @@ impl Render for Client {
             packages::badge(width * 0.25, height, owner, |cx| self.seen(id, cx), cx)
         });
         let badge = badge.flatten();
+        let gap = px(if compact { 8. } else { 14. });
+        let bar = cx.global::<theme::Preferences>().bar_height() - 4.;
+        let content = div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .items_center()
+            .gap(gap)
+            .when(self.handoff.is_none(), |s| {
+                s.child(
+                    div()
+                        .flex_none()
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .when(self.active, |s| s.text_color(rgb(theme.ui().link)))
+                        .child(format!("PTY {}", self.view.id)),
+                )
+            })
+            .when_some(self.route.host(), |footer, host| {
+                footer.child(
+                    div()
+                        .max_w(px((width * 0.3).min(180.)))
+                        .truncate()
+                        .child(format!("SSH  {}", host.target)),
+                )
+            })
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .when(self.handoff.is_some(), |s| {
+                        s.text_color(rgb(theme.ui().warning))
+                    })
+                    .id("status")
+                    .when(self.speech.is_some() && !notice.is_empty(), |s| {
+                        s.spoken(words(tr(notice).to_owned()))
+                    })
+                    .child(tr(notice).to_owned()),
+            );
+        // A message and the host of a remote terminal have to stay visible.
+        let quiet = notice.is_empty() && self.route.host().is_none() && !self.waits(cx);
+        let content = if quiet && !compact {
+            let id = cx.entity_id();
+            packages::part(
+                packages::Place::StatusContent,
+                (width * 0.5, bar),
+                cx.weak_entity().into(),
+                |cx| self.seen(id, cx),
+                content,
+                cx,
+            )
+        } else {
+            content.into_any_element()
+        };
         let prefs = cx.global::<theme::Preferences>();
         let root = root.children(self.speech.as_ref().and_then(|s| s.announcement()));
         root.when_some(self.menu.as_deref(), |root, menu| {
@@ -1060,7 +1116,7 @@ impl Render for Client {
                 .flex()
                 .flex_none()
                 .items_center()
-                .gap(px(if compact { 8. } else { 14. }))
+                .gap(gap)
                 .h(px(prefs.bar_height()))
                 .px(px(if compact { 12. } else { 20. }))
                 .when(grip.is_some(), |s| s.pl(px(3.)))
@@ -1068,40 +1124,15 @@ impl Render for Client {
                 .border_color(rgb(0x273546))
                 .bg(rgb(theme.status.0))
                 .text_color(rgb(theme.status.ink(0x9eb3ce)))
-                .when(self.handoff.is_none(), |s| {
-                    s.child(
-                        div()
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .gap_1()
-                            .when_some(grip, |s, grip| s.child(grip))
-                            .font_weight(gpui::FontWeight::MEDIUM)
-                            .when(self.active, |s| s.text_color(rgb(theme.ui().link)))
-                            .child(format!("PTY {}", self.view.id)),
-                    )
-                })
-                .when_some(self.route.host(), |footer, host| {
-                    footer.child(
-                        div()
-                            .max_w(px((width * 0.3).min(180.)))
-                            .truncate()
-                            .child(format!("SSH  {}", host.target)),
-                    )
-                })
                 .child(
                     div()
+                        .flex()
                         .flex_1()
                         .min_w_0()
-                        .truncate()
-                        .when(self.handoff.is_some(), |s| {
-                            s.text_color(rgb(theme.ui().warning))
-                        })
-                        .id("status")
-                        .when(self.speech.is_some() && !notice.is_empty(), |s| {
-                            s.spoken(words(tr(notice).to_owned()))
-                        })
-                        .child(tr(notice).to_owned()),
+                        .items_center()
+                        .gap_1()
+                        .children(grip.filter(|_| self.handoff.is_none()))
+                        .child(content),
                 )
                 .children(badge)
                 .when_some(self.report_hint(width, cx), |footer, hint| {
@@ -1179,7 +1210,7 @@ fn run() -> Result<()> {
             let _ = found.send_blocking(());
         }
     });
-    let mut project = std::env::current_dir()?;
+    let mut project = None;
     let mut access = Access::Control;
     let mut temporary = false;
     let mut files = false;
@@ -1189,9 +1220,7 @@ fn run() -> Result<()> {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--project" => {
-                // Previews and file operations never follow links below the root.
-                let path = std::path::absolute(args.next().context(usage)?)?;
-                project = platform::files::canonicalize(&path).unwrap_or(path);
+                project = Some(std::path::absolute(args.next().context(usage)?)?);
             }
             "--watch" => access = Access::Watch,
             "--temporary" => temporary = true,
@@ -1204,6 +1233,14 @@ fn run() -> Result<()> {
             _ => bail!("{usage}"),
         }
     }
+    let project = match project {
+        None => std::env::current_dir()?,
+        // The last window has resolved it. A server that is away must not keep
+        // the new one from opening.
+        Some(path) if restart.is_some() => path,
+        // Previews and file operations never follow links below the root.
+        Some(path) => platform::files::canonicalize(&path).unwrap_or(path),
+    };
     let (mut preferences, error) = theme::Preferences::start();
     if let Some(error) = &error {
         eprintln!("{error}");
@@ -1286,6 +1323,8 @@ fn run() -> Result<()> {
         platform::menu::install(cx, Tabs::settings_from_menu, Tabs::quit, Tabs::may_quit);
         #[cfg(target_os = "macos")]
         platform::menu::on_reopen(cx, open_main);
+        #[cfg(windows)]
+        platform::session_end::install(cx, Tabs::stops_session, Tabs::save_at_session_end);
         update::start(cx);
         tabs::watch_settings(notices[0].clone(), cx);
         if files {
@@ -1371,18 +1410,25 @@ fn placement(saved: &Saved, cx: &App) -> Option<platform::window::Placement> {
     remember.then(|| saved.placement()).flatten()
 }
 
-fn window_bounds(placement: Option<platform::window::Placement>, cx: &App) -> WindowBounds {
+/// The place of a window with its screen, if that is known.
+type Place = (WindowBounds, Option<gpui::DisplayId>);
+
+fn window_bounds(placement: Option<platform::window::Placement>, cx: &App) -> Place {
     placement.map_or_else(
-        || WindowBounds::Windowed(platform::window::first_bounds(grid::initial_size(), cx)),
+        || {
+            let bounds = platform::window::first_bounds(grid::initial_size(), cx);
+            (WindowBounds::Windowed(bounds), None)
+        },
         |placement| placement.restore(cx),
     )
 }
 
-fn desktop_options(app_id: &'static str, bounds: WindowBounds, cx: &App) -> WindowOptions {
+fn desktop_options(app_id: &'static str, (bounds, screen): Place, cx: &App) -> WindowOptions {
     platform::window::with_own_title_bar(WindowOptions {
         window_background: cx.global::<theme::Preferences>().window_background(),
         app_id: Some(app_id.into()),
         window_bounds: Some(bounds),
+        display_id: screen,
         window_min_size: Some(platform::window::minimum_size()),
         ..Default::default()
     })

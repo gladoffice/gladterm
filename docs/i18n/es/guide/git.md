@@ -35,6 +35,7 @@ Si un archivo o el índice han cambiado desde que los revisaste, comprueba prime
 **Alt+Left** vuelve a la lista. **Esc** vuelve al terminal. Un campo con el foco del teclado conserva sus teclas.
 
 En la primera fila de cada vista de Git están sus botones y la rama. Debajo están la carpeta y **Actualizar**. Al actualizar, se vuelve a cargar lo que muestra la vista y se conserva la vista en paralelo. Hasta que termina, los botones para preparar o retirar del área de preparación están deshabilitados. Un parche abierto permanece abierto mientras su archivo tenga cambios en esa sección. El commit, archivo o rama seleccionados siguen seleccionados. Si ese elemento desaparece, no hay ninguna selección, e **Intro** y **Espacio** no hacen nada hasta que pulses una tecla de dirección.
+
 Sin pulsar **Actualizar**, un panel de Git visible sigue lo que otros programas preparan, confirman en commits o cambian de rama, y los archivos guardados en la carpeta principal del proyecto y en las carpetas que muestra un panel de Archivos visible. Tu mensaje y el archivo seleccionado se conservan, y una lista de cambios desplazada mantiene su posición. Un parche abierto, una lista de ramas y un **Historial** o un **Árbol de trabajo** que hayas desplazado se quedan como están. **Atrás** carga la nueva lista y **Actualizar** lo carga todo. Elige **Actualizar** después de que un programa haya cambiado archivos en otras carpetas, después de `git push` y para actualizar **Historial por línea**. Un panel oculto no lee nada hasta que se vuelve a mostrar.
 
 ## Preparar parte de un archivo
@@ -49,6 +50,7 @@ En **Control de versiones**, elige **Ramas** para ver las ramas locales y sus ú
 
 - Elige **Crear rama**, escribe un nombre y confirma con **Crear rama y cambiar a ella**. La rama nueva empieza en el commit actual. Los cambios preparados y no preparados se conservan.
 - Selecciona una rama existente y comprueba su nombre y su commit antes de confirmar con **Cambiar de rama**. Primero guarda los cambios abiertos y crea un commit con los cambios en archivos bajo seguimiento o muévelos. Git detiene el cambio de rama si fuera a sobrescribir un archivo sin seguimiento o ignorado.
+- En un clon parcial, como los creados con `--filter=blob:none`, un cambio de rama solo empieza si el contenido de la otra rama está en este equipo. De lo contrario, GladTerm indica que uses Git en la terminal y deja tus archivos como están. Esto también cuenta los archivos fuera de un sparse checkout.
 
 Estos controles funcionan localmente. Nunca obtienen ni envían datos de un repositorio remoto, fuerzan un cambio de rama ni guardan cambios automáticamente en el stash. Usa un terminal para las ramas remotas, los hooks o los filtros.
 

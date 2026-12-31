@@ -127,6 +127,21 @@ pub fn plain_program(argv: &[String]) -> bool {
         && !argv.iter().any(|arg| arg.contains(char::is_control))
 }
 
+/// The name of a program without its folder. Windows ignores the case and finds
+/// a program without its extension, so the name has neither there.
+pub fn program_stem(path: &str, windows: bool) -> String {
+    let separator = |c: char| c == '/' || windows && c == '\\';
+    let name = path.rsplit(separator).next().unwrap_or(path);
+    if !windows {
+        return name.to_owned();
+    }
+    let name = name.to_ascii_lowercase();
+    let stem = [".exe", ".cmd", ".bat", ".com"]
+        .iter()
+        .find_map(|extension| name.strip_suffix(extension));
+    stem.unwrap_or(&name).to_owned()
+}
+
 fn uuid(id: &str) -> bool {
     id.len() == 36
         && id.bytes().enumerate().all(|(i, c)| match i {
@@ -176,6 +191,32 @@ mod tests {
         }
         assert!(!valid(&[]) && !valid(&["pi", "\u{1b}[A"]));
         assert!(!valid(&["pi"; 257]));
+    }
+
+    #[test]
+    fn a_program_has_one_name_on_windows() {
+        for path in [
+            "pi",
+            "PI",
+            "pi.cmd",
+            r"C:\npm\pi.cmd",
+            r"C:\tools\Pi.EXE",
+            "C:/tools/pi.bat",
+            r"C:\tools/pi.com",
+        ] {
+            assert_eq!(program_stem(path, true), "pi", "{path}");
+        }
+        // Only one extension goes, and only one that Windows adds itself.
+        assert_eq!(program_stem("grok-1.0.34.exe", true), "grok-1.0.34");
+        assert_eq!(program_stem("pi.cmd.exe", true), "pi.cmd");
+        assert_eq!(program_stem("pi.ps1", true), "pi.ps1");
+        for (path, name) in [
+            ("/opt/pi", "pi"),
+            ("/opt/Pi.cmd", "Pi.cmd"),
+            (r"a\pi.exe", r"a\pi.exe"),
+        ] {
+            assert_eq!(program_stem(path, false), name);
+        }
     }
 
     #[test]

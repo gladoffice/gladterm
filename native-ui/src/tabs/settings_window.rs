@@ -163,30 +163,21 @@ impl Tabs {
     /// be lost, and keeps the layout.
     #[cfg(target_os = "macos")]
     pub(crate) fn may_quit(cx: &mut App, session_ends: bool) -> bool {
-        let windows = cx.windows();
-        let mut windows = windows.iter().filter_map(|w| w.downcast::<Self>());
-        if session_ends {
-            Self::learn_at_logout(cx);
+        let ready = if session_ends {
+            Self::stops_session(cx).is_none()
+        } else {
+            SettingsWindow::edited(cx).is_none()
+                && !(cx.windows().iter()).any(|w| w.downcast::<Self>().is_some())
+        };
+        if !ready {
+            cx.activate(true);
         }
-        // All windows together.
-        let until = std::time::Instant::now() + super::workspace::LOGOUT;
-        let ready = SettingsWindow::edited(cx).is_none();
-        if ready
-            && windows.all(|main| {
-                let ready = main.update(cx, |tabs, w, cx| {
-                    session_ends
-                        && !tabs.search_saving(cx)
-                        && !tabs.has_unsaved(cx)
-                        && tabs.save_at_logout(until, w, cx)
-                });
-                ready.unwrap_or(false)
-            })
-        {
-            return true;
+        match (session_ends, ready) {
+            (true, true) => Self::save_at_session_end(cx),
+            (false, false) => Self::quit(cx),
+            _ => {}
         }
-        cx.activate(true);
-        Self::quit(cx);
-        false
+        ready
     }
 
     pub(crate) fn desktop_closed(cx: &mut App, id: gpui::WindowId) {
@@ -259,6 +250,22 @@ impl Tabs {
             let window = cx.open_window(options, move |w, cx| {
                 cx.new(|cx| {
                     SettingsWindow::watch_focus(w, cx);
+                    let settings = cx.weak_entity();
+                    w.on_window_should_close(cx, move |w, cx| {
+                        let may = settings.update(cx, |s, cx| s.may_close(w, cx));
+                        let may = may.unwrap_or(true);
+                        if !may {
+                            // It can be minimized or behind another window.
+                            w.activate_window();
+                        }
+                        may
+                    });
+                    cx.observe_window_activation(w, |s: &mut SettingsWindow, w, cx| {
+                        if w.is_window_active() {
+                            s.read_again(w, cx);
+                        }
+                    })
+                    .detach();
                     let tabs = main.read(cx).unwrap();
                     let (keys, launchers) = (tabs.keys.clone(), tabs.launchers.clone());
                     let mut s = SettingsWindow {
@@ -348,11 +355,14 @@ impl SettingsWindow {
     }
 
     pub(super) fn workspace(
-        &self,
+        &mut self,
         w: &mut Window,
         cx: &mut Context<Self>,
         run: impl FnOnce(&mut Tabs, &mut Window, &mut Context<Tabs>),
     ) {
+        if !self.may_close(w, cx) {
+            return;
+        }
         let opened = self.main.update(cx, |tabs, w, cx| {
             w.activate_window();
             if tabs.blocked(cx).is_some() {
@@ -366,8 +376,10 @@ impl SettingsWindow {
         }
     }
 
-    pub(super) fn close(&self, w: &mut Window, cx: &mut Context<Self>) {
-        child_window::close(self.main, w, cx);
+    pub(super) fn close(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.may_close(w, cx) {
+            child_window::close(self.main, w, cx);
+        }
     }
 
     pub(super) fn select(&mut self, page: Page, w: &mut Window, cx: &mut Context<Self>) {
@@ -417,8 +429,19 @@ impl SettingsWindow {
             | Page::About => w.focus(&self.focus, cx),
             _ => {}
         }
-
+        self.read_again(w, cx);
         cx.notify();
+    }
+
+    /// Another program can have changed the plugins or hosts since this page
+    /// was last in use.
+    fn read_again(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        match self.page {
+            // Without a list the first one or an installation is on its way.
+            Page::Plugins if self.plugins.is_some() => self.pick_plugins(w, cx),
+            Page::Hosts => self.hosts.read_again(cx),
+            _ => {}
+        }
     }
 
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {

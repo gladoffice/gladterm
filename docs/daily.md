@@ -91,7 +91,7 @@ printf '%s/gladterm-daily-%s/control\n' "${XDG_RUNTIME_DIR:-/tmp}" "$(id -u)"
 
 For temporary LAN sharing, press **Ctrl+Shift+H** inside Daily and follow [Pair without SSH](remote.md#pair-without-ssh). For repeat SSH access, the [mobile companion](../mobile/README.md) generates a restricted command
 for the standard profile by default. To pair a phone with Daily, change only
-the executable in that command to `~/.local/bin/gladterm-daily` on the host.
+`gladterm mobile` in that command to `gladterm-daily mobile` on the host.
 Keep the restrictions, `mobile` argument and chosen permission. Check that the
 SSH login uses the same runtime directory as Daily.
 

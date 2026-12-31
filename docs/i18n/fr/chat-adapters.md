@@ -169,6 +169,7 @@ Pour comparer les versions, les CLI non modifiées ont exécuté le même script
 | Approbation, refus, questions | Oui, avec la question et la réponse | Oui. Une question bloque l’envoi. Le chat ne l’affiche sous forme de [formulaire](agents.md#answer-questions-and-permission-requests-in-chat) que tant qu’elle est ouverte. |
 | Plans | Plan complet sous l’appel | Liste de tâches et plan proposé |
 | Requêtes en échec | Erreur du programme | Erreur du programme. Les nouvelles tentatives restent **En cours**. |
+| Avertissements de Codex | — | Une ligne pour chacun de ceux que Codex ajoute à sa conversation après le début d’un tour, comme un refus de sa vérification automatique |
 | Compaction | Oui | Oui |
 | Sous-agents et tâches en arrière-plan | Une ligne par résultat. Arrêter un sous-agent met aussi fin à sa demande. | Démarrage de chaque agent |
 | Images et longues sorties | Nom de l’appel. La sortie reste dans le programme. | Idem |

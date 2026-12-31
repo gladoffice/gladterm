@@ -435,11 +435,12 @@ async fn within<T>(time: Duration, work: impl Future<Output = T>) -> Option<T> {
     future::or(async { Some(work.await) }, late).await
 }
 
-/// Whether this is a Claude where a message typed now could go elsewhere.
-async fn strays(harness: Harness, group: u32, cx: &AsyncApp) -> bool {
+/// Whether this is a Claude where something typed now could go elsewhere.
+async fn strays(harness: Harness, group: u32, shown: &Conversation, cx: &AsyncApp) -> bool {
+    let named = shown.named();
     harness == Harness::Claude
         && cx
-            .background_spawn(async move { Claude::strays(group) })
+            .background_spawn(async move { Claude::strays(group, named) })
             .await
 }
 
@@ -559,6 +560,7 @@ impl Recipient {
     }
 
     async fn read_log(&mut self, agent: &wire::Agent, cx: &AsyncApp) -> Result<bool, Failure> {
+        let group = agent.target().map(|target| target.group);
         // The disk can be slow, and all windows share this thread.
         let (agent, socket) = (agent.clone(), self.socket.clone());
         let find = async move {
@@ -577,7 +579,7 @@ impl Recipient {
             if exists == Some(false) {
                 return Ok(false);
             }
-            let log = Log::open(path, reader, cx.background_executor()).await;
+            let log = Log::open(path, reader, group, cx.background_executor()).await;
             self.log = Some(log.map_err(failed)?);
         }
         Ok(true)
@@ -759,7 +761,7 @@ impl Recipient {
             }
         }
         if let Some(harness) = native
-            && strays(harness, target.group, cx).await
+            && strays(harness, target.group, &shown, cx).await
         {
             return later(CONVERSATION_CHANGED);
         }
@@ -781,7 +783,10 @@ impl Recipient {
         let data = format!("\x1b[200~{text}\x1b[201~\r").into_bytes();
         self.check_page(cx)?;
         let write = self.view(cx, |view| match native {
-            Some(harness) => view.prompt(data, target, harness, &frame, review, false, true),
+            Some(harness) => {
+                let named = shown.named();
+                view.prompt(data, target, harness, &frame, review, false, true, named)
+            }
             None => view.guarded(data, frame.seq, Some(target)),
         })?;
         let reply = write.map_err(|e| failed(format!("Nothing was sent. {e}")))?;
@@ -1119,7 +1124,8 @@ impl Recipient {
                         }) => return Err(Failure::denied(APPROVAL)),
                         _ => None,
                     };
-                    let strays = strays(*harness, target.group, cx).await;
+                    let shown = log.as_ref().map(|log| log.state).unwrap_or_default();
+                    let strays = strays(*harness, target.group, &shown, cx).await;
                     if strays && Instant::now() >= until {
                         return Err(Failure::denied(CONVERSATION_CHANGED));
                     }

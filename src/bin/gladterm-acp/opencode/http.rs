@@ -3,6 +3,7 @@
 //! service can restart at any time.
 use super::Result;
 use base64::prelude::*;
+use gladterm_control::json::repair;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::{
@@ -98,11 +99,17 @@ impl Service {
         body.all().await
     }
 
+    /// For what Chat only displays.
     pub async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
+        Ok(self.read(path).await?.0)
+    }
+
+    /// The answer, and whether half a character was replaced in it.
+    pub async fn read<T: DeserializeOwned>(&self, path: &str) -> Result<(T, bool)> {
         let bytes = timeout(PATIENCE, self.send("GET", path, None))
             .await
             .map_err(|_| "OpenCode did not answer in time.")??;
-        Ok(serde_json::from_slice(&bytes)?)
+        Ok(repair(&bytes)?)
     }
 
     /// Every change is sent once. An error other than `Status` leaves open
@@ -302,7 +309,8 @@ async fn line(input: &mut BufReader<TcpStream>, budget: &mut u64) -> Result<Stri
     Ok(String::from_utf8(bytes)?)
 }
 
-/// Events of one `data:` line each. An event above the limit is `None`.
+/// Events of one `data:` line each, and whether half a character was replaced
+/// in it. An event above the limit is `None`.
 pub struct Events {
     body: Body,
     line: Vec<u8>,
@@ -311,7 +319,7 @@ pub struct Events {
 impl Events {
     const LINE: usize = 4 * 1024 * 1024;
 
-    pub async fn next(&mut self) -> Result<Option<Value>> {
+    pub async fn next(&mut self) -> Result<Option<(Value, bool)>> {
         let mut from = 0;
         let mut skipped = false;
         loop {
@@ -324,7 +332,7 @@ impl Events {
                 }
                 // Other lines are comments that keep the connection open.
                 if let Some(data) = line.strip_prefix(b"data:") {
-                    return Ok(Some(serde_json::from_slice(data)?));
+                    return Ok(Some(repair(data)?));
                 }
                 continue;
             }
@@ -344,6 +352,7 @@ impl Events {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     use tokio::net::TcpListener;
 
     #[test]
@@ -431,12 +440,20 @@ mod tests {
         let service = answers(&[
             "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n6\r\ndata: \r\n",
             "8\r\n{\"n\":1}\n\r\n1\r\n\n\r\n",
+            // JavaScript can cut a text inside a character.
+            "15\r\ndata: {\"n\":\"\\ud83d\"}\n\r\n",
             "b\r\n: keep\n\ndat\r\nb\r\na: {\"n\":2}\n\r\n0\r\n\r\n",
         ])
         .await;
         let mut events = service.events("/").await.unwrap();
-        assert_eq!(events.next().await.unwrap().unwrap()["n"], 1);
-        assert_eq!(events.next().await.unwrap().unwrap()["n"], 2);
+        for (n, damaged) in [
+            (json!(1), false),
+            (json!("\u{fffd}"), true),
+            (json!(2), false),
+        ] {
+            let event = events.next().await.unwrap().unwrap();
+            assert_eq!(event, (json!({"n": n}), damaged));
+        }
         assert!(events.next().await.is_err());
     }
 }

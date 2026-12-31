@@ -630,6 +630,29 @@ def refuse(cli):
     assert "the agent ended" in ended, ended
 
 
+def older_text(cli, project):
+    """The older command for text has the same guard, also for the user."""
+    agent = start(cli, "start", "claude", "--cwd", project, "--focus")
+    cli.text(*agent.on("view", "terminal", "--focus"))
+    cli.text("pane", "focus", "--pane", agent.pane)
+    send = "cli", "--window", cli.window, "send-text", "--pane-id", agent.pane, "1"
+    cli.text(*agent.on("message", "ask"))
+    cli.text(*agent.on("wait", "--until", "approval", "--timeout", 20))
+    before, shown = agent.received(), agent.screen()
+    refused = cli.result(*send)
+    assert refused.returncode == FAILED, refused
+    assert "waits for the user's approval" in refused.stderr, refused
+    sleep(1)
+    assert (agent.received(), agent.screen()) == (before, shown)
+
+    # The user ends the dialog. The same command works again.
+    x("key", "Escape")
+    wait("no approval", lambda: entry(cli, agent.session)["state"] == "interrupted")
+    cli.text(*send)
+    typed = before + b"\x1b" + paste("1").removesuffix(b"\r")
+    wait("text in the agent", lambda: agent.received() == typed)
+
+
 def watch(cli):
     """A window that only watches an agent cannot stop it."""
     session = cli.json("agent", "start", "kimi", "--detached")["session"]
@@ -688,6 +711,7 @@ def exercise(cli):
     reopen(cli, project)
     close_while_starting(cli, project)
     reopen_denied(cli, project)
+    older_text(cli, project)
 
 
 if __name__ == "__main__":

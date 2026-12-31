@@ -8,6 +8,8 @@ from cli import APP, BASH, HOME, MISSING, Agent, Cli, rules
 from crash import window
 from flow import Connection, keep_sessions, wait, x
 
+from tests.processes import wait_for_service
+
 CONTROL = HOME / f"gladterm-{os.getuid()}/control"
 
 
@@ -16,7 +18,7 @@ def serve():
     command = [APP, "serve", "--engine", os.environ["GLADTERM_ENGINE"]]
     with sp.Popen(command, cwd=HOME, env=os.environ | {"SHELL": "/bin/bash"}) as child:
         try:
-            wait("private service", CONTROL.is_socket)
+            wait_for_service(child, CONTROL)
             with closing(Connection(str(CONTROL))) as api:
                 yield child, api
         finally:

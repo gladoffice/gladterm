@@ -7,7 +7,6 @@ use std::cell::RefCell;
 
 /// A name such as `tab.renamed` and its JSON fields.
 #[derive(Clone, Debug)]
-#[allow(dead_code)]
 pub(in crate::tabs) struct Change {
     pub name: &'static str,
     pub data: Value,

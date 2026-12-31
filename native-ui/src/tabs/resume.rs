@@ -22,8 +22,8 @@ use gladterm_control::{
     readable::escaped,
 };
 use gpui::{
-    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, Subscription, Task, WeakEntity,
-    Window, WindowId, div, prelude::*, px, rgb,
+    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, ScrollHandle, Subscription,
+    Task, WeakEntity, Window, WindowId, div, prelude::*, px, rgb,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -309,8 +309,10 @@ fn continues(started: &[String], argv: &[String]) -> bool {
             Some((name, value)) => (name, Some(value)),
             None => (argument, None),
         };
-        // A word with a space is a prompt. It is looked at by itself.
-        let word = |next: &&str| !next.starts_with('-') && !next.contains(char::is_whitespace);
+        // Only the file of a session can have a space. After another option, such
+        // a word can be a prompt, which is looked at by itself.
+        let prompt = |next: &str| name != "--session" && next.contains(char::is_whitespace);
+        let word = |next: &&str| !next.starts_with('-') && !prompt(next);
         let mut value = || value.or_else(|| arguments.next_if(word));
         // These only choose the conversation, the model and how long it thinks.
         let harmless = match name {
@@ -318,8 +320,7 @@ fn continues(started: &[String], argv: &[String]) -> bool {
             "--session" | "--session-id" | "--model" | "--provider" | "--thinking" => {
                 value().is_some()
             }
-            // Some agents take no value here. The next word is then a prompt.
-            "--resume" => value().is_none_or(|id| !id.contains(char::is_whitespace)),
+            "--resume" => value().is_none_or(|id| !prompt(id)),
             _ => false,
         };
         if !harmless && !started.any(|own| own == argument) {
@@ -395,7 +396,7 @@ impl From<String> for Refusal {
 impl From<Refusal> for State {
     fn from(refusal: Refusal) -> Self {
         match refusal {
-            Refusal::Unsure(doubt) => Self::Unsure(doubt),
+            Refusal::Unsure(doubt) => Self::Unsure(doubt, ScrollHandle::new()),
             Refusal::Reason(reason) => Self::Failed(reason, vec![]),
             Refusal::Service(e) => Self::Failed(e.to_string(), vec![]),
         }
@@ -405,7 +406,7 @@ impl From<Refusal> for State {
 enum State {
     Starting,
     Failed(String, Vec<String>),
-    Unsure(Doubts),
+    Unsure(Doubts, ScrollHandle),
 }
 
 #[derive(Default)]
@@ -465,7 +466,7 @@ impl Resume {
     /// The doubts that this pane shows. An answer covers no others.
     fn asked(&self, id: u64) -> Option<Doubts> {
         match self.states.get(&id)? {
-            State::Unsure(doubts) => Some(*doubts),
+            State::Unsure(doubts, _) => Some(*doubts),
             _ => None,
         }
     }
@@ -857,7 +858,7 @@ impl Tabs {
 
     /// The same before a logout, which gives no window time to go on. Only one
     /// window of this program saves, together with the others.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     pub(super) fn learn_at_logout(cx: &mut App) {
         let windows = cx.windows();
         let mut windows = windows
@@ -870,7 +871,8 @@ impl Tabs {
         };
         let checks = tabs.own_pages(cx).map(|page| Pane::new(page, cx)).collect();
         let look = look_in_time(tabs.primary.path().to_owned(), checks);
-        learn(async_io::block_on(cx.background_spawn(look)), true, cx);
+        // It has its own time limit and threads. A busy pool would add its own wait.
+        learn(async_io::block_on(look), true, cx);
     }
 
     fn conversation_open(&self, conversation: &Conversation, cx: &App) -> bool {
@@ -1274,16 +1276,42 @@ impl Tabs {
                 .text_color(rgb(ui.muted))
                 .child(crate::speech::text(text))
         };
-        let body = div()
-            .size_full()
+        // Everything but the buttons scrolls, so they stay in a small pane.
+        let body = |about: Div, scroll: Option<&ScrollHandle>| {
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap_3()
+                .p_4()
+                .text_size(ui_text(cx))
+                .text_color(rgb(ui.text))
+                .child(
+                    div()
+                        .relative()
+                        .w_full()
+                        .min_h_0()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .id("about-conversation")
+                                .min_h_0()
+                                .overflow_y_scroll()
+                                .when_some(scroll, |area, scroll| area.track_scroll(scroll))
+                                .child(about),
+                        )
+                        .children(scroll.map(|scroll| crate::scrollbar::always(scroll, cx))),
+                )
+        };
+        let about = div()
+            .w_full()
             .flex()
             .flex_col()
             .items_center()
-            .justify_center()
             .gap_3()
-            .p_4()
-            .text_size(ui_text(cx))
-            .text_color(rgb(ui.text))
             .child(saved.mark(36.))
             .child(
                 div()
@@ -1297,8 +1325,8 @@ impl Tabs {
         let argv = saved.conversation.argv.iter().map(String::as_str);
         let command = [escaped(&shlex::try_join(argv).unwrap_or_default())];
         let (reason, output, unsure) = match self.resume.states.get(&id) {
-            Some(State::Failed(reason, output)) => (reason.as_str(), output.as_slice(), false),
-            Some(State::Unsure(doubts)) => {
+            Some(State::Failed(reason, output)) => (reason.as_str(), output.as_slice(), None),
+            Some(State::Unsure(doubts, scroll)) => {
                 let elsewhere = tr(
                     "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.",
                 );
@@ -1319,39 +1347,42 @@ impl Tabs {
                     _ => both.as_str(),
                 };
                 let command = if reported { &command[..] } else { &[] };
-                (reason, command, true)
+                (reason, command, Some(scroll))
             }
             Some(State::Starting) | None => {
-                return body.child(muted(tr("Continuing the conversation…").to_owned()));
+                let about = about.child(muted(tr("Continuing the conversation…").to_owned()));
+                return body(about, None);
             }
         };
         let directory = saved.conversation.directory.clone();
-        body.child(
-            div()
-                .max_w(px(560.))
-                .text_center()
-                .child(crate::speech::news(reason.to_owned())),
-        )
-        .when(!output.is_empty(), |body| {
-            body.child(
+        let about = about
+            .child(
                 div()
-                    .max_w(px(640.))
-                    .px_3()
-                    .py_2()
-                    .rounded_md()
-                    .bg(rgb(ui.panel))
-                    .text_color(rgb(ui.muted))
-                    .font(crate::fonts::Face::Terminal.current(cx))
-                    .children(output.iter().map(|line| div().child(line.clone()))),
+                    .max_w(px(560.))
+                    .text_center()
+                    .child(crate::speech::news(reason.to_owned())),
             )
-        })
-        .child(
+            .when(!output.is_empty(), |about| {
+                about.child(
+                    div()
+                        .max_w(px(640.))
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(ui.panel))
+                        .text_color(rgb(ui.muted))
+                        .font(crate::fonts::Face::Terminal.current(cx))
+                        .children(output.iter().map(|line| div().child(line.clone()))),
+                )
+            });
+        body(about, unsure).child(
             div()
+                .flex_none()
                 .flex()
                 .flex_wrap()
                 .justify_center()
                 .gap_3()
-                .child(if unsure {
+                .child(if unsure.is_some() {
                     picker::button(ui, "Continue here")
                         .on_click(cx.listener(move |t, _, w, cx| t.continue_here(id, w, cx)))
                 } else {
@@ -1616,6 +1647,7 @@ mod tests {
             ("/bin/pi", "pi --session --yolo"),
             ("pi --session", "pi --session --yolo"),
             ("/bin/pi", "pi --session 1 'delete it'"),
+            ("/bin/pi", "pi --thinking 'delete it'"),
             ("/bin/pi", "pi --resume 'delete it'"),
             ("pi --resume", "pi --resume 'delete it'"),
             ("/bin/pi", "pi --continue=x"),
@@ -1656,7 +1688,7 @@ mod tests {
         };
         let failed = || State::Failed("Gone".into(), vec!["output".into()]);
         let (mut here, mut there) = (Resume::default(), Resume::default());
-        for state in [failed(), State::Unsure(Doubts::default())] {
+        for state in [failed(), Refusal::Unsure(Doubts::default()).into()] {
             let item = agent();
             here.states.insert(id(&item), state);
             here.forget(Some(&item));
@@ -1708,7 +1740,7 @@ mod tests {
             arguments: true,
             ..Doubts::default()
         };
-        resume.states.insert(1, State::Unsure(shown));
+        resume.states.insert(1, Refusal::Unsure(shown).into());
         let confirmed = resume.asked(1).unwrap();
         let socket = folder.path().join("none");
         let result = async_io::block_on(open(

@@ -16,6 +16,7 @@ from tab_titles import paste
 from workspace import send, title
 
 from tests.opencode_acp import ready
+from tests.processes import wait_for_service
 from tests.test_acp import STATUS_AGENT
 
 config = HOME / ".config/gladterm/acp.json"
@@ -88,12 +89,28 @@ def exercise(api, wid, command):
     ], entry
     assert entry["svg"] == logo
 
-    # A reload leaves a dirty name field intact. Saving it must not restore old argv.
     def arguments():
         text = sp.check_output([APP, "settings", "agents", "--json"], timeout=10)
         agents = json.loads(text)["agents"]
         return next(a["command"][1:] for a in agents if a["id"] == "test-cli")
 
+    # Remove only takes the agent that its question showed.
+    click(262, 725)
+    sleep(0.4)
+    newer = entry | {"args": ["--newer"]}
+    config.write_text(json.dumps([newer]))
+    wait("newer arguments", lambda: arguments() == newer["args"])
+    sleep(0.3)
+    keys("Tab", "Return")
+    sleep(0.4)
+    assert json.loads(config.read_text()) == [newer]
+    keys("Escape")
+    sleep(0.3)
+    config.write_text(json.dumps([entry]))
+    wait("arguments from before", lambda: arguments() == entry["args"])
+    sleep(0.3)
+
+    # A reload leaves a dirty name field intact. Saving it must not restore old argv.
     keys("ctrl+a")
     paste("Edited name")
     sleep(0.65)
@@ -105,6 +122,8 @@ def exercise(api, wid, command):
     assert json.loads(config.read_text()) == [changed]
     keys("ctrl+a", "ctrl+c")
     wait("agent edit kept", lambda: clipboard() == "Edited name")
+    paste("Orchid")  # Settings does not close with an edited agent.
+    sleep(0.65)
     keys("Escape")
     config.write_text(json.dumps([entry]))
     wait("original arguments", lambda: arguments() == entry["args"])
@@ -192,7 +211,7 @@ if __name__ == "__main__":
     control = HOME / f"gladterm-{os.getuid()}/control"
     with sp.Popen([APP, "serve"], cwd=HOME) as daemon:
         try:
-            wait("private service", control.is_socket)
+            wait_for_service(daemon, control)
             with (
                 closing(Connection(str(control))) as api,
                 window(cli=[APP, "open", "--cd", HOME, "--", *BASH]) as wid,

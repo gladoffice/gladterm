@@ -51,9 +51,33 @@ Your own commands need no permission. If GladTerm recognizes an agent such as Cl
 
 `--help` shows the level of each command. Some options need more, such as `--end` or a program after `--`. An agent can always read its own terminal.
 
-**Ask** shows a question in the window with the agent, the terminal and the command. A long command scrolls, and you can allow it only after you have seen its end. If the window changes its size, look at the end again. Invisible characters and long blanks appear as escapes. GladTerm refuses a command with more than 20,000 characters without a question, because nobody could review it. Choose **Allow once**, **Allow for this session**, **Always allow** or **Deny**. **Allow for this session** and **Always allow** cover every command of that level from this agent. For the level Manage, the question offers only **Allow once** and **Deny**. In a window that is too small for the command, only **Deny** works. **Allow for this session** and **Always allow** also need room for the note about what they cover. **Allow once** for a terminal counts only while the same program runs there as at the time of the question. If GladTerm cannot tell, it refuses. Only a command that a shell without [marks](startup.md#marks-of-prompts-and-commands) runs by itself can stay unnoticed. For a [button of a plugin](worker.md#buttons-that-run-a-command), the question names the plugin. **Allow for this session** is missing then, and input to an open terminal offers only **Allow once** and **Deny**. The question does not take the keyboard, so typing cannot answer it. To answer without the mouse, press **Ctrl+Alt+G**. The question then has the keyboard with **Deny** selected. Choose with **←**, **→** or **Tab** and press **Enter**. From **Deny**, each of them goes to **Allow once** first. **Page Up** and **Page Down** scroll a long command, and **Home** and **End** go to its start and end. **Esc**, **Ctrl+Alt+G** or any other key returns to where you were without an answer. A key that is held down never answers, and for a moment after the switch **Enter** can only deny. After a minute without an answer, the command fails. Without an open window, it fails immediately. Both give exit code 5. Questions appear one at a time, and a window refuses further ones while 16 are waiting.
+**Ask** shows a question in the window with the agent, the terminal and the command. Read the command and click an answer:
 
-Change the rules or remove an **Always allow** in [Settings → CLI permissions](guide/configuration.md#cli-permissions). For the answers that last for a session, use the command line:
+- **Allow once** permits this command only.
+- **Allow for this session** and **Always allow** cover every command of that level from this agent. **Always allow** is saved in Settings and lasts until you remove it there. If GladTerm cannot save it, a message says so, and the answer counts only for this command and those of the same kind that already wait.
+- **Deny** refuses the command.
+
+For the level Manage, the question offers only **Allow once** and **Deny**. The question does not take the keyboard, so typing cannot answer it. To answer without the mouse, press **Ctrl+Alt+G**. The question then has the keyboard with **Deny** selected:
+
+- **←**, **→** or **Tab** chooses an answer. From **Deny**, each of them goes to **Allow once** first.
+- **Enter** confirms the answer. A key that is held down never answers, and for a moment after the switch **Enter** can only deny.
+- **Page Up** and **Page Down** scroll a long command. **Home** and **End** go to its start and end.
+- **Esc**, **Ctrl+Alt+G** or any other key returns to where you were without an answer.
+
+A command fails without your answer in these cases:
+
+- Nobody answers within a minute, or no window is open. The second case fails immediately. Both give exit code 5.
+- 16 questions are waiting in the window already. They appear one at a time, and the minute for an answer starts when a question appears.
+- The command has more than 20,000 characters. GladTerm refuses it without a question, because nobody could review it.
+
+What you can allow also depends on what you see and what runs:
+
+- You can allow a long command only after you have scrolled to its end. If the window changes its size, look at the end again. Invisible characters and long blanks appear as escapes.
+- In a window that is too small for the command, only **Deny** works. **Allow for this session** and **Always allow** also need room for the note about what they cover.
+- **Allow once** for a terminal counts only while the same program runs there as at the time of the question. If GladTerm cannot tell, it refuses. Only a command that a shell without [marks](startup.md#marks-of-prompts-and-commands) runs by itself can stay unnoticed.
+- For a [button of a plugin](worker.md#buttons-that-run-a-command), the question names the plugin. **Allow for this session** is missing then, and input to an open terminal offers only **Allow once** and **Deny**.
+
+Change the rules or remove an **Always allow** in [Settings → CLI permissions](guide/configuration.md#cli-permissions). For the answers that last for a session, use the command line. Below the rules, `permission list` names each session with such an answer, its agent and the level:
 
 ```sh
 gladterm permission list
@@ -181,7 +205,7 @@ gladterm agent draft "Also update the docs" --session 4
 
 - **A message is sent as in Chat.** Nothing is typed if the agent waits for approval, has an unsent draft or shows a dialog. Claude Code accepts messages while it works, other agents refuse them. With `--wait`, the agent must not be working. No command answers a permission request.
 - **Chat or the original program.** `agent view` changes what the pane shows, as F6 does. It never types into the program, and drafts stay. If the pane has the keyboard, add `--focus`. If the input method has to finish first, `pending` is true and the pane says what to press.
-- **A draft is for the user.** `agent draft` fills the input box of Chat and sends nothing. It refuses to replace a draft without `--replace`. While the input box has the keyboard, it refuses every draft, also with an empty box, because the next Enter could send text that you have not read. Use Undo in Chat to restore the previous draft before sending. If the edit exceeds the 1 MiB undo limit, GladTerm refuses the replacement.
+- **A draft is for the user.** `agent draft` fills the input box of Chat and sends nothing. It refuses to replace a draft without `--replace`. While the input box has the keyboard, it refuses every draft, also with an empty box, because the next Enter could send text that you have not read. The only exception is your own press on a [button of a plugin](worker.md#buttons-that-run-a-command), if the box shows the whole text or you allow it in the question. Use Undo in Chat to restore the previous draft before sending. If the edit exceeds the 1 MiB undo limit, GladTerm refuses the replacement.
 - **Exit code 4** means that the message may have arrived. Read the terminal and do not send it again. If `--wait` reaches its time limit, the message stays sent. If the first message of `agent start` fails, the agent keeps running and the error names its session.
 - **A state is not a result.** `certain` in the JSON is true only if the agent reported the state itself. A state from the screen has a question mark in `agent list`, and its `ready` does not prove that a turn ended. See [how GladTerm finds the status](agents.md#status-of-agents-without-events) and [exit codes of waiting](#wait-for-a-status).
 
@@ -193,6 +217,8 @@ gladterm search conversations "cursor offset"
 gladterm agent show ID --find "cursor offset"
 gladterm agent resume ID
 ```
+
+The folder of `--directory` and the file of `search edits` can be links or contain `..`. GladTerm looks for the path as given and for the one without links. Links inside network folders are not followed.
 
 `agent resume` refuses a conversation that is open in another program, because two programs can damage it. If GladTerm cannot tell, close the other program and add `--closed-elsewhere`. A conversation of OpenCode or Antigravity continues in Chat over ACP.
 
@@ -327,7 +353,7 @@ gladterm host open lab --cwd /srv -- make
 gladterm update status
 ```
 
-- **Plugins.** `plugin status` shows views, plugins in folders, adapters, hooks and startup scripts with the error of a stopped one. `plugin off [NAME]` turns off one [plugin in a folder](worker.md#plugins-in-folders-experimental) or all of them. To turn another script off, move its file out of its folder, see `plugin folder`. `plugin press` works for the buttons of a view. Only you press the buttons of a plugin in a folder, in the window. `plugin update` shows what would change in a Chat adapter until you add `--yes`. To update a folder, open **Plugins** and choose **Paste path**. `plugin install`, `list`, `remove` and `replay` need no window. `plugin remove` also forgets what you always allowed a plugin in a folder. An agent that installs, updates or removes a plugin is asked about each time.
+- **Plugins.** `plugin status` shows views, plugins in folders, adapters, hooks and startup scripts with the error of a stopped one. `plugin off [NAME]` turns off one [plugin in a folder](worker.md#plugins-in-folders-experimental) or all of them. To turn another script off, move its file out of its folder, see `plugin folder`. `plugin press` works for the buttons of a view. Only you press the buttons of a plugin in a folder, in the window. `plugin update` shows what would change in a Chat adapter until you add `--yes`. To update a folder, open **Plugins** and choose **Paste path**. `plugin install`, `list`, `remove` and `replay` need no window. `plugin remove` also deletes the [saved state](worker.md#saved-state) of a plugin in a folder and forgets what you always allowed it. An agent that installs, updates or removes a plugin is asked about each time.
 - **SSH hosts.** OpenSSH owns ports, keys and trust. Set up key-based login in `~/.ssh/config` first. GladTerm must [run on the host](guide/remote.md). A failed login is the answer of the command and opens no dialog. A host is `connected`, `lost` while its terminals wait for a reconnect, or `closed`. The connection belongs to one window and ends with its last terminal or Sessions view. Programs on the host keep running. `host folders` lists mounted remote folders, for example of SSHFS.
 - **Pairing.** `host pairing` tells whether a phone or computer is paired in Settings and may type. It shows no code or address. Pair and disconnect devices in Settings.
 - **Updates.** `update status` compares the open window, the installed program and the running service. Each keeps its version until it restarts. A window from a development build does not know its commit. `update check` asks GitHub also if automatic checks are off. GladTerm never downloads or installs an update.

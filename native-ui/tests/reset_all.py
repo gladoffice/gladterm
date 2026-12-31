@@ -20,7 +20,10 @@ def exercise(api, wid, config):
 
     ui = config / "settings.json"
     keys = config / "keys.json"
-    kept = ("hosts.json", "tui.json", "acp.json", "plugins/length.chat.lua")
+    kept = (
+        *("hosts.json", "tui.json", "acp.json"),
+        *("plugins/length.chat.lua", "plugins/blob/main.lua"),
+    )
     saved = [config / f for f in kept]
     original = {f: f.read_bytes() for f in [ui, keys, *saved]}
     open_settings(wid)
@@ -49,6 +52,8 @@ def exercise(api, wid, config):
     assert not defaults["ctrl_v_paste"] and not defaults["ctrl_c_copy"]
     assert json.loads(keys.read_bytes()) == {}
     assert all(f.read_bytes() == original[f] for f in saved)
+    # The plugin stays installed and is off, as the question said.
+    assert defaults["enabled_plugins"] == []
     send("echo $((7*9))")
     wait(
         "same PTY", lambda: "\n63\n" in visible(api.call("poll", id=1, after=0, wait=0))
@@ -71,6 +76,7 @@ if __name__ == "__main__":
         raise RuntimeError("Run via native-ui/tests/run.sh")
     config = Path.home() / ".config/gladterm"
     plugin("install", ROOT / "plugins/length.chat.lua")
+    plugin("install", ROOT / "plugins/blob")
     (config / "settings.json").write_text(
         json.dumps(
             {
@@ -82,6 +88,7 @@ if __name__ == "__main__":
                 "wheel_lines": 7,
                 "ctrl_v_paste": True,
                 "ctrl_c_copy": True,
+                "enabled_plugins": ["blob"],
             }
         )
     )

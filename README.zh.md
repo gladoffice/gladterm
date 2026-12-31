@@ -116,7 +116,7 @@ cargo build --release --locked
 
 点击代码按钮可编辑当前分类的[配置文件](docs/guide/configuration.md)。外观、字体与布局、终端、语言、工具与通知、CLI权限以及关于与更新共用`settings.json`。快捷键和主机分别使用`keys.json`和`hosts.json`。智能体使用`tui.json`和`acp.json`。插件页的文件夹按钮打开`plugins/`目录。
 
-点击设置侧栏底部的**重置全部**或按**Alt+Shift+R**。确认后，所有偏好设置和键盘快捷键将恢复默认值，未保存的更改将被丢弃。主机、修改过和自定义的智能体、已安装的插件和会话都会保留。
+点击设置侧栏底部的**重置全部**或按**Alt+Shift+R**。确认后，所有偏好设置和键盘快捷键将恢复默认值，未保存的更改将被丢弃。主机、修改过和自定义的智能体、已安装的插件和会话都会保留。[文件夹插件](docs/worker.md#plugins-in-folders-experimental)会被关闭，之后可以重新开启。
 
 可在文件的文件夹菜单中打开[已挂载的SSHFS或SFTP目录](docs/guide/remote.md#open-a-mounted-remote-folder)，按**Ctrl+Alt+F**搜索当前文件树。要同时编辑文件中的多处文本，可用[**Ctrl+D**或**Alt+单击**](docs/guide/editing.md#multiple-selections-in-the-file-editor)。
 

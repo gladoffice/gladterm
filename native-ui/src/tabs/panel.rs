@@ -13,7 +13,8 @@ use crate::{
 };
 use batch::{Batch, Confirm};
 use gpui::{
-    Context, Div, FontWeight, KeyDownEvent, Role, Stateful, Window, div, prelude::*, px, rgb,
+    Context, Div, FontWeight, KeyDownEvent, Role, SharedString, Stateful, Window, div, prelude::*,
+    px, rgb,
 };
 use sessions::Picker;
 pub(crate) use sessions::entry_name;
@@ -29,13 +30,18 @@ pub(super) enum Panel {
     Closing,
     SaveFailed(String),
     ConfirmSessions(Confirm, &'static str),
-    CheckingClose { _task: gpui::Task<()> },
+    CheckingClose {
+        _task: gpui::Task<()>,
+    },
     ChooseClose(super::close::Choice),
     Unsaved(edits::Unsaved),
     DiscardWindow(Vec<Work>),
     Detach(super::close::Detach),
-    EndTab(HashSet<u64>),
-    Error(String),
+    EndTab(super::close::Ending),
+    /// The connection or the last layout failed. Whether to check the socket.
+    Error(String, bool),
+    /// What did not work although the connection is fine, and the reason.
+    Refused(String, String),
 }
 
 #[test]
@@ -65,8 +71,18 @@ impl Panel {
         }
     }
 
-    fn title(&self) -> &'static str {
-        match self {
+    /// The service and the launcher give their own reasons as `Other`. Every
+    /// other kind comes from the connection.
+    pub(super) fn failed(what: String, error: &std::io::Error) -> Self {
+        if error.kind() == std::io::ErrorKind::Other {
+            Self::Refused(what, error.to_string())
+        } else {
+            Self::Error(error.to_string(), true)
+        }
+    }
+
+    fn title(&self) -> SharedString {
+        let title: &'static str = match self {
             Self::ViewError(_) => "GladTerm · View",
             Self::Titles(_) => "GladTerm · Rename tab",
             Self::Busy => "GladTerm · Connecting",
@@ -78,8 +94,10 @@ impl Panel {
             Self::EndTab(_) => "GladTerm · End session",
             Self::Detach(request) if request.drafts.is_empty() => "GladTerm · Close tabs",
             Self::DiscardWindow(_) | Self::Detach(_) => "GladTerm · Unsaved drafts",
-            Self::Error(_) => "GladTerm · Connection failed",
-        }
+            Self::Error(..) => "GladTerm · Connection failed",
+            Self::Refused(what, _) => return msg("GladTerm · {}", &[what]).into(),
+        };
+        tr(title).into()
     }
 
     /// It goes away by itself.
@@ -100,7 +118,7 @@ impl Panel {
                 | Self::DiscardWindow(_)
                 | Self::Detach(_)
                 | Self::EndTab(_)
-                | Self::Error(_)
+                | Self::Error(..)
         )
     }
 }
@@ -189,8 +207,11 @@ pub(super) struct SessionState {
     pub view: Option<Sessions>,
     pub focus: gpui::FocusHandle,
     pub load: Option<gpui::Task<()>>,
-    /// Loads the list behind [`Panel::Busy`]. Escape cancels it.
-    browse: Option<gpui::Task<()>>,
+    /// Loads the list or connects the tab behind [`Panel::Busy`]. Escape cancels it.
+    pub browse: Option<gpui::Task<()>>,
+    /// Gives up the SSH connection for a tab that opens again. The rest of that
+    /// work goes on and ends the panel.
+    pub dial: Option<async_channel::Sender<()>>,
     // Only for a failure before the first list. Later ones belong to the view.
     pub error: Option<String>,
 }
@@ -202,6 +223,7 @@ impl SessionState {
             focus: cx.focus_handle(),
             load: None,
             browse: None,
+            dial: None,
             error: None,
         }
     }
@@ -344,13 +366,13 @@ impl Tabs {
                 let _ = this.update_in(cx, |tabs, w, cx| {
                     tabs.panel_delay = None;
                     if let Some(panel) = &tabs.panel {
-                        w.set_window_title(tr(panel.title()));
+                        w.set_window_title(&panel.title());
                         cx.notify();
                     }
                 });
             }))
         } else {
-            window.set_window_title(tr(panel.title()));
+            window.set_window_title(&panel.title());
             None
         };
         self.panel_motion = Default::default();
@@ -379,6 +401,11 @@ impl Tabs {
         self.check_window_close(window, cx)
     }
 
+    fn cancel_dial(&mut self) -> bool {
+        let dial = self.sessions.dial.take();
+        dial.is_some_and(|cancel| cancel.try_send(()).is_ok())
+    }
+
     fn check_window_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.dialog.is_some()
             || matches!(
@@ -396,6 +423,11 @@ impl Tabs {
         if self.search_saving(cx) {
             return false;
         }
+        // Nothing changes if a connection is given up, and it can wait for a person.
+        if matches!(self.panel, Some(Panel::Busy)) && self.sessions.browse.take().is_some() {
+            self.dismiss_panel(window, cx);
+        }
+        self.cancel_dial();
         // A pending claim, release or new tab can change the layout we're
         // about to save. Keep input suspended until the service responds.
         if matches!(self.panel, Some(Panel::Busy | Panel::Closing)) {
@@ -409,16 +441,6 @@ impl Tabs {
         let pages = self.pages.iter();
         let drafts = pages.filter(|(_, c)| c.read(cx).conversation.has_draft(cx));
         drafts.count() + self.kept_drafts.len()
-    }
-
-    #[cfg(target_os = "macos")]
-    pub(super) fn has_unsaved(&self, cx: &gpui::App) -> bool {
-        // All windows go at once, so none keeps a document of another one.
-        crate::views::editor_views(cx)
-            .iter()
-            .any(|view| view.read(cx).editor_protected(cx))
-            || self.drafts(cx) > 0
-            || self.commit_messages(self.items(), cx).is_some()
     }
 
     fn close_after_questions(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
@@ -722,7 +744,7 @@ impl Tabs {
                 };
                 if let Err(reason) = result {
                     if !in_view {
-                        return this.finish_pending(Some(Panel::Error(reason)), w, cx);
+                        return this.finish_pending(Some(Panel::Error(reason, true)), w, cx);
                     }
                     this.sessions.fail(reason);
                 }
@@ -1123,7 +1145,7 @@ impl Tabs {
             return;
         }
         let wait = match self.panel {
-            Some(Panel::Busy) => self.sessions.browse.take().is_none(),
+            Some(Panel::Busy) => self.cancel_dial() || self.sessions.browse.take().is_none(),
             Some(Panel::Closing) => true,
             _ => false,
         };
@@ -1137,7 +1159,7 @@ impl Tabs {
         let root = div()
             .id("panel")
             .role(Role::Dialog)
-            .aria_label(tr(panel.title()))
+            .aria_label(panel.title())
             .modal()
             .absolute()
             .inset_0()
@@ -1179,22 +1201,23 @@ impl Tabs {
             .bg(rgb(ui.panel))
             .rounded_xl()
             .shadow_lg();
-        let heading = |label: &'static str| {
+        let heading = |text: SharedString| {
             div()
                 .flex_1()
                 .text_size(crate::theme::ui_text(cx))
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(crate::speech::text(tr(label)))
+                .child(crate::speech::text(text))
         };
         let button = |label| super::picker::button(ui, label);
-        let title = |label| {
+        let titled = |text| {
             div()
                 .flex()
                 .items_center()
                 .gap_2()
-                .child(heading(label))
+                .child(heading(text))
                 .child(Self::panel_close(cx))
         };
+        let title = |label: &'static str| titled(tr(label).into());
         let actions = || div().flex().justify_end().items_center().gap_3();
         let content = match panel {
             Panel::ViewError(e) => card.child(title("View unavailable").flex_none()).child(
@@ -1229,24 +1252,29 @@ impl Tabs {
                         }),
                     )),
                 ),
-            Panel::Error(e) => card
+            Panel::Error(e, socket) => card
                 .child(title("Could not connect"))
                 .child(crate::speech::news(tr(e).to_owned()))
-                .child(crate::speech::text(tr(
-                    "Check the socket and start ./gladterm serve if needed.",
-                )))
+                .when(*socket, |card| {
+                    card.child(crate::speech::text(tr(
+                        "Check the socket and start ./gladterm serve if needed.",
+                    )))
+                })
                 .child(
                     actions().child(
                         first_stop(button("Retry list"), &self.panel_first, cx)
                             .on_click(cx.listener(|this, _, w, cx| this.browse(w, cx))),
                     ),
                 ),
+            Panel::Refused(what, reason) => card
+                .child(titled(what.clone().into()))
+                .child(crate::speech::news(tr(reason).to_owned())),
             Panel::CheckingClose { .. } => {
                 card.child(title("Checking the foreground application…"))
             }
             Panel::ChooseClose(choice) => self.render_close_choice(choice, card, cx),
             Panel::Unsaved(prompt) => self.render_unsaved(prompt, card, cx),
-            Panel::EndTab(keys) => self.render_end_tab(keys, card, cx),
+            Panel::EndTab(ending) => self.render_end_tab(ending, card, cx),
             Panel::Detach(_) | Panel::DiscardWindow(_) => self.render_detach(panel, card, cx),
             Panel::ConfirmSessions(kind, _) => {
                 let Sessions {

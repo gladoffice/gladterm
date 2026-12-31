@@ -21,7 +21,7 @@
         { "items": ["font"] },
         { "items": ["terminal_size", "editor_size", "interface_size", "pane_size", "chat_size", "input_size", "bar_size", "status_size", "terminal_ligatures", "editor_ligatures", "interface_ligatures", "pane_ligatures", "chat_ligatures", "input_ligatures", "bar_ligatures", "status_ligatures"], "spread": true, "wrap": true, "top": 8 },
         { "divider": true },
-        { "items": ["width", "wrap"], "spread": true, "wrap": true, "top": 8 },
+        { "items": ["width", "sides", "wrap"], "spread": true, "wrap": true, "top": 8 },
         { "preview": true, "top": 8 }
       ]
     },
@@ -355,6 +355,10 @@
     "width": {
       "title": "Chat width", "description": "Limit the width of long replies.",
       "type": "choice", "value": "full_width", "options": ["Reading width", "Full width"], "keywords": "reading 阅读宽度"
+    },
+    "sides": {
+      "title": "Messages on two sides", "description": "Show your messages in Chat on the right and replies on the left.",
+      "type": "toggle", "value": "chat_sides", "keywords": "chat bubble bubbles align left right message 气泡 对话 左右 聊天"
     },
     "cjk": {
       "title": "CJK form", "description": "Glyph lookup order: primary font → second font → third font → regional Source Han Sans → system fallback. If an earlier font has the glyph, changing the region may have no effect.",

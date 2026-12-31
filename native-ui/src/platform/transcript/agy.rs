@@ -158,18 +158,18 @@ impl Agy {
     pub fn events(&self, reader: &mut Reader) -> Result<Batch> {
         let mut batch = Batch::default();
         if let Some(revision) = self.revision {
-            let Reader { offset, calls } = reader;
-            if revision.bytes.saturating_sub(*offset) > WINDOW {
+            let Reader { offset, calls, .. } = reader;
+            rows(&self.log, revision.bytes, offset, |row, offset| match row {
+                Some(row) => calls.read(row, offset, &self.folder, &mut batch),
                 // Their results may be among the rows that are left out.
-                calls.settle(&mut batch);
-            }
-            rows(&self.log, revision.bytes, offset, |row, offset| {
-                calls.read(row, offset, &self.folder, &mut batch);
+                None => calls.settle(&mut batch),
             })?;
+        } else {
+            reader.offset.get_or_insert(0);
         }
         let free = matches!(self.phase, Phase::New | Phase::Free | Phase::Failed);
         batch.0.push(
-            if free && self.revision.is_none_or(|r| r.bytes == reader.offset) {
+            if free && self.revision.is_none_or(|r| Some(r.bytes) == reader.offset) {
                 Event::Idle
             } else {
                 Event::Busy

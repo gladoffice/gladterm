@@ -1325,17 +1325,10 @@ impl ChatView {
     /// paths or words of the user, which show every space.
     fn is_prose(&self, index: usize, section: usize, style: &str, gutter: Option<Gutter>) -> bool {
         let s = &self.layout.sections[section];
-        let others = [
-            "user-",
-            crate::worker::notice::ID,
-            crate::worker::PLAN,
-            crate::worker::ANSWERS,
-            crate::worker::calls::ID,
-        ];
         gutter.is_none()
-            && s.kind == SectionKind::Card
+            && chat::is_spoken(s)
+            && !s.id.starts_with("user-")
             && !self.layout.alternate(section)
-            && !others.iter().any(|&id| s.id.starts_with(id))
             && match style {
                 "body" | "title" => true,
                 // The name of a file can stand above its code.
@@ -1350,6 +1343,7 @@ impl ChatView {
         row: usize,
         speaking: Option<usize>,
         chat: Option<&crate::chat::Profile>,
+        window: &Window,
         cx: &Context<Client>,
     ) -> gpui::AnyElement {
         let (index, section) = match self.layout.row(row) {
@@ -1367,11 +1361,13 @@ impl ChatView {
         if chat.is_some()
             && let Some(Gutter::Table(columns, widths)) = gutter
         {
-            return self
+            let table = self
                 .table_row(row, block, marks, columns, widths, cx)
                 .when(speaking.is_some(), |s| {
                     s.spoken(block.text.replace('\t', " · "))
-                })
+                });
+            return self
+                .bubble(index, section.unwrap(), table, window, cx)
                 .into_any();
         }
         let theme = crate::theme::Theme::get(cx);
@@ -1379,7 +1375,9 @@ impl ChatView {
         let light = gutter.is_none()
             && !matches!(style, "added" | "removed")
             && if chat.is_some() {
-                theme.chat.is_light() && !self.layout.alternate(section.unwrap())
+                let section = section.unwrap();
+                chat::surface(&self.layout.sections[section], theme).is_light()
+                    && !self.layout.alternate(section)
             } else {
                 section.is_none() && style != "accent" && theme.background.is_light()
             };
@@ -1450,6 +1448,9 @@ impl ChatView {
                 .pt_2()
                 .child(self.code_header(row, index, line, cx));
         }
+        if let Some(section) = section.filter(|_| chat.is_some()) {
+            line = self.bubble(index, section, line, window, cx);
+        }
         let line = self.selectable(Source::Message(row, self.layout.clone()), line, spans, cx);
         let line =
             line.id(("row", row))
@@ -1513,6 +1514,7 @@ impl ChatView {
                                 row,
                                 window.is_a11y_active().then_some(top),
                                 chat.map(|chat| &chat.harness),
+                                window,
                                 cx,
                             )
                         });

@@ -250,7 +250,7 @@ fn halves(path: &Path) -> Result<Vec<Half>> {
             let name = value["name"].as_str().unwrap_or(&stem);
             let package = package.as_ref().filter(|_| base.is_some());
             let base = base.unwrap_or_default();
-            Ok(vec![editors::vscode(package, &base, &value, name, false)?])
+            Ok(vec![editors::vscode(package, &base, &value, name, None)?])
         } else {
             Ok(terminals::windows(&value))
         };

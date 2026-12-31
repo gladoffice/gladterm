@@ -6991,13 +6991,13 @@ What agents may do with these commands.
 Usage: gladterm permission list [OPTIONS]
 Show the rules and what the user allowed.
 
-Change the rules and remove saved permissions in Settings under Agent
+Change the rules and remove saved permissions in Settings under CLI
 permissions. An agent waits for the user if the rule is ask.
 
 Options
   --json                   Print the result as JSON
 
-JSON fields: caller, levels, saved
+JSON fields: caller, levels, saved, sessions
 
 Permission: layout
 ```
@@ -7007,6 +7007,7 @@ Permission: layout
 | `caller` | Who asks: session and agent. Without an agent it is the user |
 | `levels` | One entry per level: level, rule, granted |
 | `saved` | Permissions for good: agent, level |
+| `sessions` | Permissions until a session ends, of all agents: session, agent, level. Missing from a service older than this program |
 
 #### permission revoke
 

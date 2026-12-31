@@ -35,6 +35,8 @@ from flow import (
 from long_chat import PTY, chat_window
 from workspace import title
 
+from tests.processes import wait_for_service
+
 DRAFT = "keep this message"
 # Claude replaces its prompt with a dialog while it waits for an approval.
 FIXTURE = (
@@ -366,7 +368,7 @@ def ordinary_service():
     control = Path.home() / f"gladterm-{os.getuid()}/control"
     with sp.Popen([APP, "serve"], cwd=Path.home()) as daemon:
         try:
-            wait("ordinary service", control.is_socket)
+            wait_for_service(daemon, control)
             with closing(Connection(str(control))) as api:
                 yield api
         finally:

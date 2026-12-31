@@ -80,7 +80,7 @@ fn save(host: &Host, forget: bool, cx: &mut App) -> Result<()> {
     let list = remote::update_profile(host, forget)?;
     if let Some(window) = SettingsWindow::find(cx) {
         let _ = window.update(cx, |settings, _, cx| {
-            settings.hosts.refresh(list);
+            settings.hosts.refresh(list, cx);
             cx.notify();
         });
     }

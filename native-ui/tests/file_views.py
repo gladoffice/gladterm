@@ -6,8 +6,16 @@ import unittest
 from pathlib import Path
 from time import sleep, time
 
-from builtin_views import ProjectDesktop, file_row, text_at
+from builtin_views import (
+    ProjectDesktop,
+    capture_view,
+    file_row,
+    file_visible,
+    src_folder,
+    text_at,
+)
 from editor import clipboard, keys
+from file_browser import address
 from flow import at_rest, capture, click, count, screen, wait, x
 from PIL import Image, ImageChops
 
@@ -91,6 +99,31 @@ class FileViews(ProjectDesktop):
             self.assertFalse(saved()["hidden"])
             listed("same order", [*by_size, "file10.txt", "file0.txt", "file5.txt"])
             capture("files-columns")
+            click(370, 340)
+
+    def test_a_folder_with_only_hidden_files_is_not_called_empty(self):
+        empty, hidden = (Path.cwd().parent / name for name in ("empty", "hidden"))
+        empty.mkdir()
+        hidden.mkdir()
+        (hidden / ".env").touch()
+        area = (10, 165, 240, 260)
+
+        def text():
+            return screen().crop(area).tobytes()
+
+        with self.project_window():
+            keys("ctrl+h")
+            wait("saved switch", lambda: saved().get("hidden") is False)
+            address(str(empty))
+            wait("no rows", lambda: not src_folder() and not file_visible(2))
+            wait("text for an empty folder", lambda: text_at(area))
+            at_rest(area)
+            before = text()
+            address(str(hidden))
+            wait("another text", lambda: text() != before)
+            at_rest(area)
+            capture_view("only-hidden-files")
+            self.assertNotEqual(text(), before)
             click(370, 340)
 
     def test_the_keyboard_opens_the_view_menu(self):

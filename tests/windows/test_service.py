@@ -547,7 +547,7 @@ class Service(unittest.TestCase):
         self.cli("terminal", "resize", 120, 33, "--session", sid)
         self.wait_text(sid, "size 120 33")
 
-    def check_sizes(self, engine, start, sizes, *, long=False, full_screen=False):
+    def check_sizes(self, engine, start, sizes, *, long=False, full_screen=False, fill=False):
         """The terminal must show what the console host has on its own screen,
         and keep every row that has left it."""
         folder = Path(tempfile.mkdtemp(dir=self.home))
@@ -592,7 +592,12 @@ class Service(unittest.TestCase):
             f"row {i}" + " and more" * 12 * (long and i % 5 == 0)
             for i in range(1, start + 1)
         ]
-        compare(order("\n".join(rows) + "\n$ "), "first screen")
+        rest = "$ "
+        if fill:
+            # The line starts six rows above the screen. The console has only the rest.
+            rows.append("".join(f"{i:05}" for i in range(470)))
+            rest = rows[-1][6 * 80 :]
+        compare(order("\n".join(rows) + ("" if fill else "\n$ ")), "first screen")
         for number, (cols, height) in enumerate(sizes):
             if full_screen:
                 order("\x1b[?1049h\x1b[Hfull screen")
@@ -604,7 +609,8 @@ class Service(unittest.TestCase):
                 "new size of the console",
             )
             time.sleep(0.5)  # The console host can draw everything again.
-            rows.append(f"$ next {number}")
+            rows.append(f"{rest}next {number}")
+            rest = "$ "
             leave = "\x1b[?1049l" if full_screen else ""
             wanted = order(f"{leave}next {number}\n$ ")
             compare(wanted, f"{cols} by {height}, step {number} of {sizes}")
@@ -641,6 +647,11 @@ class Service(unittest.TestCase):
                     for kind in ("long", "full_screen"):
                         with self.subTest(engine=engine, start=start, sizes=sizes, kind=kind):
                             self.check_sizes(engine, start, sizes, **{kind: True})
+
+    def test_a_wider_screen_keeps_what_is_above_a_line_that_fills_it(self):
+        for engine in ("libghostty", "alacritty"):
+            with self.subTest(engine=engine):
+                self.check_sizes(engine, 5, [(120, 24)], fill=True)
 
     def test_new_sessions_get_the_variables_that_changed_since_the_start(self):
         def user(name, value):

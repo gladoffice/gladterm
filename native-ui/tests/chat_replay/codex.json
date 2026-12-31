@@ -9,12 +9,18 @@
   {"in": {"method": "thread/status/changed", "params": {"threadId": "t", "status": {"type": "active", "activeFlags": []}}}, "idle": false},
   {"in": {"method": "turn/started", "params": {"threadId": "t", "turn": {"id": "2", "rootTurnId": "2", "items": [], "status": "inProgress", "error": null}}}, "idle": false},
   {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "userMessage", "id": "u2", "clientId": "c", "content": [{"type": "text", "text": "PRIVATE"}]}, "turnId": "2"}}},
+  {"in": {"method": "warning", "params": {"threadId": "t", "message": "Model metadata for `x` not found."}}},
+  {"in": {"method": "guardianWarning", "params": {"threadId": "t", "message": "Automatic approval review approved (risk: low): PRIVATE"}}},
   {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "agentMessage", "id": "r2", "text": "Done."}, "turnId": "2"}}},
-  {"in": {"method": "turn/completed", "params": {"threadId": "t", "turn": {"id": "2", "rootTurnId": "2", "items": [], "status": "completed", "error": null}}}, "idle": true}
+  {"in": {"method": "warning", "params": {"threadId": "t", "message": "Model metadata for `x` not found."}}},
+  {"in": {"method": "turn/completed", "params": {"threadId": "t", "turn": {"id": "2", "rootTurnId": "2", "items": [], "status": "completed", "error": null}}}, "idle": true},
+  {"in": {"method": "guardianWarning", "params": {"threadId": "t", "message": "Automatic approval review denied (risk: high): rm"}}}
  ],
  "chat": [
   "You",
-  "Codex: Done."
+  "Note: Model metadata for `x` not found.",
+  "Codex: Done.",
+  "Note: Automatic approval review denied (risk: high): rm"
  ]},
 {"name": "replies, commands and edits",
  "steps": [

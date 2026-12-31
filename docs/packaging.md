@@ -36,7 +36,14 @@ objdump -T target/release/* native-ui/target/release/gladterm-ui |
     grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n1
 ```
 
-To publish, wait for **GladTerm Linux** to pass on `main`, then push the matching `v` tag for an alpha, beta or release candidate. Publication requires a matching version, successful CI for the commit, valid package checksums and verified build provenance for the ten Linux packages, both macOS images and the four Windows packages. If a macOS or Windows build fails or its runner never starts, nothing is published, for Linux either. Choose **Re-run failed jobs**, which builds the tagged commit again. The release includes checksum files only for the macOS and Windows packages. The others stay in Actions. Regular branch pushes do not publish downloads. If the release exists but the final **installers** job fails, choose **Re-run failed jobs** within seven days, while the workflow files are available. It updates `packaging/linux.json` without publishing again.
+To publish any version, from an alpha to a stable one:
+
+1. Push the release commit to `main` with the new [release notes](alpha-notes.md). Update their translations in `docs/i18n/` or [delete them](../site/README.md#translate-the-guides), because the website does not build if their headings differ. Wait until **GladTerm Linux** and **Website** pass for this commit. Otherwise the website and its install command stay on the previous version.
+2. Run **Linux preview packages** by hand on `main`. It builds, tests and attests all packages without a release.
+3. Push the matching `v` tag.
+4. If the secret `HOMEBREW_TAP_KEY` is not set, [update the tap by hand](#homebrew) right after the release. The update notice already sends Homebrew users there.
+
+Publication requires a matching version, successful CI for the commit, valid package checksums and verified build provenance for the ten Linux packages, both macOS images and the four Windows packages. If a macOS or Windows build fails or its runner never starts, nothing is published, for Linux either. Choose **Re-run failed jobs**, which builds the tagged commit again. The release includes checksum files only for the macOS and Windows packages. The others stay in Actions. Regular branch pushes do not publish downloads. If the release exists but the final **installers** job fails, choose **Re-run failed jobs** within seven days, while the workflow files are available. It updates `packaging/linux.json` without publishing again.
 
 ### Which systems the workflows cover
 
@@ -78,7 +85,7 @@ The package script signs with [macos-image.sh](../scripts/macos-image.sh). It si
 
 With an API key the script sends the application and then the image to Apple, waits for the answers, staples both tickets and asks Gatekeeper. A refusal prints Apple's log and stops the build. Tests cover this path with a certificate made on the runner and a stand-in for Apple's service. It has never run with a real account.
 
-Three programs have [entitlements](../packaging/macos/entitlements.plist): the launcher, the service and the desktop. They let a program in a terminal ask to control other applications and to use the microphone and camera. macOS puts these questions to GladTerm, and the hardened runtime would refuse without asking. The other programs have none. No program may load foreign libraries, create executable memory or be debugged.
+Three programs have [entitlements](../packaging/macos/entitlements.plist): the launcher, the service and the desktop. They let a program in a terminal ask to control other applications and to use the microphone, camera, contacts, calendars, location and photos. macOS puts these questions to GladTerm, and the hardened runtime would refuse without asking. The other programs have none. No program may load foreign libraries, create executable memory or be debugged.
 
 To test signing without another build, run the workflow **GladTerm macOS** with the part `window` and the number of an earlier run.
 

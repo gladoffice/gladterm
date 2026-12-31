@@ -9,6 +9,7 @@ from time import sleep
 
 from audio_player import PLAYER
 from cli import APP, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
+from file_edit import slow_pdf
 from flow import wait, x
 from PIL import Image
 
@@ -18,27 +19,8 @@ DATA = Path(__file__).with_name("data")
 PLAYERS = ("pw-play", "paplay", "aplay")
 
 
-def slow_pdf():
-    """A page with so many clear layers that drawing it takes seconds."""
-    layers = b"/G gs 0.5 0.2 0.1 rg\n" + b"0 0 600 800 re f\n" * 30
-    page = b"/MediaBox[0 0 600 800]/Resources<</ExtGState<</G<</ca .5>>>>>>"
-    objects = [
-        b"<</Type/Catalog/Pages 2 0 R>>",
-        b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
-        b"<</Type/Page/Parent 2 0 R/Contents 4 0 R%s>>" % page,
-        b"<</Length %d>>stream\n%s\nendstream" % (len(layers), layers),
-    ]
-    out, places = b"%PDF-1.4\n", b""
-    for number, text in enumerate(objects, 1):
-        places += b"%010d 00000 n \n" % len(out)
-        out += b"%d 0 obj\n%s\nendobj\n" % (number, text)
-    table = b"xref\n0 5\n0000000000 65535 f \n%s" % places
-    end = b"trailer<</Size 5/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n" % len(out)
-    return out + table + end
-
-
-def follows_other_programs(cli):
-    """An agent rewrites the open file while no Files view is there to tell."""
+def follows_other_programs(cli, files):
+    """An agent rewrites the open file. Files changes nothing about it."""
     folder = ROOT / "one/two"
     folder.mkdir(parents=True)
     file, other = folder / "agent.txt", ROOT / "other.txt"
@@ -49,8 +31,14 @@ def follows_other_programs(cli):
         cli.json("file", "open", path, "--keep")
     cli.json("editor", "show", file, "--focus")
     cli.text("pane", "focus", "--pane", before)
+    if files:
+        cli.json("dock", "show", "files")
+        cli.json("file", "folder", folder)
+        listed = lambda: cli.result("file", "entries", "--json").stdout
+        wait("Files with the file", lambda: file.name in listed())
     views = cli.json("dock", "list")["views"]
-    assert not [v for v in views if v["name"].startswith("files")], views
+    shown = [v["visible"] for v in views if v["name"].startswith("files")]
+    assert shown == [True] * files, views
 
     # Neither shows nor checks anything by itself.
     def document():
@@ -63,6 +51,7 @@ def follows_other_programs(cli):
         new.replace(file)
 
     lines = wait("loaded file", lambda: document()["lines"])
+    assert document()["visible"]
     file.write_text("one\ntwo\n")
     wait("written in place", lambda: document()["lines"] == lines + 1)
     replace("one\ntwo\nthree\n")
@@ -105,6 +94,9 @@ def follows_other_programs(cli):
     cli.json("dock", "show", pane["name"])
     wait("caught up", lambda: document()["lines"] == lines + 2)
     cli.text("dock", "hide", git["name"])
+    for view in views:
+        if view["name"].startswith("files"):
+            cli.text("dock", "hide", view["name"])
     for path in (file, other):
         cli.text("editor", "close", path)
     other.unlink()
@@ -113,13 +105,15 @@ def follows_other_programs(cli):
 
 def exercise(cli):
     ROOT.mkdir()
-    follows_other_programs(cli)
+    # Later an Editor stays, with an empty document after the last one closed.
+    assert cli.json("editor", "list")["documents"] == []
+    cli.fails(MISSING, "editor", "goto", 1)
+    follows_other_programs(cli, files=False)
+    follows_other_programs(cli, files=True)
     a, b = ROOT / "a.txt", ROOT / "b.md"
     a.write_text("one two\nthree one\nfour\n")
     b.write_text("# Title\n\ntext\n")
     before = cli.active()
-    assert cli.json("editor", "list")["documents"] == []
-    cli.fails(MISSING, "editor", "goto", 1)
 
     # Text without a name. It gets one, and an existing file stays as it is.
     assert cli.json("editor", "show", "--focus")["path"] is None

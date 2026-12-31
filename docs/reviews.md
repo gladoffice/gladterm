@@ -26,6 +26,56 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-31 · Bubbles in Chat
+
+| | |
+|---|---|
+| Code read | The changes after `4d744722` up to `b9cd3fc1`, without the translations |
+| Models | Claude Opus 5.6 wrote them. Another agent of the same model reviewed them. Claude Sonnet 5.6 translated the two texts of the setting. |
+| Not reviewed | The repairs after the review, in `de9f0d62` and later, and the translations |
+| Findings | Two, both from reading: a bubble with Chinese beside a link was measured too narrow, so its text wrapped, and a keyboard test of Settings missed the new switch. While these were repaired, a message with several lines turned out to be measured as one long line. |
+| Outcome | All three were fixed. |
+| Run on Linux | Clippy, 1,440 unit tests and 80 groups of window and service tests around Chat and Settings. 71 passed at first. Four others looked for the old places in Chat or Settings and pass after their repair. Four passed when they ran again on a less busy computer. One needs a computer without a repository in `/tmp`. |
+| Not run | macOS and Windows |
+
+### 2026-12-31 · First build and window tests of the merged changes
+
+| | |
+|---|---|
+| Code read | The changes after `f848319f` up to `7ca408b4`, with the callers of each |
+| Models | Claude Opus 5.6 wrote them. Another agent of the same model reviewed them. |
+| Not reviewed | `2f9ee723` follows a suggestion of that review and was not read again. The later test repair was not reviewed. |
+| Found by running | Five errors of the compiler, and three defects that reading had missed: a session file with a space in its path asked for a click before an agent continued, of two equal commands allowed at once the second was refused, and Alt+A right after the search opened unchecked the only known session. All were fixed. |
+| Findings | None. The reviewer suggested to allow a space only in the path of `--session`, which `2f9ee723` does. |
+| Run on Linux | Clippy and 1,440 unit tests of the desktop at `2f9ee723`. Of 204 groups of window and service tests, 171 passed at first. Most of the others were mistakes in tests that had never run, or a busy computer. After repairs they passed by themselves, but the whole list did not run again on the last commit. |
+| Measured once each | 120 KB pasted over SSH at 60 KB/s arrived in 1.8 seconds with compression. Without it, they took 8 seconds and the host was lost. |
+| Not run | Four groups need programs that this computer lacks. macOS and Windows follow on GitHub. `scroll_select` misses the last scroll on a busy computer, because the test stops the picture too early. |
+
+### 2026-12-31 · Whole paths before the beta
+
+| | |
+|---|---|
+| Code read | The merged changes after `ba49acc2` with the older code on each path, up to `92660fa5` |
+| Models | Claude Opus 5.6 at medium effort. Each reader followed one question through all layers, such as lost work, a day of Git work, a remote session, the keyboard or an upgrade. Others wrote the fixes, and agents that had not written them reviewed each one. |
+| Findings | 3 P0 and about 80 P1, most of them also in 1.0.0-alpha.1. All came from reading. The P0 could lose typed text: with AltGr on Windows, when Windows signs out, and when Settings closed with an edited agent or JSON file. Some P1 are wrong statements in the guides. |
+| Outcome | Nearly all were fixed. Two fixes were dropped. One for network folders repeated a check in 32 files, and a growing pool of background threads replaced it. One for the edges of small pictures would have left seams between tiles in a terminal. |
+| Merged whole | New readers looked for contradictions between about 30 branches, one each for windows, the service, files, Chat, the platforms and themes. They found three compile errors, one defect on a platform and five in theme imports. All were fixed. |
+| Codex | Codex with `gpt-6.3-astra` then read the merged whole in four parts: permissions and hosts, files and Git, Chat, and lost work. It reported 54 findings. Those about lost work, a message in the wrong conversation, permissions and changes of this day were fixed in nine branches by Claude Opus 5.6, and agents that had not written them reviewed each branch. Codex left out ways around the permission rules, so no review by Codex covers them. |
+| Known and left | Five of the 13 rarer findings of Codex stay, because a fix would cost more than they do: (1) After a very large result of one tool, Chat shows the tools beside it as finished, too, until their own results arrive. Keeping them open would show the tool with the large result as running until the end of the turn. (2) A change of settings from outside loads a newly chosen icon set on the window thread, and all themes and icon sets while Settings is open. Reading them earlier could bring back themes from before a save. (3) A closed pool of threads leaves its watcher behind. The window has one pool and closes it only when it quits. (4) Settings copies all preferences to draw a switch. That copy is small, and a second list of all switches could differ from the first. (5) A jump to a prompt that starts in the middle of a row can land one or more rows too high after the window got narrower. Prompts normally start a row, and a fix has to store and move a column for each mark. The edge of a small picture can fade or take the color of a picture beside it. |
+| Fixed later | Eight of the 13: saving a file on Windows and saving a host no longer write over a change by another program, a press on a host counts only for the address that was shown, an expired pairing code goes away after sleep, a Markdown document does not wait for its pictures and notices every replaced one, signing out does not wait for the background pool, and Linux starts at most 64 background threads. |
+| Not tried | At the time of this entry most of it was not built or run. |
+
+### 2026-12-31 · Plugins that replace parts of the window
+
+| | |
+|---|---|
+| Code read | The changes after `ba49acc2` up to `4c8f3edb`: replaced parts, saved state, time, folder and branch for plugins, and drafts by a press |
+| Models | Claude Opus 5.6 wrote the code. Agents that had not written it reviewed it several times, at the end together with the plugin code from before. |
+| Not reviewed | The command in tooltips with visible blanks and the last test of a long draft. The merge with the other changes of this day was reviewed after this entry. |
+| Findings | The last full reading found three P1. A draft without a question could be longer than the message box shows. A plugin with a damaged copy could be neither updated nor removed. A plugin that was on had no switch once its folder was gone. All came from reading. |
+| Outcome | All three were fixed. The reviewer read the fixes and asked for three corrections of the first one: the size of the pane and the font count, the room lost by wrapping counts, and an allowed draft may arrive while the keyboard is in the message box. |
+| Not tried | At the time of this entry nothing was built or run. |
+
 ### 2026-12-31 · The whole code before 1.0.0
 
 | | |
@@ -38,7 +88,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Trust boundaries | Two reviewers read them as attackers, first the program and then the fixes. The rules now in force are in the [guide for the outside review](security-review.md). A fix that could not hold was dropped instead of extended. |
 | Fresh look | About 750 lines without a use were removed. Four first attempts, for following files, the Markdown preview, screen readers and Chat, had defects and were planned again as a whole instead of patched. |
 | Translations | About 500 interface texts in the 41 catalogs were corrected. Three other readers compared them with the old ones. Five had become worse and were changed again. Nobody who speaks these languages has checked them. |
-| Known and left | Compressed Codex conversations that cannot be unpacked are tried again by every search. A phone terminal that is not full can move while someone reads higher up. |
+| Known and left | Compressed Codex conversations that cannot be unpacked are tried again by every search. A phone terminal that is not full can move while someone reads higher up. After going back to 1.0.0-alpha.1 while a newer window is open, **Restart service** in that window needs a second try. After a change of network, a remote tab that was closed instead of reconnected with F5 can only watch until the SSH server of the host drops the dead connection. A paste of 128 KiB still disconnects a remote tab if the upload is slower than about 0.3 Mbit/s. On Linux, calls to a network folder that does not answer can hold up to 64 background threads, and then terminals wait too. Threads added for that or for long work stay idle until the window is quit. A new width behind a full-screen program drops prompt marks and Kitty and iTerm2 pictures. Showing the primary screen briefly during such a resize could keep them, with mode 47 in Ghostty and a saved alternate grid in Alacritty. A search of AI conversations does not follow links inside network folders. It uses a path with `..` there only as typed, so it can show no matches until you enter the real path. |
 | Not tried | Assistive technology with a person, real phones, a shared Windows computer |
 
 ### 2026-12-31 · Clicks in the frame before a change

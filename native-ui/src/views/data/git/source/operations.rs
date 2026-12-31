@@ -105,7 +105,10 @@ impl Repo {
         let list = ["config", "-z", "--list", "--name-only", "--show-scope"];
         let list = read(command(&self.root).args(list))?;
         let mut fields = list.split('\0');
+        let mut partial = false;
         while let (Some(scope), Some(key)) = (fields.next(), fields.next()) {
+            partial |= key == "extensions.partialclone"
+                || key.starts_with("remote.") && key.ends_with(".promisor");
             if foreign_filter(scope, key, &[".smudge"]) {
                 return Err(unsupported());
             }
@@ -137,6 +140,34 @@ impl Repo {
                     .any(|b| b.name == branch.name && b.id == branch.id)
                 {
                     return Err(changed());
+                }
+                if partial {
+                    // Git removes files before it asks for contents that a partial
+                    // clone lacks, and nothing may download them here. With a sparse
+                    // checkout even HEAD can lack some.
+                    let all = |cmd: &mut Command| {
+                        let (text, cut) = run_limited(cmd, false, 64 << 20, process::PATIENCE)
+                            .map_err(|e| format!("{} {e}", unsupported()))?;
+                        let text = String::from_utf8_lossy(&text).into_owned();
+                        if cut { Err(unsupported()) } else { Ok(text) }
+                    };
+                    let list = ["diff-tree", "-r", "--no-renames", "--diff-filter=d"];
+                    let list = all(command(&self.root).args(list).args(["HEAD", &branch.id]))?;
+                    // :old mode, new mode, old object, new object, status and path
+                    let new: String = list
+                        .lines()
+                        .filter_map(|line| {
+                            let mut fields = line.split(' ').skip(1);
+                            let (mode, id) = (fields.next()?, fields.nth(1)?);
+                            // The commit of a submodule is never here.
+                            (mode != "160000").then(|| format!("{id}\n"))
+                        })
+                        .collect();
+                    let ask = ["cat-file", "--batch-check=%(objecttype)"];
+                    let found = all(command(&self.root).args(ask).stdin(input(&new)?))?;
+                    if found.lines().any(|line| line.ends_with(" missing")) {
+                        return Err(unsupported());
+                    }
                 }
                 cmd.args(["--", &branch.name]);
             }

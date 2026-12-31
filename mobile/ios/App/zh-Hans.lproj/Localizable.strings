@@ -121,6 +121,6 @@
 "Pairing was not accepted. Scan a new code from GladTerm." = "配对未被接受。请扫描GladTerm中的新配对码。";
 "Connection timed out. Reconnect and check the screen. Sent input may have taken effect." = "连接超时。请重新连接并核对画面。已发送的输入可能已经生效。";
 "Connection lost. Reconnect and check the screen. Sent input may have taken effect." = "连接中断。请重新连接并核对画面。已发送的输入可能已经生效。";
-"Host connection closed. Check that the host runs an updated GladTerm service." = "主机连接已关闭。请检查主机上的GladTerm服务是否为新版本。";
+"Host connection closed. Check the program in the authorization line and update GladTerm on the host." = "主机连接已关闭。请检查授权行中的程序，并在主机上更新GladTerm。";
 "Could not read the host’s reply. Update GladTerm on the phone and the host." = "无法读取主机的回复。请更新手机和主机上的GladTerm。";
 "Reconnect to continue." = "请重新连接以继续。";

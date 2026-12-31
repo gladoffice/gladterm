@@ -216,6 +216,70 @@ fn files_status_honors_the_global_ignore_file_unless_the_repository_has_its_own(
     assert_eq!(git::status::load(&root).unwrap().paths.len(), 3);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_repository_of_another_account_opens_only_if_the_user_declared_it_safe() {
+    // The settings and the owner belong to a process of their own.
+    let Some(home) = std::env::var_os("GLADTERM_TEST_OTHER_OWNER") else {
+        let home = tempfile::tempdir().unwrap();
+        let home = crate::platform::files::canonicalize(home.path()).unwrap();
+        fs::create_dir(home.join("project")).unwrap();
+        let status = Command::new(std::env::current_exe().unwrap())
+            .env_clear()
+            .envs(crate::platform::process::needed())
+            .env("HOME", &home)
+            .env("GLADTERM_TEST_OTHER_OWNER", &home)
+            .args([
+                "--exact",
+                "views::data::tests::a_repository_of_another_account_opens_only_if_the_user_declared_it_safe",
+            ])
+            .status()
+            .unwrap();
+        assert!(status.success());
+        assert!(home.join(".gitconfig").is_file());
+        return;
+    };
+    let home = Path::new(&home);
+    let root = home.join("project");
+    run_git(&root, &["init", "-q"]);
+    fs::write(root.join("file"), "text\n").unwrap();
+    run_git(&root, &["add", "--all"]);
+    run_git(&root, &["commit", "-qm", "first"]);
+    fs::write(root.join("file"), "changed\n").unwrap();
+    let error = |view| load_view(&root, None, view).err().unwrap();
+    // A repository cannot declare itself safe.
+    run_git(&root, &["config", "safe.directory", "*"]);
+    assert!(error(View::History).contains("dubious ownership"));
+    assert!(error(View::Diff(None)).contains("dubious ownership"));
+    assert!(git::status::load(&root).is_none());
+    // The user follows the advice while the window is open.
+    let settings = "[safe]\n\tdirectory = /other\n\tdirectory = ~/project\n";
+    fs::write(home.join(".gitconfig"), settings).unwrap();
+    assert_eq!(load_view(&root, None, View::History).unwrap().rows.len(), 1);
+    let changes = load_view(&root, None, View::Diff(None)).unwrap();
+    assert!(changes.rows.iter().any(|row| row.text == "+changed"));
+    assert_eq!(git::status::load(&root).unwrap().paths.len(), 1);
+    // Its filters are still refused.
+    run_git(&root, &["config", "filter.local.clean", "cat"]);
+    assert!(error(View::Diff(None)).contains("clean filter"));
+    assert!(git::status::load(&root).is_none());
+    // Git also works without settings of the repository.
+    fs::write(root.join(".git/config"), "").unwrap();
+    assert_eq!(git::status::load(&root).unwrap().paths.len(), 1);
+    fs::remove_file(root.join(".git/config")).unwrap();
+    assert_eq!(git::status::load(&root).unwrap().paths.len(), 1);
+    // The user takes the folder back. Source Control reads the settings itself.
+    let source = || git::source::Repo::load(&root);
+    assert!(source().is_ok());
+    fs::write(home.join(".gitconfig"), "").unwrap();
+    assert!(source().err().unwrap().contains("dubious ownership"));
+    fs::write(home.join(".gitconfig"), settings).unwrap();
+    load_view(&root, None, View::History).unwrap();
+    fs::write(home.join(".gitconfig"), "").unwrap();
+    git::SAFE_FOLDERS.lock().unwrap().as_mut().unwrap().0 -= git::SAFE_AGE;
+    assert!(error(View::History).contains("dubious ownership"));
+}
+
 #[test]
 fn files_status_watches_the_index_of_a_linked_worktree() {
     let dir = tempfile::tempdir().unwrap();
@@ -352,7 +416,9 @@ fn history_follows_merge_tracks_across_pages_and_picks_the_first_parent_diff() {
 fn a_repository_without_commits_has_an_empty_history_and_its_staged_files() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
+    assert_eq!(git::branch(root), None);
     run_git(root, &["init", "-qb", "main"]);
+    assert_eq!(git::branch(root).as_deref(), Some("main"));
     let history = load_view(root, None, View::History).unwrap();
     assert!(history.rows.is_empty() && history.history.is_some());
     let changes = load_view(root, None, View::Diff(None)).unwrap();
@@ -364,6 +430,8 @@ fn a_repository_without_commits_has_an_empty_history_and_its_staged_files() {
 
     // The other branches stay visible from a new one.
     run_git(root, &["commit", "-qm", "original"]);
+    run_git(root, &["checkout", "-q", "--detach"]);
+    assert_eq!(git::branch(root).as_deref(), Some("(detached)"));
     run_git(root, &["symbolic-ref", "HEAD", "refs/heads/new"]);
     let history = load_view(root, None, View::History).unwrap();
     assert_eq!(history.rows[0].text, "original");
@@ -415,6 +483,120 @@ fn a_type_change_does_not_shift_the_files_after_it() {
         assert_eq!(file.path, name);
         assert!(doc.rows[file.row].text.ends_with(&format!("b/{name}")));
     }
+}
+
+#[test]
+fn a_file_in_git_lfs_is_not_compared_with_its_pointer() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let pointer = |id: u8| format!("{}\noid sha256:{id:064}\nsize 4\n", git::LFS_POINTER);
+    run_git(root, &["init", "-q"]);
+    // As after `git lfs install`, only the user's settings name the filter.
+    fs::write(root.join(".gitattributes"), "*.csv filter=lfs -text\n").unwrap();
+    for name in ["a.csv", "b.csv", "c.csv"] {
+        fs::write(root.join(name), pointer(1)).unwrap();
+    }
+    fs::write(root.join("zed"), "old\n").unwrap();
+    run_git(root, &["add", "--all"]);
+    run_git(root, &["commit", "-qm", "first"]);
+    fs::write(root.join("a.csv"), "1,2\n3,4\n").unwrap();
+    // Not downloaded, and gone.
+    fs::write(root.join("b.csv"), pointer(2)).unwrap();
+    fs::remove_file(root.join("c.csv")).unwrap();
+    fs::write(root.join("zed"), "new\n").unwrap();
+    let doc = load_view(root, None, View::Diff(None)).unwrap();
+    let has = |text: &str| doc.rows.iter().any(|row| row.text == text);
+    assert!(has(tr(
+        "Stored with Git LFS. Its lines cannot be compared here."
+    )));
+    let other = format!("+oid sha256:{:064}", 2);
+    assert!(!has("+1,2") && has(&other) && has("+new"));
+    let files = &doc.patch.as_ref().unwrap().files;
+    let found: Vec<_> = files.iter().map(|f| (f.status, &*f.path)).collect();
+    let expected = [('M', "a.csv"), ('M', "b.csv"), ('D', "c.csv"), ('M', "zed")];
+    assert_eq!(found, expected);
+    for file in files {
+        assert!(
+            doc.rows[file.row]
+                .text
+                .ends_with(&format!("b/{}", file.path))
+        );
+    }
+}
+
+#[test]
+fn only_a_whole_pointer_of_git_lfs_hides_a_comparison() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let id = "0".repeat(64);
+    let version = git::LFS_POINTER;
+    let pointer = format!("{version}\noid sha256:{id}\nsize 4\n");
+    let extended = format!("{version}\next-0-x sha256:{id}\noid sha256:{id}\nsize 4\n");
+    let long = format!("{pointer}one\ntwo\n");
+    let short = pointer.replace(&id, "1");
+    let notes = format!("{version}\none\ntwo\n");
+    let files = [
+        ("extended", &extended, true),
+        ("long", &long, false),
+        ("notes", &notes, false),
+        ("pointer", &pointer, true),
+        ("short", &short, false),
+    ];
+    run_git(root, &["init", "-q"]);
+    for (name, text, _) in files {
+        fs::write(root.join(name), text).unwrap();
+    }
+    run_git(root, &["add", "--all"]);
+    run_git(root, &["commit", "-qm", "first"]);
+    for (name, text, _) in files {
+        let rest = text.strip_prefix(&pointer).unwrap_or_default();
+        let rest = if name == "notes" { "one\ntwo\n" } else { rest };
+        fs::write(root.join(name), format!("{rest}new {name}\n")).unwrap();
+    }
+    let doc = load_view(root, None, View::Diff(None)).unwrap();
+    for (name, _, hidden) in files {
+        let added = format!("+new {name}");
+        let shown = doc.rows.iter().any(|row| row.text == *added);
+        assert_eq!(shown, !hidden, "{name}");
+    }
+}
+
+#[test]
+fn another_commit_of_a_submodule_is_a_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let inner = root.join("module");
+    fs::create_dir(&inner).unwrap();
+    run_git(root, &["init", "-q"]);
+    run_git(root, &["config", "diff.submodule", "log"]);
+    run_git(&inner, &["init", "-q"]);
+    let update = |text: &str| {
+        run_git(&inner, &["commit", "-qm", text, "--allow-empty"]);
+        fs::write(root.join("zed"), text).unwrap();
+    };
+    update("one");
+    run_git(root, &["add", "--all"]);
+    run_git(root, &["commit", "-qm", "one"]);
+    update("two");
+    let check = |view: View| {
+        let doc = load_view(root, None, view).unwrap();
+        let files = doc.patch.unwrap().files;
+        assert_eq!(files.len(), 2);
+        for (file, name) in files.iter().zip(["module", "zed"]) {
+            assert_eq!((file.status, &*file.path), ('M', name));
+            assert!(doc.rows[file.row].text.ends_with(&format!("b/{name}")));
+        }
+    };
+    check(View::Diff(None));
+    run_git(root, &["commit", "-qam", "two"]);
+    let history = load_view(root, None, View::History).unwrap().rows;
+    let id = |row: usize| history[row].commit.clone().unwrap();
+    check(View::Diff(Some(id(0))));
+    check(View::Compare(id(1), id(0)));
+    // Files in the submodule are not changes of this repository.
+    fs::write(inner.join("untracked"), "").unwrap();
+    let doc = load_view(root, None, View::Diff(None)).unwrap();
+    assert!(doc.patch.unwrap().files.is_empty());
 }
 
 // Git for Windows does not know these years.
@@ -925,10 +1107,17 @@ fn a_touched_file_keeps_its_document_and_a_changed_page_stays_in_place() {
         panic!("the text changed");
     };
     assert_eq!(next.text.as_ref().unwrap(), "one\n2\n");
+    // Without its file, a document keeps its text, but cannot bring the file back.
     fs::remove_file(&path).unwrap();
+    for edited in [false, true] {
+        assert!(matches!(reread(&next, root, &path, edited), Reread::Same));
+    }
+    assert!(save_text(root, &path, &next, "3".into(), next.encoding).is_err());
+    assert!(!path.exists());
+    fs::write(&path, "again\n").unwrap();
     assert!(matches!(
-        reread(&touched, root, &path, false),
-        Reread::Other
+        reread(&next, root, &path, false),
+        Reread::Text(..)
     ));
 
     let line = "0123456789abcde\n";
@@ -942,6 +1131,32 @@ fn a_touched_file_keeps_its_document_and_a_changed_page_stays_in_place() {
     let (old, new) = (middle.page.unwrap(), next.page.unwrap());
     assert_eq!((new.start, new.end), (old.start, old.end));
     assert_eq!(new.total, old.total + 9);
+}
+
+#[test]
+fn a_document_stays_while_its_folder_is_something_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let (folder, away) = (root.join("notes"), root.join("away"));
+    let path = folder.join("a.txt");
+    fs::create_dir(&folder).unwrap();
+    fs::write(&path, "one").unwrap();
+    let doc = load_view(root, Some(&path), View::Code).unwrap();
+    let source = doc.source.unwrap();
+    let kept = || matches!(reread(&source, root, &path, false), Reread::Same);
+    fs::rename(&folder, &away).unwrap();
+    fs::write(&folder, "a file").unwrap();
+    assert!(kept());
+    fs::remove_file(&folder).unwrap();
+    fs::write(away.join("a.txt"), "other").unwrap();
+    #[cfg(unix)]
+    {
+        symlink(&away, &folder).unwrap();
+        assert!(kept());
+        fs::remove_file(&folder).unwrap();
+    }
+    fs::rename(&away, &folder).unwrap();
+    assert!(!kept());
 }
 
 #[test]

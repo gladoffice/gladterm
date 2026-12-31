@@ -666,7 +666,8 @@ impl Views {
         cx.notify();
     }
 
-    pub(super) fn open_external(&self, path: PathBuf, cx: &Context<Self>) {
+    pub(super) fn open_external(&mut self, path: PathBuf, cx: &Context<Self>) {
+        self.nav.file_error = None;
         let file = path.clone();
         let job = cx.background_spawn(async move { crate::platform::files::open_default(&path) });
         cx.spawn(async move |this, cx| {
@@ -691,7 +692,8 @@ impl Views {
         .detach();
     }
 
-    fn open_containing(&self, path: PathBuf, cx: &Context<Self>) {
+    fn open_containing(&mut self, path: PathBuf, cx: &Context<Self>) {
+        self.nav.file_error = None;
         let job = cx.background_spawn(async move {
             // The file manager selects a file it can open, otherwise show the folder.
             if crate::platform::files::open_no_follow(&path).is_ok() {
@@ -718,7 +720,7 @@ impl Views {
     /// Both rows of every view of Git: its own buttons from `git_bar` with the
     /// branch, then the folder.
     pub(super) fn git_toolbar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
-        let bar = self.git_bar(ui, cx).children(self.branch_label(ui, cx));
+        let bar = self.git_bar(ui, cx).children(self.branch_label(ui));
         self.measured(div().flex_none().flex().flex_col().child(bar))
             .child(self.path_row(self.folder_field(cx), ui, cx))
             .when_some(self.notice.as_ref(), |d, text| d.child(notice(ui, text)))

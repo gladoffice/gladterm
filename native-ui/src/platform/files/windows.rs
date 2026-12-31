@@ -1,6 +1,6 @@
 //! File system calls and desktop handlers on Windows.
 use super::DirectoryInfo;
-use crate::i18n::msg;
+use crate::i18n::{msg, tr};
 use std::{
     collections::HashMap,
     ffi::{OsStr, OsString},
@@ -707,8 +707,19 @@ pub fn replace(file: tempfile::NamedTempFile, target: &Path) -> io::Result<File>
 fn replace_by(
     mut staged: tempfile::TempPath,
     target: &Path,
-    swap: impl FnMut() -> io::Result<()>,
+    mut swap: impl FnMut() -> io::Result<()>,
 ) -> io::Result<()> {
+    let number = || link_info(target).map(|info| (info.dev(), info.ino()));
+    let old = number()?;
+    let swap = || {
+        // Another program can replace the file between two attempts.
+        if number()? != old {
+            return Err(io::Error::other(tr(
+                "File changed on disk. Copy your edits before reloading.",
+            )));
+        }
+        swap()
+    };
     let removed = match retry(swap) {
         Ok(()) => {
             // The staged name is free now. It must not be deleted if somebody
@@ -1431,6 +1442,18 @@ mod tests {
         assert_eq!(fs::read(&path)?, b"new");
         replace_by(staged(), &path, || Err(error(ERROR_NOT_SUPPORTED))).unwrap_err();
         assert_eq!(fs::read(&path)?, b"old");
+        assert_eq!(files(), 1);
+
+        // Another program replaces the busy file before the second attempt.
+        let other = root.path().join("other");
+        fs::write(&other, "other")?;
+        let failure = replace_by(staged(), &path, || {
+            fs::rename(&other, &path)?;
+            Err(error(ERROR_SHARING_VIOLATION))
+        })
+        .unwrap_err();
+        assert_eq!(failure.raw_os_error(), None);
+        assert_eq!(fs::read(&path)?, b"other");
         assert_eq!(files(), 1);
         Ok(())
     }

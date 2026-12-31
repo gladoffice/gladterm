@@ -30,6 +30,8 @@ mod reload;
 mod restart;
 mod scroll_shot;
 mod search_window;
+#[cfg(any(target_os = "macos", windows))]
+mod session_end;
 mod session_line;
 mod settings_window;
 mod surface;
@@ -63,6 +65,7 @@ mod window_events;
 mod windows;
 mod workspace;
 use super::{Access, ChatView, Client, Grid, Mode, grid, plugins, wire};
+use crate::i18n::{msg, tr};
 use gpui::{App, Context, Entity, EventEmitter, ScrollHandle, Window, prelude::*};
 use panel::Panel;
 pub(crate) use reload::watch_settings;
@@ -217,6 +220,11 @@ pub struct Tabs {
     kept_drafts: std::collections::HashMap<u64, close::KeptDraft>,
     /// The unsaved work that the user gave up in the questions of this close.
     agreed: Vec<unsaved::Work>,
+    /// The same when the session was about to end, but the window stayed.
+    #[cfg(any(target_os = "macos", windows))]
+    given_up: Vec<unsaved::Work>,
+    #[cfg(any(target_os = "macos", windows))]
+    given_up_ends: Option<gpui::Task<()>>,
     /// The window closes because the person quits GladTerm.
     quitting: bool,
     closed: again::ClosedTabs,
@@ -338,6 +346,10 @@ impl Tabs {
             primary_instance: None,
             kept_drafts: Default::default(),
             agreed: Vec::new(),
+            #[cfg(any(target_os = "macos", windows))]
+            given_up: Vec::new(),
+            #[cfg(any(target_os = "macos", windows))]
+            given_up_ends: None,
             quitting: false,
             closed: Default::default(),
             control: None,
@@ -708,9 +720,14 @@ impl Tabs {
         match action {
             Action::Run(cmd) => self.command(cmd, window, cx),
             Action::PluginOff(id) => {
-                if let Err(e) = self.turn_off_plugins(id.as_deref(), window, cx) {
-                    self.set_notice(Some(notice::Notice::message(e.to_string())), cx);
-                }
+                let off = self.turn_off_plugins(id, window, cx);
+                cx.spawn(async move |tabs, cx| {
+                    if let Err(e) = off.await {
+                        let notice = notice::Notice::message(e.to_string());
+                        let _ = tabs.update(cx, |tabs, cx| tabs.set_notice(Some(notice), cx));
+                    }
+                })
+                .detach();
             }
             Action::ChatPath(path, line, column) => {
                 self.open_chat_path(path, line, column, window, cx)
@@ -928,11 +945,16 @@ impl Tabs {
                         let _ = reply.try_send(Err(control::failure(e.into())));
                         return this.finish_pending(None, window, cx);
                     }
-                    let panel = if let Some(host) = route.host() {
-                        return this.host_failed(host, e, window, cx);
-                    } else {
-                        Panel::Error(e.to_string())
+                    let what = match resume {
+                        Some((id, _)) => msg("Cannot open {}", &[&msg("Session {}", &[&id])]),
+                        None => tr("Could not start").into(),
                     };
+                    let panel = Panel::failed(what, &e);
+                    if let Some(host) = route.host()
+                        && matches!(panel, Panel::Error(..))
+                    {
+                        return this.host_failed(host, e, window, cx);
+                    }
                     this.finish_pending(Some(panel), window, cx);
                 }
             });
@@ -1010,14 +1032,16 @@ impl Tabs {
         let access = client.view.access;
         let route = client.route.clone();
         let instance = client.view.instance.clone();
+        let secret = client.view.secret;
         self.present(Panel::Busy, window, cx);
         let join = cx.background_spawn(async move {
             route.ensure().await?;
-            wire::Session::connect(route.path(), id, access, Some(&instance)).await
+            wire::Session::reconnect(route.path(), id, access, &instance, secret).await
         });
-        cx.spawn_in(window, async move |this, cx| {
+        let load = cx.spawn_in(window, async move |this, cx| {
             let result = join.await;
             let _ = this.update_in(cx, |tabs, w, cx| {
+                tabs.sessions.browse = None;
                 let _ = page.update(cx, |client, cx| match result {
                     Ok(session) => {
                         let (view, frame, updates) = session.start(cx.background_executor());
@@ -1046,8 +1070,8 @@ impl Tabs {
                 tabs.follow_programs(w, cx);
                 tabs.finish_pending(None, w, cx);
             });
-        })
-        .detach();
+        });
+        self.sessions.browse = Some(load);
     }
 
     // Keep input suspended until the service processes all preceding commands.
@@ -1059,9 +1083,14 @@ impl Tabs {
         } else {
             Access::Watch
         };
+        let failed = move |reason: String| match next {
+            Access::Control => Panel::Refused(tr("Could not take control").into(), reason),
+            // Letting go only fails without a connection.
+            Access::Watch => Panel::Error(reason, true),
+        };
         let reply = match view.change_access(next) {
             Ok(reply) => reply,
-            Err(e) => return self.present(Panel::Error(e), window, cx),
+            Err(e) => return self.present(failed(e), window, cx),
         };
         self.present(Panel::Busy, window, cx);
         cx.spawn_in(window, async move |this, cx| {
@@ -1072,7 +1101,7 @@ impl Tabs {
             let _ = this.update_in(cx, |tabs, window, cx| {
                 let answer = match result {
                     Ok(answer) => answer,
-                    Err(e) => return tabs.finish_pending(Some(Panel::Error(e)), window, cx),
+                    Err(e) => return tabs.finish_pending(Some(failed(e)), window, cx),
                 };
                 let Some(client) = page.upgrade() else {
                     return tabs.finish_pending(None, window, cx);

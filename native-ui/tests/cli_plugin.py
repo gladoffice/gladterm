@@ -1,12 +1,14 @@
 """gladterm plugin in a real window."""
 
 import json
+import os
 from shutil import copy
 
-from accessibility import Atspi, accessibility_bus
+from accessibility import Atspi, GLib, accessibility_bus, descendants
 from cli import DENIED, FAILED, HOME, MISSING, ROOT, USAGE, Agent, main
 from cli_permission import answer, button
-from flow import terminal_active, wait, x
+from editor_presses import center
+from flow import return_to_main, settings_window, terminal_active, wait, x
 
 CONFIG = HOME / ".config/gladterm"
 SETTINGS = CONFIG / "settings.json"
@@ -21,6 +23,96 @@ function view(event)
     }
 end
 """
+
+
+def shows(text, count=1):
+    """Whether this many parts of the windows have a name with this text."""
+    while GLib.MainContext.default().iteration(False):
+        pass
+    try:
+        names = [node.get_name() or "" for node in descendants(Atspi.get_desktop(0))]
+    except GLib.Error:
+        return False  # The tree changed.
+    return sum(text in name for name in names) >= count
+
+
+def changed_outside(cli):
+    """Settings reads plugins and hosts again when it gets the keyboard."""
+    main_window = cli.wid
+    x("key", "ctrl+shift+x")
+    settings = settings_window(main_window)
+    wait("plugins page", lambda: shows("Paste path"))
+    assert not shows("Blob")
+    x("windowfocus", "--sync", main_window)
+    cli.text("plugin", "install", ROOT / "plugins/blob")
+    x("windowfocus", "--sync", settings)
+    wait("installed plugin", lambda: shows("Blob"))
+    x("windowfocus", "--sync", main_window)
+    cli.text("plugin", "remove", "blob")
+    x("windowfocus", "--sync", settings)
+    wait("removed plugin", lambda: not shows("Blob"))
+
+    # What the user entered stays when hosts.json changes. A disk that does not
+    # answer holds up nothing, and what the user types meanwhile stays too.
+    hosts = CONFIG / "hosts.json"
+    lab = {"target": "lab", "socket": "/run/lab"}
+    x("key", "ctrl+shift+h")
+    wait("hosts page", lambda: shows("Save & connect"))
+    x("type", "enter")
+    x("windowfocus", "--sync", main_window)
+    os.mkfifo(hosts)
+    x("windowfocus", "--sync", settings)
+    x("type", "ed")
+    x("sleep", 0.5)
+    cli.json("pane", "list")
+    assert not shows("Forget")
+    hosts.write_text(json.dumps([lab]))
+    wait("host from the file", lambda: shows("Forget"))
+    hosts.unlink()
+    hosts.write_text(json.dumps([lab]))
+
+    # The main window waits for a new title, so it cannot connect.
+    x("windowfocus", "--sync", main_window, "key", "ctrl+shift+r", "sleep", 0.5)
+    x("windowfocus", "--sync", settings, "key", "Tab")
+    x("type", "/run/entered")
+    x("key", "Return")
+    wait("both hosts", lambda: shows("Forget", 2))
+    assert json.loads(hosts.read_text()) == [
+        lab,
+        {"target": "entered", "socket": "/run/entered"},
+    ]
+    wait("reason", lambda: shows("Finish the current operation"))
+
+    # Another desktop changes the host while its form is open. The first save
+    # shows that and writes nothing.
+    x("windowfocus", "--sync", settings)
+    x("type", "2")
+    x("windowfocus", "--sync", main_window)
+    changed = json.dumps([lab, {"target": "entered", "socket": "/run/elsewhere"}])
+    hosts.write_text(changed)
+    x("windowfocus", "--sync", settings)
+    x("sleep", 0.5)  # The list follows, and the form stays.
+    x("key", "Return")
+    wait("refused save", lambda: shows("This host changed or was removed"))
+    assert hosts.read_text() == changed
+    x("key", "Return")
+    wait("second save", lambda: "/run/entered2" in hosts.read_text())
+    wait("reason again", lambda: shows("Finish the current operation"))
+    x("windowfocus", "--sync", main_window, "key", "Escape", "sleep", 0.3)
+    x("windowfocus", "--sync", settings)
+
+    # A press on a host does not count for the address that it gets meanwhile.
+    # A changed host goes to the end of the list, so keep one that stays in place.
+    cli.text("host", "remove", "entered")
+    wait("one host", lambda: not shows("Forget", 2))
+    forget = wait("Forget", lambda: (node := button("Forget")) and center(node))
+    x("mousemove", *forget, "mousedown", 1, "sleep", 0.2)
+    cli.text("host", "set", "lab", "--socket", "/run/other")
+    x("sleep", 0.3, "mouseup", 1, "sleep", 0.3)
+    assert json.loads(hosts.read_text()) == [{"target": "lab", "socket": "/run/other"}]
+    x("key", "Escape")
+    return_to_main(main_window)
+    hosts.unlink()
 
 
 def exercise(cli):
@@ -159,6 +251,7 @@ def exercise(cli):
     assert opened["pane"] != active and opened["session"]
     assert cli.active() == active
     wait("running adapter", lambda: script("length")["state"] == "open")
+    changed_outside(cli)
 
 
 if __name__ == "__main__":

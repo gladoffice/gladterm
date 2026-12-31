@@ -17,7 +17,7 @@ import time
 import unittest
 from pathlib import Path
 
-from tests.processes import PATH, listens
+from tests.processes import PATH, wait_for_service
 from tests.test_daemon import request, visible
 from ui.wire import Connection
 
@@ -93,11 +93,7 @@ class HostileTests(unittest.TestCase):
         )
         cls.addClassCleanup(cls.server.wait, timeout=15)
         cls.addClassCleanup(cls.server.terminate)
-        deadline = time.monotonic() + 15
-        while not listens(cls.path):
-            if cls.server.poll() is not None or time.monotonic() > deadline:
-                raise RuntimeError("gladtermd did not start")
-            time.sleep(0.01)
+        wait_for_service(cls.server, cls.path)
 
     def connect(self):
         client = Connection(self.path)
@@ -570,9 +566,12 @@ class HostileTests(unittest.TestCase):
     @unittest.skipIf(os.geteuid() == 0, "a service of the administrator has no token")
     def test_a_report_to_resume_needs_the_token_of_its_terminal(self):
         files = [self.home / f"terminal-{n}" for n in range(2)]
+        # Only a known agent gets a token.
+        agent = self.home / "pi"
+        agent.write_text(f"#!{sys.executable}\n{SHOWER}")
+        agent.chmod(0o700)
         sids = [
-            self.spawn(sys.executable, "-c", SHOWER, str(file), str(file) + ".token")
-            for file in files
+            self.spawn(str(agent), str(file), str(file) + ".token") for file in files
         ]
         tokens = [
             self.until(lambda file=file: file.exists() and file.read_text())

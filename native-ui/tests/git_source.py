@@ -3,7 +3,10 @@
 import os
 import subprocess as sp
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
+from threading import Event
 from time import sleep
 
 import classic
@@ -25,7 +28,6 @@ from flow import (
     child_window,
     click,
     count,
-    double_click,
     screen,
     wait,
     x,
@@ -55,6 +57,30 @@ def held_git():
         os.close(os.open(held, os.O_WRONLY | os.O_NONBLOCK))
 
     return hold, release
+
+
+def staged():
+    return git("diff", "--cached", "--name-only") == "src/main.rs\n"
+
+
+@contextmanager
+def clicking(xpos, ypos):
+    """Click like a double click that does not end before the block does."""
+    done = Event()
+
+    def click_on():
+        while not done.wait(0.1):
+            x("click", 1)
+
+    x("mousemove", xpos, ypos)
+    with ThreadPoolExecutor() as pool:
+        clicks = pool.submit(click_on)
+        try:
+            yield
+        finally:
+            done.set()
+        clicks.result()
+    x("mousemove", 1200, 980, "sleep", 0.4)  # The next click is a new one.
 
 
 def selected_path():
@@ -483,9 +509,13 @@ class SourceControl(ProjectDesktop):
             click(286, 658)  # Back
             wait("changed file", lambda: text_at((35, 809, 106, 825)))
             # Stage only src/main.rs. Unstage then takes the place of the button.
-            double_click(918, 817, 300)
-            self.assertEqual(git("diff", "--cached", "--name-only"), "src/main.rs\n")
-            wait("staged changes group", lambda: text_at((90, 784, 116, 799)))
+            # However long that takes, a click of the same series must not reach it.
+            with clicking(918, 817):
+                wait("staged", staged)
+                wait("staged changes group", lambda: text_at((90, 784, 116, 799)))
+                for _ in range(20):
+                    self.assertTrue(staged(), "still staged")
+                    sleep(0.05)
             click(918, 817)  # Unstage
             wait("index clean", lambda: git("diff", "--cached") == "")
             self.assertEqual(self.source.read_text(), "fn staged() {}\n")

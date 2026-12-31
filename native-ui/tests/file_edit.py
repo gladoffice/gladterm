@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess as sp
 import unittest
 from pathlib import Path
@@ -35,6 +36,25 @@ from flow import (
     x,
 )
 from PIL import Image
+
+
+def slow_pdf(layers=30):
+    """A page with so many clear layers that drawing it takes seconds."""
+    drawing = b"/G gs 0.5 0.2 0.1 rg\n" + b"0 0 600 800 re f\n" * layers
+    page = b"/MediaBox[0 0 600 800]/Resources<</ExtGState<</G<</ca .5>>>>>>"
+    objects = [
+        b"<</Type/Catalog/Pages 2 0 R>>",
+        b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        b"<</Type/Page/Parent 2 0 R/Contents 4 0 R%s>>" % page,
+        b"<</Length %d>>stream\n%s\nendstream" % (len(drawing), drawing),
+    ]
+    out, places = b"%PDF-1.4\n", b""
+    for number, text in enumerate(objects, 1):
+        places += b"%010d 00000 n \n" % len(out)
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, text)
+    table = b"xref\n0 5\n0000000000 65535 f \n%s" % places
+    end = b"trailer<</Size 5/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n" % len(out)
+    return out + table + end
 
 
 def tabbed_hex():
@@ -748,6 +768,33 @@ class FileEdit(ProjectDesktop):
             check_hex("00 41 47 6C 61 64 21 21")
             self.done()
 
+    @unittest.skipUnless(
+        shutil.which("pdftoppm") and shutil.which("pdfinfo"), "Poppler"
+    )
+    def test_a_change_during_a_save_shows_after_it(self):
+        # The edit makes this a PDF. Drawing it keeps the save busy for seconds
+        # after the file is written.
+        pdf = slow_pdf(layers=90) + b"\x00\xff"
+        path = Path("src/a.bin").resolve()
+        path.write_bytes(pdf.replace(b"%PDF", b"%PDX", 1))
+        other = b"\x00other!!"
+        with self.project_window():
+            self.edit(1, hex_address)
+            keys("Right", "Right", "Right", "4", "6", "ctrl+s")
+            wait("file written", lambda: path.read_bytes() == pdf)
+            new = path.with_name("new.tmp")
+            new.write_bytes(other)
+            new.replace(path)
+
+            def reloaded():
+                keys("ctrl+Home", "shift+End", "ctrl+c")
+                x("sleep", 0.3)
+                return clipboard() == "00 6F 74 68 65 72 21 21"
+
+            wait("bytes of the other program", reloaded)
+            self.assertEqual(path.read_bytes(), other)
+            click(380, 380)
+
     def cancel_close_and_save(self, wid):
         title(wid, "Unsaved changes")
         keys("Escape")
@@ -1345,7 +1392,7 @@ class FileEdit(ProjectDesktop):
                     self.assertEqual(current(), "fn greeting() {}\n")
             click(380, 380)
 
-    def test_external_change_keeps_the_line_and_a_deleted_file_returns(self):
+    def test_external_change_keeps_the_line_and_a_deleted_file_its_text(self):
         lines = ["fn greeting() {}"] + [f"// line {n:03}" for n in range(1, 300)]
         text = "\n".join(lines) + "\n"
         self.source.write_text(text)
@@ -1367,11 +1414,17 @@ class FileEdit(ProjectDesktop):
             keys("ctrl+Home")
             wait("caret on the first line", first_line)
             self.source.unlink()
-            wait("missing file", lambda: not first_line())
+            x("sleep", 2)
+            self.assertTrue(first_line(), "a missing file took its text away")
+            check_draft(changed)
+            # As when another program deletes the file and makes it again.
             self.source.write_text(text)
-            wait("file text returned", first_line)
-            click(700, 149)
-            check_draft(text)
+
+            def returned():
+                keys("ctrl+a", "ctrl+c")
+                return clipboard() == text
+
+            wait("file text returned", returned)
             click(380, 380)
 
     def test_large_image_preview_follows_the_file(self):

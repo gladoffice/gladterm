@@ -1,6 +1,7 @@
 //! Confirm live window layout changes separately from resetting saved preferences.
 use super::{
     super::{
+        child_window,
         dialog::{Dialog, Outcome, Prompt},
         palette::Bindings,
     },
@@ -48,7 +49,7 @@ impl SettingsWindow {
         Dialog::open(
             tr("Reset all settings?"),
             tr(
-                "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept.",
+                "This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept. Plugins will be turned off.",
             ),
             Prompt::Confirm {
                 action: tr("Reset all"),
@@ -66,7 +67,8 @@ impl SettingsWindow {
         self.main
             .update(cx, |tabs, w, cx| tabs.reset_settings(w, cx))??;
         self.sync_keys(cx);
-        self.close(w, cx);
+        // The question said that this discards all edits.
+        child_window::close(self.main, w, cx);
         Ok(())
     }
 }
@@ -80,7 +82,7 @@ impl Tabs {
     ) -> anyhow::Result<()> {
         // Keep the exact bytes. Reset must also repair a malformed file.
         let path = crate::plugin_paths::config_dir()?.join("settings.json");
-        let turn = Preferences::turn();
+        let turn = Preferences::turn(&path)?;
         let previous = match fs::read(&path) {
             Ok(bytes) => Some(bytes),
             Err(e) if e.kind() == ErrorKind::NotFound => None,

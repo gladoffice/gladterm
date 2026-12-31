@@ -219,7 +219,7 @@ impl Client {
         cx.spawn(async move |this, cx| {
             let follow = async {
                 let harness = Harness::in_terminal(&source.plugin).context("Unknown agent")?;
-                let (mut worker, mut replies) = Worker::start(&source.plugin)?;
+                let (mut worker, mut replies) = Worker::start(&source.plugin, None)?;
                 let mut last: Option<Review> = None;
                 let mut reader = Reader::default();
                 let mut shown = pages.count;
@@ -310,7 +310,7 @@ impl Client {
                         (Some(t), Some(Review::Transcript(old))) if !old.same_session(&t) => {
                             // After /clear or /resume the program itself names the new
                             // one, so follow it from the start.
-                            (worker, replies) = Worker::start(&source.plugin)?;
+                            (worker, replies) = Worker::start(&source.plugin, None)?;
                             reader = Reader::default();
                             last = None;
                             Review::Transcript(t)
@@ -538,14 +538,14 @@ impl Client {
         let helper = target
             .as_ref()
             .and_then(|t| self.chat.as_ref()?.harness.helper(t));
-        let local_claude = source.plugin == "claude" && source.local_path().is_some();
+        let guarded = source.guarded();
         let logged_claude = source.logged_claude();
         self.conversation.set_queue(Vec::new(), false);
         if let Some(chat) = &mut self.chat {
             chat.other_dialog = false;
         }
         let group = target.as_ref().map(|t| t.group);
-        let queue = group.filter(|_| local_claude).map(|group| {
+        let queue = group.filter(|_| guarded).map(|group| {
             cx.spawn_in(window, async move |this, cx| {
                 let mut queue = Queue::default();
                 loop {
@@ -561,6 +561,21 @@ impl Client {
                             page.pause(crate::chat::CONVERSATION_CHANGED, window, cx);
                         });
                         break;
+                    }
+                    // Beside a copy every write needs the file. Say so instead of
+                    // refusing each message.
+                    if queue.lost(Instant::now()) {
+                        let stopped = this.update_in(cx, |page, window, cx| {
+                            let stop = page.frame.exit.is_none()
+                                && page.chat.as_ref().is_some_and(|chat| chat.state.copied);
+                            if stop {
+                                page.pause(crate::chat::ANOTHER_CLAUDE, window, cx);
+                            }
+                            stop
+                        });
+                        if stopped.unwrap_or(true) {
+                            break;
+                        }
                     }
                     let dialog = queue.dialog;
                     let _ = this.update(cx, |page, cx| {
@@ -595,8 +610,8 @@ impl Client {
             self.direct_events(group, source, sender, pages, cx)
         } else {
             cx.background_spawn(async move {
-                let calls = group.filter(|_| local_claude).map(Calls::new);
-                if let Err(e) = source.follow(helper, calls, pages, &sender).await {
+                let calls = group.filter(|_| guarded).map(Calls::new);
+                if let Err(e) = source.follow(helper, group, calls, pages, &sender).await {
                     let _ = sender.send(Err(format!("{e:#}"))).await;
                 }
             })
@@ -605,7 +620,7 @@ impl Client {
             let (_work, _queue) = (work, queue);
             let mut initial = true;
             while let Ok(update) = receiver.recv().await {
-                let queue = if local_claude
+                let queue = if guarded
                     && let Ok((next, ..)) = &update
                     && let Some(state) = next.conversation
                     && let Ok(Some(scan)) = this.read_with(cx, |page, _| {
@@ -630,7 +645,7 @@ impl Client {
                         else {
                             return;
                         };
-                        let edit_source = if local_claude {
+                        let edit_source = if guarded {
                             update.session
                         } else {
                             revision.as_ref().and_then(Review::claude).map(|c| c.id().to_owned())
@@ -791,6 +806,13 @@ impl Source {
         self.plugin == "claude"
     }
 
+    /// Whether Claude Code runs on this computer, so that its session file can
+    /// be read. `Queue::parked` and `Claude::strays` learn from it that Terminal
+    /// shows another conversation. Else Chat stops at any copy.
+    fn guarded(&self) -> bool {
+        self.plugin == "claude" && self.local_path().is_some()
+    }
+
     pub fn local_path(&self) -> Option<&Path> {
         match &self.location {
             Location::Local(path) => Some(path),
@@ -801,6 +823,7 @@ impl Source {
     async fn follow(
         self,
         helper: Option<u32>,
+        group: Option<u32>,
         mut calls: Option<Calls>,
         mut pages: Pages,
         sender: &async_channel::Sender<Result<Document, String>>,
@@ -825,7 +848,8 @@ impl Source {
             } => Stream::Remote(crate::wire::RemoteLog::open(socket, instance, *id).await?),
         };
         let mut line = 0;
-        let (worker, replies) = Worker::start(&self.plugin)?;
+        let group = group.filter(|_| self.guarded());
+        let (worker, replies) = Worker::start(&self.plugin, group)?;
         let mut initial = true;
         let mut approval: Option<Ask> = None;
         let mut after = 0;
@@ -993,7 +1017,7 @@ mod log {
             .split_inclusive(|b| *b == b'\n')
             .map(|record| {
                 *line += 1;
-                let row: serde_json::Value = serde_json::from_slice(record)
+                let row: serde_json::Value = gladterm_control::json::parse(record)
                     .with_context(|| format!("Check event log line {line}"))?;
                 ensure!(
                     row.is_object(),
@@ -1052,10 +1076,11 @@ pub(crate) struct Log {
 }
 
 impl Log {
-    /// Read the log up to its end.
+    /// Read the log up to its end. `group` is the program in front.
     pub async fn open(
         path: PathBuf,
         plugin: String,
+        group: Option<u32>,
         executor: &gpui::BackgroundExecutor,
     ) -> Result<Self> {
         let (sender, documents) = async_channel::bounded(1);
@@ -1070,7 +1095,7 @@ impl Log {
                 count: 1,
                 wants: wanted,
             };
-            if let Err(e) = source.follow(None, None, pages, &sender).await {
+            if let Err(e) = source.follow(None, group, None, pages, &sender).await {
                 let _ = sender.send(Err(format!("{e:#}"))).await;
             }
         });
@@ -1137,7 +1162,7 @@ pub(crate) fn replay(adapter: &str, path: &Path) -> Result<()> {
         revision.is_some(),
         "End the last JSONL record with a newline."
     );
-    let (worker, rx) = Worker::start(adapter)?;
+    let (worker, rx) = Worker::start(adapter, None)?;
     worker
         .enqueue(Request {
             initial: true,
@@ -1219,6 +1244,9 @@ mod tests {
         assert!(source("claude", Location::Local("log".into())).logged_claude());
         assert!(source("claude", Location::Direct(1)).logged_claude());
         assert!(!source("codex", remote()).logged_claude());
+        // Only on this computer can Chat go on beside a copy in the background.
+        assert!(!source("claude", remote()).guarded());
+        assert!(source("claude", Location::Local("/log".into())).guarded());
     }
 
     #[test]
@@ -1248,6 +1276,62 @@ mod tests {
         assert!(async_io::block_on(source.load("claude")).is_empty());
     }
 
+    /// `agent send` and `agent stop` read the log this way, without `Calls`.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_copy_does_not_end_the_log_of_a_program_that_can_be_watched() {
+        use super::SessionKey;
+        use crate::platform::transcript::Claude;
+        struct Ended(std::process::Child);
+        impl Drop for Ended {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+        // The worker has a thread of its own and finds the folder in the
+        // variables of the program.
+        let home = tempfile::tempdir().unwrap();
+        let mut command = std::process::Command::new("sleep");
+        command.arg("60").env("CLAUDE_CONFIG_DIR", home.path());
+        let program = Ended(command.spawn().unwrap());
+        let group = program.0.id();
+        let stat = fs::read_to_string(format!("/proc/{group}/stat")).unwrap();
+        let start = stat.rsplit_once(')').unwrap().1.split_whitespace().nth(19);
+        let info = serde_json::json!({"pid":group,"procStart":start,"sessionId":"a",
+            "cwd":"/work","status":"idle"});
+        fs::create_dir(home.path().join("sessions")).unwrap();
+        let file = home.path().join(format!("sessions/{group}.json"));
+        fs::write(file, info.to_string()).unwrap();
+        let until = super::Instant::now() + super::Duration::from_secs(20);
+        while !Claude::known(group) {
+            assert!(super::Instant::now() < until, "no variables");
+            std::thread::sleep(super::Duration::from_millis(5));
+        }
+        let mut log = tempfile::NamedTempFile::new().unwrap();
+        writeln!(log, r#"{{"event":"ready","session_id":"a"}}"#).unwrap();
+        writeln!(log, r#"{{"event":"ready","session_id":"b","copy":true}}"#).unwrap();
+        for (group, goes_on) in [(Some(group), true), (None, false)] {
+            let (sender, documents) = async_channel::bounded::<Result<super::Document, String>>(1);
+            let (_wants, wants) = async_channel::bounded(1);
+            let source = super::Source {
+                location: super::Location::Local(log.path().into()),
+                plugin: "claude".into(),
+                draft: false,
+            };
+            let pages = super::Pages { count: 1, wants };
+            let read = async {
+                let (update, ..) = documents.recv().await.unwrap().unwrap();
+                let state = update.conversation.unwrap();
+                assert_eq!(state.named(), Some(SessionKey::new("a")));
+                Ok(())
+            };
+            let follow = source.follow(None, group, None, pages, &sender);
+            let result = async_io::block_on(futures_lite::future::or(read, follow));
+            assert_eq!(result.is_ok(), goes_on);
+        }
+    }
+
     /// `Log::read_again` relies on it for a program that ended.
     #[test]
     fn another_number_of_pages_reads_a_file_that_nobody_touched() {
@@ -1275,7 +1359,7 @@ mod tests {
             next.await.unwrap().unwrap();
             Ok(())
         };
-        let follow = source.follow(None, None, pages, &sender);
+        let follow = source.follow(None, None, None, pages, &sender);
         async_io::block_on(futures_lite::future::or(read, follow)).unwrap();
     }
 

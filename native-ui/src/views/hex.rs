@@ -2,6 +2,7 @@
 use super::{data::HEX_WIDTH, explorer::page_lines, note, tip};
 use crate::{
     i18n::tr,
+    platform::input::is_command,
     theme::{Theme, UiColors},
 };
 use gpui::{
@@ -145,7 +146,7 @@ impl HexEditor {
         let key = k.key.as_str();
         let m = k.modifiers;
         let last = b.bytes.len() - 1;
-        if m.secondary(cx) {
+        if is_command(event, cx) {
             match key {
                 "a" => {
                     b.select(0, false);

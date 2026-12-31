@@ -93,7 +93,7 @@ async fn run() -> events::Result<ExitCode> {
         let mut watching = true;
         loop {
             tokio::select! {
-                status = tui.wait() => break status?,
+                status = bound_child::wait(&mut tui) => break status?,
                 _ = hup.recv() => return Ok(ExitCode::FAILURE),
                 status = server.wait() => return Err(format!("Codex app-server disconnected ({}). Open a new session.",status?).into()),
                 _ = &mut observer, if watching => {

@@ -1,4 +1,5 @@
-// Modified by GladTerm to drag files to other programs. See NOTICE.md.
+// Modified by GladTerm to drag files to other programs and to ask before the user signs out.
+// See NOTICE.md.
 #![deny(unsafe_op_in_unsafe_fn)]
 
 use std::{
@@ -98,7 +99,7 @@ pub struct WindowsWindowState {
 
 pub(crate) struct WindowsWindowInner {
     hwnd: HWND,
-    platform: Weak<WindowsPlatformInner>,
+    pub(crate) platform: Weak<WindowsPlatformInner>,
     pub(crate) destroyed: Cell<bool>,
     pub(crate) dialog_owner: Rc<crate::dialog::DialogOwner>,
     drop_target_helper: IDropTargetHelper,
@@ -266,6 +267,12 @@ impl WindowsWindowInner {
         if let Some(platform) = self.platform.upgrade() {
             platform.unregister_window(self.hwnd);
         }
+    }
+
+    /// GladTerm: whether this window tells if the session may end.
+    pub(crate) fn answers_for_all(&self) -> bool {
+        let platform = self.platform.upgrade();
+        platform.is_some_and(|platform| platform.first_visible_window() == Some(self.hwnd))
     }
 
     /// Whether the window is being presented: shown and not minimized. Windows

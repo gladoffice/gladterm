@@ -297,7 +297,11 @@ fn page_number(
             if crate::tabs::input_menu::active(w, cx) {
                 return;
             }
-            v.viewport.page_field = None;
+            let field = v.viewport.page_field.take();
+            if field.is_some_and(|field| field.read(cx).focus.is_focused(w)) {
+                // What was clicked can still take the keyboard after this.
+                w.focus(&v.editor_focus, cx);
+            }
             cx.notify();
         }))
         .capture_key_down(

@@ -70,6 +70,31 @@ sealed interface Page {
     data class Offline(val host: Host?, val reason: String) : Page
 }
 
+/** One connection. A call that waits for a silent host holds up no other connection. */
+private class Link {
+    // All blocking calls, including destruction after onStop, run in order.
+    val lane = Dispatchers.IO.limitedParallelism(1)
+    // Finish delivering an outstanding frame before sending a command. Cancelling
+    // a poll mid-read would advance the remote revision without updating the UI.
+    val request = Mutex()
+    private var client: Mobile? = null
+
+    suspend fun open(connect: () -> Mobile) = withContext(lane) {
+        val opened = connect()
+        client = opened
+        ensureActive()
+        opened.sessions()
+    }
+
+    suspend fun <T> run(block: Mobile.() -> T) = withContext(lane) { checkNotNull(client).block() }
+
+    /** Call this in the lane. A canceled attempt to connect has ended by then. */
+    fun close() {
+        client?.destroy()
+        client = null
+    }
+}
+
 class Controller(private val scope: CoroutineScope, context: Context) {
     private val storage = Storage(context)
     private val resources = context.resources
@@ -87,17 +112,14 @@ class Controller(private val scope: CoroutineScope, context: Context) {
     var notice by mutableStateOf("")
         private set
 
-    // All blocking calls, including destruction after onStop, run in order.
-    private val lane = Dispatchers.IO.limitedParallelism(1)
-    // Finish delivering an outstanding frame before sending a command. Cancelling
-    // a poll mid-read would advance the remote revision without updating the UI.
-    private val request = Mutex()
-    private var link: Mobile? = null
+    private val disk = Dispatchers.IO.limitedParallelism(1)
+    // Every disconnect replaces it, so the next action never waits for the last host.
+    private var link = Link()
     private var job: Job? = null
     private var poll: Job? = null
 
     init {
-        action { hosts = withContext(lane) { storage.hosts() } }
+        action { hosts = withContext(disk) { storage.hosts() } }
     }
 
     // The host and the shared client send English. Show unknown sentences and
@@ -106,6 +128,7 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         val reason = when (error) {
             is MobileException.Disconnected -> error.reason
             is MobileException.Rejected -> error.reason
+            is MobileException.Unanswered -> error.reason
         }
         val sentence = reason.substringBefore('\n')
         val known = ENGLISH_MESSAGES.find { english.getString(it) == sentence } ?: return reason
@@ -118,7 +141,7 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         notice = ""
         job = scope.launch {
             try {
-                request.withLock { block() }
+                link.request.withLock { block() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -141,8 +164,7 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         }
     }
 
-    private suspend fun <T> remote(block: Mobile.() -> T) =
-        withContext(lane) { checkNotNull(link).block() }
+    private suspend fun <T> remote(block: Mobile.() -> T) = link.run(block)
 
     // The host refuses a poll only when the session is gone.
     private suspend fun update(current: Page.Terminal) {
@@ -165,7 +187,7 @@ class Controller(private val scope: CoroutineScope, context: Context) {
                 while (isActive) {
                     // A host closes a paired connection that is silent for 30 seconds.
                     delay(if (page is Page.Sessions) 10_000L else 500L)
-                    request.withLock {
+                    link.request.withLock {
                         when (val current = page) {
                             is Page.Terminal -> update(current)
                             is Page.Sessions -> list(current)
@@ -181,45 +203,41 @@ class Controller(private val scope: CoroutineScope, context: Context) {
     }
 
     fun key() = action {
-        page = Page.Key(withContext(lane) { runCatching { storage.identity().publicKey }.getOrNull() })
+        page = Page.Key(withContext(disk) { runCatching { storage.identity().publicKey }.getOrNull() })
     }
 
     fun replaceKey() = action {
-        page = Page.Key(withContext(lane) { storage.createIdentity().publicKey }, replaced = true)
+        page = Page.Key(withContext(disk) { storage.createIdentity().publicKey }, replaced = true)
     }
 
     fun add() = action { page = Page.Add() }
 
     fun inspect(address: String, user: String, port: UShort) = action {
-        val hash = withContext(lane) { hostFingerprint(address, port) }
+        val hash = withContext(link.lane) { hostFingerprint(address, port) }
         page = Page.Add(Host(address, user, port, hash))
     }
 
     private suspend fun save(edit: (List<Host>) -> List<Host>) {
-        hosts = withContext(lane) { storage.update(edit) }
+        hosts = withContext(disk) { storage.update(edit) }
     }
 
     fun remove(host: Host) = action { save { it - host } }
 
-    fun pair(invitation: String) = open(null) { connectPair(invitation.trim()) }
-
-    fun connect(host: Host) = open(host) {
-        Mobile(host.address, host.port, host.user, host.fingerprint, storage.identity().secret)
+    // Only SSH hosts persist. A QR invitation is consumed by a single connection.
+    fun pair(invitation: String) = action {
+        page = Page.Connecting(null)
+        page = Page.Sessions(null, link.open { connectPair(invitation.trim()) })
     }
 
-    // Only SSH hosts persist. A QR invitation is consumed by a single connection.
-    private fun open(host: Host?, connect: () -> Mobile) = action {
+    fun connect(host: Host) = action {
         page = Page.Connecting(host)
-        if (host != null && host !in hosts) {
+        if (host !in hosts) {
             save { saved -> saved.filter { it.endpoint != host.endpoint } + host }
         }
-        val catalog = withContext(lane) {
-            val client = connect()
-            link = client
-            ensureActive()
-            client.sessions()
-        }
-        page = Page.Sessions(host, catalog)
+        val secret = withContext(disk) { storage.identity().secret }
+        page = Page.Sessions(host, link.open {
+            Mobile(host.address, host.port, host.user, host.fingerprint, secret)
+        })
     }
 
     fun refresh(host: Host?) = action {
@@ -274,20 +292,16 @@ class Controller(private val scope: CoroutineScope, context: Context) {
             is Page.Sessions -> current.host
             is Page.Terminal -> current.host
             is Page.Connecting -> current.host
-            is Page.Add -> {
-                job?.cancel()
-                busy = false
-                return false
-            }
+            is Page.Add -> null
             else -> return false
         }
         job?.cancel()
         poll?.cancel()
-        scope.launch(NonCancellable + lane) {
-            link?.destroy()
-            link = null
-        }
+        val old = link
+        link = Link()
+        scope.launch(NonCancellable + old.lane) { old.close() }
         busy = false
+        if (page is Page.Add) return false
         notice = ""
         page = Page.Offline(host, reason)
         return true

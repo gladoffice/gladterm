@@ -14,7 +14,7 @@ mod replay;
 #[path = "../../shared/claude_summary.rs"]
 mod summary;
 
-use gladterm_control::{Note, exec, file::private};
+use gladterm_control::{Note, exec, file::private, json::parse};
 use journal::{Journal, Kind, claude_session::switches};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -30,16 +30,22 @@ use std::{
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-fn settings(exe: &Path, log: &Path) -> Result<Value> {
-    // Claude invokes a command hook through a shell. Only these two absolute
-    // paths belong in the command. All event content arrives over stdin.
-    let (exe, log) = (shell_path(exe), shell_path(log));
-    let command = shlex::try_join([
-        exe.to_str().ok_or("Use a UTF-8 install path.")?,
-        "--hook",
-        log.to_str().ok_or("Use a UTF-8 socket path.")?,
-    ])?;
-    let hook = json!([{"hooks":[{"type":"command","command":command,"timeout":2}]}]);
+fn settings(exe: &Path, log: &Path, windows: bool) -> Result<Value> {
+    // Only these two absolute paths belong in the command. All event content
+    // arrives over stdin.
+    let exe = exe.to_str().ok_or("Use a UTF-8 install path.")?;
+    let log = log.to_str().ok_or("Use a UTF-8 socket path.")?;
+    let mut hook = json!({"type":"command","timeout":2});
+    if windows {
+        // A shell would be Git Bash or, without Git, PowerShell, which quote
+        // paths differently. With `args` Claude Code 2.1.139 and later starts
+        // the program itself. Chat needs 2.1.152 anyway.
+        hook["command"] = exe.into();
+        hook["args"] = json!(["--hook", log]);
+    } else {
+        hook["command"] = shlex::try_join([exe, "--hook", log])?.into();
+    }
+    let hook = json!([{"hooks":[hook]}]);
     let mut hooks = json!({});
     for name in [
         "SessionStart",
@@ -62,28 +68,6 @@ fn settings(exe: &Path, log: &Path) -> Result<Value> {
     Ok(json!({"hooks":hooks}))
 }
 
-#[cfg(unix)]
-fn shell_path(path: &Path) -> &Path {
-    path
-}
-
-/// Claude Code runs hooks in Git Bash or, without Git, in PowerShell. Only a
-/// path without quotes means the same in both, so write it with slashes and
-/// prefer the short form of one with spaces.
-#[cfg(windows)]
-fn shell_path(path: &Path) -> PathBuf {
-    let plain = |path: &Path| {
-        let safe = |c: char| c.is_alphanumeric() || "/\\:._-~".contains(c);
-        path.to_str().is_some_and(|path| path.chars().all(safe))
-    };
-    let path = if plain(path) {
-        path.to_owned()
-    } else {
-        gladterm_control::short_path(path).unwrap_or_else(|| path.to_owned())
-    };
-    PathBuf::from(path.to_string_lossy().replace('\\', "/"))
-}
-
 fn launch(project: &Path, program: &Path, args: &[OsString]) -> Result<()> {
     // The desktop names the conversation first, before the user's own options.
     let resume = match args {
@@ -99,7 +83,11 @@ fn launch(project: &Path, program: &Path, args: &[OsString]) -> Result<()> {
     );
     env::set_current_dir(project).map_err(|e| format!("Check the project passed to --cd. {e}"))?;
     let path = dir.join("settings.json");
-    let config = settings(&gladterm_control::executable()?, &dir.join("events.jsonl"))?;
+    let config = settings(
+        &gladterm_control::executable()?,
+        &dir.join("events.jsonl"),
+        cfg!(windows),
+    )?;
     let file = private(File::options().write(true).create_new(true)).open(&path)?;
     serde_json::to_writer(file, &config)?;
     let note = Note {
@@ -138,6 +126,9 @@ struct Hook {
     prompt: Value,
     #[serde(default)]
     last_assistant_message: Value,
+    /// A copy in the background reports this.
+    #[serde(skip)]
+    copy: bool,
 }
 
 fn project(h: Hook) -> Result<Option<Value>> {
@@ -182,6 +173,9 @@ fn project(h: Hook) -> Result<Option<Value>> {
             // Only these replace the conversation on screen. See claude_session.rs.
             if let Some(source) = h.source.filter(|source| switches(source)) {
                 event["source"] = source.into();
+            }
+            if h.copy {
+                event["copy"] = true.into();
             }
             event
         }
@@ -273,7 +267,7 @@ fn summaries(log: &Path, transcript: &Path) -> Result<Vec<Value>> {
         let mut line = Vec::new();
         while reader.read_until(b'\n', &mut line)? != 0 && line.ends_with(b"\n") {
             offset += line.len() as u64;
-            if let Ok(row) = serde_json::from_slice::<Value>(&line)
+            if let Ok(row) = parse::<Value>(&line)
                 && let Some(text) = summary::text(&row)
                 && let Some(id) = row["uuid"].as_str()
             {
@@ -292,12 +286,86 @@ fn summaries(log: &Path, transcript: &Path) -> Result<Vec<Value>> {
     Ok(found)
 }
 
+/// Which Claude Code a hook comes from.
+enum Sender {
+    /// The one in this terminal.
+    Own,
+    /// The same, but late. Terminal shows another conversation by now.
+    Late,
+    /// A copy in the background.
+    Copy,
+    /// Chat may not follow it. If Chat knows another conversation, it stops.
+    Unknown,
+}
+
+/// `process` keeps the process and the conversation on screen. Hooks run at the
+/// same time, so whoever reads or changes it, or the note that depends on it,
+/// holds this lock.
+fn on_screen(log: &Path) -> io::Result<(File, String)> {
+    let mut file = File::options();
+    file.read(true).write(true).create(true).truncate(false);
+    let mut file = private(&mut file).open(log.with_file_name("process"))?;
+    file.lock()?;
+    let mut known = String::new();
+    file.read_to_string(&mut known)?;
+    Ok((file, known))
+}
+
+/// `/branch`, `/clear` and `/resume` go on in the process on screen. `/tui` and
+/// `/restart` can go on with that conversation in another one. `/fork` and
+/// `/background` start a copy that has neither and reports here too.
+fn sender(
+    log: &Path,
+    pid: Option<&str>,
+    screen: Option<&mut (File, String)>,
+    hook: &Hook,
+) -> Sender {
+    let start = hook.hook_event_name == "SessionStart";
+    let source = hook.source.as_deref();
+    let (file, known) = screen.map_or((None, ""), |(file, known)| (Some(file), &**known));
+    let first = known.is_empty() && fs::metadata(log).is_ok_and(|log| log.len() == 0);
+    let (Some(pid), Some(file), Some((process, session))) = (
+        pid,
+        file,
+        known.split_once('\n').or(first.then_some(("", ""))),
+    ) else {
+        // Claude Code does not name its process, or did not at the start.
+        return match source {
+            Some("fork") => Sender::Unknown,
+            _ => Sender::Own,
+        };
+    };
+    if !first && process != pid && session != hook.session_id {
+        // A relaunch after a rewind to the start can have a new conversation.
+        return match source {
+            Some("startup" | "resume" | "clear") if start => Sender::Unknown,
+            _ => Sender::Copy,
+        };
+    }
+    // Other hooks can be late and belong to an earlier process or conversation.
+    if first || start {
+        let _ = file
+            .set_len(0)
+            .and_then(|()| file.rewind())
+            .and_then(|()| write!(file, "{pid}\n{}", hook.session_id));
+    } else if session != hook.session_id {
+        return Sender::Late;
+    }
+    // A launch with --fork-session replaces nothing.
+    if first && source == Some("fork") {
+        return Sender::Unknown;
+    }
+    Sender::Own
+}
+
 // The conversation a restored window continues. A new one has nothing to
 // continue before its first prompt.
 fn remember(log: &Path, hook: &Hook) {
     let id = match (hook.hook_event_name.as_str(), hook.source.as_deref()) {
         ("SessionStart", Some("compact")) => return,
-        ("SessionStart", Some("resume")) | ("UserPromptSubmit", _) => Some(hook.session_id.clone()),
+        ("SessionStart", Some("resume" | "fork")) | ("UserPromptSubmit", _) => {
+            Some(hook.session_id.clone())
+        }
         ("SessionStart", _) => None,
         _ => return,
     };
@@ -311,44 +379,32 @@ fn remember(log: &Path, hook: &Hook) {
     }
 }
 
-/// Claude can cut a text inside a character, which leaves half of a UTF-16
-/// pair. Replace such halves, because no Rust string can hold them.
-fn mend(json: &[u8]) -> Vec<u8> {
-    let unit = |at: usize| {
-        let digits = json.get(at..at + 6)?.strip_prefix(b"\\u")?;
-        u16::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()
-    };
-    let mut out = Vec::with_capacity(json.len());
-    let mut at = 0;
-    while at < json.len() {
-        let len = match unit(at) {
-            Some(0xd800..0xdc00) if matches!(unit(at + 6), Some(0xdc00..0xe000)) => 12,
-            Some(0xd800..0xe000) => {
-                out.extend_from_slice(b"\\ufffd");
-                at += 6;
-                continue;
-            }
-            // Step over an escaped backslash as a whole.
-            _ if json[at] == b'\\' => 2,
-            _ => 1,
-        };
-        let end = (at + len).min(json.len());
-        out.extend_from_slice(&json[at..end]);
-        at = end;
-    }
-    out
-}
-
-fn record(path: &Path, mut input: impl Read) -> Result<()> {
+fn record(path: &Path, pid: Option<&str>, mut input: impl Read) -> Result<()> {
     let mut log = Journal::open(path)?;
     let mut json = Vec::new();
     input.read_to_end(&mut json)?;
-    let hook =
-        serde_json::from_slice::<Hook>(&json).or_else(|_| serde_json::from_slice(&mend(&json)));
-    if let Ok(hook) = &hook
-        && hook.agent_id.as_deref().is_none_or(str::is_empty)
-    {
-        remember(path, hook);
+    let mut hook = parse::<Hook>(&json);
+    if let Ok(hook) = &mut hook {
+        // Held until the note is written.
+        let mut screen = pid.and_then(|_| on_screen(path).ok());
+        match sender(path, pid, screen.as_mut(), hook) {
+            // The start of a copy is all that Chat has to know. This program
+            // cannot tell `/fork` from `/background`, which leaves Terminal
+            // with something else, nor whether Chat runs on this computer.
+            Sender::Copy if hook.source.as_deref() == Some("fork") => {
+                hook.copy = true;
+                hook.source = None;
+                hook.transcript_path = None;
+            }
+            Sender::Copy => return Ok(()),
+            // Without a source, Chat follows no other conversation.
+            Sender::Unknown => hook.source = None,
+            Sender::Own if hook.agent_id.as_deref().is_none_or(str::is_empty) => {
+                remember(path, hook);
+            }
+            // The readers of the journal know that a row is late.
+            Sender::Own | Sender::Late => {}
+        }
     }
     // Later batches of one message cannot follow a new progress update.
     let transcript = hook.as_ref().ok().and_then(|h| {
@@ -413,7 +469,9 @@ fn main() -> ExitCode {
             launch(project.as_ref(), program.as_ref(), args)
         }
         [flag, path] if flag == "--hook" => {
-            record(path.as_ref(), BufReader::new(io::stdin().lock()))
+            let pid = env::var("CLAUDE_PID").ok();
+            let input = BufReader::new(io::stdin().lock());
+            record(path.as_ref(), pid.as_deref(), input)
         }
         _ => Err("Use gladterm claude [--cd DIR] [--detach].".into()),
     };
@@ -430,6 +488,34 @@ fn main() -> ExitCode {
 mod tests {
     use super::*;
     use std::{io::BufRead, thread};
+
+    fn record(path: &Path, input: impl Read) -> Result<()> {
+        super::record(path, None, input)
+    }
+
+    #[test]
+    fn hooks_need_no_shell_on_windows() {
+        let hook = |exe: &str, log: &str, windows| {
+            let settings = settings(exe.as_ref(), log.as_ref(), windows).unwrap();
+            let hooks = settings["hooks"].as_object().unwrap();
+            let first = hooks["SessionStart"][0]["hooks"][0].clone();
+            assert!(hooks.values().all(|hook| hook[0]["hooks"][0] == first));
+            first
+        };
+        for folder in [r"C:\Users\John Smith", r"C:\Users\陈", r"C:\it's $HOME"] {
+            let exe = format!(r"{folder}\gladterm-claude.exe");
+            let log = format!(r"{folder}\events.jsonl");
+            assert_eq!(
+                hook(&exe, &log, true),
+                json!({"type":"command","timeout":2,"command":exe,"args":["--hook",log]})
+            );
+        }
+        assert_eq!(
+            hook("/opt/a b/gladterm-claude", "/run/events.jsonl", false),
+            json!({"type":"command","timeout":2,
+                "command":"'/opt/a b/gladterm-claude' --hook /run/events.jsonl"})
+        );
+    }
 
     #[test]
     fn every_hook_records_the_replayed_journal() {
@@ -535,7 +621,7 @@ mod tests {
 
     #[test]
     fn only_displayed_text_and_tool_labels_reach_the_reader() {
-        let config = settings(Path::new("/opt/helper"), Path::new("/run/events")).unwrap();
+        let config = settings(Path::new("/opt/helper"), Path::new("/run/events"), false).unwrap();
         let hooks = config["hooks"].as_object().unwrap();
         for name in hooks.keys() {
             let input = json!({
@@ -650,6 +736,86 @@ mod tests {
         assert_eq!(hook("child", "UserPromptSubmit", None, "child"), one);
         assert_eq!(hook("two", "SessionStart", Some("clear"), ""), None);
         assert_eq!(hook("one", "SessionStart", Some("resume"), ""), one);
+    }
+
+    #[test]
+    fn only_the_program_on_screen_replaces_the_conversation() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("events.jsonl");
+        let start = |pid: Option<&str>, id: &str, source: &str| {
+            let event = json!({"session_id":id,"hook_event_name":"SessionStart","source":source});
+            super::record(&log, pid, event.to_string().as_bytes()).unwrap();
+        };
+        let prompt = |pid: Option<&str>, id: &str| {
+            let event = json!({"session_id":id,"hook_event_name":"UserPromptSubmit"});
+            super::record(&log, pid, event.to_string().as_bytes()).unwrap();
+        };
+        let last = || {
+            let text = fs::read_to_string(&log).unwrap();
+            serde_json::from_str::<Value>(text.lines().last().unwrap()).unwrap()
+        };
+        let ready =
+            |id: &str, source: &str| json!({"event":"ready","session_id":id,"source":source});
+        let files = || {
+            ["events.jsonl", "conversation.json", "process"]
+                .map(|name| fs::read_to_string(dir.path().join(name)).unwrap())
+        };
+        let begin = || {
+            File::create(&log).unwrap();
+            let note = Note {
+                id: None,
+                directory: "/work".into(),
+            };
+            note.write(dir.path()).unwrap();
+        };
+        let noted = || Note::read(dir.path()).unwrap().id;
+
+        begin();
+        start(Some("10"), "one", "startup");
+        prompt(Some("10"), "one");
+        // `/tui` and `/restart` go on in another process.
+        start(Some("11"), "one", "resume");
+        // A late hook of the earlier process changes nothing.
+        prompt(Some("10"), "one");
+        start(Some("11"), "two", "clear");
+        assert_eq!(last(), ready("two", "clear"));
+        prompt(Some("11"), "two");
+        assert_eq!(noted().as_deref(), Some("two"));
+        // `/fork` starts a copy in the background.
+        let [text, note, process] = files();
+        start(Some("12"), "three", "fork");
+        prompt(Some("12"), "three");
+        start(Some("12"), "three", "compact");
+        let copy = json!({"event":"ready","copy":true,"session_id":"three"});
+        assert_eq!(files(), [format!("{text}{copy}\n"), note, process]);
+        // `/branch` stays in the process.
+        start(Some("11"), "four", "fork");
+        assert_eq!(last(), ready("four", "fork"));
+        assert_eq!(noted().as_deref(), Some("four"));
+        // A late hook of the same process does not bring the last one back.
+        prompt(Some("11"), "two");
+        assert_eq!(last(), json!({"event":"submitted","session_id":"two"}));
+        assert_eq!(noted().as_deref(), Some("four"));
+        // This can be a relaunch with an empty conversation. Chat stops.
+        start(Some("13"), "five", "startup");
+        assert_eq!(last(), json!({"event":"ready","session_id":"five"}));
+        assert_eq!(noted().as_deref(), Some("four"));
+
+        // An older Claude Code does not name its process.
+        begin();
+        start(None, "one", "startup");
+        start(None, "two", "resume");
+        assert_eq!(last(), ready("two", "resume"));
+        start(None, "three", "fork");
+        assert_eq!(last(), json!({"event":"ready","session_id":"three"}));
+
+        begin();
+        fs::write(dir.path().join("process"), "").unwrap();
+        start(Some("10"), "one", "fork");
+        assert_eq!(last(), json!({"event":"ready","session_id":"one"}));
+        assert_eq!(noted(), None);
+        start(Some("10"), "two", "fork");
+        assert_eq!(last(), ready("two", "fork"));
     }
 
     #[test]
@@ -898,6 +1064,9 @@ mod tests {
         let open = json!({"message_id":"open","index":0,"delta":"","final":false});
         write("one", "MessageDisplay", open);
         write("two", "SessionStart", json!({"source":"resume"}));
+        let copy = json!({"event":"ready","session_id":"copy","copy":true});
+        let mut log = Journal::open(file.path()).unwrap();
+        log.append(&copy, Kind::Record).unwrap();
         for n in 0..40 {
             write("two", "UserPromptSubmit", json!({}));
             reply("two", &format!("two{n}"));
@@ -912,6 +1081,12 @@ mod tests {
         assert_eq!(header["event"], "checkpoint");
         assert_eq!(header["left"], json!(["one"]));
         assert_eq!(header["closed"], json!(["open"]));
+        // A Chat that opens now must still learn of the copy.
+        assert_eq!(
+            serde_json::from_str::<Value>(lines.next().unwrap()).unwrap(),
+            copy
+        );
+        assert_eq!(text.matches(r#""copy":true"#).count(), 1);
         let first: Value = serde_json::from_str(lines.next().unwrap()).unwrap();
         assert_eq!(first, json!({"event":"submitted","session_id":"two"}));
         let first = first.to_string();

@@ -1,5 +1,6 @@
 """The question whether an agent may run a command, and its answers."""
 
+import fcntl
 import json
 import os
 import re
@@ -744,7 +745,14 @@ def exercise(cli):
     answer_first = wait("first question", lambda: button("Allow for this session"))
     assert answer_first.do_action(0)
     assert claude.finish(base)[0] == 0
+    # The window goes on while another program holds up the settings.
+    config = HOME / ".config/gladterm"
+    folder = os.open(config, os.O_RDONLY)
+    fcntl.flock(folder, fcntl.LOCK_EX)
     answer("Always allow")
+    assert "codex" not in (config / "settings.json").read_text()
+    os.close(folder)
+    cli.text(*window)
     assert codex.finish(other)[0] == 0
 
     # The answers last, also for the commands of the service.
@@ -761,7 +769,14 @@ def exercise(cli):
     listed = cli.json("permission", "list")
     assert listed["caller"]["agent"] is None
     assert listed["saved"] == [{"agent": "codex", "level": "layout"}]
+    session = {"session": claude.session, "agent": "claude", "level": "layout"}
+    assert listed["sessions"] == [session]
+    # "Always" ends with its entry in Settings, without another command.
+    rules(permissions=[])
+    for command in (service, window):
+        assert ask(codex, "Deny", *command)[0] == DENIED
     cli.text("permission", "revoke")
+    assert cli.json("permission", "list")["sessions"] == []
     assert ask(claude, "Deny", *window)[0] == DENIED
 
     whole_command(cli, claude)
@@ -795,6 +810,19 @@ def exercise(cli):
     base = many.start(script, app=("bash", "-c"))
     answer("Allow for this session")
     assert many.finish(base)[0] == 0
+
+    # So does "Always" if it cannot be saved. Later commands ask again.
+    cli.text("permission", "revoke")
+    settings = HOME / ".config/gladterm/settings.json"
+    mode = settings.stat().st_mode
+    settings.chmod(0o444)
+    base = many.start(script, app=("bash", "-c"))
+    answer("Always allow")
+    code, out, err = many.finish(base)
+    assert code == 0 and out.count('"panes"') == 2, (out, err)
+    assert ask(many, "Deny", *window)[0] == DENIED
+    settings.chmod(mode)
+    assert "gemini" not in settings.read_text()
 
     # Nobody answers.
     code, _, err = new.finish(new.start(*window, "--json"), timeout=90)

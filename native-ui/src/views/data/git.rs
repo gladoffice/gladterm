@@ -7,18 +7,62 @@ use crate::{
 use std::{
     ffi::OsString,
     io,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
-    time::Duration,
+    sync::Mutex,
+    time::{Duration, Instant},
 };
 
 pub(in crate::views) mod source;
 pub(in crate::views) mod status;
 
-pub(in crate::views) fn git(root: &Path) -> Command {
+/// Git without the hooks of the repository.
+fn without_hooks(root: &Path) -> Command {
     let mut cmd = git_base(root);
     cmd.args(["-c", &format!("core.hooksPath={}", process::NULL_DEVICE)]);
     cmd
+}
+
+/// Git for queries that skip the user's settings.
+pub(in crate::views) fn git(root: &Path) -> Command {
+    let mut cmd = without_hooks(root);
+    for folder in safe_folders() {
+        cmd.args(["-c", &format!("safe.directory={folder}")]);
+    }
+    cmd
+}
+
+/// The folders of other accounts that the user declared safe, and when they were
+/// read. A folder that Git refused makes them old at once.
+pub(super) static SAFE_FOLDERS: Mutex<Option<(Instant, Vec<String>)>> = Mutex::new(None);
+/// The user can also take a folder back while the window is open.
+pub(super) const SAFE_AGE: Duration = Duration::from_secs(5);
+
+/// Automatic queries skip the user's settings, but Git asks for this one there.
+/// The same setting in a repository never counts.
+fn safe_folders() -> Vec<String> {
+    if let Some((read, folders)) = &*SAFE_FOLDERS.lock().unwrap()
+        && read.elapsed() < SAFE_AGE
+    {
+        return folders.clone();
+    }
+    let read = Instant::now();
+    let mut cmd = source::config(git_base(Path::new("/")));
+    cmd.args(["config", "-z", "--show-scope", "--path"]);
+    cmd.args(["--get-all", "safe.directory"]);
+    let Ok((list, _)) = run_output(&mut cmd, true) else {
+        return Vec::new();
+    };
+    let mut fields = list.split_terminator('\0');
+    let mut folders = Vec::new();
+    while let (Some(scope), Some(folder)) = (fields.next(), fields.next()) {
+        // An empty one takes back those before it.
+        if matches!(scope, "system" | "global") {
+            folders.push(folder.to_owned());
+        }
+    }
+    *SAFE_FOLDERS.lock().unwrap() = Some((read, folders.clone()));
+    folders
 }
 
 /// Where Git finds the settings of the user. The last ones belong to Windows.
@@ -52,11 +96,11 @@ fn safe_settings() -> &'static str {
 #[cfg(windows)]
 fn safe_settings() -> &'static Path {
     use io::Write as _;
-    static FILE: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    static FILE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     let file = FILE.get_or_init(|| {
         let folder = gladterm_control::runtime_dir().ok()?;
         gladterm_control::private_dir(&folder).ok()?;
-        let mut cmd = Command::new("git");
+        let mut cmd = Command::new(program());
         gladterm_control::without_console(&mut cmd);
         cmd.current_dir(&folder)
             .env_clear()
@@ -80,8 +124,20 @@ fn safe_settings() -> &'static Path {
     file.as_deref().unwrap_or(Path::new(process::NULL_DEVICE))
 }
 
+/// Git from the folders where GladTerm looks for every program. Only absolute ones
+/// count, so the current folder never matters. As in a shell, a folder of a
+/// repository counts if the PATH names it in full.
+fn program() -> PathBuf {
+    let name = format!("git{}", std::env::consts::EXE_SUFFIX);
+    let found = gladterm_control::AgentPath::detect().find(&name);
+    // Without PATH, Unix looks in the folders of the system alone. Windows would
+    // look further, so name a file that cannot exist.
+    let missing = if cfg!(windows) { r"\\?\git.exe" } else { "git" };
+    found.unwrap_or_else(|| missing.into())
+}
+
 fn git_base(root: &Path) -> Command {
-    let mut cmd = Command::new("git");
+    let mut cmd = Command::new(program());
     gladterm_control::without_console(&mut cmd);
     cmd.current_dir(root).env_clear().envs(process::needed());
     cmd.env("GIT_CONFIG_NOSYSTEM", "1")
@@ -102,6 +158,12 @@ fn git_base(root: &Path) -> Command {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    #[cfg(test)]
+    if std::env::var_os("GLADTERM_TEST_OTHER_OWNER").is_some() {
+        cmd.env("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1");
+        // The system can trust every folder, as on the computers of GitHub.
+        cmd.env("GIT_CONFIG_SYSTEM", process::NULL_DEVICE);
+    }
     cmd
 }
 
@@ -122,7 +184,7 @@ fn run_bytes(cmd: &mut Command, diff_exit: bool) -> Result<(Vec<u8>, bool), Stri
     run_limited(cmd, diff_exit, BYTES, process::PATIENCE)
 }
 
-fn run_limited(
+pub(in crate::views) fn run_limited(
     cmd: &mut Command,
     diff_exit: bool,
     limit: usize,
@@ -141,6 +203,10 @@ fn run_limited(
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let result = process::output(&mut child, &mut out, &mut err, limit, patience);
     let truncated = out.len() > limit;
+    if err.starts_with(b"fatal: detected dubious ownership") {
+        // The user can follow the advice of Git and try again.
+        *SAFE_FOLDERS.lock().unwrap() = None;
+    }
     if !truncated {
         match result {
             Ok(status)
@@ -189,7 +255,7 @@ pub(in crate::views) struct History {
     pub next: Option<Cursor>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub(in crate::views) struct Node {
     pub lane: usize,
     pub incoming: u8,
@@ -197,13 +263,14 @@ pub(in crate::views) struct Node {
     pub refs: String,
 }
 
-/// The branch at HEAD, if these references of a commit have it.
-pub(in crate::views) fn checked_out(refs: &str) -> Option<&str> {
-    let first = refs.split(", ").next()?;
-    if first == "HEAD" {
-        return Some("(detached)");
-    }
-    first.strip_prefix("HEAD -> refs/heads/")
+/// The branch at HEAD, named like in `git status`. None without a repository.
+pub(in crate::views) fn branch(root: &Path) -> Option<String> {
+    let mut cmd = git(root);
+    // A detached HEAD ends with 1 and prints nothing.
+    let (head, _) = run_output(cmd.args(["symbolic-ref", "-q", "HEAD"]), true).ok()?;
+    let head = head.trim_end();
+    let name = head.strip_prefix("refs/heads/").unwrap_or(head);
+    Some(if name.is_empty() { "(detached)" } else { name }.to_owned())
 }
 
 #[derive(Debug, Clone, Default)]
@@ -429,7 +496,7 @@ pub(in crate::views) struct Change {
     pub status: char,
     pub path: String,
     pub previous_path: Option<String>,
-    pub path_in_project: Option<std::path::PathBuf>,
+    pub path_in_project: Option<PathBuf>,
     pub row: usize,
 }
 
@@ -441,13 +508,15 @@ fn foreign_filter(scope: &str, key: &str, kinds: &[&str]) -> bool {
         && !(cfg!(windows) && scope == "system" && key.starts_with("filter.lfs."))
 }
 
-fn check_filters(cmd: &mut Command) -> Result<(), String> {
+fn check_filters(command: impl Fn() -> Command) -> Result<(), String> {
     // --no-ext-diff and --no-textconv do not disable clean filters.
     let (list, truncated) =
-        run(cmd.args(["config", "-z", "--list", "--name-only", "--show-scope"]))?;
+        run(command().args(["config", "-z", "--list", "--name-only", "--show-scope"]))?;
     let mut fields = list.split_terminator('\0');
     let mut filter = truncated;
+    let mut own = truncated;
     while let (Some(scope), Some(key)) = (fields.next(), fields.next()) {
+        own |= scope == "local";
         // Git 2.54 also runs hooks from configuration, and core.hooksPath does
         // not disable them. Never run one that came with the repository.
         if matches!(scope, "local" | "worktree")
@@ -457,6 +526,20 @@ fn check_filters(cmd: &mut Command) -> Result<(), String> {
             return Err(tr("Use Git in the terminal for this repository.").into());
         }
         filter |= foreign_filter(scope, key, &[".clean", ".process"]);
+    }
+    if !own {
+        // Git leaves out the settings of a repository that it does not trust.
+        // Usually it says so now. Else only a repository without any may go on.
+        let query = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
+        let (folder, _) = run(command().args(query))?;
+        let settings = Path::new(folder.trim_end_matches(['\r', '\n'])).join("config");
+        let none = match settings.metadata() {
+            Ok(file) => file.len() == 0,
+            Err(e) => e.kind() == io::ErrorKind::NotFound,
+        };
+        if !none {
+            return Err(tr("Use Git in the terminal for this repository.").into());
+        }
     }
     if filter {
         return Err(tr(
@@ -511,7 +594,7 @@ pub(super) fn diff(
             "--diff-merges=first-parent",
         ]);
     } else {
-        check_filters(&mut git(root))?;
+        check_filters(|| git(root))?;
         cmd.arg("diff");
     }
     let commit = revision.is_some();
@@ -554,6 +637,62 @@ pub(in crate::views) fn resolve(root: &Path, revision: &str) -> Result<String, S
     full_id(id).then(|| id.to_owned()).ok_or_else(unknown)
 }
 
+/// The first line of what Git LFS keeps in the repository in place of a file.
+pub(in crate::views) const LFS_POINTER: &str = "version https://git-lfs.github.com/spec/v1";
+
+/// Whether these lines are a whole pointer of Git LFS: the version, any
+/// extensions, the ID and the size. Other text can start with the same line.
+pub(in crate::views) fn is_pointer(lines: &[&str]) -> bool {
+    let [LFS_POINTER, extensions @ .., id, size] = lines else {
+        return false;
+    };
+    let hash = |text: &str| {
+        let id = text.strip_prefix("sha256:");
+        id.is_some_and(|id| id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+    };
+    let extension = |line: &&str| {
+        let parts = line.split_once(' ');
+        parts.is_some_and(|(name, id)| name.starts_with("ext-") && hash(id))
+    };
+    extensions.iter().all(extension)
+        && id.strip_prefix("oid ").is_some_and(hash)
+        && size
+            .strip_prefix("size ")
+            .is_some_and(|size| size.parse::<u64>().is_ok())
+}
+
+/// Without the filter of Git LFS, which never runs here, Git compares a file with
+/// its pointer. Say so in place of a patch that replaces every line.
+fn without_pointers(text: &str) -> String {
+    const FILE: &str = "\ndiff --git ";
+    // The patch removes all lines of a pointer and keeps none. Those of any other
+    // text, and further hunks, would be here too.
+    let pointer = |hunk: &str| {
+        let lines = hunk.lines().skip(1);
+        let old: Option<Vec<_>> = lines
+            .filter(|line| !line.starts_with(['+', '\\']))
+            .map(|line| line.strip_prefix('-'))
+            .collect();
+        old.is_some_and(|old| is_pointer(&old))
+    };
+    let added = |line: &str| {
+        line.strip_prefix('+')
+            .map(|line| line.starts_with(LFS_POINTER))
+    };
+    let file = |patch: &str| match patch.split_once("\n@@ ") {
+        Some((head, hunk))
+            if pointer(hunk)
+                && hunk.lines().any(|line| added(line).is_some())
+                && !hunk.lines().any(|line| added(line) == Some(true)) =>
+        {
+            let note = tr("Stored with Git LFS. Its lines cannot be compared here.");
+            format!("{head}\n{note}")
+        }
+        _ => patch.to_owned(),
+    };
+    text.split(FILE).map(file).collect::<Vec<_>>().join(FILE)
+}
+
 fn patch(
     mut cmd: Command,
     root: &Path,
@@ -571,12 +710,18 @@ fn patch(
         "--patch",
         "--find-renames=50%",
         "-l200",
-        "--ignore-submodules=all",
+        // Only which commit of a submodule belongs here, not the files in it.
+        "--ignore-submodules=dirty",
+        "--submodule=short",
     ])
     .args(revisions)
     .arg("--")
     .args(pathspec(root, file));
-    let (text, truncated) = run(&mut cmd)?;
+    let (mut text, truncated) = run(&mut cmd)?;
+    // Only files on the disk have other contents than Git keeps.
+    if !commit && revisions.len() == 1 && text.contains(LFS_POINTER) {
+        text = without_pointers(&text);
+    }
     Ok(patch_document(root, &text, truncated, commit))
 }
 
@@ -782,4 +927,40 @@ fn commit_dates_name_their_time_zone() {
         assert_eq!(utc(&format!("{time} {zone}")), format!("{time}{shown}"));
     }
     assert_eq!(utc(""), "");
+}
+
+#[cfg(unix)]
+#[test]
+fn git_comes_from_the_path_and_never_from_the_repository() {
+    use std::{fs, os::unix::fs::PermissionsExt};
+    if std::env::var_os("GLADTERM_TEST_GIT").is_some() {
+        let (answer, _) = run(&mut git_base(Path::new("."))).unwrap();
+        assert_eq!(answer, "own\n");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let (repo, bin) = (dir.path().join("repo"), dir.path().join("bin"));
+    for (folder, text) in [
+        (&repo, "foreign"),
+        (&repo.join("tools"), "foreign"),
+        (&bin, "own"),
+    ] {
+        fs::create_dir_all(folder).unwrap();
+        let program = folder.join("git");
+        fs::write(&program, format!("#!/bin/sh\necho {text}\n")).unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let status = Command::new(std::env::current_exe().unwrap())
+        .current_dir(&repo)
+        .env_clear()
+        // An empty entry means the current folder.
+        .env("PATH", format!(":.:tools:{}", bin.display()))
+        .env("GLADTERM_TEST_GIT", "1")
+        .args([
+            "--exact",
+            "views::data::git::git_comes_from_the_path_and_never_from_the_repository",
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success());
 }

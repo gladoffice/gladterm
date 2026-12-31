@@ -15,6 +15,7 @@ import classic
 from editor import set_clipboard
 from PIL import ImageChops, ImageFilter, ImageGrab
 
+from tests.processes import wait_for_service
 from ui.wire import Connection
 
 ROOT = Path.cwd()
@@ -478,7 +479,7 @@ class Desktop(unittest.TestCase):
         )
         cls.addClassCleanup(cls.daemon.wait, timeout=15)
         cls.addClassCleanup(cls.daemon.terminate)
-        wait("daemon", Path(SOCKET).is_socket)
+        wait_for_service(cls.daemon, SOCKET)
         cls.api = Connection(SOCKET)
         cls.addClassCleanup(cls.api.close)
 

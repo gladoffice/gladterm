@@ -1,7 +1,7 @@
 use gpui::{
-    App, Bounds, DispatchPhase, IntoElement, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
-    Pixels, PlatformDisplay, PlatformInput, Point, Size, Styled, TitlebarOptions, Window,
-    WindowBounds, WindowDecorations, WindowOptions,
+    App, Bounds, DispatchPhase, DisplayId, IntoElement, MouseDownEvent, MouseExitEvent,
+    MouseMoveEvent, Pixels, PlatformDisplay, PlatformInput, Point, Size, Styled, TitlebarOptions,
+    Window, WindowBounds, WindowDecorations, WindowOptions,
 };
 
 /// macOS draws its own window buttons on the left of our title bar, and its
@@ -311,10 +311,41 @@ impl FullscreenRestore {
     }
 }
 
+/// The desktop on Linux chooses the screen. X11 would take the number of a
+/// screen for something else.
+const CHOOSES_SCREEN: bool = cfg!(any(target_os = "macos", windows));
+
+/// The screen of this window, for another one that opens beside it. Without
+/// it GPUI takes the primary screen.
+pub fn screen(w: &Window, cx: &App) -> Option<DisplayId> {
+    let display = w.display(cx).filter(|_| CHOOSES_SCREEN)?;
+    Some(display.id())
+}
+
+/// What the system calls a screen, also after a restart. JSON has no larger numbers.
+type ScreenName = (u64, u64);
+
+fn name(display: &dyn PlatformDisplay) -> Option<ScreenName> {
+    display.uuid().ok().map(|uuid| uuid.as_u64_pair())
+}
+
+/// The screen of a saved window. Bounds alone cannot tell, because macOS counts
+/// from the corner of each screen and scaled screens overlap on Windows.
+fn chosen(
+    saved: Option<ScreenName>,
+    center: Point<Pixels>,
+    screens: &[(Option<ScreenName>, Bounds<Pixels>)],
+) -> Option<usize> {
+    let named = saved.and_then(|saved| screens.iter().position(|s| s.0 == Some(saved)));
+    named.or_else(|| screens.iter().position(|s| s.1.contains(&center)))
+}
+
 #[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub struct Placement {
     bounds: Bounds<Pixels>,
     maximized: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    screen: Option<ScreenName>,
 }
 
 pub fn minimum_size() -> Size<Pixels> {
@@ -403,15 +434,19 @@ impl Placement {
         Self {
             bounds,
             maximized: matches!(state, WindowBounds::Maximized(_)),
+            screen: (w.display(cx).filter(|_| CHOOSES_SCREEN)).and_then(|d| name(d.as_ref())),
         }
     }
 
-    pub fn restore(self, cx: &App) -> WindowBounds {
+    /// The bounds and the screen they belong to.
+    pub fn restore(self, cx: &App) -> (WindowBounds, Option<DisplayId>) {
         let mut bounds = self.bounds;
-        let display = cx
-            .displays()
-            .into_iter()
-            .find(|d| d.bounds().contains(&bounds.center()));
+        let displays = cx.displays();
+        let screens: Vec<_> = (displays.iter())
+            .map(|d| (self.screen.and_then(|_| name(d.as_ref())), d.bounds()))
+            .collect();
+        let display = chosen(self.screen, bounds.center(), &screens).map(|i| displays[i].clone());
+        let screen = display.as_ref().filter(|_| CHOOSES_SCREEN).map(|d| d.id());
         let relocate = display.is_none();
         // Wayland supplies no global window origin. Clamping to the monitor
         // at (0, 0) could shrink a window last used on a larger second screen.
@@ -420,11 +455,12 @@ impl Placement {
         {
             bounds = fit(bounds, work_area(display.as_ref()), relocate);
         }
-        if self.maximized {
+        let bounds = if self.maximized {
             WindowBounds::Maximized(bounds)
         } else {
             WindowBounds::Windowed(bounds)
-        }
+        };
+        (bounds, screen)
     }
 }
 
@@ -451,6 +487,44 @@ mod tests {
             && area.top() <= other.top()
             && area.right() >= other.right()
             && area.bottom() >= other.bottom()
+    }
+
+    #[test]
+    fn a_saved_window_returns_to_its_screen_while_that_exists() {
+        let screen = |x: f32| Bounds::new(point(px(x), px(0.)), size(px(1920.), px(1080.)));
+        let center = point(px(2000.), px(500.));
+        let (left, right) = (Some((1, 1)), Some((2, 2)));
+        // Windows: side by side. The name wins over the place.
+        let screens = [(left, screen(0.)), (right, screen(1920.))];
+        assert_eq!(chosen(right, center, &screens), Some(1));
+        assert_eq!(chosen(left, center, &screens), Some(0));
+        // A layout of an older version, or a screen that is gone.
+        assert_eq!(chosen(None, center, &screens), Some(1));
+        assert_eq!(chosen(Some((3, 3)), center, &screens), Some(1));
+        assert_eq!(chosen(right, center, &screens[..1]), None);
+        // macOS: every screen starts at zero.
+        let screens = [(left, screen(0.)), (right, screen(0.))];
+        assert_eq!(chosen(right, point(px(9.), px(9.)), &screens), Some(1));
+    }
+
+    #[test]
+    fn a_saved_window_of_an_older_version_has_no_screen() {
+        let bounds = Bounds::new(point(px(1.), px(2.)), size(px(700.), px(500.)));
+        let mut placement = Placement {
+            bounds,
+            maximized: false,
+            screen: None,
+        };
+        let old = serde_json::to_string(&placement).unwrap();
+        assert!(!old.contains("screen"));
+        assert_eq!(
+            serde_json::from_str::<Placement>(&old).unwrap().screen,
+            None
+        );
+        placement.screen = Some((u64::MAX, 7));
+        let new = serde_json::to_string(&placement).unwrap();
+        let read: Placement = serde_json::from_str(&new).unwrap();
+        assert_eq!(read.screen, placement.screen);
     }
 
     #[test]

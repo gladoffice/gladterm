@@ -29,6 +29,7 @@ from flow import (
 from flow import title as window_title
 from sessions import close_window
 
+from tests.processes import wait_for_service
 from tests.ssh_tunnel import isolated_server
 from tests.test_daemon import visible
 
@@ -38,7 +39,7 @@ def local_service():
     path = Path.home() / f"gladterm-{os.getuid()}/control"
     with sp.Popen([CLI[0], "serve"]) as child:
         try:
-            wait("local service", path.is_socket)
+            wait_for_service(child, path)
             with closing(Connection(str(path))) as local:
                 yield local
         finally:
@@ -218,7 +219,7 @@ def exercise(local, remote, accept, unknown=None):
 
         wait("warning before discarding the new host", warning_visible)
         check_draft("unfinished-host")
-        x("key", "Escape")
+        x("key", "BackSpace", "Escape")  # check_draft selected the text.
         title("Session 2")
         x("key", "ctrl+shift+h")
         title("Hosts")
@@ -233,17 +234,30 @@ def exercise(local, remote, accept, unknown=None):
             bounds = (0, 200, 380, 600)
             wait("no remote match", lambda: count(classic.SELECTED, bounds) < 2000)
             with closing(Connection(SOCKET)) as client:
-                client.call(
+                new = client.call(
                     "spawn",
                     workspace="remoteonly",
                     argv=["/bin/bash", "--noprofile", "--norc", "-i"],
                     cols=100,
                     rows=40,
-                )
+                )["id"]
             wait(
                 "new SSH session appears",
                 lambda: count(classic.SELECTED, bounds) > 2000,
             )
+            # The host refuses a stale row. The connection is fine, so Hosts stays closed.
+            # Stop the window, or it could refresh the row first.
+            app = int(x("getwindowpid", wid))
+            os.kill(app, signal.SIGSTOP)
+            try:
+                remote.call("claim", id=new)
+                x("key", "Return")
+            finally:
+                os.kill(app, signal.SIGCONT)
+            title(f"Cannot open Session {new}")
+            x("key", "Escape")
+            title("Sessions")
+            remote.call("watch")
             x("key", "ctrl+a", "BackSpace", "Escape", "Home", "Return")
             title("Session 1 · workstation")
             _, next_path = forward()

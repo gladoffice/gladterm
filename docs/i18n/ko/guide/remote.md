@@ -54,6 +54,8 @@
    fusermount3 -u "$HOME/work-project"
    ```
 
+서버가 응답하지 않는 동안에는 해당 폴더가 필요한 모든 작업이 대기하며, 서버가 다시 응답하면 계속됩니다. 터미널과 로컬 파일은 계속 작동합니다. Linux에서는 대기 중인 작업마다 백그라운드 스레드를 하나씩 점유할 수 있고, 스레드는 최대 64개입니다. 모두 대기하게 되면 서버가 응답할 때까지 터미널도 멈춥니다. 이런 대기나 긴 작업 중에 GladTerm이 추가한 스레드는 종료할 때까지 유휴 상태로 남습니다.
+
 콘텐츠 검색은 마운트를 통해 파일을 읽습니다. 폴더 범위를 좁히고 파일 패턴을 사용하면 전송량을 줄일 수 있습니다. 지연 시간이 큰 연결에서는 특히 작은 파일이 많을수록 느릴 수 있습니다. [파일 이름 색인](index.md)은 이름을 반복 검색할 때 속도를 높여 주지만 파일 내용은 캐시하지 않습니다.
 
 다른 프로그램이 서버에 파일을 추가해도 마운트에는 이전 목록이 표시될 수 있습니다. 캐시가 새로고침될 때까지 기다린 후 프로젝트 검색에서 **F5**를 누르세요.
@@ -66,7 +68,7 @@
 local_dir=$(mktemp -d)
 printf '%s\n' "$local_dir/host"
 remote=/run/user/1000/gladterm-1000/control
-ssh -NT -o ExitOnForwardFailure=yes -L "$local_dir/host:$remote" myhost
+ssh -NTC -L "$local_dir/host:$remote" myhost
 ```
 
 두 번째 데스크톱 터미널에서 `sock`을 출력된 **로컬** 경로로 설정하세요. `list`로 연결을 확인하세요. 마지막 명령은 그 서비스에서 마지막으로 사용한 창을 다시 열거나 호스트에서 셸을 시작합니다. 특정 세션에 연결하려면 `attach ID`를 사용하세요. `open --cd`를 사용할 경우 호스트의 절대 디렉터리 경로를 지정하세요.
@@ -81,7 +83,7 @@ gladterm --socket "$sock"
 
 ## 휴대전화에서 세션 확인하기
 
-[Android](../../mobile/README.md) 및 [iOS](../../mobile/ios/README.md) 보조 앱은 기기 언어를 따릅니다. 아래 단계에서는 영어 조작 항목을 사용합니다. LAN이나 VPN을 통해 접근할 수 있고 OpenSSH 공개 키 로그인, Ed25519 호스트 키, 설치된 `~/.local/bin/gladterm` 실행기를 사용하는 호스트를 준비하세요. `gladterm --help`에 `mobile`이 표시되는지 확인하세요.
+[Android](../../mobile/README.md) 및 [iOS](../../mobile/ios/README.md) 보조 앱은 기기 언어를 따릅니다. 아래 단계에서는 영어 조작 항목을 사용합니다. LAN이나 VPN을 통해 접근할 수 있고 OpenSSH 공개 키 로그인, Ed25519 호스트 키를 사용하고 GladTerm이 설치된 호스트를 준비하세요. 인증 줄은 [일반적인 설치 위치를 찾습니다](../../mobile/README.md#connect-over-ssh). `gladterm --help`에 `mobile`이 표시되는지 확인하세요.
 
 1. 휴대전화에서 **Device public key**를 여세요. **Read only** 또는 **Allow control**을 선택한 뒤 **Copy authorization line**을 누르세요.
 2. 제한 및 강제 명령을 포함해 해당 **줄 전체**를 호스트 사용자의 `~/.ssh/authorized_keys`에 추가하세요. 다른 키는 그대로 유지하세요. 키만 추가하면 일반 SSH 로그인이 허용될 수 있습니다. 권한을 변경하려면 해당 키의 이전 줄을 교체하세요. 비공개 키는 휴대전화에만 보관하세요.

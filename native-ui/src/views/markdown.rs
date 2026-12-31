@@ -69,6 +69,9 @@ pub(crate) struct Preview {
     pressed: Option<Press>,
     hovered: Option<SharedString>,
     assets: Assets,
+    checking: Option<Task<()>>,
+    /// A picture may have changed since the last comparison began.
+    unchecked: bool,
     wake: Rc<Cell<Option<Duration>>>,
     alarm: Option<Task<()>>,
     colors: HashMap<u64, Colors>,
@@ -141,6 +144,8 @@ impl Preview {
             pressed: None,
             hovered: None,
             assets: Assets::default(),
+            checking: None,
+            unchecked: false,
             wake: Rc::default(),
             alarm: None,
             colors: HashMap::new(),
@@ -356,19 +361,30 @@ impl Preview {
         self.visible = visible;
     }
 
-    /// Find the pictures that differ from their files. The answer comes from the
-    /// background and goes to `renew`.
-    pub(super) fn changed_pictures(&self) -> impl FnOnce() -> Vec<assets::Key> + Send + use<> {
-        let pictures = self.assets.pictures().into_iter();
-        move || {
-            let changed = pictures.filter(|(key, stamp)| assets::stamp(key) != *stamp);
-            changed.map(|(key, _)| key).collect()
+    /// Draw the pictures again that differ from their files. A network folder that
+    /// does not answer holds up only this, and only one thread.
+    pub(super) fn check_pictures(&mut self, cx: &mut Context<Self>) {
+        self.unchecked = true;
+        if self.checking.as_ref().is_some_and(|task| !task.is_ready()) {
+            return;
         }
-    }
-
-    pub(super) fn renew(&mut self, changed: Vec<assets::Key>, cx: &mut Context<Self>) {
-        self.assets.renew(changed, cx);
-        self.draw(cx);
+        self.checking = Some(cx.spawn(async move |this, cx| {
+            let next = |this: &mut Self, _: &mut Context<Self>| {
+                std::mem::take(&mut this.unchecked).then(|| this.assets.pictures())
+            };
+            while let Ok(Some(pictures)) = this.update(cx, next) {
+                let changed = cx.background_spawn(async move {
+                    let pictures = pictures.into_iter();
+                    let changed = pictures.filter(|(key, stamp)| assets::stamp(key) != *stamp);
+                    changed.map(|(key, _)| key).collect::<Vec<_>>()
+                });
+                let changed = changed.await;
+                let _ = this.update(cx, |this, cx| {
+                    this.assets.renew(changed, cx);
+                    this.draw(cx);
+                });
+            }
+        }));
     }
 
     /// Start the drawings that the last frame asked for.

@@ -152,7 +152,7 @@ GladTerm将图片保存在[截图文件夹](#save-a-screenshot)中。只有两�
 - **SIXEL**支持`img2sixel`、`chafa`及`gnuplot`等程序。图片附属于其相应的行，随这些行一起滚动，之后的文字会覆盖相应区域。窗口变窄时，图片会在边缘被裁切。
 - **Kitty graphics**支持直接传输RGB、RGBA和PNG图像。图片可以包含多帧。只有可见图片才播放动画，如果系统要求减少动态效果，则所有图片都不会播放动画。
 - **Unicode占位符**使Kitty图片可以在tmux内显示。在tmux中使用`set -g allow-passthrough on`允许透传。
-- **iTerm2**支持PNG格式的内嵌图片。
+- **iTerm2**支持PNG格式的内嵌图片，当前版本`imgcat`的图片也支持。
 
 关闭窗口并重新打开会话后，图片仍然保留。当图片所属的行从滚动历史中消失时，图片也会消失。复制图片旁的文字时不会包含图片。
 
@@ -166,7 +166,7 @@ GladTerm将图片保存在[截图文件夹](#save-a-screenshot)中。只有两�
 
 ## 对话
 
-在新的默认Bash或Zsh标签页中运行`claude`、`codex`或`opencode`，再按**F6**切换到对话。标题栏上的切换控件始终表示同一对话的两种视图。
+在新的默认Bash或Zsh标签页中运行`claude`、`codex`或`opencode`，再按**F6**切换到对话。标题栏上的切换控件始终表示同一对话的两种视图。在这样的标签页中，**Ctrl+Z**不会挂起Codex或OpenCode，因为没有Shell可以让它们继续运行。
 
 [OpenCode](../agents.md#opencode-in-chat)需要版本2。在Linux上，Antigravity（`agy`）也支持此功能。对话会在Antigravity的每条回复完成后显示该回复，并显示编辑操作但不显示差异。参见[在Antigravity自己的终端中使用](../agents.md#antigravity-in-its-terminal)。
 

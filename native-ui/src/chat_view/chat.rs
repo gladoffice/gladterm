@@ -7,6 +7,7 @@ use super::{
 use crate::i18n::{msg, tr};
 use crate::speech::Spoken;
 use crate::theme::{Color, Preferences, Theme};
+use crate::worker::rich::Ink;
 use crate::{
     Handoff, Mode, Projection,
     chat::{Blocker, OPEN_COMPOSER, Profile},
@@ -141,7 +142,118 @@ fn split_queue<'a>(
     (cards, rest)
 }
 
+/// Whether a section is what the user or the agent said. Tools, notices, plans
+/// and answers to a question are not.
+pub(super) fn is_spoken(section: &Section) -> bool {
+    use crate::worker::{ANSWERS, PLAN, calls, notice};
+    let others = [notice::ID, PLAN, ANSWERS, calls::ID];
+    section.kind == SectionKind::Card && !others.iter().any(|&id| section.id.starts_with(id))
+}
+
+/// The color behind the text of a section.
+pub(super) fn surface(section: &Section, theme: &Theme) -> Color {
+    if !is_spoken(section) {
+        theme.chat
+    } else if section.id.starts_with("user-") {
+        theme.message
+    } else {
+        theme.reply()
+    }
+}
+
 impl ChatView {
+    /// Draw one row of a message as a part of its bubble. Rows are separate in the
+    /// list, so each one finds the same width and only the outer ones are round.
+    pub(super) fn bubble(
+        &self,
+        index: usize,
+        section: usize,
+        line: impl IntoElement,
+        window: &Window,
+        cx: &App,
+    ) -> Div {
+        let s = &self.layout.sections[section];
+        if !is_spoken(s) {
+            return div().w_full().child(line);
+        }
+        let prefs = cx.global::<Preferences>();
+        let sides = prefs.chat_sides;
+        let width = self.short_width(section, window, prefs);
+        let last = index + 1 == s.start + s.count;
+        div()
+            .w_full()
+            .flex()
+            .when(sides && s.id.starts_with("user-"), |s| s.justify_end())
+            .when(last, |s| s.pb_1())
+            .child(
+                div()
+                    .map(|s| match width {
+                        Some(width) => s.w(width),
+                        None => s.w_full(),
+                    })
+                    .max_w(gpui::relative(if sides { 0.85 } else { 1. }))
+                    .min_w_0()
+                    .px_2()
+                    .bg(rgb(surface(s, prefs.colors()).0))
+                    .when(index == s.start, |s| s.pt_2().rounded_t_xl())
+                    .when(last, |s| s.pb_2().rounded_b_xl())
+                    .child(line),
+            )
+    }
+
+    /// The width of a short message without lists, code or tables. Others take
+    /// all the room.
+    fn short_width(
+        &self,
+        section: usize,
+        window: &Window,
+        prefs: &Preferences,
+    ) -> Option<gpui::Pixels> {
+        let s = &self.layout.sections[section];
+        let blocks = &self.blocks[s.start..s.start + s.count];
+        let size: usize = blocks.iter().take(21).map(|b| b.text.len()).sum();
+        if blocks.len() > 20 || size > 600 || self.layout.alternate(section) {
+            return None;
+        }
+        let mut widest = px(0.);
+        for (i, block) in blocks.iter().enumerate() {
+            let line = self.layout.line(s.start + i, Some(section));
+            let block = line.and_then(|l| l.display.as_deref()).unwrap_or(block);
+            let marks = line.map_or(&[][..], |l| &l.spans);
+            if block.style != "body"
+                || line.is_some_and(|l| l.gutter.is_some() || l.code)
+                || !marks.iter().all(|(_, ink)| matches!(ink, Ink::Inline(_)))
+            {
+                return None;
+            }
+            let mut font = crate::fonts::Face::Chat.font(prefs);
+            if !marks.is_empty() {
+                font.weight = FontWeight::BOLD;
+            }
+            let run = gpui::TextRun {
+                len: 0,
+                font,
+                color: gpui::black(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            let size = px(f32::from(prefs.chat_size));
+            let system = window.text_system();
+            // A message of the user is one block with all of its lines.
+            let lines = block.text.split('\n').map(|text| {
+                let len = text.len();
+                let run = gpui::TextRun { len, ..run.clone() };
+                system.layout_line(text, size, &[run], None).width
+            });
+            let text = lines.fold(px(0.), gpui::Pixels::max);
+            // Each link has a button to copy it.
+            widest = widest.max(text + px(30.) * block.links.len() as f32);
+        }
+        // The padding of the row and of the bubble, and room for rounding.
+        Some(widest.ceil() + px(24. + 16. + 2.))
+    }
+
     pub(crate) fn editing(&self, window: &Window, cx: &App) -> bool {
         self.visible() && self.text_focused(window, cx)
     }
@@ -229,6 +341,7 @@ impl ChatView {
         let quiet = work || notice;
         let queued = user && !self.queue.is_empty() && self.split_queue().0.contains(&index);
         let theme = Theme::get(cx);
+        let right = user && cx.global::<Preferences>().chat_sides;
         let glyph = match section.kind {
             SectionKind::Activity { state } if work => super::sections::activity_glyph(state),
             _ => None,
@@ -266,6 +379,7 @@ impl ChatView {
             .items_center()
             .gap_1()
             .px_3()
+            .when(right, |s| s.justify_end())
             .when(tool, |s| {
                 s.mt_2()
                     .rounded_t_md()
@@ -287,7 +401,7 @@ impl ChatView {
             .aria_expanded(!folded)
             .cursor_pointer()
             .flex()
-            .flex_1()
+            .when(!right, |s| s.flex_1())
             .min_w_0()
             .items_center()
             .gap_2()
@@ -514,6 +628,7 @@ impl ChatView {
         let body = f32::from(prefs.chat_size);
         let mono = f32::from(prefs.font_size);
         let s = &self.layout.sections[section];
+        let surface = surface(s, theme);
         let row = div()
             .font(crate::fonts::Face::Chat.font(prefs))
             .flex()
@@ -525,17 +640,12 @@ impl ChatView {
             .py(px(2.))
             .line_height(px((body * 1.56).round()))
             .text_size(px(body))
-            .text_color(rgb(theme.chat.ink(0xdce3ee)));
+            .text_color(rgb(surface.ink(0xdce3ee)));
         if s.id.starts_with("user-") {
-            return row
-                .bg(rgb(theme.message.0))
-                .text_color(rgb(theme.message.ink(0xe4efff)))
-                .rounded_lg()
-                .py_2()
-                .px_4();
+            return row.text_color(rgb(theme.message.ink(0xe4efff)));
         }
         if s.id.starts_with(crate::worker::notice::ID) {
-            return row.text_color(rgb(theme.chat.ink(0xa9bbd1)));
+            return row.text_color(rgb(surface.ink(0xa9bbd1)));
         }
         if s.id.starts_with(crate::worker::ANSWERS) {
             return if self.blocks[index]
@@ -544,7 +654,7 @@ impl ChatView {
             {
                 row.pl_5().font_weight(FontWeight::SEMIBOLD)
             } else {
-                row.text_color(rgb(theme.chat.ink(0xa9bbd1)))
+                row.text_color(rgb(surface.ink(0xa9bbd1)))
             };
         }
         if matches!(s.kind, SectionKind::Activity { .. }) {
@@ -591,7 +701,7 @@ impl ChatView {
                 .pt_3()
                 .pb_1()
                 .font_weight(FontWeight::BOLD)
-                .text_color(rgb(theme.chat.ink(0xf4f7fc)))
+                .text_color(rgb(surface.ink(0xf4f7fc)))
                 .line_height(px(body + 10.)),
             "accent" => row
                 .bg(rgb(theme.composer.0))
@@ -934,7 +1044,7 @@ impl Client {
             })
             .on_key_down(cx.listener(|client, event: &gpui::KeyDownEvent, _, cx| {
                 let k = &event.keystroke;
-                if k.key == "c" && k.modifiers.secondary(cx) {
+                if k.key == "c" && crate::platform::input::is_command(event, cx) {
                     let text = client.selected_chat_text();
                     if !text.is_empty() {
                         cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
@@ -956,9 +1066,10 @@ impl Client {
             // The log is read at once. A welcome in between would only flash.
             messages
         } else if self.conversation.blocks.is_empty() {
-            messages
+            let original = div()
+                .max_w_full()
+                .flex()
                 .flex_col()
-                .justify_center()
                 .items_center()
                 .gap_3()
                 .when(pane.h > 440., |s| s.child(h.mark(if compact { 34. } else { 46. })))
@@ -980,7 +1091,23 @@ impl Client {
                         "F6 opens the original terminal and keeps your draft."
                     } else {
                         "Write a message below to get started."
-                    }))))
+                    }))));
+            // The message box and what is around it need the rest.
+            let room = pane.h - 240.;
+            let shown = if self.waits(cx) || room < 96. {
+                original.into_any_element()
+            } else {
+                let id = cx.entity_id();
+                crate::packages::part(
+                    crate::packages::Place::ChatWelcome,
+                    (pane.w - 2. * f32::from(pad), room),
+                    cx.weak_entity().into(),
+                    |cx| self.seen(id, cx),
+                    original,
+                    cx,
+                )
+            };
+            messages.flex_col().justify_center().items_center().child(shown)
         } else {
             let corner = (!self.waits(cx)).then(|| {
                 crate::packages::corner(cx.weak_entity().into(), || self.seen(cx.entity_id(), cx), cx)

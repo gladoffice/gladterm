@@ -12,6 +12,8 @@ import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from tests.processes import wait_for_service
+
 sys.path.insert(0, str(Path.cwd() / "native-ui/tests"))
 import claude_chat
 import codex_chat
@@ -64,7 +66,7 @@ def main(name):
         threading.Thread(target=model.serve_forever, daemon=True).start()
         with sp.Popen([CLI[0], "serve"], cwd=home) as daemon:
             try:
-                wait("daemon", (folder / "control").is_socket)
+                wait_for_service(daemon, folder / "control")
                 with window(cli=[CLI[0], "run", name, "--acp", "--cd", project]):
                     wait("Chat ready", ready)
                     log = next(folder.glob("events-*/events.jsonl"))

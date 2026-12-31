@@ -173,6 +173,10 @@ impl Tabs {
             return;
         }
         if action == 2 {
+            // A command can have closed or saved it. Another one is in front then.
+            if !views.read(cx).document_protected(&document, cx) {
+                return self.continue_close(w, cx);
+            }
             prompt.saving = Some(cx.observe_in(&views, w, move |tabs, views, w, cx| {
                 if views.read(cx).document_saving(&document) {
                     return;

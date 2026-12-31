@@ -140,19 +140,22 @@ pub fn review(key: u64, request: &Value, child: bool) -> Review {
     }
     let mut full = request.clone();
     if let Some(full) = full.as_object_mut() {
-        // Numbers of the service say nothing about the operation.
-        for key in ["id", "sessionID", "source"] {
+        // The observer accepts only plain IDs here. They say nothing about the
+        // operation.
+        for key in ["id", "sessionID"] {
             full.remove(key);
         }
     }
-    // The changes are above.
+    // Leave out only the changes that are above. Anything else stays here.
     for file in full
         .pointer_mut("/metadata/files")
         .and_then(Value::as_array_mut)
         .into_iter()
         .flatten()
     {
-        if let Some(file) = file.as_object_mut() {
+        if let Some(file) = file.as_object_mut()
+            && file.get("patch").is_some_and(Value::is_string)
+        {
             file.remove("patch");
         }
     }
@@ -316,6 +319,14 @@ mod tests {
             ("Changes".into(), "@@ -1 +1 @@\n-a\n+b".into())
         );
         assert!(!shown.detail.is_empty());
+        assert!(!shown.fields[2].1.contains("patch"));
+        // What has no field of its own stays in the full request.
+        let odd = json!({"action": "edit", "resources": ["a.txt"], "source": {"note": "s1"},
+            "metadata": {"files": [{"patch": "+b"}, {"patch": {"text": "+c"}}]}});
+        let shown = review(4, &odd, false);
+        assert_eq!(shown.fields[1], ("Changes".into(), "+b".into()));
+        let full = &shown.fields[2].1;
+        assert!(full.contains("+c") && full.contains("s1") && !full.contains("+b"));
         // Nothing can be allowed that the panel cannot show.
         for request in [
             json!({"action": "shell", "resources": []}),

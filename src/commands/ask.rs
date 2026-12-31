@@ -5,8 +5,8 @@ use crate::{
     session::Receiver,
 };
 use gladterm_control::{
-    commands::Call,
-    permission::{Caller, Level, Question, Reply},
+    commands::{Call, permission::SessionPermission},
+    permission::{ANSWER_LIMIT, Caller, Level, Question, Reply, WAITING},
 };
 use serde::Deserialize;
 use std::{
@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Longer than a window waits for the user.
+/// An answer for once that no command used ends after this time.
 const KEEP: Duration = Duration::from_secs(300);
 
 /// Nobody answers this many. The oldest expire first.
@@ -62,17 +62,22 @@ pub struct Questions {
 
 impl Questions {
     pub fn open(&self, asked: Asked) -> u64 {
+        self.open_at(asked, Instant::now())
+    }
+
+    fn open_at(&self, asked: Asked, now: Instant) -> u64 {
         let number = self.last.get().map_or_else(
             || RandomState::new().build_hasher().finish() >> 12,
             |last| last + 1,
         );
         self.last.set(Some(number));
         let mut open = self.open.borrow_mut();
-        open.retain(|(_, since, _)| since.elapsed() < KEEP);
+        // The last question in a full window waits for all the others first.
+        open.retain(|(_, since, _)| now.duration_since(*since) < ANSWER_LIMIT * (WAITING + 1));
         if open.len() >= MOST {
             open.remove(0);
         }
-        open.push((number, Instant::now(), asked));
+        open.push((number, now, asked));
         number
     }
 
@@ -122,6 +127,21 @@ impl Questions {
             .iter()
             .filter(|(allowed, _)| allowed == caller)
             .map(|(_, level)| *level)
+            .collect()
+    }
+
+    /// All answers that last for a session, so that the user can find them.
+    pub fn sessions(&self) -> Vec<SessionPermission> {
+        self.lasting
+            .borrow()
+            .iter()
+            .filter_map(|(caller, level)| {
+                Some(SessionPermission {
+                    session: caller.session?,
+                    agent: caller.agent.clone()?,
+                    level: *level,
+                })
+            })
             .collect()
     }
 
@@ -189,13 +209,20 @@ impl Questions {
         self.driven.borrow().get(&session).cloned()
     }
 
-    /// Take the single permissions for this command.
+    /// Take the single permissions for this command. Of several equal ones, take
+    /// only one. The others are for the same command that runs once more.
     pub fn approved(&self, call: &Call) -> Vec<Asked> {
         let mut once = self.once.borrow_mut();
         once.retain(|(since, _)| since.elapsed() < KEEP);
-        once.extract_if(.., |(_, asked)| asked.question.call == *call)
-            .map(|(_, asked)| asked)
-            .collect()
+        let mut taken = Vec::new();
+        once.retain(|(_, asked)| {
+            let take = asked.question.call == *call && !taken.contains(asked);
+            if take {
+                taken.push(asked.clone());
+            }
+            !take
+        });
+        taken
     }
 
     pub fn keep(&self, approved: Vec<Asked>) {
@@ -249,6 +276,28 @@ mod tests {
         assert!(questions.approved(&other).is_empty());
         assert_eq!(questions.approved(&asked.call), [self::asked(&asked)]);
         assert!(questions.approved(&asked.call).is_empty());
+        // Two equal commands at the same time have an answer each.
+        for _ in 0..2 {
+            let number = questions.open(self::asked(&asked));
+            questions.answer(number, Reply::Once).unwrap();
+        }
+        assert_eq!(questions.approved(&asked.call).len(), 1);
+        assert_eq!(questions.approved(&asked.call).len(), 1);
+        assert!(questions.approved(&asked.call).is_empty());
+    }
+
+    #[test]
+    fn a_question_stays_open_until_its_turn_ends() {
+        let questions = Questions::default();
+        let asked = asked(&question(1, Level::Input));
+        let start = Instant::now();
+        let number = questions.open_at(asked.clone(), start);
+        let open_after = |time| {
+            questions.open_at(asked.clone(), start + time);
+            questions.get(number).is_ok()
+        };
+        assert!(open_after(ANSWER_LIMIT * WAITING));
+        assert!(!open_after(ANSWER_LIMIT * (WAITING + 1)));
     }
 
     #[test]
@@ -305,6 +354,11 @@ mod tests {
         let number = questions.open(self::asked(&asked));
         questions.answer(number, Reply::Session).unwrap();
         assert_eq!(questions.granted(&asked.caller), [Level::Read]);
+        let sessions = questions.sessions();
+        assert_eq!(sessions.len(), 1);
+        assert_eq!(sessions[0].session, 1);
+        assert_eq!(sessions[0].agent, "claude");
+        assert_eq!(sessions[0].level, Level::Read);
         assert!(
             questions
                 .granted(&question(2, Level::Read).caller)
@@ -332,5 +386,6 @@ mod tests {
             .unwrap();
         questions.revoke(None);
         assert!(questions.granted(&asked.caller).is_empty());
+        assert!(questions.sessions().is_empty());
     }
 }

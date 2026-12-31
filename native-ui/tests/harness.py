@@ -24,6 +24,8 @@ from flow import (
     x,
 )
 
+from tests.processes import wait_for_service
+
 
 def plugin(*args):
     return sp.check_output([CLI[0], "plugin", *args], text=True)
@@ -133,7 +135,7 @@ def picker():
     control = home / f"gladterm-{os.getuid()}/control"
     with sp.Popen([CLI[0], "serve"], cwd=home) as daemon:
         try:
-            wait("local service", control.is_socket)
+            wait_for_service(daemon, control)
             with (
                 closing(Connection(str(control))) as api,
                 window(cli=[CLI[0], "open", "--", "/bin/bash", "--norc", "-i"]) as win,

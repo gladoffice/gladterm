@@ -88,17 +88,18 @@ fn a_sixel_picture_scrolls_and_leaves_with_its_rows() {
     }
 }
 
+fn emulator<V: Vt>() -> Emulator<V> {
+    let replies = Replies {
+        colors: Default::default(),
+        title: Default::default(),
+        queue: Default::default(),
+        size: Rc::new(std::cell::Cell::new(Size(20, 4))),
+    };
+    Emulator::open(Size(20, 4), replies).unwrap()
+}
+
 fn unused_pictures<V: Vt>() {
-    let mut vt = Emulator::<V>::open(
-        Size(20, 4),
-        Replies {
-            colors: Default::default(),
-            title: Default::default(),
-            queue: Default::default(),
-            size: Rc::new(std::cell::Cell::new(Size(20, 4))),
-        },
-    )
-    .unwrap();
+    let mut vt = emulator::<V>();
     vt.advance(sixel(9, 1).as_bytes());
     vt.advance(&[b'\n'; 100]);
     assert!(!vt.sweep());
@@ -146,6 +147,214 @@ fn unused_pictures<V: Vt>() {
     // The newest pictures are the ones that stay.
     let shown = vt.frame(1, None).unwrap().terminal.images.len();
     assert_eq!(shown, 3);
+}
+
+fn pictures_in_parts<V: Vt>() {
+    let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01".to_vec();
+    png.resize(64, 0);
+    let png = BASE64_STANDARD.encode(png);
+    let start = "\x1b]1337;MultipartFile=inline=1;size=64;width=3\x07";
+    let part = |data: &str| format!("\x1b]1337;FilePart={data}\x07");
+    let end = "\x1b]1337;FileEnd\x07";
+    let mut parts = String::new();
+    for data in png.as_bytes().chunks(20) {
+        parts += &part(str::from_utf8(data).unwrap());
+    }
+    let shown = |vt: &mut Emulator<V>, output: &str| {
+        vt.advance(output.as_bytes());
+        let images = vt.frame(1, None).unwrap().terminal.images;
+        images.iter().map(|i| i.cols).collect::<Vec<_>>()
+    };
+    let mut vt = emulator::<V>();
+    for byte in format!("{start}{parts}").bytes() {
+        vt.advance(&[byte]);
+    }
+    assert!(shown(&mut vt, "").is_empty());
+    assert_eq!(shown(&mut vt, end), [3]);
+    assert_eq!(shown(&mut vt, &format!("{parts}{end}")), [3]);
+    // A download is no picture.
+    let file = "\x1b]1337;MultipartFile=size=64\x07";
+    assert_eq!(shown(&mut vt, &format!("{file}{parts}{end}")), [3]);
+
+    // An unfinished one goes with the next one, a reset or an idle minute.
+    let mut vt = emulator::<V>();
+    let cut = format!("{start}{}", part("AAAA"));
+    assert!(shown(&mut vt, &format!("{cut}\x1bc{parts}{end}")).is_empty());
+    vt.advance(cut.as_bytes());
+    assert!(!vt.compact_if_idle(1) && vt.graphics.parts.is_some());
+    assert!(vt.compact_if_idle(1) && vt.graphics.parts.is_none());
+    assert_eq!(shown(&mut vt, &format!("{cut}{start}{parts}{end}")), [3]);
+
+    // An unfinished Kitty picture takes nothing from the next one of iTerm2.
+    let mut vt = emulator::<V>();
+    let kitty = "\x1b_Ga=T,f=24,s=1,v=1,c=9,q=2,m=1;AAAA\x1b\\";
+    vt.advance(kitty.as_bytes());
+    assert!(!vt.compact_if_idle(1) && vt.graphics.partial.is_some());
+    assert!(vt.compact_if_idle(1) && vt.graphics.partial.is_none());
+    assert_eq!(shown(&mut vt, &format!("{kitty}{start}{parts}{end}")), [3]);
+
+    // All parts together have the limit of one picture.
+    let mut vt = emulator::<V>();
+    vt.advance(start.as_bytes());
+    let large = part(&"A".repeat(1024 * 1024));
+    for _ in 0..MAX_DATA / (1024 * 1024) {
+        vt.advance(large.as_bytes());
+    }
+    assert_eq!(vt.graphics.parts.as_ref().unwrap().1.len(), MAX_DATA);
+    vt.advance(part("A").as_bytes());
+    assert!(vt.graphics.parts.is_none());
+}
+
+#[test]
+fn iterm_pictures_have_the_size_that_a_program_asks_for() {
+    // 90 by 38 pixels are ten columns and two rows.
+    let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x5a\0\0\0\x26".to_vec();
+    png.resize(64, 0);
+    let png = BASE64_STANDARD.encode(png);
+    for &engine in ENGINES {
+        for (size, cells, area) in [
+            ("width=auto", (10, 2), [10., 2.]),
+            ("width=50%", (20, 4), [20., 4.]),
+            ("width=46px", (6, 2), [46. / 9., 46. * 38. / 90. / 19.]),
+            ("width=9px;height=9px", (1, 1), [1., 0.2]),
+            ("height=10%", (5, 1), [5., 1.]),
+            ("width=20;height=2", (20, 2), [10., 2.]),
+            (
+                "width=20;height=2;preserveAspectRatio=0",
+                (20, 2),
+                [20., 2.],
+            ),
+        ] {
+            let (mut screen, _) = open(engine, 40, 10);
+            screen.advance(format!("\x1b]1337;File=inline=1;{size}:{png}\x07").as_bytes());
+            let image = &frame(&mut screen).terminal.images[0];
+            assert_eq!((image.cols, image.rows), cells, "{size}");
+            let [_, _, width, height] = image.view().area;
+            let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+            assert!(near(width, area[0]) && near(height, area[1]), "{size}");
+        }
+        // Five columns are left. Kitty pictures are cut there instead.
+        for (size, area) in [
+            ("width=auto", [5., 1.]),
+            ("width=10;height=4", [5., 1.]),
+            ("width=10;height=4;preserveAspectRatio=0", [5., 2.]),
+        ] {
+            let (mut screen, _) = open(engine, 40, 10);
+            screen.advance(format!("\x1b[36G\x1b]1337;File=inline=1;{size}:{png}\x07").as_bytes());
+            let image = &frame(&mut screen).terminal.images[0];
+            assert_eq!((image.x, image.cols), (35, 5), "{size}");
+            assert_eq!(image.view().area[2..], area, "{size}");
+        }
+        // 20 pixels need two rows, but only one after the picture shrinks.
+        let (mut screen, _) = open(engine, 40, 10);
+        let size = "width=10;height=20px;preserveAspectRatio=0";
+        screen.advance(format!("\x1b[35G\x1b]1337;File=inline=1;{size}:{png}\x07").as_bytes());
+        let now = frame(&mut screen);
+        let image = &now.terminal.images[0];
+        assert_eq!((image.cols, image.rows), (6, 1));
+        assert_eq!(now.cursor.unwrap().1, 0);
+        // 17 rows shrink to exactly three, whatever the rounding.
+        let (mut screen, _) = open(engine, 40, 10);
+        let size = "width=17;height=17";
+        screen.advance(format!("\x1b[38G\x1b]1337;File=inline=1;{size}:{png}\x07").as_bytes());
+        let image = &frame(&mut screen).terminal.images[0];
+        assert_eq!((image.cols, image.rows), (3, 3));
+    }
+}
+
+#[test]
+fn iterm_pictures_arrive_in_parts() {
+    pictures_in_parts::<crate::screen::Alacritty>();
+    #[cfg(feature = "ghostty")]
+    pictures_in_parts::<crate::ghostty::Ghostty>();
+}
+
+#[test]
+fn prompts_and_pictures_stay_with_their_text_in_a_new_width() {
+    for &engine in ENGINES {
+        let (mut screen, _) = open(engine, 80, 24);
+        screen.advance(b"\x1b]133;A\x07$ first\r\n");
+        screen.advance(("x".repeat(60) + "\r\n").repeat(100).as_bytes());
+        screen.advance(b"\x1b]133;A\x07$ second\r\n");
+        let picture = kitty("a=T,C=1,q=2", 1, 1);
+        // Beside a word, far to its right, and behind a line that will wrap.
+        screen.advance(format!("word{picture}\r\n").as_bytes());
+        screen.advance(format!("far\x1b[61G{picture}\r\n").as_bytes());
+        screen.advance(format!("{}{picture}\r\n1\r\n2\r\n3\r\n", "y".repeat(50)).as_bytes());
+        for (cols, last) in [
+            (40, (10, "y")),
+            (30, (20, "y")),
+            (100, (50, "y")),
+            (80, (50, "y")),
+        ] {
+            screen.resize(Size(cols, 24)).unwrap();
+            let now = frame(&mut screen);
+            let starts = |y: i32| now.lines[y as usize][0].1.as_str();
+            let prompts = &now.terminal.prompts;
+            assert_eq!(prompts.len(), 2, "{engine:?} {cols}");
+            assert!(
+                starts(prompts[1]).starts_with("$ second"),
+                "{engine:?} {cols}"
+            );
+            let images = &now.terminal.images;
+            let places: Vec<_> = images.iter().map(|i| (i.x, &starts(i.y)[..1])).collect();
+            assert_eq!(places, [(4, "w"), (60, "f"), last], "{engine:?} {cols}");
+            screen.scroll(i32::MAX);
+            let top = frame(&mut screen);
+            assert_eq!(top.terminal.prompts[0], 0, "{engine:?} {cols}");
+            assert!(top.lines[0][0].1.starts_with("$ first"));
+            screen.scroll(i32::MIN);
+        }
+        // Nobody knows the rows behind a full-screen program.
+        screen.advance(b"\x1b[?1049h");
+        screen.resize(Size(60, 24)).unwrap();
+        screen.advance(b"\x1b[?1049l");
+        let now = frame(&mut screen);
+        assert!(now.terminal.prompts.is_empty() && now.terminal.images.is_empty());
+    }
+}
+
+#[test]
+fn prompts_and_pictures_stay_when_a_smaller_screen_cuts_a_menu() {
+    for &engine in ENGINES {
+        let (mut screen, _) = open(engine, 80, 24);
+        screen.advance(("x".repeat(60) + "\r\n").repeat(30).as_bytes());
+        screen.advance(format!("word{}\r\n", kitty("a=T,C=1,q=2", 1, 1)).as_bytes());
+        screen.advance(b"\x1b]133;A\x07$ command");
+        // The menu ends in the last row, and the cursor goes back to the prompt.
+        screen.advance(format!("{}\x1b[6A\x1b[10G", "\r\nmenu".repeat(6)).as_bytes());
+        let last = screen.text().place().last;
+        screen.text().give(last);
+        screen.resize(Size(40, 20)).unwrap();
+        let now = frame(&mut screen);
+        let starts = |y: i32| now.lines[y as usize][0].1.as_str();
+        assert_eq!(now.terminal.prompts.len(), 1, "{engine:?}");
+        assert!(
+            starts(now.terminal.prompts[0]).starts_with("$ command"),
+            "{engine:?}"
+        );
+        assert!(
+            starts(now.terminal.images[0].y).starts_with("word"),
+            "{engine:?}"
+        );
+    }
+}
+
+#[test]
+fn prompts_and_pictures_leave_with_the_rows_that_a_shorter_screen_cuts() {
+    for &engine in ENGINES {
+        let (mut screen, _) = open(engine, 20, 10);
+        let picture = kitty("a=T,C=1,q=2", 1, 1);
+        screen.advance(format!("\x1b]133;A\x07$ {picture}\x1b[8H").as_bytes());
+        screen.advance(format!("\x1b]133;A\x07$ {picture}\x1b[H").as_bytes());
+        for rows in [4, 10] {
+            screen.resize(Size(20, rows)).unwrap();
+            let now = frame(&mut screen).terminal;
+            assert_eq!(now.prompts, [0], "{engine:?} {rows}");
+            let places: Vec<_> = now.images.iter().map(|i| (i.x, i.y)).collect();
+            assert_eq!(places, [(2, 0)], "{engine:?} {rows}");
+        }
+    }
 }
 
 #[test]

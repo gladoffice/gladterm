@@ -11,9 +11,15 @@ from time import sleep
 from crash import serve, window
 from flow import SOCKET, keep_sessions, title, wait, x
 from sessions import close_window
+from workspace import send
+
+from tests.dead_mount import dead_mount
+from tests.test_daemon import visible
 
 SAVED = Path.home() / ".local/state/gladterm/last-window.json"
 SETTINGS = Path.home() / ".config/gladterm/settings.json"
+REAL, LINK, GONE = (Path.home() / name for name in ("real", "link", "gone"))
+EDITOR = 900
 waiting = []
 
 
@@ -91,22 +97,110 @@ def opens_slowly(session="1"):
         wait("saved again", lambda: SAVED.is_file() and docked())
 
 
+def save_root(root):
+    """Let the next window start in this folder, as if it was saved there."""
+    layout = json.loads(SAVED.read_text())
+    layout["docks"]["root"] = str(root)
+    panes = layout["docks"]["panes"]
+    if root == LINK:
+        # An Editor at the right shows a file directly in the project.
+        editor = {"Tool": ["Editor", EDITOR]}
+        layout["docks"]["slots"][1].update(items=[editor], selected=editor)
+        panes[:] = [pane for pane in panes if pane[0] != EDITOR]
+        panes.append([EDITOR, {"file": str(root / "notes.txt"), "editor": None}])
+    for _, pane in panes:
+        pane["root"] = str(root)
+    SAVED.write_text(json.dumps(layout))
+
+
+def hide_git():
+    """Put Git behind Files in the left dock."""
+    layout = json.loads(SAVED.read_text())
+    left, _, bottom = layout["docks"]["slots"]
+    left["items"] += bottom["items"]
+    bottom.update(items=[], selected=None)
+    SAVED.write_text(json.dumps(layout))
+
+
+def opens_without_its_project(api):
+    """A network folder that does not answer keeps no terminal from working."""
+    with dead_mount(Path.home() / "share") as share:
+        save_root(Path(share.path) / "project")
+        share.dead = True
+        with window() as wid:
+            try:
+                title(wid, "Session 1")
+                send("echo $((8*9))")
+                wait(
+                    "the terminal",
+                    lambda: (
+                        "\n72\n" in visible(api.call("poll", id=1, after=0, wait=0))
+                    ),
+                )
+            finally:
+                share.revive()
+
+
+def check_roots(expected):
+    docks = json.loads(SAVED.read_text())["docks"]
+    roots = [docks["root"], *(pane["root"] for _, pane in docks["panes"])]
+    assert set(roots) == {str(expected)}, roots
+    # Git is there too, hidden behind Files.
+    left = docks["slots"][0]
+    kinds = {
+        item["Tool"][0]: item["Tool"][1] for item in left["items"] if "Tool" in item
+    }
+    panes = dict(docks["panes"])
+    assert {kinds["Files"], kinds["Git"]} <= panes.keys(), docks
+    assert left["selected"] == {"Tool": ["Files", kinds["Files"]]}, left
+    if expected == REAL:
+        assert panes[EDITOR]["file"] == str(REAL / "notes.txt"), panes
+
+
+def opens_moved_projects():
+    """A missing folder stays. One that is a link now becomes the real one."""
+    for saved, expected in (GONE, GONE), (LINK, REAL):
+        save_root(saved)
+        with window() as wid:
+            title(wid, "Session 1")
+            sleep(1)
+            SAVED.unlink()
+            close_window(wid)
+            wait("saved again", SAVED.is_file)
+        check_roots(expected)
+
+
 def main():
     keep_sessions()
+    REAL.mkdir()
+    (REAL / "notes.txt").write_text("notes\n")
+    LINK.symlink_to(REAL)
     with serve():
         opens_without_fonts()
         SAVED.unlink(missing_ok=True)
-    with serve():
+    with serve() as (_, api):
         with window() as wid:
             title(wid, "Session 1")
+            close_window(wid)
+            wait("saved", SAVED.is_file)
+        opens_without_its_project(api)
+        with window() as wid:
+            title(wid, "Session 1")
+            x("key", "ctrl+shift+g")
+            sleep(1)
             x("key", "ctrl+shift+b")
             sleep(1)
             close_window(wid)
-            wait("saved", SAVED.is_file)
+            wait("saved", docked)
         assert docked()
+        hide_git()
+        opens_moved_projects()
     with serve():
         slow_service()
+        # The docks appear only after the first terminal of the new service.
+        save_root(LINK)
         opens_slowly()
+        check_roots(REAL)
         # The sidebar of a window without a saved layout waits the same way.
         SAVED.unlink()
         options = json.loads(SETTINGS.read_text())

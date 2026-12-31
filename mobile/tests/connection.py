@@ -12,12 +12,26 @@ def contains(link, text, at_end=False):
 
 def exercise():
     host = "127.0.0.1"
+    home = "/home/gladterm/.local/bin/gladterm"
     identity = api.generate_identity()
     with daemon() as (path, client):
-        for writable in (False, True):
-            option = " --control" if writable else ""
-            auth = f'restrict,command="~/.local/bin/gladterm mobile{option}" {identity.public_key}'
-            with ssh_host(path, auth) as (port, fingerprint, children):
+        # Lines of earlier apps name one path. They keep working where it exists.
+        old = f'restrict,command="~/.local/bin/gladterm mobile" {identity.public_key}'
+        snap = "/snap/bin/gladterm"
+        with ssh_host(path, old, snap) as (port, fingerprint, _):
+            link = api.Mobile(host, port, "gladterm", fingerprint, identity.secret)
+            try:
+                link.sessions()
+                raise AssertionError("A missing program answered")
+            except api.MobileError.Disconnected as e:
+                assert "program in the authorization line" in str(e), e
+            del link
+        for writable, auth, program in (
+            (False, old, home),
+            (False, api.authorization(identity.public_key, False), snap),
+            (True, api.authorization(identity.public_key, True), home),
+        ):
+            with ssh_host(path, auth, program) as (port, fingerprint, children):
                 assert api.host_fingerprint(host, port) == fingerprint
                 try:
                     api.Mobile(host, port, "gladterm", "SHA256:wrong", identity.secret)

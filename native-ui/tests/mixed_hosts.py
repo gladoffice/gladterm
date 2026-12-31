@@ -37,6 +37,7 @@ from PIL import ImageGrab
 from sessions import close_window
 from workspace import send
 
+from tests.processes import wait_for_service
 from tests.ssh_tunnel import isolated_server
 
 OUT = HOME / "out"
@@ -97,7 +98,7 @@ def host(name, socket):
     command += ["--engine", os.environ["GLADTERM_ENGINE"]]
     with sp.Popen(command, cwd=home, env=env) as service:
         try:
-            wait(name, socket.is_socket)
+            wait_for_service(service, socket)
             with (
                 closing(Connection(str(socket))) as api,
                 isolated_server(socket) as (config, accept),

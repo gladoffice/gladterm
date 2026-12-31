@@ -97,7 +97,7 @@ pub struct Document {
     pub binary: bool,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq)]
 pub struct Row {
     pub text: String,
     pub spans: Vec<(Range<usize>, crate::theme::syntax::Ink)>,
@@ -162,12 +162,14 @@ pub(crate) fn byte_size(bytes: u64) -> String {
     format!("{bytes} B")
 }
 
+/// Whether an open document has to read its file again. Without the file, it keeps
+/// what it shows. The file may only have moved, a program writes it again, or its
+/// folder or network is away.
 pub(super) fn changed_on_disk(old: &Metadata, root: &Path, path: &Path) -> bool {
     let Ok(relative) = relative_file(root, path) else {
         return true;
     };
-    let metadata = files::with_project_file(root, relative, files::link_info);
-    metadata.ok().is_none_or(|now| {
+    files::with_project_file(root, relative, files::link_info).is_ok_and(|now| {
         now.dev() != old.dev()
             || now.ino() != old.ino()
             || now.len() != old.len()
@@ -182,7 +184,7 @@ pub(super) enum Reread {
     /// Only the metadata changed.
     Touched(Arc<Source>),
     Text(Arc<Source>, Option<Arc<Inspection>>),
-    /// Load it again. The file is gone, binary or unreadable.
+    /// Load it again. The file is binary or unreadable.
     Other,
 }
 
@@ -223,7 +225,14 @@ pub(super) fn reread(source: &Source, root: &Path, path: &Path, edited: bool) ->
         .chain([View::Code])
         .flat_map(|view| std::iter::repeat_n(view, 3))
         .find_map(|view| read(view).ok())
-        .unwrap_or(Reread::Other)
+        .unwrap_or_else(|| {
+            // It can also be gone by now.
+            if changed_on_disk(source.metadata(), root, path) {
+                Reread::Other
+            } else {
+                Reread::Same
+            }
+        })
 }
 
 impl Source {
@@ -621,9 +630,7 @@ pub fn inspection(source: &Source) -> Option<Inspection> {
         return None;
     }
     match &source.text {
-        Some(text) if image::is_svg(&text.chunks().take(4).collect::<String>()) => {
-            Some(Inspection::Image(image::from_svg(text)))
-        }
+        Some(text) if image::holds_svg(text) => Some(Inspection::Image(image::from_svg(text))),
         // The preview looks at the same bytes, where a byte order mark counts.
         Some(_)
             if inspection::mime(

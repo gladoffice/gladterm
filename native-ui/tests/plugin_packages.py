@@ -807,7 +807,7 @@ def exercise(api):
 
     # Without plugins the switch stays on and nothing runs.
     settings = json.loads(SETTINGS.read_text())
-    SETTINGS.write_text(json.dumps(settings | {"enabled_plugins": ["hostile"]}))
+    SETTINGS.write_text(json.dumps(settings | {"enabled_plugins": ["hostile", "gone"]}))
     with window(cli=[APP, "open", "--no-plugins", "--", *BASH]) as wid:
         cli = Cli(api, wid)
         wait("shell without plugins", terminal_active)
@@ -815,6 +815,8 @@ def exercise(api):
         sleep(1)
         assert not count(LOUD, WINDOW)
         assert "hostile" in SETTINGS.read_text()
+        # One without its folder is listed too.
+        assert (state("hostile"), state("gone")) == ("off", "off")
         # Its successor has none either.
         cli.json("restart", "window", "--window", cli.window)
         next_window(cli)

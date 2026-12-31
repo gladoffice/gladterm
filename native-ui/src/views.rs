@@ -50,6 +50,7 @@ mod stats;
 mod summary;
 mod thumbnails;
 mod transfer;
+pub(crate) use transfer::relocated;
 
 use crate::{
     i18n::{msg, tr},
@@ -413,14 +414,10 @@ impl Views {
     fn choose(&mut self, item: Entry, cx: &mut Context<Self>) {
         if item.is_dir {
             self.selection = Some(item.path.clone());
-            if self
-                .dirs
-                .get(&item.path)
-                .is_none_or(|dir| dir.message.is_some())
-            {
-                self.expand(item.path, cx);
-            } else {
+            if self.dirs.contains_key(&item.path) {
                 self.close_folder(&item.path, cx);
+            } else {
+                self.expand(item.path, cx);
             }
         } else {
             self.request_file(item.path, Open::Preview, None, cx);
@@ -544,18 +541,22 @@ impl Views {
         let job = cx.background_spawn(async move {
             let _converted = converted;
             process::cancelable(canceled, || {
-                let doc = data::load_view(&root, file.as_deref(), view)?;
+                let branch = (kind == Kind::Git).then(|| data::git::branch(&root));
+                let doc = match data::load_view(&root, file.as_deref(), view) {
+                    Ok(doc) => doc,
+                    Err(error) => return (branch, Err(error)),
+                };
                 if let Some(inspection::Inspection::Media { image, .. }) = &doc.inspection {
                     image.ink(ink);
                 }
                 let widest = widest_row(&doc.rows);
-                Ok::<_, String>((doc, widest))
+                (branch, Ok((doc, widest)))
             })
         });
         let task = cx.spawn(async move |this, cx| {
             // Dropping a superseded load also stops its helper process.
             let _cancel = cancel;
-            let result = job.await;
+            let (branch, result) = job.await;
             let _ = this.update(cx, |views, cx| {
                 let state = match result {
                     Ok((mut doc, widest)) => {
@@ -586,8 +587,9 @@ impl Views {
                 if kind == Kind::Editor {
                     views.find_live_video(cx);
                     views.jump_to_location(cx);
-                } else {
-                    views.head_from_history();
+                }
+                if let Some(branch) = branch {
+                    views.set_head(branch, cx);
                 }
                 cx.notify();
             });

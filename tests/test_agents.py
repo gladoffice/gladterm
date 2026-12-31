@@ -12,7 +12,7 @@ import time
 import unittest
 from pathlib import Path
 
-from tests.processes import PATH
+from tests.processes import PATH, wait_for_service
 from ui.wire import Connection
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -77,7 +77,7 @@ class AgentStatusTests(unittest.TestCase):
         self.addCleanup(daemon.wait, timeout=15)
         self.addCleanup(daemon.terminate)
         path = self.home / f"gladterm-{os.getuid()}/control"
-        self.wait_until("the service", path.is_socket)
+        wait_for_service(daemon, path)
         self.control = Connection(str(path))
         self.addCleanup(self.control.close)
         self.qwen = self.home / "qwen"
@@ -260,7 +260,9 @@ class AgentStatusTests(unittest.TestCase):
 
     def test_a_report_does_not_hide_a_question_from_the_input_guard(self):
         sid = self.spawn_qwen()
-        send = "terminal", "send", "--session", sid, "y", "--enter"
+        # The connection of the test controls the terminal, so only --shared
+        # leads to the guard.
+        send = "terminal", "send", "--session", sid, "y", "--enter", "--shared"
         report = "\\033]7501;state={}\\007"
         for state in ("working", "idle"):
             self.show(sid, report.format(state) + QUESTION)

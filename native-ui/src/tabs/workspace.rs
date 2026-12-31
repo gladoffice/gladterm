@@ -49,7 +49,7 @@ const SLEEPING: u64 = 1 << 32;
 
 /// After this the user can close without saving.
 const WRITE: Duration = Duration::from_secs(5);
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub(super) const LOGOUT: Duration = Duration::from_secs(2);
 
 #[derive(Serialize, Deserialize)]
@@ -571,13 +571,13 @@ impl Tabs {
 
     /// The system ends the program right after this answer, so here alone the
     /// window has to wait, but not for long.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     pub(super) fn save_at_logout(
         &mut self,
         until: std::time::Instant,
         w: &mut Window,
         cx: &mut Context<Self>,
-    ) -> bool {
+    ) {
         let saved = self.snapshot(w, cx).and_then(|snapshot| {
             let Some(snapshot) = snapshot else {
                 return Ok(());
@@ -593,7 +593,7 @@ impl Tabs {
         if let Err(e) = saved {
             eprintln!("Cannot save the window layout. {e}");
         }
-        !self.stop_transfer(w, cx)
+        self.stop_transfer(w, cx);
     }
 
     fn reopen_window(&self, layout: Workspace, cx: &mut Context<Self>) {
@@ -695,7 +695,8 @@ impl Tabs {
                     }
                     Err(e) => {
                         this.display_sessions();
-                        return this.present(Panel::Error(e.to_string()), window, cx);
+                        let socket = e.kind() != io::ErrorKind::Other;
+                        return this.present(Panel::Error(e.to_string(), socket), window, cx);
                     }
                 };
                 if cx.global::<Preferences>().restore_windows {

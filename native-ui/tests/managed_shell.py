@@ -32,6 +32,7 @@ from flow import (
 from workspace import send, title
 
 from bench.daemon import memory
+from tests.processes import wait_for_service
 from tests.test_daemon import visible
 
 
@@ -190,7 +191,7 @@ def local_agent(name, binary, *, approval=False, hold_reply=None, script=None):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         with sp.Popen([APP, "serve"], env=env, cwd=HOME) as daemon:
             try:
-                wait("private service", control.is_socket)
+                wait_for_service(daemon, control)
                 with closing(Connection(str(control))) as api:
                     yield api, daemon.pid, project, fixture
             finally:

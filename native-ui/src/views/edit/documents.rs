@@ -13,7 +13,7 @@ use crate::{
     theme::UiColors,
     views::{
         CloseDocument, View, display_path, document_name, filename,
-        follow::{Follower, LONG_PAUSE, Step, project},
+        follow::{Follower, LONG_PAUSE, PAUSE, Step, project},
         icons, image, media, tip,
         transfer::relocated,
     },
@@ -55,6 +55,38 @@ fn a_file_is_followed_from_the_top_of_its_project() {
     }
 }
 
+/// The answer to changes that need no check, or not yet. A page that still loads can
+/// be the version before the change, and only after that a check can tell.
+fn without_check(changes: &Changes, file: &Path, loading: bool) -> Option<Step> {
+    let folder = file.parent();
+    let folder = folder.is_some_and(|dir| changes.directories.contains(dir));
+    if !folder && !changes.metadata.contains(file) {
+        return Some(Step::Done);
+    }
+    loading.then_some(Step::Later)
+}
+
+#[test]
+fn a_save_during_a_load_is_checked_after_it() {
+    let file = Path::new("/project/report.docx");
+    let (mut saved, mut replaced) = (Changes::default(), Changes::default());
+    saved.metadata.insert(file.to_owned());
+    replaced.directories.insert("/project".into());
+    for changes in [saved, replaced] {
+        assert!(matches!(
+            without_check(&changes, file, true),
+            Some(Step::Later)
+        ));
+        assert!(without_check(&changes, file, false).is_none());
+        // Nothing waits for another file.
+        let other = Path::new("/elsewhere/a.txt");
+        assert!(matches!(
+            without_check(&changes, other, true),
+            Some(Step::Done)
+        ));
+    }
+}
+
 #[derive(Default)]
 pub(in crate::views) struct Documents {
     pub(in crate::views) root: PathBuf,
@@ -65,8 +97,8 @@ pub(in crate::views) struct Documents {
     location: Option<(usize, data::Column)>,
     pub(super) check: Option<gpui::Task<()>>,
     follower: Option<Follower>,
-    // The file changed again while `check` was running.
-    recheck: bool,
+    // The file changed again while `check` was running or the document was saved.
+    pub(super) recheck: bool,
     closed: Vec<(PathBuf, PathBuf)>,
 }
 
@@ -253,14 +285,15 @@ impl Views {
         }
     }
 
-    /// Check only a file being shown again or reported by the Files watcher.
+    /// Check a file that is shown again or that somebody may have written.
     /// No synchronous file access on the UI thread, even for mounted paths.
     pub(crate) fn check_document_change(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.file.clone() else {
             return;
         };
-        // Restarting would never finish a large file that keeps changing.
-        if self.documents.check.is_some() {
+        // Restarting would never finish a large file that keeps changing. After a
+        // save, `sync_document` comes back to this.
+        if self.documents.check.is_some() || self.current_saving() {
             self.documents.recheck = true;
             return;
         }
@@ -284,33 +317,29 @@ impl Views {
             }
             _ => return,
         };
-        if edit.document.saving.get() {
-            return;
-        }
         let edited = edit.dirty(cx);
         let source = edit.document.original.borrow().clone();
         let cancel = process::CancelOnDrop::default();
         let flag = cancel.flag();
         let target = path.clone();
-        let pictures = self.markdown.as_ref();
-        let pictures = pictures.map(|preview| preview.read(cx).changed_pictures());
+        if let Some(preview) = &self.markdown {
+            preview.update(cx, |preview, cx| preview.check_pictures(cx));
+        }
         let job = cx.background_spawn(async move {
             let result =
                 process::cancelable(flag, || data::reread(&source, &root, &target, edited));
-            let pictures = pictures.map(|changed| changed()).unwrap_or_default();
-            (source, result, pictures)
+            (source, result)
         });
         self.documents.check = Some(cx.spawn(async move |this, cx| {
             let _cancel = cancel;
-            let (source, result, pictures) = job.await;
+            let (source, result) = job.await;
             let _ = this.update(cx, |v, cx| {
-                if let Some(preview) = &v.markdown {
-                    preview.update(cx, |preview, cx| preview.renew(pictures, cx));
+                if v.current_saving() {
+                    v.documents.recheck = true;
+                    return;
                 }
                 let Some(edit) = v.editor_mut() else { return };
-                if !Arc::ptr_eq(&edit.document.original.borrow(), &source)
-                    || edit.document.saving.get()
-                {
+                if !Arc::ptr_eq(&edit.document.original.borrow(), &source) {
                     return;
                 }
                 match result {
@@ -339,7 +368,7 @@ impl Views {
         }));
     }
 
-    /// Files may be closed or show other folders while a program writes the file.
+    /// The Editor watches its file itself. Files may be closed or show other folders.
     pub(in crate::views) fn follow_document(&mut self, cx: &mut Context<Self>) {
         let file = self.file.clone().filter(|_| self.visible);
         let place = file.map(|file| (self.documents.root.clone(), file));
@@ -347,29 +376,25 @@ impl Views {
         Follower::set(follower, place, folders, Self::check_file, cx);
     }
 
-    fn check_file(&mut self, changes: &Changes, _: bool, cx: &mut Context<Self>) -> Step {
-        let Some(file) = self.file.clone() else {
+    fn check_file(&mut self, changes: &Changes, cx: &mut Context<Self>) -> Step {
+        let Some(file) = &self.file else {
             return Step::Done;
         };
-        let folder = file
-            .parent()
-            .is_some_and(|dir| changes.directories.contains(dir));
-        if !folder && !changes.metadata.contains(&file) {
-            return Step::Done;
+        let loading = matches!(self.page, Some(Load::Pending { .. }));
+        if let Some(step) = without_check(changes, file, loading) {
+            return step;
         }
-        // Without the file, its text stays. It may only have moved.
-        let find = async move { file.symlink_metadata().is_ok().then_some(file) };
-        let found = cx.background_spawn(find);
-        let check = cx.spawn(async move |this, cx| {
-            if let Some(file) = found.await {
-                let _ = this.update(cx, |v, cx| {
-                    if v.file.as_ref() == Some(&file) {
-                        v.check_document_change(cx);
-                    }
-                });
+        self.check_document_change(cx);
+        // The pause depends on the time that this takes, also with a new load.
+        let busy = |v: &mut Self, _: &mut Context<Self>| {
+            v.documents.check.is_some() || matches!(v.page, Some(Load::Pending { .. }))
+        };
+        let done = cx.spawn(async move |this, cx| {
+            while this.update(cx, busy).unwrap_or(false) {
+                async_io::Timer::after(PAUSE).await;
             }
         });
-        Step::Check(check, LONG_PAUSE)
+        Step::Check(done, LONG_PAUSE)
     }
 
     pub(super) fn finish_check(&mut self, cx: &mut Context<Self>) {
@@ -680,7 +705,7 @@ impl Views {
             self.close_parked(i, cx);
         } else {
             self.select_buffer(focus, cx);
-            if self.current_protected(cx) && self.last_document_view() {
+            if self.current_protected(cx) && self.last_document_view(cx) {
                 cx.emit(CloseDocument);
                 return;
             }

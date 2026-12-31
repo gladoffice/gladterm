@@ -152,7 +152,7 @@ Les programmes peuvent afficher des images entre le texte d’un terminal. Aucun
 - **SIXEL** fonctionne avec des programmes comme `img2sixel`, `chafa` et `gnuplot`. Une image est liée aux lignes qu’elle occupe. Elle défile avec elles, et le texte ultérieur remplace ce qu’elle recouvre. Une fenêtre plus étroite la coupe au bord.
 - **Kitty graphics** fonctionne avec les transferts directs en RVB, RGBA et PNG. Les images peuvent comporter plusieurs trames d’animation. Seules les images visibles bougent, et aucune ne bouge si le système demande une réduction des animations.
 - **Unicode placeholders** permet aux images Kitty de fonctionner à l’intérieur de tmux. Autorisez-les avec `set -g allow-passthrough on` dans tmux.
-- Les images en ligne **iTerm2** fonctionnent au format PNG.
+- Les images en ligne **iTerm2** fonctionnent au format PNG, y compris celles de l’`imgcat` actuel.
 
 Les images restent lorsque vous fermez la fenêtre et rouvrez la session. Elles disparaissent avec leurs lignes de l’historique de défilement. Copier du texte à côté d’une image n’inclut pas celle-ci.
 
@@ -166,7 +166,7 @@ Sous X11, Fcitx5 peut indiquer que la méthode de saisie est inactive. Des sugge
 
 ## Chat
 
-Exécutez `claude`, `codex` ou `opencode` dans un nouvel onglet Bash ou Zsh par défaut, puis appuyez sur **F6** pour passer au chat. Le sélecteur de la barre de titre indique toujours deux vues de la même conversation.
+Exécutez `claude`, `codex` ou `opencode` dans un nouvel onglet Bash ou Zsh par défaut, puis appuyez sur **F6** pour passer au chat. Le sélecteur de la barre de titre indique toujours deux vues de la même conversation. Dans un tel onglet, **Ctrl+Z** ne suspend ni Codex ni OpenCode, car aucun shell ne pourrait les relancer.
 
 [OpenCode](../agents.md#opencode-in-chat) nécessite la version 2. Sous Linux, cela fonctionne aussi pour Antigravity (`agy`). Le chat affiche chacune de ses réponses une fois terminée, et ses modifications sans vue des différences. Consultez [Antigravity dans son terminal](../agents.md#antigravity-in-its-terminal).
 

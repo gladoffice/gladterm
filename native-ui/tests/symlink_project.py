@@ -10,6 +10,8 @@ from crash import window
 from file_moves import review_trash
 from flow import CLI, ROOT, Connection, click, screen, wait, x
 
+from tests.processes import wait_for_service
+
 
 def exercise(api, source):
     wait(
@@ -40,7 +42,7 @@ if __name__ == "__main__":
     env = dict(os.environ, SHELL="/bin/bash")
     with sp.Popen([CLI[0], "serve"], cwd=home, env=env) as daemon:
         try:
-            wait("service", control.is_socket)
+            wait_for_service(daemon, control)
             with (
                 closing(Connection(str(control))) as api,
                 window(cli=[CLI[0], "open", "--cd", link]),

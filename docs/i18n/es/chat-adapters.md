@@ -169,6 +169,7 @@ Para comparar versiones, las CLI sin modificar ejecutaron el mismo script contra
 | Aprobación, rechazo, preguntas | Sí, con la pregunta y la respuesta | Sí. Una pregunta bloquea el envío. El chat solo la muestra como [formulario](agents.md#answer-questions-and-permission-requests-in-chat) mientras está abierta. |
 | Planes | Plan completo debajo de la llamada | Lista de tareas y plan propuesto |
 | Peticiones fallidas | Error del programa | Error del programa. Los reintentos siguen en **Trabajando**. |
+| Advertencias de Codex | — | Una línea por cada una que Codex añade a su conversación una vez iniciado un turno, como un rechazo de su revisión automática |
 | Compactación | Sí | Sí |
 | Subagentes y tareas en segundo plano | Una línea por cada resultado. Detener un subagente también termina su solicitud. | Inicio de cada agente |
 | Imágenes y salidas largas | Nombre de la llamada. La salida se queda en el programa. | Igual |

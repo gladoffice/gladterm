@@ -206,16 +206,16 @@ class Composer(unittest.TestCase):
         with serve(), window(cli=[*CLI, "run", "spacing"]):
             wait("Chat ready", ready)
             send("show sample")
-            wait("both code rows", lambda: text_at((105, 379, 128, 397)))
+            wait("both code rows", lambda: text_at((113, 409, 136, 427)))
             image = screen()
-            self.assertGreater(edge(image, 34, 258), 70)
+            self.assertGreater(edge(image, 42, 274), 70)
             self.assertEqual(
-                image.crop((34, 250, 168, 267)), image.crop((34, 287, 168, 304))
+                image.crop((42, 266, 176, 283)), image.crop((42, 303, 176, 320))
             )
-            self.assertGreater(edge(image, 34, 387), edge(image, 34, 362) + 25)
-            click(892, 340)
+            self.assertGreater(edge(image, 42, 417), edge(image, 42, 391) + 25)
+            click(884, 359)
             wait("Copy code keeps the spaces", lambda: clipboard() == lines)
-            click(859, 225)
+            click(859, 229)
             wait(
                 "Copy reply keeps both originals",
                 lambda: lines.splitlines()[1] in clipboard() and "```" in clipboard(),

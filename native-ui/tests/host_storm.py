@@ -18,6 +18,7 @@ from crash import window
 from flow import Connection, click, keep_sessions, screen, visible_windows, wait, x
 from sessions import close_window
 
+from tests.processes import wait_for_service
 from tests.test_daemon import visible
 
 # Forwards the socket like ssh -L. TARGET.hold delays every claim on that host.
@@ -59,7 +60,7 @@ class Host:
 
     def start(self):
         self.service = sp.Popen([APP, "--socket", self.socket, "serve"], cwd=HOME)
-        wait(self.name, self.socket.is_socket)
+        wait_for_service(self.service, self.socket)
         self.api = Connection(str(self.socket))
         # As wide as the window, so that no answer wraps.
         self.api.call("spawn", argv=BASH, cwd=str(HOME), cols=100, rows=30)
@@ -229,7 +230,7 @@ def service():
     control = HOME / f"gladterm-{os.getuid()}/control"
     with sp.Popen([APP, "serve"], cwd=HOME) as daemon:
         try:
-            wait("service", control.is_socket)
+            wait_for_service(daemon, control)
             with closing(Connection(str(control))) as api:
                 yield daemon, api
         finally:

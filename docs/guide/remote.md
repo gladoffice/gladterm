@@ -54,6 +54,8 @@ Files can open an existing **SSHFS** mount or a **GVfs SFTP** folder exposed as 
    fusermount3 -u "$HOME/work-project"
    ```
 
+While the server does not answer, everything that needs the folder waits, and continues when the server answers again. Terminals and local files keep working. On Linux, each waiting action can hold a background thread, and there are at most 64. If all of them wait, terminals stop too until the server answers. Threads that GladTerm adds during such a wait or long work stay idle until you quit it.
+
 Content search reads files over the mount. Narrow the folder and use a file pattern to reduce transfers. Many small files can be especially slow on high-latency connections. A [filename index](index.md) can speed up repeated name searches but does not cache file contents.
 
 If another program adds a file on the server, the mount may still show the previous listing. Allow the cache to refresh and press **F5** in project search.
@@ -66,7 +68,7 @@ On the desktop substitute the actual host socket and SSH alias. Keep this comman
 local_dir=$(mktemp -d)
 printf '%s\n' "$local_dir/host"
 remote=/run/user/1000/gladterm-1000/control
-ssh -NT -o ExitOnForwardFailure=yes -L "$local_dir/host:$remote" myhost
+ssh -NTC -L "$local_dir/host:$remote" myhost
 ```
 
 In a second desktop terminal, set `sock` to the printed **local** path. Verify the connection with `list`. The final command reopens the last window for that service or starts a shell on the host. Use `attach ID` to connect to a specific session. If you use `open --cd`, supply an absolute host directory.
@@ -81,7 +83,7 @@ An explicit `--socket` never starts a replacement service. When finished, close 
 
 ## Check a session from a phone
 
-The [Android](../../mobile/README.md) and [iOS](../../mobile/ios/README.md) companion apps follow the device language. The steps below use the English controls. Use a host reachable over your LAN or VPN with OpenSSH public-key login, an Ed25519 host key and the installed `~/.local/bin/gladterm` launcher. Check that `gladterm --help` lists `mobile`.
+The [Android](../../mobile/README.md) and [iOS](../../mobile/ios/README.md) companion apps follow the device language. The steps below use the English controls. Use a host reachable over your LAN or VPN with OpenSSH public-key login, an Ed25519 host key and an installed GladTerm. The authorization line [finds the usual installations](../../mobile/README.md#connect-over-ssh). Check that `gladterm --help` lists `mobile`.
 
 1. On the phone, open **Device public key**. Choose **Read only** or **Allow control**, then **Copy authorization line**.
 2. Append that **complete line**, including its restrictions and forced command, to the host user's `~/.ssh/authorized_keys`. Preserve other keys. A bare key may grant normal SSH login. To change permission, replace the previous line for that key. Keep the private key on the phone.

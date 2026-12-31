@@ -15,7 +15,7 @@ Configuration lives in `~/.config/gladterm/`. An absolute `XDG_CONFIG_HOME` chan
 | Agents, ACP tab | `acp.json` |
 | Plugins | `plugins/` |
 
-The code button opens the current page’s JSON. In Keyboard shortcuts, Hosts and Agents, **Ctrl+S** validates and saves that file, then returns to the form. **Esc** discards the JSON edits. Save or cancel before changing pages. The folder button on Plugins opens the installed adapters in your file manager. The page also has a switch for each [plugin in a folder](../worker.md#plugins-in-folders-experimental). A new one is off. `enabled_plugins` in `settings.json` lists the folders that are on.
+The code button opens the current page’s JSON. In Keyboard shortcuts, Hosts and Agents, **Ctrl+S** validates and saves that file, then returns to the form. **Esc** discards the JSON edits. Save or cancel before changing pages or closing Settings. The folder button on Plugins opens the installed adapters in your file manager. The page also has a switch for each [plugin in a folder](../worker.md#plugins-in-folders-experimental). A new one is off. `enabled_plugins` in `settings.json` lists the folders that are on. `plugin_parts` holds your choice of the plugin for a [part of the window](../worker.md#replace-a-part-of-the-window).
 
 The last window layout lives separately in `~/.local/state/gladterm/last-window.json` or under `XDG_STATE_HOME`. On Windows, look in `%LOCALAPPDATA%\gladterm\`. See [the workspace guide](workspace.md) for what reopens. The [last inputs of the search window](terminal.md#what-search-remembers) are in `search.json` in the same folder.
 
@@ -27,7 +27,7 @@ If the file has an error, the windows keep the values in use and one of them sho
 
 The files can be links. On Linux, a change of the linked file applies at once too. On macOS and Windows it applies with the next change in the settings folder.
 
-An open Settings window takes over the change and keeps your other unsaved edits. If you have edited the same setting there, your edit stays, a message says that the file changed and **Save** does not overwrite it. Copy what you need and reopen Settings. On the Agents page, save or discard your agent edits before saving another page. If the agent changed on disk, copy your edits and reopen the form before saving.
+An open Settings window takes over the change and keeps your other unsaved edits. If you have edited the same setting there, your edit stays, a message says that the file changed and **Save** does not overwrite it. Copy what you need and reopen Settings. On the Agents and Hosts pages, save or discard your edits before saving another page or closing Settings. If the agent changed on disk, copy your edits and reopen the form before saving.
 
 ## Let an agent change GladTerm
 
@@ -103,7 +103,7 @@ With **End sessions** as the default, GladTerm asks once with **Cancel** selecte
 | Change settings and end sessions | `agent_manage` | `"ask"` (default), `"allow"`, `"deny"` |
 | Always allowed | `agent_permissions` | A list of `{"agent": NAME, "level": LEVEL}` |
 
-If one of these rules has an unknown value in the file, the service refuses that level and keeps the other rules. If it cannot read the file, it refuses all of them. **Always allowed** lists the agents for which you chose **Always allow** in a question. **Remove** takes the permission back after you save. An agent already reads its own terminal without a question. For answers that last only for a session, use `gladterm permission list` and `gladterm permission revoke`. These rules prevent mistakes, but a program that runs as your user can bypass them. The [command line guide](../cli.md#permissions-of-agents) explains the question and the limits.
+If one of these rules has an unknown value in the file, the service refuses that level and keeps the other rules. If it cannot read the file, it refuses all of them. **Always allowed** lists the agents for which you chose **Always allow** in a question. **Remove** takes the permission back after you save, also for agents that are running. An agent already reads its own terminal without a question. Answers that last only for a session are not in this list. `gladterm permission list` shows them with their session, and `gladterm permission revoke` takes them back. These rules prevent mistakes, but a program that runs as your user can bypass them. The [command line guide](../cli.md#permissions-of-agents) explains the question and the limits.
 
 ## Agents
 
@@ -140,7 +140,7 @@ Click the logo or press **Ctrl+,** to open Settings. You can move and resize thi
 
 **Reset** affects only the current page. In Language it restores the system language and automatic glyph selection. **Save** or **Ctrl+S** applies the shared preferences from Appearance, Fonts & layout, Terminal, Language, Tools & Notifications, CLI permissions and About & updates to all windows. **Cancel** discards the preview. Changing the terminal family or size resets grid zoom across this window.
 
-Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, changed and custom agents, installed plugins and sessions. The dialog selects **Cancel** first. Press **Esc** to cancel or **Tab** then **Enter** to confirm.
+Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, changed and custom agents, installed plugins and sessions. [Plugins in folders](../worker.md#plugins-in-folders-experimental) are turned off, and you can turn them on again. The dialog selects **Cancel** first. Press **Esc** to cancel or **Tab** then **Enter** to confirm.
 
 Press **Ctrl+F** and type in the sidebar to filter all pages by label, description or keyword. Use English or the current interface language. Press **Enter** or click the magnifying glass to jump to the best match. Clear the query to return to the grouped layout. The info button shows descriptions.
 

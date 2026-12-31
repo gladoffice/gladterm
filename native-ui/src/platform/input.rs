@@ -210,10 +210,28 @@ pub fn system_key(key: &Keystroke) -> bool {
 /// Whether this key types a character even though it has a modifier. Fields go
 /// before shortcuts then.
 pub fn types_character(e: &KeyDownEvent, cx: &App) -> bool {
-    e.prefer_character_input
-        || cfg!(target_os = "macos")
-            && e.keystroke.modifiers.alt
-            && option_types(&e.keystroke, cx.keyboard_layout().id())
+    types(e, mac_layout(cx))
+}
+
+/// Whether Ctrl, or Command on macOS, makes this key a command. AltGr is Ctrl and
+/// Alt on Windows, so Ctrl alone does not tell. The caller looks at Alt and Shift.
+pub fn is_command(e: &KeyDownEvent, cx: &App) -> bool {
+    commands(e, mac_layout(cx))
+}
+
+/// The keyboard layout on macOS, where Option types characters.
+fn mac_layout(cx: &App) -> Option<&str> {
+    cfg!(target_os = "macos").then(|| cx.keyboard_layout().id())
+}
+
+fn types(e: &KeyDownEvent, mac: Option<&str>) -> bool {
+    let option = |layout| e.keystroke.modifiers.alt && option_types(&e.keystroke, layout);
+    e.prefer_character_input || mac.is_some_and(option)
+}
+
+fn commands(e: &KeyDownEvent, mac: Option<&str>) -> bool {
+    let m = e.keystroke.modifiers;
+    (if mac.is_some() { m.platform } else { m.control }) && !types(e, mac)
 }
 
 /// The key that a terminal program should receive. On macOS the Option key types
@@ -232,8 +250,12 @@ pub fn terminal_key<'a>(key: &'a Keystroke, cx: &App) -> Cow<'a, Keystroke> {
 /// Whether AltGr types a character here, so that Ctrl+Alt is no shortcut. Only
 /// Windows prefers the character of a key.
 pub fn types_with_alt_gr(e: &KeyDownEvent) -> bool {
+    alt_gr_types(e, right_alt_down)
+}
+
+fn alt_gr_types(e: &KeyDownEvent, right_alt: impl FnOnce() -> bool) -> bool {
     let m = e.keystroke.modifiers;
-    e.prefer_character_input && m.control && m.alt && right_alt_down()
+    e.prefer_character_input && m.control && m.alt && right_alt()
 }
 
 /// Windows reports AltGr as Ctrl and Alt. A program must get the character that
@@ -393,6 +415,78 @@ mod tests {
             Keystroke::parse("ctrl-alt-c").unwrap(),
         ] {
             assert_eq!(*alt_gr_key(&key, || true), key);
+        }
+    }
+
+    /// A key as a system reports it. `prefers` is what Windows adds if the
+    /// modifiers change the character.
+    fn press(key: &'static str, text: Option<&str>, prefers: bool) -> KeyDownEvent {
+        KeyDownEvent {
+            keystroke: Keystroke {
+                key_char: text.map(Into::into),
+                ..Keystroke::parse(key).unwrap()
+            },
+            is_held: false,
+            prefer_character_input: prefers,
+        }
+    }
+
+    #[test]
+    fn alt_gr_letters_are_text_and_no_commands_on_windows() {
+        let polish = [("a", "ą"), ("c", "ć"), ("x", "ź"), ("z", "ż"), ("s", "ś")];
+        let czech = [("v", "@"), ("x", "#"), ("c", "&"), ("f", "[")];
+        for (key, text) in polish.into_iter().chain(czech) {
+            let mut e = press("ctrl-alt-a", Some(text), true);
+            e.keystroke.key = key.into();
+            assert!(types(&e, None) && !commands(&e, None), "{text}");
+            assert!(alt_gr_types(&e, || true), "{text}");
+            // The left keys can still be a shortcut of the window.
+            assert!(!alt_gr_types(&e, || false), "{text}");
+        }
+        // Both keys type nothing here, on the US layout like on the others.
+        for key in ["ctrl-alt-g", "ctrl-alt-p", "ctrl-alt-a", "ctrl-a", "ctrl-s"] {
+            let e = press(key, None, false);
+            assert!(!types(&e, None) && commands(&e, None), "{key}");
+            assert!(!alt_gr_types(&e, || true), "{key}");
+        }
+        assert!(!commands(&press("a", Some("a"), false), None));
+    }
+
+    #[test]
+    fn linux_reports_alt_gr_without_ctrl_or_alt() {
+        for (key, text) in [("ą", "ą"), ("ś", "ś"), ("@", "@")] {
+            let mut e = press("a", Some(text), false);
+            e.keystroke.key = key.into();
+            assert!(!commands(&e, None), "{text}");
+        }
+        for key in ["ctrl-alt-g", "ctrl-alt-p", "ctrl-c"] {
+            assert!(commands(&press(key, None, false), None), "{key}");
+        }
+    }
+
+    #[test]
+    fn option_letters_are_text_and_command_keys_are_commands_on_macos() {
+        let [polish, czech, us] =
+            ["PolishPro", "Czech", "US"].map(|name| format!("com.apple.keylayout.{name}"));
+        for (key, text, layout) in [("alt-a", "ą", &polish), ("alt-2", "@", &czech)] {
+            let e = press(key, Some(text), false);
+            assert!(
+                types(&e, Some(layout)) && !commands(&e, Some(layout)),
+                "{text}"
+            );
+        }
+        let option = press("alt-a", Some("å"), false);
+        assert!(!types(&option, Some(&us)) && !commands(&option, Some(&us)));
+        for layout in [&polish, &czech, &us] {
+            for key in ["cmd-a", "cmd-alt-g", "cmd-alt-p"] {
+                let e = press(key, None, false);
+                assert!(
+                    !types(&e, Some(layout)) && commands(&e, Some(layout)),
+                    "{key}"
+                );
+            }
+            // Control belongs to the terminal.
+            assert!(!commands(&press("ctrl-a", None, false), Some(layout)));
         }
     }
 

@@ -357,7 +357,7 @@ impl Grid {
                 Ok(())
             };
         let still = cx.reduce_motion();
-        let below = self.paint_pictures(frame, bounds, true, still, window)?;
+        let below = self.paint_pictures(frame, bounds, true, still, window);
         let marks = self.search.as_ref().map(|search| search.marks(frame));
         let mut marks = marks.iter().flat_map(|m| m.iter()).peekable();
         for row in visible.clone() {
@@ -398,7 +398,7 @@ impl Grid {
                 overlay(row, range, theme.selection.0, theme.selected_text.0, window)?;
             }
         }
-        let above = self.paint_pictures(frame, bounds, false, still, window)?;
+        let above = self.paint_pictures(frame, bounds, false, still, window);
         for link in &frame.terminal.links {
             if link.row >= frame.rows || link.end > frame.cols || link.end <= link.start {
                 continue;

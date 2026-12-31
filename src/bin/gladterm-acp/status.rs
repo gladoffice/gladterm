@@ -121,6 +121,9 @@ impl Activity {
     /// A background child can outlive its parent prompt. Drop finished IDs
     /// on the next prompt and keep only explicitly running sessions.
     pub fn begin(&mut self, status: &Status) -> Option<Status> {
+        // An update after the turn must not replace the line of its call by a
+        // worse one.
+        self.calls = HashMap::new();
         self.running_children = self.running_children.take().filter(|ids| !ids.is_empty());
         self.children = self.running_children.clone().unwrap_or_default();
         self.snapshot(status)
@@ -132,7 +135,6 @@ impl Activity {
     }
 
     pub fn finish(&mut self) {
-        self.calls = HashMap::new();
         self.running = HashSet::new();
         self.pending = HashSet::new();
     }
@@ -396,8 +398,11 @@ mod tests {
         ] {
             assert_eq!(next(repeated), None);
         }
-        // Another turn can use the same ID again.
+        // The turn can end before its call.
         activity.finish();
+        assert_eq!(activity.describe("a", &json!({"title":"bash"})), None);
+        // Another turn can use the same ID again.
+        activity.begin(&Status::default());
         assert_eq!(
             activity.describe("a", &json!({"title":"Read"})).as_deref(),
             Some("Read")

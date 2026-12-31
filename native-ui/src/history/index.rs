@@ -23,10 +23,10 @@ use std::{
 };
 
 /// Another version can recognize other messages. The number is also in VERSION.
-const MAGIC: &[u8] = concat!("GladTerm messages 4 ", env!("CARGO_PKG_VERSION"), "\n").as_bytes();
+const MAGIC: &[u8] = concat!("GladTerm messages 5 ", env!("CARGO_PKG_VERSION"), "\n").as_bytes();
 /// Windows of two versions can be open at once. Each has a folder of its own,
 /// or both would delete what the other one just wrote.
-pub(super) const VERSION: &str = concat!("4-", env!("CARGO_PKG_VERSION"));
+pub(super) const VERSION: &str = concat!("5-", env!("CARGO_PKG_VERSION"));
 /// How long the folder of another version stays after its last change.
 const UNUSED: Duration = Duration::from_secs(7 * 24 * 3600);
 /// Older messages of a transcript with more text are read from it as before.
@@ -146,12 +146,13 @@ impl Rows {
                     role.is_some_and(|role| filter.takes(role))
                         && !target.excerpts(record.text).is_empty()
                 }
-                Target::Related(path) => {
+                Target::Related(paths) => {
                     let edit = record.kind == Kind::Edit
-                        && path
-                            .file_name()
-                            .and_then(|name| name.to_str())
-                            .is_none_or(|name| record.text.contains(name));
+                        && paths.iter().any(|path| {
+                            path.file_name()
+                                .and_then(|name| name.to_str())
+                                .is_none_or(|name| record.text.contains(name))
+                        });
                     let found = pending || edit;
                     pending = match record.kind {
                         Kind::User | Kind::Broken | Kind::Oversized => false,
@@ -712,7 +713,7 @@ fn build(agent: Agent, log: &mut Log, range: Range<u64>) -> Option<Rows> {
                 }
                 .write(&mut rows.records);
             };
-            let row = bytes.map(serde_json::from_slice::<Value>);
+            let row = bytes.map(gladterm_control::json::parse::<Value>);
             match row {
                 None => {
                     add(Kind::Oversized, "");

@@ -249,6 +249,12 @@ def exercise(cli):
     wait("folder and file", lambda: folders() == [str(WORK / "other")])
     assert shown(second) and len(active()["panes"]) == 2
 
+    # A file below a link to a folder opens as the file in the folder itself.
+    linked = WORK / "other/link/inside.txt"
+    carry([linked.as_uri()], (233, 480))
+    wait("file below the link", lambda: shown(inside))
+    assert not opened(linked)
+
     # A link to a folder, dragged out of Files, opens as this folder.
     drag(615, file_row(0), 233, 480)
     wait(

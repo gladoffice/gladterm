@@ -143,7 +143,15 @@ end
 | `before_prompt_send` | `text` is the submitted draft. `initial = false` and `complete = true`. Native commands and requests for terminal suggestions also pass through this hook. A rewrite cannot introduce a new command prefix (`!` or `/`). Other rewrites show a new draft for review. The next send runs the whole chain again, so avoid repeated prefixes. Draft-only Chat has no send action. |
 | `before_message_display` | `text` is the accumulated assistant body for a changed message, once per batch before Markdown layout. `initial` marks the initial read and `complete` a finished message. Reload reprocesses history. |
 
-`event.harness` is `claude`, `codex`, the adapter filename without `.chat.lua`, or the live ACP launch name. Identical names across modes share hooks. Return `{}` to keep text, `{text = "..."}` to replace with up to 64 KiB, or `{block = "reason"}` to stop processing. Unknown keys fail. Send errors preserve the draft. On display errors inspect the original screen with F6. Hooks can see incoming and outgoing text. They cannot change tools, permissions or send checks. Screen contents, raw event files and early streaming fragments can still contain private text. [Hook implementation](../../native-ui/src/worker/hooks.rs)
+The value of `event.harness` names the agent:
+
+- `claude`, `codex`, `opencode` or `agy` (Antigravity) in the built-in Chat of these programs
+- the filename without `.chat.lua` for a Chat adapter
+- the NAME specified at launch for [live ACP](#live-acp), for example `claude-agent-acp`. From the **+** menu it is the ID of the entry, which is the executable name for a built-in one.
+
+Identical names across modes share hooks: OpenCode is `opencode` in its terminal and over ACP. A hook that protects private text should not check `event.harness` at all, because a list of names misses every agent that you add later.
+
+Return `{}` to keep text, `{text = "..."}` to replace with up to 64 KiB, or `{block = "reason"}` to stop processing. Unknown keys fail. Send errors preserve the draft. On display errors inspect the original screen with F6. Hooks can see incoming and outgoing text. They cannot change tools, permissions or send checks. Screen contents, raw event files and early streaming fragments can still contain private text. [Hook implementation](../../native-ui/src/worker/hooks.rs)
 
 ## Live ACP
 

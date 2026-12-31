@@ -678,7 +678,7 @@ enum Change {
 
 /// What agents may do. They must not change it, whatever they may otherwise do.
 fn protected(name: &str) -> bool {
-    name.starts_with("agent_") || name == "enabled_plugins"
+    name.starts_with("agent_") || matches!(name, "enabled_plugins" | "plugin_parts")
 }
 
 fn check_protected(old: &Map<String, Value>, new: &Map<String, Value>) -> Result<(), Failure> {
@@ -796,7 +796,13 @@ mod tests {
         names.sort_unstable();
         let mut all: Vec<_> = saved.defaults.keys().map(String::as_str).collect();
         // Agents have their own group and Files its own buttons.
-        all.retain(|name| !matches!(*name, "agent_permissions" | "enabled_plugins" | "files"));
+        let others = [
+            "agent_permissions",
+            "enabled_plugins",
+            "plugin_parts",
+            "files",
+        ];
+        all.retain(|name| !others.contains(name));
         all.sort_unstable();
         assert_eq!(names, all);
         for entry in entries() {
@@ -872,6 +878,15 @@ mod tests {
                 "items": {"type": "string"},
                 "description": "Folders in plugins that may run. An agent cannot change it.",
                 "default": [],
+            }),
+        );
+        properties.insert(
+            "plugin_parts".into(),
+            json!({
+                "type": "object",
+                "additionalProperties": {"type": "string"},
+                "description": "The plugin for a part of the window, or no name for GladTerm. An agent cannot change it.",
+                "default": {},
             }),
         );
         properties.insert(
@@ -1040,6 +1055,8 @@ mod tests {
         assert_eq!(error.unwrap_err().code, Code::Denied);
         // A file can also name a rule that the settings do not have.
         assert!(check_protected(&old, &map(json!({"agent_read": "allow"}))).is_err());
+        let parts = |id| map(json!({"plugin_parts": {"tab-content": id}}));
+        assert!(check_protected(&parts("cat"), &parts("dog")).is_err());
     }
 
     #[test]

@@ -12,11 +12,13 @@ use std::{
     collections::HashSet,
     fmt::Display,
     io::{self, BufRead, Read, Write},
+    net::SocketAddr,
     sync::{Arc, Mutex, OnceLock},
     time::Duration,
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    net::{TcpStream, lookup_host},
     runtime::Runtime,
     time::timeout,
 };
@@ -29,12 +31,21 @@ pub enum MobileError {
     Disconnected { reason: String },
     #[error("{reason}")]
     Rejected { reason: String },
+    /// Nobody answered an invitation, so its code is still unused.
+    #[error("{reason}")]
+    Unanswered { reason: String },
 }
 type Result<T> = std::result::Result<T, MobileError>;
 
 // Both apps translate these fixed sentences. See mobile/tests/messages.py.
 fn disconnected(sentence: &'static str) -> MobileError {
     MobileError::Disconnected {
+        reason: sentence.into(),
+    }
+}
+
+fn unanswered(sentence: &'static str) -> MobileError {
+    MobileError::Unanswered {
         reason: sentence.into(),
     }
 }
@@ -75,6 +86,28 @@ fn unreadable(error: impl Display) -> MobileError {
     failed(
         "Could not read the host’s reply. Update GladTerm on the phone and the host.",
         error,
+    )
+}
+
+/// What an authorized key runs on the host. Packages, the installer, Homebrew, Nix
+/// and Snap use different folders, and SSH often gets a shorter PATH than a terminal.
+/// sh makes this work in every login shell of Linux and macOS.
+fn host_command(control: bool) -> String {
+    let mode = if control { " --control" } else { "" };
+    format!(
+        "sh -c 'PATH=$HOME/.local/bin:$PATH:$HOME/.nix-profile/bin:\
+         /nix/var/nix/profiles/default/bin:/opt/homebrew/bin:/usr/local/bin:\
+         /home/linuxbrew/.linuxbrew/bin:/snap/bin; exec gladterm mobile{mode}'"
+    )
+}
+
+/// The line for ~/.ssh/authorized_keys. The command contains no double quote,
+/// because OpenSSH ends the option there.
+#[uniffi::export]
+pub fn authorization(public_key: String, control: bool) -> String {
+    format!(
+        "restrict,command=\"{}\" {public_key}",
+        host_command(control)
     )
 }
 
@@ -176,6 +209,19 @@ fn runtime() -> Result<Runtime> {
         .map_err(|e| failed("Could not start the connection. Try again.", e))
 }
 
+/// Try each address in turn, as pairing does. A silent one leaves the others and the
+/// handshake their share of the time. The caller limits the last one.
+async fn reach(addrs: &[SocketAddr]) -> io::Result<TcpStream> {
+    let share = ANSWER / 2 / addrs.len().max(1) as u32;
+    let (last, others) = addrs.split_last().ok_or(io::ErrorKind::NotFound)?;
+    for addr in others {
+        if let Ok(Ok(tcp)) = timeout(share, TcpStream::connect(addr)).await {
+            return Ok(tcp);
+        }
+    }
+    TcpStream::connect(last).await
+}
+
 async fn connect(host: &str, port: u16, key: ServerKey) -> Result<client::Handle<ServerKey>> {
     let config = client::Config {
         preferred: Preferred {
@@ -184,20 +230,23 @@ async fn connect(host: &str, port: u16, key: ServerKey) -> Result<client::Handle
         },
         ..Default::default()
     };
-    client::connect(Arc::new(config), (host, port), key)
-        .await
-        .map_err(|e| {
-            if matches!(e, russh::Error::UnknownKey) {
-                disconnected(
-                    "Host fingerprint mismatch. Connection blocked. Verify the key on the host.",
-                )
-            } else {
-                failed(
-                    "SSH connection failed. Check the address, port and Ed25519 host key.",
-                    e,
-                )
-            }
-        })
+    let connected = async {
+        let addrs: Vec<_> = lookup_host((host, port)).await?.collect();
+        let tcp = reach(&addrs).await?;
+        client::connect_stream(Arc::new(config), tcp, key).await
+    };
+    connected.await.map_err(|e| {
+        if matches!(e, russh::Error::UnknownKey) {
+            disconnected(
+                "Host fingerprint mismatch. Connection blocked. Verify the key on the host.",
+            )
+        } else {
+            failed(
+                "SSH connection failed. Check the address, port and Ed25519 host key.",
+                e,
+            )
+        }
+    })
 }
 
 /// How long most answers may take.
@@ -263,7 +312,7 @@ impl Link {
         let channel = ssh.channel_open_session().await.map_err(session_refused)?;
         // A restricted key replaces this with the exact command chosen on the host.
         channel
-            .exec(true, "~/.local/bin/gladterm mobile")
+            .exec(true, host_command(false))
             .await
             .map_err(session_refused)?;
         Ok(Self {
@@ -358,7 +407,7 @@ impl Transport {
         }
         if !bytes.ends_with(b"\n") {
             return Err(disconnected(
-                "Host connection closed. Check that the host runs an updated GladTerm service.",
+                "Host connection closed. Check the program in the authorization line and update GladTerm on the host.",
             ));
         }
         match serde_json::from_slice(&bytes).map_err(unreadable)? {
@@ -404,7 +453,7 @@ pub fn connect_pair(invitation: String) -> Result<Arc<Mobile>> {
     let offer = Invitation::parse(&invitation)
         .map_err(|_| disconnected("Invalid pairing code. Scan a new code from GladTerm."))?;
     let mut stream = offer.connect().map_err(|_| {
-        disconnected("Could not connect. Check the network and scan a new code from GladTerm.")
+        unanswered("Could not connect. Check the network and scan a new code from GladTerm.")
     })?;
     stream.set_deadline(ANSWER);
     stream.write_all(b"mobile\n").map_err(pairing_failed)?;
@@ -732,6 +781,48 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn the_authorization_line_runs_the_program_of_every_installation() {
+        use std::{env, fs, os::unix::fs::PermissionsExt, process::Command};
+
+        let root = env::temp_dir().join(format!("gladterm phone {}", std::process::id()));
+        let install = |folder: &str| {
+            let folder = root.join(folder);
+            fs::create_dir_all(&folder).unwrap();
+            let program = folder.join("gladterm");
+            fs::write(&program, "#!/bin/sh\necho \"$0 $*\"\n").unwrap();
+            fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+            program
+        };
+        let run = |control| {
+            let line = authorization("ssh-ed25519 AAAA".into(), control);
+            let (command, key) = line
+                .strip_prefix("restrict,command=\"")
+                .and_then(|rest| rest.split_once('"'))
+                .unwrap();
+            assert_eq!(key, " ssh-ed25519 AAAA");
+            // The server starts the login shell of the account in this way.
+            let output = Command::new("/bin/sh")
+                .args(["-c", command])
+                .env("HOME", root.join("home"))
+                .env("PATH", format!("{}:/bin", root.join("usr").display()))
+                .output()
+                .unwrap();
+            String::from_utf8(output.stdout).unwrap()
+        };
+        let package = install("usr");
+        assert_eq!(run(false), format!("{} mobile\n", package.display()));
+        assert_eq!(
+            run(true),
+            format!("{} mobile --control\n", package.display())
+        );
+        // An installation in the home folder goes first, as in a terminal.
+        let own = install("home/.local/bin");
+        assert_eq!(run(false), format!("{} mobile\n", own.display()));
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn expired_invitation_requires_a_fresh_code() {
         // Expiration closes the listener on the host. The code itself has no clock.
@@ -739,7 +830,7 @@ mod tests {
         let offer = Invitation::new(&format!("ws://{}", listener.local_addr().unwrap())).unwrap();
         drop(listener);
         assert!(
-            matches!(connect_pair(offer.code()), Err(MobileError::Disconnected {reason})
+            matches!(connect_pair(offer.code()), Err(MobileError::Unanswered {reason})
             if reason.contains("scan a new code") && !reason.contains(&offer.code()))
         );
     }
@@ -751,6 +842,27 @@ mod tests {
         };
         assert!(error.to_string().contains("Scan a new code"));
         assert!(!error.to_string().contains("secret"));
+    }
+
+    #[test]
+    fn a_silent_address_leaves_time_for_the_next() {
+        // Linux drops new connections while the queue of a listener is full.
+        let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = silent.local_addr().unwrap();
+        let mut queue = Vec::new();
+        while let Ok(tcp) = std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(200))
+        {
+            queue.push(tcp);
+            assert!(queue.len() < 10_000);
+        }
+        let open = TcpListener::bind("127.0.0.1:0").unwrap();
+        let open_addr = open.local_addr().unwrap();
+        let found = runtime().unwrap().block_on(async {
+            timeout(ANSWER, reach(&[addr, open_addr]))
+                .await
+                .expect("The silent address used up the time")
+        });
+        assert_eq!(found.unwrap().peer_addr().unwrap(), open_addr);
     }
 
     #[test]

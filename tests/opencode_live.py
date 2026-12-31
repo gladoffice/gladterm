@@ -10,6 +10,8 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from tests.processes import wait_for_service
+
 sys.path.insert(0, str(Path.cwd() / "native-ui/tests"))
 from crash import window
 from editor import clipboard
@@ -136,7 +138,7 @@ def main():
         threading.Thread(target=server.serve_forever, daemon=True).start()
         with sp.Popen([*CLI, "serve"], env=env, cwd=home) as daemon:
             try:
-                wait("daemon", Path(SOCKET).is_socket)
+                wait_for_service(daemon, SOCKET)
                 sid = int(
                     sp.check_output(
                         [*CLI, "run", "opencode", "--cd", project, "--detach"]

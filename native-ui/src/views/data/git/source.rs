@@ -2,8 +2,8 @@
 //! the reviewed index, never on a directory selected by the file browser.
 mod operations;
 use super::{
-    Document, check_filters, foreign_filter, git, git_base, home, patch_document, run, run_output,
-    tr,
+    Document, check_filters, foreign_filter, git, git_base, home, patch_document, process, run,
+    run_limited, run_output, tr, without_hooks,
 };
 use crate::platform::files::{self, MetadataExt};
 pub use operations::{Blame, Branch, Hunks, blame};
@@ -69,7 +69,7 @@ fn changed() -> String {
 
 // Respect the user's author, ignore rules and line ending settings. The
 // history viewer deliberately doesn't need these, so opt in here only.
-fn config(mut cmd: Command) -> Command {
+pub(super) fn config(mut cmd: Command) -> Command {
     cmd.env_remove("GIT_CONFIG_GLOBAL")
         .env_remove("GIT_CONFIG_NOSYSTEM");
     cmd.envs(home());
@@ -77,7 +77,7 @@ fn config(mut cmd: Command) -> Command {
 }
 
 fn command(root: &Path) -> Command {
-    config(git(root))
+    config(without_hooks(root))
 }
 
 fn read(cmd: &mut Command) -> Result<String, String> {
@@ -121,7 +121,7 @@ pub(in crate::views) fn location(folder: &Path) -> Result<(PathBuf, PathBuf), St
 }
 
 fn status(root: &Path) -> Result<String, String> {
-    check_filters(&mut command(root))?;
+    check_filters(|| command(root))?;
     read(command(root).args([
         "status",
         "--porcelain=v2",
@@ -214,8 +214,8 @@ impl Repo {
 
     /// Whether also none of the listed files was written since.
     pub fn same_files(&self, other: &Self) -> bool {
-        let stamps = |repo: &Self| repo.items.iter().map(|item| item.stamp).collect::<Vec<_>>();
-        self.same_changes(other) && stamps(self) == stamps(other)
+        let state = |item: &Item| (item.blocked, item.stamp);
+        self.same_changes(other) && (self.items.iter().map(state)).eq(other.items.iter().map(state))
     }
 
     fn review(&self, item: Option<&Item>) -> Result<(), String> {
@@ -609,6 +609,22 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_in_place_of_a_deleted_file_is_a_change() {
+        let dir = repository();
+        let file = dir.path().join("file");
+        fs::write(&file, "text").unwrap();
+        git_at(dir.path(), &["add", "file"]);
+        fs::remove_file(&file).unwrap();
+        let load = || Repo::load(dir.path()).unwrap();
+        let gone = load();
+        assert!(gone.same_files(&load()));
+        // Git reports the same, but the file cannot be staged now.
+        fs::create_dir(&file).unwrap();
+        let folder = load();
+        assert!(gone.same_changes(&folder) && !gone.same_files(&folder));
+    }
+
+    #[test]
     fn a_folder_without_a_repository_and_a_missing_one_say_why() {
         let dir = tempdir().unwrap();
         let error = |folder: &Path| Repo::load(folder).err().unwrap();
@@ -800,5 +816,86 @@ mod tests {
         assert!(repo.apply(&Action::Switch(topic)).is_err());
         assert_eq!(fs::read_to_string(root.join("secret")).unwrap(), "existing");
         assert_eq!(git_at(root, &["branch", "--show-current"]), "main\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_switch_that_lacks_contents_in_a_partial_clone_leaves_the_files() {
+        use crate::views::data::tests::run_git;
+        let dir = repository();
+        let root = dir.path();
+        fs::write(root.join("removed"), "old").unwrap();
+        git_at(root, &["add", "removed"]);
+        git_at(root, &["commit", "-qm", "base"]);
+        git_at(root, &["switch", "-qc", "topic"]);
+        git_at(root, &["rm", "-q", "removed"]);
+        fs::write(root.join("new"), "new").unwrap();
+        git_at(root, &["add", "new"]);
+        git_at(root, &["commit", "-qm", "topic"]);
+        git_at(root, &["switch", "-q", "main"]);
+        git_at(root, &["config", "uploadpack.allowFilter", "true"]);
+        git_at(root, &["config", "uploadpack.allowAnySHA1InWant", "true"]);
+
+        let copies = tempdir().unwrap();
+        let clone = copies.path().join("clone");
+        let url = format!("file://{}", root.display());
+        let args = ["clone", "-q", "--filter=blob:none", &url, "clone"];
+        run_git(copies.path(), &args);
+        run_git(&clone, &["branch", "-q", "topic", "origin/topic"]);
+        let switch = || {
+            let repo = Repo::load(&clone).unwrap();
+            let mut branches = repo.branches().unwrap().into_iter();
+            let topic = branches.find(|b| b.name == "topic").unwrap();
+            repo.apply(&Action::Switch(topic))
+        };
+        assert!(switch().unwrap_err().starts_with(&unsupported()));
+        assert_eq!(git_at(&clone, &["status", "--porcelain"]), "");
+        assert_eq!(fs::read_to_string(clone.join("removed")).unwrap(), "old");
+        // Git fetches what it lacks here.
+        run_git(&clone, &["rev-list", "--quiet", "--objects", "topic"]);
+        switch().unwrap();
+        assert!(clone.join("new").exists() && !clone.join("removed").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_sparse_partial_clone_can_lack_contents_of_its_own_branch() {
+        use crate::views::data::tests::run_git;
+        let dir = repository();
+        let root = dir.path();
+        fs::create_dir(root.join("far")).unwrap();
+        fs::write(root.join("far/text"), "far away").unwrap();
+        fs::write(root.join("removed"), "old").unwrap();
+        git_at(root, &["add", "far", "removed"]);
+        git_at(root, &["commit", "-qm", "base"]);
+        // The same contents move to a folder that is checked out.
+        git_at(root, &["switch", "-qc", "topic"]);
+        git_at(root, &["rm", "-q", "removed"]);
+        git_at(root, &["mv", "far/text", "near"]);
+        git_at(root, &["commit", "-qm", "topic"]);
+        git_at(root, &["switch", "-q", "main"]);
+        git_at(root, &["config", "uploadpack.allowFilter", "true"]);
+        git_at(root, &["config", "uploadpack.allowAnySHA1InWant", "true"]);
+
+        let copies = tempdir().unwrap();
+        let clone = copies.path().join("clone");
+        let url = format!("file://{}", root.display());
+        let args = [
+            "clone",
+            "-q",
+            "--filter=blob:none",
+            "--sparse",
+            &url,
+            "clone",
+        ];
+        run_git(copies.path(), &args);
+        run_git(&clone, &["branch", "-q", "topic", "origin/topic"]);
+        assert!(!clone.join("far").exists());
+        let repo = Repo::load(&clone).unwrap();
+        let mut branches = repo.branches().unwrap().into_iter();
+        let topic = branches.find(|b| b.name == "topic").unwrap();
+        assert!(repo.apply(&Action::Switch(topic)).is_err());
+        assert_eq!(fs::read_to_string(clone.join("removed")).unwrap(), "old");
+        assert_eq!(git_at(&clone, &["branch", "--show-current"]), "main\n");
     }
 }

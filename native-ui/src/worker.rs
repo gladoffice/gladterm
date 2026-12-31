@@ -269,7 +269,8 @@ pub struct Update {
 type Updates = Receiver<Result<Update, String>>;
 
 impl Worker {
-    pub fn start(plugin: &str) -> io::Result<(Self, Updates)> {
+    /// `group` is a Claude Code on this computer that writes the journal.
+    pub fn start(plugin: &str, group: Option<u32>) -> io::Result<(Self, Updates)> {
         let native = profile::Harness::find(plugin);
         let live =
             native == Some(profile::Harness::OpenCode) || profile::acp_name(plugin).is_some();
@@ -304,6 +305,7 @@ impl Worker {
                         None
                     };
                     let mut agent = agent::EventLog::default();
+                    agent.group = group;
                     let mut first_projection = true;
                     let mut painter = rich::Painter::default();
                     if live { agent.live = Some(Live::default()); }
@@ -448,7 +450,7 @@ impl Drop for Worker {
 #[cfg(test)]
 #[test]
 fn a_closed_chat_ends_its_worker_while_search_still_holds_a_channel() {
-    let (worker, updates) = Worker::start("claude").unwrap();
+    let (worker, updates) = Worker::start("claude", None).unwrap();
     let search = worker.chat_channel(false, None);
     drop(worker);
     let ended = async { updates.recv().await.is_err() };
@@ -471,7 +473,7 @@ fn a_failed_adapter_is_named_in_a_short_line() {
         format!("{start} function handle() error(('x'):rep(500000)) end"),
     ] {
         std::fs::write(&path, script).unwrap();
-        let (worker, updates) = Worker::start(path.to_str().unwrap()).unwrap();
+        let (worker, updates) = Worker::start(path.to_str().unwrap(), None).unwrap();
         let request = Request {
             initial: true,
             records: vec![serde_json::json!({})],

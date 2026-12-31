@@ -8,6 +8,8 @@ from crash import window
 from flow import return_to_main, wait, x
 from workspace import send, title
 
+from tests.processes import wait_for_service
+
 SCRIPT = HOME / ".config/gladterm/window-events.lua"
 
 FORMAT = """
@@ -100,7 +102,7 @@ if __name__ == "__main__":
         [APP, "serve", "--engine", os.environ["GLADTERM_ENGINE"]], cwd=HOME
     ) as daemon:
         try:
-            wait("private service", control.is_socket)
+            wait_for_service(daemon, control)
             with window(cli=[APP, "open", "--cd", HOME, "--", *BASH]) as first:
                 exercise(first)
             print(

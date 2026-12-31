@@ -10,7 +10,15 @@ from acp_fixture import chat, desktop, typing
 from cli import APP, FAILED, HOME, Cli, main
 from closing import click_end, review_ready
 from editor import check_kept_draft, keys
-from flow import settings_window, title, wait, x
+from flow import (
+    return_to_main,
+    screen,
+    settings_window,
+    title,
+    visible_windows,
+    wait,
+    x,
+)
 from sessions import close_window
 from workspace import send
 
@@ -36,9 +44,11 @@ def edit(cli, file, window):
 def exercise(cli):
     WORK.mkdir()
     another_document(cli)
+    closed_document(cli)
     shared_document(cli)
     host_form(cli)
     settings_edits(cli)
+    settings_close(cli)
     last_window(cli)
 
 
@@ -58,6 +68,30 @@ def another_document(cli):
     keys("Return")
     wait("the file in the question saved", lambda: a.read_text() == "new\n")
     x("sleep", 0.3)
+    # Now it asks about the other one.
+    title(cli.wid, "Unsaved changes")
+    assert b.read_text() == "old\n"
+    keys("Escape")
+    assert cli.json("editor", "show", b, *here)["unsaved"]
+    cli.text("tab", "close", "--discard", "--pane", editor["pane"], *here)
+
+
+def closed_document(cli):
+    """Commands save and close the file in the question. Save writes no other one."""
+    here = ("--window", cli.window)
+    a, b = WORK / "gone.txt", WORK / "stays.txt"
+    for file in (a, b):
+        file.write_text("old\n")
+    editor = cli.json("tab", "new", "--tool", "editor", "--focus")
+    for file in (a, b):
+        edit(cli, file, cli.window)
+    cli.json("editor", "show", a, "--focus", *here)
+    keys("ctrl+shift+w")
+    title(cli.wid, "Unsaved changes")
+    cli.json("editor", "save", a, *here)
+    cli.text("editor", "close", a, *here)
+    keys("Return")
+    x("sleep", 0.5)
     # Now it asks about the other one.
     title(cli.wid, "Unsaved changes")
     assert b.read_text() == "old\n"
@@ -114,7 +148,7 @@ def host_form(cli):
     settings_window(cli.wid, "GladTerm · Hosts")
     check_kept_draft("unfinished")
     assert "edits" in cli.fails(FAILED, "restart", "window", *here)
-    x("key", "Escape")
+    x("key", "ctrl+a", "BackSpace", "Escape")
     cli.text("window", "close", "--keep", "--window", other)
 
 
@@ -130,7 +164,66 @@ def settings_edits(cli):
     x("sleep", 0.5)
     settings_window(cli.wid, "GladTerm · Hosts")
     check_kept_draft("unfinished")
+    # Neither closing Settings nor a Save on another page takes the host along.
+    for leave in (["Escape"], ["ctrl+1", "sleep", 0.3, "key", "ctrl+s"]):
+        x("key", *leave, "sleep", 0.5)
+        settings_window(cli.wid, "GladTerm · Hosts")
+        check_kept_draft("unfinished")
+    x("key", "ctrl+a", "BackSpace", "Escape")
+    return_to_main(cli.wid)
+
+
+def settings_close(cli):
+    """Settings itself does not close with an edited agent or JSON file."""
+    here = ("--window", cli.window)
+
+    def settings(page):
+        cli.text("settings", "open", page, *here)
+        name = "Keyboard shortcuts" if page == "keys" else "Settings"
+        return settings_window(cli.wid, f"GladTerm · {name}")
+
+    def stays(child, text):
+        x("sleep", 0.5)
+        assert child in visible_windows(cli.wid)
+        x("windowfocus", "--sync", child)
+        check_kept_draft(text)
+
+    child = settings("acp")
+    x("type", "unfinished")
     x("key", "Escape")
+    stays(child, "unfinished")
+    close_window(child)
+    stays(child, "unfinished")
+    # A dialog on another page shows the reason itself.
+    settings("keys")
+    x("key", "alt+shift+r", "sleep", 0.4)
+
+    def reddish():
+        colors = screen().getcolors(1 << 20)
+        return sum(n for n, (r, _, b) in colors if r > 240 and r - b > 60)
+
+    before = reddish()
+    close_window(child)
+    wait("reason", lambda: reddish() > before + 20)
+    assert child in visible_windows(cli.wid)
+    x("key", "Escape", "sleep", 0.3)
+    # Without one, this returns to the form.
+    x("key", "Escape")
+    stays(child, "unfinished")
+    x("mousemove", 262, 725, "click", 1, "sleep", 0.3)  # Discard
+    x("key", "Escape")
+    return_to_main(cli.wid)
+
+    child = settings("keys")
+    x("mousemove", 804, 131, "click", 1, "sleep", 0.5)
+    x("key", "ctrl+a")
+    x("type", "unfinished")
+    close_window(child)
+    stays(child, "unfinished")
+    x("key", "Escape", "sleep", 0.3)  # Discard the JSON only.
+    assert child in visible_windows(cli.wid)
+    close_window(child)
+    return_to_main(cli.wid)
 
 
 def last_window(cli):

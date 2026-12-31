@@ -143,7 +143,15 @@ end
 | `before_prompt_send` | `text` est le brouillon soumis. `initial = false` et `complete = true`. Les commandes natives et les demandes de suggestions du terminal passent aussi par ce point d’entrée. Une réécriture ne peut introduire un nouveau préfixe de commande (`!` ou `/`). Les autres réécritures montrent un nouveau brouillon à vérifier. L’envoi suivant réexécute toute la chaîne : évitez donc les préfixes à répétition. Le chat en mode brouillon uniquement n’a pas d’action d’envoi. |
 | `before_message_display` | `text` est le corps cumulé du message assistant qui a changé, transmis une fois par lot avant la mise en page Markdown. `initial` marque la lecture initiale et `complete` un message terminé. Un rechargement traite de nouveau l’historique. |
 
-`event.harness` vaut `claude`, `codex`, le nom de fichier de l’adaptateur sans `.chat.lua` ou le nom de lancement ACP en direct. Des noms identiques dans des modes différents partagent les mêmes points d’entrée. Renvoyez `{}` pour conserver le texte, `{text = "..."}` pour le remplacer par 64 KiB au maximum ou `{block = "reason"}` pour arrêter le traitement. Les clés inconnues provoquent un échec. Les erreurs d’envoi conservent le brouillon. En cas d’erreur d’affichage, examinez l’écran d’origine avec F6. Les points d’entrée peuvent voir les textes entrants et sortants. Ils ne peuvent pas changer les outils, les autorisations ou les vérifications d’envoi. Le contenu de l’écran, les fichiers d’événements bruts et les premiers fragments en cours de transmission peuvent encore contenir du texte privé. [Implémentation des points d’entrée](../../native-ui/src/worker/hooks.rs)
+La valeur de `event.harness` nomme l’agent :
+
+- `claude`, `codex`, `opencode` ou `agy` (Antigravity) dans le chat intégré de ces programmes
+- le nom de fichier sans `.chat.lua` pour un adaptateur de chat
+- le NAME indiqué au lancement pour l’[ACP en direct](#live-acp), par exemple `claude-agent-acp`. Depuis le menu **+**, c’est l’ID de l’entrée, c’est-à-dire le nom de l’exécutable pour une entrée intégrée.
+
+Des noms identiques dans des modes différents partagent les mêmes points d’entrée : OpenCode est `opencode` dans son terminal comme via ACP. Un point d’entrée qui protège du texte privé ne devrait pas du tout vérifier `event.harness`, car une liste de noms oublie tous les agents que vous ajoutez par la suite.
+
+Renvoyez `{}` pour conserver le texte, `{text = "..."}` pour le remplacer par 64 KiB au maximum ou `{block = "reason"}` pour arrêter le traitement. Les clés inconnues provoquent un échec. Les erreurs d’envoi conservent le brouillon. En cas d’erreur d’affichage, examinez l’écran d’origine avec F6. Les points d’entrée peuvent voir les textes entrants et sortants. Ils ne peuvent pas changer les outils, les autorisations ou les vérifications d’envoi. Le contenu de l’écran, les fichiers d’événements bruts et les premiers fragments en cours de transmission peuvent encore contenir du texte privé. [Implémentation des points d’entrée](../../native-ui/src/worker/hooks.rs)
 
 ## ACP en direct
 

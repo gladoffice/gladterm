@@ -40,6 +40,7 @@ from selection import copied
 from sessions import close_window
 from workspace import palette, send, title, welcome
 
+from tests.processes import wait_for_service
 from tests.test_daemon import visible
 
 
@@ -88,7 +89,7 @@ class Panes(unittest.TestCase):
         )
         self.daemon = daemon
         self.addCleanup(daemon.terminate)
-        wait("private daemon", Path(SOCKET).is_socket)
+        wait_for_service(daemon, SOCKET)
         self.api = self.enterContext(closing(Connection(SOCKET)))
         shell(self.api)
 
@@ -1137,12 +1138,12 @@ class Panes(unittest.TestCase):
             Path(SOCKET).unlink(missing_ok=True)
             with serve() as (_, replacement):
                 self.assertEqual(shell(replacement)["id"], 1)
-                child = new_terminal_window(wid, "Connection failed")
+                child = new_terminal_window(wid, "Could not start")
                 close_window(child)
                 wait("failed launch closed", lambda: visible_windows(wid) == [wid])
                 x("windowfocus", wid)
                 x("key", "ctrl+shift+t")
-                title(wid, "Connection failed")
+                title(wid, "Could not start")
                 sessions = replacement.call("list")["sessions"]
                 self.assertEqual(len(sessions), 1)
                 self.assertFalse(sessions[0]["controlled"])

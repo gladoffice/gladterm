@@ -10,6 +10,9 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from tests.processes import listens
+
 
 def copy_profile(source, destination):
     for folder in ("config", "state"):
@@ -177,7 +180,7 @@ def exercise(home, old, new):
 
     previous = install(old)
     with running("serve") as daemon:
-        wait_for(daemon, "start the old service", socket.is_socket)
+        wait_for(daemon, "start the old service", lambda: listens(socket))
         adapter = Path(__file__).resolve().parents[1] / "plugins/length.chat.lua"
         run(cli, "plugin", "install", adapter)
         window(1, 16, 17)
@@ -230,7 +233,7 @@ def exercise(home, old, new):
     # Reverse the two peers as well. A new service may reuse session numbers.
     install(new)
     with running("serve") as daemon:
-        wait_for(daemon, "start the new service", socket.is_socket)
+        wait_for(daemon, "start the new service", lambda: listens(socket))
         run(cli, "open", "--detach", "--", "/bin/bash", "--norc", "-i")
         second = identities(board())
         assert second[0] != original[0] and len(second[1]) == 1

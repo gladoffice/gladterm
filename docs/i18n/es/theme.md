@@ -59,6 +59,7 @@ GladTerm detecta el formato de los archivos importados:
 - Muchos archivos solo contienen colores oscuros o claros. GladTerm rellena ese modo y conserva los colores actuales en el otro. Si un archivo contiene una versión clara y otra oscura de un tema, GladTerm las importa como un par. Si contiene varios temas, elige uno.
 - Los formatos de terminal contienen un único modo. Al exportar se utiliza el modo que se muestra en la configuración.
 - El editor tiene siete colores de sintaxis. Otras aplicaciones tienen más, por lo que GladTerm elige la correspondencia más próxima. Mezcla los colores transparentes con el fondo.
+- Un esquema de JetBrains solo contiene lo que difiere de su esquema padre. GladTerm añade los colores de los padres **Default** y **Darcula**. Con cualquier otro padre, los colores que el archivo omite siguen los colores del texto y del fondo. Si estos también faltan, son negro y blanco.
 - **Usar siempre el fondo del esquema de colores** también se aplica a los temas importados. Desactiva esta opción para ver el fondo del tema.
 - GladTerm solo lee colores. Nunca ejecuta código de una extensión. Comprueba la licencia de un tema antes de compartirlo.
 
@@ -142,7 +143,7 @@ En **Ancho del chat**, **Ancho completo** utiliza de forma predeterminada todo e
 
 **Restablecer** muestra una vista previa de los valores predeterminados únicamente de la página actual. Restablecer Fuentes y disposición abarca las ocho funciones, el ancho del chat y el ajuste de línea. No cambia los colores ni el idioma. Restablecer Idioma selecciona el idioma del sistema y **Automático** para la forma CJK. Desactiva la puntuación china y la alineación a dos columnas, y activa las dos opciones de espaciado automático. Haz clic en **Guardar** o pulsa **Ctrl+S** para aplicar los cambios a todas las ventanas. Para descartar la vista previa, haz clic en **Cancelar** o en la **×** del panel, o pulsa **Esc**.
 
-Elige **Restablecer todo** en la parte inferior de la barra lateral de la configuración o pulsa **Alt+Shift+R**. Al confirmar, se restauran todas las preferencias y atajos de teclado, se descartan las ediciones sin guardar y se conservan los hosts, agentes modificados y personalizados, complementos instalados y sesiones. El cuadro de diálogo selecciona primero **Cancelar**. Pulsa **Esc** para cancelar o **Tab** y luego **Intro** para confirmar.
+Elige **Restablecer todo** en la parte inferior de la barra lateral de la configuración o pulsa **Alt+Shift+R**. Al confirmar, se restauran todas las preferencias y atajos de teclado, se descartan las ediciones sin guardar y se conservan los hosts, agentes modificados y personalizados, complementos instalados y sesiones. Los [complementos en carpetas](worker.md#plugins-in-folders-experimental) se desactivan y puedes volver a activarlos. El cuadro de diálogo selecciona primero **Cancelar**. Pulsa **Esc** para cancelar o **Tab** y luego **Intro** para confirmar.
 
 Cambiar la familia o el tamaño de fuente de la terminal restablece el zoom de la cuadrícula en toda la ventana y puede redimensionar el PTY activo si tienes el control. Los cambios en las demás fuentes, los colores y el ancho del chat conservan el zoom de la cuadrícula.
 

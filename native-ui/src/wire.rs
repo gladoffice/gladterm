@@ -1,6 +1,7 @@
 //! One pull reader and one ordered control stream per attached tab.
 //! Only the pull reader holds the delta base. Dropping the tab releases both.
 use crate::platform::{files, local, transcript::Claude};
+use crate::worker::SessionKey;
 use async_channel::{Receiver, Sender};
 use async_io::Timer;
 use futures_lite::{
@@ -439,7 +440,8 @@ impl Connection {
                 return Ok(reply);
             }
             if read == 0 || reply.len() >= MAX_REPLY {
-                return Err(io::Error::other(
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
                     "Connection closed before the reply finished.",
                 ));
             }
@@ -605,6 +607,8 @@ struct Prompt {
     key: bool,
     /// The program runs on this computer, so its files can be read.
     local: bool,
+    /// See `Conversation::named`.
+    named: Option<SessionKey>,
     data: Vec<u8>,
 }
 
@@ -622,7 +626,7 @@ impl Prompt {
         if self.inline != latest.inline
             || !ready
             || !self.review.holds(group, latest)
-            || self.local && self.harness == Harness::Claude && Claude::strays(group)
+            || self.local && self.harness == Harness::Claude && Claude::strays(group, self.named)
         {
             return None;
         }
@@ -712,6 +716,10 @@ pub fn set_engine(engine: crate::theme::TerminalEngine) {
     *ENGINE.lock().unwrap() = Some(engine);
 }
 
+/// Proves to the service that a new connection belongs to the same view, so that
+/// it can replace a lost one that still has control. Never show or log it.
+pub type Secret = [u8; 16];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Access {
@@ -720,13 +728,14 @@ pub enum Access {
 }
 
 impl Access {
-    fn command(self, id: u64, instance: Option<&str>) -> Command {
+    fn command(self, id: u64, instance: Option<&str>, secret: Option<Secret>) -> Command {
         match self {
             Self::Watch => Command::Watch { id },
             Self::Control => Command::Claim {
                 id,
                 instance: instance.map(str::to_owned),
                 colors: colors(),
+                secret,
             },
         }
     }
@@ -742,6 +751,7 @@ pub struct Session {
     /// The agent whose original program this window started here.
     pub launched: Option<crate::agents::Launch>,
     pub access: Access,
+    secret: Secret,
     /// What the claim sent, or older ones.
     colors: Option<Colors>,
     frame: Frame,
@@ -1282,6 +1292,7 @@ enum Command {
         id: u64,
         instance: Option<String>,
         colors: Option<Colors>,
+        secret: Option<Secret>,
     },
     Colors {
         id: u64,
@@ -1367,6 +1378,7 @@ pub struct View {
     pub access: Access,
     pub id: u64,
     pub instance: String,
+    pub secret: Secret,
     /// Where the session started, or a later folder once somebody looked.
     pub folder: LastFolder,
     /// The colors that the service got from here.
@@ -1406,7 +1418,7 @@ impl Session {
             Failure::reply(&response).unwrap_or_else(|| io::Error::other("Cannot create shell"))
         })?;
         // The program runs, whatever happens now.
-        Self::attach(path, id, control, Access::Control, instance)
+        Self::attach(path, id, control, Access::Control, instance, None)
             .await
             .map_err(unconfirmed)
     }
@@ -1427,7 +1439,7 @@ impl Session {
     // controller taking over since the picker opened prevents the close.
     pub async fn end_detached(path: &str, instance: &str, id: u64, mode: End) -> io::Result<()> {
         let mut control = Connection::open(path).await?;
-        let claim = Access::Control.command(id, Some(instance));
+        let claim = Access::Control.command(id, Some(instance), None);
         control.command(&claim).await?;
         control.close_session(id, mode).await
     }
@@ -1448,7 +1460,21 @@ impl Session {
         access: Access,
         instance: Option<&str>,
     ) -> io::Result<Session> {
-        Self::attach(path, id, Connection::open(path).await?, access, instance).await
+        let control = Connection::open(path).await?;
+        Self::attach(path, id, control, access, instance, None).await
+    }
+
+    /// Connect a view again that has lost its connection. The service may not
+    /// know that yet, and only this view can take its control back.
+    pub async fn reconnect(
+        path: &str,
+        id: u64,
+        access: Access,
+        instance: &str,
+        secret: Secret,
+    ) -> io::Result<Session> {
+        let control = Connection::open(path).await?;
+        Self::attach(path, id, control, access, Some(instance), Some(secret)).await
     }
 
     async fn attach(
@@ -1457,11 +1483,13 @@ impl Session {
         mut control: Connection,
         access: Access,
         expected: Option<&str>,
+        secret: Option<Secret>,
     ) -> io::Result<Session> {
+        let secret = secret.map_or_else(gladterm_control::random, Ok)?;
         // Before the claim reads them, so that no change is lost.
         let colors = colors();
-        let response: Answer =
-            serde_json::from_slice(&control.call(&access.command(id, expected)).await?)?;
+        let claim = access.command(id, expected, Some(secret));
+        let response: Answer = serde_json::from_slice(&control.call(&claim).await?)?;
         if response.ok != Some(true) {
             return Err(io::Error::other(
                 response
@@ -1491,6 +1519,7 @@ impl Session {
             id,
             socket: path.to_owned(),
             access,
+            secret,
             colors,
             events: response.local_events(path),
             directory: response.directory,
@@ -1516,6 +1545,7 @@ impl Session {
             directory,
             events: _,
             access,
+            secret,
             colors,
             frame,
             mut control,
@@ -1547,6 +1577,7 @@ impl Session {
             id,
             instance,
             access,
+            secret,
             folder: Arc::new(Mutex::new(directory)),
             colors,
             commands,
@@ -1603,7 +1634,7 @@ impl View {
         })
     }
     pub fn change_access(&self, next: Access) -> Result<Waiting, String> {
-        self.request(next.command(self.id, Some(&self.instance)))
+        self.request(next.command(self.id, Some(&self.instance), Some(self.secret)))
     }
     /// Find the folder before a local session ends, so that its tab can open again.
     pub fn note_folder(&self) {
@@ -1650,6 +1681,7 @@ impl View {
             access,
             id: 1,
             instance: "a".into(),
+            secret: [0; 16],
             folder: Default::default(),
             colors: None,
             commands,
@@ -1742,6 +1774,7 @@ impl View {
         review: crate::feed::Review,
         key: bool,
         local: bool,
+        named: Option<SessionKey>,
     ) -> Result<Waiting, String> {
         self.request(Command::Prompt(Prompt {
             instance: self.instance.clone(),
@@ -1752,6 +1785,7 @@ impl View {
             target,
             key,
             local,
+            named,
             data,
         }))
     }
@@ -2578,6 +2612,7 @@ mod tests {
             },
             key: false,
             local: true,
+            named: None,
             data: b"prompt\r".to_vec(),
         })
     }
@@ -2783,12 +2818,19 @@ mod tests {
         let service = gladterm_control::UnixListener::bind(&path).unwrap();
         async_io::block_on(async {
             let service = local::Listener::new(service).unwrap();
-            for (text, here, sent) in [
-                (info.to_string(), true, true),
-                (parked.to_string(), true, false),
-                (info.to_string()[1..].to_owned(), true, false),
+            let named = |id: &str| Some(SessionKey::new(id));
+            for (text, here, shown, sent) in [
+                (info.to_string(), true, None, true),
+                (parked.to_string(), true, None, false),
+                (info.to_string()[1..].to_owned(), true, None, false),
                 // Another computer can have a process of the same number.
-                (parked.to_string(), false, true),
+                (parked.to_string(), false, None, true),
+                // After a copy the file has to name the conversation in Chat.
+                (info.to_string(), true, named("f00"), true),
+                (info.to_string(), true, named("b00"), false),
+                (parked.to_string(), true, named("f00"), false),
+                ("{}".into(), true, named("f00"), false),
+                ("{}".into(), true, None, true),
             ] {
                 std::fs::write(&file, &text).unwrap();
                 let (client, server) = local::pair().unwrap();
@@ -2801,6 +2843,7 @@ mod tests {
                 if let Command::Prompt(prompt) = &mut request {
                     prompt.target.group = me;
                     prompt.local = here;
+                    prompt.named = shown;
                 }
                 tx.try_send((request, Some(done))).unwrap();
                 let user = async {

@@ -9,6 +9,31 @@ use crate::{
 use gladterm_control::commands::{Code, Failure};
 use gpui::{Context, Div, FontWeight, Task, Window, div, prelude::*, rgb};
 
+/// What the user or a rule decided to end. A question about it changes nothing.
+#[derive(Clone)]
+pub(in crate::tabs) struct Ending {
+    /// The panes that close.
+    keys: HashSet<u64>,
+    /// Those whose sessions end. The others only leave the window.
+    targets: HashSet<u64>,
+    mode: wire::End,
+}
+
+impl Ending {
+    pub(super) fn new(keys: HashSet<u64>, targets: HashSet<u64>, mode: wire::End) -> Self {
+        Self {
+            keys,
+            targets,
+            mode,
+        }
+    }
+
+    /// The user chose to end everything in a tab, also what has finished.
+    pub(super) fn tab(keys: HashSet<u64>) -> Self {
+        Self::new(keys.clone(), keys, wire::End::Explicit)
+    }
+}
+
 /// The panes whose session ended, and why the others did not.
 type Ended = (HashSet<u64>, Vec<Failure>);
 
@@ -82,29 +107,31 @@ impl Tabs {
     }
 
     pub(in crate::tabs) fn confirm_end_tab(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::EndTab(keys)) = &self.panel else {
+        let Some(Panel::EndTab(ending)) = &self.panel else {
             return;
         };
-        if !self.end_tab_allowed(keys, cx) {
+        if !self.end_tab_allowed(&ending.targets, cx) {
             return;
         }
-        let keys = keys.clone();
+        let ending = ending.clone();
         // The question names the drafts.
-        self.agree_to_drafts(&keys, cx);
-        self.end_pages(keys, None, false, None, w, cx);
+        self.agree_to_drafts(&ending.targets, cx);
+        self.end_pages(ending, false, None, w, cx);
     }
 
     pub(super) fn end_pages(
         &mut self,
-        keys: HashSet<u64>,
-        targets: Option<(&HashSet<u64>, wire::End)>,
+        ending: Ending,
         window: bool,
         background: Option<Background>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (targets, mode) = targets.unwrap_or((&keys, wire::End::Explicit));
-        let targets = targets.clone();
+        let Ending {
+            keys,
+            targets,
+            mode,
+        } = ending;
         let agents = self.read_closing_agents(&targets, cx);
         let going = Going::Panes(targets.clone());
         let agreed = self.unsaved(&going, cx);
@@ -177,25 +204,44 @@ impl Tabs {
 
     pub(in crate::tabs) fn render_end_tab(
         &self,
-        keys: &HashSet<u64>,
+        ending: &Ending,
         card: Div,
         cx: &Context<Self>,
     ) -> Div {
         let ui = Theme::get(cx).ui();
-        let allowed = self.end_tab_allowed(keys, cx);
-        let mut drafts = false;
+        let allowed = self.end_tab_allowed(&ending.targets, cx);
+        let mut drafts = 0;
         let mut labels = Vec::new();
-        for (_, page) in self.closing_sessions(keys) {
+        for (_, page) in self.closing_sessions(&ending.targets) {
             let page = page.read(cx);
-            drafts |= page.conversation.has_draft(cx)
-                || self.kept_draft(&page.view.instance, page.view.id);
+            drafts += usize::from(
+                page.conversation.has_draft(cx)
+                    || self.kept_draft(&page.view.instance, page.view.id),
+            );
             labels.push(session_label(page));
         }
         let single = labels.len() == 1;
-        let heading = if single {
-            "Close tab and end session?"
+        // Otherwise this can be about a pane or several tabs, and what has
+        // finished keeps its history.
+        let tab = matches!(ending.mode, wire::End::Explicit);
+        let heading = match (tab, single) {
+            (true, true) => "Close tab and end session?",
+            (true, false) => "Close tab and end sessions?",
+            (false, true) => "End session?",
+            (false, false) => "End sessions?",
+        };
+        let warnings = if !allowed || drafts == 0 {
+            vec![]
+        } else if tab {
+            vec![tr("Closing this tab will discard its local drafts.").to_owned()]
         } else {
-            "Close tab and end sessions?"
+            let count = if drafts == 1 {
+                tr("One pane has a local draft.").to_owned()
+            } else {
+                super::msg("{} panes have local drafts.", &[&drafts])
+            };
+            let lost = tr("Changes you haven’t saved will be discarded.");
+            vec![count, lost.to_owned()]
         };
         card.gap_3()
             .child(div().flex().items_center().gap_2().flex_none()
@@ -206,13 +252,15 @@ impl Tabs {
                 .child(div().flex_none().text_color(rgb(ui.link)).child(crate::speech::text(labels.join(", "))))
                 .child(div().flex_none().child(crate::speech::text(tr(if !allowed {
                     "Take control of every pane before ending this tab. Reconnect any offline panes first."
+                } else if !tab {
+                    "Ending a session deletes its terminal history for everyone."
                 } else if single {
                     "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost."
                 } else {
                     "This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost."
                 }))))
-                .when(allowed && drafts, |s| s.child(div().flex_none().text_color(rgb(ui.warning))
-                    .child(crate::speech::text(tr("Closing this tab will discard its local drafts."))))))
+                .children(warnings.into_iter().enumerate().map(|(i, text)| div().id(("draft-warning", i)).flex_none().text_color(rgb(ui.warning))
+                    .child(crate::speech::text(text)))))
             .child(div().flex().items_center().justify_end().flex_none().gap_3()
                 .when(allowed, |s| s.child(div().flex_1().min_w_0().truncate().text_size(crate::theme::ui_text(cx)).text_color(rgb(ui.muted)).child(crate::speech::text(tr("Y   Confirm     Esc   Cancel")))))
                 .child(first_stop(div().id("cancel-end-tab").role(gpui::Role::Button).aria_label(tr("Cancel")).cursor_pointer().rounded_md().py_1().px_3()

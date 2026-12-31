@@ -5,8 +5,12 @@
   [{"event":"thread/status/changed","status":"active","threadId":"t"}],
   [{"event":"turn/started","status":"inProgress","threadId":"t","turnId":"2"}],
   [{"event":"item/completed","item":"userMessage","itemId":"u2","threadId":"t","turnId":"2"}],
+  [{"event":"item/completed","item":"warning","text":"Model metadata for `x` not found.","threadId":"t","turnId":"2"}],
+  [],
   [{"event":"item/completed","item":"agentMessage","itemId":"r2","text":"Done.","threadId":"t","turnId":"2"}],
-  [{"event":"turn/completed","status":"completed","threadId":"t","turnId":"2"}]
+  [],
+  [{"event":"turn/completed","status":"completed","threadId":"t","turnId":"2"}],
+  [{"event":"item/completed","item":"warning","text":"Automatic approval review denied (risk: high): rm","threadId":"t","turnId":"2"}]
  ],
  "replies, commands and edits": [
   [{"event":"observer/listening"}],

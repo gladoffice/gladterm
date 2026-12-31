@@ -95,6 +95,7 @@ jobs:
           python3 ../scripts/fetch_7zip.py
           python3 ../scripts/build_ffmpeg.py
           cargo test --release --locked --workspace
+          cargo test --release --locked -p gpui_platform_linux dispatcher
           cargo clippy --release --locked --workspace --all-targets --no-deps -- -D warnings
 
   build:

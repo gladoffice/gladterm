@@ -110,10 +110,8 @@ pub(super) struct Order {
     /// The saved host that the command names.
     host: Option<super::remote::Host>,
     /// The pane of the calling terminal, if this window has it.
-    #[allow(dead_code)]
     pub caller: Option<u64>,
     /// Without it, leave the focus, the visible tab and the window order alone.
-    #[allow(dead_code)]
     pub focus: bool,
     /// The process behind the command.
     pid: u32,
@@ -123,14 +121,12 @@ pub(super) struct Order {
 }
 
 impl Order {
-    #[allow(dead_code)]
     pub fn pane(&self) -> Result<u64> {
         self.target
             .ok_or_else(|| Failure::missing("Choose a pane with --pane N.").into())
     }
 
     /// The number of the chosen local session, for commands `on Terminal`.
-    #[allow(dead_code)]
     pub fn session(&self) -> Result<u64> {
         self.terminal
             .as_deref()
@@ -185,10 +181,8 @@ fn scope(req: &Request) -> Scope {
 pub(super) enum Answer {
     Now(Value),
     /// The caller can cancel it by ending.
-    #[allow(dead_code)]
     Later(Task<Result<Value>>),
     /// One JSON line per item until the sender drops. An error ends it.
-    #[allow(dead_code)]
     Stream(async_channel::Receiver<Result<Value, Failure>>),
 }
 
@@ -198,7 +192,6 @@ impl Answer {
     }
 
     /// Answer after a job on the UI thread, such as `cx.spawn_in(...)`.
-    #[allow(dead_code)]
     pub fn later<T: serde::Serialize + 'static>(
         work: Task<Result<T>>,
         cx: &mut Context<Tabs>,
@@ -209,7 +202,6 @@ impl Answer {
     }
 
     /// Answer after work that must not block the UI thread, such as files.
-    #[allow(dead_code)]
     pub fn background<T: serde::Serialize + 'static>(
         work: impl Future<Output = Result<T>> + Send + 'static,
         cx: &mut Context<Tabs>,

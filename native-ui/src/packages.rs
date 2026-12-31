@@ -4,12 +4,13 @@
 mod events;
 mod host;
 pub(crate) mod installer;
+mod saved;
 mod tree;
 mod worker;
 pub(crate) use host::{
     Ended, Seen, State, above_message, allowed, badge, composer, corner, dock, docked, drew,
-    enabled, install, installed, offers_tab, reload, revision, state, stop, strip, strip_height,
-    sync, tab, toolbar,
+    enabled, install, installed, offers_tab, owns, part, reload, replacer, revision, state, stop,
+    strip, strip_height, sync, tab, toolbar,
 };
 pub(crate) use host::{Tips, tips};
 
@@ -33,7 +34,7 @@ const MANIFEST: u64 = 16 * 1024;
 
 /// Where a plugin can draw.
 #[derive(Clone, Copy, Debug, Deserialize, Hash, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub(crate) enum Place {
     Dock,
     /// Above the message box of Chat.
@@ -44,6 +45,13 @@ pub(crate) enum Place {
     Toolbar,
     Strip,
     Corner,
+    // The rest are parts of GladTerm that a plugin can draw instead.
+    EmptyWindow,
+    ChatWelcome,
+    /// The mark and the title of a tab.
+    TabContent,
+    /// The left of the status bar while it has no message.
+    StatusContent,
 }
 
 impl Place {
@@ -56,7 +64,19 @@ impl Place {
             Self::Toolbar => "toolbar",
             Self::Strip => "strip",
             Self::Corner => "corner",
+            Self::EmptyWindow => "empty-window",
+            Self::ChatWelcome => "chat-welcome",
+            Self::TabContent => "tab-content",
+            Self::StatusContent => "status-content",
         }
+    }
+
+    /// Whether a plugin draws here instead of GladTerm and not beside it.
+    fn is_part(self) -> bool {
+        matches!(
+            self,
+            Self::EmptyWindow | Self::ChatWelcome | Self::TabContent | Self::StatusContent
+        )
     }
 }
 
@@ -68,7 +88,10 @@ struct Manifest {
     version: String,
     #[serde(rename = "api")]
     _api: i64,
+    #[serde(default)]
     places: Vec<Place>,
+    #[serde(default)]
+    replaces: Vec<Place>,
     refresh: Option<std::num::NonZeroU32>,
     #[serde(default)]
     themes: Vec<String>,
@@ -83,6 +106,8 @@ pub(crate) struct Package {
     pub name: String,
     pub version: String,
     pub places: Vec<Place>,
+    /// The parts of the window that it draws instead of GladTerm.
+    pub replaces: Vec<Place>,
     refresh: Option<std::time::Duration>,
     pub themes: Vec<String>,
     /// What it hears about while one of its places is visible.
@@ -93,19 +118,20 @@ pub(crate) struct Package {
 
 pub(crate) type Found = (String, Result<Package, String>);
 
-/// The folders below `plugins/`, on or off, with what is wrong with them.
-pub(crate) fn discover() -> io::Result<Vec<Found>> {
-    list(&plugin_paths::directory()?)
+/// The folders below `plugins/`, on or off, with what is wrong with them. Each ID
+/// in `on` is there too, because its folder can be gone.
+pub(crate) fn discover(on: &[String]) -> io::Result<Vec<Found>> {
+    list(&plugin_paths::directory()?, on)
 }
 
-fn list(directory: &Path) -> io::Result<Vec<Found>> {
+fn list(directory: &Path, on: &[String]) -> io::Result<Vec<Found>> {
     let entries = match fs::read_dir(directory) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
+        Ok(entries) => Some(entries),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(e) => return Err(e),
     };
-    let mut found = Vec::new();
-    for entry in entries {
+    let mut found: Vec<Found> = Vec::new();
+    for entry in entries.into_iter().flatten() {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().into_owned();
         // Chat adapters are files. An editor or Git can keep a hidden folder here.
@@ -114,6 +140,11 @@ fn list(directory: &Path) -> io::Result<Vec<Found>> {
         }
         let package = open(directory, &name);
         found.push((name, package));
+    }
+    for id in on {
+        if !found.iter().any(|(name, _)| name == id) {
+            found.push((id.clone(), open(directory, id)));
+        }
     }
     found.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(found)
@@ -128,15 +159,26 @@ fn open(directory: &Path, id: &str) -> Result<Package, String> {
     inspect(directory.join(id), id)
 }
 
-fn inspect(folder: PathBuf, id: &str) -> Result<Package, String> {
+fn real_folder(folder: &Path) -> Result<(), String> {
     let kind = folder.symlink_metadata().map_err(|e| e.to_string())?;
     if !kind.is_dir() {
         return Err("Use a folder, not a link".into());
     }
+    Ok(())
+}
+
+/// The files of any copy, whatever its manifest says.
+fn file_names(folder: &Path) -> Result<Vec<String>, String> {
+    real_folder(folder)?;
     let mut files = Vec::new();
     let mut folders = FILES;
-    walk(&folder, "", FOLDERS, &mut folders, &mut files)?;
+    walk(folder, "", FOLDERS, &mut folders, &mut files)?;
     files.sort_unstable();
+    Ok(files)
+}
+
+fn inspect(folder: PathBuf, id: &str) -> Result<Package, String> {
+    let files = file_names(&folder)?;
     for needed in ["plugin.toml", "main.lua"] {
         if !files.iter().any(|file| file == needed) {
             return Err(format!("{needed} is missing"));
@@ -157,6 +199,7 @@ fn inspect(folder: PathBuf, id: &str) -> Result<Package, String> {
         name: manifest.name,
         version: manifest.version,
         places: manifest.places,
+        replaces: manifest.replaces,
         refresh: manifest
             .refresh
             .map(|s| std::time::Duration::from_secs(s.get().into())),
@@ -182,9 +225,16 @@ fn parse(text: &str, folder: &str) -> Result<Manifest, String> {
     if !caption(&manifest.name, 48) || !caption(&manifest.version, 32) {
         return Err("Set a short name and version".into());
     }
-    let places = &manifest.places;
-    if places.is_empty() || (1..places.len()).any(|i| places[..i].contains(&places[i])) {
+    let (places, parts) = (&manifest.places, &manifest.replaces);
+    let twice = |list: &[Place]| (1..list.len()).any(|i| list[..i].contains(&list[i]));
+    if places.is_empty() && parts.is_empty() || twice(places) || twice(parts) {
         return Err("Name each place once, and at least one".into());
+    }
+    if let Some(part) = places.iter().find(|place| place.is_part()) {
+        return Err(format!("Name {} in replaces", part.name()));
+    }
+    if let Some(place) = parts.iter().find(|place| !place.is_part()) {
+        return Err(format!("A plugin cannot replace {}", place.name()));
     }
     let events = &manifest.events;
     if (1..events.len()).any(|i| events[..i].contains(&events[i])) {
@@ -324,6 +374,23 @@ mod tests {
             ("'Cat'", "'C\\tat\u{202e}'", "short name"),
             ("name = 'Cat'\n", "", "missing field"),
             ("places = [", "places = ", "plugin.toml:"),
+            ("places = ['status']\n", "", "at least one"),
+            ("'status'", "'tab-content'", "in replaces"),
+            (
+                "api = 0",
+                "api = 0\nreplaces = ['composer']",
+                "cannot replace",
+            ),
+            (
+                "api = 0",
+                "api = 0\nreplaces = ['settings']",
+                "unknown variant",
+            ),
+            (
+                "api = 0",
+                "api = 0\nreplaces = ['tab-content', 'tab-content']",
+                "once",
+            ),
             ("api = 0", "api = 0\nevents = ['click']", "needs no entry"),
             ("api = 0", "api = 0\nevents = ['key']", "unknown event"),
             (
@@ -335,6 +402,16 @@ mod tests {
             let error = parse(&GOOD.replacen(from, to, 1), "cat").unwrap_err();
             assert!(error.contains(expected), "{to}: {error}");
         }
+    }
+
+    #[test]
+    fn a_plugin_can_replace_parts_and_need_no_place() {
+        let parts = "['empty-window', 'chat-welcome', 'tab-content', 'status-content']";
+        let only = GOOD.replace("places = ['status']", &format!("replaces = {parts}"));
+        let manifest = parse(&only, "cat").unwrap();
+        assert!(manifest.places.is_empty());
+        let names: Vec<_> = manifest.replaces.iter().map(|part| part.name()).collect();
+        assert_eq!(format!("{names:?}").replace('"', "'"), parts);
     }
 
     #[test]
@@ -367,14 +444,18 @@ mod tests {
     #[test]
     fn folders_are_listed_without_running_them() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(list(&dir.path().join("missing")).unwrap().is_empty());
+        let missing = dir.path().join("missing");
+        assert!(list(&missing, &[]).unwrap().is_empty());
+        // One that is on stays in the list, so that someone can turn it off.
+        let found = list(&missing, &["cat".into()]).unwrap();
+        assert!(matches!(&found[..], [(id, Err(_))] if id == "cat"));
         let folder = package(dir.path(), GOOD);
         fs::create_dir(folder.join("img")).unwrap();
         fs::write(folder.join("img/a.png"), "").unwrap();
         fs::create_dir(dir.path().join(".git")).unwrap();
         fs::create_dir(dir.path().join("bad name")).unwrap();
         fs::write(dir.path().join("length.chat.lua"), "").unwrap();
-        let found = list(dir.path()).unwrap();
+        let found = list(dir.path(), &[]).unwrap();
         let names: Vec<_> = found.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(names, ["bad name", "cat"]);
         assert!(found[0].1.is_err());

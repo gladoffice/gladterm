@@ -139,9 +139,8 @@ final class Session: ObservableObject {
                 busy = false
                 if case MobileError.Rejected = error { refused() }
                 if case MobileError.Disconnected = error { disconnect() }
-                // The shared client adds a detail if the host had already answered.
-                if case MobileError.Disconnected(
-                    "Could not connect. Check the network and scan a new code from GladTerm.") = error {
+                if case MobileError.Unanswered = error {
+                    disconnect()
                     retry = true
                 } else {
                     notice = message(error)

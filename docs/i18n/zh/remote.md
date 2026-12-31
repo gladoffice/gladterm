@@ -58,12 +58,12 @@ cloudflared tunnel --url http://127.0.0.1:7676
    printf '%s/gladterm-%s/control\n' "${XDG_RUNTIME_DIR:-$(getconf DARWIN_USER_DIR)}" "$(id -u)"
    ```
 
-2. 在B上运行`ssh user@host`，验证主机指纹。设置SSH密钥登录，使连接时无需响应交互提示。如果使用自定义端口、身份文件、IPv6地址或跳板主机，请在`~/.ssh/config`中定义别名。A上的SSH服务器必须允许[StreamLocal转发](https://man.openbsd.org/sshd_config.5#AllowStreamLocalForwarding)。
+2. 在B上运行`ssh user@host`，验证主机指纹。设置SSH密钥登录，使终端中连接时无需回答提示。SSH代理或安全密钥仍可能询问你。GladTerm最多等待一分钟让你回答。针对跳板主机的询问时间要短得多，因为它计入连接超时。按**Esc**取消等待。如果使用自定义端口、身份文件、IPv6地址或跳板主机，请在`~/.ssh/config`中定义别名。如果别名带有自己的`LocalForward`或`RemoteForward`，GladTerm也会建立这些转发，即使它们失败也照常连接。GladTerm占用这类端口期间，你自己用该别名运行`ssh`会打印相关警告。A上的SSH服务器必须允许[StreamLocal转发](https://man.openbsd.org/sshd_config.5#AllowStreamLocalForwarding)。
 3. 在B上的GladTerm中按**Ctrl+Shift+H**，或点击徽标并在设置中选择**主机**。空窗口中同样可以操作。如果会话列表已显示某个SSH目标，也可以点击其旁边的**主机**。输入可信的SSH别名或`user@host`。在第二个输入框中输入A的套接字路径。请仔细核对建议的路径，因为它使用的是B的用户ID。点击**保存并连接**。
 4. **会话**列出选中主机上的会话。选择一行，按**回车**连接，或按**W**以只读模式旁观。如果已有其他控制者，则默认以只读方式打开该会话。**新建终端**在该主机上启动会话。首次连接时，GladTerm不会在主机上安装软件，也不会重启服务。
 5. 本地和SSH标签页可以共存于同一窗口。远程标签页和窗口标题显示SSH目标。用**Ctrl+Alt+P**在**全部**处于选中状态时按目标搜索，按**Ctrl+Shift+T**在当前主机上打开标签页，或按**Ctrl+Shift+O**在停靠栏或标签页中列出其会话。如果接着切换到另一台电脑的标签页，原列表保持不变，并提供带有该电脑名称的**显示**按钮。要返回本地列表，请打开**主机**，点击**本机**旁的**会话**。如果使用`--socket`启动GladTerm，则该行指向原套接字，名称为**启动时指定的套接字**。
 
-**重新连接**。同一窗口中，具有相同SSH目标的标签页共享一条隧道。浏览该主机会话的窗格也会保持隧道打开。关闭该主机的标签页并关闭其会话窗格即可断开连接。A上的会话会继续运行。断开后请按**F5**或点击**重新连接**。GladTerm会等待旧的SSH进程退出，网络中断后这可能需要一些时间。之后它会重建隧道，并且仅尝试重新连接该标签页原先对应的服务实例及会话。检查屏幕并按底栏中的说明继续输入。GladTerm绝不会重放按键。如果发送对话消息或进行经确认的粘贴时连接中断，底栏会显示“**无法确认是否送达。请先查看终端再继续。**”。
+**重新连接**。同一窗口中，具有相同SSH目标的标签页共享一条隧道。浏览该主机会话的窗格也会保持隧道打开。关闭该主机的标签页并关闭其会话窗格即可断开连接。A上的会话会继续运行。断开后请按**F5**或点击**重新连接**。GladTerm会等待旧的SSH进程退出，网络中断后这可能需要一些时间。之后它会重建隧道（可按**Esc**取消），并且仅尝试重新连接该标签页原先对应的服务实例及会话。即使主机仍把已丢失的连接算在内（例如网络切换之后），你的标签页也会收回自己的控制权。检查屏幕并按底栏中的说明继续输入。GladTerm绝不会重放按键。如果发送对话消息或进行经确认的粘贴时连接中断，底栏会显示“**无法确认是否送达。请先查看终端再继续。**”。
 
 关闭窗口时，GladTerm只保存它在启动时连接的服务的标签页布局。下次打开窗口时请再次连接SSH主机。
 
@@ -88,7 +88,7 @@ gladterm codex --cd "$PWD" --detach
 
 托管的Claude Code和Codex启动器提供此事件流。主机会[回收较早的轮次](agents.md#long-conversations-and-search)所占空间。重新连接时恢复仍然保留的部分对话。如果适配器失败，按**F6**返回原始屏幕。直接通过`command claude`或`command codex`启动的CLI、手动转发的`--socket`、自定义适配器及ACP都不会启用此远程对话方式。你仍然可以控制原始TUI。GladTerm无法通过PID连接到其他无关终端中的进程。
 
-[Android和iPhone](../mobile/README.md)还可以使用独立的受限SSH命令。请先从只读模式开始。会话列表在有这些信息时显示程序及活动状态。获得控制权后，可以发送单行文字，并使用专门的方向键、Tab、Enter、Esc及Ctrl+C按钮。手机显示终端的文本快照。结构化对话属于桌面端功能。
+[Android和iPhone](../mobile/README.md)还可以使用独立的受限SSH命令。手机给出的[授权行](../mobile/README.md#connect-over-ssh)能找到通过软件包、安装脚本、Homebrew、Nix或Snap安装的GladTerm。请先从只读模式开始。会话列表在有这些信息时显示程序及活动状态。获得控制权后，可以发送单行文字，并使用专门的方向键、Tab、Enter、Esc及Ctrl+C按钮。如果主机的视图已向上滚动，请先回到底部，即使程序不断重绘也可以做到。手机显示终端的文本快照。结构化对话属于桌面端功能。
 
 ## 手动转发套接字
 
@@ -105,7 +105,7 @@ printf '%s\n' "$host_dir/control"
 ```bash
 local_dir=$(mktemp -d)
 printf '%s\n' "$local_dir/host"
-ssh -NT -o ExitOnForwardFailure=yes -L "$local_dir/host:/tmp/host-dir/control" user@host
+ssh -NTC -L "$local_dir/host:/tmp/host-dir/control" user@host
 ```
 
 在B上再打开一个终端，将`sock`设为B上输出的路径。先运行`list`检查隧道是否能够连接到服务。即使远程端无法访问，本地套接字也可能已经存在。服务器必须允许[StreamLocal转发](https://man.openbsd.org/sshd_config.5#AllowStreamLocalForwarding)。如果服务器禁止此类转发，请联系主机管理员。
@@ -127,7 +127,7 @@ sock=/tmp/client-dir/host
 
 ## 在缓慢的连接上输入
 
-暂停之后，GladTerm会先单独发送第一个输入事件。服务确认接收后，GladTerm可以将此时已排队的普通按键合并发送。单独的回车事件只在前面文字被接受后才传输。在慢速连接上，这可能会多花一次网络往返的时间。一次粘贴或一次输入法提交可以包含多个字符，作为同一个事件发送。
+暂停之后，GladTerm会先单独发送第一个输入事件。服务确认接收后，GladTerm可以将此时已排队的普通按键合并发送。单独的回车事件只在前面文字被接受后才传输。在慢速连接上，这可能会多花一次网络往返的时间。一次粘贴或一次输入法提交可以包含多个字符，作为同一个事件发送。GladTerm始终压缩隧道数据（即使SSH配置中写了`Compression no`），使长内容粘贴能在四秒的时限内到达。对于128 KiB，普通文本需要约0.1 Mbit/s的上传速度，编码数据需要0.3 Mbit/s。线路更慢时，请分段粘贴。
 
 分离标签页会立即关闭其输入队列。如果超时事件和迟到的回复同时到达，优先处理超时事件。两种操作都无法撤回已发送的字节。重新连接后，先检查提示符并清除可能残留的部分命令，再继续。
 
@@ -149,7 +149,7 @@ sock=/tmp/client-dir/host
 
 ## 客户端共享哪些内容
 
-- **控制权**。同一时间只有一条连接拥有控制权，可以发送`input`、调整会话尺寸或改变其滚动位置。两个GUI都会在接受按键前发送`claim`。在同一连接上重复执行`claim`无其他效果。独立脚本也可以通过首次成功的`input`、`scroll`或`resize`获得控制权。如果编号来自较早的列表，请先带上`instance`执行`claim`，因为新的服务会重新使用相同的编号。在`list`中，`controlled`表示会话正在被控制，`detached`表示可以使用。`gladterm terminal send`、`key`和`run`命令不需要控制权。它们可以与主机本机上的窗口同时输入；与任何其他客户端同时输入时，则需要`--shared`。断开后，请等待服务处理EOF，再获取控制权。半开状态的远程连接可能无限期保留控制权。无法强制接管。
+- **控制权**。同一时间只有一条连接拥有控制权，可以发送`input`、调整会话尺寸或改变其滚动位置。两个GUI都会在接受按键前发送`claim`。在同一连接上重复执行`claim`无其他效果。独立脚本也可以通过首次成功的`input`、`scroll`或`resize`获得控制权。如果编号来自较早的列表，请先带上`instance`执行`claim`，因为新的服务会重新使用相同的编号。在`list`中，`controlled`表示会话正在被控制，`detached`表示可以使用。`gladterm terminal send`、`key`和`run`命令不需要控制权。它们可以与主机本机上的窗口同时输入；与任何其他客户端同时输入时，则需要`--shared`。无法强制接管。断开后，请等待服务处理EOF，再获取控制权。如果桌面端的地址改变或电源中断，主机的SSH服务器可能把失效的连接连同控制权保留数小时。在同一标签页中按**F5**可立即替换它：每个桌面视图随`claim`发送一个随机的`secret`，之后带相同`secret`的`claim`会从旧连接接管。该secret只保留在桌面端和服务的内存中，任何回复都不包含它。其他标签页、窗口、电脑或脚本无法以此方式取得控制权。同一标签页关闭后重开也不行，所以在主机断开该连接之前，它会以**旁观**方式打开。要限制这段时间，请在主机的SSH服务器配置中设置[`ClientAliveInterval 15`](https://man.openbsd.org/sshd_config.5#ClientAliveInterval)。在默认的`ClientAliveCountMax`下，服务器会在大约45秒后结束失效连接。手机和已配对的桌面端两者都不需要：主机上的辅助程序在30秒没有请求后即放弃控制权。不支持此功能的服务或桌面端行为与以前相同。
 - **颜色**。`spawn`和`claim`接受`colors`，其中包含19个数值，分别对应16种ANSI颜色、文字、背景和光标。带有`id`的`colors`用于发送新值。如果没有控制权，服务就会忽略新值。服务只将这些颜色用于[回答程序查询](theme.md#programs-follow-your-theme)。
 - **连接**。每个原生标签页有独立的控制连接和单独的显示连接。`watch`使整条控制连接对`input`、`scroll`和`resize`变为只读，并交出它所控制的所有会话的控制权。搜索会临时建立连接，读取该实例的当前屏幕和滚动历史，因此旁观者搜索时共享的视图位置保持不变。`claim`失败时，客户端保持只读。客户端分别获取画面，但共享同一PTY历史记录中的滚动位置。
 - **服务标识**。服务启动时生成随机实例ID。`list`、`spawn`、`claim`和`watch`的响应均包含`instance`。创建会话或获取控制权时，原生客户端将该实例与已经关联到窗口的实例进行核对。显示连接的第一帧也必须匹配。服务拒绝`instance`过期的`spawn`、`claim`和`poll`请求。此ID用于检测服务重启，不提供身份验证。
@@ -192,6 +192,7 @@ cargo test --locked --manifest-path pair/Cargo.toml
 mkdir -p target/ssh-test
 (cd target/ssh-test && apt download openssh-server && dpkg-deb -x openssh-server_*.deb .)
 native-ui/tests/run.sh native-ui/tests/remote.py
+native-ui/tests/run.sh native-ui/tests/remote_slow.py
 native-ui/tests/run.sh native-ui/tests/remote_handoff.py
 native-ui/tests/run.sh native-ui/tests/sharing.py
 native-ui/tests/run.sh native-ui/tests/remote_agents.py "$(command -v claude)" "$(command -v codex)"
@@ -202,4 +203,4 @@ native-ui/tests/run.sh native-ui/tests/mixed_hosts.py --protocols
 native-ui/tests/run.sh native-ui/tests/workspace.py
 ```
 
-它们涵盖主机管理、不重放按键地重新连接到同一个Shell，以及两个窗口之间的交接。[混合主机测试](../native-ui/tests/mixed_hosts.py)从两个窗口和命令行同时使用两台主机和本机，断开并恢复一个连接，并检查每次写入都只到达它自己的终端。加上`--protocols`时，它会在分屏中以三种缩放比例检查像素鼠标，并检查OSC 99。[智能体交接测试](../native-ui/tests/remote_agents.py)在确认任何选项之前就停止，因此不涵盖已登录的对话，也不涵盖移动端输入。[结构化对话测试](../native-ui/tests/remote_chat.py)用本地模型服务器运行原版CLI。用各个CLI运行它的方法见[桌面端测试命令](../native-ui/README.md)。
+它们涵盖主机管理、用户自己的转发失败、不重放按键地重新连接到同一个Shell、在缓慢上行链路上的长内容粘贴，以及两个窗口之间的交接。[混合主机测试](../native-ui/tests/mixed_hosts.py)从两个窗口和命令行同时使用两台主机和本机，断开并恢复一个连接，并检查每次写入都只到达它自己的终端。加上`--protocols`时，它会在分屏中以三种缩放比例检查像素鼠标，并检查OSC 99。[智能体交接测试](../native-ui/tests/remote_agents.py)在确认任何选项之前就停止，因此不涵盖已登录的对话，也不涵盖移动端输入。[结构化对话测试](../native-ui/tests/remote_chat.py)用本地模型服务器运行原版CLI。用各个CLI运行它的方法见[桌面端测试命令](../native-ui/README.md)。

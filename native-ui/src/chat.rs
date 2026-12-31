@@ -19,7 +19,7 @@ use std::{
 
 pub(crate) const REVIEW: &str = "F6: review the permission request.";
 /// How long one press of Send keeps looking for a quiet moment.
-const PATIENCE: Duration = Duration::from_secs(3);
+pub(crate) const PATIENCE: Duration = Duration::from_secs(3);
 /// How long the program can take to report a message that was written.
 const REPORT: Duration = Duration::from_secs(15);
 
@@ -34,6 +34,9 @@ pub(crate) const UNCONFIRMED: &str = "Delivery unknown. Check the terminal befor
 
 pub(crate) const CONVERSATION_CHANGED: &str =
     "Conversation changed. Check the latest message before sending.";
+
+pub(crate) const ANOTHER_CLAUDE: &str =
+    "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.";
 
 const CLEAR_DRAFT: &str = "Clear the original draft in Terminal before sending from Chat.";
 
@@ -227,9 +230,7 @@ pub(crate) fn run_text(runs: &[crate::wire::Run]) -> String {
 fn shows(row: &str, message: &str) -> bool {
     let first = message.trim_start().lines().next().unwrap_or_default();
     !row.is_empty()
-        && (row == first.trim_end()
-            || row.chars().count() >= 8 && first.starts_with(row)
-            || row.starts_with("[Pasted "))
+        && (row == first.trim_end() || row.chars().count() >= 8 && first.starts_with(row))
 }
 
 /// The text of each row, without its place.
@@ -364,35 +365,53 @@ pub(super) fn viewport(f: &Frame, h: Harness) -> String {
     text.trim().to_owned()
 }
 
-fn codex_input_row(f: &Frame) -> Option<usize> {
-    let row = prompt_row(f, Harness::Codex)?;
-    if !f.mode("alt") || !f.mode("bracketed") || row == 0 || row + 1 >= f.lines.len() {
-        return None;
-    }
-    let arrow = &f.lines[row][0];
-    if arrow.0 != 0
-        || arrow.1 != "›"
-        || arrow.4 & 1 == 0
-        || (row - 1..=row + 1).any(|i| f.wraps.binary_search(&i).is_ok())
+/// The first row of the input of Codex. The cursor can be in a later one.
+fn codex_input_start(f: &Frame) -> Option<usize> {
+    let (_, cursor) = f.cursor?;
+    if f.exit.is_some()
+        || f.offset != 0
+        || !f.mode("alt")
+        || !f.mode("bracketed")
+        || cursor >= f.lines.len()
     {
         return None;
     }
-    for i in [row - 1, row + 1] {
-        let line = &f.lines[i];
-        // With NO_COLOR a whole row of unstyled spaces is trimmed.
-        if line.is_empty() && arrow.3 == 0x10151e {
-            continue;
-        }
-        if !line.first().is_some_and(|r| r.0 == 0)
-            || !line.last().is_some_and(|r| r.0 + r.5 == f.cols)
-            || !line
+    let starts = |&row: &usize| f.lines[row].first().is_some_and(|r| r.1.starts_with('›'));
+    let row = (0..=cursor).rev().find(starts)?;
+    let arrow = &f.lines[row][0];
+    let ours = row > 0
+        && arrow.0 == 0
+        && arrow.1 == "›"
+        && arrow.4 & 1 != 0
+        && f.wraps.binary_search(&(row - 1)).is_err()
+        && codex_margin(f, row - 1, arrow)
+        // Between an older message and the input are rows of another color.
+        && f.lines[row..=cursor]
+            .iter()
+            .all(|line| line.iter().all(|r| r.3 == arrow.3));
+    ours.then_some(row)
+}
+
+/// Whether this is the blank row above or below the input with this arrow.
+fn codex_margin(f: &Frame, row: usize, arrow: &crate::wire::Run) -> bool {
+    let line = &f.lines[row];
+    // With NO_COLOR a whole row of unstyled spaces is trimmed.
+    line.is_empty() && arrow.3 == 0x10151e
+        || line.first().is_some_and(|r| r.0 == 0)
+            && line.last().is_some_and(|r| r.0 + r.5 == f.cols)
+            && line
                 .iter()
                 .all(|r| r.3 == arrow.3 && r.1.trim_matches(' ').is_empty())
-        {
-            return None;
-        }
-    }
-    Some(row)
+}
+
+/// The input of Codex, if it is a single row.
+fn codex_input_row(f: &Frame) -> Option<usize> {
+    let row = codex_input_start(f)?;
+    let single = f.cursor.is_some_and(|(_, y)| y == row)
+        && row + 1 < f.lines.len()
+        && (row..=row + 1).all(|i| f.wraps.binary_search(&i).is_err())
+        && codex_margin(f, row + 1, &f.lines[row][0]);
+    single.then_some(row)
 }
 
 // Codex paints its placeholder with SGR 2. The same text typed by the
@@ -701,6 +720,14 @@ impl Profile {
         Ok(text)
     }
 
+    /// The same for a text that a button offers. The user did not write it, so it
+    /// must not hold characters that nobody can see.
+    pub(crate) fn offered(&self, text: &str) -> Result<String, &'static str> {
+        let text = self.message(text)?;
+        chat_view::check_paste(&text, true)?;
+        Ok(text)
+    }
+
     /// Whether the program runs this text instead of answering it.
     pub(crate) fn is_command(&self, text: &str) -> bool {
         // OpenCode runs no command from here. Its messages can start with a path.
@@ -958,6 +985,11 @@ impl Chat {
         self.other_dialog && !self.state.permission && self.harness.hides_prompt(frame)
     }
 
+    /// A dialog of the program takes the place of its prompt.
+    pub fn dialog_open(&self, frame: &Frame) -> bool {
+        self.permission_blocks(frame) || self.other_dialog(frame)
+    }
+
     /// A request or question is open, also before its form can be shown.
     pub fn asks(&self, frame: &Frame) -> bool {
         self.permission_blocks(frame) || self.form.is_some()
@@ -1037,7 +1069,8 @@ impl Chat {
         let Some(row) = prompt_row(frame, harness).and_then(|row| rows(frame).nth(row)) else {
             return false;
         };
-        shows(row.trim_start_matches(['❯', '›', '>']).trim(), &sent.text)
+        let shown = row.trim_start_matches(['❯', '›', '>']).trim();
+        shows(shown, &sent.text) || shown.starts_with("[Pasted ")
     }
 
     /// The terminal gets or has a message that no report confirmed yet. That
@@ -1722,6 +1755,7 @@ impl Client {
             review,
             true,
             self.local(),
+            self.chat.as_ref().and_then(|chat| chat.state.named()),
         );
         let rx = match write {
             Ok(rx) => rx,
@@ -1956,9 +1990,10 @@ impl Client {
         let log = log.map(std::path::Path::to_owned);
         let claude = self.local() && target.program == "claude";
         let group = claude.then_some(target.group);
+        let named = self.chat.as_ref().and_then(|chat| chat.state.named());
         let revision = revision.clone();
         async move {
-            group.is_some_and(Claude::strays)
+            group.is_some_and(|group| Claude::strays(group, named))
                 || match revision {
                     Review::Log(r) => log.is_some_and(|log| !r.matches(&log)),
                     Review::Transcript(t) => !t.current(),
@@ -2156,6 +2191,7 @@ impl Client {
                     .map_or(revision.clone(), Review::Thread),
                 false,
                 self.local(),
+                chat.state.named(),
             )
         } else {
             self.write_prompt(data, target, revision)
@@ -2398,7 +2434,7 @@ pub(crate) mod tests {
             chat.record_pty_write(Ok(Ok(Default::default())), index, text.into())
                 .unwrap();
         }
-        let (worker, results) = crate::worker::Worker::start("claude").unwrap();
+        let (worker, results) = crate::worker::Worker::start("claude", None).unwrap();
         worker
             .enqueue(crate::worker::Request {
                 initial: true,
@@ -2702,6 +2738,10 @@ pub(crate) mod tests {
         assert!(acp.check_draft("/model fast").is_err());
         assert!(acp.check_draft("!pwd").is_err());
         assert!(acp.check_draft("Explain /model").is_ok());
+        assert_eq!(acp.offered("One\n二 🙂").as_deref(), Ok("One\n二 🙂"));
+        for hidden in ["Hi\u{e0041}\u{e0042}", "a\u{202e}b", "a\u{200b}b"] {
+            assert!(acp.message(hidden).is_ok() && acp.offered(hidden).is_err());
+        }
     }
 
     #[test]

@@ -5,7 +5,7 @@ mod animation;
 pub(crate) mod cells;
 
 use super::{
-    Emulator, Size,
+    Emulator, Size, output,
     protocol::STEP,
     vt::{Strip, Vt},
 };
@@ -32,7 +32,10 @@ pub(super) struct Graphics {
     shown: VecDeque<Spot>,
     /// Kitty calls these virtual placements. Text decides where they appear.
     patterns: VecDeque<Pattern>,
-    partial: Option<(String, Vec<u8>)>,
+    /// A Kitty picture whose last part has not come.
+    pub partial: Option<(String, Vec<u8>)>,
+    /// An iTerm2 picture whose last part has not come.
+    pub parts: Option<(String, Vec<u8>)>,
     /// DECSDM. SIXEL pictures start at the top left and never scroll.
     fixed: bool,
     /// Leave the cursor to the right of a SIXEL picture.
@@ -230,15 +233,41 @@ impl Fit {
             f64::from(args.num("X").min(CELL.0 - 1)),
             f64::from(args.num("Y").min(CELL.1 - 1)),
         );
-        let (cols, rows) = (args.num("c").min(4096), args.num("r").min(4096));
+        // Only iTerm2 gives pixels. They fill a part of their last cell.
+        let length = |cells: &str, pixels: &str, cell: f64, start: f64| match args.num(pixels) {
+            0 => {
+                let count = args.num(cells).min(4096);
+                (count, f64::from(count) * cell - start)
+            }
+            n => {
+                let n = f64::from(n).min(4096. * cell);
+                ((n / cell).ceil() as u32, n)
+            }
+        };
+        let (cols, wide) = length("c", "cpx", cw, dx);
+        let (rows, tall) = length("r", "rpx", ch, dy);
         let (sw, sh) = (f64::from(w), f64::from(h));
-        let wide = f64::from(cols) * cw - dx;
-        let tall = f64::from(rows) * ch - dy;
         let (aw, ah) = match (cols, rows) {
             (0, 0) => (sw, sh),
             (_, 0) => (wide, wide * sh / sw),
             (0, _) => (tall * sw / sh, tall),
+            // iTerm2 does not stretch a picture unless a program asks for it.
+            _ if args.num("keep") == 1 => {
+                let scale = (wide / sw).min(tall / sh);
+                (sw * scale, sh * scale)
+            }
             _ => (wide, tall),
+        };
+        // iTerm2 shrinks what is wider than the columns left on the line.
+        let room = f64::from(args.num("room")) * cw;
+        let full = if cols == 0 { aw } else { wide };
+        let (cols, rows, aw, ah) = if room > 0. && full > room {
+            let scale = room / full;
+            // Rounding errors must not add a row.
+            let rows = (tall * scale / ch - 1e-9).ceil() as u32;
+            (args.num("room"), rows, aw * scale, ah * scale)
+        } else {
+            (cols, rows, aw, ah)
         };
         let cells = |given: u32, pixels: f64, cell: f64| match given {
             0 => ((pixels / cell).ceil() as usize).clamp(1, 4096),
@@ -286,13 +315,34 @@ fn cut(tile: &Tile, picture: &Picture, area: [f64; 4]) -> Option<View> {
 }
 
 impl Graphics {
-    pub fn scroll(&mut self, alt: bool, shift: i32, history: usize) {
+    pub fn scroll(&mut self, alt: bool, shift: i32, history: usize, rows: i32) {
         self.shown.retain_mut(|p| {
             if p.alt != alt {
                 return true;
             }
             p.view.y -= shift;
-            p.view.y + p.view.rows as i32 > -(history as i32)
+            p.view.y < rows && p.view.y + p.view.rows as i32 > -(history as i32)
+        });
+        self.collect();
+    }
+
+    pub fn spots(&self) -> impl Iterator<Item = (i32, usize)> {
+        let shown = self.shown.iter().filter(|p| !p.alt);
+        shown.map(|p| (p.view.y, p.view.x))
+    }
+
+    /// The new places of `spots`, in the same order.
+    pub fn move_spots(&mut self, mut spots: impl Iterator<Item = Option<output::Moved>>) {
+        self.shown.retain_mut(|p| {
+            if p.alt {
+                return true;
+            }
+            let Some((y, x)) = spots.next().flatten() else {
+                return false;
+            };
+            p.view.y = y;
+            p.view.x = x.unwrap_or(p.view.x);
+            true
         });
         self.collect();
     }
@@ -331,6 +381,17 @@ impl Graphics {
             serial: self.serial,
             ..Self::default()
         };
+    }
+
+    /// Add a part to `parts`, which can be as large as a picture in one piece.
+    pub fn append(&mut self, part: &str) {
+        if let Some((_, data)) = &mut self.parts {
+            if data.len() + part.len() > MAX_DATA {
+                self.parts = None;
+                return;
+            }
+            data.extend(part.bytes().filter(|b| !b.is_ascii_whitespace()))
+        }
     }
 
     pub fn active(&self) -> bool {

@@ -191,6 +191,9 @@ pub(super) struct SessionState {
     pub load: Option<gpui::Task<()>>,
     /// Loads the list or connects the tab behind [`Panel::Busy`]. Escape cancels it.
     pub browse: Option<gpui::Task<()>>,
+    /// Gives up the SSH connection for a tab that opens again. The rest of that
+    /// work goes on and ends the panel.
+    pub dial: Option<async_channel::Sender<()>>,
     // Only for a failure before the first list. Later ones belong to the view.
     pub error: Option<String>,
 }
@@ -202,6 +205,7 @@ impl SessionState {
             focus: cx.focus_handle(),
             load: None,
             browse: None,
+            dial: None,
             error: None,
         }
     }
@@ -379,6 +383,11 @@ impl Tabs {
         self.check_window_close(window, cx)
     }
 
+    fn cancel_dial(&mut self) -> bool {
+        let dial = self.sessions.dial.take();
+        dial.is_some_and(|cancel| cancel.try_send(()).is_ok())
+    }
+
     fn check_window_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.dialog.is_some()
             || matches!(
@@ -400,6 +409,7 @@ impl Tabs {
         if matches!(self.panel, Some(Panel::Busy)) && self.sessions.browse.take().is_some() {
             self.dismiss_panel(window, cx);
         }
+        self.cancel_dial();
         // A pending claim, release or new tab can change the layout we're
         // about to save. Keep input suspended until the service responds.
         if matches!(self.panel, Some(Panel::Busy | Panel::Closing)) {
@@ -1127,7 +1137,7 @@ impl Tabs {
             return;
         }
         let wait = match self.panel {
-            Some(Panel::Busy) => self.sessions.browse.take().is_none(),
+            Some(Panel::Busy) => self.cancel_dial() || self.sessions.browse.take().is_none(),
             Some(Panel::Closing) => true,
             _ => false,
         };

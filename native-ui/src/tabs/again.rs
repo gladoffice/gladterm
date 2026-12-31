@@ -12,10 +12,12 @@ use super::{
 };
 use crate::{feed::Location, i18n::tr, views::Kind};
 use anyhow::{Result, anyhow};
+use futures_lite::future;
 use gladterm_control::Conversation;
 use gpui::{App, Context, Task, Window, prelude::*};
 use std::{
     collections::{HashMap, HashSet},
+    io::ErrorKind,
     path::Path,
     sync::{
         Arc, Mutex,
@@ -581,11 +583,29 @@ impl Tabs {
                         }
                         Job::Start(start, font) => (*start, font, false, None),
                         Job::Return(route, t) => {
-                            let load = || cx.background_spawn(sessions(route.clone()));
+                            let load =
+                                |cx: &gpui::AsyncApp| cx.background_spawn(sessions(route.clone()));
                             let path = route.path().to_owned();
                             let mut list = match lists.remove(&path) {
                                 Some(list) => list,
-                                None => load().await?,
+                                None => {
+                                    // SSH can wait for a person. Only this step may be
+                                    // given up: a shell before it can already run.
+                                    let (cancel, canceled) = async_channel::bounded(1);
+                                    this.update(cx, |tabs, _| {
+                                        let busy = matches!(tabs.panel, Some(Panel::Busy));
+                                        tabs.sessions.dial = busy.then_some(cancel);
+                                    })?;
+                                    let given_up = async {
+                                        if canceled.recv().await.is_err() {
+                                            std::future::pending::<()>().await;
+                                        }
+                                        Err(ErrorKind::Interrupted.into())
+                                    };
+                                    let list = future::or(load(cx), given_up).await;
+                                    this.update(cx, |tabs, _| tabs.sessions.dial = None)?;
+                                    list?
+                                }
                             };
                             // The service can still count the pane that just closed.
                             while tries > 0
@@ -594,7 +614,7 @@ impl Tabs {
                             {
                                 tries -= 1;
                                 async_io::Timer::after(Duration::from_millis(100)).await;
-                                list = load().await?;
+                                list = load(cx).await?;
                             }
                             let fate = t.fate(&list, resume);
                             let mut start = Start {
@@ -784,7 +804,13 @@ impl Tabs {
                         tabs.select_view(key, w, cx);
                     }
                 }
-                Err(e) => tabs.finish_pending(Some(Panel::ViewError(e.to_string())), w, cx),
+                Err(e) => {
+                    let canceled = e
+                        .downcast_ref::<std::io::Error>()
+                        .is_some_and(|e| e.kind() == ErrorKind::Interrupted);
+                    let error = (!canceled).then(|| Panel::ViewError(e.to_string()));
+                    tabs.finish_pending(error, w, cx)
+                }
             });
         })
         .detach();

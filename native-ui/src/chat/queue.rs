@@ -355,6 +355,17 @@ mod tests {
     }
 
     #[test]
+    fn a_message_that_codex_gave_back_keeps_no_number_in_terminal() {
+        let mut chat = chat();
+        chat.remember(0, "logged".into());
+        chat.remember(1, "given back".into());
+        chat.state.status = "Interrupted";
+        assert_eq!(chat.leave_pty_chat(), None);
+        assert_eq!(chat.sent.len(), 1);
+        assert_eq!(chat.sent[0].text, "logged");
+    }
+
+    #[test]
     fn a_new_request_never_shows_the_folder_of_the_last_one() {
         use crate::chat::form::Records;
         use crate::chat::form::codex::tests::{COMMAND, RUN, run};

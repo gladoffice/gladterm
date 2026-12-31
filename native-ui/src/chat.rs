@@ -538,6 +538,16 @@ fn claude_prompt(f: &Frame) -> Option<String> {
             text.push_str(&first.1);
             rest
         }
+        // Without the keyboard, in a hidden tab or behind another window,
+        // Claude draws no cursor. A selected entry in its footer, which would
+        // take the keys instead, stays inverted.
+        (None, _)
+            if f.mode("focus")
+                && !(f.lines[y + 2..].iter())
+                    .any(|line| line.iter().any(|run| run.2 == arrow.3)) =>
+        {
+            body
+        }
         _ => return None,
     };
     for run in tail {
@@ -808,6 +818,8 @@ pub(crate) struct Chat {
     pub starting: Option<Task<()>>,
     /// A request was just logged. Its dialog may not be on screen yet.
     pub asking: Option<Task<()>>,
+    /// The screen when the last request was reported. None for those in an old log.
+    pub asked_at: Option<u64>,
     /// The user asked this agent to exit.
     pub exiting: bool,
     // Absolute prompt numbers survive journal rotation. User text stays in this tab.
@@ -881,6 +893,7 @@ impl Chat {
             sending: false,
             starting: None,
             asking: None,
+            asked_at: None,
             exiting: false,
             sent: VecDeque::new(),
             leaving: None,
@@ -910,11 +923,14 @@ impl Chat {
 
     /// The log settles a request only when its whole tool batch ends, long after
     /// the answer. Claude replaces its prompt with the dialog, so an empty live
-    /// prompt shows that nothing is waiting for the user.
+    /// prompt shows that nothing is waiting for the user. A screen from before the
+    /// report shows nothing, as a busy Claude can paint its dialog late.
     pub fn permission_blocks(&self, frame: &Frame) -> bool {
         let answered = match self.harness.detector {
             Detector::Native(Harness::Claude) => {
-                self.asking.is_none() && Harness::Claude.accepts_prompt(frame)
+                self.asking.is_none()
+                    && self.asked_at != Some(frame.seq)
+                    && Harness::Claude.accepts_prompt(frame)
             }
             // Its report comes with the screen.
             Detector::Native(Harness::Agy) => !matches!(agy_phase(frame), Phase::Asks(_)),
@@ -1016,6 +1032,12 @@ impl Chat {
                 || shown.starts_with("[Pasted "))
     }
 
+    /// The terminal gets or has a message that no report confirmed yet. That
+    /// ends in time, at the latest after `REPORT`.
+    pub fn unreported(&self) -> bool {
+        self.sending && (self.write.is_some() || self.overdue.is_some())
+    }
+
     /// The task belongs to the window that sent the message, so its page must
     /// stay there until the reply arrives.
     pub fn awaiting_reply(&self) -> bool {
@@ -1027,6 +1049,13 @@ impl Chat {
     pub fn leave_pty_chat(&mut self) -> Option<String> {
         // A key that was not written yet is given up.
         self.pressing = None;
+        // The user can edit there what Codex gave back.
+        if matches!(self.harness.detector, Detector::Native(Harness::Codex))
+            && matches!(self.state.status, "Interrupted" | "Failed")
+            && !self.sending
+        {
+            self.sent.retain(|s| s.index < self.state.prompts);
+        }
         // The first message to OpenCode was typed, also if it has a session by now.
         let direct = self.pending.is_some() && self.harness.sends_directly(&self.state);
         if !self.sending || self.harness.is_acp() || direct {
@@ -1301,9 +1330,16 @@ impl Client {
             }));
         }
         // Codex puts what waited back into its own prompt, or sends it as one.
+        // A single message keeps its text, unless `settle` misses it soon.
         if matches!(chat.harness.detector, Detector::Native(Harness::Codex))
             && matches!(state.status, "Interrupted" | "Failed")
             && !chat.sending
+            && chat
+                .sent
+                .iter()
+                .filter(|s| s.index >= state.prompts)
+                .count()
+                > 1
         {
             chat.sent.retain(|s| s.index < state.prompts);
         }
@@ -2599,6 +2635,12 @@ pub(crate) mod tests {
         // The log can announce a request before its dialog is painted.
         chat.asking = Some(Task::ready(()));
         assert!(chat.permission_blocks(&prompt));
+        // Time alone does not make an old screen new.
+        chat.asking = None;
+        chat.asked_at = Some(prompt.seq);
+        assert!(chat.permission_blocks(&prompt));
+        chat.asked_at = Some(prompt.seq + 1);
+        assert!(!chat.permission_blocks(&prompt));
         let mut codex = Chat::new("codex", None).unwrap();
         codex.state.permission = true;
         assert!(codex.permission_blocks(&prompt));
@@ -2958,6 +3000,36 @@ pub(crate) mod tests {
             mutate(&mut changed);
             assert!(claude_prompt(&changed).is_none());
         }
+    }
+
+    #[test]
+    fn a_claude_prompt_without_the_keyboard_can_send() {
+        let mut f = idle();
+        f.cursor = None;
+        f.modes.push("focus".into());
+        assert_eq!(claude_prompt(&f).as_deref(), Some(""));
+        let run = |text: &str, attributes| {
+            let width = text.len();
+            Run(2, text.into(), 0xd9e2ef, 1, attributes, width, [None; 2])
+        };
+        let with = |f: &Frame, row: usize, run: Run| {
+            let mut f = f.clone();
+            let mut line = f.lines[row].to_vec();
+            line.push(run);
+            f.lines[row] = line.into();
+            f
+        };
+        let arrow = f.lines[1][0].clone();
+        let mut dim = run("Try this", 16);
+        dim.3 = arrow.3;
+        let suggested = with(&f, 1, dim.clone());
+        assert_eq!(claude_prompt(&suggested).as_deref(), Some("Try this"));
+        dim.4 = 0;
+        assert_eq!(claude_prompt(&with(&f, 1, dim)), None);
+        // Enter would open the selected entry of the footer.
+        let mut selected = run("1 shell", 0);
+        selected.2 = arrow.3;
+        assert_eq!(claude_prompt(&with(&f, 3, selected)), None);
     }
 
     /// The prompt of Antigravity after an answer. `#` starts muted text.

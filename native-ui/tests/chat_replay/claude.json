@@ -198,13 +198,11 @@
  ],
  "chat": [
   "You",
-  "Work: AskUserQuestion · Which color? → Blue",
   "Answers: Which color?\n→ Blue",
   "Claude: You chose."
  ],
  "direct": [
   "You: ask me",
-  "Work: AskUserQuestion · Which color? → Blue",
   "Answers: Which color?\n→ Blue",
   "Claude: You chose."
  ]},

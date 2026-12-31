@@ -97,7 +97,6 @@
  ],
  "chat": [
   "You: ask me",
-  "Work: Question · Which color?",
   "Answers: Which color?\n→ Blue",
   "OpenCode: You chose."
  ]},

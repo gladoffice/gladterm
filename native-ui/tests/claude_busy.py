@@ -5,7 +5,7 @@ import sys
 import threading
 
 import classic
-from automation import APP
+from automation import APP, run
 from crash import window
 from editor import clipboard
 from flow import (
@@ -90,6 +90,12 @@ def new_chat(api, fixture, gate, edit):
             wait("CLI answered and Chat accepts input", answered)
             x("sleep", 0.9)
         copied([first, second, third])
+        # Claude draws no cursor in a tab without the keyboard.
+        x("key", "ctrl+Page_Up")
+        wait("tab of Claude hidden", terminal_active)
+        x("sleep", 0.5)
+        run("agent", "message", "Name a river", "--session", 2)
+        wait("message to the hidden tab", lambda: received("Name a river"))
         return
 
     send(first)

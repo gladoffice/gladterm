@@ -5,7 +5,6 @@ use crate::{
 };
 use anyhow::{Result, bail, ensure};
 use gladterm_control::AgentPath;
-use gpui::accesskit::Live;
 use gpui::{Image, SharedString, Task, img};
 use std::{collections::HashSet, sync::Arc};
 
@@ -634,12 +633,15 @@ impl Form {
                     .child(crate::scrollbar::Panel(details)),
             )
             .child(
-                label(cx, ui, self.notice.clone())
+                div()
                     .id("agent-status")
-                    .role(Role::Status)
-                    .announced(Live::Polite)
+                    .text_size(crate::theme::ui_text(cx))
+                    .text_color(rgb(ui.muted))
                     .min_h(px(21.))
                     .truncate()
+                    .when(!self.notice.is_empty(), |s| {
+                        s.child(crate::speech::news(self.notice.clone()))
+                    })
                     .tooltip(tip(self.notice.clone()))
                     .when(self.error, |s| s.text_color(rgb(ui.error))),
             )

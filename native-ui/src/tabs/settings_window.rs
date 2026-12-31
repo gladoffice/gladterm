@@ -542,6 +542,7 @@ impl ChildWindow for SettingsWindow {
 
 impl Render for SettingsWindow {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::speech::listen(w);
         if self.filtering(cx) {
             self.load_font_names(cx);
         }

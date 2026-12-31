@@ -5,15 +5,16 @@
 //! NSAccessibility on macOS and UI Automation on Windows.
 use crate::{Client, grid::Metrics, i18n::msg, wire::Frame, wire::Run};
 use gpui::{
-    A11ySubtreeBuilder, Context, Div, ElementId, Pixels, Point, Role, SharedString, Stateful, Task,
-    Window,
-    accesskit::{Live, Node, Rect, TextDirection, TextPosition, TextSelection},
+    A11ySubtreeBuilder, App, Context, Div, ElementId, Pixels, Point, Role, SharedString, Stateful,
+    Task, Window, WindowId,
+    accesskit::{Live, Node, NodeId, Rect, TextDirection, TextPosition, TextSelection},
     div,
     prelude::*,
     px,
 };
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
+    collections::HashMap,
     ops::Range,
     panic::Location,
     rc::Rc,
@@ -35,6 +36,88 @@ const SPOKEN_CHARS: usize = 1000;
 const RUN: usize = 250;
 
 type Place = (usize, usize);
+
+/// What became of an announcement. A reader says what any window of a program
+/// announces, and gives no hint of which one.
+#[derive(Clone, Copy)]
+enum Told {
+    /// The user was in this window.
+    Now,
+    /// The user is still in another window.
+    NotYet,
+    /// The user came back to it.
+    Later,
+}
+
+/// The announced texts of one window, by the ID of their late announcement.
+#[derive(Default)]
+struct Announced {
+    active: bool,
+    before: HashMap<NodeId, (String, Told)>,
+    now: HashMap<NodeId, (String, Told)>,
+}
+
+thread_local! {
+    static WINDOWS: RefCell<HashMap<WindowId, Announced>> = RefCell::default();
+    /// The window that draws now.
+    static DRAWN: Cell<Option<WindowId>> = const { Cell::new(None) };
+}
+
+/// Forget the texts of a window that closed.
+pub fn install(cx: &mut App) {
+    cx.on_window_closed(|_, window| {
+        WINDOWS.with_borrow_mut(|windows| windows.remove(&window));
+    })
+    .detach();
+}
+
+/// Every window calls this before it draws.
+pub fn listen(window: &Window) {
+    let id = window.window_handle().window_id();
+    DRAWN.set(Some(id));
+    WINDOWS.with_borrow_mut(|windows| {
+        let texts = windows.entry(id).or_default();
+        texts.active = window.is_window_active();
+        texts.before = std::mem::take(&mut texts.now);
+    });
+}
+
+/// Make the text of a node live. macOS and Windows announce a text again when
+/// only this changes, and Linux never does. So a text that was announced stays
+/// live, and one from the user's absence gets a new node on return.
+fn announce(tree: &mut A11ySubtreeBuilder, live: Live) {
+    let id = tree.synthetic_node_id("later");
+    let node = tree.parent_node();
+    let text = match node.role() {
+        Role::Label => node.value(),
+        _ => node.label(),
+    };
+    let text = text.unwrap_or_default().to_owned();
+    let Some(window) = DRAWN.get() else {
+        return;
+    };
+    let told = WINDOWS.with_borrow_mut(|windows| {
+        let texts = windows.entry(window).or_default();
+        let told = match texts.before.get(&id).filter(|(old, _)| *old == text) {
+            Some((_, Told::NotYet)) if texts.active => Told::Later,
+            Some((_, told)) => *told,
+            None if texts.active => Told::Now,
+            None => Told::NotYet,
+        };
+        texts.now.insert(id, (text.clone(), told));
+        told
+    });
+    match told {
+        Told::Now => tree.parent_node().set_live(live),
+        Told::NotYet => {}
+        Told::Later => {
+            let mut line = Node::new(Role::Label);
+            line.set_value(text);
+            line.set_live(live);
+            tree.push_child(id, line);
+        }
+    }
+}
 
 /// Two nodes with one ID stop a debug build, and a release build drops the second.
 /// The line that draws a text keeps equal texts apart. A loop also needs an ID
@@ -97,10 +180,11 @@ pub trait Spoken: StatefulInteractiveElement + Sized {
         self.role(Role::Label).aria_value(text)
     }
 
-    /// Announce the text of this element when it appears or changes. Children
-    /// inherit this, so it belongs on an element without controls.
+    /// Announce the text of this element when it appears or changes, or when the
+    /// user comes back to this window. Children inherit this, so it belongs on
+    /// an element without controls.
     fn announced(self, live: Live) -> Self {
-        self.a11y_synthetic_children(move |node| node.parent_node().set_live(live))
+        self.a11y_synthetic_children(move |tree| announce(tree, live))
     }
 
     /// Nothing behind this dialog answers while it is open.

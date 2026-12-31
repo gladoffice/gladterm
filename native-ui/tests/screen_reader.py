@@ -36,19 +36,21 @@ AGENT = (
     + f"""
 import time
 send(id=read()["id"], result={{"sessionId": "active"}})
-turn = read()
-for text in {REPLY!r}:
-    send(method="session/update", params={{"sessionId": "active", "update": {{
-        "sessionUpdate": "agent_message_chunk",
-        "content": {{"type": "text", "text": text}}
-    }}}})
-    time.sleep(0.1)
-send(id=9, method="session/request_permission", params={{"sessionId": "active",
-    "toolCall": {{"toolCallId": "t", "rawInput": {{"command": "make check"}}}},
-    "options": [{{"optionId": "a", "name": "Allow once", "kind": "allow_once"}},
-        {{"optionId": "r", "name": "Reject", "kind": "reject_once"}}]}})
-assert read()["result"]["outcome"]["optionId"] == "r"
-send(id=turn["id"], result={{"stopReason": "end_turn"}})
+for request in (9, 10):
+    turn = read()
+    for text in {REPLY!r}:
+        send(method="session/update", params={{"sessionId": "active", "update": {{
+            "sessionUpdate": "agent_message_chunk",
+            "content": {{"type": "text", "text": text}}
+        }}}})
+        time.sleep(0.1)
+    send(id=request, method="session/request_permission", params={{
+        "sessionId": "active",
+        "toolCall": {{"toolCallId": f"t{{request}}", "rawInput": {{"command": "make check"}}}},
+        "options": [{{"optionId": "a", "name": "Allow once", "kind": "allow_once"}},
+            {{"optionId": "r", "name": "Reject", "kind": "reject_once"}}]}})
+    assert read()["result"]["outcome"]["optionId"] == "r"
+    send(id=turn["id"], result={{"stopReason": "end_turn"}})
 read()
 """
 )
@@ -623,6 +625,46 @@ def chat():
     wait("focus in the menu", lambda: focused(item))
     x("key", "Escape")
     wait("menu closed", lambda: find(Atspi.Role.MENU_ITEM, "Copy") is None)
+    away(entry)
+
+
+def away(entry):
+    """A question waits in silence while the user is in another window."""
+    question = "Tool permission requested"
+    main = x("getwindowfocus")
+    Atspi.Component.grab_focus(entry)
+    wait("focus on the composer", lambda: focused(entry))
+    x("type", "again")
+    wait("second draft", lambda: text(entry) == "again")
+    with recording("object:announcement") as events:
+
+        def asked():
+            return [value for _, value in events].count(question)
+
+        x("key", "Return")
+        wait("sent", lambda: text(entry) == "")
+        x("key", "ctrl+comma")
+        settings_window(main, "GladTerm · Settings")
+        wait("card", lambda: find(Atspi.Role.ALERT, question), timeout=30)
+        settled()
+        assert asked() == 0, events
+        x("key", "Escape")
+        return_to_main(main)
+        wait("question", lambda: drain() or asked())
+        settled()
+        assert asked() == 1, events
+        # It is not read again after the next visit.
+        x("key", "ctrl+comma")
+        settings_window(main, "GladTerm · Settings")
+        settled()
+        x("key", "Escape")
+        return_to_main(main)
+        settled()
+        assert asked() == 1, events
+    x("key", "ctrl+alt+g")
+    wait("focus on Reject", lambda: pressed_by_enter() == "Reject")
+    x("key", "Return")
+    wait("answered", lambda: find(Atspi.Role.ALERT, question) is None)
 
 
 if __name__ == "__main__":

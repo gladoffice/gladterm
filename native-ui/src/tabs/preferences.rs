@@ -4,7 +4,6 @@ mod agents;
 pub(super) use agents::{agent_program, check_agent};
 pub(super) mod catalog;
 use catalog::Widget;
-use gpui::accesskit::Live;
 mod colors;
 pub(crate) use colors::{Spectrum, Track};
 mod fonts;
@@ -2215,11 +2214,11 @@ impl Editor {
                     .child(self.command(c, button(cx, ui, name), cx))
                     .when_some(updates.message(), |s, text| {
                         s.child(
-                            label(cx, ui, text)
-                                .id("update-status")
-                                .role(Role::Status)
-                                .announced(Live::Polite)
-                                .min_w_0(),
+                            div()
+                                .min_w_0()
+                                .text_size(crate::theme::ui_text(cx))
+                                .text_color(rgb(ui.muted))
+                                .child(crate::speech::news(text)),
                         )
                     })
                     .when_some(updates.newer(), |s, release| {
@@ -2476,12 +2475,11 @@ impl Editor {
             })
             .when_some(status, |r, status| {
                 r.child(
-                    label(cx, ui, status)
-                        .id("settings-status")
-                        .role(Role::Status)
-                        .announced(Live::Polite)
+                    div()
                         .min_w_0()
-                        .when(error.is_some(), |s| s.text_color(rgb(ui.error))),
+                        .text_size(crate::theme::ui_text(cx))
+                        .text_color(rgb(if error.is_some() { ui.error } else { ui.muted }))
+                        .child(crate::speech::news(status)),
                 )
             })
             .child(div().flex_1())

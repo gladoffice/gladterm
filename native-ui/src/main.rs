@@ -1273,6 +1273,7 @@ fn run() -> Result<()> {
             theme::LoadNotice::add(message, cx);
         }
         views::icons::Icons::install(cx);
+        speech::install(cx);
         if !no_plugins {
             packages::install(cx);
         }

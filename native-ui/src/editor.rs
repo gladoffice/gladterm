@@ -1169,6 +1169,7 @@ impl Render for Draft {
         let entity = cx.entity();
         let scroll = self.scroll.clone();
         let reveal = std::mem::take(&mut self.reveal);
+        let drawn = scroll.offset().x;
         let clipped = path && scroll.max_offset().x > px(0.);
         let at_end = index == buf.text.len();
         let last_caret = self.last_caret.clone();
@@ -1200,7 +1201,7 @@ impl Render for Draft {
                             offset.x = end;
                             scroll.set_offset(offset);
                             window.request_animation_frame();
-                        } else if clipped != (end < px(0.)) {
+                        } else if clipped != (end < px(0.)) || drawn != end {
                             window.request_animation_frame();
                         }
                     } else if reveal {

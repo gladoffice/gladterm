@@ -1410,6 +1410,42 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn modify_other_keys_names_shift_when_it_is_held() {
+        let mut frame = frame();
+        // This is what Linux delivers: a symbol comes without its Shift.
+        let sent = |frame: &Frame, symbol: &str, held: Modifiers| {
+            let stroke = Keystroke {
+                modifiers: Modifiers {
+                    shift: false,
+                    ..held
+                },
+                key: symbol.into(),
+                key_char: Some(symbol.into()),
+            };
+            let stroke = frame.with_shift(&stroke, held);
+            let bytes = frame.enhanced(&stroke, crate::input::Event::Press);
+            bytes.map(|bytes| String::from_utf8(bytes).unwrap())
+        };
+        let control = Modifiers::control();
+        let shifted = Modifiers {
+            shift: true,
+            ..control
+        };
+        let alt = Modifiers {
+            alt: true,
+            ..shifted
+        };
+        frame.terminal.modify_keys = 1;
+        assert_eq!(sent(&frame, ">", shifted).unwrap(), "\x1b[27;6;62~");
+        assert_eq!(sent(&frame, "%", alt).unwrap(), "\x1b[27;8;37~");
+        // A French keyboard has a key for this one.
+        assert_eq!(sent(&frame, "!", control).unwrap(), "\x1b[27;5;33~");
+        assert_eq!(sent(&frame, "~", shifted), None);
+        frame.terminal.keyboard = 1;
+        assert_eq!(sent(&frame, ">", shifted).unwrap(), "\x1b[62;5u");
+    }
+
+    #[test]
     fn keys_and_mouse_track_visible_terminal_modes() {
         let mut frame = frame();
         let encode =

@@ -92,12 +92,15 @@ impl Key<'_> {
         let special = matches!(self.name, "enter" | "tab" | "backspace" | "escape");
         let release = event == Event::Release;
         if flags == 0 {
-            if !release
-                && mods != 1
-                && end == 'u'
-                && (special || self.control || self.alt)
-                && (xterm == 2 || special || self.shift && self.control)
-            {
+            // Level 1 leaves alone what has a code already, such as Alt+Backspace.
+            let reported = match self.name {
+                _ if xterm == 2 => special || self.control || self.alt,
+                "enter" => self.control || self.shift && !self.alt,
+                "tab" => self.control,
+                "backspace" | "escape" => false,
+                _ => self.control && self.plain(modes).is_none(),
+            };
+            if !release && mods != 1 && end == 'u' && reported {
                 return Some(format!("\x1b[27;{mods};{key}~").into_bytes());
             }
             return None;
@@ -218,7 +221,7 @@ impl Key<'_> {
                 "6" => 30,
                 "/" | "7" => 31,
                 "8" => 127,
-                k if matches!(k.as_bytes(), [b'@'..=b'_' | b'a'..=b'z']) => k.as_bytes()[0] & 31,
+                k if matches!(k.as_bytes(), [b'@'..=b'~']) => k.as_bytes()[0] & 31,
                 _ => return None,
             }],
             _ if self.alt => self.text?.as_bytes().to_vec(),
@@ -268,4 +271,66 @@ pub fn paste(text: &str, bracketed: bool) -> Result<Vec<u8>, &'static str> {
     } else {
         text.into_owned().into_bytes()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn modify_other_keys_reports_what_xterm_reports() {
+        let sent = |level, keys: &str| {
+            let (mods, name) = keys.rsplit_once('+').unwrap();
+            let key = Key {
+                name,
+                text: None,
+                shift: mods.contains("shift"),
+                alt: mods.contains("alt"),
+                control: mods.contains("ctrl"),
+                platform: false,
+            };
+            let modes = Modes {
+                modify_keys: level,
+                ..Modes::default()
+            };
+            let bytes = key.enhanced(modes, Event::Press);
+            bytes.map(|bytes| String::from_utf8(bytes).unwrap())
+        };
+        // Emacs asks for level 1 and knows no other codes for these.
+        for keys in [
+            "alt+backspace",
+            "ctrl+shift+backspace",
+            "alt+enter",
+            "alt+escape",
+            "shift+tab",
+            "ctrl+c",
+            "ctrl+shift+a",
+            "ctrl+space",
+            "ctrl+shift+space",
+            "ctrl+/",
+            "ctrl+shift+{",
+            "ctrl+shift+~",
+            "ctrl+alt+c",
+            "alt+;",
+        ] {
+            assert_eq!(sent(1, keys), None, "{keys}");
+        }
+        for (keys, code) in [
+            ("ctrl+;", "5;59"),
+            ("ctrl+.", "5;46"),
+            ("ctrl+alt+;", "7;59"),
+            ("ctrl+shift+>", "6;62"),
+            ("ctrl+alt+shift+%", "8;37"),
+            ("ctrl+enter", "5;13"),
+            ("shift+enter", "2;13"),
+            ("ctrl+shift+tab", "6;9"),
+        ] {
+            let code = Some(format!("\x1b[27;{code}~"));
+            assert_eq!(sent(1, keys), code, "{keys}");
+            assert_eq!(sent(2, keys), code, "{keys}");
+        }
+        assert_eq!(sent(2, "alt+backspace").unwrap(), "\x1b[27;3;127~");
+        assert_eq!(sent(2, "ctrl+c").unwrap(), "\x1b[27;5;99~");
+        assert_eq!(sent(2, "ctrl+shift+a").unwrap(), "\x1b[27;6;97~");
+    }
 }

@@ -224,6 +224,7 @@ def many_files(cli):
     def listed(name):
         return name in cli.result("file", "entries", "--json").stdout
 
+    cli.json("dock", "show", "files")
     cli.json("file", "folder", project / "d39")
     wait("last folder", lambda: listed("f19999.txt"))
     git("switch", "main")

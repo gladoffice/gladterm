@@ -13,7 +13,7 @@ use crate::{
     theme::UiColors,
     views::{
         CloseDocument, View, display_path, document_name, filename,
-        follow::{Follower, LONG_PAUSE, Step, project},
+        follow::{Follower, LONG_PAUSE, PAUSE, Step, project},
         icons, image, media, tip,
         transfer::relocated,
     },
@@ -52,6 +52,38 @@ fn a_file_is_followed_from_the_top_of_its_project() {
     std::fs::create_dir_all(&b).unwrap();
     for other in ["", "/elsewhere"] {
         assert_eq!(folders(Path::new(other), &file), HashSet::from([b.clone()]));
+    }
+}
+
+/// The answer to changes that need no check, or not yet. A page that still loads can
+/// be the version before the change, and only after that a check can tell.
+fn without_check(changes: &Changes, file: &Path, loading: bool) -> Option<Step> {
+    let folder = file.parent();
+    let folder = folder.is_some_and(|dir| changes.directories.contains(dir));
+    if !folder && !changes.metadata.contains(file) {
+        return Some(Step::Done);
+    }
+    loading.then_some(Step::Later)
+}
+
+#[test]
+fn a_save_during_a_load_is_checked_after_it() {
+    let file = Path::new("/project/report.docx");
+    let (mut saved, mut replaced) = (Changes::default(), Changes::default());
+    saved.metadata.insert(file.to_owned());
+    replaced.directories.insert("/project".into());
+    for changes in [saved, replaced] {
+        assert!(matches!(
+            without_check(&changes, file, true),
+            Some(Step::Later)
+        ));
+        assert!(without_check(&changes, file, false).is_none());
+        // Nothing waits for another file.
+        let other = Path::new("/elsewhere/a.txt");
+        assert!(matches!(
+            without_check(&changes, other, true),
+            Some(Step::Done)
+        ));
     }
 }
 
@@ -253,7 +285,7 @@ impl Views {
         }
     }
 
-    /// Check only a file being shown again or reported by the Files watcher.
+    /// Check a file that is shown again or that somebody may have written.
     /// No synchronous file access on the UI thread, even for mounted paths.
     pub(crate) fn check_document_change(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.file.clone() else {
@@ -339,7 +371,7 @@ impl Views {
         }));
     }
 
-    /// Files may be closed or show other folders while a program writes the file.
+    /// The Editor watches its file itself. Files may be closed or show other folders.
     pub(in crate::views) fn follow_document(&mut self, cx: &mut Context<Self>) {
         let file = self.file.clone().filter(|_| self.visible);
         let place = file.map(|file| (self.documents.root.clone(), file));
@@ -348,28 +380,24 @@ impl Views {
     }
 
     fn check_file(&mut self, changes: &Changes, _: bool, cx: &mut Context<Self>) -> Step {
-        let Some(file) = self.file.clone() else {
+        let Some(file) = &self.file else {
             return Step::Done;
         };
-        let folder = file
-            .parent()
-            .is_some_and(|dir| changes.directories.contains(dir));
-        if !folder && !changes.metadata.contains(&file) {
-            return Step::Done;
+        let loading = matches!(self.page, Some(Load::Pending { .. }));
+        if let Some(step) = without_check(changes, file, loading) {
+            return step;
         }
-        // Without the file, its text stays. It may only have moved.
-        let find = async move { file.symlink_metadata().is_ok().then_some(file) };
-        let found = cx.background_spawn(find);
-        let check = cx.spawn(async move |this, cx| {
-            if let Some(file) = found.await {
-                let _ = this.update(cx, |v, cx| {
-                    if v.file.as_ref() == Some(&file) {
-                        v.check_document_change(cx);
-                    }
-                });
+        self.check_document_change(cx);
+        // The pause depends on the time that this takes, also with a new load.
+        let busy = |v: &mut Self, _: &mut Context<Self>| {
+            v.documents.check.is_some() || matches!(v.page, Some(Load::Pending { .. }))
+        };
+        let done = cx.spawn(async move |this, cx| {
+            while this.update(cx, busy).unwrap_or(false) {
+                async_io::Timer::after(PAUSE).await;
             }
         });
-        Step::Check(check, LONG_PAUSE)
+        Step::Check(done, LONG_PAUSE)
     }
 
     pub(super) fn finish_check(&mut self, cx: &mut Context<Self>) {

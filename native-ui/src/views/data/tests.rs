@@ -925,10 +925,17 @@ fn a_touched_file_keeps_its_document_and_a_changed_page_stays_in_place() {
         panic!("the text changed");
     };
     assert_eq!(next.text.as_ref().unwrap(), "one\n2\n");
+    // Without its file, a document keeps its text, but cannot bring the file back.
     fs::remove_file(&path).unwrap();
+    for edited in [false, true] {
+        assert!(matches!(reread(&next, root, &path, edited), Reread::Same));
+    }
+    assert!(save_text(root, &path, &next, "3".into(), next.encoding).is_err());
+    assert!(!path.exists());
+    fs::write(&path, "again\n").unwrap();
     assert!(matches!(
-        reread(&touched, root, &path, false),
-        Reread::Other
+        reread(&next, root, &path, false),
+        Reread::Text(..)
     ));
 
     let line = "0123456789abcde\n";
@@ -942,6 +949,32 @@ fn a_touched_file_keeps_its_document_and_a_changed_page_stays_in_place() {
     let (old, new) = (middle.page.unwrap(), next.page.unwrap());
     assert_eq!((new.start, new.end), (old.start, old.end));
     assert_eq!(new.total, old.total + 9);
+}
+
+#[test]
+fn a_document_stays_while_its_folder_is_something_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let (folder, away) = (root.join("notes"), root.join("away"));
+    let path = folder.join("a.txt");
+    fs::create_dir(&folder).unwrap();
+    fs::write(&path, "one").unwrap();
+    let doc = load_view(root, Some(&path), View::Code).unwrap();
+    let source = doc.source.unwrap();
+    let kept = || matches!(reread(&source, root, &path, false), Reread::Same);
+    fs::rename(&folder, &away).unwrap();
+    fs::write(&folder, "a file").unwrap();
+    assert!(kept());
+    fs::remove_file(&folder).unwrap();
+    fs::write(away.join("a.txt"), "other").unwrap();
+    #[cfg(unix)]
+    {
+        symlink(&away, &folder).unwrap();
+        assert!(kept());
+        fs::remove_file(&folder).unwrap();
+    }
+    fs::rename(&away, &folder).unwrap();
+    assert!(!kept());
 }
 
 #[test]

@@ -623,9 +623,16 @@ impl ImageEditor {
         }
     }
 
-    /// Tells an open crop or resize from another one.
+    /// Tells an open crop or resize from another one, also if it cannot be applied.
     pub(in crate::views) fn plan(&self, cx: &App) -> String {
-        format!("{:?}", self.planned(cx))
+        match &self.panel {
+            Some(Panel::Crop(area)) => format!("{area:?}"),
+            Some(Panel::Resize(form)) => {
+                let texts = form.fields.each_ref().map(|field| field.read(cx).text());
+                format!("{texts:?}")
+            }
+            None => String::new(),
+        }
     }
 
     /// Whether an open crop or resize would be lost now.

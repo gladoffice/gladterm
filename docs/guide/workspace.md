@@ -589,7 +589,7 @@ Pictures are decoded in the size that you see, up to 1920 × 1080 and 30 per sec
 
 **If the file changes elsewhere.** While Editor is visible, it follows the file it shows, whether Files is open or not. It checks other documents when you switch back to them. Editor reloads the file if it has no local edits. Changed text keeps your line, column and scroll position but clears undo history. If another program changes a file with unsaved edits, copy your edits somewhere safe before discarding them. Compare the reloaded version and reapply the changes you want. Save checks the original file and content before replacing the file, but another program can still write between the check and the replacement. Avoid simultaneous writers.
 
-**If another program moved or deleted the file,** Editor keeps showing its text, but Save cannot recreate the file. Press **Ctrl+A** and **Ctrl+C** to copy your text, then paste it into a new file. If Files shows both the old and the new folder, the document follows the file instead. **Move to Trash** in Files closes the document instead. If a program moves the old file aside as a backup while saving, the document keeps its original name.
+**If another program moved or deleted the file,** Editor keeps showing its text, but Save cannot recreate the file. Press **Ctrl+A** and **Ctrl+C** to copy your text, then paste it into a new file. For a file in [editable pages](large-files.md), this copies only the current page. Get the rest from another copy or a backup. If Files shows both the old and the new folder, the document follows the file instead. **Move to Trash** in Files closes the document instead. If a program moves the old file aside as a backup while saving, the document keeps its original name.
 
 **Large files.** **Text** opens UTF-8 files over 64 MiB in [editable pages](large-files.md). Navigate by byte range or jump directly to a file search result. Search and editing commands inside Editor apply to the current page. Saving copies the rest from disk and requires space for a replacement file. Smaller files load in full and support other encodings. Very long lines can continue on another display row even when wrapping is off. The line number and the text on disk stay the same. Comments or strings that start far outside the visible region can have incorrect colors.
 
@@ -637,7 +637,7 @@ Choose **Source Control** to [stage a file or hunk, manage branches or commit st
 
 All these lists also work [with the keyboard](git.md#use-git-with-the-keyboard).
 
-If a repository belongs to another account, Git asks you to add its folder to `safe.directory` in your own settings. Do that in a terminal if you trust it, then choose **Refresh**. GladTerm needs Git 2.38 or later for this. The rest of your Git settings does not apply to these views.
+If a repository belongs to another account, Git asks you to add its folder to `safe.directory` in your own settings. Do that in a terminal if you trust it, then choose **Refresh**. GladTerm needs Git 2.38 or later for this. The rest of your Git settings, such as your name and ignore rules, applies only to **Source Control**.
 
 Use trusted projects. History and Worktree need local Git and an initial commit. GladTerm uses the first Git in the absolute folders of its `PATH`. Git preview queries time out after five seconds. Working comparisons can be refused for repositories with clean or process filters or hooks defined in the repository’s Git configuration.
 

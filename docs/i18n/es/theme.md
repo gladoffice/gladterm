@@ -275,7 +275,7 @@ Esto requiere una ventana y un servicio actualizados. Un servicio antiguo sigue 
 
 ### Contraste del texto del terminal
 
-Algunos programas escriben texto gris claro incluso sobre un fondo claro. **Ajustes → Apariencia → Contraste del texto del terminal** oscurece ese texto o lo aclara sobre un fondo oscuro hasta que alcanza la [relación de contraste](https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio) elegida. Elige **3**, **4.5** (predeterminado), **7** o **Desactivado**. El texto que ya es legible conserva su color exacto. El texto tenue necesita dos tercios de la relación seleccionada, por lo que sigue viéndose más débil.
+Algunos programas escriben texto gris claro incluso sobre un fondo claro. **Ajustes → Apariencia → Contraste del texto de la terminal** oscurece ese texto o lo aclara sobre un fondo oscuro hasta que alcanza la [relación de contraste](https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio) elegida. Elige **3**, **4.5** (predeterminado), **7** o **Desactivado**. El texto que ya es legible conserva su color exacto. El texto tenue necesita dos tercios de la relación seleccionada, por lo que sigue viéndose más débil.
 
 Los caracteres de dibujo de cuadros, bloques, patrones braille y símbolos de Powerline conservan sus colores, al igual que el texto sobre una imagen. El texto del mismo color que su fondo permanece oculto. Solo cambia la representación visual, tanto en la ventana como en las capturas de pantalla. El texto copiado, los complementos y `gladterm terminal read` obtienen el original.
 

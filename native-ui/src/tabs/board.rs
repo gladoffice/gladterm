@@ -1635,6 +1635,8 @@ impl Tabs {
 
 const TAG: &str = "gladterm-message-";
 const SESSION: &str = "gladterm-session-";
+/// Before the number of the window that asks. Each window can have a question.
+pub(super) const QUESTION: &str = "gladterm-question-";
 /// The number of alerts that arrived together.
 const GROUP: &str = "gladterm-group";
 
@@ -1682,6 +1684,9 @@ pub(super) fn show_in_system(tag: String, title: String, body: String, cx: &mut 
 fn open_from_system(tag: &str, cx: &mut App) {
     if tag == GROUP {
         return open_group(cx);
+    }
+    if let Some(window) = tag.strip_prefix(QUESTION) {
+        return open_question(window, cx);
     }
     if let Some((id, instance)) = tag.strip_prefix(SESSION).and_then(|t| t.split_once('-')) {
         if let Ok(id) = id.parse() {
@@ -1742,6 +1747,16 @@ fn open_session(instance: &str, id: u64, cx: &mut App) {
     if let Some((_, window)) = found.max_by_key(|(best, _)| *best) {
         let action = Action::Visit((instance.to_owned(), id));
         let _ = window.update(cx, |tabs, w, cx| tabs.jump(action, w, cx));
+    } else {
+        activate(cx);
+    }
+}
+
+/// Show the window that asks. Only the user answers there.
+fn open_question(window: &str, cx: &mut App) {
+    let asks = |w: &gpui::AnyWindowHandle| w.window_id().as_u64().to_string() == window;
+    if let Some(window) = cx.windows().into_iter().find(asks) {
+        let _ = window.update(cx, |_, w, _| w.activate_window());
     } else {
         activate(cx);
     }

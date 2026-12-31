@@ -6,6 +6,7 @@ import re
 import subprocess as sp
 import sys
 from contextlib import contextmanager
+from pathlib import Path
 from queue import Empty, Queue
 from threading import Thread
 
@@ -110,9 +111,22 @@ def withdrawals(cli, first, second):
 
 def permission(cli, agent):
     """The question of a window in the background, until it has an answer."""
-    assert x("getwindowfocus") != cli.wid
+    other = x("getwindowfocus")
+    assert other != cli.wid
     rules(layout="ask")
-    base = agent.start("pane", "list", "--window", cli.window, "--json")
+    ask = ("pane", "list", "--window", cli.window, "--json")
+    # A click shows the window that asks and answers nothing.
+    (DESKTOP / "click").touch()
+    with raises(cli.wid):
+        base = agent.start(*ask)
+    SHOWN.get(timeout=10)
+    x("windowraise", cli.wid, "windowfocus", "--sync", cli.wid, "sleep", 1)
+    assert not Path(f"{base}.code").exists()
+    x("key", "ctrl+alt+g", "Return")
+    assert agent.finish(base)[0] == DENIED
+    x("windowfocus", "--sync", other, "sleep", 0.5)
+
+    base = agent.start(*ask)
     shown = SHOWN.get(timeout=10)
     assert shown["title"] == "An agent asks for permission"
     x("windowraise", cli.wid, "windowfocus", "--sync", cli.wid, "sleep", 1)

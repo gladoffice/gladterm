@@ -35,7 +35,7 @@ GladTerm 터미널의 Claude Code나 Codex에 "터미널 글꼴 크기를 키워
 
 - `gladterm guide TOPIC`은 창이나 네트워크 없이 설치된 버전의 가이드를 출력합니다. 주제에는 `settings`, `shortcuts`, `themes`, `lua`, `plugins` 등이 있습니다.
 - `gladterm settings set font_size=16`은 값을 확인하고 저장합니다. GladTerm은 [먼저 승인을 요청합니다](#cli-permissions). 에이전트가 자체 도구로 파일을 편집할 때는 자체 권한을 따릅니다.
-- `gladterm settings export FILE`은 현재 설정을 저장합니다. `gladterm settings import FILE` 또는 `gladterm settings reset font_size`로 되돌리세요.
+- `gladterm settings export FILE`은 [일부 예외](../cli.md#settings-shortcuts-and-themes)를 제외한 현재 설정을 저장합니다. `gladterm settings import FILE` 또는 `gladterm settings reset font_size`로 되돌리세요.
 - `gladterm settings schema`와 `gladterm shortcut schema`는 `settings.json`과 `keys.json`의 JSON Schema를 출력합니다. 편집기에서 파일에 `"$schema"` 항목이 필요하다면 GladTerm은 그 항목을 유지합니다.
 
 GladTerm은 설정 폴더를 만들 때 에이전트에 이 명령을 안내하는 짧은 `AGENTS.md`와 `CLAUDE.md`를 추가합니다. 변경하거나 삭제해도 됩니다. GladTerm이 이 파일을 다시 쓰지는 않습니다.
@@ -132,11 +132,12 @@ GladTerm은 설정 폴더를 만들 때 에이전트에 이 명령을 안내하�
 - **도구 및 알림**(Ctrl+0)에서는 [팝업, 소리, 앱 아이콘에 표시되는 개수](workspace.md#desktop-notifications-and-sound)를 설정합니다. 그 아래에서는 [스크린샷](terminal.md#save-a-screenshot)을 저장할 폴더를 정합니다.
 - **정보 및 업데이트**에는 설치된 버전과 홈페이지, 문서, GitHub 저장소 링크가 표시됩니다. 버전 번호를 선택하면 브라우저에서 릴리스 페이지가 열립니다. **업데이트 확인**은 [하루에 한 번 최신 버전을 확인](README.md#update-notices)하는 기능을 설정하고 **지금 확인**은 즉시 확인합니다. JSON 키는 `check_updates`(불리언, 기본적으로 켜짐)입니다. **창 다시 시작**과 **서비스 다시 시작**은 [설치된 버전을 시작](README.md#restart-after-an-update)합니다. 실행 중인 서비스가 설치된 버전과 다르면 안내가 표시됩니다.
 - **터미널**(Ctrl+3)에서 **휠 스크롤 줄 수**를 조정하고 필요하면 **오른쪽 클릭으로 복사 또는 붙여넣기**를 켜세요. **Shift+right-click**으로 메뉴를 엽니다.
+- 터미널의 **플러그인 띠 높이**는 터미널 아래 [플러그인](../worker.md#plugins-in-folders-experimental)이 사용할 공간을 설정합니다. JSON 키는 `plugin_strip_height`입니다(24~96픽셀, 기본값 48).
 - 터미널에서 **커서 모양**을 선택하세요. **채워진 블록**은 커서 아래의 글자를 터미널 배경색으로 표시합니다. **빈 블록**과 **세로 막대**는 글자를 그대로 둡니다. 프로그램은 커서 모양을 바꾸거나 숨길 수 있습니다. **항상 깜박임**은 기본적으로 꺼져 있으며 포커스된 터미널에만 적용됩니다. JSON 키는 `cursor_shape`(`solid_block`, `hollow_block`, `vertical_bar` 중 하나)와 `always_blink`(불리언)입니다.
 - 터미널의 **터미널 엔진**에서 프로그램 출력을 해석하는 엔진을 libghostty 또는 Alacritty 중에 고릅니다. 새 세션은 이 엔진을 사용하고 실행 중인 세션은 기존 엔진을 유지합니다. 프로그램 표시가 이상하면 다른 엔진을 시험해 보고 [차이점](../vt.md#protocol-and-platform-limits)을 비교하세요. `gladterm terminal get`으로 세션의 엔진을 확인할 수 있습니다. `gladterm open`, `gladterm run`, `gladterm terminal new`에서 시작한 세션과 서비스 재시작 후 돌아오는 세션에도 적용됩니다. JSON 키는 `terminal_engine`(`"libghostty"`가 기본값이며 `"alacritty"`도 가능)입니다.
 - **모양**에서 **스크롤 막대**를 끄면 창 전체에서 숨깁니다. 휠은 계속 작동합니다.
 - 모양에 있는 **터미널 텍스트 대비**는 [읽기 어려운 터미널 텍스트](../theme.md#terminal-text-contrast)를 더 밝게 또는 어둡게 만듭니다. JSON 키는 `minimum_contrast`(`"off"`, `"3"`, `"4.5"`, `"7"` 중 하나이며 기본값은 `"4.5"`)입니다.
-- [글꼴 및 레이아웃](../theme.md#fonts--layout)에서 **Alt+1**부터 **Alt+8**까지로 역할을 선택해 글꼴, 대체 글꼴 두 개, **글꼴 크기 (px)**, **합자**를 설정하세요. **터미널**에는 고정폭 글꼴 패밀리를 사용하세요. **텍스트 편집기에서 줄 바꿈** 스위치로 텍스트 파일과 설정 JSON 편집기의 화면상 자동 줄 바꿈을 설정합니다. 채팅은 기본적으로 **전체 너비**를 사용합니다. 더 좁은 열을 원하면 **읽기 너비**를 선택하세요.
+- [글꼴 및 레이아웃](../theme.md#fonts--layout)에서 **Alt+1**부터 **Alt+8**까지로 역할을 선택해 글꼴, 대체 글꼴 두 개, **글꼴 크기 (px)**, **합자**를 설정하세요. **터미널**에는 고정폭 글꼴 패밀리를 사용하세요. **텍스트 편집기에서 줄 바꿈** 스위치로 텍스트 파일과 설정 JSON 편집기의 화면상 자동 줄 바꿈을 설정합니다. 채팅은 기본적으로 **전체 너비**를 사용합니다. 더 좁은 열을 원하면 **읽기 너비**를 선택하세요. **메시지를 양쪽에 배치**하면 내 메시지는 오른쪽에, 답변은 왼쪽에 표시됩니다. JSON 키는 `chat_sides`입니다(불리언, 기본값은 꺼짐).
 
 **초기화**는 현재 페이지만 초기화합니다. 언어 페이지에서는 시스템 언어와 글리프 자동 선택으로 되돌립니다. **저장** 또는 **Ctrl+S**로 모양, 글꼴 및 레이아웃, 터미널, 언어, 도구 및 알림, CLI 권한, 정보 및 업데이트에서 공유하는 환경 설정을 모든 창에 적용합니다. **취소**는 미리 보기의 변경 내용을 버립니다. 터미널 글꼴 패밀리나 크기를 바꾸면 이 창 전체의 그리드 확대 배율을 초기화합니다.
 

@@ -44,7 +44,7 @@ gladterm list --details
 gladterm list --json
 ```
 
-`gladterm terminal new --wait -- make test`는 별도 세션에서 프로그램 하나를 실행한 후 출력과 종료 코드를 반환합니다. 입력 및 대기 방법은 [터미널](cli.md#terminals)을 참조하세요.
+`gladterm terminal new --wait -- make test`는 별도 세션에서 프로그램 하나를 실행한 후 출력과 종료 코드를 인쇄합니다. 프로그램이 실패해도 명령 자체는 성공하므로, 스크립트에서는 `--json`을 사용해 `.finished.exit_code`를 읽어야 합니다. 입력 및 대기 방법은 [터미널](cli.md#terminals)을 참조하세요.
 
 에이전트가 사용자의 응답을 필요로 할 때 처리하려면 [상태](cli.md#wait-for-a-status)를 기다리세요. 이 동작은 입력을 전송하지 않습니다. 여러 변경 사항을 계속 추적하려면 [`gladterm events`](cli.md#events)를 사용하세요.
 
@@ -132,6 +132,6 @@ fn main() -> std::io::Result<()> {
 
 ## 현재 제한 사항
 
-레이아웃 스크립트는 종료할 때까지 실행됩니다. 지속적으로 실행되는 창 콜백은 라벨만 반환할 수 있습니다. 에이전트의 승인 요청에 답하거나 채팅 초안에 입력하는 명령은 없습니다. 파일 생성 및 경로 복사는 셸에서 처리합니다. 여러 요청을 연속 실행하는 도중 사용자 입력이 끼어들 수 있습니다. 이전 선택을 대상으로 작업하기 전에 식별자를 갱신하세요. 개별 대응 관계 및 미지원 항목은 [WezTerm 이식 가이드](wezterm.md)를 참고하세요.
+레이아웃 스크립트는 종료할 때까지 실행됩니다. 지속적으로 실행되는 창 콜백은 라벨만 반환할 수 있습니다. 에이전트의 승인 요청에 답하는 명령은 없습니다. `gladterm agent draft`는 채팅의 메시지 입력란을 채우며 [절대 전송하지 않습니다](cli.md#agents). `gladterm editor save-as`는 이름 없는 문서나 편집한 그림으로 파일을 만듭니다. 그 밖의 파일 생성 및 경로 복사는 셸에서 처리합니다. 여러 요청을 연속 실행하는 도중 사용자 입력이 끼어들 수 있습니다. 이전 선택을 대상으로 작업하기 전에 식별자를 갱신하세요. 개별 대응 관계 및 미지원 항목은 [WezTerm 이식 가이드](wezterm.md)를 참고하세요.
 
 [창 통합 테스트](../native-ui/tests/automation.py)는 실제 CLI, Lua, 표준 입출력 MCP 및 두 데스크톱 창을 사용해 검증합니다. Linux에서 빌드한 체크아웃에서 `native-ui/tests/run.sh native-ui/tests/automation.py`로 실행하세요. 포커스 변경, 실시간 라벨, 다시 로드하기 및 반복 실행되는 스크립트에서 복구하는 동작은 `native-ui/tests/run.sh native-ui/tests/window_events.py`로 검증합니다.

@@ -4,7 +4,7 @@
 |---|---|---|
 | Observer un terminal ou y saisir rapidement du texte sur le même réseau | [Réseau Wi-Fi / local](#pair-without-ssh) | Deux appareils joignables et une invitation privée. Aucun accès SSH, VPN ni compte cloud nécessaire. |
 | Utiliser la même vue temporaire à travers différents réseaux | [Cloudflare Tunnel](#use-your-own-cloudflare-tunnel) | Vos propres tunnel, nom d’hôte et connecteur. |
-| Utiliser des onglets distants complets, le chat structuré ou accéder régulièrement au bureau distant | [SSH](#full-desktop-tabs-over-ssh) | Un serveur SSH accessible et la même version de GladTerm sur les deux ordinateurs. |
+| Utiliser des onglets distants complets, le chat structuré ou se connecter régulièrement depuis l’application de bureau | [SSH](#full-desktop-tabs-over-ssh) | Un serveur SSH accessible et la même version de GladTerm sur les deux ordinateurs. |
 
 L’archive Linux comprend les deux composants de bureau. L’[application pour téléphone](../mobile/README.md) constitue un aperçu distinct.
 
@@ -121,9 +121,9 @@ sock=/tmp/client-dir/host
 
 **Rétablir l’onglet d’origine.** Vérifiez d’abord que le service et votre programme fonctionnent toujours sur A. Arrêtez l’ancien tunnel et reconfigurez la redirection au même chemin local sur B. Si SSH s’est arrêté de manière inattendue et a laissé un socket, ne le supprimez qu’après avoir vérifié que l’ancien tunnel est bien arrêté et que le chemin appartient à la redirection temporaire que vous avez créée sur B. **Ne supprimez jamais le socket du service sur A.**
 
-Revenez à l’onglet déconnecté et appuyez sur **F5** ou cliquez sur **Reconnecter**. La saisie reste suspendue dans l’onglet qui a le contrôle. Examinez l’écran, puis suivez les instructions du pied de page pour reprendre la saisie. Appuyez sur **F6** pour rouvrir votre brouillon local. Les frappes et collages déjà envoyés ont peut-être pris effet. Le client ne les renverra pas.
+Revenez à l’onglet déconnecté et appuyez sur **F5** ou cliquez sur **Reconnecter**. La saisie reste suspendue dans l’onglet qui a le contrôle. Examinez l’écran, puis suivez les instructions du pied de page pour reprendre la saisie. Les frappes et collages déjà envoyés ont peut-être pris effet. Le client ne les renverra pas.
 
-Si quelqu’un d’autre a pris le contrôle, attendez qu’il le libère et réessayez. Si le service a redémarré, GladTerm refuse le rattachement, même si l’identifiant de session correspond. Si vous avez choisi un nouveau répertoire privé sur B, copiez votre brouillon de l’ancienne fenêtre et exécutez `list` et `attach` avec le nouveau chemin. Une fois le tunnel arrêté, nettoyez uniquement les répertoires temporaires que vous avez créés.
+Si quelqu’un d’autre a pris le contrôle, attendez qu’il le libère et réessayez. Si le service a redémarré, GladTerm refuse le rattachement, même si l’identifiant de session correspond. Si vous avez choisi un nouveau répertoire privé sur B, exécutez `list` et `attach` avec le nouveau chemin. Une fois le tunnel arrêté, nettoyez uniquement les répertoires temporaires que vous avez créés.
 
 ## Saisir du texte sur des connexions lentes
 
@@ -141,7 +141,7 @@ Contrôlez une session dans GPUI sur A, puis exécutez cette commande sur B. Vou
 ./gladterm --socket "$sock" attach 1 --watch
 ```
 
-1. La fenêtre en lecture seule sur B affiche **Observation**. Vous pouvez sélectionner et copier du texte. La grille suit la position de défilement et les dimensions du client qui a le contrôle. Si l’écran ne tient pas, réduisez la taille de police locale ou agrandissez la fenêtre. Appuyez sur **F6** pour lire. La modification des brouillons et le collage sont désactivés. La fenêtre n’envoie au PTY ni frappes, ni événements de souris, ni événements de focus ou de redimensionnement.
+1. La fenêtre en lecture seule sur B affiche **Observation**. Vous pouvez sélectionner et copier du texte. La grille suit la position de défilement et les dimensions du client qui a le contrôle. Si l’écran ne tient pas, réduisez la taille de police locale ou agrandissez la fenêtre. Le collage est désactivé. La fenêtre n’envoie au PTY ni frappes, ni événements de souris, ni événements de focus ou de redimensionnement.
 2. Sur A, appuyez sur **Ctrl+Shift+O** et choisissez **Libérer** pour Session 1. A continue à observer. Seul cet onglet renonce au contrôle. Les saisies déjà soumises peuvent encore prendre effet.
 3. Sur B, examinez l’écran et cliquez sur **Contrôler**. Si quelqu’un détient encore le contrôle, appuyez sur **Esc** pour continuer à observer. GladTerm ne met pas les demandes en file d’attente et ne force pas la prise de contrôle. Quand le nouveau client qui détient le contrôle entre dans la grille, il peut redimensionner le PTY et déclencher un nouveau rendu de l’interface textuelle. Pour rendre le contrôle à A, répétez les étapes en inversant les rôles.
 

@@ -174,7 +174,7 @@ def exercise(api):
     )
     manifest = tomllib.loads((ROOT / "native-ui/Cargo.toml").read_text())
     version = "v" + manifest["package"]["version"]
-    for name in ("Homepage", "Documentation", "GitHub", version):
+    for name in ("Homepage", "Documentation", "GitHub", version, "NOTICE.md", "FFmpeg"):
         wait(name, lambda name=name: find(Atspi.Role.LINK, name))
     for name in ("New terminal", "Show sidebar"):
         assert not find(Atspi.Role.BUTTON, name), name

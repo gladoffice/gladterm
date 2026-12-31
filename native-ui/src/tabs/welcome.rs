@@ -64,6 +64,7 @@ impl Logo {
         cx: &App,
         actions: Option<gpui::Div>,
     ) -> gpui::Div {
+        let about = actions.is_none();
         let theme = crate::theme::Theme::get(cx);
         let height = 68_f32.min(rect.w * 0.18).min(rect.h * 0.25);
         let artwork = if background.is_light() {
@@ -106,11 +107,26 @@ impl Logo {
                     .child(link("GitHub", "https://github.com/gladoffice/gladterm")),
             )
             .child(
-                link(
-                    concat!("v", env!("CARGO_PKG_VERSION")),
-                    "https://github.com/gladoffice/gladterm/releases",
-                )
-                .text_color(rgb(ui.muted)),
+                div().flex().gap(px(18.)).children(
+                    [
+                        (
+                            concat!("v", env!("CARGO_PKG_VERSION")),
+                            "https://github.com/gladoffice/gladterm/releases",
+                        ),
+                        (
+                            "NOTICE.md",
+                            "https://github.com/gladoffice/gladterm/blob/main/NOTICE.md",
+                        ),
+                        (
+                            "FFmpeg",
+                            "https://github.com/gladoffice/gladterm/blob/main/licenses/FFmpeg.txt",
+                        ),
+                    ]
+                    // An empty window shows only the version.
+                    .into_iter()
+                    .take(if about { 3 } else { 1 })
+                    .map(|(label, url)| link(label, url).text_color(rgb(ui.muted))),
+                ),
             )
     }
 }

@@ -94,6 +94,7 @@ test('discover every public page through robots.txt and the sitemap and read its
 
 test('read every guide from the AI index and follow its absolute links', async ({ request }) => {
   const index = await (await request.get('/llms.txt')).text();
+  expect(index).toContain('The client and prototype reports describe earlier experiments.');
   const full = await (await request.get('/llms-full.txt')).text();
   const parser = new Marked();
   const guides = new Set();

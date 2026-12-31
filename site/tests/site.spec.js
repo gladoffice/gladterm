@@ -1547,6 +1547,57 @@ test('quote a message at the caret without losing the draft', async ({ page }) =
   }
 });
 
+test('Copy comes first and Quote is there only for selected text', async ({ page }) => {
+  await page.goto('/#tour');
+  const demo = page.locator('.screen');
+  const draft = demo.getByLabel('Chat message');
+  const quote = demo.locator('#quote');
+  await expect(demo.locator('.compose-tools button').first()).toHaveAccessibleName('Copy');
+  await expect(quote).toBeHidden();
+  await draft.fill('Before ');
+  await demo.locator('.messages .question').first().selectText();
+  await expect(quote).toBeVisible();
+  await quote.click();
+  await expect(draft).toHaveValue(/^Before > Which cities [^]*Please add Lima\.\n$/);
+  await expect(draft).toBeFocused();
+});
+
+test('Zoom expands the session and restores the layout of the demo', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/#tour');
+  const demo = page.locator('#tour');
+  const zoom = demo.locator('#demo-zoom');
+  const add = demo.getByRole('button', { name: 'New pane' });
+  const panes = [demo.locator('.files'), demo.locator('.editor')];
+  const sizes = () => Promise.all(panes.map((pane) => pane.boundingBox()));
+  for (const card of ['chat', 'split']) {
+    await demo.locator('[data-show=' + card + ']').click();
+    const before = await sizes();
+    await zoom.click();
+    await expect(zoom).toHaveText('Restore');
+    for (const pane of panes) await expect(pane).toBeHidden();
+    const all = await demo.locator('.panes').boundingBox();
+    const session = await demo.locator('.running').boundingBox();
+    expect(session.width).toBeCloseTo(all.width, 0);
+    expect(session.height).toBeCloseTo(all.height, 0);
+    await zoom.press('Enter');
+    await expect(zoom).toHaveText('Zoom');
+    expect(await sizes()).toEqual(before);
+  }
+  // New pane only opens the sidebar, also from an expanded session.
+  await add.click();
+  for (const pane of panes) await expect(pane).toBeVisible();
+  await zoom.click();
+  await add.click();
+  for (const pane of panes) await expect(pane).toBeVisible();
+  await demo.getByLabel('Close Editor').click();
+  await demo.getByLabel('Close left pane').click();
+  await expect(zoom).toBeHidden();
+  await add.click();
+  await expect(panes[0]).toBeVisible();
+  await expect(panes[1]).toBeHidden();
+});
+
 test('Enter on Quote or an empty draft sends nothing', async ({ page }) => {
   await page.goto('/#tour');
   const demo = page.locator('.screen');
@@ -1749,7 +1800,7 @@ test('leaving a picker of the demo with the keyboard closes it', async ({ page }
   await page.goto('/#tour');
   const demo = page.locator('.screen');
   const picker = demo.locator('.picker');
-  await demo.locator('#demo-zoom').click();
+  await demo.locator('#demo-settings').click();
   await page.keyboard.press('F6');
   await expect(picker).toBeVisible();
   await expect(demo.getByLabel('Chat mode')).toHaveAttribute('aria-pressed', 'true');

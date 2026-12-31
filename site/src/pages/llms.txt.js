@@ -8,7 +8,7 @@ export function GET({ site }) {
     );
     const note =
       group === 'Engineering notes'
-        ? 'The architecture guide describes the current code. The client, engine and prototype reports describe earlier experiments. Use the user guide and preview notes for current behavior.\n\n'
+        ? 'The architecture guide describes the current code. The client and prototype reports describe earlier experiments. Use the user guide and preview notes for current behavior.\n\n'
         : '';
     return '## ' + group + '\n\n' + note + links.join('\n');
   });

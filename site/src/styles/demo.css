@@ -207,6 +207,11 @@
   #demo-zoom {
     padding-inline: 0.7em;
   }
+  /* Nothing to expand without a pane beside the session. */
+  &:has(.files[hidden]):has(.editor[hidden]) #demo-zoom,
+  &:has(.files-only) #demo-zoom {
+    display: none;
+  }
   .modes {
     background: var(--paper);
     padding: 3px;
@@ -426,6 +431,18 @@
   }
   .panes:has(.files[hidden]):has(.editor[hidden]) #move-pane {
     display: none;
+  }
+  /* Only at widths that show the button to restore the layout. */
+  @media (min-width: 1021px) {
+    .panes.zoomed {
+      display: flex;
+      .files,
+      .editor,
+      .divider,
+      #move-pane {
+        display: none;
+      }
+    }
   }
   .pane-head {
     height: 2.45em;

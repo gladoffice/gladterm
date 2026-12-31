@@ -421,9 +421,6 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
         .filter((row) => parent(path(row)) === key)
         .map((row) => path(row).split('/').pop())
         .join('  ') || 'Folder not found. Try ls.',
-    excerpt: () =>
-      area.value.slice(area.selectionStart, area.selectionEnd) ||
-      area.value.split('\n').slice(0, 3).join('\n'),
     describe: () => {
       // These two describe the files of the example, not what someone typed.
       const { path: key, draft, changed } = current.dataset;

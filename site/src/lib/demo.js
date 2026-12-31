@@ -176,7 +176,10 @@ document.addEventListener('pointerdown', (e) => {
 
 function showPane(name) {
   if (name === 'running') filesOnly(false);
-  else $('.' + name).hidden = false;
+  else {
+    zoom(false);
+    $('.' + name).hidden = false;
+  }
   state.pane = name;
   for (const button of all('button[data-pane]')) press(button, button.dataset.pane === name);
 }
@@ -267,14 +270,18 @@ function split() {
   sidebar('files');
   $('.editor').hidden = false;
 }
+// Like in the app, New pane adds the sidebar and changes nothing when it is there.
 click('demo-split', () => {
-  if ($('.files').hidden || $('.editor').hidden) split();
-  else {
-    $('.files').hidden = $('.editor').hidden = true;
-    showPane('running');
-  }
+  zoom(false);
+  if ($('.files').hidden) sidebar('files');
 });
 const panes = $('.panes');
+// Zoom leaves only the session until Restore, another tab or a pane that opens.
+function zoom(on) {
+  panes.classList.toggle('zoomed', on);
+  $('#demo-zoom').textContent = on ? messages.restore : messages.zoom;
+}
+click('demo-zoom', () => zoom(!panes.classList.contains('zoomed')));
 const handles = all('[data-resize]');
 // The layout of the demo about panes has Editor above the session.
 const above = (name) => name === 'editor' && panes.classList.contains('stacked');
@@ -412,6 +419,7 @@ let agentView = 'chat';
 function session(next) {
   closing.hidden = true;
   $('.sessions [data-session=' + next + ']').hidden = false;
+  if (next !== state.session) zoom(false);
   if (state.session === 'agent') agentView = state.view;
   drafts[state.session] = input.value;
   input.value = drafts[next];
@@ -760,7 +768,17 @@ click('suggest', () =>
     suggestions.map((q) => [q, () => compose(q)]),
   ),
 );
-click('quote', (e) => insertQuote(e, editor.path() + '\n' + editor.excerpt()));
+// Quote is there while text of the conversation is selected.
+function selected() {
+  const selection = getSelection();
+  return thread.contains(selection.anchorNode) ? selection.toString().trim() : '';
+}
+document.addEventListener('selectionchange', () => {
+  $('#quote').hidden = !selected();
+});
+// A press on the button would clear the selection.
+$('#quote').onmousedown = (e) => e.preventDefault();
+click('quote', (e) => insertQuote(e, selected()));
 click('copy', () => copyText($('#copy'), draft.value || all('.messages .source').at(-1).textContent));
 click('find-in-conversation', () =>
   choose(
@@ -831,19 +849,18 @@ click('demo-min', () => {
   );
 });
 click('demo-max', maximize);
-const zoom = () =>
+const fontSize = () =>
   choose(
-    messages.zoom,
+    messages.fontSize,
     [90, 100, 110, 125].map((value) => [
       value + '%',
       () => screen.style.setProperty('--zoom', value / 100),
     ]),
   );
-click('demo-zoom', zoom);
 click('demo-settings', () =>
   choose(messages.settings, [
     [messages.switchColors, colors],
-    [messages.zoom, zoom],
+    [messages.fontSize, fontSize],
     [messages.wordWrap, () => $('#wrap').click()],
     [messages.restoreLayout, restoreLayout],
   ]),
@@ -862,7 +879,7 @@ click('demo-search', () =>
         mode('chat');
       },
     ],
-    [messages.zoom, zoom],
+    [messages.fontSize, fontSize],
     [messages.switchColors, colors],
   ]),
 );

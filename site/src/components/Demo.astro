@@ -101,6 +101,8 @@ const messages = {
   restoreWindow: t('Restore demo window'),
   minimizeWindow: t('Minimize demo window'),
   zoom: t('Zoom'),
+  restore: t('Restore'),
+  fontSize: t('Font size'),
   settings: t('Demo settings'),
   switchColors: t('Switch light and dark colors'),
   wordWrap: t('Word wrap'),
@@ -279,7 +281,7 @@ const previews = [
             </Button>
           </div>
         </div>
-        <Button label={t('Show or hide split panes')} icon={PanelLeft} size={19} id="demo-split" />
+        <Button label={t('New pane')} icon={PanelLeft} size={19} id="demo-split" />
         <Button label={messages.search} icon={Search} size={19} id="demo-search" />
         <Button
           label={messages.tools}
@@ -603,8 +605,8 @@ const previews = [
                 rows="2"
               ></textarea>
               <div class="compose-tools">
-                <Button label={t('Quote')} icon={Quote} size={15} id="quote" />
                 <Button label={messages.copy} icon={Copy} size={15} id="copy" />
+                <Button label={t('Quote')} icon={Quote} size={15} id="quote" hidden />
                 <small>{messages.waiting}</small>
                 <span class="space"></span>
                 <button id="send">

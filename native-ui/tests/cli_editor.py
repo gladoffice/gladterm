@@ -96,7 +96,8 @@ def follows_other_programs(cli):
     # Behind another view it reads nothing and catches up when it returns.
     views = cli.json("dock", "list")["views"]
     (pane,) = [v for v in views if v["name"].startswith("editor")]
-    git = cli.json("dock", "new", "git", "--to", pane["place"])
+    stack = "--to", pane["place"], "--beside", pane["name"]
+    git = cli.json("dock", "new", "git", *stack)
     assert not document()["visible"]
     file.write_text("1\n2\n3\n")
     sleep(1.5)

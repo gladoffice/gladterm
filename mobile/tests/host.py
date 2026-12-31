@@ -8,6 +8,7 @@ import threading
 import time
 from contextlib import closing, contextmanager
 from pathlib import Path
+from select import select
 from tempfile import TemporaryDirectory
 
 from tests.ssh_tunnel import SSHD, server_config
@@ -26,8 +27,17 @@ def wait(check, timeout=10):
     raise TimeoutError(check)
 
 
+def connect(path):
+    """Connect, or return None while the service does not listen yet."""
+    try:
+        return Connection(str(path))
+    except ConnectionRefusedError:
+        return None
+
+
 @contextmanager
-def daemon():
+def daemon(argv=None):
+    """Run ARGV as session 1, or Bash until it is ready for input."""
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / "control"
         with sp.Popen(
@@ -37,23 +47,65 @@ def daemon():
         ) as process:
             try:
                 wait(path.is_socket)
-                with closing(Connection(str(path))) as client:
+                with closing(wait(lambda: connect(path))) as client:
                     reply = client.call(
                         "spawn",
-                        argv=["bash", "--noprofile", "--norc", "-i"],
+                        argv=argv or ["bash", "--noprofile", "--norc", "-i"],
                         cols=44,
                         rows=12,
                     )
                     assert reply["id"] == 1
                     wait(
                         lambda: (
-                            "bracketed"
+                            argv
+                            or "bracketed"
                             in client.call("poll", id=1, after=0, wait=0)["modes"]
                         )
                     )
                     yield path, client
             finally:
                 process.terminate()
+
+
+def text(client, session=1):
+    frame = client.call("poll", id=session, after=0, wait=0)
+    return "\n".join("".join(run[1] for run in row) for row in frame["lines"])
+
+
+def fill_screen(path, client):
+    """Print rows, so that a test can measure how much of the terminal is visible."""
+    # Only a connection that ends gives control back and leaves CLIENT its own.
+    with closing(Connection(str(path))) as other:
+        other.call("input", id=1, data=list(b"seq 9\r"))
+        wait(lambda: "\n9\n$" in text(client))
+    wait(lambda: not client.call("list")["sessions"][0]["controlled"])
+
+
+def read_line(process):
+    if not select([process.stdout], [], [], 10)[0]:
+        raise TimeoutError("The host did not report its pairing state")
+    return process.stdout.readline().strip()
+
+
+@contextmanager
+def invitation(path, *, control=False, prefix=(), address="127.0.0.1"):
+    """Share as the desktop panel does. Closing the input revokes the share."""
+    args = [*prefix, BIN / "gladterm", "--socket", path, "share", "--pipe"]
+    args += ["--lan", address]
+    if control:
+        args.append("--control")
+    with sp.Popen(args, stdin=sp.PIPE, stdout=sp.PIPE, text=True) as process:
+        try:
+            code = read_line(process)
+            assert code.startswith("gladterm://pair/")
+            yield process, code
+        finally:
+            process.stdin.close()
+            try:
+                process.wait(timeout=5)
+            except sp.TimeoutExpired:
+                process.kill()
+                raise
 
 
 @contextmanager
@@ -222,6 +274,19 @@ for _ in range(4):
             press(name, key)
 
 
+def interrupt(path, client):
+    """Ctrl+C stops a program that never stops drawing. Enter stays strict."""
+    program = "trap 'echo stopped; exec cat' INT; while :; do date +%N; sleep .05; done"
+    session = client.call("spawn", argv=["bash", "-c", program], cols=44, rows=12)
+    with bridge(path, "--control") as writer:
+        rpc(writer, "watch", id=session["id"])
+        old = rpc(writer, "claim")["result"]["revision"]
+        time.sleep(0.5)
+        assert "error" in rpc(writer, "press", key="enter", revision=old)
+        assert rpc(writer, "press", key="interrupt", revision=old) == {"result": None}
+        wait(lambda: "stopped" in text(client, session["id"]))
+
+
 def exercise():
     with daemon() as (path, client):
 
@@ -284,6 +349,7 @@ def exercise():
             assert "private" not in str(catalog)
             assert "Awaiting choice" in rpc(reader, "watch", id=agent)["result"]["text"]
         navigation(path, client)
+        interrupt(path, client)
         print(
             "Read-only, handoff, stale Enter, Bash 42, raw keys and both cursor modes OK"
         )

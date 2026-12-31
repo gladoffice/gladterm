@@ -5,7 +5,7 @@ use russh::{
     ChannelStream, Preferred, client,
     keys::{Algorithm, HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKeyOrCertificate},
 };
-use serde::{Deserialize, de::DeserializeOwned};
+use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
     borrow::Cow,
@@ -112,11 +112,19 @@ pub enum TerminalKey {
 
 #[derive(uniffi::Record, Deserialize)]
 pub struct Snapshot {
+    /// Without the empty rows at its end, because the apps show the end first.
+    #[serde(deserialize_with = "trimmed")]
     pub text: String,
     pub revision: u64,
     pub offset: u32,
     pub controlled: bool,
     pub exit: Option<String>,
+}
+
+fn trimmed<'de, D: Deserializer<'de>>(text: D) -> std::result::Result<String, D::Error> {
+    let mut text = String::deserialize(text)?;
+    text.truncate(text.trim_end_matches('\n').len());
+    Ok(text)
 }
 
 /// The host applies the same rule. An empty draft is valid but cannot be sent.
@@ -506,8 +514,14 @@ impl Mobile {
             )
         })
     }
+    /// Ctrl+C needs control but no current screen. It answers no prompt, and a
+    /// program that keeps drawing would never leave time for it.
     pub fn press(&self, key: TerminalKey, revision: u64) -> Result<()> {
         self.call(|link| {
+            let revision = match (&key, link.screen) {
+                (TerminalKey::Interrupt, Some((shown, _))) => shown,
+                _ => revision,
+            };
             link.input(
                 revision,
                 json!({"op":"press","key":key,"revision":revision}),
@@ -565,6 +579,29 @@ mod tests {
                 json!({"op":"poll"}),
                 json!({"op":"press","revision":5,"key":"escape"}),
             ]
+        );
+    }
+
+    #[test]
+    fn only_interrupt_reaches_a_program_that_keeps_drawing() {
+        let (phone, sent) = fixture(
+            b"\
+            {\"result\":{\"text\":\"1\",\"revision\":4,\"offset\":0,\"controlled\":true}}\n\
+            {\"result\":{\"text\":\"2\",\"revision\":5,\"offset\":0,\"controlled\":true}}\n\
+            {\"result\":null}\n\
+            {\"result\":{\"text\":\"2\",\"revision\":5,\"offset\":0,\"controlled\":false}}\n",
+        );
+        let old = phone.claim().unwrap().revision;
+        phone.poll().unwrap();
+        assert!(phone.press(TerminalKey::Escape, old).is_err());
+        phone.press(TerminalKey::Interrupt, old).unwrap();
+        phone.release().unwrap();
+        assert!(phone.press(TerminalKey::Interrupt, 5).is_err());
+        let sent = requests(&sent);
+        assert_eq!(sent.len(), 4);
+        assert_eq!(
+            sent[2],
+            json!({"op":"press","revision":5,"key":"interrupt"})
         );
     }
 
@@ -804,12 +841,12 @@ mod tests {
         let phone = paired(|mut host| {
             host.read_line(&mut String::new()).unwrap();
             thread::sleep(Duration::from_secs(12));
-            let screen = json!({"text":"ready","revision":1,"offset":0,"controlled":false});
+            let screen = json!({"text":"\nready\n\n","revision":1,"offset":0,"controlled":false});
             let reply = json!({ "result": screen });
             host.get_mut()
                 .write_all(format!("{reply}\n").as_bytes())
                 .unwrap();
         });
-        assert_eq!(phone.watch(1).unwrap().text, "ready");
+        assert_eq!(phone.watch(1).unwrap().text, "\nready");
     }
 }

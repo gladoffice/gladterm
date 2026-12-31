@@ -21,19 +21,19 @@ See [pairing and Cloudflare Tunnel](../docs/remote.md#pair-without-ssh) for cont
    ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
    ```
 
-5. Tap a session to open it in read-only mode. The phone checks for screen changes about every half second. Drag to see the rest of the screen and long-press to copy.
+5. Tap a session to open it in read-only mode. The phone checks for screen changes about every half second. The end of the screen shows first. Drag to see the rest and long-press to copy. On iOS 26 and earlier, this copies the whole screen.
 
 ## Find and control a running agent
 
-The session list shows the PTY, PID and foreground program or configured agent when available. Tap **Refresh** to update the list. Managed agents can report activity such as **Working** or **Needs approval**. For [many agents](../docs/agents.md#status-of-agents-without-events) launched directly from the shell, the host reads the activity from the screen. Others show only a program name. The apps do not show the **Needs input** status of the desktop yet. **Available** and **In use** describe who controls the terminal, independently of agent activity. Always read the current screen before acting on a prompt.
+The session list shows the PTY, PID and foreground program or configured agent when available. The list updates every 10 seconds while it is open. Tap **Refresh** to update it at once. Managed agents can report activity such as **Working** or **Needs approval**. For [many agents](../docs/agents.md#status-of-agents-without-events) launched directly from the shell, the host reads the activity from the screen. Others show only a program name. The apps do not show the **Needs input** status of the desktop yet. **Available** and **In use** describe who controls the terminal, independently of agent activity. Always read the current screen before acting on a prompt.
 
 1. If the desktop has control, press **Ctrl+Shift+O** there and click **Release**. On the phone, tap **Take control**. If the desktop was scrolled up, return to the bottom to enable input.
 2. Finish choosing any keyboard candidates, then tap **Send** to type a single line. Check what the program echoes, then tap **Enter** separately to submit. A local draft disables Enter until you send or clear it.
 3. Use the arrows to navigate a menu or shell history. Use **Tab** for completion or focus. **Esc** often closes a menu and **Ctrl+C** can interrupt a running task. Each tap goes directly to the live program, which may act immediately. Navigation keys never edit the phone's unsent draft.
-4. If the screen changes while you hold a key or **Send**, lift your finger, read the new prompt and tap again only if you still want to send the input.
+4. If the screen changes while you hold **Send** or a key other than **Ctrl+C**, lift your finger, read the new prompt and tap again only if you still want to send the input.
 5. Tap **Release** to let the desktop take control again. Leaving the session also releases control and discards any local draft.
 
-When the app moves to the background, it disconnects and discards unsent input. After a network interruption, reconnect, select the session, and take control again. The app never replays keystrokes. Input you already sent may have taken effect. If the phone takes control and then stops sending requests, a dedicated bridge process on the host times out after 30 seconds, exits, and releases control.
+When the app moves to the background, it disconnects and discards unsent input. After a network interruption, reconnect, select the session, and take control again. While a paired terminal is open, the screen stays on, because locking the phone also disconnects and a new connection needs a new code. The app never replays keystrokes. Input you already sent may have taken effect. If the phone takes control and then stops sending requests, a dedicated bridge process on the host times out after 30 seconds, exits, and releases control.
 
 ## Permissions and limits
 
@@ -41,7 +41,7 @@ The [OpenSSH options `restrict` and `command`](https://man.openbsd.org/sshd.8#AU
 
 - **Read only.** The phone can see the PID, program or agent name, activity, control status and current screen of every GladTerm session for this user, including any sensitive information on screen. The catalog omits directories, workspace names and event contents. The host rejects requests to take control, send input, create sessions, or close them. You can't limit access to a project or a single terminal.
 - **Allow control.** The phone can also take control, return to the live screen, send single-line text and press individual keys. An existing shell lets the phone run any command the user can run. Grant this permission only to devices you fully trust with the account. You must respond to permission prompts yourself. If you lose your phone, revoke its public key on every host and terminate its existing SSH connections. Removing a host on the phone only deletes its saved address and fingerprint.
-- **Terminal display.** The app shows the raw terminal's current viewport as plain text and leaves the PTY size unchanged. It has no full keyboard, terminal colors, independent scrollback, structured Chat, attachments, background notifications, or option to start sessions. Full-screen TUIs and double-width characters may look different from their desktop versions. If rapid screen updates cause the host to reject input, review the new screen before trying again.
+- **Terminal display.** The app shows the raw terminal's current viewport as plain text and leaves the PTY size unchanged. It has no full keyboard, terminal colors, independent scrollback, structured Chat, attachments, background notifications, or option to start sessions. Full-screen TUIs and double-width characters may look different from their desktop versions. If rapid screen updates cause the host to reject input, review the new screen before trying again. **Ctrl+C** also reaches a program that keeps drawing.
 - **Connections and keys.** With SSH, the phone connects directly to the host, independently of the desktop host manager. It doesn't read the computer's `~/.ssh/config` or use desktop plugins. The phone generates its own pairing key. Android encrypts it with a key in Android Keystore and stores it in an app directory excluded from backups. iOS uses Keychain.
 - **App previews.** The recent apps screen hides open terminals. On Android 9 to 12, this requires marking the window as secure while a terminal is open, which also blocks screenshots and screen recording of it. Other screens, including the session list, stay visible in the preview on those versions.
 - **Custom sockets.** If the SSH login uses a different runtime directory or the daemon has a custom socket path, edit the command in the host's authorization line to read `~/.local/bin/gladterm --socket /absolute/path/on/host/control mobile`. Keep the trailing ` --control` for devices allowed to take control. Never build this command from untrusted input.
@@ -78,6 +78,8 @@ PYTHONPATH=$PWD python3 mobile/tests/host.py
     --language python --no-format --out-dir target/debug)
 PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" python3 mobile/tests/connection.py
 PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" python3 mobile/tests/pair.py
+# Give a host, a phone and a laptop a network namespace each. This needs no root.
+PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" unshare -Urn python3 mobile/tests/pair.py --lan
 # Leave the real invitation open for two minutes and check that it expires.
 PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" python3 mobile/tests/pair.py --expiry
 ```
@@ -96,11 +98,20 @@ echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
 PATH="${ANDROID_HOME:-$HOME/Android/Sdk}/platform-tools:$PATH" PYTHONPATH=$PWD uv run --with uiautomator2==3.12.0 python mobile/tests/android.py
 ```
 
+The [test of a paired phone](tests/paired.py) uses an API 36 image and the network of the emulator, so airplane mode really cuts the connection. Its [keyboard](tests/ime/Keyboard.java) marks and commits text as a Chinese input method does. The test covers composition during rotation and with keyboards of several heights, a prompt that changes under a finger, canceling, airplane mode, the background and revocation. It shows nothing about real keyboards, Wi-Fi or touch screens.
+
+```bash
+mobile/tests/ime/build.sh
+PYTHONPATH=$PWD uv run --with uiautomator2==3.12.0 python mobile/tests/paired.py
+```
+
 The [app language test](tests/languages.py) needs an API 33 or newer disposable emulator named `gladterm-test` with the debug APK installed. It exercises the public key permission switch in French and both Chinese locales, then resets the app language. Run this from the same environment as the Android test.
 
 ```bash
 PYTHONPATH=$PWD uv run --with uiautomator2==3.12.0 python mobile/tests/languages.py
 ```
+
+The [mobile workflow](../.github/workflows/ios.yml) runs all of these tests on GitHub and keeps the APK, the pictures and the log of the emulator for three days. Its iOS job also pairs the simulator with a service on the runner.
 
 ### Check on a phone
 

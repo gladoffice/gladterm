@@ -21,6 +21,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.zxing.client.android.Intents
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 
@@ -35,12 +36,16 @@ private fun QuickPair(model: Controller) {
         scan.contents?.let(model::pair)
     }
     val prompt = stringResource(R.string.pair_prompt)
+    val camera = stringResource(R.string.pair_camera)
     Surface(shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Heading(stringResource(R.string.pair_once), stringResource(R.string.pair_hint))
             Primary(R.string.scan_code, !model.busy) {
                 scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                    .setPrompt(prompt).setBeepEnabled(false).setOrientationLocked(false))
+                    .setPrompt(prompt).setBeepEnabled(false).setOrientationLocked(false)
+                    // Without both, the library says that the camera is broken.
+                    .addExtra(Intents.Scan.SHOW_MISSING_CAMERA_PERMISSION_DIALOG, true)
+                    .addExtra(Intents.Scan.MISSING_CAMERA_PERMISSION_DIALOG_MESSAGE, camera))
             }
             TextButton(onClick = { model.pastingInvitation = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.paste_invite))

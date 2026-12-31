@@ -41,6 +41,8 @@ final class Session: ObservableObject {
     @Published private(set) var catalog: Catalog?
     @Published private(set) var terminal: (id: UInt64, screen: Snapshot)?
     @Published private(set) var busy = false
+    // No host answered, so the invitation still counts.
+    @Published private(set) var retry = false
     @Published var notice: String?
     @Published var draft = ""
 
@@ -59,6 +61,7 @@ final class Session: ObservableObject {
 
     func connect(_ target: Destination) {
         link = Link()
+        retry = false
         perform({ try await $0.open(target) }) { self.catalog = $0 }
     }
 
@@ -136,7 +139,13 @@ final class Session: ObservableObject {
                 busy = false
                 if case MobileError.Rejected = error { refused() }
                 if case MobileError.Disconnected = error { disconnect() }
-                notice = message(error)
+                // The shared client adds a detail if the host had already answered.
+                if case MobileError.Disconnected(
+                    "Could not connect. Check the network and scan a new code from GladTerm.") = error {
+                    retry = true
+                } else {
+                    notice = message(error)
+                }
             }
         }
     }
@@ -149,6 +158,23 @@ final class Session: ObservableObject {
         } else {
             disconnect()
             notice = reason
+        }
+    }
+
+    // A host closes a paired connection that is silent for 30 seconds.
+    func refreshList() async {
+        while !Task.isCancelled {
+            do {
+                try await Task.sleep(nanoseconds: 10_000_000_000)
+                guard let link, terminal == nil else { return }
+                if busy { continue }
+                let result = try await link.run { try $0.sessions() }
+                if !Task.isCancelled, !busy, self.link === link, terminal == nil { catalog = result }
+            } catch {
+                guard !Task.isCancelled, terminal == nil, catalog != nil else { return }
+                pollFailed(error)
+                return
+            }
         }
     }
 

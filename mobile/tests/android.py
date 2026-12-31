@@ -13,7 +13,16 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import uiautomator2
-from host import ROOT, approval_session, daemon, ssh_host, wait
+from host import (
+    ROOT,
+    approval_session,
+    daemon,
+    fill_screen,
+    invitation,
+    ssh_host,
+    text,
+    wait,
+)
 
 SDK = Path(os.environ.get("ANDROID_HOME", Path.home() / "Android/Sdk"))
 SERIAL = os.environ.get("ANDROID_SERIAL", "emulator-5582")
@@ -57,7 +66,7 @@ def find(text):
             if text in item["text"] or text == item.get("content-desc"):
                 return item
         if time.monotonic() > end:
-            capture("error")
+            capture("error " + re.sub(r"\W+", " ", text).strip()[:40])
             raise AssertionError((text, [n["text"] for n in nodes]))
         time.sleep(0.25)
 
@@ -119,20 +128,36 @@ def replace_key():
     assert second != first and "--control" not in second
 
 
+def readable():
+    """Three lines of the terminal stay visible beside the keyboard."""
+    node = find("$")
+    top, bottom = (int(n) for n in re.findall(r",(\d+)\]", node["bounds"]))
+    density = int(re.findall(r"\d+", adb("shell", "wm", "density"))[-1]) / 160
+    assert (bottom - top) / density >= 54, node["bounds"]
+
+
+def keyboard():
+    return "mInputShown=true" in adb("shell", "dumpsys", "input_method")
+
+
+def turn(side, rotation):
+    device().set_orientation(side)
+    wait(lambda: device().info["displayRotation"] == rotation)
+    time.sleep(1)  # A tap before the end of the animation misses its target.
+
+
 def landscape():
     """Keep the draft and some terminal lines while typing in landscape."""
-    device().set_orientation("left")
+    turn("left", 1)
     try:
         device()(className="android.widget.EditText").click()
-        wait(lambda: "mInputShown=true" in adb("shell", "dumpsys", "input_method"))
+        capture("landscape")
+        wait(keyboard)
         time.sleep(1)  # Let the keyboard finish opening.
         find("echo gladterm42")
-        node = find("$")
-        top, bottom = (int(n) for n in re.findall(r",(\d+)\]", node["bounds"]))
-        density = int(re.findall(r"\d+", adb("shell", "wm", "density"))[-1]) / 160
-        assert (bottom - top) / density >= 54, node["bounds"]
+        readable()
     finally:
-        device().set_orientation("natural")
+        turn("natural", 0)
     find("echo gladterm42")
 
 
@@ -198,35 +223,22 @@ for label in ("Enter", "Send"):
     find("Control allowed")
 
 
+def paste(code):
+    click("Paste invitation")
+    find("Invitation link")
+    device()(className="android.widget.EditText").set_text(code)
+    tap(next(n for n in screen() if n["text"] == "Connect"))
+
+
 def pair_once():
-    with (
-        daemon() as (path, client),
-        sp.Popen(
-            [
-                ROOT / "target/release/gladterm",
-                "--socket",
-                path,
-                "share",
-                "--pipe",
-                "--lan",
-                "127.0.0.1",
-            ],
-            stdin=sp.PIPE,
-            stdout=sp.PIPE,
-            text=True,
-        ) as host,
-    ):
+    with daemon() as (path, client), invitation(path) as (_, code):
         client.call("input", id=1, data=list(b"echo paired_screen\r"))
-        invitation = host.stdout.readline().strip()
-        address = urlsplit(invitation).path.lstrip("/")
+        address = urlsplit(code).path.lstrip("/")
         endpoint = urlsplit(urlsafe_b64decode(address + "==").decode())
         port = f"tcp:{endpoint.port}"
         adb("reverse", "--no-rebind", port, port)
         try:
-            click("Paste invitation")
-            find("Invitation link")
-            device()(className="android.widget.EditText").set_text(invitation)
-            tap(next(n for n in screen() if n["text"] == "Connect"))
+            paste(code)
             find("Read-only access")
             click("PTY 1")
             find("Read only")
@@ -271,6 +283,7 @@ def exercise():
             entries = client.call("list")["sessions"]
             return next(s["controlled"] for s in entries if s["id"] == 1)
 
+        fill_screen(path, client)
         approval_session(client)
         click("Add host")
         find("Host address")
@@ -309,14 +322,9 @@ def exercise():
         landscape()
         click("Send")
         find("$ echo gladterm42")
-
-        def text():
-            frame = client.call("poll", id=1, after=0, wait=0)
-            return "\n".join("".join(r[1] for r in row) for row in frame["lines"])
-
-        assert "\ngladterm42\n" not in text()
+        assert "\ngladterm42\n" not in text(client)
         click("Enter")
-        wait(lambda: "\ngladterm42\n" in text())
+        wait(lambda: "\ngladterm42\n" in text(client))
         find("\ngladterm42\n$")
         click("Up arrow")
         history = find("\n$ echo gladterm42")["text"]
@@ -325,7 +333,7 @@ def exercise():
         if not protects_terminal():
             capture("terminal")
         click("Down arrow")
-        find("\ngladterm42\n$\n")
+        wait(lambda: any(n["text"].endswith("\ngladterm42\n$") for n in screen()))
         click("Release")
         wait(lambda: not controlled())
         click("Take control")
@@ -337,11 +345,11 @@ def exercise():
         click("Reconnect")
         click("PTY 1")
         find("Read only")
-        assert not controlled() and text().count("echo gladterm42") == 1
+        assert not controlled() and text(client).count("echo gladterm42") == 1
         click("Take control")
         wait(controlled)
         find("In control")
-        assert "unsent" not in text()
+        assert "unsent" not in text(client)
         assert not any("unsent" in n["text"] for n in screen())
         adb("shell", "input", "keyevent", "HOME")
         # A cold launcher can delay onStop. Stay below the 30s bridge timeout.

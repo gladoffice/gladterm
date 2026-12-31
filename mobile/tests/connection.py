@@ -4,9 +4,9 @@ import gladterm_mobile as api
 from host import daemon, ssh_host, wait
 
 
-def contains(link, text):
+def contains(link, text, at_end=False):
     frame = link.poll()
-    if frame and text in frame.text:
+    if frame and (frame.text.endswith(text) if at_end else text in frame.text):
         return frame
 
 
@@ -58,7 +58,7 @@ def exercise():
                 assert history.text.count("echo 远程验证") == 2
                 assert history.text.count("\n远程验证\n") == 1
                 link.press(api.TerminalKey.DOWN, history.revision)
-                wait(lambda link=link: contains(link, "\n远程验证\n$\n"))
+                wait(lambda link=link: contains(link, "\n远程验证\n$", at_end=True))
                 children[-1].terminate()
                 children[-1].wait(timeout=5)
                 try:

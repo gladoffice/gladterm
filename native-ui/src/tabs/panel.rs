@@ -689,7 +689,7 @@ impl Tabs {
         self.refresh_sessions(route, None, false, window, cx);
     }
 
-    fn refresh_sessions(
+    pub(super) fn refresh_sessions(
         &mut self,
         route: Route,
         error: Option<String>,

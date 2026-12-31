@@ -125,7 +125,8 @@ fn safe_settings() -> &'static Path {
 }
 
 /// Git from the folders where GladTerm looks for every program. Only absolute ones
-/// count, so a repository never brings its own.
+/// count, so the current folder never matters. As in a shell, a folder of a
+/// repository counts if the PATH names it in full.
 fn program() -> PathBuf {
     let name = format!("git{}", std::env::consts::EXE_SUFFIX);
     let found = gladterm_control::AgentPath::detect().find(&name);

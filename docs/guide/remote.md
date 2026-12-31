@@ -2,7 +2,9 @@
 
 [Guide](README.md) · [Session handoff](workspace.md#reattach-and-restore) · [Troubleshooting](troubleshooting.md)
 
-The **host** runs the service, terminal engine, shell and programs. The **desktop** draws the window and handles the clipboard, input methods, Chat adapters and local drafts. Both can run on the same computer. For remote desktop use, run matching GladTerm versions on two Linux computers you trust. The host can run headless.
+The **host** runs the service, terminal engine, shell and programs. The **desktop** draws the window and handles the clipboard, input methods, Chat adapters and local drafts. Both can run on the same computer. For remote desktop use, run matching GladTerm versions on two computers you trust. The host can run headless.
+
+The host needs Linux or macOS. The desktop can run on Linux, macOS or Windows. Our automated tests connect a Linux desktop to a Linux host. On macOS they start the service over SSH, but the window runs on the same Mac. They do not cover an SSH connection from a macOS or Windows desktop, or from another computer to a macOS host. Before you connect from Windows, read about [shared computers](../windows.md#desktop). On a Mac host, a service that you start over SSH [cannot use the login keychain](../macos.md#limitations).
 
 **Treat the control socket like access to your shell.** Its holder can read screens, start programs and remove sessions, even sessions someone else controls. Keep the socket and any forwarding endpoint in private directories. Use your own trusted account over SSH.
 

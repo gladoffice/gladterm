@@ -4,7 +4,7 @@
 |---|---|---|
 | Quickly watch or type in a terminal on the same network | [Wi-Fi / LAN](#pair-without-ssh) | Two reachable devices and a private invitation. No SSH, VPN or cloud account required. |
 | Use the same short-lived viewer across networks | [Cloudflare Tunnel](#use-your-own-cloudflare-tunnel) | Your own tunnel, hostname and connector. |
-| Use full remote tabs, structured Chat or repeat desktop access | [SSH](#full-desktop-tabs-over-ssh) | An accessible SSH server and matching Linux builds. |
+| Use full remote tabs, structured Chat or repeat desktop access | [SSH](#full-desktop-tabs-over-ssh) | An accessible SSH server and the same GladTerm version on both computers. |
 
 The Linux archive includes both desktop ends. The [phone app](../mobile/README.md) is a separate preview.
 
@@ -42,7 +42,7 @@ Unlike LAN mode, the helper binds only to IPv4 loopback on port 7676. Traffic on
 
 ## Full desktop tabs over SSH
 
-**For SSH, use two Linux machines you control, both connecting to the same trusted account.** Use the same version on both machines. Host A runs `gladtermd`, the PTYs, the terminal engine, the shell, and your applications. It needs no graphical desktop. Client B runs the GUI, input method, clipboard, and Chat adapters, and stores your drafts locally. When you close the window on B, sessions keep running as long as the daemon on A stays up.
+**For SSH, use two machines you control, both connecting to the same trusted account.** Use the same version on both machines. The [guide](guide/remote.md) says which systems can be the host and the desktop, and what is tested. Host A runs `gladtermd`, the PTYs, the terminal engine, the shell, and your applications. It needs no graphical desktop. Client B runs the GUI, input method, clipboard, and Chat adapters, and stores your drafts locally. When you close the window on B, sessions keep running as long as the daemon on A stays up.
 
 ## Connect from the desktop
 

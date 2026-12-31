@@ -237,6 +237,13 @@ class Paired(unittest.TestCase):
                 wait(lambda: shown("Paste invitation"), timeout=5)
         time.sleep(2)
         assert shown("Paste invitation") and not shown("Disconnected")
+        with share(self.path) as (process, code):
+            paste(code)
+            find("Control allowed")
+            with paused(process):
+                click("PTY 1")
+                click("Back")
+                wait(lambda: shown("Paste invitation"), timeout=5)
         with share(self.path) as (_, code):
             self.control(code)
             before = self.text()

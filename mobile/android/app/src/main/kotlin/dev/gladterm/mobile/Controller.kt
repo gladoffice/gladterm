@@ -247,7 +247,7 @@ class Controller(private val scope: CoroutineScope, context: Context) {
             action {
                 page = Page.Sessions(current.host, remote { sessions() })
             }
-        } else if (!busy || current is Page.Connecting || current is Page.Add) {
+        } else if (!busy || current is Page.Connecting || current is Page.Add || current is Page.Sessions) {
             disconnect()
             page = Page.Home
             notice = ""

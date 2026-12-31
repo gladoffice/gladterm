@@ -69,7 +69,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Sign in to Claude Code or gh on a real Mac whose service was started over SSH. Check folder links and SSHFS names there too.
 - [ ] Try the exchange of plugin folders on Windows. [A test](native-ui/src/packages/installer.rs) keeps a file open during an update and a removal. It has to pass there.
 - [x] Try OSC 99 notifications and the pixel mouse [over a real SSH connection](native-ui/tests/mixed_hosts.py). The mouse was checked in a split of two hosts at the scales 1, 1.25 and 1.5 on X11, notifications at scale 1.
-- [ ] Try OSC 99 notifications and the pixel mouse on macOS.
+- [x] Try OSC 99 notifications and the pixel mouse on macOS in a [real window](native-ui/tests/macos.sh). Notifications were checked inside the window and in the list, not in the Notification Center.
 - [x] Compare the speed of plain text output [before and after the picture protocols](bench/daemon.md#plain-output-before-and-after-the-picture-protocols). The service shows no clear change.
 - [x] Name Kitty's `rowcolumn-diacritics.txt` in [NOTICE.md](NOTICE.md#dependency-inventory).
 - [x] Support [Files multi-selection](native-ui/tests/file_moves.py) across folders with shared actions, mixed permissions, the total size of selected files and conflict checks before moving entries.

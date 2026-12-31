@@ -590,7 +590,7 @@ gladterm wait 5 --until ready,approval --timeout 600
 | 0 | The session reached a state. |
 | 1 | Invalid arguments or no connection to the service. |
 | 2 | The timeout passed. |
-| 3 | The session is closed or unknown, or it exited while you waited for something else. |
+| 3 | The session is closed or unknown, or it exited while you waited for something else. Also if the agent ended, left the foreground or was replaced about five seconds ago, unless you also wait for `exited`. |
 | 4 | No status for five seconds, for example because the program is not a known agent or shows nothing the rules know. This check is off when you also wait for `exited`. |
 
 `gladterm agent wait` does the same for a pane or the calling terminal.
@@ -610,7 +610,7 @@ The command asks the service twice a second and costs nothing while nobody waits
 | `gladterm run NAME --acp --list-sessions [TEXT] [--cd DIR] [-- ARG ...]` | List saved conversations in a directory without a PTY. Optional text filters displayed titles and IDs, ignoring case. |
 | `gladterm run NAME --acp --resume ID [--cd DIR] [--detach] [-- ARG ...]` | [Continue a saved ACP conversation](agents.md#continuing-a-saved-acp-conversation) by agent session ID. |
 | `gladterm plugin list` | Show installed plugins. |
-| `gladterm plugin install [--native] FILE` | Install a trusted file as it is when the command starts. Use `--native` for a native executable. Review existing copies before updating. |
+| `gladterm plugin install NAME.chat.lua` | Install a trusted [Chat adapter](extensions/chat.md) as it is when the command starts. Review existing copies before updating. |
 | `gladterm plugin install FOLDER` | Install a [plugin in a folder](worker.md#plugins-in-folders-experimental). It stays off. |
 | `gladterm plugin remove NAME` | Remove the installed filename including its extension, such as `length.chat.lua`, or the ID of a plugin in a folder that is off. |
 | `gladterm plugin replay NAME EVENTS.jsonl` | Preview an installed Chat adapter with local records offline. |

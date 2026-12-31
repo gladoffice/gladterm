@@ -7007,7 +7007,7 @@ Permission: layout
 | `caller` | Who asks: session and agent. Without an agent it is the user |
 | `levels` | One entry per level: level, rule, granted |
 | `saved` | Permissions for good: agent, level |
-| `sessions` | Permissions until a session ends, of all agents: session, agent, level. Null from a service older than this program |
+| `sessions` | Permissions until a session ends, of all agents: session, agent, level. Missing from a service older than this program |
 
 #### permission revoke
 

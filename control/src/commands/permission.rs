@@ -35,7 +35,7 @@ record! {
         /// Permissions for good: agent, level
         pub saved: Vec<Saved>,
         /// Permissions until a session ends, of all agents: session, agent, level.
-        /// Null from a service older than this program
+        /// Missing from a service older than this program
         pub sessions: Option<Vec<SessionPermission>>,
     }
 }

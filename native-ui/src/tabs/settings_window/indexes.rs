@@ -125,10 +125,8 @@ impl Indexes {
             .when(self.reset, |row| {
                 row.child(
                     div()
-                        .id("search-memory-reset")
-                        .role(Role::Status)
                         .text_color(rgb(ui.link))
-                        .child(tr("Inputs and filters were reset.")),
+                        .child(crate::speech::news(tr("Inputs and filters were reset."))),
                 )
             })
             .child(
@@ -295,12 +293,14 @@ impl Indexes {
                 row()
                     .id(("excluded", i))
                     .tooltip(tip(text.clone()))
-                    .child(div().flex_1().min_w_0().truncate().child(text))
-                    .child(button(cx, ui, tr("Remove")).on_click(cx.listener(
-                        move |s, _, _, cx| {
-                            s.indexes.run(Some(Action::Include(path.clone())), cx);
-                        },
-                    ))),
+                    .child(div().flex_1().min_w_0().truncate().child(text.clone()))
+                    .child(
+                        button(cx, ui, tr("Remove"))
+                            .aria_description(text)
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                s.indexes.run(Some(Action::Include(path.clone())), cx);
+                            })),
+                    ),
             );
         }
         card.child(body)

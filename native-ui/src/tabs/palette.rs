@@ -1119,14 +1119,18 @@ impl Palette {
         if let Some(result) = &p.feedback {
             let feedback = div()
                 .id("command-feedback")
-                .role(Role::Status)
                 .max_h(px(88.))
                 .overflow_y_scroll();
             footer = footer.child(match result {
                 Ok(cmd) => feedback
                     .text_color(rgb(ui.link))
-                    .child(msg("Saved  ·  {}", &[&tr(cmd.spec().title)])),
-                Err(message) => feedback.text_color(rgb(ui.warning)).child(message.clone()),
+                    .child(crate::speech::news(msg(
+                        "Saved  ·  {}",
+                        &[&tr(cmd.spec().title)],
+                    ))),
+                Err(message) => feedback
+                    .text_color(rgb(ui.warning))
+                    .child(crate::speech::news(message.clone())),
             });
         } else if p.mode == Cmd::Help {
             footer = footer.child(crate::speech::text(tr(

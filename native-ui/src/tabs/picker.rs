@@ -205,7 +205,11 @@ impl Picker {
             .max_h(gpui::relative(0.6))
             .overflow_y_scroll()
             .text_size(crate::theme::ui_text(cx))
-            .child(div().text_color(rgb(ui.muted)).child(note))
+            .child(
+                div()
+                    .text_color(rgb(ui.muted))
+                    .child(crate::speech::text(note)),
+            )
             .children(self.packages.iter().map(|found| package_row(found, ui, cx)))
     }
 }

@@ -143,6 +143,11 @@ def place(node):
     return attributes.get("posinset"), attributes.get("setsize")
 
 
+def heard(events, text):
+    """Wait until the reader was told exactly this."""
+    wait(text, lambda: drain() or text in [value for _, value in events])
+
+
 def terminal():
     return find(Atspi.Role.TERMINAL)
 
@@ -300,7 +305,8 @@ def tools():
             ("Right", "Select an area"),
         ):
             x("key", key)
-            wait(name, lambda name=name: drain() or events and events[-1][1] == name)
+            heard(events, name)
+            events.clear()
     x("key", "Escape", "Escape")
     wait("menu closed", lambda: find(Atspi.Role.MENU, "Tools") is None)
 
@@ -432,6 +438,9 @@ def settings():
     press("Tab", "Refresh")
     x("key", "Tab")
     wait("focus on automatic updates", check_box)
+    with recording("object:announcement") as events:
+        x("key", "alt+r")
+        heard(events, "Inputs and filters were reset.")
     x("key", "ctrl+7")
     wait("Plugins", lambda: find(Atspi.Role.BUTTON, "Install / update…"))
     press("Tab", "Install / update…")
@@ -454,6 +463,20 @@ def settings():
     wait("focus on the next one", lambda: pressed_by_enter() not in (None, first))
     x("key", "Return")
     wait("focus on its name", lambda: pressed_by_enter() is None)
+    x("key", "Escape")
+    return_to_main(main)
+
+
+def refusal():
+    """The reader hears why the palette does not run a command."""
+    main = x("getwindowfocus")
+    x("key", "ctrl+shift+p")
+    settings_window(main, "GladTerm · Command palette")
+    x("type", "permission.focus")
+    wait("command", lambda: find(Atspi.Role.LIST_ITEM, "Go to permission question"))
+    with recording("object:announcement") as events:
+        x("key", "Return")
+        heard(events, "No agent is asking for permission.")
     x("key", "Escape")
     return_to_main(main)
 
@@ -713,6 +736,7 @@ if __name__ == "__main__":
                 with local_service(), window(cli=CLI[:1]):
                     unsaved()
                     settings()
+                    refusal()
                     notifications()
                 # Pasting asks first with an input method other than Fcitx.
                 os.environ["XMODIFIERS"] = "@im=none-here"

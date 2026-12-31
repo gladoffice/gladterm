@@ -27,6 +27,7 @@ use crate::tabs::dialog::{Dialog, Outcome, Prompt};
 use crate::{
     chat_view::Draft,
     i18n::{msg, tr},
+    platform::input::is_command,
     theme::UiColors,
 };
 use gpui::{
@@ -219,7 +220,7 @@ impl Edit {
                             cx.stop_propagation();
                             cx.notify();
                         }
-                    } else if e.keystroke.modifiers.secondary(cx) && e.keystroke.key == "s" {
+                    } else if e.keystroke.key == "s" && is_command(e, cx) {
                         cx.stop_propagation();
                         v.save(w, cx);
                     }

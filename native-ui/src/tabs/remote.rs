@@ -124,7 +124,7 @@ pub(super) struct Hosts {
     highlighted: Option<usize>,
     target: Entity<Draft>,
     socket: Entity<Draft>,
-    error: Option<String>,
+    pub(super) error: Option<String>,
 }
 
 impl Hosts {

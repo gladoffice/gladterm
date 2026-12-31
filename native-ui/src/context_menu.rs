@@ -4,7 +4,10 @@ use crate::speech::Spoken;
 use crate::{
     Client, Mode,
     i18n::{shortcut, tr},
-    platform::shortcuts::{key_name, matches},
+    platform::{
+        input::types_with_alt_gr,
+        shortcuts::{key_name, matches},
+    },
     theme::{Color, Theme},
 };
 use gpui::{
@@ -504,10 +507,12 @@ impl<C: Clone + 'static> Actions<C> {
         {
             return Some(self.items[i].command.clone());
         }
-        if let Some(item) = self
-            .items
-            .iter()
-            .find(|item| item.command.is_some() && matches(&e.keystroke, &item.shortcut))
+        // AltGr is Ctrl and Alt on Windows. A letter must not run a command.
+        if !types_with_alt_gr(e)
+            && let Some(item) = self
+                .items
+                .iter()
+                .find(|item| item.command.is_some() && matches(&e.keystroke, &item.shortcut))
         {
             return item.command.clone().map(Some);
         }

@@ -259,6 +259,16 @@ impl Tabs {
             let window = cx.open_window(options, move |w, cx| {
                 cx.new(|cx| {
                     SettingsWindow::watch_focus(w, cx);
+                    let settings = cx.weak_entity();
+                    w.on_window_should_close(cx, move |w, cx| {
+                        let may = settings.update(cx, |s, cx| s.may_close(w, cx));
+                        let may = may.unwrap_or(true);
+                        if !may {
+                            // It can be minimized or behind another window.
+                            w.activate_window();
+                        }
+                        may
+                    });
                     let tabs = main.read(cx).unwrap();
                     let (keys, launchers) = (tabs.keys.clone(), tabs.launchers.clone());
                     let mut s = SettingsWindow {
@@ -348,11 +358,14 @@ impl SettingsWindow {
     }
 
     pub(super) fn workspace(
-        &self,
+        &mut self,
         w: &mut Window,
         cx: &mut Context<Self>,
         run: impl FnOnce(&mut Tabs, &mut Window, &mut Context<Tabs>),
     ) {
+        if !self.may_close(w, cx) {
+            return;
+        }
         let opened = self.main.update(cx, |tabs, w, cx| {
             w.activate_window();
             if tabs.blocked(cx).is_some() {
@@ -366,8 +379,10 @@ impl SettingsWindow {
         }
     }
 
-    pub(super) fn close(&self, w: &mut Window, cx: &mut Context<Self>) {
-        child_window::close(self.main, w, cx);
+    pub(super) fn close(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.may_close(w, cx) {
+            child_window::close(self.main, w, cx);
+        }
     }
 
     pub(super) fn select(&mut self, page: Page, w: &mut Window, cx: &mut Context<Self>) {

@@ -413,7 +413,7 @@ pub(super) struct Dialog {
     layer: Option<Layer>,
     action: Action,
     input: Entity<Draft>,
-    error: Option<String>,
+    pub(super) error: Option<String>,
     index: usize,
     import: Option<Family>,
     included: [bool; 3],

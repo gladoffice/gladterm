@@ -934,7 +934,7 @@ impl Client {
             })
             .on_key_down(cx.listener(|client, event: &gpui::KeyDownEvent, _, cx| {
                 let k = &event.keystroke;
-                if k.key == "c" && k.modifiers.secondary(cx) {
+                if k.key == "c" && crate::platform::input::is_command(event, cx) {
                     let text = client.selected_chat_text();
                     if !text.is_empty() {
                         cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));

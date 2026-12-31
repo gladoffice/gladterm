@@ -22,7 +22,7 @@ The private key stays in [Keychain](https://developer.apple.com/documentation/se
 
 ## Build with GitHub Actions
 
-Add the [workflow](../../.github/workflows/ios.yml) to the repository's default branch. In Actions, select **GladTerm iOS → Run workflow** and leave `ad_hoc` unchecked. The job uses Xcode on a [macOS 26 runner](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md). It generates the project with XcodeGen and runs the UI tests in the simulator. Pull requests that change the iOS app or shared core also run this job without signing credentials.
+Add the [workflow](../../.github/workflows/ios.yml) to the repository's default branch. In Actions, select **GladTerm iOS → Run workflow** and leave `ad_hoc` unchecked. The job uses Xcode on a [macOS 26 runner](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md). It generates the project with XcodeGen and runs the UI tests in the simulator. Pull requests that change the phone apps, their tests, the shared core or pairing also run this job without signing credentials. Another job of the workflow builds the Android app and [tests it in an emulator](../README.md#run-the-tests).
 
 - `testInvalidInvitationShowsRecoveryInEnglish` submits an invalid invitation and checks that the app clears it and explains how to continue.
 - `testUnusedInvitationCanBeTriedAgain` uses a valid code that no computer answers and checks that the app offers the same code again.

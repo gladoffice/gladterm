@@ -633,7 +633,7 @@ Antes de [preparar cambios o hacer un commit](git.md), comprueba la ruta y la ra
 3. Elige **Cambios en los archivos** en el pie del panel para explorar los archivos del parche debajo de los mismos datos del commit. Haz clic en un nombre de archivo para saltar a su sección. Usa el botón de dos columnas del pie para comparar las líneas antiguas y nuevas una junto a la otra. El botón de dos filas vuelve al parche unificado. **Historial** vuelve a la posición anterior en la lista.
 4. Elige **Árbol de trabajo** para comparar con HEAD los archivos bajo seguimiento, incluidos los cambios preparados y los que aún no lo están. Los archivos sin seguimiento quedan excluidos. En un submódulo, solo otro commit cuenta como cambio, tanto aquí como en los parches de los commits. En un archivo de texto almacenado con Git LFS, el parche lo indica en lugar de comparar líneas, porque GladTerm no ejecuta filtros. El editor no muestra marcas de cambios para un archivo así. El panel [sigue por sí solo la mayoría de los cambios](git.md#use-git-with-the-keyboard).
 
-Elige **Control de versiones** para [preparar un archivo o un fragmento, gestionar ramas o crear un commit con los cambios preparados](git.md). Elige **Historial por línea** para ver quién modificó por última vez una línea de un archivo bajo seguimiento. También funciona con el primer commit.
+Elige **Control de versiones** para [preparar un archivo o un fragmento, gestionar ramas o crear un commit con los cambios preparados](git.md). Elige **Commit por línea** para ver quién modificó por última vez una línea de un archivo bajo seguimiento. También funciona con el primer commit.
 
 Todas estas listas también se pueden usar [con el teclado](git.md#use-git-with-the-keyboard).
 

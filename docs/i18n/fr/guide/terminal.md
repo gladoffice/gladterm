@@ -68,7 +68,7 @@ GladTerm ne peut pas détecter une invite de mot de passe sous Windows, à l’i
 Survolez la clé à droite des onglets ou cliquez dessus, puis pointez sur **Capture d’écran**. Appuyez sur **Ctrl+Shift+J** pour ouvrir le même menu depuis le clavier. Les touches fléchées permettent de s’y déplacer, **→** ou **Entrée** ouvre un sous-menu, **←** revient en arrière et **Esc** ferme un niveau à la fois.
 
 - **Sélectionner une zone** (**Ctrl+Shift+S**) ouvre la boîte de dialogue de capture d’écran de votre bureau, où vous choisissez n’importe quelle partie de n’importe quel écran. GladTerm déplace le résultat dans votre dossier de captures d’écran, de sorte que la copie enregistrée dans leur propre dossier par des bureaux comme GNOME disparaît. L’annulation n’enregistre rien. Cela nécessite `xdg-desktop-portal` avec un backend adapté à votre bureau.
-- **Toutes les lignes du terminal** répertorie toutes les vues ouvertes capables d’enregistrer la totalité de leur contenu, à commencer par la vue actuelle. Un terminal inclut la ligne conservée la plus ancienne jusqu’à l’écran en direct, soit jusqu’à 4 000 lignes d’historique plus l’écran. Un onglet en arrière-plan est enregistré sans y basculer. Si la sortie change pendant l’exportation, attendez la fin de la commande et réessayez. Un programme plein écran utilisant l’écran alternatif dispose de sa propre grille sans l’historique du shell.
+- **Tout le contenu** répertorie toutes les vues ouvertes capables d’enregistrer la totalité de leur contenu, à commencer par la vue actuelle. Un terminal inclut la ligne conservée la plus ancienne jusqu’à l’écran en direct, soit jusqu’à 4 000 lignes d’historique plus l’écran. Un onglet en arrière-plan est enregistré sans y basculer. Si la sortie change pendant l’exportation, attendez la fin de la commande et réessayez. Un programme plein écran utilisant l’écran alternatif dispose de sa propre grille sans l’historique du shell.
 - **Capture d’écran défilante** est expérimentale. Elle [assemble une page de n’importe quelle application](#join-a-long-page-with-scroll-select) pendant que vous faites défiler son contenu.
 
 Associez un raccourci à **Capturer la vue entière** (`screenshot.all`) dans Raccourcis clavier pour enregistrer directement la vue actuelle.
@@ -79,7 +79,7 @@ L’exportation de l’historique de défilement nécessite un service de sessio
 
 ### Enregistrer un fichier entier ou une vue des différences
 
-**Toutes les lignes du terminal** répertorie également les fichiers texte et les différences Git ouverts et enregistre chacun sous forme d’une seule grande image verticale.
+**Tout le contenu** répertorie également les fichiers texte et les différences Git ouverts et enregistre chacun sous forme d’une seule grande image verticale.
 
 - **Éditeur** enregistre le texte complet, y compris les modifications non enregistrées et les lignes repliées, avec les numéros de ligne, les marques Git et le thème et la police actuels. Le retour automatique à la ligne se comporte comme dans le volet. Si **Retour à la ligne automatique** est désactivé, l’image s’élargit jusqu’à 2 400 pixels de texte et ne scinde que les lignes plus longues. Si vous sélectionnez du texte, seules les lignes sélectionnées sont enregistrées, dans leur intégralité.
 - **Git** enregistre les différences ouvertes, en vue unifiée ou côte à côte. Si la vue n’affiche qu’une partie des différences, une note apparaît à la fin.

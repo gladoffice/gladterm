@@ -30,13 +30,13 @@ Si un archivo o el índice han cambiado desde que los revisaste, comprueba prime
 | **Control de versiones** | **Intro** muestra el parche del archivo. **Espacio** prepara o retira el archivo del área de preparación. **Tab** va al mensaje de commit y vuelve a la lista. |
 | Un parche en **Control de versiones** | **Espacio** prepara o retira del área de preparación el bloque de cambios que contiene la línea seleccionada. Una línea en el borde izquierdo marca ese bloque. |
 | **Ramas** | **Intro** solicita confirmación antes de cambiar a la rama. |
-| **Historial por línea** | **Intro** abre el commit de la línea. |
+| **Commit por línea** | **Intro** abre el commit de la línea. |
 
 **Alt+Left** vuelve a la lista. **Esc** vuelve al terminal. Un campo con el foco del teclado conserva sus teclas.
 
 En la primera fila de cada vista de Git están sus botones y la rama. Debajo están la carpeta y **Actualizar**. Al actualizar, se vuelve a cargar lo que muestra la vista y se conserva la vista en paralelo. Hasta que termina, los botones para preparar o retirar del área de preparación están deshabilitados. Un parche abierto permanece abierto mientras su archivo tenga cambios en esa sección. El commit, archivo o rama seleccionados siguen seleccionados. Si ese elemento desaparece, no hay ninguna selección, e **Intro** y **Espacio** no hacen nada hasta que pulses una tecla de dirección.
 
-Sin pulsar **Actualizar**, un panel de Git visible sigue lo que otros programas preparan, confirman en commits o cambian de rama, y los archivos guardados en la carpeta principal del proyecto y en las carpetas que muestra un panel de Archivos visible. Tu mensaje y el archivo seleccionado se conservan, y una lista de cambios desplazada mantiene su posición. Un parche abierto, una lista de ramas y un **Historial** o un **Árbol de trabajo** que hayas desplazado se quedan como están. **Atrás** carga la nueva lista y **Actualizar** lo carga todo. Elige **Actualizar** después de que un programa haya cambiado archivos en otras carpetas, después de `git push` y para actualizar **Historial por línea**. Un panel oculto no lee nada hasta que se vuelve a mostrar.
+Sin pulsar **Actualizar**, un panel de Git visible sigue lo que otros programas preparan, confirman en commits o cambian de rama, y los archivos guardados en la carpeta principal del proyecto y en las carpetas que muestra un panel de Archivos visible. Tu mensaje y el archivo seleccionado se conservan, y una lista de cambios desplazada mantiene su posición. Un parche abierto, una lista de ramas y un **Historial** o un **Árbol de trabajo** que hayas desplazado se quedan como están. **Atrás** carga la nueva lista y **Actualizar** lo carga todo. Elige **Actualizar** después de que un programa haya cambiado archivos en otras carpetas, después de `git push` y para actualizar **Commit por línea**. Un panel oculto no lee nada hasta que se vuelve a mostrar.
 
 ## Preparar parte de un archivo
 
@@ -56,4 +56,4 @@ Estos controles funcionan localmente. Nunca obtienen ni envían datos de un repo
 
 ## Encontrar el commit de una línea
 
-Abre un archivo bajo seguimiento en **Editor**. En el panel Git, elige **Historial por línea** junto a **Control de versiones**. Cada fila muestra el ID del commit, el autor, el número de línea y el texto de `HEAD`. Sitúa el puntero encima para ver el asunto y el ID completo del commit. Haz clic en una línea para consultar el parche de ese commit. El texto incluido en el commit puede diferir de tu copia de trabajo. Una vista previa parcial termina en la última línea completa que devolvió Git.
+Abre un archivo bajo seguimiento en **Editor**. En el panel Git, elige **Commit por línea** junto a **Control de versiones**. Cada fila muestra el ID del commit, el autor, el número de línea y el texto de `HEAD`. Sitúa el puntero encima para ver el asunto y el ID completo del commit. Haz clic en una línea para consultar el parche de ese commit. El texto incluido en el commit puede diferir de tu copia de trabajo. Una vista previa parcial termina en la última línea completa que devolvió Git.

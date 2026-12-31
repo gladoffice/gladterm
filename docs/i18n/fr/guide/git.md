@@ -30,13 +30,13 @@ Si un fichier ou l’index a changé depuis votre examen, vérifiez d’abord le
 | **Contrôle de version** | **Entrée** affiche le patch du fichier. **Espace** indexe le fichier ou le retire de l’index. **Tab** accède au message de commit et revient en arrière. |
 | Un patch dans **Contrôle de version** | **Espace** indexe le bloc qui contient la ligne sélectionnée ou le retire de l’index. Un trait au bord gauche matérialise le bloc. |
 | **Branches** | **Entrée** demande confirmation avant la bascule vers la branche. |
-| **Historique par ligne** | **Entrée** ouvre le commit de la ligne. |
+| **Commit par ligne** | **Entrée** ouvre le commit de la ligne. |
 
 **Alt+Left** revient à la liste. **Esc** retourne au terminal. Un champ ayant le focus clavier conserve ses raccourcis.
 
 La première ligne de chaque vue Git contient ses boutons et la branche. Le dossier et **Actualiser** se trouvent en dessous. Une actualisation recharge le contenu de la vue et conserve la présentation côte à côte. Jusqu’à la fin de l’actualisation, les boutons d’indexation et de retrait de l’index sont désactivés. Un patch ouvert le reste tant que son fichier présente des modifications dans cette section. Le commit, le fichier ou la branche sélectionnés restent sélectionnés. Si cet élément a disparu, rien n’est sélectionné et **Entrée** et **Espace** ne font rien jusqu’à ce que vous appuyiez sur une flèche.
 
-Sans **Actualiser**, un volet Git visible suit ce que d’autres programmes indexent, valident ou changent de branche, ainsi que les fichiers enregistrés dans le dossier racine du projet et dans les dossiers qu’affiche un volet Fichiers visible. Votre message et le fichier sélectionné restent, et une liste de modifications que vous avez fait défiler garde sa position. Un patch ouvert, une liste de branches et un **Historique** ou un **Arbre de travail** que vous avez fait défiler restent tels quels. **Retour** charge la nouvelle liste, et **Actualiser** la charge entièrement. Choisissez **Actualiser** après qu’un programme a modifié des fichiers dans d’autres dossiers, après `git push` et pour mettre à jour **Historique par ligne**. Un volet masqué ne lit rien tant qu’il n’est pas de nouveau affiché.
+Sans **Actualiser**, un volet Git visible suit ce que d’autres programmes indexent, valident ou changent de branche, ainsi que les fichiers enregistrés dans le dossier racine du projet et dans les dossiers qu’affiche un volet Fichiers visible. Votre message et le fichier sélectionné restent, et une liste de modifications que vous avez fait défiler garde sa position. Un patch ouvert, une liste de branches et un **Historique** ou un **Arbre de travail** que vous avez fait défiler restent tels quels. **Retour** charge la nouvelle liste, et **Actualiser** la charge entièrement. Choisissez **Actualiser** après qu’un programme a modifié des fichiers dans d’autres dossiers, après `git push` et pour mettre à jour **Commit par ligne**. Un volet masqué ne lit rien tant qu’il n’est pas de nouveau affiché.
 
 ## Indexer une partie d’un fichier
 
@@ -56,4 +56,4 @@ Ces commandes fonctionnent localement. Elles ne récupèrent ni ne poussent jama
 
 ## Trouver le commit à l’origine d’une ligne
 
-Ouvrez un fichier suivi dans l’**Éditeur**. Dans le volet Git, choisissez **Historique par ligne** à côté de **Contrôle de version**. Chaque ligne affiche l’identifiant du commit, l’auteur, le numéro de ligne et le texte de `HEAD`. Survolez la ligne pour voir l’objet du commit et son identifiant complet. Cliquez sur une ligne pour consulter le patch de ce commit. Le texte validé peut être différent de votre copie de travail. Un aperçu partiel s’arrête à la dernière ligne complète renvoyée par Git.
+Ouvrez un fichier suivi dans l’**Éditeur**. Dans le volet Git, choisissez **Commit par ligne** à côté de **Contrôle de version**. Chaque ligne affiche l’identifiant du commit, l’auteur, le numéro de ligne et le texte de `HEAD`. Survolez la ligne pour voir l’objet du commit et son identifiant complet. Cliquez sur une ligne pour consulter le patch de ce commit. Le texte validé peut être différent de votre copie de travail. Un aperçu partiel s’arrête à la dernière ligne complète renvoyée par Git.

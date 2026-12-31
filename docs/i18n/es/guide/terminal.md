@@ -68,7 +68,7 @@ GladTerm no puede detectar un prompt de contraseña en Windows, dentro de SSH, t
 Sitúa el puntero sobre la llave inglesa a la derecha de las pestañas o haz clic en ella y señala **Captura de pantalla**. Pulsa **Ctrl+Shift+J** para abrir el mismo menú con el teclado. Las teclas de dirección permiten moverte por él, **→** o **Intro** abren un submenú, **←** retrocede y **Esc** cierra un nivel cada vez.
 
 - **Seleccionar un área** (**Ctrl+Shift+S**) abre el cuadro de diálogo de captura de pantalla de tu escritorio, donde puedes elegir cualquier parte de cualquier monitor. GladTerm mueve el resultado a tu carpeta de capturas, de modo que desaparece la copia que escritorios como GNOME guardan en su propia carpeta. Si cancelas, no se guarda nada. Esto requiere `xdg-desktop-portal` con una implementación para tu escritorio.
-- **Todas las líneas de la terminal** enumera todas las vistas abiertas que pueden guardar todo su contenido, primero la actual. Una terminal incluye desde la fila más antigua conservada hasta la pantalla en directo, con un máximo de 4.000 filas de historial más la pantalla. Las pestañas en segundo plano se guardan sin cambiar a ellas. Si la salida cambia durante la exportación, espera a que el comando termine e inténtalo de nuevo. Un programa a pantalla completa que usa la pantalla alternativa tiene su propia cuadrícula, sin el historial de la shell.
+- **Todo el contenido** enumera todas las vistas abiertas que pueden guardar todo su contenido, primero la actual. Una terminal incluye desde la fila más antigua conservada hasta la pantalla en directo, con un máximo de 4.000 filas de historial más la pantalla. Las pestañas en segundo plano se guardan sin cambiar a ellas. Si la salida cambia durante la exportación, espera a que el comando termine e inténtalo de nuevo. Un programa a pantalla completa que usa la pantalla alternativa tiene su propia cuadrícula, sin el historial de la shell.
 - **Captura con desplazamiento** es una función experimental que [une una página de cualquier aplicación](#join-a-long-page-with-scroll-select) mientras te desplazas.
 
 Asigna **Capturar la vista completa** (`screenshot.all`) en los atajos de teclado para guardar directamente la vista actual.
@@ -79,7 +79,7 @@ Exportar el historial requiere un servicio de sesiones compatible con las captur
 
 ### Guardar un archivo o una diferencia en su totalidad
 
-**Todas las líneas de la terminal** también enumera los archivos de texto abiertos y las diferencias de Git, y guarda cada uno como una imagen alta.
+**Todo el contenido** también enumera los archivos de texto abiertos y las diferencias de Git, y guarda cada uno como una imagen alta.
 
 - **Editor** guarda el texto completo, incluidas las ediciones sin guardar y las líneas plegadas, con los números de línea, las marcas de Git y el tema y la fuente actuales. Las líneas se ajustan como en el panel. Con **Ajustar líneas** desactivado, la imagen crece hasta 2.400 píxeles de texto y solo ajusta las líneas más largas. Si seleccionas texto, solo se guardan las líneas seleccionadas, siempre completas.
 - **Git** guarda la diferencia abierta, unificada o en paralelo. Una diferencia que la vista solo muestra parcialmente termina con una nota.

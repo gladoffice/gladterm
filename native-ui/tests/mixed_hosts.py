@@ -1,8 +1,8 @@
 """Two windows and the command line at once on this computer and two SSH hosts.
 
 All three services have the same session numbers. Every shell writes to a file of
-its own, so a write to the wrong terminal shows. With --protocols, programs on
-both hosts use the pixel mouse and OSC 99 at three scales, side by side.
+its own, and every line names the shell it is for. With --protocols, programs on
+both hosts use the pixel mouse side by side at three scales, and OSC 99.
 """
 
 import os
@@ -10,6 +10,8 @@ import re
 import subprocess as sp
 import sys
 from contextlib import closing, contextmanager
+from itertools import count
+from pathlib import Path
 from threading import Event, Thread
 from time import sleep
 
@@ -20,7 +22,11 @@ from editor import check_kept_draft
 from flow import (
     ROOT,
     Connection,
+    at_rest,
+    click,
+    hold_reader,
     open_notifications,
+    screen,
     take_control,
     terminal_active,
     title,
@@ -34,7 +40,17 @@ from workspace import send
 from tests.ssh_tunnel import isolated_server
 
 OUT = HOME / "out"
+STATUS = (130, 842, 860, 864)  # Beside the name of the host.
 MARK = (250, 0, 250)
+
+
+# Notes the window and the local socket of each tunnel.
+SSH = """#!/bin/sh
+for word; do
+    case $word in /*:/*) echo "$PPID ${word%%:*}" >>"$HOME/tunnels" ;; esac
+done
+exec /usr/bin/ssh -F "$HOME/ssh_config" "$@"
+"""
 
 
 class Host:
@@ -117,7 +133,8 @@ def lines(name):
 
 
 def written(name, expected):
-    """These lines and no others are in the file of a shell."""
+    """These lines for this shell and no others are in its file."""
+    expected = [f"{name}-{text}" for text in expected]
     try:
         wait(name, lambda: len(lines(name)) >= len(expected), timeout=10)
     finally:
@@ -128,30 +145,51 @@ def focus(wid):
     x("windowraise", wid, "windowfocus", "--sync", wid, "sleep", 0.2)
 
 
+def close(wid):
+    """Close a window as its user does. All its tunnels end."""
+    pid = x("getwindowpid", wid)
+    close_window(wid)
+    notes = [line.split() for line in (HOME / "tunnels").read_text().splitlines()]
+    sockets = [Path(path) for owner, path in notes if owner == pid]
+    assert sockets, notes
+    wait("closed tunnels", lambda: not any(s.parent.exists() for s in sockets))
+
+
 class Writer:
-    """Somebody who writes numbered lines into one terminal until the end."""
+    """A script that writes numbered lines into one terminal until the end."""
 
     def __init__(self, file, run):
         self.file, self.run = file, run
-        self.count, self.error, self.stop = 0, None, Event()
+        self.sent, self.refused, self.error, self.stop = [], [], None, Event()
         self.thread = Thread(target=self.work)
         self.thread.start()
 
     def work(self):
-        while not self.stop.is_set():
-            self.count += 1
-            result = self.run(f"echo {self.count} >>$O")
-            if result.returncode:
-                self.error = result.stderr
-                return
-            sleep(0.1)
+        try:
+            for number in count(1):
+                if self.stop.wait(0.1):
+                    return
+                result = self.run(f"echo {self.file}-{number} >>$O")
+                if result.returncode == DENIED and "another device" in result.stderr:
+                    self.refused.append(number)
+                else:
+                    result.check_returncode()
+                    self.sent.append(number)
+        except (OSError, sp.SubprocessError) as error:
+            self.error = error
+
+    def progress(self, what):
+        """Wait until two more commands were sent or refused."""
+        enough = len(what) + 2
+        wait(self.file, lambda: self.error or len(what) >= enough)
+        assert self.error is None, (self.file, self.error)
 
     def finish(self):
         self.stop.set()
         self.thread.join()
         assert self.error is None, (self.file, self.error)
-        written(self.file, [str(n) for n in range(1, self.count + 1)])
-        return self.count
+        written(self.file, self.sent)
+        return len(self.sent)
 
 
 class Side:
@@ -175,7 +213,7 @@ class Side:
 
     def write(self, name, expected, text, session=1):
         self.show(name, expected, session)
-        send(f"echo {text} >>$O")
+        send(f"echo {name}-{session}-{text} >>$O")
 
 
 def mixed(cli, east, west):
@@ -218,8 +256,10 @@ def mixed(cli, east, west):
             written("west-1", ["one"])
             written("east-1", ["one"])
             commands(cli, first, agent, taken, east, west)
+            for writer, there in zip(writers, (None, east, west), strict=True):
+                take_over(cli, first, writer, there)
             promote(first, second, east)
-            close_window(wid)
+            close(wid)
         reopen(cli, first, east, west)
         restore(cli, first, agent, east, west)
     finally:
@@ -229,7 +269,7 @@ def mixed(cli, east, west):
     assert min(counts) > 9, counts
     assert len(list(OUT.iterdir())) == 8
     written("here-1", ["here", "again", "again"])
-    written("east-1", ["one", "two", "three"])
+    written("east-1", ["one", "two", "three", "four"])
     written("west-1", ["one", "two"])
     written("east-3", ["split", "again"])
     written("west-3", ["split", "again"])
@@ -240,10 +280,11 @@ def mixed(cli, east, west):
 
 def commands(cli, first, agent, taken, east, west):
     """The same session numbers exist on every host."""
-    for command in (("terminal", "send"), ("agent", "message"), ("agent", "draft")):
-        pane = ("--pane", first.panes["east", 1], *first.where)
-        refused = cli.result(*command, *pane, "wrong")
-        assert refused.returncode in (DENIED, MISSING), refused
+    pane = ("--pane", first.panes["east", 1], *first.where)
+    assert "No terminal there" in cli.fails(MISSING, "terminal", "send", *pane, "wrong")
+    for command in ("message", "draft"):
+        refused = cli.fails(DENIED, "agent", command, *pane, "wrong")
+        assert "runs on another host" in refused, refused
     # The window here controls session 1 of east, not the command line there.
     wrong = ("terminal", "send", "--enter", "--session", 1, "echo wrong >>$O")
     for there in (east, west):
@@ -267,6 +308,22 @@ def commands(cli, first, agent, taken, east, west):
     cli.api.call("watch")
 
 
+def take_over(cli, first, writer, there):
+    """Another device controls the terminal of a script for a while."""
+    if there:
+        first.attach(there, 2)
+    else:
+        cli.api.call("claim", id=2)
+    writer.progress(writer.refused)
+    written(writer.file, writer.sent)
+    if there:
+        pane = first.panes.pop((there.name, 2))
+        cli.text("pane", "close", "--keep", "--pane", pane, *first.where)
+    else:
+        cli.api.call("watch")
+    writer.progress(writer.sent)
+
+
 def promote(first, second, east):
     """The line to east breaks. The observer returns first and takes control."""
     assert east.cut() == 2
@@ -287,13 +344,30 @@ def promote(first, second, east):
     take_control()
     title(second.wid, "Session 1 · east")
     wait("east controlled", lambda: east.controlled(1))
+    # The former controller connects, but cannot have the terminal.
     first.show("east", "Session 1")
+    at_rest()
+    links, before = len(east.links), screen().crop(STATUS).tobytes()
     x("key", "F5")
-    sleep(2)
+    wait("another connection", lambda: len(east.links) == links + 1)
+    wait("a reason", lambda: screen().crop(STATUS).tobytes() != before)
+    at_rest()
     assert not terminal_active(), "two controllers"
     send("echo wrong >>$O")
     second.write("east", "Session 1", "two")
     written("east-1", ["one", "two"])
+
+    # Once the other window leaves, the same pane works again.
+    pane = ("--pane", second.panes["east", 1], *second.where)
+    second.cli.text("pane", "close", "--keep", *pane)
+    wait("east released", lambda: not east.controlled(1))
+    first.show("east", "Session 1")
+    x("key", "F5")
+    wait("east controlled", lambda: east.controlled(1))
+    wait("a live terminal", terminal_active)
+    click(780, 145)  # Typing goes on after a look at the screen.
+    first.write("east", "Session 1", "three")
+    written("east-1", ["one", "two", "three"])
 
 
 def reopen(cli, first, east, west):
@@ -344,7 +418,7 @@ def restore(cli, first, agent, east, west):
     saved = cli.json("layout", "save", "mixed")
     assert (saved["panes"], saved["omitted"]) == (2, 4), saved
     first.show("east", "Session 3", 3)
-    close_window(first.wid)
+    close(first.wid)
     wait("east released", lambda: not (east.controlled(1) or east.controlled(3)))
     wait("west released", lambda: not (west.controlled(1) or west.controlled(3)))
     links = len(east.links) + len(west.links)
@@ -356,8 +430,9 @@ def restore(cli, first, agent, east, west):
         new.write("here", "Session 1", "again")
         assert len(east.links) + len(west.links) == links, "the window dialed"
         new.attach(east)
-        new.write("east", "Session 1", "three")
-        written("east-1", ["one", "two", "three"])
+        new.write("east", "Session 1", "four")
+        written("east-1", ["one", "two", "three", "four"])
+        close(wid)
 
 
 # Reports the mouse in pixels, marks the cell in row 21 and column 41, writes what
@@ -384,18 +459,22 @@ class Remote:
         argv = ["/usr/bin/python3", "-c", PROGRAM]
         home = str(there.home)
         there.api.call("spawn", argv=argv, cwd=home, cols=80, rows=24)
-        self.file = there.home / "received"
+        self.file, self.seen = there.home / "received", 0
         wait("the program", self.file.exists)
 
     def notify(self, *commands):
         text = "".join(f"\x1b]99;{command}\x1b\\" for command in commands)
-        (self.there.home / "commands").write_bytes(text.encode())
+        with hold_reader(self.there.home / "commands") as pipe:
+            pipe.write(text)
+
+    def new(self):
+        return self.file.read_bytes()[self.seen :]
 
     def take(self, enough):
-        """What the program received, once this is true for it."""
-        wait(self.there.name, lambda: enough(self.file.read_bytes()), timeout=10)
-        data = self.file.read_bytes()
-        self.file.write_bytes(b"")
+        """What the program received since the last time, once this is true for it."""
+        wait(self.there.name, lambda: enough(self.new()), timeout=10)
+        data = self.new()
+        self.seen += len(data)
         return data
 
 
@@ -439,6 +518,7 @@ def protocols(cli, east, west):
                 ImageGrab.grab().save(ROOT / f"native-ui/target/mixed-{scale}.png")
             if scale == "1":  # The helpers for the list know this size.
                 notices(cli, side, programs)
+            close(wid)
         for there in (east, west):
             wait("released", lambda there=there: not there.controlled(1))
     print("Pixel mouse at three scales and OSC 99 over SSH reached their own programs")
@@ -463,7 +543,7 @@ def pixel_mouse(programs, scale):
             row = 20 * 19 + (at[1] - top) / height * 19 + 1
             assert abs(int(press[1]) - column) <= 2, (press[0], column, scale)
             assert abs(int(press[2]) - row) <= 2, (press[0], row, scale)
-    assert not any(program.file.read_bytes() for program in programs)
+    assert not any(program.new() for program in programs)
 
 
 def notices(cli, side, programs):
@@ -493,6 +573,8 @@ def notices(cli, side, programs):
     assert heard == [closed, b"\x1b]99;i=1;\x1b\\" + closed], heard
     title(side.wid, "Session 1 · west")
     assert listed() == {}
+    sleep(0.5)
+    assert not any(program.new() for program in programs)
 
 
 if __name__ == "__main__":
@@ -502,7 +584,7 @@ if __name__ == "__main__":
     # Never reach an agent that is installed on this computer.
     install()
     ssh = BIN / "ssh"
-    ssh.write_text('#!/bin/sh\nexec /usr/bin/ssh -F "$HOME/ssh_config" "$@"\n')
+    ssh.write_text(SSH)
     ssh.chmod(0o700)
     os.environ["PATH"] = f"{BIN}:{os.environ['PATH']}"
     exercise = protocols if "--protocols" in sys.argv else mixed

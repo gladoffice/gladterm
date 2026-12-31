@@ -39,10 +39,12 @@ Local and remote tabs can share a window. Check the SSH destination in the tab t
 **Files on the host** shows the project of an SSH terminal without a mount. It is read-only. Choose it in the menu of the terminal's tab or in the command palette (**Ctrl+Shift+P**). Its title names the host.
 
 - Select a folder to open it, or a file to read its start, up to 256 KiB. Only text has a preview. **Ctrl+C** copies the path on the host.
+- **Tab** moves the keyboard into the text and back. There, the arrow keys, **Page Up**, **Page Down**, **Home** and **End** move, and **Ctrl+C** copies the shown text. **Esc** first stops what still loads, then leaves the text and then closes it.
 - **Parent folder** or **Backspace** leaves the project. Links are shown but never followed, so that nothing leads out of the open folder unnoticed.
-- The list does not follow changes. Press **F5** to read it again. After a drop, **F5** also connects again.
-- A folder shows at most 10,000 names. If the disk of the host does not answer within ten seconds, the view says so. Terminals keep working.
-- The host needs a GladTerm that has this feature, and its service must have started with it. Otherwise the view asks you to update. The host cannot be a Windows computer.
+- The list does not follow changes. Press **F5** to read it again. A hidden view loads nothing and reads again when you return to it. After a drop, what you have read stays, and **F5** also connects again.
+- If another folder takes the place of the open one, the view says that the folder no longer exists. **F5** opens the new one.
+- A folder shows at most 10,000 names, and the view says if some are missing. If the disk of the host does not answer within ten seconds, the view says so. Terminals keep working.
+- The host needs a GladTerm that has this feature, and its service must have started with it. Otherwise the view asks you to update. Windows hosts are not supported yet.
 - A window has one such view for each host and does not restore it. Closing the last terminal of the host leaves the view, and the view keeps the SSH connection. Phones and [paired devices](../remote.md#pair-without-ssh) cannot read files.
 
 ## Open a mounted remote folder

@@ -223,8 +223,7 @@ enum Request {
         statuses: bool,
     },
     /// Hands the connection to a helper that lists and reads files, see
-    /// `gladterm_control::files`. No other host than Unix has sessions over SSH.
-    #[cfg(unix)]
+    /// `gladterm_control::files`. A Windows host only says that it cannot.
     Files,
     /// OSC 99 notifications as JSON lines until the window leaves.
     Notices,
@@ -270,7 +269,7 @@ struct Server {
     notices: Rc<commands::events::Windows>,
     /// Every helper for files holds a copy.
     #[cfg(unix)]
-    helpers: Rc<()>,
+    helpers: std::sync::Arc<()>,
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     idle_trim: Cell<Option<tokio::task::JoinHandle<()>>>,
 }
@@ -646,6 +645,12 @@ impl Server {
             }
             #[cfg(unix)]
             Request::Files => unreachable!("see serve"),
+            #[cfg(windows)]
+            Request::Files => {
+                return Err(io::Error::other(
+                    "Files on a Windows host are not supported yet.",
+                ));
+            }
             Request::Programs => {
                 let sessions = self.sessions.borrow();
                 let programs: std::collections::BTreeMap<_, _> = sessions
@@ -940,34 +945,38 @@ impl Server {
     /// terminal. It ends with the connection or with this service.
     #[cfg(unix)]
     async fn lend(&self, mut stream: UnixStream, early: bool) -> io::Result<()> {
-        use std::{os::fd::AsFd, process::Stdio};
+        use std::{os::fd::AsFd, process::Stdio, sync::Arc};
         let helper = self.helpers.clone();
-        let start = || {
-            if early {
-                return Err(io::Error::other("Wait for the answer to files first."));
-            }
-            if Rc::strong_count(&helper) > HELPERS + 1 {
-                return Err(io::Error::other(
-                    "Too many folders are open on this host. Close one and try again.",
-                ));
-            }
-            let program = session::program()
-                .ok_or_else(|| io::Error::other("The gladterm command is missing on this host."))?;
-            tokio::process::Command::new(program)
-                .arg("--internal-files")
-                .stdin(stream.as_fd().try_clone_to_owned()?)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .kill_on_drop(true)
-                .spawn()
+        let started = if early {
+            Err("Wait for the answer to files first.".into())
+        } else if Arc::strong_count(&helper) > HELPERS + 1 {
+            Err("Too many folders are open on this host. Close one and try again.".into())
+        } else {
+            let socket = stream.as_fd().try_clone_to_owned()?;
+            // The helper leaves when this end closes, even if a signal ends this
+            // service. A signal of the system for that would come from the thread
+            // that starts the helper, and that one does not stay.
+            let (service, _open) = io::pipe()?;
+            // The disk with the program can hang too.
+            tokio::task::spawn_blocking(move || {
+                let _helper = helper;
+                let program = session::program();
+                let program = program.ok_or("The gladterm command is missing on this host.")?;
+                std::process::Command::new(program)
+                    .arg("--internal-files")
+                    .stdin(service)
+                    .stdout(socket)
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .and_then(|mut child| child.wait())
+                    .map_err(|e| e.to_string())
+            })
+            .await?
         };
-        match start() {
-            Ok(mut child) => {
-                drop(stream);
-                child.wait().await.map(drop)
-            }
+        match started {
+            Ok(_) => Ok(()),
             Err(e) => {
-                let reply = format!("{}\n", json!({"error":e.to_string()}));
+                let reply = format!("{}\n", json!({"error":e}));
                 send(&mut stream, reply.as_bytes()).await
             }
         }

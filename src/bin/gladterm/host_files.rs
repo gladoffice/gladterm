@@ -5,14 +5,14 @@ use super::Result;
 use gladterm_control::files::{
     Entry, File as Found, Kind, Opened, PAGE, PART, Page, Part, Request, SHOWN, START,
 };
-use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags, openat, statat};
+use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags, Stat, fstat, openat, statat};
 use serde::Serialize;
 use std::{
-    fs::{File, Metadata},
+    fs::File,
     io::{self, BufRead, BufReader, Read, Write},
     os::{
         fd::{AsFd, OwnedFd},
-        unix::{fs::MetadataExt, net::UnixStream},
+        unix::net::UnixStream,
     },
     path::Path,
     sync::mpsc::{SyncSender, sync_channel},
@@ -40,6 +40,7 @@ const FILE: OFlags = OFlags::RDONLY
 // The desktop translates these.
 const LINK: &str = "Links are not followed here.";
 const IRREGULAR: &str = "Choose a regular file.";
+const CHANGED: &str = "The file changed. Refresh to reopen it.";
 
 /// The names in a path below the folder. Nothing else gets to the system.
 fn names(path: &str) -> io::Result<Vec<&str>> {
@@ -71,19 +72,31 @@ fn descend(root: &OwnedFd, names: &[&str]) -> io::Result<OwnedFd> {
     Ok(at)
 }
 
+/// Open a folder by its path without links. If a link takes the place of any
+/// folder on the way, this fails and leads nowhere else.
+fn root(path: &str) -> io::Result<OwnedFd> {
+    let top = openat(CWD, "/", FOLDER, Mode::empty())?;
+    let names: Vec<_> = path.split('/').filter(|name| !name.is_empty()).collect();
+    descend(&top, &names)
+}
+
 struct Listing {
     rest: std::vec::IntoIter<Entry>,
-    left_out: usize,
+    left_out: bool,
 }
 
 impl Listing {
     fn read(folder: OwnedFd) -> io::Result<Self> {
         let mut entries = Vec::new();
-        let mut left_out = 0;
-        for entry in Dir::read_from(&folder)?.take(READ) {
+        let mut left_out = false;
+        for (read, entry) in Dir::read_from(&folder)?.enumerate() {
+            if read == READ {
+                left_out = true;
+                break;
+            }
             let entry = entry?;
             let Ok(name) = entry.file_name().to_str() else {
-                left_out += 1;
+                left_out = true;
                 continue;
             };
             if matches!(name, "." | "..") {
@@ -107,7 +120,7 @@ impl Listing {
         let folder_first = |entry: &Entry| entry.kind != Kind::Folder;
         entries
             .sort_unstable_by(|a, b| (folder_first(a), &a.name).cmp(&(folder_first(b), &b.name)));
-        left_out += entries.len().saturating_sub(SHOWN);
+        left_out |= entries.len() > SHOWN;
         entries.truncate(SHOWN);
         Ok(Self {
             rest: entries.into_iter(),
@@ -124,50 +137,36 @@ impl Listing {
     }
 }
 
-struct Reading {
-    file: File,
-    start: Metadata,
-    sent: usize,
+/// An editor writes to the file or puts another one in its place.
+fn unchanged(before: &Stat, now: &Stat) -> bool {
+    let state = |s: &Stat| (s.st_dev, s.st_ino, s.st_size, s.st_mtime, s.st_mtime_nsec);
+    state(before) == state(now)
 }
 
+/// What is left of the start of a file.
+struct Reading(Vec<u8>);
+
 impl Reading {
-    fn open(folder: OwnedFd, name: &str) -> io::Result<Self> {
+    /// Also returns the size of the file.
+    fn new(folder: &OwnedFd, name: &str) -> io::Result<(u64, Self)> {
+        let look = || statat(folder, name, AtFlags::SYMLINK_NOFOLLOW);
         // Opening a device can already do something.
-        let found = statat(&folder, name, AtFlags::SYMLINK_NOFOLLOW)?;
-        match FileType::from_raw_mode(found.st_mode as _) {
+        match FileType::from_raw_mode(look()?.st_mode as _) {
             FileType::RegularFile => {}
             FileType::Symlink => return Err(io::Error::other(LINK)),
             _ => return Err(io::Error::other(IRREGULAR)),
         }
         let file = File::from(step(folder, name, FILE)?);
-        let start = file.metadata()?;
-        if !start.is_file() {
+        let start = fstat(&file)?;
+        if !FileType::from_raw_mode(start.st_mode as _).is_file() {
             return Err(io::Error::other(IRREGULAR));
         }
-        Ok(Self {
-            file,
-            start,
-            sent: 0,
-        })
-    }
-
-    fn next(&mut self) -> io::Result<(Part, Vec<u8>)> {
-        let wanted = PART.min(START - self.sent);
-        let mut bytes = Vec::with_capacity(wanted);
-        (&self.file).take(wanted as u64).read_to_end(&mut bytes)?;
-        self.sent += bytes.len();
-        let end = bytes.len() < wanted || self.sent == START;
-        let changed = end && {
-            let now = self.file.metadata()?;
-            let state = |m: &Metadata| (m.size(), m.mtime(), m.mtime_nsec());
-            state(&now) != state(&self.start)
-        };
-        let part = Part {
-            bytes: bytes.len(),
-            end,
-            changed,
-        };
-        Ok((part, bytes))
+        let mut bytes = Vec::new();
+        file.take(START as u64).read_to_end(&mut bytes)?;
+        if !look().is_ok_and(|now| unchanged(&start, &now)) {
+            return Err(io::Error::other(CHANGED));
+        }
+        Ok((start.st_size as u64, Self(bytes)))
     }
 }
 
@@ -189,11 +188,16 @@ impl Host {
             if folder.len() > LONGEST_PATH || !folder.starts_with('/') {
                 return Err(io::Error::other("Use an absolute folder."));
             }
-            let real = Path::new(&folder).canonicalize()?;
-            self.root = Some(openat(CWD, &real, FOLDER, Mode::empty())?);
-            let root = real.into_os_string().into_string();
-            let root = root.map_err(|_| io::Error::other("Use a folder with a UTF-8 path."))?;
-            return line(&Opened { root });
+            let real = Path::new(&folder).canonicalize()?.into_os_string();
+            let real = real.into_string();
+            let real = real.map_err(|_| io::Error::other("Use a folder with a UTF-8 path."))?;
+            let folder = root(&real)?;
+            let found = fstat(&folder)?;
+            self.root = Some(folder);
+            return line(&Opened {
+                root: real,
+                id: [found.st_dev as _, found.st_ino as _],
+            });
         }
         let root = self.root.as_ref().ok_or_else(early)?;
         match request {
@@ -215,18 +219,21 @@ impl Host {
                 let names = names(&path)?;
                 self.reading = None;
                 let (name, folders) = names.split_last().unwrap();
-                let reading = Reading::open(descend(root, folders)?, name)?;
-                let size = reading.start.len();
+                let (size, reading) = Reading::new(&descend(root, folders)?, name)?;
                 self.reading = Some(reading);
                 line(&Found { size })
             }
             Request::Next => {
-                let (part, bytes) = self.reading.as_mut().ok_or_else(early)?.next()?;
-                if part.end {
-                    self.reading = None;
+                let mut reading = self.reading.take().ok_or_else(early)?;
+                let bytes = reading.0.split_off(PART.min(reading.0.len()));
+                let part = std::mem::replace(&mut reading.0, bytes);
+                let end = reading.0.is_empty();
+                if !end {
+                    self.reading = Some(reading);
                 }
-                let mut reply = line(&part)?;
-                reply.extend(bytes);
+                let bytes = part.len();
+                let mut reply = line(&Part { bytes, end })?;
+                reply.extend(part);
                 Ok(reply)
             }
         }
@@ -278,7 +285,13 @@ fn serve(mut socket: UnixStream, leave: fn()) -> io::Result<()> {
 }
 
 pub(super) fn run() -> Result<()> {
-    let socket = io::stdin().as_fd().try_clone_to_owned()?;
+    // The service holds the other end of standard input and never writes. It
+    // closes in every case, also if the service is killed.
+    thread::spawn(|| {
+        let _ = io::stdin().read(&mut [0]);
+        std::process::exit(0);
+    });
+    let socket = io::stdout().as_fd().try_clone_to_owned()?;
     // Also ends a listing or a read that still waits for the disk.
     Ok(serve(socket.into(), || std::process::exit(0))?)
 }
@@ -298,7 +311,7 @@ mod tests {
             fs::create_dir(window.1.path().join("project")).unwrap();
             let project = window.1.path().canonicalize().unwrap().join("project");
             let reply = window.ask(json!({"op":"open", "folder":project}));
-            assert_eq!(reply, json!({"root":project}));
+            assert_eq!(reply["root"], json!(project));
             window
         }
 
@@ -399,6 +412,51 @@ mod tests {
     }
 
     #[test]
+    fn another_folder_at_the_same_path_has_another_identity() {
+        let mut window = Window::new();
+        let project = window.project().canonicalize().unwrap();
+        let open = json!({"op":"open", "folder":project});
+        let id = |reply: Value| reply["id"].as_array().unwrap().clone();
+        let first = id(Window::connect().ask(open.clone()));
+        assert_eq!(id(Window::connect().ask(open.clone())), first);
+        fs::rename(&project, window.1.path().join("moved")).unwrap();
+        fs::create_dir(&project).unwrap();
+        assert_ne!(id(Window::connect().ask(open)), first);
+        // This helper still has the first one.
+        fs::write(project.join("new"), "").unwrap();
+        let list = window.ask(json!({"op":"list", "path":""}));
+        assert_eq!(list["entries"], json!([]));
+    }
+
+    #[test]
+    fn a_link_on_the_way_to_the_folder_leads_nowhere() {
+        let window = Window::new();
+        let base = window.1.path().canonicalize().unwrap();
+        fs::create_dir_all(base.join("other/sub")).unwrap();
+        symlink(base.join("other"), base.join("way")).unwrap();
+        // As if the link had come right after the path was resolved.
+        let path = base.join("way/sub").into_os_string().into_string().unwrap();
+        assert_eq!(root(&path).unwrap_err().to_string(), LINK);
+        assert!(root(base.join("other/sub").to_str().unwrap()).is_ok());
+        assert!(root("/").is_ok());
+        // The window may name a folder through links and learns the real one.
+        let reply = Window::connect().ask(json!({"op":"open", "folder":path}));
+        assert_eq!(reply["root"], json!(base.join("other/sub")));
+    }
+
+    #[test]
+    fn a_name_that_is_not_utf8_is_not_silently_missing() {
+        let mut window = Window::new();
+        let list = json!({"op":"list", "path":""});
+        assert_eq!(window.ask(list.clone())["left_out"], false);
+        let odd: &std::ffi::OsStr = std::os::unix::ffi::OsStrExt::from_bytes(b"\xff");
+        // macOS refuses such a name itself.
+        if fs::write(window.project().join(odd), "").is_ok() {
+            assert_eq!(window.ask(list)["left_out"], true);
+        }
+    }
+
+    #[test]
     fn a_folder_comes_first_and_only_once() {
         let mut window = Window::connect();
         for request in [
@@ -439,16 +497,13 @@ mod tests {
         for i in 0..SHOWN + 2 {
             fs::write(window.project().join(format!("{i:05}")), "").unwrap();
         }
-        // macOS refuses such a name itself.
-        let odd: &std::ffi::OsStr = std::os::unix::ffi::OsStrExt::from_bytes(b"\xff");
-        let odd = fs::write(window.project().join(odd), "").is_ok();
         let mut page = window.ask(json!({"op":"list", "path":""}));
         let mut found = 0;
         loop {
             let entries = page["entries"].as_array().unwrap();
             assert_eq!(entries.len(), PAGE);
             assert_eq!(entries[0]["name"], format!("{found:05}"));
-            assert_eq!(page["left_out"], 2 + usize::from(odd));
+            assert_eq!(page["left_out"], true);
             found += PAGE;
             if page["more"] == false {
                 break;
@@ -469,17 +524,41 @@ mod tests {
             let (part, bytes) = window.next();
             assert_eq!(bytes, vec![b'x'; PART]);
             assert_eq!(part["end"], i == START / PART);
-            assert_eq!(part["changed"], false);
         }
         window.refused(json!({"op":"next"}));
-        fs::write(&path, "one").unwrap();
+        // All parts are from the moment of the request.
+        fs::write(&path, [vec![b'1'; PART], b"2".into()].concat()).unwrap();
         window.ask(read);
         fs::write(&path, "three").unwrap();
-        let (part, bytes) = window.next();
-        assert_eq!(
-            (part["changed"].clone(), &*bytes),
-            (true.into(), &b"three"[..])
-        );
+        assert_eq!(window.next().1, vec![b'1'; PART]);
+        assert_eq!(window.next().1, b"2");
+        fs::write(&path, "").unwrap();
+        assert_eq!(window.ask(json!({"op":"read", "path":"log"}))["size"], 0);
+        assert_eq!(window.next().0, json!({"bytes":0, "end":true}));
+    }
+
+    #[test]
+    fn a_file_that_is_written_or_replaced_has_changed() {
+        let folder = tempfile::tempdir().unwrap();
+        let (file, new) = (folder.path().join("a"), folder.path().join("b"));
+        let look = || rustix::fs::lstat(&file).unwrap();
+        fs::write(&file, "one").unwrap();
+        let first = look();
+        assert!(unchanged(&first, &look()));
+        fs::write(&file, "three").unwrap();
+        assert!(!unchanged(&first, &look()));
+        // The same size and time, but another file.
+        let second = look();
+        fs::write(&new, "seven").unwrap();
+        let time = fs::metadata(&file).unwrap().modified().unwrap();
+        File::options()
+            .write(true)
+            .open(&new)
+            .unwrap()
+            .set_modified(time)
+            .unwrap();
+        fs::rename(&new, &file).unwrap();
+        assert!(!unchanged(&second, &look()));
     }
 
     #[test]

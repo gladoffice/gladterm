@@ -20,7 +20,8 @@ pub enum Request {
     List { path: String },
     /// The next page of that list.
     More,
-    /// Open a regular file inside.
+    /// Read the start of a regular file inside, at once, so that its parts belong
+    /// together.
     Read { path: String },
     /// Its next part.
     Next,
@@ -30,6 +31,8 @@ pub enum Request {
 pub struct Opened {
     /// The absolute path without links.
     pub root: String,
+    /// Device and inode. Another folder at the same path has other ones.
+    pub id: [u64; 2],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -52,8 +55,8 @@ pub struct Entry {
 pub struct Page {
     pub entries: Vec<Entry>,
     pub more: bool,
-    /// Names that no page has: too many, or not UTF-8.
-    pub left_out: usize,
+    /// No page has every name: there are too many, or one is not UTF-8.
+    pub left_out: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -66,6 +69,4 @@ pub struct Part {
     /// So many bytes follow the line.
     pub bytes: usize,
     pub end: bool,
-    /// Somebody wrote to the file since `Read`. Only known at the end.
-    pub changed: bool,
 }

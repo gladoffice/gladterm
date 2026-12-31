@@ -375,7 +375,6 @@ async fn ask(
     }
 }
 
-#[allow(dead_code)]
 impl Tabs {
     /// Check another permission from a handler. The level and the target of the
     /// command itself are already checked. Use this if the arguments touch more
@@ -502,25 +501,6 @@ impl Tabs {
         self.groups
             .iter()
             .position(|group| group.tree.contains(pane))
-    }
-
-    /// Run something without changing the selected pane, for commands without
-    /// --focus. It restores the selection if that pane still exists.
-    pub(super) fn keep_focus<T>(
-        &mut self,
-        order: &Order,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-        work: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) -> T,
-    ) -> T {
-        let before = self.groups.get(self.group).map(|group| group.selected);
-        let result = work(self, w, cx);
-        if let Some(pane) = before.filter(|pane| !order.focus && self.tab_with(*pane).is_some())
-            && self.groups.get(self.group).map(|group| group.selected) != Some(pane)
-        {
-            self.select_view(pane, w, cx);
-        }
-        result
     }
 
     /// INSTANCE:SESSION of the terminal in a pane, `None` for a tool.

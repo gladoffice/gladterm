@@ -167,5 +167,5 @@ With Homebrew, run `brew uninstall --cask gladterm` instead. Add `--zap` to dele
 - Files cannot open the SFTP folders of GNOME. Mount an SSH file system instead.
 - macOS hides the environment of its own programs. Folder changes in `/bin/zsh` fall back to a `cd` command that you review.
 - Previews of PDF files need Poppler, as on Linux, for example from Homebrew. Office documents also need LibreOffice in **Applications**.
-- Quitting asks about unsaved documents and drafts. This also stops a logout or restart. Choose it again afterwards.
+- Quitting asks about unsaved documents and drafts. This also stops a logout or restart, and so does a running file operation. Choose it again afterwards.
 - Text that you add to a picture uses the bundled Source Han Sans for Chinese, Japanese and Korean by default. Its font menu leaves out fonts that only CoreText can draw, such as PingFang in new versions of macOS.

@@ -8,23 +8,28 @@ Save your work in other programs first.
 
 | Do this | You should see |
 | --- | --- |
-| Open a text file in Editor, type a word and do not save. Sign out from the Start menu. | Windows stops and shows GladTerm with **Unsaved changes**. |
-| Choose **Cancel**. | GladTerm is open and asks about the file. The word is still there. |
-| Cancel the question. Undo the change in the file. Repeat this with a draft in Chat and with an edited field in Settings. | The same. For Settings, its window comes to the front. |
-| Open a second window without unsaved work and repeat the first step. Then choose **Cancel**. | Both windows are still open. |
-| Repeat the first step and choose **Sign out anyway**. Sign in and start GladTerm. | The word is lost. The tabs and splits are back, with new shells. |
+| Run `ping -t localhost` in a terminal. Open a text file in Editor, type a word and do not save. Sign out from the Start menu. | Windows stops and shows GladTerm. Note whether the text **Unsaved changes** appears with it. |
+| Choose **Cancel**. | GladTerm asks about the file. The word is still there, and `ping` is still running. |
+| Choose **Save** in the question. | The file is saved, and the window stays open. |
+| Type another word, sign out, choose **Cancel** and discard the change in the question. Sign out again and choose **Cancel** if you can. | The window stays after the first time. The second time Windows does not stop for this file. |
+| Repeat the first two steps with a draft in Chat and with an edited field in Settings. | The window with the draft or Settings comes to the front. Nothing is lost. |
+| Open a second window without unsaved work and repeat the first two steps. | Both windows are still open. |
+| Open the same file in two windows, type a word, sign out and choose **Cancel**. | One of the windows shows the file. Both are still open. |
+| Copy a large file in Files, sign out during the copy and choose **Cancel**. | Windows shows GladTerm, if possible with **Updating files…**. The copy goes on, and the window stays. |
+| Repeat the copy and choose **Sign out anyway**. Sign in. | No incomplete copy has the final name. |
+| Start an agent, let it answer once, type a word in Editor and choose **Sign out anyway**. Sign in and start GladTerm. | The word is lost. The tabs and splits are back. The agent continues its conversation if that setting is on. |
 | Save everything, change a split and sign out. | No question and no noticeable wait. The new split is back after you sign in. |
-| Copy a large file in Files and restart Windows during the copy. | Windows may wait a few seconds. No half copy has the final name. |
 
 ## Two screens
 
-Set different scaling for the screens, such as 100% and 150%.
+Set one screen to 100% and the other to 150%. Do the first two steps in both directions.
 
 | Do this | You should see |
 | --- | --- |
 | Move GladTerm to the second screen. Open Settings, Search and a new window. | All of them open there, at their usual size. |
 | Close GladTerm on the second screen and start it again. Repeat with a maximized window. | It returns to that screen with the same size. |
 | Close it there, unplug the screen and start it again. | The whole window is visible on the other screen. |
+| Plug the screen in again, in another port if possible, so that Windows can give it another number. Start GladTerm again. | The whole window is visible at its usual size. Note on which screen it opens. |
 
 The same steps are useful on a Mac with two screens.
 

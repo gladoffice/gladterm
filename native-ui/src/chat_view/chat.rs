@@ -7,6 +7,7 @@ use super::{
 use crate::i18n::{msg, tr};
 use crate::speech::Spoken;
 use crate::theme::{Color, Preferences, Theme};
+use crate::worker::rich::Ink;
 use crate::{
     Handoff, Mode, Projection,
     chat::{Blocker, OPEN_COMPOSER, Profile},
@@ -200,7 +201,8 @@ impl ChatView {
             )
     }
 
-    /// The width of a short message of plain lines. Others take all the room.
+    /// The width of a short message without lists, code or tables. Others take
+    /// all the room.
     fn short_width(
         &self,
         section: usize,
@@ -216,17 +218,20 @@ impl ChatView {
         let mut widest = px(0.);
         for (i, block) in blocks.iter().enumerate() {
             let line = self.layout.line(s.start + i, Some(section));
-            let plain = block.style == "body"
-                && block.links.is_empty()
-                && line.is_none_or(|l| {
-                    l.spans.is_empty() && l.gutter.is_none() && !l.code && l.display.is_none()
-                });
-            if !plain {
+            let block = line.and_then(|l| l.display.as_deref()).unwrap_or(block);
+            let marks = line.map_or(&[][..], |l| &l.spans);
+            if block.style != "body"
+                || line.is_some_and(|l| l.gutter.is_some() || l.code)
+                || !marks.iter().all(|(_, ink)| matches!(ink, Ink::Inline(_)))
+            {
                 return None;
             }
             let mut font = crate::fonts::Face::Chat.font(prefs);
             if self.is_prose(s.start + i, section, &block.style, None) {
                 font.features = crate::fonts::Face::prose(prefs);
+            }
+            if !marks.is_empty() {
+                font.weight = FontWeight::BOLD;
             }
             let run = gpui::TextRun {
                 len: block.text.len(),
@@ -238,7 +243,9 @@ impl ChatView {
             };
             let size = px(f32::from(prefs.chat_size));
             let system = window.text_system();
-            widest = widest.max(system.layout_line(&block.text, size, &[run], None).width);
+            let text = system.layout_line(&block.text, size, &[run], None).width;
+            // Each link has a button to copy it.
+            widest = widest.max(text + px(30.) * block.links.len() as f32);
         }
         // The padding of the row and of the bubble, and room for rounding.
         Some(widest.ceil() + px(24. + 16. + 2.))

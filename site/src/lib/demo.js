@@ -73,7 +73,7 @@ function choose(prompt, options, submit, title) {
       const row = document.createElement('button');
       if (content) {
         row.append(content.cloneNode(true));
-        label(row, name);
+        row.title = name;
       } else row.textContent = name;
       // Messages can run from right to left, paths and code do not.
       if (prompt === messages.findInConversation) row.dir = 'auto';
@@ -814,7 +814,7 @@ draft.onkeydown = (e) => {
     e.preventDefault();
     if (!e.repeat && e.timeStamp - quoted > 400) send();
   }
-  if (e.key === 'Tab' && !draft.value && !e.shiftKey) {
+  if (e.key === 'Tab' && !draft.value && !e.shiftKey && !waiting()) {
     e.preventDefault();
     compose(suggestions[0]);
   }
@@ -825,6 +825,9 @@ function maximize() {
   const full = screen.classList.toggle('maximized');
   label($('#demo-max'), full ? messages.restoreDown : messages.maximizeWindow);
   document.documentElement.classList.toggle('demo-full', full);
+  // The window covers the page. Keep Tab from reaching what is behind it.
+  for (const covered of document.querySelectorAll('.skip, .mast, main > :not(#tour), .explore, footer'))
+    covered.inert = full;
 }
 function closeWindow() {
   if (screen.classList.contains('minimized')) $('#demo-min').click();

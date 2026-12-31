@@ -122,5 +122,9 @@ export function markup(source, t) {
         `<figure><figcaption>${lang}${copy(text, t('Copy code'))}</figcaption><pre tabindex="0">${code(text)}</pre></figure>`,
     },
   });
-  return marked.parse(source).trim();
+  // The text of a task names its check box.
+  return marked
+    .parse(source)
+    .trim()
+    .replace(/(<input [^>]*>.*?)(<\/(?:p|li)>)/g, '<label>$1</label>$2');
 }

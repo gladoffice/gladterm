@@ -24,7 +24,17 @@ pub struct Pending {
 }
 
 impl Pending {
-    pub fn parse(key: u64, rpc: Value, params: &Value) -> Option<Self> {
+    /// The parameters of a damaged request are not what the agent wrote.
+    /// Rejecting it then cancels it, without one of its option IDs.
+    pub fn parse(key: u64, rpc: Value, params: &Value, damaged: bool) -> Option<Self> {
+        if damaged {
+            return Some(Self {
+                rpc,
+                review: refused(key),
+                allow: None,
+                reject: None,
+            });
+        }
         let options: Vec<OptionEntry> = serde_json::from_value(params["options"].clone()).ok()?;
         let mut ids = std::collections::HashSet::new();
         if options
@@ -93,18 +103,17 @@ impl Pending {
 /// Show a request in full, or refuse to allow it. `clear` means that it names
 /// one operation.
 pub fn review(key: u64, detail: &str, fields: Vec<(String, String)>, clear: bool) -> Review {
-    let mut fields: Vec<_> = fields
+    let fields: Vec<_> = fields
         .into_iter()
         .map(|(label, text)| (label, readable(&text)))
         .collect();
     let mut detail = detail.to_owned();
     let length: usize = fields.iter().map(|(_, text)| text.chars().count()).sum();
     let safe = length <= LONGEST && !fields.iter().any(|(_, text)| text.contains(reorders));
-    let can_allow = clear && safe;
     if !safe {
-        fields.clear();
-        detail = "Cannot safely display this request. Reject it or stop the turn.".into();
-    } else if !can_allow {
+        return refused(key);
+    }
+    if !clear {
         if !detail.is_empty() {
             detail.push('\n');
         }
@@ -114,7 +123,17 @@ pub fn review(key: u64, detail: &str, fields: Vec<(String, String)>, clear: bool
         key,
         detail,
         fields,
-        can_allow,
+        can_allow: clear,
+    }
+}
+
+/// A request that cannot be shown exactly as the agent sent it.
+pub fn refused(key: u64) -> Review {
+    Review {
+        key,
+        detail: "Cannot safely display this request. Reject it or stop the turn.".into(),
+        fields: Vec::new(),
+        can_allow: false,
     }
 }
 
@@ -130,15 +149,31 @@ pub fn outcome(id: &Value, option: Option<&String>) -> Value {
 mod tests {
     use super::*;
 
-    fn review(command: &str) -> Review {
-        let params = json!({
+    fn params(command: &str) -> Value {
+        json!({
             "toolCall": {"toolCallId": "t", "rawInput": {"command": command}},
             "options": [
                 {"optionId": "a", "name": "Allow", "kind": "allow_once"},
                 {"optionId": "r", "name": "Reject", "kind": "reject_once"}
             ]
-        });
-        Pending::parse(1, json!(7), &params).unwrap().review
+        })
+    }
+
+    fn review(command: &str) -> Review {
+        let pending = Pending::parse(1, json!(7), &params(command), false);
+        pending.unwrap().review
+    }
+
+    #[test]
+    fn a_damaged_request_can_only_be_canceled() {
+        let pending = Pending::parse(1, json!(7), &params("rm a\u{fffd}"), true).unwrap();
+        assert!(!pending.review.can_allow && pending.review.fields.is_empty());
+        assert!(pending.review.detail.starts_with("Cannot safely display"));
+        for allow in [true, false] {
+            assert_eq!(pending.response(allow), outcome(&json!(7), None));
+        }
+        // The agent can write this character itself.
+        assert!(review("rm a\u{fffd}").can_allow);
     }
 
     fn command(review: &Review) -> &str {

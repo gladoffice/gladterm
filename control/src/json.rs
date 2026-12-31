@@ -4,8 +4,21 @@ use serde::de::DeserializeOwned;
 /// Read a line that an agent wrote. A JavaScript program can cut a text inside
 /// a character, which leaves half of a UTF-16 pair. No Rust string can hold it,
 /// so replace such halves, but look for them only in a line that fails.
+/// This is for text to display. Use `repair` where an answer depends on it.
 pub fn parse<T: DeserializeOwned>(json: &[u8]) -> serde_json::Result<T> {
-    serde_json::from_slice(json).or_else(|_| serde_json::from_slice(&mend(json)))
+    repair(json).map(|(value, _)| value)
+}
+
+/// What stands where half a character was.
+pub const LOST: char = '\u{fffd}';
+
+/// Like `parse`. The second value says whether this is not exactly what the
+/// agent wrote. The user must not approve or answer such a request.
+pub fn repair<T: DeserializeOwned>(json: &[u8]) -> serde_json::Result<(T, bool)> {
+    match serde_json::from_slice(json) {
+        Ok(value) => Ok((value, false)),
+        Err(_) => serde_json::from_slice(&mend(json)).map(|value| (value, true)),
+    }
 }
 
 fn mend(json: &[u8]) -> Vec<u8> {
@@ -44,7 +57,10 @@ mod tests {
         let line =
             br#"{"a":"\ud83d a \ude00 \ud83d\ude00 \\ud83d \ud83d\ud83d\ude00 \ud83d","\udc00":1}"#;
         assert!(serde_json::from_slice::<Value>(line).is_err());
-        let row: Value = parse(line).unwrap();
+        let (row, damaged): (Value, bool) = repair(line).unwrap();
+        assert!(damaged);
+        let whole = br#"{"a":"\ufffd"}"#;
+        assert!(!repair::<Value>(whole).unwrap().1);
         let text = "\u{fffd} a \u{fffd} 😀 \\ud83d \u{fffd}😀 \u{fffd}";
         assert_eq!(row["a"], text);
         assert_eq!(row["\u{fffd}"], 1);

@@ -6,7 +6,7 @@ use super::{
     event::{Event, Tool},
     http::{Status as Refused, Strange},
     local_socket::{UnixListener, UnixStream},
-    text,
+    permission, text,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -274,7 +274,8 @@ enum Kind {
 }
 
 enum Update {
-    Event(Value),
+    /// And whether half a character was replaced in it.
+    Event(Value, bool),
     /// One event was too large. Only the history has it.
     Gap,
     End,
@@ -356,11 +357,19 @@ impl Drop for Task {
     }
 }
 
+/// An open request as the service has it.
+struct Asked {
+    form: bool,
+    request: Value,
+    /// Half a character was replaced, here or in another one of the same
+    /// answer. Such a request can only be rejected.
+    damaged: bool,
+}
+
 struct Loaded {
     view: View,
     records: Vec<Event>,
-    /// Open requests, and whether each one is a form.
-    requests: Vec<(bool, Value)>,
+    requests: Vec<Asked>,
     updates: mpsc::Receiver<Update>,
     reader: Task,
 }
@@ -450,7 +459,9 @@ impl Observer {
                     self.follow(row, first, log).await?;
                 }
                 update = self.updates.recv(), if self.reader.is_some() => match update {
-                    Some(Update::Event(event)) => self.event(&event, log).await?,
+                    Some(Update::Event(event, damaged)) => {
+                        self.event(&event, damaged, log).await?;
+                    }
                     Some(Update::Gap) => self.load(log).await?,
                     Some(Update::End) | None => self.failed(false, log)?,
                 },
@@ -583,8 +594,8 @@ impl Observer {
         })?;
         self.view = Some(view);
         self.queue(log)?;
-        for (form, request) in loaded.requests {
-            self.request(form, &request, log)?;
+        for asked in loaded.requests {
+            self.request(asked.form, &asked.request, asked.damaged, log)?;
         }
         Ok(())
     }
@@ -597,14 +608,14 @@ impl Observer {
         let path = format!("/api/event?{}", types.join("&"));
         let mut events = service.events(&path).await?;
         let hello = tokio::time::timeout(Duration::from_secs(5), events.next()).await??;
-        if hello.is_none_or(|event| event["type"] != "server.connected") {
+        if hello.is_none_or(|(event, _)| event["type"] != "server.connected") {
             return Err(Strange.into());
         }
         let (send, updates) = mpsc::channel(64);
         let reader = Task(tokio::spawn(async move {
             loop {
                 let update = match events.next().await {
-                    Ok(Some(event)) => Update::Event(event),
+                    Ok(Some((event, damaged))) => Update::Event(event, damaged),
                     Ok(None) => Update::Gap,
                     Err(_) => Update::End,
                 };
@@ -660,9 +671,13 @@ impl Observer {
             }
             for (form, name) in [(false, "permission"), (true, "form")] {
                 let path = format!("/api/session/{}/{name}", plain(other)?);
-                let open: Data<Vec<Value>> = service.get(&path).await?;
-                let open = open.data.into_iter().map(|request| (form, request));
-                loaded.requests.extend(open);
+                let (open, damaged): (Data<Vec<Value>>, _) = service.read(&path).await?;
+                let open = open.data.into_iter();
+                loaded.requests.extend(open.map(|request| Asked {
+                    form,
+                    request,
+                    damaged,
+                }));
             }
         }
         loaded.view = view;
@@ -698,7 +713,7 @@ impl Observer {
         found
     }
 
-    fn request(&mut self, form: bool, request: &Value, log: &mut Log) -> Result<()> {
+    fn request(&mut self, form: bool, request: &Value, damaged: bool, log: &mut Log) -> Result<()> {
         let (Some(id), Some(session), Some(view)) = (
             request["id"].as_str(),
             request["sessionID"].as_str(),
@@ -714,8 +729,15 @@ impl Observer {
         let kind = if form {
             Kind::Question(Question {
                 key,
-                fields: text::questions(request),
+                // Without fields, Chat sends the user to Terminal.
+                fields: if damaged {
+                    Vec::new()
+                } else {
+                    text::questions(request)
+                },
             })
+        } else if damaged {
+            Kind::Permission(permission::refused(key))
         } else {
             Kind::Permission(text::review(key, request, session != view.session))
         };
@@ -745,7 +767,7 @@ impl Observer {
         Ok(())
     }
 
-    async fn event(&mut self, event: &Value, log: &mut Log) -> Result<()> {
+    async fn event(&mut self, event: &Value, damaged: bool, log: &mut Log) -> Result<()> {
         let data = &event["data"];
         let kind = event["type"].as_str().unwrap_or_default();
         let form = &data["form"];
@@ -757,7 +779,7 @@ impl Observer {
             "permission.asked" | "form.created" => {
                 if from == shown || self.related(&shown, from).await {
                     let form = (kind == "form.created").then_some(form);
-                    self.request(form.is_some(), form.unwrap_or(data), log)?;
+                    self.request(form.is_some(), form.unwrap_or(data), damaged, log)?;
                 }
                 return Ok(());
             }
@@ -1353,7 +1375,9 @@ mod tests {
             let observer = &mut open.as_mut().unwrap().2;
             let mut log = log(path);
             if event["history"].is_null() {
-                return runtime.block_on(observer.event(event, &mut log)).unwrap();
+                return runtime
+                    .block_on(observer.event(event, false, &mut log))
+                    .unwrap();
             }
             let mut view = view("ses_a");
             view.running = true;
@@ -1380,9 +1404,37 @@ mod tests {
         for kind in ["session.execution.started", "permission.asked"] {
             let data = json!({"id": "per_1", "sessionID": "ses_b"});
             let event = json!({"type": kind, "data": data});
-            observer.event(&event, &mut log).await.unwrap();
+            observer.event(&event, false, &mut log).await.unwrap();
         }
         assert_eq!(std::fs::read(&path).unwrap(), b"");
+    }
+
+    #[tokio::test]
+    async fn a_damaged_request_can_only_be_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("events.jsonl");
+        std::fs::File::create(&path).unwrap();
+        let mut log = log(&path);
+        let mut observer = observer(dir.path(), "ses_a");
+        observer.view = Some(view("ses_a"));
+        for (id, damaged) in [("1", false), ("2", true)] {
+            let data = json!({"id": format!("per_{id}"), "sessionID": "ses_a",
+                "action": "shell", "resources": ["ls"]});
+            let event = json!({"type": "permission.asked", "data": data});
+            observer.event(&event, damaged, &mut log).await.unwrap();
+            let form = json!({"id": format!("form_{id}"), "sessionID": "ses_a",
+                "fields": [{"key": "q0", "title": "Why?", "type": "string"}]});
+            let event = json!({"type": "form.created", "data": {"form": form}});
+            observer.event(&event, damaged, &mut log).await.unwrap();
+        }
+        let open = observer
+            .pending
+            .values()
+            .map(|request| match &request.kind {
+                Kind::Permission(review) => review.can_allow,
+                Kind::Question(question) => !question.fields.is_empty(),
+            });
+        assert_eq!(open.collect::<Vec<_>>(), [true, true, false, false]);
     }
 
     #[tokio::test]
@@ -1406,7 +1458,7 @@ mod tests {
             ] {
                 let data = json!({"sessionID": session, "inboxID": id, "item": item});
                 let event = json!({"type": kind, "data": data});
-                observer.event(&event, &mut log).await.unwrap();
+                observer.event(&event, false, &mut log).await.unwrap();
             }
         }
         let text = std::fs::read_to_string(&path).unwrap();

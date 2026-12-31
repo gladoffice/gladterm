@@ -21,7 +21,10 @@ mod status;
 
 use acp::{Command, Event, Reply, Review, Status};
 use console::Quiet;
-use gladterm_control::Note;
+use gladterm_control::{
+    Note,
+    json::{LOST, repair},
+};
 use journal::{Journal, Kind};
 use local_socket::{UnixListener, UnixStream};
 use permission::Pending;
@@ -107,11 +110,13 @@ fn rpc_error(error: &Value) -> String {
     diagnostic(message)
 }
 
+/// A frame, and whether half a character was replaced in it. Such a frame is
+/// good enough to display, but no request in it can be approved.
 async fn read_line(
     input: &mut (impl AsyncBufRead + Unpin),
     buf: &mut Vec<u8>,
     limit: usize,
-) -> Result<Value> {
+) -> Result<(Value, bool)> {
     // read_until retains partial bytes if select! services a command first.
     let remaining = limit - buf.len();
     (&mut *input)
@@ -126,16 +131,23 @@ async fn read_line(
         }
         .into());
     }
-    let value = gladterm_control::json::parse(buf)?;
+    let (value, damaged) = repair::<Value>(buf)?;
+    // An answer would carry another ID than the request.
+    if damaged && value["id"].as_str().is_some_and(|id| id.contains(LOST)) {
+        return Err("Invalid request ID. Check the agent.".into());
+    }
     buf.clear();
-    Ok(value)
+    Ok((value, damaged))
 }
 
 /// The command of one tab.
 async fn receive(stream: &mut UnixStream) -> Option<Command> {
     let read = async {
         let mut input = BufReader::new(stream);
-        let value = read_line(&mut input, &mut Vec::new(), 512 * 1024).await?;
+        let (value, damaged) = read_line(&mut input, &mut Vec::new(), 512 * 1024).await?;
+        if damaged {
+            return Err("Invalid text in a command.".into());
+        }
         Ok::<_, Box<dyn std::error::Error>>(serde_json::from_value(value)?)
     };
     timeout(Duration::from_secs(1), read).await.ok()?.ok()
@@ -192,7 +204,7 @@ impl Agent {
         self.write(json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
             .await?;
         loop {
-            let mut frame = read_line(&mut self.output, &mut self.buf, MAX_FRAME).await?;
+            let (mut frame, _) = read_line(&mut self.output, &mut self.buf, MAX_FRAME).await?;
             if frame["jsonrpc"] != "2.0" {
                 return Err("Expected ACP JSON-RPC 2.0 on stdout.".into());
             }
@@ -283,8 +295,8 @@ impl Agent {
             }
             None => session["sessionId"]
                 .as_str()
-                .filter(|s| !s.is_empty())
-                .ok_or("Missing ACP session ID. Check the agent version.")?
+                .filter(|s| !s.is_empty() && !s.contains(LOST))
+                .ok_or("Invalid ACP session ID. Check the agent version.")?
                 .to_owned(),
         };
         self.log.append(Event::Ready)?;
@@ -377,7 +389,7 @@ impl Agent {
         Ok(Reply::Accepted)
     }
 
-    async fn request(&mut self, frame: &Value) -> Result<()> {
+    async fn request(&mut self, frame: &Value, damaged: bool) -> Result<()> {
         if frame["method"] != "session/request_permission" {
             return self.unsupported(frame).await;
         }
@@ -404,7 +416,7 @@ impl Agent {
             return self.write(permission::outcome(rpc, None)).await;
         }
         self.next_key += 1;
-        let Some(p) = Pending::parse(self.next_key, rpc.clone(), params) else {
+        let Some(p) = Pending::parse(self.next_key, rpc.clone(), params, damaged) else {
             return self.write(permission::outcome(rpc, None)).await;
         };
         let child = status::projected_child(&params["toolCall"], &self.session);
@@ -494,13 +506,13 @@ impl Agent {
         }
     }
 
-    async fn frame(&mut self, frame: Value) -> Result<()> {
+    async fn frame(&mut self, (frame, damaged): (Value, bool)) -> Result<()> {
         if frame["jsonrpc"] != "2.0" {
             return Err("Invalid ACP response. Check the agent version.".into());
         }
         if frame.get("method").is_some() {
             if frame.get("id").is_some() {
-                return self.request(&frame).await;
+                return self.request(&frame, damaged).await;
             }
             if frame["method"] == "$/cancel_request"
                 && let Some(i) = self
@@ -773,9 +785,14 @@ mod tests {
         let lines = "{\"method\":\"session/update\",\"params\":{\"rawOutput\":\"a\\ud83d\"}}\n{\n";
         let mut input = lines.as_bytes();
         let mut buf = Vec::new();
-        let frame = read_line(&mut input, &mut buf, MAX_FRAME).await.unwrap();
+        let (frame, damaged) = read_line(&mut input, &mut buf, MAX_FRAME).await.unwrap();
+        assert!(damaged);
         assert_eq!(frame["params"]["rawOutput"], "a\u{fffd}");
         assert!(read_line(&mut input, &mut buf, MAX_FRAME).await.is_err());
+        // Nobody could answer this one.
+        let mut input = &b"{\"id\":\"a\\ud83d\",\"method\":\"x\"}\n"[..];
+        let result = read_line(&mut input, &mut Vec::new(), MAX_FRAME).await;
+        assert!(result.unwrap_err().to_string().contains("request ID"));
     }
 
     #[test]

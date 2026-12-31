@@ -208,7 +208,7 @@ Nous avons [comparé une version de test à dev.8](../bench/desktop.md#dev8-and-
 - **N’ouvrez pas deux fois la même conversation d’un agent.** Deux programmes risquent de l’endommager. GladTerm le vérifie et vous interroge s’il ne parvient pas à le déterminer.
 - **Enregistrer une image remplace le fichier** et supprime les métadonnées, comme l’appareil photo et le lieu de prise de vue. Chaque enregistrement d’un JPEG lui fait perdre un peu de détail. Utilisez **Enregistrer sous…** pour conserver l’original.
 - **Les demandes d’autorisation des agents évitent les erreurs.** Elles n’arrêtent pas un programme malveillant qui s’exécute sous votre compte.
-- **La sécurité n’a pas encore fait l’objet d’un audit indépendant.** Cet audit est prévu avant la bêta.
+- **La sécurité n’a pas encore fait l’objet d’un audit indépendant.** Cet audit est prévu avant la version 1.0.0.
 - En l’absence d’événements, l’état de l’agent est déduit de son affichage à l’écran. Le mécanisme a été testé sur des écrans enregistrés ou composés pour les tests, pas avec des agents en cours d’exécution. L’état indiqué peut donc être erroné.
 - Les options de la [ligne de commande](cli.md) et les noms utilisés dans `--json` peuvent encore changer.
 - **Capture d’écran défilante** reste expérimentale. Vérifiez l’image assemblée.

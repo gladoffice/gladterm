@@ -197,7 +197,9 @@ native-ui/tests/run.sh native-ui/tests/sharing.py
 native-ui/tests/run.sh native-ui/tests/remote_agents.py "$(command -v claude)" "$(command -v codex)"
 native-ui/tests/run.sh native-ui/tests/hosts.py
 native-ui/tests/run.sh native-ui/tests/hosts.py --unknown-host
+native-ui/tests/run.sh native-ui/tests/mixed_hosts.py
+native-ui/tests/run.sh native-ui/tests/mixed_hosts.py --protocols
 native-ui/tests/run.sh native-ui/tests/workspace.py
 ```
 
-它们涵盖主机管理、不重放按键地重新连接到同一个Shell，以及两个窗口之间的交接。[智能体交接测试](../native-ui/tests/remote_agents.py)在确认任何选项之前就停止，因此不涵盖已登录的对话，也不涵盖移动端输入。[结构化对话测试](../native-ui/tests/remote_chat.py)用本地模型服务器运行原版CLI。用各个CLI运行它的方法见[桌面端测试命令](../native-ui/README.md)。
+它们涵盖主机管理、不重放按键地重新连接到同一个Shell，以及两个窗口之间的交接。[混合主机测试](../native-ui/tests/mixed_hosts.py)从两个窗口和命令行同时使用两台主机和本机，断开并恢复一个连接，并检查每次写入都只到达它自己的终端。加上`--protocols`时，它会在分屏中以三种缩放比例检查像素鼠标，并检查OSC 99。[智能体交接测试](../native-ui/tests/remote_agents.py)在确认任何选项之前就停止，因此不涵盖已登录的对话，也不涵盖移动端输入。[结构化对话测试](../native-ui/tests/remote_chat.py)用本地模型服务器运行原版CLI。用各个CLI运行它的方法见[桌面端测试命令](../native-ui/README.md)。

@@ -115,6 +115,23 @@ native-ui/tests/run.sh native-ui/tests/chat_capture.py codex "$(command -v codex
 
 [采集脚本](../native-ui/tests/chat_capture.py)使用全新的主目录、控制套接字和X显示。它会检查在对话中按**回车**后请求是否仍处于待处理状态，然后打开完整终端，按**Escape**，并检查没有创建任何文件。每条命令会写入或替换该版本的JSON样本。每种状态只保留三行。行号相对于这一条带，内容统一的分隔单元格会合并，事件ID会替换为本地标识符。在把样本加入[chat.rs](../native-ui/src/chat.rs)中的`CAPTURES`之前，请检查保存的数据中是否有可识别身份的细节。
 
+#### 与真实程序比较
+
+[agent_replay.py](../native-ui/tests/agent_replay.py)在真实窗口中与原版CLI进行一段对话。模型由一个回环服务器扮演。用它来检查新的CLI版本。
+
+```bash
+native-ui/tests/run.sh native-ui/tests/agent_replay.py claude "$(command -v claude)"
+native-ui/tests/run.sh native-ui/tests/agent_replay.py codex "$(command -v codex)"
+```
+
+这六轮对话包含一个重复的问题、一次成功和一次失败的读取、一个获得批准的文件和一个被拒绝的文件。测试像屏幕阅读器那样读取对话，并在按**F5**之前和之后，将其与CLI自己的对话日志进行比较：
+
+- 消息和调用的数量与顺序、每条消息的文字，以及每个调用的名称、目标和结果。对话不显示调用的输出，因此测试不比较它。
+- 对话中状态和服务状态的每一次变化：就绪、处理中、等待批准和已中断。在模型仍欠一条回复时，两者都不得看起来处于就绪状态。
+- 当CLI显示请求时对话是否能够发送，或者在没有请求时是否提供了回答。测试每秒采样数次。请求一出现在屏幕上，它还会带着草稿按**回车**，并运行`gladterm agent message`。两者都不得回答请求或发送草稿。在允许写入文件之前，测试会检查对话是否指明了该文件，并选择仅本次允许的选项。
+
+结果会注明CLI版本。CI使用[固定版本](../tests/agents/package.json)运行该测试。
+
 #### 录制的对话
 
 这些[录制内容](../native-ui/tests/chat_replay/)是按照下列版本的格式手工编写的。每一步包含一个Claude Code钩子或一条Codex app-server消息，并说明对话框何时打开和关闭，以及程序何时可以接收提示。启动器把这些步骤转成日志，桌面端再把对话显示的内容与程序显示的内容进行比较。对于Claude Code，它还会读取记录文件，就像在Shell中输入`claude`时对话所做的那样。如果在对话框等待或程序工作时对话或**会话**看起来处于空闲，或者对话显示了标记为私密的文字，测试就会失败。
@@ -159,6 +176,8 @@ cargo test --release --locked replay
 | `/compact`、`/init`和`/review` | 是。`/context`等命令仅在Shell中输入`claude`时才显示其输出。 | 是 |
 | `!`开头的Shell命令 | 仅当在Shell中输入`claude`时 | 是 |
 | 日志轮换和不完整的记录 | 是 | 是 |
+
+[长对话测试](../native-ui/tests/long_agents.py)用真实程序和本地测试模型运行。Claude Code 2.1.357和Codex 0.179.0各进行了300轮对话，每三轮中有一轮带有1,500行输出。测试会滚动到最早的一行、复制、搜索、把一条Claude Code记录切成多段，并在有批准请求等待时重启窗口。
 
 Claude Code 2.1.353只有上面的草稿和批准样本。Claude Code对在询问之前就拒绝的调用不运行任何钩子，因此托管会话中不包含该调用。Codex会报告`sleep`和智能体之间的调用，对话也不包含它们。
 

@@ -115,6 +115,23 @@ native-ui/tests/run.sh native-ui/tests/chat_capture.py codex "$(command -v codex
 
 [Le script de capture](../native-ui/tests/chat_capture.py) utilise un répertoire personnel, un socket de contrôle et un affichage X neufs. Il vérifie qu’une pression sur **Entrée** dans le chat laisse la demande en attente. Il ouvre ensuite le terminal complet, appuie sur **Escape** et vérifie qu’aucun fichier n’a été créé. Chaque commande écrit ou remplace l’échantillon JSON de cette version. Seules trois lignes par état sont conservées. Les numéros de ligne sont relatifs à cette bande, les cellules de séparation uniformes sont regroupées et les ID d’événements sont remplacés par des identifiants locaux. Vérifiez que les données enregistrées ne contiennent aucun détail identifiant avant d’ajouter un échantillon à `CAPTURES` dans [chat.rs](../native-ui/src/chat.rs).
 
+#### Comparer avec le vrai programme
+
+[agent_replay.py](../native-ui/tests/agent_replay.py) mène une conversation avec une CLI d’origine dans une vraie fenêtre. Un serveur en boucle locale joue le modèle. Utilisez-le pour vérifier une nouvelle version d’une CLI.
+
+```bash
+native-ui/tests/run.sh native-ui/tests/agent_replay.py claude "$(command -v claude)"
+native-ui/tests/run.sh native-ui/tests/agent_replay.py codex "$(command -v codex)"
+```
+
+Les six tours comprennent une question répétée, une lecture réussie et une lecture échouée, un fichier approuvé et un fichier refusé. Le test lit le chat comme le ferait un lecteur d’écran et le compare avec le journal de conversation de la CLI, avant et après **F5** :
+
+- Le nombre et l’ordre des messages et des appels, le texte de chaque message, ainsi que le nom, la cible et le résultat de chaque appel. Le chat omet la sortie d’un appel : le test ne la compare donc pas.
+- Chaque changement d’état dans le chat et de l’état du service : prêt, en cours, en attente d’approbation et interrompu. Aucun des deux ne doit paraître prêt tant que le modèle doit encore une réponse.
+- Si le chat peut envoyer pendant que la CLI affiche une demande, ou propose une réponse alors qu’il n’y en a aucune. Le test prélève un échantillon plusieurs fois par seconde. Dès que la demande est à l’écran, il appuie aussi sur **Entrée** avec un brouillon et exécute `gladterm agent message`. Ni l’un ni l’autre ne doit répondre à la demande ni envoyer le brouillon. Avant d’autoriser un fichier, le test vérifie que le chat nomme ce fichier et sélectionne le choix valable pour cette seule fois.
+
+Le résultat indique la version de la CLI. La CI exécute le test avec les [versions épinglées](../tests/agents/package.json).
+
 #### Conversations enregistrées
 
 Les [enregistrements](../native-ui/tests/chat_replay/) sont écrits à la main d’après les formats des versions ci-dessous. Chaque étape contient un point d’entrée de Claude Code ou un message du serveur d’application de Codex, et indique quand un dialogue s’ouvre ou se ferme et quand le programme peut recevoir une invite. Les lanceurs transforment les étapes en journaux, et l’application de bureau compare ce qu’affiche le chat avec ce qu’a affiché le programme. Pour Claude Code, elle lit aussi la transcription, comme le fait le chat quand `claude` a été saisi dans un shell. Un test échoue si le chat ou **Sessions** paraît libre pendant qu’un dialogue attend ou que le programme travaille, ou si le chat affiche un texte marqué comme privé.
@@ -159,6 +176,8 @@ Pour comparer les versions, les CLI non modifiées ont exécuté le même script
 | `/compact`, `/init` et `/review` | Oui. Une commande comme `/context` n’affiche sa sortie que si `claude` a été saisi dans un shell. | Oui |
 | Commandes shell `!` | Seulement si `claude` a été saisi dans un shell | Oui |
 | Rotation du journal et entrées partielles | Oui | Oui |
+
+Les [conversations longues](../native-ui/tests/long_agents.py) s’exécutent avec les vrais programmes et un modèle de test local. Claude Code 2.1.357 et Codex 0.179.0 ont chacun effectué 300 tours, dont un sur trois avec 1 500 lignes de sortie. Le test défile jusqu’à la ligne la plus ancienne, copie, recherche, découpe un enregistrement de Claude Code en morceaux et redémarre la fenêtre pendant qu’une approbation est en attente.
 
 Claude Code 2.1.353 ne dispose que des brouillons et de l’échantillon d’approbation ci-dessus. Claude Code n’exécute aucun point d’entrée pour un appel qu’il refuse avant de demander : une session gérée omet donc cet appel. Codex signale `sleep` et des appels entre agents que le chat omet également.
 

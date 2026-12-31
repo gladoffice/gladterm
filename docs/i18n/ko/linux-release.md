@@ -1,6 +1,6 @@
 # Linux용 GladTerm · v1.0.0-alpha.1 알파
 
-이 안내는 x64 및 ARM64 Linux의 **v1.0.0-alpha.1**을 대상으로 합니다. 제공되는 빌드는 [GitHub Releases](https://github.com/gladoffice/gladterm/releases)에서 확인하세요. 패키지 하나를 선택한 뒤 릴리스 페이지에서 연결된 안내를 따르세요. GitHub 소스 코드 압축 파일에는 바이너리가 포함되지 않습니다. 베타 전에 독립적인 제3자 보안 감사를 계획하고 있습니다. 복구용으로 다른 터미널도 설치해 두세요.
+이 안내는 x64 및 ARM64 Linux의 **v1.0.0-alpha.1**을 대상으로 합니다. 제공되는 빌드는 [GitHub Releases](https://github.com/gladoffice/gladterm/releases)에서 확인하세요. 패키지 하나를 선택한 뒤 릴리스 페이지에서 연결된 안내를 따르세요. GitHub 소스 코드 압축 파일에는 바이너리가 포함되지 않습니다. 아직 독립적인 제3자의 보안 감사를 받지 않았습니다. 1.0.0 전에 감사를 계획하고 있습니다. 복구용으로 다른 터미널도 설치해 두세요.
 
 ## 시도해 볼 작업
 

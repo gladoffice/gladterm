@@ -1701,7 +1701,7 @@ mod tests {
             waiting_for: String::new(),
             parked: false,
         };
-        let (events, details, _) = claude.events(&mut 0, &mut Vec::new()).unwrap();
+        let (events, details, _) = claude.events(&mut None, &mut Vec::new()).unwrap();
         assert_eq!(details.len(), 2);
         assert!(matches!(&events[..], [
             Event::Tool { phase: before, .. },
@@ -1863,7 +1863,7 @@ mod tests {
             waiting_for: String::new(),
             parked: false,
         };
-        let (events, ..) = claude.events(&mut 0, &mut Vec::new()).unwrap();
+        let (events, ..) = claude.events(&mut None, &mut Vec::new()).unwrap();
         assert!(matches!(&events[..], [
             Event::Submitted { text: Some(before) },
             Event::Submitted { text: Some(after) },
@@ -1971,7 +1971,7 @@ mod tests {
             waiting_for: String::new(),
             parked: false,
         };
-        let (.., queued) = claude.events(&mut 0, &mut Vec::new()).unwrap();
+        let (.., queued) = claude.events(&mut None, &mut Vec::new()).unwrap();
         assert_eq!(queued, queue);
     }
 

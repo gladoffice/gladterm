@@ -1,7 +1,7 @@
 //! A clipped view of the existing PTY, never another terminal or another
 //! writer. Previewing a blocked prompt must not forward a stray Enter.
 use crate::{
-    Client, Foreground, Handoff, Mode, Projection,
+    Client, Foreground, Frame, Handoff, Mode, Projection,
     chat::Chat,
     i18n::tr,
     theme::{Preferences, Theme},
@@ -15,7 +15,7 @@ use std::{cell::Cell, rc::Rc};
 #[derive(Default)]
 pub(crate) struct OriginalPrompt {
     active: bool,
-    /// Opened to answer a permission request.
+    /// Opened to answer a dialog.
     reviewing: bool,
     rows: Option<usize>,
     drag: Option<(f32, usize)>,
@@ -27,6 +27,19 @@ impl Chat {
         self.original.active = false;
         self.original.reviewing = false;
         self.original.drag = None;
+    }
+
+    fn open_original(&mut self, open: bool, frame: &Frame) {
+        self.reset_original();
+        self.original.active = open;
+        self.original.reviewing = open && self.dialog_open(frame);
+    }
+
+    /// The user opened the original prompt for a dialog that is over now.
+    fn reviewed(&self, frame: &Frame) -> bool {
+        self.original.reviewing
+            && !self.dialog_open(frame)
+            && self.harness.prompt_blocker(frame).is_none()
     }
 }
 
@@ -58,8 +71,7 @@ impl Client {
         self.native_target().is_some()
             && self.chat.as_ref().is_some_and(|chat| {
                 chat.original.active
-                    || chat.permission_blocks(&self.frame)
-                    || chat.other_dialog(&self.frame)
+                    || chat.dialog_open(&self.frame)
                     || (chat.state.idle
                         && !chat.sending
                         && chat.starting.is_none()
@@ -87,9 +99,7 @@ impl Client {
             return self.status("Waiting for submission. Check F6 before retrying.", cx);
         }
         let chat = self.chat.as_mut().unwrap();
-        chat.reset_original();
-        chat.original.active = open;
-        chat.original.reviewing = open && chat.permission_blocks(&self.frame);
+        chat.open_original(open, &self.frame);
         if !open {
             self.restore_form();
             self.feed.as_mut().unwrap().draft = true;
@@ -118,15 +128,11 @@ impl Client {
         ];
         let Some(chat) = &self.chat else { return };
         let hinted = HINTS.contains(&self.notice.as_str());
-        if !(hinted || chat.original.reviewing)
-            || !self.in_chat()
-            || chat.permission_blocks(&self.frame)
+        if !(hinted || chat.original.reviewing) || !self.in_chat() || chat.dialog_open(&self.frame)
         {
             return;
         }
-        let back = chat.original.reviewing
-            && chat.harness.prompt_blocker(&self.frame).is_none()
-            && !self.composing(cx);
+        let back = chat.reviewed(&self.frame) && !self.composing(cx);
         if hinted {
             self.event_hint(cx);
         }
@@ -273,6 +279,25 @@ fn prompt_rows(rows: Option<usize>, active: bool, permission: bool, max_rows: us
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_original_prompt_closes_after_any_dialog_but_not_before() {
+        let prompt = crate::chat::tests::idle();
+        let mut dialog = prompt.clone();
+        dialog.lines[1] = vec![].into();
+        for logged in [false, true] {
+            let mut chat = Chat::new("claude", None).unwrap();
+            chat.state.permission = logged;
+            chat.other_dialog = !logged;
+            chat.open_original(true, &dialog);
+            assert!(!chat.reviewed(&dialog));
+            assert!(chat.reviewed(&prompt), "{logged}");
+            // Without a dialog only the user closes it.
+            chat.open_original(true, &prompt);
+            assert!(!chat.reviewed(&prompt));
+        }
+    }
+
     #[test]
     fn permission_preview_expands_and_restores_the_selected_height() {
         assert_eq!(prompt_rows(Some(4), true, true, 27), 16);

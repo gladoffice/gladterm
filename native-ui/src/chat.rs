@@ -956,6 +956,11 @@ impl Chat {
         self.other_dialog && !self.state.permission && self.harness.hides_prompt(frame)
     }
 
+    /// A dialog of the program takes the place of its prompt.
+    pub fn dialog_open(&self, frame: &Frame) -> bool {
+        self.permission_blocks(frame) || self.other_dialog(frame)
+    }
+
     /// A request or question is open, also before its form can be shown.
     pub fn asks(&self, frame: &Frame) -> bool {
         self.permission_blocks(frame) || self.form.is_some()

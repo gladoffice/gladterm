@@ -177,6 +177,8 @@ gladterm terminal new --wait --close -- make test     # its own session, needs n
 gladterm terminal key ctrl-c --session 3
 ```
 
+`--close` deletes the session and its history, even if the answer has only the last lines of a long output. Leave it out if you need all of the output.
+
 To type something and wait for the reaction, pass on the `position` of the answer. Then nothing in between is lost. The line of the cursor does not count, because the typed text appears there. After `wait --text` and `--regex`, the position is behind the line that matched, so the same match does not count again. For a program that goes on in such a line, pass on the position minus 1.
 
 ```sh
@@ -335,7 +337,7 @@ gladterm theme import ~/Downloads/dracula.itermcolors --for terminal
 gladterm icons import icons.vsix --theme "Magenta"
 ```
 
-- **Settings.** The commands check values like the Settings window and save the same file. If one value is wrong, nothing changes. Most changes apply at once in every window of the process. `applies` in the JSON says `next_start` for the others. `settings import` leaves alone what the file does not contain. `settings reset --all` also resets shortcuts and removes saved permissions of agents.
+- **Settings.** The commands check values like the Settings window and save the same file. If one value is wrong, nothing changes. Most changes apply at once in every window of the process. `applies` in the JSON says `next_start` for the others. `settings import` leaves alone what the file does not contain. `settings reset --all` also resets shortcuts and the view of Files, removes saved permissions of agents and turns off plugins in folders. `settings export` contains none of these, so an import cannot bring them back. Save shortcuts with `shortcut export`.
 - **Guides and schemas.** `gladterm guide settings` prints the guide of the installed version, and `gladterm guide` lists the other topics. `settings schema` and `shortcut schema` print a JSON Schema for editors. None of them needs a window.
 - **Open Settings window.** It keeps its unsaved edits. A command refuses to change a setting that you are editing there. Close the window before `settings reset --all`. Commands for themes and icons stop with exit code 5 while it has unsaved edits of themes.
 - **Agents.** `settings agents` and `settings set-agent` manage the [agents that Chat starts](acp-agents.md#custom-acp-launchers). With `--tui` they manage the [programs that start in a terminal](agents.md#choose-and-change-agents). `--off` hides an agent in the **+** menu. The list shows `***` for arguments that look like secrets.

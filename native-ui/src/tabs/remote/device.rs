@@ -11,7 +11,10 @@ use futures_lite::{
     future,
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
 };
-use gpui::{App, ClipboardItem, Context, Entity, Render, Task, Window, div, prelude::*, px, rgb};
+use gpui::{
+    App, ClipboardItem, Context, Entity, KeyDownEvent, MouseButton, Render, Task, Window, div,
+    prelude::*, px, rgb,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -107,6 +110,9 @@ pub struct Device {
     writable: bool,
     pending: bool,
     draft: Entity<Draft>,
+    /// The screen at the press of Send text or Enter. The release can follow a
+    /// newer screen, which the user did not mean. The host refuses the old one.
+    pressed: Option<u64>,
     /// The text of an input that the host has not answered, empty for a key.
     unconfirmed: Option<String>,
     notice: Option<&'static str>,
@@ -130,6 +136,7 @@ impl Device {
                 field.focus = field.focus.tab_stop(true);
                 field
             }),
+            pressed: None,
             unconfirmed: None,
             notice: None,
         }
@@ -385,6 +392,28 @@ impl Render for Device {
                 })
                 .when(self.pending, |b| crate::button::disabled(b).opacity(0.55))
         };
+        // The button stays the same, so that it keeps the keyboard on a busy screen.
+        let input = |label: &'static str, request: Value, revision: u64| {
+            button(label, label.into())
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, _, _| this.pressed = Some(revision)),
+                )
+                .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, _| {
+                    if !e.is_held {
+                        this.pressed = Some(revision);
+                    }
+                }))
+                .when(!self.pending, |b| {
+                    b.on_click(cx.listener(move |this, _, _, cx| {
+                        let revision = this.pressed.take().unwrap_or(revision);
+                        let mut request = request.clone();
+                        request["revision"] = revision.into();
+                        this.request(request, cx);
+                    }))
+                })
+                .when(self.pending, |b| crate::button::disabled(b).opacity(0.55))
+        };
         let mut controls = div().flex().flex_wrap().gap_2();
         let mut body = div().flex().flex_col().gap_2();
         if self.connection.is_none() {
@@ -487,13 +516,11 @@ impl Render for Device {
                             div()
                                 .flex()
                                 .gap_2()
-                                .child(action(
-                                    "Send text",
-                                    json!({"op":"send","revision":revision}),
-                                ))
-                                .child(action(
+                                .child(input("Send text", json!({"op":"send"}), revision))
+                                .child(input(
                                     "Enter",
-                                    json!({"op":"press","key":"enter","revision":revision}),
+                                    json!({"op":"press","key":"enter"}),
+                                    revision,
                                 )),
                         );
                     }

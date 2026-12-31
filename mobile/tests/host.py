@@ -27,6 +27,14 @@ def wait(check, timeout=10):
     raise TimeoutError(check)
 
 
+def connect(path):
+    """Connect, or return None while the service does not listen yet."""
+    try:
+        return Connection(str(path))
+    except ConnectionRefusedError:
+        return None
+
+
 @contextmanager
 def daemon(argv=None):
     """Run ARGV as session 1, or Bash until it is ready for input."""
@@ -39,7 +47,7 @@ def daemon(argv=None):
         ) as process:
             try:
                 wait(path.is_socket)
-                with closing(Connection(str(path))) as client:
+                with closing(wait(lambda: connect(path))) as client:
                     reply = client.call(
                         "spawn",
                         argv=argv or ["bash", "--noprofile", "--norc", "-i"],

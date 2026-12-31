@@ -1,5 +1,8 @@
 //! Window close and tab close share the prompt but remember separate choices.
-use super::{HashSet, Mode, Panel, Tabs, background::Background, session_label, session_title, tr};
+use super::{
+    HashSet, Mode, Panel, Tabs, background::Background, end::Ending, session_label, session_title,
+    tr,
+};
 use crate::{
     i18n::msg,
     tabs::picker,
@@ -294,22 +297,21 @@ impl Tabs {
                 cx,
             );
         }
-        if policy == ClosePolicy::End
-            && choice.scope != Scope::Window
-            && self.closing_sessions(&choice.live).any(|(_, page)| {
+        if policy == ClosePolicy::End {
+            let window = choice.scope == Scope::Window;
+            let kept = self.closing_sessions(&choice.live).any(|(_, page)| {
                 let view = &page.read(cx).view;
                 self.kept_draft(&view.instance, view.id)
-            })
-        {
-            // The end of a session loses the draft that waits for its next agent.
-            self.learn_sessions(&choice.keys, cx);
-            return self.present(Panel::EndTab(choice.keys), w, cx);
-        }
-        if policy == ClosePolicy::End {
+            });
+            if kept && !window {
+                // The end of a session loses the draft that waits for its next agent.
+                self.learn_sessions(&choice.live, cx);
+                let ending = Ending::new(choice.keys, choice.live, mode);
+                return self.present(Panel::EndTab(ending), w, cx);
+            }
             self.end_pages(
-                choice.keys,
-                Some((&choice.live, mode)),
-                choice.scope == Scope::Window,
+                Ending::new(choice.keys, choice.live, mode),
+                window,
                 choice.background.filter(|_| choice.include_background),
                 w,
                 cx,

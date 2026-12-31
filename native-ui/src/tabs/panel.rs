@@ -37,7 +37,7 @@ pub(super) enum Panel {
     Unsaved(edits::Unsaved),
     DiscardWindow(Vec<Work>),
     Detach(super::close::Detach),
-    EndTab(HashSet<u64>),
+    EndTab(super::close::Ending),
     /// The connection or the last layout failed. Whether to check the socket.
     Error(String, bool),
     /// What did not work although the connection is fine, and the reason.
@@ -1274,7 +1274,7 @@ impl Tabs {
             }
             Panel::ChooseClose(choice) => self.render_close_choice(choice, card, cx),
             Panel::Unsaved(prompt) => self.render_unsaved(prompt, card, cx),
-            Panel::EndTab(keys) => self.render_end_tab(keys, card, cx),
+            Panel::EndTab(ending) => self.render_end_tab(ending, card, cx),
             Panel::Detach(_) | Panel::DiscardWindow(_) => self.render_detach(panel, card, cx),
             Panel::ConfirmSessions(kind, _) => {
                 let Sessions {

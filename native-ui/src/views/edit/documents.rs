@@ -260,15 +260,21 @@ impl Views {
         let cancel = process::CancelOnDrop::default();
         let flag = cancel.flag();
         let target = path.clone();
+        let pictures = self.markdown.as_ref();
+        let pictures = pictures.map(|preview| preview.read(cx).changed_pictures());
         let job = cx.background_spawn(async move {
             let result =
                 process::cancelable(flag, || data::reread(&source, &root, &target, edited));
-            (source, result)
+            let pictures = pictures.map(|changed| changed()).unwrap_or_default();
+            (source, result, pictures)
         });
         self.documents.check = Some(cx.spawn(async move |this, cx| {
             let _cancel = cancel;
-            let (source, result) = job.await;
+            let (source, result, pictures) = job.await;
             let _ = this.update(cx, |v, cx| {
+                if let Some(preview) = &v.markdown {
+                    preview.update(cx, |preview, cx| preview.renew(pictures, cx));
+                }
                 let Some(edit) = v.editor_mut() else { return };
                 if !Arc::ptr_eq(&edit.document.original.borrow(), &source)
                     || edit.document.saving.get()

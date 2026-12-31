@@ -485,7 +485,7 @@ A line at the bottom of every viewer sums up the file, such as `4032 × 3024 · 
 
 #### Read Markdown
 
-Open a `.md`, `.markdown`, `.mdown` or `.mkd` file and click **Preview** in the address bar to read it as a document. Click **Code** to edit the source. Every document opens in Code and keeps its own choice until you close it. Preview follows unsaved edits and changes on disk.
+Open a `.md`, `.markdown`, `.mdown` or `.mkd` file and click **Preview** in the address bar to read it as a document. Click **Code** to edit the source. Every document opens in Code and keeps its own choice until you close it. Preview follows unsaved edits and changes on disk. A new or changed picture appears while its folder is open in Files.
 
 Preview covers GitHub Flavored Markdown: tables, task lists, alerts, footnotes, emoji names, highlighted code with a copy button and the HTML common in README files, such as centered pictures and `<details>`. It draws `$…$`, `$$…$$` and `math` blocks as formulas and `mermaid` blocks as diagrams. If one of them has an error, its source appears with the reason.
 

@@ -143,6 +143,28 @@ class MarkdownPreview(ProjectDesktop):
             wait("text from disk", lambda: copied(620, 172, 3) == "Title two")
             click(380, 380)
 
+    def test_follow_new_and_changed_pictures(self):
+        self.document.write_text("# Title\n\n![](chart.png)\n\n![](new.png)\n")
+
+        def write(name, color, height=48):
+            Image.new("RGB", (48, height), color).save(f"src/{name}.png")
+
+        write("chart", RED)
+        with self.project_window():
+            self.open_document()
+            wait("old picture", lambda: count(RED, PAGE) > 2000)
+            # This rewrites the file in its place, so the folder stays the same.
+            write("chart", BLUE)
+            wait("changed picture", lambda: count(BLUE, PAGE) > 2000)
+            self.assertEqual(count(RED, PAGE), 0)
+            write("new", RED, 96)
+            wait("new picture", lambda: count(RED, PAGE) > 4000)
+            write("next", RED)
+            Path("src/next.png").rename("src/chart.png")
+            wait("replaced picture", lambda: count(BLUE, PAGE) == 0)
+            self.assertGreater(count(RED, PAGE), 6000)
+            click(380, 380)
+
     def test_check_tasks(self):
         text = "# Title\n\n- [ ] one\n- [x] two\n"
         self.document.write_text(text)

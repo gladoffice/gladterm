@@ -6,14 +6,14 @@ use ::image::{Frame, imageops};
 use gpui::{App, RenderImage};
 use resvg::usvg;
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     fs,
     io::Read,
     num::NonZeroU32,
     panic::{AssertUnwindSafe, catch_unwind},
     path::PathBuf,
     sync::{Arc, LazyLock},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 /// Release what has not been visible for the longest time above this size.
@@ -28,7 +28,7 @@ const WORKERS: usize = 2;
 
 /// Everything that affects the pixels. Sizes are in thousandths.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(super) enum Key {
+pub(in crate::views) enum Key {
     Formula {
         source: Arc<str>,
         display: bool,
@@ -68,8 +68,13 @@ pub(super) enum State {
     Failed(String),
 }
 
+/// The change time and length of a picture. Nothing for a missing one.
+pub(super) type Stamp = Option<(Option<SystemTime>, u64)>;
+
 struct Entry {
     state: State,
+    /// The file that `state` shows.
+    stamp: Stamp,
     used: u64,
     playback: Playback,
 }
@@ -78,7 +83,8 @@ struct Entry {
 pub(super) struct Assets {
     entries: HashMap<Key, Entry>,
     queue: VecDeque<Key>,
-    running: usize,
+    /// A key runs once at a time, so an older drawing never comes last.
+    running: HashSet<Key>,
     bytes: usize,
     frame: u64,
 }
@@ -94,6 +100,7 @@ impl Assets {
             queue.push_back(key.clone());
             Entry {
                 state: State::Pending,
+                stamp: None,
                 used: 0,
                 playback: Playback::default(),
             }
@@ -116,36 +123,66 @@ impl Assets {
     }
 
     /// The next job, unless enough of them are running.
-    pub(super) fn start(&mut self) -> Option<Key> {
-        while self.running < WORKERS {
-            let key = self.queue.pop_front()?;
+    pub(super) fn start(&mut self, cx: &mut App) -> Option<Key> {
+        while self.running.len() < WORKERS {
+            let idle = |key: &Key| !self.running.contains(key);
+            let next = self.queue.iter().position(idle)?;
+            let key = self.queue.remove(next)?;
             // Skip what scrolled past before its turn.
             if self
                 .entries
                 .get(&key)
                 .is_some_and(|e| e.used + 2 < self.frame)
             {
-                self.entries.remove(&key);
+                self.forget(&key, cx);
                 continue;
             }
-            self.running += 1;
+            self.running.insert(key.clone());
             return Some(key);
         }
         None
     }
 
-    pub(super) fn finish(&mut self, key: Key, result: Result<Drawing, String>, cx: &mut App) {
-        self.running -= 1;
+    /// The pictures that a change on disk can concern.
+    pub(super) fn pictures(&self) -> Vec<(Key, Stamp)> {
+        let pictures = self.entries.iter();
+        let pictures = pictures.filter(|(key, _)| matches!(key, Key::Picture { .. }));
+        pictures.map(|(key, e)| (key.clone(), e.stamp)).collect()
+    }
+
+    /// Draw changed pictures again. Until then, those in view stay as they are.
+    pub(super) fn renew(&mut self, changed: Vec<Key>, cx: &mut App) {
+        for key in changed {
+            if !(self.entries.get(&key)).is_some_and(|e| e.used == self.frame) {
+                self.forget(&key, cx);
+            } else if !self.queue.contains(&key) {
+                self.queue.push_back(key);
+            }
+        }
+    }
+
+    pub(super) fn finish(
+        &mut self,
+        key: Key,
+        stamp: Stamp,
+        result: Result<Drawing, String>,
+        cx: &mut App,
+    ) {
+        self.running.remove(&key);
         let Some(entry) = self.entries.get_mut(&key) else {
             return;
         };
-        entry.state = match result {
+        let state = match result {
             Ok(drawing) => {
                 self.bytes += drawing.bytes;
                 State::Ready(Arc::new(drawing))
             }
             Err(error) => State::Failed(error),
         };
+        let old = std::mem::replace(&mut entry.state, state);
+        entry.stamp = stamp;
+        entry.playback = Playback::default();
+        self.release(old, cx);
         while self.bytes > LIMIT {
             let oldest = self
                 .entries
@@ -153,10 +190,10 @@ impl Assets {
                 .filter(|(_, e)| matches!(e.state, State::Ready(_)) && e.used + 1 < self.frame)
                 .min_by_key(|(_, e)| e.used)
                 .map(|(key, _)| key.clone());
-            let Some(entry) = oldest.and_then(|key| self.entries.remove(&key)) else {
+            let Some(key) = oldest else {
                 break;
             };
-            self.release(entry, cx);
+            self.forget(&key, cx);
         }
     }
 
@@ -166,8 +203,14 @@ impl Assets {
             .retain(|_, e| !matches!(e.state, State::Failed(_)) || e.used == self.frame);
     }
 
-    fn release(&mut self, entry: Entry, cx: &mut App) {
-        if let State::Ready(drawing) = entry.state {
+    fn forget(&mut self, key: &Key, cx: &mut App) {
+        if let Some(entry) = self.entries.remove(key) {
+            self.release(entry.state, cx);
+        }
+    }
+
+    fn release(&mut self, state: State, cx: &mut App) {
+        if let State::Ready(drawing) = state {
             self.bytes -= drawing.bytes;
             cx.drop_image(drawing.image.clone(), None);
         }
@@ -176,9 +219,18 @@ impl Assets {
     pub(super) fn clear(&mut self, cx: &mut App) {
         self.queue.clear();
         for entry in std::mem::take(&mut self.entries).into_values() {
-            self.release(entry, cx);
+            self.release(entry.state, cx);
         }
     }
+}
+
+/// Read the disk, so call this in the background.
+pub(super) fn stamp(key: &Key) -> Stamp {
+    let Key::Picture { path, .. } = key else {
+        return None;
+    };
+    let file = fs::metadata(path).ok()?;
+    Some((file.modified().ok(), file.len()))
 }
 
 /// One bad formula or picture must not end the program.
@@ -424,6 +476,29 @@ fn picture(path: &PathBuf, width: Option<f32>, limit: f32, scale: f32) -> Result
     }
     let drawing = Drawing::new(frames, width as f32, height as f32, 0.)?;
     Ok(Drawing { rounds, ..drawing })
+}
+
+#[test]
+fn a_stamp_tells_new_and_replaced_pictures_apart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chart.png");
+    let key = Key::Picture {
+        path: path.clone(),
+        width: None,
+        limit: 0,
+        scale: 0,
+    };
+    assert_eq!(stamp(&key), None);
+    fs::write(&path, "old").unwrap();
+    let old = stamp(&key);
+    assert!(old.is_some());
+    assert_eq!(stamp(&key), old);
+    fs::write(&path, "longer").unwrap();
+    assert_ne!(stamp(&key), old);
+    let longer = stamp(&key);
+    let file = fs::File::options().write(true).open(&path).unwrap();
+    file.set_modified(SystemTime::UNIX_EPOCH).unwrap();
+    assert_ne!(stamp(&key), longer);
 }
 
 #[test]

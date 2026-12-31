@@ -335,7 +335,8 @@ impl Views {
         for editor in editor_views(cx) {
             if let Some(path) = editor.read(cx).file()
                 && (changes.metadata.contains(path)
-                    || path.parent().is_some_and(|dir| affected.contains(dir)))
+                    || path.parent().is_some_and(|dir| affected.contains(dir))
+                    || editor.read(cx).previews_pictures(cx))
             {
                 editor.update(cx, |v, cx| v.check_document_change(cx));
             }

@@ -216,7 +216,7 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
 }
 ```
 
-Set `appearance` to `"dark"` or `"light"`. Find the available IDs and complete color definitions in [builtins.json](../native-ui/src/theme/builtins.json). Each entry pairs an ID with a version 1 theme object. A standalone file contains just the object. For example, save this as `themes/Ink.gladtheme.json` next to `settings.json`, then set `color_scheme` to `"user:Ink"`. The IDs of the **Custom** themes are `"custom:interface"`, `"custom:terminal"` and `"custom:editor"`. Their files are `themes/custom-interface.json` and so on. If GladTerm cannot read a custom theme at startup, it uses the default colors, shows the reason over the terminal and keeps your setting. Restore or fix the file. Open windows then apply it.
+Set `appearance` to `"dark"` or `"light"`. Find the available IDs and complete color definitions in [builtins.json](../native-ui/src/theme/builtins.json). Each entry pairs an ID with a version 1 theme object. A standalone file contains just the object. For example, save this as `themes/Ink.gladtheme.json` next to `settings.json`, then set `color_scheme` to `"user:Ink"`. The IDs of the **Custom** themes are `"custom:interface"`, `"custom:terminal"` and `"custom:editor"`. Their files are `themes/custom-interface.json` and so on. If GladTerm cannot read a custom theme at startup, it uses the default colors, shows the reason over the terminal and keeps your setting. Restore or fix the file. Open windows then apply it. A theme file can also be a link. Deleting that theme in Settings removes only the link.
 
 ```json
 {

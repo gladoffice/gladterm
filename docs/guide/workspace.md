@@ -103,7 +103,7 @@ Drag a pane header, a dock tab or the six-dot grip beside the session number. Th
 | A pane header or the terminal grip | Only that view. The shell keeps running in the same session. Editor keeps unsaved text. |
 | A tool tab in a dock | Only that tool. It leaves the dock and opens in the main area. |
 
-Finish any active text composition or paste review before moving a view. If a file operation is in progress, let it finish and try again. Moving the last view out [closes the original window](#close-panes-and-tabs). The new window can hold tabs, splits and docks of its own. Closing one window leaves the others running.
+Finish any active text composition or paste review before moving a view. After you send a message in Chat, its pane can move to another window once the agent has received the message, or after 15 seconds. If a file operation is in progress, let it finish and try again. Moving the last view out [closes the original window](#close-panes-and-tabs). The new window can hold tabs, splits and docks of its own. Closing one window leaves the others running.
 
 By default only the [main window’s layout](#restore-a-window) reopens automatically. Save edits before closing a secondary window. To return to a shell later, choose **Keep running** when closing its window and reconnect from **Sessions**. For automation, use `gladterm cli list-windows` to find the ID of each window, even when several share a process.
 
@@ -485,7 +485,7 @@ A line at the bottom of every viewer sums up the file, such as `4032 × 3024 · 
 
 #### Read Markdown
 
-Open a `.md`, `.markdown`, `.mdown` or `.mkd` file and click **Preview** in the address bar to read it as a document. Click **Code** to edit the source. Every document opens in Code and keeps its own choice until you close it. Preview follows unsaved edits and changes on disk. A new or changed picture appears while its folder is open in Files.
+Open a `.md`, `.markdown`, `.mdown` or `.mkd` file and click **Preview** in the address bar to read it as a document. Click **Code** to edit the source. Every document opens in Code and keeps its own choice until you close it. Preview follows unsaved edits and changes on disk. A new picture beside the document appears by itself. Any other new or changed picture appears while its folder is open in Files.
 
 Preview covers GitHub Flavored Markdown: tables, task lists, alerts, footnotes, emoji names, highlighted code with a copy button and the HTML common in README files, such as centered pictures and `<details>`. It draws `$…$`, `$$…$$` and `math` blocks as formulas and `mermaid` blocks as diagrams. If one of them has an error, its source appears with the reason.
 
@@ -626,7 +626,7 @@ Press **Ctrl+Shift+G** to open **Git**. It shows the folder of the Files pane yo
 
 Before [staging or committing](git.md), check the path and branch. The address always names the repository that the buttons change. In a nested repository, a submodule or a linked worktree, that is the inner one. If a folder loses its own repository, **Refresh** moves the address to the outer one. If you have a commit draft, a branch list open or a Git write in progress, a requested repository change leaves Git pinned to the current folder. Finish the operation or clear the draft, then choose **Rejoin the project**.
 
-1. In **History**, choose **Project** for the folder shown in Files or **File** for the file selected there. Scroll down to load older commits in batches of 200. The graph follows local branches, remote-tracking branches, tags and HEAD. Times are in your time zone. Hover over a commit to see all its labels. Hollow nodes mark merges. When more than eight tracks are needed, the list switches to simple dots.
+1. In **History**, choose **Project** for the folder shown in Files or **File** for the file selected there. Scroll down to load older commits in batches of 200. If a new commit arrives meanwhile, the list can stop there and say that the repository changed. Choose **Refresh** to go on. The graph follows local branches, remote-tracking branches, tags and HEAD. Times are in your time zone. Hover over a commit to see all its labels. Hollow nodes mark merges. When more than eight tracks are needed, the list switches to simple dots.
 2. Click a commit to read its patch. Above it are its full ID, parents, people, dates with time zones and message. Scroll them if they are long. They stop after 200 lines. Click a field or a line of the message to copy it. Switch between **Project** and **File** to keep the same revision and change the scope. Merge commits compare against the first parent. Click a patch line to copy it, or click the short commit ID in the toolbar to copy the full ID.
 3. Choose **File changes** in the footer to browse the files in the patch below the same details. Click a filename to jump to that section. Use the two-column button in the footer to compare old and new lines side by side. The two-row button switches back to the unified patch. **History** returns to the previous position in the list.
 4. Choose **Worktree** to compare tracked files with HEAD, including staged and unstaged changes. Untracked files are excluded. The pane [follows most changes by itself](git.md#use-git-with-the-keyboard).

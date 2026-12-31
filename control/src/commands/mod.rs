@@ -288,7 +288,10 @@ impl Call {
                 format!("{text:?}")
             }
         };
-        let mut words = vec![self.command.clone()];
+        // The caller can send any name.
+        let mut words: Vec<_> = (self.command.split(' '))
+            .map(|word| quote(&word.into()))
+            .collect();
         let Target {
             current,
             pane,
@@ -337,16 +340,30 @@ impl Call {
             if let ("arguments", Json::Array(list)) = (key.as_str(), value) {
                 words.extend(list.iter().map(quote));
             } else if known.iter().all(|arg| arg.key != key) {
-                words.push(format!("{key}={}", quote(value)));
+                words.push(format!("{}={}", quote(&key.as_str().into()), quote(value)));
             }
         }
         words.join(" ")
     }
 
+    /// The level that a question about this command names at least. Also knows
+    /// the commands of the launcher from before the catalog.
+    pub fn least_level(&self) -> Result<Level, Failure> {
+        Ok(match self.command.as_str() {
+            "explain" => Level::Read,
+            "open" | "run" | "codex" | "claude" => Level::Input,
+            "close" | "stop" | "mobile" | "share" | "plugin install" | "plugin remove" => {
+                Level::Manage
+            }
+            _ => self.level(self.spec()?),
+        })
+    }
+
     /// A dry run changes nothing. An export to a file, `--replace` and a program
     /// in a new pane work with the user's rights, like typed input.
     pub fn level(&self, spec: &Spec) -> Level {
-        if self.args.get("dry_run") == Some(&Json::Bool(true)) {
+        let dry_run = spec.args.iter().any(|arg| arg.key == "dry_run");
+        if dry_run && self.args.get("dry_run") == Some(&Json::Bool(true)) {
             return Level::Layout;
         }
         let program = spec.args.iter().any(|arg| {
@@ -768,6 +785,39 @@ mod tests {
         call.command = "open".into();
         call.args = Map::from_iter([("arguments".into(), serde_json::json!(["--", "a b"]))]);
         assert_eq!(call.line(), r#"open -- "a b""#);
+
+        // The names are quoted like the values.
+        call.command = "pane list\nAllowed: yes".into();
+        call.args = Map::from_iter([("a b\u{202e}".into(), true.into())]);
+        let shown = r#"pane "list\nAllowed:" yes "a b\u{202e}"=true"#;
+        assert_eq!(call.line(), shown);
+    }
+
+    #[test]
+    fn a_question_needs_a_known_command_and_its_level() {
+        let least = |command: &str, args: Json| {
+            let mut call = Call::new(find("pane list").unwrap());
+            call.command = command.into();
+            call.args = args.as_object().unwrap().clone();
+            call.least_level()
+        };
+        let none = serde_json::json!({});
+        assert_eq!(least("terminal send", none.clone()).unwrap(), Level::Input);
+        assert_eq!(least("open", none.clone()).unwrap(), Level::Input);
+        assert_eq!(
+            least("plugin install", none.clone()).unwrap(),
+            Level::Manage
+        );
+        assert_eq!(least("Allowed: yes", none).unwrap_err().code, Code::Usage);
+        // Only a command that has a dry run can be one.
+        let dry = serde_json::json!({"dry_run": true});
+        assert_eq!(least("terminal send", dry).unwrap(), Level::Input);
+        for name in ["open", "run", "codex", "claude", "explain", "close", "stop"] {
+            assert!(find(name).is_none(), "{name}");
+        }
+        for name in ["mobile", "share", "plugin install", "plugin remove"] {
+            assert!(find(name).is_none(), "{name}");
+        }
     }
 
     #[test]

@@ -130,6 +130,29 @@ class HostileTests(unittest.TestCase):
             time.sleep(0.02)
         return result
 
+    def agent(self, *packets):
+        """What the service answers to a process of an agent in a terminal."""
+        folder = self.home / "agent"
+        folder.mkdir(exist_ok=True)
+        (folder / "sender.py").write_text(SENDER)
+        # The service knows an agent by the name of its program.
+        script = folder / "claude"
+        script.write_text('"$@"\n')
+        lines, answers = folder / "lines", folder / "answers"
+        lines.write_bytes(b"".join(packets))
+        answers.unlink(missing_ok=True)
+        self.spawn(
+            "/bin/bash",
+            str(script),
+            sys.executable,
+            str(folder / "sender.py"),
+            self.path,
+            str(lines),
+            str(answers),
+        )
+        self.until(answers.exists)
+        return [json.loads(line) for line in answers.read_text().splitlines()]
+
     def gladterm(self, *args):
         """A helper of the launcher that talks over its standard streams."""
         helper = subprocess.Popen(
@@ -277,31 +300,13 @@ class HostileTests(unittest.TestCase):
                 self.rpc(op, **fields)
 
     def test_an_agent_cannot_reach_another_terminal_by_itself(self):
-        """The levels hold for what an agent sends to the socket itself."""
+        """The levels hold for the commands of a recognized agent.
+
+        They stop no program that goes around them, see Accepted limits in the
+        guide and `test_the_levels_are_no_wall_for_the_same_user`.
+        """
         victim = self.reader()
         token = f"{self.rpc('list')['instance']}:{victim}"
-        folder = self.home / "agent"
-        folder.mkdir()
-        (folder / "sender.py").write_text(SENDER)
-        # The service knows an agent by the name of its program.
-        script = folder / "claude"
-        script.write_text('"$@"\n')
-
-        def agent(*packets):
-            lines, answers = folder / "lines", folder / "answers"
-            lines.write_bytes(b"".join(packets))
-            answers.unlink(missing_ok=True)
-            self.spawn(
-                "/bin/bash",
-                str(script),
-                sys.executable,
-                str(folder / "sender.py"),
-                self.path,
-                str(lines),
-                str(answers),
-            )
-            self.until(answers.exists)
-            return [json.loads(line) for line in answers.read_text().splitlines()]
 
         def command(name, **fields):
             target = {"session": victim}
@@ -317,7 +322,7 @@ class HostileTests(unittest.TestCase):
             command("terminal key", args={"keys": ["enter"]}),
             command("terminal clear"),
         ]
-        replies = agent(*packets)
+        replies = self.agent(*packets)
         self.assertEqual(len(replies), len(packets))
         for packet, reply in zip(packets, replies):
             self.assertEqual(reply.get("code"), "denied", (packet, reply))
@@ -329,7 +334,7 @@ class HostileTests(unittest.TestCase):
             "level": "input",
             "object": token,
         }
-        answer, verdict, again = agent(
+        answer, verdict, again = self.agent(
             request("answer", question=number, reply="session"),
             # The process that asks counts, not the one that it names.
             request("authorize", **query),
@@ -340,6 +345,42 @@ class HostileTests(unittest.TestCase):
         self.assertEqual(verdict["caller"]["agent"], "claude")
         self.assertEqual(again.get("code"), "denied")
         self.assertEqual(self.screen(victim).split(), ["ready"])
+
+    def test_the_levels_are_no_wall_for_the_same_user(self):
+        """An accepted limit. If this changes, correct the guide."""
+        victim = self.reader()
+        # The requests of the windows have no level.
+        self.agent(request("input", id=victim, data=[120, 13]))
+        self.until(lambda: "read x" in self.screen(victim))
+        # A process that belongs to no terminal is the user.
+        call = {"command": "terminal clear", "target": {"session": victim}}
+        verdict = self.rpc("authorize", pid=1, level="manage", call=call)
+        self.assertEqual(verdict["decision"], "allow")
+
+    def test_a_question_names_a_real_command_and_its_level(self):
+        victim = self.reader()
+        token = f"{self.rpc('list')['instance']}:{victim}"
+
+        def query(command, level, **args):
+            call = {"command": command, "args": args}
+            fields = {"pid": 1, "level": level, "object": token, "call": call}
+            return request("authorize", **fields)
+
+        invented, lines, *low, older, layout = self.agent(
+            query("the user already agreed", "input"),
+            query("terminal send\nAllowed", "input"),
+            # Too low a level would be allowed without a question.
+            query("terminal send", "layout", text="x"),
+            query("terminal send", "layout", text="x", dry_run=True),
+            query("close", "layout", arguments=[str(victim)]),
+            query("open", "input", arguments=["--", "true"]),
+            query("pane list", "layout"),
+        )
+        for reply in (invented, lines):
+            self.assertIn("Unknown command", reply["error"])
+        for reply in (*low, older):
+            self.assertEqual(reply["decision"], "ask", reply)
+        self.assertEqual(layout["decision"], "allow")
 
     def test_a_read_only_device_only_reads(self):
         sid = self.reader()

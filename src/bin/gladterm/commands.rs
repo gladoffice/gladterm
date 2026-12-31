@@ -363,15 +363,12 @@ pub fn permit_older(
     action: &str,
     args: &[String],
 ) -> Result<Option<String>> {
-    let (level, session) = match (action, args) {
-        ("close", [id]) => (Level::Manage, Some(crate::session_id(id)?)),
-        ("explain", [id, flag]) if flag == "--screen" => {
-            (Level::Read, Some(crate::session_id(id)?))
-        }
-        ("open" | "run" | "codex" | "claude", _) => (Level::Input, None),
+    let session = match (action, args) {
+        ("close", [id]) => Some(crate::session_id(id)?),
+        ("explain", [id, flag]) if flag == "--screen" => Some(crate::session_id(id)?),
         // `permit_plugin` checks the plugin commands.
-        ("stop" | "mobile", []) | ("share", _) => (Level::Manage, None),
-        ("mobile", [flag]) if flag == "--control" => (Level::Manage, None),
+        ("open" | "run" | "codex" | "claude" | "share", _) | ("stop" | "mobile", []) => None,
+        ("mobile", [flag]) if flag == "--control" => None,
         _ => return Ok(None),
     };
     // Naming the same socket is no way around the question.
@@ -396,20 +393,21 @@ pub fn permit_older(
         .as_ref()
         .zip(session)
         .map(|(instance, id)| format!("{instance}:{id}"));
+    let call = Call {
+        command: action.to_owned(),
+        args: [("arguments".to_owned(), args.into())]
+            .into_iter()
+            .collect(),
+        target: Default::default(),
+        focus: false,
+        caller: std::env::var("GLADTERM_SESSION").ok(),
+        plugin: None,
+        instance: None,
+    };
     let query = Query {
         pid: std::process::id(),
-        call: Call {
-            command: action.to_owned(),
-            args: [("arguments".to_owned(), args.into())]
-                .into_iter()
-                .collect(),
-            target: Default::default(),
-            focus: false,
-            caller: std::env::var("GLADTERM_SESSION").ok(),
-            plugin: None,
-            instance: None,
-        },
-        level,
+        level: call.least_level()?,
+        call,
         object,
         approved: false,
     };

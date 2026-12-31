@@ -602,6 +602,9 @@ impl Server {
                         return Err(io::Error::other("Only a GladTerm window can approve."));
                     }
                     query.pid = peer_pid(peer)?;
+                    // The user sees both in the question.
+                    let least = query.call.least_level().map_err(io::Error::other)?;
+                    query.level = query.level.max(least);
                 }
                 // For a launcher that comes again after an answer.
                 let approved = self.questions.approved(&query.call);

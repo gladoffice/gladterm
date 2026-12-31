@@ -140,7 +140,7 @@ Click the logo or press **Ctrl+,** to open Settings. You can move and resize thi
 
 **Reset** affects only the current page. In Language it restores the system language and automatic glyph selection. **Save** or **Ctrl+S** applies the shared preferences from Appearance, Fonts & layout, Terminal, Language, Tools & Notifications, CLI permissions and About & updates to all windows. **Cancel** discards the preview. Changing the terminal family or size resets grid zoom across this window.
 
-Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, changed and custom agents, installed plugins and sessions. The dialog selects **Cancel** first. Press **Esc** to cancel or **Tab** then **Enter** to confirm.
+Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, changed and custom agents, installed plugins and sessions. [Plugins in folders](../worker.md#plugins-in-folders-experimental) are turned off, and you can turn them on again. The dialog selects **Cancel** first. Press **Esc** to cancel or **Tab** then **Enter** to confirm.
 
 Press **Ctrl+F** and type in the sidebar to filter all pages by label, description or keyword. Use English or the current interface language. Press **Enter** or click the magnifying glass to jump to the best match. Clear the query to return to the grouped layout. The info button shows descriptions.
 

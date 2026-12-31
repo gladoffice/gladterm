@@ -1,8 +1,8 @@
 //! The user signs out, restarts or shuts down. Unsaved work and running file
 //! operations refuse. The user can still stay or end the session all the same,
-//! so the questions here close nothing.
+//! so the questions here close nothing by themselves.
 use super::{
-    Tabs,
+    Panel, Tabs,
     settings_window::SettingsWindow,
     unsaved::{Going, Work, open},
 };
@@ -57,8 +57,8 @@ impl Tabs {
     }
 
     /// Bring this window to the front if it alone has unsaved work, and ask about
-    /// files and commit messages. Drafts only show, because only the user can
-    /// send or clear them.
+    /// files and commit messages. A draft in a pane only shows. One of a detached
+    /// session has no pane, so the user can keep the window or close it.
     fn ask_and_stay(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
         if open(self.unsaved(&Going::Window, cx), &self.given_up).is_empty() {
             return false;
@@ -67,11 +67,16 @@ impl Tabs {
         // Another question or a wait may be open.
         if self.panel.is_none() && self.dialog.is_none() {
             self.agreed.clone_from(&self.given_up);
-            self.answered(&Going::Window, w, cx, |tabs, w, cx| {
+            let settled = self.answered(&Going::Window, w, cx, |tabs, w, cx| {
                 tabs.given_up.clone_from(&tabs.agreed);
                 tabs.show(w, cx);
                 tabs.ask_and_stay(w, cx);
             });
+            let drafts = self.unanswered_drafts(&Going::Window, cx);
+            if settled && drafts.iter().any(|work| matches!(work, Work::Kept(..))) {
+                self.quitting = false;
+                self.present(Panel::DiscardWindow(drafts), w, cx);
+            }
         }
         true
     }

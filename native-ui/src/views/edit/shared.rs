@@ -42,8 +42,7 @@ pub(super) enum Update {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Stamp {
     document: EntityId,
-    revision: u64,
-    encoding: data::Encoding,
+    version: Version,
     /// Text of an input method, or a crop or resize that is not applied.
     unfinished: bool,
 }
@@ -51,12 +50,26 @@ pub(crate) struct Stamp {
 impl Stamp {
     #[cfg(test)]
     pub(crate) fn test(document: EntityId, revision: u64) -> Self {
+        thread_local! {
+            static PAGE: Arc<Source> = Arc::new(Source::blank());
+        }
+        let source = PAGE.with(Arc::clone);
         Self {
             document,
-            revision,
-            encoding: data::Encoding::UTF8,
+            version: Version {
+                encoding: source.encoding,
+                source,
+                revision,
+            },
             unfinished: false,
         }
+    }
+
+    /// The same document and revision on another page of a large file.
+    #[cfg(test)]
+    pub(crate) fn on_another_page(mut self) -> Self {
+        self.version.source = Arc::new(Source::blank());
+        self
     }
 }
 
@@ -79,6 +92,15 @@ pub(super) struct Version {
     source: Arc<Source>,
     revision: u64,
     encoding: data::Encoding,
+}
+
+impl std::fmt::Debug for Version {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Version")
+            .field("source", &Arc::as_ptr(&self.source))
+            .field("revision", &self.revision)
+            .finish_non_exhaustive()
+    }
 }
 
 impl PartialEq for Version {
@@ -421,8 +443,7 @@ impl Views {
         let edit = self.edit_of(document)?;
         Some(Stamp {
             document: edit.document.events.entity_id(),
-            revision: edit.buffer.revision(cx),
-            encoding: edit.document.encoding.get(),
+            version: edit.version(cx),
             unfinished: edit.composing(cx) || edit.unapplied(cx),
         })
     }

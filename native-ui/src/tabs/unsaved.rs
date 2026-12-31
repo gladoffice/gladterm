@@ -214,6 +214,16 @@ mod tests {
     }
 
     #[test]
+    fn a_discarded_edit_says_nothing_about_another_page() {
+        // Saving allows another page, which counts its edits from the start.
+        let seen = Stamp::test(EntityId::from(1), 1);
+        let discarded = [Work::Document(seen.clone())];
+        assert!(open(discarded.to_vec(), &discarded).is_empty());
+        let edit = Work::Document(seen.on_another_page());
+        assert_eq!(open(vec![edit.clone()], &discarded), [edit]);
+    }
+
+    #[test]
     fn only_drafts_count_in_the_question_about_drafts() {
         let id = EntityId::from(1);
         let draft = Work::Draft(id, "a".into());

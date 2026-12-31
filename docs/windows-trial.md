@@ -13,6 +13,7 @@ Save your work in other programs first.
 | Choose **Save** in the question. | The file is saved, and the window stays open. |
 | Type another word, sign out, choose **Cancel** and discard the change in the question. Sign out again and choose **Cancel** if you can. | The window stays after the first time. The second time Windows does not stop for this file. |
 | Repeat the first two steps with a draft in Chat and with an edited field in Settings. | The window with the draft or Settings comes to the front. Nothing is lost. |
+| Type a draft in Chat, close its tab with **Keep draft & detach**, sign out and choose **Cancel**. | GladTerm asks whether to keep the window open or to close it and discard the draft. |
 | Open a second window without unsaved work and repeat the first two steps. | Both windows are still open. |
 | Open the same file in two windows, type a word, sign out and choose **Cancel**. | One of the windows shows the file. Both are still open. |
 | Copy a large file in Files, sign out during the copy and choose **Cancel**. | Windows shows GladTerm, if possible with **Updating files…**. The copy goes on, and the window stays. |

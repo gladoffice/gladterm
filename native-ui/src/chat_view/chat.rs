@@ -837,11 +837,18 @@ impl Client {
         let signal = Color(color);
         let detail = tr(detail);
         let chip = theme.chat.mix(signal, 13);
-        let latest = if theme.chat.is_light() {
-            (theme.chat.mix(theme.accent, 15).0, theme.ui().link)
-        } else {
-            (0x203850, 0x9bdcff)
+        let ui = theme.ui();
+        // Background and text of a label in this bar.
+        let tint = |ink: u32, dark: (u32, u32)| {
+            if theme.chat.is_light() {
+                (theme.chat.mix(Color(ink), 15).0, ink)
+            } else {
+                dark
+            }
         };
+        let latest = tint(ui.link, (0x203850, 0x9bdcff));
+        let remote = tint(ui.link, (0x184362, 0xbde9ff));
+        let stopping = tint(ui.error, (0x3c282d, 0xffb7ac));
         let header = div()
             .flex()
             .flex_none()
@@ -870,8 +877,8 @@ impl Client {
                         .truncate()
                         .px_2()
                         .rounded_md()
-                        .bg(rgb(0x184362))
-                        .text_color(rgb(0xbde9ff))
+                        .bg(rgb(remote.0))
+                        .text_color(rgb(remote.1))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_size(crate::theme::ui_text(cx))
                         .line_height(px(23.))
@@ -947,8 +954,8 @@ impl Client {
             .when(running && !watching && self.frame.exit.is_none(), |row| {
                 row.child(
                     symbol_with_keys(cx, "Stop", if native { "Esc Esc" } else { "" })
-                        .text_color(rgb(0xffb7ac))
-                        .bg(rgb(0x3c282d))
+                        .text_color(rgb(stopping.1))
+                        .bg(rgb(stopping.0))
                         .on_click(cx.listener(move |client, _, w, cx| {
                             if native {
                                 return client.press_key(true, w, cx);

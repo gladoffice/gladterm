@@ -336,14 +336,21 @@ fn publish(
 ) -> Result<PathBuf, Failure> {
     for n in 1..1000 {
         let path = numbered(&folder.join(name), is_dir, "", n);
-        allowed(&path).map_err(Failure::Refused)?;
-        match files::rename_new(from, &pinned.join(path.file_name().unwrap())) {
-            Ok(()) => return Ok(path),
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(cannot_write(folder, e)),
+        if place(from, pinned, &path, allowed)? {
+            return Ok(path);
         }
     }
     Err(name_taken())
+}
+
+/// Returns false if the name is taken.
+fn place(from: &Path, pinned: &Path, path: &Path, allowed: Allowed) -> Result<bool, Failure> {
+    allowed(path).map_err(Failure::Refused)?;
+    match files::rename_new(from, &pinned.join(path.file_name().unwrap())) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(false),
+        Err(e) => Err(cannot_write(path.parent().unwrap(), e)),
+    }
 }
 
 fn name_taken() -> Failure {
@@ -492,9 +499,12 @@ fn extract(
         items.sort();
         stop_if(canceled)?;
         let mut paths: Vec<PathBuf> = Vec::new();
-        for (name, is_dir) in &items {
-            match publish(&contents.join(name), pinned, folder, name, *is_dir, allowed) {
-                Ok(path) => paths.push(path),
+        for (name, _) in &items {
+            let path = folder.join(name);
+            // Another name now could be the one that a link leads to.
+            match place(&contents.join(name), pinned, &path, allowed) {
+                Ok(true) => paths.push(path),
+                Ok(false) => return Err(partly(name_taken(), &paths)),
                 Err(error) => return Err(partly(error, &paths)),
             }
         }
@@ -1331,6 +1341,42 @@ mod tests {
         assert_eq!(fs::read_to_string(to.join("a")).unwrap(), "theirs");
         let text = error.text().unwrap();
         assert!(text.contains(&display_path(&to.join("a"))), "{text}");
+    }
+
+    #[test]
+    fn a_name_taken_at_the_end_never_becomes_that_of_another_entry() {
+        let members = [("a", "first"), ("a 2", "second")];
+        let (_dir, root, _done) = unpack(&members, &[("link", "a 2")]);
+        for (late, placed) in [("a", vec![]), ("a 2", vec!["a"])] {
+            let to = root.join(format!("to {late}"));
+            fs::create_dir(&to).unwrap();
+            let work = Work::Extract {
+                seen: Arc::default(),
+                archive: root.join("foo.zip"),
+                to: Some(to.clone()),
+                password: None,
+            };
+            let seen = std::cell::Cell::new(0);
+            let error = work.run(&AtomicBool::new(false), &|path| {
+                if path.ends_with(late) {
+                    seen.set(seen.get() + 1);
+                    // The first question comes before the names are chosen.
+                    if seen.get() == 2 {
+                        fs::write(path, "theirs").unwrap();
+                    }
+                }
+                Ok(())
+            });
+            let text = error.unwrap_err().text().unwrap();
+            assert!(text.contains("That name is taken"), "{text}");
+            let mut all = placed.clone();
+            all.push(late);
+            assert_eq!(names(&to), all);
+            assert_eq!(fs::read_to_string(to.join(late)).unwrap(), "theirs");
+            for name in placed {
+                assert!(text.contains(&display_path(&to.join(name))), "{text}");
+            }
+        }
     }
 
     #[test]

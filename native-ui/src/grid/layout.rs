@@ -436,6 +436,8 @@ mod tests {
                 2,
             ),
             ("1\u{fe0f}\u{20e3}", 1),
+            // macOS draws this one as text, also in a single glyph.
+            #[cfg(not(target_os = "macos"))]
             ("2\u{20e3}", 1),
         ] {
             let face = Face::Terminal.font(&p);

@@ -417,6 +417,8 @@ pub(crate) mod tests {
         assert!(near(line.x_for_index(start), compact.x_for_index(start)));
     }
 
+    // On macOS the name gives no font of its own, and 1️⃣ is one picture without it.
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn a_keycap_has_a_run_of_its_own() {
         let text = Arc::new(Text::new(rasterizer()));

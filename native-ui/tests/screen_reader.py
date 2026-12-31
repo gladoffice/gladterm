@@ -289,6 +289,22 @@ def launcher():
     wait("focus back in the terminal", lambda: focused(terminal()))
 
 
+def tools():
+    """The reader hears the row of the Tools menu that the arrow keys select."""
+    wait("terminal", lambda: (node := terminal()) and focused(node))
+    with recording("object:announcement") as events:
+        for key, name in (
+            ("ctrl+shift+j", "Screenshot"),
+            ("Down", "Pick a color"),
+            ("Up", "Screenshot"),
+            ("Right", "Select an area"),
+        ):
+            x("key", key)
+            wait(name, lambda name=name: drain() or events and events[-1][1] == name)
+    x("key", "Escape", "Escape")
+    wait("menu closed", lambda: find(Atspi.Role.MENU, "Tools") is None)
+
+
 def paste_review():
     """The reader hears the selected answer, which stands outside of the terminal."""
     wait("terminal", terminal)
@@ -686,6 +702,7 @@ if __name__ == "__main__":
                     hidden_input()
                     menu()
                     launcher()
+                    tools()
                     hidden_tab()
                     saved()
                 with window(1):

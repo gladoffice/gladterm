@@ -48,11 +48,14 @@ fn indexed(path: &Path) -> Option<Arc<str>> {
     cmd.args(["cat-file", "blob"]).arg(spec);
     let (bytes, truncated) =
         git::run_limited(&mut cmd, false, MAX_BYTES, process::PATIENCE).ok()?;
-    // For a file in Git LFS, the index has only its pointer.
-    if truncated || bytes.contains(&0) || bytes.starts_with(git::LFS_POINTER.as_bytes()) {
+    if truncated || bytes.contains(&0) {
         return None;
     }
     let text = std::str::from_utf8(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes)).ok()?;
+    // For a file in Git LFS, the index has only its pointer.
+    if text.starts_with(git::LFS_POINTER) && git::is_pointer(&text.lines().collect::<Vec<_>>()) {
+        return None;
+    }
     (text.lines().take(MAX_ROWS + 1).count() <= MAX_ROWS)
         .then(|| Arc::from(text.replace("\r\n", "\n")))
 }
@@ -192,7 +195,7 @@ mod tests {
         );
         assert_eq!(fs::read_to_string(file).unwrap(), "saved version\n");
         assert!(indexed(&root.join("unknown.rs")).is_none());
-        let pointer = format!("{}v1\noid sha256:0\nsize 4\n", git::LFS_POINTER);
+        let pointer = format!("{}\noid sha256:{:064}\nsize 4\n", git::LFS_POINTER, 0);
         fs::write(root.join("table.csv"), pointer).unwrap();
         let add = ["add", "table.csv"];
         let added = Command::new("git").current_dir(root).args(add).status();

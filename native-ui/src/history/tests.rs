@@ -2175,6 +2175,43 @@ fn compressed_codex_conversations_are_found_and_read() {
 }
 
 #[test]
+fn compressed_conversations_of_other_folders_are_unpacked_only_once() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    for (n, source) in [json!("cli"), json!({"subagent":"review"})]
+        .iter()
+        .enumerate()
+    {
+        let rows = [
+            json!({"type":"session_meta","payload":{"id":format!("s{n}"),"cwd":"/work","source":source}}),
+            json!({"type":"response_item","payload":{"type":"message","role":"user",
+                "content":[{"type":"input_text","text":"a needle"}]}}),
+        ];
+        let plain = log(home, &format!(".codex/sessions/rollout-{n}.jsonl"), &rows);
+        fs::write(
+            plain.with_extension("jsonl.zst"),
+            pack(&fs::read(&plain).unwrap()),
+        )
+        .unwrap();
+        fs::remove_file(&plain).unwrap();
+    }
+    log::UNPACKED.set(0);
+    assert!(find(home, "missing", Some(Path::new("/other"))).is_empty());
+    let first = log::UNPACKED.get();
+    assert!(first > 0);
+    // Each comparison without an index unpacks both again. The index also knows
+    // whose words match, so only a result is unpacked, here twice.
+    assert!(find(home, "missing", Some(Path::new("/other"))).is_empty());
+    assert_eq!(log::UNPACKED.get(), first + 2);
+    assert!(find(home, "needle", Some(Path::new("/other"))).is_empty());
+    assert_eq!(log::UNPACKED.get(), first + 4);
+    let hits = find(home, "needle", None);
+    assert_eq!((hits.len(), hits[0].session.as_str()), (1, "s0"));
+    assert_eq!(hits[0].cwd.as_deref(), Some(Path::new("/work")));
+    assert_eq!(log::UNPACKED.get(), first + 8);
+}
+
+#[test]
 #[ignore = "run by reader_mutations"]
 fn mutate_reader_transcripts_and_index() {
     let target = target("口", None);

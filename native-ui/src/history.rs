@@ -628,8 +628,16 @@ fn scan(
     }
     let mut session = source.name().into_owned();
     let mut cwd = source.folders().first().cloned();
+    // Unpacking is the slow part, also for one that this search leaves out.
+    let unindexed = index.is_some() && index::outdated(rows.as_ref(), &log)?;
+    if unindexed && source.packed() {
+        report.unindexed.push(source.clone());
+    }
     if source.agent == Agent::Codex {
-        let header = codex_header(&mut log)?;
+        let header = match &rows {
+            Some(rows) if source.packed() => rows.head.clone(),
+            _ => codex_header(&mut log)?,
+        };
         if let Some(id) = header["id"].as_str() {
             session = id.to_owned();
         }
@@ -645,7 +653,7 @@ fn scan(
             return Ok(true);
         }
     }
-    if index.is_some() && index::outdated(rows.as_ref(), &log)? {
+    if unindexed && !source.packed() {
         report.unindexed.push(source.clone());
     }
     let indexed = rows.map_or(0..0, |rows| rows.range);

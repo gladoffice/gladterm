@@ -164,6 +164,26 @@ class ImageView(ProjectDesktop):
             capture_view("image-original")
             click(380, 380)
 
+    def test_the_border_of_an_enlarged_icon_keeps_its_color(self):
+        Image.new("RGB", (16, 16), "red").save(self.source.with_name("a.png"))
+        pane = (585, 140, 935, 820)
+
+        def red():
+            return screen().crop(pane).getchannel("R").point(lambda v: 255 * (v > 250))
+
+        with self.project_window():
+            open_row(58, 1)
+            wait("fit to pane", lambda: count((255, 0, 0), pane) > 40000)
+            at_rest(pane)
+            capture_view("image-icon")
+            left, top, right, bottom = red().getbbox()
+            area = (pane[0] + left, pane[1] + top, pane[0] + right, pane[1] + bottom)
+            # The picture is a square, and every pixel of it has the same color.
+            self.assertLessEqual(abs((right - left) - (bottom - top)), 1)
+            size = (right - left) * (bottom - top)
+            self.assertEqual(count((255, 0, 0), area), size)
+            click(380, 380)
+
     def test_a_heic_photo_shows_all_of_its_tiles_the_right_way_up(self):
         photo = ROOT / "native-ui/tests/data/photo.heic"
         shutil.copy(photo, self.source.with_name("a.heic"))

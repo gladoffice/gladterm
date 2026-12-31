@@ -10,6 +10,18 @@ from workspace import palette, send
 BLUE = {(0x25, 0x63, 0xEB), (0x60, 0xA5, 0xFA)}
 
 
+def tab_menu(left, *keys):
+    """Keys that come before the menu shows would go elsewhere."""
+
+    def shown():
+        return screen().crop((0, 60, 500, 500)).tobytes()
+
+    before = shown()
+    x("mousemove", left, 28, "click", 3, "mousemove", 1200, 980)
+    wait("menu of the tab", lambda: shown() != before)
+    x("key", "Home", *keys)
+
+
 def plugin_tab(cli):
     views = HOME / ".config/gladterm/views"
     views.mkdir(exist_ok=True)
@@ -24,8 +36,7 @@ def plugin_tab(cli):
     assert result.returncode and reason in result.stderr, result
 
     # Down skips both disabled actions (Duplicate and Reopen) and reaches Search.
-    x("mousemove", 260, 28, "click", 3, "mousemove", 1200, 980)
-    x("key", "Home", "Down", "Down", "Return")
+    tab_menu(260, "Down", "Down", "Return")
     title(cli.wid, "Find")
     x("key", "Escape")
     return_to_main(cli.wid)
@@ -51,10 +62,6 @@ def exercise(cli):
         colors = screen().crop((0, 0, 500, 56)).getcolors(1 << 20)
         return sum(n for n, color in colors if color in BLUE)
 
-    def tab_menu(*keys):
-        x("mousemove", 112, 28, "click", 3, "mousemove", 1200, 980)
-        x("key", "Home", *keys)
-
     (first,) = tabs()
     home = first["pane"]
     assert first["color"] == "none"
@@ -65,7 +72,7 @@ def exercise(cli):
     # Color from the menu, the palette and the command line.
     x("mousemove", 1200, 980)
     before = blue()
-    tab_menu("Down", "Right", "Home", *(["Down"] * 4), "Return")
+    tab_menu(112, "Down", "Right", "Home", *(["Down"] * 4), "Return")
     wait("blue tab", lambda: tabs()[0]["color"] == "blue")
     wait("line on the tab", lambda: blue() > before + 100)
     palette(cli.wid, "tab.color", "Session 1")
@@ -79,7 +86,9 @@ def exercise(cli):
     work.mkdir()
     other.mkdir()
     tab = cli.json("tab", "new", "--directory", work, "--title", "Build")
-    right = cli.json("pane", "split", "right", "--pane", tab["pane"], "--directory", other)
+    right = cli.json(
+        "pane", "split", "right", "--pane", tab["pane"], "--directory", other
+    )
     at = ("--pane", tab["pane"])
     cli.text("tab", "color", "green", *at)
     cli.text("terminal", "wait", "--text", "$ ", *at, "--timeout", 10)
@@ -123,9 +132,7 @@ def exercise(cli):
 
     # The color goes to another window with the tab.
     window = cli.json("window", "new")["window"]
-    moved = cli.json(
-        *("tab", "move", "--pane", copy["pane"], "--to-window", window)
-    )
+    moved = cli.json(*("tab", "move", "--pane", copy["pane"], "--to-window", window))
     away = cli.json("tab", "list", "--window", window)["tabs"]
     assert away[moved["tab"] - 1]["color"] == "green"
     cli.fails(MISSING, "tab", "reopen")

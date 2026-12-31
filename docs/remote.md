@@ -88,7 +88,7 @@ The desktop reads the host's structured records through its existing SSH tunnel.
 
 The managed Claude Code and Codex launchers expose this feed. The host [reclaims older turns](agents.md#long-conversations-and-search). A reconnect restores the retained portion of the conversation. **F6** returns to the original screen if an adapter fails. A CLI started directly with `command claude` or `command codex`, a manually forwarded `--socket`, custom adapters and ACP do not enable this remote Chat path. You can still control the original TUI. GladTerm cannot attach to a process in an unrelated terminal by PID.
 
-[Android and iPhone](../mobile/README.md) can also use a separate restricted SSH command. Start in read-only mode. The session list includes program and activity information when available. With control, send single-line text and use the explicit arrow, Tab, Enter, Esc and Ctrl+C buttons. The phone displays the terminal's text snapshot. Structured Chat is a desktop feature.
+[Android and iPhone](../mobile/README.md) can also use a separate restricted SSH command. Start in read-only mode. The session list includes program and activity information when available. With control, send single-line text and use the explicit arrow, Tab, Enter, Esc and Ctrl+C buttons. If the host's view is scrolled up, first return to the bottom, which also works while a program keeps drawing. The phone displays the terminal's text snapshot. Structured Chat is a desktop feature.
 
 ## Forward the socket manually
 

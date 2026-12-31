@@ -416,7 +416,9 @@ fn history_follows_merge_tracks_across_pages_and_picks_the_first_parent_diff() {
 fn a_repository_without_commits_has_an_empty_history_and_its_staged_files() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
+    assert_eq!(git::branch(root), None);
     run_git(root, &["init", "-qb", "main"]);
+    assert_eq!(git::branch(root).as_deref(), Some("main"));
     let history = load_view(root, None, View::History).unwrap();
     assert!(history.rows.is_empty() && history.history.is_some());
     let changes = load_view(root, None, View::Diff(None)).unwrap();
@@ -428,6 +430,8 @@ fn a_repository_without_commits_has_an_empty_history_and_its_staged_files() {
 
     // The other branches stay visible from a new one.
     run_git(root, &["commit", "-qm", "original"]);
+    run_git(root, &["checkout", "-q", "--detach"]);
+    assert_eq!(git::branch(root).as_deref(), Some("(detached)"));
     run_git(root, &["symbolic-ref", "HEAD", "refs/heads/new"]);
     let history = load_view(root, None, View::History).unwrap();
     assert_eq!(history.rows[0].text, "original");

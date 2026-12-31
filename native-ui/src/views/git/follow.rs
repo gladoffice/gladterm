@@ -7,7 +7,7 @@ use super::{
 };
 use crate::platform::files::watch::Changes;
 use data::git::status;
-use std::collections::HashSet;
+use std::{collections::HashSet, rc::Rc};
 
 impl Panel {
     /// Something changed outside `.git`.
@@ -35,19 +35,37 @@ fn at_top(page: &Preview) -> bool {
 }
 
 /// Whether a list or patch would look the same. The shown history can have more
-/// commits, because it grows while somebody scrolls.
+/// commits than one page, because it grows while somebody scrolls.
 fn same(shown: &Document, new: &Document) -> bool {
-    let mut rows = shown.rows.iter().zip(&new.rows);
-    let count = shown.rows.len();
-    (count == new.rows.len() || shown.history.is_some() && count > new.rows.len())
-        && rows.all(|(a, b)| a.text == b.text && a.commit == b.commit && a.metadata == b.metadata)
-        && match (&shown.history, &new.history) {
-            (Some(a), Some(b)) => {
-                let mut nodes = a.graph.iter().zip(&b.graph);
-                nodes.all(|(a, b)| a.refs == b.refs)
-            }
-            _ => true,
-        }
+    let (old, page) = (shown.history.as_deref(), new.history.as_deref());
+    let more = page.is_some_and(|page| page.next.is_some());
+    (more || shown.rows.len() == new.rows.len())
+        && shown.rows.starts_with(&new.rows)
+        && old
+            .zip(page)
+            .is_none_or(|(old, page)| old.graph.starts_with(&page.graph))
+}
+
+/// The same file in the new patch.
+fn find_file(old: &Document, new: &Document, index: usize) -> Option<usize> {
+    let path = &old.patch.as_ref()?.files.get(index)?.path;
+    let mut files = new.patch.as_ref()?.files.iter();
+    files.position(|file| file.path == *path)
+}
+
+/// The same line in the new patch, if that of its file did not change.
+fn find_line(old: &Document, new: &Document, line: usize) -> Option<usize> {
+    fn rows(doc: &Document, index: usize) -> Option<(usize, &[Row])> {
+        let files = &doc.patch.as_ref()?.files;
+        let start = files.get(index)?.row;
+        let end = files.get(index + 1).map_or(doc.rows.len(), |file| file.row);
+        Some((start, &doc.rows[start..end]))
+    }
+    let files = &old.patch.as_ref()?.files;
+    let index = files.iter().rposition(|file| file.row <= line)?;
+    let (from, before) = rows(old, index)?;
+    let (to, after) = rows(new, find_file(old, new, index)?)?;
+    (before == after).then_some(to + line - from)
 }
 
 impl Views {
@@ -57,93 +75,95 @@ impl Views {
         Follower::set(follower, place, folders, Self::check_repository, cx);
     }
 
-    /// Load what the pane shows once more and exchange it only if it differs.
-    fn check_repository(&mut self, changes: &Changes, first: bool, cx: &mut Context<Self>) -> Step {
+    /// Read the branch, and what the pane shows from its first row. Exchange only
+    /// what differs. A patch of commits and Blame stay as they are.
+    fn check_repository(&mut self, changes: &Changes, cx: &mut Context<Self>) -> Step {
         // Only the folder of the worktree itself changed, or Files told.
         let mut changed = changes.metadata.iter().filter_map(|path| path.parent());
         let outside = changed.all(|dir| dir == self.root)
             && changes.directories.iter().all(|dir| *dir == self.root);
         let panel = &mut self.git_panel;
-        // Blame shows HEAD at the time it was asked for.
-        if panel.blame.is_some() {
-            return Step::Done;
-        }
-        let loading = panel.loading.is_some() || matches!(self.page, Some(Load::Pending { .. }));
-        // What a pane loads as it comes back is new enough.
-        if first && (loading || panel.source.is_none()) {
-            return Step::Done;
-        }
-        if loading {
+        if panel.loading.is_some() || matches!(self.page, Some(Load::Pending { .. })) {
             return Step::Later;
         }
         if panel.source.is_some() {
             return self.check_source(outside, cx);
         }
-        if outside && self.git != Mode::Worktree {
+        if !outside {
+            // Return to a new list, unless that would lose the place in it.
+            panel.back.take_if(|page| at_top(page));
+        }
+        // The handle also tells this page from one that a refresh loads meanwhile.
+        let shown = match &self.page {
+            Some(Load::Ready(Page::Preview(page))) if at_top(page) => Some(page.scroll.clone()),
+            _ => None,
+        };
+        let follows = match self.git {
+            Mode::Worktree => true,
+            Mode::History => !outside && panel.blame.is_none(),
+            Mode::Commit(_) | Mode::Compare(..) => false,
+        };
+        let failed = !outside && matches!(self.page, Some(Load::Message(_)));
+        let load = follows && (shown.is_some() || failed);
+        if outside && !load {
             return Step::Done;
         }
-        // Return to a new list, unless that would lose the place in it.
-        panel.back.take_if(|page| at_top(page));
-        if matches!(self.git, Mode::Commit(_) | Mode::Compare(..)) {
-            return Step::Done;
-        }
-        match &self.page {
-            Some(Load::Message(_)) if !outside => {
-                self.refresh(cx);
-                return Step::Done;
-            }
-            Some(Load::Ready(Page::Preview(page))) if at_top(page) => {}
-            _ => return Step::Done,
-        }
-        let shown = self.shown_page();
-        let (root, file, mode) = shown.clone();
+        let root = self.root.clone();
+        let file = self.file.clone().filter(|_| self.file_scope);
+        let view = self.git.view();
         let cancel = process::CancelOnDrop::default();
         let flag = cancel.flag();
         let job = cx.background_spawn(async move {
             process::cancelable(flag, || {
-                let doc = data::load_view(&root, file.as_deref(), mode.view())?;
-                let widest = widest_row(&doc.rows);
-                Ok::<_, String>((doc, widest))
+                let doc = load.then(|| data::load_view(&root, file.as_deref(), view));
+                let page = doc.and_then(Result::ok).map(|doc| {
+                    let widest = widest_row(&doc.rows);
+                    (doc, widest)
+                });
+                (log::branch(&root), root, page)
             })
         });
         let check = cx.spawn(async move |this, cx| {
             let _cancel = cancel;
-            let Ok((doc, widest)) = job.await else {
-                return;
-            };
+            let (branch, root, page) = job.await;
             let _ = this.update(cx, |v, cx| {
-                if v.shown_page() != shown
-                    || v.git_panel.source_open()
-                    || v.git_panel.loading.is_some()
-                {
+                if v.root != root || v.git_panel.source.is_some() {
                     return;
                 }
-                if let Some(Load::Ready(Page::Preview(page))) = &mut v.page
+                v.set_head(branch, cx);
+                let Some((doc, widest)) = page.filter(|_| v.git_panel.blame.is_none()) else {
+                    return;
+                };
+                if matches!(v.page, Some(Load::Message(_))) {
+                    // Git works again.
+                    v.refresh(cx);
+                } else if let Some(Load::Ready(Page::Preview(page))) = &mut v.page
+                    && shown.is_some_and(|shown| Rc::ptr_eq(&shown.0, &page.scroll.0))
                     && at_top(page)
                     && !same(&page.doc, &doc)
                 {
-                    let line = std::mem::take(&mut page.line);
-                    **page = Preview::new(doc, widest);
-                    let count = page.details_count() + page.doc.rows.len();
-                    if line.is(|line| *line < count) {
-                        page.line = line;
-                    }
-                    v.head_from_history();
+                    let line = page.line.get();
+                    let line = line.and_then(|&line| find_line(&page.doc, &doc, line));
+                    let file = page.file.get();
+                    let file = file.and_then(|&file| find_file(&page.doc, &doc, file));
+                    page.line = Cursor::new(line);
+                    page.file = Cursor::new(file);
+                    page.copied = None;
+                    page.widest = widest;
+                    page.doc = doc;
+                    // Older commits that still load belong to the old list.
+                    v.git_panel.loading = None;
+                    v.git_panel.failure = None;
                     cx.notify();
                 }
             });
         });
         Step::Check(check, if outside { LONG_PAUSE } else { PAUSE })
     }
-
-    fn shown_page(&self) -> (PathBuf, Option<PathBuf>, Mode) {
-        let file = self.file.clone().filter(|_| self.file_scope);
-        (self.root.clone(), file, self.git.clone())
-    }
 }
 
 #[test]
-fn a_longer_history_with_the_same_start_did_not_change() {
+fn only_a_history_with_more_pages_can_be_longer_than_its_first_one() {
     let history = |commits: &[(&str, &str)]| Document {
         history: Some(Box::new(History {
             graph: commits
@@ -167,13 +187,53 @@ fn a_longer_history_with_the_same_start_did_not_change() {
         ..Default::default()
     };
     let shown = history(&[("b", "HEAD"), ("a", "")]);
+    let mut page = history(&[("b", "HEAD")]);
+    // Another program removed the older commit.
+    assert!(!same(&shown, &page));
+    assert!(!same(&shown, &history(&[])));
+    page.history.as_mut().unwrap().next = Some(Default::default());
+    assert!(same(&shown, &page));
     assert!(same(&shown, &history(&[("b", "HEAD"), ("a", "")])));
-    assert!(same(&shown, &history(&[("b", "HEAD")])));
     assert!(!same(&shown, &history(&[("b", ""), ("a", "HEAD")])));
     assert!(!same(
         &shown,
         &history(&[("c", ""), ("b", "HEAD"), ("a", "")])
     ));
+}
+
+#[test]
+fn a_selected_line_stays_with_its_file_or_is_gone() {
+    // One list of lines for each file.
+    let patch = |files: &[(&str, &[&str])]| {
+        let mut doc = Document::default();
+        let mut patch = Patch::default();
+        for (path, lines) in files {
+            patch.files.push(log::Change {
+                status: 'M',
+                path: (*path).into(),
+                previous_path: None,
+                path_in_project: None,
+                row: doc.rows.len(),
+            });
+            doc.rows.extend(lines.iter().map(|line| Row {
+                text: (*line).into(),
+                ..Default::default()
+            }));
+        }
+        doc.patch = Some(Box::new(patch));
+        doc
+    };
+    let old = patch(&[("b", &["b", "+1"]), ("c", &["c", "+2"])]);
+    let new = patch(&[
+        ("a", &["a"]),
+        ("b", &["b", "+0", "+1"]),
+        ("c", &["c", "+2"]),
+    ]);
+    assert_eq!(find_line(&old, &new, 3), Some(5));
+    assert_eq!(find_line(&old, &new, 1), None);
+    assert_eq!(find_line(&new, &old, 0), None);
+    assert_eq!(find_file(&old, &new, 1), Some(2));
+    assert_eq!(find_file(&new, &old, 0), None);
 }
 
 #[test]

@@ -253,7 +253,7 @@ pub(in crate::views) struct History {
     pub next: Option<Cursor>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub(in crate::views) struct Node {
     pub lane: usize,
     pub incoming: u8,
@@ -261,13 +261,14 @@ pub(in crate::views) struct Node {
     pub refs: String,
 }
 
-/// The branch at HEAD, if these references of a commit have it.
-pub(in crate::views) fn checked_out(refs: &str) -> Option<&str> {
-    let first = refs.split(", ").next()?;
-    if first == "HEAD" {
-        return Some("(detached)");
-    }
-    first.strip_prefix("HEAD -> refs/heads/")
+/// The branch at HEAD, named like in `git status`. None without a repository.
+pub(in crate::views) fn branch(root: &Path) -> Option<String> {
+    let mut cmd = git(root);
+    // A detached HEAD ends with 1 and prints nothing.
+    let (head, _) = run_output(cmd.args(["symbolic-ref", "-q", "HEAD"]), true).ok()?;
+    let head = head.trim_end();
+    let name = head.strip_prefix("refs/heads/").unwrap_or(head);
+    Some(if name.is_empty() { "(detached)" } else { name }.to_owned())
 }
 
 #[derive(Debug, Clone, Default)]

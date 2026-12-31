@@ -97,7 +97,7 @@ pub struct Document {
     pub binary: bool,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq)]
 pub struct Row {
     pub text: String,
     pub spans: Vec<(Range<usize>, crate::theme::syntax::Ink)>,

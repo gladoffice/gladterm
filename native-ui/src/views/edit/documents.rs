@@ -379,7 +379,7 @@ impl Views {
         Follower::set(follower, place, folders, Self::check_file, cx);
     }
 
-    fn check_file(&mut self, changes: &Changes, _: bool, cx: &mut Context<Self>) -> Step {
+    fn check_file(&mut self, changes: &Changes, cx: &mut Context<Self>) -> Step {
         let Some(file) = &self.file else {
             return Step::Done;
         };

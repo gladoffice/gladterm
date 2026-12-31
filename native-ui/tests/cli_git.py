@@ -139,7 +139,38 @@ def follows_other_programs(cli):
     wait("no changes", lambda: not shown()["files"])
     a.write_text("again\n")
     git("add", "a.txt")
-    wait("diff", lambda: [f["path"] for f in shown()["files"]] == ["a.txt"])
+
+    def changed(*files):
+        wait(
+            f"diff of {files}",
+            lambda: [f["path"] for f in shown()["files"]] == list(files),
+        )
+
+    changed("a.txt")
+    git("reset", "--hard")
+    changed()
+    # The selected line moves with its file. It goes when that file changes. Only new
+    # files with one line: the patch has to fit, because a scrolled one stays as it is.
+    chosen = ROOT / "2.txt"
+    chosen.write_text("chosen\n")
+    git("add", "2.txt")
+    changed("2.txt")
+    keys("End")
+    (ROOT / "0.txt").write_text("first\n")
+    git("add", "0.txt")
+    changed("0.txt", "2.txt")
+    set_clipboard("nothing")
+    keys("Return")
+    wait("copied the selected line", lambda: "chosen" in clipboard())
+    chosen.write_text("other\n")
+    (ROOT / "1.txt").write_text("second\n")
+    git("add", "1.txt", "2.txt")
+    changed("0.txt", "1.txt", "2.txt")
+    set_clipboard("nothing")
+    keys("Return")
+    sleep(0.5)
+    assert clipboard() == "nothing", "Enter used another line"
+    git("reset", "--hard")
 
     def opens_newest():
         cli.json("git", "history")

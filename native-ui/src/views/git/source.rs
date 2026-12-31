@@ -303,45 +303,59 @@ impl Views {
     }
 
     /// Load the changes once more without a word, and exchange them only if they
-    /// differ. An open patch or list of branches follows on Back.
+    /// differ. Behind an open patch or list of branches they follow on Back, and only
+    /// the name of the branch changes at once.
     pub(super) fn check_source(&mut self, outside: bool, cx: &mut Context<Self>) -> Step {
         let Some(source) = &mut self.git_panel.source else {
             return Step::Done;
         };
-        let Some(repo) = source.repo.clone() else {
-            if !outside {
-                self.refresh_git_source(cx);
-            }
-            return Step::Done;
-        };
-        if source.covered() {
-            source.stale = true;
+        let covered = source.covered();
+        source.stale |= covered;
+        let shown = source.repo.clone();
+        if outside && (covered || shown.is_none()) {
             return Step::Done;
         }
         let root = self.root.clone();
+        if covered {
+            let job = cx.background_spawn(async move { (data::git::branch(&root), root) });
+            let check = cx.spawn(async move |this, cx| {
+                let (branch, root) = job.await;
+                let _ = this.update(cx, |v, cx| {
+                    if v.root == root {
+                        v.set_head(branch, cx);
+                    }
+                });
+            });
+            return Step::Check(check, PAUSE);
+        }
         let job = cx.background_spawn(async move { Repo::load(&root) });
         let check = cx.spawn(async move |this, cx| {
             let Ok(new) = job.await else {
                 return;
             };
             let _ = this.update(cx, |v, cx| {
-                if v.git_panel.loading.is_some() || v.root != new.root || repo.same_files(&new) {
+                if v.git_panel.loading.is_some() {
                     return;
                 }
                 let Some(source) = &mut v.git_panel.source else {
                     return;
                 };
-                let current = source.repo.as_ref();
-                if !current.is_some_and(|current| Arc::ptr_eq(current, &repo)) {
-                    return;
-                }
-                if source.covered() {
-                    source.stale = true;
+                let (repo, current) = match (&shown, &source.repo) {
+                    (Some(repo), Some(current)) => (repo, current),
+                    // Git works again.
+                    (None, None) => return v.refresh_git_source(cx),
+                    _ => return,
+                };
+                if !Arc::ptr_eq(current, repo) || v.root != new.root || repo.same_files(&new) {
                     return;
                 }
                 let branch = new.branch.clone();
-                source.install(new);
-                v.set_head(branch);
+                if source.covered() {
+                    source.stale = true;
+                } else {
+                    source.install(new);
+                }
+                v.set_head(Some(branch), cx);
                 cx.notify();
             });
         });
@@ -395,7 +409,7 @@ impl Views {
                 v.close_source_patch(cx);
                 if let Ok(repo) = &result {
                     v.show_repository(&repo.root, cx);
-                    v.set_head(repo.branch.clone());
+                    v.set_head(Some(repo.branch.clone()), cx);
                 }
                 let source = v.git_panel.source.as_mut().unwrap();
                 match result {

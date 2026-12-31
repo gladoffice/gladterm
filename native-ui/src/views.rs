@@ -540,18 +540,22 @@ impl Views {
         let job = cx.background_spawn(async move {
             let _converted = converted;
             process::cancelable(canceled, || {
-                let doc = data::load_view(&root, file.as_deref(), view)?;
+                let branch = (kind == Kind::Git).then(|| data::git::branch(&root));
+                let doc = match data::load_view(&root, file.as_deref(), view) {
+                    Ok(doc) => doc,
+                    Err(error) => return (branch, Err(error)),
+                };
                 if let Some(inspection::Inspection::Media { image, .. }) = &doc.inspection {
                     image.ink(ink);
                 }
                 let widest = widest_row(&doc.rows);
-                Ok::<_, String>((doc, widest))
+                (branch, Ok((doc, widest)))
             })
         });
         let task = cx.spawn(async move |this, cx| {
             // Dropping a superseded load also stops its helper process.
             let _cancel = cancel;
-            let result = job.await;
+            let (branch, result) = job.await;
             let _ = this.update(cx, |views, cx| {
                 let state = match result {
                     Ok((mut doc, widest)) => {
@@ -582,8 +586,9 @@ impl Views {
                 if kind == Kind::Editor {
                     views.find_live_video(cx);
                     views.jump_to_location(cx);
-                } else {
-                    views.head_from_history();
+                }
+                if let Some(branch) = branch {
+                    views.set_head(branch, cx);
                 }
                 cx.notify();
             });

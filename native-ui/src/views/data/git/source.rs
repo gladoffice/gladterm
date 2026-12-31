@@ -214,8 +214,8 @@ impl Repo {
 
     /// Whether also none of the listed files was written since.
     pub fn same_files(&self, other: &Self) -> bool {
-        let stamps = |repo: &Self| repo.items.iter().map(|item| item.stamp).collect::<Vec<_>>();
-        self.same_changes(other) && stamps(self) == stamps(other)
+        let state = |item: &Item| (item.blocked, item.stamp);
+        self.same_changes(other) && (self.items.iter().map(state)).eq(other.items.iter().map(state))
     }
 
     fn review(&self, item: Option<&Item>) -> Result<(), String> {
@@ -606,6 +606,22 @@ mod tests {
         assert_eq!(git_at(root, &["ls-files"]), "");
         Repo::load(root).unwrap().apply(&Action::Toggle(0)).unwrap();
         assert_eq!(git_at(root, &["show", ":file"]), "two");
+    }
+
+    #[test]
+    fn a_folder_in_place_of_a_deleted_file_is_a_change() {
+        let dir = repository();
+        let file = dir.path().join("file");
+        fs::write(&file, "text").unwrap();
+        git_at(dir.path(), &["add", "file"]);
+        fs::remove_file(&file).unwrap();
+        let load = || Repo::load(dir.path()).unwrap();
+        let gone = load();
+        assert!(gone.same_files(&load()));
+        // Git reports the same, but the file cannot be staged now.
+        fs::create_dir(&file).unwrap();
+        let folder = load();
+        assert!(gone.same_changes(&folder) && !gone.same_files(&folder));
     }
 
     #[test]

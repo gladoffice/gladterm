@@ -4,8 +4,7 @@
 pub(crate) mod menu;
 
 use super::{
-    Follow, Kind, Load, Page, UiColors, Views, browser::tool_if, data, display_path, files_views,
-    git_views, msg, strip, tip, tr,
+    Follow, Kind, UiColors, Views, browser::tool_if, display_path, files_views, msg, strip, tip, tr,
 };
 use crate::{context_menu::Actions, i18n::shortcut, platform::files};
 use gpui::{
@@ -48,7 +47,7 @@ pub(super) struct Line {
     link: Link,
     row: menu::Row,
     menu: Option<FolderMenu>,
-    /// The branch that Git last reported to this pane, and its repository.
+    /// The branch that Git last reported to this pane, and its folder.
     head: Option<(PathBuf, String)>,
     /// A newer choice or address drops the one that is still read.
     pub(super) _task: Option<Task<()>>,
@@ -139,58 +138,11 @@ impl Views {
         }
     }
 
-    pub(super) fn set_head(&mut self, branch: String) {
-        self.line.head = Some((self.root.clone(), branch));
-    }
-
-    /// The history names the branch at the commit that is checked out.
-    pub(super) fn head_from_history(&mut self) {
-        let head = match &self.page {
-            Some(Load::Ready(Page::Preview(page))) => page.doc.history.as_ref().and_then(|h| {
-                h.graph
-                    .iter()
-                    .find_map(|node| data::git::checked_out(&node.refs))
-            }),
-            _ => None,
-        };
-        if let Some(branch) = head {
-            let branch = branch.to_owned();
-            self.set_head(branch);
-        }
-    }
-
-    /// Reuse what a pane already knows. Source Control names the branch of the
-    /// list that it shows. Otherwise Files is newer, as it watches the repository.
-    fn branch(&self, cx: &Context<Self>) -> Option<String> {
-        let listed = self.git_panel.listed();
-        let listed = listed.filter(|repo| repo.root == self.root);
-        let watched = |views: gpui::Entity<Self>| {
-            let snapshot = &views.read(cx).file_status.snapshot;
-            (snapshot.repo == self.root && !snapshot.branch.is_empty())
-                .then(|| snapshot.branch.clone())
-        };
-        let known = |views: &Self| {
-            let (root, branch) = views.line.head.as_ref()?;
-            (*root == self.root && views.root == self.root).then(|| branch.clone())
-        };
-        // This view is being updated and cannot be read through its entity.
-        let others = || {
-            let mut views = git_views(cx).into_iter();
-            views.find_map(|v| (v.entity_id() != cx.entity_id()).then(|| known(v.read(cx)))?)
-        };
-        listed
-            .map(|repo| repo.branch.clone())
-            .or_else(|| files_views(cx).into_iter().find_map(watched))
-            .or_else(|| known(self))
-            .or_else(others)
-    }
-
-    /// Git panes repeat the branch that Files watches.
-    pub(super) fn branch_changed(repo: &Path, cx: &mut Context<Self>) {
-        for git in git_views(cx) {
-            if git.read(cx).root == repo {
-                git.update(cx, |_, cx| cx.notify());
-            }
+    pub(super) fn set_head(&mut self, branch: Option<String>, cx: &mut Context<Self>) {
+        let head = branch.map(|branch| (self.root.clone(), branch));
+        if self.line.head != head {
+            self.line.head = head;
+            cx.notify();
         }
     }
 
@@ -279,14 +231,14 @@ impl Views {
     /// The branch at the end of the other buttons. It takes only the room that
     /// they leave.
     pub(super) fn branch_label(&self, ui: UiColors, cx: &Context<Self>) -> Option<Div> {
-        let branch = self.branch(cx)?;
+        let (_, branch) = self.line.head.as_ref().filter(|head| head.0 == self.root)?;
         let label = div()
             .id("git-branch")
             .min_w_0()
             .truncate()
             .text_color(rgb(ui.muted))
             .tooltip(tip(branch.clone()))
-            .child(branch);
+            .child(branch.clone());
         Some(
             div()
                 .flex()

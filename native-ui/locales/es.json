@@ -1279,7 +1279,7 @@
   "Session ID": "ID de sesión",
   "Session already controlled. Use Sessions → Release in the other window or detach there, then try again.": "Ya se está controlando la sesión. En la otra ventana, elige Sesiones → Ceder control o desvincula la sesión. Luego vuelve a intentarlo.",
   "Session closed": "Sesión cerrada",
-  "Session cost": "Costo de la sesión",
+  "Session cost": "Coste de la sesión",
   "Session ended. Open a new tab.": "La sesión ha finalizado. Abre una pestaña nueva.",
   "Session finished. Choose View to inspect its output.": "La sesión ha finalizado. Elige Ver para examinar la salida.",
   "Session service changed. Detach the old tabs or open a new window.": "El servicio de sesiones ha cambiado. Desvincula las pestañas antiguas o abre una ventana nueva.",

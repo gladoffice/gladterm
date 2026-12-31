@@ -1268,7 +1268,7 @@
   "Send a Chat message": "Invia un messaggio in chat",
   "Send a prompt here. Press F6 for the connection log.": "Invia qui un prompt. F6 mostra il registro di connessione.",
   "Send text": "Invia testo",
-  "Sending": "Invio in corso",
+  "Sending": "Invio",
   "Sending paused until Terminal input is empty": "Invio sospeso finché l’input del terminale non è vuoto",
   "Sending…": "Invio in corso…",
   "Sent   ·   F6   Connection log": "Inviato   ·   F6   Registro di connessione",

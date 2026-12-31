@@ -1356,7 +1356,7 @@
   "Square": "Kvadratisk",
   "Stage file": "Förbered fil",
   "Stage hunk": "Förbered ändringsblock",
-  "Stage files, commit and switch branches": "Förbered filer, gör commit och byt gren",
+  "Stage files, commit and switch branches": "Förbered filer, checka in och byt gren",
   "Staged changes": "Förberedda ändringar",
   "Start": "Starta",
   "Start OpenCode over ACP in a local tab.": "Starta OpenCode via ACP på en lokal flik.",

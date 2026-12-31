@@ -1924,7 +1924,7 @@
   "OpenCode refused this. Check Terminal.": "OpenCodeがこの操作を拒否しました。端末を確認してください。",
   "OpenCode runs without its service here. Chat needs it.": "ここのOpenCodeはサービスなしで動作しています。チャットにはサービスが必要です。",
   "Question": "質問",
-  "Request changed. Check Chat before trying again.": "リクエストが変わりました。再試行の前にチャットを確認してください。",
+  "Request changed. Check Chat before trying again.": "要求が変わりました。再試行の前にチャットを確認してください。",
   "Waiting for the OpenCode service…": "OpenCodeサービスを待っています…",
   "To write your own answer, use the original prompt.": "自分で回答を書くには、元のプロンプトを使ってください。",
   "No conversation to show here yet. Send a message in Terminal first.": "ここに表示できる会話はまだありません。先に端末でメッセージを送信してください。",

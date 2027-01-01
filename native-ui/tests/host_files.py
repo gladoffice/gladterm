@@ -367,6 +367,20 @@ def exercise(front, accept, ssh_pid):
             x("key", "Escape")
             wait("the tree", lambda: focused(find(ROW, "long.txt")))
 
+            # A choice stays when the rest of the text arrives.
+            front.mode = "start"
+            row("long-gbk.txt").do_action(0)
+            wait("the start in GBK", lambda: "中文编码" in shown())
+            press("Change Encoding")
+            press("Big5", Atspi.Role.TOGGLE_BUTTON)
+            wrong = GBK.decode("big5")[:10]
+            wait("the chosen encoding", lambda: shown().startswith(wrong))
+            assert "Partial preview" in everything()
+            front.mode = None
+            wait("all of it", lambda: "Partial preview" not in everything())
+            wait("no helper", lambda: helpers() == 0)
+            assert shown().startswith(wrong), "the choice is lost"
+
             # Another encoding needs nothing from the host.
             row("gbk.txt").do_action(0)
             wait("GBK", lambda: "中文编码" in shown())
@@ -522,6 +536,7 @@ def main():
     (host / "long.txt").write_text(long)
     (host / "small.py").write_text("def one():\n    return 'one two'\n\n\none()\n")
     (host / "gbk.txt").write_bytes(GBK)
+    (host / "long-gbk.txt").write_bytes(GBK * 2000)
     (host / "only-here").touch()
     (host / "data.bin").write_bytes(b"\x7fELF" + bytes(4092))
     # Noise does not shrink, so this one comes in many parts.

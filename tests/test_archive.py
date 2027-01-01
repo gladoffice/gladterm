@@ -167,7 +167,7 @@ class Install(unittest.TestCase):
         self.install(self.archive)
         self.forget()
         (self.installed / "gladtermd").write_text("built from source")
-        for name in ("gladterm-bashrc", "ui/app.py", "LICENSE"):
+        for name in ("gladterm-bashrc", "ui/app.py", "gladterm.desktop", "LICENSE"):
             file = self.installed / name
             original = file.read_bytes()
             file.write_text("mine")

@@ -33,8 +33,8 @@ fi
 # NOTICE.md allows another build of these two.
 programs=(7zz ffmpeg)
 shared=("${programs[@]}" "${checkout_notices[@]##*/}" "${archive_notices[@]}")
-built=("${bins[@]}" gladterm-ui gladterm.desktop)
-own=("${built[@]}" gladterm.svg "${notices[@]}" lucide-license
+built=("${bins[@]}" gladterm-ui)
+own=("${built[@]}" gladterm.desktop gladterm.svg "${notices[@]}" lucide-license
      "${other_licenses[@]}" "${font_licenses[@]}" "${shell_files[@]}" "${gtk_files[@]}")
 if [[ -f Cargo.toml ]]; then
     notices+=("${checkout_notices[@]}")
@@ -65,6 +65,29 @@ index_types() {
     if command -v update-desktop-database > /dev/null; then
         update-desktop-database -q "${desktop%/*}" || true
     fi
+}
+# Exec is parsed as a desktop entry, then as quoted arguments. No shell is invoked.
+exe=$(printf '%s' "$cli" | sed 's/[\\"$`]/\\&/g; s/\\/\\\\/g; s/%/%%/g')
+# text/plain covers source code and other text. Do not name any type below it or a
+# picture. GLib prefers a program that names the exact type to the default for
+# text/plain, so GladTerm would replace the text editor for that type.
+desktop_entry() { cat <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=$title
+Comment=Resume the last terminal window
+Exec="$exe" %F
+Icon=$profile
+Terminal=false
+MimeType=text/plain;
+Categories=System;TerminalEmulator;
+Actions=New;
+
+[Desktop Action New]
+Name=New terminal window
+Name[zh_CN]=新建终端窗口
+Exec="$exe" open --ui gpui
+DESKTOP
 }
 # The checksum and name of each installed file. 1.0.0-alpha.1 and dev.8 did not
 # write it.
@@ -112,7 +135,20 @@ c304a8246a22d6b681d6d3fe66a267a69fcc4b0b3f89a6439af4c880cc1dae7f  gladterm-zsh/.
 e1ee3a1ad3c66ca4d8be25c59c723ba22a58e4778a70445c466153908d0c7fab  ui/app.py
 1ba9a3bb591f3c525c6aaa13ebf69c76df789b9426718fb013e5c126477b1ddc  ui/grid.py
 7d94d72b9440d336de418475075badbb810fb610c0a8a69cabcf4a6523b3113d  ui/style.css
-dc8c68806f326b198c67b299e0f262a4b2ca40d70eef1d8a572cb6c5115cdd01  ui/wire.py'
+dc8c68806f326b198c67b299e0f262a4b2ca40d70eef1d8a572cb6c5115cdd01  ui/wire.py
+6ed96f19a7b05e3accc7a8c81822222ba082d311e5abf42516a95149792a5444  gladterm-bashrc
+216ac1e74c66fb77cab34aadb9b5880c94e91e1ec4b3876a33097c1e7be5c007  gladterm-chat.sh
+7daf74f9151341077d7be0c0b8c254741f36929936446e4e50b2908b43dc0be4  gladterm.svg
+20e1d5c74477ae75a25f9c3e377cb89a2bf47f8a084b8282ded3a801c32bc396  gladterm-zsh/.zshenv
+80504ac8baf6c99f16a6cad34decc46978f67f7a78d923d5431e82c559924cbe  NOTICE.md
+c52afd22b156330cb7af446b66d69075f58c39c1fbc18251c66b2a4abb4d13c3  theme-licenses.txt
+6d75cb6373f4862487017209ac9a5fd2f5338d1e4eb6f7d3535c8e42bd918cd8  ui/app.py
+67d2fbf04509f2991ec4e995e739367c9d051014ecaec0fd95e7c2ce7a0f979d  ui/grid.py'
+# Both wrote this entry, dev.8 without the files to open.
+entry=$(desktop_entry | sha256sum)
+recorded+=$'\n'"${entry%% *}  gladterm.desktop"
+entry=$(desktop_entry | sed 's/ %F$//; /^MimeType=/d' | sha256sum)
+recorded+=$'\n'"${entry%% *}  gladterm.desktop"
 if [[ -e $record || -L $record ]]; then
     # A list of the user must not decide what goes away.
     [[ -f $record && ! -L $record && $(head -n 1 -- "$record") == "$header" ]] \
@@ -200,28 +236,7 @@ for file in "${gtk_files[@]}"; do
     install -Dm644 "$file" "$stage/$file"
 done
 
-# Exec is parsed as a desktop entry, then as quoted arguments. No shell is invoked.
-exe=$(printf '%s' "$cli" | sed 's/[\\"$`]/\\&/g; s/\\/\\\\/g; s/%/%%/g')
-# text/plain covers source code and other text. Do not name any type below it or a
-# picture. GLib prefers a program that names the exact type to the default for
-# text/plain, so GladTerm would replace the text editor for that type.
-cat > "$stage/gladterm.desktop" <<DESKTOP
-[Desktop Entry]
-Type=Application
-Name=$title
-Comment=Resume the last terminal window
-Exec="$exe" %F
-Icon=$profile
-Terminal=false
-MimeType=text/plain;
-Categories=System;TerminalEmulator;
-Actions=New;
-
-[Desktop Action New]
-Name=New terminal window
-Name[zh_CN]=新建终端窗口
-Exec="$exe" open --ui gpui
-DESKTOP
+desktop_entry > "$stage/gladterm.desktop"
 
 sums=$(cd "$stage" && find . -type f -printf '%P\0' | sort -z | xargs -0 sha256sum)
 names=$(cut -c67- <<< "$sums")

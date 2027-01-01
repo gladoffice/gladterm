@@ -33,6 +33,12 @@ def service_pid():
     return struct.unpack("3i", credentials)[0]
 
 
+def disable_in_file():
+    """The command line needs the service, but the window reads the file."""
+    settings = json.loads(SETTINGS.read_text())
+    SETTINGS.write_text(json.dumps(settings | {"chat_disabled": True}))
+
+
 def composing():
     """Press the dead key. The button for sending is not blue while it composes.
 
@@ -146,9 +152,7 @@ def exercise(cli):
             os.kill(int(agent.dir.name), signal.SIGWINCH)
             x("key", "Return")
             sleep(0.3)
-            # The command line needs the service, but the window reads the file.
-            settings = json.loads(SETTINGS.read_text())
-            SETTINGS.write_text(json.dumps(settings | {"chat_disabled": True}))
+            disable_in_file()
             sleep(1)
         finally:
             os.kill(service, signal.SIGCONT)
@@ -160,6 +164,27 @@ def exercise(cli):
         x("key", "ctrl+r", "ctrl+s")
         check_kept_draft("refused")
         x("key", "ctrl+a", "BackSpace")
+
+        # Nothing changed on the screen for these, but they still waited in the window.
+        for text in ("queued", "/compact"):
+            x("type", text)
+            x("sleep", 0.5, "key", "Escape")
+            os.kill(service, signal.SIGSTOP)
+            try:
+                x("key", "Return")
+                sleep(0.3)
+                disable_in_file()
+                sleep(1)
+            finally:
+                os.kill(service, signal.SIGCONT)
+            wait("the terminal at once", lambda: view() == "terminal")
+            sleep(1)
+            assert agent.received() == written, f"{text} sent after Chat was disabled"
+            disable(cli, "false")
+            chat()
+            x("key", "ctrl+r", "ctrl+s")
+            check_kept_draft(text)
+            x("key", "ctrl+a", "BackSpace")
 
         # A composition also holds Chat, and its text is in the draft.
         x("type", "caf")

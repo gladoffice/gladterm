@@ -54,6 +54,8 @@ final class Session: ObservableObject {
     private var operation: Task<Void, Never>?
     // The host has not confirmed the last input.
     private var writing = false
+    // A poll and all that follows from it. It waits for a running request.
+    private var polling: Task<Void, Never>?
 
     /// The app goes to the background. No typed text stays behind.
     func stop() {
@@ -86,10 +88,12 @@ final class Session: ObservableObject {
     func sessions() { list(notice: nil) }
 
     /// Let a running request finish, so that its result is known. A host that does not
-    /// answer in time cannot hold the person here.
+    /// answer in time cannot hold the person here. A poll that is on its way first
+    /// says why the session ended, because the host gives this reason once.
     func leave() {
         guard leaving == nil, let link else { return }
-        let running = busy
+        // The person has seen what is there before the tap.
+        if !busy { notice = nil }
         leaving = Task {
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             guard !Task.isCancelled else { return }
@@ -97,8 +101,9 @@ final class Session: ObservableObject {
             if notice == nil { notice = String(localized: "session.closed") }
         }
         Task {
+            await polling?.value
             await operation?.value
-            if self.link === link, leaving != nil { list(notice: running ? notice : nil) }
+            if self.link === link, leaving != nil { list(notice: notice) }
         }
     }
 
@@ -229,31 +234,37 @@ final class Session: ObservableObject {
 
     func monitor(_ id: UInt64) async {
         while !Task.isCancelled {
-            do {
-                try await Task.sleep(nanoseconds: 500_000_000)
-                guard let link, terminal?.id == id else { return }
-                if busy { continue }
-                if let screen = try await link.run({ try $0.poll() }),
-                   !Task.isCancelled, self.link === link, let current = terminal,
-                   current.id == id, current.screen.controlled == screen.controlled,
-                   current.screen.revision < screen.revision {
-                    terminal = (id, screen)
-                }
-            } catch {
-                // The host gives this reason once. Show it after any running request ends,
-                // in place of what the host says to that one without a session.
-                var waited = false
-                if case MobileError.Rejected = error {
-                    while busy {
-                        await operation?.value
-                        waited = true
-                    }
-                }
-                guard !Task.isCancelled, terminal?.id == id else { return }
-                if waited { notice = nil }
-                // After the end of the session this only keeps the connection open.
-                pollFailed(error)
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard !Task.isCancelled, let link, terminal?.id == id else { return }
+            if busy || leaving != nil { continue }
+            let poll = Task { await self.poll(id, on: link) }
+            polling = poll
+            await poll.value
+        }
+    }
+
+    private func poll(_ id: UInt64, on link: Link) async {
+        do {
+            if let screen = try await link.run({ try $0.poll() }),
+               self.link === link, let current = terminal,
+               current.id == id, current.screen.controlled == screen.controlled,
+               current.screen.revision < screen.revision {
+                terminal = (id, screen)
             }
+        } catch {
+            // The host gives this reason once. Show it after any running request ends,
+            // in place of what the host says to that one without a session.
+            var waited = false
+            if case MobileError.Rejected = error {
+                while busy {
+                    await operation?.value
+                    waited = true
+                }
+            }
+            guard self.link === link, terminal?.id == id else { return }
+            if waited { notice = nil }
+            // After the end of the session this only keeps the connection open.
+            pollFailed(error)
         }
     }
 }

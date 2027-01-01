@@ -68,6 +68,7 @@ class Agent:
 
 
 class Claude(Agent):
+    name = "claude"
     folder = None
 
     def row(self, role, *content, **fields):
@@ -88,15 +89,22 @@ class Claude(Agent):
             name, arguments = "Bash", {"command": self.words(6)}
             if self.random.random() < 0.3:
                 name = "Edit"
-                arguments = {"file_path": self.path(), "new_string": self.output()[:2000]}
+                arguments = {
+                    "file_path": self.path(),
+                    "new_string": self.output()[:2000],
+                }
             tool = {"type": "tool_use", "id": key, "name": name, "input": arguments}
-            yield self.row("assistant", {"type": "thinking", "thinking": self.words(60)})
+            yield self.row(
+                "assistant", {"type": "thinking", "thinking": self.words(60)}
+            )
             yield self.row("assistant", tool)
             result = self.output()
             if self.random.random() < 0.02:
                 result = [{"type": "image", "source": {"data": self.picture[:150_000]}}]
             block = {"type": "tool_result", "tool_use_id": key, "content": result}
-            yield self.row("user", block, toolUseResult={"stdout": self.output()[:3000]})
+            yield self.row(
+                "user", block, toolUseResult={"stdout": self.output()[:3000]}
+            )
         yield self.row("assistant", {"type": "text", "text": self.said(long=True)})
 
     def filler(self, text):
@@ -107,6 +115,7 @@ class Claude(Agent):
 
 
 class Codex(Agent):
+    name = "codex"
     folder = "/work/scale"
 
     @staticmethod
@@ -115,7 +124,9 @@ class Codex(Agent):
 
     def message(self, role, text):
         kind = "input_text" if role == "user" else "output_text"
-        return self.item(type="message", role=role, content=[{"type": kind, "text": text}])
+        return self.item(
+            type="message", role=role, content=[{"type": kind, "text": text}]
+        )
 
     def user(self, text):
         return self.message("user", text)
@@ -123,20 +134,30 @@ class Codex(Agent):
     def turn(self):
         text = self.said(long=False)
         yield self.user(text)
-        yield {"type": "event_msg", "payload": {"type": "user_message", "message": text}}
+        yield {
+            "type": "event_msg",
+            "payload": {"type": "user_message", "message": text},
+        }
         for _ in range(self.random.randint(1, 6)):
             secret = self.picture[: self.random.randint(500, 4000)]
             yield self.item(type="reasoning", summary=[], encrypted_content=secret)
             if self.random.random() < 0.3:
                 patch = f"*** Begin Patch\n*** Update File: {self.path()}\n{self.output()[:2000]}"
-                yield self.item(type="custom_tool_call", name="apply_patch", input=patch)
+                yield self.item(
+                    type="custom_tool_call", name="apply_patch", input=patch
+                )
             else:
                 arguments = json.dumps({"cmd": self.words(6)})
-                yield self.item(type="function_call", name="exec_command", arguments=arguments)
+                yield self.item(
+                    type="function_call", name="exec_command", arguments=arguments
+                )
             yield self.item(type="function_call_output", output=self.output())
         text = self.said(long=True)
         yield self.message("assistant", text)
-        yield {"type": "event_msg", "payload": {"type": "agent_message", "message": text}}
+        yield {
+            "type": "event_msg",
+            "payload": {"type": "agent_message", "message": text},
+        }
 
     def filler(self, text):
         return self.item(type="function_call_output", output=text)
@@ -151,11 +172,13 @@ def encode(row):
 
 
 def block(agent, number):
-    agent.folder = f"/work/scale/p{number % 20}" if isinstance(agent, Claude) else agent.folder
+    agent.folder = (
+        f"/work/scale/p{number % 20:02d}" if isinstance(agent, Claude) else agent.folder
+    )
     rows = [encode(row) for row in (agent.head() if number == 0 else [])]
     # Every block but the first needs it in the same place.
     folder, agent.folder = agent.folder, "/work/scale/p00"
-    rows.append(encode(agent.user(f"{NEEDLE} {agent.said(long=False)}")))
+    rows.append(encode(agent.user(f"{NEEDLE}-{agent.name} {agent.said(long=False)}")))
     agent.folder = folder
     used = sum(map(len, rows))
     spare = len(encode(agent.filler("")))
@@ -164,7 +187,9 @@ def block(agent, number):
         for row in agent.turn():
             line = encode(row)
             if number % 100 == 99 and agent.random.random() < 0.05:
-                line = line[: len(line) // 2].rstrip(b"\n") + b"\n"  # Cut off by a crash.
+                line = (
+                    line[: len(line) // 2].rstrip(b"\n") + b"\n"
+                )  # Cut off by a crash.
             if number % 200 == 98 and agent.random.random() < 0.05:
                 line = line[:40] + b"\xff\xfe" + line[42:]
             if used + len(line) > BLOCK - spare:
@@ -180,15 +205,10 @@ def block(agent, number):
 
 
 def write_pool(path, kind, blocks):
-    """Write the pool once. Later runs use it again."""
-    if path.is_file() and path.stat().st_size == blocks * BLOCK:
-        return
     agent = kind(seed=path.name)
-    new = path.with_suffix(".new")
-    with new.open("wb") as file:
+    with path.open("xb") as file:
         for number in range(blocks):
             file.write(block(agent, number))
-    new.replace(path)
 
 
 def plan(seed, count, total, huge, now, name):
@@ -200,6 +220,9 @@ def plan(seed, count, total, huge, now, name):
     scale = (total // BLOCK - sum(large) - len(weights)) / sum(weights)
     assert scale > 0, "The huge files leave no room for the others"
     sizes = [1 + int(weight * scale) for weight in weights]
+    # Rounding left some blocks over.
+    for i in range(total // BLOCK - sum(large) - sum(sizes)):
+        sizes[i] += 1
     rng.shuffle(sizes)
     # One huge conversation is among the latest, as in long projects.
     for i, size in enumerate(large):

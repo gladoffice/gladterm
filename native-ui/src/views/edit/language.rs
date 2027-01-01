@@ -73,7 +73,7 @@ impl Edit {
         }
         let draft = cx.new(|cx| Draft::pane_field("Language", cx).localized());
         w.focus(&draft.read(cx).focus.clone(), cx);
-        self.encoding_open = false;
+        self.encodings = None;
         self.language_filter = Some(Filter {
             _observe: cx.observe(&draft, |v, input, cx| {
                 if let Some(filter) = v.editor_mut().and_then(|e| e.language_filter.as_mut()) {

@@ -132,7 +132,7 @@ impl Edit {
         self.paging = None;
         self.menu = None;
         self.language_filter = None;
-        self.encoding_open = false;
+        self.encodings = None;
         self.navigation = Default::default();
     }
 }

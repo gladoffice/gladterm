@@ -43,7 +43,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 ## After alpha
 
-- [ ] Try the index of conversations with real transcripts on macOS and Windows, and with more than 100 GB on Linux. A [benchmark](bench/conversations.md) with made-up transcripts is ready for the last one.
+- [ ] Try the index of conversations with real transcripts on macOS and Windows, and with more than 100 GB on Linux. With 105 GiB of made-up transcripts on Linux, a [benchmark](bench/conversations.md) passed, but the index reached its limit and most searches took minutes.
 - [ ] Verify LAN pairing, revocation and a user-provided Cloudflare Tunnel on separate physical devices. The [test with network namespaces](mobile/README.md#run-the-tests) covers separate hosts on one computer.
 - [ ] Finish the macOS port on Intel and Apple silicon and test it on real Macs, including macOS 11 and Apple silicon. Sign and notarize the DMG. The [Homebrew Cask](docs/packaging.md#homebrew) already offers the unsigned one.
 - [ ] Verify that an installed alpha.1 reports the next published release and shows the right update steps for each package format.

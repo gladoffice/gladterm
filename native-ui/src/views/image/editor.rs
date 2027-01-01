@@ -657,8 +657,7 @@ impl ImageEditor {
 
     /// Leave the innermost thing in progress.
     fn cancel(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.picker.take().is_some() {
-        } else if let Some(drag) = self.drag.take() {
+        if let Some(drag) = self.drag.take() {
             self.live = None;
             if let Drag::NewCrop(_, area) | Drag::MoveCrop(_, area) | Drag::FitCrop(_, area) = drag
             {
@@ -916,6 +915,28 @@ impl ImageEditor {
             let since = picker.since.clone();
             self.recolor(spectrum.color(), Some(since), cx);
         }
+    }
+
+    /// The open picker takes its keys before a text that is typed.
+    fn pick_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        if self.composing(cx) {
+            return;
+        }
+        let Some(picker) = &self.picker else {
+            return;
+        };
+        let (key, mods) = (e.keystroke.key.as_str(), e.keystroke.modifiers);
+        let mut spectrum = picker.spectrum;
+        if spectrum.step(key, mods) {
+            self.pick(spectrum, w, cx);
+        } else if matches!(key, "escape" | "enter" | "space" | "tab") {
+            self.picker = None;
+            cx.notify();
+        } else {
+            return;
+        }
+        w.prevent_default();
+        cx.stop_propagation();
     }
 
     fn picture(
@@ -1537,6 +1558,7 @@ impl Render for ImageEditor {
             .aria_label(tr("Image"))
             // Open text has this focus.
             .when(self.typing.is_none(), |pane| pane.track_focus(&self.focus))
+            .capture_key_down(cx.listener(Self::pick_key))
             .on_key_down(cx.listener(Self::key))
             .size_full()
             .min_h_0()

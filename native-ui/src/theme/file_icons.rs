@@ -33,7 +33,8 @@ const SECTIONS: [&str; 5] = ["files", "extensions", "folders", "expanded", "icon
 /// Far above the largest known theme. Refuses a file that is not a theme.
 pub const LIMIT: u64 = 32 * 1024 * 1024;
 
-/// Names point to a dark icon and, when it differs, a light one.
+/// Names point to a dark icon and, when it differs, a light one. An empty dark
+/// icon means that only Light has the rule.
 /// The empty name holds the default icon of its table.
 pub type Table = BTreeMap<String, [String; 2]>;
 
@@ -112,7 +113,10 @@ impl Set {
             );
         }
         for i in 0..4 {
-            for icon in set.lines(i).flat_map(|line| line.1.split('\t')) {
+            let icons = set
+                .lines(i)
+                .map(|(_, icons)| icons.strip_prefix('\t').unwrap_or(icons));
+            for icon in icons.flat_map(|icons| icons.split('\t')) {
                 ensure!(find(set.section(4), icon).is_some(), invalid());
             }
         }
@@ -132,12 +136,12 @@ impl Set {
             for (key, pair) in table {
                 let mut pair: Vec<_> = pair
                     .into_iter()
-                    .filter(|icon| icons.contains_key(icon))
+                    .filter(|icon| icon.is_empty() || icons.contains_key(icon))
                     .collect();
                 pair.dedup();
-                if !pair.is_empty() && !key.contains(['\t', '\n', '\r']) {
+                if pair.iter().any(|icon| !icon.is_empty()) && !key.contains(['\t', '\n', '\r']) {
                     text += &format!("{key}\t{}\n", pair.join("\t"));
-                    used.extend(pair);
+                    used.extend(pair.into_iter().filter(|icon| !icon.is_empty()));
                 }
             }
         }
@@ -171,8 +175,12 @@ impl Set {
             .unwrap_or_default()
             .to_string_lossy()
             .to_lowercase();
-        let pair = if is_dir {
-            let named = |i, key| find(self.section(i), key);
+        let named = |i, key| {
+            let pair = find(self.section(i), key)?;
+            let (dark, bright) = pair.split_once('\t').unwrap_or((pair, pair));
+            Some(if light { bright } else { dark }).filter(|icon| !icon.is_empty())
+        };
+        if is_dir {
             // Some themes have no open folders.
             let open = |key| expanded.then(|| named(3, key)).flatten();
             open(&name)
@@ -181,15 +189,13 @@ impl Set {
                 .or_else(|| named(2, ""))
         } else {
             // Prefer exact names, then the longest matching compound extension.
-            find(self.section(0), &name)
+            named(0, &name)
                 .or_else(|| {
                     name.match_indices('.')
-                        .find_map(|(i, _)| find(self.section(1), &name[i + 1..]))
+                        .find_map(|(i, _)| named(1, &name[i + 1..]))
                 })
-                .or_else(|| find(self.section(0), ""))
-        }?;
-        let (dark, bright) = pair.split_once('\t').unwrap_or((pair, pair));
-        Some(if light { bright } else { dark })
+                .or_else(|| named(0, ""))
+        }
     }
 
     pub(super) fn svg(&self, icon: &str) -> Option<&str> {

@@ -703,9 +703,11 @@ impl Profile {
         if trimmed.starts_with(['!', '/']) && (!commands || !text.starts_with(['!', '/'])) {
             return Err("Use F6 to run commands in the original terminal.");
         }
-        // The space would make it a paste that Codex folds, and no command.
+        // Codex folds a longer paste, also with a space at the end, and then a
+        // command is only text.
         let codex = matches!(self.detector, Detector::Native(Harness::Codex));
-        if codex && text.starts_with('/') && ends_listed(text) && text.chars().count() == 1000 {
+        let written = || text.chars().count() + usize::from(ends_listed(text));
+        if codex && text.starts_with('/') && written() > 1000 {
             return Err("Use F6 to run commands in the original terminal.");
         }
         if !multiline && text.contains('\n') {
@@ -2405,6 +2407,9 @@ pub(crate) mod tests {
         assert!(codex.message(&long(1000)).is_err() && claude.message(&long(1000)).is_ok());
         assert!(codex.message(&long(999)).is_ok());
         assert!(codex.message(&long(1000)[1..]).is_ok());
+        let plain = |n: usize| format!("/plan {}", "é".repeat(n - 6));
+        assert!(codex.message(&plain(1000)).is_ok());
+        assert!(codex.message(&plain(1001)).is_err() && claude.message(&plain(1001)).is_ok());
     }
 
     #[test]

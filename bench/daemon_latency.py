@@ -11,7 +11,8 @@ from engines import server
 
 
 def waiting(pid):
-    # Time runnable but waiting for a CPU. Excludes PTY and socket sleeps.
+    # Time in which the main thread could run but waited for a CPU. Excludes PTY
+    # and socket sleeps. In the daemon this thread serves all PTYs.
     return int(Path(f"/proc/{pid}/schedstat").read_text().split()[1]) / 1e6
 
 
@@ -29,7 +30,9 @@ def compare(args):
             keys = list(sessions)
             painters = keys[-args.painters :]
             bench.painters(c, painters)
-            os.sched_setaffinity(pid, {daemon})
+            # Also the workers that exist by now. Later ones inherit it.
+            for task in Path(f"/proc/{pid}/task").iterdir():
+                os.sched_setaffinity(int(task.name), {daemon})
             os.sched_setaffinity(sessions[keys[0]], {front})
             for sid in painters:
                 os.sched_setaffinity(sessions[sid], {writers})
@@ -60,7 +63,7 @@ def compare(args):
                     c, pid, sessions, mode, () if mode == "quiet" else painters
                 )
                 bench.report(
-                    "runqueue_ms",
+                    "main_thread_runqueue_ms",
                     **{
                         name: round(waiting(task) - before[name], 2)
                         for name, task in tasks.items()

@@ -165,6 +165,9 @@ enum Request {
         /// needs DATA for that.
         #[serde(default)]
         interrupt: bool,
+        /// Only reports of a moved mouse. An older window does not say so.
+        #[serde(default)]
+        movement: bool,
     },
     Resize {
         id: u64,
@@ -867,8 +870,10 @@ impl Server {
                 expected,
                 target,
                 interrupt,
+                movement,
             } => self.session(id)?.control(writer()?, |s| match interrupt {
                 true => s.interrupt(),
+                false if movement => s.movement(data, target),
                 false => s.input(data, expected, target),
             })?,
             Request::Resize { id, cols, rows } => self

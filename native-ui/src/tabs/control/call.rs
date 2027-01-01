@@ -21,7 +21,7 @@ use futures_lite::{
 use gladterm_control::{
     Action, Request,
     commands::{
-        Call, Code, Failure, Object, Spec, Target, WindowRequest, pane, tab, terminal,
+        Call, Code, Failure, Object, Spec, Target, WindowRequest, pane, search, tab, terminal,
         window as windows,
     },
     permission::{self, Caller, Decision, Level, Query},
@@ -192,7 +192,7 @@ async fn run(
         .update(cx, |tabs, cx| tabs.prepare(call, pid, cx))
         .map_err(failure)??;
     ready.order.host = host;
-    if attaches(&ready.request) {
+    if names_sessions(&ready.request) {
         // Every service counts its sessions from 1, and this one can be replaced
         // while the user reads the question. A window can know an older one.
         let list = wire::SessionList::brief(&ready.service).await;
@@ -224,13 +224,16 @@ async fn run(
     }
 }
 
-fn attaches(request: &WindowRequest) -> bool {
+fn names_sessions(request: &WindowRequest) -> bool {
     matches!(
         request,
         WindowRequest::Tab(tab::InWindow::New {
             attach: Some(_),
             ..
         }) | WindowRequest::Pane(pane::InWindow::Attach { .. })
+    ) || matches!(
+        request,
+        WindowRequest::Search(search::InWindow::Terminals { session, .. }) if !session.is_empty()
     )
 }
 
@@ -404,8 +407,10 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> anyhow::Result<Task<Result<(), Failure>>> {
-        let instance = self
-            .local_instance()
+        let instance = order
+            .instance
+            .as_deref()
+            .or_else(|| self.local_instance())
             .ok_or_else(|| Failure::missing("This window has no local sessions."))?;
         self.check(order, level, Some(format!("{instance}:{session}")), w, cx)
     }

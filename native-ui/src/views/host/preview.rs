@@ -150,6 +150,8 @@ pub(super) struct Shown {
     bytes: Vec<u8>,
     partial: bool,
     text: Option<(Encoding, Entity<Draft>)>,
+    /// The encoding that the user chose for this file, until F5.
+    pub chosen: Option<Encoding>,
     picture: Option<Picture>,
     /// Whether the picture is on screen and not its source.
     pictured: bool,
@@ -186,8 +188,14 @@ impl HostView {
         self.file.as_ref()?.code()
     }
 
+    /// What the user chose for a file. Only the one on screen can have a choice.
+    pub(super) fn chosen(&self, path: &HostPath) -> Option<Encoding> {
+        self.file.as_ref().filter(|file| file.path == *path)?.chosen
+    }
+
     /// The same file stays where it was.
     pub(super) fn show(&mut self, path: HostPath, got: Got, cx: &mut Context<Self>) {
+        let chosen = self.chosen(&path);
         let old = self.file.take();
         if let Some(old) = &old {
             old.release(cx);
@@ -220,6 +228,7 @@ impl HostView {
             bytes: got.bytes,
             partial: got.partial,
             text,
+            chosen,
             picture: got.picture,
             pictured,
         });
@@ -229,8 +238,9 @@ impl HostView {
 
     /// The user can choose one while the rest of the text is on its way.
     pub(super) fn keep_encoding(&mut self, cx: &mut Context<Self>) {
-        let text = self.file.as_ref().and_then(|file| file.text.as_ref());
-        if let (Some(chosen), Some((now, _))) = (self.encoding, text)
+        let file = self.file.as_ref();
+        let text = file.and_then(|file| file.text.as_ref());
+        if let (Some(chosen), Some((now, _))) = (file.and_then(|file| file.chosen), text)
             && now.without_bom() != chosen
         {
             self.choose_encoding(chosen, cx);
@@ -249,7 +259,7 @@ impl HostView {
         };
         match data::text_in(encoding, &file.bytes, file.partial) {
             Some((encoding, text)) => {
-                self.encoding = Some(encoding.without_bom());
+                file.chosen = Some(encoding.without_bom());
                 *now = encoding;
                 code.update(cx, |code, cx| code.show_version(Rope::from(text), cx));
             }

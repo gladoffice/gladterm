@@ -4,9 +4,7 @@
 //! Each action has its own connection, so nothing runs on the host in between.
 mod preview;
 
-use super::{
-    chevron, data::Encoding, explorer, icons, image::Viewport, note, notice, status_bar, tip,
-};
+use super::{chevron, explorer, icons, image::Viewport, note, notice, status_bar, tip};
 use crate::{
     button::button,
     i18n::{msg, tr},
@@ -182,8 +180,6 @@ pub(crate) struct HostView {
     find: Option<Find>,
     /// The Find field that went away with its file.
     old_field: Option<FocusHandle>,
-    /// The one that the user chose for this file, until F5.
-    encoding: Option<Encoding>,
     /// Whether the list of encodings is open.
     encodings: bool,
     tree_error: Option<String>,
@@ -315,7 +311,6 @@ impl HostView {
             viewport: Viewport::default(),
             find: None,
             old_field: None,
-            encoding: None,
             encodings: false,
             tree_error: None,
             file_error: None,
@@ -381,7 +376,9 @@ impl HostView {
     fn refresh(&mut self, cx: &mut Context<Self>) {
         self.look_again();
         self.anew = true;
-        self.encoding = None;
+        if let Some(file) = &mut self.file {
+            file.chosen = None;
+        }
         self.sync(cx);
     }
 
@@ -575,12 +572,9 @@ impl HostView {
         let Some(tree) = &self.tree else {
             return;
         };
-        if self.asked.as_ref() != Some(&path) {
-            self.encoding = None;
-        }
         let (send, mut steps) = mpsc::unbounded();
         let (route, root) = (self.route.clone(), tree.root.clone());
-        let work = preview::fetch(route, root, path.clone(), self.encoding, send);
+        let work = preview::fetch(route, root, path.clone(), self.chosen(&path), send);
         let work = cx.background_spawn(work);
         self.asked = Some(path.clone());
         self.file_error = None;

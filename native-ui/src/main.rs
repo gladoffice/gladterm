@@ -274,7 +274,7 @@ impl Client {
             && let Some(chat) = &mut self.chat
         {
             // Nobody confirmed the text, so it stays until the user looks.
-            let sent = chat.leave_pty_chat().is_some();
+            let sent = chat.leave_pty_chat();
             if sent && (off || !matches!(mode, Mode::Disconnected)) || off && chat.abandon() {
                 self.notice = chat::UNCONFIRMED.into();
             }
@@ -312,8 +312,8 @@ impl Client {
         }
         let lost = self.stop_form(cx);
         self.switch(Mode::Terminal, window, cx);
-        // The settings can close Chat just when a report did not arrive.
-        if !(lost || self.chat_off(cx) && self.notice == chat::UNCONFIRMED) {
+        // A message can be unconfirmed, also since before.
+        if !(lost || self.notice == chat::UNCONFIRMED) {
             self.status(self.terminal_help(), cx);
         }
         self.resize(window, cx);

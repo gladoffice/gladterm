@@ -1094,9 +1094,8 @@ impl Chat {
         self.pending.is_some()
     }
 
-    /// Returns a message that the terminal has by now, although the program did
-    /// not report it yet.
-    pub fn leave_pty_chat(&mut self) -> Option<String> {
+    /// Returns whether the terminal has a message by now that nothing confirmed.
+    pub fn leave_pty_chat(&mut self) -> bool {
         // A key that was not written yet is given up.
         self.pressing = None;
         // The user can edit there what Codex gave back.
@@ -1109,16 +1108,18 @@ impl Chat {
         // The first message to OpenCode was typed, also if it has a session by now.
         let direct = self.pending.is_some() && self.harness.sends_directly(&self.state);
         if !self.sending || self.harness.is_acp() || direct {
-            return None;
+            return false;
         }
         if self.pending.is_some() {
+            // Without a claim it was written, and `watch_prompt` looks for it.
+            let written = self.write.is_none();
             self.withdraw();
-            return None;
+            return written;
         }
         self.sending = false;
         // Terminal or a new controller may submit a different prompt at the
         // same ordinal.
-        self.sent.pop_back().map(|sent| sent.text)
+        self.sent.pop_back().is_some()
     }
 
     /// Take back what the writer does not have yet. The text stays a draft.
@@ -2506,7 +2507,7 @@ pub(crate) mod tests {
         chat.pending = Some(Task::ready(()));
         let write = crate::wire::Claim::default();
         chat.write = Some(write.clone());
-        assert_eq!(chat.leave_pty_chat(), None);
+        assert!(!chat.leave_pty_chat());
         assert!(!chat.sending && chat.pending.is_none());
         assert!(!write.take(), "the write can still happen");
         assert_eq!(chat.sent.len(), 1);
@@ -2515,14 +2516,17 @@ pub(crate) mod tests {
         assert!(write.take());
         (chat.sending, chat.write) = (true, Some(write));
         chat.pending = Some(Task::ready(()));
-        assert_eq!(chat.leave_pty_chat(), None);
+        assert!(!chat.leave_pty_chat());
         assert!(chat.sending && chat.left && chat.pending.is_some());
         (chat.left, chat.write) = (false, None);
+        // It was written, and only the prompt can tell what became of it.
+        assert!(chat.leave_pty_chat());
+        assert!(!chat.sending && chat.pending.is_none() && chat.sent.len() == 1);
         chat.sending = true;
         chat.record_pty_write(Ok(Ok(Default::default())), 1, "Still editing".into())
             .unwrap();
         // The terminal has it, so a second Send must not find it again.
-        assert_eq!(chat.leave_pty_chat().as_deref(), Some("Still editing"));
+        assert!(chat.leave_pty_chat());
         assert!(!chat.sending && chat.pending.is_none());
         assert_eq!(chat.sent.len(), 1);
         assert_eq!(chat.sent[0].text, "Previous turn");
@@ -2531,7 +2535,7 @@ pub(crate) mod tests {
         chat.remember(0, "First".into());
         chat.sending = true;
         chat.state.session = Some(SessionKey::new("ses_a"));
-        assert_eq!(chat.leave_pty_chat().as_deref(), Some("First"));
+        assert!(chat.leave_pty_chat());
         assert!(!chat.sending);
     }
 

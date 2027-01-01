@@ -15,7 +15,7 @@ sid=${GLADTERM_SESSION##*:}
 stty raw -echo
 printf 'ready\r'
 while read -r phase; do
-    cat "$phase.$sid"
+    cat "$phase.$sid" || exit 1
     printf '\033[6n'
     read -r -d R
     printf '%s\n' "$sid" >> "$phase.done"

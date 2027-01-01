@@ -12,9 +12,10 @@ import gi
 
 gi.require_version("Gdk", "3.0")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "native-ui/tests"))
+import private
 from classic import CURSOR
 from daemon import Client
-from desktop import ROOT, controls, keyboard, process, until, xdo
+from desktop import ROOT, controls, fit, keyboard, process, until, xdo
 from gi.repository import Gdk
 from gui import cpu
 
@@ -47,7 +48,7 @@ def flood(identical, *, hz=120, trace=None):
             at += 1 / hz
 
 
-def measure(label, title, top):
+def measure(label, title, top, session=()):
     root = Gdk.get_default_root_window()
 
     def grab():
@@ -55,6 +56,9 @@ def measure(label, title, top):
 
     with controls(title) as (win, press, _, _):
         xdo("mousemove", "1400", "990")
+        if session:
+            sleep(1)
+            fit(*session, win)
         if label.startswith("gpui/"):
             # The first frame can precede keyboard focus. At the default
             # 9x19 cell size the unfocused outline covers only 52 pixels.
@@ -99,6 +103,9 @@ return {
             )
             with process(binary, path, str(sid), cwd=home) as pid:
                 if mode == "redraw":
+                    with controls() as (win, *_):
+                        sleep(1)
+                        fit(client, sid, win)
                     sleep(1)
                     seq = client.poll(sid)["seq"]
                     before = cpu(pid)
@@ -117,17 +124,17 @@ return {
                         flush=True,
                     )
                 else:
-                    measure(label + "/" + mode, "GladTerm.*Session", 60)
+                    measure(label + "/" + mode, "GladTerm.*Session", 60, (client, sid))
 
 
 if __name__ == "__main__":
-    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
-        sys.exit("Run via native-ui/tests/run.sh on a private display.")
+    private.require_home()
     if sys.argv[1:2] == ["--trace"]:
         with (Path.home() / "keystrokes").open("x") as trace:
             flood(False, hz=int(sys.argv[2]), trace=trace)
     if sys.argv[1:] in (["--flood"], ["--repeat"]):
         flood(sys.argv[1] == "--repeat")
+    private.require()
     os.environ["PS1"] = "$ "
     for name in sys.argv[1:] or ["gpui", "wezterm"]:
         run(name, "bash", SHELL)

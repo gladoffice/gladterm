@@ -13,8 +13,8 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from time import clock_gettime, sleep
 from time import monotonic as now
-from time import sleep
 
 HERE = Path(__file__).resolve()
 HZ = 30
@@ -67,6 +67,16 @@ def painter():
         print(f"\x1b[40;1H{sent}/{mode}/done\x1b[K", end="", flush=True)
 
 
+def stop(child):
+    """End a child process, also one that does not react."""
+    child.terminate()
+    try:
+        child.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        child.kill()
+        child.wait()
+
+
 def report(phase, **data):
     print(json.dumps({"phase": phase, **data}), flush=True)
 
@@ -111,6 +121,11 @@ class Client:
     def poll(self, sid, after=0, wait=0):
         return self.call(op="poll", id=sid, after=after, wait=wait)
 
+    def engine(self, sid):
+        """A build without Ghostty quietly uses Alacritty in its place."""
+        self.call(op="command", command="terminal get", target={"session": sid})
+        return json.loads(self.reader.readline())["ok"]["engine"]
+
     def see(self, sid, marker, after=0):
         deadline = now() + 5
         while now() < deadline:
@@ -123,8 +138,8 @@ class Client:
 
 
 def cpu_ms(pid):
-    tasks = Path(f"/proc/{pid}/task")
-    return sum(int(p.read_text().split()[0]) for p in tasks.glob("*/schedstat")) / 1e6
+    # The CPU clock of a process on Linux. It includes threads that have ended.
+    return clock_gettime((~pid << 3) | 2) * 1000
 
 
 def memory(pid):
@@ -334,6 +349,9 @@ def contention(path, daemon):
 
 def cycles(path, daemon):
     with contextlib.closing(Client(path)) as c:
+        # The first session opens a file that stays.
+        reap(c, daemon, spawn(c, daemon, 1, idle=False))
+        fds = resources(daemon, {})["fd"]
         for i in range(10):
             sessions = spawn(c, daemon, 50, idle=False)
             for sid in list(sessions)[:5]:
@@ -342,6 +360,8 @@ def cycles(path, daemon):
                     raise AssertionError("Scrollback limit changed")
             report(f"cycle-{i}", **resources(daemon, sessions))
             reap(c, daemon, sessions)
+            if resources(daemon, {})["fd"] != fds:
+                raise AssertionError("Files stay open after close")
 
 
 def overview(path, daemon):
@@ -467,7 +487,7 @@ def main():
                 }
                 scenario[args.scenario](path, daemon.pid)
             finally:
-                daemon.terminate()
+                stop(daemon)
 
 
 if __name__ == "__main__":

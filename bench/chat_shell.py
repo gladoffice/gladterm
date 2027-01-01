@@ -8,7 +8,7 @@ from pathlib import Path
 from statistics import median
 from time import monotonic, sleep
 
-from daemon import Client, cpu_ms, memory, report
+from daemon import Client, cpu_ms, memory, report, stop
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -64,4 +64,4 @@ if __name__ == "__main__":
                 with closing(Client(path)) as client:
                     sample(client, Path(home))
             finally:
-                server.terminate()
+                stop(server)

@@ -7,7 +7,8 @@ use std::ops::Range;
 fn highlight(ink: Ink, light: bool) -> HighlightStyle {
     let mut style = HighlightStyle::default();
     let color = match ink {
-        Ink::Marker(_) => unreachable!("markers are separate elements"),
+        // One after other text has no element of its own.
+        Ink::Marker(_) => return style,
         Ink::Inline(font) => {
             if font.bold {
                 style.font_weight = Some(FontWeight::BOLD);

@@ -159,10 +159,12 @@ def copy_last(*, watching=False, bottom=629):
 
     def buttons():
         img = screen()
-        # Locate Copy and Quote, or Source and Copy when watching.
+        # Locate Copy and Quote. Only Copy is there when watching.
+        columns = [(890, 914)] if watching else [(859, 883), (890, 914)]
         for y in range(bottom, 110, -1):
-            if any(img.getpixel((x, y))[0] > 110 for x in range(859, 883)) and any(
-                img.getpixel((x, y))[0] > 110 for x in range(890, 914)
+            if all(
+                any(img.getpixel((x, y))[0] > 110 for x in range(*column))
+                for column in columns
             ):
                 return y
 

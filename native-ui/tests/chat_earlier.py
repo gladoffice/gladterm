@@ -156,9 +156,9 @@ def exercise(api):
             sleep(1)
             return clipboard() != "none"
 
-        # The third button of the message. Each time its top comes into view,
+        # The second button of the message. Each time its top comes into view,
         # another page moves it away, and Return only goes back to it.
-        keys("Tab", "Tab", "Tab")
+        keys("Tab", "Tab")
         wait("every page", lambda: pressed() and pressed() and pressed(), timeout=90)
         lines = text.splitlines()
         assert clipboard() == "\n".join(lines)

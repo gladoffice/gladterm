@@ -76,7 +76,7 @@ If you add [hooks for sending and displaying messages](worker.md#add-lua-hooks-t
 
 ### Read and write in Chat
 
-Click a message or tool heading to fold or reopen its contents. Choose **Source** on a reply to inspect the Markdown after any display hooks, then **Preview** to return to the rendered text. The message's **Copy** and **Quote** actions use the entire message with Markdown intact. To select text, drag across it, or click at the start and **Shift+click** at the end. **Quote** then appears below the input box and puts the selected text there. The selection stays while a reply grows below it. Copying it uses the visible text in the current view. When the selection covers several messages, each one starts with **You:** or the agent's name. Text from a single message is copied as is. **Copy code** copies only the contents of a fenced block.
+Click a message or tool heading to fold or reopen its contents. Choose **Source** on a message with Markdown to inspect it, in a reply after any display hooks, then **Preview** to return to the rendered text. The message's **Copy** and **Quote** actions use the entire message with Markdown intact. To select text, drag across it, or click at the start and **Shift+click** at the end. **Quote** then appears below the input box and puts the selected text there. The selection stays while a reply grows below it. Copying it uses the visible text in the current view. When the selection covers several messages, each one starts with **You:** or the agent's name. Text from a single message is copied as is. **Copy code** copies only the contents of a fenced block.
 
 In the status lines below the message box, drag to select text, double-click a word, or triple-click a full row, including text hidden by an ellipsis.
 
@@ -164,7 +164,7 @@ States are `working`, `blocked`, `idle` and `unknown`. Saving the file takes eff
 
 Chat lays out Markdown tables with up to eight columns. Plain web addresses, inline links, file references and inline code can appear in the same row. Columns share the available width based on their contents. An inline link shows its destination beside its label so you can check where it leads.
 
-Drag across the cells and copy to paste tab-separated text into a spreadsheet. The message's **Copy** button keeps the Markdown source, including the header separator. Use **Source** to inspect partially streamed rows or a table containing unsupported formatting, such as images. In a cell, `<br>` starts a new line, which copies as a space. Other HTML tags stay visible as text.
+Drag across the cells and copy to paste tab-separated text into a spreadsheet. The message's **Copy** button keeps the Markdown source, including the header separator. Rows that are still arriving and a table with unsupported formatting, such as images, show their Markdown source. In a cell, `<br>` starts a new line, which copies as a space. Other HTML tags stay visible as text.
 
 ### Open links and files
 

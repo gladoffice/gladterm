@@ -13,7 +13,7 @@ use gladterm_plugin::{Composer, Screen};
 use gpui::{App, AppContext, Context, Task, Window};
 use queue::Sent;
 use std::{
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     time::{Duration, Instant},
 };
 
@@ -24,7 +24,7 @@ pub(crate) const PATIENCE: Duration = Duration::from_secs(3);
 const REPORT: Duration = Duration::from_secs(15);
 
 pub(crate) use crate::worker::profile::{Harness, Profile};
-use crate::worker::{BUSY, Live, Place, SessionKey, acp, notice, profile::Detector};
+use crate::worker::{BUSY, Live, Place, SessionKey, acp, notice, profile::Detector, rich::Line};
 
 pub(crate) const PROMPT_CHANGED: &str =
     "Draft or session changed. Check the message and send again.";
@@ -1207,7 +1207,7 @@ impl Chat {
     fn remember(&mut self, index: usize, text: String) {
         let sent = Sent {
             index,
-            links: crate::worker::chat_links(&text),
+            shown: crate::worker::rich::prompt(&text),
             text,
             bookmark: None,
             withdrawn: false,
@@ -1244,29 +1244,42 @@ impl Chat {
         }
     }
 
-    /// Whether this is all of a prompt that this tab sent.
-    pub(crate) fn knows(&self, id: &str, text: &str) -> bool {
-        let mut sent = self.sent.iter();
-        sent.any(|s| s.text == text && id == format!("user-{}", s.index))
+    /// All of a prompt that this tab sent. The view can show less of it.
+    pub(crate) fn sent_text(&self, id: &str, shown: &str) -> Option<&str> {
+        let sent = self.sent.iter();
+        let mut same = sent.filter(|s| id == format!("user-{}", s.index));
+        same.find(|s| crate::worker::prompt_text(&s.text) == shown)
+            .map(|s| &*s.text)
     }
 
-    fn populate(&self, doc: &mut Screen) {
-        for section in &doc.sections {
-            if let Some(i) = section
-                .id
-                .strip_prefix("user-")
-                .and_then(|s| s.parse::<usize>().ok())
-                && let Some(sent) = self.sent.iter().find(|s| s.index == i)
-            {
-                let block = &mut doc.blocks[section.start];
-                if sent.withdrawn {
-                    block.text = msg("Not sent   ·   {}", &[&sent.text]);
-                    block.links = crate::worker::chat_links(&block.text);
-                } else {
-                    block.text.clone_from(&sent.text);
-                    block.links.clone_from(&sent.links);
-                }
+    /// Fill in what this tab sent. Everything below moves with its lines.
+    fn populate(
+        &self,
+        doc: &mut Screen,
+        lines: &mut Vec<Line>,
+        edits: &mut HashMap<usize, String>,
+    ) {
+        for i in 0..doc.sections.len() {
+            let section = &doc.sections[i];
+            let number = section.id.strip_prefix("user-").map(str::parse::<usize>);
+            let Some(Ok(number)) = number else { continue };
+            let Some(sent) = self.sent.iter().find(|s| s.index == number) else {
+                continue;
+            };
+            let (start, before, count) = (section.start, section.count, sent.shown.len());
+            let old = start..start + before;
+            let (blocks, looks) = sent.shown.iter().cloned().unzip::<_, _, Vec<_>, Vec<_>>();
+            doc.blocks.splice(old.clone(), blocks);
+            lines.splice(old, looks);
+            doc.sections[i].count = count;
+            if sent.withdrawn {
+                doc.sections[i].title = msg("Not sent   ·   {}", &[&tr("You")]);
             }
+            for section in &mut doc.sections[i + 1..] {
+                section.start = section.start + count - before;
+            }
+            let moved = |(at, id)| (if at > start { at + count - before } else { at }, id);
+            *edits = edits.drain().map(moved).collect();
         }
         crate::worker::limit_links(doc, self.state.pages);
     }
@@ -1345,7 +1358,7 @@ impl Client {
     pub(crate) fn receive_chat(
         &mut self,
         state: Conversation,
-        doc: &mut Screen,
+        (doc, lines, edits): (&mut Screen, &mut Vec<Line>, &mut HashMap<usize, String>),
         cx: &mut Context<Self>,
     ) {
         let direct = self.direct_group().is_some();
@@ -1428,7 +1441,7 @@ impl Client {
         } else if self.direct_group().is_none() {
             // Direct transcripts already contain the user's text. On reload,
             // a different slice of history can reuse the same prompt numbers.
-            self.chat.as_ref().unwrap().populate(doc);
+            self.chat.as_ref().unwrap().populate(doc, lines, edits);
         }
         if moved {
             self.status(CONVERSATION_CHANGED, cx);
@@ -2570,7 +2583,7 @@ pub(crate) mod tests {
             (0, "first"),
             (1, "old"),
             (2, "stale"),
-            (1, "新的追问：src/main.rs:2"),
+            (1, "# 新的追问\nsrc/main.rs:2"),
         ] {
             chat.record_pty_write(Ok(Ok(Default::default())), index, text.into())
                 .unwrap();
@@ -2584,19 +2597,40 @@ pub(crate) mod tests {
                 pages: 1,
             })
             .unwrap();
-        let mut doc = results.recv_blocking().unwrap().unwrap().reply;
-        chat.populate(&mut doc);
-        let visible: Vec<_> = doc
-            .sections
-            .iter()
-            .filter(|s| s.id.starts_with("user-"))
-            .map(|s| doc.blocks[s.start].text.as_str())
-            .collect();
-        assert_eq!(doc.blocks[doc.sections[1].start].links.len(), 1);
+        let update = results.recv_blocking().unwrap().unwrap();
+        let (mut doc, mut lines) = (update.reply, update.lines);
+        // A change below the prompts moves with them.
+        let mut edits = HashMap::from([(0, "above".into()), (2, "below".into())]);
+        chat.populate(&mut doc, &mut lines, &mut edits);
+        let visible: Vec<_> = doc.blocks.iter().map(|b| b.text.as_str()).collect();
         assert_eq!(
             visible,
-            ["first", "新的追问：src/main.rs:2", tr("Sent from terminal")]
+            [
+                "first",
+                "# 新的追问",
+                "src/main.rs:2",
+                tr("Sent from terminal")
+            ]
         );
+        let spans: Vec<_> = doc.sections.iter().map(|s| (s.start, s.count)).collect();
+        assert_eq!(spans, [(0, 1), (1, 2), (3, 1)]);
+        assert_eq!(doc.blocks[2].links.len(), 1);
+        assert_eq!(lines.len(), 4);
+        assert_eq!(lines[1].display.as_ref().unwrap().text, "新的追问");
+        assert_eq!(edits, [(0, "above".into()), (3, "below".into())].into());
+        // A message that was taken back says so above its own text.
+        chat.sent[1].withdrawn = true;
+        let text = "# 新的追问\nsrc/main.rs:2";
+        chat.populate(&mut doc, &mut lines, &mut edits);
+        assert!(doc.sections[1].title.contains(tr("You")) && doc.sections[1].title != "You");
+        assert_eq!(doc.blocks[1].text, "# 新的追问");
+        assert_eq!(chat.sent_text("user-1", text), Some(text));
+        assert_eq!(chat.sent_text("user-0", text), None);
+        // Copy has all of a message that the view cuts.
+        let long = "x\r\n".repeat(32767);
+        chat.remember(3, long.clone());
+        let shown = crate::worker::prompt_text(&long);
+        assert_eq!(chat.sent_text("user-3", &shown), Some(&*long));
     }
 
     #[test]

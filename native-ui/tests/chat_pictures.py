@@ -262,8 +262,10 @@ def exercise(api):
         assert copied == "做好了。\n现在能连接。", copied
         x("key", "Escape")
 
-        # A new message keeps the pictures, and a picture can come last.
+        # A new message keeps the pictures, and a picture can come last, also
+        # below a table.
         again = conversation(work)[0]
+        again["message"]["content"][0]["text"] = "| A | B |\n|---|---|"
         again["message"]["content"][1]["source"]["data"] = base64.b64encode(
             picture(GREEN)
         ).decode()

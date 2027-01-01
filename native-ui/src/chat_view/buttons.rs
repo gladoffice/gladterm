@@ -101,8 +101,6 @@ enum Take {
     /// The number of the copy.
     Copy(u64),
     Quote,
-    /// Show the message with this ID as Markdown.
-    Preview(String),
 }
 
 impl ChatView {
@@ -177,7 +175,7 @@ impl ChatView {
         let section = &self.layout.sections[index];
         let mut controls = vec![Control::Fold];
         if !self.layout.folded(index) {
-            if self.layout.has_views(&self.blocks, index) {
+            if self.layout.has_source(index) {
                 controls.push(Control::View);
             }
             controls.push(Control::Copy);
@@ -698,13 +696,6 @@ impl Client {
                     self.status(e, cx);
                 }
             }
-            Take::Preview(id) => {
-                let reader = &mut self.conversation;
-                if let Some(i) = reader.layout.sections.iter().position(|s| s.id == id) {
-                    let preview = crate::worker::rich::preview(&text);
-                    reader.change_view(cx, |layout, len| layout.show_preview(i, preview, len));
-                }
-            }
         }
     }
 
@@ -735,18 +726,15 @@ impl Client {
             (Control::Fold, Row::Header(i)) => {
                 reader.change_view(cx, |layout, len| layout.toggle(i, len));
             }
-            (Control::View, Row::Header(i))
-                if source.alternate(i) || !source.sections[i].id.starts_with("user-") =>
-            {
+            (Control::View, Row::Header(i)) => {
                 reader.change_view(cx, |layout, len| layout.switch_view(i, len));
             }
-            (Control::Copy | Control::Quote | Control::View, Row::Header(i)) => {
+            (Control::Copy | Control::Quote, Row::Header(i)) => {
                 let s = &source.sections[i];
                 let text = join(&reader.blocks[s.start..s.start + s.count]);
                 let take = match control {
                     Control::Copy => Take::Copy(crate::grid::begin_copy()),
-                    Control::Quote => Take::Quote,
-                    _ => Take::Preview(s.id.clone()),
+                    _ => Take::Quote,
                 };
                 let state = self.chat.as_ref().map(|chat| chat.state);
                 let partial = state.and_then(|s| s.partial).filter(|_| i == 0);
@@ -755,10 +743,12 @@ impl Client {
                 };
                 let wanted = if let Some(serial) = partial {
                     Wanted::Message(serial)
-                } else if s.id.starts_with("user-")
-                    && !self.chat.as_ref().unwrap().knows(&s.id, &text)
-                {
+                } else if s.id.starts_with("user-") {
                     // The view can cut a long one.
+                    let sent = self.chat.as_ref().unwrap().sent_text(&s.id, &text);
+                    if let Some(sent) = sent.map(str::to_owned) {
+                        return self.take_message(sent, take, w, cx);
+                    }
                     Wanted::Prompt {
                         id: s.id.clone(),
                         shown: text.clone(),
@@ -797,9 +787,7 @@ impl Client {
             }
             (Control::CopyCode, Row::Text { block, .. }) => {
                 let code = block + 1..block + 1 + source.code_below(block);
-                let code = code.map(|i| source.block(&reader.blocks, i).clone());
-                let code: Vec<_> = code.collect();
-                let text = join(&code);
+                let text = join(&reader.blocks[code]);
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
                 self.status("Code copied.", cx);
             }

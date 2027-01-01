@@ -4,12 +4,15 @@ use super::{Chat, Client, Context, Conversation, Detector, Duration, Harness};
 use crate::{
     platform::transcript::{QueueBookmark, QueueResult},
     wire::Frame,
+    worker::rich,
 };
+use gladterm_plugin::Block;
 
 pub(super) struct Sent {
     pub index: usize,
     pub text: String,
-    pub links: Vec<gladterm_plugin::Link>,
+    /// Its lines in Chat, formatted once.
+    pub shown: Vec<(Block, rich::Line)>,
     pub bookmark: Option<QueueBookmark>,
     pub withdrawn: bool,
     /// The last list of Codex that could be read shows it.

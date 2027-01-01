@@ -37,7 +37,7 @@ use std::io;
 pub(super) struct Got {
     pub start: Start,
     /// The choice of the user that `text` follows, if it can.
-    pub chosen: Option<Encoding>,
+    chosen: Option<Encoding>,
     /// Missing if this is no text.
     pub text: Option<(Encoding, Rope)>,
     picture: Option<Picture>,
@@ -53,6 +53,24 @@ pub(super) enum Step {
     /// The start, while the rest is on its way.
     Start(Got),
     Done(io::Result<Got>),
+}
+
+impl Step {
+    pub fn follows(&self, chosen: Option<Encoding>) -> bool {
+        match self {
+            Self::Start(got) | Self::Done(Ok(got)) => got.chosen == chosen,
+            _ => true,
+        }
+    }
+
+    /// Decode a long text off the window thread.
+    pub fn follow(self, chosen: Option<Encoding>) -> Self {
+        match self {
+            Self::Start(got) => Self::Start(got.follow(chosen)),
+            Self::Done(done) => Self::Done(done.map(|got| got.follow(chosen))),
+            step => step,
+        }
+    }
 }
 
 fn decode(bytes: &[u8], partial: bool, encoding: Option<Encoding>) -> Option<(Encoding, String)> {
@@ -92,14 +110,12 @@ impl Got {
         }
     }
 
-    /// The user can choose another encoding while the bytes are on their way.
     fn follow(mut self, chosen: Option<Encoding>) -> Self {
-        // A picture comes without its bytes.
-        if self.chosen != chosen && !self.start.bytes.is_empty() {
-            self.text = text_of(&self.start, chosen);
-            self.exact = exact(self.text.as_ref(), &self.start.bytes);
-            self.chosen = chosen;
+        // A picture of pixels comes without its bytes.
+        if !self.start.bytes.is_empty() {
+            return Self::new(self.start, chosen);
         }
+        self.chosen = chosen;
         self
     }
 
@@ -139,6 +155,7 @@ pub(super) async fn fetch(
     root: Root,
     path: HostPath,
     check: bool,
+    settled: bool,
     encoding: Option<Encoding>,
     steps: UnboundedSender<Step>,
 ) {
@@ -149,10 +166,10 @@ pub(super) async fn fetch(
         let mut files = open(&route, &root).await?;
         if check {
             // The bytes decide, also if their encoding cannot be seen any more.
-            let all = files.read(&path, TEXT, true, |_| true, |_| ());
+            let all = files.read(&path, TEXT, settled, |_| true, |_| ());
             return Ok(Got::new(all.await?, encoding));
         }
-        let start = files.read(&path, START, false, is_text, |_| ()).await?;
+        let start = files.read(&path, START, settled, is_text, |_| ()).await?;
         drop(files);
         let size = start.size;
         let progress = |percent| {
@@ -167,7 +184,7 @@ pub(super) async fn fetch(
             }
             let all = in_turn(async {
                 let mut files = open(&route, &root).await?;
-                files.read(&path, MOST, false, |_| true, progress).await
+                files.read(&path, MOST, settled, |_| true, progress).await
             });
             let all = all.await?;
             return Ok(Got::picture(all.size, image::from_bytes(&all.bytes)));
@@ -184,7 +201,7 @@ pub(super) async fn fetch(
         let all = in_turn(async {
             let mut files = open(&route, &root).await?;
             // Again from its start, so that all of it is from one moment.
-            files.read(&path, TEXT, false, |_| true, progress).await
+            files.read(&path, TEXT, settled, |_| true, progress).await
         });
         let all = all.await?;
         // Another file can have taken its place since the first look.
@@ -260,10 +277,6 @@ impl HostView {
     /// The same file stays where it was.
     pub(super) fn show(&mut self, path: HostPath, got: Got, cx: &mut Context<Self>) {
         let chosen = self.chosen(&path);
-        let decoded = got.chosen;
-        let got = got.follow(chosen);
-        let again = got.text.as_ref().filter(|_| got.chosen != decoded);
-        let again = again.map(|(_, text)| text.clone());
         let old = self.file.take();
         if let Some(old) = &old {
             old.release(cx);
@@ -315,9 +328,6 @@ impl HostView {
             drawing: None,
             pictured,
         });
-        if let Some(text) = again {
-            self.draw_again(text, cx);
-        }
         self.mark_found(cx);
         cx.notify();
     }
@@ -657,11 +667,11 @@ impl HostView {
         if file.text.is_none() {
             return pane.child(notice(ui, tr("No preview for files on a host yet.")));
         }
+        let pane = pane.children(self.outdated().map(|text| notice(ui, &text)));
         let Some(code) = file.code() else {
             return pane.child(note(ui, tr("This file is empty.")));
         };
-        pane.children(self.outdated().map(|text| notice(ui, &text)))
-            .children(self.save_notice(ui, cx))
+        pane.children(self.save_notice(ui, cx))
             .children(self.find.as_ref().map(|find| self.find_bar(find, ui, cx)))
             .child(
                 div()
@@ -704,6 +714,95 @@ mod tests {
             assert_eq!(got(bytes, None, false, None), (false, false));
         }
         assert_eq!(got(b"\x7fELF\0\0\x01", id, false, None), (true, false));
+    }
+
+    #[test]
+    fn a_choice_during_a_load_decodes_all_of_it_again() {
+        let (gbk, _, _) = encoding_rs::GBK.encode("中文");
+        let start = |bytes: &[u8]| Start {
+            size: bytes.len() as u64,
+            id: Some([1, 2]),
+            bytes: bytes.to_vec(),
+            partial: false,
+            saves: true,
+        };
+        let gbk = Step::Done(Ok(Got::new(start(&gbk), Some(Encoding::ALL[0]))));
+        let chosen = Encoding::ALL.iter().find(|e| e.label() == "GBK").copied();
+        assert!(chosen.is_some() && !gbk.follows(chosen));
+        let gbk = gbk.follow(chosen);
+        assert!(gbk.follows(chosen));
+        let Step::Done(Ok(got)) = gbk else {
+            panic!("another step");
+        };
+        assert_eq!(got.text.unwrap().1.to_string(), "中文");
+        assert!(got.exact && got.version.is_some());
+        // This one has no text, and must not be asked for ever.
+        let picture = Step::Done(Ok(Got::picture(9, Picture::too_large())));
+        assert!(picture.follow(chosen).follows(chosen));
+    }
+
+    /// Reading again after a save with an unknown end, also to discard the text.
+    #[cfg(unix)]
+    #[test]
+    fn every_read_after_an_unknown_save_waits_for_its_end() {
+        use gladterm_control::files::PART;
+        use serde_json::{Value, json};
+        use std::io::{BufRead, BufReader, Write};
+        let folder = tempfile::tempdir().unwrap();
+        let socket = folder.path().join("host");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        // One connection for the start of a longer text, and one for all of it.
+        let size = START + 1;
+        let host = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for stream in listener.incoming().take(5) {
+                let mut stream = stream.unwrap();
+                let (mut left, mut lines) = (0, BufReader::new(stream.try_clone().unwrap()));
+                let mut line = String::new();
+                while lines.read_line(&mut line).is_ok_and(|read| read > 0) {
+                    let request: Value = serde_json::from_str(&line).unwrap();
+                    line.clear();
+                    let (answer, bytes) = match request["op"].as_str().unwrap() {
+                        "files" => (json!({"ok":true}), 0),
+                        "open" => (json!({"root":"/s", "id":[1, 2], "saves":true}), 0),
+                        "read" => {
+                            asked.push(request["settled"] == true);
+                            left = size.min(request["most"].as_u64().unwrap() as usize);
+                            (json!({"size":size, "id":[1, 2]}), 0)
+                        }
+                        _ => {
+                            let bytes = left.min(PART);
+                            left -= bytes;
+                            (json!({"bytes":bytes, "end":left == 0}), bytes)
+                        }
+                    };
+                    let part = format!("{answer}\n{}", "a".repeat(bytes));
+                    // The window leaves as soon as it has the start.
+                    if stream.write_all(part.as_bytes()).is_err() {
+                        break;
+                    }
+                }
+            }
+            asked
+        });
+        let read = |check, settled| {
+            let route = Route::Primary(socket.to_str().unwrap().into());
+            let root = Root::example();
+            let path = HostPath::default().join("a");
+            let (send, mut steps) = futures_channel::mpsc::unbounded();
+            block_on(fetch(route, root, path, check, settled, None, send));
+            let mut done = None;
+            while let Ok(step) = steps.try_recv() {
+                if let Step::Done(result) = step {
+                    done = Some(result.unwrap().start.bytes.len());
+                }
+            }
+            assert_eq!(done, Some(size));
+        };
+        read(false, false);
+        read(false, true);
+        read(true, true);
+        assert_eq!(host.join().unwrap(), [false, false, true, true, true]);
     }
 
     #[test]

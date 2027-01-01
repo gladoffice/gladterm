@@ -288,6 +288,11 @@ def cuts(front, ssh_pid):
         shows("This file is still being saved. Try again in a moment.")
         shows(ENDED)
         assert front.writes == writes and path.read_bytes() == old
+    # Discard waits for it too. The old text would look like the end of the save.
+    discard()
+    shows("This file is still being saved. Try again in a moment.")
+    shows(ENDED)
+    assert edited() and path.read_bytes() == old
     front.mode = None
     wait("the helper ended", lambda: helpers() == 0)
     x("key", F5)
@@ -350,6 +355,10 @@ def old_host(front):
     choose("other.txt", "")
     shows("GladTerm on workstation is too old for this.")
     shows("Read only")
+    # An empty file has nothing else to show.
+    row("empty.txt").do_action(0)
+    shows("This file is empty.")
+    shows("GladTerm on workstation is too old for this.")
     front.mode = None
     choose("crlf.txt", "one")
     wait("no notice", lambda: "is too old" not in everything())

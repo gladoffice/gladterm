@@ -130,6 +130,12 @@ impl HostView {
         })
     }
 
+    /// Whether the last save may have reached the file, now or later.
+    pub(super) fn unknown(&self) -> bool {
+        let edit = self.edit();
+        edit.is_some_and(|(edit, _)| matches!(edit.state, State::Unknown(_)))
+    }
+
     /// Whether text would be lost without this view, or without this file.
     pub(crate) fn protected(&self, cx: &App) -> bool {
         self.edit().is_some_and(|(edit, code)| {
@@ -380,7 +386,6 @@ impl HostView {
         // Without edits, another file with the same text is as good.
         let hash = |version: &Option<Version>| version.as_ref().map(|v| v.sha256.clone());
         let same = got.version.is_some()
-            && got.chosen == file.chosen
             && hash(&file.version) == hash(&got.version)
             && got
                 .text
@@ -443,7 +448,7 @@ impl HostView {
     /// Whether only the age of the host keeps the user from editing.
     pub(super) fn outdated(&self) -> Option<String> {
         let file = self.file.as_ref()?;
-        (!file.saves && !file.is_partial() && file.code().is_some()).then(|| self.too_old())
+        (!file.saves && !file.is_partial() && file.text.is_some()).then(|| self.too_old())
     }
 
     /// What the status bar says about the file.

@@ -613,8 +613,10 @@ impl HostView {
         // Unsaved text is only compared with the file.
         let here = self.file.as_ref().is_some_and(|file| file.path == path);
         let check = here && given_up.is_none() && self.protected(cx);
+        // While a save could still come, the old text must not look like its result.
+        let settled = check || here && self.unknown();
         let chosen = self.chosen(&path);
-        let work = preview::fetch(route, root, path.clone(), check, chosen, send);
+        let work = preview::fetch(route, root, path.clone(), check, settled, chosen, send);
         let work = cx.background_spawn(work);
         self.asked = Some(path.clone());
         self.file_error = None;
@@ -622,7 +624,16 @@ impl HostView {
         self.reading = Some(cx.spawn(async move |this, cx| {
             // Dropping it closes the connection.
             let _work = work;
-            while let Some(step) = steps.next().await {
+            while let Some(mut step) = steps.next().await {
+                // The user can choose another encoding while the bytes are on their
+                // way, and also while they are decoded.
+                while let Ok(chosen) = this.update(cx, |view, _| view.chosen(&path))
+                    && !step.follows(chosen)
+                {
+                    step = cx
+                        .background_spawn(async move { step.follow(chosen) })
+                        .await;
+                }
                 let _ = this.update(cx, |view, cx| view.step(&path, step, given_up.as_ref(), cx));
             }
         }));

@@ -929,6 +929,19 @@ fn conflicting_save_keeps_external_edits_and_cleans_up() {
     assert_eq!(fs::read_dir(root).unwrap().count(), 1);
 }
 
+#[test]
+fn save_replaces_only_plain_writable_files_of_the_same_user_and_group() {
+    let ours = (1000, 100);
+    for mode in [0o100644, 0o100600, 0o100755, 0o100200] {
+        assert!(may_replace(mode, ours, ours), "{mode:o}");
+    }
+    for mode in [0o104755, 0o102755, 0o101644, 0o100444] {
+        assert!(!may_replace(mode, ours, ours), "{mode:o}");
+    }
+    assert!(!may_replace(0o100666, (0, 100), ours));
+    assert!(!may_replace(0o100666, (1000, 0), ours));
+}
+
 #[cfg(unix)]
 #[test]
 fn read_only_files_hard_links_and_redirected_parents_are_never_replaced() {
@@ -945,7 +958,26 @@ fn read_only_files_hard_links_and_redirected_parents_are_never_replaced() {
     let edit = || save(&root, &path, &source, b"modified");
     fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
     assert!(edit().is_err());
+    for special in [0o4755, 0o2755, 0o1644] {
+        fs::set_permissions(&path, fs::Permissions::from_mode(special)).unwrap();
+        // Some systems drop a bit that they do not allow here.
+        if path.metadata().unwrap().mode() & 0o7000 != 0 {
+            assert!(edit().is_err(), "{special:o}");
+            assert_eq!(path.metadata().unwrap().mode() & 0o7777, special);
+        }
+    }
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    // Without root, a file can only go to another group of this user.
+    let own = path.metadata().unwrap().gid();
+    let groups = Command::new("id").arg("-G").output().unwrap().stdout;
+    let groups = String::from_utf8(groups).unwrap();
+    let mut groups = groups.split_whitespace().map(|id| id.parse().unwrap());
+    if let Some(other) = groups.find(|group| *group != own)
+        && std::os::unix::fs::chown(&path, None, Some(other)).is_ok()
+    {
+        assert!(edit().is_err());
+        std::os::unix::fs::chown(&path, None, Some(own)).unwrap();
+    }
     let link = sub.join("link");
     fs::hard_link(&path, &link).unwrap();
     assert!(edit().is_err());

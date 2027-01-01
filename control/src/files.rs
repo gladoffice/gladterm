@@ -9,6 +9,8 @@ pub const PART: usize = 32 * 1024;
 pub const START: usize = 256 * 1024;
 /// No more of a file is sent.
 pub const MOST: usize = 8 * 1024 * 1024;
+/// No more of an answer of Git is sent.
+pub const GIT: usize = 256 * 1024;
 /// Entries in one answer, and in all answers for one folder.
 pub const PAGE: usize = 500;
 pub const SHOWN: usize = 10_000;
@@ -27,6 +29,15 @@ pub enum Request {
     Read { path: String, most: usize },
     /// Its next part.
     Next,
+    /// The changed files as `git status` lists them. This and the next three send
+    /// what Git said in parts, like a file. None of them changes the repository.
+    GitStatus,
+    /// The commits after the first `skip`.
+    GitHistory { skip: usize },
+    /// What changed in one file since the last commit.
+    GitChange { path: String },
+    /// A commit by its full ID, with its patch.
+    GitCommit { id: String },
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -71,4 +82,15 @@ pub struct Part {
     /// So many bytes follow the line.
     pub bytes: usize,
     pub end: bool,
+}
+
+/// An answer of Git.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Said {
+    pub size: u64,
+    /// There was more.
+    pub truncated: bool,
+    /// The way from the top of the repository to the folder, with a slash at its
+    /// end. The paths in the status start with it.
+    pub prefix: String,
 }

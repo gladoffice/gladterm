@@ -685,7 +685,7 @@ def chat():
     assert any(row.startswith("word0 word1") for row in rows), rows
 
     # The menu of the messages takes the focus of the document.
-    row = next(n for n in descendants(log) if n.get_name() == "first line\nsecond")
+    row = next(n for n in descendants(log) if n.get_name() == "first line")
     box = Atspi.Component.get_extents(row, Atspi.CoordType.SCREEN)
     y = box.y + 10
     # The row is as wide as Chat, and the own message stands at its right end.

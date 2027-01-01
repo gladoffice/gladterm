@@ -512,6 +512,11 @@
     text-align: left;
     height: 100%;
   }
+  .explorer .tools:not(.path) {
+    height: auto;
+    min-height: 2.65em;
+    flex-wrap: wrap;
+  }
   .path {
     height: 3.35em;
   }

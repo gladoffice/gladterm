@@ -10,7 +10,7 @@ WORK = HOME.resolve() / "work"
 SAVED = HOME / ".local/state/gladterm/bookmarks.json"
 HISTORY = SAVED.with_name("recent-files.json")
 # The end of the address of Files, and the address of Editor.
-BUTTON, EDITOR = (172, 143), (450, 110)
+BUTTON, EDITOR = (200, 143), (450, 110)
 
 
 def saved(kind):
@@ -65,7 +65,7 @@ def change(cli):
 
     # In this narrow pane the button comes with the pointer and stays once filled.
     def filled():
-        colors = screen().crop((161, 132, 184, 154)).getcolors(1000)
+        colors = screen().crop((189, 132, 212, 154)).getcolors(1000)
         return sum(n for n, (r, g, b) in colors if b - r > 90 and g > 190) > 30
 
     folder(cli, WORK / "shop")
@@ -73,7 +73,7 @@ def change(cli):
     capture("bookmark-narrow")
     x("mousemove", 120, 143)
     capture("bookmark-hover")
-    x("mousemove", 204, 143, "sleep", 0.3)  # Refresh, on the other side.
+    x("mousemove", 232, 143, "sleep", 0.3)  # Folder actions, on the other side.
     click(*BUTTON)
     listed("folders", ("shop", None))
     x("mousemove", 600, 500)

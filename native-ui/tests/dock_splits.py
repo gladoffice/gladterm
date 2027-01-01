@@ -81,18 +81,18 @@ def exercise(api):
             "vertical divider highlighted",
             lambda: count(classic.ACCENT, (276, 300, 284, 380)) > 240,
         )
-        x("mousedown", 1, "mousemove", 213, 322)
+        x("mousedown", 1, "mousemove", 223, 322)
         try:
-            wait("Editor widening during drag", lambda: editor_beside_files(216))
+            wait("Editor widening during drag", lambda: editor_beside_files(226))
         finally:
             x("mouseup", 1, "mousemove", 1200, 980)
-        wait("Editor widened", lambda: editor_beside_files(216))
+        wait("Editor widened", lambda: editor_beside_files(226))
         click(763, 432)
         keys("ctrl+shift+t")
         title(wid, "Session 2")
         wait(
             "fixed Files and Editor on second tab",
-            lambda: editor_beside_files(216),
+            lambda: editor_beside_files(226),
         )
         capture("nested-dock")
 
@@ -151,7 +151,7 @@ def exercise(api):
         wait(
             "restored nested dock and divider",
             lambda: (
-                editor_beside_files(216)
+                editor_beside_files(226)
                 and count(classic.CONTROL, (0, 478, 208, 650)) > 2400
             ),
         )
@@ -180,7 +180,7 @@ def exercise(api):
         # An Editor from the right dock, dropped at the right edge of Files.
         click(76, file_row(1))
         keys("Return")
-        wait("Editor as wide as the last one", lambda: dividers() == [250, 600])
+        wait("Editor as wide as the last one", lambda: dividers() == [250, 590])
         x("mousemove", 319, 68, "click", 3, "key", "Home", "Return")
         wait("Editor in the right dock", lambda: dividers() == [250, 794])
         drag(815, 68, 240, 390)

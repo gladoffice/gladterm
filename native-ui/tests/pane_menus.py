@@ -22,7 +22,7 @@ from file_browser import address, choose, choose_root, root_menu
 from flow import capture, click, count, editor_at_right, screen, wait, x
 from PIL import Image
 
-COLLAPSE, EDITOR = (174, 103), (920, 110)
+COLLAPSE, EDITOR = (200, 103), (920, 110)
 # The padding at the right edge of the popup, beside its rows.
 EDITOR_POPUP = (929, 180)
 

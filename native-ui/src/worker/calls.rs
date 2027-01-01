@@ -26,8 +26,10 @@ const FILES: usize = 100;
 
 /// The key of what one batch says about its prompt with this number.
 pub(crate) fn prompt(number: usize) -> String {
-    format!("prompt {number}")
+    format!("{PROMPT}{number}")
 }
+
+pub(crate) const PROMPT: &str = "prompt ";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -74,7 +76,7 @@ pub struct Detail {
     said: Option<Box<Said>>,
     /// A picture that the agent looks at.
     looks: Option<PathBuf>,
-    /// Pictures of a prompt.
+    /// Pictures of a prompt, or those that a call returned.
     pub pictures: Vec<Picture>,
 }
 
@@ -103,9 +105,13 @@ impl Detail {
         self.said.is_some()
     }
 
-    /// The picture of a finished call, once. This looks at the file.
+    /// The picture of a finished call, once: as the program saw it if the
+    /// transcript has it, else the file as it is now.
     pub fn take_look(&mut self) -> Option<Picture> {
         let path = self.looks.take()?;
+        if let Some(picture) = std::mem::take(&mut self.pictures).into_iter().next() {
+            return Some(picture.named(&path));
+        }
         let modified = info(&path)?.modified().ok()?;
         Some(Picture::File { path, modified })
     }
@@ -173,6 +179,9 @@ impl Detail {
         }
         self.said = next.said.or(self.said.take());
         self.looks = next.looks.or(self.looks.take());
+        if !next.pictures.is_empty() {
+            self.pictures = next.pictures;
+        }
     }
 
     /// The line that the ACP helper records.
@@ -330,15 +339,11 @@ fn info(path: &Path) -> Option<std::fs::Metadata> {
     info.filter(std::fs::Metadata::is_file)
 }
 
-/// Files for the user. Only the caption has a documented name. The files are the
-/// list in the request, so a call with another shape stays an ordinary one.
+/// Files for the user, as paths.
 fn sent(input: &Value, folder: &str) -> Detail {
     let caption = input["caption"].as_str().unwrap_or_default().trim();
-    let mut lists = input.as_object().into_iter().flatten();
-    let paths: Vec<_> = lists
-        .find_map(|(_, value)| value.as_array())
-        .into_iter()
-        .flatten()
+    let files = input["files"].as_array().into_iter().flatten();
+    let paths: Vec<_> = files
         .filter_map(Value::as_str)
         .take(FILES)
         .map(|path| Path::new(folder).join(path))
@@ -789,30 +794,28 @@ mod tests {
             std::fs::write(folder.join(name), vec![0; size]).unwrap();
         }
         let request = |input: Value| request("SendUserFile", &input, folder.to_str().unwrap());
-        // Nothing documents the name of the list, so any list counts.
-        for list in ["files", "paths"] {
-            let sent = request(json!({
-                "caption": "Two __files__",
-                list: ["list.png", folder.join("notes.txt"), "gone.png"],
-                "status": "other",
-            }));
-            assert_eq!(sent.line(), "Two __files__");
-            let (text, pictures) = sent.said().unwrap();
-            let lines: Vec<_> = text.lines().collect();
-            assert_eq!(lines[..2], ["Two __files__", ""]);
-            assert!(lines[2].ends_with("list.png` (2.0 KiB)"), "{text}");
-            assert!(lines[3].ends_with("notes.txt` (7 B)"), "{text}");
-            // A missing file keeps its name and has no size.
-            assert!(
-                lines[4].ends_with("gone.png`") && lines.len() == 5,
-                "{text}"
-            );
-            let names: Vec<_> = pictures.iter().map(Picture::name).collect();
-            assert_eq!(names, ["list.png"]);
-        }
+        let sent = request(json!({
+            "caption": "Two __files__",
+            "files": ["list.png", folder.join("notes.txt"), "gone.png"],
+            "status": "normal",
+            "display": "render",
+        }));
+        assert_eq!(sent.line(), "Two __files__");
+        let (text, pictures) = sent.said().unwrap();
+        let lines: Vec<_> = text.lines().collect();
+        assert_eq!(lines[..2], ["Two __files__", ""]);
+        assert!(lines[2].ends_with("list.png` (2.0 KiB)"), "{text}");
+        assert!(lines[3].ends_with("notes.txt` (7 B)"), "{text}");
+        // A missing file keeps its name and has no size.
+        assert!(
+            lines[4].ends_with("gone.png`") && lines.len() == 5,
+            "{text}"
+        );
+        let names: Vec<_> = pictures.iter().map(Picture::name).collect();
+        assert_eq!(names, ["list.png"]);
         let plain = request(json!({"caption": "Only words"}));
         assert!(!plain.speaks() && plain.line() == "Only words");
-        assert_eq!(request(json!({"list": ["a.txt"]})).line(), "a.txt");
+        assert_eq!(request(json!({"files": ["a.txt"]})).line(), "a.txt");
 
         let report = super::request(
             "ReportFindings",

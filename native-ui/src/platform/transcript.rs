@@ -248,7 +248,7 @@ impl Queue {
         }
         let log = self.log.clone();
         let mut offset = self.offset;
-        let result = tail(&log, &mut offset, "\"queue-operation\"", |row| {
+        let result = tail(&log, &mut offset, "\"queue-operation\"", |row, _| {
             if row["type"] == "queue-operation" {
                 self.apply(
                     row["operation"].as_str().unwrap_or_default(),
@@ -284,7 +284,7 @@ fn tail(
     log: &Path,
     offset: &mut Option<u64>,
     text: &str,
-    mut each: impl FnMut(serde_json::Value),
+    mut each: impl FnMut(serde_json::Value, std::ops::Range<u64>),
 ) -> Result<()> {
     let file = open_no_follow(log)?;
     let info = file.info()?;
@@ -292,12 +292,12 @@ fn tail(
     if *offset > Some(info.len()) {
         *offset = None;
     }
-    scan(file, info.len(), offset, |line, _| {
+    scan(file, info.len(), offset, |line, end| {
         if let Some(line) = line
             && std::str::from_utf8(line).is_ok_and(|s| s.contains(text))
             && let Ok(row) = gladterm_control::json::parse(line)
         {
-            each(row);
+            each(row, end - line.len() as u64..end);
         }
     })
 }
@@ -330,10 +330,12 @@ impl Calls {
 
     fn follow(&mut self) -> Result<Vec<(String, calls::Detail)>> {
         let mut found = Vec::new();
+        let log: Arc<Path> = self.log.as_path().into();
         // This also matches the ID in a result.
-        tail(&self.log, &mut self.offset, "\"tool_use", |row| {
-            for (event, detail) in calls::claude(&row) {
+        tail(&self.log, &mut self.offset, "\"tool_use", |row, place| {
+            for (event, mut detail) in calls::claude(&row) {
                 if let Event::Tool { id, .. } = event {
+                    detail.pictures = Picture::returned(&row, &id, &log, &place);
                     found.push((id, detail));
                 }
             }
@@ -674,7 +676,7 @@ impl Pending {
                 *seen = OpenCalls::default();
             }
             let open = &mut seen.calls;
-            let read = tail(&log, &mut seen.offset, "\"message\"", |row| {
+            let read = tail(&log, &mut seen.offset, "\"message\"", |row, _| {
                 // The user can only go on after every call of the turn. One that
                 // is still open died with its process. A message that waits in
                 // the queue has another type, and agents get none.
@@ -1031,8 +1033,9 @@ impl Claude {
                         prompts += 1;
                     }
                     events.extend(message);
-                    for (event, detail) in calls::claude(row) {
+                    for (event, mut detail) in calls::claude(row) {
                         if let Event::Tool { id, phase, .. } = &event {
+                            detail.pictures = Picture::returned(row, id, &log, &(start..offset));
                             open.retain(|other| other != id);
                             if phase == "PreToolUse" {
                                 open.push(id.clone());

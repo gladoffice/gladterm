@@ -6,24 +6,39 @@ use crate::{
     platform::transcript::picture::Picture,
     tabs::Action,
     theme::Theme,
-    views::{ChatPicture, chat_picture, close_chat_pictures},
+    views::{ChatPicture, chat_picture, close_chat_pictures, redraw_chat_pictures},
     worker::Pictures,
 };
 use gpui::{
     AnyElement, App, Context, Div, ObjectFit, Pixels, Window, div, img, prelude::*, px, rgb,
 };
-use std::{fs, io, path::PathBuf, rc::Rc, sync::Arc};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::{Arc, OnceLock},
+};
 
 const WIDTH: f32 = 168.;
 const HEIGHT: f32 = 112.;
 const GAP: f32 = 8.;
 
-/// Pictures that were pasted have no file. One that the user opens gets one in
+/// Pictures in a transcript have no file. One that the user opens gets one in
 /// this folder, which goes away with GladTerm.
 #[derive(Default)]
 struct Opened(Option<Arc<tempfile::TempDir>>);
 
 impl gpui::Global for Opened {}
+
+/// Where to offer to save them. Finding it can start a program.
+static PICTURES: OnceLock<PathBuf> = OnceLock::new();
+
+/// Where a file that goes away with GladTerm should be saved instead.
+pub(crate) fn lasting_folder(path: &Path, cx: &App) -> Option<PathBuf> {
+    let folder = cx.try_global::<Opened>()?.0.as_ref()?.path().file_name()?;
+    path.components().find(|part| part.as_os_str() == folder)?;
+    PICTURES.get().cloned().or_else(std::env::home_dir)
+}
 
 /// What a row draws below its text.
 pub(super) type Tiles = Vec<ChatPicture>;
@@ -69,9 +84,23 @@ impl ChatView {
             return Vec::new();
         }
         let side = (WIDTH * w.scale_factor()) as u32;
-        let tiles = pictures.iter().map(|p| chat_picture(p, side, cx)).collect();
+        let tile = |picture: &Picture| match picture {
+            Picture::File { path, .. } if let Some(&modified) = self.newer.get(path) => {
+                let path = path.clone();
+                chat_picture(&Picture::File { path, modified }, side, cx)
+            }
+            picture => chat_picture(picture, side, cx),
+        };
+        let tiles = pictures.iter().map(tile).collect();
         self.pictures_open = true;
         tiles
+    }
+
+    /// Forget what the last redraw showed, also if this one has no pictures.
+    pub(crate) fn redraw_pictures(&self, cx: &mut Context<Client>) {
+        if self.pictures_open {
+            redraw_chat_pictures(cx);
+        }
     }
 
     /// Free the previews while something else is shown.
@@ -138,6 +167,8 @@ impl ChatView {
                 }));
             strip = strip.child(self.control(tile, row, control, cx));
         }
+        // Every tile has a number only within its strip.
+        let strip = strip.id(("pictures", row));
         div().w_full().child(line).child(strip)
     }
 }
@@ -145,6 +176,10 @@ impl ChatView {
 /// Write a pasted picture to a file of its own. The same one keeps its file.
 fn unpack(folder: &tempfile::TempDir, picture: &Picture) -> io::Result<PathBuf> {
     use std::hash::{DefaultHasher, Hash, Hasher};
+    PICTURES.get_or_init(|| {
+        let pictures = crate::platform::files::pictures();
+        pictures.or_else(std::env::home_dir).unwrap_or_default()
+    });
     let bytes = picture.bytes().ok_or(io::ErrorKind::NotFound)?;
     let format = image::guess_format(&bytes).map_err(io::Error::other)?;
     let mut hasher = DefaultHasher::new();
@@ -152,6 +187,7 @@ fn unpack(folder: &tempfile::TempDir, picture: &Picture) -> io::Result<PathBuf> 
     let folder = folder.path().join(format!("{:x}", hasher.finish()));
     fs::create_dir_all(&folder)?;
     let name = picture.name().replace(['[', ']', '#'], "");
+    let name = Path::new(&name).file_stem().unwrap_or_default().display();
     let path = folder.join(format!("{name}.{}", format.extensions_str()[0]));
     if !path.exists() {
         fs::write(&path, bytes)?;
@@ -174,21 +210,33 @@ impl Client {
         };
         let folder = match &picture {
             Picture::File { .. } => Ok(None),
-            Picture::Pasted { .. } => opened(cx).map(Some),
+            Picture::Kept { .. } => opened(cx).map(Some),
         };
         cx.spawn(async move |this, cx| {
             let name = picture.name();
             let found = cx.background_spawn(async move {
                 match (picture, folder?) {
-                    (Picture::File { path, .. }, _) => path.metadata().map(|_| path),
-                    (picture, folder) => unpack(&folder.unwrap(), &picture),
+                    (Picture::File { path, modified }, _) => {
+                        let now = path.metadata()?.modified()?;
+                        Ok((path, Some(now).filter(|now| *now != modified)))
+                    }
+                    (picture, folder) => Ok((unpack(&folder.unwrap(), &picture)?, None)),
                 }
             });
             let found = found.await;
             let _ = this.update(cx, |client, cx| match found {
                 _ if !client.active || !client.in_chat() => {}
-                Ok(path) => cx.emit(Action::OpenPicture(path)),
-                Err(error) => client.status(msg("Cannot preview {}. {}", &[&name, &error]), cx),
+                Ok((path, newer)) => {
+                    if let Some(newer) = newer {
+                        // The preview shows what opens.
+                        client.conversation.newer.insert(path.clone(), newer);
+                        cx.notify();
+                    }
+                    cx.emit(Action::ShowPicture(path));
+                }
+                Err::<_, io::Error>(error) => {
+                    client.status(msg("Cannot preview {}. {}", &[&name, &error]), cx)
+                }
             });
         })
         .detach();

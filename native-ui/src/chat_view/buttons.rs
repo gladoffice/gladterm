@@ -212,7 +212,9 @@ impl ChatView {
         };
         let block = self.layout.visible(&self.blocks, row).unwrap();
         if let Some(control) = self.patches.control(index) {
-            return vec![control];
+            let mut controls = vec![control];
+            controls.extend((0..self.row_pictures(row).len()).map(Control::Picture));
+            return controls;
         }
         let mut controls = vec![];
         for range in self.links(row) {

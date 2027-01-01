@@ -1092,6 +1092,8 @@ impl Render for Client {
         }
         if !self.in_chat() {
             self.conversation.close_pictures(cx);
+        } else {
+            self.conversation.redraw_pictures(cx);
         }
         let root = if self.in_chat() {
             root.when_some(self.attachments(), |root, items| root.child(items))

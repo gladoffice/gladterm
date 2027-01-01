@@ -55,20 +55,26 @@ pub(crate) fn is_picture(path: &Path) -> bool {
 pub(crate) fn chat<V: 'static>(picture: &Picture, side: u32, cx: &mut Context<V>) -> Thumb {
     match picture {
         Picture::File { path, modified } => Thumbnails::get(path, *modified, side, cx),
-        Picture::Pasted { .. } => loader::get(Pasted(picture.clone(), side.clamp(16, 512)), cx),
+        Picture::Kept { .. } => loader::get(Kept(picture.clone(), side.clamp(16, 512)), cx),
     }
+}
+
+/// Call this before the rows of a redraw ask for their pictures.
+pub(crate) fn redraw_chat<V: 'static>(cx: &mut Context<V>) {
+    loader::redraw::<Request>(cx.entity_id(), cx);
+    loader::redraw::<Kept>(cx.entity_id(), cx);
 }
 
 pub(crate) fn close_chat<V: 'static>(cx: &mut Context<V>) {
     Thumbnails::close(cx);
-    loader::close::<Pasted>(cx.entity_id(), cx);
+    loader::close::<Kept>(cx.entity_id(), cx);
 }
 
 /// A picture in a transcript and its longest side here.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-struct Pasted(Picture, u32);
+struct Kept(Picture, u32);
 
-impl Key for Pasted {
+impl Key for Kept {
     type Item = RenderImage;
     const LIMIT: usize = 16 * 1024 * 1024;
 

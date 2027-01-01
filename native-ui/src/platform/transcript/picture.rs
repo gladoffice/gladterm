@@ -19,18 +19,26 @@ pub(crate) const MOST: usize = 20;
 pub(crate) enum Picture {
     /// A file that the agent sent, as it was then.
     File { path: PathBuf, modified: SystemTime },
-    /// One that the user added to a message. This row of the transcript has it.
-    Pasted {
+    /// One that this row of the transcript has: of a message, or what the tool
+    /// call with this ID returned.
+    Kept {
         log: Arc<Path>,
         row: Range<u64>,
+        call: Option<String>,
         index: usize,
-        number: u64,
+        name: String,
     },
 }
 
-fn images(content: &Value) -> impl Iterator<Item = &Value> {
-    let blocks = content.as_array().into_iter().flatten();
-    blocks.filter(|block| block["type"] == "image")
+fn images<'a>(content: &'a Value, call: Option<&str>) -> impl Iterator<Item = &'a Value> {
+    let blocks = |content: &'a Value| content.as_array().into_iter().flatten();
+    let content = match call {
+        Some(id) => blocks(content)
+            .find(|block| block["type"] == "tool_result" && block["tool_use_id"] == id)
+            .map_or(&Value::Null, |result| &result["content"]),
+        None => content,
+    };
+    blocks(content).filter(|block| block["type"] == "image")
 }
 
 /// The numbers that Claude Code gives to the pictures of a message.
@@ -43,9 +51,13 @@ pub(super) fn numbers(row: &Value) -> Vec<u64> {
         ids => ids,
     };
     let number = |i: usize| ids[i].as_u64().unwrap_or(i as u64 + 1);
-    (0..images(content).take(MOST).count())
+    (0..images(content, None).take(MOST).count())
         .map(number)
         .collect()
+}
+
+fn file_name(path: &Path) -> String {
+    crate::views::display_path(Path::new(path.file_name().unwrap_or_default()))
 }
 
 pub(super) fn label(number: u64) -> String {
@@ -54,29 +66,60 @@ pub(super) fn label(number: u64) -> String {
 
 impl Picture {
     pub(super) fn pasted(numbers: Vec<u64>, log: &Arc<Path>, row: &Range<u64>) -> Vec<Self> {
-        let picture = |(index, number)| Self::Pasted {
+        let picture = |(index, number)| Self::Kept {
             log: log.clone(),
             row: row.clone(),
+            call: None,
             index,
-            number,
+            name: label(number),
         };
         numbers.into_iter().enumerate().map(picture).collect()
+    }
+
+    /// What a call returned, as the program saw it. The call knows its name.
+    pub(super) fn returned(
+        row: &Value,
+        id: &str,
+        log: &Arc<Path>,
+        place: &Range<u64>,
+    ) -> Vec<Self> {
+        let Some((_, content)) = content(row) else {
+            return Vec::new();
+        };
+        let picture = |(index, _)| Self::Kept {
+            log: log.clone(),
+            row: place.clone(),
+            call: Some(id.to_owned()),
+            index,
+            name: String::new(),
+        };
+        let found = images(content, Some(id)).enumerate();
+        found.take(MOST).map(picture).collect()
+    }
+
+    pub fn named(mut self, path: &Path) -> Self {
+        if let Self::Kept { name, .. } = &mut self {
+            *name = file_name(path);
+        }
+        self
     }
 
     /// What the text of the message calls it.
     pub fn name(&self) -> String {
         match self {
-            Self::File { path, .. } => {
-                crate::views::display_path(Path::new(path.file_name().unwrap_or_default()))
-            }
-            Self::Pasted { number, .. } => label(*number),
+            Self::File { path, .. } => file_name(path),
+            Self::Kept { name, .. } => name.clone(),
         }
     }
 
     /// The file as Claude Code got it. None for a file of its own.
     pub fn bytes(&self) -> Option<Vec<u8>> {
-        let Self::Pasted {
-            log, row, index, ..
+        let Self::Kept {
+            log,
+            row,
+            call,
+            index,
+            ..
         } = self
         else {
             return None;
@@ -90,7 +133,7 @@ impl Picture {
         let mut text = Vec::new();
         file.take(len).read_to_end(&mut text).ok()?;
         let row: Value = gladterm_control::json::parse(&text).ok()?;
-        let image = images(content(&row)?.1).nth(*index)?;
+        let image = images(content(&row)?.1, call.as_deref()).nth(*index)?;
         let data = image["source"]["data"].as_str()?;
         BASE64_STANDARD.decode(data).ok()
     }

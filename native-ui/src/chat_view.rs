@@ -11,6 +11,7 @@ mod original;
 pub(crate) use adapter::PermissionKeys;
 pub(crate) use form::{FormView, Lookup};
 pub(crate) use original::OriginalPrompt;
+pub(crate) use pictures::lasting_folder;
 mod paint;
 mod patches;
 mod pictures;
@@ -582,6 +583,8 @@ pub struct ChatView {
     unread: Unread,
     patches: patches::Patches,
     pictures: crate::worker::Pictures,
+    /// Files that were newer when the user opened them.
+    newer: std::collections::HashMap<std::path::PathBuf, std::time::SystemTime>,
     /// The loader has previews of this view.
     pictures_open: bool,
     blocks: Vec<Block>,
@@ -654,6 +657,7 @@ impl ChatView {
         Self {
             unread: Unread::default(),
             pictures: Default::default(),
+            newer: Default::default(),
             pictures_open: false,
             patches: patches::Patches::default(),
             blocks: vec![],
@@ -1030,6 +1034,7 @@ impl ChatView {
         self.unread = Unread::default();
         self.patches = patches::Patches::default();
         self.pictures.clear();
+        self.newer.clear();
         self.close_pictures(cx);
         self.blocks = Vec::new();
         self.layout = Rc::default();
@@ -1531,6 +1536,12 @@ impl ChatView {
                 .pt_2()
                 .child(self.code_header(row, index, line, cx));
         }
+        // A row with changes is a button, so the pictures are below all of it.
+        let (tiles, below) = if self.patches.control(index).is_some() {
+            (Vec::new(), tiles)
+        } else {
+            (tiles, Vec::new())
+        };
         if !tiles.is_empty() {
             line = self.picture_strip(row, line, tiles, cx);
         }
@@ -1550,7 +1561,11 @@ impl ChatView {
                     s.spoken(block.text.clone())
                         .when_some(speaker, |s, name| s.aria_description(name.to_owned()))
                 });
-        self.edit_row(row, index, line, cx)
+        let line = self.edit_row(row, index, line, cx);
+        if below.is_empty() {
+            return line;
+        }
+        self.picture_strip(row, line, below, cx).into_any()
     }
 
     /// `speaking` while assistive technology is active, `menu` if an open menu

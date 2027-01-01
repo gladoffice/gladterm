@@ -312,7 +312,7 @@ impl EventLog {
         match batch {
             super::Direct::Transcript(events, mut details) => {
                 let pasted: std::collections::HashMap<_, _> = details
-                    .extract_if(.., |(_, detail)| !detail.pictures.is_empty())
+                    .extract_if(.., |(id, _)| id.starts_with(calls::PROMPT))
                     .collect();
                 self.describe(details);
                 let mut prompts = 0;
@@ -2497,8 +2497,9 @@ mod tests {
         assert_eq!(bytes(pasted), [shown(4), shown(7)]);
         assert_eq!(bytes(queued), [shown(9)]);
         assert_eq!(bytes(sent), [("one.png".into(), None)]);
-        // The agent looked at it. A missing one is only a name in its row.
-        assert_eq!(bytes(calls), bytes(sent));
+        // The agent saw this picture, whatever the file holds now. A missing
+        // one is only a name in its row.
+        assert_eq!(bytes(calls), [("one.png".into(), Some(vec![1; 3]))]);
         assert_eq!(reader.shown.len(), 4);
         let lines = |i: usize| {
             let s = &screen.sections[i];
@@ -2520,7 +2521,8 @@ mod tests {
         assert!(found.contains(&"Look".to_owned()), "{found:?}");
         // A file that changed shows no other picture.
         std::fs::write(&log, "{}\n").unwrap();
-        assert!(reader.shown[pasted].iter().all(|p| p.bytes().is_none()));
+        let mut kept = reader.shown[pasted].iter().chain(&*reader.shown[calls]);
+        assert!(kept.all(|p| p.bytes().is_none()));
         reader.discard(reader.entries.len());
         assert!(reader.pictures.is_empty());
     }

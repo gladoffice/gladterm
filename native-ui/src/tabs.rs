@@ -82,6 +82,8 @@ pub enum Action {
     ConnectionLog(u64),
     OpenLocation(PathBuf, usize, usize),
     OpenPicture(PathBuf),
+    /// A picture that was checked, or whose reason not to show Editor tells.
+    ShowPicture(PathBuf),
     /// A picture of the terminal, as it was under the pointer.
     UsePicture(Arc<gpui::RenderImage>, PictureUse),
     ChatPath(PathBuf, usize, usize),
@@ -752,7 +754,7 @@ impl Tabs {
             Action::OpenPicture(path) if !crate::views::fits(&path) => {
                 self.open_tall_picture(path, cx);
             }
-            Action::OpenPicture(path) => {
+            Action::OpenPicture(path) | Action::ShowPicture(path) => {
                 self.ensure_views(crate::views::Kind::Editor, window, cx)
                     .update(cx, |views, cx| views.open_picture(path, cx));
             }

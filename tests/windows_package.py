@@ -214,6 +214,13 @@ def test_foreign_files(package):
     assert value(rf"{menus[0]}\command") == ("mine", winreg.REG_SZ)
     assert all(value(rf"{menu}\command") is None for menu in menus[1:])
     winreg.DeleteKey(winreg.HKEY_CURRENT_USER, rf"{menus[0]}\command")
+    # An entry of the user can also do without a command.
+    winreg.SetValue(winreg.HKEY_CURRENT_USER, menus[0], winreg.REG_SZ, "mine")
+    package.install("/MERGETASKS=folder,!path")
+    assert value(menus[0], "Icon") is None and value(rf"{menus[0]}\command") is None
+    assert package.uninstall() == 0
+    wait("the uninstaller", lambda: not APP.exists())
+    assert value(menus[0]) == ("mine", winreg.REG_SZ)
     winreg.DeleteKey(winreg.HKEY_CURRENT_USER, menus[0])
 
     folder = Path(tempfile.mkdtemp())

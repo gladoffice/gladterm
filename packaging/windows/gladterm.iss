@@ -92,11 +92,11 @@ Root: HKCU; Subkey: "{#App}\shell\open\command"; ValueType: string; ValueData: "
 #define I
 #sub FolderEntry
   #define Key "Software\Classes\" + Kinds[I] + "\shell\GladTerm"
-  #define Free "not HasMenu('" + Key + "') or IsOurMenu('" + Key + "')"
 Root: HKCU; Subkey: "{#Key}"; ValueType: none; Flags: deletekey; Tasks: not folder; Check: IsOurMenu('{#Key}')
-Root: HKCU; Subkey: "{#Key}"; ValueType: string; ValueData: "{cm:OpenFolder}"; Flags: uninsdeletekey; Tasks: folder; Check: {#Free}
-Root: HKCU; Subkey: "{#Key}"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\gladterm-start.exe"; Tasks: folder; Check: {#Free}
-Root: HKCU; Subkey: "{#Key}\command"; ValueType: string; ValueData: """{app}\gladterm-start.exe"" open --cd ""%V\."""; Tasks: folder; Check: {#Free}
+; The command comes first. It makes the entry ours, and the rest follows.
+Root: HKCU; Subkey: "{#Key}\command"; ValueType: string; ValueData: """{app}\gladterm-start.exe"" open --cd ""%V\."""; Tasks: folder; Check: MayAddMenu('{#Key}')
+Root: HKCU; Subkey: "{#Key}"; ValueType: string; ValueData: "{cm:OpenFolder}"; Flags: uninsdeletekey; Tasks: folder; Check: IsOurMenu('{#Key}')
+Root: HKCU; Subkey: "{#Key}"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\gladterm-start.exe"; Tasks: folder; Check: IsOurMenu('{#Key}')
 #endsub
 #for {I = 0; I < 3; I++} FolderEntry
 
@@ -224,11 +224,6 @@ begin
     Installed := '';
 end;
 
-function HasMenu(Key: String): Boolean;
-begin
-  Result := RegKeyExists(HKCU, Key + '\command');
-end;
-
 { Whether setup made this entry in the menu of folders, now or in the installed
   version. Its user can have another one with this name, which stays. }
 function IsOurMenu(Key: String): Boolean;
@@ -239,6 +234,11 @@ begin
   Result := RegQueryStringValue(HKCU, Key + '\command', '', Command) and
     ((CompareText(Command, ExpandConstant('"{app}\') + Rest) = 0) or
     (CompareText(Command, '"' + AddBackslash(Installed) + Rest) = 0));
+end;
+
+function MayAddMenu(Key: String): Boolean;
+begin
+  Result := not RegKeyExists(HKCU, Key) or IsOurMenu(Key);
 end;
 
 { Deletes what earlier updates moved aside. Programs that still run stay. }

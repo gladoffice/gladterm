@@ -12,7 +12,7 @@ from pathlib import Path
 
 from classic import ACCENT
 from crash import window
-from flow import CLI, ROOT, chat_active, screen, terminal_active, wait, x
+from flow import CLI, ROOT, at_rest, chat_active, screen, terminal_active, wait, x
 from workspace import send
 
 from tests import opencode_acp
@@ -37,17 +37,22 @@ class Provider(opencode_acp.Provider):
         text = last["content"]
         if isinstance(text, list):
             text = "".join(part.get("text", "") for part in text)
+        tools = [
+            str(m["content"]) for m in body["messages"][-2:] if m["role"] == "tool"
+        ]
         reason = "stop"
         if not body.get("tools"):
             self.chunk({"content": "Colors"})  # OpenCode names the session.
         elif last["role"] == "tool":
-            self.server.results.append(text)
+            self.server.results.append("\n".join(tools))
             self.chunk({"content": f"```text\nresult {len(self.server.results)}\n```"})
         else:
             self.server.prompts.append(text)
             if text == "slow":
                 self.chunk({"content": "Wait"})
                 self.server.go.wait(30)
+            sizes = [{"label": name, "description": ""} for name in ("Small", "Large")]
+            size = {"question": "Which size?", "header": "Size", "options": sizes}
             calls = {
                 "approve": ("shell", {"command": "printf authorized > approve.txt"}),
                 "ask": (
@@ -66,16 +71,18 @@ class Provider(opencode_acp.Provider):
                     },
                 ),
             }
+            calls["ask both"] = (*calls["ask"], "question", {"questions": [size]})
             if text in calls:
-                name, arguments = calls[text]
-                function = {"name": name, "arguments": json.dumps(arguments)}
-                call = {
-                    "index": 0,
-                    "id": f"call_{text}",
-                    "type": "function",
-                    "function": function,
-                }
-                self.chunk({"tool_calls": [call]})
+                both = calls[text]
+                for index, name in enumerate(both[::2]):
+                    arguments = json.dumps(both[2 * index + 1])
+                    call = {
+                        "index": index,
+                        "id": f"call_{text.replace(' ', '_')}_{index}",
+                        "type": "function",
+                        "function": {"name": name, "arguments": arguments},
+                    }
+                    self.chunk({"tool_calls": [call]})
                 reason = "tool_calls"
             else:
                 n = len(self.server.prompts)
@@ -165,6 +172,30 @@ def exercise(api, sid, project, provider, log):
 
     ask("ask", choose)
     assert "Blue" in provider.results[-1] and "Red" not in provider.results[-1]
+
+    def choose_both():
+        # Another question waits behind the first. Keys on their way do not
+        # answer it, and the keyboard still finds it.
+        wait("first question", lambda: action(ACCENT, 490, 690))
+        x("key", "Tab", "2")
+        at_rest()
+        first = screen().tobytes()
+        x("key", "Return")
+        wait("second question", lambda: screen().tobytes() != first)
+        at_rest()
+        wait("its form", lambda: action(ACCENT, 490, 690))
+        x("key", "2", "Return", "sleep", 1)
+        assert state() == "approval"
+        x("key", "ctrl+shift+e", "Tab", "2", "Return")
+
+    x("key", "ctrl+shift+e")
+    ask("ask both", choose_both)
+    found = [
+        name
+        for name in ("Red", "Blue", "Small", "Large")
+        if name in provider.results[-1]
+    ]
+    assert found == ["Blue", "Large"], provider.results[-1]
 
     # Chat follows /new. The next message belongs to the new conversation.
     x("key", "F6")

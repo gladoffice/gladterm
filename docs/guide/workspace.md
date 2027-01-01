@@ -193,7 +193,7 @@ Large folders show an initial batch while Files finishes sorting the full list i
 #### Go to a folder
 
 - Click the path or press **Ctrl+L** inside Files. This also opens the [folder menu](#change-the-project-of-files-and-git), which closes when you type. Type an absolute path, a path relative to the displayed folder, `~` or `~/src`. Spaces and line breaks around a pasted path are ignored, also in Editor. Press **Enter** to open it. A file path opens its parent in Files and the file in Editor. **Esc** restores the current address. While the terminal has focus, **Ctrl+L** stays with the running program.
-- Use the arrows at the left above the address for **Back**, **Forward** and **Parent folder**. The address field also accepts **Alt+Left**, **Alt+Right** and **Alt+Up**. Each Files pane remembers its own last 128 locations. Click the circular arrow after the address to refresh the tree.
+- Use the arrows at the left above the address for **Back**, **Forward** and **Parent folder**. The address field also accepts **Alt+Left**, **Alt+Right** and **Alt+Up**. Each Files pane remembers its own last 128 locations. Click the circular arrow beside **Parent folder** to refresh the tree.
 - If a folder cannot be opened, the current tree stays. Correct the address and press **Enter** again, or click elsewhere to restore the address.
 - Changing the address does not run a shell command. The shell stays in its current directory. To move it too, [change the terminal directory](#change-the-terminal-directory).
 

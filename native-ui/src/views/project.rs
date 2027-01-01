@@ -191,9 +191,10 @@ impl Views {
         .when(own, |s| s.text_color(rgb(ui.warning)))
     }
 
-    /// The button of the folder, the path and Refresh, below the other buttons
-    /// of Files and Git. The name of a remote host stays whole. A narrow pane
-    /// gives it a row of its own.
+    /// The button of the folder and the path, below the other buttons of Files
+    /// and Git. Refresh ends the row of Git. Files has it beside Parent folder.
+    /// The name of a remote host stays whole. A narrow pane gives it a row of
+    /// its own.
     pub(super) fn path_row(&self, path: impl IntoElement, ui: UiColors, cx: &Context<Self>) -> Div {
         let host = self.host();
         let host = host.map(|host| div().flex_none().child(host.to_owned()));
@@ -205,8 +206,11 @@ impl Views {
         let open = self.line.menu.is_some();
         let button = self.folder_button(ui, cx);
         let row = menu::folder_row(&self.line.row, open, button, Some(path));
-        let icon = crate::icon!("rotate-cw", 16.);
-        let refresh = tool_if(true, "Refresh", icon, ui, cx, Self::refresh_shown);
+        let last = if self.kind == Kind::Files {
+            self.root_button(ui, cx)
+        } else {
+            self.refresh_button(ui, cx)
+        };
         div()
             .flex_none()
             .flex()
@@ -218,9 +222,13 @@ impl Views {
                     .border_b_1()
                     .children(beside)
                     .child(row)
-                    .child(refresh)
-                    .children((self.kind == Kind::Files).then(|| self.root_button(ui, cx))),
+                    .child(last),
             )
+    }
+
+    pub(super) fn refresh_button(&self, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
+        let icon = crate::icon!("rotate-cw", 16.);
+        tool_if(true, "Refresh", icon, ui, cx, Self::refresh_shown)
     }
 
     fn refresh_shown(&mut self, cx: &mut Context<Self>) {

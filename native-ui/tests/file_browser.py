@@ -813,8 +813,8 @@ class FileBrowser(ProjectDesktop):
         with self.project_window():
             new = Path.cwd() / "extra.rs"
             new.write_text("fn main() {}")
-            self.assertTrue(text_at((198, 135, 214, 151)), "visible refresh icon")
-            click(206, 143)
+            self.assertTrue(text_at((86, 95, 102, 111)), "visible refresh icon")
+            click(94, 103)  # Beside Parent folder
             wait("refreshed root", lambda: file_visible(1) and not file_visible(2))
             copy_path(1, new)
             click(370, 340)

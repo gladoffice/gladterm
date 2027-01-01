@@ -835,6 +835,7 @@ impl Views {
             .flex_wrap()
             .gap(px(2.))
             .children(self.history_buttons(ui, cx))
+            .child(self.refresh_button(ui, cx))
             .child(self.look_button(ui, cx))
             .child(self.dropdown_button(
                 target,

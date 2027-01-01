@@ -43,7 +43,7 @@ pub(super) fn allowed(found: &Stat) -> bool {
 /// Refuse while another window saves this file. A helper locks it from the start of
 /// the text until it has saved or ended.
 pub(super) fn settled(file: &File) -> io::Result<()> {
-    // On a file system without locks this waits for the save instead.
+    // On a file system without locks this waits up to two seconds for any save.
     match no_locks::or_local(file.try_lock_shared().map(|()| None)) {
         Ok(None) => file.unlock(),
         Ok(Some(_)) => Ok(()),

@@ -62,7 +62,8 @@ def shell(api):
 
 
 @contextmanager
-def window(sid=None, cli=CLI):
+def window(sid=None, cli=CLI, *, picture=True):
+    """`picture=False` keeps a secret on the screen out of the files of a failure."""
     args = [] if sid is None else ["attach", "--ui", "gpui", str(sid)]
     with sp.Popen([*cli, *args]) as app:
         try:
@@ -73,8 +74,10 @@ def window(sid=None, cli=CLI):
             yield win
         except Exception:
             # Keep what the user would have seen when the test failed.
-            with suppress(OSError, sp.SubprocessError):
-                screen().save(f"native-ui/target/failed-{Path(sys.argv[0]).stem}.png")
+            if picture:
+                with suppress(OSError, sp.SubprocessError):
+                    name = f"failed-{Path(sys.argv[0]).stem}.png"
+                    screen().save(f"native-ui/target/{name}")
             raise
         finally:
             app.terminate()

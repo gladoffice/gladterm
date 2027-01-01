@@ -4,6 +4,7 @@ import os
 import signal
 from contextlib import suppress
 from pathlib import Path
+from shutil import copy, copytree
 from subprocess import PIPE, CalledProcessError, Popen
 from time import sleep
 
@@ -11,8 +12,19 @@ from cli import BASH, DENIED, FAILED, USAGE, Agent, main, rules
 from flow import CLI, ROOT, Connection, settings_window, wait, x
 from sessions import close_window
 
+# The window runs from this copy. Other tests use the programs of the checkout.
+COPY = Path.home() / "checkout"
 CONTROL = Path.home() / f"gladterm-{os.getuid()}/control"
 RESTARTED = {"state": "restarted"}
+
+
+def install():
+    desktop = "native-ui/target/release/gladterm-ui"
+    services = (p.relative_to(ROOT) for p in ROOT.glob("target/release/gladterm*"))
+    for file in ("gladterm", "native-ui/Cargo.toml", desktop, *services):
+        (COPY / file).parent.mkdir(parents=True, exist_ok=True)
+        copy(ROOT / file, COPY / file)
+    copytree(ROOT / "shell", COPY / "shell")
 
 
 def running(pid):
@@ -76,7 +88,7 @@ def refuse(cli):
     assert cli.json("editor", "show", file)["unsaved"]
     cli.json("editor", "revert", file, "--discard")
 
-    program = ROOT / "native-ui/target/release/gladterm-ui"
+    program = COPY / "native-ui/target/release/gladterm-ui"
     hidden = program.with_suffix(".hidden")
     program.rename(hidden)
     try:
@@ -196,7 +208,10 @@ def exercise(cli):
     # Without a window a person confirms exactly the sessions of a list.
     os.kill(cli.window, signal.SIGTERM)
     # A closing window can cut the reply of the first looks.
-    wait("no window", lambda: '"windows":[]' in cli.result("window", "list", "--json").stdout)
+    wait(
+        "no window",
+        lambda: '"windows":[]' in cli.result("window", "list", "--json").stdout,
+    )
     refused = cli.fails(USAGE, "restart", "service")
     assert "Session 1 " in refused, refused
     value = refused.split("--yes ")[1]
@@ -275,4 +290,5 @@ def run(cli):
 
 
 if __name__ == "__main__":
-    main(run)
+    install()
+    main(run, start=(COPY / "gladterm",))

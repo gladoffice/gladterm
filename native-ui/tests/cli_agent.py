@@ -52,8 +52,10 @@ resumed = args[args.index("--resume") + 1] if "--resume" in args else None
 sid = resumed or str(uuid.uuid4())
 here = os.path.join(os.environ["HOME"], "runs", str(os.getpid()))
 os.makedirs(here)
-with open(os.path.join(here, "start.json"), "w") as file:
+start = os.path.join(here, "start")
+with open(start, "w") as file:
     json.dump({"args": args, "cwd": os.getcwd(), "id": sid}, file)
+os.rename(start, start + ".json")
 claude = os.path.join(os.environ["HOME"], ".claude")
 folder = re.sub("[^A-Za-z0-9]", "-", os.getcwd())
 history = os.path.join(claude, "projects", folder, sid + ".jsonl")
@@ -232,7 +234,7 @@ def saved(cli, project):
 
 
 class Running:
-    """One running stand-in, found by the ID of its conversation."""
+    """One running stand-in, found by the process of its session."""
 
     def __init__(self, cli, started):
         self.cli = cli
@@ -242,9 +244,13 @@ class Running:
         self.args = json.loads((self.dir / "start.json").read_text())
 
     def find(self):
-        known = {str(getattr(r, "dir", "")) for r in RUNNING}
-        runs = [p.parent for p in HOME.glob("runs/*/start.json")]
-        return next((p for p in runs if str(p) not in known), None)
+        if self.session is None:  # A tab can come back before its agent starts.
+            panes = self.cli.json("pane", "list")["panes"]
+            self.session = next(p["session"] for p in panes if p["pane"] == self.pane)
+        sessions = self.cli.api.call("list")["sessions"]
+        pids = (s["pid"] for s in sessions if s["id"] == self.session)
+        run = HOME / f"runs/{next(pids, None)}"
+        return run if (run / "start.json").exists() else None
 
     def received(self):
         return (self.dir / "received").read_bytes()

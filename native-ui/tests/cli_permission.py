@@ -845,10 +845,11 @@ def exercise(cli):
     # One answer for the session serves the questions behind it too.
     many = Agent(cli.api, "gemini")
     command = " ".join([str(APP), "pane", "list", "--json"])
-    script = f"{command} & {command} & wait"
+    script = f"{command} & first=$!; {command} & wait $! && wait $first"
     base = many.start(script, app=("bash", "-c"))
     answer("Allow for this session")
-    assert many.finish(base)[0] == 0
+    code, out, err = many.finish(base)
+    assert code == 0 and out.count('"panes"') == 2, (out, err)
 
     # So does "Always" if it cannot be saved. Later commands ask again.
     cli.text("permission", "revoke")

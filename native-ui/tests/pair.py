@@ -29,7 +29,7 @@ def open_hosts(wid, sid):
 def exercise():
     with local_service() as api:
         shell(api)
-        with window(1, cli=[CLI[0]]) as host:
+        with window(1, cli=[CLI[0]], picture=False) as host:
             sharing = open_hosts(host, 1)
             click(307, ACTION_ROW)
 
@@ -65,7 +65,7 @@ def exercise():
             click(530, 205 + box[3] + 61)
             wait("copied invitation", lambda: clipboard() == scanned)
             shell(api)
-            with window(2, cli=[CLI[0]]) as viewer:
+            with window(2, cli=[CLI[0]], picture=False) as viewer:
                 joining = open_hosts(viewer, 2)
                 click(462, ACTION_ROW)
                 wait(

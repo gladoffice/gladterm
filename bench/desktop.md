@@ -90,9 +90,9 @@ The machine was a Core i7-12700H running Ubuntu 26.04.1 with the Alacritty backe
 To exercise the same workloads, build both release binaries and run these commands separately. Use an otherwise idle machine for baseline measurements.
 
 ```sh
-native-ui/tests/run.sh bench/tabs.py --tabs 100
-native-ui/tests/run.sh bench/tabs.py --tabs 50
-native-ui/tests/run.sh bench/launch.py
+GLADTERM_ENGINE=alacritty native-ui/tests/run.sh bench/tabs.py --tabs 100
+GLADTERM_ENGINE=alacritty native-ui/tests/run.sh bench/tabs.py --tabs 50
+GLADTERM_ENGINE=alacritty native-ui/tests/run.sh bench/launch.py
 ```
 
 ## Moving a live tab to another window, December 20, 2026
@@ -146,9 +146,9 @@ For the [startup test](launch.py), each run started a fresh daemon, launched Bas
 Build both release binaries as described in the [README](../README.md). Run each command separately on an otherwise idle machine.
 
 ```sh
-native-ui/tests/run.sh bench/tabs.py --tabs 50
-native-ui/tests/run.sh bench/tabs.py --tabs 100
-native-ui/tests/run.sh bench/launch.py
+GLADTERM_ENGINE=alacritty native-ui/tests/run.sh bench/tabs.py --tabs 50
+GLADTERM_ENGINE=alacritty native-ui/tests/run.sh bench/tabs.py --tabs 100
+GLADTERM_ENGINE=alacritty native-ui/tests/run.sh bench/launch.py
 ```
 
 ## Historical GTK and GPUI comparison
@@ -247,7 +247,7 @@ During a separate two-core investigation of occlusion signals, the glyphs failed
 
 ## Everyday typing and repeated redraws
 
-The [keystroke driver](keystroke.py) runs with a temporary `HOME`, private Xvfb display, and software rendering. Run it after building the release binaries. To compare an older build, copy the old client to `target/daily/original` in the repository and pass that relative path as the next argument. Both GladTerm builds use the same `gladtermd` for their PTYs. WezTerm uses its own backend. All test windows have 100×40 cells, though their pixel dimensions and renderers differ.
+The [keystroke driver](keystroke.py) runs with a temporary `HOME`, private Xvfb display, and software rendering. Run it after building the release binaries. To compare an older build, copy the old client to `target/daily/original` in the repository and pass that relative path as the next argument. Both GladTerm builds use the same `gladtermd` for their PTYs. WezTerm uses its own backend. The windows have 100×40 cells, though their pixel dimensions and renderers differ. For the results below, the driver did not check the size in the test with identical redraws. It does now.
 
 ```bash
 taskset -c 0,2,4,6 native-ui/tests/run.sh bench/keystroke.py gpui wezterm
@@ -310,7 +310,7 @@ A separate Alacritty run compared two GUI builds against the same daemon binary.
 | All 20 logical CPUs, previous build first | 180,123 → 193,090 | 179,689 → 191,756 |
 | CPUs 0, 2, 4, 6, revised build first | 181,309 → 193,314 | 182,671 → 188,321 |
 
-Reproduce with `native-ui/tests/run.sh bench/tabs.py --styles --tabs 50 --daemon PATH --ui PATH`. For the second pair prefix the command with `taskset -c 0,2,4,6`. Both runs used Xvfb and software Vulkan on a busy machine. All four windows returned to tab 1 and evaluated the same shell expression. Repeated rows favor sharing. Allocator retention, software rendering and concurrent jobs affect the totals. These samples do not establish savings on ordinary prompts or speedups on changing content.
+Reproduce with `GLADTERM_ENGINE=alacritty native-ui/tests/run.sh bench/tabs.py --styles --tabs 50 --daemon PATH --ui PATH`. For the second pair prefix the command with `taskset -c 0,2,4,6`. Both runs used Xvfb and software Vulkan on a busy machine. All four windows returned to tab 1 and evaluated the same shell expression. Repeated rows favor sharing. Allocator retention, software rendering and concurrent jobs affect the totals. These samples do not establish savings on ordinary prompts or speedups on changing content.
 
 **Typing**
 
@@ -357,7 +357,7 @@ To run the same workload from a checkout, point `build` at an extracted preview 
 
 ```sh
 for tabs in 50 100; do
-    native-ui/tests/run.sh bench/tabs.py --tabs "$tabs" \
+    GLADTERM_ENGINE=alacritty native-ui/tests/run.sh bench/tabs.py --tabs "$tabs" \
         --daemon "$build/target/release/gladtermd" \
         --ui "$build/native-ui/target/release/gladterm-ui"
 done

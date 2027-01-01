@@ -38,7 +38,7 @@ In one run on December 22, 2026, with other builds running, the 50 plain shells 
 
 ## Workspace queries
 
-Run `python3 bench/daemon.py overview`. The test used a Linux release build with the default engine, plain Bash shells idle at their prompts, and no agent logs. At each session count, the driver ran `list`, `overview`, `overview`, then `list`. Each batch used 10 warmup requests followed by 100 timed requests, each on a fresh connection. Round-trip time includes the local connection and decoding in the Python client. Daemon CPU time comes from changes in `schedstat` across the service's threads and excludes Bash and the client. This test used no CPU pinning. The ranges show the two runs for each operation.
+Run `python3 bench/daemon.py overview`. The test used a Linux release build with the default engine, plain Bash shells idle at their prompts, and no agent logs. At each session count, the driver ran `list`, `overview`, `overview`, then `list`. Each batch used 10 warmup requests followed by 100 timed requests, each on a fresh connection. Round-trip time includes the local connection and decoding in the Python client. Daemon CPU time came from changes in `schedstat` across the service's threads and excludes Bash and the client. The current driver reads the CPU clock of the process. This test used no CPU pinning. The ranges show the two runs for each operation.
 
 | PTYs | Median `list` (ms) | Median `overview` (ms) | `overview` p95 (ms) | Daemon CPU per `overview` (ms) |
 |---:|---:|---:|---:|---:|
@@ -70,7 +70,7 @@ The [script](daemon.py) starts a fresh [gladtermd](../src/main.rs) with an isola
   `/proc/PID/smaps_rollup` supplies proportional set size (PSS), which apportions shared pages, and resident set size (RSS), both in KiB. Child PSS is summed separately and excludes the driver. Figures omit kernel PTY and socket buffers and swapped-out pages.
 - **CPU**
 
-  The driver measures the change in cumulative runtime in the first column of `/proc/PID/task/TID/schedstat` for live threads, in ms. It samples process groups sequentially, so the readings are not atomic. Activity below the sampling resolution and threads that have already exited cannot be measured separately. Total CPU time can exceed elapsed time.
+  For these results the driver measured the change in cumulative runtime in the first column of `/proc/PID/task/TID/schedstat` for live threads, in ms. The current driver reads the CPU clock of the process, which includes threads that have ended. It samples process groups sequentially, so the readings are not atomic. Activity below the sampling resolution is not visible, and neither was the time of threads that had already exited. Total CPU time can exceed elapsed time.
 - **Builds**
 
   The main experiment used the initial build. The `cycles` and `contention` runs followed fixes to PTY slave descriptor inheritance and child exit handling. Both builds used the same snapshot format and yielded after each PTY read. The main results include only metrics recorded at the time. The current script also reports latency from the scheduled send time and checks the session list after closing all sessions.

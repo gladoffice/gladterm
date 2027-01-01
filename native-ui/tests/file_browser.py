@@ -48,10 +48,10 @@ from tests.test_daemon import visible
 
 
 def dialog_error():
+    """Pink text in a dialog. The blended edges of a yellow warning have less blue."""
     area = screen().crop((240, 380, 700, 545))
     return (
-        sum(n for n, (r, g, b) in area.getcolors(100000) if r - g > 60 and r - b > 40)
-        > 20
+        sum(n for n, (r, g, b) in area.getcolors(100000) if r - g > 60 and b > g) > 20
     )
 
 

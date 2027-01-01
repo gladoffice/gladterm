@@ -628,8 +628,8 @@ impl Reader {
         let count = hidden + spoken.len();
         spoken.drain(..spoken.len().saturating_sub(SPOKEN_LINES));
         let mut text = spoken.join("\n");
-        let cut = text.len().saturating_sub(SPOKEN_CHARS);
-        text.drain(..text.ceil_char_boundary(cut));
+        let cut = text.chars().count().saturating_sub(SPOKEN_CHARS);
+        text = text.chars().skip(cut).collect();
         if count > SPOKEN_LINES {
             text = format!("{}\n{text}", msg("{} lines", &[&count]));
         }
@@ -715,11 +715,9 @@ impl Speech {
 }
 
 fn excerpt(text: &str) -> String {
-    let end = text.floor_char_boundary(SPOKEN_CHARS);
-    if end == text.len() {
-        text.to_owned()
-    } else {
-        format!("{}…", &text[..end])
+    match text.char_indices().nth(SPOKEN_CHARS) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text.to_owned(),
     }
 }
 
@@ -896,6 +894,13 @@ mod tests {
         assert_eq!(speech.said, Some((1, "Offline".into())));
         speech.notify("Offline", true);
         assert_eq!(speech.count, 1);
+    }
+
+    #[test]
+    fn a_reply_is_cut_after_characters() {
+        let text = "字".repeat(SPOKEN_CHARS);
+        assert_eq!(excerpt(&text), text);
+        assert_eq!(excerpt(&format!("{text}字")), format!("{text}…"));
     }
 
     #[test]

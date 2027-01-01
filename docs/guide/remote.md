@@ -39,7 +39,8 @@ Local and remote tabs can share a window. Check the SSH destination in the tab t
 **Files on the host** shows the project of an SSH terminal without a mount. It is read-only. Choose it in the menu of the terminal's tab or in the command palette (**Ctrl+Shift+P**). Its title names the host.
 
 - Select a folder to open it, or a file to read it. In the list, **Ctrl+C** copies the path on the host.
-- A text up to 4 MiB is shown in full. Its start appears first, and the bar at the bottom says how much of the rest is here. Of a longer text you see the first 256 KiB, marked as a partial preview. Files other than text have no preview.
+- A text up to 4 MiB is shown in full. Its start appears first, and the bar at the bottom says how much of the rest is here. Of a longer text you see the first 256 KiB, marked as a partial preview.
+- Pictures up to 8 MiB open with the same zoom controls as in Editor. For an SVG drawing, the buttons **Text** and **Image** switch between its source and the picture. Files on this computer that a drawing names are not loaded. Other files have no preview.
 - The text has colors, line numbers and folding like in Editor, but nothing changes it: typing, pasting and cutting leave it alone. **Tab** moves the keyboard into the text and back. **Ctrl+C** copies what you selected. **Ctrl+F** finds text and **F3** goes to the next match. If the characters are wrong, choose another encoding above the text. **F5** goes back to the detected one.
 - **Esc** first stops what still loads, then closes the Find bar, leaves the text and closes it.
 - A file that arrives over a slow line can delay typed characters a little. **Esc** or closing the view stops it.

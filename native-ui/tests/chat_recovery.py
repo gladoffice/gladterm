@@ -267,17 +267,18 @@ def exercise(daemon, api):
         quiet = reconnect()
         assert received.read_bytes() == b""
         # The terminal has a message as soon as it is written. F6 before the hook
-        # reports it must not leave it in the draft for a second Send.
+        # reports it keeps the text, says so and sends nothing again.
         x("key", "End", "Return")
         once = f"\x1b[200~{DRAFT}\x1b[201~\r".encode()
         wait("message in the terminal", lambda: received.read_bytes() == once)
         x("key", "F6")
         wait("original terminal", lambda: not chat_active())
+        unknown = footer()
+        assert unknown != quiet, "Nothing says that the message is unconfirmed"
         hook("UserPromptSubmit")
         hook("Stop")
         x("key", "F6")
         wait("Chat after the message", ready)
-        x("type", DRAFT)
         check_kept_draft(DRAFT)
         assert received.read_bytes() == once
 

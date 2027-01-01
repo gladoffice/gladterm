@@ -47,9 +47,17 @@ impl Thumbnails {
     }
 }
 
-/// Whether a file with this name can have a small preview in Chat.
 pub(crate) fn is_picture(path: &Path) -> bool {
     matches!(media::kind(path), Some(Kind::Picture | Kind::Drawing))
+}
+
+pub(crate) fn is_video(path: &Path) -> bool {
+    media::kind(path) == Some(Kind::Video)
+}
+
+/// Whether a file with this name that an agent sends has a small preview in Chat.
+pub(crate) fn has_preview(path: &Path) -> bool {
+    is_picture(path) || is_video(path)
 }
 
 /// A picture of a message that is on screen.

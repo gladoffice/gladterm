@@ -810,7 +810,7 @@ impl Client {
             (Control::Picture(number), _) => {
                 let picture = reader.row_pictures(row)[number].clone();
                 if self.has_pictures(cx) {
-                    self.open_picture(picture, cx);
+                    self.open_picture(picture, true, cx);
                 }
             }
             (Control::Open(start), _) => {

@@ -304,6 +304,20 @@ impl Views {
         self.play_sound(false, cx);
     }
 
+    /// Play the video that the user started in Chat, once it is here.
+    pub(super) fn play_awaited(&mut self, cx: &mut Context<Self>) {
+        let loading = matches!(self.page, None | Some(super::Load::Pending { .. }));
+        if loading || self.documents.check.is_some() || !std::mem::take(&mut self.documents.plays) {
+            return;
+        }
+        if self.track().is_some()
+            && self.viewport.player.playing.is_none()
+            && self.set_preview(true, cx).is_ok()
+        {
+            self.start_sound(cx);
+        }
+    }
+
     /// The length can be unknown. Fails if this Editor shows no sound file.
     pub(crate) fn sound_length(&self) -> Result<Option<Duration>> {
         let track = self.track().ok_or_else(|| {

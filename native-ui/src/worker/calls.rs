@@ -135,7 +135,7 @@ impl Detail {
                 let size = crate::views::data::byte_size(info.len());
                 text.push_str(&format!(" ({size})"));
                 if let Ok(modified) = info.modified()
-                    && crate::views::is_picture(path)
+                    && crate::views::has_preview(path)
                     && pictures.len() < PICTURES
                 {
                     pictures.push(Picture::File {
@@ -797,13 +797,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().join("shop_app");
         std::fs::create_dir(&folder).unwrap();
-        for (name, size) in [("list.png", 2048), ("notes.txt", 7)] {
+        for (name, size) in [("list.png", 2048), ("notes.txt", 7), ("demo.mp4", 9)] {
             std::fs::write(folder.join(name), vec![0; size]).unwrap();
         }
         let request = |input: Value| request("SendUserFile", &input, folder.to_str().unwrap());
         let sent = request(json!({
             "caption": "Two __files__",
-            "files": ["list.png", folder.join("notes.txt"), "gone.png"],
+            "files": ["list.png", folder.join("notes.txt"), "gone.png", "demo.mp4"],
             "status": "normal",
             "display": "render",
         }));
@@ -815,11 +815,12 @@ mod tests {
         assert!(lines[3].ends_with("notes.txt` (7 B)"), "{text}");
         // A missing file keeps its name and has no size.
         assert!(
-            lines[4].ends_with("gone.png`") && lines.len() == 5,
+            lines[4].ends_with("gone.png`") && lines.len() == 6,
             "{text}"
         );
+        assert!(lines[5].ends_with("demo.mp4` (9 B)"), "{text}");
         let names: Vec<_> = pictures.iter().map(Picture::name).collect();
-        assert_eq!(names, ["list.png"]);
+        assert_eq!(names, ["list.png", "demo.mp4"]);
         let plain = request(json!({"caption": "Only words"}));
         assert!(!plain.speaks() && plain.line() == "Only words");
         assert_eq!(request(json!({"files": ["a.txt"]})).line(), "a.txt");

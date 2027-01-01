@@ -95,10 +95,13 @@ pub(in crate::views) struct Documents {
     preview: Option<PathBuf>,
     scroll: ScrollHandle,
     location: Option<(usize, data::Column)>,
-    pub(super) check: Option<gpui::Task<()>>,
+    pub(in crate::views) check: Option<gpui::Task<()>>,
     follower: Option<Follower>,
     // The file changed again while `check` was running or the document was saved.
     pub(super) recheck: bool,
+    /// The user pressed play in Chat, and the video still loads. Going elsewhere
+    /// before it is there ends this, so nothing sounds later.
+    pub(in crate::views) plays: bool,
     closed: Vec<(PathBuf, PathBuf)>,
 }
 
@@ -261,6 +264,15 @@ impl Views {
         }
     }
 
+    /// The same for a video on whose play symbol the user pressed.
+    pub(crate) fn play_video(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.open_picture(path, cx);
+        self.documents.plays = true;
+        // A new version must not end what just started.
+        self.check_document_change(cx);
+        self.play_awaited(cx);
+    }
+
     pub(in crate::views) fn jump_to_location(&mut self, cx: &mut Context<Self>) {
         if let Some((line, col)) = self.documents.location.take()
             && let Some(Edit {
@@ -402,6 +414,7 @@ impl Views {
         if self.documents.recheck {
             self.check_document_change(cx);
         }
+        self.play_awaited(cx);
     }
 
     /// Load the active file again if `changed` finds a reason in the background.
@@ -521,6 +534,7 @@ impl Views {
     }
 
     fn switched(&mut self, cx: &mut Context<Self>) {
+        self.documents.plays = false;
         if self.show_preview && !self.markdown_file() && self.current_protected(cx) {
             self.show_preview = false;
         }

@@ -85,6 +85,8 @@ pub enum Action {
     OpenPicture(PathBuf),
     /// A picture that was checked, or whose reason not to show Editor tells.
     ShowPicture(PathBuf),
+    /// A video that the user started in Chat.
+    PlayVideo(PathBuf),
     /// A picture of the terminal or of Chat from its menu.
     UsePicture(PictureSource, PictureUse),
     ChatPath(PathBuf, usize, usize),
@@ -758,6 +760,10 @@ impl Tabs {
             Action::OpenPicture(path) | Action::ShowPicture(path) => {
                 self.ensure_views(crate::views::Kind::Editor, window, cx)
                     .update(cx, |views, cx| views.open_picture(path, cx));
+            }
+            Action::PlayVideo(path) => {
+                self.ensure_views(crate::views::Kind::Editor, window, cx)
+                    .update(cx, |views, cx| views.play_video(path, cx));
             }
             Action::UsePicture(picture, how) => self.use_picture(picture, how, window, cx),
             Action::ForegroundAcp => {

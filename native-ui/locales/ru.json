@@ -65,6 +65,7 @@
   "Always allowed": "Всегда разрешено",
   "Always blink": "Всегда мигать",
   "Always use scheme background": "Всегда использовать фон цветовой схемы",
+  "An incomplete file stays under this name. {}": "Под этим именем остался неполный файл. {}",
   "An agent asks for permission": "Агент запрашивает разрешение",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Сюда отправляет события другой Claude Code. Используйте терминал или запустите Claude Code в новой вкладке.",
   "Another screenshot is in progress. Finish or cancel it first.": "Уже делается другой снимок экрана. Сначала завершите или отмените его.",

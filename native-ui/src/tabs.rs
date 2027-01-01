@@ -30,7 +30,6 @@ mod reload;
 mod restart;
 mod scroll_shot;
 mod search_window;
-#[cfg(any(target_os = "macos", windows))]
 mod session_end;
 mod session_line;
 mod settings_window;

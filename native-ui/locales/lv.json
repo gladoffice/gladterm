@@ -65,6 +65,7 @@
   "Always allowed": "Vienmēr atļauts",
   "Always blink": "Vienmēr mirgot",
   "Always use scheme background": "Vienmēr izmantot krāsu shēmas fonu",
+  "An incomplete file stays under this name. {}": "Ar šo nosaukumu paliek nepilnīga datne. {}",
   "An agent asks for permission": "Aģents lūdz atļauju",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Šurp notikumus sūta cits Claude Code. Izmantojiet termināli vai palaidiet Claude Code jaunā cilnē.",
   "Another screenshot is in progress. Finish or cancel it first.": "Notiek cita ekrānuzņēmuma uzņemšana. Vispirms pabeidziet vai atceliet to.",

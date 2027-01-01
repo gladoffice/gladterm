@@ -65,6 +65,7 @@
   "Always allowed": "Винаги разрешено",
   "Always blink": "Винаги да мига",
   "Always use scheme background": "Винаги да се използва фонът на цветовата схема",
+  "An incomplete file stays under this name. {}": "Под това име остава непълен файл. {}",
   "An agent asks for permission": "Агент иска разрешение",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Друг Claude Code изпраща събития тук. Използвайте терминала или стартирайте Claude Code в нов раздел.",
   "Another screenshot is in progress. Finish or cancel it first.": "Вече се прави друга екранна снимка. Първо я завършете или отменете.",

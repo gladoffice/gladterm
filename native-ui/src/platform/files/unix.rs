@@ -122,17 +122,17 @@ impl Inodes {
 /// the lock instead of `file`.
 pub fn lock_to_save(file: &File) -> Result<Option<File>, fs::TryLockError> {
     let error = fs::TryLockError::Error;
-    match file.try_lock() {
+    let lock = match file.try_lock() {
         // NFS refuses an exclusive lock on a file opened for reading. A shared
         // one would let two windows save at the same time.
         Err(fs::TryLockError::Error(e)) if e.raw_os_error() == Some(libc::EBADF) => {
             let path = system::pinned_path(file).map_err(error)?;
             let writable = File::options().write(true).open(path).map_err(error)?;
-            writable.try_lock()?;
-            Ok(Some(writable))
+            writable.try_lock().map(|()| Some(writable))
         }
         result => result.map(|()| None),
-    }
+    };
+    gladterm_control::no_locks::or_local(lock)
 }
 
 #[cfg(all(test, target_os = "linux"))]

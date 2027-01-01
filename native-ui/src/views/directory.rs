@@ -136,8 +136,7 @@ impl Views {
                         return;
                     }
                 }
-                // Files is still usable without inotify, including on systems
-                // where the user has exhausted their watch quota.
+                // List once more what the watch can have missed when it failed.
                 if worker.await.is_err() {
                     let _ = this.update(cx, |v, cx| v.reload_directories(cx));
                 }

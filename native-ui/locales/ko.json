@@ -65,6 +65,7 @@
   "Always allowed": "항상 허용됨",
   "Always blink": "항상 깜박임",
   "Always use scheme background": "항상 색 구성표의 배경 사용",
+  "An incomplete file stays under this name. {}": "이 이름으로 불완전한 파일이 남아 있습니다. {}",
   "An agent asks for permission": "에이전트가 권한을 요청합니다",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "다른 Claude Code가 여기로 이벤트를 보내고 있습니다. 터미널을 사용하거나 새 탭에서 Claude Code를 시작하세요.",
   "Another screenshot is in progress. Finish or cancel it first.": "다른 스크린샷이 진행 중입니다. 먼저 완료하거나 취소하세요.",

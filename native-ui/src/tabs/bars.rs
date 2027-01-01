@@ -58,6 +58,14 @@ impl Walk {
     }
 }
 
+/// Drop the repeats of the key that is down now, such as an Enter that closed a
+/// list. What has the keyboard next would take them.
+pub(crate) fn swallow_held(w: &Window, cx: &mut App) {
+    if let Some(tabs) = w.root::<Tabs>().flatten() {
+        cx.defer(move |cx| tabs.update(cx, |tabs, _| tabs.swallow_held = true));
+    }
+}
+
 impl Tabs {
     /// Whether something else in this window owns the keys.
     fn covered(&self, w: &Window, cx: &App) -> bool {

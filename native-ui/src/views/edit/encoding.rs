@@ -6,7 +6,7 @@ use crate::{
     views::{browser::tool, data::Encoding},
 };
 use gpui::{
-    Context, Div, KeyDownEvent, Modifiers, MouseButton, ScrollHandle, Stateful, Window, div,
+    App, Context, Div, KeyDownEvent, Modifiers, MouseButton, ScrollHandle, Stateful, Window, div,
     prelude::*, px, relative, rgb,
 };
 
@@ -154,7 +154,7 @@ impl Views {
         let Some(edit) = self.editor_mut().filter(|edit| !edit.composing(cx)) else {
             return false;
         };
-        match edit.encodings.as_mut().and_then(|list| list.key(e)) {
+        match edit.encodings.as_mut().and_then(|list| list.key(e, w, cx)) {
             None => return false,
             Some(Pressed::Moved) => {}
             Some(Pressed::Closed) => {
@@ -202,8 +202,22 @@ impl Encodings {
         Self::new(choices, now.without_bom())
     }
 
-    /// Nothing for a key that the list does not use.
-    pub(in crate::views) fn key(&mut self, e: &KeyDownEvent) -> Option<Pressed> {
+    /// Nothing for a key that the list does not use. The repeats of one that
+    /// closes it are not for the text, which has the keyboard then.
+    pub(in crate::views) fn key(
+        &mut self,
+        e: &KeyDownEvent,
+        w: &Window,
+        cx: &mut App,
+    ) -> Option<Pressed> {
+        let pressed = self.press(e);
+        if matches!(pressed, Some(Pressed::Chosen(_) | Pressed::Closed)) {
+            crate::tabs::swallow_held(w, cx);
+        }
+        pressed
+    }
+
+    fn press(&mut self, e: &KeyDownEvent) -> Option<Pressed> {
         let key = e.keystroke.key.as_str();
         if e.prefer_character_input {
             return None;
@@ -268,7 +282,7 @@ mod tests {
     #[test]
     fn the_keys_of_the_list_go_round_choose_and_close() {
         let press = |list: &mut Encodings, key: &'static str, is_held| {
-            list.key(&KeyDownEvent {
+            list.press(&KeyDownEvent {
                 keystroke: gpui::Keystroke::parse(key).unwrap(),
                 is_held,
                 prefer_character_input: false,

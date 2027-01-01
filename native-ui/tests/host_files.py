@@ -601,7 +601,8 @@ def exercise(front, accept, ssh_pid):
             press("Change Encoding")
             wait("the list", choices)
             # GB18030 comes after GBK, and Big5 after it.
-            x("key", "Down", "Down", "Return")
+            # The repeats of Return are not for the text, which can be edited.
+            x("key", "Down", "Down", "keydown", "Return", "sleep", 1, "keyup", "Return")
             wait("the chosen encoding", lambda: shown() == GBK.decode("big5"))
             assert not choices() and in_text()
 

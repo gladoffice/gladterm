@@ -5,6 +5,7 @@ mod board;
 mod child_window;
 pub(crate) mod dialog;
 pub(crate) mod input_menu;
+pub(crate) use bars::swallow_held;
 pub(crate) use board::status as activity_badge;
 mod close;
 mod commands;

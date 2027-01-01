@@ -11,13 +11,14 @@ import re
 import signal
 import socket
 import subprocess as sp
+import sys
 from threading import Event
 from time import sleep
 
 from accessibility import accessibility_bus
 from crash import window
 from editor import clipboard
-from flow import CLI, capture, title, wait, x
+from flow import CLI, ROOT, capture, title, wait, x
 from host_files import (
     BUTTON,
     ENTRY,
@@ -41,6 +42,7 @@ from host_files import (
     shown,
     shows,
 )
+from logout import SESSION, UNSAVED, held
 from screen_reader import everything, find, focused
 from sessions import close_window
 
@@ -572,7 +574,9 @@ def leave(front, wid):
     """Each way to leave an edited text asks, and Cancel keeps it."""
     path = HOST / "other.txt"
     mine = "my other\n"
+    wait("nothing holds back a logout", lambda: held() == [])
     edit("other.txt", "other\n", "my ")
+    wait("the text holds back a logout", lambda: held() == UNSAVED)
     ways = {
         "another file": lambda: row("crlf.txt").do_action(0),
         "the folder above": lambda: press("Parent folder"),
@@ -701,6 +705,18 @@ def leave_last(wid):
 BIG = "".join(f"line {i}\n" for i in range(1, 12_001)).encode()
 
 
+@contextlib.contextmanager
+def session_manager():
+    """That of GNOME, on the private bus of this test."""
+    fake = [sys.executable, ROOT / "native-ui/tests/fake_session.py", SESSION]
+    with sp.Popen(fake) as service:
+        try:
+            wait("session manager", (SESSION / "held").exists)
+            yield
+        finally:
+            service.terminate()
+
+
 def main():
     (SHOP / "src").mkdir(parents=True)
     host = app("app", "the text of the host")
@@ -720,7 +736,9 @@ def main():
     os.link(host / "linked.txt", host.parent / "link")
     (host / "long.txt").write_bytes(b"0123456789abcde\n" * (1 << 18) + b"end\n")
     front = Saving(HOME / "front/control")
+    SESSION.mkdir()
     with (
+        session_manager(),
         connected(HOME / "front/control") as (accept, ssh_pid),
         window(1, cli=[CLI[0]]) as wid,
     ):

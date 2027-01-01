@@ -26,6 +26,15 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2027-01-01 · The joined changes of beta.2
+
+| | |
+|---|---|
+| Code read | The merges of about 25 branches up to `7f8e24cd`, compared with both of their parents, in three parts: files on a host, Chat, and everything else |
+| Models | Codex (`gpt-6.3-astra`) read them. Claude Opus 5.6 wrote the repairs. |
+| Findings | None in Chat. Six elsewhere, each from two branches that met. The most serious: unsaved text of a file on a host did not hold back a logout of GNOME, and a held Enter that chose an encoding could replace selected text. |
+| Outcome | All six were repaired. Window tests cover both of these. |
+
 ### 2027-01-01 · The whole code, second complete reading
 
 | | |

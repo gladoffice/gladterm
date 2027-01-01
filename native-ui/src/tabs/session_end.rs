@@ -10,7 +10,11 @@ use super::{
 use super::{Tabs, settings_window::SettingsWindow, unsaved::Going};
 use crate::i18n::tr;
 #[cfg(target_os = "linux")]
-use crate::{chat_view::Draft, platform::session_end, views::Views};
+use crate::{
+    chat_view::Draft,
+    platform::session_end,
+    views::{Views, host::HostView},
+};
 use gpui::{App, WindowHandle};
 #[cfg(not(target_os = "linux"))]
 use gpui::{Context, Window};
@@ -55,6 +59,7 @@ impl Tabs {
                 .iter()
                 .any(|view| view.read(cx).editor_protected(cx))
             || panes.any(|pane| pane.view.read(cx).has_commit_message(cx))
+            || !(self.unsaved_hosts(self.going_items(&Going::Window), cx)).is_empty()
             || self.pages.iter().any(|(_, client)| {
                 let chat = &client.read(cx).conversation;
                 chat.has_draft(cx) || chat.composing(cx)
@@ -69,6 +74,7 @@ impl Tabs {
         watch::<Self>(&changed, cx);
         watch::<Draft>(&changed, cx);
         watch::<Views>(&changed, cx);
+        watch::<HostView>(&changed, cx);
         watch::<SettingsWindow>(&changed, cx);
         watch::<super::search_window::SearchWindow>(&changed, cx);
         cx.on_window_closed(move |_, _| _ = changed.try_send(()))

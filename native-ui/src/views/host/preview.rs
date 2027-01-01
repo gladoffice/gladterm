@@ -398,7 +398,7 @@ impl HostView {
         {
             return;
         }
-        match self.encodings.as_mut().and_then(|list| list.key(e)) {
+        match self.encodings.as_mut().and_then(|list| list.key(e, w, cx)) {
             None => return,
             Some(Pressed::Moved) => {}
             Some(Pressed::Closed) => self.encodings = None,

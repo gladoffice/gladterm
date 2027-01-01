@@ -289,7 +289,7 @@ impl Tabs {
     pub(super) fn dock_drop_area(
         &self,
         side: Side,
-        key: u64,
+        shown: &Item,
         area: Rect,
         cx: &Context<Self>,
     ) -> Div {
@@ -301,9 +301,13 @@ impl Tabs {
         let owner = cx.entity();
         let top = owner.clone();
         let highlight = drop_highlight(area, content, cx);
+        let shown = shown.clone();
         let allowed = move |tabs: &Self, item: Option<&Item>, w: &Window| {
-            item.and_then(|v| tabs.dock_target(side, key, v, target(content, w.mouse_position())))
+            let key = tabs.docks.slots[side as usize].key(&shown)?;
+            tabs.dock_target(side, key, item?, target(content, w.mouse_position()))
         };
+        let (tab_allowed, drop_allowed) = (allowed.clone(), allowed.clone());
+        let tab_drop_allowed = allowed.clone();
         let single = |tabs: &Self, id| {
             tabs.single_tab(id)
                 .then(|| tabs.tools.get(&id).cloned())
@@ -322,7 +326,7 @@ impl Tabs {
             })
             .drag_over::<TabDrag>(move |s, src, w, cx| {
                 let t = top.read(cx);
-                if allowed(t, single(t, src.0).as_ref(), w).is_some() {
+                if tab_allowed(t, single(t, src.0).as_ref(), w).is_some() {
                     highlight(s, w)
                 } else {
                     s.cursor(gpui::CursorStyle::OperationNotAllowed)
@@ -330,7 +334,7 @@ impl Tabs {
             })
             .on_drop(cx.listener(move |t, src: &Source, w, cx| {
                 if let Some(item) = t.dock_tool(src).cloned()
-                    && let Some(anchor) = allowed(t, Some(&item), w)
+                    && let Some(anchor) = drop_allowed(t, Some(&item), w)
                 {
                     t.drop_tool(
                         side,
@@ -344,7 +348,7 @@ impl Tabs {
             }))
             .on_drop(cx.listener(move |t, src: &TabDrag, w, cx| {
                 if let Some(item) = single(t, src.0)
-                    && let Some(anchor) = allowed(t, Some(&item), w)
+                    && let Some(anchor) = tab_drop_allowed(t, Some(&item), w)
                 {
                     t.drop_tool(
                         side,

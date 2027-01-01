@@ -1,6 +1,6 @@
 //! What a window asks `gladterm --internal-files` on the host of an SSH session.
-//! One JSON line each way, and the bytes of a file after its line. Nothing here
-//! can change a file.
+//! One JSON line each way, and the bytes of a file after its line. Only `Write`
+//! can change a file, and only the version that the window has read.
 use serde::{Deserialize, Serialize};
 
 /// The answer to one `Next`. Typed characters share the line with it.
@@ -9,6 +9,8 @@ pub const PART: usize = 32 * 1024;
 pub const START: usize = 256 * 1024;
 /// No more of a file is sent.
 pub const MOST: usize = 8 * 1024 * 1024;
+/// The longest text that is shown in full, and that can be saved.
+pub const TEXT: usize = 4 * 1024 * 1024;
 /// Entries in one answer, and in all answers for one folder.
 pub const PAGE: usize = 500;
 pub const SHOWN: usize = 10_000;
@@ -27,6 +29,37 @@ pub enum Request {
     Read { path: String, most: usize },
     /// Its next part.
     Next,
+    /// Replace a file with a text of `size` bytes, which comes in parts.
+    Write {
+        path: String,
+        expected: Version,
+        size: usize,
+    },
+    /// The next part of that text. So many bytes follow the line. An empty text
+    /// has one empty part. The last part saves the file.
+    Put { bytes: usize },
+}
+
+/// What a file was when a window read it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Version {
+    /// Device and inode.
+    pub id: [u64; 2],
+    /// Of all its bytes, in hexadecimal digits.
+    pub sha256: String,
+}
+
+/// The answer to `Write` and to each `Put`. An error also means that the file is
+/// as it was.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Written {
+    /// Send the next part.
+    More,
+    /// The file is another one or has other contents now. It stays as it is.
+    Changed,
+    /// The device and inode of the new version.
+    Saved([u64; 2]),
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -64,6 +97,9 @@ pub struct Page {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct File {
     pub size: u64,
+    /// Device and inode, if the user can save this file. An older host never says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<[u64; 2]>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

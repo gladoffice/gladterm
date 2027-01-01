@@ -1,0 +1,280 @@
+use super::super::tests::Window;
+use super::*;
+use gladterm_control::files::PART;
+use serde_json::{Value, json};
+use std::{
+    fs::{self, Permissions},
+    os::unix::fs::{MetadataExt, PermissionsExt, symlink},
+    path::{Path, PathBuf},
+};
+
+const OLD: &str = "the old text\r\n";
+const NEW: &str = "the new text\r\n";
+
+fn version(path: &Path) -> Value {
+    let found = fs::metadata(path).unwrap();
+    let hash = Sha256::digest(fs::read(path).unwrap());
+    let digits = hash.iter().map(|byte| format!("{byte:02x}"));
+    json!({"id": [found.dev(), found.ino()], "sha256": digits.collect::<String>()})
+}
+
+fn put(window: &mut Window, part: &[u8]) -> Value {
+    window.send(json!({"op":"put", "bytes":part.len()}), part);
+    window.reply()
+}
+
+fn write(window: &mut Window, name: &str, expected: &Value, size: usize) -> Value {
+    window.ask(json!({"op":"write", "path":name, "expected":expected, "size":size}))
+}
+
+/// A window with one file in its project, and what that file is.
+fn file() -> (Window, PathBuf, Value) {
+    let window = Window::new();
+    let path = window.project().join("file");
+    fs::write(&path, OLD).unwrap();
+    let expected = version(&path);
+    (window, path, expected)
+}
+
+fn names(window: &Window) -> Vec<String> {
+    let entries = fs::read_dir(window.project()).unwrap();
+    let mut names: Vec<_> = entries
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_read_says_which_version_a_save_replaces() {
+    let (mut window, path, expected) = file();
+    fs::set_permissions(&path, Permissions::from_mode(0o751)).unwrap();
+    let read = json!({"op":"read", "path":"file", "most":99});
+    let found = window.ask(read.clone());
+    assert_eq!(found["id"], expected["id"]);
+    assert_eq!(write(&mut window, "file", &expected, NEW.len()), "more");
+    let (start, end) = NEW.split_at(4);
+    assert_eq!(put(&mut window, start.as_bytes()), "more");
+    assert_eq!(fs::read_to_string(&path).unwrap(), OLD);
+    assert_eq!(names(&window), ["file"]);
+    let saved = put(&mut window, end.as_bytes());
+    assert_eq!(fs::read_to_string(&path).unwrap(), NEW);
+    assert_eq!(saved["saved"], version(&path)["id"]);
+    assert_eq!(saved["saved"], window.ask(read)["id"]);
+    assert_eq!(fs::metadata(&path).unwrap().mode() & 0o7777, 0o751);
+    assert_eq!(names(&window), ["file"]);
+    // The same request again does not save again.
+    assert_eq!(write(&mut window, "file", &expected, NEW.len()), "changed");
+    window.refused(json!({"op":"put", "bytes":0}));
+}
+
+#[test]
+fn a_text_can_become_empty_or_large() {
+    let (mut window, path, expected) = file();
+    assert_eq!(write(&mut window, "file", &expected, 0), "more");
+    assert!(put(&mut window, b"")["saved"].is_array());
+    assert_eq!(fs::read(&path).unwrap(), b"");
+    let long = "é\n".repeat(TEXT / 3);
+    let expected = version(&path);
+    assert_eq!(write(&mut window, "file", &expected, long.len()), "more");
+    let mut parts = long.as_bytes().chunks(PART).peekable();
+    while let Some(part) = parts.next() {
+        let reply = put(&mut window, part);
+        assert_eq!(reply == "more", parts.peek().is_some());
+    }
+    assert!(fs::read_to_string(&path).unwrap() == long);
+    let over = write(&mut window, "file", &version(&path), TEXT + 1);
+    assert!(over["error"].as_str().unwrap().contains("4 MiB"));
+}
+
+/// Each change comes before the request, and between it and the last part.
+#[test]
+fn a_changed_file_stays_as_it_is() {
+    type Change = fn(&Path);
+    let changes: [(&str, Change); 4] = [
+        ("other text", |path| {
+            fs::write(path, "the 0ld text\r\n").unwrap()
+        }),
+        ("longer", |path| {
+            fs::write(path, format!("{OLD}more")).unwrap()
+        }),
+        ("empty", |path| fs::write(path, "").unwrap()),
+        ("another file", |path| {
+            let new = path.with_file_name("new");
+            fs::write(&new, OLD).unwrap();
+            fs::rename(new, path).unwrap();
+        }),
+    ];
+    for (what, change) in changes {
+        for early in [true, false] {
+            let (mut window, path, expected) = file();
+            if early {
+                change(&path);
+            }
+            let reply = write(&mut window, "file", &expected, NEW.len());
+            if early {
+                assert_eq!(reply, "changed", "{what}");
+            } else {
+                assert_eq!(reply, "more", "{what}");
+                change(&path);
+            }
+            let now = version(&path);
+            if !early {
+                assert_eq!(put(&mut window, NEW.as_bytes()), "changed", "{what}");
+            }
+            assert_eq!(version(&path), now, "{what}");
+            assert_eq!(names(&window), ["file"], "{what}");
+            // Nothing is left to finish.
+            window.refused(json!({"op":"put", "bytes":0}));
+        }
+    }
+}
+
+#[test]
+fn nothing_else_takes_the_place_of_the_file() {
+    let outside = tempfile::tempdir().unwrap();
+    let other = outside.path().join("file");
+    fs::write(&other, OLD).unwrap();
+    // A link to another file with the same text, for the file or its folder.
+    let (mut window, path, _) = file();
+    let folder = window.project().join("folder");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("file"), OLD).unwrap();
+    for (name, target) in [("file", path), ("folder/file", folder)] {
+        let inside = window.project().join(name);
+        let expected = version(&inside);
+        assert_eq!(write(&mut window, name, &expected, NEW.len()), "more");
+        fs::rename(&target, window.1.path().join("moved")).unwrap();
+        let gone = window.refused_put(NEW.as_bytes());
+        assert!(gone.contains("moved or deleted"), "{gone}");
+        fs::rename(window.1.path().join("moved"), &target).unwrap();
+
+        assert_eq!(write(&mut window, name, &expected, NEW.len()), "more");
+        fs::rename(&target, window.1.path().join("moved")).unwrap();
+        let to = if name == "file" {
+            &*other
+        } else {
+            outside.path()
+        };
+        symlink(to, &target).unwrap();
+        assert!(window.refused_put(NEW.as_bytes()).contains("Links"));
+        assert_eq!(fs::read_to_string(&other).unwrap(), OLD);
+        assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 1);
+        fs::remove_file(&target).unwrap();
+        fs::rename(window.1.path().join("moved"), &target).unwrap();
+        assert_eq!(fs::read_to_string(&inside).unwrap(), OLD);
+    }
+    for path in ["", "/etc/passwd", "../project/file", "nowhere"] {
+        let expected = version(&other);
+        assert!(write(&mut window, path, &expected, 1)["error"].is_string());
+    }
+    assert_eq!(names(&window), ["file", "folder"]);
+}
+
+#[test]
+fn a_file_that_a_save_would_change_otherwise_is_only_for_reading() {
+    let refused = |prepare: fn(&Path)| {
+        let (mut window, path, _) = file();
+        let read = json!({"op":"read", "path":"file", "most":99});
+        assert!(window.ask(read.clone())["id"].is_array());
+        // Between the parts, so that only the last check can find it.
+        let expected = version(&path);
+        assert_eq!(write(&mut window, "file", &expected, NEW.len()), "more");
+        prepare(&path);
+        let error = window.refused_put(NEW.as_bytes());
+        assert_eq!(fs::read_to_string(&path).unwrap(), OLD);
+        let left = names(&window);
+        assert!(
+            left.iter()
+                .all(|name| ["file", "two"].contains(&name.as_str()))
+        );
+        (error, window.ask(read)["id"].is_null())
+    };
+    let link = |path: &Path| fs::hard_link(path, path.with_file_name("two")).unwrap();
+    assert_eq!(refused(link), (OWN.into(), true));
+    let mode: [fn(&Path); 2] = [
+        |path| fs::set_permissions(path, Permissions::from_mode(0o444)).unwrap(),
+        |path| fs::set_permissions(path, Permissions::from_mode(0o4755)).unwrap(),
+    ];
+    for prepare in mode {
+        assert_eq!(refused(prepare), (OWN.into(), true));
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn attributes_are_kept_or_the_save_is_refused() {
+    let (mut window, path, _) = file();
+    let flags = rustix::fs::XattrFlags::empty();
+    if rustix::fs::setxattr(&path, c"user.review", b"kept", flags).is_err() {
+        return; // This file system has none.
+    }
+    let expected = version(&path);
+    assert_eq!(write(&mut window, "file", &expected, NEW.len()), "more");
+    assert_eq!(window.refused_put(NEW.as_bytes()), ATTRIBUTES);
+    assert_eq!(fs::read_to_string(&path).unwrap(), OLD);
+    assert_eq!(names(&window), ["file"]);
+}
+
+#[test]
+fn two_windows_do_not_save_at_the_same_time() {
+    let (mut window, path, expected) = file();
+    let other = File::open(&path).unwrap();
+    other.lock().unwrap();
+    assert_eq!(write(&mut window, "file", &expected, NEW.len()), "more");
+    assert_eq!(put(&mut window, NEW.as_bytes()), "changed");
+    assert_eq!(fs::read_to_string(&path).unwrap(), OLD);
+    assert_eq!(names(&window), ["file"]);
+    other.unlock().unwrap();
+    assert_eq!(write(&mut window, "file", &expected, NEW.len()), "more");
+    assert!(put(&mut window, NEW.as_bytes())["saved"].is_array());
+}
+
+#[test]
+fn a_folder_that_takes_no_file_keeps_the_old_one() {
+    let (mut window, path, expected) = file();
+    assert_eq!(write(&mut window, "file", &expected, NEW.len()), "more");
+    let mode = |mode| fs::set_permissions(path.parent().unwrap(), Permissions::from_mode(mode));
+    mode(0o555).unwrap();
+    let reply = put(&mut window, NEW.as_bytes());
+    mode(0o755).unwrap();
+    // Root may do it all the same.
+    if reply["saved"].is_null() {
+        assert!(reply["error"].is_string());
+        assert_eq!(version(&path), expected);
+    }
+    assert_eq!(names(&window), ["file"]);
+}
+
+#[test]
+fn parts_that_do_not_fit_save_nothing() {
+    let (mut window, path, expected) = file();
+    for part in [&b""[..], b"too long"] {
+        assert_eq!(write(&mut window, "file", &expected, 3), "more");
+        window.refused_put(part);
+        window.refused(json!({"op":"put", "bytes":0}));
+    }
+    // A new request forgets the parts of the one before.
+    assert_eq!(write(&mut window, "file", &expected, 3), "more");
+    assert_eq!(put(&mut window, b"ab"), "more");
+    assert_eq!(write(&mut window, "file", &expected, 3), "more");
+    assert_eq!(put(&mut window, b"xy"), "more");
+    assert!(put(&mut window, b"z")["saved"].is_array());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "xyz");
+}
+
+#[test]
+fn a_staged_file_goes_with_its_guard() {
+    let (window, path, _) = file();
+    let folder: OwnedFd = File::open(window.project()).unwrap().into();
+    let mut staged = Staged::new(&folder).unwrap();
+    staged.file.write_all(b"half").unwrap();
+    assert_eq!(names(&window).len(), 2);
+    drop(staged);
+    assert_eq!(names(&window), ["file"]);
+    // Also if the rename fails.
+    let staged = Staged::new(&folder).unwrap();
+    assert!(staged.replace("nowhere/file").is_err());
+    assert_eq!(names(&window), ["file"]);
+    assert_eq!(fs::read_to_string(path).unwrap(), OLD);
+}

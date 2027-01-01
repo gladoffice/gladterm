@@ -174,7 +174,7 @@ impl Files {
         progress: impl Fn(usize),
     ) -> io::Result<Start> {
         let path = path.0.clone();
-        let File { size } = self.ask(&Request::Read { path, most }).await?;
+        let File { size, .. } = self.ask(&Request::Read { path, most }).await?;
         let mut next = serde_json::to_vec(&Request::Next)?;
         next.push(b'\n');
         let expected = size.min(most as u64);

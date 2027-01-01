@@ -2,6 +2,7 @@
 
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -23,6 +24,13 @@ from ui.wire import Connection
 
 def visible(frame):
     return "\n".join("".join(run[1] for run in row) for row in frame["lines"])
+
+
+def version(path):
+    """What a window tells the helper about the file that it has read."""
+    found = path.stat()
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    return {"id": [found.st_dev, found.st_ino], "sha256": digest}
 
 
 def request(op, **fields):
@@ -170,7 +178,11 @@ open("sent", "w").close()
             kinds = {e["name"]: e["kind"] for e in listing["entries"]}
             self.assertEqual(kinds, {"src": "folder", "out": "link", "pipe": "other"})
             self.assertIs(listing["left_out"], False)
-            self.assertEqual(ask("read", path="src/main.rs", most=99), {"size": 13})
+            found = (project / "src/main.rs").stat()
+            self.assertEqual(
+                ask("read", path="src/main.rs", most=99),
+                {"size": 13, "id": [found.st_dev, found.st_ino]},
+            )
             part = ask("next")
             self.assertEqual((part["bytes"], part["end"]), (13, True))
             self.assertEqual(stream.read(13), b"fn main() {}\n")
@@ -179,12 +191,101 @@ open("sent", "w").close()
             self.assertIn("Links", ask("list", path="out")["error"])
             # Nobody ever opens the other end of the pipe.
             self.assertIn("regular file", ask("read", path="pipe", most=99)["error"])
-            # The connection is not the one of the service any more, and there is
-            # no request that writes.
+            # The connection is not the one of the service any more, and nothing
+            # writes without the version that it replaces.
             for op in ("spawn", "list", "write", "files", "open"):
                 self.assertIn("error", ask(op, folder="/"))
         self.wait_for_helpers(0)
         self.assertEqual(sorted(p.name for p in project.rglob("*")), before)
+
+    def test_a_window_that_leaves_saves_all_or_nothing(self):
+        project = Path(self.path).parent.resolve() / "save"
+        project.mkdir()
+        self.addCleanup(shutil.rmtree, project)
+        file = project / "file"
+        size = 64 * 1024
+        part = request("put", bytes=size // 2)
+        seen = set()
+        for turn in range(60):
+            old = b"%064d" % turn * (size // 64)
+            new = b"n" * size
+            file.write_bytes(old)
+            with self.files(project) as (ask, stream):
+                write = {"path": "file", "expected": version(file), "size": size}
+                self.assertEqual(ask("write", **write), "more")
+                # It goes before, in the middle of and right after the last part.
+                stream.write(part + new[: size // 2])
+                if turn % 3 == 1:
+                    stream.write(part + new[: size // 2 - 1])
+                elif turn % 3 == 2:
+                    stream.write(part + new[: size // 2])
+                stream.flush()
+                # Some leave while the helper saves.
+                time.sleep(turn % 10 / 1000)
+            self.wait_for_helpers(0)
+            self.assertEqual(os.listdir(project), ["file"])
+            found = file.read_bytes()
+            self.assertIn(found, (old, new))
+            if turn % 3 != 2:
+                self.assertEqual(found, old, "a text that was not complete")
+            seen.add(found == new)
+        self.assertIn(True, seen)
+
+    @unittest.skipUnless(LINUX and shutil.which("bwrap"), "needs a small disk")
+    def test_a_full_disk_keeps_the_old_file(self):
+        program = Path(__file__).resolve().parents[1] / "target/release/gladterm"
+        disk = Path(self.path).parent.resolve() / "disk"
+        disk.mkdir()
+        self.addCleanup(disk.rmdir)
+        start = (
+            "printf old > file && { cat /dev/zero > full; truncate -s -8192 full;"
+            ' stat -c "%d %i" file >&2; exec "$0" --internal-files $PPID; }'
+        )
+        ours, theirs = socket.socketpair()
+        # fmt: off
+        command = [
+            "bwrap", "--dev-bind", "/", "/", "--size", "262144", "--tmpfs", disk,
+            "--chdir", disk, "sh", "-c", start, program,
+        ]
+        # fmt: on
+        helper = subprocess.Popen(
+            command, stdout=theirs, stderr=subprocess.PIPE, text=True
+        )
+        theirs.close()
+        ours.settimeout(10)
+        with helper, ours, ours.makefile("rwb") as stream:
+
+            def ask(op, data=b"", **fields):
+                stream.write(request(op, **fields) + data)
+                stream.flush()
+                return json.loads(stream.readline())
+
+            self.assertEqual(json.loads(stream.readline()), {"ok": True})
+            identity = None
+            for line in helper.stderr:
+                if re.fullmatch(r"\d+ \d+\n", line):
+                    identity = [int(n) for n in line.split()]
+                    break
+            ask("open", folder=str(disk))
+            self.assertEqual(ask("read", path="file", most=9)["id"], identity)
+            ask("next")
+            self.assertEqual(stream.read(3), b"old")
+            expected = {"id": identity, "sha256": hashlib.sha256(b"old").hexdigest()}
+            size = 32 * 1024
+            write = {"path": "file", "expected": expected, "size": size}
+            self.assertEqual(ask("write", **write), "more")
+            error = ask("put", b"n" * size, bytes=size)["error"]
+            self.assertIn("No space left", error)
+            names = [entry["name"] for entry in ask("list", path="")["entries"]]
+            self.assertEqual(names, ["file", "full"])
+            self.assertEqual(ask("read", path="file", most=9)["id"], identity)
+            ask("next")
+            self.assertEqual(stream.read(3), b"old")
+            # A shorter text still fits.
+            write["size"] = 3
+            self.assertEqual(ask("write", **write), "more")
+            self.assertIn("saved", ask("put", b"new", bytes=3))
+            ours.shutdown(socket.SHUT_RDWR)
 
     def test_helpers_for_files_have_a_limit(self):
         with contextlib.ExitStack() as stack:

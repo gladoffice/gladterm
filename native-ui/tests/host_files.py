@@ -26,11 +26,13 @@ from flow import (
     Connection,
     capture,
     keep_sessions,
+    screen,
     title,
     wait,
     x,
 )
 from hosts import local_service
+from PIL import Image
 from screen_reader import everything, find, focused, text
 
 from tests.processes import wait_for_service
@@ -46,6 +48,12 @@ ENTRY = Atspi.Role.ENTRY
 ROW, BUTTON = Atspi.Role.TREE_ITEM, Atspi.Role.BUTTON
 # About 1.3 MiB.
 LINES = 120_000
+PINK, GREEN = (255, 0, 200), (0, 200, 90)
+DRAWING = f"""<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+<rect width="100" height="100" fill="#00c85a"/>
+<image x="100" width="100" height="100" href="{SHOP}/secret.png"/>
+</svg>
+"""
 GBK = ("中文编码的文本\n" * 20).encode("gbk")
 # By name, xdotool adds a modifier.
 F5 = "71"
@@ -227,6 +235,36 @@ def try_to_edit(name):
     assert (HOST / name).read_text() == whole
 
 
+def count(color):
+    colors = screen().convert("RGB").getcolors(1 << 24)
+    return sum(n for n, found in colors if found == color)
+
+
+def pictures(wid):
+    row("photo.png").do_action(0)
+    shows("900 × 700")
+    wait("the picture", lambda: count(PINK) > 5000)
+    look("host-files-picture", wid)
+    before = count(PINK)
+    press("Zoom in")
+    wait("a larger picture", lambda: count(PINK) > before)
+    row("cut.png").do_action(0)
+    shows("Cannot decode this image.")
+    row("huge.png").do_action(0)
+    shows("Image too large.")
+    assert count(PINK) == 0
+    row("drawing.svg").do_action(0)
+    wait("the drawing", lambda: count(GREEN) > 1000)
+    assert count(PINK) == 0, "a file of this computer"
+    press("Text", Atspi.Role.TOGGLE_BUTTON)
+    wait("its source", lambda: shown() == DRAWING)
+    press("Image", Atspi.Role.TOGGLE_BUTTON)
+    wait("the drawing again", lambda: count(GREEN) > 1000)
+    assert document() is None
+    x("key", "Escape")
+    wait("closed", lambda: count(GREEN) == 0)
+
+
 def press(name, role=BUTTON):
     assert wait(name, lambda: find(role, name)).do_action(0), name
 
@@ -282,7 +320,7 @@ def exercise(front, accept, ssh_pid):
             press("Copy")
             wait("text", lambda: clipboard() == "the text of the host\n")
             look("host-files", wid)
-            row("photo.png").do_action(0)
+            row("data.bin").do_action(0)
             shows("No preview for files on a host yet.")
             shows("4.0 KiB")
             row("pipe").do_action(0)
@@ -344,6 +382,8 @@ def exercise(front, accept, ssh_pid):
             assert front.files == asked
             x("key", F5)
             wait("GBK again", lambda: "中文编码" in shown())
+
+            pictures(wid)
             # Nothing runs on the host while nobody asks.
             wait("no helper", lambda: helpers() == 0)
 
@@ -483,7 +523,20 @@ def main():
     (host / "small.py").write_text("def one():\n    return 'one two'\n\n\none()\n")
     (host / "gbk.txt").write_bytes(GBK)
     (host / "only-here").touch()
-    (host / "photo.png").write_bytes(b"\x89PNG\r\n\x1a\n" + bytes(4088))
+    (host / "data.bin").write_bytes(b"\x7fELF" + bytes(4092))
+    # Noise does not shrink, so this one comes in many parts.
+    noise = Image.frombytes("RGB", (900, 700), os.urandom(900 * 700 * 3))
+    noise.paste((255, 0, 200), (150, 100, 750, 600))
+    noise.save(host / "photo.png")
+    whole = (host / "photo.png").read_bytes()
+    assert len(whole) > 700_000
+    (host / "cut.png").write_bytes(whole[:300_000])
+    with (host / "huge.png").open("wb") as huge:
+        huge.write(whole)
+        huge.truncate(9 << 20)
+    (host / "drawing.svg").write_text(DRAWING)
+    # The drawing names a file of this computer. It must not appear.
+    (SHOP / "secret.png").write_bytes(whole)
     os.mkfifo(host / "pipe")
     (host / "way-out").symlink_to("/etc/passwd")
     path = HOME / "front/control"

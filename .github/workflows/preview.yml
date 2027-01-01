@@ -165,8 +165,9 @@ jobs:
           files=(*.tar.gz *.deb *.rpm *.pkg.tar.zst *.AppImage *-macos-{x86_64,aarch64}.dmg)
           for cpu in "${cpus[@]}"; do files+=(*-windows-"$cpu"{.zip,-setup.exe}); done
           test "${#files[@]}" -eq $((12 + 2 * ${#cpus[@]}))
-          sha256sum -c "${files[@]/%/.sha256}"
           sha256sum "${files[@]}" > "$RUNNER_TEMP/packages.sha256"
+          # Each of them must name its own package, which sha256sum -c does not check.
+          cat "${files[@]/%/.sha256}" | diff - "$RUNNER_TEMP/packages.sha256"
 
       - name: Sign build provenance
         id: provenance
@@ -241,8 +242,10 @@ jobs:
           else
             windows=x64 choose=
           fi
-          sha256sum -c "${files[@]/%/.sha256}" "${others[@]/%/.sha256}"
           packages=("${files[@]}" "${others[@]}")
+          # Each checksum file must name its own package.
+          sha256sum "${packages[@]}" > "$RUNNER_TEMP/packages.sha256"
+          cat "${packages[@]/%/.sha256}" | diff - "$RUNNER_TEMP/packages.sha256"
           assets=("${packages[@]}" "${others[@]/%/.sha256}")
           # A previous attempt can succeed even if its response was lost. Accept
           # exactly these files, and only from this commit.
@@ -256,7 +259,8 @@ jobs:
             mkdir "$RUNNER_TEMP/published"
             cd "$RUNNER_TEMP/published"
             gh release download "$tag"
-            sha256sum -c "${others[@]/%/.sha256}"
+            sha256sum "${others[@]}" > "$RUNNER_TEMP/others.sha256"
+            cat "${others[@]/%/.sha256}" | diff - "$RUNNER_TEMP/others.sha256"
             for file in "${packages[@]}"; do
               # The provenance has the lines of sha256sum, so that no package can
               # have the name of another.
@@ -343,8 +347,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      attestations: read
       contents: write
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
       - name: Update the Nix and website installer downloads on main
         env:
           GH_TOKEN: ${{ github.token }}
@@ -360,15 +369,12 @@ jobs:
           fi
           # Take the published files. If all jobs ran again after the release, their
           # new archives can differ and are not published.
-          release=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets)
-          jq --arg version "$version" '
-            (.assets | map({key: .name, value: .digest}) | from_entries) as $digests |
-            def sha256($arch):
-              "gladterm-\($version)-linux-\($arch).tar.gz" as $name |
-              $digests[$name] // "" | capture("^sha256:(?<hex>[0-9a-f]{64})$").hex //
-                error("The release has no checksum of \($name).");
-            {version: $version, sha256: {x86_64: sha256("x86_64"), aarch64: sha256("aarch64")}}
-          ' <<< "$release" > "$RUNNER_TEMP/linux.json"
+          files=("gladterm-$version-linux-"{x86_64,aarch64}.tar.gz)
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" "${files[@]/#/--pattern=}"
+          .github/attested.sh "$GITHUB_REF_NAME" "${files[@]}"
+          sums=$(sha256sum "${files[@]}" | cut -c-64)
+          jq -n --arg version "$version" --arg sums "$sums" '($sums / "\n") as [$x86_64, $aarch64] |
+            {version: $version, sha256: {$x86_64, $aarch64}}' > "$RUNNER_TEMP/linux.json"
           # A previous attempt can succeed even if its response was lost.
           if gh api -H "Accept: application/vnd.github.raw+json" "$path?ref=main" |
             cmp -s - "$RUNNER_TEMP/linux.json"; then
@@ -393,6 +399,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     continue-on-error: true
+    # An older release must not check for the latest one before a newer release
+    # updates the tap, and write after it.
+    concurrency:
+      group: homebrew-tap
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:

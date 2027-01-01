@@ -5,6 +5,7 @@ on:
   push:
     branches: ['**']
     paths:
+      - .github/previous-tag.sh
       - .github/workflows/channels.yml
       - packaging/aur/**
       - packaging/scoop/**
@@ -51,8 +52,8 @@ jobs:
         run: |
           scripts/channels.py channels
           version=$(jq -r .version packaging/linux.json)
-          previous=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --json tagName \
-            --jq "map(.tagName) | .[index(\"v$version\") + 1] | ltrimstr(\"v\")")
+          previous=$(.github/previous-tag.sh "v$version")
+          previous=${previous#v}
           mkdir previous
           python3 - "$previous" > previous/snapcraft.yaml <<'PY'
           import sys

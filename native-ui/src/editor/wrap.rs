@@ -68,28 +68,36 @@ impl Element for WrappedCode {
         let layout = self.styled.layout();
         let draft = self.draft.read(cx);
         let source = draft.file();
+        let lines = layout.line_layouts();
         let mut breaks = Vec::new();
         let mut start = 0;
-        for line in layout.line_layouts() {
-            breaks.extend(line.row_starts().map(|at| start + at));
+        // A row of text from right to left can take another direction alone. Such a
+        // line wraps again in the copy.
+        let mut width = AvailableSpace::MaxContent;
+        for line in &lines {
+            if let Some(wrap) = line.wrap_width.filter(|_| line.has_rtl()) {
+                width = AvailableSpace::Definite(wrap);
+            } else {
+                breaks.extend(line.row_starts().map(|at| start + at));
+            }
             start += line.len() + 1;
         }
-        // A row shaped alone can take another direction than its line.
-        let whole = layout.line_layouts().iter().any(|line| line.has_rtl());
-        if whole
-            || !splits_operator(&breaks, |at| {
-                let at = self.base + at;
-                (at < source.byte_len()).then(|| source.byte(at))
-            })
-        {
+        if !splits_operator(&breaks, |at| {
+            let at = self.base + at;
+            (at < source.byte_len()).then(|| source.byte(at))
+        }) {
             return None;
         }
+        let mut text = layout.text();
+        for &at in breaks.iter().rev() {
+            text.insert(at, '\n');
+        }
         let mut rows = draft
-            .styled_code(layout.wrapped_text(), self.base, &breaks, cx)
+            .styled_code(text, self.base, &breaks, cx)
             .into_any_element();
         rows.prepaint_as_root(
             bounds.origin,
-            size(AvailableSpace::MaxContent, AvailableSpace::MaxContent),
+            size(width, AvailableSpace::MaxContent),
             window,
             cx,
         );

@@ -12,6 +12,7 @@ use crate::{
         browser::{tool, tool_icon},
         data::{self, Encoding},
         edit::encoding::choice,
+        image::{self, Picture, Viewport},
         note, notice, strip,
     },
     wire::host::{HostPath, Root, Start},
@@ -22,7 +23,7 @@ use futures_util::{
     future::select,
     lock::{Mutex, MutexGuard},
 };
-use gladterm_control::files::START;
+use gladterm_control::files::{MOST, START};
 use gpui::{
     Context, Div, Entity, FocusHandle, KeyDownEvent, Modifiers, Stateful, Subscription, Window,
     div, prelude::*, px, relative, rgb,
@@ -39,6 +40,7 @@ pub(super) struct Got {
     partial: bool,
     /// Missing if this is no text.
     text: Option<(Encoding, Rope)>,
+    picture: Option<Picture>,
 }
 
 pub(super) enum Step {
@@ -60,16 +62,27 @@ impl Got {
             bytes,
             partial,
         } = start;
-        // Nothing came of a file that is no text, but an empty one is.
-        let text = (!bytes.is_empty() || size == 0)
-            .then(|| decode(&bytes, partial, encoding))
-            .flatten()
-            .map(|(encoding, text)| (encoding, Rope::from(text)));
+        let text =
+            decode(&bytes, partial, encoding).map(|(encoding, text)| (encoding, Rope::from(text)));
+        let drawing = text.as_ref().map(|(_, text)| text);
+        let drawing = drawing.filter(|text| !partial && image::holds_svg(text));
+        let picture = drawing.map(image::from_svg);
         Self {
             size,
             bytes,
             partial,
             text,
+            picture,
+        }
+    }
+
+    fn picture(size: u64, picture: Picture) -> Self {
+        Self {
+            size,
+            bytes: Vec::new(),
+            partial: false,
+            text: None,
+            picture: Some(picture),
         }
     }
 }
@@ -91,17 +104,30 @@ pub(super) async fn fetch(
 ) {
     let all = async {
         let mut files = open(&route, &root).await?;
-        let is_text = |part: &[u8]| decode(part, true, encoding).is_some();
+        let is_text =
+            |part: &[u8]| !image::is_raster(part) && decode(part, true, encoding).is_some();
         let start = files.read(&path, START, is_text, |_| ()).await?;
+        let size = start.size;
+        let progress = |read| {
+            let _ = steps.unbounded_send(Step::Percent(read as u64 * 100 / size.max(1)));
+        };
+        if image::is_raster(&start.bytes) {
+            if size > MOST as u64 {
+                return Ok(Got::picture(size, Picture::too_large()));
+            }
+            let _turn = turn().await;
+            let all = files.read(&path, MOST, |_| true, progress).await?;
+            return Ok(Got::picture(all.size, image::from_bytes(&all.bytes)));
+        }
         let got = Got::new(start, encoding);
         if got.text.is_none() || !got.partial || got.size > TEXT as u64 {
             return Ok(got);
         }
-        let size = got.size;
-        let _ = steps.unbounded_send(Step::Start(got));
-        let progress = |read| {
-            let _ = steps.unbounded_send(Step::Percent(read as u64 * 100 / size));
-        };
+        // A drawing is not shown as text first.
+        let drawing = matches!(&got.text, Some((_, text)) if image::holds_svg(text));
+        if !drawing {
+            let _ = steps.unbounded_send(Step::Start(got));
+        }
         let _turn = turn().await;
         // Again from its start, so that all of it is from one moment.
         let all = files.read(&path, TEXT, |_| true, progress).await?;
@@ -117,6 +143,9 @@ pub(super) struct Shown {
     bytes: Vec<u8>,
     partial: bool,
     text: Option<(Encoding, Entity<Draft>)>,
+    picture: Option<Picture>,
+    /// Whether the picture is on screen and not its source.
+    pictured: bool,
 }
 
 pub(super) struct Find {
@@ -128,13 +157,20 @@ pub(super) struct Find {
 
 impl Shown {
     pub fn is_partial(&self) -> bool {
-        self.partial
+        self.partial && self.text.is_some()
     }
 
-    /// Text that has at least one character.
+    /// Its picture leaves the graphics card.
+    pub fn release(&self, cx: &mut gpui::App) {
+        if let Some(image) = self.picture.as_ref().and_then(Picture::still) {
+            cx.drop_image(image, None);
+        }
+    }
+
+    /// Text on screen that has at least one character.
     pub fn code(&self) -> Option<&Entity<Draft>> {
         let (_, code) = self.text.as_ref()?;
-        (!self.bytes.is_empty()).then_some(code)
+        (!self.bytes.is_empty() && !self.pictured).then_some(code)
     }
 }
 
@@ -145,11 +181,18 @@ impl HostView {
 
     /// The same file stays where it was.
     pub(super) fn show(&mut self, path: HostPath, got: Got, cx: &mut Context<Self>) {
-        let old = self.file.take().filter(|file| file.path == path);
+        let old = self.file.take();
+        if let Some(old) = &old {
+            old.release(cx);
+        }
+        let old = old.filter(|file| file.path == path);
         if old.is_none() {
+            self.viewport = Viewport::default();
             self.drop_find(cx);
             self.encodings = false;
         }
+        let as_text = |file: &Shown| file.picture.is_some() && !file.pictured;
+        let pictured = got.picture.is_some() && !old.as_ref().is_some_and(as_text);
         let old = old.and_then(|file| file.text);
         let text = got.text.map(|(encoding, text)| {
             let code = match old {
@@ -170,6 +213,8 @@ impl HostView {
             bytes: got.bytes,
             partial: got.partial,
             text,
+            picture: got.picture,
+            pictured,
         });
         self.mark_found(cx);
         cx.notify();
@@ -389,6 +434,23 @@ impl HostView {
             .px_2()
             .child(path_end(self.label(&file.path)).flex_1())
             .child(div().flex_none().text_color(rgb(ui.muted)).child(size));
+        if file.picture.is_some() && file.text.is_some() {
+            let mode = |label, icon, picture| {
+                let selected = file.pictured == picture;
+                crate::button::mode(label, icon, 24., selected, cx)
+                    .aria_toggled(selected.into())
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        if let Some(file) = &mut view.file {
+                            file.pictured = picture;
+                        }
+                        view.encodings = false;
+                        cx.notify();
+                    }))
+            };
+            let text = mode("Text", crate::icon!("file-text", 16.), false);
+            let image = mode("Image", crate::icon!("image", 16.), true);
+            bar = bar.child(crate::button::switch(2., cx).child(text).child(image));
+        }
         let mut open = None;
         if let (Some((encoding, _)), Some(_)) = (&file.text, file.code()) {
             let choose = tool("Change Encoding", div().child(encoding.label()), ui)
@@ -423,6 +485,10 @@ impl HostView {
             .border_t_1()
             .border_color(rgb(ui.border))
             .child(bar);
+        if let Some(picture) = file.picture.as_ref().filter(|_| file.pictured) {
+            let picture = picture.view(&self.viewport, |view: &mut Self| &mut view.viewport, cx);
+            return pane.child(picture);
+        }
         if file.text.is_none() {
             return pane.child(notice(ui, tr("No preview for files on a host yet.")));
         }

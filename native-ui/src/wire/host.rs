@@ -93,7 +93,7 @@ pub struct Listing {
     pub left_out: bool,
 }
 
-/// The start of a file, or nothing but its size.
+/// The start of a file, or all of it.
 pub struct Start {
     pub size: u64,
     pub bytes: Vec<u8>,
@@ -153,8 +153,8 @@ impl Files {
         })
     }
 
-    /// Up to `most` bytes from the start of a file, if its first part passes
-    /// `wanted`. Tells `progress` how many have arrived.
+    /// Up to `most` bytes from the start of a file, or only its first part if that
+    /// does not pass `wanted`. Tells `progress` how many have arrived.
     pub async fn read(
         &mut self,
         path: &HostPath,
@@ -190,9 +190,7 @@ impl Files {
             within(ANSWER, self.0.0.read_exact(&mut bytes[from..])).await?;
             ahead = if start.elapsed() < QUICK { 4 } else { 1 };
             progress(bytes.len());
-            if from == 0 && !wanted(&bytes) {
-                bytes.clear();
-            } else if !part.end {
+            if !part.end && (from > 0 || wanted(&bytes)) {
                 continue;
             }
             return Ok(Start {

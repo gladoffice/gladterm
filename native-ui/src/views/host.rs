@@ -4,7 +4,9 @@
 //! Each action has its own connection, so nothing runs on the host in between.
 mod preview;
 
-use super::{chevron, data::Encoding, explorer, icons, note, notice, status_bar, tip};
+use super::{
+    chevron, data::Encoding, explorer, icons, image::Viewport, note, notice, status_bar, tip,
+};
 use crate::{
     button::button,
     i18n::{msg, tr},
@@ -175,6 +177,8 @@ pub(crate) struct HostView {
     percent: Option<u64>,
     file: Option<Shown>,
     text_focus: FocusHandle,
+    /// Where a picture is and how large.
+    viewport: Viewport,
     find: Option<Find>,
     /// The Find field that went away with its file.
     old_field: Option<FocusHandle>,
@@ -287,6 +291,7 @@ fn plain(name: &str) -> String {
 impl HostView {
     /// It loads nothing before it is visible.
     pub(crate) fn new(route: Route, host: Arc<str>, cx: &mut Context<Self>) -> Self {
+        cx.on_release(|view, cx| view.close_file(cx)).detach();
         Self {
             route,
             host,
@@ -305,6 +310,7 @@ impl HostView {
             percent: None,
             file: None,
             text_focus: cx.focus_handle(),
+            viewport: Viewport::default(),
             find: None,
             old_field: None,
             encoding: None,
@@ -614,10 +620,12 @@ impl HostView {
         }
     }
 
-    fn close_file(&mut self, cx: &gpui::App) {
+    fn close_file(&mut self, cx: &mut gpui::App) {
         self.asked = None;
         self.reading = None;
-        self.file = None;
+        if let Some(file) = self.file.take() {
+            file.release(cx);
+        }
         self.file_error = None;
         self.drop_find(cx);
         self.encodings = false;

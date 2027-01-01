@@ -22,6 +22,7 @@ from crash import shell, window
 from editor import clipboard, set_clipboard
 from flow import (
     CLI,
+    ROOT,
     SOCKET,
     Connection,
     capture,
@@ -112,8 +113,12 @@ class Front:
 
 
 def helpers():
+    """Those of this checkout. Another test can run at the same time."""
     rows = sp.check_output(["ps", "-Ao", "args="], text=True).splitlines()
-    return sum("/gladterm --internal-files " in row for row in rows)
+    return sum(
+        row.startswith(f"{ROOT}/") and "/gladterm --internal-files " in row
+        for row in rows
+    )
 
 
 def shows(text):
@@ -182,6 +187,7 @@ def try_to_edit(name):
     row(name).do_action(0)
     whole = (HOST / name).read_text()
     wait("small text", lambda: shown() == whole)
+    shows("Read only")
     x("key", "Tab", "ctrl+Home", "Down", "shift+End")
     wait("the text has the keyboard", in_text)
 
@@ -309,7 +315,6 @@ def exercise(front, accept, ssh_pid):
             # The tab names the host, and the bar names both.
             shows("Files on workstation")
             shows(f"workstation:{SHOP}")
-            shows("Read only")
             row("src").do_action(0)
             row("main.rs")
             x("key", "End")
@@ -567,6 +572,7 @@ def main():
     long = "".join(f"line {i}\n" for i in range(1, LINES + 1))
     (host / "long.txt").write_text(long)
     (host / "small.py").write_text("def one():\n    return 'one two'\n\n\none()\n")
+    (host / "small.py").chmod(0o444)
     (host / "gbk.txt").write_bytes(GBK)
     (host / "other-gbk.txt").write_bytes(OTHER)
     (host / "long-gbk.txt").write_bytes(GBK * 2000)
@@ -589,9 +595,16 @@ def main():
     (SHOP / "secret.png").write_bytes(whole)
     os.mkfifo(host / "pipe")
     (host / "way-out").symlink_to("/etc/passwd")
-    path = HOME / "front/control"
-    front = Front(path)
+    front = Front(HOME / "front/control")
     front.text = lambda text: (host / "src/main.rs").write_text(f"{text}\n")
+    with connected(HOME / "front/control") as (accept, ssh_pid):
+        exercise(front, accept, ssh_pid)
+    print("Files of an SSH host: tree, text, links, old and slow hosts, reconnect OK")
+
+
+@contextlib.contextmanager
+def connected(path):
+    """A host with one terminal, whose service is behind this socket."""
     config = HOME / ".config/gladterm"
     keep_sessions()
     (config / "hosts.json").write_text(
@@ -619,7 +632,7 @@ def main():
             )
             ssh.chmod(0o700)
             os.environ["PATH"] = f"{HOME}:{os.environ['PATH']}"
-            exercise(front, accept, ssh_pid)
+            yield accept, ssh_pid
         except Exception:
             print(everything())
             raise
@@ -627,7 +640,6 @@ def main():
             # bwrap ends with the daemon, but not the other way around.
             sp.run(["pkill", "-P", str(service.pid)], check=False)
             service.wait(10)
-    print("Files of an SSH host: tree, text, links, old and slow hosts, reconnect OK")
 
 
 if __name__ == "__main__":

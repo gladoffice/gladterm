@@ -109,7 +109,6 @@ class Service(unittest.TestCase):
 
         return answer
 
-
     def open_files(self):
         """A window that stays connected, and the process ID of its helper."""
         window = self.connect()
@@ -127,7 +126,10 @@ class Service(unittest.TestCase):
 
         def ended():
             row = subprocess.run(
-                ["ps", "-o", "stat=", "-p", helper], capture_output=True, text=True
+                ["ps", "-o", "stat=", "-p", helper],
+                check=False,
+                capture_output=True,
+                text=True,
             ).stdout
             return not row.strip() or row.startswith("Z")
 
@@ -435,7 +437,9 @@ class Settings(Service):
         os.mkfifo(settings)
         call = {"command": "terminal list", "args": {}}
         start = time.monotonic()
-        self.assertIn("decision", self.call("authorize", pid=0, level="read", call=call))
+        self.assertIn(
+            "decision", self.call("authorize", pid=0, level="read", call=call)
+        )
         self.assertLess(time.monotonic() - start, 2)
 
 

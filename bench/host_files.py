@@ -167,7 +167,7 @@ def measure(remote, folder, session, megabits, trip, ahead):
                 for name in ("text", "random"):
                     done, took = Event(), []
 
-                    def take():
+                    def take(name=name, took=took, done=done):
                         start = monotonic()
                         read(str(local), str(folder), name, ahead)
                         took.append(monotonic() - start)

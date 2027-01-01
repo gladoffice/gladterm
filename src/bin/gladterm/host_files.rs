@@ -632,6 +632,8 @@ mod tests {
                     LEFT.lock().unwrap().as_ref().unwrap().send(()).unwrap()
                 })
             });
+            // macOS refuses to set up a socket whose other end has closed already.
+            ours.read_exact(&mut [0; b"{\"ok\":true}\n".len()]).unwrap();
             ours.write_all(request).unwrap();
             ours
         };

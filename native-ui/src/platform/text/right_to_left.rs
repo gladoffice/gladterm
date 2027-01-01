@@ -19,12 +19,16 @@ const BLANKS: &str = "שלום עולם  ";
 const LONG: &str = "הפעלה 125 תמשיך לפעול ברקע. אפשר להתחבר (Ctrl+O) אליה שוב";
 
 fn lay_out(text: &str, width: Option<Pixels>) -> WrappedLine {
+    lay_out_rows(text, width, None)
+}
+
+fn lay_out_rows(text: &str, width: Option<Pixels>, rows: Option<usize>) -> WrappedLine {
     let run = TextRun {
         len: text.len(),
         font: Face::Interface.font(&Default::default()),
         ..Default::default()
     };
-    let lines = system().shape_text(text.to_owned().into(), px(14.), &[run], width, None);
+    let lines = system().shape_text(text.to_owned().into(), px(14.), &[run], width, rows);
     lines.unwrap().remove(0)
 }
 
@@ -121,8 +125,8 @@ fn faults(text: &str, width: Option<Pixels>) -> (Vec<usize>, Vec<usize>) {
     for (number, ends) in rows.windows(2).enumerate() {
         let top = HEIGHT * number as f32;
         for letter in row(text, ends[0]..ends[1], &advances) {
-            // The start of a row is also the end of the row above.
-            if letter.start != ends[0] || number == 0 {
+            // GPUI shows the start of a Latin row at the end of the row above.
+            if letter.start != ends[0] || number == 0 || line.has_rtl() {
                 let caret = line.position_for_index(letter.start, HEIGHT).unwrap();
                 let far = f32::from(caret.x) - letter.leading();
                 if caret.y != top || far.abs() > NEAR {
@@ -199,7 +203,13 @@ fn the_first_row_has_the_first_words() {
 
 #[test]
 fn carets_and_clicks_are_right_in_every_row() {
-    for (text, width) in [(HEBREW, 70.), (NUMBERS, 110.), (LONG, 260.), (LONG, 160.)] {
+    for (text, width) in [
+        (HEBREW, 70.),
+        (NUMBERS, 110.),
+        (LONG, 260.),
+        (LONG, 160.),
+        (MIXED, 90.),
+    ] {
         assert_eq!(faults(text, Some(px(width))), (vec![], vec![]), "{text}");
     }
 }
@@ -239,14 +249,84 @@ fn a_selection_covers_its_letters() {
     assert!(lay_out(LATIN, None).bidi_spans(&(0..4)).is_none());
 }
 
+/// The start of a wrapped row is in that row, and a place beside a row stays in it.
+#[test]
+fn every_caret_is_in_one_row() {
+    for (text, width) in [(HEBREW, 70.), (NUMBERS, 110.), (LONG, 160.), (LONG, 30.)] {
+        let line = lay_out(text, Some(px(width)));
+        for (number, start) in [0].into_iter().chain(line.row_starts()).enumerate() {
+            let top = HEIGHT * number as f32;
+            assert_eq!(line.position_for_index(start, HEIGHT).unwrap().y, top);
+            for x in [-5., width + 5.] {
+                let beside = point(px(x), top + HEIGHT / 2.);
+                let at = line.caret_for_position(beside, HEIGHT).unwrap_err();
+                assert_eq!(line.position_for_index(at, HEIGHT).unwrap().y, top);
+            }
+        }
+    }
+}
+
+/// Up and Down look for the caret at the place of the last one, moved a little.
+#[test]
+fn the_place_of_a_caret_leads_back_to_it() {
+    for (text, width) in [
+        (HEBREW, None),
+        (MIXED, None),
+        (NUMBERS, None),
+        (LONG, Some(160.)),
+    ] {
+        let line = lay_out(text, width.map(px));
+        for at in text.char_indices().map(|c| c.0).chain([text.len()]) {
+            let place = line.position_for_index(at, HEIGHT).unwrap();
+            let near = place + point(px(0.1), HEIGHT / 2.);
+            let found = line
+                .caret_for_position(near, HEIGHT)
+                .unwrap_or_else(|end| end);
+            // Some bytes share a place, such as a blank without width.
+            let found = line.position_for_index(found, HEIGHT).unwrap();
+            assert_eq!(found, place, "{text}: {at}");
+        }
+    }
+}
+
+#[test]
+fn blanks_neither_start_a_row_nor_move_it() {
+    let word = lay_out("שלום", None).width();
+    let line = lay_out("שלום  שלום", Some(word + px(1.)));
+    assert_eq!(starts(&line).unwrap(), [0, 10]);
+    assert_eq!(line.position_for_index(8, HEIGHT).unwrap().x, px(0.));
+    // Blanks typed at the end take the room that is left, and no more.
+    let line = lay_out(BLANKS, Some(px(70.)));
+    let typed = lay_out("שלום          ", Some(word + px(1.)));
+    assert!(line.width() > lay_out(HEBREW.split_at(17).0, None).width());
+    assert_eq!(
+        (typed.wrap_boundaries().len(), typed.width()),
+        (0, word + px(1.))
+    );
+}
+
+#[test]
+fn a_preview_of_some_rows_has_the_words_of_those_rows() {
+    let whole = starts(&lay_out(LONG, Some(px(160.)))).unwrap();
+    assert!(whole.len() > 2);
+    for rows in 1..whole.len() {
+        let line = lay_out_rows(LONG, Some(px(160.)), Some(rows));
+        assert_eq!(starts(&line).unwrap(), whole[..rows]);
+        let mut glyphs = line.runs().iter().flat_map(|run| &run.glyphs);
+        assert!(glyphs.all(|glyph| glyph.index < whole[rows]));
+    }
+}
+
 /// Other text must not pay for the order of rows.
 #[test]
 #[ignore = "measurement: run with --ignored --nocapture"]
-fn time_to_lay_out_long_lines_from_left_to_right() {
+fn time_to_lay_out_long_lines() {
     let system = system();
     let chinese = "这是一段很长的中文文本，用来测量换行的时间。".repeat(90);
-    for text in ["plain words and code() in a row ".repeat(125), chinese] {
-        let mut times: Vec<_> = (100..400)
+    let english = "plain words and code() in a row ".repeat(125);
+    let hebrew = "הפעלה 125 תמשיך לפעול ברקע ".repeat(1000);
+    for (text, width, count) in [(english, 600., 60), (chinese, 600., 60), (hebrew, 80., 6)] {
+        let mut times: Vec<_> = (100..100 + count)
             .map(|number| {
                 // A new text is not in the cache.
                 let text = format!("{number} {text}");
@@ -256,7 +336,7 @@ fn time_to_lay_out_long_lines_from_left_to_right() {
                     ..Default::default()
                 };
                 let start = std::time::Instant::now();
-                let lines = system.shape_text(text.into(), px(14.), &[run], Some(px(600.)), None);
+                let lines = system.shape_text(text.into(), px(14.), &[run], Some(px(width)), None);
                 let time = start.elapsed();
                 assert!(lines.unwrap()[0].wrap_boundaries().len() > 20);
                 time
@@ -267,7 +347,7 @@ fn time_to_lay_out_long_lines_from_left_to_right() {
             "{} bytes: fastest {:?}, median {:?}",
             text.len(),
             times[0],
-            times[150]
+            times[times.len() / 2]
         );
     }
 }

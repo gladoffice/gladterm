@@ -370,7 +370,7 @@ impl LineLayout {
         (left, right)
     }
 
-    pub(super) fn compute_wrap_boundaries(
+    fn compute_wrap_boundaries(
         &self,
         text: &str,
         wrap_width: Pixels,
@@ -592,6 +592,16 @@ impl WrappedLineLayout {
         self._index_for_position(position, line_height, true)
     }
 
+    /// The place for the caret at a position: in front of the character there, or in a
+    /// line that has text from right to left the closest one on screen.
+    pub fn caret_for_position(
+        &self,
+        position: Point<Pixels>,
+        line_height: Pixels,
+    ) -> Result<usize, usize> {
+        self._index_for_position(position, line_height, self.has_rtl())
+    }
+
     fn _index_for_position(
         &self,
         position: Point<Pixels>,
@@ -656,7 +666,7 @@ impl WrappedLineLayout {
     /// Returns the pixel position for the given byte index.
     pub fn position_for_index(&self, index: usize, line_height: Pixels) -> Option<Point<Pixels>> {
         if let Some(places) = &self.places {
-            let (row, x) = places.position(index)?;
+            let (row, x) = places.position(index);
             return Some(point(x, row as f32 * line_height));
         }
         let mut line_start_ix = 0;
@@ -712,7 +722,7 @@ pub(crate) struct LineLayoutCache {
 }
 
 #[derive(Default)]
-pub(super) struct WrapScratch {
+struct WrapScratch {
     glyph_indices: FxHashSet<usize>,
     break_indices: Vec<usize>,
 }
@@ -871,13 +881,7 @@ impl LineLayoutCache {
             drop(state);
             let text = SharedString::from(text);
             let unwrapped_layout = self.layout_line::<&SharedString>(&text, font_size, runs, None);
-            let arranged = bidi::arrange(
-                &unwrapped_layout,
-                &text,
-                wrap_width,
-                max_lines,
-                &mut self.wrap_scratch.borrow_mut(),
-            );
+            let arranged = bidi::arrange(&unwrapped_layout, &text, wrap_width, max_lines);
             let (unwrapped_layout, wrap_boundaries, places) = if let Some(arranged) = arranged {
                 (Arc::new(arranged.0), arranged.1, Some(Box::new(arranged.2)))
             } else if let Some(wrap_width) = wrap_width {

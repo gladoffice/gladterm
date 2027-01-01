@@ -26,6 +26,37 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2027-01-01 · Files on an SSH host
+
+| | |
+|---|---|
+| Change | `9efcc26c` to `7dfeed04` show the files of an SSH host in a read-only view. `371ad66c` to `9f87f14b` add whole texts up to 4 MiB and pictures up to 8 MiB. |
+| Models | Claude Opus 5.6 wrote them. Codex (`gpt-6.3-astra`) read the view twice. Another instance of Claude Opus 5.6 read the third round of the view, the whole texts and the pictures. |
+| Findings | From reading only. The first round had 11 P1: a replaced folder could be shown in place of the opened one, a helper could outlive a crashed service, and starting one could hold up all terminals, among others. The second round left three. The last reading found nothing serious. |
+| Outcome | Repaired, except that returning to a view reads the file again. |
+| Read only by the coordinating Claude | `5d078a15` and `94cd433a`, which answer the last reading |
+| Not checked | Typing over a real slow SSH line, and the view by hand on macOS and Windows |
+
+### 2027-01-01 · Input and drafts on phones
+
+| | |
+|---|---|
+| Change | `fbc85758` to `bb8b5803` send keys as the desktop does, name every input without an answer as uncertain and let **Back** always leave. `a91baa88` keeps drafts after a lost connection. `904cd5a8` to `eb062054` keep the warning about waiting input. |
+| Models | Claude Opus 5.6 wrote them. Codex (`gpt-6.3-astra`) read the apps twice, before and after the first repairs. Another instance of Claude Opus 5.6 read the commits up to `904cd5a8`. |
+| Findings | From reading only. P0: a press that began on one prompt could answer the next one, and text typed during **Release** was lost. The last reading found nothing serious. |
+| Outcome | Repaired |
+| Read only by the coordinating Claude | `b59549f1` and `eb062054`, which answer the last reading |
+| Not checked | Real phones |
+
+### 2026-12-31 · Light theme, small pictures and full-screen programs
+
+| | |
+|---|---|
+| Change | `0832a5a5` to `569b4108` repair colors, copy buttons, small pictures and the keys of Settings. `82f1d385` and `d689dab9` settle rarer points of earlier reviews. |
+| Models | Claude Opus 5.6 wrote them. Another instance and then Codex (`gpt-6.3-astra`) read them. |
+| Findings | Seven in the colors and keys, two of them serious. Repaired once; the repairs were not read again by another model. |
+| Taken back | `13560778` kept marks behind a full-screen program when the width changed. Three reviews found a mark on a wrong row, so `e90aa344` restores the former behavior. |
+
 ### 2027-01-01 · Chat layout, its page in Settings, forms and Reopen
 
 | | |

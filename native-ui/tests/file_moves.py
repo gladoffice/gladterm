@@ -339,12 +339,14 @@ class FileMoves(ProjectDesktop):
     def test_rename_without_typing_keeps_a_name_that_is_not_utf8(self):
         # From an old archive or disk. The field shows a replacement character.
         self.source.rename(os.fsdecode(b"src/caf\xe9.rs"))
+        names = sorted(os.listdir(b"src"))
+        self.assertIn(b"caf\xe9.rs", names)
         with self.project_window():
             choose(1, "rename")
             wait("Rename button", rename_dialog)
             keys("Return")
             wait("dialog closed", lambda: not rename_dialog())
-            self.assertEqual(os.listdir(b"src"), [b"caf\xe9.rs"])
+            self.assertEqual(sorted(os.listdir(b"src")), names)
 
     def test_move_file_keeps_both_versions_on_collision_and_accepts_correction(self):
         original = self.source.read_bytes()

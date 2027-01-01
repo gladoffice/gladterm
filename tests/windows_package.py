@@ -209,11 +209,15 @@ def test_foreign_files(package):
         assert value(menus[0]) is None and value(menus[0], "Icon") is None
         for menu in menus[1:]:
             assert (value(rf"{menu}\command") is None) == (task == "!folder"), menu
+    # The user can also change an entry of setup later.
+    winreg.SetValue(winreg.HKEY_CURRENT_USER, rf"{menus[1]}\command", 1, "mine")
     assert package.uninstall() == 0
     wait("the uninstaller", lambda: not APP.exists())
-    assert value(rf"{menus[0]}\command") == ("mine", winreg.REG_SZ)
-    assert all(value(rf"{menu}\command") is None for menu in menus[1:])
-    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, rf"{menus[0]}\command")
+    for menu in menus[:2]:
+        assert value(rf"{menu}\command") == ("mine", winreg.REG_SZ), menu
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, rf"{menu}\command")
+    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, menus[1])
+    assert value(menus[2]) is None and value(rf"{menus[2]}\command") is None
     # An entry of the user can also do without a command.
     winreg.SetValue(winreg.HKEY_CURRENT_USER, menus[0], winreg.REG_SZ, "mine")
     package.install("/MERGETASKS=folder,!path")

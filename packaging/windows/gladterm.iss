@@ -93,9 +93,10 @@ Root: HKCU; Subkey: "{#App}\shell\open\command"; ValueType: string; ValueData: "
 #sub FolderEntry
   #define Key "Software\Classes\" + Kinds[I] + "\shell\GladTerm"
 Root: HKCU; Subkey: "{#Key}"; ValueType: none; Flags: deletekey; Tasks: not folder; Check: IsOurMenu('{#Key}')
-; The command comes first. It makes the entry ours, and the rest follows.
+; The command comes first. It makes the entry ours, and the rest follows. The code
+; below removes the entry, if it is still ours.
 Root: HKCU; Subkey: "{#Key}\command"; ValueType: string; ValueData: """{app}\gladterm-start.exe"" open --cd ""%V\."""; Tasks: folder; Check: MayAddMenu('{#Key}')
-Root: HKCU; Subkey: "{#Key}"; ValueType: string; ValueData: "{cm:OpenFolder}"; Flags: uninsdeletekey; Tasks: folder; Check: IsOurMenu('{#Key}')
+Root: HKCU; Subkey: "{#Key}"; ValueType: string; ValueData: "{cm:OpenFolder}"; Tasks: folder; Check: IsOurMenu('{#Key}')
 Root: HKCU; Subkey: "{#Key}"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\gladterm-start.exe"; Tasks: folder; Check: IsOurMenu('{#Key}')
 #endsub
 #for {I = 0; I < 3; I++} FolderEntry
@@ -234,6 +235,12 @@ begin
   Result := RegQueryStringValue(HKCU, Key + '\command', '', Command) and
     ((CompareText(Command, ExpandConstant('"{app}\') + Rest) = 0) or
     (CompareText(Command, '"' + AddBackslash(Installed) + Rest) = 0));
+end;
+
+procedure DeleteMenu(Key: String);
+begin
+  if IsOurMenu(Key) and not RegDeleteKeyIncludingSubkeys(HKCU, Key) then
+    Log('Cannot delete ' + Key);
 end;
 
 function MayAddMenu(Key: String): Boolean;
@@ -600,6 +607,10 @@ begin
       DeleteFile(ExpandConstant('{app}\7z.dll'));
     if AddedToPath <> '' then
       ChangePath(AddedToPath, False);
+#sub DeleteFolderEntry
+    DeleteMenu('Software\Classes\{#Kinds[I]}\shell\GladTerm');
+#endsub
+#for {I = 0; I < 3; I++} DeleteFolderEntry
   end;
   if Step = usPostUninstall then begin
     Remove := Pos(' /DELETEDATA ', Uppercase(GetCmdTail) + ' ') > 0;

@@ -26,6 +26,8 @@ Utiliza el mismo perfil para enumerar sesiones y comprobar si hay trabajo en los
 
 Si un prompt de colores se ajusta a varias líneas junto a Archivos y Editor y el cursor se desplaza al interior del prompt al ensanchar la ventana, comprueba `bash --version` en el host de la sesión. Los parches GNU [20 de Bash 5.3](https://ftp.gnu.org/gnu/bash/bash-5.3-patches/bash53-020) y [6 de Readline 8.3](https://ftp.gnu.org/gnu/readline/readline-8.3-patches/readline83-006) corrigen el cálculo de la anchura del prompt. Utiliza un paquete con la corrección e inicia un shell nuevo. Volver a vincularte a una sesión conserva el proceso del shell existente.
 
+Bash 5.1 y anteriores también dejan copias de un prompt de una sola línea más ancho que la ventana cuando cambias su tamaño. Bash 5.2 y Zsh 5.8 o posterior vuelven a dibujar ese prompt limpiamente.
+
 Si el host aún no puede actualizarse, un prompt corto evita que se divida en varias líneas. Con un prompt de Bash vacío, ejecuta `PS1='\$ '` para probarlo en este shell. Para mantener la ruta en su propia línea, prueba `PS1='\w\n\$ '`. Ningún comando modifica los archivos de inicio del shell. En las versiones afectadas, Readline puede enviar un desplazamiento del cursor sin borrado cuando pulsas Retroceso. GladTerm debe conservar el texto original para los programas que se desplazan deliberadamente sobre él.
 
 ## Sesiones e inicio

@@ -26,6 +26,8 @@ Utilisez le même profil pour lister les sessions et vérifier si un travail est
 
 Si une invite colorée passe à la ligne à côté de Fichiers et de l’Éditeur, et que le curseur se retrouve dans l’invite quand vous élargissez la fenêtre, vérifiez `bash --version` sur l’hôte de la session. Le [correctif 20 de Bash 5.3](https://ftp.gnu.org/gnu/bash/bash-5.3-patches/bash53-020) et le [correctif 6 de Readline 8.3](https://ftp.gnu.org/gnu/readline/readline-8.3-patches/readline83-006) du projet GNU corrigent le calcul de la largeur de l’invite. Utilisez un paquet qui intègre le correctif, puis lancez un nouveau shell. Si vous vous rattachez à une session, vous retrouvez le même processus de shell.
 
+Avec Bash 5.1 et les versions antérieures, une invite d’une seule ligne plus large que la fenêtre laisse aussi des copies après un redimensionnement. Bash 5.2 et Zsh 5.8 ou plus récent redessinent proprement ce type d’invite.
+
 Si l’hôte ne peut pas encore être mis à jour, une invite courte évite le retour à la ligne. À une invite Bash vide, exécutez `PS1='\$ '` pour l’essayer dans ce shell. Pour garder le chemin sur sa propre ligne, essayez plutôt `PS1='\w\n\$ '`. Aucune de ces commandes ne modifie les fichiers de démarrage du shell. Sur les versions concernées, lorsque vous appuyez sur Retour arrière, Readline peut envoyer une instruction de déplacement du curseur sans instruction d’effacement. GladTerm doit conserver le texte d’origine pour les programmes qui déplacent volontairement le curseur dessus.
 
 ## Sessions et démarrage

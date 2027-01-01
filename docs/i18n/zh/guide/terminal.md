@@ -28,7 +28,7 @@ Shell在**终端**中启动。GladTerm提供第二种视图时，标题栏左侧
 
 **设置→终端**有两个相互独立的选项，均默认关闭。**按Ctrl+V粘贴**使用与**Ctrl+Shift+V**相同的剪贴板检查。如果剪贴板中只有图片，程序会收到Ctrl+V，以便Claude Code附加该图片。**选中文本时按Ctrl+C复制**会在有选区时复制选区，否则将Ctrl+C传递给程序。中断正在运行的命令前请清除选区。如果你需要在Shell中用Ctrl+V原样输入下一个字符，或在Vim中使用它进行块选择，请关闭Ctrl+V粘贴功能。
 
-当前焦点窗格中的程序可以通过OSC 52复制文字，例如在Claude Code中选中文字时。Vim、Neovim和tmux需要开启自身的OSC 52选项。此功能也适用于SSH，不需要`wl-copy`之类的辅助程序，最大接受约768 KiB的内容。GladTerm会忽略来自其他窗格、非活动窗口和你只能旁观、不能控制的会话的请求。程序永远无法读取剪贴板。如需禁用此功能，请取消选中**设置→终端→允许程序复制到剪贴板**。如果会话服务在升级前已经启动，则需要先[重启](../linux-release.md#switch-the-daemon)。
+当前焦点窗格中的程序可以通过OSC 52复制文字，例如在Claude Code中选中文字时。Vim、Neovim和tmux需要开启自身的OSC 52选项。此功能也适用于SSH，不需要`wl-copy`之类的辅助程序，最大接受约768 KiB的内容。GladTerm会忽略来自其他窗格、非活动窗口和你只能旁观、不能控制的会话的请求。如果窗口在两秒内重新变为活动状态，仍会接受请求，因为`wl-copy`之类的工具可能暂时抢走焦点。程序永远无法读取剪贴板。如需禁用此功能，请取消选中**设置→终端→允许程序复制到剪贴板**。如果会话服务在升级前已经启动，则需要先[重启](../linux-release.md#switch-the-daemon)。
 
 捕获鼠标的程序可以接收垂直及水平滚轮事件。GladTerm支持传统单元格坐标以及[xterm扩展坐标格式](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html#h3-Extended-coordinates)：UTF-8（1005）、SGR（1006）和SGR pixels（1016）。像素坐标以9×19像素的单元格为基准，这是程序查询时得到的尺寸。在不同字号和缩放比例下、分屏中及SSH连接中，此尺寸均保持不变。使用SGR的程序会针对按下的每个鼠标按钮接收到单独的释放事件。如需查看本地滚动历史，请按住**Shift**再滚动。
 
@@ -39,7 +39,7 @@ Shell在**终端**中启动。GladTerm提供第二种视图时，标题栏左侧
 | Shift+Insert或鼠标中键单击 | 粘贴Linux主选区。正在使用鼠标的程序可能会自行接收此次点击。 |
 | 右键单击 | 默认打开终端菜单。开启**设置→终端→右键复制或粘贴**后，复制并清除选区；如果没有选区，则粘贴。 |
 | Shift+right-click | 即使程序捕获了鼠标也会打开终端菜单。 |
-| Ctrl+click源代码位置 | 在编辑器中打开`src/main.rs:12:4`或`/path/file#L12`。相对路径基于点击时本地前台进程的工作目录。远程连接、明确指定的套接字及捕获鼠标的程序保留各自的行为。 |
+| Ctrl+click源代码位置 | 在编辑器中打开`src/main.rs:12:4`或`/path/file#L12`。相对路径基于点击时本地前台进程的工作目录。在Windows上，位于另一台电脑上的路径（例如`\\server\share\main.rs:12`或映射网络驱动器上的路径）只有当该目录位于同一共享或驱动器上时才会打开。在SSH终端中，文件会[在主机的文件面板中打开](remote.md#look-at-files-on-the-host)，绝不会在本机打开。明确指定的套接字及捕获鼠标的程序保留各自的行为。 |
 | Ctrl+=或Ctrl++ / Ctrl+- / Ctrl+0 | 放大、缩小或重置当前窗格的网格字体 |
 
 拖动结束后松开鼠标，也会将选区写入Linux的PRIMARY主选区。其他应用可读取其内容。两种粘贴方式都拒绝控制字符。换行符和制表符需要程序启用括号粘贴。如果粘贴被阻止，请移除末尾的换行符，或逐行粘贴。GladTerm不会附加回车。交互式程序仍可能响应单个字符并执行操作。
@@ -154,7 +154,28 @@ GladTerm将图片保存在[截图文件夹](#save-a-screenshot)中。只有两�
 - **Unicode占位符**使Kitty图片可以在tmux内显示。在tmux中使用`set -g allow-passthrough on`允许透传。
 - **iTerm2**支持PNG格式的内嵌图片，当前版本`imgcat`的图片也支持。
 
+### Claude Code中的图片
+
+在[全屏渲染](https://code.claude.com/docs/en/fullscreen)下，Claude Code 2.1.346及更高版本会为你粘贴或它读取的图片显示小图。点击可放大。Claude Code只在它按名称认识的终端中自动开启此功能。因此GladTerm只为Claude Code（不为其他程序）设置两个[文档中记载的变量](https://code.claude.com/docs/en/env-vars)，除非你已经自己设置过：`CLAUDE_CODE_IMAGE_THUMBNAILS=1`和`CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1`。后者还会显示Claude Code模组的图片。
+
+- **关闭方法**：在Shell设置中写`export CLAUDE_CODE_IMAGE_THUMBNAILS=0`，或在Claude Code的设置中写`"env": {"CLAUDE_CODE_IMAGE_THUMBNAILS": "0"}`。
+- **适用范围**：在Linux和macOS上，适用于从**+**菜单启动的Claude Code、`gladterm claude`，以及默认Bash或Zsh标签页中的`claude`。使用`command claude`、你自己定义的名为`claude`的别名或函数，或在其他Shell中时，请自己设置这两个变量。
+- **tmux和screen**：GladTerm在这里不做任何设置，因为当tmux不传递图片时，Claude Code会显示空白框。开启`allow-passthrough`后，你可以在tmux内设置这两个变量。如果是Claude Code自己启动tmux或其他终端，它们会继承这些变量。如果看到空白框，请在那里取消`CLAUDE_CODE_FORCE_TERMINAL_IMAGES`。
+- **SSH**：你在SSH会话中启动的`claude`得不到这些变量。请在那台电脑上设置，但只针对来自能显示图片的终端的会话。在[GladTerm主机的标签页](../remote.md#full-desktop-tabs-over-ssh)中，请用`gladterm claude`启动Claude Code，它会在那里设置好变量。
+
+### 限制
+
 关闭窗口并重新打开会话后，图片仍然保留。当图片所属的行从滚动历史中消失时，图片也会消失。如果在Vim等全屏程序运行时改变宽度，程序结束后，此前的图片和提示符标记会消失。复制图片旁的文字时不会包含图片。
+
+右键点击图片可在程序之外使用它。这些菜单项位于菜单常规项目的上方：
+
+- **在编辑器中打开**用GladTerm自带的图片查看器显示，**使用默认应用打开**用系统的查看器显示。
+- **复制图片**复制图片本身。**复制路径**复制一个含有该图片的文件的完整路径，可以粘贴到任何程序中。
+- **图片另存为…**询问保存位置，然后显示与截图后相同的链接。
+
+如果程序使用鼠标（例如Claude Code），请按住**Shift**再右键点击。如果在设置中开启了**右键复制或粘贴**，也要这样做。即使终端把图片缩小显示或裁掉一部分，你得到的始终是原始大小、带透明度的完整图片。动画取你点击时显示的那一帧。即使菜单打开期间图片滚出画面或被程序替换，你得到的仍是点击的那张。远程主机上的会话同样适用，此时文件位于本机。
+
+程序只发送像素，因此GladTerm不知道原始文件。**在编辑器中打开**、**使用默认应用打开**和**复制路径**会写入一个只有你能读取的PNG文件，例如`terminal-picture-2027-01-01-124705-0123456789abcdef.png`。同一张图片会再次使用同一个文件。文件位置：Linux上为`~/.cache/gladterm/terminal-pictures`，macOS上为`~/Library/Caches/gladterm/terminal-pictures`，Windows上为`%LOCALAPPDATA%\gladterm\terminal-pictures`。关闭窗口后文件仍保留，从最后一次使用起保存30天。如果它们合计超过256 MB，最早的会提前删除，但最近一周用过的不会删除。GladTerm在你下次使用图片时清理。你改动过的图片，或在那里用其他名称保存的图片会保留。想长期保留的图片，请用**图片另存为…**。
 
 每个终端最多保留64张图片，总计800万像素和6 MiB。动画的所有帧都计入限制。优先移除最早的图片。超出限制的单张图片不会显示。每个终端的所有动画合计最多可绘制约3,300万像素。若程序请求绘制更多像素，就会收到错误，之后可以重新发送图片。程序无法让GladTerm从文件或共享内存读取图片。
 

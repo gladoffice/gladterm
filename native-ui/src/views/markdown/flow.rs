@@ -1101,3 +1101,60 @@ impl Length {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{fonts::Face, platform::text::tests::system};
+    use core::prelude::v1::test;
+
+    /// One row, shaped alone as in `place`.
+    fn line(text: &str) -> Line {
+        let run = TextRun {
+            len: text.len(),
+            font: Face::Chat.font(&Default::default()),
+            ..Default::default()
+        };
+        let text = system().shape_line(text.to_owned().into(), px(14.), &[run], None);
+        Line {
+            range: 0..text.len(),
+            top: px(0.),
+            height: px(20.),
+            baseline: px(15.),
+            pieces: vec![Piece {
+                range: 0..text.len(),
+                x: px(0.),
+                width: text.width(),
+                pad: px(0.),
+                class: Class::Text,
+                marked: false,
+                ascent: text.ascent,
+                descent: text.descent,
+                text: Some(text),
+            }],
+        }
+    }
+
+    #[test]
+    fn a_selection_from_left_to_right_covers_its_letters() {
+        let line = line("one two");
+        let width = line.pieces[0].width;
+        assert!(line.x(0) == px(0.) && line.x(7) == width);
+        assert!(line.x(3) > px(0.) && line.x(4) > line.x(3) && line.x(4) < width);
+        assert_eq!((line.index(px(-1.)), line.index(width + px(1.))), (0, 7));
+    }
+
+    /// The first word of a Hebrew row is at the right.
+    #[test]
+    #[ignore = "GPUI takes the first glyph at or after the index in the order on screen"]
+    fn a_selection_from_right_to_left_covers_its_letters() {
+        let text = "שלום עולם";
+        let line = line(text);
+        let width = line.pieces[0].width;
+        let (from, to) = (line.x(0), line.x("שלום".len()));
+        assert!(from == width && to > px(0.) && to < width, "{from} {to}");
+        assert_eq!(line.x(text.len()), px(0.));
+        let sides = (line.index(px(-1.)), line.index(width + px(1.)));
+        assert_eq!(sides, (text.len(), 0));
+    }
+}
